@@ -9,11 +9,11 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMicrosoft365Status } from '@/api/queries/microsoft365';
-import { createCowork } from '@/api/coworkApi';
+import { useConfirmedCreate } from './useConfirmedCreate';
 import { useCoworkAgents } from '@/api/queries/coworkReads';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { CoworkItem } from '@/api/cowork.types';
-import MailTriggerPanel from './MailTriggerPanel';
+import { MailTriggerEditor, useMailAccess } from './MailTriggerPanel';
 import { saveErrorMessage } from './mailTrigger';
 import { canDraft, draftGrantMissing, isSetupReady, knowsAccess, labelOverlaps, setupPayload, type MailDraftSetup as Setup, type SetupAgent } from './mailDraftSetupModel';
 import { BTN_PRIMARY, BTN_QUIET, FIELD, META, ROW_ACTIONS } from './task/taskUi';
@@ -31,6 +31,7 @@ interface Props {
 export default function MailDraftSetup({ initial, items, onCreated, onCancel }: Props) {
     const { t } = useTranslation();
     const client = useQueryClient();
+    const { save } = useConfirmedCreate();
     const agents = useCoworkAgents() as SetupAgent[];
     const [setup, setSetup] = useState<Setup>(initial);
     const [mixOk, setMixOk] = useState(false);
@@ -38,10 +39,11 @@ export default function MailDraftSetup({ initial, items, onCreated, onCancel }: 
     const agent = agents.find(a => a.id === setup.agentId);
     const overlaps = labelOverlaps(setup, items, agents);
     const create = useMutation({
-        mutationFn: () => createCowork(setupPayload(setup, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')),
+        mutationFn: () => save(setupPayload(setup, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')),
         onSuccess: (item) => { void client.invalidateQueries({ queryKey: ['cowork'] }); onCreated(item); },
     });
-    const ready = isSetupReady(setup) && (overlaps.length === 0 || mixOk);
+    const access = useMailAccess(setup.trigger);
+    const ready = access.ready && isSetupReady(setup) && (overlaps.length === 0 || mixOk);
     const set = (patch: Partial<Setup>) => setSetup(s => ({ ...s, ...patch }));
 
     return (
@@ -77,7 +79,7 @@ export default function MailDraftSetup({ initial, items, onCreated, onCancel }: 
                 </p>
             )}
             <div className="rounded-lg border border-[var(--border-subtle)]">
-                <MailTriggerPanel value={setup.trigger} onChange={(trigger) => { set({ trigger }); setMixOk(false); }} />
+                <MailTriggerEditor access={access} disabled={create.isPending} value={setup.trigger} onChange={(trigger) => { set({ trigger }); setMixOk(false); }} />
             </div>
             <div>
                 <label className={LABEL} htmlFor="mail-draft-instructions">{t('cowork.mail_drafts.instructions', 'Instructions for every draft')}</label>

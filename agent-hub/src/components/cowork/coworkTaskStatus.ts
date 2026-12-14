@@ -28,7 +28,7 @@
  * card under Needs you (usecases/coworkNeedsYou.mts), so the home and the task always agree.
  */
 import { BLOCKS, type NeedCardData } from './coworkNeedsModel';
-import { endedByOwner, isMaking, isRunning } from '@/api/coworkState';
+import { endedByOwner, isMaking, isRunning, refusalCode } from '@/api/coworkState';
 import { waitsForSteps, waitingForFirstRun } from '@/utils/coworkTaskState';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { PlanJob } from '@/api/coworkPlan.types';
@@ -42,6 +42,17 @@ export type TaskStatus = 'done' | 'failed' | 'needs' | 'scheduled' | 'starting' 
 /** It is on the go: nothing new can be started until that is over. */
 const LIVE: ReadonlySet<TaskStatus> = new Set<TaskStatus>(['starting', 'running', 'making', 'changing', 'testing', 'stopping']);
 export const isLiveStatus = (status: TaskStatus): boolean => LIVE.has(status);
+
+/** Give the same next step from the task and the list, even when a refresh changes its status. */
+export function switchRefusal(error: unknown, t: TranslateFn): string | null {
+    switch (refusalCode(error)) {
+        case 'cowork_pause_changed': return t('cowork_routines.home.changed', 'The status changed. Open the assignment to check what it needs.');
+        case 'cowork_time_passed': return t('cowork_home_flow.when.past', 'That moment has passed. Choose a later date or time.');
+        case 'cowork_waits_for_steps': return t('cowork_routines.home.needs_review', 'Open the assignment and approve its steps before resuming.');
+        case 'mail_not_connected': return t('cowork_routines.home.reconnect', 'Reconnect the mailbox in Settings before resuming.');
+        default: return null;
+    }
+}
 
 type StatusItem = Pick<CoworkItem, 'id' | 'isActive' | 'lastStatus' | 'lastRunAt' | 'nextRunAt' | 'runCount' | 'currentRunStartedAt' | 'repeatInterval' | 'daysOfWeek' | 'triggerKind' | 'setup' | 'planId'>
     & Partial<Pick<CoworkItem, 'running' | 'inactiveReason' | 'planJob'>>;

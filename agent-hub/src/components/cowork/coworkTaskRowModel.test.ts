@@ -1,7 +1,7 @@
 // The right-hand line of a row of "Your assignments" (./coworkTaskRowModel.ts): what comes next, in the status's words.
 import { describe, expect, it } from 'vitest';
 import { midSentence, momentInSentence, momentWords } from './coworkFormat';
-import { nextLine } from './coworkTaskRowModel';
+import { lastLine, nextLine } from './coworkTaskRowModel';
 
 const NOW = new Date(2026, 10, 24, 10, 0);
 const t = (_key: string | undefined, fallback?: unknown, params?: unknown) => {
@@ -12,6 +12,19 @@ const t = (_key: string | undefined, fallback?: unknown, params?: unknown) => {
 const at = (d: number, h: number) => new Date(2026, 10, d, h, 0).toISOString();
 
 describe('nextLine', () => {
+    it('never presents a passed schedule as a successful run', () => {
+        const item = { isActive: true, repeatInterval: 'daily', nextRunAt: new Date(NOW.getTime() - 3_000).toISOString() };
+        expect(nextLine(item, 'scheduled', t, 'en', NOW)).toBe('Start time reached');
+        expect(nextLine({ ...item, nextRunAt: at(24, 9) }, 'scheduled', t, 'en', NOW)).toContain('Check the assignment');
+        expect(nextLine({ ...item, isActive: false }, 'paused', t, 'en', NOW)).toBe('');
+    });
+
+    it('labels the last and next moments on the same clock when the reader travels', () => {
+        const item = { isActive: true, timezone: 'Pacific/Kiritimati', lastRunAt: '2026-11-22T18:15:00Z', nextRunAt: '2026-11-29T18:15:00Z' };
+        expect(lastLine(item, t, 'en-GB', NOW)).toContain('08:15 (Pacific/Kiritimati)');
+        expect(nextLine(item, 'scheduled', t, 'en-GB', NOW)).toContain('08:15 (Pacific/Kiritimati)');
+    });
+
     it('the next start, today, tomorrow or on a day', () => {
         expect(nextLine({ isActive: true, nextRunAt: at(24, 17), repeatInterval: 'daily' }, 'done', t, 'en-GB', NOW)).toBe('Next: Today, 17:00');
         expect(nextLine({ isActive: true, nextRunAt: at(25, 9), repeatInterval: 'daily' }, 'scheduled', t, 'en-GB', NOW)).toBe('Next: Tomorrow, 09:00');

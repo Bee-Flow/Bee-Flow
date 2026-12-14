@@ -49,6 +49,22 @@ test('one that already ran is over: resuming it is refused, with what to do, and
     assert.deepStrictEqual(seen, []);
 });
 
+test('the manual toggle never turns a review hold into approval', async () => {
+    const { deps, seen } = world();
+    await assert.rejects(toggled(item({ inactiveReason: 'review', nextRunAt: AHEAD }), deps), { code: 'cowork_waits_for_steps' });
+    await assert.rejects(toggled(item({ inactiveReason: 'choose_time' }), deps), { code: 'cowork_time_passed' });
+    assert.deepStrictEqual(seen, []);
+});
+
+test('a concurrent hold cannot be overwritten by a toggle, approval or time correction', async () => {
+    const deps = { ...world().deps, store: { ...world().deps.store, updateSchedule: async () => false } };
+    const conflict = { code: 'cowork_pause_changed' };
+    await assert.rejects(toggled(item({ isActive: true }), deps), conflict);
+    await assert.rejects(toggled(item({ nextRunAt: AHEAD }), deps), conflict);
+    await assert.rejects(afterApproval(item({ inactiveReason: 'review', nextRunAt: AHEAD }), deps), conflict);
+    await assert.rejects(afterApproval(item({ inactiveReason: 'review' }), deps), conflict);
+});
+
 test('only its owner\'s own pause is said to be theirs', async () => {
     const { deps, seen } = world();
     await toggled(item({ isActive: true, inactiveReason: null }), deps);

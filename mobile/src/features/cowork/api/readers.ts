@@ -75,6 +75,7 @@ const scheduleSpec = {
     running: field.bool(false),
     monthlyBudget: field.numOrNull,
     setup: readSetup,
+    independence: field.strOrNull,
     planJob: readPlanJob,
 };
 
@@ -121,6 +122,12 @@ export function readRuns(raw: unknown): CoworkRun[] {
 
 /** The composer's proposal; everything optional, nothing defaulted. */
 export const readComposed: (raw: unknown) => ComposedCowork = shapeOf({
+    composed: field.optBool,
+    firstRunDate: field.optStr,
+    oneOff: field.optStr,
+    startsOn: field.optStr,
+    missingTarget: field.optStr,
+    clarification: nullable(shapeOf({ question: field.str('') })),
     title: field.optStr,
     prompt: field.optStr,
     repeatInterval: field.strOrNull,

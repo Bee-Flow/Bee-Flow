@@ -39,6 +39,18 @@ test('daily, weekly, every two weeks and on weekdays keep their time over a cloc
     assert.strictEqual(stepOn(ams({ repeatInterval: 'weekdays', timeOfDay: '09:00' }), '2027-03-26T08:00:00.000Z'), '2027-03-29T07:00:00.000Z', 'Friday to Monday');
 });
 
+test('a named weekday does not turn every other week into every week, even over DST and after downtime', () => {
+    const monday = '2027-03-22T08:00:00.000Z';
+    const friday = '2027-03-26T08:00:00.000Z';
+    const later = '2027-04-05T07:00:00.000Z';
+    const clock = { repeatInterval: 'biweekly', timeOfDay: '09:00', timezone: 'Europe/Amsterdam' };
+    const twice = { ...clock, daysOfWeek: ['mon', 'fri'] };
+    assert.strictEqual(stepOn({ ...clock, daysOfWeek: ['mon'] }, monday), later);
+    assert.strictEqual(stepOn(twice, monday), friday);
+    assert.strictEqual(stepOn(twice, friday), later);
+    assert.strictEqual(nextRunAfter(monday, twice, new Date('2027-03-30T12:00Z')), later);
+});
+
 test('a moment just after midnight stays on its own day, not on the server\'s', () => {
     // Monday 00:30 in Amsterdam is Sunday 23:30 for the server.
     const next = stepOn(ams({ daysOfWeek: ['mon'], timeOfDay: '00:30' }), '2026-12-06T23:30:00.000Z');

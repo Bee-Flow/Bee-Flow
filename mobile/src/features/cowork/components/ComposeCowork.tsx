@@ -1,26 +1,4 @@
-/**
- * Delegate work by describing it — the AI chat that creates a Cowork schedule.
- *
- * The web's Cowork mode is exactly this: you type "stuur me elke maandag een
- * samenvatting van de week", the AI composer (POST /api/cowork/compose) turns
- * it into a title, a runnable instruction and a schedule, and one confirm
- * creates it.
- *
- * The flow mirrors agent-hub's useCoworkComposer, with one deliberate
- * addition: a CONFIRM SHEET between compose and create. The web shows When
- * and Repeat chips BEFORE you send; the phone has no chips row, so the sheet
- * is where you see — and can refuse — what is about to run without you. A
- * schedule must never come into existence from one tap on a sentence the AI
- * wrote.
- *
- * Two web rules kept verbatim:
- *   - A composer failure must never cost the user their work. If /compose
- *     fails, the confirm sheet offers their own words as the prompt and "Run
- *     now" as the schedule — which is what they got before the AI existed.
- *   - A composed time becomes the NEXT occurrence that has not happened yet
- *     (nextOccurrence), so a daily 08:00 job created at 09:00 starts
- *     tomorrow rather than firing immediately and again in the morning.
- */
+/** Read a brief, let the owner correct it, then report whether the assignment can run or still needs approval. */
 
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -75,19 +53,24 @@ export function ComposeCowork({ initialBrief = '' }: { /** A sentence to start f
     const [proposal, setProposal] = useState<Proposal | null>(null);
 
     const compose = useComposeCowork(setProposal);
-    const create = useCreateSchedule(() => {
+    const create = useCreateSchedule((started) => {
         setProposal(null);
         setBrief('');
+        if (started === 'testing') return toast(t('cowork_guide.testing', 'Bee is preparing a test. Review the steps in the assignment before it can run.'));
+        if (started === 'held') return toast(t('cowork_guide.held', 'Saved. Open the assignment to check the test and try again if needed.'));
+        if (started === 'unknown') return toast(t('cowork_guide.unknown', 'Check your assignments before trying again. Bee could not confirm the status.'));
         toast(t('mobile.cowork.scheduled_toast', 'Scheduled. It runs whether the app is open or not.'));
     });
 
-    const canSend = brief.trim().length > 0 && !compose.isPending;
+    const editable = !compose.isPending && !create.isPending;
+    const canSend = brief.trim().length > 0 && editable;
 
     return (
         <View style={styles.root}>
             <View style={styles.card}>
                 <TextInput
                     value={brief}
+                    editable={editable}
                     onChangeText={setBrief}
                     placeholder={t('cowork.composer.placeholder', 'Describe the work — Bee Flow runs it and reports back')}
                     placeholderTextColor={theme.colors.textMuted}
@@ -121,7 +104,7 @@ export function ComposeCowork({ initialBrief = '' }: { /** A sentence to start f
                 error={create.isError ? create.error : null}
                 creating={create.isPending}
                 onCreate={(p, setup) => create.mutate({ proposal: p, setup })}
-                onDismiss={() => setProposal(null)}
+                onDismiss={() => { create.reset(); setProposal(null); }}
             />
         </View>
     );

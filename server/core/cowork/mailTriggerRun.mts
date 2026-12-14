@@ -19,6 +19,7 @@
 
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
+import { canReadMailbox } from './mailAccess.mts';
 import { planTriggerOf } from './mailPlanStart.mts';
 import { figuresOf } from './draftFacts.mts';
 import { AUTO_HEADERS, clip, earlierMessages, fetchProviderMessage, fetchProviderThread, htmlToText, type AutoHeaders, type EarlierMail } from './mailRead.mts';
@@ -70,10 +71,11 @@ export function isAutomaticFetched(fetched: Row | null): boolean {
 
 type Schedule = {
     id: string; userId: string; agentId: string | null; planId?: string | null; isActive: boolean; title?: string; prompt?: string;
-    triggerKind?: string; conversationId?: string | null;
+    triggerKind?: string; trigger?: { provider?: string } | null; conversationId?: string | null;
 } & Row;
 
 export type Deps = {
+    canRead: typeof canReadMailbox;
     getSchedule: (id: string) => Promise<Schedule | null>;
     claim: (p: { scheduleId: string; userId: string; triggerRef: string; cap?: { max: number; sinceMs: number } | null }) => Promise<string | null>;
     countRecent: (p: { scheduleId: string; sinceMs: number }) => Promise<number>;
@@ -88,6 +90,7 @@ function defaultDeps(): Deps {
     const coworkStore = nodeRequire('../../stores/coworkStore.js');
     const triggerStore = nodeRequire('../../stores/coworkTriggerStore.js');
     return {
+        canRead: canReadMailbox,
         getSchedule: (id) => coworkStore.getSchedule(id),
         claim: (p) => triggerStore.claimEventRun(p),
         countRecent: (p) => triggerStore.countRecentEventRuns(p),
@@ -272,6 +275,9 @@ async function processEvent(sub: MailSubscription, payload: MailPayload, deps: D
     const provider = toolProvider(sub.provider);
     if (!provider) { log.warn(`[MailTrigger] schedule ${scheduleId}: unsupported provider; skipping`); return; }
 
+    // A queued event can outlive a provider change, a revoked connection or an organisation policy change.
+    if (schedule.trigger && toolProvider(schedule.trigger.provider) !== provider) return;
+    if (!await deps.canRead(userId, provider)) return;
     const max = deps.maxPerHour();
     if (Number.isFinite(max) && (await deps.countRecent({ scheduleId, sinceMs: HOUR_MS })) >= max) {
         log.warn(`[MailTrigger] schedule ${scheduleId} reached ${MAX_PER_HOUR_ENV}=${max} for the last hour; a mail is skipped`);

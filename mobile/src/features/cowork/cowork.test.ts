@@ -163,26 +163,42 @@ describe('proposalFrom — the brief-to-schedule derivation', () => {
         expect(p.payload).not.toBeNull();
         expect(new Date(String(p.payload?.nextRunAt)).getDay()).toBe(1);
         expect(p.payload?.repeatInterval).toBe('weekly');
+        expect(p.payload?.startNow).toBeUndefined();
         // The confirm sheet's sentence names a moment, never just "Now".
         expect(p.scheduleSentence).not.toBe('Now');
     });
 
-    it('falls back to the user\'s own words when the composer failed', () => {
-        // The web's rule: a composer failure must never cost the user their
-        // work. Their brief becomes the prompt, its first line the title, and
-        // the schedule is "run now".
-        const p = proposalFrom('Check the invoices folder and flag anything odd', null);
-        expect(p.title).toBe('Check the invoices folder and flag anything odd');
-        expect(p.prompt).toBe('Check the invoices folder and flag anything odd');
-        expect(p.payload?.startNow).toBe(true);
-        expect(p.scheduleSentence).toBe('Now');
+    it('waits for the very next weekday instead of running now or skipping Monday', () => {
+        const saturday = new Date(2026, 11, 12, 8);
+        const p = proposalFrom('every workday at nine', { repeatInterval: 'weekdays', timeOfDay: '09:00' }, saturday);
+        expect(p.payload?.startNow).toBeUndefined();
+        expect(p.payload?.nextRunAt).toBe(new Date(2026, 11, 14, 9).toISOString());
     });
 
-    it('always yields a payload the server will accept', () => {
-        // POST /api/cowork 400s without title, prompt or nextRunAt.
-        const p = proposalFrom('do the thing', { repeatInterval: 'daily' });
-        expect(p.payload?.title).toBeTruthy();
-        expect(p.payload?.prompt).toBeTruthy();
-        expect(p.payload?.nextRunAt).toBeTruthy();
+    it('starts on the first named day on or after the requested date, even in a later fortnight', () => {
+        const request = { firstRunDate: '2027-01-20', repeatInterval: 'biweekly', timeOfDay: '09:00', daysOfWeek: ['fri'] };
+        const p = proposalFrom('every other Friday from January 20', request, NOW);
+        expect(p.payload?.nextRunAt).toBe(new Date(2027, 0, 22, 9).toISOString());
+        expect(p.payload?.startNow).toBeUndefined();
+        expect(proposalFrom('since last year', { ...request, firstRunDate: '2025-01-01' }, NOW).payload).toBeNull();
     });
+
+    it('respects a specific date in the request', () => {
+        const p = proposalFrom('remind me', { firstRunDate: '2027-01-20', timeOfDay: '09:00' }, NOW);
+        expect(p.payload?.nextRunAt).toBe(new Date(2027, 0, 20, 9).toISOString());
+        expect(p.payload?.startNow).toBeUndefined();
+    });
+
+    it.each([
+        null, { composed: false }, { repeatInterval: 'daily' }, { startsOn: 'new_mail' },
+        { firstRunDate: '2020-01-01', timeOfDay: '10:00' }, { repeatInterval: 'weekly', timeOfDay: '11:00' },
+        { repeatInterval: 'monthly', timeOfDay: '09:00' },
+    ])(
+        'keeps the text and asks for a correction instead of suggesting a live run after an incomplete reading', (spec) => {
+            const p = proposalFrom('Check the invoices folder', spec, NOW);
+            expect(p.prompt).toBe('Check the invoices folder');
+            expect(p.payload).toBeNull();
+            expect(p.correction).toBeTruthy();
+        },
+    );
 });

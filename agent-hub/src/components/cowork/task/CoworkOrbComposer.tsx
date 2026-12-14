@@ -93,7 +93,8 @@ export function ConversationHistory({ messages }: Pick<TaskConversation, 'messag
             following.current = box.scrollHeight - box.clientHeight - box.scrollTop < 24;
         }}>
         <div className="cowork-transcript-lines">{messages.map((message, index) => (
-            <div key={index} className={'cowork-turn cowork-turn-' + message.role}>
+            <div key={index} role="group" aria-label={message.role === 'user' ? t('cowork_task.sends.you', 'You') : t('cowork_routines.home.bee', 'Bee')}
+                className={'cowork-turn cowork-turn-' + message.role}>
                 {message.role === 'user' ? message.text : <MarkdownRenderer content={message.text} />}
             </div>
         ))}</div>

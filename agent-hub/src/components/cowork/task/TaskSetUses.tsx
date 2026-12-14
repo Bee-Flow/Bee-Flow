@@ -85,12 +85,13 @@ function Apps({ draft, set, id, stepApps, t }: { draft: TaskDraft; set: Set; id:
     );
 }
 
-function HowItWorks({ draft, set, agents, mayPlan, id, t }: { draft: TaskDraft; set: Set; agents: CoworkAgent[]; mayPlan: boolean; id: string; t: TranslateFn }) {
+function HowItWorks({ draft, set, agents, mayPlan, keepSteps, id, t }: { keepSteps: boolean; draft: TaskDraft; set: Set; agents: CoworkAgent[]; mayPlan: boolean; id: string; t: TranslateFn }) {
     const tiers = useModelTiersQuery('automation').data ?? {};
-    const modes = MODES.filter(([mode]) => (mode !== 'steps' || mayPlan || draft.mode === 'steps') && (mode !== 'agent' || agents.length > 0 || draft.mode === 'agent'));
+    const modes = keepSteps ? MODES.filter(([mode]) => mode === 'steps') : MODES.filter(([mode]) => (mode !== 'steps' || mayPlan || draft.mode === 'steps') && (mode !== 'agent' || agents.length > 0 || draft.mode === 'agent'));
     return (
         <fieldset className="flex flex-col gap-2 border-0 p-0 m-0 min-w-0">
             <legend className={`${PART_H} mb-2`}>{t('cowork_task.edit.how', 'How it works')}</legend>
+            {keepSteps && <p className={META}>{t('cowork_guide.keep_steps', 'Bee needs fixed steps to ask for your approval before acting.')}</p>}
             {modes.map(([mode, key, en, lineKey, lineEn]) => (
                 <label key={mode} htmlFor={`${id}-mode-${mode}`} aria-label={t(key, en)} className={`grid grid-cols-[auto_1fr] gap-x-3 items-start rounded-[var(--radius-md)] border px-3 py-2.5 cursor-pointer ${TINT} ${draft.mode === mode ? CHOICE_ON : CHOICE_OFF}`}>
                     <input id={`${id}-mode-${mode}`} type="radio" name={`${id}-mode`} className="mt-1 w-4 h-4" checked={draft.mode === mode} onChange={() => set({ mode })} />
@@ -112,6 +113,7 @@ function HowItWorks({ draft, set, agents, mayPlan, id, t }: { draft: TaskDraft; 
 }
 
 interface TaskSetUsesProps {
+    keepSteps: boolean;
     form: SettingRowForm;
     /** The apps its fixed steps use; null for a task without fixed steps. */
     stepApps?: readonly StepApp[] | null;
@@ -124,14 +126,14 @@ interface TaskSetUsesProps {
     t: TranslateFn;
 }
 
-export default function TaskSetUses({ form, stepApps = null, agents, mayPlan, limit, locale, t }: TaskSetUsesProps) {
+export default function TaskSetUses({ form, keepSteps, stepApps = null, agents, mayPlan, limit, locale, t }: TaskSetUsesProps) {
     const { draft, set, submit, bar } = useSettingRow('uses', form);
     const id = `cowork-task-uses-${form.itemId}`;
     return (
         <>
             <form className="flex flex-col gap-4" onSubmit={(e) => { void submit(e); }}>
                 <Apps draft={draft} set={set} id={id} stepApps={stepApps} t={t} />
-                <HowItWorks draft={draft} set={set} agents={agents} mayPlan={mayPlan} id={id} t={t} />
+                <HowItWorks keepSteps={keepSteps} draft={draft} set={set} agents={agents} mayPlan={mayPlan} id={id} t={t} />
                 <SaveBar state={bar} onCancel={form.onDone} t={t} />
             </form>
             <MemoryPart coworkId={form.itemId} t={t} />

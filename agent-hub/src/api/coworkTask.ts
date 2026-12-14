@@ -93,6 +93,24 @@ export function useCoworkItem(id: string) {
 
 export type CoworkItemChange = ApiBody<'PUT /api/cowork/{id}'>;
 
+/** Rewording is allowed to replace a held setup only. Check the latest view even during a
+ * rolling upgrade, and ask the store to enforce the same restriction at delete time. */
+export async function discardCoworkSetup(id: string) {
+    const params = { id };
+    const item = await apiJson<'GET /api/cowork/{id}', CoworkItem>('GET /api/cowork/{id}', { params });
+    const held = item?.setup?.steps === 'wanted' || item?.setup?.steps === 'failed';
+    if (!held || item.id !== id || item.runCount !== 0 || item.lastRunAt || item.planId || isRunning(item) || isMaking(item.planJob)) throw new Error();
+    const result = await apiJson<'DELETE /api/cowork/{id}', { success?: boolean }>('DELETE /api/cowork/{id}', { params, query: { onlySetup: 'true' } });
+    if (result?.success !== true) throw new Error();
+}
+
+/** A missing row can produce HTTP 200 with success: false. Never confirm or rebuild on that response. */
+async function changeItem(id: string, body: CoworkItemChange) {
+    const result = await apiJson<'PUT /api/cowork/{id}', { success?: boolean } | null>('PUT /api/cowork/{id}', { params: { id }, body });
+    if (result?.success !== true) throw new Error();
+    return result;
+}
+
 /**
  * What the owner does with the item. Each answer reads Cowork again, and with it the sidebar's and the bell's counts,
  * which are counted from the same list (components/cowork/workCounts.ts). `onRemoved` runs as soon
@@ -128,7 +146,7 @@ export function useCoworkItemActions(id: string, { onRemoved }: { onRemoved?: ()
             mutationFn: () => apiJson('DELETE /api/cowork/{id}', { params }),
             onSuccess: () => { onRemoved?.(); return settle(); },
         }),
-        change: useMutation<unknown, Error, CoworkItemChange>({ mutationFn: (body) => apiJson('PUT /api/cowork/{id}', { params, body }), onSuccess: settle }),
+        change: useMutation<unknown, Error, CoworkItemChange>({ mutationFn: body => changeItem(id, body), onSettled: settle }),
     };
 }
 

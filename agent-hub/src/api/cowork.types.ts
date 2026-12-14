@@ -79,6 +79,8 @@ export interface CoworkItem {
     planId?: string | null;
     /** What its owner chose on the confirmation, and where its set-up stands; null or absent for a task nobody set up that way. */
     setup?: CoworkSetup | null;
+    /** An explicit approval level, including one chosen after the assignment was made. */
+    independence?: import('./coworkIndependence').Independence | null;
 }
 
 /** Why Cowork could not set up a task's steps, as a class (server stores/coworkSetup.mts). */
@@ -234,6 +236,8 @@ export interface CoworkSpec {
     /** The brief asks for the work each time a new e-mail arrives. */
     startsOn?: 'new_mail';
     /** Set here, not by the server: why that start could not be offered (components/cowork/coworkMailStart.ts). */
+    /** Local to the review. Only the chosen provider is part of the trigger sent on creation. */
+    mailProviders?: MailProvider[];
     mailStartGap?: 'no_mail_app' | 'no_runner';
 }
 

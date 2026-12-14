@@ -67,7 +67,7 @@ function whenPart(facts: OverviewFacts, t: TranslateFn): string {
     const { item } = facts;
     const event = eventWhen(item, t);
     if (event) return event;
-    if (isRecurring(item)) return cadenceLine(item, t);
+    if (isRecurring(item)) return cadenceLine(item, t, facts.locale);
     if (facts.startsNow) return t('cowork_overview.when.now', 'Right away');
     const at = item.nextRunAt && item.isActive !== false ? new Date(item.nextRunAt) : null;
     if (at && !Number.isNaN(at.getTime())) return t('cowork_overview.when.once_at', 'Once, {when}', { when: momentInSentence(at, t, facts.locale) });
@@ -76,7 +76,8 @@ function whenPart(facts: OverviewFacts, t: TranslateFn): string {
 
 /** When a task runs, in a few words, for a line of its own: the home's rows and the card that confirms a new one. */
 export function whenLine(item: ItemFacts, t: TranslateFn, startsNow = false, locale?: string): string {
-    return whenPart({ item, plan: null, sends: null, level: null, agentName: null, startsNow, locale }, t);
+    // Some translations are introductory clauses. Keep the comma for sentences but omit it on its own line.
+    return whenPart({ item, plan: null, sends: null, level: null, agentName: null, startsNow, locale }, t).replace(/[,،，]$/, '');
 }
 
 /** "it follows its approved plan of 6 steps", "the AI works on: “…”". */

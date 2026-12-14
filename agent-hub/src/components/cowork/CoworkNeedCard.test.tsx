@@ -182,7 +182,7 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
         renderWithClient(<CoworkNeedCard need={card({ kind: 'sign_in' })} />);
         expect(screen.getByRole('link', { name: 'Sign in again' })).toHaveAttribute('href', expect.stringContaining('/app/settings/'));
         await userEvent.setup().click(screen.getByRole('button', { name: 'Turn it back on' }));
-        await waitFor(() => expect(posted('/api/cowork/w1/toggle')).toBeTruthy());
+        await waitFor(() => expect(posted('/api/cowork/w1', 'PUT')?.body).toEqual({ isActive: true }));
     });
 
     it('sign-in: an assignment that signing in already resumed is left on, not paused by the flip', async () => {

@@ -3,7 +3,7 @@
 // reading of the sentence and end up in what Start sends.
 import { describe, expect, it } from 'vitest';
 import { dayChoiceOf,
-    appsNamedIn, confirmView, dayWords, isAddress, needsDay, schedulePartOf, startPayload, timeOf, withDay, withRecipient, withTime, withoutRecipient,
+    appsNamedIn, confirmView, dayWords, isAddress, needsDay, needsScheduleAnswer, schedulePartOf, startPayload, timeOf, withDay, withRecipient, withTime, withoutRecipient,
 } from './coworkConfirmModel';
 import type { CoworkPayload } from '@/api/cowork.types';
 
@@ -18,6 +18,15 @@ const payload = (over: Partial<CoworkPayload> = {}): CoworkPayload => ({
 });
 
 describe('needsDay', () => {
+    it('a start date alone cannot fill in a missing weekday, or start a schedule in the past', () => {
+        const spec = { firstRunDate: '2099-01-21', repeatInterval: 'biweekly', timeOfDay: '09:00' };
+        const clock = payload({ repeatInterval: 'biweekly', startNow: undefined });
+        expect(needsScheduleAnswer({ payload: clock, spec })).toBe(true);
+        const named = { ...clock, daysOfWeek: ['fri'] };
+        expect(needsScheduleAnswer({ payload: named, spec })).toBe(false);
+        expect(needsScheduleAnswer({ payload: named, spec: { ...spec, firstRunDate: '2020-01-01' } })).toBe(true);
+    });
+
     it('asks when the sentence said nothing about when, or "every week" without the day', () => {
         expect(needsDay({ payload: payload(), spec: { title: 'Meeting overview' } })).toBe(true);
         expect(needsDay({ payload: payload(), spec: null })).toBe(true);
@@ -32,6 +41,13 @@ describe('needsDay', () => {
 });
 
 describe('withDay and withTime', () => {
+    it.each([null, 'monthly', 'quarterly', 'yearly', 'biweekly'])('keeps the first date when changing only the time (%s)', repeatInterval => {
+        const first = new Date(2026, 11, 7, 9);
+        const before = payload({ repeatInterval, nextRunAt: first.toISOString(), startNow: undefined });
+        const next = withTime(before, '07:45', NOW);
+        expect(new Date(next.nextRunAt)).toEqual(new Date(2026, 11, 7, 7, 45));
+    });
+
     it('every Monday at the chosen time: weekly on that day, its first run the next Monday', () => {
         const next = withDay(payload(), 'mon', '09:00', NOW);
         expect(next).toMatchObject({ repeatInterval: 'weekly', daysOfWeek: ['mon'], timeOfDay: '09:00' });

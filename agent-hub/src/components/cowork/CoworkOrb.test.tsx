@@ -7,11 +7,16 @@ import { drawOrbFrame } from './coworkOrbFrame';
 vi.mock('./coworkOrbFrame', () => ({ drawOrbFrame: vi.fn() }));
 vi.mock('@/hooks/useReducedMotion', () => ({ useReducedMotion: vi.fn(() => false) }));
 
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
+afterEach(() => {
+    vi.mocked(useReducedMotion).mockReturnValue(false);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+});
 
-it('advances one scene through successive steps and keeps moving after completion unless reduced motion is enabled', () => {
+function animation() {
     vi.stubGlobal('CanvasRenderingContext2D', class {});
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ canvas: document.createElement('canvas') } as CanvasRenderingContext2D);
     const frames = new Map<number, FrameRequestCallback>();
     let id = 0;
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frames.set(++id, cb); return id; });
@@ -21,31 +26,81 @@ it('advances one scene through successive steps and keeps moving after completio
         frames.clear();
         callbacks.forEach(cb => cb(now));
     };
-    const { rerender, unmount } = render(<CoworkOrb activity="Preparing" />);
-    frame(0); frame(50);
-    const lastTime = () => vi.mocked(drawOrbFrame).mock.lastCall![2].time;
-    const first = lastTime();
-    expect(first).toBeCloseTo(.48 * .65 / 30, 6);
+    return { frames, frame, lastTime: () => vi.mocked(drawOrbFrame).mock.lastCall![2].time };
+}
+
+it('paints once at rest, caps active drawing and settles even when a step takes minutes', () => {
+    const { frame, frames, lastTime } = animation();
+    const { rerender, unmount, container } = render(<CoworkOrb tone="rest" />);
+    expect(container.querySelector('[data-mark]')).toBeNull();
+    expect(drawOrbFrame).toHaveBeenCalled();
+    expect(frames.size).toBe(0);
+    rerender(<CoworkOrb activity="Preparing" />);
+    frame(0); frame(16);
+    expect(lastTime()).toBe(0);
+    frame(50);
+    expect(lastTime()).toBeCloseTo(.48 * .65 * .05, 6);
     expect(vi.mocked(drawOrbFrame).mock.lastCall![4]).toMatchObject({ version: 0, themeColors: true, tempo: .65 });
     const scheduled = [...frames.keys()];
     rerender(<CoworkOrb tone="executing" activity="Reading" />);
     expect([...frames.keys()]).toEqual(scheduled);
-    expect(lastTime()).toBe(first);
-    frame(80); frame(130);
-    expect(lastTime() - first).toBeCloseTo(first * (30 / (1000 / 30) + 1));
-    rerender(<CoworkOrb tone="rest" />);
-    const finished = lastTime();
-    frame(140); frame(190);
-    expect(lastTime() - finished).toBeCloseTo(first * (10 / (1000 / 30) + 1));
-    const beforeStall = lastTime();
-    frame(1190);
-    expect(lastTime() - beforeStall).toBeCloseTo(first);
-    vi.mocked(useReducedMotion).mockReturnValue(true);
-    rerender(<CoworkOrb tone="thinking" />);
+    for (let ms = 100; ms <= 3600; ms += 50) frame(ms);
     expect(frames.size).toBe(0);
-    vi.mocked(useReducedMotion).mockReturnValue(false);
-    rerender(<CoworkOrb tone="executing" />);
+    rerender(<CoworkOrb tone="executing" activity="Writing" />);
     expect(frames.size).toBe(1);
+    const finished = lastTime();
+    rerender(<CoworkOrb tone="rest" />);
+    expect(container.querySelector('[data-mark]')).toBeNull();
+    expect(lastTime()).toBe(finished);
+    expect(frames.size).toBe(0);
+    rerender(<CoworkOrb tone="executing" />);
     unmount();
     expect(frames.size).toBe(0);
+});
+
+it('does not replay the same step on each poll or prolong motion on a slow device', () => {
+    const { frame, frames } = animation();
+    const orb = (id: string) => <CoworkOrb tone="executing" work={{ flow: [{ id, kind: 'fixed' }], focus: 0 }} />;
+    const { rerender } = render(orb('calendar'));
+    frame(0);
+    frame(3_300);
+    expect(frames.size).toBe(0);
+    rerender(orb('calendar'));
+    expect(frames.size).toBe(0);
+    rerender(orb('notes'));
+    expect(frames.size).toBe(1);
+});
+
+it('cancels immediately on reduced motion and still paints the next step', () => {
+    const { frames } = animation();
+    const { rerender } = render(<CoworkOrb />);
+    expect(frames.size).toBe(1);
+    vi.mocked(useReducedMotion).mockReturnValue(true);
+    rerender(<CoworkOrb tone="executing" />);
+    expect(frames.size).toBe(0);
+    vi.mocked(drawOrbFrame).mockClear();
+    rerender(<CoworkOrb tone="repair" />);
+    expect(drawOrbFrame).toHaveBeenCalled();
+    expect(frames.size).toBe(0);
+});
+
+it('stays still off screen and does not replay skipped motion on return', () => {
+    const { frames } = animation();
+    let intersect: (entries: { isIntersecting: boolean }[]) => void;
+    const disconnect = vi.fn();
+    vi.stubGlobal('IntersectionObserver', class {
+        constructor(cb: typeof intersect) { intersect = cb; }
+        observe() {}
+        disconnect = disconnect;
+    });
+    const { rerender, unmount } = render(<CoworkOrb />);
+    intersect!([{ isIntersecting: false }]);
+    rerender(<CoworkOrb tone="executing" />);
+    expect(frames.size).toBe(0);
+    vi.mocked(drawOrbFrame).mockClear();
+    intersect!([{ isIntersecting: true }]);
+    expect(drawOrbFrame).toHaveBeenCalledTimes(1);
+    expect(frames.size).toBe(0);
+    unmount();
+    expect(disconnect).toHaveBeenCalled();
 });

@@ -2767,6 +2767,7 @@ export interface ApiOperations {
         nextRunAt?: string;
         prompt?: string;
         repeatInterval?: 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly' | null;
+        resumeFrom?: 'owner';
         timeOfDay?: string | null;
         timezone?: string | null;
         title?: string;
@@ -2777,7 +2778,9 @@ export interface ApiOperations {
         } | null;
         triggerKind?: 'schedule' | 'app_event';
     }>;
-    'DELETE /api/cowork/{id}': Op<{ id: string | number }>;
+    'DELETE /api/cowork/{id}': Op<{ id: string | number }, {
+        onlySetup?: 'true';
+    }>;
     'GET /api/cowork/{id}/audit': Op<{ id: string | number }>;
     'POST /api/cowork/{id}/conversation': Op<{ id: string | number }, UndeclaredQuery, {
         history: Array<{

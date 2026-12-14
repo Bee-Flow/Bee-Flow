@@ -13,7 +13,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const { coworkStoreOnPglite } = require('./coworkStore.testkit');
 
-const { store } = coworkStoreOnPglite();
+const { pg, store } = coworkStoreOnPglite();
 const { makeCoworkSetup } = require('./coworkSetupStore.mts');
 const setup = makeCoworkSetup({ ready: () => store.initDB() });
 
@@ -28,6 +28,22 @@ async function item(over = {}) {
 
 const dueIds = async () => (await store.getDueSchedules()).map((s) => s?.id);
 const approve = (/** @type {string} */ scheduleId) => store.approvePlan({ scheduleId, automationId: 'auto-1', definition: { steps: [] }, permissions: {}, fingerprint: 'f'.repeat(64), approvedBy: USER });
+
+test('a stale retry cannot discard an approved, live, previously run or currently tested task', async () => {
+    const discard = (/** @type {string} */ id) => store.deleteSchedule(id, { onlySetup: true });
+    const approved = await item(), running = await item(), used = await item(), failed = await item(), live = await item();
+    for (const id of [approved, running, used]) await setup.writeSetup(id, 'wanted', {});
+    await setup.writeSetup(failed, 'failed', { cause: 'timeout' });
+    await approve(approved);
+    await store.markRunning(used, { triggerKind: 'manual' });
+    await pg.query("INSERT INTO cowork_plan_jobs (schedule_id, job_id, kind, status) VALUES ($1, 'job', 'make', 'running')", [running]);
+    for (const id of [approved, running, used, live]) {
+        assert.strictEqual(await discard(id), false);
+        assert.ok(await store.getSchedule(id));
+    }
+    assert.strictEqual(await discard(failed), true);
+    assert.ok(!await store.getSchedule(failed));
+});
 
 test('a task nobody set up this way has no set-up; what its owner chose is read back with the item', async () => {
     const id = await item();

@@ -111,8 +111,8 @@ export interface CoworkDraft {
 function firstRun(draft: CoworkDraft, now: Date): Date | null {
     const resolved = draft.runAt ?? resolveWhen(draft.presetId, { now });
     if (!resolved) return null;
-    const startNow = draft.presetId === 'now';
-    return startNow && draft.repeatInterval ? advanceByRepeat(resolved, draft.repeatInterval) : resolved;
+    if (draft.runAt || draft.presetId !== 'now') return resolved;
+    return draft.repeatInterval || draft.daysOfWeek?.length ? advanceByRepeat(resolved, draft.repeatInterval, draft.daysOfWeek) : resolved;
 }
 
 /** The optional fields, present only when they carry something. */
@@ -122,7 +122,7 @@ function optionalFields(draft: CoworkDraft): Partial<CoworkPayload> {
         ...(days ? { daysOfWeek: days } : {}),
         ...(draft.timeOfDay ? { timeOfDay: draft.timeOfDay } : {}),
         ...(draft.agentId ? { agentId: draft.agentId } : {}),
-        ...(draft.presetId === 'now' ? { startNow: true as const } : {}),
+        ...(!draft.runAt && draft.presetId === 'now' ? { startNow: true as const } : {}),
     };
 }
 

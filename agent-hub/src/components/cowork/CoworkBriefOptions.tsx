@@ -4,6 +4,7 @@
  * (./assignments/NewAssignment.tsx); the advanced brief form has the same two controls inside its own details.
  */
 import { useRef, useState } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
 import AnchoredMenu from '@/components/shared/AnchoredMenu';
 import CoworkModelPicker from './CoworkModelPicker';
 import CoworkStepPicker from './CoworkStepPicker';
@@ -28,7 +29,8 @@ export default function CoworkBriefOptions({ stepTypes, onPickStep, tiers, tier,
     if (!stepTypes?.length && Object.keys(tiers).length === 0) return null;
     return (
         <>
-            <QuietLink ref={anchor} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((was) => !was)} data-testid="cowork-brief-options">
+            <QuietLink ref={anchor} className="inline-flex items-center gap-1.5" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((was) => !was)} data-testid="cowork-brief-options">
+                <SlidersHorizontal aria-hidden="true" size={14} />
                 {t('cowork_clarity.options', 'Options')}
             </QuietLink>
             <AnchoredMenu open={open} onClose={() => setOpen(false)} anchorRef={anchor} align="left" minWidth={260} role="dialog" aria-label={t('cowork_clarity.options', 'Options')}

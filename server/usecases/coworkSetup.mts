@@ -24,7 +24,7 @@ import type { CoworkSetupStore } from '../stores/coworkSetupStore.mts';
 const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../core/http/errors.js') as { HttpError: new (status: number, code: string, message: string) => Error };
 
-interface Item { id: string; userId: string; planAutomationId?: string | null; planId?: string | null; triggerKind?: string | null; agentId?: string | null }
+interface Item { id: string; independence?: string | null; setup?: TaskSetup | null; userId: string; planAutomationId?: string | null; planId?: string | null; triggerKind?: string | null; agentId?: string | null }
 interface Owner { userId: string; organizationId: string | null }
 
 /** What the confirmation sends with a new task (routes/coworkSchemas.js `setup`). */
@@ -59,6 +59,10 @@ export async function initialSetup(owner: Owner, chosen: ChosenSetup | null | un
     if (chosen.steps && !await deps.stepsAvailable(owner)) {
         throw new HttpError(409, 'cowork_setup_unavailable', 'Fixed steps are unavailable. Try setting up the task again later.');
     }
+    // A missing or unreadable approval grant must not silently turn a requested check into automatic delivery.
+    if (chosen.askFirst && (!chosen.steps || !await deps.mayAsk(owner).catch(() => false))) {
+        throw new HttpError(409, 'cowork_approval_unavailable', 'Bee cannot ask before sending right now. No assignment was created. Remove the recipients or check approval access with your administrator.');
+    }
     const record: SetupRecord = {};
     if (Array.isArray(chosen.sendsTo)) record.sendsTo = recipientsOf(chosen.sendsTo);
     if (typeof chosen.askFirst === 'boolean') record.askFirst = chosen.askFirst;
@@ -66,7 +70,7 @@ export async function initialSetup(owner: Owner, chosen: ChosenSetup | null | un
     return {
         state: chosen.steps ? 'wanted' as const : null,
         json: Object.keys(record).length ? JSON.stringify(record) : null,
-        independence: chosen.askFirst && await deps.mayAsk(owner).catch(() => false) ? 'asks_before_sending' : null,
+        independence: chosen.askFirst ? 'asks_before_sending' : null,
     };
 }
 

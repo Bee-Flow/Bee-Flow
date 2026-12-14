@@ -78,13 +78,19 @@ export function appsLeftOut(tools: Tool[], apps: readonly string[] | null | unde
     return [...new Set(tools.filter((t) => !kept.has(t)).map((t) => suppliersOf(appOf(t))?.[0] ?? 'unknown'))].sort();
 }
 
-/** The list a run carries (executeCowork put it there), or null. */
-export function appsOfRun(task: { unattendedApps?: unknown } | null | undefined): string[] | null {
-    const apps = task?.unattendedApps;
-    return Array.isArray(apps) ? apps.filter((a): a is string => typeof a === 'string') : null;
+type RunApps = { unattendedApps?: unknown; enabledApps?: unknown };
+
+/** A stored selection can only narrow the organisation's list, including for a run delegated to an agent. */
+export function appsOfRun(task: RunApps | null | undefined): string[] | null {
+    const selected = task?.enabledApps;
+    const policy = task?.unattendedApps;
+    const allowed = Array.isArray(policy) ? policy.filter((a): a is string => typeof a === 'string') : null;
+    if (!Array.isArray(selected)) return allowed;
+    const ids = allowed && new Set(allowed.map(canonicalIntegrationId));
+    return selected.filter((a): a is string => typeof a === 'string' && (!ids || ids.has(canonicalIntegrationId(a))));
 }
 
 /** A prompt run's tools under its list (core/aiTaskRunner.js). */
-export function withinRunApps<T extends Tool>(task: { unattendedApps?: unknown } | null | undefined, tools: T[]): T[] {
+export function withinRunApps<T extends Tool>(task: RunApps | null | undefined, tools: T[]): T[] {
     return withinApps(tools, appsOfRun(task));
 }

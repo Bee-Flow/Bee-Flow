@@ -23,12 +23,14 @@ const makeStyles = (theme: Theme) =>
 export function ConfirmSendsTo({
     recipients,
     steps,
+    canAsk,
     showFirst,
     onRecipients,
     onShowFirst,
 }: {
     recipients: Recipients;
     steps: boolean;
+    canAsk: boolean;
     showFirst: boolean;
     onRecipients: (next: Recipients) => void;
     onShowFirst: (next: boolean) => void;
@@ -65,7 +67,7 @@ export function ConfirmSendsTo({
                     />
                 ))}
             </View>
-            {others && steps ? (
+            {others && canAsk ? (
                 <ToggleRow
                     label={t('cowork_home.confirm.show_first', 'Show me each message first')}
                     description={
@@ -79,15 +81,10 @@ export function ConfirmSendsTo({
                     testID="cowork-confirm-show-first"
                 />
             ) : null}
-            {others && !steps ? (
-                <Text variant="caption" tone="secondary">
-                    {t('cowork_home.confirm.sends_ai', 'Bee sends what it writes by itself. Showing you each message first needs fixed steps, which your organisation does not have.')}
-                </Text>
-            ) : null}
             <Text variant="caption" tone="tertiary">
                 {steps
                     ? t('cowork_home.confirm.after_set_up', 'Cowork sets up the steps and tests them once. Nothing is sent during the test, and it runs for real only after you approve the steps.')
-                    : t('cowork_home.confirm.after_start_ai', 'Your organisation has no fixed steps, so Bee works this assignment out on every run.')}
+                    : t('cowork_guide.live', 'There is no test run. Once you start the assignment, Bee can make changes and send messages.')}
             </Text>
         </View>
     );

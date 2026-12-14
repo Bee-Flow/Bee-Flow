@@ -65,6 +65,8 @@ export const INDEPENDENCE = {
 };
 
 export interface World {
+    mailProviders?: () => string[] | null;
+    change?: () => { success: boolean };
     item?: unknown;
     plan?: unknown;
     runs?: unknown[];
@@ -104,7 +106,7 @@ function taskRead(world: World): Record<string, unknown> {
         get '/plan'() { return world.plan ?? PLAN; },
         '/runs': { runs: world.runs ?? [RUN], total: (world.runs ?? [RUN]).length },
         '/proposals': { proposals: world.proposals ?? [] },
-        '/start': { kind: 'schedule', after: null, datatableId: null, inFolder: null, hasAddress: false },
+        '/start': { kind: (world.item as { triggerKind?: string } | undefined)?.triggerKind ?? 'schedule', after: null, datatableId: null, inFolder: null, hasAddress: false },
         '/goal': { goal: null },
         '/plan/independence': world.independence ?? INDEPENDENCE,
         '/plan/trust': { entries: [], needed: 5, ceilingAllows: true },
@@ -163,13 +165,23 @@ function runPage(world: World, url: string) {
 }
 
 function readResponse(world: World, path: string, url: string, reads: ReturnType<typeof taskRead>, others: Record<string, unknown>) {
+    if (path === '/api/cowork/mail-providers') {
+        const providers = world.mailProviders ? world.mailProviders() : ['msgraph'];
+        return providers ? jsonResponse({ providers }) : jsonResponse({ error: 'Offline' }, 503);
+    }
     if (path === TASK + '/plan' && world.failPlan?.()) return jsonResponse({ error: 'Not allowed' }, 403);
     if (path === TASK && world.failItem?.()) return jsonResponse({ error: 'Offline' }, 503);
     if (path === TASK + '/runs') return runPage(world, url);
     if (path === TASK && world.item === null) return jsonResponse({ error: 'Forbidden' }, 403);
     if (path.startsWith(TASK) && path.slice(TASK.length) in reads) return jsonResponse(reads[path.slice(TASK.length)]);
+    return appResponse(path, others);
+}
+
+function appResponse(path: string, others: Record<string, unknown>) {
     // The owner has Microsoft 365 connected: Outlook, OneDrive and the like are theirs to switch on.
     if (path.includes('/ai/config/tiers-for-user')) return jsonResponse({ auto: {}, fast: { label: 'Fast', modelId: 'mail-model' } });
+    if (path.endsWith('/agents/tool-catalog')) return jsonResponse({ apps: ['outlook', 'onedrive'].map(id => ({ id, available: true })) });
+    if (path.endsWith('/policy/mine')) return jsonResponse({ unattendedApps: null, readOnly: false });
     if (path.endsWith('/ai/user-settings')) return jsonResponse({ isMicrosoftUser: true });
     return jsonResponse(others[path] ?? {});
 }
@@ -184,6 +196,7 @@ function serveTask(world: World = {}) {
         if (testReply) return testReply;
         if (method === 'GET' && path === `${TASK}/plan` && world.planWaits) return world.planWaits.then(() => readResponse(world, path, url, reads, others));
         if (method === 'PUT' && path === `${TASK}/plan/independence`) return jsonResponse({ ...INDEPENDENCE, chosen: (body as { level?: string }).level });
+        if (method === 'PUT' && path === TASK) return jsonResponse(world.change?.() ?? { success: true });
         if (method !== 'GET') return jsonResponse(method === 'DELETE' ? { success: true } : {});
         return readResponse(world, path, url, reads, others);
     });

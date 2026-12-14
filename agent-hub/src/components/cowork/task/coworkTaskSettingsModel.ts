@@ -12,7 +12,8 @@
  * the browser is in; a task without a zone of its own (or with one this browser does not know) is on the browser's.
  */
 import { getTzParts, wallClockToUtc } from '@shared/schedule/nextRun.mjs';
-import { defaultMailTrigger, isMailTriggerItem, normaliseMailTrigger } from '../mailTrigger';
+import { WEEK_DAYS as DAY_TOKENS, WORK_DAYS } from '../coworkSchedule';
+import { isMailTriggerItem, isMailTriggerReady, normaliseMailTrigger } from '../mailTrigger';
 import type { StartChoice, StartKind, StartState } from '@/api/coworkStart';
 import type { CoworkItem, MailTrigger } from '@/api/cowork.types';
 import type { CoworkItemChange } from '@/api/coworkTask';
@@ -27,8 +28,8 @@ export type StartChoiceKind = 'schedule' | 'email' | 'after' | 'row' | 'file' | 
 /** The repeat of a task on the clock, in the server's words; '' is once. */
 export type Repeat = '' | 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly';
 export const REPEATS: readonly Repeat[] = ['', 'hourly', 'daily', 'weekdays', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'];
-export const DAY_TOKENS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
-const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri'];
+export const onChosenDays = (repeat: Repeat) => repeat === 'weekly' || repeat === 'biweekly';
+export const withDate = (repeat: Repeat, deferred = false) => repeat !== 'hourly' && (deferred || ['', 'biweekly', 'monthly', 'quarterly', 'yearly'].includes(repeat));
 
 export interface TaskDraft {
     title: string;
@@ -37,10 +38,12 @@ export interface TaskDraft {
     repeat: Repeat;
     days: string[];
     date: string;
+    /** A later start than the next ordinary day on this schedule. */
+    deferred?: boolean;
     time: string;
     /** The time zone the date, time and days are on: the task's own. */
     zone: string;
-    mail: MailTrigger;
+    mail: MailTrigger | null;
     afterId: string;
     tableId: string;
     folder: string;
@@ -98,7 +101,7 @@ function clockIn(at: Date, zone: string): { date: string; time: string; day: str
 /** Its days as tokens; a plain "every week" runs on the weekday of its next run, on its own clock. */
 function daysOfItem(item: Pick<CoworkItem, 'daysOfWeek'>, repeat: Repeat, day: string): string[] {
     const own = Array.isArray(item.daysOfWeek) ? item.daysOfWeek.map((d) => String(d).toLowerCase().slice(0, 3)) : [];
-    return own.length === 0 && repeat === 'weekly' ? [day] : own;
+    return own.length === 0 && onChosenDays(repeat) ? [day] : own;
 }
 
 /** What a start on an event points at: the task it follows, the table, the folder. */
@@ -106,13 +109,25 @@ function targetsOf(start: StartState | null | undefined): Pick<TaskDraft, 'after
     return { afterId: start?.after?.id ?? '', tableId: start?.datatableId ?? '', folder: start?.inFolder ?? '' };
 }
 
+function repeatOf(item: Pick<CoworkItem, 'daysOfWeek' | 'repeatInterval'>): Repeat {
+    if (item.daysOfWeek?.length && item.repeatInterval !== 'biweekly') return 'weekly';
+    const stored = item.repeatInterval ?? '';
+    return isRepeat(stored) ? stored : 'daily';
+}
+
+/** A time-only edit must not bring a future series forward. Keep ordinary schedules short. */
+function startsLater(draft: TaskDraft, now: Date): boolean {
+    if (draft.kind !== 'schedule' || draft.repeat === 'hourly' || withDate(draft.repeat)) return false;
+    const usual = nextRunOf(draft, now);
+    return !!usual && draft.date > clockIn(usual, draft.zone).date;
+}
+
 /** The draft of a task as it is. */
 export function draftOf(item: CoworkItem, start: StartState | null | undefined, mode: TaskMode, now: Date = new Date()): TaskDraft {
     const zone = zoneOf(item);
     const at = clockIn(nextOf(item, now), zone);
-    const stored = item.repeatInterval ?? '';
-    const repeat: Repeat = isRepeat(stored) ? stored : 'daily';
-    return {
+    const repeat = repeatOf(item);
+    const draft: TaskDraft = {
         title: item.title ?? '',
         prompt: item.prompt ?? '',
         kind: startKindOf(item, start),
@@ -121,19 +136,21 @@ export function draftOf(item: CoworkItem, start: StartState | null | undefined, 
         date: at.date,
         time: item.timeOfDay ?? at.time,
         zone,
-        mail: item.triggerKind === 'app_event' && item.trigger ? item.trigger : defaultMailTrigger(),
+        mail: item.triggerKind === 'app_event' && item.trigger ? item.trigger : null,
         ...targetsOf(start),
         mode,
         modelTier: item.modelTier || undefined,
         agentId: item.agentId ?? '',
         apps: Array.isArray(item.enabledApps) ? item.enabledApps : null,
     };
+    if (startsLater(draft, now)) draft.deferred = true;
+    return draft;
 }
 
 /** The fields each row edits. */
 const ROW_FIELDS: Readonly<Record<DraftRowId, ReadonlyArray<keyof TaskDraft>>> = {
     what: ['title', 'prompt'],
-    when: ['kind', 'repeat', 'days', 'date', 'time', 'mail', 'afterId', 'tableId', 'folder'],
+    when: ['kind', 'repeat', 'days', 'date', 'deferred', 'time', 'mail', 'afterId', 'tableId', 'folder'],
     uses: ['apps', 'mode', 'agentId', 'modelTier'],
 };
 
@@ -174,32 +191,60 @@ export function saveEffect(draft: TaskDraft, initial: TaskDraft): SaveEffect {
 
 /** The days a clock start runs on: chosen days for "on chosen days", Monday to Friday for weekdays, else none. */
 function daysOf(draft: TaskDraft): string[] | null {
-    if (draft.repeat === 'weekly') return draft.days.length > 0 ? DAY_TOKENS.filter((d) => draft.days.includes(d)) : null;
-    if (draft.repeat === 'weekdays') return WEEKDAYS;
+    if (onChosenDays(draft.repeat)) return DAY_TOKENS.filter((d) => draft.days.includes(d));
+    if (draft.repeat === 'weekdays') return WORK_DAYS;
     return null;
 }
 
-/** The first moment ahead of `now` at the draft's time on its own clock, on one of `days` when it names any. */
-function nextOnClock(draft: TaskDraft, days: string[] | null, now: Date): Date | null {
-    if (!isTimeOfDay(draft.time)) return null;
-    const [hh, mm] = draft.time.split(':').map(Number);
-    const today = getTzParts(now, draft.zone);
-    for (let i = 0; i <= 7; i += 1) {
-        const at = wallClockToUtc(today.year, today.month, today.day + i, hh, mm, draft.zone);
-        if (at > now && (!days || days.includes(getTzParts(at, draft.zone).weekday))) return at;
+const DAY_MS = 86_400_000;
+
+/** Use offsets on either side of a clock change, as the Cowork runner does. The first occurrence wins
+ * in autumn. Ask again for a nonexistent first run in spring instead of silently shifting the hour. */
+function checkedInstant(date: Date, time: string, zone: string): Date | null {
+    const year = date.getUTCFullYear();
+    const month = date.getUTCMonth() + 1;
+    const day = date.getUTCDate();
+    const [hh, mm] = time.split(':').map(Number);
+    const target = date.toISOString().slice(0, 10);
+    for (const offset of [-1, 1]) {
+        const near = wallClockToUtc(year, month, day + offset, hh, mm, zone);
+        const at = new Date(near.getTime() - offset * DAY_MS);
+        const local = clockIn(at, zone);
+        if (local.date === target && local.time === time) return at;
     }
     return null;
 }
 
-/** The next moment a clock start runs, on the task's own clock: the chosen date for a start on a date, the next matching time for the rest. */
+/** A fortnight starts in the week chosen by the owner. Never move a saved anchor back to this week. */
 export function nextRunOf(draft: TaskDraft, now: Date = new Date()): Date | null {
-    const [hh, mm] = draft.time.split(':').map(Number);
     if (draft.repeat === 'hourly') return new Date(now.getTime() + 60 * 60_000);
-    if (draft.repeat === 'daily' || draft.repeat === 'weekdays' || draft.repeat === 'weekly') return nextOnClock(draft, daysOf(draft), now);
-    const [y, m, d] = draft.date.split('-').map(Number);
-    if (!y) return null;
-    const at = wallClockToUtc(y, m || 1, d || 1, hh || 0, mm || 0, draft.zone);
-    return Number.isNaN(at.getTime()) ? null : at;
+    if (!isTimeOfDay(draft.time)) return null;
+    const dated = withDate(draft.repeat, draft.deferred);
+    const today = clockIn(now, draft.zone);
+    const date = dated ? draft.date : today.date;
+    const first = new Date(date + 'T00:00:00.000Z');
+    if (!Number.isFinite(first.getTime()) || first.toISOString().slice(0, 10) !== date || date < today.date) return null;
+    const days = daysOf(draft);
+    for (let i = 0; i <= 7; i += 1) {
+        const day = new Date(first.getTime() + i * DAY_MS);
+        if (days && !days.includes(DAY_TOKENS[(day.getUTCDay() + 6) % 7])) continue;
+        const at = checkedInstant(day, draft.time, draft.zone);
+        if (dated || !at || at > now) return at;
+    }
+    return null;
+}
+
+export function clockProblem(draft: TaskDraft, now = new Date()) {
+    if (draft.kind !== 'schedule' || draft.repeat === 'hourly') return null;
+    if (onChosenDays(draft.repeat) && !daysOf(draft)?.length) return 'days';
+    if (withDate(draft.repeat, draft.deferred)) {
+        if (!draft.date) return 'date';
+        if (draft.date < clockIn(now, draft.zone).date) return 'past';
+    }
+    if (!isTimeOfDay(draft.time)) return 'time';
+    const at = nextRunOf(draft, now);
+    if (!at) return 'invalid';
+    return at <= now ? 'past' : null;
 }
 
 /** "HH:MM" on a 24-hour clock, checked with plain string operations (no regular expression on what the user typed). */
@@ -213,18 +258,20 @@ function isTimeOfDay(value: string): boolean {
 /** What saving When sends to PUT /api/cowork/:id: the clock, or the mail that starts it; null for a start on another event. */
 function whenChange(draft: TaskDraft, now: Date): CoworkItemChange | null {
     if (draft.kind === 'email') {
+        if (!draft.mail || !whenComplete(draft)) return null;
         const mail = normaliseMailTrigger(draft.mail);
         return { triggerKind: 'app_event', trigger: { provider: mail.provider, event: mail.event, filter: Object.fromEntries(Object.entries(mail.filter ?? {})) } };
     }
     if (draft.kind !== 'schedule') return null;
     const next = nextRunOf(draft, now);
+    if (!next || next <= now) return null;
     return {
         triggerKind: 'schedule',
         repeatInterval: draft.repeat || null,
-        daysOfWeek: draft.repeat === 'weekly' ? daysOf(draft) : null,
+        daysOfWeek: onChosenDays(draft.repeat) ? daysOf(draft) : null,
         timeOfDay: draft.repeat !== 'hourly' && isTimeOfDay(draft.time) ? draft.time : null,
         timezone: draft.zone,
-        ...(next ? { nextRunAt: next.toISOString() } : {}),
+        nextRunAt: next.toISOString(),
     };
 }
 
@@ -253,10 +300,11 @@ export function startChoiceOf(draft: TaskDraft, initial: TaskDraft): StartChoice
 
 /** What its start needs before it can be saved. */
 function whenComplete(draft: TaskDraft): boolean {
+    if (draft.kind === 'email') return draft.mode !== 'ai' && isMailTriggerReady(draft.mail);
     if (draft.kind === 'after') return !!draft.afterId;
     if (draft.kind === 'row') return !!draft.tableId;
     if (draft.kind === 'file') return draft.folder.startsWith('/');
-    return draft.kind !== 'schedule' || draft.repeat !== 'weekly' || draft.days.length > 0;
+    return clockProblem(draft) === null;
 }
 
 /** The row can be saved: a name and a sentence, what its start needs, or the agent that does it. */

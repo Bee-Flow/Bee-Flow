@@ -1,27 +1,29 @@
 /**
  * Step 3 of "New assignment": the test and its result, then "Turn on" (./useAssignmentTest.ts does the work). What the
- * test produced is shown as the member would have received it; with fixed steps nothing was sent, without them the
- * page said before the start that the test runs once for real. A test that did not work says so, in plain words, with
+ * test produced is shown as the member would have received it. A failure says
  * what can be done about it; only one that worked has a tick and "Turn on".
  */
 import type { ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
-import { canApprove } from '@/api/coworkState';
+import { passedSetupTest } from '@/api/coworkState';
+import type { CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
+import { useStartGuard } from '../useStartGuard';
+import StartSummary from './StartSummary';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import { keepLineBreaks } from '../task/coworkTaskModel';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import CoworkEffectPreview from '../task/CoworkEffectPreview';
 import CoworkPlannerWords from '../task/CoworkPlannerWords';
+import DeliveryNotice from '../task/DeliveryNotice';
 import { recipientWord } from '../task/coworkTaskSendsModel';
 import type { TestPhase } from './useAssignmentTest';
 import { MUTED, PANEL } from './assignmentUi';
 
 export interface AssignmentTestStepProps {
+    payload?: CoworkPayload | CoworkTriggerPayload;
     state: TestPhase;
-    /** It gets fixed steps: the test sends nothing. */
-    steps: boolean;
     onStart: () => void;
     /** The same assignment once more; null while there is none yet (then the start is tried again). */
     onAgain: (() => void) | null;
@@ -42,23 +44,11 @@ export interface AssignmentTestStepProps {
 }
 
 type Tested = Extract<TestPhase, { phase: 'tested' }>;
-type Ran = Extract<TestPhase, { phase: 'ran' }>;
-
-/** How the test ended: it worked, it did not, or it waits for something; null while it has not ended. */
-type Verdict = 'good' | 'bad' | 'waits' | 'stopped' | null;
-
-const WAITING_RUN = new Set(['needs_review', 'waiting', 'awaiting_approval']);
-
-function ranVerdict({ run }: Ran): Verdict {
-    if (run.status === 'success') return 'good';
-    if (WAITING_RUN.has(run.status)) return 'waits';
-    return run.status === 'stopped' ? 'stopped' : 'bad';
-}
+type Verdict = 'good' | 'bad' | 'stopped' | null;
 
 function verdictOf(state: TestPhase): Verdict {
     switch (state.phase) {
-        case 'tested': return canApprove(state.plan) ? 'good' : 'bad';
-        case 'ran': return ranVerdict(state);
+        case 'tested': return passedSetupTest(state.plan) ? 'good' : 'bad';
         case 'failed': return 'bad';
         case 'stopped': return 'stopped';
         default: return null;
@@ -90,7 +80,6 @@ function progressWords(state: TestPhase, t: TranslateFn): string | null {
             ? t('assignments.test.testing_step', 'Testing step {step} of {total}: {title}. Nothing is sent.', { step: state.step.number, total: state.step.total, title: state.step.title })
             : t('assignments.test.testing', 'Testing once. Nothing is sent.');
     }
-    if (state.phase === 'running') return t('assignments.test.running', 'Bee is doing it once now…');
     return null;
 }
 
@@ -140,6 +129,7 @@ function GoodTest({ plan, t }: { plan: PlanOfTest; t: TranslateFn }) {
             <p className={MUTED}>{to
                 ? t('assignments.test.would_send', 'From the test, on your real data. It would have gone to {who}. Nothing was sent.', { who: to })
                 : t('assignments.test.nothing_sent', 'From the test, on your real data. Nothing was sent.')}</p>
+            <DeliveryNotice plan={plan} t={t} />
             <TestOutput plan={plan} t={t} />
             {!result?.text && <p className="m-0" data-testid="assignment-test-result">{t('assignments.test.no_output', 'The test went through, but there was nothing to show this time.')}</p>}
             {problems.length > 0 && <Banner tone="warning" message={problems.join(' ')} />}
@@ -174,25 +164,8 @@ function TestedResult({ state, good, t }: { state: Tested; good: boolean; t: Tra
     );
 }
 
-/** What the one real run without fixed steps answered. */
-function RanResult({ state, t }: { state: Ran; t: TranslateFn }) {
-    const { run } = state;
-    const verdict = ranVerdict(state);
-    const text = verdict === 'good' ? run.result || run.plain || '' : run.result || '';
-    return (
-        <>
-            {verdict === 'bad' && <Banner tone="danger" message={run.plain || t('assignments.test.failed_run', 'The test did not finish. Open the assignment to see why.')} />}
-            {verdict === 'waits' && <p className="m-0">{run.plain || t('cowork_home_flow.test.waits', 'Bee did its part and now waits for your answer. Open the assignment to give it.')}</p>}
-            {text && <ResultText text={text} />}
-            {verdict === 'good' && !text && <p className="m-0" data-testid="assignment-test-result">{t('assignments.test.no_output', 'The test went through, but there was nothing to show this time.')}</p>}
-            {verdict === 'bad' && <Technical lines={run.error ? [run.error] : []} t={t} />}
-        </>
-    );
-}
-
 function Result({ state, verdict, t }: { state: TestPhase; verdict: Verdict; t: TranslateFn }) {
     if (state.phase === 'tested') return <TestedResult state={state} good={verdict === 'good'} t={t} />;
-    if (state.phase === 'ran') return <RanResult state={state} t={t} />;
     if (state.phase === 'failed') return <Banner tone="danger" message={state.message} />;
     if (state.phase === 'stopped') return <p className="m-0">{t('cowork_home_flow.test.stopped', 'You stopped the test. The assignment has no steps yet, so it does not run.')}</p>;
     return null;
@@ -203,7 +176,6 @@ function Heading({ verdict, created, t }: { verdict: Verdict; created: boolean; 
     const words: Record<NonNullable<Verdict>, string> = {
         good: t('assignments.test.result_heading', 'Test result'),
         bad: created ? t('cowork_home_flow.test.bad_heading', 'The test did not work') : t('cowork_home_flow.test.refused_heading', 'It could not be created'),
-        waits: t('cowork_home_flow.test.waits_heading', 'It waits for you'),
         stopped: t('cowork_home_flow.test.stopped_heading', 'Stopped'),
     };
     return (
@@ -215,56 +187,65 @@ function Heading({ verdict, created, t }: { verdict: Verdict; created: boolean; 
     );
 }
 
-const Buttons = ({ children }: { children: ReactNode }) => <div className="flex flex-wrap gap-2">{children}</div>;
+const Buttons = ({ children }: { children: ReactNode }) => <div className="cowork-wizard-actions">{children}</div>;
 
 /** Before the start: what the test does, and the way back. */
-function Intro({ steps, onBack, onStart, t }: Pick<AssignmentTestStepProps, 'steps' | 'onBack' | 'onStart'> & { t: TranslateFn }) {
+function Intro({ onBack, onStart, onAgain, blocked, t }: Pick<AssignmentTestStepProps, 'onBack' | 'onStart' | 'onAgain'> & { blocked: boolean; t: TranslateFn }) {
     return (
         <>
-            {steps
-                ? <p className={MUTED}>{t('assignments.test.intro_steps', 'Bee sets up the steps and runs them once on your real data. Nothing is sent or changed.')}</p>
-                : <Banner tone="warning" message={t('assignments.test.intro_ai', 'Without fixed steps there is no dry run: the test does the work once for real, and what Bee sends goes out.')} />}
+            <p className={MUTED}>{t('assignments.test.intro_steps', 'Bee sets up the steps and runs them once on your real data. Nothing is sent or changed.')}</p>
+            {onAgain && <p className={MUTED}>{t('cowork_routines.test.replacing', 'Starting this test replaces the previous unapproved test.')}</p>}
             <Buttons>
                 <Button variant="secondary" onClick={onBack}>{t('assignments.back', 'Back')}</Button>
-                <Button variant="primary" onClick={onStart} data-testid="assignment-test-start">{t('assignments.test.start', 'Start the test')}</Button>
+                <Button variant="primary" disabled={blocked} onClick={onStart} data-testid="assignment-test-start">{t('assignments.test.start', 'Start the test')}</Button>
             </Buttons>
         </>
     );
 }
 
 /** After the test: the one thing to do next, and the ways out that fit how it ended. */
-function Outcome({ state, verdict, t, ...p }: AssignmentTestStepProps & { verdict: Verdict; t: TranslateFn }) {
+function Outcome({ state, verdict, t, blocked, ...p }: AssignmentTestStepProps & { verdict: Verdict; blocked: boolean; t: TranslateFn }) {
     const id = 'id' in state ? state.id : null;
-    const turnOn = verdict === 'good' || state.phase === 'untestable';
-    const retry = verdict === 'bad' || verdict === 'stopped';
+    const turnOn = verdict === 'good';
+    const retry = (verdict === 'bad' || verdict === 'stopped') && !(state.phase === 'failed' && state.retained);
     return (
         <Buttons>
-            {(state.phase === 'untestable' || (retry && !id)) && <Button variant="secondary" onClick={p.onBack}>{t('assignments.back', 'Back')}</Button>}
+            {retry && !id && <Button variant="secondary" onClick={p.onBack}>{t('assignments.back', 'Back')}</Button>}
             {retry && id && <Button variant="secondary" onClick={p.onReword}>{t('assignments.review.edit_description', 'Change the description')}</Button>}
-            {id && <Button variant={verdict === 'waits' ? 'primary' : 'secondary'} onClick={() => p.onOpen(id)}>{t('assignments.test.open', 'Open the assignment')}</Button>}
-            {retry && <Button variant="primary" onClick={id && p.onAgain ? p.onAgain : p.onStart} data-testid="assignment-test-again">{t('cowork_task.retry', 'Try again')}</Button>}
+            {id && <Button variant="secondary" onClick={() => p.onOpen(id)}>{t('assignments.test.open', 'Open the assignment')}</Button>}
+            {retry && <Button variant="primary" disabled={blocked} onClick={id && p.onAgain ? p.onAgain : p.onStart} data-testid="assignment-test-again">{t('cowork_task.retry', 'Try again')}</Button>}
             {turnOn && <Button variant="primary" busy={p.turningOn} onClick={p.onTurnOn} data-testid="assignment-turn-on">{t('assignments.turn_on', 'Turn on')}</Button>}
         </Buttons>
     );
 }
 
+/** Once a held item exists, it has its own recovery path after approval. */
+function useBeforeTest({ state, payload, onStart }: AssignmentTestStepProps) {
+    const preview = state.phase === 'idle' || (state.phase === 'failed' && !state.id) ? payload : null;
+    const guard = useStartGuard(preview ?? null);
+    const start = () => { if (guard.check()) onStart(); };
+    return { preview, start, warning: guard.warning };
+}
+
 export default function AssignmentTestStep(props: AssignmentTestStepProps) {
-    const { state, steps, onStop, stopping, stopError, turnOnError } = props;
+    const { state, onStop, stopping, stopError, turnOnError } = props;
     const { t } = useTranslation();
     const progress = progressWords(state, t);
     const verdict = verdictOf(state);
-    const ended = verdict !== null || state.phase === 'untestable';
+    const ended = verdict !== null;
     const stoppable = !!progress && state.phase !== 'creating';
+    const { preview, start, warning } = useBeforeTest(props);
     return (
         <section className={`${PANEL} flex flex-col gap-4 p-4 sm:p-6`} aria-labelledby="assignment-test-heading" data-testid="assignment-test" data-verdict={verdict ?? undefined}>
             <h2 id="assignment-test-heading" tabIndex={-1} className="m-0 text-[length:var(--ui-text-lg)] font-semibold outline-none"><Heading verdict={verdict} created={!('id' in state && state.id === null)} t={t} /></h2>
-            {state.phase === 'idle' && <Intro {...props} t={t} />}
+            {preview && <StartSummary payload={preview} expired={!!warning} />}
+            {warning && <Banner tone="danger" message={warning} />}
+            {state.phase === 'idle' && <Intro {...props} onStart={start} blocked={!!warning} t={t} />}
             {progress && <Progress message={progress} stop={stoppable ? { onStop, stopping, stopError } : null}
-                hint={steps && stoppable ? t('cowork_home_flow.test.time', 'This usually takes 1 to 2 minutes. You can leave this page: it goes on, and you find it under Assignments.') : null} />}
-            {state.phase === 'untestable' && <p className={MUTED}>{t('assignments.test.on_mail', 'This assignment starts when a new e-mail arrives, so it can only be tried on a real e-mail. Bee prepares a draft and does not send it.')}</p>}
+                hint={stoppable ? t('cowork_home_flow.test.time', 'This usually takes 1 to 2 minutes. You can leave this page: it goes on, and you find it under Assignments.') : null} />}
             <Result state={state} verdict={verdict} t={t} />
             {turnOnError && <Banner tone="danger" message={turnOnError} />}
-            {ended && <Outcome {...props} verdict={verdict} t={t} />}
+            {ended && <Outcome {...props} verdict={verdict} onStart={start} blocked={!!warning} t={t} />}
         </section>
     );
 }

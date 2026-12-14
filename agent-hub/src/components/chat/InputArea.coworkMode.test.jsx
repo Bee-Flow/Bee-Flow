@@ -42,14 +42,13 @@ vi.mock('../skills/ActiveSkillChips', () => ({ default: () => null }));
 vi.mock('../skills/SkillsPopover', () => ({ default: () => null }));
 vi.mock('./Voice/VoiceInlinePanel', () => ({ default: () => null }));
 
-// InputArea reaches for the network on mount (skills, integrations, settings).
-// None of that matters here — stub it to a quiet 200, except /ai/user-settings,
-// which decides whether the app picker has anything to show: its whole
-// catalogue is filtered on isGoogleUser/isMicrosoftUser, and an empty result
-// makes the picker hide itself.
+// The picker needs a connected app that the agent can use and Cowork policy allows.
+// A Google sign-in alone does not grant unattended access to Gmail.
 beforeEach(() => {
     invalidateShieldStatus();
     vi.spyOn(global, 'fetch').mockImplementation(async (url) => {
+        if (String(url).endsWith('/agents/tool-catalog')) return Response.json({ apps: [{ id: 'gmail', label: 'Gmail', available: true }] });
+        if (String(url).endsWith('/cowork/policy/mine')) return Response.json({ unattendedApps: ['gmail'], readOnly: false });
         const body = String(url).includes('/ai/user-settings')
             ? { isGoogleUser: true, enabledApps: null, orgEnabledIntegrations: null }
             : {};

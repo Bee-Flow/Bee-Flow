@@ -8,7 +8,7 @@ custom_edit_url: null
 
 # Endpoint reference
 
-Every route the server mounts, 2250 in all, read from the running app rather than written by hand. 1461 of them declare a request schema (body, query or path parameters), shown below as fields; the other 789 say "No request schema". The same data as an OpenAPI 3.1 document: [openapi.json](pathname:///openapi.json).
+Every route the server mounts, 2250 in all, read from the running app rather than written by hand. 1462 of them declare a request schema (body, query or path parameters), shown below as fields; the other 788 say "No request schema". The same data as an OpenAPI 3.1 document: [openapi.json](pathname:///openapi.json).
 
 ## How to read it
 
@@ -29,7 +29,7 @@ Every route the server mounts, 2250 in all, read from the running app rather tha
 | [`/api/branding`](./reference/api-branding.md) | 10 | 2 |
 | [`/api/cms`](./reference/api-cms.md) | 81 | 42 |
 | [`/api/compliance`](./reference/api-compliance.md) | 121 | 77 |
-| [`/api/cowork`](./reference/api-cowork.md) | 97 | 67 |
+| [`/api/cowork`](./reference/api-cowork.md) | 97 | 68 |
 | [`/api/datatables`](./reference/api-datatables.md) | 47 | 37 |
 | [`/api/drive-connections`](./reference/api-drive-connections.md) | 10 | 10 |
 | [`/api/dsr`](./reference/api-dsr.md) | 14 | 9 |
@@ -58,4 +58,4 @@ Every route the server mounts, 2250 in all, read from the running app rather tha
 | [`/api/webpages-preview`](./reference/api-webpages-preview.md) | 18 | 3 |
 | [`/auth`](./reference/auth.md) | 182 | 96 |
 | [Other endpoints](./reference/other.md) | 249 | 138 |
-| **Total** | **2250** | **1461** |
+| **Total** | **2250** | **1462** |

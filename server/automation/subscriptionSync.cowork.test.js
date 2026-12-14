@@ -6,7 +6,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert');
-const { syncCoworkMailTrigger, revokeCoworkMailTrigger, assertMailTriggerReady, connectedMailProviders, _setDepsForTests } = require('./subscriptionSync');
+const { syncCoworkMailTrigger, revokeCoworkMailTrigger, revokeAfterDiscard, assertMailTriggerReady, connectedMailProviders, _setDepsForTests } = require('./subscriptionSync');
 
 /** @type {any[]} */ let rows = [];
 /** @type {any[]} */ const created = [];
@@ -17,6 +17,10 @@ const { syncCoworkMailTrigger, revokeCoworkMailTrigger, assertMailTriggerReady, 
 let baseUrl = 'https://bee.example.test';
 
 _setDepsForTests({
+    mailProviders: (id, current) => require('../core/cowork/mailAccess.mts').allowedMailProviders(id, current, {
+        policy: async () => require('../core/entitlements/coworkPolicy.mts').OPEN_POLICY,
+        gate: async () => ({ effectiveIntegrations: new Set(['outlook', 'gmail']), isAppOn: () => true }),
+    }),
     automationStore: {
         getSubscriptionsForCoworkSchedule: async () => rows,
         deleteSubscriptionsForCoworkSchedule: async (/** @type {string} */ id) => { deleted.push(id); rows = []; },
@@ -96,6 +100,15 @@ test('a paused item, or one that is not an event item, has no subscription: revo
     await syncCoworkMailTrigger(schedule({ triggerKind: 'schedule', trigger: null }));
     assert.deepStrictEqual(deleted, ['cw1']);
     assert.strictEqual(created.length, 0);
+});
+
+test('a conditional discard preserves the live mailbox until the schedule has actually been deleted', async () => {
+    rows = [{ id: 'old', userId: 'u9', provider: 'msgraph', externalRef: 'ext-9' }];
+    const afterDelete = await revokeAfterDiscard('cw1');
+    assert.deepStrictEqual([revoked, deleted], [[], []]);
+    rows = [];
+    await afterDelete();
+    assert.deepStrictEqual(revoked, ['ext-9']);
 });
 
 test('revokeCoworkMailTrigger revokes at Graph with the owner of the row, then deletes', async () => {

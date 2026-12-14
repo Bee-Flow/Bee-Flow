@@ -1,9 +1,8 @@
 // The composer and a brief about each new mail (./coworkMailStart.ts): with a mail app connected and fixed steps, the
-// held draft starts on a new mail; without a mail app it stays on the clock and the schedule question is asked.
+// held draft starts on a new mail; a missing mailbox never changes the request into a timer.
 import { act } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/render';
-import { needsScheduleAnswer } from './coworkConfirmModel';
 import useCoworkComposer, { type UseCoworkComposerReturn } from './useCoworkComposer';
 
 const composeCowork = vi.fn();
@@ -43,12 +42,16 @@ describe('a brief about each new mail', () => {
         expect(api.draft?.payload).toMatchObject({ triggerKind: 'app_event', trigger: { provider: 'msgraph' }, setup: { steps: true } });
     });
 
-    it('stays on the clock and asks when, saying why, when no mail app is connected', async () => {
-        listCoworkMailProviders.mockResolvedValue([]);
+    it.each(['empty', 'error'])('leaves no actionable preview if mailbox access is %s', async mode => {
+        listCoworkMailProviders.mockResolvedValueOnce(['gmail']);
+        if (mode === 'error') listCoworkMailProviders.mockRejectedValueOnce(new Error('unavailable'));
+        else listCoworkMailProviders.mockResolvedValueOnce([]);
         const api = harness();
         await act(async () => { await api.submit(BRIEF); });
-        expect(api.draft?.payload).not.toHaveProperty('triggerKind');
-        expect(api.draft?.spec?.mailStartGap).toBe('no_mail_app');
-        expect(api.draft && needsScheduleAnswer(api.draft)).toBe(true);
+        expect(api.draft?.payload).toMatchObject({ trigger: { provider: 'gmail' } });
+        await act(async () => { await api.submit(BRIEF); });
+        expect(api.draft).toBeNull();
+        expect(api.error).toMatch(/mailbox/);
+        expect(api.error).not.toMatch(/Gmail|Outlook/);
     });
 });

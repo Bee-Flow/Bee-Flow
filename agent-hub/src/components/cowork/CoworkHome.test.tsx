@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/render';
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
+import { EntitlementsProvider } from '../licensing/EntitlementsContext';
 import CoworkHome from './CoworkHome';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { CoworkNeed } from '@/api/coworkNeedsYou';
@@ -28,6 +29,7 @@ function serve({ needs = [], budget = null, readOnly = false, shared = [], desks
         if (path === '/api/cowork/policy/mine') return jsonResponse({ ceiling: 'on_its_own', readOnly, unattendedApps: null });
         if (path === '/api/cowork/shared') return jsonResponse({ items: shared });
         if (path === '/api/cowork/desks') return jsonResponse({ desks });
+        if (path.endsWith('/agents/tool-catalog')) return jsonResponse({ apps: [{ id: 'outlook', available: mailProviders.includes('msgraph') }] });
         if (path === '/api/cowork/mail-providers') return jsonResponse({ providers: mailProviders });
         if (path.startsWith('/api/cowork/desks/')) return jsonResponse({ desk: { id: 'd1', name: 'Supplier desk', isOwner: true, ownerName: 'Ann' }, members: [], roles: [], colleagues: [] });
         return jsonResponse({});
@@ -48,17 +50,18 @@ describe('CoworkHome', () => {
         stubRecordingFetch(({url, method}) => {
             const path = new URL(url, 'http://x').pathname;
             if (path === '/api/cowork' && method === 'GET') return jsonResponse({schedules: [], maxSchedules: 10});
+            if (path.endsWith('/my-entitlements')) return jsonResponse({ tier: 'full', effective: { core: ['automations'] } });
             if (path === '/api/cowork/compose') return jsonResponse({title: 'Inbox', repeatInterval: 'daily', timeOfDay: '09:00'});
             if (path === '/api/cowork' && method === 'POST') return jsonResponse({id: 'new', title: 'Inbox', setup: {steps: 'wanted'}});
             if (path === '/api/cowork/new/plan/make') return jsonResponse({job});
             if (path === '/api/cowork/new/plan') return jsonResponse({automationId: 'auto-1', draft: null, approved: null, widens: [], upToDate: false, job});
             return jsonResponse({});
         });
-        renderWithClient(<CoworkHome guided onOpenTask={open} onOpenPanel={() => {}} onAskTask={ask} />);
+        renderWithClient(<EntitlementsProvider><CoworkHome guided onOpenTask={open} onOpenPanel={() => {}} onAskTask={ask} /></EntitlementsProvider>);
         const user = userEvent.setup();
         const composer = screen.getByRole('textbox', {name: 'Ask Bee…'});
         await user.type(composer, 'Every day at 9, summarise my mail{Enter}');
-        await user.click(await screen.findByRole('button', {name: 'Start'}));
+        await user.click(await screen.findByRole('button', {name: 'Set up and test'}));
         await screen.findByTestId('cowork-setup');
         await user.type(composer, 'How many messages');
         job = { ...job, status: 'done' };

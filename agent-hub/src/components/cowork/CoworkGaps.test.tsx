@@ -20,7 +20,7 @@ const TIERS = { auto: {}, fast: {}, thinking: {} };
 function serve({ list = {}, spec = WEEKLY }: { list?: object; spec?: CoworkSpec } = {}) {
     calls = stubRecordingFetch((call) => {
         const path = pathOf(call);
-        if (path.endsWith('/agents/tool-catalog')) return jsonResponse({ apps: [{ id: 'outlook', label: 'Outlook', available: true }], degraded: false });
+        if (path.endsWith('/agents/tool-catalog')) return jsonResponse({ apps: [{ id: 'fireflies', label: 'Fireflies.ai', available: true }], degraded: false });
         if (path.endsWith('/ai/user-settings')) return jsonResponse({ hasFirefliesKey: true, isGoogleUser: true });
         if (path.endsWith('/policy/mine')) return jsonResponse({ unattendedApps: null, readOnly: false });
         if (path.endsWith('/config/tiers-for-user')) return jsonResponse(TIERS);
@@ -68,7 +68,7 @@ describe('the orb landing, before an assignment exists', () => {
         await user.click(within(card).getByText('Apps and model'));
         await user.selectOptions(await within(card).findByLabelText('Add an app'), 'Fireflies.ai');
         await user.selectOptions(within(card).getByRole('combobox', { name: 'AI model' }), 'fast');
-        await user.click(within(card).getByRole('button', { name: 'Start' }));
+        await user.click(within(card).getByRole('button', { name: 'Turn on' }));
         await waitFor(() => expect(calls.some((c) => c.method === 'POST' && pathOf(c) === '/api/cowork')).toBe(true));
         const body = calls.find((c) => c.method === 'POST' && pathOf(c) === '/api/cowork')?.body as { enabledApps?: string[]; modelTier?: string };
         expect(body.enabledApps).toContain('fireflies');

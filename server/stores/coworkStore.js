@@ -64,6 +64,9 @@ async function _initDB() {
     // silent catch (boot/bootMigrations.test.js explains that rule).
     await runDdl('coworkStore', [
         `ALTER TABLE cowork_runs ADD COLUMN IF NOT EXISTS produced_output BOOLEAN`,
+        // A retry can arrive on another server while the original response is still in flight.
+        `ALTER TABLE cowork_schedules ADD COLUMN IF NOT EXISTS creation_key_hash TEXT`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_cowork_creation_key ON cowork_schedules(user_id, creation_key_hash) WHERE creation_key_hash IS NOT NULL`,
         // The review queue and the per-run activity.
         ...RUN_COLUMNS,
         ...PLAN_DDL, // plans: the approved plan of an item, the automation run behind a run of one
@@ -73,18 +76,34 @@ async function _initDB() {
 
 // ── CRUD ────────────────────────────────────────────────
 
-async function createSchedule(fields) {
+const creationHash = (/** @type {string} */ key) => crypto.createHash('sha256').update(key).digest('hex');
+
+/** Recovery after a lost response must never reveal an assignment of another account.
+ * @param {string} userId
+ * @param {string} key
+ * @returns {Promise<string | null>} */
+async function getCreationId(userId, key) {
+    await initDB();
+    const row = await getOne('SELECT id FROM cowork_schedules WHERE user_id = $1 AND creation_key_hash = $2', [userId, creationHash(key)]);
+    return row?.id ?? null;
+}
+
+/** A duplicate confirmation returns null so no caller starts work or connects a mailbox twice. */
+async function createSchedule(fields, creationKey = '') {
     await initDB();
     const { userId, title, nextRunAt } = fields;
     const id = crypto.randomUUID();
-    await run(
+    const keyHash = creationKey ? creationHash(creationKey) : null;
+    const inserted = await run(
         `INSERT INTO cowork_schedules
            (id, user_id, title, prompt, repeat_interval, next_run_at, model_tier,
             timezone, tools_enabled, agent_id, days_of_week, time_of_day, enabled_apps,
-            trigger_kind, trigger_json, setup_state, setup_json, independence, anchor_day)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
-        [id, userId, ...insertValues(fields), fields.initialSetup?.state ?? null, fields.initialSetup?.json ?? null, fields.initialSetup?.independence ?? null, fields.anchorDay ?? null],
+            trigger_kind, trigger_json, setup_state, setup_json, independence, anchor_day, creation_key_hash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+         ON CONFLICT (user_id, creation_key_hash) WHERE creation_key_hash IS NOT NULL DO NOTHING`,
+        [id, userId, ...insertValues(fields), fields.initialSetup?.state ?? null, fields.initialSetup?.json ?? null, fields.initialSetup?.independence ?? null, fields.anchorDay ?? null, keyHash],
     );
+    if (keyHash && inserted.rowCount === 0) return null;
     log.info(`[CoworkStore] Created "${title}" for user ${userId}, next run: ${nextRunAt}`);
     return getSchedule(id);
 }
@@ -128,22 +147,33 @@ function extraSetOf(updates) {
 /**
  * An update of an item, with what else it means: new instructions first write down what they were (./coworkBrief.mts),
  * and a new moment is the one its day of the month is counted from (./coworkClock.mts anchorAfter).
+ * @param {string} id
+ * @param {ItemUpdates & Record<string, unknown>} updates
+ * @param {import('./coworkClock.mts').PauseState} [expected]
  */
-async function updateSchedule(id, updates) {
+async function updateSchedule(id, updates, expected) {
     await initDB();
+    /** @type {Array<{ col: string, value: string | boolean }>} */
+    const where = [{ col: 'id', value: id }];
+    // Older rows can have no reason, or be over by their dates alone. Compare their derived state under lock.
+    const derived = expected === 'ended' || expected === 'unspecified';
+    if (expected) where.push({ col: 'is_active', value: expected === 'active' });
+    if (expected && expected !== 'active' && !derived) where.push({ col: 'inactive_reason', value: expected });
     const built = buildUpdate({
         table: 'cowork_schedules',
         updates,
         columnMap: SCHEDULE_FIELDS,
         extraSet: extraSetOf(updates),
-        where: [{ col: 'id', value: id }],
+        // A newer review or access hold must survive a resume from an out-of-date list.
+        where,
         quoteCols: true,
     });
     if (!built) return false;
-    if (!changesBrief(updates) && updates.nextRunAt === undefined) return (await run(built.sql, built.params)).rowCount > 0;
+    if (!derived && !changesBrief(updates) && updates.nextRunAt === undefined) return (await run(built.sql, built.params)).rowCount > 0;
     return withTransaction(async (client) => {
         const { rows: [row] } = await client.query('SELECT * FROM cowork_schedules WHERE id = $1 FOR UPDATE', [id]);
         if (!row) return false;
+        if (expected && (row.is_active ? 'active' : rowToSchedule(row)?.inactiveReason ?? 'unspecified') !== expected) return false;
         await keepBriefBefore(client, row, updates);
         if (updates.nextRunAt !== undefined) await client.query('UPDATE cowork_schedules SET anchor_day = $2 WHERE id = $1', [id, anchorAfter(row, updates)]);
         return (await client.query(built.sql, built.params)).rowCount > 0;
@@ -152,15 +182,21 @@ async function updateSchedule(id, updates) {
 
 /**
  * @param {string} id
+ * @param {{ onlySetup?: boolean }} [options]
  */
-async function deleteSchedule(id) {
+async function deleteSchedule(id, { onlySetup = false } = {}) {
     await initDB();
     const owned = await ownAutomationIds(id);
     // cowork_runs cascades on the FK — the history goes with the schedule. So do the
     // automations Cowork made for it (its plan, earlier plans, a goal's check): their
     // cowork_schedule_id cascades in this same statement. An automation its owner chose
     // as the steps themselves names no item and stays.
-    const { rowCount } = await run('DELETE FROM cowork_schedules WHERE id = $1', [id]);
+    // Check at the point of deletion: approval in another tab can race a retry.
+    const guard = onlySetup ? ` AND setup_state IN ('wanted', 'failed') AND plan_id IS NULL
+        AND run_count = 0 AND last_run_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM cowork_runs WHERE schedule_id = $1)
+        AND NOT EXISTS (SELECT 1 FROM cowork_plan_jobs WHERE schedule_id = $1 AND status = 'running')` : '';
+    const { rowCount } = await run('DELETE FROM cowork_schedules WHERE id = $1' + guard, [id]);
     if (rowCount > 0) await purgeUsageIndexes(owned);
     return rowCount > 0;
 }
@@ -487,6 +523,7 @@ async function markError(id, error, close = {}) {
 
 module.exports = {
     createSchedule,
+    getCreationId,
     getSchedule,
     getSchedules,
     updateSchedule,

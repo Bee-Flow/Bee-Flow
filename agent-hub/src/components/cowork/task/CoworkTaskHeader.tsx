@@ -9,7 +9,7 @@
 import { Pause, Play, Share2, Trash2 } from 'lucide-react';
 import { SWAP } from '../coworkMotion';
 import { isMailTriggerItem } from '../mailTrigger';
-import { oneOffRan } from '@/utils/coworkTaskState';
+import { oneOffRan, waitsForSteps } from '@/utils/coworkTaskState';
 import CoworkStatusPill from '../CoworkStatusPill';
 import { BTN_PRIMARY, BTN_QUIET, META, ROW_ACTIONS } from './taskUi';
 import type { CoworkItem } from '@/api/cowork.types';
@@ -51,7 +51,8 @@ export function heldWords(heldBy: HeldBy, t: TranslateFn): string | null {
 }
 
 interface ActionsProps {
-    item: Pick<CoworkItem, 'id' | 'isActive' | 'triggerKind' | 'trigger' | 'repeatInterval' | 'daysOfWeek' | 'lastRunAt' | 'nextRunAt'>;
+    item: Pick<CoworkItem, 'id' | 'isActive' | 'triggerKind' | 'trigger' | 'repeatInterval' | 'daysOfWeek' | 'lastRunAt' | 'nextRunAt'
+        | 'inactiveReason' | 'setup' | 'planId' | 'independence'>;
     heldBy: HeldBy;
     /** A change of this task is being saved. */
     busy: boolean;
@@ -73,6 +74,13 @@ function DeleteAction({ onDelete, disabled, t }: { onDelete?: () => void; disabl
     );
 }
 
+/** A pending approval or missing start time needs its own action in both task views. */
+export function canPauseOrResume(item: ActionsProps['item']) {
+    if (waitsForSteps(item)) return false;
+    if (item.isActive !== false) return !oneOffRan(item);
+    return item.inactiveReason !== 'ended' && item.inactiveReason !== 'choose_time' && item.inactiveReason !== 'review';
+}
+
 /** Run now, Pause or Resume, Share, Delete. A task a new mail starts cannot be run by hand, and says so. */
 export function CoworkTaskActions({ item, heldBy, busy, onRunNow, onToggle, onShare, onDelete, t }: ActionsProps) {
     const paused = item.isActive === false;
@@ -82,7 +90,7 @@ export function CoworkTaskActions({ item, heldBy, busy, onRunNow, onToggle, onSh
     const whyId = `cowork-task-held-${item.id}`;
     const secondary = <div className={ROW_ACTIONS}>
         {/* A one-off that ran has nothing left to pause. */}
-        {!(oneOffRan(item) && !paused) && <button type="button" className={BTN_QUIET} disabled={live || busy} title={live ? why ?? undefined : undefined} onClick={onToggle}>
+        {canPauseOrResume(item) && <button type="button" className={BTN_QUIET} disabled={live || busy} title={live ? why ?? undefined : undefined} onClick={onToggle}>
             {paused ? <Play aria-hidden="true" size={16} /> : <Pause aria-hidden="true" size={16} />}
             {paused ? t('cowork_task.action.resume', 'Resume') : t('cowork_task.action.pause', 'Pause')}
         </button>}

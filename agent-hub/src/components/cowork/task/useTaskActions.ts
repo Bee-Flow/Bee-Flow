@@ -12,6 +12,7 @@ import type { CoworkItem, CoworkRun } from '@/api/cowork.types';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { messageOf } from '@/utils/caughtError';
 import { runReaches, switchedWords } from './actionWords';
+import { switchRefusal } from '../coworkTaskStatus';
 import { clearStopping, markStopping } from '../stopping';
 import { runFailed, runLine, runStatus } from './coworkTaskModel';
 import { asksWords, hasOutput } from './taskMoment';
@@ -110,10 +111,10 @@ export function useTaskActions({ item, facts, nav, withBee, say }: { item: Cowor
     const run = () => { if (runReaches(item, facts.plan)) nav.setView('run'); else start(); };
     const setActive = (isActive: boolean) => once(async () => {
         try {
-            await change.mutateAsync({ isActive });
+            await change.mutateAsync(isActive && item.inactiveReason === 'owner' ? { isActive, resumeFrom: 'owner' } : { isActive });
             say(switchedWords(isActive, item, t, locale));
         } catch (error) {
-            refused(error);
+            say(switchRefusal(error, t) ?? messageOf(error, t('cowork_task.failed', 'That did not work. Try again.')));
             // Its one moment passed while it was paused: a new one is chosen first.
             if (refusalCode(error) === 'cowork_time_passed') nav.openSetting('when');
         }

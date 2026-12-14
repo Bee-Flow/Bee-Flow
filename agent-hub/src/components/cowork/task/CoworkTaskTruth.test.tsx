@@ -22,6 +22,12 @@ async function tell(user: ReturnType<typeof openTask>['user'], line: string) {
 const caption = () => document.querySelector('.cowork-activity-current')?.textContent ?? '';
 
 describe('a change asked of Bee before the first approval', () => {
+    it.each(MODES)('%s: review holds never offer Resume as an alternative to approval', async (_mode, openIn) => {
+        await openIn({ ...WAITING, item: { ...ITEM, isActive: false, inactiveReason: 'review', setup: { steps: 'wanted' } } });
+        await screen.findByTestId('cowork-task-header');
+        expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+    });
+
     it.each(MODES)('%s: the button she names is right there, and saves what she was told', async (_mode, openIn) => {
         const { user, sent } = await openIn({ ...WAITING });
         await tell(user, 'Make it short');

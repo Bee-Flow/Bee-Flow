@@ -20,6 +20,7 @@ const nodeRequire = createRequire(import.meta.url);
 /** Why an item is off (cowork_schedules.inactive_reason). */
 export const INACTIVE_REASONS = ['owner', 'ended', 'review', 'choose_time', 'budget', 'sign_in'] as const;
 export type InactiveReason = typeof INACTIVE_REASONS[number];
+export type PauseState = 'active' | 'unspecified' | InactiveReason;
 
 /** The reasons that are no more than "it is off": a one-off with one of these that ran is over. */
 const PLAINLY_OFF: ReadonlySet<string> = new Set(['', 'owner', 'ended']);

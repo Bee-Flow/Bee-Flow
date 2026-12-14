@@ -1,12 +1,20 @@
 import type { CoworkItem } from '@/api/cowork.types';
 
+type WithApproval = Pick<CoworkItem, 'setup' | 'independence'>;
+
+/** Match server core/cowork/taskSetup.mts. Only fixed steps can stop and ask. */
+export function requiresApproval(item: WithApproval): boolean {
+    if (item.independence === 'on_its_own') return false;
+    return item.setup?.askFirst === true || item.independence === 'asks_before_sending' || item.independence === 'asks_everything';
+}
+
 /**
  * The task waits for its owner before it runs at all: it was started to get fixed steps, and none is approved yet
  * (server core/cowork/taskSetup.mts heldForSetup). Nothing runs by itself, so no next run is promised.
  */
-export function waitsForSteps(item: Pick<CoworkItem, 'setup' | 'planId'> | null | undefined): boolean {
+export function waitsForSteps(item: Pick<CoworkItem, 'setup' | 'planId' | 'independence'> | null | undefined): boolean {
     const steps = item?.setup?.steps;
-    return (steps === 'wanted' || steps === 'failed') && !item?.planId;
+    return !!item && !item.planId && (steps === 'wanted' || steps === 'failed' || requiresApproval(item));
 }
 
 type ClockItem = Pick<CoworkItem, 'isActive' | 'nextRunAt' | 'repeatInterval' | 'daysOfWeek' | 'triggerKind'>;

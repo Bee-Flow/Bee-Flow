@@ -8,6 +8,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { mailboxAuth } from '../core/cowork/mailAccess.mts';
 import type { MailDraftRecord } from '../core/cowork/mailDrafts.mts';
 import { parseMailDraft, outlookDraftStatus, draftTotals } from '../core/cowork/mailDrafts.mts';
 
@@ -37,8 +38,7 @@ function defaultDeps(): Deps {
         listRuns: (id) => store.listMailDraftRuns(id),
         save: (id, runId, r) => store.saveMailDraft(id, runId, r),
         graph: async (userId) => {
-            const auth = nodeRequire('../auth/automationAuth.js') as { getProviderAuth: (u: string, p: string) => Promise<Record<string, unknown> | null> };
-            const cred = await auth.getProviderAuth(userId, 'microsoft');
+            const cred = await mailboxAuth(userId, 'outlook');
             if (!cred?.accessToken) return null;
             const { graphFetchFromTokens } = nodeRequire('../utils/emailProviderClients.js') as {
                 graphFetchFromTokens: (t: unknown, r: () => void, path: string, opts?: unknown) => Promise<Record<string, unknown>>;

@@ -18,16 +18,19 @@ interface OutlookMailboxPickerProps {
     onChange: (next: string | undefined) => void;
     /** For the trigger: a shared inbox is polled about once a minute. */
     polled?: boolean;
+    /** A live trigger must distinguish an unfinished choice of Shared ('') from My mailbox (undefined). */
+    requireSharedAddress?: boolean;
+    disabled?: boolean;
 }
 
-export default function OutlookMailboxPicker({ value, onChange, polled = false }: OutlookMailboxPickerProps) {
+export default function OutlookMailboxPicker({ value, onChange, polled = false, requireSharedAddress = false, disabled }: OutlookMailboxPickerProps) {
     const { t } = useTranslation();
     const id = useId();
     const stored = isOwnMailbox(value) ? '' : String(value);
     // "Shared" with no address typed yet is still the own mailbox on disk, so
     // the choice keeps its own state; an address from outside (undo, another
     // step in the same panel) re-opens it.
-    const [sharedChosen, setSharedChosen] = useState(stored !== '');
+    const [sharedChosen, setSharedChosen] = useState(stored !== '' || (requireSharedAddress && value === ''));
     const [text, setText] = useState(stored);
     if (stored !== '' && stored !== text.trim()) {
         setText(stored);
@@ -36,11 +39,12 @@ export default function OutlookMailboxPicker({ value, onChange, polled = false }
     const shared = sharedChosen || stored !== '';
 
     const chooseOwn = () => { setSharedChosen(false); setText(''); onChange(undefined); };
-    const chooseShared = () => { setSharedChosen(true); if (text.trim()) onChange(text.trim()); };
-    const type = (next: string) => { setText(next); onChange(next.trim() ? next.trim() : undefined); };
+    const draftAddress = (next: string) => requireSharedAddress && isOwnMailbox(next) ? '' : next.trim() || undefined;
+    const chooseShared = () => { setSharedChosen(true); if (requireSharedAddress || text.trim()) onChange(draftAddress(text)); };
+    const type = (next: string) => { setText(next); onChange(draftAddress(next)); };
 
     return (
-        <fieldset className="rounded-md border border-[var(--border-subtle)] p-3 space-y-2">
+        <fieldset disabled={disabled} className="rounded-md border border-[var(--border-subtle)] p-3 space-y-2">
             <legend className="px-1 text-xs font-medium text-[var(--text-secondary)]">{t('automations.outlook_mailbox.label', 'Mailbox')}</legend>
             <div className="flex flex-wrap gap-4 text-sm" role="radiogroup" aria-label={t('automations.outlook_mailbox.label', 'Mailbox')}>
                 <label className="inline-flex items-center gap-2">
@@ -52,13 +56,13 @@ export default function OutlookMailboxPicker({ value, onChange, polled = false }
                     {t('automations.outlook_mailbox.shared', 'Shared mailbox')}
                 </label>
             </div>
-            {shared && <SharedAddressField id={id} text={text} onType={type} polled={polled} />}
+            {shared && <SharedAddressField id={id} text={text} onType={type} polled={polled} required={requireSharedAddress} />}
         </fieldset>
     );
 }
 
 /** The address of the shared mailbox, with what the server would say about it. */
-function SharedAddressField({ id, text, onType, polled }: { id: string; text: string; onType: (next: string) => void; polled: boolean }) {
+function SharedAddressField({ id, text, onType, polled, required }: { id: string; text: string; onType: (next: string) => void; polled: boolean; required: boolean }) {
     const { t } = useTranslation();
     const status = useOptionalMicrosoft365Status();
     const needsReconnect = status.data?.connected === true && status.data.sharedMailboxGranted === false;
@@ -71,6 +75,7 @@ function SharedAddressField({ id, text, onType, polled }: { id: string; text: st
             <input
                 id={`${id}-address`}
                 type="email"
+                required={required}
                 autoComplete="off"
                 spellCheck={false}
                 value={text}

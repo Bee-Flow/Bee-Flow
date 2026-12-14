@@ -13,19 +13,18 @@
  * list, and who it sends to with "show me each message first" as its set-up (server usecases/coworkSetup.mts).
  */
 import { isAddress, sameAddress, sendsToList, withRecipient, type Recipients } from './coworkRecipients';
-import { cadenceLine, nextOccurrence, repeatLabel, toDateInput, toTimeInput } from './coworkSchedule';
-import type { CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
+import { WEEK_DAYS, WORK_DAYS, cadenceLine, nextOccurrence, repeatLabel, resolveWhen, toDateInput, toTimeInput } from './coworkSchedule';
+import type { CoworkPayload, CoworkTriggerPayload, MailProvider } from '@/api/cowork.types';
 import type { CoworkDraft } from './useCoworkComposer';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
 export { isAddress, withRecipient };
 export type { Recipients };
 
-export const WEEK_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+export { WEEK_DAYS };
 type WeekDay = typeof WEEK_DAYS[number];
 export type DayChoice = 'once' | 'day' | 'weekdays' | WeekDay;
 
-const WORK_DAYS: string[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
 const DEFAULT_TIME = '09:00';
 
 export const isClockPayload = (p: CoworkPayload | CoworkTriggerPayload): p is CoworkPayload => !('triggerKind' in p && p.triggerKind === 'app_event');
@@ -40,18 +39,23 @@ export function needsDay({ payload, spec }: CoworkDraft): boolean {
 }
 
 function knownDate(draft: CoworkDraft, now = new Date()): string | undefined {
-    const date = draft.spec?.firstRunDate;
+    if (!draft.spec) return undefined;
+    const { firstRunDate: date, timeOfDay: time, daysOfWeek, repeatInterval } = draft.spec;
     if (!date || date < toDateInput(now)) return undefined;
-    if (draft.spec?.timeOfDay && new Date(date + 'T' + draft.spec.timeOfDay) <= now) return undefined;
+    const days = daysOfWeek?.length ? daysOfWeek : repeatInterval === 'weekdays' ? WORK_DAYS : null;
+    const first = nextOccurrence(time || '12:00', days, { now, fromDate: date });
+    if (!first || (time && (toTimeInput(first) !== time || first <= now))) return undefined;
     return date;
 }
 
 export function scheduleInputs(draft: CoworkDraft) {
-    const { spec } = draft;
+    const { spec, payload } = draft;
+    const repeating = isClockPayload(payload) && !!(payload.repeatInterval || payload.daysOfWeek?.length);
     return {
         firstDate: knownDate(draft),
+        fromDate: repeating ? spec?.firstRunDate : undefined,
         knownTime: spec?.timeIsSuggested ? undefined : spec?.timeOfDay,
-        once: !!spec?.firstRunDate || spec?.oneOff === 'scheduled',
+        once: !repeating && (!!spec?.firstRunDate || spec?.oneOff === 'scheduled'),
     };
 }
 
@@ -62,7 +66,8 @@ export function needsScheduleAnswer(draft: CoworkDraft): boolean {
     if (spec?.startsOn === 'new_mail') return true;
     if (spec?.oneOff === 'now' && payload.startNow) return false;
     const { knownTime, once, firstDate } = scheduleInputs(draft);
-    const dated = once || ['monthly', 'quarterly', 'yearly'].includes(payload.repeatInterval ?? '');
+    if (spec?.firstRunDate && !firstDate) return true;
+    const dated = once || ['monthly', 'quarterly', 'yearly'].includes(String(payload.repeatInterval));
     return dated ? !firstDate || !knownTime : needsDay(draft) || (hasTimeOfDay(payload) && !knownTime);
 }
 
@@ -115,27 +120,41 @@ export function withDay(payload: CoworkPayload, choice: DayChoice, time: string,
     return rescheduled(payload, scheduleOf(choice), time, now);
 }
 
+function anchored(payload: CoworkPayload) {
+    if (payload.repeatInterval) return ['biweekly', 'monthly', 'quarterly', 'yearly'].includes(payload.repeatInterval);
+    return !payload.daysOfWeek?.length;
+}
+
 /** The draft at another time of day, on the days it already had. */
 export function withTime(payload: CoworkPayload, time: string, now: Date = new Date()): CoworkPayload {
     if (payload.repeatInterval === 'hourly') return payload;
-    return rescheduled(payload, { repeatInterval: payload.repeatInterval, ...(payload.daysOfWeek?.length ? { daysOfWeek: payload.daysOfWeek } : {}) }, time, now);
+    const { repeatInterval, daysOfWeek, startNow, nextRunAt } = payload;
+    const first = new Date(nextRunAt);
+    // Changing only the clock must not bring a future date or a fortnightly schedule forward.
+    if (!startNow && Number.isFinite(first.getTime())) {
+        const sameDay = resolveWhen('custom', { date: toDateInput(first), time });
+        if (sameDay && (sameDay > now || anchored(payload))) {
+            return { ...payload, nextRunAt: sameDay.toISOString(), ...(repeatInterval || daysOfWeek?.length ? { timeOfDay: time } : {}) };
+        }
+    }
+    return rescheduled(payload, { repeatInterval, ...(daysOfWeek?.length ? { daysOfWeek } : {}) }, time, now);
 }
 
 /** It runs at a time of day the card can show and change (not hourly, not on a mail). */
 export const hasTimeOfDay = (payload: CoworkPayload | CoworkTriggerPayload): boolean => isClockPayload(payload) && payload.repeatInterval !== 'hourly';
 
 /** "Every Monday", "Every weekday", "Every day", "Once, today", "Right away": the day part of When, without the time. */
-export function dayWords(payload: CoworkPayload | CoworkTriggerPayload, t: TranslateFn, now: Date = new Date()): string {
+export function dayWords(payload: CoworkPayload | CoworkTriggerPayload, t: TranslateFn, now: Date = new Date(), locale?: string): string {
     if (!isClockPayload(payload)) return t('cowork_home.confirm.on_mail', 'When a new e-mail arrives');
     if (payload.repeatInterval === 'hourly') return repeatLabel('hourly', t);
-    if (payload.repeatInterval || payload.daysOfWeek?.length) return cadenceLine({ ...payload, timeOfDay: null }, t);
+    if (payload.repeatInterval || payload.daysOfWeek?.length) return cadenceLine({ ...payload, timeOfDay: null }, t, locale);
     if (payload.startNow) return t('cowork_home.confirm.right_away', 'Right away');
     const first = new Date(payload.nextRunAt);
     if (first.toDateString() === now.toDateString()) return t('cowork_home.confirm.once_today', 'Once, today');
     const tomorrow = new Date(now);
     tomorrow.setDate(now.getDate() + 1);
     if (first.toDateString() === tomorrow.toDateString()) return t('cowork_home.confirm.once_tomorrow', 'Once, tomorrow');
-    return t('cowork_home.confirm.once_on', 'Once, {date}', { date: first.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) });
+    return t('cowork_home.confirm.once_on', 'Once, {date}', { date: first.toLocaleDateString(locale || undefined, { weekday: 'short', day: 'numeric', month: 'short', year: first.getFullYear() === now.getFullYear() ? undefined : 'numeric' }) });
 }
 
 /** Without one address. */
@@ -168,9 +187,12 @@ export type SchedulePart = Pick<CoworkPayload, 'repeatInterval' | 'nextRunAt' | 
 export interface ConfirmChoices {
     title?: string;
     schedule?: SchedulePart;
+    mailProvider?: MailProvider;
     /** The apps the task may use, by id. */
     apps?: string[];
     recipients?: Recipients;
+    /** An unconfirmed entry must be added or cleared before starting. */
+    addressDraft?: string;
     showFirst?: boolean;
     /** The agent the owner chose under "Change"; '' for none (Bee does it itself). */
     agentId?: string;
@@ -201,6 +223,15 @@ function withSchedule(payload: CoworkPayload, schedule: SchedulePart): CoworkPay
     return { ...rest, ...schedule };
 }
 
+/** Keep a mailbox choice only while it is still connected. Never transfer filters from another provider. */
+function reviewedStart({ payload, spec }: CoworkDraft, { mailProvider, schedule }: ConfirmChoices) {
+    if (isClockPayload(payload)) return { payload: schedule ? withSchedule(payload, schedule) : payload };
+    const providers = spec?.mailProviders?.length ? spec.mailProviders : [payload.trigger.provider];
+    const selected = providers.length === 1 ? providers[0] : providers.find(p => p === mailProvider);
+    const trigger = selected && selected !== payload.trigger.provider ? { provider: selected, event: 'mail.new' as const, filter: {} } : payload.trigger;
+    return { payload: { ...payload, trigger }, mail: { providers, selected } };
+}
+
 /** The four rows as the card shows them now. */
 export interface ConfirmView {
     title: string;
@@ -208,8 +239,10 @@ export interface ConfirmView {
     payload: CoworkPayload | CoworkTriggerPayload;
     /** The ids of the apps the task may use; null while nobody chose and the sentence names none (Cowork picks them). */
     apps: string[] | null;
+    mail?: { providers: MailProvider[]; selected?: MailProvider };
     deliveryRequested: boolean;
     recipients: Recipients;
+    addressDraft?: string;
     /** Someone other than the owner gets it: "Show me each message first" is offered. */
     sendsToOthers: boolean;
     showFirst: boolean;
@@ -226,22 +259,31 @@ function deliveryIn(draft: CoworkDraft, sentence: string, choices: ConfirmChoice
     return { deliveryRequested, recipients };
 }
 
+function draftAddress(choices: ConfirmChoices, clock: boolean, requested: boolean, unread?: boolean) {
+    return choices.addressDraft && (requested || unread) && clock ? { addressDraft: choices.addressDraft } : {};
+}
+
 /**
  * The card's rows: the owner's own choice where they made one, else what the sentence says. `sentence` is what they
  * typed (the draft's instruction may word it differently), `catalogue` the workspace's apps.
  */
 export function confirmView(draft: CoworkDraft, choices: ConfirmChoices, sentence: string, catalogue: ReadonlyArray<{ id: string; label: string }>): ConfirmView {
-    const { payload } = draft;
+    const { payload, mail } = reviewedStart(draft, choices);
     const said = [sentence, payload.prompt ?? ''].join(' ');
     const named = appsNamedIn(said, catalogue).map((a) => a.id);
-    const own = Array.isArray(payload.enabledApps) ? payload.enabledApps : null;
+    const requested = choices.apps ?? payload.enabledApps;
+    const own = requested?.filter(id => catalogue.some(app => app.id === id));
     const { deliveryRequested, recipients } = deliveryIn(draft, sentence, choices);
-    const sendsToOthers = isClockPayload(payload) && recipients.others.length > 0;
+    const clock = isClockPayload(payload);
+    const addressDraft = draftAddress(choices, clock, deliveryRequested, draft.unread);
+    const sendsToOthers = clock && recipients.others.length > 0;
     return {
         title: choices.title ?? payload.title,
-        payload: withAgent(choices.schedule && isClockPayload(payload) ? withSchedule(payload, choices.schedule) : payload, choices.agentId),
-        apps: choices.apps ?? own ?? (named.length > 0 ? named : null),
+        payload: withAgent(payload, choices.agentId),
+        ...mail && { mail },
+        apps: own ?? (named.length > 0 ? named : null),
         deliveryRequested,
+        ...addressDraft,
         recipients,
         sendsToOthers,
         showFirst: sendsToOthers && (choices.showFirst ?? true),
@@ -266,7 +308,7 @@ export function canTestDraft(payload: CoworkPayload | CoworkTriggerPayload): pay
  */
 export function startPayload(view: ConfirmView, steps: boolean): CoworkPayload | CoworkTriggerPayload {
     const title = view.title.trim() || view.payload.title;
-    if (!isClockPayload(view.payload)) return { ...view.payload, title };
+    if (!isClockPayload(view.payload)) return { ...view.payload, title, ...(view.apps ? { enabledApps: view.apps } : {}) };
     return {
         ...view.payload,
         title,

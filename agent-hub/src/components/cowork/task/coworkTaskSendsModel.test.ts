@@ -16,6 +16,14 @@ function planTo(recipients: Record<string, string>, sends: 'none' | 'owner' | 'o
 }
 
 describe('coworkTaskSendsModel', () => {
+    it('names the recipients selected for live delivery, including an explicit choice of nobody', () => {
+        const setup = { steps: 'ai' as const, cause: null, since: null, sendsTo: { me: true, others: ['team@example.com'] }, askFirst: null, canUndo: false };
+        const item = { ...ITEM, setup };
+        expect(recipientsOf({ item, mode: 'ai', plan: null }, t)).toEqual(['You', 'team@example.com']);
+        setup.sendsTo = { me: false, others: [] };
+        expect(recipientsOf({ item, mode: 'ai', plan: null }, t)).toEqual([]);
+    });
+
     it('names the three choices in the order from most to least asking, and maps each to its level', () => {
         expect(ASK_LEVELS.map((level) => [level, askLabel(level, t)])).toEqual([
             ['asks_everything', 'Ask me before every change or message'],

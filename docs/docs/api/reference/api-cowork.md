@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/cowork`
 
-97 routes, 67 with a request schema. Back to the [endpoint reference](../reference.md).
+97 routes, 68 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -72,13 +72,18 @@ No request schema.
 | `agentId` | string or null |  |  |
 | `enabledApps` | array of string or null |  |  |
 | `isActive` | boolean |  |  |
+| `resumeFrom` | `"owner"` |  |  |
 | `monthlyBudget` | number or null |  |  |
 
 ### `DELETE /api/cowork/:id`
 
 **Access:** Signed-in user · middleware `trainingGate`
 
-No request schema.
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `onlySetup` | `"true"` |  |  |
 
 ### `GET /api/cowork/:id/audit`
 

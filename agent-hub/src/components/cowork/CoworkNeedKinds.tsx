@@ -12,7 +12,7 @@ import { settingsPathForTab } from '@/authedApp/settingsRoutes';
 import { connectionMessage, type NeedCardData } from './coworkNeedsModel';
 import { approvedWords } from './task/actionWords';
 import { startPlanMaking } from '@/api/coworkPlanMake';
-import { deleteCowork, toggleCowork } from '@/api/coworkApi';
+import { deleteCowork } from '@/api/coworkApi';
 import { approveCoworkPlan, startCoworkPlanTry } from '@/api/coworkPlanApi';
 import { useDeskHandOff, useItemDeskActions } from '@/api/coworkDesks';
 import { apiJson } from '@/api/typedRequest';
@@ -95,15 +95,6 @@ export function FirstTestCard({ need, solo, onOpenTask, onDone }: NeedKindProps)
 }
 
 /** An app's sign-in ran out and the task paused itself: sign in, then switch it back on. */
-/**
- * Switch a paused task on. Signing in again already resumes the tasks that paused for it, and the switch is a flip:
- * a task that is on by now is left on, not paused again.
- */
-async function turnOn(itemId: string): Promise<void> {
-    const item = await apiJson<'GET /api/cowork/{id}', { isActive?: boolean }>('GET /api/cowork/{id}', { params: { id: itemId } });
-    if (item.isActive !== true) await toggleCowork(itemId);
-}
-
 export function SignInCard({ need, solo, onOpenTask, onDone }: NeedKindProps) {
     const { t } = useTranslation();
     const act = useNeedAct(onDone);
@@ -112,7 +103,7 @@ export function SignInCard({ need, solo, onOpenTask, onDone }: NeedKindProps) {
         ? <button type="button" className={PILL_PRIMARY} disabled={act.isPending} onClick={resume}>{t('cowork_task.action.resume', 'Resume')}</button> : (
         <>
             <a className={PILL_PRIMARY} href={settingsPathForTab('integrations')}>{t('cowork_home.need.sign_in', 'Sign in again')}</a>
-            {!need.connection && <button type="button" className={PILL_QUIET} disabled={act.isPending} onClick={() => act.mutate({ run: () => turnOn(need.itemId), done: t('cowork_home.done.on_again', 'It is on again.') })}>
+            {!need.connection && <button type="button" className={PILL_QUIET} disabled={act.isPending} onClick={resume}>
                 {t('cowork_home.need.turn_on', 'Turn it back on')}
             </button>}
         </>

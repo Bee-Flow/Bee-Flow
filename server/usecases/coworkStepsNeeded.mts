@@ -7,12 +7,13 @@
  * plan off (./coworkPlan.mts) and an update without an agent (./coworkTrigger.js).
  */
 
+import { requiresApproval } from '../core/cowork/taskSetup.mts';
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../core/http/errors.js') as { HttpError: new (status: number, code: string, message: string) => Error };
 
-interface Item { triggerKind?: string | null; agentId?: string | null; planId?: string | null; planAutomationId?: string | null; setup?: { steps?: string | null } | null }
+interface Item { independence?: string | null; triggerKind?: string | null; agentId?: string | null; planId?: string | null; planAutomationId?: string | null; setup?: { steps?: string | null; askFirst?: boolean | null } | null }
 
 export const startsOnEvent = (item: Item): boolean => !!item.triggerKind && item.triggerKind !== 'schedule';
 
@@ -23,6 +24,7 @@ const refused = (message: string) => new HttpError(409, 'cowork_needs_steps', me
 
 /** Refuse to take the steps off a task that has nothing else to handle its event with. */
 export function assertMayLoseSteps(item: Item): void {
+    if (requiresApproval(item)) throw refused('This assignment needs fixed steps to ask for your approval. Keep the steps or review its approval settings first.');
     if (needsSteps(item)) throw refused('This assignment starts on an event and handles it with its steps. Without them nothing would handle it. Change when it starts first, or let an agent do it.');
 }
 

@@ -148,6 +148,8 @@ const UpdateBody = z.object({
     title: scheduleFields.title.optional(),
     prompt: scheduleFields.prompt.optional(),
     isActive: z.boolean({ error: typeError({ invalid: 'isActive is true or false.' }) }).optional(),
+    // A quick resume from the list only applies to the owner's own pause.
+    resumeFrom: z.literal('owner').optional(),
     monthlyBudget: z.number({ error: typeError({ invalid: BUDGET_TEXT }) }).min(0, BUDGET_TEXT).max(100_000, BUDGET_TEXT).nullable().optional(),
 }).strict();
 
@@ -161,6 +163,8 @@ const ComposeBody = z.object({
     timezone: worded(TZ_TEXT).nullish(),
 }).strict();
 
+// A retry may replace an unused setup, never an assignment that went live elsewhere.
+const DeleteQuery = z.object({ onlySetup: z.literal('true').optional() }).strict();
 const LIMIT_TEXT = 'limit is a whole number from 1 to 100.';
 const OFFSET_TEXT = 'offset is a whole number, 0 or more.';
 const RunsQuery = z.object({
@@ -208,4 +212,4 @@ const TRUST_TEXT = 'stepId and recipient are text of at most 300 characters; tru
 const trustText = z.string({ error: TRUST_TEXT }).min(1, { error: TRUST_TEXT }).max(300, { error: TRUST_TEXT });
 const TrustBody = z.object({ stepId: trustText, recipient: trustText, trusted: z.boolean({ error: TRUST_TEXT }) }).strict();
 
-module.exports = { CreateBody, UpdateBody, NoBody, ComposeBody, SetupModeBody, RunsQuery, ReviewBody, MailTryBody, PlanAttachBody, PlanApproveBody, PlanTryParams, RunTraceParams, IndependenceBody, TrustBody, isKnownTimezone, TRIGGER_TEXT, NEXT_RUN_TEXT };
+module.exports = { CreateBody, UpdateBody, DeleteQuery, NoBody, ComposeBody, SetupModeBody, RunsQuery, ReviewBody, MailTryBody, PlanAttachBody, PlanApproveBody, PlanTryParams, RunTraceParams, IndependenceBody, TrustBody, isKnownTimezone, TRIGGER_TEXT, NEXT_RUN_TEXT };
