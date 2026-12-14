@@ -51,6 +51,7 @@ export const FILES = [
     'stores/automationStore.approvals.test.js',
     'stores/automationStore.builderSessionSync.test.js',
     'stores/automationStore.liveRegistration.test.js',
+    'stores/automationStore.webhookAdmission.test.js',
     // Upload/ingest state machine: exclusive ingest claims, the quota sum.
     'stores/datasetFileStore.test.js',
     // Knowledge-base sources: claimDue, stuck and stale claims, cascades.

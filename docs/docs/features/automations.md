@@ -627,7 +627,7 @@ X-BeeFlow-Signature: sha256=hex(HMAC_SHA256(secret, nonce + "\n" + body))
   server's clock. A captured request then stops working on its own, before
   the nonce check.
 - **Use every nonce once.** A nonce is remembered per webhook for at least 24
-  hours, and a repeat is refused. A random hex string per request is enough.
+  hours, and a repeat is refused. A random hex string per request is enough. The maximum length is 1,024 bytes.
 - **The secret is shown once**, when the webhook is created or rotated.
   Rotating (`POST /api/automation/{automationId}/webhook/{slug}/rotate`) keeps
   the URL and gives a new secret. The previous secret keeps working for a
@@ -667,26 +667,34 @@ await fetch(url, {
 });
 ```
 
-What comes back:
+The sender receives one of these responses.
 
 | Status | `error` | Meaning |
 |--------|---------|---------|
-| 202 | | `{ "accepted": true, "automationId": "…" }`. The signature checked out and the run starts in the background; follow it in the automation's run history. |
+| 202 | | `{ "accepted": true, "automationId": "…" }`. The server has committed a run. It may still be queued. Follow the outcome in Recent deliveries or the run history. |
 | 400 | `Invalid JSON body` | The body is not valid JSON. |
 | 401 | `Delivery not accepted` | The address did not accept the delivery. One answer for every reason: no webhook at this address (never created, or deleted), a missing header, a signature that does not start with `sha256=` or does not fit the secret and the bytes sent, or a timestamp more than five minutes from the server's clock. |
 | 401 | `Replayed nonce` | The delivery was signed correctly, and this nonce was already used on this webhook. |
 | 409 | `Automation is not active` | The delivery was signed correctly, and the automation is a draft or switched off. |
-| 409 | `This webhook's trigger is not live yet …` | The delivery was signed correctly, and the webhook belongs to a trigger that is not published yet (`code: "trigger_not_live"`). |
+| 409 | `This webhook does not have a live trigger.` | The published version has no webhook trigger with the requested ID (`trigger_not_live`). |
+| 409 | `This webhook cannot start a run now` | The owner, address or live automation can no longer start this run (`start_refused`). |
+| 503 | `Could not confirm a run` | The start was not confirmed (`start_unconfirmed`). Retry with the same nonce and body. |
 | 413 | `Request body too large` | The body is over the server's JSON size limit. |
 | 429 | `Too many requests …` | More than 120 requests a minute to one webhook, or 300 a minute from one IP address (the defaults of `AUTOMATION_WEBHOOK_RPM_PER_SLUG` and `AUTOMATION_WEBHOOK_RPM_PER_IP`; `0` switches a limit off). A `Retry-After` header says when to try again. |
+
+A run and its nonce are saved in one transaction. If the connection fails before
+you receive a response, retry using the **same nonce**. If necessary, sign again
+with a fresh timestamp. A duplicate gets `401 Replayed nonce`. Creating a new nonce
+instead could start the work twice. Without a nonce, token mode cannot detect a retry.
 
 The answer to the sender is deliberately short. The owner reads the reason in
 the builder: every webhook row has **Recent deliveries**, with for each
 delivery when it arrived, what became of it (accepted, signature not accepted,
 timestamp outside the window, nonce used before, automation not active,
-trigger not published yet) and the size of the body. The body itself is never
-kept in this log: only its size and, for a correctly signed delivery, a
-SHA-256 fingerprint. A webhook keeps its newest 100 deliveries, for at most 30
+trigger not published yet, or start unconfirmed) and the size of the body.
+Accepted deliveries also show the linked run and its current status while
+its history is available. The log contains no body or request headers. It
+includes a SHA-256 fingerprint for authenticated deliveries. A webhook keeps its newest 100 deliveries, for at most 30
 days (`AUTOMATION_WEBHOOK_DELIVERY_LOG_MAX`,
 `AUTOMATION_WEBHOOK_DELIVERY_RETENTION_DAYS`). `GET
 /api/automation/{automationId}/webhooks` returns the same list per webhook as
@@ -695,9 +703,10 @@ days (`AUTOMATION_WEBHOOK_DELIVERY_LOG_MAX`,
 In the run, the JSON body is `trigger.output`, so a step reads the example's
 order number as `{{trigger.output.order}}`. A few request headers ride along
 at `trigger.headers.<name>`, lowercased with dashes turned into underscores:
-`content-type` (as `trigger.headers.content_type`), `user-agent` and every
-`x-*` header. `X-BeeFlow-Signature`, `X-BeeFlow-Nonce`, `X-BeeFlow-Token`
-and `Authorization` are never passed on.
+`content-type` (as `trigger.headers.content_type`), `user-agent` and custom
+`x-*` metadata such as `x-correlation-id`. The server excludes BeeFlow
+headers, `Authorization`, cookies and common credential and forwarding headers.
+Keep secrets out of custom metadata. The combined metadata is limited to 8 KiB.
 
 ### Callers that cannot sign: a header token
 

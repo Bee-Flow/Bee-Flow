@@ -14,6 +14,7 @@ const express = require('express');
 const { checkWebhookSignature, checkHeaderToken, tokenFromHeaders, sameSignature } = require('../../usecases/automation/webhookSignature');
 const { scopeOfGithubDelivery } = require('../../usecases/automation/githubWebhookScope');
 const { NOT_ACCEPTED, verifyDeliverySignature, startSignedDelivery } = require('../../usecases/automation/webhookReceive.mts');
+const { startCapped } = require('../../core/automationRunner/startCapped.mts');
 const log = require('../../telemetry/log');
 const { HttpError } = require('../../core/http/errors');
 const router = express.Router();
@@ -52,13 +53,21 @@ const eventsLimiter = limiterUnlessZero({
     keyFn: (/** @type {import('express').Request} */ req) => `evt:${req.ip || 'unknown'}`,
 });
 
+/** @param {string} key */
+function metadataHeader(key) {
+    if (key === 'user-agent' || key === 'content-type') return true;
+    if (!/^x-[a-z0-9_-]+$/.test(key)) return false;
+    if (key === 'x-idempotency-key') return true;
+    const compact = key.replace(/[-_]/g, '');
+    return !/auth|bearer|cookie|credential|forwarded|key|nonce|passw|realip|secret|session|signature|token|^xbeeflow/.test(compact);
+}
+
 /**
  * Allowlisted, size-capped copy of an inbound webhook's request headers,
  * exposed to the run as `trigger.headers.<name>` (A14).
  *
- * - Allowlist: content-type, user-agent, and x-* EXCEPT the BeeFlow auth
- *   headers (signature, nonce and header token must never leak into run state
- *   or run history; Authorization is not on the list at all).
+ * - Keep content-type, user-agent and custom x- metadata, stripping common
+ *   authentication and forwarding headers before run state or history.
  * - Keys are normalised to lowercase snake_case (`content-type` →
  *   `content_type`): bind.js's dotted-path grammar rejects `-`, so the
  *   canonical binding is `trigger.headers.content_type`.
@@ -73,10 +82,9 @@ function pickWebhookHeaders(req) {
     let total = 0;
     for (const [rawKey, rawVal] of Object.entries(req.headers || {})) {
         const key = String(rawKey).toLowerCase();
-        if (key === 'x-beeflow-signature' || key === 'x-beeflow-nonce' || key === 'x-beeflow-token') continue;
-        if (key !== 'content-type' && key !== 'user-agent' && !key.startsWith('x-')) continue;
+        if (!metadataHeader(key)) continue;
         const val = Array.isArray(rawVal) ? rawVal.join(', ') : String(rawVal ?? '');
-        total += key.length + val.length;
+        total += Buffer.byteLength(JSON.stringify([key, val])) + 1;
         if (total > MAX_TOTAL) break;
         out[key.replace(/-/g, '_')] = val;
     }
@@ -96,8 +104,15 @@ const webhookDeps = {
     store: automationStore,
     check: checkWebhookSignature,
     checkToken: checkHeaderToken,
-    liveHasTrigger: (automation, stepId) => require('../../core/automationRunner/definitionForRun').liveHasTrigger(automation, stepId),
-    execute: (automation, options) => require('../../core/automationRunner').executeAutomation(automation, options),
+    liveHasTrigger: (automation, stepId) => require('../../core/automationRunner/definitionForRun').liveHasTrigger(automation, stepId, 'webhook'),
+    execute: async (automation, options) => {
+        const result = await startCapped(
+            onRunCreated => require('../../core/automationRunner').executeAutomation(automation, { ...options, onRunCreated }),
+            { respond: 'created', label: 'automation/webhook' },
+        );
+        if (result.kind === 'pending') return result.runId;
+        return 'id' in result.run && typeof result.run.id === 'string' ? result.run.id : '';
+    },
     logDelivery: (d) => automationStore.logWebhookDelivery(d),
     rejectLogPerMinute: () => automationWebhookLimits().rejectLogPerMinute,
     log,

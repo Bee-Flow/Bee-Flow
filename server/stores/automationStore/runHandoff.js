@@ -13,14 +13,15 @@ const { withTransaction } = require('./core');
 const { rowToRun } = require('./rowMappers');
 const { updateAutomationWith } = require('./automations');
 
+const { admitWebhook } = require('./webhooks');
 const { ownsFormWork, attachQueuedRun } = require('./queuedForm.mts');
 
 /**
  * @param {import('pg').PoolClient} db
  * @param {RunArgs} args
  */
-async function automationStillCurrent(db, { automationId, userId, version, handoff, formLease, isTest }) {
-    const submission = !!formLease && !handoff;
+async function automationStillCurrent(db, { automationId, userId, version, handoff, formLease, webhookAdmission, isTest }) {
+    const submission = !!webhookAdmission || (!!formLease && !handoff);
     const current = await db.query(
         `SELECT id FROM automations
           WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL
@@ -82,10 +83,11 @@ async function finishParent(db, handoff, id) {
  */
 async function startGuardedRun(args, insert) {
     const { handoff, formLease } = args;
-    if (!handoff?.id && !formLease) return null;
+    if (!handoff?.id && !formLease && !args.webhookAdmission) return null;
     if (handoff?.kind === 'form' && (!handoff.stepId || args.parentRunId !== handoff.id)) return null;
     return withTransaction(async client => {
         if (!await automationStillCurrent(client, args)) return null;
+        if (args.webhookAdmission && !await admitWebhook(client, args, args.webhookAdmission)) return null;
         if (handoff && !await lockWait(client, args, handoff)) return null;
         if (formLease && !await ownsFormWork(client, formLease, args)) return null;
         if (handoff?.kind === 'confirm') {

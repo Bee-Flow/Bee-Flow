@@ -27,7 +27,7 @@ const { encodeRunCursor, decodeRunCursor } = require('./runCursor.mts');
  */
 async function createRun(args) {
     await initDB();
-    if (args.handoff || args.formLease) return require('./runHandoff').startGuardedRun(args, createRunWith);
+    if (args.handoff || args.formLease || args.webhookAdmission) return require('./runHandoff').startGuardedRun(args, createRunWith);
     return getRun(await createRunWith(run, args));
 }
 
@@ -387,6 +387,7 @@ module.exports = { getRunAncestry, getLastTestForAutomation, createRun, createRu
  * @typedef {{ automationId: string, version?: number | null, userId: string, triggerKind: string, triggerPayload?: unknown,
  *   mode?: string, parentRunId?: string | null, rootRunId?: string | null, rootStepId?: string | null, isTest?: boolean,
  *   startRequestId?: string | null, startedByUserId?: string | null, callerAgentId?: string | null, callerConversationId?: string | null,
+ *   webhookAdmission?: import('../../usecases/automation/webhookReceive.mts').WebhookAdmission | null,
  *   formLease?: import('./queuedForm.mts').FormLease | null,
  *   handoff?: import('./runHandoff').Handoff | null, connectionsMode?: string | null, runProfile?: Record<string, unknown> | null }} CreateRunArgs
  * @typedef {{ user?: { userId: string }, org?: { orgId: string }, automation?: { automationId: string } }} RunScope

@@ -232,11 +232,14 @@ function triggersOf(definition) {
  * or form minted for a trigger that so far exists only in the working copy is
  * not live yet, and firing it would enter the live flow at its PRIMARY trigger
  * instead — the wrong entry point, silently. Null/empty id = the primary.
+ * @param {RunAutomation} automation
+ * @param {string | null | undefined} triggerStepId
+ * @param {string | null} [expectedKind]
  */
-function liveHasTrigger(automation, triggerStepId) {
+function liveHasTrigger(automation, triggerStepId, expectedKind = null) {
     const { definition } = definitionForRun(automation, { mode: 'live' });
-    if (!triggerStepId) return !!definition?.trigger;
-    return triggersOf(definition).some((t) => t && t.id === triggerStepId);
+    const trigger = triggerStepId ? triggersOf(definition).find(t => t.id === triggerStepId) : definition?.trigger;
+    return !!trigger && (!expectedKind || trigger.kind === expectedKind);
 }
 
 module.exports = { definitionForRun, automationForRun, isTestRun, liveHasTrigger, triggersOf, withWorkingSettings, managedNotDeployedError, TEST_TRIGGER_KINDS, SETTINGS_KEYS };

@@ -7,11 +7,12 @@
  *   1. the address names a webhook, and the signature fits its secret (or, during a
  *      rotation's overlap, the one before), and the timestamp (when one is sent) is inside
  *      the window                                           no: 401 "Delivery not accepted"
- *   2. the nonce is new                                     seen: 401 "Replayed nonce"
- *   3. the automation is active, and the webhook's trigger is live
+ *   2. the automation is active, and the webhook's trigger is live
  *                                                           no: 409
- *   4. the run starts                                       202 { accepted, automationId }
+ *   3. the nonce and the run commit together               seen: 401 "Replayed nonce"
+ *   4. the run exists                                       202 { accepted, automationId }
  *
+ * A refused start returns 409. An unconfirmed start returns 503.
  * Step 1 is ONE answer: an address that does not accept a delivery says the same whatever the
  * reason (no such address, a missing or different signature, a timestamp outside the window).
  * Every delivery is checked against two keys, the secret and the one before it; where there is
@@ -25,7 +26,7 @@
  * a rotation's overlap, the one before. A signature does not open such a webhook, and a token
  * does not open a signed one. Every delivery runs both checks, against keys nobody holds where
  * the webhook has none, so the mode does not change the work either. The nonce is optional in
- * this mode: when the caller sends one, step 2 refuses it the second time; without one, a
+ * this mode: when the caller sends one, step 3 refuses it the second time; without one, a
  * captured delivery can be sent again, which is why signing stays the default.
  *
  * WHAT IS KEPT (stores/automationStore/webhookDeliveries.js), for the owner, who reads it on the
@@ -58,14 +59,17 @@ export type Webhook = {
     /** For 'header_token': the sha256 of the token, and the one before while a rotation's overlap lasts. */
     tokenHash?: string | null; previousTokenHash?: string | null;
 };
+/** Transient proof for the transaction which creates the run. Never part of run state. */
+export type WebhookAdmission = {
+    id: string; triggerStepId: string | null; mode: 'hmac' | 'header_token';
+    credentialHash: string; nonce: string | null; retain: boolean;
+};
 type Automation = Obj & { id: string; isActive?: boolean; isDraft?: boolean; liveVersion?: number | null };
 type Check = { ok: boolean; reason?: 'missing' | 'stale_timestamp' | 'bad_signature' };
 
 export type ReceiveDeps = {
     store: {
         getWebhook: (slug: string) => Promise<Webhook | null>;
-        checkAndStoreNonce: (nonce: string, options: { retain: boolean }) => Promise<boolean>;
-        touchWebhook: (slug: string) => Promise<unknown>;
         getAutomation: (id: string) => Promise<Automation | null>;
     };
     /** webhookSignature.js checkWebhookSignature. */
@@ -73,16 +77,16 @@ export type ReceiveDeps = {
     /** webhookSignature.js checkHeaderToken. */
     checkToken: (input: { tokenHash: string | null; token: string }) => Check;
     liveHasTrigger: (automation: Automation, triggerStepId: string) => boolean;
-    execute: (automation: Automation, options: Obj) => Promise<unknown>;
+    execute: (automation: Automation, options: Obj & { webhookAdmission: WebhookAdmission }) => Promise<string>;
     /** Write one delivery to the log (the store's logWebhookDelivery). */
-    logDelivery: (d: { webhookId: string; status: DeliveryStatus; bodyBytes: number; bodySha256?: string | null }) => Promise<unknown>;
+    logDelivery: (d: { webhookId: string; status: DeliveryStatus; bodyBytes: number; bodySha256?: string | null; runId?: string }) => Promise<unknown>;
     /** Deliveries that started no run written per webhook per minute (0 = all of them). */
     rejectLogPerMinute: () => number;
     now?: () => number;
     log: { error: (...a: unknown[]) => void; warn: (...a: unknown[]) => void };
 };
 
-export type DeliveryStatus = 'accepted' | 'bad_signature' | 'bad_token' | 'stale_timestamp' | 'replay' | 'inactive' | 'trigger_not_live';
+export type DeliveryStatus = 'accepted' | 'bad_signature' | 'bad_token' | 'stale_timestamp' | 'replay' | 'inactive' | 'trigger_not_live' | 'start_failed';
 
 const refusedLog = new Map<string, { minute: number; count: number }>();
 /** Test-only: forget how many deliveries were written this minute. */
@@ -100,12 +104,12 @@ function roomForRefused(webhookId: string, max: number, now: number): boolean {
 }
 
 /** Write what became of a delivery. Never throws: the log is the owner's, the answer the sender's. */
-async function record(webhook: Webhook, status: DeliveryStatus, d: Delivery, deps: ReceiveDeps, { signed }: { signed: boolean }): Promise<void> {
+async function record(webhook: Webhook, status: DeliveryStatus, d: Delivery, deps: ReceiveDeps, { signed, runId }: { signed: boolean; runId?: string }): Promise<void> {
     try {
         if (status !== 'accepted' && !roomForRefused(webhook.id, deps.rejectLogPerMinute(), (deps.now || Date.now)())) return;
         const sent = d.rawBody ?? JSON.stringify(d.body === undefined || d.body === null ? {} : d.body);
         await deps.logDelivery({
-            webhookId: webhook.id, status, bodyBytes: Buffer.byteLength(sent, 'utf8'),
+            webhookId: webhook.id, status, ...(runId ? { runId } : {}), bodyBytes: Buffer.byteLength(sent, 'utf8'),
             bodySha256: signed ? createHash('sha256').update(sent, 'utf8').digest('hex') : null,
         });
     } catch (e) {
@@ -113,7 +117,7 @@ async function record(webhook: Webhook, status: DeliveryStatus, d: Delivery, dep
     }
 }
 
-export type Answer = { status: 202 | 401 | 409; body: Obj };
+export type Answer = { status: 202 | 401 | 409 | 503; body: Obj };
 
 /** The one answer of an address that does not accept a delivery. */
 export const NOT_ACCEPTED: Answer = Object.freeze({ status: 401, body: Object.freeze({ error: 'Delivery not accepted' }) });
@@ -125,7 +129,17 @@ const DECOY_TOKEN_HASH = randomBytes(32).toString('hex');
 
 const usesHeaderToken = (webhook: Webhook | null | undefined): boolean => webhook?.authMode === 'header_token';
 
-export type Verified = { ok: true; webhook: Webhook } | { ok: false; webhook: Webhook | null; reason: NonNullable<Check['reason']> | 'unknown' };
+type VerifiedWebhook = Webhook & { credentialHash: string };
+export type Verified = { ok: true; webhook: VerifiedWebhook } | { ok: false; webhook: Webhook | null; reason: NonNullable<Check['reason']> | 'unknown' };
+
+function matchedHash(webhook: Webhook, current: Check, currentToken: Check): string {
+    const tokenMode = usesHeaderToken(webhook);
+    const currentKey = tokenMode ? currentToken.ok : current.ok;
+    const matched = tokenMode
+        ? (currentKey ? webhook.tokenHash : webhook.previousTokenHash)
+        : (currentKey ? webhook.secret : webhook.previousSecret);
+    return createHash('sha256').update(matched || '').digest('hex');
+}
 
 /** Step 1: the webhook the address names, when the delivery was signed with its secret. */
 export async function verifyDeliverySignature(d: Delivery, deps: ReceiveDeps): Promise<Verified> {
@@ -150,61 +164,66 @@ export async function verifyDeliverySignature(d: Delivery, deps: ReceiveDeps): P
     if (!webhook) return { ok: false, webhook: null, reason: 'unknown' };
     const tokenMode = usesHeaderToken(webhook);
     const passed = tokenMode ? currentToken.ok || previousToken.ok : current.ok || previous.ok;
-    if (!passed) {
+    if (!passed || Buffer.byteLength(d.nonce) > 1024) {
         const reason = (tokenMode ? currentToken.reason : current.reason) || 'bad_signature';
         const status: DeliveryStatus = tokenMode ? 'bad_token' : (reason === 'stale_timestamp' ? 'stale_timestamp' : 'bad_signature');
         // Not awaited: the answer of an address with a webhook takes no longer than that of one without.
         void record(webhook, status, d, deps, { signed: false });
         return { ok: false, webhook, reason };
     }
-    return { ok: true, webhook };
+    const credentialHash = matchedHash(webhook, current, currentToken);
+    const { id, automationId, triggerStepId, authMode } = webhook;
+    return { ok: true, webhook: { id, automationId, triggerStepId, authMode, secret: null, credentialHash } };
 }
 
-/** Steps 2 to 4, for a delivery that passed step 1 (signed, or with the webhook's header token). */
-export async function startSignedDelivery(webhook: Webhook, d: Delivery, deps: ReceiveDeps): Promise<Answer> {
-    const signed = { signed: true };
-    // A signed delivery always carries a nonce (step 1 refuses one without). A header-token
-    // delivery may: then it is refused the second time, as a signed one is.
-    if (!usesHeaderToken(webhook) || d.nonce) {
-        // A delivery without a timestamp never expires on its own: its nonce is kept beyond the
-        // 24 h sweep so the same request cannot be sent again.
-        const fresh = await deps.store.checkAndStoreNonce(`${d.slug}:${d.nonce}`, { retain: !d.timestamp });
-        if (!fresh) {
-            await record(webhook, 'replay', d, deps, signed);
-            return { status: 401, body: { error: 'Replayed nonce' } };
-        }
-    }
+function admissionOf(webhook: VerifiedWebhook, d: Delivery): WebhookAdmission {
+    // Only a signed timestamp actually bounds validity. A token sender may add
+    // a timestamp, but that header has no effect on the validity of the token.
+    const token = usesHeaderToken(webhook);
+    return {
+        id: webhook.id, triggerStepId: webhook.triggerStepId || null, mode: token ? 'header_token' : 'hmac',
+        credentialHash: webhook.credentialHash, nonce: d.nonce ? `${webhook.id}:${d.nonce}` : null,
+        retain: token || !d.timestamp,
+    };
+}
 
-    await deps.store.touchWebhook(d.slug);
+async function refusedStart(webhook: Webhook, d: Delivery, deps: ReceiveDeps, error: unknown): Promise<Answer> {
+    const failure = error as { code?: string; status?: number; errorClass?: string } | null;
+    if (failure?.code === 'webhook_replay') {
+        await record(webhook, 'replay', d, deps, { signed: true });
+        return { status: 401, body: { error: 'Replayed nonce' } };
+    }
+    await record(webhook, 'start_failed', d, deps, { signed: true });
+    // Neither runner errors nor user/tenant information belong in a public response.
+    if (failure?.status === 409 || failure?.errorClass === 'managed_part_not_deployed') {
+        return { status: 409, body: { error: 'This webhook cannot start a run now', code: 'start_refused' } };
+    }
+    deps.log.error(`[automation/webhook] webhook=${webhook.id.slice(0, 8)} could not confirm a run`);
+    return { status: 503, body: { error: 'Could not confirm a run', code: 'start_unconfirmed' } };
+}
+
+/** The sender waits only for the committed run id, never for steps or queue time. */
+export async function startSignedDelivery(webhook: VerifiedWebhook, d: Delivery, deps: ReceiveDeps): Promise<Answer> {
     const automation = await deps.store.getAutomation(webhook.automationId);
     if (!automation || !automation.isActive || automation.isDraft) {
-        await record(webhook, 'inactive', d, deps, signed);
+        await record(webhook, 'inactive', d, deps, { signed: true });
         return { status: 409, body: { error: 'Automation is not active' } };
     }
-    // The run executes the LIVE definition. A webhook issued for a trigger that so far exists
-    // only in the working copy is not live yet: firing it would enter the live flow at its
-    // primary trigger instead.
-    if (automation.liveVersion != null && webhook.triggerStepId && !deps.liveHasTrigger(automation, webhook.triggerStepId)) {
-        await record(webhook, 'trigger_not_live', d, deps, signed);
-        return { status: 409, body: { error: 'This webhook\'s trigger is not live yet. Publish the automation first.', code: 'trigger_not_live' } };
+    // An explicit trigger may have changed kind while keeping the same id.
+    if (webhook.triggerStepId && !deps.liveHasTrigger(automation, webhook.triggerStepId)) {
+        await record(webhook, 'trigger_not_live', d, deps, { signed: true });
+        return { status: 409, body: { error: 'This webhook does not have a live trigger.', code: 'trigger_not_live' } };
     }
-    await record(webhook, 'accepted', d, deps, signed);
-    // The run goes on after the answer.
-    setImmediate(async () => {
-        try {
-            await deps.execute(automation, {
-                triggerKind: 'webhook',
-                triggerPayload: d.body || {},
-                // Request headers, additively at trigger.headers.<name>, OUTSIDE trigger.output,
-                // which stays the raw POST body: header names never collide with body fields.
-                triggerHeaders: d.headers,
-                // The trigger node this webhook was issued for (definition.trigger or one of
-                // definition.triggers[]).
-                rootStepId: webhook.triggerStepId || null,
-            });
-        } catch (e) {
-            deps.log.error('[automation/webhook] run error:', (e as Error).message);
-        }
-    });
+    let runId: string;
+    try {
+        runId = await deps.execute(automation, {
+            triggerKind: 'webhook', triggerPayload: d.body ?? {}, triggerHeaders: d.headers,
+            rootStepId: webhook.triggerStepId || null, webhookAdmission: admissionOf(webhook, d),
+        });
+        if (!runId) throw new Error('Run id missing');
+    } catch (error) {
+        return refusedStart(webhook, d, deps, error);
+    }
+    await record(webhook, 'accepted', d, deps, { signed: true, runId });
     return { status: 202, body: { accepted: true, automationId: automation.id } };
 }

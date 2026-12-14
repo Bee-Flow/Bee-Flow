@@ -267,3 +267,13 @@ test('managed: a spread of an unmanaged live selection gets the live settings fr
     assert.throws(() => automationForRun({ ...spread, liveVersion: null }, { mode: 'live', managed: true }),
         (err) => err.code === 'managed_part_not_deployed');
 });
+
+test('a webhook cannot reuse a live manual trigger id after changing its type in the editor', () => {
+    const { liveHasTrigger: contains } = require('./definitionForRun');
+    const definition = { trigger: { id: 'entry', kind: 'webhook' } };
+    const a = { definition, liveVersion: 1, liveDefinition: { trigger: { id: 'entry', kind: 'manual' } } };
+    assert.strictEqual(contains(a, 'entry'), true);
+    assert.strictEqual(contains(a, 'entry', 'webhook'), false);
+    assert.strictEqual(contains({ definition }, 'entry', 'webhook'), true);
+    assert.strictEqual(contains({ definition }, 'gone', 'webhook'), false);
+});

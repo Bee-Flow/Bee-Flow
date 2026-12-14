@@ -823,6 +823,7 @@ declare namespace DbRow {
         body_sha256: string | null;
         id: string;
         received_at: Date;
+        run_id: string | null;
         status: string;
         webhook_id: string;
     }

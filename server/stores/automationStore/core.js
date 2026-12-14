@@ -168,6 +168,7 @@ const MIGRATIONS = [
     // with its item (FK ON DELETE CASCADE). Applies the cowork DDL first.
     'automation-cowork-owned-2026-12',
     'automation-form-delivery-2026-12',
+    'automation-webhook-run-2026-12',
 ];
 
 const initDB = makeStoreInit('AutomationStore', _initDB);

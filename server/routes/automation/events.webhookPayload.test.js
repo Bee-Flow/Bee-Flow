@@ -29,14 +29,18 @@ mock(path.join(SERVER, 'stores/automationStore'), {
     getWebhook: async (slug) => (slug === 'hook1' ? { id: 'hook1', automationId: 'auto1', secret: SECRET, triggerStepId: 'trg2' }
         : slug === 'tokhook' ? { id: 'tokhook', automationId: 'auto1', authMode: 'header_token', secret: null, previousSecret: null, tokenHash, previousTokenHash: null, triggerStepId: 'trg2' }
             : null),
-    checkAndStoreNonce: async (nonce, options) => { nonceCalls.push({ nonce, options }); return true; },
-    touchWebhook: async () => {},
     logWebhookDelivery: async () => {},
-    getAutomation: async () => ({ id: 'auto1', isActive: true, isDraft: false, definition: { trigger: { id: 'trg1', kind: 'manual' } } }),
+    getAutomation: async () => ({ id: 'auto1', isActive: true, isDraft: false, definition: { trigger: { id: 'trg1', kind: 'manual' }, triggers: [{ id: 'trg2', kind: 'webhook' }] } }),
 });
 mock(path.join(SERVER, 'automation/triggerBus'), { dispatchEvent: async () => [] });
 mock(path.join(SERVER, 'core/automationRunner'), {
-    executeAutomation: async (automation, opts) => { executions.push({ automation, opts }); return { id: 'run1' }; },
+    executeAutomation: async (automation, opts) => {
+        const { nonce, retain } = opts.webhookAdmission;
+        nonceCalls.push({ nonce, options: { retain } });
+        executions.push({ automation, opts });
+        opts.onRunCreated({ id: 'run1' });
+        return { id: 'run1' };
+    },
 });
 
 const eventsRouter = require('./events');
@@ -103,10 +107,14 @@ test('trigger.output is the raw POST body; headers ride separately, snake_cased,
 
 test('non-allowlisted headers are dropped', async () => {
     executions = [];
-    await handler(signedReq({ a: 1 }, { authorization: 'Bearer nope', cookie: 'session=1' }), makeRes());
+    await handler(signedReq({ a: 1 }, {
+        authorization: 'Bearer nope', cookie: 'session=1', 'X-API-KEY': 'no', 'x-apiKey': 'no', 'x-auth-token': 'no',
+        'x-forwarded-for': 'no', 'X-Webhook-Secret': 'no', 'X-Hub-Signature-256': 'no', 'x.access': 'no',
+        'x-signature': 'no', 'x_session': 'no', 'x-access_token': 'no', 'x-proxy-authorization': 'no',
+    }), makeRes());
     await flushAsync();
     const h = executions[0].opts.triggerHeaders;
-    assert.ok(!('authorization' in h) && !('cookie' in h));
+    assert.deepStrictEqual(h, { content_type: 'application/json', user_agent: 'curl/8' });
 });
 
 test('a bad signature still 401s (guard unchanged)', async () => {
