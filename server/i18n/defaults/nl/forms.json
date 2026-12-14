@@ -1,0 +1,10 @@
+{
+  "translations": {
+    "forms.public_file_failed": "Het bestand kon niet worden gedownload. Probeer het opnieuw.",
+    "forms.public_no_session": "Je antwoorden zijn ontvangen. De volgende pagina kan niet worden geopend. Neem contact op met de eigenaar van het formulier.",
+    "forms.public_offline_journey": "Je sessielink is bewaard. Controleer je verbinding en probeer het opnieuw.",
+    "forms.public_offline_load": "Controleer je verbinding en probeer het opnieuw.",
+    "forms.public_unconfirmed": "We konden de ontvangst niet bevestigen. Je antwoorden staan hier nog. Probeer het opnieuw."
+  },
+  "sameAsEnglish": []
+}

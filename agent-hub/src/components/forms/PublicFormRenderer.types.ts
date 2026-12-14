@@ -86,7 +86,8 @@ export type FormValues = Record<string, FormValue>;
 
 type UploadHandler = (file: File, fieldName: string) => Promise<{ fileId: string; filename: string; size: number }>;
 type SearchAppHandler = (field: FormFieldDef, query: string) => Promise<{ results?: AppPickRow[]; error?: string }>;
-type DownloadHrefHandler = (field: FormFieldDef) => string | null;
+export type FormDownloadTarget = string | (() => Promise<void>);
+type DownloadHrefHandler = (field: FormFieldDef) => FormDownloadTarget | null;
 type OpenInNotebooksHandler = (field: FormFieldDef) => Promise<unknown>;
 type ExportAction = () => Promise<unknown>;
 type DownloadAsHandler = (format: 'docx' | 'pdf') => Promise<unknown>;
@@ -147,7 +148,7 @@ export interface FormFieldProps {
     onError?: (message: string) => void;
     /** the question lost focus: check its rules now */
     onBlur?: () => void;
-    downloadHref?: string | null;
+    downloadHref?: FormDownloadTarget | null;
     onOpenInNotebooks?: OpenInNotebooksHandler | null;
 }
 

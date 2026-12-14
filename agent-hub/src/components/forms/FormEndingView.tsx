@@ -138,9 +138,9 @@ function EndingHeadline({ title, isLong }: { title?: string; isLong: boolean }) 
             >
                 <Check size={22} />
             </span>
-            <p className={`bf-form__title text-base font-medium ${isLong ? 'self-center text-center' : ''} text-[var(--bf-text,var(--text-primary))]`}>
+            <h1 className={`bf-form__title text-lg font-semibold ${isLong ? 'self-center text-center' : ''} text-[var(--bf-text,var(--text-primary))]`}>
                 {title || 'Thanks — we got your answer.'}
-            </p>
+            </h1>
         </>
     );
 }

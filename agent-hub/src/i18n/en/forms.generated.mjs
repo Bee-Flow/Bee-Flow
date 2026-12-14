@@ -413,4 +413,9 @@ export default {
     "forms.style.ai_unavailable": "Save the automation first to ask the AI for a look.",
     "forms.style.ai_applied": "The CSS is in the field below and in the preview.",
     "forms.style.ai_removed": "Taken out of the AI's answer:",
+    "forms.public_unconfirmed": "We could not confirm receipt. Your answers are still here. Please try again.",
+    "forms.public_no_session": "Your answers were received, but we could not reopen the next page. Contact the form owner.",
+    "forms.public_offline_journey": "Your session link is still here. Check your connection and try again.",
+    "forms.public_offline_load": "Check your connection and try again.",
+    "forms.public_file_failed": "Could not download this file. Please try again.",
 };

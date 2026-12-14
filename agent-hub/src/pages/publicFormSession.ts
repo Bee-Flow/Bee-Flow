@@ -1,11 +1,10 @@
+import { formRequest } from '../api/typedRequest';
 import { logger } from '../utils/logger';
 /**
  * The hosted form page's session plumbing: fetching a journey, mapping a poll
  * answer onto the page's phase, and mirroring the session id into the URL.
  * No React in here; the page owns the state and passes its setters in.
  */
-
-export const FORM_API: string = `${import.meta.env.VITE_API_URL || ''}/api/automation/form`;
 
 /** Where a screen's look comes from: the form's theme and its style. */
 interface JourneyLookSource {
@@ -35,6 +34,7 @@ export interface PageState {
     status: string;
     form: SessionPayload['form'] | null;
     csrf: string | null;
+    nonce?: string;
     issuedAt: number;
     ending: SessionPayload['ending'] | null;
     theme?: Record<string, unknown> | null;
@@ -52,17 +52,80 @@ export interface PageState {
 type SetState = (update: (s: PageState) => PageState) => void;
 type SetSession = (sid: string | null, opts?: { keepUrl?: boolean }) => void;
 
-/** GET the session. `null` means "gone" (404/network); the caller decides. */
-export async function fetchSession(token: string | null, sid: string): Promise<SessionPayload | null> {
-    try {
-        const r = await fetch(`${FORM_API}/${encodeURIComponent(String(token))}/s/${encodeURIComponent(sid)}`, {
-            headers: { Accept: 'application/json' },
-        });
-        if (!r.ok) return null;
-        return await r.json();
-    } catch {
-        return null;
+// A 404 is the only signal to fall back to a fresh form on reload. Keep
+// the session and its URL intact across network, rate-limit and server errors.
+class PollError extends Error {
+    readonly waitMs: number;
+    constructor(retryAfter: string | null = null) {
+        super('Could not check this form');
+        this.waitMs = Math.max(0, Math.min(300, Number(retryAfter) || 0)) * 1000;
     }
+}
+
+export async function firstPage(token: string | null, signal: AbortSignal) {
+    const response = await formRequest('GET /api/automation/form/{token}', {
+        params: { token: String(token) },
+        init: { headers: { Accept: 'application/json' }, signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) },
+    });
+    const body: SessionPayload & { code?: string; automationId?: string } = await response.json().catch(() => ({}));
+    if (response.ok && body?.form) return { page: { ...body, state: 'form' }, notLive: null };
+    if (response.ok || response.status === 429 || response.status >= 500) throw new PollError();
+    const notLive = response.status === 409 && body?.code === 'form_not_live' ? { automationId: body.automationId || null } : null;
+    return { page: null, notLive };
+}
+
+export async function fetchSession(token: string | null, sid: string, signal: AbortSignal): Promise<SessionPayload | null> {
+    const r = await formRequest('GET /api/automation/form/{token}/s/{sid}', {
+        params: { token: String(token), sid },
+        init: { headers: { Accept: 'application/json' }, signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) },
+    });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new PollError(r.headers?.get('Retry-After'));
+    const result: SessionPayload = await r.json();
+    if (!result?.state || (result.state === 'form' && !result.form)) throw new PollError();
+    return result;
+}
+
+/** Poll serially, back off after dropped reads and stop timers and in-flight
+ * requests when leaving. A hidden tab does not need subsecond updates. */
+export function pollJourney(token: string | null, sid: string, setState: SetState, setSession: SetSession) {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const started = Date.now();
+    let timer: ReturnType<typeof setTimeout>;
+    let delay = 700;
+    let failures = 0;
+    const tick = async () => {
+        if (signal.aborted) return;
+        if (Date.now() - started >= 300_000) {
+            setState(s => ({ ...s, status: 'slow' }));
+            return;
+        }
+        try {
+            const next = await fetchSession(token, sid, signal);
+            if (signal.aborted) return;
+            if (next?.state !== 'working') {
+                applySessionState(next || { state: 'expired' }, setState, setSession);
+                return;
+            }
+            const patch = workingPatch(next);
+            if (patch) setState(s => ({ ...s, ...patch }));
+            failures = 0;
+            delay = Math.min(2000, delay + 200);
+        } catch (error) {
+            if (signal.aborted) return;
+            failures += 1;
+            if (failures >= 3) {
+                setState(s => ({ ...s, status: 'offline' }));
+                return;
+            }
+            const retryAfter = error instanceof PollError ? error.waitMs : 0;
+            delay = Math.max(retryAfter, 1000 * 2 ** failures);
+        }
+        timer = setTimeout(tick, document.hidden ? Math.max(10_000, delay) : delay);
+    };
+    timer = setTimeout(tick, delay);
+    return () => { controller.abort(); clearTimeout(timer); };
 }
 
 const isSeconds = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 1;
@@ -121,7 +184,7 @@ export function applySessionState(payload: SessionPayload, update: SetState, set
     switch (payload.state) {
         case 'form':
             setState(s => ({
-                status: 'form', form: payload.form ?? null, csrf: payload.csrf ?? null,
+                status: 'form', form: payload.form ?? null, csrf: payload.csrf ?? null, nonce: randomNonce(),
                 issuedAt: payload.issuedAt || Date.now(), ending: null,
                 ...journeyLook(s, payload.form),
             }));
@@ -183,9 +246,36 @@ export function writeSessionToUrl(sid: string | null): void {
 }
 
 export function randomNonce(): string {
-    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID().replace(/-/g, '');
     if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-        return `n${Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('')}`;
+        return `${Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('')}`;
     }
     return `n${Date.now().toString(36)}${(performance.now() * 1000).toString(36).replace('.', '')}`;
+}
+
+type FormReply = {
+    accepted?: boolean; sessionId?: string; duplicate?: boolean;
+    error?: string; fields?: unknown; code?: string;
+};
+
+/** A timed-out POST may already have reached the queue. Retry one transport
+ * failure with exactly the same bytes, including the signed page and nonce. */
+export async function postFormAnswers(token: string, sid: string | null, body: string, signal: AbortSignal, canRecover: boolean) {
+    const send = async () => {
+        const init = {
+            headers: { 'Content-Type': 'application/json' }, body,
+            signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
+        };
+        const response = sid
+            ? await formRequest('POST /api/automation/form/{token}/s/{sid}', { params: { token, sid }, init })
+            : await formRequest('POST /api/automation/form/{token}', { params: { token }, init });
+        if (response.status === 502 || response.status === 504) throw new PollError();
+        const reply: FormReply = await response.json();
+        return { ok: response.ok, reply };
+    };
+    try {
+        return await send();
+    } catch (error) {
+        if (!canRecover || signal.aborted) throw error;
+        return send();
+    }
 }

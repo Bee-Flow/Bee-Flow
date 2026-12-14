@@ -175,7 +175,15 @@ export const setPublicAppTransport = (fn?: FetchTransport | null): FetchTranspor
 
 export const isPublicAppMode = (): boolean => publicAppTransport !== null;
 
-export const authFetch = async (url: string, options: AuthFetchOptions = {}): Promise<Response> => {
+export const authFetch = (url: string, options: AuthFetchOptions = {}): Promise<Response> =>
+    sessionRequest(url, options, true);
+
+// A hosted form must work with a Nextcloud session header even when the
+// browser blocks cookies. Its own page decides how to handle a refusal.
+export const hostedFormTransport = (url: string, options: AuthFetchOptions = {}): Promise<Response> =>
+    sessionRequest(url, options, false);
+
+async function sessionRequest(url: string, options: AuthFetchOptions, recover: boolean): Promise<Response> {
     if (demoTransport) {
         const response = await demoTransport(url, options);
         if (!(response instanceof Response)) {
@@ -266,12 +274,12 @@ export const authFetch = async (url: string, options: AuthFetchOptions = {}): Pr
     // (FCP 4.6s / LCP 6.7s against a first paint measured at ~1.3s).
     // ThemeContext even documents the 401 as expected and falls back to
     // /api/branding/public — it just never got the chance to.
-    if (response.status === 401 && shouldRecoverFrom401(url, API_BASE) && !onPublicMarketingPage()) {
+    if (recover && response.status === 401 && shouldRecoverFrom401(url, API_BASE) && !onPublicMarketingPage()) {
         await recoverSession(url);
     }
 
     return response;
-};
+}
 
 // The session check goes through authFetch itself, so inside the embed it
 // carries the same X-Session-Token as the call that got the 401.

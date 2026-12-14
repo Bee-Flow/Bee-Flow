@@ -9221,16 +9221,7 @@
     }
   },
   "src/pages/PublicFormPage.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 5
-    },
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -9926,11 +9917,6 @@
       "count": 1
     }
   },
-  "src/pages/publicFormSession.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/pages/settings/AvatarPicker.tsx": {
     "jsx-a11y/click-events-have-key-events": {
       "count": 1
@@ -10189,11 +10175,6 @@
       "count": 2
     },
     "jsx-a11y/no-static-element-interactions": {
-      "count": 2
-    }
-  },
-  "src/pages/useFormResultActions.ts": {
-    "no-restricted-syntax": {
       "count": 2
     }
   },
