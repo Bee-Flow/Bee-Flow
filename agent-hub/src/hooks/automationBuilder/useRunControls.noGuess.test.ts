@@ -44,7 +44,7 @@ describe('useRunControls — another run of the same automation is never attache
         expect(result.current.state.steps.map(s => s.stepId).sort()).toEqual(['s1', 's2']);
         expect(server.urls().some(u => u.includes('/_runs/active') || u.includes('theirs') || u.includes('/a1/runs'))).toBe(false);
         // The request asked for the id at once.
-        expect(server.calls.find(c => c.url.includes('/steps/s2/run'))?.body).toEqual({ mode: 'only', respond: 'created' });
+        expect(server.calls.find(c => c.url.includes('/steps/s2/run'))?.body).toEqual({ mode: 'only', respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     });
 
     it('a 409 side_effects_need_confirm comes back as needs_confirm, marks nothing failed and starts nothing', async () => {

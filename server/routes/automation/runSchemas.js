@@ -42,7 +42,11 @@ const RESPOND_TEXT = 'respond is "created" or "finished".';
  * "finished" (the default) waits for the end, up to the response cap.
  */
 const Respond = z.enum(['created', 'finished'], { error: () => RESPOND_TEXT }).optional();
+const StartRequestId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    'startRequestId is a new UUIDv4 for a single start.');
+const RunStartQuery = z.object({ startRequestId: StartRequestId }).strict();
 const RUN_SHAPE = {
+    startRequestId: StartRequestId.optional(),
     // What the run ENTERS with — a form submission, an inbound message. The
     // runner reads it; this route only carries it.
     triggerPayload: z.unknown().optional(),
@@ -152,4 +156,4 @@ const SeenBody = z.object({
     agentId: worded('agentId is the id of the agent you asked.').trim().min(1).max(200).optional(),
 }).strict();
 
-module.exports = { Respond, SeenBody, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody };
+module.exports = { StartRequestId, RunStartQuery, Respond, SeenBody, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody };

@@ -178,14 +178,6 @@
       "count": 1
     }
   },
-  "src/api/dryRun.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/api/editorHttp.ts": {
     "no-restricted-imports": {
       "count": 1

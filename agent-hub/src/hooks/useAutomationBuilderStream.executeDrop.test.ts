@@ -20,45 +20,62 @@ describe('useAutomationBuilderStream — Execute step after a dropped connection
 
     it('a 502 from the proxy waits for the run and shows its result, not an error', async () => {
         const startedAt = new Date().toISOString();
-        asMock(authFetch).mockImplementation((url: string) => {
-            if (url.includes('/steps/s2/run')) return Promise.resolve(json({ error: 'Bee Flow service is temporarily unavailable. Please try again.' }, { ok: false, status: 502 }));
-            if (url.includes('/_runs/active')) return Promise.resolve(json({ active: [] }));
-            if (url.includes('/runs?limit=1')) return Promise.resolve(json({ runs: [{ id: 'run-9', status: 'running', startedAt }] }));
-            if (url.endsWith('/runs/run-9')) return Promise.resolve(json({ run: { id: 'run-9', status: 'success', startedAt } }));
-            if (url.includes('/runs/run-9/steps')) return Promise.resolve(json({ steps: [{ stepId: 's2', status: 'success', output: { messages: 'ok' } }] }));
-            return Promise.resolve(json({}));
+        let key = '';
+        const requests: string[] = [];
+        let lookups = 0;
+        asMock(authFetch).mockImplementation(async (url: string, init?: RequestInit) => {
+            requests.push(url);
+            if (url.includes('/steps/s2/run')) {
+                key = JSON.parse(String(init?.body)).startRequestId;
+                return json({ error: 'Bee Flow service is temporarily unavailable.' }, { ok: false, status: 502 });
+            }
+            if (url.endsWith(`/a1/run-start?startRequestId=${key}`)) {
+                return json({ startRequestId: key, runId: ++lookups === 1 ? null : 'run-9' });
+            }
+            if (url.endsWith('/runs/run-9')) return json({ run: { id: 'run-9', status: 'success', startedAt } });
+            if (url.includes('/runs/run-9/steps')) return json({ steps: [{ stepId: 's2', status: 'success', output: { messages: 'ok' } }] });
+            return json({});
         });
         const { result } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
         let out;
         await act(async () => { out = await result.current.executeStep('s2'); });
-        expect(out).toEqual({ kind: 'recovered' });
+        expect(out).toMatchObject({ kind: 'settled', run: { id: 'run-9' } });
+        expect(key).toMatch(/^[0-9a-f-]{36}$/);
+        expect(lookups).toBe(2);
+        expect(requests.filter(url => url.includes('/steps/s2/run'))).toHaveLength(1);
+        expect(requests.some(url => url.includes('/runs?'))).toBe(false);
         expect(result.current.state.error).toBeNull();
         const row = result.current.state.steps.find(s => s.stepId === 's2');
         expect(row!.status).toBe('success');
         expect(result.current.state.executingStepId).toBeNull();
     });
 
-    it('a 502 with no run to wait for still reports the failure', async () => {
-        asMock(authFetch).mockImplementation((url: string) => {
-            if (url.includes('/steps/s2/run')) return Promise.resolve(json({ error: 'gateway' }, { ok: false, status: 502 }));
-            if (url.includes('/_runs/active')) return Promise.resolve(json({ active: [] }));
-            if (url.includes('/runs?limit=1')) return Promise.resolve(json({ runs: [] }));
-            return Promise.resolve(json({}));
+    it('stops on lost access without retries or inferring an outcome from the newest run', async () => {
+        let lookups = 0;
+        asMock(authFetch).mockImplementation(async (url: string) => {
+            if (url.includes('/steps/s2/run')) return json({ error: 'gateway' }, { ok: false, status: 502 });
+            if (url.includes('/run-start?')) lookups++;
+            return json({}, { ok: false, status: 403 });
         });
         const { result } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
         await act(async () => { await result.current.executeStep('s2'); });
-        expect(result.current.state.error).toBe('gateway');
+        expect(result.current.state.error).toMatch(/check run history/i);
+        expect(result.current.state.executingStepId).toBeNull();
+        expect(lookups).toBe(1);
     });
 
-    it('a run that started BEFORE the click is not mistaken for this one', async () => {
-        asMock(authFetch).mockImplementation((url: string) => {
-            if (url.includes('/steps/s2/run')) return Promise.reject(new TypeError('Failed to fetch'));
-            if (url.includes('/_runs/active')) return Promise.resolve(json({ active: [] }));
-            if (url.includes('/runs?limit=1')) return Promise.resolve(json({ runs: [{ id: 'old', status: 'success', startedAt: '2020-01-01T00:00:00Z' }] }));
-            return Promise.resolve(json({}));
+    it('ignores an unrelated concurrent run, even a fresh one or a stale receipt', async () => {
+        const paths: string[] = [];
+        asMock(authFetch).mockImplementation(async (url: string) => {
+            paths.push(url);
+            if (url.includes('/steps/s2/run')) throw new TypeError('Failed to fetch');
+            if (url.includes('/run-start?')) return json({ startRequestId: 'someone-else', runId: 'other' });
+            return json({ runs: [{ id: 'other', status: 'success', startedAt: new Date().toISOString() }] });
         });
         const { result } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
         await act(async () => { await result.current.executeStep('s2'); });
-        expect(result.current.state.error).toBe('Failed to fetch');
+        expect(result.current.state.error).toMatch(/check run history/i);
+        expect(paths.some(path => path.includes('/runs?') || path.includes('/runs/other'))).toBe(false);
+        expect(result.current.state.dryRun).toBeNull();
     });
 });

@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/automation`
 
-167 routes, 100 with a request schema. Back to the [endpoint reference](../reference.md).
+168 routes, 101 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -202,6 +202,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
+| `startRequestId` | string |  | pattern `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[...` |
 | `triggerPayload` | any |  |  |
 | `triggerStepId` | string or null |  |  |
 | `respond` | one of `"created"`, `"finished"` |  |  |
@@ -302,6 +303,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
+| `startRequestId` | string |  | pattern `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[...` |
 | `values` | object |  |  |
 | `triggerStepId` | string or null |  |  |
 | `mode` | one of `"dry"`, `"live"` |  | default `"dry"` |
@@ -427,10 +429,21 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
+| `startRequestId` | string |  | pattern `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[...` |
 | `triggerPayload` | any |  |  |
 | `triggerStepId` | string or null |  |  |
 | `respond` | one of `"created"`, `"finished"` |  |  |
 | `test` | boolean |  |  |
+
+### `GET /api/automation/:id/run-start`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `startRequestId` | string | yes | pattern `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[...` |
 
 ### `GET /api/automation/:id/runs`
 
@@ -518,6 +531,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
+| `startRequestId` | string |  | pattern `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[...` |
 | `triggerPayload` | any |  |  |
 | `triggerStepId` | string or null |  |  |
 | `respond` | one of `"created"`, `"finished"` |  |  |

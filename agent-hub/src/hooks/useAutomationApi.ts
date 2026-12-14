@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react';
+import { useRunStartPost } from '@/api/automationRunStart';
 import { API_BASE, authFetch } from '../utils/helpers';
 import { readEventStream } from '../utils/sseStream';
 import type { HttpConnection } from './useAutomationApi.types';
@@ -92,6 +93,7 @@ export default function useAutomationApi() {
         return r.json();
     }, []);
 
+    const start = useRunStartPost(send);
     return useMemo(() => ({
         // `filter` narrows to the automations wired to one app-event provider
         // (`{ triggerProvider, triggerEvent? }`, M2). Omitted → the caller's
@@ -120,12 +122,12 @@ export default function useAutomationApi() {
         // saved sample (BFSF-408).
         // `respond: 'created'` (RunStartBody) answers 202 { runId } at once; the
         // builder follows every run it starts by that id.
-        run: <T = unknown>(id: string, body?: RunStartBody) => send<T>('POST', `/${id}/run`, body || {}),
-        dryRun: <T = unknown>(id: string, body?: RunStartBody) => send<T>('POST', `/${id}/dry-run`, body || {}),
+        run: <T = unknown>(id: string, body?: RunStartBody) => start<T>(id, `/${id}/run`, body || {}),
+        dryRun: <T = unknown>(id: string, body?: RunStartBody) => start<T>(id, `/${id}/dry-run`, body || {}),
         // The form test overlay's page one: answers, uploads and picks go through the form's own submission path.
-        formTest: <T = unknown>(id: string, body: FormTestBody) => send<T>('POST', `/${id}/form-test`, body),
+        formTest: <T = unknown>(id: string, body: FormTestBody) => start<T>(id, `/${id}/form-test`, body),
         // "Execute step": one step, the step and what follows, or the flow up to it.
-        executeStep: <T = unknown>(id: string, stepId: string, body: PartialRunBody) => send<T>('POST', `/${id}/steps/${encodeURIComponent(stepId)}/run`, body),
+        executeStep: <T = unknown>(id: string, stepId: string, body: PartialRunBody) => start<T>(id, `/${id}/steps/${encodeURIComponent(stepId)}/run`, body),
         diagnoseTrigger: (id: string) => send('POST', `/${id}/diagnose-trigger`),
         // Executions list — cursor-paginated + filterable. Returns
         // { runs, nextCursor }. listStepRuns is the same route (a Step's runs
@@ -396,6 +398,6 @@ export default function useAutomationApi() {
                 });
             } catch (err) { logger.debug('best-effort — never surface', err); }
         },
-    }), [get, send, stepGet, stepSend]);
+    }), [get, send, start, stepGet, stepSend]);
 }
 

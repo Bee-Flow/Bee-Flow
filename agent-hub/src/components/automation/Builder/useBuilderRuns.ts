@@ -6,14 +6,13 @@ import { runWithCallerNotice } from './callerNotice';
 import { acknowledgeCallerNotice, fetchCallerNotice } from '@/api/queries/automation/callerNotice';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { runStartRefusal } from '@/api/queries/automation/runAccess';
-import { GATEWAY_DROP, awaitRunAfterDrop } from '@/api/dryRun';
 import { runOutcomeToast, toastStepLabel } from './runs/runOutcomeToast';
 import { runPhase } from './runs/runPhase';
 import { formSessionFor, isBareForm, isPrimary, stepStart, triggerById, triggerInput, type ExecuteRequest } from './runs/stepStart';
 import type { BuilderTab } from './useBuilderTabUrl';
 import type { Dispatch, SetStateAction } from 'react';
 import type useAutomationApi from '@/hooks/useAutomationApi';
-import type { AutomationApiError, RunStartBody, RunStartReply } from '@/hooks/useAutomationApi';
+import type { RunStartBody, RunStartReply } from '@/hooks/useAutomationApi';
 import type useAutomationBuilderStream from '@/hooks/useAutomationBuilderStream';
 import type { ExecuteStepResult, SideEffectStep } from '@/hooks/automationBuilder/useRunControls';
 import type useConfirm from '../../shared/useConfirm';
@@ -54,12 +53,6 @@ type ToastRun = Parameters<typeof runOutcomeToast>[1];
 /** A trigger id from a handler argument: the hotkey hands over nothing, the split button a click event. */
 function triggerIdArg(arg: unknown): string | null {
     return typeof arg === 'string' && arg ? arg : null;
-}
-
-/** A proxy or the network gave up between the browser and the server; the run may well go on. */
-function isDrop(e: unknown): boolean {
-    const status = e && typeof e === 'object' ? (e as AutomationApiError).status : undefined;
-    return typeof status === 'number' ? GATEWAY_DROP.has(status) : e instanceof TypeError;
 }
 
 /** The steps a 409 side_effects_need_confirm names, by the labels on the canvas. */
@@ -182,15 +175,6 @@ export default function useBuilderRuns({
         return { kind: 'started', runId };
     };
 
-    /** A start whose answer never came: wait for the run the click made, if there is one (run-watch F11). */
-    const recoverStart = async (aid: string, clickedAt: number): Promise<FormRunStartResult | null> => {
-        const rec = await awaitRunAfterDrop(aid, null, clickedAt);
-        if (!rec?.run?.id) return null;
-        setRunResult(rec.run, rec.steps);
-        toastSettled(rec.run, rec.steps);
-        return { kind: 'started', runId: rec.run.id };
-    };
-
     /**
      * Start a whole-flow run (`viaForm`: through the form's own submission
      * path, bounded to end after `untilStepId` when it names one). Throws a
@@ -200,11 +184,9 @@ export default function useBuilderRuns({
         if (startingRef.current) return { kind: 'declined' };
         startingRef.current = true;
         setBusy(true); setError(null);
-        const clickedAt = Date.now();
-        let aid: string | undefined;
         try {
             body = await reviewedBody(body, flushDraft);
-            aid = await ensureAutomationCreated();
+            const aid = await ensureAutomationCreated();
             if (!aid) {
                 const message = t('automation_testing.start.needs_steps', 'Add a trigger and at least one step before running.');
                 setError(message);
@@ -213,8 +195,6 @@ export default function useBuilderRuns({
             const reply = viaForm ? await sendFormTest(api, mode, aid, body, { confirm, t, untilStepId: viaForm.untilStepId }) : await sendStart(mode, aid, body);
             return reply === 'declined' ? { kind: 'declined' } : startedFrom(reply, mode);
         } catch (e: unknown) {
-            const recovered = aid && isDrop(e) ? await recoverStart(aid, clickedAt) : null;
-            if (recovered) return recovered;
             if (noteManagedRefusal(e)) throw e;
             setError((mode === 'live' && runStartRefusal(t, e)) || (e as Error).message);
             throw e;

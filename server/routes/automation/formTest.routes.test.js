@@ -91,12 +91,15 @@ const api = h.serve('/api/automation', makeFormTestRouter({ store, access, submi
 after(api.close);
 
 test('a dry form test answers 202 { runId } at once and runs the real submission path as a dry run that pauses', async () => {
-    const res = await api.call('POST', '/api/automation/au1/form-test', { body: { values: { email: 'a@b.nl', count: '4' }, respond: 'created' } });
+    const startRequestId = require('node:crypto').randomUUID();
+    const res = await api.call('POST', '/api/automation/au1/form-test', { body: { values: { email: 'tester@example.org', count: '4' }, respond: 'created', startRequestId } });
     assert.strictEqual(res.status, 202, res.text);
     assert.strictEqual(res.body.runId, 'run1');
     assert.strictEqual(res.body.sessionId, 's1');
     const { opts } = w.runs[0];
     assert.strictEqual(opts.mode, 'dry_run');
+    assert.strictEqual(opts.startRequestId, startRequestId);
+    assert.strictEqual(opts.triggerPayload.startRequestId, undefined);
     assert.strictEqual(opts.pausesRequested, true);
     assert.strictEqual(opts.origin, 'builder');
     assert.strictEqual(opts.triggerKind, 'form');

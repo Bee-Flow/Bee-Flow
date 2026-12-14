@@ -15,7 +15,7 @@ const { callerOnlyUserId } = require('./callerConnections');
 const { resolveRunPolicy } = require('./runPolicy');
 const { bestEffort } = require('../../utils/bestEffort');
 
-async function runTriggerOnly({ automation, triggerId, triggerNode, triggerPayload, triggerKind, startedByUserId }) {
+async function runTriggerOnly({ automation, triggerId, triggerNode, triggerPayload, triggerKind, startedByUserId, startRequestId }) {
     // This branch synthesizes its own run and never reaches
     // executeAutomation, so the pinned-sample rule has to be applied HERE
     // too. It is the ▶ on the trigger node — the single gesture the whole
@@ -31,7 +31,7 @@ async function runTriggerOnly({ automation, triggerId, triggerNode, triggerPaylo
         mode: 'live',
         parentRunId: null,
         rootStepId: triggerId,
-        startedByUserId,
+        startedByUserId, startRequestId, isTest: true,
         connectionsMode: callerOnlyUserId(resolveRunPolicy(automation.definition), automation, startedByUserId) ? 'caller' : null,
     });
     const triggerOutput = enteredPayload || {};

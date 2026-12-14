@@ -15,6 +15,8 @@ process.env.NODE_ENV = 'test';
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
+const { randomUUID } = require('node:crypto');
+const { runStartId } = require('../../automation/runStartId.mts');
 const { makeSwaps } = require('../../testUtils/swaps');
 const automationStore = require('../../stores/automationStore');
 const runner = require('../../core/automationRunner');
@@ -24,6 +26,7 @@ const AUTOMATION = { id: 'a1', userId: 'user1', definition: DEF, liveVersion: 1 
 const later = (ms) => new Promise((r) => setTimeout(r, ms));
 let behaviour = 'slow';
 const calls = [];
+const records = new Map();
 
 // A runner that names the run at once and then takes its time (or returns nothing).
 async function fakeRun(kind, onRunCreated) {
@@ -39,6 +42,7 @@ async function fakeRun(kind, onRunCreated) {
 const { swap, restore } = makeSwaps();
 before(() => {
     swap(automationStore, 'getAutomation', async (id) => (id === 'a1' ? { ...AUTOMATION } : null));
+    swap(automationStore, 'getRun', async id => records.get(id));
     swap(automationStore, 'getRunSteps', async (id) => [{ stepId: 's1', status: 'success', runId: id }]);
     swap(runner, 'executeAutomation', async (a, opts) => { calls.push(opts); return fakeRun(opts.mode === 'dry_run' ? 'dry' : 'run', opts.onRunCreated); });
     swap(runner, 'runPartial', async (a, stepId, opts) => { calls.push(opts); return fakeRun('step', opts.onRunCreated); });
@@ -60,7 +64,9 @@ test('respond "created": every run route answers 202 with the run id, before the
     behaviour = 'slow';
     for (const [name, handler, params] of ROUTES) {
         const started = Date.now();
-        const res = await handler(req(params, { respond: 'created' }), makeRes());
+        const startRequestId = randomUUID();
+        const res = await handler(req(params, { respond: 'created', startRequestId }), makeRes());
+        assert.strictEqual(calls.at(-1).startRequestId, startRequestId);
         assert.strictEqual(res.statusCode, 202, `${name}: ${JSON.stringify(res.body)}`);
         assert.strictEqual(res.body.pending, true, name);
         assert.match(String(res.body.runId), /^(run|dry|step)-\d+$/, `${name} named its run`);
@@ -108,4 +114,22 @@ test('respond accepts only "created" or "finished"', async () => {
     const [, handler] = ROUTES[0];
     const res = await handler(req({}, { respond: 'later' }), makeRes());
     assert.strictEqual(res.statusCode, 400);
+});
+
+test('a start receipt returns just this caller’s exact run, never another starter, tenant or owner', async () => {
+    const lookup = runRoute('get', '/:id/run-start');
+    const startRequestId = randomUUID();
+    const id = runStartId('a1', 'user1', startRequestId);
+    const find = (key = startRequestId) => lookup({ ...req({}, {}), query: { startRequestId: key } }, makeRes());
+    assert.strictEqual((await find('not-a-uuid')).statusCode, 400);
+    assert.strictEqual((await find()).body.runId, null);
+    const row = { id, automationId: 'a1', userId: 'user1', startedByUserId: 'user1', triggerPayload: { message: 'private' } };
+    records.set(id, row);
+    assert.deepStrictEqual((await find()).body, { startRequestId, runId: id });
+    assert.strictEqual((await find(randomUUID())).body.runId, null);
+    for (const mismatch of [{ startedByUserId: 'other' }, { automationId: 'foreign' }, { userId: 'previous' }, { id: 'wrong' }]) {
+        records.set(id, { ...row, ...mismatch });
+        assert.strictEqual((await find()).body.runId, null);
+    }
+    records.delete(id);
 });

@@ -63,7 +63,7 @@ function createFormWork({ automationStore, runner, formAnswers }) {
      * @param {import('./formQueueShared').FormAutomation} automation
      * @param {import('./formQueueShared').FormSession} session
      * @param {import('./formQueueShared').FormWork} work
-     * @param {{ onRunCreated?: ((run: import('./formQueueShared').FormRun) => void) | null }} [hooks]
+     * @param {{ startRequestId?: string, onRunCreated?: ((run: import('./formQueueShared').FormRun) => void) | null }} [hooks]
      */
     function submitThunk(automation, session, work, hooks = {}) {
         const answers = answersRefOf(session);
@@ -75,7 +75,7 @@ function createFormWork({ automationStore, runner, formAnswers }) {
             // Who started it, what kind of run it is, and the step a builder
             // test of one step ends after (formQueueShared runKindOf, stopAfterOf).
             ...runKindOf(work), ...stopAfterOf(work),
-            rootStepId: session.rootStepId || null,
+            startRequestId: hooks.startRequestId, rootStepId: session.rootStepId || null,
             // Point the session at the run the MOMENT it exists, not when it
             // returns. executeAutomation resolves only once the automation has
             // paused or finished, so waiting for it left session.runId null for

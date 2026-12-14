@@ -21,7 +21,8 @@ const automationAccess = makeAutomationAccess({ store: automationStore });
 
 const { startCapped, pendingRunBody } = require('../../core/automationRunner/startCapped.mts');
 const { refuseUnpublished, sampleTriggerPayload, eventIsFor } = require('../../usecases/automation/runStart.mts');
-const { RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody } = require('./runSchemas');
+const { runStartId } = require('../../automation/runStartId.mts');
+const { RunStartQuery, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody } = require('./runSchemas');
 const { answersFromRun } = require('./dryRunAnswers.mts');
 const { dryRunWarnings } = require('../../automation/testing/dryRunWarnings.mts');
 const { envInt } = require('../../utils/envNumber.mts');
@@ -32,6 +33,22 @@ const { envInt } = require('../../utils/envNumber.mts');
 // that a stuck client or a script can't flood the runner. Tunable via env.
 const RUN_TRIGGER_RPM = envInt('AUTOMATION_RUN_TRIGGER_RPM', 30, { min: 1 });
 const runTriggerLimiter = perUserRateLimit({ windowMs: 60_000, max: RUN_TRIGGER_RPM });
+
+// Find exactly one interrupted start, never the newest run of a workflow.
+// This endpoint only confirms the caller's own id. The usual run and step
+// endpoints still decide which data the caller may read.
+router.get('/:id/run-start', validate({ query: RunStartQuery }), async (req, res) => {
+    const a = await automationStore.getAutomation(req.params.id);
+    if (!a) return res.status(404).json({ error: 'Not found' });
+    if (!await automationAccess.guard(req, res, a, 'run')) return;
+    const starter = req.session.user.id;
+    const startRequestId = String(req.query.startRequestId);
+    const id = runStartId(a.id, starter, startRequestId);
+    const row = await automationStore.getRun(id);
+    const mine = row?.id === id && row.automationId === a.id && row.startedByUserId === starter && row.userId === a.userId;
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({ startRequestId, runId: mine ? id : null });
+});
 
 router.post('/:id/run', runTriggerLimiter, validate({ body: RunBody }), async (req, res) => {
     const userId = req.session.user.id;
@@ -82,7 +99,7 @@ router.post('/:id/run', runTriggerLimiter, validate({ body: RunBody }), async (r
         mode: 'live',
         rootStepId: entered.rootStepId,
         isTest,
-        startedByUserId: userId,
+        startedByUserId: userId, startRequestId: req.body.startRequestId,
         onRunCreated,
     }), { respond: req.body.respond, label: 'automation/run' });
     return sendCappedRun(res, outcome);
@@ -140,7 +157,7 @@ router.post('/:id/dry-run', runTriggerLimiter, validate({ body: DryRunBody }), a
     const outcome = await startCapped((onRunCreated) => runner.executeAutomation(a, {
         triggerKind: 'dry_run', triggerPayload, mode: 'dry_run',
         rootStepId: entered.rootStepId, startedByUserId: userId, onRunCreated,
-        pausesRequested,
+        pausesRequested, startRequestId: req.body.startRequestId,
         ...(pausesRequested ? { origin: 'builder' } : {}),
         ...(fromRun ? { harness: fromRun.harness } : {}),
     }), { respond: req.body.respond, label: 'automation/dry-run' });
@@ -180,7 +197,7 @@ router.post('/:id/steps/:stepId/run', runTriggerLimiter, validate({ body: Partia
         triggerKind: 'manual_step',
         triggerPayload: req.body.triggerPayload || null,
         rootStepId: entered.rootStepId,
-        startedByUserId: userId,
+        startedByUserId: userId, startRequestId: req.body.startRequestId,
         // Re-run from a chosen run (see the doc above); all three are inert
         // without seedRunId.
         seedRunId: req.body.seedRunId || null,

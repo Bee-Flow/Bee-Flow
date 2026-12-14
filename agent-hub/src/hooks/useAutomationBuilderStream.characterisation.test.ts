@@ -360,12 +360,12 @@ describe('useAutomationBuilderStream characterisation: run controls (2)', () => 
             { stepId: 's2', status: 'success' },
         ]);
         const runCall = mockedFetch.mock.calls.find(c => String(c[0]).includes('/steps/s1/run'))!;
-        expect(JSON.parse(String((runCall[1] as RequestInit).body))).toEqual({ mode: 'only', respond: 'created' });
+        expect(JSON.parse(String((runCall[1] as RequestInit).body))).toEqual({ mode: 'only', respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
 
         mockedFetch.mockClear();
         await act(async () => { await result.current.retryFromStep('s2', { triggerPayload: { a: 1 } }); });
         const retryCall = mockedFetch.mock.calls.find(c => String(c[0]).includes('/steps/s2/run'))!;
-        expect(JSON.parse(String((retryCall[1] as RequestInit).body))).toEqual({ mode: 'from', triggerPayload: { a: 1 }, respond: 'created' });
+        expect(JSON.parse(String((retryCall[1] as RequestInit).body))).toEqual({ mode: 'from', triggerPayload: { a: 1 }, respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     });
 
     it('dismissProposal / dismissPlan clear their previews; hydrate keeps the draft over a blank snapshot', () => {

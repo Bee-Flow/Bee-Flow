@@ -225,8 +225,8 @@ export async function queueSubmission(found: FoundForm, accepted: { session: Row
  * the queue's (formQueueWork.js submitThunk); `onRunCreated` hears of the run
  * the moment its row exists (startCapped).
  */
-export function startSubmission(found: FoundForm, accepted: { session: Row; work: SubmitWork }, onRunCreated: ((run: Row) => void) | null = null, formWork: Row = defaultFormWork()): Promise<Row | null> {
-    return formWork.submitThunk(found.automation, accepted.session, accepted.work, { onRunCreated })();
+export function startSubmission(found: FoundForm, accepted: { session: Row; work: SubmitWork; startRequestId?: string }, onRunCreated: ((run: Row) => void) | null = null, formWork: Row = defaultFormWork()): Promise<Row | null> {
+    return formWork.submitThunk(found.automation, accepted.session, accepted.work, { onRunCreated, startRequestId: accepted.startRequestId })();
 }
 
 function defaultFormWork(): Row {

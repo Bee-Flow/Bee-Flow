@@ -4,6 +4,8 @@
  */
 
 const crypto = require('crypto');
+const { runStartId } = require('../../automation/runStartId.mts');
+const { HttpError } = require('../../core/http/errors');
 const { initDB, run, getOne, getAll, pool } = require('./core');
 const { rowToRun, fromJsonb } = require('./rowMappers');
 const { buildRunUpdate } = require('./runUpdate');
@@ -35,8 +37,10 @@ async function createRun(args) {
  * @param {(sql: string, params: unknown[]) => Promise<unknown>} runSql
  * @param {CreateRunArgs} args
  */
-async function createRunWith(runSql, { automationId, version, userId, triggerKind, triggerPayload = null, mode = 'live', parentRunId = null, rootRunId = null, rootStepId = null, isTest = false, startedByUserId = null, callerAgentId = null, callerConversationId = null, connectionsMode = null, runProfile = null }) {
-    const id = crypto.randomUUID();
+async function createRunWith(runSql, { automationId, version, userId, triggerKind, triggerPayload = null, mode = 'live', parentRunId = null, rootRunId = null, rootStepId = null, isTest = false, startedByUserId = null, callerAgentId = null, callerConversationId = null, connectionsMode = null, runProfile = null, startRequestId = null }) {
+    const id = startRequestId && startedByUserId
+        ? runStartId(automationId, startedByUserId, startRequestId)
+        : crypto.randomUUID();
     // `rootStepId` — the trigger node this run entered through (NULL = the
     // primary trigger). Persisted so a resume after a pause re-enters the SAME
     // entry point; see automation-multi-trigger-2026-09.
@@ -53,7 +57,12 @@ async function createRunWith(runSql, { automationId, version, userId, triggerKin
             !!isTest, startedByUserId || null, callerAgentId || null, callerConversationId || null,
             connectionsMode === 'caller' ? 'caller' : null,
             runProfile && typeof runProfile === 'object' ? JSON.stringify(runProfile) : null],
-    );
+    ).catch(error => {
+        if (startRequestId && error?.code === '23505') {
+            throw new HttpError(409, 'run_start_exists', 'This start has already been recorded. Follow the existing run.');
+        }
+        throw error;
+    });
     return id;
 }
 
@@ -381,7 +390,7 @@ module.exports = { getRunAncestry, getLastTestForAutomation, createRun, createRu
 /**
  * @typedef {{ automationId: string, version?: number | null, userId: string, triggerKind: string, triggerPayload?: unknown,
  *   mode?: string, parentRunId?: string | null, rootRunId?: string | null, rootStepId?: string | null, isTest?: boolean,
- *   startedByUserId?: string | null, callerAgentId?: string | null, callerConversationId?: string | null,
+ *   startRequestId?: string | null, startedByUserId?: string | null, callerAgentId?: string | null, callerConversationId?: string | null,
  *   handoff?: import('./runHandoff').Handoff | null, connectionsMode?: string | null, runProfile?: Record<string, unknown> | null }} CreateRunArgs
  * @typedef {{ user?: { userId: string }, org?: { orgId: string }, automation?: { automationId: string } }} RunScope
  * @typedef {{ status?: string | string[], triggerKind?: string | string[], mode?: string | string[],

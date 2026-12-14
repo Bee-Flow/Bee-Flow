@@ -193,6 +193,7 @@ module.exports = {
     "automation_testing.start.needs_steps": "Add a trigger and at least one step before running.",
     "automation_testing.start.no_run": "The run did not start.",
     "automation_testing.start.nothing_to_run": "Nothing to run against yet.",
+    "automation_testing.start.unconfirmed": "Could not confirm whether the run started. Check run history before trying again.",
     "automation_testing.status.error": "Error",
     "automation_testing.status.fail": "Failed",
     "automation_testing.status.never": "Not run yet",

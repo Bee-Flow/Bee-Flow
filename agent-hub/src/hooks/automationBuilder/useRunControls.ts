@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import type { DryRun } from '../builderStream';
 import type { AutomationBuilderState } from './types';
-import { GATEWAY_DROP, awaitRunAfterDrop, markStepFailed, stepRowUnchanged } from '../../api/dryRun';
+import { markStepFailed, stepRowUnchanged } from '../../api/dryRun';
 import useAutomationApi from '../useAutomationApi';
 import type { AutomationApiError, PartialRunBody } from '../useAutomationApi';
 import useFollowedRun, { type PhaseOf, type SettledRun } from './useFollowedRun';
@@ -16,7 +16,6 @@ export interface SideEffectStep { stepId: string; type?: string | null; tool?: s
  * How an "Execute step" ended.
  *   needs_confirm  the server refused: earlier steps that send or write would run for
  *                  real first; ask, then call again with confirmSideEffects
- *   recovered      the request was cut off and the run was found and waited for
  *   settled        the run paused or ended (its row and the rows read then)
  *   stopped        the follow was replaced before the run settled
  *   null           the step failed; the error row and state.error say why
@@ -24,7 +23,6 @@ export interface SideEffectStep { stepId: string; type?: string | null; tool?: s
 export type ExecuteStepResult =
     | { kind: 'needs_confirm'; steps: SideEffectStep[]; missingUpstream: string[] }
     | { kind: 'changed'; error: unknown }
-    | { kind: 'recovered' }
     | { kind: 'settled'; run: DryRun | null; steps: StepRows; stepRecord?: unknown }
     | { kind: 'stopped'; runId: string }
     | null;
@@ -55,12 +53,6 @@ function executeBody({ expectedRevision, mode = 'only', triggerPayload = null, t
 }
 
 const errorCode = (e: unknown) => (e && typeof e === 'object' ? (e as AutomationApiError).code : undefined);
-const errorStatus = (e: unknown) => (e && typeof e === 'object' ? (e as AutomationApiError).status : undefined);
-/** A proxy or the network gave up between the browser and the server; the run may well go on. */
-const isDrop = (e: unknown) => {
-    const status = errorStatus(e);
-    return typeof status === 'number' ? GATEWAY_DROP.has(status) : e instanceof TypeError;
-};
 
 /** The 409 that asks for a yes to earlier steps that send or write, as an Execute result. */
 function stepRefusal(e: unknown): ExecuteStepResult {
@@ -245,7 +237,6 @@ export default function useRunControls(
         // A ref rather than `state.executingStepId`: a poll can land after the
         // flag is cleared, and must still merge (BFSF-360).
         partialRunRef.current = true;
-        const clickedAt = Date.now();
         const done = () => setState(s => (s.executingStepId === stepId ? { ...s, executingStepId: null } : s));
         const fail = (msg: string): null => {
             runs.settle();
@@ -260,13 +251,6 @@ export default function useRunControls(
         } catch (e) {
             const refusal = stepRefusal(e);
             if (refusal) { done(); return refusal; }
-            // A dropped connection is not a failed step: the run may well
-            // still finish on the server (the Nextcloud connector gives up
-            // after 60 s without response headers).
-            if (isDrop(e)) {
-                const rec = await awaitRunAfterDrop(automationId, null, clickedAt);
-                if (rec) { runs.adopt(rec.run, rec.steps, { merge: true }); done(); return { kind: 'recovered' }; }
-            }
             return fail((e instanceof Error && e.message) || 'Execute step failed');
         } finally {
             partialRunRef.current = false;

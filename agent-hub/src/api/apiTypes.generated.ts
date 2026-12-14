@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2243 operations. */
+/** 2244 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -1650,6 +1650,7 @@ export interface ApiOperations {
         expectedRevision?: string;
         pauses?: 'real';
         respond?: 'created' | 'finished';
+        startRequestId?: string;
         triggerPayload?: unknown;
         triggerStepId?: string | null;
     }>;
@@ -1680,6 +1681,7 @@ export interface ApiOperations {
         expectedRevision?: string;
         mode?: 'dry' | 'live';
         respond?: 'created' | 'finished';
+        startRequestId?: string;
         triggerStepId?: string | null;
         untilStepId?: string | null;
         values?: Record<string, unknown>;
@@ -1717,9 +1719,13 @@ export interface ApiOperations {
     'POST /api/automation/{id}/run': Op<{ id: string | number }, UndeclaredQuery, {
         expectedRevision?: string;
         respond?: 'created' | 'finished';
+        startRequestId?: string;
         test?: boolean;
         triggerPayload?: unknown;
         triggerStepId?: string | null;
+    }>;
+    'GET /api/automation/{id}/run-start': Op<{ id: string | number }, {
+        startRequestId: string;
     }>;
     'GET /api/automation/{id}/runs': Op<{ id: string | number }, {
         automationId?: string;
@@ -1764,6 +1770,7 @@ export interface ApiOperations {
         mode?: 'only' | 'from' | 'upTo';
         respond?: 'created' | 'finished';
         seedRunId?: string | null;
+        startRequestId?: string;
         triggerPayload?: unknown;
         triggerStepId?: string | null;
     }>;
