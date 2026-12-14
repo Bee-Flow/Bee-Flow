@@ -82,7 +82,7 @@ const { resolveAudienceContext } = require('../auth/audience');
 const { DATA_MUTATING_STEP_KINDS } = require('../appStudio/componentSpecs');
 const { stepPolicy } = require('../appStudio/componentSpecs/stepRegistry');
 const { actionRunLimiter, stepLimiter, jobStatusLimiter } = require('../appStudio/rateLimits');
-const runEventBus = require('../core/runEventBus');
+const { startCapped } = require('../core/automationRunner/startCapped.mts');
 
 // requireAuth is the canonical gate from auth/permissions (verifies the
 // user still exists in the DB, cached 5s, and destroys deleted-user sessions).
@@ -108,7 +108,7 @@ const ACTION_WAIT_MS = envInt('STUDIO_APP_ACTION_WAIT_MS', 60_000, { min: 0 });
 // ── App visibility + role gates ─────────────────────────────────────
 // Extracted to routes/studioAppRunGate.js so the streaming browse bridge shares
 // the SAME copy — a second walk is how one surface drifts wider than the other.
-const { loadVisibleApp, runsDraft, pickDefinition, assertActionRoleAccess, refuseBuilderRun, visibleFormValues, wideScopeFor, stepDocumentContext, locateNode, assertChatAccess } = require('./studioAppRunGate');
+const { loadVisibleApp, runsDraft, pickDefinition, resolveViewerRole, assertActionRoleAccess, refuseBuilderRun, visibleFormValues, wideScopeFor, stepDocumentContext, locateNode, assertChatAccess } = require('./studioAppRunGate');
 const findNodeById = (/** @type {Parameters<typeof locateNode>[0]} */ def, /** @type {unknown} */ nodeId) => locateNode(def, nodeId)?.node || null;
 
 // ── Input resolution + final output ─────────────────────────────────
@@ -130,28 +130,6 @@ const { openSse } = require('../core/http/sseHelpers');
 // routes, which carry the same bodies (routes/studio/appRuntimeSchemas.js).
 const R = require('./studio/appRuntimeSchemas');
 const { fallback } = require('../utils/bestEffort');
-
-// ── Pending run id (202 path) ───────────────────────────────────────
-// executeAutomation only hands back the run row when the run FINISHES, but a
-// 202 must carry an id the client can poll. The runner emits run.started the
-// moment the row exists; candidates collected during THIS request are then
-// verified against the audit keys this bridge stamps, so a concurrent run of
-// the same automation is never handed to the wrong viewer.
-/**
- * @param {string[]} runIds
- * @param {{ appId: string, viewerId: string, actionId: string }} ids
- */
-async function resolveStartedRunId(runIds, { appId, viewerId, actionId }) {
-    for (const runId of runIds) {
-        const run = await automationStore.getRun(runId).catch((e) => fallback('routes/studioAppsRun:resolveStartedRunId', e, null));
-        const payload = run && run.triggerPayload;
-        if (payload && payload._studioAppId === appId
-            && payload._viewerUserId === viewerId && payload._actionId === actionId) {
-            return runId;
-        }
-    }
-    return null;
-}
 
 // Step kinds that cost what a /run costs (a full automation, a model call, a write into the
 // owner's storage envelope), the model calls among them, and the limiters per kind: one list
@@ -358,9 +336,7 @@ router.post('/:id/actions/:actionId/run', requireAuth, actionRunLimiter, jsonBod
     // actionId of a button their role must never reach.
     let formValues = req.body?.formValues;
     if (!isOwner) {
-        const { userGroups } = await resolveAudienceContext(req);
-        const meta = await studioAppDataStore.getDataModel(app.id, app.userId);
-        const role = await rlsGateway.resolveViewerRole(app, userId, (meta && meta.model) ? meta.model : null, { userGroups });
+        const { role } = await resolveViewerRole(req, app, userId);
         if (!assertActionRoleAccess(res, def, actionId, role, { isOwner })) return;
         if (refuseBuilderRun(res, { def, actionId, role })) return;
         formValues = visibleFormValues(def, actionId, role, formValues); // without the fields this role does not see
@@ -384,7 +360,7 @@ router.post('/:id/actions/:actionId/run', requireAuth, actionRunLimiter, jsonBod
     // app_trigger targets get the TYPED bridge (declared params validated,
     // files expanded, FLAT payload → trigger.output.<name>); every other
     // target keeps the legacy primitive-only `inputs` nesting byte-identical.
-    const audit = { _viewerUserId: userId, _studioAppId: app.id, _actionId: actionId };
+    const audit = { _viewerUserId: userId, _studioAppId: app.id, _actionId: actionId, ...(wantDraft ? { _studioDraft: true } : {}) };
     // A refusal of the declared inputs carries status 400 and a message for the caller.
     const triggerPayload = actionExecutor.isAppTriggerAutomation(automation)
         ? { ...(await actionExecutor.resolveAppTriggerInputs(automation, action.inputMapping, formValues, { app })), ...audit }
@@ -393,56 +369,27 @@ router.post('/:id/actions/:actionId/run', requireAuth, actionRunLimiter, jsonBod
     const runner = require('../core/automationRunner');
     const t0 = Date.now();
 
-    // Sync wait (60s cap) so the app gets a result without polling; long
-    // runs still complete server-side and answer 202 for the poll path.
-    // wait:false skips the wait entirely (0ms guard) — fire and poll.
-    const wait = req.body?.wait !== false;
-    const waitMs = wait ? ACTION_WAIT_MS : 0;
-    let timedOut = false;
-    // No unref on the guard timer — mirrors automation/runs.js. An unref'd
-    // timer can't keep the event loop alive, so with nothing else pending
-    // the process can drain BEFORE the 202 answer is sent. It is cleared
-    // once the race below is decided instead: left armed after a run that
-    // beat the cap, it would hold this request's closure for the rest of
-    // the wait.
-    /** @type {NodeJS.Timeout} */
-    /** @type {ReturnType<typeof setTimeout> | undefined} */
-    let guardTimer;
-    const guard = new Promise((resolve) => { guardTimer = setTimeout(() => { timedOut = true; resolve(null); }, waitMs); });
-    // Collected so a timeout can still answer with a pollable run id.
-    /** @type {string[]} */
-    const startedRunIds = [];
-    const offRunStarted = runEventBus.onRunEvent('run.started', (/** @type {{ runId: string; automationId: unknown; }} */ ev) => {
-        if (ev && ev.runId && ev.automationId === automation.id) startedRunIds.push(ev.runId);
+    // Bind the pending answer to THIS invocation. A global run.started event
+    // cannot distinguish two simultaneous clicks on the same button.
+    const outcome = await startCapped(onRunCreated => {
+        const started = runner.executeAutomation(automation, {
+            triggerKind: 'studio_app', triggerPayload, mode: 'live',
+            startedByUserId: userId, onRunCreated,
+        });
+        // Logging survives a 202 or a disconnect. Only the logging path
+        // maps a failed start to null; the route propagates the refusal.
+        const settled = started.catch(() => null);
+        logAutomationRun(signedInClick(app, actionId, userId, wantDraft, null), settled, t0);
+        void settled.then(settledRun => {
+            logActionUsage(app, { actorUserId: userId, runId: settledRun?.id ?? null, startedAt: t0, tag: 'routes/studioAppsRun:anon#2' });
+        });
+        return started;
+    }, {
+        label: 'studioAppsRun', capMs: ACTION_WAIT_MS,
+        respond: req.body?.wait === false || ACTION_WAIT_MS === 0 ? 'created' : 'finished',
     });
-    const runPromise = runner.executeAutomation(automation, {
-        triggerKind: 'studio_app',
-        triggerPayload, mode: 'live',
-        startedByUserId: userId,
-    }).catch(/** @returns {null} */ e => { log.error('[StudioAppsRun] execute error:', e.message); return null; });
-
-    // Logged when the run settles regardless of client wait/disconnect —
-    // real work happened under the OWNER either way (same rationale as the
-    // webpage bridge's usage logging).
-    // The run log: a run of one step, finished from the automation's outcome (also after a 202).
-    logAutomationRun(signedInClick(app, actionId, userId, wantDraft, null), runPromise, t0);
-    runPromise.then((/** @type {{ id?: string } | null} */ settledRun) => {
-        // The viewer who clicked, and the automation run the click started.
-        logActionUsage(app, { actorUserId: userId, runId: settledRun?.id ?? null, startedAt: t0, tag: 'routes/studioAppsRun:anon#2' });
-    });
-
-    let run;
-    try {
-        run = await Promise.race([runPromise, guard]);
-    } finally {
-        offRunStarted();
-        clearTimeout(guardTimer);
-    }
-
-    if (timedOut || !run) {
-        const runId = await resolveStartedRunId(startedRunIds, { appId: app.id, viewerId: userId, actionId });
-        return res.status(202).json({ runId, status: 'pending' });
-    }
+    if (outcome.kind === 'pending') return res.status(202).json({ runId: outcome.runId, status: 'pending' });
+    const { run } = outcome;
     // markRunning concurrency guard — the runner records the skip as a
     // cancelled run with a "Skipped: automation already running" error.
     if (run.status === 'cancelled' && /already running/i.test(run.error || '')) {
@@ -454,6 +401,30 @@ router.post('/:id/actions/:actionId/run', requireAuth, actionRunLimiter, jsonBod
     return res.json(await runBody(run));
 });
 
+/**
+ * Recheck access to the button on the current app, including in a draft
+ * preview (the poll URL itself does not carry the draft flag).
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @param {NonNullable<Awaited<ReturnType<typeof loadVisibleApp>>>} app
+ * @param {{ automationId: string, actionId: string, draft: boolean }} click
+ */
+async function allowActionResult(req, res, app, { automationId, actionId, draft }) {
+    const userId = sessionUser(req).id;
+    if (userId === app.userId) return true;
+    const deny = () => {
+        res.status(403).json({ error: 'This action is no longer available' });
+        return false;
+    };
+    if (draft && await require('./studioApps/access').buildAccessOf(req, app) !== 'builder') return deny();
+    const def = draft ? app.definition : app.publishedDefinition;
+    const action = def?.actions && typeof actionId === 'string' && Object.hasOwn(def.actions, actionId) ? def.actions[actionId] : null;
+    if (action?.kind !== 'run_automation' || action.automationId !== automationId) return deny();
+    const { role } = await resolveViewerRole(req, app, userId);
+    if (draft && !role) return deny();
+    return assertActionRoleAccess(res, def, actionId, role, { isOwner: false }) && !refuseBuilderRun(res, { def, actionId, role });
+}
+
 // ── GET /:id/actions/runs/:runId ────────────────────────────────────
 // Poll fallback after a 202. Same app-visibility gate; the run must belong to
 // the app owner (this bridge only ever starts owner-scoped runs).
@@ -462,13 +433,17 @@ router.get('/:id/actions/runs/:runId', requireAuth, /** @param {import('express'
     if (!app) return;
     const run = await automationStore.getRun(req.params.runId);
     if (!run) return res.status(404).json({ error: 'Run not found' });
-    if (run.userId !== app.userId) return res.status(403).json({ error: 'Forbidden' });
-    // Defense-in-depth beyond the webpages precedent: only runs THIS app
-    // started are pollable — not every run the owner has (the bridge
-    // stamps _studioAppId into every trigger payload it sends).
-    if (run.triggerPayload?._studioAppId !== app.id || !require('../auth/callerRunVisibility').canReadRunData(run, sessionUser(req).id)) {
+    const userId = sessionUser(req).id;
+    const audit = run.triggerPayload;
+    // A caller-supplied trigger payload is not a grant. Check the actual
+    // run origin and starter recorded by the runner as well as the app.
+    if (run.userId !== app.userId || run.triggerKind !== 'studio_app' || run.startedByUserId !== userId
+        || audit?._studioAppId !== app.id || audit._viewerUserId !== userId) {
         return res.status(403).json({ error: 'Forbidden' });
     }
+    if (!await allowActionResult(req, res, app, {
+        automationId: run.automationId, actionId: audit._actionId, draft: audit._studioDraft === true,
+    })) return;
     res.json(await runBody(run));
 });
 
