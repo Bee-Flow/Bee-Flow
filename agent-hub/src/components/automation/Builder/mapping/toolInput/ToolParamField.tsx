@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import { EnumChoice, FrequentValues, ProblemNote, SuggestionChip, type ParamSuggestion } from './ParamExtras';
+import { EnumChoice, FrequentValues, ProblemNote, PROBLEM_FRAME, SuggestionChip, type ParamSuggestion } from './ParamExtras';
 import { describeExample, isMultilineProp, shortEnum, type SchemaProp } from './toolInputHelpers';
 import BindingFieldJs from '../BindingField';
 import { FieldLabelRow as FieldLabelRowJs } from '../fieldChrome';
@@ -96,7 +96,7 @@ export default function ToolParamField({
             data-testid={`param-${fieldKey}`}
             data-problem={problem ? 'true' : undefined}
             className={`space-y-1.5 ${problem
-                ? 'rounded-lg p-2 -m-2 border-[1.5px] border-[var(--error)] bg-[color-mix(in_srgb,var(--error)_5%,transparent)] shadow-[0_0_0_3px_color-mix(in_srgb,var(--error)_14%,transparent)]'
+                ? PROBLEM_FRAME
                 : ''}`}
         >
             {editor}

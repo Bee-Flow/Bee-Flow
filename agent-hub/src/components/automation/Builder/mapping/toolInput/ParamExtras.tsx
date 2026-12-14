@@ -110,10 +110,13 @@ function FrequentValuesInner({ tool, input, onPick }: { tool: string; input: str
     );
 }
 
+/** Keep the highlight inside the setting, including when two rows are adjacent. */
+export const PROBLEM_FRAME = 'rounded-lg px-2 py-2 border border-[color-mix(in_srgb,var(--error)_50%,var(--border-default))] bg-[color-mix(in_srgb,var(--error)_4%,var(--bg-card))]';
+
 /** The last run's problem with THIS setting, under its red ring. */
 export function ProblemNote({ text }: { text: string }) {
     return (
-        <div className="flex items-start gap-1.5 text-[11px] font-semibold text-[var(--error)]" data-testid="param-problem" role="note">
+        <div className="flex items-start gap-1.5 text-xs font-medium text-[var(--error-ink)]" data-testid="param-problem" role="note">
             <AlertTriangle size={12} className="shrink-0 mt-px" />
             <span>{text}</span>
         </div>

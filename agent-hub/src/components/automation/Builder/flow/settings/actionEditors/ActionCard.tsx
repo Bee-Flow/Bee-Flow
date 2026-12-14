@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import AnchoredMenuJs from '@/components/shared/AnchoredMenu';
 import { humanizeToolName } from '../../displayHelpers';
-import { ProblemNote } from '@/components/automation/Builder/mapping/toolInput/ParamExtras';
+import { ProblemNote, PROBLEM_FRAME } from '@/components/automation/Builder/mapping/toolInput/ParamExtras';
 import IntegrationLogoJs from '../../nodes/IntegrationLogo';
 
 /**
@@ -42,7 +42,7 @@ export default function ActionCard({ tool, appLabel, action, siblings, onSwitch,
         <div
             data-problem={problem ? 'true' : undefined}
             className={problem
-                ? 'space-y-1.5 rounded-xl p-1.5 -m-1.5 border-[1.5px] border-[var(--error)] bg-[color-mix(in_srgb,var(--error)_5%,transparent)] shadow-[0_0_0_3px_color-mix(in_srgb,var(--error)_14%,transparent)]'
+                ? `space-y-1.5 ${PROBLEM_FRAME}`
                 : undefined}
         >
         <div className="flex items-center gap-2 min-w-0" data-testid="action-card">

@@ -97,6 +97,7 @@ export default function InputNodeSection({
                     onDragStart={(e) => startPathDrag(e, group.basePath)}
                     onClick={() => setOpen(o => !o)}
                     role="button"
+                    aria-expanded={open}
                     tabIndex={0}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(o => !o); } }}
                     title={[summary?.label, t('automations.mapping.drag_whole_output', 'Drag to use the whole output ({path})', { path: group.basePath })].filter(Boolean).join(' · ')}

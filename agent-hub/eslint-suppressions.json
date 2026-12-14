@@ -6471,11 +6471,6 @@
       "count": 1
     }
   },
-  "src/components/automation/Builder/mapping/PickerGroup.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/components/automation/Builder/mapping/RefTokenInput.tsx": {
     "complexity": {
       "count": 1
@@ -6532,9 +6527,6 @@
   },
   "src/components/automation/Builder/mapping/VariableTree.tsx": {
     "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },

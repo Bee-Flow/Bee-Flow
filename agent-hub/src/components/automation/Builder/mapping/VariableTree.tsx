@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight, Database, Zap, Sparkles, GitBranch, Repeat, Code, Bell, Workflow, GripVertical, Globe, ClipboardList, FileText, FileSignature, ShieldCheck, Table2, BookOpen, ScanText, RectangleHorizontal, Presentation } from 'lucide-react';
 import React, { useState } from 'react';
 import { startPathDrag } from './bindingDnd';
+import { VariableChoice } from './VariableChoice';
 import { fieldInUse } from './fieldInUse';
 import FieldKindIcon from './FieldKindIcon';
 import { describeField } from './fieldKinds';
@@ -172,9 +173,10 @@ function GroupNode({ group, onInsert, previewSample }: { group: Group; onInsert?
                 onDragStart={(e: React.DragEvent<HTMLDivElement>) => startPathDrag(e, group.basePath)}
                 onClick={() => setOpen((o: boolean) => !o)}
                 role="button"
+                aria-expanded={open}
                 tabIndex={0}
                 onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen((o: boolean) => !o); } }}
-                title={`Drag to use the whole output (${group.basePath})`}
+                title={t('automations.mapping.drag_whole_output', 'Drag to use the whole output ({path})', { path: group.basePath })}
                 className="w-full flex items-center gap-1.5 px-2 py-1.5 text-xs hover:bg-[var(--bg-secondary)] cursor-grab active:cursor-grabbing select-none"
             >
                 <GripVertical size={11} className="shrink-0 text-[var(--text-tertiary)] opacity-0 group-hover/grp:opacity-60" />
@@ -182,7 +184,7 @@ function GroupNode({ group, onInsert, previewSample }: { group: Group; onInsert?
                 <span className="text-[var(--text-secondary)]">{Icon}</span>
                 <span className="text-[var(--text-primary)] font-medium truncate">{group.label}</span>
                 {caption && (
-                    <span className="ml-auto text-[10px] text-[var(--text-tertiary)] truncate max-w-[120px]" title={group.basePath}>
+                    <span className="ml-auto text-[11px] text-[var(--text-secondary)] truncate max-w-[120px]" title={group.basePath}>
                         {caption}
                     </span>
                 )}
@@ -241,7 +243,7 @@ function SampleChip() {
     const { t } = useTranslation();
     return (
         <span
-            className="ml-auto shrink-0 px-1 rounded text-[9px] leading-[14px] uppercase tracking-wider bg-amber-500/15 text-amber-500 border border-amber-500/30 @max-[300px]/ndvside:hidden"
+            className="ml-auto shrink-0 px-1 rounded text-[10px] leading-4 font-medium bg-amber-500/10 text-[var(--warning-ink)] border border-amber-500/30 @max-[300px]/ndvside:hidden"
             title={t('automations.mapping.sample_chip_title', 'An example value. No run has shown this field yet: test a step to see the real one.')}
             data-testid="field-sample-chip"
         >
@@ -259,19 +261,7 @@ function SampleChip() {
 export function FieldRow({ field, onInsert, depth, previewSample, inUse = null, human = false, sample = false }: FieldRowProps) {
     const [open, setOpen] = useState(false);
     const { t } = useTranslation();
-    const indent = 12 + depth * 14;
     const hasChildren = Array.isArray(field.children) && field.children.length > 0;
-
-    const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
-        // For children-bearing rows clicking the chevron expands; clicking
-        // the rest of the row inserts the parent path. Alt held = insert the
-        // list as it is (skips the chooser downstream).
-        if (hasChildren && (e.target as Element).closest('[data-expand-btn]')) {
-            setOpen((o: boolean) => !o);
-            return;
-        }
-        onInsert?.(field.path, { raw: e.altKey });
-    };
 
     const value = shownValue(field.path, field.sample, previewSample);
     // Say what a value IS before it is picked — "list of 3 · text", "table ·
@@ -285,34 +275,17 @@ export function FieldRow({ field, onInsert, depth, previewSample, inUse = null, 
 
     return (
         <div>
-            <div
-                draggable
-                onDragStart={(e: React.DragEvent<HTMLDivElement>) => startPathDrag(e, field.path)}
-                onClick={onClick}
-                role="button"
-                tabIndex={0}
-                data-field-path={field.path}
-                // The accessible name is the field's name alone: with none, the
-                // button read its whole row (kind, sample value, "used", grip).
-                // The kind and value stay on screen and in the title.
-                aria-label={name}
-                onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onInsert?.(field.path, { raw: e.altKey }); } }}
-                className={`group flex items-center gap-2 py-[5px] text-[11px] cursor-grab active:cursor-grabbing select-none hover:bg-[var(--bg-secondary)] focus:bg-[var(--bg-secondary)] focus:outline-none${used && human ? ' bg-[color-mix(in_srgb,var(--type-trigger)_7%,transparent)]' : ''}`}
-                style={{ paddingLeft: indent, paddingRight: 8 }}
+            <VariableChoice
+                name={name}
+                path={field.path}
+                depth={depth}
+                tree
+                used={used && human}
+                expanded={open}
+                onToggle={hasChildren ? () => setOpen(o => !o) : undefined}
+                onPick={onInsert}
                 title={typeof value === 'string' ? `${field.path}\n${value}` : field.path}
             >
-                {hasChildren ? (
-                    <button
-                        type="button"
-                        data-expand-btn
-                        onClick={(e: React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); setOpen((o: boolean) => !o); }}
-                        className="shrink-0 p-0.5 -m-0.5 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
-                    >
-                        {open ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
-                    </button>
-                ) : (
-                    <span className="shrink-0 w-3" />
-                )}
                 <FieldKindIcon kind={desc.kind} size={11} className="shrink-0 text-[var(--text-tertiary)]" />
                 {/* `human` (the Comes-in column, round 4): the name a person
                     reads, "Added by" for `added_by`; the key stays in the title. */}
@@ -320,7 +293,7 @@ export function FieldRow({ field, onInsert, depth, previewSample, inUse = null, 
                     {name}
                 </span>
                 {desc.kind !== 'unknown' && (
-                    <span className="min-w-0 text-[10px] text-[var(--text-tertiary)] truncate" data-testid="field-kind" title={desc.detail ? `${desc.word} ${desc.detail}` : desc.word}>
+                    <span className="min-w-0 text-[11px] text-[var(--text-secondary)] truncate" data-testid="field-kind" title={desc.detail ? `${desc.word} ${desc.detail}` : desc.word}>
                         {desc.detail ? `${desc.word} ${desc.detail}` : desc.word}
                     </span>
                 )}
@@ -334,24 +307,20 @@ export function FieldRow({ field, onInsert, depth, previewSample, inUse = null, 
                     </span>
                 ))}
                 {hasChildren && desc.kind === 'group' && (
-                    <button
-                        type="button"
-                        onClick={(e: React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); onInsert?.(field.path); }}
-                        className="shrink-0 text-[10px] underline text-[var(--text-tertiary)] hover:text-[var(--text-primary)] opacity-0 group-hover:opacity-100 focus:opacity-100"
-                    >
+                    <span className="hidden group-hover:inline group-focus-within:inline shrink-0 text-[11px] text-[var(--text-secondary)] @max-[350px]/ndvside:!hidden">
                         {t('automations.mapping.use_whole_group', 'use the whole group')}
-                    </button>
+                    </span>
                 )}
                 {sample && desc.kind !== 'unknown' && <SampleChip />}
                 {/* min-w-0, not shrink-0: in the 220px Comes-in column of a 1024px screen
                     a value that would not give way pushed the row's chips out of the card. */}
-                <span className={`${sample && desc.kind !== 'unknown' ? '@max-[300px]/ndvside:ml-auto ' : 'ml-auto '}min-w-0 text-[10px] text-[var(--text-tertiary)] truncate max-w-[40%] text-right`}>
+                <span className={`${sample && desc.kind !== 'unknown' ? '@max-[300px]/ndvside:ml-auto ' : 'ml-auto '}min-w-0 text-[11px] text-[var(--text-secondary)] truncate max-w-[40%] text-right`}>
                     {desc.kind === 'unknown'
                         ? <span className="italic" title={t('automations.kind.unknown_hint', 'not seen yet — run the step above')}>{t('automations.kind.unknown_short', 'not seen yet')}</span>
                         : valueLabel(desc, value)}
                 </span>
                 <GripVertical size={11} className="shrink-0 text-[var(--text-tertiary)] opacity-40 group-hover:opacity-100" />
-            </div>
+            </VariableChoice>
             {hasChildren && open && (field.children as RowField[]).map((c: RowField) => (
                 <FieldRow key={c.path} field={c} onInsert={onInsert} depth={depth + 1} previewSample={previewSample} inUse={inUse} human={human} sample={sample} />
             ))}

@@ -21,6 +21,7 @@ import useNdvLayout from './ndv/useNdvLayout';
 import useOutputEditor from './ndv/useOutputEditor';
 import useStepPatchSave from './ndv/useStepPatchSave';
 import useHiddenSections from './useHiddenSections';
+import { focusProblemSetting } from './ndv/focusProblemSetting';
 import useNdvNavigation from './useNdvNavigation';
 import useNdvPanels from './useNdvPanels';
 import useNodeDetailData from './useNodeDetailData';
@@ -145,12 +146,7 @@ export default function NodeDetailView({
     // ringed, so the card explains in words instead.
     const settingsRef = useRef<HTMLDivElement>(null);
     const onFixError = useCallback(() => {
-        const ringed = settingsRef.current?.querySelector?.('[data-problem="true"]');
-        if (!ringed) return false;
-        ringed.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-        const target = ringed.querySelector<HTMLElement>('input, textarea, select, button, [contenteditable="true"], [tabindex]:not([tabindex="-1"])');
-        target?.focus?.({ preventScroll: true });
-        return true;
+        return focusProblemSetting(settingsRef.current);
     }, []);
 
     if (!step) return null;

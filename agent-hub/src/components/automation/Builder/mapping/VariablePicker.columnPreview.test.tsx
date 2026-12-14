@@ -78,7 +78,7 @@ describe('VariablePicker — column previews', () => {
         expect(screen.getByText('[3 items]')).toBeTruthy();
         cleanup();
         render(<VariablePicker open anchorEl={document.body} groups={GROUPS} previewSample={ROOT} onPick={() => {}} onClose={() => {}} />);
-        await user.click(screen.getByRole('button', { name: 'Expand' }));
+        await user.click(screen.getByRole('button', { name: 'Expand Value' }));
         expect(screen.getByText('AAMk1 · AAMk2 · AAMk3')).toBeTruthy();
         expect(screen.getByText('Invoice F-1 · RE: delivery · Hello')).toBeTruthy();
         // Neither column row says "[3 items]" (the hover panel may, for the list).
