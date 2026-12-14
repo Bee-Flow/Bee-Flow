@@ -321,3 +321,12 @@ test('a run share sees their own results without the definition through history'
     const viewer = await call('GET', '/runs/run-ron/steps', { as: 'vic' });
     assert.deepStrictEqual(viewer.body.definition, A1.definition);
 });
+
+test('a live retry cannot start a draft that has no published version for a run-only user', async t => {
+    t.mock.method(automationStore, 'getAutomation', async () => ({ ...A1, liveVersion: null }));
+    seen.executed.length = 0;
+    const res = await call('POST', '/a1/runs/run-ron/retry', { as: 'ron', body: {} });
+    assert.strictEqual(res.status, 409);
+    assert.strictEqual(res.body.code, 'not_published');
+    assert.strictEqual(seen.executed.length, 0);
+});

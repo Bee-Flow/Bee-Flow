@@ -143,6 +143,16 @@ describe('ExecutionsTable — "Run it again" follows canStart', () => {
         await waitFor(() => expect(apiMock.retryRun).toHaveBeenCalledWith('a1', 'r1'));
     });
 
+    it('retries the input of the original journey and opens the accepted child', async () => {
+        const onOpenRun = vi.fn();
+        apiMock.retryRun.mockResolvedValue({ pending: true, runId: 'new-child' });
+        renderTable([run({ status: 'error', canStart: true, journeyRunId: 'later-page' })], { onOpenRun });
+        await userEvent.click(screen.getByTitle('Actions'));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Run it again' }));
+        expect(apiMock.retryRun).toHaveBeenCalledWith('a1', 'r1');
+        await waitFor(() => expect(onOpenRun).toHaveBeenCalledWith({ id: 'new-child' }));
+    });
+
     it('is left out for a viewer, whose other actions stay', async () => {
         const user = userEvent.setup();
         renderTable([run({ status: 'error', canStart: false })]);

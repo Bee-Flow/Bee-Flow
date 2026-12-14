@@ -206,7 +206,7 @@ test('a step with no kept copy is a 404, not an empty 200', async () => {
 
 // ═══ The actions that take nothing but the path ═════════════════════
 
-test('rotating, retrying and the webhook test take no fields: one sent is refused by name', async () => {
+test('rotating, retrying and the webhook test refuse an unexpected payload by name', async () => {
     // Status and words only: a run the tests above started may still be
     // reaching the recorded store while these are refused.
     for (const [url, subject] of [['/a1/webhook/hook/rotate', 'Rotating a webhook address'], ['/a1/form/tok/rotate', 'Rotating a form address'],

@@ -154,7 +154,7 @@ export default function ExecutionBar({ run, definition = null, onBack, onRetry, 
                     )}
 
                     <div className="ml-auto flex items-center gap-2">
-                        {isError && onRetry && (
+                        {isError && run.automationId && !run.dataHidden && onRetry && (
                             <BarButton
                                 onClick={() => act('retry', onRetry)}
                                 pending={pending === 'retry'}
@@ -206,7 +206,7 @@ export default function ExecutionBar({ run, definition = null, onBack, onRetry, 
                         {showOpenEditor && run.canOpenEditor !== false && (
                             <button
                                 onClick={() => run.automationId && onOpenEditor?.(run.automationId)}
-                                disabled={!run.automationId}
+                                disabled={!run.automationId || !onOpenEditor}
                                 aria-label={t('studio_misc.runbar.open_editor', 'Open in editor')}
                                 title={t('studio_misc.runbar.open_editor', 'Open in editor')}
                                 className={`${SECONDARY} disabled:opacity-50`}

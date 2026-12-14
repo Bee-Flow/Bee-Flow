@@ -193,6 +193,7 @@ export default function ExecutionsTable({ scope, automationId, stepId, runScope 
                                    opened into an error. */
                                 canOpen={canOpenRun(entry.run, activeRunScope)}
                                 onOpen={() => onOpenRun(entry.run)}
+                                onOpenChild={id => onOpenRun({ id })}
                                 onOpenEditor={onOpenEditor}
                             />
                         ) : (

@@ -1,7 +1,8 @@
 // §WS5 #4 — webhook management + run details/retry/approve/cancel/agent-invoke,
 // extracted verbatim from routes/automation.js.
 const express = require('express');
-const log = require('../../telemetry/log');
+const { Respond } = require('./runSchemas');
+const { refuseUnpublished } = require('../../usecases/automation/runStart.mts');
 const router = express.Router();
 const automationStore = require('../../stores/automationStore');
 const { webhookUrlForSlug, formUrlForToken } = require('../../automation/publicUrl');
@@ -257,7 +258,7 @@ router.get('/runs/:id/steps/:stepId/full-output', validate({ query: FullOutputQu
  * exists).
  */
 const RETRYABLE_STATUSES = new Set(['success', 'error', 'cancelled']);
-router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: bodyOf({}, 'Retrying a run') }), async (req, res) => {
+router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: bodyOf({ respond: Respond }, 'Retrying a run') }), async (req, res) => {
     const userId = req.session.user.id;
     const a = await automationStore.getAutomation(req.params.id);
     if (!a) return res.status(404).json({ error: 'Not found' });
@@ -279,50 +280,28 @@ router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: bodyOf
     }
     // The journey's status, not the head's: a form journey's head reads
     // 'success' the moment it hands off to the leg still waiting.
-    const leg = await automationStore.getLatestRunInChain(original.id).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon#4', e, null));
+    refuseUnpublished(a, access, isTestRun(original));
+    const leg = await automationStore.getLatestRunInChain(original.id);
     const journeyStatus = (leg && leg.status) || original.status;
     if (!RETRYABLE_STATUSES.has(journeyStatus)) {
         throw new HttpError(409, 'run_not_finished', 'This run has not finished yet, so it cannot be run again.', { status: journeyStatus || null });
     }
 
     const runner = require('../../core/automationRunner');
-    const RESPONSE_TIMEOUT_MS = 60_000;
-    let timedOut = false;
-    /** @type {NodeJS.Timeout} */
-    let guardTimer;
-    let newRunId = null;
-    const guard = new Promise((resolve) => { guardTimer = setTimeout(() => { timedOut = true; resolve(null); }, RESPONSE_TIMEOUT_MS); });
-    try {
-        const runPromise = runner.executeAutomation(a, {
-            triggerKind: original.triggerKind || 'manual',
-            triggerPayload: original.triggerPayload || null,
-            // A preview run again is a preview again.
-            mode: original.mode === 'dry_run' ? 'dry_run' : 'live',
-            parentRunId: original.id,
-            // The same entry point: a run that came in through a second
-            // trigger enters there again (null = the primary).
-            rootStepId: original.rootStepId || null,
-            // Handoff 5: a retry of a TEST run tests the working copy again; a
-            // retry of a live run runs what is live now.
-            isTest: !!original.isTest,
-            startedByUserId: userId,
-            onRunCreated: (created) => { newRunId = created?.id || null; },
-        }).catch(e => { log.error('[automation/retry] error:', e.message); return null; });
-
-        const run = await Promise.race([runPromise, guard]);
-        if (timedOut || !run) {
-            return res.status(202).json({
-                accepted: true,
-                pending: true,
-                runId: newRunId,
-                message: 'Retry is still in progress. Check the run history shortly.',
-            });
-        }
-        const steps = await automationStore.getRunSteps(run.id).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon#5', e, []));
-        return res.status(200).json({ accepted: true, runId: run.id, run, steps });
-    } finally {
-        clearTimeout(guardTimer);
-    }
+    const result = await startCapped(onRunCreated => runner.executeAutomation(a, {
+        triggerKind: original.triggerKind || 'manual',
+        triggerPayload: original.triggerPayload || null,
+        mode: original.mode === 'dry_run' ? 'dry_run' : 'live',
+        parentRunId: original.id,
+        rootStepId: original.rootStepId || null,
+        isTest: !!original.isTest,
+        startedByUserId: userId,
+        onRunCreated,
+    }), { respond: req.body?.respond, label: 'automation/retry' });
+    if (result.kind === 'pending') return res.status(202).json(pendingRunBody(result.runId));
+    const { run } = result;
+    const steps = await automationStore.getRunSteps(run.id).catch((e) => fallback('routes/automation/webhooksAndRunOps:retry', e, []));
+    return res.status(200).json({ accepted: true, runId: run.id, run, steps });
 });
 
 /** The current leg of the journey. A failed read must never target an earlier leg. */
@@ -634,7 +613,9 @@ router.post('/:id/agent-invoke', runTriggerLimiter, validate({ body: AgentInvoke
     const automation = require('../../core/automationRunner/definitionForRun').automationForRun(
         await automationStore.getAutomation(req.params.id), { mode: 'live' });
     if (!automation) throw new HttpError(404, 'automation_not_found', 'Automation not found.');
-    if (!await automationAccess.guard(req, res, automation, 'start')) return;
+    const access = await automationAccess.guard(req, res, automation, 'start');
+    if (!access) return;
+    refuseUnpublished(automation, access, false);
     const trigger = automation.definition?.trigger;
     if (!trigger || trigger.kind !== 'agent_call') {
         throw new HttpError(409, 'not_agent_callable', 'Automation is not declared as agent-callable. Set trigger.kind = "agent_call".');

@@ -1723,7 +1723,9 @@ export interface ApiOperations {
         triggerKind?: string;
         until?: string;
     }>;
-    'POST /api/automation/{id}/runs/{runId}/retry': Op<{ id: string | number; runId: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/automation/{id}/runs/{runId}/retry': Op<{ id: string | number; runId: string | number }, UndeclaredQuery, {
+        respond?: 'created' | 'finished';
+    }>;
     'POST /api/automation/{id}/save-as-template': Op<{ id: string | number }, UndeclaredQuery, {
         description?: string | null;
         title?: string;

@@ -12,6 +12,7 @@ import { StepBars } from '@/components/automation/Builder/runs/RunStatusIcon';
 import { runPhase } from '@/components/automation/Builder/runs/runPhase';
 import { enteredTriggerLabel, runTitle } from './runLanguage';
 import { runLogSentence, sentenceTooltip } from './runLogSentence';
+import { retriedRunId, type RetryResult } from '@/api/queries/automation/runs';
 import type { RunLogRow } from './runLogSentence';
 import { messageOf } from '@/utils/caughtError';
 import { mayStartRun, runStartRefusal } from '@/api/queries/automation/runAccess';
@@ -51,6 +52,7 @@ interface ExecutionRowProps {
     refresh: () => void;
     canOpen?: boolean;
     onOpen: () => void;
+    onOpenChild?: (id: string) => void;
     onOpenEditor?: ((automationId: string) => void) | null;
 }
 
@@ -82,8 +84,12 @@ function stopLabel(t: TranslateFn, run: RunLogRow): string {
     return t('studio_misc.runrow.stop', 'Stop it');
 }
 
+function offersRetry(run: RunLogRow) {
+    return run.status === 'error' && !!run.automationId && !run.dataHidden && mayStartRun(run);
+}
+
 /** The ⋯ menu of one row, and the state of the action it started. */
-function useRowActions({ run, api, patchRow, refresh, onOpen, onOpenEditor }: ExecutionRowProps) {
+function useRowActions({ run, api, patchRow, refresh, onOpen, onOpenEditor, onOpenChild }: ExecutionRowProps) {
     const { t } = useTranslation();
     const [pending, setPending] = useState(false);
     const { copyRun, manualCopy } = useRunClipboard();
@@ -94,7 +100,13 @@ function useRowActions({ run, api, patchRow, refresh, onOpen, onOpenEditor }: Ex
         setPending(true);
         setActionError(null);
         if (optimistic) patchRow(run.id, optimistic);
-        try { await fn(); } catch (e) {
+        try {
+            const result = await fn();
+            if (!optimistic) {
+                const childId = retriedRunId(result as RetryResult | null);
+                if (childId && childId !== liveId) onOpenChild?.(childId);
+            }
+        } catch (e) {
             // Swallowing left the button silently resetting: say what failed.
             setActionError(runStartRefusal(t, e) || t('studio_misc.runrow.couldnt', 'Couldn\'t do that: {message}', { message: messageOf(e, t('studio_misc.runrow.unknown_error', 'unknown error')) }));
         } finally { setPending(false); refresh(); }
@@ -115,7 +127,7 @@ function useRowActions({ run, api, patchRow, refresh, onOpen, onOpenEditor }: Ex
     const automationId = run.automationId || '';
     const items: Array<MenuItem | false | ''> = [
         // Left out, like every action the reader may not take, when the server says they may not start a run.
-        run.status === 'error' && mayStartRun(run) && { label: t('studio_misc.runrow.run_again', 'Run it again'), icon: <RotateCcw size={14} />, onClick: () => act(() => api.retryRun(automationId, liveId)) },
+        offersRetry(run) && { label: t('studio_misc.runrow.run_again', 'Run it again'), icon: <RotateCcw size={14} />, onClick: () => act(() => api.retryRun(automationId, run.id)) },
         (running || waiting) && run.canAct !== false && { label: stopLabel(t, run), icon: <Ban size={14} />, onClick: () => act(() => api.cancelRun(liveId), { status: 'cancelled' }), danger: true },
         isAwaitRun && { label: t('studio_misc.runrow.approve', 'Approve'), icon: <Check size={14} />, onClick: () => act(() => api.approveRun(liveId, 'approve')) },
         // A STEP rejection needs a reason (server-enforced), so the menu routes

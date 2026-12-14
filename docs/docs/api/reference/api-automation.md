@@ -441,7 +441,11 @@ No request schema.
 
 **Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
 
-**Body:** object (no other keys)
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `respond` | one of `"created"`, `"finished"` |  |  |
 
 ### `POST /api/automation/:id/save-as-template`
 

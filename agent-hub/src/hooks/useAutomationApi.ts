@@ -28,7 +28,7 @@ export { type AutomationApiError, type AutomationListFilter, type RunQuery, type
 export default function useAutomationApi() {
     const get = useCallback(async <T = unknown>(path: string): Promise<T> => {
         const r = await authFetch(`${API_BASE}/api/automation${path}`);
-        if (!r.ok) throw new Error((await safeText(r)) || `GET ${path} failed`);
+        if (!r.ok) throw Object.assign(new Error((await safeText(r)) || `GET ${path} failed`), { status: r.status });
         return r.json();
     }, []);
 
@@ -194,7 +194,7 @@ export default function useAutomationApi() {
         // parent_run_id link so the history shows the lineage; cancelRun
         // flips cancel_requested in the DB and aborts the in-process
         // controller (cross-pod safe).
-        retryRun: (id: string, runId: string) => send('POST', `/${id}/runs/${runId}/retry`),
+        retryRun: (id: string, runId: string) => send('POST', `/${id}/runs/${runId}/retry`, { respond: 'created' }),
         cancelRun: (runId: string) => send('POST', `/runs/${runId}/cancel`),
         approveStep: (runId: string, decision: string, reason?: string, answers?: unknown, opts: { respond?: RunRespond; expectedApprovalId?: string; expectedStepId?: string; expectedStage?: string | null } = {}) =>
             send('POST', `/runs/${runId}/approve-step`, { decision, reason, answers, ...opts }),

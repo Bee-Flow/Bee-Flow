@@ -154,3 +154,19 @@ test('retry: a journey still waiting on someone is refused with 409 run_not_fini
     assert.deepStrictEqual(res.body.details, { status: 'awaiting_form' });
     assert.strictEqual(seen.executed.length, 0);
 });
+
+test('retry: created replies as soon as the new row exists', async () => {
+    const res = await call('POST', '/a1/runs/done/retry', { body: { respond: 'created' } });
+    assert.strictEqual(res.status, 202);
+    assert.ok(res.body.accepted && res.body.pending);
+    assert.strictEqual(res.body.runId, 'new-run');
+});
+
+test('retry: an explicit start refusal cannot appear as a successful submission', async t => {
+    const { HttpError } = require('../../core/http/errors');
+    t.mock.method(runner, 'executeAutomation', async () => { throw new HttpError(403, 'owner_inactive', 'Inactive'); });
+    const res = await call('POST', '/a1/runs/done/retry');
+    assert.strictEqual(res.status, 403);
+    assert.strictEqual(res.body.code, 'owner_inactive');
+    assert.ok(!res.body.accepted);
+});

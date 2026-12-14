@@ -125,9 +125,11 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 /** A refused request, with the server's error code (e.g. remind_rate_limited). */
 export { AutomationRequestError as RunsRequestError };
 
-// The routes these call take no body: none is sent.
-async function postJson<T>(path: string): Promise<T> {
-    const res = await authFetch(`${API_BASE}/api/automation${path}`, { method: 'POST' });
+async function postJson<T>(path: string, payload?: Record<string, string>): Promise<T> {
+    const res = await authFetch(`${API_BASE}/api/automation${path}`, {
+        method: 'POST',
+        ...(payload && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
+    });
     if (!res.ok) {
         const body = await res.json().catch(() => null) as { code?: unknown } | null;
         throw new AutomationRequestError(`POST ${path} ${res.status}`, res.status, typeof body?.code === 'string' ? body.code : null);
@@ -247,7 +249,7 @@ export function retriedRunId(res: RetryResult | null | undefined): string | null
 export function useRetryRun(automationId: string | null) {
     const qc = useQueryClient();
     return useMutation<RetryResult, Error, string>({
-        mutationFn: (runId) => postJson(`/${encodeURIComponent(automationId as string)}/runs/${encodeURIComponent(runId)}/retry`),
+        mutationFn: (runId) => postJson(`/${encodeURIComponent(automationId as string)}/runs/${encodeURIComponent(runId)}/retry`, { respond: 'created' }),
         onSuccess: () => { qc.invalidateQueries({ queryKey: runsKeys.all }); },
     });
 }
