@@ -44,6 +44,8 @@ const {
     responsesStoreFromEnv, safetyIdentifierFor, replaysReasoning, responsesTools, structuredOutputFormat,
 } = require('./openaiRequestParts.mts');
 
+const { ASTRA, hasVideo, applyHostedTools, sdkOptions, captureItems, hasReplay, replayOutput } = require('./openaiAstra.mts');
+
 class OpenAIProvider extends BaseProvider {
     constructor() {
         super('openai');
@@ -116,6 +118,7 @@ class OpenAIProvider extends BaseProvider {
      * preference but a requirement — `requiresResponsesApi` overrides an opt-out.
      */
     shouldUseResponsesApi(model, options = {}, messages = []) {
+        if (options.reasoningEffort === 'persistent' || hasVideo(messages)) return true;
         if (!options.useChatCompletions || requiresResponsesApi(model, options)) return true;
         // Responses file IDs and audio data URLs cannot be sent as Chat parts.
         return describeOpenAIModel(model).audio && messages.some(m =>
@@ -226,6 +229,15 @@ class OpenAIProvider extends BaseProvider {
         for (let i = 0; i < messages.length; i++) {
             const m = messages[i];
 
+            const replay = m.role === 'assistant' && replayOutput(m, options.replayModel);
+            if (replay) {
+                for (const item of replay) {
+                    if (item.type === 'function_call' && item.call_id) idMap[item.call_id] = item.call_id;
+                    result.push(item);
+                }
+                continue;
+            }
+
             // Tool result messages → function_call_output items
             if (m.role === 'tool') {
                 result.push({
@@ -254,7 +266,7 @@ class OpenAIProvider extends BaseProvider {
             if (Array.isArray(content)) {
                 // Every part is rebuilt for the Responses API (see openaiContent.js):
                 // a part forwarded as-is 400s the whole turn.
-                content = content.map(part => toResponsesPart(part, role, options.allowAudio)).filter(Boolean);
+                content = content.map(part => toResponsesPart(part, role, options.allowAudio, options.replayModel === ASTRA)).filter(Boolean);
                 if (content.length === 0) content = '';
             } else if (typeof content === 'string' && role === 'user') {
                 content = [{ type: 'input_text', text: content }];
@@ -307,11 +319,16 @@ class OpenAIProvider extends BaseProvider {
     _buildResponsesParams(model, messages, options = {}) {
         const params = { model, store: this.responsesStore };
         const caps = describeOpenAIModel(model);
+        const persistent = options.reasoningEffort === 'persistent';
+        const video = hasVideo(messages);
+        if ((persistent || video) && (caps.id !== ASTRA || this.name !== 'openai')) {
+            throw new Error('Persistent reasoning and hosted video require OpenAI GPT-6.3 Astra.');
+        }
         const allowAudio = caps.audio && caps.cat !== 'Audio';
 
         // Chain from a prior response only when storage is enabled (chaining
         // requires server-side state). Azure runs store:false → always full history.
-        if (this.responsesStore && options.previousResponseId) {
+        if (!persistent && !video && this.responsesStore && options.previousResponseId) {
             params.previous_response_id = options.previousResponseId;
             // Send everything from the last user message onward — the new turn
             // AND any tool results that followed it. Sending only the user
@@ -331,7 +348,7 @@ class OpenAIProvider extends BaseProvider {
 
         const reasoning = buildReasoningParams(model, options);
         if (reasoning) params.reasoning = reasoning;
-        const effort = reasoning?.effort || null;
+        const effort = persistent ? 'max' : reasoning?.effort || null;
         // The cap covers reasoning AND answer: see openaiOutputBudget.mts.
         if (options.maxTokens !== undefined) params.max_output_tokens = this._outputCap(model, options.maxTokens, effort);
 
@@ -341,15 +358,10 @@ class OpenAIProvider extends BaseProvider {
         if (format) text.format = format;
         if (Object.keys(text).length) params.text = text;
 
-        // Stateless mode returns the encrypted reasoning blocks in the response
-        // by default, so there is nothing to ask for — `include:
-        // ['reasoning.encrypted_content']` is legacy and no longer required.
-        // We don't send it: an unrecognised include value is a 400, and we gain
-        // nothing. toResponsesInput replays whatever the caller kept.
-
         this._applyResponsesToolParams(params, options, effort);
         this._applyCacheHints(params, options, model);
         if (options.extraBody) Object.assign(params, options.extraBody);
+        applyHostedTools(params, persistent, video);
         return params;
     }
 
@@ -465,8 +477,8 @@ class OpenAIProvider extends BaseProvider {
     async _chatResponses(client, model, messages, options = {}) {
         const params = this._buildResponsesParams(model, messages, options);
 
-        log.info(`[${this.name}] SDK chat (responses, store=${this.responsesStore}) for model:`, model);
-        const response = await client.responses.create(params, options.signal ? { signal: options.signal } : undefined);
+        log.info(`[${this.name}] SDK chat (responses, store=${params.store}) for model:`, model);
+        const response = await client.responses.create(params, sdkOptions(options));
 
         // The Responses API reports failure OUT of band: a 200 response whose
         // `status` is 'failed' or 'incomplete', with empty/partial output.
@@ -503,7 +515,7 @@ class OpenAIProvider extends BaseProvider {
         }
 
         // Encrypted reasoning blocks, for stateless replay on the next round.
-        const reasoningItems = output.filter(item => item?.type === 'reasoning' && item.encrypted_content);
+        const reasoningItems = captureItems(output, !!params.include?.includes('reasoning.encrypted_content'));
 
         const usage = this._normalizeUsage(response.usage, { service_tier: response.service_tier });
         this._logUsage(usage, 'Responses');
@@ -512,9 +524,9 @@ class OpenAIProvider extends BaseProvider {
             toolCalls: toolCalls.length ? toolCalls : null,
             stopReason: incompleteReason || null,
             usage,
-            reasoningItems: reasoningItems.length ? reasoningItems : null,
-            reasoningModel: reasoningItems.length ? this._replayModelKey(model) : null,
-            responseId: this.responsesStore ? (response.id || null) : null, // chaining only when stored
+            reasoningItems: hasReplay(reasoningItems) ? reasoningItems : null,
+            reasoningModel: hasReplay(reasoningItems) ? this._replayModelKey(model) : null,
+            responseId: params.store ? (response.id || null) : null, // chaining only when stored
             raw: response,
         };
     }
@@ -632,10 +644,11 @@ class OpenAIProvider extends BaseProvider {
         if (params.previous_response_id) {
             log.info(`[${this.name}] Streaming with previous_response_id:`, params.previous_response_id);
         }
-        log.info(`[${this.name}] SDK streaming (responses, store=${this.responsesStore}) for model:`, model, 'reasoning:', JSON.stringify(params.reasoning || null));
-        const stream = await client.responses.create(params);
+        log.info(`[${this.name}] SDK streaming (responses, store=${params.store}) for model:`, model, 'reasoning:', JSON.stringify(params.reasoning || null));
+        const stream = await client.responses.create(params, sdkOptions(options));
 
         const state = newResponsesStreamState(this, onEvent);
+        state.fullReplay = !!params.include?.includes('reasoning.encrypted_content');
         state.reasoningModel = this._replayModelKey(model);
         for await (const event of stream) handleResponsesEvent(state, event);
         finishResponsesStream(state);

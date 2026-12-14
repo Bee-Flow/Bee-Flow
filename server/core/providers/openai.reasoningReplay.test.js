@@ -158,3 +158,76 @@ test('direct chat: the stream callback hands every done event\'s reasoning to th
     cb('done', {});
     assert.deepStrictEqual(source, {}, 'a later stream without reasoning replaces it');
 });
+
+test('Astra persistent mode replays the complete ordered response and original call IDs across tool rounds', async () => {
+    const llmClient = require('../llm/llmClient');
+    const provider = new OpenAIProvider();
+    provider.responsesStore = true;
+    const output = [
+        { type: 'reasoning_deadline', deadline: 1800000000, reason: 'activated' },
+        { type: 'clock_call', call_id: 'clock_1' },
+        { type: 'clock_call_output', call_id: 'clock_1', output: 'time' },
+        { type: 'message', phase: 'commentary', role: 'assistant', content: [] },
+        REASONING, CALL,
+    ];
+    const sent = [];
+    const client = scriptedClient([{ ...roundOne, output }, roundTwo], sent);
+    provider.createClient = () => client;
+    const model = 'gpt-6.3-astra';
+    const orig = llmClient._resolve;
+    llmClient._resolve = async () => ({ apiKey: 'k', baseUrl: '', adapter: provider, providerType: 'openai', modelId: model });
+    try {
+        await llmClient.runToolLoop(model, [{ role: 'user', content: 'check' }], TOOLS, {
+            useChatCompletions: true, reasoningEffort: 'persistent', previousResponseId: 'resp_old',
+        }, async () => 'found');
+    } finally {
+        llmClient._resolve = orig;
+    }
+    assert.strictEqual(sent.length, 2);
+    for (const body of sent) {
+        assert.strictEqual(body.store, false);
+        assert.strictEqual(body.previous_response_id, undefined);
+        assert.deepStrictEqual(body.include, ['reasoning.encrypted_content']);
+        assert.deepStrictEqual(body.reasoning, { experimental: { persistent: { deadline: '24h' } } });
+        assert.deepStrictEqual(body.tools.map(t => t.type), ['function', 'clock']);
+    }
+    assert.deepStrictEqual(sent[1].input.slice(1, -1), output);
+    assert.deepStrictEqual(sent[1].input.at(-1), { type: 'function_call_output', call_id: 'call_1', output: 'found' });
+});
+
+test('streamed hosted video and clock calls survive without encrypted items and stay out of JSON history', async () => {
+    const provider = new OpenAIProvider();
+    const model = 'gpt-6.3-astra';
+    const ref = { type: 'input_video_reference', execution: 'server', file_id: 'file-abc' };
+    const messages = [{ role: 'user', content: [{ ...ref, extra: true }] }];
+    const output = [{ type: 'video_read_call', call_id: 'v' }, { type: 'video_read_call_output', call_id: 'v' }, CALL];
+    const signal = new AbortController().signal;
+    const opts = { reasoningEffort: 'persistent', signal, tools: TOOLS };
+    let done;
+    provider.createClient = () => ({ responses: { create: async (body, sdk) => {
+        assert.strictEqual(sdk.signal, signal);
+        assert.strictEqual(sdk.timeout, 86400000);
+        assert.strictEqual(body.stream, true);
+        assert.deepStrictEqual(body.input[0].content, [ref]);
+        assert.deepStrictEqual(body.tools.slice(1), [{ type: 'clock' }, { type: 'video_read', execution: 'server' }]);
+        return [{ type: 'response.completed', response: { ...roundOne, output } }];
+    } } });
+    await provider.stream('k', null, model, messages, opts, (type, data) => { if (type === 'done') done = data; });
+    const assistant = attachReasoningReplay({ role: 'assistant', tool_calls: [{ id: 'call_1' }] }, done);
+    assert.ok(!JSON.stringify(assistant).includes('reasoningItems'));
+    const next = provider._buildResponsesParams(model, sanitizeMessages([...messages, assistant]), opts);
+    assert.deepStrictEqual(next.input.slice(1), output);
+});
+
+test('video alone uses Responses without changing fixed effort, and unsupported models fail before inference', () => {
+    const provider = new OpenAIProvider();
+    const messages = [{ role: 'user', content: [{ type: 'input_video_reference', execution: 'server', file_id: 'file-abc' }] }];
+    const model = 'gpt-6.3-astra';
+    assert.ok(provider.shouldUseResponsesApi(model, { useChatCompletions: true }, messages));
+    const body = provider._buildResponsesParams(model, messages, { reasoningEffort: 'low' });
+    assert.deepStrictEqual(body.tools, [{ type: 'video_read', execution: 'server' }]);
+    assert.deepStrictEqual(body.reasoning, { effort: 'low' });
+    assert.throws(() => provider._buildResponsesParams('gpt-6.2-astra', messages), /require OpenAI/);
+    assert.throws(() => provider._buildResponsesParams('gpt-6.2-astra', [], { reasoningEffort: 'persistent' }), /require OpenAI/);
+    assert.throws(() => provider._buildResponsesParams(model, [], { reasoningEffort: 'persistent', extraBody: { truncation: 'auto' } }), /truncation/);
+});

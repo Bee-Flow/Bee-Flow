@@ -1,6 +1,7 @@
 {
   "translations": {
     "chat_files.too_large_together": "{name} past er niet meer bij: de bestanden van één bericht mogen samen hoogstens {limit} MB zijn. Stuur het in een apart bericht.",
+    "chat_files.astra_video": "Directe chat kan een MP4 voor deze beurt naar OpenAI sturen met GPT-6.3 Astra, het wereldwijde endpoint en uitgeschakelde Privacy Shield.",
     "chat_files.cannot_read_type": "De AI kan {name} niet lezen: dit soort bestand wordt niet ondersteund. Het is bijgevoegd, maar de AI ziet niet wat erin staat.",
     "chat_files.read": "Gelezen",
     "chat_files.read_one_page": "1 pagina gelezen",

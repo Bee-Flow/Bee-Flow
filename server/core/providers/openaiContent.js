@@ -79,6 +79,14 @@ function _drop(part, api) {
     return null;
 }
 
+function _responsesVideo(part, role, allowed) {
+    if (!allowed || role !== 'user') return _drop(part, 'Responses');
+    if (part.execution !== 'server' || typeof part.file_id !== 'string' || !/^file-[a-zA-Z0-9_-]+$/.test(part.file_id)) {
+        throw new Error('Expected an uploaded OpenAI video file ID.');
+    }
+    return { type: 'input_video_reference', execution: 'server', file_id: part.file_id };
+}
+
 // Responses accepts uploaded files or inline data URLs, never arbitrary remote URLs.
 function _responsesAudio(part, role, allowAudio) {
     if (!allowAudio || role !== 'user') return _drop(part, 'Responses');
@@ -95,7 +103,7 @@ function _responsesAudio(part, role, allowAudio) {
  * One part for a Responses `input` message. Returns null for a part that has
  * to go. `role` is the Responses role ('developer' | 'user' | 'assistant').
  */
-function toResponsesPart(part, role, allowAudio = false) {
+function toResponsesPart(part, role, allowAudio = false, allowVideo = false) {
     if (!part || typeof part !== 'object') return null;
 
     const text = _textOf(part);
@@ -105,7 +113,12 @@ function toResponsesPart(part, role, allowAudio = false) {
     }
     if (role === 'assistant') return _drop(part, 'Responses (assistant)');
 
+    if (part.type === 'input_video_reference') return _responsesVideo(part, role, allowVideo);
     if (part.type === 'input_audio') return _responsesAudio(part, role, allowAudio);
+    return _responsesImageOrFile(part);
+}
+
+function _responsesImageOrFile(part) {
     if (part.type === 'image_url' || part.type === 'input_image') {
         const { url, detail } = _imageUrlOf(part);
         if (!url) return _drop(part, 'Responses');

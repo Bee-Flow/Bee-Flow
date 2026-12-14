@@ -8,6 +8,7 @@
  * usage so far) and one handler per event type.
  */
 
+import { captureItems, hasReplay } from './openaiAstra.mts';
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -60,6 +61,7 @@ export type ResponsesStreamState = {
     streamUsage: Usage | null;
     /** The model encrypted reasoning is tagged with (see ./reasoningReplay.mts); set by the adapter. */
     reasoningModel?: string;
+    fullReplay?: boolean;
 };
 
 export function newResponsesStreamState(provider: ResponsesStreamProvider, onEvent: OnEvent): ResponsesStreamState {
@@ -186,7 +188,7 @@ function captureResponse(state: ResponsesStreamState, response: StreamResponse |
     const usage = state.provider._normalizeUsage(response?.usage, { service_tier: response?.service_tier }) || state.streamUsage || {};
     state.streamUsage = usage;
     state.provider._logUsage(usage, 'Responses');
-    if (response?.id) usage.responseId = response.id;
+    if (!state.fullReplay && response?.id) usage.responseId = response.id;
     if (response?.status) usage.stop_reason = response.status;
     if (response?.incomplete_details?.reason) usage.stop_reason = response.incomplete_details.reason;
     captureReasoning(state, response, usage);
@@ -195,8 +197,8 @@ function captureResponse(state: ResponsesStreamState, response: StreamResponse |
 
 /** The encrypted reasoning items, tagged with the model that wrote them (see ./reasoningReplay.mts). */
 function captureReasoning(state: ResponsesStreamState, response: StreamResponse | undefined, usage: Usage): void {
-    const items = (response?.output || []).filter(i => i?.type === 'reasoning' && i.encrypted_content);
-    if (!items.length) return;
+    const items = captureItems(response?.output || [], !!state.fullReplay);
+    if (!hasReplay(items)) return;
     usage.reasoningItems = items;
     if (state.reasoningModel) usage.reasoningModel = state.reasoningModel;
 }

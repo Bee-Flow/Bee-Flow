@@ -147,6 +147,7 @@ export const openAIEffortOptions = (modelId: string | null | undefined): [string
         opts.push(['xhigh', 'xHigh — extended exploration']);
     }
     if (isGpt56Plus(modelId)) opts.push(['max', 'Max — deepest reasoning']);
+    if (modelId === 'gpt-6.3-astra') opts.push(['persistent', 'Persistent (beta) — up to 24 hours, higher token costs']);
     return opts;
 };
 

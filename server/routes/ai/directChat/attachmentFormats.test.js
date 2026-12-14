@@ -158,3 +158,36 @@ test('a PDF that fails to process still leaves a sidecar note', async () => {
         extractor.extractAttachment = original;
     }
 });
+
+test('MP4 uploads are temporary, isolated to Astra global and blocked under Privacy Shield', async () => {
+    const { EventEmitter } = require('node:events');
+    const res = new EventEmitter();
+    const att = { name: 'private.mp4', type: 'video/mp4', content: 'data:video/mp4;base64,' + Buffer.from('0000ftypisom').toString('base64') };
+    let uploads = 0;
+    const deleted = [];
+    const files = {
+        create: async ({ file, expires_after, purpose }) => {
+            uploads++;
+            assert.equal(file.name, 'clip.mp4');
+            assert.equal(purpose, 'user_data');
+            assert.equal(expires_after.seconds, 86400);
+            return { id: 'file-video' };
+        },
+        delete: async id => { deleted.push(id); },
+    };
+    const config = { apiKey: 'k', providerType: 'openai' };
+    const base = { config, modelId: 'gpt-6.3-astra', res, adapter: { createClient: () => ({ files }) } };
+    for (const change of [{ shield: { enabled: true } }, { config: { ...config, url: 'https://eu.api.openai.com/v1' } }, { modelId: 'gpt-6.2-astra' }]) {
+        const ctx = { ...makeCtx(), ...base, ...change };
+        await processAttachment(att, ctx);
+        assert.equal(ctx.persistedAttachments[0].read.state, 'unreadable');
+    }
+    assert.equal(uploads, 0);
+    const ctx = { ...makeCtx(), ...base };
+    await processAttachment(att, ctx);
+    assert.deepEqual(ctx.contentParts, [{ type: 'input_video_reference', execution: 'server', file_id: 'file-video' }]);
+    assert.ok(!JSON.stringify(ctx.persistedAttachments).includes('file-video'));
+    assert.equal(uploads, 1);
+    res.emit('close');
+    assert.deepEqual(deleted, ['file-video']);
+});

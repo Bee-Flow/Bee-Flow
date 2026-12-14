@@ -334,11 +334,34 @@ async function handleSpreadsheet(att, ctx) {
 }
 
 /**
+ * MP4s stay available in the member's file list. Only a temporary reference
+ * enters this turn, and the original OpenAI upload expires even after a crash.
+ * @param {ChatAttachment} att
+ * @param {AttachmentCtx} ctx
+ */
+async function handleVideo(att, ctx) {
+    const buffer = Buffer.from(base64Of(att.content), 'base64');
+    const stored = await uploadOriginal({
+        userId: ctx.userId, filename: () => `${uniquePrefix()}_${safeName(att.name)}`,
+        buffer: () => buffer, contentType: 'video/mp4', label: 'video',
+    });
+    const { uploadAstraVideo } = require('../../../usecases/ai/directChat/astraVideo.mts');
+    const part = await uploadAstraVideo(buffer, ctx, message => log.warn(message)).catch(() => {
+        log.warn('[DirectChat] OpenAI video upload failed');
+        return null;
+    });
+    if (!part) return pushUnreadable(att, ctx, stored?.url || null);
+    ctx.contentParts.push(part);
+    await ctx.pushAttachment({ name: att.name, type: att.type, url: stored?.url || null, read: readState('read') });
+}
+
+/**
  * Route one attachment to its format handler (first match wins).
  * @param {ChatAttachment} att
  */
 async function processAttachment(att, ctx) {
     if (isStoredSidecar(att)) return handleStoredSidecar(att, ctx);
+    if (att.type === 'video/mp4' && att.content) return handleVideo(att, ctx);
     if (att.type && att.type.startsWith('image/') && att.content) return handleImage(att, ctx);
     if (att.source === 'google-drive' && att.content) {
         // Google Drive file: already exported as plain text, inject directly
@@ -381,7 +404,8 @@ module.exports = { processAttachment };
  *   userId: string,
  *   orgId?: string | null,
  *   convId?: string | null,
- *   adapter: { supportsVision(modelId: string): boolean, supportsDocuments?: (modelId: string) => boolean },
+ *   res?: import('express').Response,
+ *   adapter: { createClient?: (key: string, options: { baseUrl: string }) => import('../../../usecases/ai/directChat/astraVideo.mts').VideoClient, supportsVision(modelId: string): boolean, supportsDocuments?: (modelId: string) => boolean },
  *   modelId: string,
  *   config: { providerType?: string, apiKey?: string, url?: string } | null | undefined,
  *   shield: { enabled?: boolean } | null | undefined,

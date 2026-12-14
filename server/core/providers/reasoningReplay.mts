@@ -21,6 +21,8 @@
  * with a spread copies them with `carryReasoningReplay`.
  */
 
+import { hasReplay } from './openaiAstra.mts';
+
 /** One encrypted reasoning item, exactly as the API returned it. */
 export type ReasoningItem = { type?: string; id?: string; encrypted_content?: string; [k: string]: unknown };
 
@@ -43,7 +45,7 @@ function define(target: object, key: string, value: unknown): void {
 export function attachReasoningReplay<T extends object>(message: T, source: ReasoningSource): T {
     const src = source as { reasoningItems?: unknown; reasoningModel?: unknown } | null | undefined;
     const items = src?.reasoningItems;
-    if (!message || !Array.isArray(items) || items.length === 0) return message;
+    if (!message || !hasReplay(items)) return message;
     define(message, 'reasoningItems', items);
     if (typeof src?.reasoningModel === 'string' && src.reasoningModel) define(message, 'reasoningModel', src.reasoningModel);
     return message;

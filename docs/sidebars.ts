@@ -252,6 +252,7 @@ const sidebars: SidebarsConfig = {
             'admin/drive-folders',
             'admin/usage-and-adoption',
             'admin/local-models',
+            'admin/openai-astra',
             'admin/scaleway-models',
             'admin/ionos-models',
             'admin/limits-and-self-host',

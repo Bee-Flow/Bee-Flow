@@ -95,6 +95,12 @@ function historyEntry(msg) {
     const note = require('../../../core/conversation/historyMerge').modelNoteOf(msg);
     /** @type {HistoryMessage} */
     const entry = { role: msg.role, content: note ?? withSelectionStub(msg) };
+    // Client history cannot authorize reads of provider files. Hosted media
+    // references belong to the current turn and may already have expired.
+    if (Array.isArray(entry.content)) {
+        entry.content = entry.content.filter(part => part?.type !== 'input_video_reference'
+            && !(part?.type === 'input_audio' && part.file_id));
+    }
     if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
         entry.attachments = msg.attachments;
     }
