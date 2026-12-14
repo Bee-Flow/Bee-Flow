@@ -42,17 +42,22 @@ mock(path.join(SERVER, 'stores/automationStore'), {
     },
     getApproval: async (id) => (state.approval && state.approval.id === id ? state.approval : null),
     getRun: async () => null,
-    getPendingTalkDeliveries: async () => state.deliveriesForPoll,
+    claimPendingTalkDeliveries: async limit => state.deliveriesForPoll.splice(0, limit),
+    claimTalkNudge: async id => {
+        if (state.nudged.has(id)) return false;
+        state.nudged.add(id);
+        return true;
+    },
     getApprovalDeliveries: async () => state.deliveriesForPoll,
     recordApprovalDelivery: async () => ({}),
 });
 mock(path.join(SERVER, 'stores/userStore'), {
     getUserByNcUid: async (orgId, ncUid) => state.users[`${orgId}:${ncUid}`] || null,
-    getUser: async (id) => ({ id }),
+    getUser: async (id) => ({ id, organizationId: state.ownerOrg }),
 });
 mock(path.join(SERVER, 'automation/approvalDelivery'), {
     replyInTalk: async (args) => { rec.replies.push(args); return { ok: true }; },
-    _deliveryTest: { resolveNcContext: async () => ({ baseUrl: 'https://cloud.example', fetch: async () => ({}) }) },
+    resolveNcContext: async () => ({ baseUrl: 'https://cloud.example', fetch: async () => ({}) }),
 });
 mock(path.join(SERVER, 'integrations/nextcloudTalkBot'), {
     listMessageReactions: async () => state.reactions,
@@ -77,13 +82,15 @@ const STAGES = [
 
 function setup({ approval, delivery, users } = {}) {
     rec.decides = []; rec.replies = [];
+    state.nudged = new Set();
+    state.ownerOrg = 'org1';
     state.approval = approval || {
         id: 'apr_1', status: 'pending', organizationId: 'org1', ownerId: 'owner',
         prompt: 'Pay it?', fields: null, runId: null, stages: STAGES, stage: 's1',
     };
     state.delivery = delivery || {
         id: 'dlv_1', approvalId: 'apr_1', channel: 'nc_talk', organizationId: 'org1',
-        stage: 's1', userId: 'owner',
+        stage: state.approval.stage, userId: 'owner',
         externalRef: { roomToken: 'room1', messageId: '1567', via: 'bot' },
         status: 'sent',
     };
@@ -302,4 +309,43 @@ test('polling is a no-op when nothing is waiting', async () => {
     state.deliveriesForPoll = [];
     assert.deepEqual(await ingest.pollTalkReactions(), { checked: 0, counted: 0 });
     assert.equal(rec.decides.length, 0);
+});
+
+test('a reaction stays with the stage on the original card even if the person has another seat', async () => {
+    setup();
+    state.delivery.stage = 'previous';
+    const result = await ingest.handleTalkReaction({ orgId: 'org1', ncUid: 'ada', payload: reaction() });
+    assert.equal(result.outcome, 'stage_changed');
+    assert.equal(rec.decides.length, 0);
+    assert.equal(rec.replies.length, 0);
+});
+
+test('suspended users, misbound approvals, failed and unscoped deliveries cannot vote', async () => {
+    for (const change of [
+        () => { state.users['org1:ada'].status = 'suspended'; },
+        () => { state.approval.organizationId = 'org2'; },
+        () => { state.approval.isTest = true; },
+        () => { state.delivery.status = 'failed'; },
+        () => { state.delivery.organizationId = null; },
+    ]) {
+        setup();
+        change();
+        const result = await ingest.handleTalkReaction({ orgId: 'org1', ncUid: 'ada', payload: reaction() });
+        assert.equal(result.counted, false);
+        assert.equal(rec.decides.length, 0);
+        assert.equal(rec.replies.length, 0);
+    }
+});
+
+test('a persistent reaction gives one hint, and the original tenant is required even on poll', async () => {
+    setup();
+    const no = { reaction: '👎', actorType: 'users', actorId: 'ada' };
+    state.reactions = [no];
+    state.deliveriesForPoll = [state.delivery];
+    await ingest.handleTalkReaction({ orgId: 'org1', ncUid: 'ada', payload: reaction(no) });
+    await ingest.pollTalkReactions();
+    assert.equal(rec.replies.length, 1);
+    state.ownerOrg = 'org2';
+    state.deliveriesForPoll = [state.delivery];
+    assert.equal((await ingest.pollTalkReactions()).checked, 0);
 });

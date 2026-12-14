@@ -1302,7 +1302,7 @@
   },
   "automation/approvalReactionIngest.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "automation/approvalRemind.js": {

@@ -46,7 +46,7 @@ test('every statement survives being replayed on the next boot', async () => {
     await migration.up();
     await migration.up();
     const { rows } = await pg.query("SELECT indexname FROM pg_indexes WHERE tablename = 'automation_approval_deliveries' ORDER BY 1");
-    assert.deepEqual(rows.map(r => r.indexname), ['automation_approval_deliveries_pkey', 'idx_appr_deliv_approval', 'uq_appr_deliv_talk_msg']);
+    assert.deepEqual(rows.map(r => r.indexname), ['automation_approval_deliveries_pkey', 'idx_appr_deliv_approval', 'uq_appr_deliv_talk_org_msg']);
 });
 
 test('a table from an earlier revision gets the columns it lacks', async () => {
@@ -56,7 +56,7 @@ test('a table from an earlier revision gets the columns it lacks', async () => {
     await migration.up();
     const row = await delivery({});
     assert.equal(row.status, 'sent');
-    for (const col of ['stage', 'organization_id', 'user_id', 'nc_uid', 'error']) assert.ok(col in row, `missing column ${col}`);
+    for (const col of ['stage', 'organization_id', 'user_id', 'nc_uid', 'error', 'last_polled_at', 'nudged_at']) assert.ok(col in row, `missing column ${col}`);
 });
 
 test('the ledger carries what routing and auditing each need', async () => {
@@ -86,6 +86,22 @@ test('the routing key is unique AND partial', async () => {
     await delivery({ approval_id: 'ap2', external_ref: { roomToken: 'r1' } });
     // Only Talk messages are routed by it.
     await delivery({ channel: 'nc_notification', external_ref: { roomToken: 'r1', messageId: '7' } });
+});
+
+test('upgrade preserves existing cards and permits the same external id on another installation', async () => {
+    await migration.up();
+    const ref = { roomToken: 'r1', messageId: '5' };
+    await delivery({ organization_id: 'a', external_ref: ref });
+    await pg.exec(`DROP INDEX uq_appr_deliv_talk_org_msg;
+        CREATE UNIQUE INDEX uq_appr_deliv_talk_msg ON automation_approval_deliveries
+           ((external_ref->>'roomToken'), (external_ref->>'messageId'))
+         WHERE channel = 'nc_talk' AND external_ref->>'messageId' IS NOT NULL`);
+    await migration.up();
+    await delivery({ organization_id: 'b', external_ref: ref });
+    await migration.up();
+    await assert.rejects(delivery({ organization_id: 'a', external_ref: ref }), /duplicate key|unique/);
+    const all = await pg.query('SELECT organization_id FROM automation_approval_deliveries ORDER BY 1');
+    assert.deepEqual(all.rows.map(r => r.organization_id), ['a', 'b']);
 });
 
 test('the per-approval lookup is indexed — "did the card land?" is a support question', async () => {

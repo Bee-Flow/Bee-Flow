@@ -47,6 +47,8 @@ export const FILES = [
     'stores/automationStore.claim.test.js',
     // Additional schedule triggers: claim and advance.
     'stores/automationStore.schedules.test.js',
+    // Approval decisions and Nextcloud Talk polling across workers.
+    'stores/automationStore.approvals.test.js',
     'stores/automationStore.builderSessionSync.test.js',
     // Upload/ingest state machine: exclusive ingest claims, the quota sum.
     'stores/datasetFileStore.test.js',

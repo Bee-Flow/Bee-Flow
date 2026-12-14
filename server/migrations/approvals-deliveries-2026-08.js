@@ -33,7 +33,7 @@
  *                 retry, no dead letter), so a row that says `failed` is the
  *                 only evidence a Nextcloud outage swallowed a card.
  *
- * The unique index over (roomToken, messageId) is the routing key AND the
+ * The unique index over (organization_id, roomToken, messageId) is the routing key AND the
  * dedupe guard: one Talk message belongs to exactly one approval, so a replayed
  * reaction webhook resolves to the same row and the decision path's own
  * one-decision-ever conditional UPDATE absorbs the repeat.
@@ -52,6 +52,7 @@
  */
 
 const { exec } = require('../db');
+const { runDdl } = require('../stores/lib/_ddl');
 
 async function up() {
     await exec(`
@@ -81,12 +82,20 @@ async function up() {
             ADD COLUMN IF NOT EXISTS error           TEXT;
     `);
 
-    // THE routing key: one Talk message ↔ one approval. Partial, because a
-    // card whose message id could not be recovered still deserves a row.
-    await exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_appr_deliv_talk_msg
+    // The same room token and message number can occur on two unrelated
+    // Nextcloud servers. Install the scoped guard before removing the old
+    // one. Cards without a message id are still useful as an audit trail.
+    await exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_appr_deliv_talk_org_msg
                     ON automation_approval_deliveries
-                       ((external_ref->>'roomToken'), (external_ref->>'messageId'))
+                       (COALESCE(organization_id, ''), (external_ref->>'roomToken'), (external_ref->>'messageId'))
                  WHERE channel = 'nc_talk' AND external_ref->>'messageId' IS NOT NULL`);
+    await exec('DROP INDEX IF EXISTS uq_appr_deliv_talk_msg');
+
+    await runDdl('approvalDeliveries', [
+        `ALTER TABLE automation_approval_deliveries
+            ADD COLUMN IF NOT EXISTS last_polled_at TIMESTAMPTZ,
+            ADD COLUMN IF NOT EXISTS nudged_at TIMESTAMPTZ`,
+    ]);
 
     // "What did we send for this approval, and did it land?" — the reminder
     // sweep's re-delivery question and the support answer to "they say they

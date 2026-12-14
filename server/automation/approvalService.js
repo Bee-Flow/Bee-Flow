@@ -126,7 +126,7 @@ async function featureLetsDecide(approval, deciderId) {
  * caller via canDecide); `run` is the actionable leg (resolveActionableRun).
  * Returns {code, body} ready for res.status(code).json(body).
  */
-async function decide({ approval, run, deciderId, decision, reason = null, answers = null, source = 'studio', respond = null }) {
+async function decide({ approval, run, deciderId, decision, reason = null, answers = null, source = 'studio', respond = /** @type {'created' | 'finished' | null} */ (null) }) {
     if (!approval) return outcome(404, { error: 'Approval not found' });
     if (approval.status !== 'pending') {
         return outcome(409, { error: `This approval was already ${approval.status}.`, status: approval.status });
