@@ -70,6 +70,14 @@ describe('resolveSession', () => {
         await expect(resolveSession(current)).resolves.toEqual({ kind: 'signed-in', user: ADA });
     });
 
+    it('keeps the existing session waiting until the member is approved', async () => {
+        answer({ authenticated: true, user: ADA, pendingApproval: true });
+        await expect(resolveSession(current)).resolves.toEqual({ kind: 'pending-approval', user: ADA });
+        answer({ authenticated: true, user: ADA, pendingApproval: false });
+        await expect(resolveSession(current)).resolves.toEqual({ kind: 'signed-in', user: ADA });
+        expect(clearSessionToken).not.toHaveBeenCalled();
+    });
+
     it('reads a network failure as unreachable, not as a sign-out', async () => {
         me.mockRejectedValueOnce(new OfflineError());
         await expect(resolveSession(current)).resolves.toEqual({ kind: 'unreachable' });

@@ -31,6 +31,7 @@ const http = require('http');
 const blobs = {};                 // config key → value
 let throwOnOrgFlagRead = false;
 let currentFreshUser = null;
+let needsUserKey = false;
 
 const configStoreStub = {
     async getConfig(key) {
@@ -47,7 +48,10 @@ const permissionsStub = {
     async loadConfig() { return { oauth: { clientId: null, clientSecret: null, providers: [] } }; },
 };
 const consentGuardsStub = { auditClientIp: () => null };
-const encryptionStub = { isEncryptionEnabledForUser: async () => false };
+const encryptionStub = {
+    isEncryptionEnabledForUser: async () => needsUserKey,
+    isSsoPinRequiredForUser: async () => needsUserKey,
+};
 
 const ENTITLEMENTS = path.sep + path.join('core', 'entitlements') + path.sep;
 const origResolve = Module._resolveFilename;
@@ -117,6 +121,41 @@ function makeSession(overrides = {}) {
 beforeEach(() => {
     for (const k of Object.keys(blobs)) delete blobs[k];
     throwOnOrgFlagRead = false;
+    needsUserKey = false;
+});
+
+test('the same session sees a pending member become active', async () => {
+    currentFreshUser = makeUser(freshOrg(), { status: 'pending' });
+    currentSession = makeSession({ pendingApproval: true });
+    assert.equal((await getUser()).body.pendingApproval, true);
+
+    currentFreshUser.status = 'active';
+    const { body } = await getUser();
+    assert.equal(body.authenticated, true);
+    assert.equal(body.pendingApproval, false);
+});
+
+test('approval resumes a zero-knowledge session with its key or PIN gate', async () => {
+    needsUserKey = true;
+    currentFreshUser = makeUser(freshOrg(), { status: 'active' });
+    currentSession = makeSession({ pendingApproval: true, needsEncryptionPin: true });
+    const { body } = await getUser();
+    assert.equal(body.pendingApproval, false);
+    assert.equal(body.needsEncryptionPin, true);
+
+    currentSession = makeSession({ pendingApproval: true, encryptionKey: 'dek' });
+    const { body: unlocked } = await getUser();
+    assert.equal(unlocked.authenticated, true);
+    assert.equal(unlocked.pendingApproval, false);
+});
+
+test('approval of a legacy zero-knowledge session without a key sends it back to sign-in', async () => {
+    needsUserKey = true;
+    currentFreshUser = makeUser(freshOrg(), { status: 'active' });
+    let destroyed = false;
+    currentSession = makeSession({ pendingApproval: true, destroy(cb) { destroyed = true; cb(); } });
+    assert.equal((await getUser()).body.authenticated, false);
+    assert.equal(destroyed, true);
 });
 
 test('platform flag missing still defaults ON — behaviour before this release, unchanged', async () => {

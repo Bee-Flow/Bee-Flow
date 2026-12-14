@@ -12,7 +12,7 @@
  *        protocol hint, not a rejection.
  *      - `mfaRequired` means the password WAS verified and a second factor is
  *        owed → POST /auth/mfa/verify-login.
- *      - `emailVerificationRequired`, `pendingApproval` are terminal states
+ *      - `emailVerificationRequired`, `pendingApproval` wait for server-side changes
  *        with their own screens.
  *   2. OPAQUE is a three-leg exchange with client-side key unwrapping in the
  *      middle; see opaqueLogin below.
@@ -89,6 +89,8 @@ export interface OpaqueLoginResult {
     /** Password verified; the second factor is next (see mfaMethods). */
     mfaRequired?: boolean;
     mfaMethods?: string[];
+    pendingApproval?: boolean;
+    mfaSetupRequired?: boolean;
     /**
      * The unwrapped data encryption key, base64. Held only in memory by the
      * vault; never written to disk in this form.
@@ -171,6 +173,8 @@ export async function opaqueLogin(
         return {
             success: true,
             user: result.user,
+            pendingApproval: result.pendingApproval,
+            mfaSetupRequired: result.mfaSetupRequired,
             dek: dek ? toBase64(dek) : null,
             hasRecoveryKey: Boolean(start.recoveryWrappedDEK),
         };

@@ -70,7 +70,7 @@ export function useLoginActions({ setStage, setPendingRecoveryKey, onSignedIn }:
                         return;
                     }
                     if (result.dek) vault.setDek(result.dek);
-                    if (result.user) enter({ kind: 'signed-in', user: result.user });
+                    applyLoginResult({ ...result, user: result.user ?? undefined }, username);
                     return;
                 }
                 applyLoginResult(first, username);
@@ -101,7 +101,7 @@ export function useLoginActions({ setStage, setPendingRecoveryKey, onSignedIn }:
                     // session exists.
                     if (pendingDek.current) vault.setDek(pendingDek.current);
                     pendingDek.current = null;
-                    enter({ kind: 'signed-in', user: result.user });
+                    enter(stageForLoginResult(result, '', 'That code was not accepted.'));
                     return;
                 }
                 throw new Error(result.error || 'That code was not accepted.');

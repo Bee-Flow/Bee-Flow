@@ -20,15 +20,17 @@ describe('readCurrentUser', () => {
         expect(readCurrentUser(null)).toMatchObject({ authenticated: false, user: undefined });
     });
 
-    it('keeps the user and the encryption flags', () => {
+    it('keeps the user and the encryption and approval flags', () => {
         const me = readCurrentUser({
             authenticated: true,
             user: { id: 'u1', displayName: 'Ada', isAdmin: false, role: 'user', provider: 'local', avatar: null },
             needsEncryptionPin: true,
+            pendingApproval: true,
             oauthProviders: ['google'],
         });
         expect(me.user).toMatchObject({ id: 'u1', displayName: 'Ada', provider: 'local', avatar: null });
         expect(me.needsEncryptionPin).toBe(true);
+        expect(me.pendingApproval).toBe(true);
         expect(me.oauthProviders).toEqual(['google']);
     });
 });

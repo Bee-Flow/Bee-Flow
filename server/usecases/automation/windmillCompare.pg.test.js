@@ -87,7 +87,9 @@ async function importAndCompare(saveAsTests) {
 
 const runsOf = async (automationId) => (await pg.query('SELECT id, status, mode, trigger_payload FROM automation_runs WHERE automation_id = $1', [automationId])).rows;
 
-test('each Windmill run becomes a dry run of the draft; the summary is stored and the dry runs are gone', async () => {
+test('each Windmill run becomes a dry run of the draft; the summary is stored and the dry runs are gone', async (t) => {
+    // The comparison timestamp deliberately contains the same digits as the gross amount.
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-03-04T10:00:12.123Z') });
     const { automationId, out, calls } = await importAndCompare(false);
     assert.ok(calls.some((u) => u.includes(`script_path_exact=${encodeURIComponent(FLOW_PATH)}`)));
     const row = await automationStore.getImportForAutomation(automationId);
@@ -110,7 +112,8 @@ test('each Windmill run becomes a dry run of the draft; the summary is stored an
     assert.ok(row.dryRunOkAt, 'the dry-run mark is set');
     assert.strictEqual(row.dryRunVersion, a.version);
 
-    const text = JSON.stringify(row.report);
+    assert.strictEqual(c.at, '2026-03-04T10:00:12.123Z');
+    const text = JSON.stringify({ ...row.report, comparison: { ...c, at: undefined } });
     assert.ok(!text.includes(SECRET), 'no secret-looking value in the report');
     assert.ok(!text.includes(PERSON), 'no personal-looking value in the report');
     assert.ok(!text.includes('12.1'), 'no result value in the report');
