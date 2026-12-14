@@ -26,10 +26,10 @@ function num(v: unknown): number | null {
 /** One series of a combo chart: drawn as its own type, on the left or the second axis. */
 function comboSeries(s: SeriesSpec, i: number, palette: string[] | null, stacked: boolean) {
     const color = resolveSeriesColor(s.color, i, palette);
-    const common = { key: s.key, dataKey: s.key, name: s.label || s.key, isAnimationActive: false, ...(s.yAxis === SECOND_AXIS ? { yAxisId: SECOND_AXIS } : null) };
-    if (s.type === 'line') return <Line {...common} type="monotone" stroke={color} strokeWidth={2} dot={false} />;
-    if (s.type === 'area') return <Area {...common} type="monotone" stroke={color} fill={color} fillOpacity={0.2} strokeWidth={2} stackId={stacked ? 'area' : undefined} />;
-    return <Bar {...common} fill={color} maxBarSize={MAX_BAR_SIZE} radius={[3, 3, 0, 0]} stackId={stacked ? 'bar' : undefined} />;
+    const common = { dataKey: s.key, name: s.label || s.key, isAnimationActive: false, ...(s.yAxis === SECOND_AXIS ? { yAxisId: SECOND_AXIS } : null) };
+    if (s.type === 'line') return <Line key={s.key} {...common} type="monotone" stroke={color} strokeWidth={2} dot={false} />;
+    if (s.type === 'area') return <Area key={s.key} {...common} type="monotone" stroke={color} fill={color} fillOpacity={0.2} strokeWidth={2} stackId={stacked ? 'area' : undefined} />;
+    return <Bar key={s.key} {...common} fill={color} maxBarSize={MAX_BAR_SIZE} radius={[3, 3, 0, 0]} stackId={stacked ? 'bar' : undefined} />;
 }
 
 function comboPlot({ width, height, data, series, palette, stacked, clickable, chartClick, fmt, fmtSecond, parts }: PlotArgs) {

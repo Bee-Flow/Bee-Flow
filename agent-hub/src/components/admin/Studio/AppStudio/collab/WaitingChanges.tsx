@@ -131,7 +131,7 @@ export default function WaitingChanges({ appId, isOwner, nameOf, definition, tab
                 </ul>
             )}
             <GoLiveSaveDialog
-                key={golive?.[0] ?? 'none'}
+                key={`confirm:${golive?.[0] ?? ''}`}
                 refusal={golive && goliveChange ? golive[1].refusal : null}
                 saving={confirm.isPending}
                 // Not an edit of the owner's own: the choice is to confirm the builder's change, or not yet.
@@ -143,7 +143,7 @@ export default function WaitingChanges({ appId, isOwner, nameOf, definition, tab
                     confirmWith(goliveChange, { goLiveAcks: answers.goLiveAcks, removedNameReasons: answers.removedNameReasons });
                 }}
             />
-            <RejectDialog key={rejecting?.id ?? 'none'} change={rejecting} busy={reject.isPending} t={t}
+            <RejectDialog key={`reject:${rejecting?.id ?? ''}`} change={rejecting} busy={reject.isPending} t={t}
                 onCancel={() => setRejecting(null)} onReject={(reason) => { if (rejecting) reject.mutate({ change: rejecting, reason }); }} />
         </>
     );
