@@ -25,7 +25,7 @@ export function SavingPill({ state, settled = false, readOnly = false }: { state
     }
     if (state === 'error') {
         return (
-            <span className={`${base} text-[var(--error)]`} title={t('automations.header.save_failed_title', 'Save failed, try again')}>
+            <span className={`${base} text-[var(--error-ink)]`} title={t('automations.header.save_failed_title', 'Save failed, try again')}>
                 <AlertTriangle size={12} /> {t('automations.header.save_failed', 'Not saved')}
             </span>
         );
@@ -58,10 +58,11 @@ interface LiveActionsProps {
     onDeactivate?: (() => void) | null;
 }
 
-const PRIMARY = 'flex items-center gap-1.5 h-8 px-3.5 rounded-lg text-[12px] font-semibold whitespace-nowrap bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] enabled:hover:brightness-95 transition disabled:cursor-not-allowed disabled:bg-[var(--bg-tertiary)] disabled:text-[var(--text-secondary)]';
+// Keep the foreground and background paired when autosave enables the action.
+const PRIMARY = 'flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-[12px] font-semibold whitespace-nowrap bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] enabled:hover:brightness-95 transition-[filter] disabled:cursor-not-allowed disabled:bg-[var(--bg-tertiary)] disabled:text-[var(--text-secondary)]';
 // On a phone-width bar the primary keeps only its icon; the word stays its accessible name.
 const PHONE_WORD = '@max-[640px]/bar:sr-only';
-const SECONDARY = 'flex items-center gap-1.5 h-8 px-3 rounded-lg text-[12px] font-medium whitespace-nowrap text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)] transition disabled:opacity-50';
+const SECONDARY = 'flex items-center gap-1.5 h-9 px-3 rounded-lg text-[12px] font-medium whitespace-nowrap text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)] transition disabled:opacity-50';
 
 /**
  * The right end of the bar: one filled primary per state (artboards 5a/5d),
