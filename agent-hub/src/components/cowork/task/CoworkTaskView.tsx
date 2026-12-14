@@ -124,9 +124,9 @@ function AssignmentHeader({ page }: { page: PageParts }) {
     const { item, facts, actions, close, share, t } = page;
     const shares = useCoworkShares(item.id, true).query.data ?? [];
     const home: ItemHome = shares.length > 0 ? { kind: 'people', count: shares.length } : { kind: 'private' };
-    return <PageHeader title={item.title || t('cowork_task.head.untitled', 'Untitled assignment')} crumbs={[{ label: t('sidebar.cowork', 'Cowork'), onClick: close }]}
-        home={<HomeChip home={home} onClick={share} />}
-        secondary={<QuickButtons item={item} facts={facts} actions={actions} t={t} />}
+    return <PageHeader className="cowork-item-header" title={item.title || t('cowork_task.head.untitled', 'Untitled assignment')} crumbs={[{ label: t('sidebar.cowork', 'Cowork'), onClick: close }]}
+        home={<HomeChip className="cowork-access" home={home} onClick={share} />}
+        secondary={<div className="cowork-task-quick"><QuickButtons item={item} facts={facts} actions={actions} t={t} /></div>}
         more={<MoreActions facts={facts} onOpen={(what) => openFromMenu(page, what)} t={t} />} />;
 }
 
@@ -353,7 +353,7 @@ function TaskMain(props: OwnProps & { facts: Facts }) {
     const shown = (id: AssignmentTab) => !withBee || id === nav.tab;
     return (
         <ItemPage header={<AssignmentHeader page={page} />}
-            tabs={<Tabs items={tabs} value={nav.tab} onChange={nav.setTab} label={t('assignments.tabs.label', 'Assignment sections')} idPrefix={nav.tabId} />}
+            tabs={<Tabs className="cowork-task-tabs" items={tabs} value={nav.tab} onChange={nav.setTab} label={t('assignments.tabs.label', 'Assignment sections')} idPrefix={nav.tabId} />}
             aside={underBee ? undefined : <AskBee page={page} />}>
             <div data-testid={withBee ? undefined : 'cowork-task-view'} data-status={facts.status}>
                 {tabs.map(({ id }) => (

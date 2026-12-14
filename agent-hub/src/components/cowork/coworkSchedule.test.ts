@@ -61,6 +61,15 @@ describe('resolveWhen', () => {
 });
 
 describe('advanceByRepeat', () => {
+    it('keeps the selected weekdays together on a fortnightly schedule', () => {
+        const monday = new Date(2026, 11, 7, 9);
+        const friday = new Date(2026, 11, 11, 9);
+        const later = new Date(2026, 11, 21, 9);
+        expect(advanceByRepeat(monday, 'biweekly', ['mon'])).toEqual(later);
+        expect(advanceByRepeat(monday, 'biweekly', ['mon', 'fri'])).toEqual(friday);
+        expect(advanceByRepeat(friday, 'biweekly', ['mon', 'fri'])).toEqual(later);
+    });
+
     it('advances the calendar intervals', () => {
         expect(advanceByRepeat(NOW, 'daily')!.getDate()).toBe(13);
         expect(advanceByRepeat(NOW, 'weekly')!.getDate()).toBe(19);
@@ -247,6 +256,13 @@ describe('cadenceLine', () => {
     const TUESDAY = new Date(2024, 0, 9, 12);
     const THURSDAY = new Date(2024, 0, 11, 12);
 
+    it('uses the assignment’s own weekday across midnight and Monday-first ordering for multiple days', () => {
+        const start = { repeatInterval: 'biweekly', nextRunAt: '2027-01-03T22:30:00Z' };
+        expect(cadenceLine({ ...start, timezone: 'Asia/Tokyo' }, say, 'en')).toBe('Every 2 weeks on Monday');
+        expect(cadenceLine({ ...start, timezone: 'America/New_York' }, say, 'en')).toBe('Every 2 weeks on Sunday');
+        expect(cadenceLine({ ...start, daysOfWeek: ['sun', 'mon'] }, say, 'nl')).toBe('Every 2 weeks on maandag en zondag');
+    });
+
     it('names the day of a weekly schedule, from the next run when it keeps no list of days', () => {
         expect(cadenceLine({ repeatInterval: 'weekly', timeOfDay: '06:30', nextRunAt: new Date(2024, 0, 9, 6, 30).toISOString() }, say)).toBe(`Every ${long(TUESDAY)} 06:30`);
         expect(cadenceLine({ repeatInterval: 'biweekly', nextRunAt: new Date(2024, 0, 9, 6, 30).toISOString() }, say)).toBe(`Every 2 weeks on ${long(TUESDAY)}`);
@@ -288,6 +304,13 @@ describe('approveLabel / nextRunLine: what approving sets going, and when it run
     it('a day word is written small inside the button', () => {
         const tomorrow = new Date(NOW.getTime() + 86_400_000).toISOString();
         expect(approveLabel({ repeatInterval: null, nextRunAt: tomorrow }, t, 'en', { now: NOW })).toMatch(/^Approve and run tomorrow, \d\d:\d\d$/);
+    });
+
+    it('shows the year of a deferred start in the reader’s time zone and on a different clock', () => {
+        const nextRunAt = '2099-01-23T09:05:00Z';
+        for (const timezone of [undefined, 'Europe/Amsterdam', 'Asia/Tokyo']) {
+            expect(nextRunLine({ nextRunAt, timezone }, t, 'nl', { now: NOW })).toContain('2099');
+        }
     });
 
     it('names the next run on a 24-hour clock, with its time zone where that is not the zone of the reader, and nothing for a moment that passed', () => {

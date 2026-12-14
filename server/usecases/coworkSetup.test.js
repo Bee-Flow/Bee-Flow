@@ -54,10 +54,11 @@ test('the initial row holds the task and its chosen recipients before the schedu
 });
 
 test('asking before delivery follows the licence and the owner’s choice', async () => {
-    const limited = await initialSetup(owner, { steps: true, sendsTo: ['sam@example.com'], askFirst: true }, world({ mayAsk: false }).deps);
-    assert.ok(limited);
-    assert.strictEqual(limited.independence, null);
-    assert.strictEqual(setupViewOf(limited.state, limited.json)?.askFirst, true);
+    const choice = { steps: true, sendsTo: ['sam@example.com'], askFirst: true };
+    const refusal = { code: 'cowork_approval_unavailable' };
+    await assert.rejects(initialSetup(owner, choice, world({ mayAsk: false }).deps), refusal);
+    await assert.rejects(initialSetup(owner, choice, { ...world().deps, mayAsk: async () => { throw new Error('offline'); } }), refusal);
+    await assert.rejects(initialSetup(owner, { ...choice, steps: false }, world().deps), refusal);
     const off = await initialSetup(owner, { steps: true, askFirst: false }, world().deps);
     assert.strictEqual(off?.independence, null);
 });

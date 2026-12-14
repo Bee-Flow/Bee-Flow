@@ -1,11 +1,13 @@
 // The Cowork home (./CoworkHome.tsx): the composer first, the notices only when they hold, Needs you at most three
 // with the rest behind "Show N more", Your tasks with their status and next run, Shared with you only when it has
 // something, and Teamwork always, as one quiet row. The network is the seam (a recording fetch); no module is mocked.
-import { screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderWithClient } from '@/test/render';
+import { makeTestQueryClient, renderWithClient } from '@/test/render';
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
+import { EntitlementsProvider } from '../licensing/EntitlementsContext';
 import CoworkHome from './CoworkHome';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { CoworkNeed } from '@/api/coworkNeedsYou';
@@ -28,6 +30,7 @@ function serve({ needs = [], budget = null, readOnly = false, shared = [], desks
         if (path === '/api/cowork/policy/mine') return jsonResponse({ ceiling: 'on_its_own', readOnly, unattendedApps: null });
         if (path === '/api/cowork/shared') return jsonResponse({ items: shared });
         if (path === '/api/cowork/desks') return jsonResponse({ desks });
+        if (path.endsWith('/agents/tool-catalog')) return jsonResponse({ apps: [{ id: 'outlook', available: mailProviders.includes('msgraph') }] });
         if (path === '/api/cowork/mail-providers') return jsonResponse({ providers: mailProviders });
         if (path.startsWith('/api/cowork/desks/')) return jsonResponse({ desk: { id: 'd1', name: 'Supplier desk', isOwner: true, ownerName: 'Ann' }, members: [], roles: [], colleagues: [] });
         return jsonResponse({});
@@ -48,17 +51,18 @@ describe('CoworkHome', () => {
         stubRecordingFetch(({url, method}) => {
             const path = new URL(url, 'http://x').pathname;
             if (path === '/api/cowork' && method === 'GET') return jsonResponse({schedules: [], maxSchedules: 10});
+            if (path.endsWith('/my-entitlements')) return jsonResponse({ tier: 'full', effective: { core: ['automations'] } });
             if (path === '/api/cowork/compose') return jsonResponse({title: 'Inbox', repeatInterval: 'daily', timeOfDay: '09:00'});
             if (path === '/api/cowork' && method === 'POST') return jsonResponse({id: 'new', title: 'Inbox', setup: {steps: 'wanted'}});
             if (path === '/api/cowork/new/plan/make') return jsonResponse({job});
             if (path === '/api/cowork/new/plan') return jsonResponse({automationId: 'auto-1', draft: null, approved: null, widens: [], upToDate: false, job});
             return jsonResponse({});
         });
-        renderWithClient(<CoworkHome guided onOpenTask={open} onOpenPanel={() => {}} onAskTask={ask} />);
+        renderWithClient(<EntitlementsProvider><CoworkHome guided onOpenTask={open} onOpenPanel={() => {}} onAskTask={ask} /></EntitlementsProvider>);
         const user = userEvent.setup();
         const composer = screen.getByRole('textbox', {name: 'Ask Bee…'});
         await user.type(composer, 'Every day at 9, summarise my mail{Enter}');
-        await user.click(await screen.findByRole('button', {name: 'Start'}));
+        await user.click(await screen.findByRole('button', {name: 'Set up and test'}));
         await screen.findByTestId('cowork-setup');
         await user.type(composer, 'How many messages');
         job = { ...job, status: 'done' };
@@ -100,6 +104,28 @@ describe('CoworkHome', () => {
         serve({ mailProviders: ['msgraph'] });
         home();
         expect(await screen.findByTestId('cowork-mail-drafts')).toHaveTextContent('Outlook');
+    });
+
+    it('keeps an open label form when Outlook disappears, then lets the owner reconnect without losing their text', async () => {
+        const mailProviders = ['msgraph', 'gmail'];
+        serve({ mailProviders });
+        const client = makeTestQueryClient();
+        const user = userEvent.setup();
+        render(<QueryClientProvider client={client}><CoworkHome onOpenTask={vi.fn()} onOpenPanel={vi.fn()} /></QueryClientProvider>);
+        await user.click(await screen.findByTestId('cowork-mail-drafts'));
+        const label = screen.getByRole('textbox', { name: 'Label' });
+        await user.type(label, 'Returns');
+        expect(await screen.findByRole('radio', { name: 'My mailbox' })).toBeChecked();
+        mailProviders.shift();
+        await client.invalidateQueries({ queryKey: ['cowork', 'mail-providers'] });
+        await client.invalidateQueries({ queryKey: ['agentWizard', 'toolCatalog'] });
+        expect(await screen.findByTestId('mail-trigger-none')).toBeVisible();
+        expect(screen.getByTestId('mail-draft-save')).toBeDisabled();
+        expect(screen.getByRole('textbox', { name: 'Label' })).toHaveValue('Returns');
+        mailProviders.push('msgraph');
+        await user.click(within(screen.getByTestId('mail-trigger-none')).getByRole('button', { name: 'Try again' }));
+        expect(await screen.findByRole('radio', { name: 'My mailbox' })).toBeChecked();
+        expect(screen.getByRole('textbox', { name: 'Label' })).toHaveValue('Returns');
     });
 
     it('teamwork is always there: for someone on no desk it says what it is for, and it opens the Teamwork page', async () => {

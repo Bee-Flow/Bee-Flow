@@ -90,19 +90,26 @@ export function repeatLabel(value: string | null | undefined, t: TranslateFn | n
  * The weekdays of a spec in the reader's own locale, in week order (never the order the array arrived in), by their
  * full names: "Monday and Tuesday". Noon on the anchor dates, so a DST jump at midnight names no wrong day.
  */
-function dayNames(days: readonly string[]): string {
+function dayNames(days: readonly string[], locale?: string): string {
     const set = new Set(days.map(d => String(d).toLowerCase().slice(0, 3)));
-    const picked = DOW_TOKENS.map((tok, i) => (set.has(tok) ? new Date(2024, 0, 7 + i, 12) : null)).filter((d): d is Date => d !== null);
-    const long = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
-    return new Intl.ListFormat(undefined, { type: 'conjunction' }).format(picked.map(d => long.format(d)));
+    const picked = WEEK_DAYS.map((tok, i) => (set.has(tok) ? new Date(2024, 0, 8 + i, 12) : null)).filter((d): d is Date => d !== null);
+    const long = new Intl.DateTimeFormat(locale, { weekday: 'long' });
+    return new Intl.ListFormat(locale, { type: 'conjunction' }).format(picked.map(d => long.format(d)));
 }
 
 /** The days a weekly item runs on: its own list, or the weekday of its next run for a plain "every week". */
-function runDays(item: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRunAt'>): string[] | null {
+function runDays(item: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRunAt' | 'timezone'>): string[] | null {
     if (Array.isArray(item.daysOfWeek) && item.daysOfWeek.length > 0) return item.daysOfWeek;
     if ((item.repeatInterval === 'weekly' || item.repeatInterval === 'biweekly') && item.nextRunAt) {
         const next = new Date(item.nextRunAt);
-        if (!Number.isNaN(next.getTime())) return [DOW_TOKENS[next.getDay()] as string];
+        if (Number.isNaN(next.getTime())) return null;
+        try {
+            const day = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: item.timezone || undefined }).format(next);
+            return [day.toLowerCase()];
+        } catch {
+            // Older tasks can name an unknown zone. Fall back to the local clock as clockWords does.
+            return [DOW_TOKENS[next.getDay()] as string];
+        }
     }
     return null;
 }
@@ -112,14 +119,13 @@ function runDays(item: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextR
  * "Every 2 weeks on Monday", "Every day 08:00". Shared by the list row (./CoworkRow.tsx) and the detail (./CoworkBrief.tsx).
  * A weekday list wins over the interval, as on the server (aiTaskStore.advanceNextRun): those days, every week.
  */
-export function cadenceLine(item: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRunAt' | 'timeOfDay'>, t: TranslateFn): string {
+export function cadenceLine(item: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRunAt' | 'timeOfDay' | 'timezone'>, t: TranslateFn, locale?: string): string {
     const days = runDays(item);
-    const ownDays = Array.isArray(item.daysOfWeek) && item.daysOfWeek.length > 0;
     let label: string;
-    if (days && item.repeatInterval === 'biweekly' && !ownDays) {
-        label = t('cowork.repeat.biweekly_on', 'Every 2 weeks on {days}', { days: dayNames(days) });
+    if (days && item.repeatInterval === 'biweekly') {
+        label = t('cowork.repeat.biweekly_on', 'Every 2 weeks on {days}', { days: dayNames(days, locale || undefined) });
     } else if (days) {
-        label = t('cowork.repeat.every_day_name', 'Every {day}', { day: dayNames(days) });
+        label = t('cowork.repeat.every_day_name', 'Every {day}', { day: dayNames(days, locale || undefined) });
     } else {
         label = repeatLabel(item.repeatInterval, t) || '';
     }
@@ -182,15 +188,20 @@ export function resolveWhen(presetId: string, { now = new Date(), date = '', tim
     }
 }
 
+export const WORK_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri'];
+export const WEEK_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 const DOW_TOKENS: string[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 /** `from` moved one day at a time until it lands on a permitted weekday. */
-function nextPermittedDay(from: Date, daysOfWeek: unknown[]): Date | null {
+function nextPermittedDay(from: Date, daysOfWeek: unknown[], alternating: boolean): Date | null {
     const d = new Date(from);
     const allowed = new Set(daysOfWeek.map(day => String(day).toLowerCase().slice(0, 3)));
     for (let i = 0; i < 7; i += 1) {
         d.setDate(d.getDate() + 1);
-        if (allowed.has(DOW_TOKENS[d.getDay()] as string)) return d;
+        if (allowed.has(DOW_TOKENS[d.getDay()] as string)) {
+            if (alternating && i + 1 + (from.getDay() + 6) % 7 >= 7) d.setDate(d.getDate() + 7);
+            return d;
+        }
     }
     return null;
 }
@@ -204,9 +215,9 @@ export function advanceByRepeat(from: Date | string | number, interval: string |
     if (Number.isNaN(d.getTime())) return null;
     // Day-of-week mode, as on the server: it wins over the interval, and it
     // repeats without one.
-    if (Array.isArray(daysOfWeek) && daysOfWeek.length > 0) return nextPermittedDay(d, daysOfWeek);
+    if (Array.isArray(daysOfWeek) && daysOfWeek.length > 0) return nextPermittedDay(d, daysOfWeek, interval === 'biweekly');
     switch (interval) {
-        case 'hourly': d.setHours(d.getHours() + 1); break;
+        case 'hourly': d.setTime(d.getTime() + 3_600_000); break;
         case 'daily': d.setDate(d.getDate() + 1); break;
         case 'weekdays':
             do { d.setDate(d.getDate() + 1); }
@@ -222,37 +233,29 @@ export function advanceByRepeat(from: Date | string | number, interval: string |
     return d;
 }
 
-/**
- * First moment matching an AI-composed schedule: a wall-clock time, optionally
- * restricted to certain weekdays.
- *
- * "Every morning" has to become an actual instant before it can be stored, and
- * the obvious reading is the next one that hasn't happened yet — asking for a
- * daily 08:00 job at 09:00 should start tomorrow, not fire immediately and
- * again in the morning. Computed in browser-local time, like the rest of this
- * module: that is the timezone the user is picking in.
- *
- * Returns null when there is no time to anchor to — the caller then falls back
- * to the normal "now" path.
- */
-export function nextOccurrence(timeOfDay: unknown, daysOfWeek: unknown[] | null = null, { now = new Date() }: { now?: Date } = {}): Date | null {
+function localDay(fromDate: string | undefined, now: Date) {
+    if (!fromDate) return now;
+    const start = resolveWhen('custom', { date: fromDate, time: '12:00' });
+    return start && toDateInput(start) === fromDate ? start : null;
+}
+
+/** Without a start date take the next future match. With one take the first matching day from that
+ * local date, including the date itself. Callers must reject expired times instead of moving a dated request. */
+export function nextOccurrence(timeOfDay: unknown, daysOfWeek: unknown[] | null = null, { now = new Date(), fromDate }: { now?: Date; fromDate?: string } = {}): Date | null {
     // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- anchored, fixed length: linear
     if (typeof timeOfDay !== 'string' || !/^([01]\d|2[0-3]):([0-5]\d)$/.test(timeOfDay)) return null;
     const [hh = 0, mm = 0] = timeOfDay.split(':').map(Number);
 
-    const allowed = Array.isArray(daysOfWeek) && daysOfWeek.length > 0
-        ? new Set(daysOfWeek.map(d => String(d).toLowerCase().slice(0, 3)))
-        : null;
-
-    const candidate = new Date(now);
-    candidate.setHours(hh, mm, 0, 0);
-    // Look at today first, then the next seven days — enough to find any
-    // weekday in the set, and to roll past a time that has already gone.
+    const start = localDay(fromDate, now);
+    if (!start) return null;
+    const allowed = new Set((Array.isArray(daysOfWeek) ? daysOfWeek : []).map(d => String(d).toLowerCase().slice(0, 3)));
+    // Include a full week when today's time is already past.
     for (let i = 0; i <= 7; i += 1) {
-        const d = new Date(candidate);
+        const d = new Date(start);
         d.setDate(d.getDate() + i);
-        if (d <= now) continue;
-        if (allowed && !allowed.has(DOW_TOKENS[d.getDay()] as string)) continue;
+        d.setHours(hh, mm, 0, 0);
+        if (!fromDate && d <= now) continue;
+        if (allowed.size && !allowed.has(DOW_TOKENS[d.getDay()] as string)) continue;
         return d;
     }
     return null;
@@ -359,11 +362,20 @@ type ScheduleFacts = Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRun
 export function nextRunLine(item: Pick<CoworkItem, 'nextRunAt' | 'timezone'>, t: TranslateFn, locale: string, { now = new Date() }: { now?: Date } = {}): string | null {
     const at = item.nextRunAt ? new Date(item.nextRunAt) : null;
     if (!at || Number.isNaN(at.getTime()) || at <= now) return null;
+    return clockWords(at, item.timezone, t, locale, now);
+}
+
+/** Past and future runs must be shown on the same clock as the schedule. */
+export function clockWords(at: Date, timezone: string | null | undefined, t: TranslateFn, locale: string, now: Date): string {
     const own = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    const zone = item.timezone || own;
+    const zone = timezone || own;
     if (zone === own) return momentWords(at, t, locale, now);
     const options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
-    try { return `${new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }).format(at)} (${zone})`; } catch { return momentWords(at, t, locale, now); }
+    try {
+        const year = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: zone });
+        if (year.format(at) !== year.format(now)) options.year = 'numeric';
+        return `${new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }).format(at)} (${zone})`;
+    } catch { return momentWords(at, t, locale, now); }
 }
 
 /** Its owner paused it: approving its steps starts nothing, so nothing of when it runs is promised with it. */
@@ -377,7 +389,7 @@ export function approveLabel(item: ScheduleFacts | null | undefined, t: Translat
     const plain = t('cowork_task.tested.approve', 'Approve');
     if (!item || staysPaused(item) || (item.triggerKind && item.triggerKind !== 'schedule')) return plain;
     const repeats = !!item.repeatInterval || (Array.isArray(item.daysOfWeek) && item.daysOfWeek.length > 0);
-    if (repeats) return t('cowork_task.tested.approve_repeat', 'Approve and run {cadence}', { cadence: midSentence(cadenceLine(item, t)) });
+    if (repeats) return t('cowork_task.tested.approve_repeat', 'Approve and run {cadence}', { cadence: midSentence(cadenceLine(item, t, locale)) });
     const next = nextRunLine(item, t, locale, { now });
     if (!next) return plain;
     const own = momentWords(new Date(item.nextRunAt ?? ''), t, locale, now) === next;

@@ -9,6 +9,8 @@
  */
 import type { CoworkAgent, CoworkItem, CoworkTriggerPayload, MailTrigger } from '@/api/cowork.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import type { Microsoft365Status } from '@/api/queries/microsoft365';
+import { isOwnMailbox } from '@/components/automation/Builder/flow/settings/outlookMailbox/outlookMailbox';
 import { isMailTriggerItem, normaliseMailTrigger } from './mailTrigger';
 
 /** The agent fields this model reads (/api/agents/all returns the whole config). */
@@ -29,7 +31,7 @@ export interface MailDraftSetup {
 
 /** The instructions a new label starts with; the person adds the label's own (tone, signature, what never to say). */
 function defaultInstructions(t: TranslateFn): string {
-    return t('cowork.mail_drafts.default_instructions', 'Prepare an answer to this email as a draft in Outlook, in the conversation of the email (outlook_create_draft with replyToMessageId).\nWrite professionally, in the language of the email and in the tone of this label.\nUse only what is in the email, the earlier messages and the sources you may consult. If something is missing, say it will be checked.\nNever send anything: the colleague reads, changes and sends the draft.');
+    return t('cowork_routines.mail.instructions', 'Save a draft reply in the same Outlook conversation. Use the sender’s language and a professional tone. Use only the conversation and approved sources. Flag what still needs checking. Never send anything.');
 }
 
 export function emptySetup(t: TranslateFn): MailDraftSetup {
@@ -53,20 +55,15 @@ function knowledgeOf(agent: SetupAgent | undefined): string[] {
     return [...new Set([...idsOf(agent.config.knowledge_base_ids), ...idsOf(agent.config.knowledgeBaseIds)])];
 }
 
-/** Can this agent save an Outlook draft? Its Outlook app at 'draft' or 'send_reply' (server toolPolicy/mailAccess.js). */
-export function canDraft(agent: SetupAgent | undefined): boolean {
-    const level = agent?.config?.tools?.outlook?.mailAccess;
-    return level === 'draft' || level === 'send_reply';
+/** This form promises human review. A mail agent with send_reply can send without it. */
+export function isDraftAgent(agent: SetupAgent | undefined): boolean {
+    return agent?.config?.tools?.outlook?.mailAccess === 'draft';
 }
 
-/** Outlook drafts need mail write access on the Microsoft connection; only an explicit `false` is a problem (missing = unknown). */
-export function draftGrantMissing(status: { connected?: boolean; draftGranted?: boolean } | undefined): boolean {
-    return status?.connected === true && status.draftGranted === false;
-}
-
-/** Does an agent's config say anything about Outlook? A list without configs (no right to read them) says nothing. */
-export function knowsAccess(agent: SetupAgent | undefined): boolean {
-    return !!agent?.config;
+/** Each kind of mailbox has its own Microsoft grant. Never substitute the other mailbox's permission. */
+export function hasDraftGrant(status: Microsoft365Status | undefined, mailbox?: string): boolean {
+    if (!status?.connected) return false;
+    return (isOwnMailbox(mailbox) ? status.draftGranted : status.sharedDraftGranted) === true;
 }
 
 const mailboxOf = (trigger: MailTrigger | null | undefined) => (trigger?.filter?.mailbox || 'me').trim().toLowerCase();

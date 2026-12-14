@@ -158,7 +158,7 @@ export function FixCard(props: NeedKindProps) {
     if (ai.chosen) return <AiChosen {...props} onBack={ai.back} />;
     const problem = need.problem ?? 'blocked';
     const plan = PLANS[problem] ?? PLANS.failed;
-    const way = need.hasSteps ? 'ai' : 'plain';
+    const way = need.hasSteps && !need.keepSteps ? 'ai' : 'plain';
     const id = need.itemId;
     const go = (move: FixMove) => {
         if (move === 'fix_wiring') act.mutate({ run: () => fixCoworkPlanWiring(id), done: t('cowork_home.done.fixed', 'Fixed. Cowork is testing the steps once; nothing is sent.') });

@@ -138,7 +138,7 @@ function applyCors(app, { log = defaultLog } = {}) {
         // to :3001, and self-hosts serving the app from a separate host.
         // X-Pickup-Secret: the embedded iframe's claim on /auth/login-pickup
         // (auth/oauth/loginPickupRoutes.js), cross-origin in the same setups.
-        allowedHeaders: ['Content-Type', 'Authorization', 'X-Session-Token', 'X-Beeflow-Client', 'X-Pickup-Secret']
+        allowedHeaders: ['Content-Type', 'Authorization', 'X-Session-Token', 'X-Beeflow-Client', 'X-Pickup-Secret', 'Idempotency-Key']
     });
 
     // Sandboxed preview iframes have an opaque origin (`Origin: null`) and never

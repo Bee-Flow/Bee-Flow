@@ -33,6 +33,7 @@ import { createPendingBeeDraft, PendingBeeDraft } from './usePendingBeeDraft';
 import type { TaskFocus } from './CoworkNeedFrame';
 import './coworkViewport.css';
 import './coworkHome.css';
+import './coworkRoutines.css';
 
 /** The page shown, following the address: it decides on arrival and whenever it changes (Back, Forward, a link). */
 function usePageOfAddress(segment: string | null): [CoworkSheetPanel | null, (next: CoworkSheetPanel | null) => void] {

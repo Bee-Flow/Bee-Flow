@@ -58,8 +58,13 @@ function timeOf(text: string | null | undefined): { hour: number; minute: number
 }
 
 /** The days forward to the first allowed weekday after today; null when none is named. */
-function daysToAllowed(today: number, allowed: ReadonlySet<string>): number | null {
-    for (let n = 1; n <= 7; n += 1) if (allowed.has(DOW_TOKENS[(today + n) % 7])) return n;
+function daysToAllowed(today: number, allowed: ReadonlySet<string>, alternating: boolean): number | null {
+    for (let n = 1; n <= 7; n += 1) {
+        if (!allowed.has(DOW_TOKENS[(today + n) % 7])) continue;
+        // A biweekly schedule can name several days in the same Monday–Sunday week.
+        const crossesWeek = (today + 6) % 7 + n >= 7;
+        return alternating && crossesWeek ? n + 7 : n;
+    }
     return null;
 }
 
@@ -75,7 +80,7 @@ export function stepOn(clock: Clock, current: string | number | Date): string | 
     const { hour, minute } = timeOf(clock.timeOfDay) ?? now;
     const moment = (year: number, month: number, day: number) => new Date(wallToInstant(Date.UTC(year, month - 1, day, hour, minute), zone)).toISOString();
     const days = named.length > 0 || interval === 'weekdays'
-        ? daysToAllowed(now.dayOfWeek, new Set(named.length > 0 ? named : WEEKDAYS))
+        ? daysToAllowed(now.dayOfWeek, new Set(named.length > 0 ? named : WEEKDAYS), interval === 'biweekly')
         : DAYS[interval] ?? null;
     if (days !== null) return moment(now.year, now.month, now.day + days);
     const months = named.length > 0 ? undefined : MONTHS[interval];

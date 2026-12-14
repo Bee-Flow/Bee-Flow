@@ -105,6 +105,8 @@ export function useSettingRow(row: DraftRowId, { itemId, initial, onRebuild, onD
     const { save, saving, error } = useTaskSettingsSave(itemId, initial, onRebuild);
     const submit = async (e: FormEvent) => {
         e.preventDefault();
+        // Recheck the clock on submit. A tab can sit open after the selected time passes.
+        if (saving || locked || !rowChanged(row, draft, initial) || !canSave(row, draft)) return;
         const done = await save(row, draft);
         if (!done.ok) return;
         forget();

@@ -166,8 +166,8 @@ function calendarDate(value) {
 /** Schedule details the orb can use without asking twice.
  * @param {ModelSpec} obj @param {string|null} repeatInterval @param {boolean} runOnce @param {string|null} timeOfDay */
 function scheduleDetails(obj, repeatInterval, runOnce, timeOfDay) {
-    const calendarSchedule = runOnce || ['monthly', 'quarterly', 'yearly'].includes(repeatInterval ?? '');
-    const firstRunDate = calendarSchedule ? calendarDate(obj.firstRunDate) : null;
+    // A stated start date anchors the first active week of a fortnightly schedule, too.
+    const firstRunDate = repeatInterval === 'hourly' ? null : calendarDate(obj.firstRunDate);
     return {
         ...(firstRunDate ? { firstRunDate } : {}),
         ...(runOnce && (obj.oneOff === 'now' || obj.oneOff === 'scheduled') ? { oneOff: obj.oneOff } : {}),

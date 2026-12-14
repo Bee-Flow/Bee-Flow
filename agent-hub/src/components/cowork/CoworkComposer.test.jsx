@@ -5,7 +5,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { withQueryClient } from '@/test/queryWrapper';
+import { testQueryClient, withQueryClient } from '@/test/queryWrapper';
 import CoworkComposer, { COWORK_PLACEHOLDER } from './CoworkComposer';
 
 /**
@@ -86,6 +86,14 @@ function coworkStub(over = {}) {
     };
 }
 
+function withCatalog(ui) {
+    const client = testQueryClient();
+    client.setQueryDefaults(['agentWizard', 'toolCatalog'], { refetchOnMount: false });
+    client.setQueryData(['agentWizard', 'toolCatalog'], { apps: catalog.state.availableApps.map(({ id }) => ({ id, available: true })) });
+    client.setQueryData(['cowork', 'policy', 'mine'], { unattendedApps: null });
+    return withQueryClient(ui, client);
+}
+
 function setup(over = {}) {
     const props = {
         value: '',
@@ -95,7 +103,7 @@ function setup(over = {}) {
         ...over,
     };
     delete props.coworkOver;
-    const utils = render(withQueryClient(<CoworkComposer {...props} />));
+    const utils = render(withCatalog(<CoworkComposer {...props} />));
     return { ...utils, props };
 }
 
@@ -140,7 +148,7 @@ describe('CoworkComposer — the box itself', () => {
 
     it('hands the caller\'s ref the textarea itself', () => {
         const ref = React.createRef();
-        render(withQueryClient(
+        render(withCatalog(
             <CoworkComposer value="" onChange={vi.fn()} onSubmit={vi.fn()} cowork={coworkStub()} textareaRef={ref} />,
         ));
         expect(ref.current).toBe(screen.getByTestId('cowork-brief-input'));
@@ -233,7 +241,7 @@ describe('CoworkComposer — the send button', () => {
         const uncaught = vi.fn();
         window.addEventListener('error', uncaught);
         try {
-            render(withQueryClient(<CoworkComposer value="x" onChange={vi.fn()} cowork={coworkStub()} />));
+            render(withCatalog(<CoworkComposer value="x" onChange={vi.fn()} cowork={coworkStub()} />));
             expect(() => fireEvent.click(send())).not.toThrow();
         } finally {
             window.removeEventListener('error', uncaught);
@@ -422,7 +430,7 @@ describe('CoworkComposer — the Apps picker', () => {
             const [value, setValue] = React.useState('Mail the team');
             return <CoworkComposer value={value} onChange={setValue} onSubmit={vi.fn()} cowork={coworkStub()} />;
         }
-        render(withQueryClient(<Host />));
+        render(withCatalog(<Host />));
         // Caret parked mid-brief, which is what React would restore to.
         const box = brief();
         box.focus();
@@ -557,7 +565,7 @@ describe('CoworkComposer — the caret after a seed', () => {
 
     it('moves the caret once, after a seed lands', async () => {
         const user = userEvent.setup();
-        render(withQueryClient(<Host />));
+        render(withCatalog(<Host />));
         moves.mockClear();
         await user.click(screen.getByTestId('apps-picker-button'));
         pickApp('gmail');
@@ -567,7 +575,7 @@ describe('CoworkComposer — the caret after a seed', () => {
     });
 
     it('does not move the caret on ordinary typing', () => {
-        render(withQueryClient(<Host />));
+        render(withCatalog(<Host />));
         moves.mockClear();
         fireEvent.change(brief(), { target: { value: 'Mail the team about' } });
         expect(moves).not.toHaveBeenCalled();
@@ -579,7 +587,7 @@ describe('CoworkComposer — the caret after a seed', () => {
         // The flag would then still be set at the NEXT keystroke, and the
         // caret would leap to the end in the middle of someone's sentence,
         // long after the app they picked.
-        render(withQueryClient(<Host dropFirstChange />));
+        render(withCatalog(<Host dropFirstChange />));
         await user.click(screen.getByTestId('apps-picker-button'));
         pickApp('gmail');
         expect(brief().value).toBe('Mail the team');  // the host really dropped it

@@ -17,9 +17,41 @@ test('a mail task without an agent can be changed while it runs as its steps, an
     await assert.rejects(update({setup: {steps: 'ai'}}, {title: 'Renamed'}), /agentId is required/);
 });
 
+test('a pause alone needs no agent or mailbox access, and cannot overwrite a newer mail filter', async () => {
+    const trigger = { provider: 'gmail', event: 'mail.new', filter: { from: 'old@example.com' } };
+    const existing = { id: 'm', userId: 'owner', triggerKind: 'app_event', trigger, isActive: true, agentId: 'gone' };
+    const resolveAgentId = async () => { throw new Error('Agent no longer available'); };
+    const update = body => planTriggerUpdate({ existing, body, userId: 'owner', resolvedAgentId: undefined, session: {}, resolveAgentId });
+    const paused = await update({ isActive: false });
+    assert.deepEqual(paused.patch, { isActive: false, inactiveReason: 'owner' });
+    assert.equal(paused.syncs, true);
+    await assert.rejects(update({ isActive: false, trigger }), /Agent no longer available/);
+    existing.isActive = false;
+    await assert.rejects(update({ isActive: true }), /Agent no longer available/);
+});
+
 const updateOf = (existing, body, resolvedAgentId = undefined) => planTriggerUpdate({existing: {id: 'c', userId: 'owner', triggerKind: 'schedule', isActive: false, ...existing}, body, userId: 'owner', resolvedAgentId, session: {}, resolveAgentId: async () => null});
 const AHEAD = new Date(Date.now() + 86_400_000).toISOString();
 const PAST = new Date(Date.now() - 86_400_000).toISOString();
+
+test('a quick resume only applies to the pause the owner saw, including before the server read', async () => {
+    const body = { isActive: true, resumeFrom: 'owner' };
+    for (const inactiveReason of ['review', 'budget', 'sign_in', 'choose_time', 'ended', null]) {
+        await assert.rejects(updateOf({ inactiveReason, nextRunAt: AHEAD }, body), { code: 'cowork_pause_changed' });
+    }
+    const plan = await updateOf({ inactiveReason: 'owner', nextRunAt: AHEAD }, body);
+    assert.equal(plan.patch.isActive, true);
+    assert.equal(plan.patch.resumeFrom, undefined);
+});
+
+test('a direct resume cannot release a review or a task whose fixed steps have not been approved', async () => {
+    for (const hold of [{ inactiveReason: 'review' }, { setup: { steps: 'wanted' } }, { setup: { steps: 'failed' } }]) {
+        await assert.rejects(updateOf({ ...hold, nextRunAt: AHEAD }, { isActive: true }), { code: 'cowork_waits_for_steps' });
+        await assert.rejects(updateOf(hold, { isActive: true, nextRunAt: AHEAD }), { code: 'cowork_waits_for_steps' });
+    }
+    await assert.rejects(updateOf({ inactiveReason: 'choose_time' }, { isActive: true }), { code: 'cowork_time_passed' });
+    assert.equal((await updateOf({ inactiveReason: 'owner', nextRunAt: AHEAD }, { isActive: true })).patch.isActive, true);
+});
 
 test('a new time on a one-off that is over switches it on again; a pause its owner chose stays', async () => {
     assert.equal((await updateOf({inactiveReason: 'ended'}, {nextRunAt: AHEAD})).patch.isActive, true);

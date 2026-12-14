@@ -2,7 +2,10 @@
  * Bee's input on the Cowork home: the orb, what Bee shows and says above the box, and the box itself. What a sentence
  * leads to is ./useBeeHome.ts; what is typed or open is kept for this tab (./coworkHomeDraft.ts).
  */
-import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
+import { useContext, useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
+import { useStartExamples } from './assignments/ExampleChips';
+import { SetupLinks, Welcome } from './CoworkStart';
+import { ActivitySlot } from './assignments/HomeActivity';
 import { TaskMessageInput } from './task/TaskMessageInput';
 import { useTranslation } from '@/hooks/useTranslation';
 import { keepSentence } from './coworkHomeDraft';
@@ -96,25 +99,24 @@ function AtLimitLine({ count }: { count: number }) {
     </p>;
 }
 
-/**
- * Under an empty box on the home: why one starts here rather than in Chat, and one recurring example that fills the
- * box when chosen (the difference with Chat made concrete). Gone once something is typed or Bee is busy.
- */
+/** Everyday examples only fill the input. The person can change the request before Bee even reads it. */
 function StartLine({ fill }: { fill: (example: string) => void }) {
     const { t } = useTranslation();
-    const example = t('cowork_home.start_example', 'Every weekday at 09:00, list my meetings of the day and what I should prepare');
-    return <div className="mt-2 flex flex-col items-center gap-1 text-center" data-testid="cowork-start-line">
-        <p className="m-0 text-[13px] text-[var(--text-secondary)]">{t('cowork_home_flow.start_line', 'Tell Bee what to do: now, later, or again and again.')}</p>
-        <button type="button" className="text-[13px] text-[var(--accent-primary)] underline-offset-2 hover:underline" onClick={() => fill(example)} data-testid="cowork-start-example">
-            {t('cowork_home.start_try', 'Try: {example}', { example })}
-        </button>
+    const examples = useStartExamples();
+    return <div className="cowork-examples" role="group" aria-label={t('cowork_routines.home.examples', 'Examples to edit')}>
+        {examples.map(({ icon: Icon, label, short, example }, index) =>
+            <button type="button" key={label} onClick={() => fill(example)} title={example} aria-label={label} data-testid={index === 0 ? 'cowork-start-example' : undefined}>
+                <Icon size={16} strokeWidth={1.7} aria-hidden="true" />
+                <span className="cowork-example-full">{label}</span>
+                <span className="cowork-example-short">{short}</span>
+            </button>)}
     </div>;
 }
 
-/** The start line shows on the home's own empty box, while Bee says and asks nothing. */
-function showsStart(props: BeeInputProps, bee: Pick<ReturnType<typeof useBeeHome>, 'busy' | 'queued' | 'responses' | 'choices' | 'surface' | 'failed' | 'held'>): boolean {
-    const quiet = ![bee.busy, bee.queued, bee.responses.length, bee.choices, bee.surface, bee.failed, bee.held, props.engaged, props.failure].some(Boolean);
-    return quiet && !props.advanced && !props.taskId && !props.destinations?.embedded && !props.atLimit && !props.text.trim();
+/** Keep the starter controls in place while typing, until a conversation begins. */
+function isWelcome(props: BeeInputProps, bee: Pick<ReturnType<typeof useBeeHome>, 'busy' | 'queued' | 'responses' | 'choices' | 'surface' | 'failed' | 'held' | 'notice'>): boolean {
+    const quiet = ![bee.busy, bee.queued, bee.responses.length, bee.choices, bee.surface, bee.failed, bee.held, bee.notice, props.engaged, props.error, props.failure].some(Boolean);
+    return quiet && !props.advanced && !props.taskId && !props.destinations?.embedded;
 }
 
 /** What is typed, or the sentence that is open, is kept for this tab: leaving or a reload never loses it. */
@@ -149,9 +151,15 @@ function useEscape(act: (() => void) | undefined) {
 }
 
 /** Under the box: an example to start from, or that there is no room for another assignment. */
-function UnderBox({ props, bee }: { props: BeeInputProps; bee: ReturnType<typeof useBeeHome> }) {
+function UnderBox({ props, idle }: { props: BeeInputProps; idle: boolean }) {
     const { edit, inputRef } = props;
-    if (showsStart(props, bee)) return <StartLine fill={(example) => { edit(example); inputRef.current?.focus(); }} />;
+    const activity = useContext(ActivitySlot);
+    if (idle) return <>
+        {props.atLimit ? <AtLimitLine count={props.maxItems ?? props.items.length} /> : <div className="cowork-suggestions">
+            {!props.text.trim() && <StartLine fill={(example) => { edit(example); inputRef.current?.focus(); }} />}
+        </div>}
+        {activity}
+    </>;
     // Said before typing (the advanced home says it itself). The box stays open: it is also how an assignment is paused, changed or asked about.
     return props.atLimit && !props.advanced && !props.taskId ? <AtLimitLine count={props.maxItems ?? props.items.length} /> : null;
 }
@@ -167,9 +175,12 @@ export default function CoworkBeeInput(props: BeeInputProps) {
     useHomeTransfer(props, bee.receive);
     useKept(props, bee);
     const failure = failureOf(props, bee);
+    const idle = isWelcome(props, bee);
+    const welcome = idle && !props.atLimit;
     const dialog = useEscape(busy && asked ? bee.stop : onEscape);
-    return <div ref={dialog} className="cowork-bee-dialog">
+    return <div ref={dialog} className="cowork-bee-dialog" data-welcome={welcome}>
         {!destinations?.embedded && <div className="cowork-welcome-orb"><CoworkOrb tone={busy ? 'thinking' : 'rest'} {...props.orb} /></div>}
+        {welcome && <Welcome blank={!text.trim()} />}
         <HasTaskOrb.Provider value><div className="cowork-home-context">
             {props.children}
             {choices && <TaskChoices choices={choices} pick={bee.pick} empty={destinations?.emptyTasks} />}
@@ -183,8 +194,9 @@ export default function CoworkBeeInput(props: BeeInputProps) {
         </div></HasTaskOrb.Provider>
         <div className="cowork-conversation" data-bee-pending={Boolean(queued)}>
             <TaskMessageInput text={text} setText={edit} inputRef={inputRef} send={() => { void bee.submit(); }} busy={busy || !!queued}
+                starter={welcome} tools={welcome && <SetupLinks text={text} edit={edit} destinations={destinations} />}
                 {...boxIds(props.advanced)} maxLength={4000} />
         </div>
-        <UnderBox props={props} bee={bee} />
+        <UnderBox props={props} idle={idle} />
     </div>;
 }

@@ -34,7 +34,7 @@ export const MAX_GOAL_ROUNDS = 8;
 /** The whole drafting of a check, in ms: the answer is one request, not a stream. */
 export const GOAL_PLANNER_MAX_MS = 120_000;
 
-interface Item { id: string; userId: string; title?: string | null; prompt?: string | null }
+interface Item { enabledApps?: readonly string[] | null; id: string; userId: string; title?: string | null; prompt?: string | null }
 
 export interface GoalPlannerDeps extends LoopDeps {
     store: Pick<CoworkGoalsStore, 'setCheck'>;
@@ -121,7 +121,7 @@ export async function draftGoalCheck(input: DraftCheckInput, deps: GoalPlannerDe
     const { item } = input;
     const userOrgId = input.userOrgId ?? null;
     const modelId = await readyToDraft(input, deps);
-    const catalog = await deps.builder.catalogFor(item.userId, input.session ?? null);
+    const catalog = await deps.builder.catalogFor(item.userId, input.session ?? null, item.enabledApps);
     const draft = await newDraft({
         userId: item.userId, userOrgId, catalog,
         sessionId: `cwg_${item.id}_${deps.now().toString(36)}`, itemId: item.id,

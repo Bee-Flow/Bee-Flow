@@ -12,6 +12,7 @@
 import { appLabel, appsByEffect } from '../coworkPlanModel';
 import { plainStepTitle, scriptSummary } from '../coworkOverviewModel';
 import { momentInSentence, momentWords } from '../coworkFormat';
+import { clockWords } from '../coworkSchedule';
 import { recipientWord } from './coworkTaskSendsModel';
 import type { CoworkItem, CoworkRun, CoworkRunTool } from '@/api/cowork.types';
 import type { PlanEffect, PlanState, PlanStep } from '@/api/coworkPlan.types';
@@ -174,10 +175,12 @@ export function latestRunOf(runs: readonly CoworkRun[] | undefined): CoworkRun |
 }
 
 /** "Tomorrow, 08:00": its next start, while it is on and that start is still to come; null otherwise. */
-export function nextMoment(item: Pick<CoworkItem, 'isActive' | 'nextRunAt'>, t: TranslateFn, locale: string, words = momentWords): string | null {
-    if (item.isActive === false || !item.nextRunAt || Date.parse(item.nextRunAt) <= Date.now()) return null;
-    return words(new Date(item.nextRunAt), t, locale);
+export function nextMoment(item: Pick<CoworkItem, 'isActive' | 'nextRunAt' | 'timezone'>, t: TranslateFn, locale: string, words = momentWords): string | null {
+    if (item.isActive === false || !item.nextRunAt || !(Date.parse(item.nextRunAt) > Date.now())) return null;
+    const at = new Date(item.nextRunAt);
+    if (item.timezone && item.timezone !== Intl.DateTimeFormat().resolvedOptions().timeZone) return clockWords(at, item.timezone, t, locale, new Date());
+    return words(at, t, locale);
 }
 
 /** The same inside a sentence: "tomorrow, 08:00". */
-export const nextInSentence = (item: Pick<CoworkItem, 'isActive' | 'nextRunAt'>, t: TranslateFn, locale: string): string | null => nextMoment(item, t, locale, momentInSentence);
+export const nextInSentence = (item: Pick<CoworkItem, 'isActive' | 'nextRunAt' | 'timezone'>, t: TranslateFn, locale: string): string | null => nextMoment(item, t, locale, momentInSentence);

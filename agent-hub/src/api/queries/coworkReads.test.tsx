@@ -1,10 +1,9 @@
-// The runs of an assignment (./coworkReads.ts): read on while the newest goes on, and a screen that waits for one run
-// hears how it ended or that it cannot be read. The network is the seam.
+// The runs of an assignment (./coworkReads.ts): read on while the newest goes on, until the run ends. The network is the seam.
 import { waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { renderHookWithClient } from '@/test/render';
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
-import { useCoworkRunResult, useCoworkRunsQuery } from './coworkReads';
+import { useCoworkRunsQuery } from './coworkReads';
 import { useHandOverDropsStart, useCoworkColleagues } from '../coworkHandOver';
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -19,19 +18,9 @@ it('the history ends in the state the run ended in', async () => {
     await waitFor(() => expect(result.current.data?.runs[0]?.status).toBe('stopped'), { timeout: 5000 });
 }, 10_000);
 
-it('a screen that waits for a run hears how it ended', async () => {
-    let status = 'running';
-    stubRecordingFetch(() => runs(status));
-    const { result } = renderHookWithClient(() => useCoworkRunResult('w1'));
-    await waitFor(() => expect(result.current.run?.status).toBe('running'));
-    expect(result.current.over).toBe(false);
-    status = 'error';
-    await waitFor(() => expect(result.current.over).toBe(true), { timeout: 5000 });
-}, 10_000);
-
-it('and that it cannot be read, instead of waiting for ever', async () => {
+it('a failed history read reports the error and ends polling', async () => {
     stubRecordingFetch(() => jsonResponse({ error: 'Not found', code: 'cowork_refused' }, 404));
-    const { result } = renderHookWithClient(() => useCoworkRunResult('w1'));
+    const { result } = renderHookWithClient(() => useCoworkRunsQuery('w1', 0));
     await waitFor(() => expect(result.current.error).toBeTruthy());
 });
 

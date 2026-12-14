@@ -8,9 +8,10 @@
  *
  * Both only say what was chosen (`onChoose`); what the card shows is ./coworkConfirmModel.ts `confirmView`.
  */
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useCanReviewMessages } from './useDeliveryReview';
 import { X } from 'lucide-react';
-import { isAddress, withRecipient, withoutRecipient, type ConfirmChoices, type ConfirmView } from './coworkConfirmModel';
+import { isClockPayload, isAddress, withRecipient, withoutRecipient, type ConfirmChoices, type ConfirmView } from './coworkConfirmModel';
 import { Expand, TINT } from './coworkMotion';
 import { ALERT, BUTTON_SECONDARY, FIELD, LINK_INLINE, META, TAG_PLAIN } from './coworkUi';
 import { FOCUS_RING } from '../shared/buttonClasses';
@@ -24,7 +25,7 @@ const SAID = 'm-0 text-[14px] leading-5 font-medium text-[var(--text-primary)]';
 function Chip({ label, removeLabel, onRemove, children }: { label: string; removeLabel: string; onRemove: () => void; children?: ReactNode }) {
     return (
         <li className={CHIP}>
-            <span className="truncate">{children ?? label}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{children ?? label}</span>
             <button type="button" className={CHIP_REMOVE} aria-label={removeLabel} onClick={onRemove}>
                 <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -40,7 +41,7 @@ export interface ConfirmRowProps {
 
 /** What the Uses row says when it holds no chip: Cowork picks the apps (nobody chose), or the AI only writes (none left). */
 function usesWords(apps: string[] | null, t: TranslateFn): string | null {
-    if (apps === null) return t('cowork_home.confirm.picks_apps', 'Cowork picks the apps it needs while it sets up the steps. You see them before anything runs.');
+    if (apps === null) return t('cowork_guide.connected', 'Bee chooses from the apps you connected.');
     return apps.length === 0 ? t('cowork_home.confirm.no_apps', 'No apps. Bee only writes.') : null;
 }
 
@@ -61,6 +62,8 @@ export function UsesRow({ view, onChoose, t, catalogue }: ConfirmRowProps & { ca
                         ))}
                     </ul>
                 )}
+                {view.apps === null && left.length > 0 && isClockPayload(view.payload) && !view.payload.agentId &&
+                    <button type="button" className={LINK_INLINE} onClick={() => onChoose({ apps: [] })}>{t('cowork_guide.no_apps', 'Use no apps')}</button>}
                 {left.length > 0 && (
                     <>
                         <label htmlFor="cowork-confirm-add-app" className="sr-only">{t('cowork_home.confirm.add_app', 'Add an app')}</label>
@@ -76,29 +79,30 @@ export function UsesRow({ view, onChoose, t, catalogue }: ConfirmRowProps & { ca
 }
 
 /** "Add an address": a field and a button; an entry that is no address says so instead of being added. */
-function AddAddress({ onAdd, t }: { onAdd: (address: string) => void; t: TranslateFn }) {
-    const [value, setValue] = useState('');
+export function AddAddress({ view, onChoose, t }: ConfirmRowProps) {
+    const value = view.addressDraft ?? '';
     const [wrong, setWrong] = useState(false);
+    const id = useId();
     const add = (e: FormEvent) => {
         e.preventDefault();
         if (!isAddress(value)) { setWrong(value.trim() !== ''); return; }
-        onAdd(value.trim());
-        setValue('');
+        onChoose({ recipients: withRecipient(view.recipients, value), addressDraft: '' });
         setWrong(false);
     };
     return (
         <form className="flex flex-col gap-1" onSubmit={add} noValidate>
             <div className="flex flex-wrap items-center gap-2">
-                <label htmlFor="cowork-confirm-add-address" className="sr-only">{t('cowork_home.confirm.add_address', 'Add an address')}</label>
-                <input
-                    id="cowork-confirm-add-address" type="email" autoComplete="off" value={value} aria-invalid={wrong}
+                <label htmlFor={id} className="sr-only">{t('cowork_home.confirm.add_address', 'Add an address')}</label>
+                <input id={id} type="email" autoComplete="off" maxLength={320} value={value} aria-invalid={wrong}
+                    aria-describedby={value.trim() ? id + '-hint' : undefined}
                     placeholder={t('cowork_home.confirm.address_placeholder', 'name@example.com')}
-                    onChange={(e) => { setValue(e.target.value); setWrong(false); }}
-                    className={`${FIELD} w-[220px]`}
-                />
+                    onChange={(e) => { onChoose({ addressDraft: e.target.value }); setWrong(false); }}
+                    className={`${FIELD} min-w-0 max-w-full w-[220px]`} />
                 <button type="submit" className={BUTTON_SECONDARY} disabled={!value.trim()}>{t('cowork_home.confirm.add', 'Add')}</button>
             </div>
-            {wrong && <p role="alert" className={ALERT}>{t('cowork_home.confirm.not_an_address', 'That is not an e-mail address.')}</p>}
+            {value.trim() && (wrong
+                ? <p id={id + '-hint'} role="alert" className={ALERT}>{t('cowork_home.confirm.not_an_address', 'That is not an e-mail address.')}</p>
+                : <p id={id + '-hint'} className={META}>{t('cowork_guide.pending', 'Choose Add or clear the address to continue.')}</p>)}
         </form>
     );
 }
@@ -125,6 +129,7 @@ function ShowFirst({ view, onChoose, t }: ConfirmRowProps) {
  * hold a message until its owner has seen it: without them (`steps` false) the row says so instead of offering it.
  */
 export function SendsToRow({ view, onChoose, t, steps }: ConfirmRowProps & { steps: boolean }) {
+    const canAsk = useCanReviewMessages(steps);
     const to = view.recipients;
     const nobody = !to.me && to.others.length === 0;
     return (
@@ -139,12 +144,8 @@ export function SendsToRow({ view, onChoose, t, steps }: ConfirmRowProps & { ste
                     <li><button type="button" className={LINK_INLINE} onClick={() => onChoose({ recipients: { ...to, me: true } })}>{t('cowork_home.confirm.add_me', 'Add me')}</button></li>
                 )}
             </ul>
-            <AddAddress onAdd={(address) => onChoose({ recipients: withRecipient(to, address) })} t={t} />
-            <Expand open={view.sendsToOthers}>
-                {steps
-                    ? <ShowFirst view={view} onChoose={onChoose} t={t} />
-                    : <p className={`m-0 ${META}`} data-testid="cowork-confirm-sends-ai">{t('cowork_home.confirm.sends_ai', 'Bee sends what it writes by itself. Showing you each message first needs fixed steps, which your organisation does not have.')}</p>}
-            </Expand>
+            <AddAddress view={view} onChoose={onChoose} t={t} />
+            {canAsk && <Expand open={view.sendsToOthers}><ShowFirst view={view} onChoose={onChoose} t={t} /></Expand>}
         </div>
     );
 }

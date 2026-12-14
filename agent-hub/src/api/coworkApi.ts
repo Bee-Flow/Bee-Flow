@@ -30,6 +30,7 @@ const itemUrl = (id: string, suffix = ''): string => `${BASE()}/${encodeURICompo
 /** An Error that also carries the server's machine-readable `code` (e.g. `mail_not_connected`). */
 export class CoworkRequestError extends Error {
     code?: string;
+    existingId?: string;
     /** The HTTP status; a refusal (4xx) is not tried again. */
     status?: number;
     constructor(message: string, code?: string, status?: number) {
@@ -42,7 +43,9 @@ export class CoworkRequestError extends Error {
 
 async function readError(res: Response, fallback: string): Promise<Error> {
     const body = await res.json().catch(() => ({}));
-    return new CoworkRequestError(body.error || fallback, typeof body.code === 'string' ? body.code : undefined, res.status);
+    const error = new CoworkRequestError(body?.error || fallback, typeof body?.code === 'string' ? body.code : undefined, res.status);
+    if (error.code === 'cowork_already_created' && typeof body.details?.id === 'string') error.existingId = body.details.id;
+    return error;
 }
 
 export async function listCowork(): Promise<{ items: CoworkItem[]; maxItems: number; stepTypes?: string[] }> {
@@ -60,10 +63,10 @@ export async function listCoworkMailProviders(): Promise<string[]> {
     return Array.isArray(data.providers) ? data.providers.filter((p: unknown): p is string => typeof p === 'string') : [];
 }
 
-export async function createCowork(payload: CoworkPayload | CoworkTriggerPayload): Promise<CoworkItem> {
+export async function createCowork(payload: CoworkPayload | CoworkTriggerPayload, creationKey?: string): Promise<CoworkItem> {
     const res = await authFetch(BASE(), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(creationKey && { 'Idempotency-Key': creationKey }) },
         body: JSON.stringify(payload),
     });
     if (!res.ok) throw await readError(res, 'Could not create this work');

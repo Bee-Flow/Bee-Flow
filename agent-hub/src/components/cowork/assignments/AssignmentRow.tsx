@@ -4,11 +4,11 @@
  * "Running · step 2 of 4" (its fixed steps, read from the run's trace), one whose steps are tested "Testing · step 2
  * of 4", and both can be stopped right there; until that has ended it says Stopping.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { CalendarClock, Mail, Repeat, Square } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/ui/Button';
-import { ListRow } from '@/ui/ListRow';
+import ScheduleSwitch from './ScheduleSwitch';
 import { stopCowork } from '@/api/coworkApi';
 import { isMaking } from '@/api/coworkState';
 import { useCoworkRunTrace } from '@/api/queries/coworkPlan';
@@ -16,6 +16,7 @@ import { useCoworkRunsQuery } from '@/api/queries/coworkReads';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { messageOf } from '@/utils/caughtError';
 import type { CoworkItem } from '@/api/cowork.types';
+import { pageIntent } from '../coworkSheetPanels';
 import { whenLine } from '../coworkOverviewModel';
 import CoworkStatusPill from '../CoworkStatusPill';
 import { lastLine, nextLine } from '../coworkTaskRowModel';
@@ -40,7 +41,7 @@ function makingDetail({ planJob }: CoworkItem, t: TranslateFn): string {
     return step ? t('assignments.row.step', 'step {step} of {total}', { step: step.number, total: step.total }) : '';
 }
 
-function LiveStatus({ item, status }: { item: CoworkItem; status: TaskStatus }) {
+function LiveStatus({ item, status, compact }: { item: CoworkItem; status: TaskStatus; compact: boolean }) {
     const { t } = useTranslation();
     const client = useQueryClient();
     const runDetail = useStepDetail(item, t);
@@ -54,7 +55,7 @@ function LiveStatus({ item, status }: { item: CoworkItem; status: TaskStatus }) 
     });
     return (
         <>
-            <CoworkStatusPill status={stopping ? 'stopping' : status} detail={stopping ? undefined : detail || undefined} />
+            <CoworkStatusPill animate={!compact} status={stopping ? 'stopping' : status} detail={stopping ? undefined : detail || undefined} />
             {/* Nothing of it runs yet: there is nothing to stop. */}
             {status !== 'starting' && <Button size="sm" variant="secondary" icon={Square} busy={stop.isPending || stopping} onClick={() => { setRefused(null); stop.mutate(); }}
                 aria-label={t('assignments.row.stop_label', 'Stop “{title}”', { title: item.title })} data-testid="assignment-stop">
@@ -79,38 +80,79 @@ function NextAction({ item, status, changeWaits, onOpen }: { item: CoworkItem; s
     const { t } = useTranslation();
     const title = item.title || t('assignments.untitled', 'Untitled assignment');
     if (changeWaits) {
-        return <Button size="sm" variant="secondary" onClick={() => onOpen('review')} aria-label={t('assignments.row.review_change_label', 'Review the change to “{title}”', { title })} data-testid="assignment-review-change">
+        return <Button size="sm" variant="secondary" onClick={() => onOpen('review')} aria-label={t('cowork_routines.home.action', '{action} — {title}', { action: t('assignments.row.review_change', 'Review change'), title })} data-testid="assignment-review-change">
             {t('assignments.row.review_change', 'Review change')}
         </Button>;
     }
     if (!hasResult(item, status)) return null;
-    return <Button size="sm" variant="secondary" onClick={() => onOpen('result')} aria-label={t('assignments.row.view_result_label', 'View the result of “{title}”', { title })} data-testid="assignment-view-result">
+    return <Button size="sm" variant="secondary" onClick={() => onOpen('result')} aria-label={t('cowork_routines.home.action', '{action} — {title}', { action: t('assignments.row.view_result', 'View result'), title })} data-testid="assignment-view-result">
         {t('assignments.row.view_result', 'View result')}
     </Button>;
 }
 
-export default function AssignmentRow({ item, status, outcome, changeWaits = false, showLast = false, onOpen }: {
+interface RowProps {
     item: CoworkItem; status: TaskStatus; outcome?: string;
     /** A change its owner asked for waits for their review. */
     changeWaits?: boolean;
     /** Say when it last ran, where a line has room for it. */
     showLast?: boolean;
     onOpen: (focus?: TaskFocus) => void;
-}) {
+    compact?: boolean;
+    onDone: (message: string) => void;
+}
+
+function RowIcon({ item }: { item: CoworkItem }) {
+    const Icon = item.triggerKind === 'app_event' ? Mail : startsByItself(item) ? Repeat : CalendarClock;
+    return <span className="cowork-row-icon"><Icon size={17} aria-hidden="true" /></span>;
+}
+
+function useRowTimes({ item, status, showLast, compact }: RowProps) {
     const { t, locale } = useTranslation();
     const language = locale || 'en';
     const live = isLiveStatus(status);
-    useEffect(() => { if (!live) clearStopping(item.id); }, [live, item.id]);
     // Beside a status that says it is on the go, "Now" says nothing more.
-    const next = live ? '' : nextLine(item, status, t, language);
+    const event = item.triggerKind && item.triggerKind !== 'schedule';
+    const next = live || event ? '' : nextLine(item, status, t, language);
     // Its one run is said by "Ran once"; one that comes back says when it was last.
-    const last = showLast && !live && startsByItself(item) ? lastLine(item, t, language) : '';
-    const meta = [whenLine(item, t, false, language), next, last].filter(Boolean).join(' · ');
-    const Icon = item.triggerKind === 'app_event' ? Mail : startsByItself(item) ? Repeat : CalendarClock;
-    return (
-        <li data-testid="assignment-row" data-status={status} data-outcome={outcome}>
-            <ListRow icon={Icon} title={item.title || t('assignments.untitled', 'Untitled assignment')} meta={meta} onOpen={() => onOpen()}
-                trailing={live ? <LiveStatus item={item} status={status} /> : <><Status status={status} /><NextAction item={item} status={status} changeWaits={changeWaits} onOpen={onOpen} /></>} />
-        </li>
-    );
+    const last = (showLast || (compact && !next)) && !live && (compact || startsByItself(item)) ? lastLine(item, t, language) : '';
+    const when = (!compact || !next) && whenLine(item, t, false, language);
+    return { next, last, when, t };
+}
+
+function RowLabel(props: RowProps) {
+    const metaId = useId();
+    const { item, status, compact, onOpen } = props;
+    const { next, last, when, t } = useRowTimes(props);
+    return <div className="cowork-assignment-open" {...pageIntent('task')}>
+        <RowIcon item={item} />
+        <div className="cowork-row-description">
+            <button type="button" data-testid="assignment-title" className="cowork-row-title" aria-describedby={metaId}
+                onClick={() => onOpen(compact && hasResult(item, status) && !next ? 'result' : undefined)}>
+                {item.title || t('assignments.untitled', 'Untitled assignment')}
+            </button>
+            <span id={metaId} className="cowork-row-meta">
+                {when && <span>{when}</span>}
+                {next && <span>{next}</span>}
+                {last && <span>{last}</span>}
+            </span>
+        </div>
+    </div>;
+}
+
+export default function AssignmentRow(props: RowProps) {
+    const { item, status, outcome, changeWaits = false, compact = false, onOpen, onDone } = props;
+    const live = isLiveStatus(status);
+    useEffect(() => { if (!live) clearStopping(item.id); }, [live, item.id]);
+    return <li className="cowork-assignment-row" data-testid={compact ? 'cowork-glance-row' : 'assignment-row'} data-status={status} data-outcome={outcome}>
+        <div className="cowork-row-layout">
+            <RowLabel {...props} />
+            <div className="cowork-row-actions">
+                {live ? <LiveStatus item={item} status={status} compact={compact} /> : <>
+                    <Status status={status} />
+                    {(!compact || changeWaits) && <NextAction item={item} status={status} changeWaits={changeWaits} onOpen={onOpen} />}
+                    {!changeWaits && <ScheduleSwitch item={item} status={status} onDone={onDone} />}
+                </>}
+            </div>
+        </div>
+    </li>;
 }

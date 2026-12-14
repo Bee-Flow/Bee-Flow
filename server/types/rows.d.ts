@@ -1508,6 +1508,7 @@ declare namespace DbRow {
         anchor_day: number | null;
         conversation_id: string | null;
         created_at: Date;
+        creation_key_hash: string | null;
         days_of_week: string | null;
         enabled_apps: string | null;
         id: string;

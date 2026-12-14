@@ -22,26 +22,26 @@
  */
 import { useCallback, useRef, useState } from 'react';
 import { useCoworkAgents } from '@/api/queries/coworkReads';
-import { composeCowork, createCowork, listCoworkMailProviders } from '../../api/coworkApi';
+import { composeCowork, listCoworkMailProviders } from '../../api/coworkApi';
+import { createError, SavedAssignment, useConfirmedCreate } from './useConfirmedCreate';
 import { mailStartOf } from './coworkMailStart';
-import type { CoworkRequestError } from '../../api/coworkApi';
-import { isMailTriggerReady, normaliseMailTrigger, describeMailTrigger } from './mailTrigger';
+import { MAIL_PROVIDERS, isMailTriggerReady, normaliseMailTrigger, describeMailTrigger } from './mailTrigger';
 import {
     buildCoworkPayload, titleFromBrief, describeSchedule, resolveWhen,
-    nextOccurrence, toDateInput, toTimeInput,
+    nextOccurrence, toDateInput, toTimeInput, WORK_DAYS,
 } from './coworkSchedule';
 import useTranslation from '../../hooks/useTranslation';
 import { useEntitlements } from '../licensing/EntitlementsContext';
 import type {
     CoworkAgent, CoworkItem, CoworkPayload, CoworkSpec, CoworkTriggerPayload, MailTrigger, WhenState,
 } from '../../api/cowork.types';
-import { messageOf } from '../../utils/caughtError';
 
 export interface UseCoworkComposerOptions {
     enabled?: boolean;
     /** Start set to run every week on this weekday (0 Sunday … 6 Saturday), at 09:00: "You ask this every Monday". */
     weeklyOn?: number | null;
     onCreated?: (created: CoworkItem, payload: CoworkPayload | CoworkTriggerPayload, spec: CoworkSpec | null) => void;
+    onExisting?: (id: string) => void;
     /** Show what was worked out for one confirmation (Start or Change) before anything is created. */
     confirm?: boolean;
     /** A sentence that could not be read is refused (Try again), instead of held as a draft that says nothing of it. */
@@ -113,6 +113,19 @@ function weeklyStart(weekday: number | null | undefined): WhenState | null {
 
 const isTriggerPayload = (payload: CoworkPayload | CoworkTriggerPayload): payload is CoworkTriggerPayload => 'triggerKind' in payload && payload.triggerKind === 'app_event';
 
+/** Only a confirmation form can fill in or correct the time of a dated request. */
+function composedWhen(spec: CoworkSpec | null, repeat: string, days: string[] | null, fallback: WhenState, confirm: boolean): WhenState | null {
+    if (!spec) return fallback;
+    const { timeOfDay: time, firstRunDate: fromDate } = spec;
+    if (!confirm && fromDate && (!time || fromDate < toDateInput(new Date()))) return null;
+    if (!time) return fallback;
+    const allowed = days?.length ? days : repeat === 'weekdays' ? WORK_DAYS : null;
+    const first = nextOccurrence(time, allowed, { fromDate });
+    if (!first) return confirm ? fallback : null;
+    if (!confirm && (first.getTime() <= Date.now() || toTimeInput(first) !== time)) return null;
+    return { presetId: 'custom', date: toDateInput(first), time: toTimeInput(first) };
+}
+
 const wasRead = (spec: CoworkSpec | null): boolean => !!spec && spec.composed !== false;
 
 /** The when-chip of a draft's first run: now, or that moment. */
@@ -122,20 +135,13 @@ function whenOfDraft(payload: CoworkPayload | CoworkTriggerPayload): WhenState {
     return Number.isNaN(first.getTime()) ? DEFAULT_WHEN : { presetId: 'custom', date: toDateInput(first), time: toTimeInput(first) };
 }
 
-/** What a create call refused, as the sentence under the box. */
-function createError(err: unknown, t: ReturnType<typeof useTranslation>['t']): string {
-    return (err as CoworkRequestError)?.code === 'mail_not_connected'
-        ? t('cowork.mail_trigger.error_not_connected', 'That mail account is not connected. Connect it in Settings → Connections and try again.')
-        : messageOf(err, t('cowork.error.create_failed', 'Could not create this work'));
-}
-
 /** What this person may hand a task to: an agent (the beta the server gates POST on), and fixed steps. */
-function useComposerRights() {
+function useComposerRights(enabled: boolean) {
     const ent = useEntitlements() as { loading: boolean; can: (id: string) => boolean };
     const may = (id: string) => !!ent && !ent.loading && typeof ent.can === 'function' && ent.can(id);
     // Handing work to an agent is the same beta the server gates POST on — no
     // point offering the picker if the create call would 403. Fixed steps answer a mail when no agent does.
-    return { canPickAgent: may('agent_routines'), hasSteps: may('automations') };
+    return { agents: useCoworkAgents(enabled && may('agent_routines')), hasSteps: may('automations') };
 }
 
 /**
@@ -148,15 +154,17 @@ async function mailStartFor(spec: CoworkSpec | null, o: { text: string; agentId:
     const mail = mailStartOf({ spec, providers, title: spec.title || titleFromBrief(o.text), prompt: spec.prompt || o.text,
         agentId: o.agentId, steps: o.steps, modelTier: o.modelTier || 'auto', enabledApps: o.enabledApps });
     if (!mail) return null;
-    return 'payload' in mail ? { payload: mail.payload } : { spec: { ...spec, mailStartGap: mail.gap } };
+    const mailProviders = MAIL_PROVIDERS.filter(p => providers.includes(p));
+    return 'payload' in mail ? { payload: mail.payload, spec: { ...spec, mailProviders } } : { spec: { ...spec, mailStartGap: mail.gap } };
 }
 
-export default function useCoworkComposer({ enabled = true, weeklyOn = null, onCreated, confirm = false, mustRead = false }: UseCoworkComposerOptions = {}): UseCoworkComposerReturn {
+export default function useCoworkComposer({ enabled = true, weeklyOn = null, onCreated, onExisting, confirm = false, mustRead = false }: UseCoworkComposerOptions = {}): UseCoworkComposerReturn {
     // The two errors this hook raises itself are shown in the composer, so they
     // are copy like any other. A server-sent `err.message` is NOT translated
     // here — it is the server's sentence, and inventing a key per message would
     // silently swallow the real reason.
     const { t } = useTranslation();
+    const { save, clear } = useConfirmedCreate();
     // A weekday handed over (./coworkHandedBrief.ts) is a choice the person already made: it counts as touched.
     const [weekly] = useState(() => weeklyStart(weeklyOn));
     const [when, setWhenState] = useState<WhenState>(weekly ?? DEFAULT_WHEN);
@@ -177,9 +185,7 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
     // Which reading is the current one: one that was stopped (reset) or overtaken answers nobody.
     const reading = useRef(0);
 
-    const { canPickAgent, hasSteps } = useComposerRights();
-
-    const agents = useCoworkAgents(enabled && canPickAgent);
+    const { agents, hasSteps } = useComposerRights(enabled);
 
     // Every setter the UI calls marks its chip as the user's choice. Seeding
     // the agent from an agent chat goes through setAgentId too, and that is
@@ -204,6 +210,7 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
 
     const reset = useCallback(() => {
         reading.current += 1;
+        clear();
         setSubmitting(false);
         setWhenState(DEFAULT_WHEN);
         setRepeatState('');
@@ -214,7 +221,7 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
         setError(null);
         setDraft(null);
         setCarried(null);
-    }, []);
+    }, [clear]);
 
     /** Create what was worked out, or (`held`) keep it for its one confirmation. */
     const finish = useCallback(async (payload: CoworkPayload | CoworkTriggerPayload, spec: CoworkSpec | null, held = confirm) => {
@@ -227,11 +234,19 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
             setError(spec.clarification.question);
             return null;
         }
-        const created = await createCowork(payload);
+        let created;
+        try {
+            created = await save(payload);
+        } catch (error) {
+            if (!(error instanceof SavedAssignment) || !onExisting) throw error;
+            reset();
+            onExisting(error.id);
+            return null;
+        }
         reset();
         if (onCreated) onCreated(created, payload, spec);
         return created;
-    }, [confirm, reset, onCreated]);
+    }, [confirm, reset, onCreated, onExisting, save]);
 
     // 'custom' with empty inputs is the one unschedulable state — block send
     // rather than silently falling back to "now".
@@ -241,7 +256,7 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
 
     const submit = useCallback(async (brief: string, { modelTier, prepareTest }: SubmitOptions = {}) => {
         const text = String(brief || '').trim();
-        if (!text || submitting) return null;
+        if (!text || submitting || (mailTrigger && (!agentId || !isMailTriggerReady(mailTrigger)))) return null;
 
         const mine = ++reading.current;
         const stopped = () => reading.current !== mine;
@@ -273,29 +288,28 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
             } catch (_) { spec = null; }
             if (stopped()) return null;
             if (mustRead && !wasRead(spec)) {
+                // A failed correction must never leave the old, still-actionable preview behind.
+                setDraft(null);
                 setError(t('cowork_home_flow.unread', 'I could not read your request just now. Try again, or set it up yourself.'));
                 return null;
             }
 
             const useRepeat = touched.repeat ? repeatInterval : (spec?.repeatInterval || '');
             const useAgent = touched.agent ? agentId : (spec?.agentId || '');
-            // "When a client mail arrives…": a start on each new mail, where that can work; otherwise the clock, and why.
+            // A missing mailbox must not turn a request about incoming mail into an unrelated timer.
             const mail = touched.when || touched.repeat ? null : await mailStartFor(spec, { text, agentId: useAgent, steps: hasSteps, modelTier, enabledApps });
             if (stopped()) return null;
-            if (mail?.payload) return await finish(mail.payload, spec);
+            if (mail?.spec.mailStartGap === 'no_mail_app') {
+                setDraft(null);
+                setError(t('cowork_guide.mail_unavailable', 'I cannot use a mailbox for this assignment. Check your mailbox under Settings, Connections and your access to it in Cowork, or change your request.'));
+                return null;
+            }
+            if (mail?.payload) return await finish(mail.payload, mail.spec, confirm || (mail.spec.mailProviders?.length ?? 0) > 1);
             if (mail?.spec) spec = mail.spec;
             const useDays = carried?.daysOfWeek ?? (touched.when ? null : (spec?.daysOfWeek || null));
 
-            // A composed time becomes a concrete first run: the next one that
-            // has not happened yet, so a daily 08:00 job created at 09:00
-            // starts tomorrow rather than firing immediately.
-            let useWhen: WhenState = when;
-            if (!touched.when && spec?.timeOfDay) {
-                const first = spec.firstRunDate ? resolveWhen('custom', { date: spec.firstRunDate, time: spec.timeOfDay }) : nextOccurrence(spec.timeOfDay, spec.daysOfWeek);
-                if (first) {
-                    useWhen = { presetId: 'custom', date: toDateInput(first), time: toTimeInput(first) };
-                }
-            }
+            const useWhen = touched.when ? when : composedWhen(spec, useRepeat, useDays, when, confirm);
+            if (!useWhen) { setError(t('cowork.error.pick_moment', 'Pick a date and time first.')); return null; }
 
             const payload = buildCoworkPayload({
                 title: spec?.title || titleFromBrief(text),
@@ -314,6 +328,8 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
             });
             if (!payload) { setError(t('cowork.error.pick_moment', 'Pick a date and time first.')); return null; }
 
+            // An hourly request starts one hour from now, just as when the member picks it in the form.
+            if (useRepeat === 'hourly' && !touched.when && spec?.oneOff !== 'now') delete payload.startNow;
             const test = prepareTest?.({ payload, spec });
             if (test) {
                 setDraft({ payload, spec });
@@ -326,7 +342,7 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
         } finally {
             if (!stopped()) setSubmitting(false);
         }
-    }, [when, repeatInterval, agentId, enabledApps, mailTrigger, touched, submitting, carried, finish, hasSteps, mustRead, t]);
+    }, [when, repeatInterval, agentId, enabledApps, mailTrigger, touched, submitting, carried, finish, hasSteps, mustRead, confirm, t]);
 
     const start = useCallback(async (payload?: CoworkPayload | CoworkTriggerPayload) => {
         if (!draft || submitting) return null;

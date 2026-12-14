@@ -4,9 +4,12 @@
  * becomes now, so it is kept pure and tested (cowork.test.ts).
  */
 
+import { translate } from '@/core/i18n';
+
 import { buildCoworkPayload, describeSchedule, nextOccurrence, titleFromBrief } from './schedule';
 import { recipientsOf, type Recipients } from './setup';
 import type { ComposedCowork } from './types';
+import { WORK_DAYS, advanceByRepeat, toDateInput, toTimeInput } from '../mirror/coworkSchedule';
 
 /** Everything the confirm sheet needs to show, and the payload it would send. */
 export interface Proposal {
@@ -14,6 +17,7 @@ export interface Proposal {
     prompt: string;
     scheduleSentence: string;
     repeat: string | null;
+    correction?: string;
     payload: ReturnType<typeof buildCoworkPayload>;
     /** Who the sentence asked the result to be sent to; nobody when it did not ask. */
     recipients: Recipients;
@@ -31,19 +35,43 @@ function settle(brief: string, spec: ComposedCowork | null) {
     };
 }
 
-/** Turn a brief + the composer's answer into the create payload, mirroring the web's submit step. */
-export function proposalFrom(brief: string, spec: ComposedCowork | null): Proposal {
-    const { title, prompt, repeat, days, timeOfDay, agentId } = settle(brief, spec);
-    const runAt = timeOfDay ? nextOccurrence(timeOfDay, days) : null;
+function requiredDateMissing({ firstRunDate, repeatInterval, daysOfWeek }: ComposedCowork): boolean {
+    if (['monthly', 'quarterly', 'yearly'].includes(repeatInterval ?? '')) return !firstRunDate;
+    return (repeatInterval === 'weekly' || repeatInterval === 'biweekly') && !daysOfWeek?.length;
+}
 
-    const payload = buildCoworkPayload({
+/** A concrete date or time always wins over the default. Never let a missing reading trigger a live run. */
+function firstMoment(spec: ComposedCowork | null, now: Date) {
+    if (!spec || requiredDateMissing(spec)) return null;
+    const { timeOfDay: time, repeatInterval: repeat, daysOfWeek: days, firstRunDate: date } = spec;
+    if (date && date < toDateInput(now)) return null;
+    if (repeat === 'hourly') return advanceByRepeat(now, repeat);
+    if (!time) return null;
+    const first = nextOccurrence(time, days?.length ? days : repeat === 'weekdays' ? WORK_DAYS : null, { now, fromDate: date });
+    return first && first > now && toTimeInput(first) === time ? first : null;
+}
+
+function correctionOf(spec: ComposedCowork | null, runAt: Date | null) {
+    if (!spec || spec.composed === false) return translate('cowork_guide.unread', 'Bee could not read the request. Your text is saved here. Try again.');
+    if (spec.clarification?.question) return spec.clarification.question;
+    if (spec.startsOn === 'new_mail') return translate('cowork_guide.mail_web', 'Open Cowork on the web to choose which mailbox starts this assignment.');
+    if (spec.missingTarget) return translate('cowork_guide.target', 'Add the destination to your request so Bee knows where the result belongs.');
+    if (!runAt && (spec.firstRunDate || spec.timeOfDay || spec.oneOff === 'scheduled' || spec.repeatInterval || spec.daysOfWeek?.length)) {
+        return translate('cowork_guide.add_time', 'Add a valid date and time to your request, then try again.');
+    }
+    return undefined;
+}
+
+/** Turn a brief and its reading into one proposal. Only the displayed start can be scheduled. */
+export function proposalFrom(brief: string, spec: ComposedCowork | null, now = new Date()): Proposal {
+    const { title, prompt, repeat, days, timeOfDay, agentId } = settle(brief, spec);
+    const runAt = firstMoment(spec, now);
+    const correction = correctionOf(spec, runAt);
+
+    const payload = correction ? null : buildCoworkPayload({
         title,
         prompt,
-        // With no composed time the work runs now — and, when it repeats, the
-        // series is scheduled from the next interval (buildCoworkPayload's
-        // startNow rule), so the user gets a result immediately without the
-        // series drifting.
-        presetId: 'now',
+        presetId: runAt ? 'custom' : 'now',
         runAt,
         repeatInterval: repeat,
         daysOfWeek: days,
@@ -52,12 +80,13 @@ export function proposalFrom(brief: string, spec: ComposedCowork | null): Propos
         // and agent-less work resolves server-side.
         modelTier: 'auto',
         agentId,
-    });
+    }, { now });
 
     return {
         title,
         prompt,
-        scheduleSentence: describeSchedule({ presetId: runAt ? '' : 'now', runAt, repeatInterval: repeat }),
+        correction,
+        scheduleSentence: correction ? '' : describeSchedule({ presetId: runAt ? '' : 'now', runAt, repeatInterval: repeat }, { now }),
         repeat,
         payload,
         recipients: recipientsOf(spec?.delivery, brief),

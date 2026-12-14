@@ -7,97 +7,24 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/render';
-import { jsonResponse, stubRecordingFetch, type RecordedCall } from '@/test/recordingFetch';
+import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
 import { EntitlementsProvider } from '../licensing/EntitlementsContext';
 import CoworkPage from './CoworkPage';
+import { COWORK_SHEET_PANELS } from './coworkSheetPanels';
+import { keepSentence, keptSentence } from './coworkHomeDraft';
 import { softClasses } from './crisp.testkit';
 import type { CoworkItem } from '@/api/cowork.types';
 
-const ITEM: CoworkItem = {
-    id: 'w1', title: 'Weekly digest', prompt: 'Summarise the week', isActive: true, repeatInterval: 'weekly', daysOfWeek: ['mon'], timeOfDay: '09:00',
-    nextRunAt: new Date(Date.now() + 86_400_000).toISOString(), lastStatus: 'success', lastRunAt: new Date().toISOString(), runCount: 3,
-};
-const PAUSED: CoworkItem = { ...ITEM, id: 'p1', title: 'Invoice check', isActive: false };
-const RUNNING: CoworkItem = { ...ITEM, id: 'r1', title: 'Inbox sorting', lastStatus: 'running', currentRunStartedAt: new Date().toISOString(), planId: 'plan-1' };
-const NO_PLAN = { automationId: null, draft: null, approved: null, widens: [], upToDate: true };
-const TESTED = {
-    automationId: 'auto-1', approved: null, widens: [], upToDate: false,
-    draft: { view: { steps: [], runOrder: [] }, permissions: {}, findings: [], fingerprint: 'fp-1', recipients: { s3: 'owner' } },
-    tried: { status: 'passed', current: true, required: true, blocksApproval: false, summary: { reads: [{ title: 'Meetings', items: 4 }], ai: 1, held: 1 }, problems: [], rounds: 1 },
-    triedResult: { stepId: 's3', title: 'Your week', text: 'Four meetings, two decisions.' },
-};
-/** The making of the steps as the server's job has it while it goes on, and once it is over. */
-const JOB = { id: 'j1', kind: 'make', status: 'running', phase: 'thinking', steps: [], step: null, startedAt: new Date().toISOString() };
-const DONE = { ...TESTED, job: { ...JOB, status: 'done', phase: null } };
-const TEMPLATE = { id: 't1', title: 'Monday summary', brief: 'Every Monday, summarise last week’s meetings', repeatInterval: 'weekly', hasPlan: false, createdAt: null, mine: false };
-const SENTENCE = 'Every Monday at 09:00, summarise last week’s meetings and send it to me.';
-// A new assignment that waits for its steps (server usecases/coworkSetup.mts): Bee then sets them up and tests them.
-const CREATED = { ...ITEM, id: 'a1', title: 'Summarise last week’s meetings', runCount: 0, lastRunAt: null, lastStatus: null, setup: { steps: 'wanted', cause: null, since: null, sendsTo: null, askFirst: null, canUndo: false } };
+import { ITEM, PAUSED, RUNNING, NO_PLAN, TESTED, JOB, DONE, SENTENCE, CREATED, calls, serve, pathOf, posted } from './coworkPage.testkit';
 
-let calls: RecordedCall[];
-interface Serve {
-    items?: CoworkItem[]; needs?: unknown[]; approvals?: number; decided?: number; shared?: boolean;
-    /** What Bee makes of a sentence on the home (POST /api/cowork/home/intent). */
-    homeIntent?: (body: unknown) => Response;
-    /** What Bee answers about the opened assignment. */
-    taskReply?: () => Response;
-    /** The plan of the assignment that is made (GET …/a1/plan), as it is then. */
-    planOf?: () => object;
-    /** What creating answers instead. */
-    createReply?: () => Response;
-}
-function serve({ items = [ITEM], needs = [], approvals = 0, decided = 0, shared = false, homeIntent, taskReply, planOf, createReply }: Serve = {}) {
-    calls = stubRecordingFetch(({ url, method, body }) => {
-        const path = new URL(url, 'http://x').pathname;
-        if (path.endsWith('/my-entitlements')) return jsonResponse({ tier: 'full', effective: { core: ['automations'] } });
-        if (path === '/api/cowork/home/intent' && homeIntent) return homeIntent(body);
-        if (path === '/api/cowork/shared') return jsonResponse({ items: shared ? [{ ...ITEM, id: 's1', title: 'Planning', ownerName: 'Noor', role: 'viewer' }] : [] });
-        if (shared && path === '/api/cowork/shared/s1') return jsonResponse({ item: { ...ITEM, id: 's1', title: 'Planning' }, runs: [], role: 'viewer' });
-        if (shared && path === '/api/cowork/s1/conversation') return jsonResponse({ action: 'answer', answer: 'Noor shared the current planning.' });
-        if (path === '/api/cowork/w1/conversation') return taskReply?.() ?? jsonResponse({ action: 'answer', answer: 'Your digest is ready.', instruction: '' });
-        if (path === '/api/cowork' && method === 'GET') return jsonResponse({ schedules: items, maxSchedules: 10 });
-        if (path === '/api/cowork' && method === 'POST') return createReply?.() ?? jsonResponse(CREATED);
-        if (path === '/api/cowork/a1' && method === 'GET') return jsonResponse(CREATED);
-        if (path === '/api/cowork/w1' && method === 'GET') return jsonResponse(items.find((i) => i.id === 'w1') ?? {}, items.some((i) => i.id === 'w1') ? 200 : 404);
-        if (path === '/api/cowork/compose') {
-            return jsonResponse({ title: 'Summarise last week’s meetings', prompt: 'Summarise last week’s meetings and send the summary to me.', repeatInterval: 'weekly',
-                daysOfWeek: ['mon'], timeOfDay: '09:00', delivery: { quote: 'send it to me', to: ['me'] } });
-        }
-        if (path === '/api/cowork/a1/plan/make') return jsonResponse({ job: JOB });
-        if (path === '/api/cowork/a1/plan' && method === 'GET') return jsonResponse(planOf ? planOf() : TESTED);
-        if (path === '/api/cowork/a1/plan/approve') return jsonResponse({ ...TESTED, upToDate: true });
-        if (path === '/api/cowork/r1/runs') return jsonResponse({ runs: [{ id: 'run-9', status: 'running', startedAt: new Date().toISOString() }], total: 1 });
-        if (path === '/api/cowork/r1/runs/run-9/trace') {
-            return jsonResponse({ runId: 'run-9', planVersion: 1, recorded: true, done: false, durationMs: null,
-                steps: ['passed', 'running', 'pending', 'pending'].map((status, i) => ({ id: `s${i}`, title: `Step ${i}`, kind: 'action', effect: 'reads', status, depth: 0, durationMs: null, held: false, error: null, preview: null })) });
-        }
-        if (path === '/api/cowork/r1/stop') return jsonResponse({ stopped: true });
-        if (path === '/api/cowork/needs-you') return jsonResponse({ needs });
-        if (path === '/api/automation/approvals/facets') return jsonResponse({ facets: { status: { pending: approvals, approved: decided } } });
-        if (path === '/api/cowork/home') return jsonResponse({ how: {}, today: [], cost: null });
-        if (path === '/api/cowork/templates') return jsonResponse({ templates: [TEMPLATE] });
-        if (path.endsWith('/runs')) return jsonResponse({ runs: [], total: 0 });
-        if (path.endsWith('/desk')) return jsonResponse({ desk: null });
-        if (path.endsWith('/proposals')) return jsonResponse({ proposals: [] });
-        if (path.endsWith('/goal')) return jsonResponse({ goal: null });
-        if (path.endsWith('/plan')) return jsonResponse(NO_PLAN);
-        return jsonResponse({});
-    });
-}
 afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); window.history.replaceState(null, '', '/'); });
 
-const pathOf = (c: RecordedCall) => new URL(c.url, 'http://x').pathname;
-const posted = (p: string) => calls.find((c) => c.method === 'POST' && pathOf(c) === p);
 const ADMIN = { id: 'u1', organizationId: 'o1', orgRole: 'org_admin' };
 const MEMBER = { id: 'u1', organizationId: 'o1', orgRole: 'member' };
 
-// Each page is its own chunk (./coworkSheetPanels.ts). Loading them here keeps the first load of a chunk, which is slow
-// on a busy runner, out of the one second a test waits for a page to appear.
+// Use the same preload as pointer and keyboard navigation. The page itself still loads its own data.
 beforeAll(async () => {
-    await Promise.all([
-        import('./task/CoworkTaskView'), import('./task/CoworkTaskShared'), import('./assignments/NewAssignment'), import('./panels/CoworkSettingsPanel'),
-        import('./panels/CoworkTeamworkPanel'), import('./panels/CoworkTemplatesPanel'), import('./panels/CoworkOrgPanel'),
-    ]);
+    await Promise.all(Object.values(COWORK_SHEET_PANELS).map(page => page.component.preload()));
 }, 60_000);
 
 // The signed-in person of these tests saw the introduction before, and works with the orb.
@@ -166,6 +93,8 @@ describe('the introduction', () => {
         serve();
         renderWithClient(<CoworkPage user={{ id: 'skip-test' }} />);
         expect(await screen.findByText('Meet Bee')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Pause intro' }));
+        expect(screen.getByRole('button', { name: 'Play intro' })).toBeVisible();
         await user.click(screen.getByRole('button', { name: 'Skip intro' }));
         expect(screen.getByRole('button', { name: /Talk to Bee/ })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Read aloud' })).toBeNull();
@@ -182,13 +111,13 @@ describe('the introduction', () => {
 
     it('skips the introduction for a person whose view is stored on the server; the old "Chat only" talks to Bee', async () => {
         localStorage.removeItem('cowork.2.view.known-test');
-        calls = stubRecordingFetch(({ url }) => new URL(url, 'http://x').pathname === '/ai/user-settings'
+        const reads = stubRecordingFetch(({ url }) => new URL(url, 'http://x').pathname === '/ai/user-settings'
             ? jsonResponse({ coworkView: 'chat' }) : jsonResponse({}));
         renderWithClient(<CoworkPage user={{ id: 'known-test' }} />);
         expect(await screen.findByRole('textbox', { name: /Ask Bee/ })).toBeInTheDocument();
         expect(screen.queryByText('Meet Bee')).toBeNull();
         expect(document.querySelector('.cowork-orb')).toBeInTheDocument();
-        expect(calls.some((c) => c.method === 'POST' && pathOf(c) === '/ai/user-settings')).toBe(false);
+        expect(reads.some((c) => c.method === 'POST' && pathOf(c) === '/ai/user-settings')).toBe(false);
     });
 
     it('the view is two checked items of the More menu: choosing one changes it at once, and is stored', async () => {
@@ -235,8 +164,9 @@ describe('Bee on the Cowork home', () => {
         expect(screen.queryByRole('heading', { name: 'Your assignments' })).toBeNull();
         expect(screen.queryByText(/An assignment is a job you give Bee once/)).toBeNull();
         expect(screen.getByRole('heading', { level: 1, name: 'Cowork' })).toHaveAttribute('title', expect.stringContaining('An assignment is a job you give Bee once'));
-        // Nothing under the orb or the input: the header's button says what there is.
+        // The next start is visible without opening the drawer.
         expect(await screen.findByRole('button', { name: 'Assignments 1' })).toBeVisible();
+        expect(await screen.findByTestId('cowork-activity')).toHaveTextContent(/Weekly digest.*Next: /);
         expect(screen.queryByTestId('cowork-status')).toBeNull();
         expect(screen.queryByTestId('cowork-quiet-links')).toBeNull();
         expect(screen.queryByRole('button', { name: 'Options' })).toBeNull();
@@ -251,6 +181,7 @@ describe('Bee on the Cowork home', () => {
         // What waits is listed once, in the library: not a second time under the orb.
         expect(screen.queryByTestId('cowork-tasks-strip')).toBeNull();
         await user.type(input, 'toon mijn taken{Enter}');
+        expect(screen.queryByTestId('cowork-activity')).toBeNull();
         expect(await bee().findByRole('button', { name: /Weekly digest/ })).toBeVisible();
     });
 
@@ -602,17 +533,38 @@ describe('the Cowork library', () => {
         await panel.findByText('Invoice check');
         // Under All it is the card, and not a second time a row.
         expect(panel.getByRole('heading', { name: 'Needs you (1)' })).toBeVisible();
-        expect(panel.getAllByTestId('assignment-row').map((r) => within(r).getAllByRole('button')[0].textContent)).toEqual(['Invoice check', 'One translation']);
+        expect(panel.getAllByTestId('assignment-title').map((r) => r.textContent)).toEqual(['Invoice check', 'One translation']);
         const filters = within(panel.getByRole('group', { name: 'Show' }));
         expect(filters.getAllByRole('button').map((b) => b.textContent)).toEqual(['All 3', 'On 1', 'Paused 1', 'Finished 1', 'Shared with me']);
         for (const [filter, title] of [['Paused 1', 'Invoice check'], ['On 1', 'Weekly digest'], ['Finished 1', 'One translation']] as const) {
             await user.click(filters.getByRole('button', { name: filter }));
             expect(panel.queryByRole('heading', { name: /^Needs you/ })).toBeNull();
-            expect(panel.getAllByTestId('assignment-row').map((r) => within(r).getAllByRole('button')[0].textContent)).toEqual([title]);
+            expect(panel.getAllByTestId('assignment-title').map((r) => r.textContent)).toEqual([title]);
         }
         await user.click(filters.getByRole('button', { name: 'Shared with me' }));
         expect(panel.queryByRole('heading', { name: /^Needs you/ })).toBeNull();
         expect(panel.getByRole('heading', { name: 'Shared with me' })).toBeVisible();
+    });
+
+    it('finds instructions and shared owners without submitting, and Escape clears the search before closing the drawer', async () => {
+        serve({ items: [ITEM, PAUSED, { ...ITEM, id: 'm1', title: 'Meeting notes', prompt: 'Collect the café decisions' }], shared: true });
+        const { user } = renderPage();
+        const panel = await openAssignments(user);
+        const search = await panel.findByRole('searchbox', { name: 'Search assignments' });
+        await user.type(search, 'CAFE');
+        expect(panel.getAllByTestId('assignment-title').map(r => r.textContent)).toEqual(['Meeting notes']);
+        await user.click(panel.getByRole('button', { name: 'Shared with me' }));
+        expect(panel.getByText(/No assignments found/)).toBeVisible();
+        await user.click(panel.getByRole('button', { name: 'Clear search' }));
+        expect(search).toHaveFocus();
+        await user.type(search, 'noor');
+        expect(panel.getByTestId('cowork-shared')).toHaveTextContent('Planning');
+        await user.keyboard('{Escape}');
+        expect(search).toHaveValue('');
+        expect(search).toHaveFocus();
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByTestId('cowork-assignments-panel')).toBeNull());
+        expect(posted('/api/cowork')).toBeUndefined();
     });
 
     it('New assignment stays in reach once there are some', async () => {
@@ -629,7 +581,8 @@ describe('the Cowork library', () => {
         const { user } = renderPage();
         // A dot on the header's button says something waits; the details are in the panel.
         expect(await screen.findByTestId('cowork-waiting-dot')).toBeInTheDocument();
-        const panel = await openAssignments(user);
+        await user.click(await screen.findByRole('button', { name: 'Waiting for you (3)' }));
+        const panel = within(await screen.findByTestId('cowork-assignments-panel'));
         expect(await panel.findByRole('heading', { name: 'Needs you (3)' })).toBeVisible();
         expect(panel.getByText('2 approvals wait for you')).toBeVisible();
     });
@@ -708,14 +661,40 @@ describe('New assignment', () => {
         input.blur();
         const panel = await openAssignments(user);
         await user.click(panel.getByText('Start from an example'));
-        await user.click(await panel.findByRole('button', { name: 'Summarise last week’s meetings' }));
-        await waitFor(() => expect(input).toHaveValue('Every Monday at 09:00, summarise last week’s meetings with the decisions and action items, and send it to me.'));
+        await user.click(await panel.findByRole('button', { name: 'Set a reminder' }));
+        await waitFor(() => expect(input).toHaveValue('Every Friday at 16:00, remind me to submit my hours and plan next week.'));
         await waitFor(() => expect(input).toHaveFocus());
         expect(onNavigate).not.toHaveBeenCalled();
         expect(calls.some((c) => c.method === 'POST')).toBe(false);
     });
 
-    it('"Set it up yourself" is in the More menu, not under Bee’s input', async () => {
+    it('Step by step carries a request without sending, preserves another draft and clears only a saved request', async () => {
+        serve();
+        keepSentence('new', 'Independent form draft');
+        const { user } = renderPage();
+        await user.type(await screen.findByTestId('cowork-brief-input'), SENTENCE);
+        await user.click(screen.getByTestId('cowork-setup-direct'));
+        const input = await screen.findByLabelText('What should Bee do for you?');
+        expect(input).toHaveValue(SENTENCE);
+        await user.type(input, ' Be concise.');
+        expect(posted('/api/cowork/compose')).toBeUndefined();
+        expect(posted('/api/cowork')).toBeUndefined();
+        await backToCowork(user);
+        expect(beeInput()).toHaveValue(SENTENCE + ' Be concise.');
+        expect(keptSentence('new')).toBe('Independent form draft');
+        await user.click(screen.getByTestId('cowork-setup-direct'));
+        await user.click(await screen.findByTestId('assignment-describe-next'));
+        await user.click(await screen.findByTestId('assignment-review-next'));
+        await user.click(await screen.findByTestId('assignment-test-start'));
+        await screen.findByTestId('assignment-test-result');
+        expect(keptSentence('new')).toBe('Independent form draft');
+        await backToCowork(user);
+        expect(beeInput()).toHaveValue('');
+        expect(keptSentence('home')).toBe('');
+        expect(posted('/api/cowork/a1/plan/approve')).toBeUndefined();
+    });
+
+    it('keeps the original setup entry in the More menu', async () => {
         serve();
         const { user, onNavigate } = renderPage();
         await user.click(await screen.findByRole('button', { name: 'More' }));

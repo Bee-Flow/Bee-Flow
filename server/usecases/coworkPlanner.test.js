@@ -138,6 +138,18 @@ test('the apps the owner chose on the confirmation are the ones the model is tol
     assert.ok(!older.seen.chats[0].messages[0].content.includes('Use only these apps'), 'a task nobody confirmed this way keeps its brief as it is');
 });
 
+test('a disconnected app cannot reappear in the confirmed brief or historical tool suggestions', async () => {
+    const { deps, seen, input } = world();
+    const item = { ...ITEM, enabledApps: ['gmail', 'outlook'], setup: { sendsTo: null } };
+    const hints = { runs: 5, steady: [{ tool: 'gmail_search', callsPerRun: 1 }, { tool: 'outlook_search', callsPerRun: 2 }] };
+    await makePlan(input({ item, hints }), deps);
+    const system = seen.chats[0].messages[0].content;
+    assert.doesNotMatch(system, /gmail/i);
+    assert.match(system, /Use only these apps: outlook\./);
+    assert.match(system, /outlook_search \(about 2 calls a run\)/);
+    assert.deepEqual(item.enabledApps, ['gmail', 'outlook']);
+});
+
 test('every round is booked as planner usage of its owner, and the page hears what is being drafted', async () => {
     const { deps, seen, input } = world();
     await makePlan(input(), deps);

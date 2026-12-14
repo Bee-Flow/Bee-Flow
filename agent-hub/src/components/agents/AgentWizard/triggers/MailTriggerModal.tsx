@@ -5,15 +5,14 @@
  */
 import { X } from 'lucide-react';
 import { useState } from 'react';
-import { createCowork } from '@/api/coworkApi';
-import type { CoworkRequestError } from '@/api/coworkApi';
 import Modal from '@/components/shared/Modal';
-import MailTriggerPanel from '@/components/cowork/MailTriggerPanel';
-import { defaultMailTrigger, isMailTriggerReady, normaliseMailTrigger } from '@/components/cowork/mailTrigger';
+import { MailTriggerEditor, useMailAccess } from '@/components/cowork/MailTriggerPanel';
+import { createError, SavedAssignment, useConfirmedCreate } from '@/components/cowork/useConfirmedCreate';
+import { normaliseMailTrigger } from '@/components/cowork/mailTrigger';
 import { titleFromBrief } from '@/components/cowork/coworkSchedule';
-import { messageOf } from '@/utils/caughtError';
+import { logger } from '@/utils/logger';
 import type { TranslateFn } from '@/hooks/useTranslation';
-import type { MailTrigger } from '@/api/cowork.types';
+import type { CoworkTriggerPayload, MailTrigger } from '@/api/cowork.types';
 
 interface MailTriggerModalProps {
     t: TranslateFn;
@@ -22,38 +21,45 @@ interface MailTriggerModalProps {
     onSaved: () => Promise<unknown> | void;
 }
 
+function mailAssignment(agentId: string, text: string, trigger: MailTrigger): CoworkTriggerPayload {
+    return {
+        title: titleFromBrief(text),
+        prompt: text,
+        repeatInterval: null,
+        modelTier: 'auto',
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        agentId,
+        triggerKind: 'app_event',
+        trigger: normaliseMailTrigger(trigger),
+    };
+}
+
 export default function MailTriggerModal({ t, agent, onClose, onSaved }: MailTriggerModalProps) {
-    const [trigger, setTrigger] = useState<MailTrigger>(() => defaultMailTrigger());
+    const [trigger, setTrigger] = useState<MailTrigger | null>(null);
+    const access = useMailAccess(trigger);
+    const { save } = useConfirmedCreate();
     const [prompt, setPrompt] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const submit = async () => {
-        if (!agent.id) return;
+        if (!agent.id || !trigger || !access.ready || busy) return;
         const text = prompt.trim();
         if (!text) { setError(t('agent_schedules.error_prompt_required', 'Prompt is required')); return; }
         setBusy(true);
         setError(null);
         try {
-            await createCowork({
-                title: titleFromBrief(text),
-                prompt: text,
-                repeatInterval: null,
-                modelTier: 'auto',
-                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-                agentId: String(agent.id),
-                triggerKind: 'app_event',
-                trigger: normaliseMailTrigger(trigger),
-            });
-            await onSaved();
-            onClose();
+            await save(mailAssignment(agent.id, text, trigger));
         } catch (err) {
-            setError((err as CoworkRequestError)?.code === 'mail_not_connected'
-                ? t('cowork.mail_trigger.error_not_connected', 'That mail account is not connected. Connect it in Settings → Connections and try again.')
-                : messageOf(err, t('cowork.error.create_failed', 'Could not create this work')));
-        } finally {
-            setBusy(false);
+            if (!(err instanceof SavedAssignment)) {
+                setError(createError(err, t));
+                setBusy(false);
+                return;
+            }
         }
+        // A refresh failure cannot undo the write. Never leave a second confirmation on screen.
+        onClose();
+        try { await onSaved(); } catch (err) { logger.debug('Could not refresh the schedule list', err); }
     };
 
     return (
@@ -71,7 +77,7 @@ export default function MailTriggerModal({ t, agent, onClose, onSaved }: MailTri
                     {t('agent_schedules.mail_trigger_intro', 'The agent starts by itself for every new email that matches. What it may do with the mailbox is set under Can use.')}
                 </p>
                 <div className="rounded-lg border border-[var(--border-subtle)]">
-                    <MailTriggerPanel value={trigger} onChange={setTrigger} disabled={busy} />
+                    <MailTriggerEditor access={access} value={trigger} onChange={setTrigger} disabled={busy} />
                 </div>
                 <div>
                     <label htmlFor="mail-trigger-task" className="text-[13px] font-medium text-[var(--text-secondary)] mb-1.5 block">
@@ -94,7 +100,7 @@ export default function MailTriggerModal({ t, agent, onClose, onSaved }: MailTri
                     <button
                         type="button"
                         onClick={submit}
-                        disabled={busy || !isMailTriggerReady(trigger)}
+                        disabled={busy || !access.ready}
                         className="px-5 py-2 rounded-full bg-[var(--text-primary)] text-[var(--text-on-ink)] text-sm font-medium hover:opacity-90 transition disabled:opacity-50"
                     >
                         {busy ? '…' : t('agent_schedules.mail_trigger_save', 'Start watching')}

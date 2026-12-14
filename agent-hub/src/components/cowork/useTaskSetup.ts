@@ -10,10 +10,10 @@
  * AI's from the start, and its readback said so.
  */
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { startPlanMaking } from '@/api/coworkPlanMake';
 import { isMaking } from '@/api/coworkState';
-import { useCoworkItemActions } from '@/api/coworkTask';
+import { discardCoworkSetup } from '@/api/coworkTask';
 import { coworkPlanKey, useCoworkPlanActions, useCoworkPlanQuery } from '@/api/queries/coworkPlan';
 import { apiJson } from '@/api/typedRequest';
 import type { OrbStep, PlanJob, PlanState, PlanningTestStep } from '@/api/coworkPlan.types';
@@ -124,7 +124,10 @@ export default function useTaskSetup(onReady: (task: FollowedTask) => void, { ke
     const [refused, setRefused] = useState<string | null>(null);
     const plan = useCoworkPlanQuery(task?.id ?? null);
     const { stop } = useCoworkPlanActions(task?.id ?? '');
-    const { remove } = useCoworkItemActions(task?.id ?? '');
+    const remove = useMutation({
+        mutationFn: discardCoworkSetup,
+        onSettled: () => client.invalidateQueries({ queryKey: ['cowork'] }),
+    });
     const current = useRef('');
     const forgetStop = stop.reset;
 
@@ -179,7 +182,7 @@ export default function useTaskSetup(onReady: (task: FollowedTask) => void, { ke
         /** No longer follow it here: the making goes on, and the list shows it. */
         dismiss: () => follow(null),
         /** Delete the assignment that has no steps (it never ran); its sentence goes back to the box. */
-        remove: () => { if (task) remove.mutate(undefined, { onSuccess: () => follow(null) }); },
-        removeError: remove.error ? errorMessage(remove.error) ?? '' : null,
+        remove: () => { if (task) remove.mutate(task.id, { onSuccess: () => follow(null) }); },
+        removeError: remove.error ? t('cowork_routines.test.changed', 'Bee could not replace the previous test. Check the assignment before trying again.') : null,
     };
 }

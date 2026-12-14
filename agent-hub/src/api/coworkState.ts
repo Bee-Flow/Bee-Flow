@@ -28,6 +28,11 @@ export function canApprove(plan: PlanState | null | undefined): boolean {
     return plan.draft.findings.length === 0 && !plan.tried?.blocksApproval;
 }
 
+/** The test wizard only offers activation after a successful test of these exact steps. */
+export function passedSetupTest(plan: PlanState): boolean {
+    return canApprove(plan) && !!plan.draft?.fingerprint && !!plan.tried?.current && plan.tried.status === 'passed';
+}
+
 /** It starts on an event and no agent does the work: without its steps nothing would, so they cannot be taken off. */
 export const needsItsSteps = (item: { triggerKind?: string | null; agentId?: string | null }): boolean => !!item.triggerKind && item.triggerKind !== 'schedule' && !item.agentId;
 

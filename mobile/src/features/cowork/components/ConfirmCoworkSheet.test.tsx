@@ -17,7 +17,13 @@ import type { Proposal } from '../model/proposal';
 jest.setTimeout(60_000);
 
 let mockSteps = true;
-jest.mock('@/core/access', () => ({ ...jest.requireActual('@/core/access'), useCan: () => mockSteps }));
+let mockApprovals = true;
+let mockReady = true;
+jest.mock('@/core/access', () => ({
+    ...jest.requireActual('@/core/access'),
+    useAccess: () => ({ entitlementsState: mockReady ? 'ready' : 'unavailable' }),
+    can: (_access: unknown, id: string) => id === 'approvals' ? mockApprovals : mockSteps,
+}));
 
 const PROPOSAL: Proposal = {
     title: 'Weekly digest',
@@ -33,6 +39,8 @@ const draw = (proposal: Proposal = PROPOSAL, onCreate = jest.fn()) =>
 
 beforeEach(() => {
     mockSteps = true;
+    mockApprovals = true;
+    mockReady = true;
 });
 
 describe('ConfirmCoworkSheet', () => {
@@ -66,9 +74,33 @@ describe('ConfirmCoworkSheet', () => {
         const onCreate = jest.fn();
         await draw(PROPOSAL, onCreate);
         expect(screen.queryByTestId('cowork-confirm-show-first')).toBeNull();
-        expect(screen.getByText(/Bee sends what it writes by itself/)).toBeTruthy();
+        expect(screen.getByText(/There is no test run/)).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('cowork-confirm-start'));
+        expect(onCreate).not.toHaveBeenCalled();
+        await fireEvent.press(screen.getByTestId('cowork-confirm-automatic'));
         await fireEvent.press(screen.getByTestId('cowork-confirm-start'));
         expect(onCreate).toHaveBeenCalledWith(PROPOSAL, { steps: false, sendsTo: ['me', 'ann@team.example'] });
+    });
+
+    it('asks for consent again after an address changes when only the plan can be tested', async () => {
+        mockApprovals = false;
+        const onCreate = jest.fn();
+        await draw({ ...PROPOSAL, recipients: { me: false, others: ['ann@team.example', 'bo@team.example'] } }, onCreate);
+        await fireEvent.press(screen.getByTestId('cowork-confirm-automatic'));
+        await fireEvent.press(screen.getByText('Remove bo@team.example'));
+        await fireEvent.press(screen.getByTestId('cowork-confirm-start'));
+        expect(onCreate).not.toHaveBeenCalled();
+        await fireEvent.press(screen.getByTestId('cowork-confirm-automatic'));
+        await fireEvent.press(screen.getByTestId('cowork-confirm-start'));
+        expect(onCreate).toHaveBeenCalledWith(expect.anything(), { steps: true, sendsTo: ['ann@team.example'], askFirst: false });
+    });
+
+    it('waits when the capabilities could not be checked', async () => {
+        mockReady = false;
+        const onCreate = jest.fn();
+        await draw(PROPOSAL, onCreate);
+        await fireEvent.press(screen.getByTestId('cowork-confirm-start'));
+        expect(onCreate).not.toHaveBeenCalled();
     });
 
     it('says nobody gets it when the sentence did not ask', async () => {

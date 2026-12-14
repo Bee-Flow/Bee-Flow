@@ -5,7 +5,11 @@
  * (the wording itself) goes back to the box with "Change my request", or is simply told to Bee.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useDeliveryReview } from './useDeliveryReview';
 import { closesOnEscape } from './closesOnEscape';
+import { MailSource, mailOutcome } from './MailSource';
+import FirstRun from './FirstRun';
+import { useStartGuard } from './useStartGuard';
 import CoworkActivity from './CoworkActivity';
 import CoworkConfirmAgent from './CoworkConfirmAgent';
 import { SendsToRow, UsesRow } from './CoworkConfirmRows';
@@ -59,46 +63,50 @@ function useFocusBack(row: 'cowork-readback-when' | 'cowork-readback-result') {
 /** What it says now, with the link that opens its fields. */
 function Said({ children, onChange, label, t }: { children: ReactNode; onChange?: () => void; label: string; t: TranslateFn }) {
     return <span className="flex flex-wrap items-baseline gap-x-2">
-        <span>{children}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
         {onChange && <button type="button" className="text-[13px] underline underline-offset-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)]" onClick={onChange}
             aria-label={t('cowork_home_flow.readback.change_row', 'Change: {row}', { row: label })}>{t('cowork_home.confirm.change', 'Change')}</button>}
     </span>;
 }
 
 /** "Every Monday at 09:00", "Right away", "When a new e-mail arrives". */
-function whenWords(payload: ConfirmView['payload'], t: TranslateFn): string {
-    const day = dayWords(payload, t);
+function whenWords(payload: ConfirmView['payload'], t: TranslateFn, locale: string): string {
+    const day = dayWords(payload, t, undefined, locale);
     if (!isClockPayload(payload) || !hasTimeOfDay(payload) || (payload.startNow && !payload.repeatInterval && !payload.daysOfWeek?.length)) return day;
     return `${day} ${t('cowork_home.confirm.at', 'at')} ${timeOf(payload)}`;
 }
 
 /** Who gets the result, in words. */
 function resultWords({ payload, recipients, deliveryRequested }: ConfirmView, t: TranslateFn): string {
-    if (!isClockPayload(payload)) return t('cowork_home_flow.readback.result_mail', 'A draft reply to the sender of each e-mail. Nothing is sent without you.');
+    if (!isClockPayload(payload)) return mailOutcome(payload, t);
     const names = [...(recipients.me ? [t('cowork_home_flow.readback.you', 'You')] : []), ...recipients.others];
     if (deliveryRequested && names.length) return names.join(', ');
     return t('cowork_home_flow.readback.result_here', 'You find it here, in the assignment.');
 }
 
 /** Whether someone else gets a message before its owner saw it. */
-function othersWords(steps: boolean, showFirst: boolean, t: TranslateFn): string {
-    if (!steps) return t('cowork_home_flow.readback.sends_itself', 'I send it without showing it to you first.');
+function othersWords(showFirst: boolean, t: TranslateFn): string {
     return showFirst
         ? t('cowork_home_flow.readback.show_first', 'I show you each message before it goes to someone else.')
         : t('cowork_home.confirm.show_first_off', 'Cowork still shows you each message at first. After 10 runs you let through, you can choose “Don’t ask” in the assignment.');
 }
 
-function ResultRow({ view, steps, onChoose, t }: Pick<CoworkReadbackProps, 'steps' | 'onChoose'> & { view: ConfirmView; t: TranslateFn }) {
-    const [changing, setChanging] = useState(false);
+function ResultRow({ view, steps, onChoose, canAsk, t }: Pick<CoworkReadbackProps, 'steps' | 'onChoose'> & { view: ConfirmView; canAsk: boolean; t: TranslateFn }) {
+    const [changing, setChanging] = useState(!!view.addressDraft);
     const [row, focusBack] = useFocusBack('cowork-readback-result');
     const label = t('cowork_home_flow.readback.result', 'Result to');
     const editable = view.deliveryRequested && isClockPayload(view.payload);
     const fields = useRef<HTMLDivElement>(null);
     useEffect(() => { if (changing) fields.current?.querySelector<HTMLElement>('input, button')?.focus(); }, [changing]);
+    const done = () => { setChanging(false); focusBack(); };
+    const close = () => { onChoose({ addressDraft: '' }); done(); };
     return <Row label={label} testId="cowork-readback-result"><div ref={row}>
-        {changing ? <div ref={fields} onKeyDownCapture={closesOnEscape(() => { setChanging(false); focusBack(); })}><SendsToRow view={view} onChoose={onChoose} t={t} steps={steps} /></div>
+        {changing ? <div ref={fields} onKeyDownCapture={closesOnEscape(close)}>
+            <SendsToRow view={view} onChoose={onChoose} t={t} steps={steps} />
+            <button type="button" className={LINK_BUTTON} disabled={!!view.addressDraft?.trim()} onClick={done}>{t('assignments.review.done', 'Done')}</button>
+        </div>
             : <Said label={label} t={t} onChange={editable ? () => setChanging(true) : undefined}>{resultWords(view, t)}</Said>}
-        {!changing && view.sendsToOthers && <span className={`block ${META}`}>{othersWords(steps, view.showFirst, t)}</span>}
+        {!changing && canAsk && view.sendsToOthers && <span className={`block ${META}`}>{othersWords(view.showFirst, t)}</span>}
     </div></Row>;
 }
 
@@ -140,26 +148,28 @@ function WhenFields({ draft, when, input, onKeep, t }: { draft: CoworkDraft; whe
 }
 
 /** What pressing the button does, so nobody has to guess. */
-function nextWords(steps: boolean, t: TranslateFn): string {
+function nextWords(steps: boolean, mail: boolean, t: TranslateFn): string {
+    if (mail && !steps) return t('cowork_guide.mail_live', 'Once you turn this on, a new message can start the agent without a test.');
     return steps
         ? t('cowork_home_flow.readback.next_steps', 'I make the steps and test them once, in about 1 to 2 minutes. Nothing is sent or changed, and it runs only after you approve it.')
-        : t('cowork_home_flow.readback.next_ai', 'I work it out on every run, and it starts at the moment above.');
+        : t('cowork_guide.live', 'There is no test run. Once you start the assignment, Bee can make changes and send messages.');
 }
 
-function StartRow({ fixed, busy, error, waits, start, onReword, t }: {
-    fixed: boolean; busy: boolean; error: string | null; waits: string | null; start: (() => void) | null; onReword: () => void; t: TranslateFn;
+function StartRow({ fixed, mail, immediate, busy, error, waits, start, onReword, t }: {
+    fixed: boolean; mail: boolean; immediate: boolean; busy: boolean; error: string | null; waits: string | null; start: (() => void) | null; onReword: () => void; t: TranslateFn;
 }) {
     const hint = useId();
-    const label = fixed ? t('cowork_home.confirm.set_up', 'Set up and test') : t('cowork_home.confirm.start_ai', 'Start');
+    const label = fixed ? t('cowork_home.confirm.set_up', 'Set up and test')
+        : immediate ? t('cowork_guide.run_now', 'Run now') : t('assignments.turn_on', 'Turn on');
     return <div className="mt-4 grid justify-items-center gap-2 text-center">
         {error && <p role="alert" className={ALERT}>{error}</p>}
+        <p id={hint} className={`m-0 max-w-[34rem] text-pretty ${META}`}>{waits ?? nextWords(fixed, mail, t)}</p>
         <div className="flex flex-wrap items-center justify-center gap-2">
             <button type="button" className={BUTTON_PRIMARY} disabled={busy || !start} aria-describedby={hint} onClick={() => start?.()} data-testid="cowork-readback-start">
                 {error ? t('cowork_task.retry', 'Try again') : label}
             </button>
             <button type="button" className={BUTTON_SECONDARY} onClick={onReword}>{t('cowork_home_flow.readback.reword', 'Change my request')}</button>
         </div>
-        <p id={hint} className={`m-0 max-w-[34rem] ${META}`}>{waits ?? nextWords(fixed, t)}</p>
     </div>;
 }
 
@@ -180,17 +190,26 @@ function Options({ draft, view, choices, steps, catalogue, model, onChoose, t }:
 /** A start on a new e-mail has no moment to choose; its fields are never shown. */
 const NO_CLOCK: CoworkPayload = { title: '', prompt: '', nextRunAt: '1970-01-01T00:00:00.000Z', repeatInterval: null, modelTier: 'auto', timezone: 'UTC' };
 
+function ReviewedTime({ warning, schedule }: { warning: string | null; schedule: Parameters<typeof FirstRun>[0]['schedule'] }) {
+    return warning ? <p role="alert" className={ALERT}>{warning}</p> : <FirstRun schedule={schedule} />;
+}
+
 function ReadbackCard({ view, when, onKeep, ...props }: CoworkReadbackProps & { view: ConfirmView; when: When; onKeep: () => void }) {
     const { draft, sentence, choices, onChoose, steps, catalogue, rereading, error, onStart, onReword } = props;
-    const { t } = useTranslation();
+    const { t, locale } = useTranslation();
     const input = useScheduleInput({ payload: when.clock ?? NO_CLOCK, ...scheduleInputs(draft), change: !when.asked });
     // A task on a new mail without an agent runs as its fixed steps, made and tested like a clock task.
     const fixed = steps && (isClockPayload(view.payload) || !view.payload.agentId);
     const schedule = when.open ? input.answer() : null;
+    const reviewedTime = when.open ? schedule : when.clock;
+    const guard = useStartGuard(reviewedTime);
+    const delivery = useDeliveryReview(view, fixed, schedule);
     const start = () => {
-        const change: Partial<ConfirmChoices> = schedule ? { schedule } : {};
-        if (schedule) { onChoose(change); when.setChanging(false); }
-        onStart(startPayload(confirmView(draft, { ...choices, ...change }, sentence, catalogue), fixed));
+        const answer = when.open ? input.answer() : null;
+        if ((when.open && !answer) || !guard.check()) return;
+        const change: Partial<ConfirmChoices> = answer ? { schedule: answer } : {};
+        if (answer) { onChoose(change); when.setChanging(false); }
+        onStart(startPayload(confirmView(draft, { ...choices, ...change, showFirst: delivery.reviewed.showFirst }, sentence, catalogue), fixed));
     };
     const whenLabel = t('cowork_home.confirm.when', 'When');
     return <div className={`${CARD} mx-auto w-full max-w-[38rem] px-4 py-4 text-left sm:px-5`} data-tour="cowork-options">
@@ -201,13 +220,16 @@ function ReadbackCard({ view, when, onKeep, ...props }: CoworkReadbackProps & { 
             </Row>
             <Row label={whenLabel} testId="cowork-readback-when">
                 {when.open ? <WhenFields draft={draft} when={when} input={input} onKeep={onKeep} t={t} />
-                    : <Said label={whenLabel} t={t} onChange={when.clock ? () => when.setChanging(true) : undefined}>{whenWords(view.payload, t)}</Said>}
+                    : <Said label={whenLabel} t={t} onChange={when.clock ? () => when.setChanging(true) : undefined}>{whenWords(view.payload, t, locale)}</Said>}
+                <MailSource view={view} onChoose={onChoose} />
+                <ReviewedTime warning={guard.warning} schedule={reviewedTime} />
             </Row>
-            <ResultRow view={view} steps={fixed} onChoose={onChoose} t={t} />
+            <ResultRow view={view} steps={fixed} canAsk={delivery.canAsk} onChoose={onChoose} t={t} />
         </dl>
         <Options {...props} view={view} t={t} />
-        <StartRow fixed={fixed} busy={rereading} error={error} waits={when.open ? openWords(input.gap, t) : null} onReword={onReword} t={t}
-            start={when.open && !schedule ? null : start} />
+        <div className="mt-3 empty:hidden">{delivery.confirmation}</div>
+        <StartRow fixed={fixed} mail={!when.clock} immediate={!!reviewedTime?.startNow} busy={rereading || delivery.blocked} error={error} waits={when.open ? openWords(input.gap, t) : null} onReword={onReword} t={t}
+            start={guard.warning || (when.open && !schedule) ? null : start} />
     </div>;
 }
 
@@ -219,7 +241,7 @@ export default function CoworkReadback(props: CoworkReadbackProps) {
     const [card, focusBack] = useFocusBack('cowork-readback-when');
     return <CoworkActivity message={t('cowork_home_flow.readback.heading', 'This is what I understood. Is it right?')} work={{ action: 'ask' }} tone="rest" testId="cowork-confirm">
         {/* Opened and closed, the When row starts again from what the assignment says then. */}
-        <div ref={card}><ReadbackCard key={when.open ? 'choosing' : 'said'} {...props} view={view} when={when} onKeep={() => { when.setChanging(false); focusBack(); }} /></div>
+        <div ref={card}><ReadbackCard key={JSON.stringify([when.open, draft.spec, draft.payload])} {...props} view={view} when={when} onKeep={() => { when.setChanging(false); focusBack(); }} /></div>
         <p className={`m-0 text-center ${META}`}>{rereading
             ? t('cowork_home.confirm.rereading', 'Reading your sentence again…')
             : t('cowork_home_flow.readback.or_tell', 'Or tell me below what should be different.')}</p>

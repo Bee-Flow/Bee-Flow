@@ -20,7 +20,7 @@ const created = (): RecordedCall | undefined => calls.find((c) => c.method === '
 const composed = (): RecordedCall[] => calls.filter((c) => pathOf(c) === '/api/cowork/compose');
 
 /** The server: what it makes of the sentence (per call, so an edit can be read differently), and a workspace with Fireflies and Gmail. */
-function serve(spec: CoworkSpec | ((brief: string) => CoworkSpec), tiers = {}, catalog = { apps: [{ id: 'outlook', label: 'Outlook', available: true }], degraded: false }, allowed: string[] | null = null) {
+function serve(spec: CoworkSpec | ((brief: string) => CoworkSpec), tiers = {}, catalog = { apps: [{ id: 'fireflies', label: 'Fireflies.ai', available: true }, { id: 'gmail', label: 'Gmail', available: true }], degraded: false }, allowed: string[] | null = null) {
     calls = stubRecordingFetch((call) => {
         const path = pathOf(call);
         if (path.endsWith('/agents/tool-catalog')) return jsonResponse(catalog);
@@ -28,6 +28,7 @@ function serve(spec: CoworkSpec | ((brief: string) => CoworkSpec), tiers = {}, c
         if (path === '/api/datatables') return jsonResponse({ datatables: [{ id: 't1', name: 'Incoming', grade: 'editor' }] });
         if (path.endsWith('/config/tiers-for-user')) return jsonResponse(tiers);
         if (path === '/api/cowork/home/intent') return jsonResponse({ action: 'create' });
+        if (path === '/api/cowork/mail-providers') return jsonResponse({ providers: ['gmail', 'msgraph'] });
         if (path === '/api/cowork/compose') return jsonResponse(typeof spec === 'function' ? spec((call.body as { brief: string }).brief) : spec);
         if (path === '/api/cowork' && call.method === 'POST') return jsonResponse({ id: 'new', title: (call.body as { title: string }).title, runCount: 0 });
         if (path.endsWith('/ai/user-settings')) return jsonResponse({ hasFirefliesKey: true, isGoogleUser: true });
@@ -37,18 +38,19 @@ function serve(spec: CoworkSpec | ((brief: string) => CoworkSpec), tiers = {}, c
 afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
 
 /** An organisation with fixed steps (automations), or without. */
-const entitled = (steps: boolean): EntitlementsValue => ({
+const entitled = (steps: boolean, approvals = steps): EntitlementsValue => ({
     loading: false, degraded: false, tier: 'full', mode: 'cloud', effective: { core: [], beta: [], integration: [] }, ceiling: { core: [], beta: [], integration: [] },
-    can: (id) => steps && ['automations', 'datatables'].includes(id), inCeiling: () => true, lockReason: () => null, hasTier: () => true, reload: () => {},
+    can: (id) => id === 'approvals' ? approvals : steps && ['automations', 'datatables'].includes(id), inCeiling: () => true, lockReason: () => null, hasTier: () => true, reload: () => {},
 });
 const inOrg = (ui: ReactElement, steps = true) => <EntitlementsContext.Provider value={entitled(steps)}>{ui}</EntitlementsContext.Provider>;
 
 function renderComposer({ steps = true, stepTypes = [] as string[], items = [] as CoworkItem[] } = {}) {
     const onCreated = vi.fn();
+    const openTask = vi.fn();
     const onTemplates = vi.fn();
     const onAskTask = vi.fn();
-    renderWithClient(inOrg(<CoworkHomeComposer items={items} onAskTask={onAskTask} stepTypes={stepTypes} atLimit={false} maxItems={10} onTemplates={onTemplates} onCreated={onCreated} setup={null} />, steps));
-    return { onCreated, onTemplates, onAskTask };
+    renderWithClient(inOrg(<CoworkHomeComposer items={items} openTask={openTask} onAskTask={onAskTask} stepTypes={stepTypes} atLimit={false} maxItems={10} onTemplates={onTemplates} onCreated={onCreated} setup={null} />, steps));
+    return { onCreated, onTemplates, onAskTask, openTask };
 }
 
 const box = () => screen.getByLabelText('Assignment instructions');
@@ -157,6 +159,24 @@ describe('CoworkHomeComposer', () => {
         expect(within(card).queryByLabelText('Add an address')).toBeNull();
     });
 
+    it('opens a recovered task without invoking the new task setup a second time', async () => {
+        serve(WEEKLY);
+        const { openTask, onCreated } = renderComposer();
+        const { user, card } = await write('Every Monday at 09:00, summarise my meetings');
+        expect(created()).toBeUndefined();
+        const request = fetch;
+        vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) => init?.method === 'POST'
+            ? Promise.resolve(jsonResponse({ code: 'cowork_already_created', details: { id: 'original' } }, 409))
+            : request(url, init)));
+        await user.click(within(card).getByRole('button', { name: 'Set up and test' }));
+        await waitFor(() => expect(openTask).toHaveBeenCalledWith('original'));
+        expect(onCreated).not.toHaveBeenCalled();
+        const writes = vi.mocked(fetch).mock.calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET');
+        expect(writes).toHaveLength(1);
+        expect(String(writes[0]?.[0])).toMatch(/\/api\/cowork$/);
+        expect(box()).toHaveValue('');
+    });
+
     it('asks for the missing frequency, day and time under the orb before creating a task', async () => {
         serve({ title: 'Meeting overview', prompt: 'Summarise my meetings' });
         const { onCreated } = renderComposer();
@@ -167,7 +187,7 @@ describe('CoworkHomeComposer', () => {
         expect(within(card).getAllByRole('radio').map(r => r.textContent)).toEqual(['Now', 'Later', 'Repeat']);
         await user.click(within(card).getByRole('radio', { name: 'Repeat' }));
         await user.selectOptions(within(card).getByLabelText('How often'), 'weekly');
-        await user.selectOptions(within(card).getByLabelText('Which day?'), 'mon');
+        await user.click(within(card).getByRole('button', { name: 'Mon (Monday)' }));
         expect(next).toBeDisabled();
         fireEvent.change(within(card).getByLabelText('At what time?'), { target: { value: '15:45' } });
         expect(created()).toBeUndefined();
@@ -200,6 +220,26 @@ describe('CoworkHomeComposer', () => {
         fireEvent.change(within(card).getByLabelText('At what time?'), { target: { value: '11:15' } });
         await user.click(within(card).getByRole('button', { name: 'Set up and test' }));
         await waitFor(() => expect(created()?.body).toMatchObject({ daysOfWeek: ['mon'], timeOfDay: '11:15' }));
+    });
+
+    it('an invalid time in Advanced keeps the review open, even on blur or if the last good time is typed again', async () => {
+        serve(WEEKLY);
+        renderComposer();
+        const { user, card } = await write('Summarise the meetings on Monday at nine');
+        const time = within(card).getByLabelText('At what time?');
+        const start = within(card).getByRole('button', { name: 'Set up and test' });
+        await user.clear(time);
+        await user.paste('26:70');
+        await user.tab();
+        expect(time).toHaveValue('26:70');
+        expect(time).toHaveAttribute('aria-invalid', 'true');
+        expect(start).toBeDisabled();
+        await user.click(start);
+        expect(created()).toBeUndefined();
+        await user.clear(time);
+        await user.paste('09:00');
+        expect(start).toBeEnabled();
+        expect(time).toHaveAttribute('aria-invalid', 'false');
     });
 
     it('a sentence that says when: no question, every row can be changed, and Cancel makes nothing', async () => {
@@ -256,7 +296,9 @@ describe('CoworkHomeComposer', () => {
         const { onCreated } = renderComposer({ steps: false });
         const { user, card } = await write('Every Monday, mail the summary to sam@example.com');
         expect(within(card).queryByRole('switch', { name: 'Show me each message first' })).toBeNull();
-        expect(within(card).getByTestId('cowork-confirm-sends-ai')).toHaveTextContent('Bee sends what it writes by itself.');
+        expect(within(card).getByText(/Messages can go out as soon as the assignment runs/)).toBeVisible();
+        expect(within(card).getByRole('button', { name: 'Start' })).toBeDisabled();
+        await user.click(within(card).getByRole('checkbox', { name: /Allow Bee to send to sam/ }));
         await user.click(within(card).getByRole('button', { name: 'Start' }));
         await waitFor(() => expect(onCreated).toHaveBeenCalled());
         const setup = (created()?.body as { setup: { steps: boolean; sendsTo: string[] } }).setup;
@@ -395,7 +437,7 @@ describe('CoworkHomeComposer', () => {
         const user = userEvent.setup();
         await user.type(screen.getByRole('textbox', { name: 'Ask Bee…' }), original + '{Enter}');
         await user.click(await screen.findByRole('button', { name: choice }));
-        expect(await screen.findByRole('button', { name: 'Start' })).toBeVisible();
+        expect(await screen.findByRole('button', { name: 'Turn on' })).toBeVisible();
         expect(calls.filter(call => call.method === 'POST').map(pathOf)).toEqual(['/api/cowork/home/intent', '/api/cowork/compose']);
         expect(calls.find(call => pathOf(call) === '/api/cowork/compose')?.body).toMatchObject({ brief: completed });
     });
@@ -424,6 +466,34 @@ describe('CoworkHomeComposer', () => {
         expect(calls.filter(c => c.method === 'POST' && pathOf(c) === '/api/cowork')).toHaveLength(1);
         expect(created()?.body).toMatchObject({ setup: { steps: true, sendsTo: to } });
         expect(screen.queryByText('Review your assignment')).toBeNull();
+    });
+
+    it('keeps the first active week of every other Friday when a time is supplied later', async () => {
+        serve({ ...WEEKLY, firstRunDate: '2099-01-21', repeatInterval: 'biweekly', daysOfWeek: ['fri'], timeOfDay: undefined });
+        renderComposer();
+        const { user, card } = await write('Every other Friday starting January 21, 2099', false);
+        const from = within(card).getByLabelText('From date');
+        expect(from).toHaveValue('2099-01-21');
+        await user.type(within(card).getByLabelText('At what time?'), '09:30');
+        const start = within(card).getByRole('button', { name: 'Set up and test' });
+        await user.clear(from);
+        expect(start).toBeDisabled();
+        await user.type(from, '2020-01-01');
+        expect(start).toBeDisabled();
+        await user.clear(from);
+        await user.type(from, '2099-01-21');
+        await user.click(start);
+        await waitFor(() => expect(created()?.body).toMatchObject({
+            nextRunAt: new Date(2099, 0, 23, 9, 30).toISOString(), repeatInterval: 'biweekly', daysOfWeek: ['fri'], timeOfDay: '09:30',
+        }));
+    });
+
+    it('keeps the weekday and date when both are given up front', async () => {
+        serve({ ...WEEKLY, firstRunDate: '2099-01-21', repeatInterval: 'biweekly', daysOfWeek: ['fri'] });
+        renderComposer();
+        const { user, card } = await write('Every other Friday at 09:00 starting January 21, 2099');
+        await user.click(within(card).getByRole('button', { name: 'Set up and test' }));
+        await waitFor(() => expect(created()?.body).toMatchObject({ nextRunAt: new Date(2099, 0, 23, 9).toISOString(), repeatInterval: 'biweekly' }));
     });
 
     it('uses a stated one-off date and asks only for the time', async () => {
@@ -503,7 +573,7 @@ describe('CoworkHomeComposer', () => {
         expect(screen.getByText('I’ll take this up with your assignment in a moment.')).toBeVisible();
         expect(briefs).toEqual([first]);
         await act(() => finishPreview(jsonResponse({...WEEKLY, clarification: {question, options: []}})));
-        await screen.findByRole('button', {name: 'Start'});
+        await screen.findByRole('button', {name: 'Turn on'});
         expect(questions).toHaveLength(1);
         expect(questions[0]).toMatchObject({message: detail, previous: expect.stringContaining(question)});
         expect(briefs).toEqual([first, first + '\n' + detail]);
@@ -513,12 +583,70 @@ describe('CoworkHomeComposer', () => {
         expect(onCreated).not.toHaveBeenCalled();
     });
 
+    it('with tests but no message approval, checks consent for the exact recipients and removes it on an edit', async () => {
+        const sentence = 'Every Monday, mail the summary to sam@example.com';
+        serve({ ...WEEKLY, delivery: { quote: 'mail the summary to sam@example.com', to: ['sam@example.com'] } });
+        renderWithClient(<EntitlementsContext.Provider value={entitled(true, false)}>
+            <CoworkHomeComposer guided atLimit={false} maxItems={10} onTemplates={() => {}} onCreated={() => {}} setup={null} />
+        </EntitlementsContext.Provider>);
+        const user = userEvent.setup();
+        await user.type(screen.getByTestId('cowork-brief-input'), sentence + '{Enter}');
+        const start = await screen.findByTestId('cowork-readback-start');
+        expect(start).toBeDisabled();
+        expect(screen.queryByText(/I show you each message/)).toBeNull();
+        expect(screen.getByTestId('cowork-first-run')).toHaveTextContent(/First run on/);
+        await user.click(screen.getByRole('checkbox', { name: /Allow Bee to send to sam/ }));
+        expect(start).toBeEnabled();
+        await user.click(screen.getByRole('button', { name: 'Change: Result to' }));
+        const address = screen.getByLabelText('Add an address');
+        await user.type(address, 'jo@example.com');
+        expect(start).toBeDisabled();
+        expect(screen.getByText('Choose Add or clear the address to continue.')).toBeVisible();
+        await user.keyboard('{Enter}');
+        expect(created()).toBeUndefined();
+        expect(start).toBeDisabled();
+        await user.click(screen.getByRole('checkbox', { name: /sam@example.com, jo@example.com/ }));
+        await user.click(start);
+        await waitFor(() => expect(created()?.body).toMatchObject({ setup: { steps: true, askFirst: false, sendsTo: ['sam@example.com', 'jo@example.com'] } }));
+    });
+
+    it('waits for the mailbox when two are connected, then starts on the chosen one', async () => {
+        serve({ title: 'Summarise', prompt: 'Summarise new mail', startsOn: 'new_mail' }, {}, { apps: [
+            { id: 'gmail', label: 'Gmail', available: true }, { id: 'outlook', label: 'Outlook', available: true },
+        ], degraded: false });
+        renderWithClient(inOrg(<CoworkHomeComposer guided atLimit={false} maxItems={10} onTemplates={() => {}} onCreated={() => {}} setup={null} />));
+        const user = userEvent.setup();
+        await user.type(screen.getByTestId('cowork-brief-input'), 'Summarise each new message{Enter}');
+        const start = await screen.findByTestId('cowork-readback-start');
+        expect(start).toBeDisabled();
+        expect(created()).toBeUndefined();
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Mailbox' }), 'Gmail');
+        await user.click(start);
+        await waitFor(() => expect(created()?.body).toMatchObject({ trigger: { provider: 'gmail', event: 'mail.new' } }));
+        expect(created()?.body).not.toHaveProperty('mailProviders');
+    });
+
+    it('only offers relevant examples and can restrict the draft to writing without apps', async () => {
+        serve(WEEKLY);
+        renderWithClient(inOrg(<CoworkHomeComposer guided atLimit={false} maxItems={10} onTemplates={() => {}} onCreated={() => {}} setup={null} />));
+        const user = userEvent.setup();
+        expect(await screen.findByRole('button', { name: 'Summarise my inbox' })).toBeVisible();
+        expect(screen.queryByRole('button', { name: 'Prepare my day' })).toBeNull();
+        await user.type(screen.getByTestId('cowork-brief-input'), 'Every Monday draft a meeting agenda{Enter}');
+        await user.click(await screen.findByText('Apps and model'));
+        await user.click(screen.getByRole('button', { name: 'Use no apps' }));
+        await user.click(screen.getByTestId('cowork-readback-start'));
+        await waitFor(() => expect(created()?.body).toMatchObject({ enabledApps: [] }));
+    });
+
     it('says under an empty box why to start here, and one example fills the box', async () => {
         renderWithClient(inOrg(<CoworkHomeComposer guided atLimit={false} maxItems={10} onTemplates={() => {}} onCreated={() => {}} setup={null} />, false));
         const user = userEvent.setup();
-        expect(screen.getByTestId('cowork-start-line')).toHaveTextContent('Tell Bee what to do: now, later, or again and again.');
+        expect(screen.getByTestId('cowork-start-line')).toHaveTextContent('Once or on a schedule. You’ll see the details before you start.');
+        expect(screen.queryByRole('button', { name: 'Summarise my inbox' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Prepare my day' })).toBeNull();
         await user.click(screen.getByTestId('cowork-start-example'));
-        expect(screen.getByRole('textbox', {name: 'Ask Bee…'})).toHaveValue('Every weekday at 09:00, list my meetings of the day and what I should prepare');
+        expect(screen.getByRole<HTMLTextAreaElement>('textbox', {name: 'Ask Bee…'}).value).toContain('Make a short checklist');
         expect(screen.queryByTestId('cowork-start-line')).toBeNull();
     });
 

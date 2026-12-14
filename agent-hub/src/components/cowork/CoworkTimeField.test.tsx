@@ -17,7 +17,7 @@ describe('parseTime', () => {
     });
 
     it('refuses what is no time of day', () => {
-        for (const text of ['', ':', '24:00', '12:60', '1:2:3', 'abc', '12345']) expect(parseTime(text), text).toBeNull();
+        for (const text of ['', ':', '24:00', '12:60', '1:2:3', 'abc', '12345', '9pm', '11:1x', '9 30']) expect(parseTime(text), text).toBeNull();
     });
 });
 

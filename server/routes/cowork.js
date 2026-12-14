@@ -72,15 +72,14 @@ const { runNow } = require('../core/cowork/coworkRunner');
 const { userHasBetaFeature } = require('../core/entitlements/betaFeatures');
 const { requireAuth } = require('../auth/permissions');
 const { bestEffort, fallback } = require('../utils/bestEffort');
-const { CreateBody, UpdateBody, NoBody, ComposeBody, RunsQuery, isKnownTimezone } = require('./coworkSchemas');
+const { CreateBody, UpdateBody, DeleteQuery, NoBody, ComposeBody, RunsQuery, isKnownTimezone } = require('./coworkSchemas');
 const { mountReviewRoutes, withReviewCounts, reviewCountOf } = require('./coworkReviewRoutes');
 const { mountPlanRoutes } = require('./coworkPlanRoutes');
 const { mountPlannerRoutes } = require('./coworkPlannerRoutes');
-const { mailTriggers, assertTriggerUsable, newItemFields, syncNewEventItem, planTriggerUpdate, moveOnBeforeResume, startNowRun } = require('../usecases/coworkTrigger');
+const { mailTriggers, assertTriggerUsable, newItemFields, syncNewEventItem, discardSetup, planTriggerUpdate, moveOnBeforeResume, startNowRun } = require('../usecases/coworkTrigger');
 const { heldForSetup } = require('../core/cowork/taskSetup.mts');
-const { limitText } = require('../usecases/coworkTexts');
 const { isRunning } = require('../core/cowork/runState.mts');
-const { toggled } = require('../usecases/coworkPause.mts');
+const { changedPause, pauseState, toggled } = require('../usecases/coworkPause.mts');
 const { stopWork } = require('../usecases/coworkStop.mts');
 const { withPlanJobs, planJobOf } = require('../usecases/coworkItemState.mts');
 
@@ -117,7 +116,7 @@ async function resolveAgentId(agentId, userId, session) {
 }
 
 // Load a schedule and assert the caller owns it (404 / 403).
-const loadOwned = require('../usecases/coworkItems.mts').loadOwnedItem;
+const { loadOwnedItem: loadOwned, creationError } = require('../usecases/coworkItems.mts');
 
 /**
  * @param {string} _label
@@ -185,6 +184,8 @@ router.get('/', async (req, res) => {
 
 // POST / — create. `startNow` fires the first run immediately instead of
 // waiting for the next 60s tick.
+// Reuse Idempotency-Key only for retries of one confirmation. A repeat gets
+// 409 cowork_already_created with details.id while the original still exists.
 router.post('/', validate({ body: CreateBody }), async (req, res) => {
     try {
         const userId = req.session.user.id;
@@ -195,13 +196,15 @@ router.post('/', validate({ body: CreateBody }), async (req, res) => {
         const trigger = isEvent ? (norm.trigger ?? null) : null;
         if (isEvent && trigger) await assertTriggerUsable(userId, { ...trigger, filter: trigger.filter ?? null });
 
+        const key = req.get('Idempotency-Key');
         const max = await getMaxSchedules();
         if (await coworkStore.getScheduleCount(userId) >= max) {
-            throw new HttpError(400, 'cowork_limit', limitText(max));
+            throw await creationError(userId, key, max);
         }
 
         const setup = await require('../usecases/coworkSetup.mts').initialSetup({ userId, organizationId: req.session.user.organizationId ?? null }, norm.setup);
-        const schedule = await coworkStore.createSchedule({ ...newItemFields(userId, norm, resolvedAgentId, trigger), initialSetup: setup });
+        const schedule = await coworkStore.createSchedule({ ...newItemFields(userId, norm, resolvedAgentId, trigger), initialSetup: setup }, key);
+        if (!schedule) throw await creationError(userId, key);
         if (isEvent) await syncNewEventItem(schedule);
         if (startNow === true && !heldForSetup(schedule)) await startNowRun(schedule, norm);
 
@@ -223,13 +226,15 @@ router.put('/:id', validate({ body: UpdateBody }), async (req, res) => {
         const plan = await planTriggerUpdate({ existing, body: norm, resolvedAgentId, userId, session: req.session, resolveAgentId });
 
         await moveOnBeforeResume(existing, norm);
+        const expected = plan.patch.isActive !== undefined || plan.patch.inactiveReason !== undefined ? pauseState(existing) : undefined;
         const ok = await coworkStore.updateSchedule(req.params.id, {
             title, prompt, modelTier,
             timezone: norm.timezone,
             enabledApps: norm.enabledApps, monthlyBudget: norm.monthlyBudget,
             ...(resolvedAgentId !== undefined ? { agentId: resolvedAgentId } : {}),
             ...plan.patch,
-        });
+        }, expected);
+        if (expected && !ok) throw changedPause();
         if (plan.syncs) await mailTriggers().syncCoworkMailTrigger(await coworkStore.getSchedule(req.params.id));
         res.json({ success: ok, triggerKind: plan.kind, trigger: plan.trigger });
     } catch (err) {
@@ -258,10 +263,11 @@ router.get('/:id', async (req, res) => {
 });
 
 // DELETE /:id — delete the schedule and, by cascade, its history
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', validate({ query: DeleteQuery }), async (req, res) => {
     try {
         const userId = req.session.user.id;
         const existing = await loadOwned(req.params.id, userId);
+        if (req.query.onlySetup === 'true') return res.json({ success: await discardSetup(existing) });
         // The subscription row holds the remote Graph id: revoke before the cascade drops it.
         if (existing.triggerKind === 'app_event') await mailTriggers().revokeCoworkMailTrigger(existing.id);
         res.json({ success: await coworkStore.deleteSchedule(req.params.id) });
@@ -277,8 +283,8 @@ router.post('/:id/toggle', validate({ body: NoBody }), async (req, res) => {
         const existing = await loadOwned(req.params.id, userId);
         const next = !existing.isActive;
         const isEvent = existing.triggerKind === 'app_event';
-        // Resuming needs the mailbox connected; pausing never does.
-        if (isEvent && next && existing.trigger) await assertTriggerUsable(userId, { ...existing.trigger, filter: existing.trigger.filter ?? null });
+        // Check the same agent and mailbox as a resume from the list. Pausing never needs them.
+        if (isEvent && next) await planTriggerUpdate({ existing, body: { isActive: true }, resolvedAgentId: undefined, userId, session: req.session, resolveAgentId });
         const now = await toggled(existing);
         // Pause deletes the subscription (a mail's, with the Graph one; a folder's), resume makes a fresh one.
         if (isEvent || existing.triggerKind === 'file') await mailTriggers().syncCoworkMailTrigger({ ...existing, isActive: now.isActive });

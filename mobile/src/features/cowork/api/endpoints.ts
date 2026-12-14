@@ -76,13 +76,19 @@ export async function composeCowork(
     );
 }
 
-export async function createSchedule(body: CoworkPayload): Promise<CoworkSchedule | null> {
-    return nullable(readSchedule)(await api.post<unknown>('/api/cowork', body));
+export async function createSchedule(body: CoworkPayload, key: string): Promise<CoworkSchedule | null> {
+    try {
+        return nullable(readSchedule)(await api.post<unknown>('/api/cowork', body, { headers: { 'Idempotency-Key': key } }));
+    } catch (error) {
+        // The original request landed. Return to the list to check its status, without another plan request.
+        if (error instanceof ApiError && error.code === 'cowork_already_created') return null;
+        throw error;
+    }
 }
 
-/** Pause or resume. The server flips `is_active` and recomputes the next run. */
-export async function toggleSchedule(id: string): Promise<CoworkSchedule | null> {
-    return nullable(readSchedule)(await api.post<unknown>(`${path(id)}/toggle`));
+/** State the intended change. Pausing an already paused task on a second device must never resume it. */
+export async function setScheduleActive(id: string, isActive: boolean): Promise<void> {
+    await api.put(path(id), { isActive });
 }
 
 export async function runNow(id: string): Promise<void> {

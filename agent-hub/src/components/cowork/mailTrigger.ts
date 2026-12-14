@@ -56,7 +56,8 @@ export function normaliseMailTrigger(trigger: MailTrigger): MailTrigger {
 export function isMailTriggerReady(trigger: MailTrigger | null | undefined): boolean {
     if (!trigger) return false;
     const mailbox = trigger.filter?.mailbox;
-    if (trigger.provider === 'msgraph' && mailbox && !isOwnMailbox(mailbox) && !isMailboxAddress(mailbox)) return false;
+    // Choosing "Shared" keeps an empty string until an address is entered. Only "My mailbox" removes the field.
+    if (trigger.provider === 'msgraph' && mailbox != null && mailbox.toLowerCase() !== 'me' && !isMailboxAddress(mailbox)) return false;
     // A chosen selection needs its name.
     const kind = trigger.provider === 'msgraph' ? mailSelectionKind(trigger.filter) : 'all';
     if (kind === 'category') return !!trigger.filter?.category?.trim();

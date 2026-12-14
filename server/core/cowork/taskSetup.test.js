@@ -26,6 +26,14 @@ test('a task that was to get steps waits until a plan of it is approved, or its 
     assert.strictEqual(heldForSetup({}), false);
 });
 
+test('a saved request for approval also holds a legacy item without approved steps', () => {
+    const setup = { steps: /** @type {const} */ ('ai'), askFirst: true, cause: null, since: null };
+    assert.strictEqual(heldForSetup({ setup }), true);
+    assert.strictEqual(heldForSetup({ setup, planId: 'approved' }), false);
+    assert.strictEqual(heldForSetup({ setup, independence: 'on_its_own' }), false);
+    assert.strictEqual(heldForSetup({ independence: 'asks_everything' }), true);
+});
+
 test('why a waiting task has no steps to look at: it failed, or it never ended; not while it is on the go or a plan waits', () => {
     assert.strictEqual(setupProblemOf({ setup: { steps: 'failed', cause: 'no_model', since: ago(1000) } }, NOW), 'no_model');
     assert.strictEqual(setupProblemOf({ setup: { steps: 'failed', cause: null, since: null } }, NOW), 'failed');

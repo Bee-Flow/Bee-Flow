@@ -108,12 +108,10 @@ async function runPollingPass() {
                 await runDeclaredSource(sub, passCtx);
                 continue;
             }
+            const { mayPollCoworkMail } = require('../core/cowork/mailAccess.mts');
             const session = await loadSession(sub.userId);
-            if (!session) {
-                // Silent skip hides every
-                // missing-credential bug. Log it loudly and escalate after
-                // the threshold so the user sees a notification instead of
-                // an automation that quietly stops firing.
+            if (!session || !await mayPollCoworkMail(sub, session)) {
+                // Missing credentials or revoked access should eventually notify the owner.
                 log.warn(`[TriggerBus] no credentials for user ${sub.userId} (provider=${sub.provider}); skipping sub ${sub.id}`);
                 await automationStore.updateSubscription(sub.id, { lastPolledAt: new Date().toISOString() });
                 await escalateSubscriptionFailure(sub, POLL_FAILURE_THRESHOLD, 'no credentials');

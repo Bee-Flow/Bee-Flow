@@ -1,5 +1,5 @@
 /**
- * Cowork (proposal 5.4): Bee in the middle of an almost empty page, and the assignments one tap away.
+ * Cowork home and assignments. The welcome surface previews live and upcoming work.
  *
  *   Bee                   the orb with "Ask Bee" (`bee`, ../CoworkHome.tsx), centred; describing new work is telling Bee
  *   header                "Assignments (n)" (a dot when something needs the member) opens the panel; the "More" menu
@@ -12,6 +12,7 @@
  * "Set it up yourself" is the three-step form (./NewAssignment.tsx).
  */
 import { useState, type ReactNode } from 'react';
+import { ListChecks } from 'lucide-react';
 import { Drawer } from '@/ui/Drawer';
 import { Button } from '@/ui/Button';
 import { CountBadge } from '@/ui/CountBadge';
@@ -28,6 +29,7 @@ import type { TaskFocus } from '../CoworkNeedFrame';
 import { pageName, type CoworkSheetPanel } from '../coworkSheetPanels';
 import { APPROVALS_PATH, useWork } from '../workCounts';
 import { navigate } from '@/router/history';
+import HomeActivity, { ActivitySlot } from './HomeActivity';
 import AssignmentsPanel, { type LibraryFilter } from './AssignmentsPanel';
 
 /** How Cowork is shown, chosen in the "More" menu. */
@@ -70,6 +72,7 @@ function usePanel(shown: boolean, asked: number) {
     const [open, setOpen] = useState(() => partInAddress(PANEL_PATH, 'panel') === PANEL);
     const inAddress = useAddressPart(PANEL_PATH, 'panel', (value) => setOpen(value === PANEL));
     const [filter, setFilter] = useState<LibraryFilter>('all');
+    const [query, setQuery] = useState('');
     // What the home was asked by the time the panel was left; null when the panel does not come back.
     const [leftAt, setLeftAt] = useState<number | null>(null);
     useAdjustOnChange([shown], () => {
@@ -78,7 +81,7 @@ function usePanel(shown: boolean, asked: number) {
         setLeftAt(null);
     });
     return {
-        open, filter, setFilter,
+        open, filter, setFilter, query, setQuery,
         show: () => { setOpen(true); inAddress(PANEL, 1); },
         close: () => { setOpen(false); inAddress(null, 0); },
         /** Leave the panel for a page that leads back to it. */
@@ -90,7 +93,8 @@ export default function CoworkLibrary({ admin, bee, shown, asked, onOpenTask, on
     const { t } = useTranslation();
     const mode = useCoworkMode();
     const panel = usePanel(shown, asked);
-    const { items, waiting, hasApprovals } = useWork();
+    const work = useWork();
+    const { items, waiting, hasApprovals } = work;
     const home = useCoworkHome().data;
     // Bee's input takes the focus only once the panel has closed: closing gives the focus back to the panel's opener.
     const askBee = (sentence?: string) => { panel.close(); setTimeout(() => onAskBee(sentence), 0); };
@@ -107,19 +111,22 @@ export default function CoworkLibrary({ admin, bee, shown, asked, onOpenTask, on
     const assignments = t('assignments.panel.title', 'Assignments');
     const opener = (
         <Button variant="secondary" onClick={panel.show} aria-haspopup="dialog" data-testid="cowork-assignments-button">
-            {assignments}<CountBadge count={items.length} />
+            <ListChecks className="min-[380px]:hidden" size={17} aria-hidden="true" />
+            <span className="max-[380px]:sr-only">{assignments}</span><CountBadge count={items.length} />
             {waiting.total > 0 && <span className="ml-1 inline-block size-2 rounded-full bg-[var(--ui-accent,var(--ui-text))]" role="img" aria-label={t('cowork_home_flow.needs_dot', 'Something needs you')} data-testid="cowork-waiting-dot" />}
         </Button>
     );
     const onPage = mode === 'advanced';
-    const header = <PageHeader title={t('sidebar.cowork', 'Cowork')} secondary={onPage ? undefined : opener} more={<Menu items={more} />}
+    const header = <PageHeader className="cowork-library-header" title={t('sidebar.cowork', 'Cowork')} secondary={onPage ? undefined : opener} more={<Menu items={more} />}
         titleHint={t('assignments.description_plain', 'An assignment is a job you give Bee once and Bee then does for you: on a schedule, or when something happens.')} />;
-    const list = <AssignmentsPanel filter={panel.filter} onFilter={panel.setFilter} onOpenTask={panel.visit(onOpenTask)}
+    const list = <AssignmentsPanel query={panel.query} setQuery={panel.setQuery} filter={panel.filter} onFilter={panel.setFilter} onOpenTask={panel.visit(onOpenTask)}
         onOpenShared={panel.visit((id: string) => onOpenPanel({ kind: 'shared', id }))} onAskBee={askBee} onNew={() => askBee()} wide={onPage} />;
     return (
         <LibraryPage header={header}>
             <section aria-label={t('assignments.ask_bee', 'Ask Bee')} className="cowork-hero" data-testid="cowork-bee" data-tour="cowork-composer">
-                {bee}
+                <ActivitySlot.Provider value={onPage ? null : <HomeActivity work={work} outcomes={home?.outcomes} showAll={() => { panel.setQuery(''); panel.setFilter('all'); panel.show(); }} open={onOpenTask} />}>
+                    {bee}
+                </ActivitySlot.Provider>
             </section>
             <div className="mb-6 flex flex-col gap-2 empty:hidden"><CoworkHomeNotices budgetPercent={home?.budget?.percent} /></div>
             {onPage ? <div className="mx-auto w-full max-w-[60rem]">{list}</div>

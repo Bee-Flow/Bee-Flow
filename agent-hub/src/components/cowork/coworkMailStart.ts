@@ -25,7 +25,7 @@ interface MailStartInput {
 /** The mail start for this brief, why it cannot be offered, or null when the brief is not about new mail. */
 export function mailStartOf(input: MailStartInput): { payload: CoworkTriggerPayload } | { gap: MailStartGap } | null {
     if (input.spec?.startsOn !== 'new_mail') return null;
-    // Outlook first: an organisation on Microsoft 365 reads its mail there.
+    // A provisional payload only. The review requires a choice if both mail apps are connected.
     const provider: MailProvider | null = input.providers.includes('msgraph') ? 'msgraph' : input.providers.includes('gmail') ? 'gmail' : null;
     if (!provider) return { gap: 'no_mail_app' };
     if (!input.agentId && !input.steps) return { gap: 'no_runner' };

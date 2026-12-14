@@ -40,6 +40,7 @@ export interface CoworkSchedule {
     monthlyBudget: number | null;
     /** Where its set-up stands: it waits for its steps ('wanted'), making them failed, or the AI works it out ('ai'). */
     setup: CoworkSetupView | null;
+    independence?: string | null;
     /** The last making of its steps (server usecases/coworkPlanJob.mts); null when there was none. */
     planJob: CoworkPlanJob | null;
 }
@@ -152,6 +153,12 @@ export interface CoworkReceipt {
  * job (see schedule.ts), and POST /api/cowork 400s without it.
  */
 export interface ComposedCowork {
+    composed?: boolean;
+    firstRunDate?: string;
+    oneOff?: string;
+    startsOn?: string;
+    missingTarget?: string;
+    clarification?: { question: string } | null;
     title?: string;
     prompt?: string;
     repeatInterval?: string | null;

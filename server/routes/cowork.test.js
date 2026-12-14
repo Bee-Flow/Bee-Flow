@@ -33,20 +33,7 @@ const Module = require('module');
 let betaOn = true;
 const { HttpError } = require('../core/http/errors');
 
-const state = {
-    created: [],
-    updates: [],
-    executed: [],
-    deleted: [],
-    listedRuns: [],
-    statsFor: [],
-    count: 0,
-    // Welke schema's een open run hebben, per id → starttijd.
-    openRuns: {},
-    schedules: [],
-    openReviews: {}, reviewCalls: [], // runs waiting for review per id; what the review use case was asked
-};
-
+const state = {};
 function reset() {
     state.created = [];
     state.updates = [];
@@ -60,6 +47,7 @@ function reset() {
     state.runRefused = false;
     state.openReviews = {}; state.reviewCalls = [];
 }
+reset();
 
 // Owned by 'u1'. Anything else asking for it must get a 403.
 // A SCHEMA as the store returns it — including the fields that carry text about someone else's mail. `lastResult` is in here deliberately, with a recognisable sentence in it: the "stats leaks no text" test below runs over the values of the answer, so a field that is not in this fixture could leak along unseen. That is exactly what happened with last_result — a real schema field (coworkStore.rowToSchedule) that the fixture did not know.
@@ -922,6 +910,20 @@ test('update: an event item cannot lose its agent', async () => {
     assert.strictEqual(r.status, 400);
 });
 
+test('PUT: quick resume checks the reason and the mailbox before making any change', async () => {
+    resetMt();
+    const body = { isActive: true, resumeFrom: 'owner' };
+    for (const [inactiveReason, offline, status] of /** @type {const} */ ([['budget', false, 409], ['owner', true, 409], ['owner', false, 200]])) {
+        mt.stored = { ...EVENT, isActive: false, inactiveReason };
+        mt.notConnected = offline;
+        assert.strictEqual((await call('/cw-ev', { method: 'PUT', body })).status, status);
+        assert.strictEqual(state.updates.length, Number(status === 200));
+        assert.strictEqual(mt.synced.length, state.updates.length);
+        if (inactiveReason !== 'owner') assert.strictEqual(mt.asserted.length, 0);
+    }
+    assert.deepStrictEqual([state.updates[0].patch.isActive, state.updates[0].patch.resumeFrom], [true, undefined]);
+});
+
 test('toggle: pause revokes via sync, resume checks the connection first', async () => {
     resetMt();
     const paused = await call('/cw-ev/toggle', { method: 'POST' });
@@ -936,6 +938,18 @@ test('toggle: pause revokes via sync, resume checks the connection first', async
     const resumed = await call('/cw-ev/toggle', { method: 'POST' });
     assert.strictEqual(resumed.status, 409);
     assert.strictEqual(state.updates.length, 0);
+});
+
+test('PUT: losing agent access allows pausing only, through either set of controls', async () => {
+    resetMt();
+    betaOn = false;
+    mt.notConnected = true;
+    assert.strictEqual((await call('/cw-ev', { method: 'PUT', body: { isActive: false } })).status, 200);
+    mt.stored = { ...EVENT, isActive: false, inactiveReason: 'owner' };
+    assert.strictEqual((await call('/cw-ev', { method: 'PUT', body: { isActive: true, resumeFrom: 'owner' } })).status, 403);
+    assert.strictEqual((await call('/cw-ev/toggle', { method: 'POST' })).status, 403);
+    assert.strictEqual(mt.asserted.length, 0);
+    assert.strictEqual(state.updates.length, 1);
 });
 
 test('delete: an event item revokes its subscription first; a clock item does not', async () => {

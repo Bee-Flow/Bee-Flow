@@ -333,14 +333,22 @@ test('status: draftGranted says whether the grant carries Mail.ReadWrite (the lo
     fx.cred = { status: 'active', scope: 'openid Mail.Read Mail.Send Mail.Read.Shared Mail.Send.Shared offline_access' };
     const narrow = await dispatch({ url: '/status', session: makeSession() });
     assert.strictEqual(narrow.body.draftGranted, false);
+    assert.strictEqual(narrow.body.sharedDraftGranted, false, 'shared read and send access alone cannot save drafts');
 
     fx.cred = { status: 'active', scope: 'openid Mail.Read Mail.Send https://graph.microsoft.com/Mail.ReadWrite offline_access' };
     const wide = await dispatch({ url: '/status', session: makeSession() });
     assert.strictEqual(wide.body.draftGranted, true);
+    assert.strictEqual(wide.body.sharedDraftGranted, false, 'own mailbox write access does not extend to shared mailboxes');
 
     fx.cred = { status: 'active', scope: 'Mail.ReadWrite.Shared' };
     const sharedOnly = await dispatch({ url: '/status', session: makeSession() });
     assert.strictEqual(sharedOnly.body.draftGranted, false, 'the shared write scope does not cover the own mailbox');
+    assert.strictEqual(sharedOnly.body.sharedDraftGranted, false, 'the shared trigger needs shared mailbox access too');
+
+    fx.cred = { status: 'active', scope: 'Mail.Read.Shared Mail.Send.Shared https://graph.microsoft.com/Mail.ReadWrite.Shared' };
+    const shared = await dispatch({ url: '/status', session: makeSession() });
+    assert.strictEqual(shared.body.draftGranted, false);
+    assert.strictEqual(shared.body.sharedDraftGranted, true);
 });
 
 test('status: falls back to a live Microsoft SSO session with no vault row', async () => {

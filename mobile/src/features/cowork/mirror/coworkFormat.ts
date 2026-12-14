@@ -132,7 +132,7 @@ function planned(at: Date, t: TranslateFn, locale: string | undefined, now: Date
     tomorrow.setDate(now.getDate() + 1);
     if (sameDay(at, now)) return { words: t('cowork_home.next.today', 'Today, {time}', { time }), dayWord: true };
     if (sameDay(at, tomorrow)) return { words: t('cowork_home.next.tomorrow', 'Tomorrow, {time}', { time }), dayWord: true };
-    const date = at.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
+    const date = at.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short', year: at.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
     return { words: t('cowork_home.next.on', '{date}, {time}', { date, time }), dayWord: false };
 }
 

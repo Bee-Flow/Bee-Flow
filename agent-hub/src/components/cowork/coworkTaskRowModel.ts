@@ -7,13 +7,13 @@
  * owner is the status's own word (./coworkTaskStatus.ts); there is no second one for it.
  */
 import { waitsForSteps } from '@/utils/coworkTaskState';
-import { momentWords } from './coworkFormat';
+import { clockWords } from './coworkSchedule';
 import { isMailTriggerItem } from './mailTrigger';
 import { isLiveStatus, runStatusFailed, type TaskStatus } from './coworkTaskStatus';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
-type RowItem = Pick<CoworkItem, 'isActive' | 'nextRunAt' | 'repeatInterval' | 'daysOfWeek' | 'trigger' | 'setup' | 'planId'> & { triggerKind?: string | null; lastStatus?: string | null };
+type RowItem = Pick<CoworkItem, 'isActive' | 'timezone' | 'nextRunAt' | 'repeatInterval' | 'daysOfWeek' | 'trigger' | 'setup' | 'planId'> & { triggerKind?: string | null; lastStatus?: string | null };
 
 /** What starts it when it is not the clock, as "waits for …"; null for the clock. */
 function waitsFor(item: RowItem, t: TranslateFn): string | null {
@@ -37,10 +37,21 @@ function dueAt(item: RowItem, now: Date): Date | null {
 const repeats = (item: RowItem): boolean => !!item.repeatInterval || (Array.isArray(item.daysOfWeek) && item.daysOfWeek.length > 0);
 
 /** When it last ran: "Ran today, 18:32"; '' when it never did. */
-export function lastLine(item: Pick<CoworkItem, 'lastRunAt'>, t: TranslateFn, locale: string, now: Date = new Date()): string {
+export function lastLine(item: Pick<CoworkItem, 'lastRunAt' | 'timezone'>, t: TranslateFn, locale: string, now: Date = new Date()): string {
     const at = item.lastRunAt ? new Date(item.lastRunAt) : null;
     if (!at || Number.isNaN(at.getTime())) return '';
-    return t('cowork_home_flow.row.last', 'Last run: {when}', { when: momentWords(at, t, locale, now) });
+    return t('cowork_home_flow.row.last', 'Last run: {when}', { when: clockWords(at, item.timezone, t, locale, now) });
+}
+
+/** A due clock is not evidence that the runner actually started. */
+function noFutureRun(item: RowItem, status: TaskStatus, t: TranslateFn, now: Date): string {
+    if (status === 'scheduled' && item.isActive && item.nextRunAt) {
+        const delay = now.getTime() - Date.parse(item.nextRunAt);
+        if (delay > 120_000) return t('cowork_routines.home.overdue', 'Start time has passed. Check the assignment.');
+        if (delay >= 0) return t('cowork_routines.home.due', 'Start time reached');
+    }
+    const finished = status === 'done' || status === 'nothing' || status === 'stopped';
+    return finished && !repeats(item) ? t('cowork_home.next.ran_once', 'Ran once') : '';
 }
 
 /** The right-hand line of a row; empty when there is nothing to say (paused). */
@@ -49,10 +60,9 @@ export function nextLine(item: RowItem, status: TaskStatus, t: TranslateFn, loca
     if (status === 'paused' || waitsForSteps(item)) return '';
     // Something about its steps or a sign-in is wrong: no next run is promised before that is put right.
     if (status === 'failed' && !runStatusFailed(item.lastStatus)) return '';
-    const event = waitsFor(item, t);
+    const event = item.isActive === false ? null : waitsFor(item, t);
     if (event) return event;
     const due = dueAt(item, now);
-    const finished = status === 'done' || status === 'nothing' || status === 'stopped';
-    if (!due) return finished && !repeats(item) ? t('cowork_home.next.ran_once', 'Ran once') : '';
-    return t('cowork_home.next.next', 'Next: {when}', { when: momentWords(due, t, locale, now) });
+    if (!due) return noFutureRun(item, status, t, now);
+    return t('cowork_home.next.next', 'Next: {when}', { when: clockWords(due, item.timezone, t, locale, now) });
 }

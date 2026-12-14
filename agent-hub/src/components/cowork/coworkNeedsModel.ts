@@ -11,7 +11,8 @@
  * Every card belongs to one of the owner's tasks (`itemId`), and makes the task's status Failed or Needs you
  * (./coworkTaskStatus.ts reads `BLOCKS`).
  */
-import { waitsForSteps } from '@/utils/coworkTaskState';
+import { needsItsSteps } from '@/api/coworkState';
+import { requiresApproval, waitsForSteps } from '@/utils/coworkTaskState';
 import type { CoworkItem, CoworkSetupCause } from '@/api/cowork.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { DeskView } from '@/api/coworkDesks';
@@ -73,6 +74,7 @@ export interface NeedCardData {
     untested?: boolean;
     /** It can be started by hand: "Run it again" is a way out. False where only an event starts it. */
     canRun?: boolean;
+    keepSteps?: boolean;
     /** A review: the agent can go on with an answer; when not, it is closed. */
     canContinue?: boolean;
     /** A send: the question to decide, and who decides it when that is someone else. */
@@ -144,7 +146,8 @@ const decisionCard = (need: CoworkNeed, item: CoworkItem | undefined): Pick<Need
 });
 
 function cardOf(need: CoworkNeed, item: CoworkItem | undefined): NeedCardData {
-    const base = { key: keyOf(need), itemId: need.itemId, title: need.title };
+    const keepSteps = item && (requiresApproval(item) || needsItsSteps(item));
+    const base = { key: keyOf(need), itemId: need.itemId, title: need.title, ...(keepSteps ? { keepSteps: true } : {}) };
     switch (need.kind) {
         case 'decision': return { ...base, ...decisionCard(need, item) };
         case 'review': return { ...base, kind: 'review', runId: need.runId, reason: need.reason, canContinue: need.canContinue !== false };

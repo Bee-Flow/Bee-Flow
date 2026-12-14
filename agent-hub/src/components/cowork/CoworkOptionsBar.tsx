@@ -13,7 +13,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import useOutsideDismiss from '../../hooks/useOutsideDismiss';
 import useTranslation from '../../hooks/useTranslation';
 import Modal from '../shared/Modal';
-import MailTriggerPanel, { FirstConnectedMailApp } from './MailTriggerPanel';
+import MailTriggerPanel, { MailAccessNotice, useMailAccess } from './MailTriggerPanel';
 import { defaultMailTrigger, describeMailTrigger, mailOptionHint } from './mailTrigger';
 import {
     WHEN_PRESETS, COWORK_REPEAT_OPTIONS,
@@ -198,6 +198,22 @@ interface RepeatChipProps {
     canOfferMailTrigger: boolean;
 }
 
+/** With two accounts, present two explicit choices. Never pick an account before the check has finished. */
+function MailOptions({ choose }: { choose: (trigger: MailTrigger) => void }) {
+    const { t } = useTranslation();
+    const access = useMailAccess(null);
+    if (!access.providers.length) return <MailAccessNotice access={access} />;
+    return <div role="listbox" aria-label={t('cowork.mail_trigger.provider_aria', 'Mail app')}>
+        {access.providers.map(provider => {
+            const next = defaultMailTrigger(provider);
+            const single = access.providers.length === 1;
+            return <SheetOption key={provider} selected={false} icon={Mail}
+                label={single ? t('cowork.mail_trigger.option', 'When a new email arrives…') : describeMailTrigger(next, t)}
+                hint={single ? mailOptionHint(access.providers, t) : null} onClick={() => choose(next)} />;
+        })}
+    </div>;
+}
+
 /** "How often?": the repeat chip and its sheet, which also hosts the new-email trigger. */
 function RepeatChip({ open, onToggle, onClose, isMobile, repeatInterval, onRepeatChange, mailTrigger, onMailTriggerChange, canOfferMailTrigger }: RepeatChipProps) {
     const { t } = useTranslation();
@@ -226,23 +242,10 @@ function RepeatChip({ open, onToggle, onClose, isMobile, repeatInterval, onRepea
                             onClick={() => { onMailTriggerChange?.(null); onRepeatChange(o.value); onClose(); }}
                         />
                     ))}
-                    {open && canOfferMailTrigger && (
-                        <FirstConnectedMailApp>
-                            {(first, connected) => (
-                                <SheetOption
-                                    selected={!!mailTrigger}
-                                    icon={Mail}
-                                    label={t('cowork.mail_trigger.option', 'When a new email arrives…')}
-                                    hint={mailOptionHint(connected, t)}
-                                    onClick={() => { if (!mailTrigger) onMailTriggerChange?.(defaultMailTrigger(first)); }}
-                                />
-                            )}
-                        </FirstConnectedMailApp>
-                    )}
                 </div>
-                {mailTrigger && onMailTriggerChange && (
-                    <MailTriggerPanel value={mailTrigger} onChange={onMailTriggerChange} />
-                )}
+                {open && canOfferMailTrigger && onMailTriggerChange && (mailTrigger
+                    ? <MailTriggerPanel value={mailTrigger} onChange={onMailTriggerChange} />
+                    : <MailOptions choose={onMailTriggerChange} />)}
             </Sheet>
         </div>
     );

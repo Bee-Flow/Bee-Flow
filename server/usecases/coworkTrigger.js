@@ -15,7 +15,7 @@ const { TRIGGER_TEXT, NEXT_RUN_TEXT } = require('./coworkTexts');
 const { DEFAULT_ZONE } = require('../stores/coworkNextRun.mts');
 const { assertMayLoseAgent } = require('./coworkStepsNeeded.mts');
 const { isRepeating } = require('../core/cowork/runShared.mts');
-const { resumeOf, wakeOf, wakeForEvent } = require('./coworkPause.mts');
+const { assertManualResume, changedPause, resumeOf, wakeOf, wakeForEvent } = require('./coworkPause.mts');
 
 /**
  * The mail-trigger half of the item, required on first use (subscriptionSync
@@ -107,6 +107,33 @@ function assertMayLose(existing, agentId) {
 }
 
 /**
+ * A new budget, access or approval hold can have arrived while the confirmation was open.
+ * @param {CoworkItem} existing
+ * @param {UpdateInput} body
+ */
+function checkPause(existing, body) {
+    if (body.resumeFrom && (body.isActive !== true || existing.isActive || existing.inactiveReason !== body.resumeFrom)) throw changedPause();
+}
+
+/**
+ * An owner can stop future work even after losing the mailbox or agent. A switch on its
+ * own never writes a cached copy of the trigger over edits made elsewhere.
+ * @param {UpdateInput} body
+ */
+function onlySwitch(body) {
+    return body.isActive !== undefined && Object.keys(body).every(key => key === 'isActive' || key === 'resumeFrom');
+}
+
+/** @param {Parameters<typeof assertEventItemUsable>[0]} update */
+async function eventChanges(update) {
+    const switching = onlySwitch(update.body);
+    if (!switching || update.body.isActive) await assertEventItemUsable(update);
+    if (switching) return {};
+    // No clock: next_run_at NULL keeps the item out of the due-query.
+    return { triggerKind: 'app_event', trigger: update.trigger, nextRunAt: null, repeatInterval: null, daysOfWeek: null, timeOfDay: null };
+}
+
+/**
  * What an update does to the trigger side of an item: the kind it ends up as,
  * the trigger, the clock and trigger columns to write, and whether the
  * subscription has to be re-synced (an event item has no clock; going
@@ -115,6 +142,7 @@ function assertMayLose(existing, agentId) {
  * @param {{ existing: CoworkItem, body: UpdateInput, resolvedAgentId: string | null | undefined, userId: string, session: Express.Session, resolveAgentId: AgentResolver }} a
  */
 async function planTriggerUpdate({ existing, body, resolvedAgentId, userId, session, resolveAgentId }) {
+    checkPause(existing, body);
     const kind = body.triggerKind ?? existing.triggerKind;
     const isEvent = kind === 'app_event';
     const trigger = body.trigger !== undefined ? body.trigger : existing.trigger;
@@ -123,9 +151,7 @@ async function planTriggerUpdate({ existing, body, resolvedAgentId, userId, sess
     /** @type {Record<string, unknown>} */
     let eventFields = {};
     if (isEvent) {
-        await assertEventItemUsable({ existing, body, trigger, resolvedAgentId, userId, session, resolveAgentId });
-        // No clock: next_run_at NULL keeps the item out of the due-query.
-        eventFields = { triggerKind: 'app_event', trigger, nextRunAt: null, repeatInterval: null, daysOfWeek: null, timeOfDay: null };
+        eventFields = await eventChanges({ existing, body, trigger, resolvedAgentId, userId, session, resolveAgentId });
     } else if (existing.triggerKind === 'app_event') {
         if (!body.nextRunAt) throw new HttpError(400, 'next_run_at_required', NEXT_RUN_TEXT);
         eventFields = { triggerKind: 'schedule', trigger: null };
@@ -145,6 +171,7 @@ async function planTriggerUpdate({ existing, body, resolvedAgentId, userId, sess
 function onOrOff(existing, body, isEvent) {
     if (body.isActive === undefined) return isEvent ? (existing.triggerKind === 'app_event' ? {} : wakeForEvent(existing)) : wakeOf(existing, body.nextRunAt, new Date());
     if (!body.isActive) return { isActive: false, inactiveReason: existing.isActive ? 'owner' : existing.inactiveReason ?? null };
+    if (!existing.isActive) assertManualResume(existing);
     // Resumed with its old moment: one that passed during the pause is not run (resumeOf refuses, or it moves on first).
     if (!existing.isActive && !isEvent) resumeOf(body.nextRunAt ? { ...existing, nextRunAt: body.nextRunAt, inactiveReason: null } : existing, new Date());
     return { isActive: true };
@@ -179,4 +206,15 @@ async function startNowRun(schedule, norm) {
     await require('../core/cowork/coworkRunner').runNow(schedule);
 }
 
-module.exports = { mailTriggers, assertTriggerUsable, newItemFields, syncNewEventItem, planTriggerUpdate, moveOnBeforeResume, startNowRun };
+/** Keep a mailbox connected until the store confirms this is still an unused setup.
+ * @param {CoworkItem} item */
+async function discardSetup(item) {
+    const revoke = item.triggerKind === 'app_event' ? await mailTriggers().revokeAfterDiscard(item.id) : null;
+    if (!await coworkStore.deleteSchedule(item.id, { onlySetup: true })) {
+        throw new HttpError(409, 'cowork_setup_changed', 'This assignment has changed. Check its current status before trying again.');
+    }
+    await revoke?.();
+    return true;
+}
+
+module.exports = { mailTriggers, assertTriggerUsable, newItemFields, syncNewEventItem, discardSetup, planTriggerUpdate, moveOnBeforeResume, startNowRun };

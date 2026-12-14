@@ -1,7 +1,7 @@
 /**
  * "When", the second row of a task's Settings (./CoworkTaskSettings.tsx), opened: every start the server supports,
  * with what each needs. On a schedule (how often, the date, the time, the days), a new e-mail (the mail app, from
- * whom, the subject; a task a mail starts only drafts its reply, to the sender), after another task, a new row in a
+ * whom, the subject), after another task, a new row in a
  * table, a new file in a folder, or a webhook (its address is made on save, and shown once with Copy).
  *
  * A new time is saved at once. Another kind of start for a task with fixed steps is "Save and test". Pausing is not
@@ -10,13 +10,15 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import CoworkTimeField from '../CoworkTimeField';
-import MailTriggerPanel from '../MailTriggerPanel';
-import { ENTER, TINT } from '../coworkMotion';
+import { TaskMailStart, useTaskMailStart } from './TaskMailStart';
+import ScheduleDays from '../ScheduleDays';
+import { useRefreshAt } from '../useStartGuard';
+import { ENTER } from '../coworkMotion';
 import { cadenceLine, nextRunLine } from '../coworkSchedule';
 import { midSentence, momentInSentence } from '../coworkFormat';
 import { whenLine } from '../coworkOverviewModel';
-import { DAY_TOKENS, REPEATS, nextRunOf, otherZone, type Repeat, type StartChoiceKind, type TaskDraft } from './coworkTaskSettingsModel';
-import { CHOICE_OFF, CHOICE_ON, SaveBar } from './taskRows';
+import { REPEATS, clockProblem, nextRunOf, onChosenDays, otherZone, withDate, type Repeat, type StartChoiceKind, type TaskDraft } from './coworkTaskSettingsModel';
+import { SaveBar } from './taskRows';
 import { BTN_LINK, BTN_PRIMARY, BTN_QUIET, FIELD, LABEL, META, ROW_ACTIONS } from './taskUi';
 import { useSettingRow, type SettingRowForm } from './useTaskSettingsSave';
 import { useOwnCoworks, useReadableTables, type HookAddress, type StartState } from '@/api/coworkStart';
@@ -45,11 +47,6 @@ const REPEAT_WORDS: Record<Repeat, [string, string]> = {
     monthly: ['cowork_task.repeat.monthly', 'Every month'],
     quarterly: ['cowork_task.repeat.quarterly', 'Every quarter'],
     yearly: ['cowork_task.repeat.yearly', 'Every year'],
-};
-
-const DAY_WORDS: Record<string, [string, string]> = {
-    mon: ['cowork_task.day.mon', 'Mon'], tue: ['cowork_task.day.tue', 'Tue'], wed: ['cowork_task.day.wed', 'Wed'], thu: ['cowork_task.day.thu', 'Thu'],
-    fri: ['cowork_task.day.fri', 'Fri'], sat: ['cowork_task.day.sat', 'Sat'], sun: ['cowork_task.day.sun', 'Sun'],
 };
 
 const kindWords = (kind: StartChoiceKind, t: TranslateFn): string => {
@@ -81,10 +78,18 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
     );
 }
 
+function StartDate({ draft, set, id, t }: { draft: TaskDraft; set: Set; id: string; t: TranslateFn }) {
+    const required = withDate(draft.repeat);
+    const label = !required ? t('cowork_routines.schedule.optional_start', 'From date (optional)')
+        : draft.repeat === '' ? t('cowork_task.when.on', 'On') : t('cowork_task.when.from', 'Starting on');
+    return <Field id={id} label={label}>
+        <input id={id} type="date" className={FIELD} value={required || draft.deferred ? draft.date : ''}
+            onChange={({ target: { value } }) => set(required ? { date: value } : { date: value, deferred: !!value })} />
+    </Field>;
+}
+
 function Schedule({ draft, set, id, t }: { draft: TaskDraft; set: Set; id: string; t: TranslateFn }) {
-    const dated = draft.repeat === '' || ['biweekly', 'monthly', 'quarterly', 'yearly'].includes(draft.repeat);
     const zone = draft.repeat === 'hourly' ? null : otherZone(draft);
-    const toggle = (day: string) => set({ days: draft.days.includes(day) ? draft.days.filter((d) => d !== day) : [...draft.days, day] });
     return (
         <>
             <div className={FIELD_ROW}>
@@ -93,31 +98,15 @@ function Schedule({ draft, set, id, t }: { draft: TaskDraft; set: Set; id: strin
                         {REPEATS.map((r) => <option key={r || 'once'} value={r}>{t(REPEAT_WORDS[r][0], REPEAT_WORDS[r][1])}</option>)}
                     </select>
                 </Field>
-                {dated && (
-                    <Field id={`${id}-date`} label={draft.repeat === '' ? t('cowork_task.when.on', 'On') : t('cowork_task.when.from', 'Starting on')}>
-                        <input id={`${id}-date`} type="date" className={FIELD} value={draft.date} onChange={(e) => set({ date: e.target.value })} />
-                    </Field>
-                )}
+                {draft.repeat !== 'hourly' && <StartDate draft={draft} set={set} id={`${id}-date`} t={t} />}
                 {draft.repeat !== 'hourly' && (
                     <Field id={`${id}-time`} label={t('cowork_task.when.at', 'At')}>
-                        <CoworkTimeField id={`${id}-time`} value={draft.time} onChange={(time) => set({ time })} />
+                        <CoworkTimeField id={`${id}-time`} value={draft.time} onChange={(time) => set({ time })} onInvalidTime={() => set({ time: '' })} />
                     </Field>
                 )}
             </div>
             {zone && <p className={META} data-testid="cowork-task-when-zone">{t('cowork_task.when.zone', 'Times are in {zone}, the time zone of this assignment.', { zone })}</p>}
-            {draft.repeat === 'weekly' && (
-                <div className="flex flex-col gap-1.5">
-                    <span className={LABEL} id={`${id}-days`}>{t('cowork_task.when.days', 'On these days')}</span>
-                    <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby={`${id}-days`}>
-                        {DAY_TOKENS.map((day) => (
-                            <button key={day} type="button" aria-pressed={draft.days.includes(day)} onClick={() => toggle(day)}
-                                className={`min-w-9 min-h-9 pointer-coarse:min-w-11 pointer-coarse:min-h-11! px-2 rounded-lg border text-[13px] leading-5 font-medium ${TINT} ${draft.days.includes(day) ? CHOICE_ON : CHOICE_OFF}`}>
-                                {t(DAY_WORDS[day][0], DAY_WORDS[day][1])}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-            )}
+            {onChosenDays(draft.repeat) && <ScheduleDays days={draft.days} onChange={(days) => set({ days })} />}
         </>
     );
 }
@@ -194,7 +183,7 @@ function shortWhen(draft: TaskDraft, t: TranslateFn, locale: string): string {
         const elsewhere = at && otherZone(draft) ? nextRunLine({ nextRunAt: at.toISOString(), timezone: draft.zone }, t, locale) : null;
         return t('cowork_task.when.once_at', 'Once, {when}', { when: elsewhere ?? (at ? momentInSentence(at, t, locale) : '') });
     }
-    return cadenceLine({ repeatInterval: draft.repeat, daysOfWeek: draft.repeat === 'weekly' ? draft.days : null, nextRunAt: nextRunOf(draft)?.toISOString() ?? null, timeOfDay: draft.repeat === 'hourly' ? null : draft.time }, t);
+    return cadenceLine({ repeatInterval: draft.repeat, daysOfWeek: onChosenDays(draft.repeat) ? draft.days : null, nextRunAt: nextRunOf(draft)?.toISOString() ?? null, timeOfDay: draft.repeat === 'hourly' ? null : draft.time }, t, locale);
 }
 
 function Kind({ draft, set, id, itemId, onOpenTask, t }: TargetProps) {
@@ -214,31 +203,40 @@ function Kind({ draft, set, id, itemId, onOpenTask, t }: TargetProps) {
                 </Field>
             </div>
             {draft.kind === 'schedule' && <Schedule draft={draft} set={set} id={id} t={t} />}
-            {draft.kind === 'email' && (
-                <>
-                    <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-card)]"><MailTriggerPanel value={draft.mail} onChange={(mail) => set({ mail })} /></div>
-                    <p className={`${META} rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-2`}>{t('cowork_task.when.mail_note', 'An assignment that starts from a mail only drafts its reply, and the draft goes only to the person who sent that mail. It runs as one of your agents.')}</p>
-                </>
-            )}
             {onEvent && <div className={FIELD_ROW}><Target draft={draft} set={set} id={id} itemId={itemId} onOpenTask={onOpenTask} t={t} /></div>}
             {draft.kind === 'webhook' && <p className={META}>{t('cowork_task.when.webhook_hint', 'Any system that calls its address starts the assignment. The address is made when you save, and shown once.')}</p>}
         </>
     );
 }
 
+function ClockHint({ draft, t }: { draft: TaskDraft; t: TranslateFn }) {
+    const issue = clockProblem(draft);
+    if (issue === 'time') return null; // The field already explains how to enter a valid time.
+    if (issue === 'past') return <p role="alert" className={META}>{t('cowork_home_flow.when.past', 'That moment has passed. Choose a later date or time.')}</p>;
+    if (issue === 'invalid') return <p role="alert" className={META}>{t('cowork_guide.invalid_time', 'That time does not exist on this date. Choose a different time.')}</p>;
+    return <p role="status" className={META}>{issue === 'days'
+        ? t('cowork_routines.schedule.days', 'Choose at least one day.')
+        : t('cowork_routines.schedule.date', 'Choose a start date.')}</p>;
+}
+
 export default function TaskSetWhen({ form, onOpenTask, t }: { form: SettingRowForm; onOpenTask: (id: string) => void; t: TranslateFn }) {
     const { draft, set, submit, address, bar } = useSettingRow('when', form);
+    const mailStart = useTaskMailStart(draft);
     const { locale } = useTranslation();
     const id = `cowork-task-when-${form.itemId}`;
     // On the task's own clock (coworkTaskSettingsModel), so that zone is named when it is not the browser's.
-    const next = draft.kind === 'schedule' ? nextRunLine({ nextRunAt: nextRunOf(draft)?.toISOString() ?? null, timezone: draft.zone }, t, locale) : null;
+    const issue = clockProblem(draft);
+    const moment = !issue && draft.kind === 'schedule' ? nextRunOf(draft) : null;
+    useRefreshAt(moment?.getTime() ?? null);
+    const next = moment ? nextRunLine({ nextRunAt: moment.toISOString(), timezone: draft.zone }, t, locale) : null;
     if (address) return <HookAddressCard address={address} onDone={form.onDone} t={t} />;
     return (
-        <form className="flex flex-col gap-3" onSubmit={(e) => { void submit(e); }}>
+        <form className="flex flex-col gap-3" onSubmit={(e) => { if (mailStart.ready) void submit(e); else e.preventDefault(); }}>
             <Kind draft={draft} set={set} id={id} itemId={form.itemId} onOpenTask={onOpenTask} t={t} />
-            <p className={META} role="status">{t('cowork_task.when.short', 'In short: {when}.', { when: midSentence(shortWhen(draft, t, locale)) })}</p>
+            {draft.kind === 'email' && <TaskMailStart draft={draft} access={mailStart} onChange={(mail) => set({ mail })} />}
+            {issue ? <ClockHint draft={draft} t={t} /> : draft.kind !== 'email' && <p className={META} role="status">{t('cowork_task.when.short', 'In short: {when}.', { when: midSentence(shortWhen(draft, t, locale)) })}</p>}
             {next && <p className={META} data-testid="cowork-task-when-next">{t('cowork_task.when.next_run', 'Next run: {when}', { when: next })}</p>}
-            <SaveBar state={bar} onCancel={form.onDone} t={t} />
+            <SaveBar state={{ ...bar, ready: bar.ready && mailStart.ready }} onCancel={form.onDone} t={t} />
         </form>
     );
 }

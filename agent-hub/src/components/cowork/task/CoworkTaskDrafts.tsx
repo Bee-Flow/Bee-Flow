@@ -13,6 +13,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiJson } from '@/api/typedRequest';
 import type { CoworkItem } from '@/api/cowork.types';
 import MailDraftSetup from '../MailDraftSetup';
+import { useDraftMailbox } from '../useDraftMailbox';
 import { copyOf } from '../mailDraftSetupModel';
 import useCoworkList from '../useCoworkList';
 import MailDraftTry from './MailDraftTry';
@@ -89,10 +90,12 @@ function CopyForLabel({ item, t }: { item: CopySource; t: TranslateFn }) {
     const [open, setOpen] = useState(false);
     const [made, setMade] = useState<string | null>(null);
     const items = useCoworkList().data?.items ?? [];
+    const mailbox = useDraftMailbox();
     if (open) {
         return <MailDraftSetup initial={copyOf(item, t)} items={items} onCancel={() => setOpen(false)}
             onCreated={(copy) => { setOpen(false); setMade(copy.title); }} />;
     }
+    if (item.trigger?.provider !== 'msgraph' || !mailbox.providers.length) return null;
     return (
         <div>
             <button type="button" className={BTN_LINK} onClick={() => setOpen(true)} data-testid="cowork-task-drafts-copy">
