@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Bot, KeyRound, X } from 'lucide-react';
+import { Bot, KeyRound, Search, X } from 'lucide-react';
 import Modal from '@/components/shared/Modal';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
@@ -18,8 +18,8 @@ function roleLabel(role: ShareRole, t: T): string {
 }
 
 function roleHint(role: ShareRole, t: T): string {
-    if (role === 'edit') return t('automations.sharing.role_edit_hint', 'Change steps, activate');
-    if (role === 'view') return t('automations.sharing.role_view_hint', 'See steps and all runs');
+    if (role === 'edit') return t('automation_library.edit_hint', 'Change steps, start runs and switch the automation on or off.');
+    if (role === 'view') return t('automation_library.view_hint', 'View the steps and run history. Private results stay hidden.');
     return t('automation_agent_calls.role_run_hint', 'Start it, for example by asking an agent that uses it');
 }
 
@@ -27,6 +27,9 @@ function roleHint(role: ShareRole, t: T): string {
 export function sharingErrorText(e: { status?: number; code?: string | null; serverMessage?: string | null }, t: T): string {
     if (e.code === 'feature_locked' || e.code === 'feature_disabled') {
         return t('automations.sharing.locked', 'Sharing with colleagues is not part of your plan.');
+    }
+    if (e.code === 'shares_changed' || e.code === 'automation_changed') {
+        return t('automation_library.shares_changed', 'Another change was saved first. Review the refreshed list and try again.');
     }
     if (e.serverMessage) return e.serverMessage;
     if (e.status === 403) return t('automations.sharing.owner_only', 'Only the owner can change who has access.');
@@ -45,7 +48,7 @@ const keyOf = (s: { principalType?: string; type?: string; principalId?: string;
  * with a role, change or remove roles, and hand the automation over. Every change
  * saves right away; "Done" only closes.
  */
-export default function SharingDialog({ open, onClose, automationId, title, isMine, youOwn, callerMode, onConnections, agentNames = [], canAdd = true, onTransferred }: {
+interface SharingDialogProps {
     open: boolean;
     onClose: () => void;
     automationId: string;
@@ -64,73 +67,152 @@ export default function SharingDialog({ open, onClose, automationId, title, isMi
     canAdd?: boolean;
     /** The automation changed hands; carries the row as the caller now sees it. */
     onTransferred?: (result: TransferResult) => void;
-}) {
-    const { t } = useTranslation();
+}
+
+function useAccessChanges({ automationId, open, isMine, onTransferred }: SharingDialogProps) {
     const shares = useAutomationShares(automationId, { enabled: open });
+    const revision = shares.data?.sharesRevision;
     const save = useSaveShares(automationId);
     const [transferring, setTransferring] = useState(false);
     const [transferNote, setTransferNote] = useState<string | null>(null);
-    const transfer = useTransferOwner(automationId, {
-        onDone: (result) => {
-            setTransferring(false);
-            setTransferNote(result.warnings[0] || null);
-            onTransferred?.(result);
-        },
+    const transfer = useTransferOwner(automationId, result => {
+        setTransferring(false);
+        setTransferNote(result.warnings[0] || null);
+        onTransferred?.(result);
     });
     const list = useMemo(() => shares.data?.shares || [], [shares.data]);
-    const taken = useMemo(() => new Set(list.map(keyOf)), [list]);
     const owner = shares.data?.owner;
-    const editors = list.filter(s => s.principalType === 'user' && s.role === 'edit');
+    const taken = useMemo(() => {
+        const keys = new Set(list.map(keyOf));
+        if (owner) keys.add(`user:${owner.userId}`);
+        return keys;
+    }, [list, owner]);
+    const editors = list.filter(s => !s.missing && s.principalType === 'user' && s.role === 'edit');
+    const canManage = isMine && !!owner && !shares.isError && shares.data?.canManage !== false && !transfer.isSuccess;
+    const busy = save.isPending || transfer.isPending || shares.isFetching;
     const error = save.error || transfer.error;
 
-    const add = (p: Principal, role: ShareRole) => save.mutate([...list, {
+    const saveList = (next: Share[]) => {
+        if (!canManage || busy) return;
+        transfer.reset();
+        save.mutate({ shares: next, revision });
+    };
+    const add = (p: Principal, role: ShareRole) => saveList([...list, {
         principalType: p.type, principalId: p.id, name: p.name, memberCount: p.memberCount, role,
     }]);
-    const setRole = (s: Share, role: ShareRole | '') => save.mutate(role
+    const setRole = (s: Share, role: ShareRole | '') => saveList(role
         ? list.map(x => (keyOf(x) === keyOf(s) ? { ...x, role } : x))
         : list.filter(x => keyOf(x) !== keyOf(s)));
 
-    const ownerLabel = owner ? owner.name : loadingText(shares.isLoading, t);
+    const handOver = (userId: string) => {
+        if (!canManage || busy) return;
+        save.reset();
+        transfer.mutate({ userId, revision });
+    };
+    return {
+        list, owner, taken, editors, add, setRole, canManage, busy, error, handOver,
+        transferring, setTransferring, transferNote, loading: shares.isLoading, transferred: transfer.isSuccess,
+    };
+}
+
+export default function SharingDialog(props: SharingDialogProps) {
+    const { open, onClose, automationId, title, isMine, youOwn, callerMode, onConnections, agentNames = [], canAdd = true } = props;
+    const { t } = useTranslation();
+    const {
+        list, owner, taken, editors, add, setRole, canManage, busy, error, handOver,
+        transferring, setTransferring, transferNote, loading, transferred,
+    } = useAccessChanges(props);
+    const you = !transferred && (youOwn ?? isMine);
+    const ownerLabel = owner ? owner.name : loadingText(loading, t);
     const heading = t('automations.sharing.dialog_title', 'Who can do what with "{title}"', { title });
     return (
-        <Modal open={open} onClose={onClose} size="auto" className="w-full max-w-[620px]" label={heading} variant="bare">
+        <Modal open={open} onClose={onClose} size="auto" className="w-full max-w-[680px]" label={heading} variant="bare">
             <div className="rounded-[14px] bg-[var(--bg-card)] shadow-xl text-xs text-[var(--text-primary)] flex flex-col max-h-[90vh] overflow-hidden">
                 <div className="px-[18px] py-3.5 flex items-center gap-2 border-b border-[var(--border-default)]">
-                    <h2 className="font-semibold text-sm truncate">{heading}</h2>
-                    <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className="ml-auto p-1 rounded hover:bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
+                    <h2 className="min-w-0 font-semibold text-[15px] truncate" title={heading}>{heading}</h2>
+                    <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className="ml-auto p-2 rounded hover:bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
                         <X className="w-[15px] h-[15px]" aria-hidden />
                     </button>
                 </div>
-                <div className="@container/share px-[18px] py-3.5 flex flex-col gap-2.5 overflow-y-auto">
-                    {isMine && canAdd && <AddRow automationId={automationId} taken={taken} onAdd={add} />}
-
-                    <ul className="flex flex-col rounded-[10px] border border-[var(--border-default)] overflow-hidden" aria-label={t('automations.sharing.list', 'People with access')}>
-                        <OwnerRow name={owner?.name} label={ownerLabel} you={youOwn ?? isMine} />
-                        {list.map(s => (
-                            <ShareRow key={keyOf(s)} share={s} editable={isMine} busy={save.isPending} onRole={(role) => setRole(s, role)} />
-                        ))}
-                    </ul>
+                <div className="@container/share px-5 py-4 flex flex-col gap-4 overflow-y-auto">
+                    {canManage && canAdd && (
+                        <fieldset disabled={busy} className="min-w-0">
+                            <AddRow automationId={automationId} taken={taken} onAdd={add} />
+                        </fieldset>
+                    )}
+                    <AccessList
+                        rows={list} editable={canManage} busy={busy} canAdd={canAdd} onRole={setRole}
+                        owner={<OwnerRow name={owner?.name} label={ownerLabel} you={you} />}
+                    />
 
                     <RoleCards />
                     <ViaAgentLine agentNames={agentNames} />
-                    <SendsFromRow ownerName={owner?.name} you={youOwn ?? isMine} callerMode={!!callerMode} onChange={onConnections} />
-                    {isMine && (
+                    <SendsFromRow ownerName={owner?.name} you={you} callerMode={!!callerMode} onChange={canManage ? onConnections : undefined} />
+                    {canManage && (
                         <OwnerHandover
                             open={transferring}
                             onToggle={() => setTransferring(v => !v)}
                             editors={editors}
-                            busy={transfer.isPending}
-                            onTransfer={(userId) => transfer.mutate(userId)}
+                            busy={busy}
+                            onTransfer={handOver}
                         />
                     )}
-                    {transferNote && <p role="status" className="text-[var(--warning)]">{transferNote}</p>}
-                    {error && <p role="alert" className="text-[var(--error)]">{sharingErrorText(error, t)}</p>}
                 </div>
-                <div className="px-[18px] py-3 border-t border-[var(--border-default)] flex justify-end">
-                    <button type="button" onClick={onClose} className={PRIMARY_BTN}>{t('automations.sharing.done', 'Done')}</button>
+                <div className="px-5 py-3 border-t border-[var(--border-default)] flex gap-3 items-center justify-between">
+                    <SaveMessage busy={busy} error={error} note={transferNote} />
+                    <button type="button" onClick={onClose} disabled={busy} className={PRIMARY_BTN}>{t('automations.sharing.done', 'Done')}</button>
                 </div>
             </div>
         </Modal>
+    );
+}
+
+function SaveMessage({ busy, error, note }: {
+    busy: boolean; error: Parameters<typeof sharingErrorText>[0] | null; note: string | null;
+}) {
+    const { t } = useTranslation();
+    if (error) return <p role="alert" className="text-[var(--error-ink)]">{sharingErrorText(error, t)}</p>;
+    return (
+        <span role="status" className="text-[var(--text-secondary)]">
+            {note || (busy
+                ? t('automation_library.updating_access', 'Updating access…')
+                : t('automation_library.access_current', 'Changes to access take effect immediately.'))}
+        </span>
+    );
+}
+
+function AccessList({ rows, editable, busy, onRole, owner, canAdd }: {
+    rows: Share[]; canAdd: boolean; editable: boolean; busy: boolean; onRole: (s: Share, role: ShareRole | '') => void; owner: React.ReactNode;
+}) {
+    const { t } = useTranslation();
+    const [query, setQuery] = useState('');
+    const filter = rows.length > 8;
+    const text = filter ? query.trim().toLowerCase() : '';
+    const visible = text ? rows.filter(s => s.name.toLowerCase().includes(text) || roleLabel(s.role, t).toLowerCase().includes(text)) : rows;
+    const label = t('automations.sharing.list', 'People with access');
+    const search = t('automation_library.filter_access', 'Filter by name or role');
+    return (
+        <div className="shrink-0 overflow-hidden rounded-xl border border-[var(--border-default)]">
+            {filter && (
+                <label className="flex items-center gap-2 border-b border-[var(--border-default)] px-3 py-2.5 text-[var(--text-secondary)] focus-within:bg-[var(--bg-secondary)]">
+                    <Search size={15} aria-hidden />
+                    <input type="search" value={query} placeholder={search} aria-label={search}
+                        onChange={e => setQuery(e.target.value)} className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--text-primary)]" />
+                    <span role="status" className="tabular-nums">{visible.length} / {rows.length}</span>
+                </label>
+            )}
+            <ul className="max-h-[min(34vh,320px)] overflow-y-auto" aria-label={label} aria-busy={busy}>
+                {owner}
+                {visible.map(s => (
+                    <ShareRow key={keyOf(s)} share={s} editable={editable} canAdd={canAdd} busy={busy} onRole={role => onRole(s, role)} />
+                ))}
+                {text && !visible.length && (
+                    <li className="border-t border-[var(--border-default)] p-3 text-[var(--text-secondary)]">
+                        {t('automation_library.no_grants', 'No access entries match this filter.')}
+                    </li>
+                )}
+            </ul>
+        </div>
     );
 }
 
@@ -167,13 +249,13 @@ function AddRow({ automationId, taken, onAdd }: { automationId: string; taken: S
     );
 }
 
-function ShareRow({ share, editable, busy, onRole }: { share: Share; editable: boolean; busy: boolean; onRole: (role: ShareRole | '') => void }) {
+function ShareRow({ share, editable, busy, onRole, canAdd }: { share: Share; canAdd: boolean; editable: boolean; busy: boolean; onRole: (role: ShareRole | '') => void }) {
     const { t } = useTranslation();
     return (
-        <li className="flex items-center gap-2.5 px-3 py-[9px] border-t border-[var(--border-default)]">
+        <li className="flex items-center gap-2.5 px-3 py-2 border-t border-[var(--border-default)]">
             <PrincipalAvatar principal={{ type: share.principalType, name: share.name }} />
-            <div className="min-w-0">
-                <div className="font-medium truncate">{share.name}</div>
+            <div className="min-w-0" title={share.name}>
+                <div className="text-[13px] font-medium truncate">{share.name}</div>
                 <div className="text-[var(--text-tertiary)] truncate">{principalDetail({ type: share.principalType, memberCount: share.memberCount }, t)}</div>
             </div>
             {editable ? (
@@ -185,7 +267,8 @@ function ShareRow({ share, editable, busy, onRole }: { share: Share; editable: b
                     onChange={(e) => onRole(e.target.value as ShareRole | '')}
                     className={`${SELECT} ml-auto`}
                 >
-                    {ROLES.map(r => <option key={r} value={r}>{roleLabel(r, t)}</option>)}
+                    {ROLES.filter(r => canAdd || share.role === 'edit' || share.role === r)
+                        .map(r => <option key={r} value={r}>{roleLabel(r, t)}</option>)}
                     <option value="">{t('automations.sharing.remove', 'Remove access')}</option>
                 </select>
             ) : (
@@ -202,7 +285,7 @@ function RoleCards() {
             {ROLES.map(r => (
                 <div key={r} className="p-2.5 rounded-[10px] bg-[var(--bg-secondary)]">
                     <div className="font-semibold">{roleLabel(r, t)}</div>
-                    <div className="text-[var(--text-tertiary)] leading-[15px] mt-0.5">{roleHint(r, t)}</div>
+                    <div className="text-[var(--text-secondary)] leading-[15px] mt-0.5">{roleHint(r, t)}</div>
                 </div>
             ))}
         </div>
@@ -226,7 +309,7 @@ function OwnerHandover({ open, onToggle, editors, busy, onTransfer }: { open: bo
     const { t } = useTranslation();
     return (
         <>
-            <button type="button" onClick={onToggle} aria-expanded={open} className={`${LINK_BTN} self-start text-[var(--text-secondary)]`}>
+            <button type="button" disabled={busy} onClick={onToggle} aria-expanded={open} className={`${LINK_BTN} self-start text-[var(--text-secondary)]`}>
                 {t('automation_agent_calls.make_owner', 'Make someone else the owner')}
             </button>
             {open && <TransferOwner editors={editors} busy={busy} onTransfer={onTransfer} />}
@@ -265,7 +348,7 @@ function SendsFromRow({ ownerName, you, callerMode, onChange }: { ownerName?: st
                     <span className="px-2 py-0.5 rounded-md bg-[var(--bg-secondary)] font-medium">{callerMode ? callerLabel : ownerLabel}</span>
                 )}
             </div>
-            <p className="text-[var(--text-tertiary)] leading-4" data-testid="sharing-sends-from-hint">{hint}</p>
+            <p className="text-[var(--text-secondary)] leading-4" data-testid="sharing-sends-from-hint">{hint}</p>
         </div>
     );
 }
@@ -299,7 +382,7 @@ function TransferOwner({ editors, busy, onTransfer }: { editors: Share[]; busy: 
                     <option value="">{t('automations.sharing.transfer_pick', 'Choose the new owner…')}</option>
                     {editors.map(s => <option key={s.principalId} value={s.principalId}>{s.name}</option>)}
                 </select>
-                <button type="button" disabled={!userId || busy} onClick={() => onTransfer(userId)} className={SECONDARY_BTN}>
+                <button type="button" disabled={busy || !editors.some(editor => editor.principalId === userId)} onClick={() => onTransfer(userId)} className={SECONDARY_BTN}>
                     {t('automations.sharing.transfer', 'Make owner')}
                 </button>
             </div>

@@ -35,4 +35,45 @@ describe('PrincipalPicker', () => {
         await user.pointer({ keys: '[MouseLeft>]', target: screen.getByRole('listbox') });
         expect(screen.getByRole('listbox')).toBeInTheDocument();
     });
+
+    it('can find a colleague beyond the first 500 people and select them by keyboard', async () => {
+        const users = Array.from({ length: 500 }, (_, i) => ({ id: `u${i}`, name: `Member ${i}` }));
+        const calls = stubRecordingFetch(({ url }) => url.endsWith('/principals')
+            ? jsonResponse({ users, moreUsers: true, groups: [{ id: 'g', name: 'Sales' }] })
+            : jsonResponse({ users: [{ id: 'u701', name: 'Jasmin' }], groups: [] }));
+        const user = userEvent.setup();
+        const onPick = vi.fn();
+        render(withQueryClient(<PrincipalPicker automationId="a3" onPick={onPick} />));
+        const input = screen.getByRole('combobox');
+        await user.click(input);
+        await screen.findByText('Sales');
+        await user.type(input, 'Jasmin');
+        await screen.findByText('Jasmin');
+        await user.keyboard('{ArrowDown}{Enter}');
+        expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ id: 'u701', name: 'Jasmin' }));
+        expect(calls.map(c => c.url.split('/api/').at(-1))).toEqual([
+            'automation/a3/principals', 'automation/a3/principals?q=Jasmin',
+        ]);
+        expect(input).toHaveFocus();
+        expect(input).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('stays within this automation’s directory on error and restores focus on retry', async () => {
+        let first = true;
+        const calls = stubRecordingFetch(() => {
+            if (first) { first = false; return jsonResponse({}, 404); }
+            return jsonResponse({ users: [{ id: 'u3', name: 'Jasmin' }], groups: [] });
+        });
+        const user = userEvent.setup();
+        render(withQueryClient(<PrincipalPicker automationId="a4" onPick={vi.fn()} />));
+        const input = screen.getByRole('combobox');
+        await user.click(input);
+        expect(await screen.findByRole('alert')).toHaveTextContent('Could not load people and groups.');
+        expect(input).toHaveAttribute('aria-expanded', 'false');
+        await user.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(await screen.findByText('Jasmin')).toBeInTheDocument();
+        expect(input).toHaveFocus();
+        expect(calls).toHaveLength(2);
+        expect(calls.every(c => c.url.endsWith('/automation/a4/principals'))).toBe(true);
+    });
 });

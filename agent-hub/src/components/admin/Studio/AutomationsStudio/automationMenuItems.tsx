@@ -7,6 +7,7 @@ import type { AutomationRowProps } from './AutomationRow';
 /** Keep the sidebar shortcut and every menu aligned with server/automation/access.js. */
 export function allowedActions(row: AutomationRowProps | null | undefined, isAutomation: boolean) {
     const role = row && isAutomation ? roleOf(row.automation) : 'owner';
+    if (role === 'none') return { role };
     if (!row || row.canManage === false) return { role, onOpenRuns: row?.onOpenRuns };
     const canEdit = role === 'owner' || role === 'edit';
     return {

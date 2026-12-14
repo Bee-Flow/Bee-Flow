@@ -53,6 +53,19 @@ describe('SharingSection', () => {
         ent.current = { loading: false, error: null, lockReason: () => null };
     });
 
+    it('refuses to edit a partial access list, then reloads the list before granting changes', async () => {
+        const user = userEvent.setup();
+        list.current = [...SHARES.shares, { role: 'edit', name: 'Missing ID' }];
+        render(withQueryClient(<SharingSection automation={automation} onSave={vi.fn()} />));
+        expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the access list');
+        expect(screen.queryByRole('button', { name: 'Change' })).not.toBeInTheDocument();
+        expect(screen.queryByText('only the owner')).not.toBeInTheDocument();
+        list.current = SHARES.shares;
+        await user.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(await screen.findByRole('button', { name: 'Change' })).toBeEnabled();
+        expect(calls.some(c => c.method === 'PUT')).toBe(false);
+    });
+
     it('shows owner, editors and starters as pills', async () => {
         render(withQueryClient(<SharingSection automation={automation} onSave={vi.fn()} />));
         expect(await screen.findByText('everyone in Finance')).toBeInTheDocument();
@@ -125,7 +138,10 @@ describe('SharingSection', () => {
         await user.click(screen.getByRole('button', { name: 'Change' }));
         const dialog = await screen.findByRole('dialog');
         expect(within(dialog).queryByRole('combobox', { name: 'Add a person or group' })).not.toBeInTheDocument();
-        await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Role of Finance' }), '');
+        const finance = within(dialog).getByRole('combobox', { name: 'Role of Finance' });
+        expect(within(finance).queryByRole('option', { name: 'Can view' })).not.toBeInTheDocument();
+        expect(within(finance).queryByRole('option', { name: 'Can edit' })).not.toBeInTheDocument();
+        await user.selectOptions(finance, '');
         expect(calls.find(c => c.method === 'PUT')?.body).toEqual({ shares: [{ principalType: 'user', principalId: 'u2', role: 'edit' }] });
     });
 

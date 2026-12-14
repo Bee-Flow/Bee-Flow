@@ -33,6 +33,12 @@ function renderRow(props = {}) {
 describe('AutomationRow — more options button', () => {
     beforeEach(cleanup);
 
+    it('does not offer owner actions when the server sends an unrecognized role', () => {
+        renderRow({ automation: automation({ myRole: 'new-role' }) });
+        expect(screen.queryByLabelText('More options')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Pause')).not.toBeInTheDocument();
+    });
+
     it('renders a visible "More options" button (not hover-only) when actions are available', () => {
         renderRow();
         const btn = screen.getByLabelText('More options');
