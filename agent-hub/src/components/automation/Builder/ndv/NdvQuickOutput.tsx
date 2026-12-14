@@ -65,8 +65,8 @@ export default function NdvQuickOutput({
                 ? 'flex-[2_1_0%] @min-[1100px]/ndv:flex-[3_1_0%] @min-[1100px]/ndv:min-w-[420px] @min-[1100px]/ndv:border-t-0 @min-[1100px]/ndv:border-l'
                 : 'flex-shrink-0'}`}
         >
-            <div className="shrink-0 flex items-center gap-2 px-3 py-1.5 text-[10px] uppercase tracking-[0.08em] font-semibold text-[var(--text-secondary)]">
-                <button type="button" onClick={onToggle} aria-expanded={open} className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] min-w-0">
+            <div className="shrink-0 flex items-center gap-2 px-3 py-1.5 text-xs uppercase tracking-[0.06em] font-semibold text-[var(--text-secondary)]">
+                <button type="button" onClick={onToggle} aria-expanded={open} className="inline-flex items-center min-h-7 gap-1.5 hover:text-[var(--text-primary)] min-w-0">
                     {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                     {t('automations.ndv.output', 'Output')}
                     {s && <span className={`normal-case font-normal tracking-normal ${s.color}`}>· {t(s.key, s.en)}</span>}
@@ -82,7 +82,7 @@ export default function NdvQuickOutput({
                             onClick={onTogglePin}
                             disabled={!canPin && !pinned}
                             title={pinTitle}
-                            className={`inline-flex items-center gap-1 normal-case tracking-normal px-2 py-0.5 rounded border text-[11px] transition disabled:opacity-30 ${
+                            className={`inline-flex items-center gap-1 normal-case tracking-normal px-2 py-0.5 rounded border text-xs transition disabled:opacity-50 ${
                                 pinned && !edited
                                     ? 'border-[var(--pinned)] text-[var(--pinned)] bg-[color-mix(in_srgb,var(--pinned)_15%,transparent)]'
                                     : 'border-[var(--border-default)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]'}`}

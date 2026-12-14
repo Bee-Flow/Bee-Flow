@@ -33,14 +33,14 @@ export default function DeleteToTrashDialog({
             className="bg-[var(--bg-primary)] shadow-xl border border-[var(--border-default)]"
         >
             <div className="flex items-start justify-between px-5 py-4 border-b border-[var(--border-default)]">
-                <div id={titleId} className="text-sm font-semibold text-[var(--text-primary)]">
+                <div id={titleId} className="text-base font-semibold [overflow-wrap:anywhere] text-[var(--text-primary)]">
                     {t('automations.library.deleteTitle', 'Move "{title}" to trash?', { title })}
                 </div>
                 <button
                     type="button"
                     onClick={onCancel}
                     aria-label={t('automations.library.close', 'Close')}
-                    className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                    className="inline-flex items-center justify-center size-9 shrink-0 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]"
                 >
                     <X size={18} />
                 </button>
@@ -52,14 +52,14 @@ export default function DeleteToTrashDialog({
                 <button
                     type="button"
                     onClick={onCancel}
-                    className="px-4 py-2 rounded-full text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]"
+                    className="px-4 py-2 rounded-lg text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]"
                 >
                     {t('automations.library.cancel', 'Cancel')}
                 </button>
                 <button
                     type="button"
                     onClick={onConfirm}
-                    className="px-4 py-2 rounded-full text-sm bg-[var(--error)] text-white hover:opacity-90"
+                    className="px-4 py-2 rounded-lg font-medium text-sm bg-[var(--error)] text-white hover:opacity-90"
                 >
                     {t('automations.library.moveToTrash', 'Move to trash')}
                 </button>

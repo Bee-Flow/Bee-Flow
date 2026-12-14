@@ -1,8 +1,11 @@
+import { useMemo } from 'react';
+import { useTranslation } from '@/hooks/useTranslation';
+import { libraryIndex, matchesQuery } from './librarySearch';
 import BuildingBlocksGroup from '../admin/Studio/AutomationsStudio/BuildingBlocksGroup';
 import type { DesignerState } from './useDesignerShell';
 import type { AutomationLibrary, AutomationListRow } from './useAutomationLibrary';
 
-type ListLibrary = Pick<AutomationLibrary, 'automations' | 'steps' | 'stepsLoading' | 'activeRunIds' | 'onDeleteStep'
+type ListLibrary = Pick<AutomationLibrary, 'automations' | 'folders' | 'steps' | 'stepsLoading' | 'stepsLoadFailed' | 'fetchSteps' | 'activeRunIds' | 'onDeleteStep'
     | 'toggleAutomation' | 'duplicateAutomation' | 'exportAutomationJson' | 'copyAutomationId' | 'requestDeleteAutomation'>;
 
 interface DesignerListArgs {
@@ -18,48 +21,31 @@ interface DesignerListArgs {
  * and building blocks, the shared row-props builder, and the blocks group.
  */
 export function useDesignerList({ designer: d, library, automationsAllowed, onPickFromSwitcher }: DesignerListArgs) {
-    // ── The Studio layout: sidebar + detail shell ─────────────────────────
-    // Filter the active list by the search query (case-insensitive
-    // match on title; cheap enough to do every render). Power-user
-    // search is also via Cmd/Ctrl+K — this input is the discoverable
-    // route for everyone else.
+    const { t } = useTranslation();
+    const { automations, steps, folders } = library;
+    const index = useMemo(() => libraryIndex({ automations, steps, folders }, t), [automations, steps, folders, t]);
     const q = d.searchQuery.trim().toLowerCase();
-    const visibleAutomations = q
-        ? library.automations.filter(a => (a.title || '').toLowerCase().includes(q))
-        : library.automations;
-    // Same filter, for the building blocks (reusable Steps) listed below
-    // the automations.
-    const visibleSteps = q
-        ? library.steps.filter(s => (s.title || '').toLowerCase().includes(q))
-        : library.steps;
+    const match = matchesQuery(q);
+    const visibleAutomations = q ? index.entries.filter(({ item }) => match(item)).map(({ row }) => row) : automations;
+    const visibleSteps = q ? index.blocks.filter(({ item }) => match(item)).map(({ row }) => row) : steps;
 
-    // One row-props builder shared by the persistent sidebar's list AND
-    // the in-editor flyout (BFSF-404) — same actions menu (Duplicate /
-    // Export JSON / Move to folder / Copy ID / Delete / Activate-Pause)
-    // wherever the list is shown. `fromFlyout` only adds the "close the
-    // flyout" side effect; every callback is the one the plain list uses.
-    // onSelect routes through onPickFromSwitcher (not a bare
-    // setBuilderAutomationId) so switching automations from the flyout
-    // gets the exact same in-flight-stream guard a Cmd/Ctrl+K jump gets,
-    // and so it reliably exits an open Reusable-Step builder too — the
-    // flyout, unlike the plain sidebar, can be opened while builderStepId
-    // is set, and BuilderShell's `stepBuilderOpen` outranks the automation
-    // pane unless builderStepId is cleared.
+    // Selection goes through the switcher so opening an automation from
+    // the flyout also closes an open building block.
     const makeAutomationRowProps = (a: AutomationListRow, { fromFlyout = false } = {}) => ({
         automation: a,
         kind: 'automation',
+        canManage: automationsAllowed,
         selected: d.builderAutomationId === a.id,
         liveRunning: library.activeRunIds.has(a.id),
         onSelect: () => {
             if (fromFlyout) d.setListFlyoutOpen(false);
             onPickFromSwitcher({ id: a.id });
         },
-        onOpenRuns: () => {
+        onOpenRuns: automationsAllowed ? () => {
             if (fromFlyout) d.setListFlyoutOpen(false);
-            d.setBuilderStepId(null);
+            onPickFromSwitcher({ id: a.id });
             d.setBuilderInitialTab('history');
-            d.setBuilderAutomationId(a.id);
-        },
+        } : undefined,
         onToggleActive: () => library.toggleAutomation(a),
         onDuplicate: () => library.duplicateAutomation(a),
         onExportJson: () => library.exportAutomationJson(a),
@@ -75,16 +61,17 @@ export function useDesignerList({ designer: d, library, automationsAllowed, onPi
         <BuildingBlocksGroup
             steps={visibleSteps}
             loading={library.stepsLoading}
+            onRetry={library.stepsLoadFailed ? library.fetchSteps : undefined}
             filtering={!!q}
             forceOpen={inFlyout && editingBlock}
             leading={inFlyout && editingBlock}
             selectedId={d.builderStepId || null}
             onOpen={(id) => d.openBlock(id)}
-            onOpenRuns={(id) => d.openBlock(id, { runs: true })}
-            onDelete={library.onDeleteStep}
+            onOpenRuns={automationsAllowed ? (id) => d.openBlock(id, { runs: true }) : null}
+            onDelete={automationsAllowed ? library.onDeleteStep : null}
             onCreate={automationsAllowed ? d.onNewBlock : null}
         />
     );
 
-    return { q, visibleAutomations, visibleSteps, makeAutomationRowProps, editingBlock, blocksGroup };
+    return { q, quickSwitcherItems: index.items, visibleAutomations, visibleSteps, makeAutomationRowProps, editingBlock, blocksGroup };
 }

@@ -42,6 +42,7 @@ export interface RunQuery {
     trigger?: string | string[];
     triggerKind?: string | string[];
     mode?: string | string[];
+    tests?: 'only' | 'exclude' | 'include';
     since?: string;
     until?: string;
 }
@@ -118,6 +119,7 @@ export interface FacetQuery {
     automationId?: string;
     kind?: string;
     mode?: string | string[];
+    tests?: 'only' | 'exclude' | 'include';
 }
 
 export interface ApprovalQuery {
@@ -131,6 +133,8 @@ export interface ApprovalQuery {
 }
 
 export interface RunStreamOptions {
+    /** The server accepted the event stream. A quiet run may not emit data for minutes. */
+    onOpen?: () => void;
     automationId?: string | null;
     signal?: AbortSignal;
     onEvent?: (type: string, data: unknown) => void;

@@ -1,9 +1,9 @@
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, useReactFlow, useViewport } from '@xyflow/react';
 import type { XYPosition } from '@xyflow/system';
-import { Palette, Plus, X } from 'lucide-react';
+import { Layers, Palette, Plus, TriangleAlert, X } from 'lucide-react';
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { chipPlacement, compactChipText } from './edgeChip';
-import { EDGE_COLOR_KEYS, resolveEdgeColor } from './edgeColors';
+import { EdgeColourMenu } from './EdgeColourMenu';
 import { useEdgeCrossingVersion, useEdgeCrossings } from './EdgeCrossingContext';
 import { hopPath } from './edgeHops';
 import type { EdgeIdentity, LabelledEdgeProps, ToolLinkEdgeProps } from './edges.types';
@@ -24,7 +24,7 @@ import useTranslation from '@/hooks/useTranslation';
  *     spliced-in step keeps routing on the same branch
  *   • a "×" button that removes the connection, via
  *     `data.onDelete({ source, target })`
- *   • a palette button that swaps the row for eight colour dots + an
+ *   • a palette button that opens a menu with eight colour dots + an
  *     "auto" dot, via `data.onSetColor({ …identity, color|null })` — the
  *     connection's colour is definition data (edge.color, a palette key)
  * The callbacks + the `editable` flag are threaded in through `data`
@@ -59,23 +59,8 @@ const CLOSE_DELAY_MS = 220;
 // exactly the complaint (BFSF-331). In flow units.
 const ANCHOR_DEAD_ZONE = 60;
 
-/*
- * A note on where the label sits, because it has been moved and moved back.
- *
- * It sits ON the line, centred at the midpoint. Pushing it clear of the line
- * was tried and is worse: getSmoothStepPath puts the label point on the
- * vertical RISER whenever the two ends are not level, which is most edges
- * (cards differ in height), and the only direction that clears a riser is
- * sideways — into a gap that is 120px wide with the source node's port chips
- * already in it. The labels ended up on the cards.
- *
- * What made the line show THROUGH a label was never the position: the white
- * "1 record" chip has an opaque background and never had the problem, while
- * the branch chips were tinted at 15% alpha. Edges are painted before this
- * layer, so an opaque chip hides the line under it. That is the fix, and it
- * leaves the midpoint — which fits in the gap, and which spreads a fan of
- * branches apart on its own, since their targets are a card-height apart.
- */
+// Keep labels on the line. An opaque backing keeps the stroke from showing
+// through without shifting the label into a card or a port on a vertical riser.
 export function LabelledEdge({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, markerEnd, style }: LabelledEdgeProps) {
     const laneCount = data?.parallelCount || 1;
     const laneIndex = data?.parallelIndex || 0;
@@ -114,6 +99,9 @@ export function LabelledEdge({ id, source, target, sourceX, sourceY, targetX, ta
     // while you aim at them (and survive a stray mouseleave entirely).
     const [latched, setLatched] = useState(false);
     const [swatchesOpen, setSwatchesOpen] = useState(false);
+    const colourButton = useRef<HTMLButtonElement>(null);
+    const closeColours = useCallback(() => setSwatchesOpen(false), []);
+    const cluster = useRef<HTMLDivElement>(null);
     // EdgeLabelRenderer content lives inside the viewport transform, so at 2×
     // zoom the cluster would blow up into billboard-sized dots. Counter-scale
     // by the zoom (clamped so extreme zoom-out doesn't make it unhittable).
@@ -169,8 +157,13 @@ export function LabelledEdge({ id, source, target, sourceX, sourceY, targetX, ta
     // then/else edges underneath, but "match" / "otherwise" tells you nothing
     // about what the guard decided.
     const CHIP_TEXT: Record<string, string> = {
-        unrouted: 'never runs', on_error: 'on error', then: 'match', else: 'otherwise', default: 'otherwise',
-        pii_found: 'personal data', pii_clean: 'clean',
+        unrouted: t('automation_library.unrouted', 'never runs'),
+        on_error: t('automation_library.on_error', 'on error'),
+        then: t('automation_library.match', 'match'),
+        else: t('automation_library.otherwise', 'otherwise'),
+        default: t('automation_library.otherwise', 'otherwise'),
+        pii_found: t('automation_library.personal', 'personal data'),
+        pii_clean: t('automation_library.clean', 'clean'),
     };
     const chipText = CHIP_TEXT[kind as string] || kind;
     const semanticChip = !!CHIP_TEXT[kind as string];
@@ -210,6 +203,7 @@ export function LabelledEdge({ id, source, target, sourceX, sourceY, targetX, ta
         if (latchedRef.current || swatchesRef.current) return;
         closeTimer.current = setTimeout(() => {
             closeTimer.current = null;
+            if (cluster.current?.contains(document.activeElement)) return;
             setHovered(false);
             // Back to the midpoint, so the resting chip/badge sits where a
             // label belongs rather than wherever you last pointed.
@@ -255,8 +249,8 @@ export function LabelledEdge({ id, source, target, sourceX, sourceY, targetX, ta
 
     // Only while latched: a click anywhere else, or Escape, releases it.
     useEffect(() => {
-        if (!latched) return undefined;
-        const onDown = (e: MouseEvent) => { if (!(e.target as Element | null)?.closest?.('[data-edge-cluster]')) dismiss(); };
+        if (!latched || swatchesOpen) return undefined;
+        const onDown = (e: MouseEvent) => { if (!cluster.current?.contains(e.target as Node | null)) dismiss(); };
         const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') dismiss(); };
         document.addEventListener('mousedown', onDown, true);
         document.addEventListener('keydown', onKey);
@@ -264,11 +258,17 @@ export function LabelledEdge({ id, source, target, sourceX, sourceY, targetX, ta
             document.removeEventListener('mousedown', onDown, true);
             document.removeEventListener('keydown', onKey);
         };
-    }, [latched, dismiss]);
+    }, [latched, swatchesOpen, dismiss]);
 
-    const active = editable && (hovered || latched);
+    const active = editable && (hovered || latched || swatchesOpen);
     // The count-only chip (edgeChip.ts) only at rest: pointing at the line shows the whole label.
-    const compactChip = !!dataSummary && chipAt.compact && !anchor && !hovered && !latched;
+    const compact = chipAt.compact && !anchor && !hovered && !latched && !wrap;
+    const compactChip = !!dataSummary && compact;
+    const hasLabel = !!(showKindChip || dataSummary || wrap);
+    const warning = kind === 'unrouted' ? t('automation_library.unrouted_hint', 'This connection never runs. Reconnect it to a named output on the branch.') : undefined;
+    const shortWarning = !!warning && compact;
+    const showLayers = compactChip && !data?.fromPortLabels && (targetX - sourceX) / controlScale >= 48;
+    const controls = hasLabel ? 'absolute bottom-full pb-1 left-1/2 -translate-x-1/2' : 'relative';
 
     // The invisible hit band is measured in SCREEN pixels: a fixed flow-unit
     // width shrank to 12px at 0.5× zoom, and fitView lands below 1× on most
@@ -338,6 +338,7 @@ export function LabelledEdge({ id, source, target, sourceX, sourceY, targetX, ta
             {showCluster && (
                 <EdgeLabelRenderer>
                     <div
+                        ref={cluster}
                         data-edge-cluster
                         style={{
                             position: 'absolute',
@@ -365,28 +366,18 @@ export function LabelledEdge({ id, source, target, sourceX, sourceY, targetX, ta
                             // simply cannot find. 1001 clears a normal node (0)
                             // and a selected one, which React Flow elevates to
                             // 1000. On top is never worse than behind.
-                            zIndex: 1001,
+                            zIndex: active ? 1002 : 1001,
                         }}
-                        className="flex items-center gap-1 nodrag nopan"
-                        onMouseEnter={editable ? open : undefined}
-                        onMouseLeave={editable ? scheduleClose : undefined}
+                        className={`flex items-center nodrag nopan ${compact && showKindChip ? 'flex-col gap-0.5' : 'gap-1'}`}
+                        onFocus={open}
+                        onBlur={event => {
+                            if (!event.currentTarget.contains(event.relatedTarget) && !swatchesOpen) scheduleClose();
+                        }}
+                        onMouseEnter={editable || dataSummary ? open : undefined}
+                        onMouseLeave={editable || dataSummary ? scheduleClose : undefined}
                     >
-                        {/* The tint rides on an OPAQUE ground.
-
-                            The tones are 15% alpha — over the canvas exactly as
-                            designed, but over the line they label they let that
-                            line run straight through the text. That was the
-                            original complaint, and it is why the white "17
-                            records" chip never had it.
-
-                            The ground has to be a WRAPPER. It cannot share this
-                            span (a background-color cannot sit under another
-                            background-color), and it cannot be a ::before
-                            either: inside a stacking context a negative-z-index
-                            descendant still paints ABOVE its host's own
-                            background, so the ground would cover the tint
-                            instead of backing it. */}
-                        {wrap && !swatchesOpen && (
+                        {/* A separate opaque wrapper lets a tinted child cover the line. */}
+                        {wrap && (
                             <span
                                 className="text-[10px] font-medium px-1.5 py-0.5 rounded-full border bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border-default)] whitespace-nowrap"
                                 data-testid="wrap-chip"
@@ -394,14 +385,16 @@ export function LabelledEdge({ id, source, target, sourceX, sourceY, targetX, ta
                                 {wrapText}
                             </span>
                         )}
-                        {showKindChip && !swatchesOpen && (
+                        {showKindChip && (
                             <span className="inline-flex rounded-full bg-[var(--bg-primary)]">
                                 <span
-                                    className={`text-[10px] uppercase tracking-wide font-semibold px-1.5 py-0.5 rounded-full border ${tone}`}
+                                    className={`inline-flex items-center text-[11px] font-semibold rounded-full border ${tone} ${shortWarning ? 'p-0.5' : 'px-1.5 py-0.5'}`}
                                     style={chipTint || undefined}
-                                    title={kind === 'unrouted' ? 'Unlabelled connection from an If/Switch — the runtime never follows it. Delete it and drag from a branch port instead.' : undefined}
+                                    title={warning || chipText || undefined}
                                 >
-                                    {chipText}
+                                    {shortWarning
+                                        ? <TriangleAlert size={14} role="img" aria-label={warning} />
+                                        : chipText}
                                 </span>
                             </span>
                         )}
@@ -409,15 +402,16 @@ export function LabelledEdge({ id, source, target, sourceX, sourceY, targetX, ta
                             Clicking it opens the source step's full view, where
                             the data itself is. It stays visible while the
                             actions are up — they are siblings now, not rivals. */}
-                        {dataSummary && !swatchesOpen && (
+                        {dataSummary && (
                             <button
                                 type="button"
                                 onClick={(e) => { e.stopPropagation(); data?.onInspect?.(source); }}
-                                title={data?.piiTooltip || dataSummary.title || `Last run sent ${dataSummary.label} to the next step — click to see the data`}
+                                title={data?.piiTooltip || dataSummary.title || t('automation_library.inspect_records', 'Inspect the {records} sent to the next step', { records: dataSummary.label })}
                                 aria-label={compactChip ? dataSummary.label : undefined}
                                 data-compact={compactChip ? 'true' : undefined}
-                                className="pointer-events-auto text-[10px] font-semibold px-1.5 py-0.5 rounded-full border bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border-default)] shadow-sm hover:text-[var(--text-primary)] hover:border-[var(--accent)] tabular-nums whitespace-nowrap"
+                                className="pointer-events-auto inline-flex items-center justify-center gap-1 text-[11px] font-medium min-w-5 px-1.5 data-[compact]:px-1 py-0.5 rounded-full border bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border-default)] shadow-sm hover:text-[var(--text-primary)] hover:border-[var(--accent)] tabular-nums whitespace-nowrap"
                             >
+                                {showLayers && <Layers size={12} aria-hidden="true" />}
                                 {compactChip ? compactChipText(dataSummary) : dataSummary.label}
                             </button>
                         )}
@@ -427,44 +421,23 @@ export function LabelledEdge({ id, source, target, sourceX, sourceY, targetX, ta
                             between the same pair. sourceHandle remains as a
                             fallback for stale renders. */}
                         {editable && swatchesOpen && (
-                            <div className="flex items-center gap-1 px-1.5 py-1 rounded-full bg-[var(--bg-primary)] border border-[var(--border-default)] shadow-md">
-                                {EDGE_COLOR_KEYS.map((key) => {
-                                    const hex = resolveEdgeColor(key);
-                                    const isActive = data?.defColor === key;
-                                    return (
-                                        <button
-                                            key={key}
-                                            type="button"
-                                            title={`Colour this connection ${key}`}
-                                            aria-label={`Colour this connection ${key}`}
-                                            onClick={(e) => { e.stopPropagation(); data?.onSetColor?.({ ...identity(), color: key }); setSwatchesOpen(false); }}
-                                            className={`w-3 h-3 rounded-full shadow-sm hover:scale-125 transition ${isActive ? 'ring-2 ring-offset-1 ring-[var(--text-primary)]' : ''}`}
-                                            style={{ background: hex as string | undefined }}
-                                        />
-                                    );
-                                })}
-                                <button
-                                    type="button"
-                                    title={t('automations.edges.automatic_colour', 'Automatic colour')}
-                                    aria-label={t('automations.edges.automatic_colour', 'Automatic colour')}
-                                    onClick={(e) => { e.stopPropagation(); data?.onSetColor?.({ ...identity(), color: null }); setSwatchesOpen(false); }}
-                                    className={`w-3 h-3 rounded-full border border-[var(--text-tertiary)] bg-[var(--bg-primary)] shadow-sm hover:scale-125 transition relative overflow-hidden ${data?.defColor ? '' : 'ring-2 ring-offset-1 ring-[var(--text-primary)]'}`}
-                                >
-                                    <span className="absolute inset-x-0 top-1/2 rotate-45 border-t border-[var(--text-tertiary)]" />
-                                </button>
-                            </div>
+                            <EdgeColourMenu
+                                anchorRef={colourButton}
+                                value={data?.defColor}
+                                onSelect={color => data?.onSetColor?.({ ...identity(), color })}
+                                onClose={closeColours}
+                            />
                         )}
-                        {editable && !swatchesOpen && (
-                            <>
-                                {/* "+" keeps a dimmed resting state — the only
-                                    hint that a connection is interactive at
-                                    all. The other two appear on hover. */}
+                        {editable && (
+                            <div className={`${controls} flex items-center gap-1 ${!active && hasLabel ? 'pointer-events-none' : 'pointer-events-auto'}`}>
+                                {/* Keep the label centred over its line. Hidden buttons
+                                    must not reserve space against either step. */}
                                 <button
                                     type="button"
                                     title={t('automations.edges.insert_a_step_here', 'Insert a step here')} aria-label={t('automations.edges.insert_a_step_here', 'Insert a step here')}
                                     onClick={(e) => { e.stopPropagation(); data?.onInsert?.(identity()); }}
-                                    style={{ opacity: active ? 1 : (compactChip ? 0 : 0.35), transition: 'opacity 120ms ease' }}
-                                    className="flex items-center justify-center w-5 h-5 rounded-full bg-[var(--accent)] text-white shadow-sm hover:opacity-90"
+                                    style={{ opacity: active ? 1 : (hasLabel ? 0 : 0.35), transition: 'opacity 120ms ease' }}
+                                    className="flex items-center justify-center size-6 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] shadow-sm hover:opacity-90"
                                 >
                                     <Plus size={12} strokeWidth={2.5} />
                                 </button>
@@ -479,11 +452,14 @@ export function LabelledEdge({ id, source, target, sourceX, sourceY, targetX, ta
                                 {data?.onSetColor && (
                                     <button
                                         type="button"
+                                        ref={colourButton}
+                                        aria-haspopup="menu"
+                                        aria-expanded={swatchesOpen}
                                         title={t('automations.edges.colour_this_connection', 'Colour this connection')}
                                         aria-label={t('automations.edges.colour_this_connection', 'Colour this connection')}
-                                        onClick={(e) => { e.stopPropagation(); setSwatchesOpen(true); }}
+                                        onClick={(e) => { e.stopPropagation(); setSwatchesOpen(current => !current); }}
                                         style={{ opacity: active ? 1 : 0, pointerEvents: active ? 'all' : 'none', transition: 'opacity 120ms ease' }}
-                                        className="flex items-center justify-center w-5 h-5 rounded-full bg-[var(--bg-primary)] border border-[var(--border-default)] text-[var(--text-secondary)] shadow-sm hover:text-[var(--text-primary)] hover:border-[var(--accent)]"
+                                        className={`${hasLabel ? '' : 'absolute right-full mr-1'} flex items-center justify-center size-6 rounded-full bg-[var(--bg-primary)] border border-[var(--border-default)] text-[var(--text-secondary)] shadow-sm hover:text-[var(--text-primary)] hover:border-[var(--accent)]`}
                                     >
                                         <Palette size={12} strokeWidth={2} />
                                     </button>
@@ -494,12 +470,12 @@ export function LabelledEdge({ id, source, target, sourceX, sourceY, targetX, ta
                                         title={t('automations.edges.remove_this_connection', 'Remove this connection')} aria-label={t('automations.edges.remove_this_connection', 'Remove this connection')}
                                         onClick={(e) => { e.stopPropagation(); (data.onDelete as (identity: EdgeIdentity) => void)(identity()); }}
                                         style={{ opacity: active ? 1 : 0, pointerEvents: active ? 'all' : 'none', transition: 'opacity 120ms ease' }}
-                                        className="flex items-center justify-center w-5 h-5 rounded-full bg-[var(--bg-primary)] border border-[var(--border-default)] text-[var(--text-secondary)] shadow-sm hover:text-red-500 hover:border-red-400"
+                                        className={`${hasLabel ? '' : 'absolute left-full ml-1'} flex items-center justify-center size-6 rounded-full bg-[var(--bg-primary)] border border-[var(--border-default)] text-[var(--text-secondary)] shadow-sm hover:text-[var(--error-ink)] hover:border-[var(--error)]`}
                                     >
                                         <X size={12} strokeWidth={2.5} />
                                     </button>
                                 )}
-                            </>
+                            </div>
                         )}
                     </div>
                 </EdgeLabelRenderer>

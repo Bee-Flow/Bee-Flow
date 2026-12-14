@@ -27,12 +27,18 @@ export function looksLikeSideEffect(toolName: unknown): boolean {
     return String(toolName).split(/[_.]/).some(tok => SIDE_EFFECT_VERBS.has(tok));
 }
 
+function integrationOf(step: StepNodeProps['data']['step']) {
+    const app = step.appId ?? step.integrationId ?? step.app;
+    return typeof app === 'string' ? app : null;
+}
+
 export default function IntegrationActionNode({ id, data }: StepNodeProps) {
     const { t } = useTranslation();
     const { step, runStep, issues, onAddAfter } = data;
-    const tool = step.tool || 'unknown_tool';
+    // Older definitions store the action separately from the integration.
+    const tool = step.tool || (typeof step.action === 'string' ? step.action : '');
     const sideEffect = step.sideEffect ?? looksLikeSideEffect(tool);
-    const friendlyTool = humanizeToolName(tool);
+    const friendlyTool = tool ? humanizeToolName(tool) : t('automation_library.choose_action', 'Choose an action');
     const iterates = !!step.forEach?.overRef;
 
     const badges = (sideEffect || iterates) ? (
@@ -52,11 +58,11 @@ export default function IntegrationActionNode({ id, data }: StepNodeProps) {
 
     return (
         <StepNodeBase
-            icon={<IntegrationLogo tool={tool} size={16} fallback={<Wrench size={14} />} />}
+            icon={<IntegrationLogo integrationId={integrationOf(step)} tool={tool} size={16} fallback={<Wrench size={14} />} />}
             typeLabel={nodeTypeLabel('integration_action')}
             help={nodeHelp('integration_action')}
             name={step.label || friendlyTool}
-            sub={friendlyTool}
+            sub={step.label && step.label !== friendlyTool ? friendlyTool : undefined}
             subTitle={tool}
             badges={badges}
             runStep={runStep}

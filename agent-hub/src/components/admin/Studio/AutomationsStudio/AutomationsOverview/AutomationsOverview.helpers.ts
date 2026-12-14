@@ -5,6 +5,10 @@ export const VIEW_KEY = 'automationsOverviewView';
 
 export const SORT_KEY = 'automationsOverviewSort';
 
+export const REVERSE_KEY = 'automationsOverviewReverse';
+
+export const FOLDER_GROUP_KEY = 'automationsCardsByFolder';
+
 export const GROUP_KEY = 'automationsOverviewGroup';
 
 // The column every view shares on a wide screen: the toolbar, the table, the
@@ -22,22 +26,17 @@ export function store(key: string, value: string) {
     try { scopedStorage.setItem(key, value); } catch (err) { logger.debug('storage best-effort', err); }
 }
 
-// The columns by the overview's OWN width (@container/overview). A laptop
-// keeps what answers "is it on, did it work": Automation · Status · Last run,
-// with Trigger from 60rem. Next run joins at 76rem and Updated (what the
-// default sort orders by) at 100rem, so a wide screen gets more to read rather
-// than the same three facts spread further apart. A hidden cell takes no
-// track, so header and rows stay aligned at every stage.
-export const LIST_GRID = 'grid grid-cols-[minmax(0,1fr)_90px_minmax(150px,190px)_32px] '
-    + '@[60rem]/overview:grid-cols-[minmax(0,1fr)_minmax(140px,200px)_90px_minmax(150px,190px)_32px] '
-    + '@[76rem]/overview:grid-cols-[minmax(0,1fr)_minmax(140px,200px)_90px_minmax(150px,190px)_140px_32px] '
-    + '@[100rem]/overview:grid-cols-[minmax(0,1fr)_minmax(140px,200px)_90px_minmax(150px,190px)_140px_110px_32px]';
+// The smallest table places status and run history below the title. As more
+// space becomes available, header and cells gain columns at the same time.
+export const LIST_GRID = 'grid grid-cols-[auto_minmax(0,1fr)_36px] '
+    + '@[38rem]/overview:grid-cols-[minmax(0,1fr)_6rem_13rem_36px] '
+    + '@[54rem]/overview:grid-cols-[minmax(0,1fr)_minmax(9rem,12rem)_6rem_13rem_36px] '
+    + '@[68rem]/overview:grid-cols-[minmax(0,1fr)_minmax(9rem,12rem)_6rem_13rem_10rem_36px] '
+    + '@[84rem]/overview:grid-cols-[minmax(0,1fr)_minmax(9rem,14rem)_6rem_14rem_10rem_8rem_36px]';
 
-export const WITH_TRIGGER = 'hidden @[60rem]/overview:block';
-
-export const WITH_NEXT_RUN = 'hidden @[76rem]/overview:block';
-
-export const WITH_UPDATED = 'hidden @[100rem]/overview:block';
+export const WITH_TRIGGER = 'hidden @[54rem]/overview:block';
+export const WITH_NEXT_RUN = 'hidden @[68rem]/overview:block';
+export const WITH_UPDATED = 'hidden @[84rem]/overview:block';
 
 // Which sort a column header stands for; a header without one is not sortable.
 export const COL_SORT: Record<string, string> = { name: 'name', status: 'status', lastRun: 'lastRun', nextRun: 'nextRun', updated: 'updated' };

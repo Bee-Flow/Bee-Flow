@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 import useTranslation from '@/hooks/useTranslation';
+import { modKeyLabel } from '@/utils/platform';
 import { setStudioMenuHidden, useStudioMenuHidden } from '@/hooks/useStudioChrome';
 import { useAutomationCounts } from '@/api/queries/automation/meta';
 import { IconPicker as IconPickerJsx } from './flow/stepIcons';
@@ -139,12 +140,15 @@ export default function BuilderHeader(props: BuilderHeaderProps) {
     const menuHidden = useStudioMenuHidden();
     const hideMenu = t('automations.header.hide_menu', 'Hide the Studio menu');
     const showMenu = t('automations.header.show_menu', 'Show the Studio menu');
+    const mod = modKeyLabel();
+    const modifier = mod === '⌘' ? mod : `${mod}+`;
+    const assistantLabel = t('automations.assistant.open', 'Ask the assistant (⌘J)').replace('⌘', modifier);
     const browse = isStepMode ? t('automations.header.browse_steps', 'Browse Steps') : t('automations.header.browse', 'Browse automations');
 
     return (
         // The container sits on the wrapper so the bar's own grid can answer it too.
         <div className="@container/bar">
-            <div className="grid grid-cols-[minmax(0,auto)_1fr_auto] @max-[640px]/bar:grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-6 @max-[1280px]/bar:gap-x-3 @max-[640px]/bar:gap-x-2 h-[52px] px-3.5 @max-[640px]/bar:px-2 bg-[var(--bg-card)] border-b border-[var(--border-default)] text-[12px] text-[var(--text-primary)] min-w-0">
+            <div className="grid grid-cols-[minmax(0,auto)_1fr_auto] @max-[850px]/bar:grid-cols-[minmax(0,1fr)_auto] @max-[850px]/bar:gap-y-1.5 @max-[850px]/bar:py-2 items-center gap-x-6 @max-[1280px]/bar:gap-x-3 @max-[640px]/bar:gap-x-2 min-h-[52px] px-3.5 @max-[640px]/bar:px-2 bg-[var(--bg-card)] border-b border-[var(--border-default)] text-[12px] text-[var(--text-primary)] min-w-0">
                 <div className="flex items-center gap-2.5 @max-[640px]/bar:gap-1 min-w-0 overflow-hidden">
                     {/* A host with its own back button (the playbook run page)
                         passes no onBack, so the room never shows two arrows. */}
@@ -179,7 +183,7 @@ export default function BuilderHeader(props: BuilderHeaderProps) {
                             <TriggerGlyph kind={triggerKind} scoped={!!scope} size={14} />
                         </div>
                     )}
-                    <TitleField title={title} scope={scope} onRename={onRename} onExitScope={onExitScope} onDeleteLayer={onDeleteLayer} />
+                    <TitleField title={title || (isStepMode ? t('automations.library.newBlock', 'New building block') : t('studio_misc.overview.new_automation', 'New automation'))} scope={scope} onRename={onRename} onExitScope={onExitScope} onDeleteLayer={onDeleteLayer} />
                     {isStepMode ? (
                         <>
                             <CategoryField value={step?.category || ''} onCommit={onSetStepCategory} />
@@ -203,27 +207,27 @@ export default function BuilderHeader(props: BuilderHeaderProps) {
                     gives way instead (the cluster used to overflow leftwards over the
                     view switcher at 1024px, while at 1440px the name was cut at half
                     the bar with room to spare: the old 1fr_auto_1fr split). */}
-                <div className="flex items-center gap-2 @max-[640px]/bar:gap-1 justify-end">
+                <div className="flex items-center gap-2 @max-[640px]/bar:gap-1 justify-end @max-[850px]/bar:col-span-full @max-[850px]/bar:flex-wrap">
                     {tab === 'build' && onUndo && (
                         <div className="flex items-center gap-0.5 @max-[640px]/bar:hidden">
                             <button type="button" onClick={() => onUndo()} disabled={!canUndo} className={ICON_BTN}
                                 aria-label={t('automations.header.undo', 'Undo')}
                                 // The canvas undo, not a saved version.
-                                title={t('automations.header.undo_title', 'Undo your last canvas change (⌘Z). This is not a saved version.')}>
+                                title={t('automations.header.undo_title', 'Undo your last canvas change (⌘Z). This is not a saved version.').replace('⌘', modifier)}>
                                 <Undo2 size={15} />
                             </button>
                             <button type="button" onClick={() => onRedo?.()} disabled={!canRedo} className={ICON_BTN}
                                 aria-label={t('automations.header.redo', 'Redo')}
-                                title={t('automations.header.redo_title', 'Redo your last undone canvas change (⌘⇧Z)')}>
+                                title={t('automations.header.redo_title', 'Redo your last undone canvas change (⌘⇧Z)').replace('⌘', modifier).replace('⇧', mod === '⌘' ? '⇧' : 'Shift+')}>
                                 <Redo2 size={15} />
                             </button>
                         </div>
                     )}
                     {!isStepMode && onAssistant && <button type="button" onClick={() => onAssistant()} aria-pressed={assistantOpen}
-                        title={t('automations.assistant.open', 'Ask the assistant (⌘J)')} aria-label={t('automations.assistant.open', 'Ask the assistant (⌘J)')}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-default)] px-2.5 py-1.5 text-[var(--type-ai)] hover:bg-[var(--bg-secondary)]">
+                        title={assistantLabel} aria-label={assistantLabel} aria-keyshortcuts="Control+j Meta+j"
+                        className="inline-flex items-center min-h-9 gap-1.5 rounded-lg border border-[var(--border-default)] px-2.5 py-1.5 text-[color-mix(in_srgb,var(--type-ai)_82%,var(--text-primary))] hover:bg-[var(--bg-tertiary)] aria-pressed:bg-[var(--type-ai)]/10 aria-pressed:border-[var(--type-ai)]/40">
                         {/* The word stays at every width (owner, 2026-11-04): a sparkle alone is not a door anybody reads as "ask for help". */}
-                        <Sparkles size={13} /><span className="whitespace-nowrap">{t('automations.assistant.title', 'Assistant')}</span><kbd className="@max-[1600px]/bar:hidden text-[10px]">⌘ J</kbd>
+                        <Sparkles size={13} /><span className="whitespace-nowrap">{t('automations.assistant.title', 'Assistant')}</span><kbd className="@max-[1600px]/bar:hidden text-xs">{mod} J</kbd>
                     </button>}
                     <SavingPill state={savingState} settled={tab === 'settings'} readOnly={live.managed} />
                     {isStepMode ? (

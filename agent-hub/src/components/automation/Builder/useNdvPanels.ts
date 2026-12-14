@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, PointerEvent as ReactPointerEvent, SetStateAction } from 'react';
 import scopedStorage from '@/utils/scopedStorage';
+import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { COL_MAX, COL_MIN, INPUT_DEFAULT, OUTPUT_DEFAULT, type NdvNarrowSide, type NdvSide } from './ndv/ndvLayout';
 
 /** What the step editor's chrome reads off this hook. */
@@ -13,7 +14,7 @@ export interface NdvPanels {
     narrowSide: NdvNarrowSide;
     setNarrowSide: Dispatch<SetStateAction<NdvNarrowSide>>;
     quickOutputOpen: boolean;
-    setQuickOutputOpen: Dispatch<SetStateAction<boolean>>;
+    setQuickOutputOpen: (open: boolean) => void;
     inputW: number;
     outputW: number;
     /** True once the user dragged the column: the layout then keeps its width. */
@@ -41,7 +42,7 @@ const NARROW_SIDES: readonly NdvNarrowSide[] = ['input', 'output', 'none'];
  * the step editor that outlives the step being edited, so all of it is
  * persisted per user and none of it is derived from props.
  */
-export default function useNdvPanels(): NdvPanels {
+export default function useNdvPanels(stepId?: string, hasOutput = true): NdvPanels {
     // Collapsible Input / Output columns (persisted per-user).
     const [inputOpen, setInputOpen] = useState(() => scopedStorage.getItem('ndvInputOpen') !== '0');
     const [outputOpen, setOutputOpen] = useState(() => scopedStorage.getItem('ndvOutputOpen') !== '0');
@@ -54,12 +55,19 @@ export default function useNdvPanels(): NdvPanels {
         return v && NARROW_SIDES.includes(v) ? v : 'input';
     });
     useEffect(() => { scopedStorage.setItem('ndvNarrowSide', narrowSide); }, [narrowSide]);
-    // The quick view's own output strip. Separate from the full view's column:
-    // pressing Execute here used to produce nothing on screen at all — the
-    // result landed in a column this dialog does not render — so the only way to
-    // see what a step returned was to expand to the full view.
-    const [quickOutputOpen, setQuickOutputOpen] = useState(() => scopedStorage.getItem('ndvQuickOutput') !== '0');
-    useEffect(() => { scopedStorage.setItem('ndvQuickOutput', quickOutputOpen ? '1' : '0'); }, [quickOutputOpen]);
+    // Give empty steps the full settings area. Opening an empty strip to
+    // enter sample data must not change the default on other steps.
+    const [expanded, setExpanded] = useState<boolean | null>(null);
+    useAdjustOnChange([stepId], () => setExpanded(null));
+    const [preferResults, setPreferResults] = useState(() => scopedStorage.getItem('ndvQuickOutput') !== '0');
+    const quickOutputOpen = expanded ?? (hasOutput && preferResults);
+    const setQuickOutputOpen = (open: boolean) => {
+        setExpanded(open);
+        if (hasOutput) {
+            setPreferResults(open);
+            scopedStorage.setItem('ndvQuickOutput', open ? '1' : '0');
+        }
+    };
 
     // Resizable Input / Output column widths (persisted). Drag the inner edge
     // of either column to make it wider/narrower (Parameters takes the rest).

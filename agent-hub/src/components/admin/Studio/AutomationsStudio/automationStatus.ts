@@ -32,7 +32,7 @@ export interface StatusPart {
     text: string;
 }
 
-function isNeverLive(r: AutomationStatusInput): boolean {
+export function isNeverLive(r: AutomationStatusInput): boolean {
     if (typeof r.neverLive === 'boolean') return r.neverLive;
     if (r.liveVersion !== undefined) return r.liveVersion == null;
     return !!r.isDraft;

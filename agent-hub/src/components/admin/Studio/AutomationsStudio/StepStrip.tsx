@@ -1,7 +1,8 @@
 import {
-    ChevronRight, Database, Flag, GitBranch, Pause, Plug, Repeat, ShieldCheck, Sparkles, Zap,
+    Bell, ClipboardList, Code2, Database, FileInput, FileOutput, FileText, Flag, Filter, GitBranch, Globe, ListTree,
+    Pause, Plug, Presentation, Repeat, ShieldCheck, ShieldQuestion, Sparkles, Table2, Zap,
 } from 'lucide-react';
-import type { ComponentType } from 'react';
+import { Fragment, type ComponentType } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import IntegrationLogo from '@/components/automation/Builder/flow/nodes/IntegrationLogo';
 import { StepIcon } from '@/components/automation/Builder/flow/stepIcons';
@@ -19,6 +20,13 @@ const FAMILY_ICON: Record<string, IconType> = {
     trigger: Zap, ai: Sparkles, app: Plug, branch: GitBranch, loop: Repeat, data: Database, pause: Pause, guard: ShieldCheck, end: Flag,
 };
 
+const STEP_GLYPH: Record<string, IconType> = {
+    http_request: Globe, filter: Filter, flatten: ListTree, code: Code2, datatable: Table2,
+    notification: Bell, notify: Bell, form_page: ClipboardList, approval: ShieldQuestion,
+    read_table: FileInput, table: Table2, write_table: FileOutput, generate_document: FileText, fill_document: FileText,
+    presentation: Presentation, slide: Presentation,
+};
+
 interface Chip {
     key: string;
     type: string;
@@ -31,13 +39,13 @@ interface Chip {
     label: string;
 }
 
-function Glyph({ chip, size, automation }: { chip: Chip; size: number; automation: unknown }) {
+function Glyph({ chip, size, automation }: { chip: Chip; size: number; automation: AutomationRecord }) {
     if (chip.type === 'trigger') {
-        const Fallback = TRIGGER_ICONS[triggerGlyphKeyOf(automation as AutomationRecord)];
+        const Fallback = TRIGGER_ICONS[triggerGlyphKeyOf(automation)];
         const fallback = <Fallback size={size} aria-hidden />;
         return chip.provider ? <Logo integrationId={chip.provider} size={size} fallback={fallback} /> : fallback;
     }
-    const Fallback = FAMILY_ICON[chip.family] || Zap;
+    const Fallback = STEP_GLYPH[chip.type] || FAMILY_ICON[chip.family] || Zap;
     const fallback = <Fallback size={size} aria-hidden />;
     if (chip.icon) return <Icon name={chip.icon} size={size} fallback={fallback} />;
     if (chip.type === 'integration_action' && (chip.app || chip.action)) {
@@ -57,40 +65,42 @@ const NEUTRAL_CHIP = 'bg-[var(--bg-secondary)] text-[var(--text-secondary)]';
  * carry the builder's step-family colours, so "AI, then a branch, then a
  * table" reads as a colour rhythm, not a row of identical grey circles.
  */
-export default function StepStrip({ automation, small = false }: { automation: unknown; small?: boolean }) {
+export default function StepStrip({ automation, small = false }: { automation: AutomationRecord; small?: boolean }) {
     const { t } = useTranslation();
-    const { chips, more, empty } = stripModelOf(automation, t) as { chips: Chip[]; more: number; empty: boolean };
-    if (empty) {
-        return <span className="text-[11px] text-[var(--text-tertiary)]" data-testid="overview-step-strip">{t('studio_misc.overview.no_steps', 'No steps yet')}</span>;
-    }
-    const box = small ? 'h-5 w-5' : 'h-6 w-6';
-    const triggerTile = TONE_CLASSES[triggerToneOf(automation as AutomationRecord)].tile;
-    const px = small ? 12 : 13;
+    const { chips, more, empty } = stripModelOf(automation, t, small ? 4 : 5) as { chips: Chip[]; more: number; empty: boolean };
+    const triggerTile = TONE_CLASSES[triggerToneOf(automation)].tile;
+    const px = small ? 14 : 16;
+    const box = small ? 'size-7' : 'size-7 @[19rem]/card:size-8';
+    const connector = <span aria-hidden="true" className="h-px flex-1 min-w-0 max-w-6 bg-[var(--text-tertiary)]/50" />;
+    const summary = empty ? t('studio_misc.overview.no_steps', 'No steps yet') : flowSummaryOf(automation, t);
     return (
         <span
             role="img"
-            aria-label={flowSummaryOf(automation, t)}
+            aria-label={summary}
+            title={summary}
             data-testid="overview-step-strip"
-            className="flex items-center gap-0.5 min-w-0 overflow-hidden"
+            className={`flex items-center justify-center min-w-0 overflow-hidden rounded-lg border border-[var(--border-default)]/70 bg-[var(--bg-tertiary)]/40 [background-image:radial-gradient(var(--border-default)_0.75px,transparent_0.85px)] [background-size:10px_10px] ${small ? 'p-2' : 'px-2 py-2.5 @[19rem]/card:p-3'}`}
         >
-            {chips.map((chip, i) => (
-                <span key={chip.key} className="inline-flex items-center gap-0.5 shrink-0">
-                    {i > 0 && <ChevronRight size={10} aria-hidden className="text-[var(--text-tertiary)] opacity-60" />}
-                    <span
-                        title={chip.label}
-                        data-testid="overview-step-chip"
-                        data-family={chip.family}
-                        className={`inline-flex ${box} items-center justify-center rounded-md ${chip.type === 'trigger' ? triggerTile : FAMILY_TILE[chip.family] || NEUTRAL_CHIP}`}
-                    >
-                        <Glyph chip={chip} size={px} automation={automation} />
+            {empty ? <span className="py-1.5 text-xs text-[var(--text-secondary)]">{summary}</span> : chips.map((chip, i) => (
+                <Fragment key={chip.key}>
+                    {i > 0 && connector}
+                    <span className={`${box} min-w-6 rounded-lg bg-[var(--bg-card)] shadow-xs ring-1 ring-[var(--border-default)]`}>
+                        <span
+                            title={chip.label}
+                            data-testid="overview-step-chip"
+                            data-family={chip.family}
+                            className={`flex size-full items-center justify-center rounded-lg border-2 border-[var(--bg-card)] ${chip.type === 'trigger' ? triggerTile : FAMILY_TILE[chip.family] || NEUTRAL_CHIP}`}
+                        >
+                            <Glyph chip={chip} size={px} automation={automation} />
+                        </span>
                     </span>
-                </span>
+                </Fragment>
             ))}
             {more > 0 && (
-                <span className="inline-flex items-center gap-0.5 shrink-0">
-                    <ChevronRight size={10} aria-hidden className="text-[var(--text-tertiary)] opacity-60" />
-                    <span className={`inline-flex ${box} min-w-6 px-1 items-center justify-center rounded-md bg-[var(--bg-secondary)] text-[10px] font-medium tabular-nums text-[var(--text-tertiary)]`} data-testid="overview-step-more">+{more}</span>
-                </span>
+                <>
+                    {connector}
+                    <span className={`inline-flex ${box} min-w-fit px-1 items-center justify-center rounded-lg bg-[var(--bg-card)] shadow-xs ring-1 ring-[var(--border-default)] text-xs font-medium tabular-nums text-[var(--text-secondary)]`} data-testid="overview-step-more">+{more}</span>
+                </>
             )}
         </span>
     );

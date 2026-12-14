@@ -123,7 +123,10 @@ export default function DiagramOverlays(p: DiagramOverlaysProps) {
                 stacks. The build banner is also the lock notice while the
                 AI holds structural edits. Capped so it never runs under
                 the zoom stack or the minimap. */}
-            <Panel position="bottom-center" style={{ maxWidth: 'calc(100% - 440px)' }}>
+            <Panel
+                position="bottom-center"
+                className="w-max max-w-[calc(100%-30rem)] left-[calc(50%+3rem)]! @max-[64rem]/canvas:left-[calc(50%+1.5rem)]! @max-[64rem]/canvas:bottom-11! @max-[64rem]/canvas:max-w-[calc(100%-6rem)]"
+            >
                 <AnySouthBar
                     runFocus={p.runFocus}
                     onDismissRun={p.onDismissRunBanner}
@@ -177,7 +180,7 @@ export default function DiagramOverlays(p: DiagramOverlaysProps) {
             {/* North-east zone: the "Lines" lens (where there are lines) and
                 the legend behind the help button. */}
             {!shortCanvas && (
-                <Panel position="top-right">
+                <Panel position="top-right" className="@max-[37rem]/canvas:top-10!">
                     <div className="flex flex-col items-end gap-1.5">
                         <div className="flex items-start gap-1.5">
                             {(definition.edges || []).length > 0 && (
@@ -197,6 +200,7 @@ export default function DiagramOverlays(p: DiagramOverlaysProps) {
                 </Panel>
             )}
             {!shortCanvas && <MiniMap
+                className="@max-[64rem]/canvas:hidden!"
                 pannable
                 zoomable
                 // South-east zone: 160×96 (design 1a).

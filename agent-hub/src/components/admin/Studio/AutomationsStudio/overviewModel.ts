@@ -13,81 +13,33 @@
  * overview asks "what is on, what is off, what is broken" — and broken is a
  * run outcome on an automation that is otherwise live.
  */
+import { isNeverLive } from './automationStatus';
 import { nodeTypeLabel, stepFamily } from '@/components/automation/Builder/flow/nodeDefs';
 import { describeCron } from '@/components/automation/Builder/flow/scheduleBuilderUtils';
 import { APP_EVENT_TYPE_LABEL } from '@/components/automation/Builder/flow/triggerLabels';
+import { folderPath } from '@/components/automation/folderTree';
+import { STATUS_TOKENS, tokenFor } from '@/components/shared/statusTokens';
 import { automation as lifecycleOf } from '@/components/shared/statusOf';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { ProjectContextPillProject } from '@/components/chat/ProjectContextPill';
-
-/** One step of an automation's definition, as the list rows read it. */
-export interface AutomationStep {
-    id?: string;
-    type?: string;
-    label?: string;
-    icon?: string;
-    app?: string;
-    action?: string;
-    [key: string]: unknown;
-}
-
-type DateLike = string | number | Date | null | undefined;
-
-/** What an automation's definition holds, as far as the list rows read it. */
-export interface AutomationDefinition {
-    trigger?: { id?: string; kind?: string; appEvent?: { provider: string; event: string } } | null;
-    steps?: AutomationStep[] | null;
-}
-
-/** An automation (or prompt task) as the library lists it: every member may be missing. */
-export interface AutomationRecord {
-    id: string;
-    title?: string;
-    description?: string | null;
-    isActive?: boolean;
-    isDraft?: boolean;
-    liveVersion?: number | null;
-    neverLive?: boolean;
-    pendingChanges?: number;
-    myRole?: string | null;
-    lastStatus?: string | null;
-    lastRunAt?: DateLike;
-    nextRunAt?: string | null;
-    updatedAt?: DateLike;
-    createdAt?: DateLike;
-    folderId?: string | null;
-    triggerType?: string;
-    scheduleCron?: string;
-    scheduleTz?: string;
-    repeatInterval?: string;
-    /** The row may carry the full definition (an AutomationDefinition) or none. */
-    definition?: unknown;
-    [key: string]: unknown;
-}
-
-/** The set of automations running right now. */
-export interface RunIdSet {
-    has(id: string | undefined): boolean;
-}
-
-/** One lane of the board. */
-export interface OverviewLane {
-    id: string;
-    label: string;
-    rows: AutomationRecord[];
-}
+import type { AutomationDefinition, AutomationRecord, AutomationStep, DateLike, OverviewLane, RunIdSet } from './AutomationsOverview.types';
+export type { AutomationDefinition, AutomationRecord, AutomationStep, OverviewLane, RunIdSet } from './AutomationsOverview.types';
 
 export const VIEWS = Object.freeze(['list', 'cards', 'board']);
 export const SORTS = Object.freeze(['updated', 'name', 'lastRun', 'nextRun', 'status']);
 export const GROUPS = Object.freeze(['status', 'trigger', 'folder']);
-const STATE_FILTERS = Object.freeze(['all', 'live', 'paused', 'draft', 'failing', 'running']);
-export const TRIGGER_KINDS = Object.freeze(['schedule', 'manual', 'webhook', 'app_event']);
+const STATE_FILTERS = Object.freeze(['all', 'live', 'paused', 'draft', 'failing', 'running', 'waiting']);
+const STANDARD_LANES = ['schedule', 'manual', 'webhook', 'app_event'];
+export const TRIGGER_KINDS = Object.freeze([...STANDARD_LANES, 'form', 'app_trigger', 'agent_call']);
 
 const TRIGGER_LABEL: Readonly<Record<string, string>> = Object.freeze({
     schedule: 'Schedule',
     manual: 'Manual',
     webhook: 'Webhook',
     app_event: 'App event',
+    form: 'Form submitted',
+    app_trigger: 'App button',
+    agent_call: 'Called by an agent',
     other: 'Other',
 });
 
@@ -102,6 +54,9 @@ const TRIGGER_LABEL_KEY: Readonly<Record<string, string>> = Object.freeze({
     manual: 'studio_misc.overview.trigger_manual',
     webhook: 'studio_misc.overview.trigger_webhook',
     app_event: 'studio_misc.overview.trigger_app_event',
+    form: 'studio_misc.overview.trigger_form',
+    app_trigger: 'studio_misc.overview.trigger_app_trigger',
+    agent_call: 'studio_misc.overview.trigger_agent_call',
     other: 'studio_misc.overview.trigger_other',
 });
 
@@ -123,22 +78,28 @@ export function statusLabelOf(status: string, t: TranslateFn | null | undefined)
     return t && STATUS_LABEL_KEY[status] ? t(STATUS_LABEL_KEY[status], en) : en;
 }
 
-/** The trigger kind the way AutomationRow reads it — column first, definition second. */
-export function triggerKindOf(a: AutomationRecord | null | undefined) {
-    const kind = a?.triggerType || (a?.definition as AutomationDefinition | null | undefined)?.trigger?.kind || 'manual';
-    return TRIGGER_KINDS.includes(kind) ? kind : 'other';
+/**
+ * Older templates could save the default manual column on a draft even
+ * with a different trigger in its definition. Once published, the columns
+ * describe what runs, while the definition may already contain new edits.
+ */
+export function triggerOf(a: AutomationRecord | null | undefined) {
+    const trigger = (a?.definition as AutomationDefinition | null | undefined)?.trigger;
+    const draft = a && isNeverLive(a);
+    const kind = (draft && trigger?.kind) || a?.triggerType || trigger?.kind || 'manual';
+    const schedule = draft || !a?.triggerType ? trigger?.schedule : null;
+    return {
+        kind,
+        appEvent: kind === 'app_event' && !a?.pendingChanges ? trigger?.appEvent ?? null : null,
+        cron: schedule?.cron ?? a?.scheduleCron,
+        tz: schedule?.tz ?? a?.scheduleTz,
+    };
 }
 
-/**
- * The trigger kinds the overview's filter folds into "Other", still named in
- * a row's own text: "Form submitted" says more than "Other".
- */
-const OTHER_KIND_TEXT: Readonly<Record<string, [string, string]>> = Object.freeze({
-    form: ['studio_misc.overview.trigger_form', 'Form submitted'],
-    app_trigger: ['studio_misc.overview.trigger_app_trigger', 'App button'],
-    agent_call: ['studio_misc.overview.trigger_agent_call', 'Called by an agent'],
-    layer_input: ['studio_misc.overview.trigger_layer_input', 'Flowlet input'],
-});
+export function triggerKindOf(a: AutomationRecord | null | undefined) {
+    const { kind } = triggerOf(a);
+    return TRIGGER_KINDS.includes(kind) ? kind : 'other';
+}
 
 /** "meeting-notes" → "Meeting notes"; "meeting.processed" → "meeting processed". */
 const words = (s: string) => String(s || '').replace(/[-_.]+/g, ' ').trim();
@@ -156,21 +117,12 @@ function appEventText(ev: { provider: string; event: string }) {
 
 /** "Every day at 09:00 · Europe/Amsterdam", "New email (Gmail)", "Started by hand". */
 export function triggerTextOf(a: AutomationRecord | null | undefined, t: TranslateFn | null | undefined) {
-    const kind = triggerKindOf(a);
-    if (kind === 'schedule' && a?.scheduleCron) {
-        return `${describeCron(a.scheduleCron)}${a.scheduleTz ? ` · ${a.scheduleTz}` : ''}`;
-    }
-    if (kind === 'app_event') {
-        const ev = (a?.definition as AutomationDefinition | null | undefined)?.trigger?.appEvent;
-        return ev?.provider || ev?.event ? appEventText(ev) : triggerLabelOf('app_event', t);
-    }
+    const { kind, appEvent, cron, tz } = triggerOf(a);
+    if (kind === 'schedule' && cron) return describeCron(cron, { t, tz });
+    if (kind === 'app_event' && (appEvent?.provider || appEvent?.event)) return appEventText(appEvent);
     if (kind === 'manual') return t ? t('studio_misc.overview.trigger_by_hand', 'Started by hand') : 'Started by hand';
-    if (kind === 'other') {
-        const raw = a?.triggerType || (a?.definition as AutomationDefinition | null | undefined)?.trigger?.kind || '';
-        const named = OTHER_KIND_TEXT[raw];
-        if (named) return t ? t(named[0], named[1]) : named[1];
-    }
-    return triggerLabelOf(kind, t);
+    if (kind === 'layer_input') return t ? t('studio_misc.overview.trigger_layer_input', 'Flowlet input') : 'Flowlet input';
+    return triggerLabelOf(TRIGGER_KINDS.includes(kind) ? kind : 'other', t);
 }
 
 /** How many steps the definition holds; null when the row carries no definition. */
@@ -203,7 +155,7 @@ export function stripModelOf(a: unknown, t: TranslateFn | null, max: number = ST
     const kind = triggerKindOf(a as AutomationRecord | null);
     const trigger = {
         key: 'trigger', type: 'trigger', family: 'trigger', kind,
-        provider: ((a as AutomationRecord | null)?.definition as AutomationDefinition | null | undefined)?.trigger?.appEvent?.provider || null,
+        provider: triggerOf(a as AutomationRecord | null).appEvent?.provider || null,
         label: triggerTextOf(a as AutomationRecord | null, t),
     };
     const chips = steps.slice(0, max).map((s, i) => ({
@@ -211,8 +163,8 @@ export function stripModelOf(a: unknown, t: TranslateFn | null, max: number = ST
         type: s.type,
         family: stepFamily(s.type),
         icon: s.icon || null,
-        app: s.app || null,
-        action: s.action || null,
+        app: s.appId || s.integrationId || s.app || null,
+        action: s.tool || s.action || null,
         label: stepNameOf(s, t),
     }));
     return {
@@ -229,9 +181,15 @@ export function stripModelOf(a: unknown, t: TranslateFn | null, max: number = ST
 export function flowSummaryOf(a: unknown, t: TranslateFn | null, maxNamed: number = 3) {
     const trigger = triggerTextOf(a as AutomationRecord | null, t);
     if (stepCountOf(a as AutomationRecord | null) == null) return trigger;
-    const steps = visibleStepsOf(a as AutomationRecord | null);
-    if (steps.length === 0) return `${trigger} → ${t ? t('studio_misc.overview.no_steps', 'No steps yet') : 'No steps yet'}`;
-    const parts = [trigger, ...steps.slice(0, maxNamed).map(s => stepNameOf(s, t))];
+    const names = stepSummaryOf(a as AutomationRecord | null, t, maxNamed);
+    const empty = t ? t('studio_misc.overview.no_steps', 'No steps yet') : 'No steps yet';
+    return `${trigger} → ${names || empty}`;
+}
+
+/** Card subtitles already give the trigger. Use step names for an otherwise blank description. */
+export function stepSummaryOf(a: AutomationRecord | null, t: TranslateFn | null, maxNamed = 3) {
+    const steps = visibleStepsOf(a);
+    const parts = steps.slice(0, maxNamed).map(s => stepNameOf(s, t));
     const rest = steps.length - maxNamed;
     if (rest > 0) parts.push(t ? t('studio_misc.overview.more_steps', '+{n} more', { n: rest }) : `+${rest} more`);
     return parts.join(' → ');
@@ -246,11 +204,17 @@ function isRunning(a: AutomationRecord | null | undefined, activeRunIds: RunIdSe
     return a?.lastStatus === 'running' || !!activeRunIds?.has?.(a?.id);
 }
 
+function isWaiting(a: AutomationRecord | null | undefined) {
+    const status = tokenFor(a?.lastStatus);
+    return status === STATUS_TOKENS.awaiting_approval || status === STATUS_TOKENS.awaiting_form;
+}
+
 function matchesState(a: AutomationRecord | null, state: string, activeRunIds: RunIdSet | null | undefined) {
     switch (state) {
         case 'all': return true;
         case 'failing': return isFailing(a);
         case 'running': return isRunning(a, activeRunIds);
+        case 'waiting': return isWaiting(a);
         default: return lifecycleOf(a) === state;
     }
 }
@@ -266,6 +230,7 @@ export function countStates(rows: AutomationRecord[], activeRunIds: RunIdSet | n
         counts[lifecycleOf(a)] += 1;
         if (isFailing(a)) counts.failing += 1;
         if (isRunning(a, activeRunIds)) counts.running += 1;
+        if (isWaiting(a)) counts.waiting += 1;
     }
     return counts;
 }
@@ -288,18 +253,18 @@ export const NO_FOLDER = '__none';
  * the folder board lanes paint. Without `folders` every folderId is taken at
  * face value.
  */
-function matchesFolder(a: AutomationRecord, folder: string, folders: ProjectContextPillProject[] | null) {
+function matchesFolder(a: AutomationRecord, folder: string, known: ReadonlySet<string> | null) {
     if (folder === 'all') return true;
-    const known = folders ? new Set(folders.map(f => f.id)) : null;
     const fid = a.folderId && (!known || known.has(a.folderId)) ? a.folderId : null;
     return folder === NO_FOLDER ? fid === null : fid === folder;
 }
 
 export function filterRows(rows: AutomationRecord[], { state = 'all', trigger = 'all', folder = 'all', folders = null, activeRunIds = null }: { state?: string; trigger?: string; folder?: string; folders?: ProjectContextPillProject[] | null; activeRunIds?: RunIdSet | null } = {}) {
+    const known = folder !== 'all' && folders ? new Set(folders.map(f => f.id)) : null;
     return rows.filter(a =>
         matchesState(a, state, activeRunIds)
         && (trigger === 'all' || triggerKindOf(a) === trigger)
-        && matchesFolder(a, folder, folders),
+        && matchesFolder(a, folder, known),
     );
 }
 
@@ -320,7 +285,7 @@ export function countFolders(rows: AutomationRecord[], folders: ProjectContextPi
 }
 
 /** A folder's name in the filter: its path ("Finance / Invoices"), so two folders called "2026" can be told apart. */
-export { folderPath as folderLabel } from '@/components/automation/folderTree';
+export { folderPath as folderLabel };
 
 const ts = (v: DateLike) => {
     if (!v) return null;
@@ -328,42 +293,35 @@ const ts = (v: DateLike) => {
     return Number.isNaN(n) ? null : n;
 };
 const byName = (a: AutomationRecord, b: AutomationRecord) => String(a.title || '').localeCompare(String(b.title || ''), undefined, { sensitivity: 'base' });
-// Newest first, rows without a value last, ties by name so the order is stable.
-const descNullsLast = (get: (a: AutomationRecord) => DateLike) => (a: AutomationRecord, b: AutomationRecord) => {
+// Keep missing dates at the bottom in both directions. Equal dates use the
+// title as a stable tiebreaker, even when the incoming order changes on poll.
+const dates = (get: (a: AutomationRecord) => DateLike, ascending: boolean) => (a: AutomationRecord, b: AutomationRecord) => {
     const x = ts(get(a)); const y = ts(get(b));
     if (x === y) return byName(a, b);
     if (x == null) return 1;
     if (y == null) return -1;
-    return y - x;
-};
-// Soonest first, rows without a value last.
-const ascNullsLast = (get: (a: AutomationRecord) => DateLike) => (a: AutomationRecord, b: AutomationRecord) => {
-    const x = ts(get(a)); const y = ts(get(b));
-    if (x === y) return byName(a, b);
-    if (x == null) return 1;
-    if (y == null) return -1;
-    return x - y;
+    return ascending ? x - y : y - x;
 };
 const STATUS_RANK: Record<string, number> = { live: 0, draft: 1, paused: 2 };
 
-export function sortRows(rows: AutomationRecord[], sort: string = 'updated') {
+export function sortRows(rows: AutomationRecord[], sort: string = 'updated', reverse = false) {
     const out = rows.slice();
     switch (sort) {
-        case 'name': out.sort(byName); break;
-        case 'lastRun': out.sort(descNullsLast(a => a.lastRunAt)); break;
-        case 'nextRun': out.sort(ascNullsLast(a => a.nextRunAt)); break;
+        case 'name': out.sort(reverse ? (a, b) => byName(b, a) : byName); break;
+        case 'lastRun': out.sort(dates(a => a.lastRunAt, reverse)); break;
+        case 'nextRun': out.sort(dates(a => a.nextRunAt, !reverse)); break;
         case 'status':
             out.sort((a, b) => {
                 // Failing automations float above the rest of their lane — they
                 // are the reason someone sorts by status.
                 const fa = isFailing(a) ? -1 : 0; const fb = isFailing(b) ? -1 : 0;
-                if (fa !== fb) return fa - fb;
+                if (fa !== fb) return reverse ? fb - fa : fa - fb;
                 const d = STATUS_RANK[lifecycleOf(a)] - STATUS_RANK[lifecycleOf(b)];
-                return d !== 0 ? d : byName(a, b);
+                return d !== 0 ? (reverse ? -d : d) : byName(a, b);
             });
             break;
         case 'updated':
-        default: out.sort(descNullsLast(a => a.updatedAt || a.createdAt)); break;
+        default: out.sort(dates(a => a.updatedAt || a.createdAt, reverse)); break;
     }
     return out;
 }
@@ -379,12 +337,11 @@ export function groupRows(rows: AutomationRecord[], groupBy: string = 'status', 
         const lanes: OverviewLane[] = [...TRIGGER_KINDS, 'other'].map(k => ({ id: k, label: triggerLabelOf(k, t), rows: [] }));
         const idx = new Map<string, OverviewLane>(lanes.map(l => [l.id, l]));
         for (const a of rows) idx.get(triggerKindOf(a))?.rows.push(a);
-        // "Other" only earns a lane when something is in it — it is a catch-all,
-        // not a state anyone plans around.
-        return lanes.filter(l => l.id !== 'other' || l.rows.length > 0);
+        // Specialised triggers only need a lane when they actually occur.
+        return lanes.filter(l => STANDARD_LANES.includes(l.id) || l.rows.length > 0);
     }
     if (groupBy === 'folder') {
-        const known = new Map<string, OverviewLane>((folders || []).map(f => [f.id, { id: f.id, label: f.name || (t ? t('studio_misc.overview.untitled_folder', 'Untitled folder') : 'Untitled folder'), rows: [] }]));
+        const known = new Map<string, OverviewLane>((folders || []).map(f => [f.id, { id: f.id, label: folderPath(folders || [], f.id) || (t ? t('studio_misc.overview.untitled_folder', 'Untitled folder') : 'Untitled folder'), rows: [] }]));
         const loose: OverviewLane = { id: '__none', label: t ? t('studio_misc.overview.no_folder', 'No folder') : 'No folder', rows: [] };
         for (const a of rows) {
             const lane = a.folderId && known.get(a.folderId);

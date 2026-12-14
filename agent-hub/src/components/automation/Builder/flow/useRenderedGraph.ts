@@ -50,6 +50,7 @@ interface RenderedGraphArgs {
 // The z React Flow gives a selected node when it is allowed to elevate them —
 // reproduced manually for non-note nodes only (BFSF-479, see below).
 const SELECTED_NODE_Z = 1000;
+const ROW_LABEL_SIZE = { width: 240, height: 20 };
 
 /**
  * Selection layering (BFSF-479): the canvas sets elevateNodesOnSelect={false}
@@ -204,6 +205,10 @@ export function useRenderedGraph({
         return rowBands(items).map((b) => ({
             id: `__row__${b.index}`,
             type: 'row_label',
+            // These synthetic labels have no stored measurements. Give them
+            // the first card's width and a single line in the 28px gutter.
+            ...ROW_LABEL_SIZE,
+            measured: ROW_LABEL_SIZE,
             position: { x: b.left, y: b.top - ROW_LABEL_OFFSET },
             draggable: false,
             selectable: false,

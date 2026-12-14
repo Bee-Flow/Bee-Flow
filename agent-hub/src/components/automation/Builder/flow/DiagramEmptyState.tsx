@@ -1,42 +1,52 @@
-import { Zap, Sparkles } from 'lucide-react';
+import { ArrowUpRight, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { typeTint } from './nodeTypeColors';
 import { formatElapsed } from './runFocus';
 import { TRIGGERS } from './stepPalette';
 import useTranslation from '@/hooks/useTranslation';
 import { exampleBriefs } from '../chat/exampleBriefs';
 
-/**
- * The first screen of a new automation. It starts where a person starts:
- * "What should happen? Tell me in your own words", three example briefs that
- * SEND (owner, 2026-11-04: the assistant is the front door), and only then,
- * under "or start from how it begins", every trigger as a card.
- *
- * All SEVEN triggers, in a 3-column grid — the design draws six, but a trigger
- * left off the first screen is a trigger nobody finds (BFSF-325/367 made the
- * same rule for browse and search). A surface with no handler (a static
- * thumbnail, a read-only replay) renders the words and no buttons: a button
- * that does nothing is worse than none. Without an assistant (a Step, a
- * read-only automation) the screen keeps its old question, "What does this
- * automation start with?".
- *
- * Sits slightly ABOVE centre: an optically centred block reads as centred, a
- * mathematically centred one reads as low.
- *
- * `building` is the assistant's turn before any trigger exists. React Flow is
- * not mounted yet, so this screen is the only place the 10–20 s of prompt
- * processing before the first token can be seen at all — the worst dead air
- * of a demo. The trigger cards dim (the AI is choosing, not the person) and
- * one quiet line carries the clock and `caption`, the narrated summary of
- * what the model is thinking right now.
- */
-const SHORT: Record<string, string> = {
-    manual: 'Manual', form: 'Form', schedule: 'Schedule', webhook: 'Webhook',
-    app_event: 'App event', agent_call: 'Agent call', app_trigger: 'Studio App',
-};
+/** A new automation has two entry points. When the assistant is already
+ * docked, only the seven manual choices belong on the canvas. */
+function triggerCopy(t: ReturnType<typeof useTranslation>['t']): Record<string, [string, string, string]> {
+    return {
+        manual: [
+            t('automation_library.manual', 'Manual'),
+            t('automation_library.manual_hint', 'Start a run yourself with a button.'),
+            'bg-[var(--trigger-manual)]/12 text-[var(--trigger-manual)]',
+        ],
+        form: [
+            t('automation_library.form', 'Form'),
+            t('automation_library.form_hint', 'Start when someone submits a form.'),
+            'bg-[var(--trigger-form)]/12 text-[var(--trigger-form)]',
+        ],
+        schedule: [
+            t('automation_library.schedule', 'Schedule'),
+            t('automation_library.schedule_hint', 'Run at a set time or repeat at intervals.'),
+            'bg-[var(--trigger-schedule)]/12 text-[var(--trigger-schedule)]',
+        ],
+        webhook: [
+            t('automation_library.webhook', 'Webhook'),
+            t('automation_library.webhook_hint', 'Receive an HTTP request.'),
+            'bg-[var(--type-branch)]/12 text-[var(--type-branch)]',
+        ],
+        app_event: [
+            t('automation_library.app_event', 'App event'),
+            t('automation_library.app_event_hint', 'React to activity in a connected app.'),
+            'bg-[var(--kind-app)]/12 text-[var(--kind-app)]',
+        ],
+        agent_call: [
+            t('automation_library.agent_call', 'Agent call'),
+            t('automation_library.agent_call_hint', 'Let an AI agent start a run from chat.'),
+            'bg-[var(--type-ai)]/12 text-[var(--type-ai)]',
+        ],
+        app_trigger: [
+            t('automation_library.studio_app', 'Studio App'),
+            t('automation_library.studio_app_hint', 'Start from an action in a Studio App.'),
+            'bg-[var(--type-data)]/12 text-[var(--type-data)]',
+        ],
+    };
+}
 
-// `startedAt` is an epoch number (captured the instant the stream started);
-// formatElapsed parses ISO strings, and Date.parse(number) is NaN.
 function elapsedSince(startedAt: number | null | undefined, now: number) {
     return startedAt ? formatElapsed(new Date(startedAt).toISOString(), now) : null;
 }
@@ -92,31 +102,36 @@ type TriggerPick = ((payload: (typeof TRIGGERS)[number]['payload']) => void) | n
 
 /** Every trigger as a card; dimmed and inert while the assistant is choosing. */
 function TriggerGrid({ pick, building }: { pick: NonNullable<TriggerPick>; building: boolean }) {
+    const { t } = useTranslation();
+    const copy = triggerCopy(t);
     return (
         <div
-            className="grid grid-cols-3 gap-2.5"
+            className="grid grid-cols-1 @[28rem]/start:grid-cols-2 @[48rem]/start:grid-cols-12 gap-3 aria-disabled:opacity-60"
             data-testid="empty-trigger-grid"
-            // Dimmed and inert while the assistant is choosing: the
-            // cards stay on screen so the room can see what it is
-            // choosing FROM, but a click here mid-build would race
-            // the model's own trigger.
-            style={building ? { opacity: 0.6, pointerEvents: 'none' } : undefined}
             aria-disabled={building || undefined}
         >
-            {TRIGGERS.map((tr) => {
+            {TRIGGERS.map((tr, index) => {
                 const Icon = tr.icon;
+                const [name, hint, tone] = copy[tr.id] || [tr.label, tr.desc, 'bg-[var(--bg-tertiary)] text-[var(--type-trigger)]'];
+                const span = index < 3 ? '@[48rem]/start:col-span-4' : '@[48rem]/start:col-span-3';
                 return (
                     <button
                         key={tr.id}
                         type="button"
+                        disabled={building}
                         onClick={() => pick(tr.payload)}
-                        className="text-left p-3.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-default)] shadow-sm hover:bg-[var(--bg-tertiary)] transition"
+                        className={`group flex items-center gap-3 @[48rem]/start:flex-col @[48rem]/start:items-start text-left p-4 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-default)] shadow-xs transition enabled:hover:shadow-md enabled:hover:border-[var(--type-trigger)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] ${span}`}
                     >
-                        <div className="flex items-center gap-2 text-[13px] font-semibold">
-                            <Icon size={14} className="text-[var(--type-trigger)]" />
-                            {SHORT[tr.id] || tr.label}
-                        </div>
-                        <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">{tr.desc}</div>
+                        <span className="inline-flex shrink-0 items-center justify-between @[48rem]/start:w-full">
+                            <span className={`inline-grid size-10 place-items-center rounded-xl ${tone}`}>
+                                <Icon size={20} aria-hidden="true" />
+                            </span>
+                            <ArrowUpRight size={16} aria-hidden="true" className="hidden @[48rem]/start:block text-[var(--text-tertiary)] group-hover:text-[var(--type-trigger)]" />
+                        </span>
+                        <span>
+                            <span className="block text-[15px] leading-5 font-semibold">{name}</span>
+                            <span className="block mt-1 text-[13px] leading-[1.4] text-[var(--text-secondary)]">{hint}</span>
+                        </span>
                     </button>
                 );
             })}
@@ -129,19 +144,19 @@ function AskFirst({ onSendBrief, onOpenAssistant, building }: { onSendBrief: ((t
     const { t } = useTranslation();
     return (
         <>
-            <div className="flex items-center gap-3.5">
+            <div className="flex items-center flex-wrap gap-3.5">
                 <div className="w-12 h-12 grid place-items-center shrink-0 rounded-2xl text-[var(--type-ai)] bg-[color-mix(in_srgb,var(--type-ai)_12%,transparent)]" aria-hidden="true">
                     <Sparkles size={22} />
                 </div>
-                <div className="min-w-0">
-                    <div className="text-[18px] font-semibold leading-6">{t('automations.canvas.empty_ask', 'What should happen? Tell me in your own words.')}</div>
+                <div className="min-w-0 flex-1">
+                    <div className="text-xl font-semibold leading-6">{t('automations.canvas.empty_ask', 'What should happen? Tell me in your own words.')}</div>
                     <div className="text-[13px] text-[var(--text-secondary)]">
                         {t('automations.canvas.empty_ask_sub', 'The assistant builds it with you and asks when something is unclear.')}
                     </div>
                 </div>
             </div>
             {onSendBrief && (
-                <div className="flex flex-col gap-2" data-testid="empty-briefs">
+                <div className="grid grid-cols-1 @[48rem]/start:grid-cols-3 gap-3" data-testid="empty-briefs">
                     {exampleBriefs(t).map((text) => (
                         <button
                             key={text}
@@ -149,9 +164,9 @@ function AskFirst({ onSendBrief, onOpenAssistant, building }: { onSendBrief: ((t
                             data-testid="empty-brief"
                             disabled={building}
                             onClick={() => onSendBrief(text)}
-                            className="flex items-center gap-2.5 text-left px-3.5 py-2.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--type-ai)] transition disabled:opacity-60"
+                            className="flex items-start gap-2.5 text-left px-4 py-3.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--type-ai)] transition disabled:opacity-60"
                         >
-                            <Sparkles size={14} className="shrink-0 text-[var(--type-ai)]" />
+                            <Sparkles size={15} aria-hidden="true" className="shrink-0 mt-0.5 text-[var(--type-ai)]" />
                             <span className="min-w-0">{text}</span>
                         </button>
                     ))}
@@ -160,8 +175,9 @@ function AskFirst({ onSendBrief, onOpenAssistant, building }: { onSendBrief: ((t
             {onOpenAssistant && (
                 <button
                     type="button"
+                    disabled={building}
                     onClick={onOpenAssistant}
-                    className="self-start px-3 py-1.5 rounded-lg text-[12px] font-semibold bg-[var(--text-primary)] text-[var(--text-on-ink)]"
+                    className="self-start px-4 py-2.5 rounded-lg text-sm font-medium bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90 disabled:opacity-50"
                 >
                     {t('automations.canvas.empty_open_assistant', 'Describe it to the assistant')}
                 </button>
@@ -176,11 +192,8 @@ function TriggerSection({ pick, building, labelled }: { pick: TriggerPick; build
     if (!pick) return <div className="text-[13px] text-[var(--text-tertiary)]">{t('automations.canvas.empty_static', 'Start with a trigger.')}</div>;
     return (
         <>
-            {labelled && <div className="mt-2 text-[12px] font-medium text-[var(--text-tertiary)]">{t('automations.canvas.empty_or_start', 'or start from how it begins')}</div>}
+            {labelled && <div className="mt-2 flex items-center gap-4 text-[13px] font-medium text-[var(--text-secondary)] after:flex-1 after:border-t after:border-[var(--border-default)]">{t('automations.canvas.empty_or_start', 'or start from how it begins')}</div>}
             <TriggerGrid pick={pick} building={building} />
-            <div className="text-xs text-[var(--text-tertiary)]">
-                {t('automations.canvas.empty_hint', '…or pick one from the bar above, or drag it onto the canvas.')}
-            </div>
         </>
     );
 }
@@ -189,22 +202,15 @@ function TriggerSection({ pick, building, labelled }: { pick: TriggerPick; build
 function StartHeader({ withSub }: { withSub: boolean }) {
     const { t } = useTranslation();
     return (
-        <div className="flex items-center gap-3.5">
-            <div
-                className="w-12 h-12 grid place-items-center shrink-0 rounded-l-3xl rounded-r-xl text-[var(--type-trigger)]"
-                style={{ background: typeTint('trigger') }}
-                aria-hidden="true"
-            >
-                <Zap size={22} />
-            </div>
-            <div className="min-w-0">
-                <div className="text-[18px] font-semibold leading-6">{t('automations.canvas.empty_title', 'What does this automation start with?')}</div>
-                {withSub && (
-                    <div className="text-[13px] text-[var(--text-secondary)]">
-                        {t('automations.canvas.empty_sub_plain', 'Every automation has exactly one way to start. Pick one.')}
-                    </div>
-                )}
-            </div>
+        <div className="text-center mb-3">
+            <h2 className="m-0 text-[22px] @[48rem]/start:text-[26px] leading-tight font-semibold tracking-tight text-balance">
+                {t('automations.canvas.empty_title', 'What does this automation start with?')}
+            </h2>
+            {withSub && (
+                <p className="m-0 mt-2 text-sm leading-5 text-[var(--text-secondary)] text-balance">
+                    {t('automation_library.choose_trigger', 'Choose what starts a run. You can add steps and test it before it goes live.')}
+                </p>
+            )}
         </div>
     );
 }
@@ -216,8 +222,8 @@ export default function DiagramEmptyState({
     const pick: TriggerPick = onAddTrigger || (onRequestOpenPalette ? () => onRequestOpenPalette() : null);
     const askFirst = !!(onSendBrief || onOpenAssistant);
     return (
-        <div className="w-full h-full flex items-center justify-center px-6 py-10 text-[var(--text-primary)]">
-            <div className="w-[640px] max-w-full -mt-[6vh] flex flex-col gap-4">
+        <div className="@container/start w-full h-full flex flex-col overflow-y-auto overscroll-contain text-[var(--text-primary)] bg-[var(--bg-tertiary)]/30 [background-image:radial-gradient(var(--border-default)_0.8px,transparent_0.85px)] [background-size:18px_18px]">
+            <div className="w-full max-w-[55rem] m-auto flex flex-col shrink-0 gap-4 px-4 @[40rem]/start:px-8 py-8">
                 {askFirst ? (
                     <AskFirst onSendBrief={onSendBrief} onOpenAssistant={onOpenAssistant} building={building} />
                 ) : (

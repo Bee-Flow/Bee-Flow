@@ -51,6 +51,17 @@ describe('CardsView', () => {
         expect(cardIds(screen.getAllByTestId('overview-folder-section')[0])).toEqual(['sched']);
     });
 
+    it('distinguishes unnamed draft actions and their edit time from an earlier run', () => {
+        const draft = row({
+            id: 'draft', isActive: false, isDraft: true, updatedAt: '2026-09-10T09:00:00Z',
+            definition: { steps: [{ type: 'notification', label: 'Contact finance' }, { type: 'form_page' }] },
+        });
+        render(<CardsView rows={[draft]} column="" />);
+        expect(screen.getByText('Contact finance → Form page')).toBeInTheDocument();
+        expect(screen.getByText(/Updated /)).toBeInTheDocument();
+        expect(screen.queryByTestId('overview-outcome')).toBeNull();
+    });
+
     it('tints each card by its trigger and says the state without colour alone', () => {
         render(<CardsView rows={ROWS} folders={[]} column="" />);
         const card = (id: string) => screen.getAllByTestId('automations-overview-card').find(c => c.getAttribute('data-automation-id') === id) as HTMLElement;

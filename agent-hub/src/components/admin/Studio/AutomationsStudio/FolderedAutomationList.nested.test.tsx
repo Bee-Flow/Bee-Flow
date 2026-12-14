@@ -55,11 +55,11 @@ describe('nested folders in the sidebar', () => {
         expect(screen.getByText('Finance')).toBeTruthy();
         expect(screen.getByText('Clients')).toBeTruthy();
         expect(screen.queryByText('Invoices')).toBeNull();
-        await user.click(screen.getByRole('button', { name: 'Expand Finance' }));
+        await user.click(screen.getByRole('button', { name: /^Expand Finance \d+$/ }));
         const finance = screen.getByTestId('folder-fin');
         expect(within(finance).getByText('Invoices')).toBeTruthy();
         expect(screen.queryByText('2026')).toBeNull();
-        await user.click(screen.getByRole('button', { name: 'Expand Invoices' }));
+        await user.click(screen.getByRole('button', { name: /^Expand Invoices \d+$/ }));
         expect(within(screen.getByTestId('folder-inv')).getByText('2026')).toBeTruthy();
     });
 
@@ -73,7 +73,10 @@ describe('nested folders in the sidebar', () => {
         renderList([automation('a', { folderId: 'y26' })], { filtering: true });
         expect(screen.getByText('Finance')).toBeTruthy();
         expect(screen.queryByText('Clients')).toBeNull();
-        await user.click(screen.getByRole('button', { name: 'Expand Finance' }));
+        expect(screen.getByText('Invoices')).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: /^Collapse Finance \d+$/ }));
+        expect(screen.queryByText('Invoices')).toBeNull();
+        await user.click(screen.getByRole('button', { name: /^Expand Finance \d+$/ }));
         expect(screen.getByText('Invoices')).toBeTruthy();
     });
 
@@ -101,7 +104,7 @@ describe('nested folders in the sidebar', () => {
     it('moving to the top level passes null', async () => {
         const user = userEvent.setup();
         const { onMoveFolder } = renderList([]);
-        await user.click(screen.getByRole('button', { name: 'Expand Finance' }));
+        await user.click(screen.getByRole('button', { name: /^Expand Finance \d+$/ }));
         await user.click(screen.getByRole('button', { name: 'Move Invoices' }));
         await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Top level' }));
         expect(onMoveFolder).toHaveBeenCalledWith('inv', null);

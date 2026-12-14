@@ -41,7 +41,7 @@ describe('useOpeningFit', () => {
         const { fit, rerender } = mount();
         rerender('out\ntrg');
         expect(fit).toHaveBeenCalledTimes(1);
-        expect(fit).toHaveBeenLastCalledWith({ duration: 0 });
+        expect(fit).toHaveBeenLastCalledWith({ duration: 0, maxZoom: 1 });
         rerender(null); // the new card is not measured yet
         rerender('find\nout\ntrg');
         expect(fit).toHaveBeenCalledTimes(2);

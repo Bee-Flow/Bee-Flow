@@ -26,8 +26,8 @@ import type { Binding, NodeStep, StepNodeBaseProps } from './StepNodeBase.types'
  *   - a 34px icon tile tinted in the family colour, whose SHAPE encodes the
  *     family a second time (form = circle, Privacy Shield = shield, branch =
  *     45° diamond, end = solid ink);
- *   - a kicker in the family colour (`AI STEP · 7`), the name (13/17) and one
- *     summary line (11/14);
+ *   - a kicker in the family colour (`AI STEP · 7`), the name (14/17) and one
+ *     summary line (12/15);
  *   - one badge slot: the run status when there is one, otherwise whatever
  *     the type has to say (an AI step's tier, a form page's wait).
  *
@@ -44,7 +44,7 @@ import type { Binding, NodeStep, StepNodeBaseProps } from './StepNodeBase.types'
  */
 export default function StepNodeBase({
     icon, typeLabel = null, help = null,
-    // The name (13px semibold) and the one-line summary under it. `sub` is a
+    // The name (14px semibold) and the one-line summary under it. `sub` is a
     // string, `{ muted }` for the "not answered yet" state (italic, tertiary —
     // what the retired summary-line component rendered), or a React node for the few cards
     // that show chips there (a schedule's cadence, a trigger's params).
@@ -164,10 +164,10 @@ export default function StepNodeBase({
      * changes as the step is edited, so reading it on every focus turns Tab
      * into a monologue. Whoever wants it can read the card.
      */
-    const a11yLabel = [
+    const a11yLabel = [...new Set([
         typeof name === 'string' ? name.trim() : '',
         typeof typeLabel === 'string' ? typeLabel.trim() : '',
-    ].filter(Boolean).join(', ') || t('automations.builder.node_generic', 'Step');
+    ].filter(Boolean))].join(', ') || t('automations.builder.node_generic', 'Step');
 
     return (
         <div
@@ -176,34 +176,21 @@ export default function StepNodeBase({
             data-family={family || undefined}
             data-status={status || undefined}
             data-build={buildState}
-            tabIndex={0}
-            /* The card has been Tab-reachable since the redesign and there was
-               no way to OPEN it from the keyboard: a step is opened by React
-               Flow's `onNodeClick` (DiagramPane), which is a mouse event on
-               the wrapper this div sits inside. So a keyboard-only user could
-               reach every step on the canvas and enter none of them.
-
-               Enter and Space click the card, which is what a `role="button"`
-               promises, and the click bubbles to the wrapper so React Flow's
-               own handler runs — no second code path that could drift from
-               what a mouse does. Key events from a control INSIDE the card
-               (an action button, the tile) are left alone. */
-            role="button"
-            aria-label={a11yLabel}
-            onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) => {
-                if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
-                if (e.target !== e.currentTarget) return;
-                // Space scrolls the canvas otherwise, and Enter on a card that
-                // is about to open should not also submit anything around it.
-                e.preventDefault();
-                e.currentTarget.click();
-            }}
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
             onFocus={() => setFocused(true)}
             onBlur={(e: React.FocusEvent<HTMLDivElement>) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
             onPointerUp={(e: React.PointerEvent<HTMLDivElement>) => { if (e.pointerType === 'touch') setTapped((v: boolean) => !v); }}
         >
+            {/* The native button opens the step through React Flow's onNodeClick.
+                Tile, toolbar and handles are siblings with independent actions.
+                Keep the drag surface available to React Flow. */}
+            <button
+                type="button"
+                data-step-open={nodeId || undefined}
+                aria-label={a11yLabel}
+                className="absolute inset-0 w-full h-full rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus-ring)]"
+            />
             <Handle type="target" position={Position.Left} className={handleClass} style={{ left: -6 }} />
             <SourcePorts branchHandles={branchHandles} handleClass={handleClass} far={far} familyColor={familyColor} sourceConnectable={sourceConnectable} />
             {bottomPort && nodeId && (
@@ -223,7 +210,12 @@ export default function StepNodeBase({
             />
             {/* Suppressed on branch nodes, where "add after" is ambiguous. */}
             {onAddAfter && nodeId && !branchHandles && (
-                <AddAfterButton nodeId={nodeId} onAddAfter={onAddAfter} chromeVisibility={chromeVisibility} />
+                <AddAfterButton
+                    nodeId={nodeId}
+                    onAddAfter={onAddAfter}
+                    chromeVisibility={chromeVisibility}
+                    firstStep={near && rt.primaryTriggerId === nodeId && rt.stepTypeById?.size === 1}
+                />
             )}
             <StepNodeTile
                 icon={icon}
@@ -245,6 +237,7 @@ export default function StepNodeBase({
                 subTitle={subTitle}
                 subDetail={subDetail}
                 runStep={runStep}
+                badgeText={near ? badgeText : null}
                 simulatedKind={simulatedKind}
                 stepNumber={stepNumber}
                 isSource={isSource}

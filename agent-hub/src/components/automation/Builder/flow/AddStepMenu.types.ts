@@ -1,3 +1,4 @@
+import type { RefObject } from 'react';
 import type { PaletteScope, SearchCandidate, StepGroup } from './stepPalette.types';
 import type { StepPayload } from './ribbon/ribbonCategories';
 
@@ -26,4 +27,5 @@ export interface AddStepMenuProps {
     onAfterAdd?: () => void;
     /** Focus the search box on mount. */
     autoFocus?: boolean;
+    searchRef?: RefObject<HTMLInputElement | null>;
 }

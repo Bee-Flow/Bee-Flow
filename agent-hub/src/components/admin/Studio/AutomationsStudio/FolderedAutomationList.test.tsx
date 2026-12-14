@@ -60,7 +60,7 @@ describe('FolderedAutomationList', () => {
 
     it('counts a folder’s automations on its header', () => {
         renderList([automation('a', { folderId: 'f1' }), automation('b', { folderId: 'f1' }), automation('c')]);
-        const header = screen.getByLabelText('Expand Klanten').closest('div');
+        const header = screen.getByLabelText(/^Expand Klanten \d+$/).closest('div');
         expect(within((header as HTMLElement)).getByText('2')).toBeTruthy();
     });
 
@@ -68,7 +68,7 @@ describe('FolderedAutomationList', () => {
         const user = userEvent.setup();
         renderList([automation('inside', { folderId: 'f1' })]);
         expect(screen.queryByText('Automation inside')).toBeNull();
-        await user.click(screen.getByLabelText('Expand Klanten'));
+        await user.click(screen.getByLabelText(/^Expand Klanten \d+$/));
         expect(screen.getByText('Automation inside')).toBeTruthy();
     });
 
@@ -90,9 +90,10 @@ describe('FolderedAutomationList', () => {
                 rowProps={(a) => ({ automation: a, kind: 'automation', selected: false, onSelect: () => {} })}
             />,
         );
-        expect(screen.getByLabelText('Expand Klanten')).toBeTruthy();
+        expect(screen.getByLabelText(/^Collapse Klanten \d+$/)).toBeTruthy();
+        expect(screen.getByText('Automation a')).toBeTruthy();
         // 'Intern' holds no match, so its header would announce nothing.
-        expect(screen.queryByLabelText('Expand Intern')).toBeNull();
+        expect(screen.queryByLabelText(/^Expand Intern \d+$/)).toBeNull();
     });
 
     it('offers no "New folder" button while filtering', () => {
@@ -203,7 +204,7 @@ describe('FolderedAutomationList', () => {
             dropEffect: '',
         };
         fireEvent.dragStart(row!, { dataTransfer });
-        const header = screen.getByLabelText('Expand Klanten').closest('div');
+        const header = screen.getByLabelText(/^Expand Klanten \d+$/).closest('div');
         fireEvent.dragOver(header!, { dataTransfer });
         fireEvent.drop(header!, { dataTransfer });
         expect(onMoveToFolder).toHaveBeenCalledWith('a', 'f1');

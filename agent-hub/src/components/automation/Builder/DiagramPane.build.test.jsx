@@ -392,7 +392,10 @@ describe('DiagramPane — the dry run replayed', () => {
         // The summary line is still there beside it, in the same row.
         expect(chip.parentElement.getAttribute('data-testid')).toBe('node-sub-row');
         expect(chip.parentElement.querySelector('[data-testid="node-sub"]')).toBeTruthy();
-        // The failed card says so.
-        expect(cardNamed('Second card').querySelector('[data-testid="node-result-chip"]').textContent).toBe('failed');
+        // A failure appears once at every zoom, in the badge or the summary.
+        const failed = cardNamed('Second card');
+        const status = failed.querySelector('[data-testid="node-status-badge"], [data-testid="node-result-chip"]');
+        expect(status.textContent).toBe('failed');
+        expect(failed.textContent.match(/failed/g)).toHaveLength(1);
     });
 });

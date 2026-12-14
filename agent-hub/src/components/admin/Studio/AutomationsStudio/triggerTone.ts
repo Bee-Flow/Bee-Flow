@@ -25,7 +25,7 @@
  * read in the source.
  */
 import { triggerIconKey } from '@/components/automation/Builder/flow/triggerIcons';
-import type { AutomationDefinition, AutomationRecord } from './overviewModel';
+import { triggerOf, type AutomationRecord } from './overviewModel';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
 export const TRIGGER_TONES = Object.freeze(['schedule', 'manual', 'mail', 'nextcloud', 'form', 'app', 'other'] as const);
@@ -33,25 +33,23 @@ export type TriggerTone = typeof TRIGGER_TONES[number];
 
 const APP_KINDS = new Set(['webhook', 'app_trigger', 'agent_call']);
 
-/** The trigger as stored: the row's column first, the definition second. */
-function triggerOf(a: AutomationRecord | null | undefined) {
-    const def = (a?.definition as AutomationDefinition | null | undefined)?.trigger;
-    const kind = a?.triggerType || def?.kind || 'manual';
-    return { kind, appEvent: kind === 'app_event' ? def?.appEvent ?? null : null };
-}
-
 /** The tone of an automation's trigger. */
 export function triggerToneOf(a: AutomationRecord | null | undefined): TriggerTone {
     const { kind, appEvent } = triggerOf(a);
+    return toneForTrigger(kind, appEvent?.provider, appEvent?.event);
+}
+
+/** Templates have trigger metadata but no definition until opened. */
+export function toneForTrigger(kind: string | null, app?: string | null, eventKey?: string | null): TriggerTone {
     if (kind === 'schedule' || kind === 'manual' || kind === 'form') return kind;
     if (kind === 'app_event') {
-        const provider = String(appEvent?.provider || '');
-        const event = String(appEvent?.event || '');
+        const provider = app || '';
+        const event = eventKey || '';
         if (provider === 'nextcloud') return 'nextcloud';
         if (provider === 'gmail' || /^mail\./.test(event)) return 'mail';
         return 'app';
     }
-    if (APP_KINDS.has(kind)) return 'app';
+    if (kind && APP_KINDS.has(kind)) return 'app';
     return 'other';
 }
 

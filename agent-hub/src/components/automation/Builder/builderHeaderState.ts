@@ -57,7 +57,9 @@ export interface HeaderInputs extends Pick<BuilderHeaderProps,
 export function buildHeaderProps(i: HeaderInputs): BuilderHeaderProps {
     const { serverAutomation, effectiveDef, isStep, readOnly, tab, setTab, draftHistory } = i;
     const isActive = !!serverAutomation?.isActive;
-    const isDraft = !!serverAutomation?.isDraft;
+    // A new unsaved workflow has never been live. Only an existing live
+    // version can be paused.
+    const isDraft = serverAutomation ? !!serverAutomation.isDraft : !isStep;
     // Diagnose button only makes sense for app_event triggers: schedule
     // and manual triggers have nothing to probe externally.
     const isAppEventTrigger = effectiveDef?.trigger?.kind === 'app_event';
@@ -72,7 +74,7 @@ export function buildHeaderProps(i: HeaderInputs): BuilderHeaderProps {
         && !!effectiveDef?.trigger
         && Array.isArray(effectiveDef?.steps) && effectiveDef.steps.length > 0;
     return {
-        title: serverAutomation?.title || (isStep ? 'New Step' : 'New automation'),
+        title: serverAutomation?.title,
         triggerKind: effectiveDef?.trigger?.kind || serverAutomation?.triggerType,
         isActive, isDraft, statusLabel, statusBadgeClass, canActivate,
         canDiagnose: isAppEventTrigger, busy: i.busy, onBack: i.onBack, backLabel: i.backLabel, onOpenList: i.onOpenList,

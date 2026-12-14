@@ -1,15 +1,16 @@
-import { Check, ChevronDown, Columns3, LayoutGrid, LayoutList, ListFilter, Workflow, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import {
+    ArrowDownWideNarrow, ArrowUpWideNarrow, Check, ChevronDown, Columns3, FolderTree,
+    LayoutGrid, LayoutList, ListFilter, Workflow, X,
+} from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
-import AnchoredMenuJs from '@/components/shared/AnchoredMenu';
-import FilterPillsJs from '@/components/shared/FilterPills';
+import AnchoredMenu from '@/components/shared/AnchoredMenu';
+import FilterPills from '@/components/shared/FilterPills';
 import type { PillTone } from '@/components/shared/FilterPills';
 import SegmentedControl from '@/components/shared/SegmentedControl';
+import { StateMark } from './OverviewBits';
 import CreateMenuButton from './CreateMenuButton';
 import { GROUPS, SORTS } from './overviewModel';
-
-const AnchoredMenu = AnchoredMenuJs;
-const FilterPills = FilterPillsJs;
 
 /** One pill: the value it filters on, its word and how many it lets through. */
 export interface PillOption {
@@ -29,18 +30,24 @@ const sortLabels = (t: TFn): Record<string, string> => ({
     status: t('studio_misc.toolbar.sort_status', 'Status'),
 });
 const groupLabels = (t: TFn): Record<string, string> => ({
+    none: t('automation_library.ungrouped', 'No grouping'),
     status: t('studio_misc.toolbar.group_status', 'Status'),
     trigger: t('studio_misc.toolbar.group_trigger', 'Trigger'),
     folder: t('studio_misc.toolbar.group_folder', 'Folder'),
 });
 
 const viewOptions = (t: TFn) => [
-    { value: 'list', label: t('studio_misc.toolbar.view_list', 'List'), icon: <LayoutList size={13} aria-hidden="true" /> },
-    { value: 'cards', label: t('studio_misc.toolbar.view_cards', 'Cards'), icon: <LayoutGrid size={13} aria-hidden="true" /> },
-    { value: 'board', label: t('studio_misc.toolbar.view_board', 'Board'), icon: <Columns3 size={13} aria-hidden="true" /> },
-];
+    { value: 'list', label: t('studio_misc.toolbar.view_list', 'List'), icon: <LayoutList size={16} aria-hidden="true" /> },
+    { value: 'cards', label: t('studio_misc.toolbar.view_cards', 'Cards'), icon: <LayoutGrid size={16} aria-hidden="true" /> },
+    { value: 'board', label: t('studio_misc.toolbar.view_board', 'Board'), icon: <Columns3 size={16} aria-hidden="true" /> },
+].map(({ label, ...option }) => ({
+    ...option, title: label,
+    label: <span className="hidden @[92rem]/overview:inline">{label}</span>,
+}));
 
 export interface OverviewToolbarProps {
+    search?: ReactNode;
+    reverse?: boolean;
     /** False for an empty library: the toolbar then only names the page. */
     hasRows: boolean;
     state: string;
@@ -72,99 +79,95 @@ export interface OverviewToolbarProps {
  * right. It sits in the same centred column as the list below it, so on an
  * ultrawide screen Sort and New stay above the table they act on.
  */
+const pillLayout = '[&_button]:min-h-8 [&_button]:text-xs [&_button]:max-w-full [&_button]:[overflow-wrap:anywhere] [&_button]:hover:bg-[var(--bg-tertiary)]';
+const toolButton = 'inline-flex items-center gap-1.5 justify-center h-9 min-w-9 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] aria-expanded:bg-[var(--bg-tertiary)]';
+
+function filterVisibility(props: OverviewToolbarProps) {
+    const showTriggers = props.trigger !== 'all' || props.triggerOptions.length > 2;
+    const showFolders = (props.folderOptions?.length ?? 0) > 1 && !!props.onFolder;
+    const showGroup = props.view === 'board' || (props.view === 'cards' && showFolders);
+    return { showTriggers, showFolders, showGroup };
+}
+
 export default function OverviewToolbar(props: OverviewToolbarProps) {
     const { t } = useTranslation();
     const { hasRows, view, sort, groupBy, onCreate, onCreateBlock, onCreateFolder, canCreate = true } = props;
-    const showTriggers = props.triggerOptions.length > 2;
-    // Like the trigger row: a folder nobody made is not a filter worth offering.
-    const showFolders = (props.folderOptions?.length ?? 0) > 1 && !!props.onFolder;
-    const folderValue = props.folder ?? 'all';
-    const onFolder = props.onFolder ?? (() => {});
+    const { showTriggers, showFolders, showGroup } = filterVisibility(props);
+    const sortNames = sortLabels(t);
+    const stateOptions = props.stateOptions
+        .filter(o => !['running', 'failing'].includes(o.value) || o.count || props.state === o.value)
+        .map(({ value, label, count }) => ({
+            value, count,
+            label: <span className="flex items-center gap-1"><StateMark state={value} size={13} />{label}</span>,
+        }));
+    if (!hasRows && !onCreate && !props.search) return null;
     return (
-        <div className="flex-shrink-0 border-b border-[var(--border-default)]">
-            <div className="mx-auto max-w-[110rem] flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 min-h-[3rem]">
+        <div className="shrink-0 border-b border-[var(--border-default)]">
+            <div className="mx-auto max-w-[110rem] flex flex-wrap items-center gap-x-2 gap-y-2 px-4 @[55rem]/overview:px-6 py-3">
+                {props.search && <div className="min-w-[12rem] flex-1 @[42rem]/overview:max-w-xs">{props.search}</div>}
                 {hasRows ? (
                     <>
-                        {/* From 84rem of the overview's OWN width (its @container, never
-                            the viewport: the sidebar takes a share of the screen) the
-                            pills stand in the toolbar. Below it they fold into one
-                            "Filter" button, so a laptop gets one calm row (filter ·
-                            sort · view · New) instead of two crowded ones. */}
-                        <div className="hidden @[84rem]/overview:flex items-center gap-x-3 gap-y-2 flex-wrap">
-                            <FilterPills value={props.state} onChange={props.onState} options={props.stateOptions} ariaLabel={t('studio_misc.toolbar.filter_by_state', 'Filter by state')} testId="automations-overview-state" />
-                            {showTriggers && (
-                                <>
-                                    <span aria-hidden="true" className="w-px h-4 bg-[var(--border-default)]" />
-                                    <FilterPills value={props.trigger} onChange={props.onTrigger} options={props.triggerOptions} ariaLabel={t('studio_misc.toolbar.filter_by_trigger', 'Filter by trigger')} testId="automations-overview-trigger" />
-                                </>
-                            )}
-                            {showFolders && (
-                                <>
-                                    <span aria-hidden="true" className="w-px h-4 bg-[var(--border-default)]" />
-                                    <FilterPills value={folderValue} onChange={onFolder} options={props.folderOptions} ariaLabel={t('studio_misc.toolbar.filter_by_folder', 'Filter by folder')} testId="automations-overview-folder" />
-                                </>
-                            )}
+                        <div className={props.search ? 'hidden @[84rem]/overview:block' : 'hidden @[54rem]/overview:block'}>
+                            <FilterPills
+                                value={props.state}
+                                onChange={props.onState}
+                                options={stateOptions}
+                                ariaLabel={t('studio_misc.toolbar.filter_by_state', 'Filter by state')}
+                                testId="automations-overview-state"
+                                className={`${pillLayout} gap-1.5 [&_button]:min-h-9 [&_button]:px-2.5`}
+                            />
+                        </div>
+                        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
                             {props.narrowed && (
                                 <button
                                     type="button"
                                     onClick={props.onClear}
-                                    className="inline-flex items-center gap-1 text-[11px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition"
+                                    title={t('studio_misc.toolbar.clear', 'Clear')}
+                                    aria-label={t('studio_misc.toolbar.clear', 'Clear')}
+                                    className={toolButton}
                                 >
-                                    <X size={11} aria-hidden="true" /> {t('studio_misc.toolbar.clear', 'Clear')}
+                                    <X size={15} aria-hidden="true" />
                                 </button>
                             )}
-                        </div>
-                        <div className="@[84rem]/overview:hidden">
                             <FilterMenu {...props} showTriggers={showTriggers} showFolders={showFolders} />
+                            {showGroup && (
+                                <PickerMenu
+                                    icon={<FolderTree size={16} aria-hidden="true" />}
+                                    value={groupBy}
+                                    options={view === 'cards' ? ['none', 'folder'] : GROUPS}
+                                    labels={groupLabels(t)}
+                                    onChange={props.onGroup}
+                                    ariaLabel={t('studio_misc.toolbar.group_by', 'Group automations by')}
+                                    testId="automations-overview-group"
+                                />
+                            )}
+                            <PickerMenu
+                                icon={props.reverse ? <ArrowUpWideNarrow size={16} aria-hidden="true" /> : <ArrowDownWideNarrow size={16} aria-hidden="true" />}
+                                value={sort}
+                                options={SORTS}
+                                labels={sortNames}
+                                onChange={props.onSort}
+                                reverse={props.reverse}
+                                ariaLabel={t('studio_misc.toolbar.sort_automations', 'Sort automations')}
+                                testId="automations-overview-sort"
+                            />
+                            <SegmentedControl size="sm" value={view} onChange={props.onView} options={viewOptions(t)} ariaLabel={t('studio_misc.toolbar.view', 'View')} />
                         </div>
                     </>
                 ) : (
-                    <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-[var(--text-primary)]">
-                        <Workflow size={14} aria-hidden="true" className="text-[var(--type-trigger)]" />
+                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)] mr-auto">
+                        <Workflow size={16} aria-hidden="true" className="text-[var(--type-trigger)]" />
                         {t('studio_misc.toolbar.all_automations', 'All automations')}
                     </span>
                 )}
-                <div className="flex-1" />
-                {/* Wraps (right-aligned) instead of running past the edge: at 1024px
-                    next to the folder tree the "New" split button lost its chevron. */}
-                <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 min-w-0 max-w-full">
-                    {view === 'board' && (
-                        <PickerMenu
-                            label={t('studio_misc.toolbar.group', 'Group')}
-                            value={groupBy}
-                            options={GROUPS}
-                            labels={groupLabels(t)}
-                            onChange={props.onGroup}
-                            ariaLabel={t('studio_misc.toolbar.group_by', 'Group automations by')}
-                            testId="automations-overview-group"
-                        />
-                    )}
-                    <PickerMenu
-                        label={t('studio_misc.toolbar.sort', 'Sort')}
-                        value={sort}
-                        options={SORTS}
-                        labels={sortLabels(t)}
-                        onChange={props.onSort}
-                        ariaLabel={t('studio_misc.toolbar.sort_automations', 'Sort automations')}
-                        testId="automations-overview-sort"
-                    />
-                    <SegmentedControl size="sm" value={view} onChange={props.onView} options={viewOptions(t)} ariaLabel={t('studio_misc.toolbar.view', 'View')} />
-                    {/* The same split + as the sidebar: the main part makes an
-                        automation, the chevron also offers a building block. */}
-                    {onCreate && canCreate && (
-                        <CreateMenuButton variant="label" onCreateAutomation={onCreate} onCreateBlock={onCreateBlock} onCreateFolder={onCreateFolder} testId="overview-create" />
-                    )}
-                </div>
+                {onCreate && canCreate && (
+                    <CreateMenuButton variant="label" onCreateAutomation={onCreate} onCreateBlock={onCreateBlock} onCreateFolder={onCreateFolder} testId="overview-create" />
+                )}
             </div>
         </div>
     );
 }
 
-/**
- * The folded pills: one "Filter" button (it names what is narrowed, "Filter:
- * Live · Schedule") opening a small panel with the same two pill rows.
- */
-/** What the folded button names: the labels of the narrowed filters. */
 function pickedLabels({ state, stateOptions, trigger, triggerOptions, folder, folderOptions }: Pick<OverviewToolbarProps, 'state' | 'stateOptions' | 'trigger' | 'triggerOptions' | 'folder' | 'folderOptions'>) {
     return [
         state !== 'all' ? stateOptions.find(o => o.value === state)?.label : null,
@@ -182,7 +185,18 @@ function FilterMenu({ state, onState, stateOptions, trigger, onTrigger, triggerO
     const onFolderSafe = onFolder ?? (() => {});
     const picked = pickedLabels({ state, stateOptions, trigger, triggerOptions, folder, folderOptions });
     const filter = t('automations.overview.filter', 'Filter');
-    const heading = 'text-[10px] uppercase tracking-[.08em] font-semibold text-[var(--text-tertiary)]';
+    const heading = 'text-sm font-semibold text-[var(--text-primary)]';
+    const panel = useRef<HTMLDivElement>(null);
+    const close = useCallback(() => setOpen(false), []);
+    useEffect(() => {
+        if (!open) return;
+        const root = panel.current;
+        const anchor = anchorRef.current;
+        root?.querySelector('button')?.focus();
+        return () => {
+            if (document.activeElement === document.body || root?.contains(document.activeElement)) anchor?.focus();
+        };
+    }, [open]);
     return (
         <>
             <button
@@ -192,60 +206,65 @@ function FilterMenu({ state, onState, stateOptions, trigger, onTrigger, triggerO
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 data-testid="automations-overview-filter"
-                className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border text-xs transition ${
-                    narrowed
-                        ? 'border-[var(--accent-primary)] text-[var(--text-primary)] bg-[color-mix(in_srgb,var(--accent-primary)_10%,transparent)]'
-                        : 'border-[var(--border-default)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]'
+                title={picked.length ? `${filter} · ${picked.join(' · ')}` : filter}
+                className={`${toolButton} px-2.5 border text-[13px] ${
+                    narrowed ? 'border-[var(--text-primary)] bg-[var(--bg-tertiary)]' : 'border-[var(--border-default)]'
                 }`}
             >
-                <ListFilter size={13} aria-hidden="true" />
-                <span className="truncate max-w-[16rem]">{picked.length ? `${filter}: ${picked.join(' · ')}` : filter}</span>
-                <ChevronDown size={12} aria-hidden="true" className="opacity-60" />
+                <ListFilter size={16} aria-hidden="true" />
+                <span className="truncate max-w-[8rem] @[72rem]/overview:max-w-[12rem]">{picked.length ? `${filter}: ${picked.join(' · ')}` : filter}</span>
             </button>
             <AnchoredMenu
                 open={open}
-                onClose={() => setOpen(false)}
+                onClose={close}
                 anchorRef={anchorRef}
-                align="left"
+                align="right"
                 width={400}
                 role="dialog"
                 aria-label={filter}
-                className="p-3 flex flex-col gap-3"
+                className="p-4 max-w-[calc(100vw-16px)]"
                 data-testid="automations-overview-filter-panel"
+                onBlur={event => {
+                    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== anchorRef.current) close();
+                }}
             >
-                <div className="flex flex-col gap-1.5">
-                    <span className={heading}>{t('automations.overview.filterState', 'State')}</span>
-                    <FilterPills value={state} onChange={onState} options={stateOptions} ariaLabel={t('studio_misc.toolbar.filter_by_state', 'Filter by state')} />
+                <div ref={panel} className="flex flex-col gap-4">
+                    <div className="flex flex-col gap-1.5">
+                        <span className={heading}>{t('automations.overview.filterState', 'State')}</span>
+                        <FilterPills className={pillLayout} value={state} onChange={onState} options={stateOptions} ariaLabel={t('studio_misc.toolbar.filter_by_state', 'Filter by state')} />
+                    </div>
+                    {showTriggers && (
+                        <div className="flex flex-col gap-1.5">
+                            <span className={heading}>{t('automations.overview.filterTrigger', 'Trigger')}</span>
+                            <FilterPills className={pillLayout} testId="automations-overview-trigger" value={trigger} onChange={onTrigger} options={triggerOptions} ariaLabel={t('studio_misc.toolbar.filter_by_trigger', 'Filter by trigger')} />
+                        </div>
+                    )}
+                    {showFolders && (
+                        <div className="flex flex-col gap-1.5">
+                            <span className={heading}>{t('automations.overview.filterFolder', 'Folder')}</span>
+                            <FilterPills className={pillLayout} testId="automations-overview-folder" value={folderValue} onChange={onFolderSafe} options={folderOptions} ariaLabel={t('studio_misc.toolbar.filter_by_folder', 'Filter by folder')} />
+                        </div>
+                     )}
+                    {narrowed && (
+                        <button
+                            type="button"
+                            onClick={() => { onClear(); setOpen(false); }}
+                            className="self-start inline-flex items-center gap-1 text-sm text-[var(--text-secondary)] min-h-9 hover:text-[var(--text-primary)] transition"
+                        >
+                            <X size={11} aria-hidden="true" />
+                            {t('automations.overview.clearFilters', 'Clear filters')}
+                        </button>
+                    )}
                 </div>
-                {showTriggers && (
-                    <div className="flex flex-col gap-1.5">
-                        <span className={heading}>{t('automations.overview.filterTrigger', 'Trigger')}</span>
-                        <FilterPills value={trigger} onChange={onTrigger} options={triggerOptions} ariaLabel={t('studio_misc.toolbar.filter_by_trigger', 'Filter by trigger')} />
-                    </div>
-                )}
-                {showFolders && (
-                    <div className="flex flex-col gap-1.5">
-                        <span className={heading}>{t('automations.overview.filterFolder', 'Folder')}</span>
-                        <FilterPills value={folderValue} onChange={onFolderSafe} options={folderOptions} ariaLabel={t('studio_misc.toolbar.filter_by_folder', 'Filter by folder')} />
-                    </div>
-                )}                {narrowed && (
-                    <button
-                        type="button"
-                        onClick={() => { onClear(); setOpen(false); }}
-                        className="self-start inline-flex items-center gap-1 text-[11px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition"
-                    >
-                        <X size={11} aria-hidden="true" />
-                        {t('automations.overview.clearFilters', 'Clear filters')}
-                    </button>
-                )}
             </AnchoredMenu>
         </>
     );
 }
 
 /** "Sort: Recently updated ▾" — the Skills overview's SortMenu, generalised. */
-function PickerMenu({ label, value, options, labels, onChange, ariaLabel, testId }: {
-    label: string;
+function PickerMenu({ icon, value, options, labels, onChange, ariaLabel, testId, reverse }: {
+    icon: ReactNode;
+    reverse?: boolean;
     value: string;
     options: readonly string[];
     labels: Record<string, string>;
@@ -254,29 +273,38 @@ function PickerMenu({ label, value, options, labels, onChange, ariaLabel, testId
     testId: string;
 }) {
     const [open, setOpen] = useState(false);
-    const anchorRef = useRef<HTMLDivElement | null>(null);
+    const anchorRef = useRef<HTMLButtonElement>(null);
+    const close = useCallback(() => setOpen(false), []);
+    const { t } = useTranslation();
+    const reverseLabel = t('automation_library.reverse', 'Reverse order');
+    const showLabel = reverse === undefined ? 'hidden @[78rem]/overview:inline' : 'hidden @[68rem]/overview:inline';
+    const label = [ariaLabel, labels[value], reverse && reverseLabel].filter(Boolean).join(' · ');
     return (
-        <div className="relative" ref={anchorRef}>
+        <div className="relative">
             <button
+                ref={anchorRef}
                 type="button"
                 onClick={() => setOpen(o => !o)}
                 aria-haspopup="menu"
                 aria-expanded={open}
                 data-testid={testId}
-                className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
+                title={label}
+                aria-label={label}
+                className={`${toolButton} px-2 text-[13px] whitespace-nowrap`}
             >
-                {label}: {labels[value]}
-                <ChevronDown size={12} aria-hidden="true" className="opacity-60" />
+                {icon}
+                <span className={showLabel}>{labels[value]}</span>
+                <ChevronDown size={13} aria-hidden="true" className={showLabel} />
             </button>
             <AnchoredMenu
                 open={open}
-                onClose={() => setOpen(false)}
+                onClose={close}
                 anchorRef={anchorRef}
                 align="right"
-                width={190}
+                minWidth={200}
                 role="menu"
                 aria-label={ariaLabel}
-                className="py-1"
+                className="p-1"
             >
                 {options.map((v) => (
                     <button
@@ -284,17 +312,29 @@ function PickerMenu({ label, value, options, labels, onChange, ariaLabel, testId
                         type="button"
                         role="menuitemradio"
                         aria-checked={v === value}
-                        onClick={() => { onChange(v); setOpen(false); }}
-                        className={`w-full text-left px-3 py-1.5 text-sm flex items-center gap-2 transition ${
+                        onClick={() => { if (v !== value) onChange(v); close(); }}
+                        className={`w-full text-left rounded px-3 py-2 text-sm flex items-center gap-2 transition ${
                             v === value
-                                ? 'text-[var(--text-primary)] bg-[var(--bg-secondary)]'
-                                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]'
+                                ? 'text-[var(--text-primary)] bg-[var(--bg-tertiary)]'
+                                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]'
                         }`}
                     >
-                        <Check size={13} aria-hidden="true" className={v === value ? 'opacity-100' : 'opacity-0'} />
+                        <Check size={16} aria-hidden="true" className={v === value ? 'opacity-100' : 'opacity-0'} />
                         {labels[v]}
                     </button>
                 ))}
+                {reverse !== undefined && (
+                    <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={reverse}
+                        onClick={() => { onChange(value); close(); }}
+                        className="w-full text-left mt-1 border-t border-[var(--border-default)] px-3 py-2 text-sm flex items-center gap-2 hover:bg-[var(--bg-tertiary)]"
+                    >
+                        <Check size={16} aria-hidden="true" className={reverse ? 'opacity-100' : 'opacity-0'} />
+                        {reverseLabel}
+                    </button>
+                )}
             </AnchoredMenu>
         </div>
     );

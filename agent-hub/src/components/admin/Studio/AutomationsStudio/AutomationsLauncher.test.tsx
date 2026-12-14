@@ -46,7 +46,7 @@ const props = {
     onAskSuggestion: vi.fn(),
 };
 
-const isHidden = (testId: Matcher) => screen.getByTestId(testId).parentElement!.className.includes('hidden');
+const isHidden = (testId: Matcher) => screen.getByTestId(testId).closest('[role="tabpanel"]')?.hasAttribute('hidden');
 
 describe('AutomationsLauncher, tabbed launcher', () => {
     beforeEach(() => { cleanup(); store.clear(); });
@@ -56,6 +56,34 @@ describe('AutomationsLauncher, tabbed launcher', () => {
         // The English of automations.tabs.overview|repeating|templates|history.
         for (const label of ['All automations', 'Find repeating work', 'Templates', 'Runs']) {
             expect(screen.getByRole('tab', { name: label })).toBeTruthy();
+        }
+    });
+
+    it('opens a run link ahead of the stored tab and clears it when leaving Runs', async () => {
+        const user = userEvent.setup();
+        const navigate = vi.fn();
+        store.set('automationsStartTab', 'templates');
+        const runLocation = { view: 'runs', runId: 'trial', stepId: 'notify', navigate };
+        const { rerender } = render(<AutomationsLauncher {...props} runLocation={runLocation} />);
+        expect(await screen.findByTestId('panel-executions')).toBeVisible();
+        expect(navigate).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('tab', { name: 'All automations' }));
+        expect(navigate).toHaveBeenCalledWith({ replace: true });
+        rerender(<AutomationsLauncher {...props} runLocation={{ ...runLocation, view: null, runId: null }} />);
+        expect(screen.getByTestId('panel-overview')).toBeVisible();
+        rerender(<AutomationsLauncher {...props} runLocation={runLocation} />);
+        expect(screen.getByTestId('panel-executions')).toBeVisible();
+    });
+
+    it('keeps the overview available without mounting creation tools for a reader', async () => {
+        const user = userEvent.setup();
+        render(<AutomationsLauncher {...props} canCreateAutomation={false} />);
+        expect(screen.getByTestId('panel-overview')).toBeVisible();
+        expect(screen.queryByTestId('panel-templates')).toBeNull();
+        expect(screen.queryByTestId('panel-repeating')).toBeNull();
+        for (const name of ['Templates', 'Find repeating work']) {
+            await user.click(screen.getByRole('tab', { name }));
+            expect(screen.getByRole('status')).toHaveTextContent('permission to create automations');
         }
     });
 
@@ -91,8 +119,8 @@ describe('AutomationsLauncher, tabbed launcher', () => {
         store.set('automationsStartTab', 'steps');
         render(<AutomationsLauncher {...props} />);
         expect(screen.getByTestId('panel-overview')).toBeTruthy();
-        expect(isHidden('panel-repeating')).toBe(true);
-        expect(isHidden('panel-templates')).toBe(true);
+        expect(screen.queryByTestId('panel-repeating')).toBeNull();
+        expect(screen.queryByTestId('panel-templates')).toBeNull();
     });
 
     it('hands "new building block" to the overview\'s create button', async () => {
@@ -109,10 +137,9 @@ describe('AutomationsLauncher, tabbed launcher', () => {
         cleanup();
         render(<AutomationsLauncher {...props} automations={[]} />);
         expect(screen.getByTestId('panel-overview')).toBeTruthy();
-        expect(isHidden('panel-repeating')).toBe(true);
-        expect(isHidden('panel-templates')).toBe(true);
-        // Runs stays MOUNTED but hidden: its `active` prop stands fetching down.
-        expect(isHidden('panel-executions')).toBe(true);
+        expect(screen.queryByTestId('panel-repeating')).toBeNull();
+        expect(screen.queryByTestId('panel-templates')).toBeNull();
+        expect(screen.queryByTestId('panel-executions')).toBeNull();
         cleanup();
         store.set('automationsStartTab', 'build');
         render(<AutomationsLauncher {...props} />);
@@ -125,12 +152,27 @@ describe('AutomationsLauncher, tabbed launcher', () => {
         expect(screen.queryByTestId('panel-overview')).toBeNull();
     });
 
+    it('delays unused panels and keeps the same overview and template panel after switching', async () => {
+        const user = userEvent.setup();
+        render(<AutomationsLauncher {...props} />);
+        const overview = screen.getByTestId('panel-overview');
+        for (const id of ['panel-templates', 'panel-repeating', 'panel-executions']) {
+            expect(screen.queryByTestId(id)).toBeNull();
+        }
+        await user.click(screen.getByRole('tab', { name: 'Templates' }));
+        const templates = screen.getByTestId('panel-templates');
+        expect(overview).not.toBeVisible();
+        await user.click(screen.getByRole('tab', { name: 'All automations' }));
+        expect(screen.getByTestId('panel-overview')).toBe(overview);
+        expect(screen.getByTestId('panel-templates')).toBe(templates);
+    });
+
     it('switching a tab shows that panel and hides the rest', async () => {
         const user = userEvent.setup();
         render(<AutomationsLauncher {...props} />);
         await user.click(screen.getByRole('tab', { name: 'Templates' }));
         expect(isHidden('panel-templates')).toBe(false);
-        expect(isHidden('panel-repeating')).toBe(true);
+        expect(screen.queryByTestId('panel-repeating')).toBeNull();
         // Runs shows (full-width) and the narrow launcher column hides.
         await user.click(screen.getByRole('tab', { name: 'Runs' }));
         expect(isHidden('panel-executions')).toBe(false);
@@ -145,7 +187,7 @@ describe('AutomationsLauncher, tabbed launcher', () => {
         unmount();
         render(<AutomationsLauncher {...props} />);
         expect(isHidden('panel-repeating')).toBe(false);
-        expect(isHidden('panel-templates')).toBe(true);
+        expect(screen.queryByTestId('panel-templates')).toBeNull();
     });
 });
 

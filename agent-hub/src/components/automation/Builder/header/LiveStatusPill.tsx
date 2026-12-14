@@ -30,7 +30,7 @@ export default function LiveStatusPill({ live }: { live: LiveState }) {
     } else label = t('automations.header.status_paused', 'Paused');
 
     const tone = live.kind === 'live'
-        ? 'bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-[var(--success)] font-semibold'
+        ? 'bg-[color-mix(in_srgb,var(--success)_10%,transparent)] text-[var(--success-ink)] font-semibold'
         : 'border border-[var(--border-default)] text-[var(--text-secondary)]';
     const dot = live.kind === 'never'
         ? 'border-[1.5px] border-[var(--text-tertiary)]'

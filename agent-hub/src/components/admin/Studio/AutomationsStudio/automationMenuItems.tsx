@@ -1,6 +1,25 @@
 import { Trash2, Copy, Code2, Hash, Pause, Play, History, FolderInput } from 'lucide-react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { ContextMenuItem } from './ContextMenu';
+import { roleOf } from './automationStatus';
+import type { AutomationRowProps } from './AutomationRow';
+
+/** Keep the sidebar shortcut and every menu aligned with server/automation/access.js. */
+export function allowedActions(row: AutomationRowProps | null | undefined, isAutomation: boolean) {
+    const role = row && isAutomation ? roleOf(row.automation) : 'owner';
+    if (!row || row.canManage === false) return { role, onOpenRuns: row?.onOpenRuns };
+    const canEdit = role === 'owner' || role === 'edit';
+    return {
+        role,
+        onOpenRuns: row.onOpenRuns,
+        onToggleActive: canEdit ? row.onToggleActive : undefined,
+        onMoveToFolder: canEdit ? row.onMoveToFolder : undefined,
+        onDuplicate: role !== 'run' ? row.onDuplicate : undefined,
+        onExportJson: role !== 'run' ? row.onExportJson : undefined,
+        onCopyId: row.onCopyId,
+        onDelete: role === 'owner' ? row.onDelete : undefined,
+    };
+}
 
 interface AutomationMenuOptions {
     isAutomation?: boolean;
@@ -30,7 +49,7 @@ interface AutomationMenuOptions {
  */
 export function buildAutomationMenuItems({
     isAutomation = true,
-    isActive = false,
+    isActive,
     onToggleActive,
     onOpenRuns,
     onDuplicate,

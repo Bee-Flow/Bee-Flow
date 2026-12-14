@@ -146,10 +146,11 @@ export default function ExecutionView({
     useRunStream({
         enabled: !!running && active,
         automationId: run?.automationId || null,
+        onResume: () => { void loadRun(); loadSteps(); },
         onEvent: (type, data) => {
             if ((data as RunEventData | null)?.runId && (data as RunEventData).runId !== runId) return;
             if (type === 'step.started' || type === 'step.finished') loadSteps();
-            else if (type === 'run.finished' || type === 'run.failed') { loadRun(); loadSteps(); }
+            else if (type === 'run.finished' || type === 'run.failed' || type === 'run.waiting') { loadRun(); loadSteps(); }
         },
     });
 

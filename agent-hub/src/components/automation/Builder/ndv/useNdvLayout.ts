@@ -47,7 +47,13 @@ export default function useNdvLayout({ panels, quick, goFull }: {
 
     // A test's answer lands in Continues on: where only one side column fits,
     // that is the one to show once Test step is pressed.
-    const showOutputForTest = () => { if (outputOpen) setNarrowSide('output'); };
+    const showOutputForTest = () => {
+        if (quick) panels.setQuickOutputOpen(true);
+        else {
+            setOutputOpen(true);
+            setNarrowSide('output');
+        }
+    };
 
     // Stacked, the quick drawer needs the height for the settings AND the output.
     const quickStacked = quick && panels.quickOutputOpen && drawerWidth > 0 && drawerWidth < QUICK_SIDE_BY_SIDE;

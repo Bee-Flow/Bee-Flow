@@ -64,7 +64,7 @@ function initialsOf(name: string): string {
 
 function Avatar({ user, size }: { user?: FooterUser | null; size: string }) {
     if (user?.avatarType === 'emoji' && user?.avatar) {
-        return <span className={`${size} grid shrink-0 place-items-center rounded-full bg-[var(--ui-bg-subtle)] text-base`}>{user.avatar}</span>;
+        return <span aria-hidden="true" className={`${size} grid shrink-0 place-items-center rounded-full bg-[var(--ui-bg-subtle)] text-base`}>{user.avatar}</span>;
     }
     if ((user?.avatarType === 'image' || user?.avatarType === 'url') && user?.avatar) {
         return <img src={user.avatar.startsWith('/') ? `${API_BASE}${user.avatar}` : user.avatar} alt="" className={`${size} shrink-0 rounded-full object-cover`} />;
@@ -139,7 +139,6 @@ const SidebarFooter = ({
                         className={`cursor-pointer transition-colors duration-[var(--ui-motion-fast)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${rowClass}`}
                         role="button"
                         tabIndex={0}
-                        aria-label={t('sidebar.open_profile_menu', 'Open profile menu')}
                         aria-expanded={showProfileMenu}
                         aria-controls={showProfileMenu ? PROFILE_MENU_ID : undefined}
                         data-selected={onSettings ? 'true' : undefined}
@@ -156,6 +155,7 @@ const SidebarFooter = ({
                                 <ChevronsUpDown className="size-4 shrink-0 text-[var(--ui-text-subtle)]" aria-hidden="true" />
                             </>
                         )}
+                        <span className="sr-only">{t('sidebar.open_profile_menu', 'Open profile menu')}</span>
                     </div>
 
                     {showProfileMenu && (

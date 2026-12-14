@@ -58,6 +58,7 @@ export default function ExecutionsTable({ scope, automationId, stepId, runScope 
         enabled: active && streaming,
         automationId: scope === 'global' ? null : (automationId || stepId),
         onEvent: applyEvent,
+        onResume: refresh,
     });
 
     const isGlobal = scope === 'global';
@@ -132,12 +133,12 @@ export default function ExecutionsTable({ scope, automationId, stepId, runScope 
             />
 
             <div className="flex-shrink-0">
-                <div className={`${RUN_LOG_GRID} mx-auto max-w-[110rem] px-4 py-1.5 border-b border-[var(--border-default)] text-[10px] uppercase tracking-wide font-semibold text-[var(--text-tertiary)]`}>
+                <div className={`${RUN_LOG_GRID} mx-auto max-w-[110rem] px-4 py-2 border-y border-[var(--border-default)] text-xs font-semibold text-[var(--text-secondary)] bg-[var(--bg-tertiary)]/50`}>
                     <span>{t('runs.log.col_outcome', 'Outcome')}</span>
                     <span>{t('runs.log.col_what_ran', 'What ran')}</span>
                     <span className={FROM_WIDE}>{t('runs.tab.what_happened', 'What happened')}</span>
                     <span className={FROM_WIDEST}>{t('runs.log.col_steps', 'Steps')}</span>
-                    <span>{t('runs.log.col_started', 'Started')}</span>
+                    <span className="hidden @[28rem]/runlog:block">{t('runs.log.col_started', 'Started')}</span>
                     <span className={FROM_WIDE}>{t('runs.log.col_took', 'Took')}</span>
                     <span className={FROM_WIDEST}>{t('runs.log.col_started_by', 'Started by')}</span>
                     <span />
@@ -188,7 +189,7 @@ export default function ExecutionsTable({ scope, automationId, stepId, runScope 
                         ) : (
                             <div
                                 key={entry.key}
-                                className="sticky top-0 z-10 px-4 py-1 text-[10px] uppercase tracking-wide font-semibold text-[var(--text-tertiary)] bg-[var(--bg-primary)] border-b border-[var(--border-subtle,var(--border-default))]"
+                                className="sticky top-0 z-10 px-4 py-1 text-xs font-medium text-[var(--text-secondary)] bg-[var(--bg-primary)] border-b border-[var(--border-subtle,var(--border-default))]"
                             >
                                 {entry.day}
                             </div>

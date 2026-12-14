@@ -6,15 +6,10 @@
  * split's "pdf" / "word" / "Otherwise"). layout.js sets `data.fromPortLabels`
  * on exactly those edges.
  *
- * Spec C4 asked for the chip centred at clamp(labelX, sourceX + 88, targetX - 40).
- * On the canvas that never worked, for two reasons the screenshots showed:
- * the chip is not the centre of what LabelledEdge positions (the cluster is
- * chip + "+" + two hover buttons that keep their room while invisible, so a
- * centred cluster puts the chip ~40 px LEFT of the anchor), and cards sit 80
- * apart, so between a port and the next card there are about 60 units: the
- * clamp's two bounds cross and the chip lands on the port names regardless.
+ * Buttons sit outside the label's natural width. That keeps the centre of
+ * a straight line free for the actual count even when tools are hidden.
  *
- * So out of a named port the resting cluster starts just past the port pill,
+ * Out of a named port the resting cluster starts just past the port pill,
  * on the port's own line (sourceY), and grows to the right. Where the gap is
  * too narrow for the whole chip it shows the count alone ("4"); the whole label
  * is its tooltip and comes back the moment you point at the line.
@@ -60,7 +55,12 @@ export interface ChipGeometry {
  * it, so a zoomed-out canvas (a bigger chip in flow units) goes compact sooner.
  */
 export function chipPlacement(geo: ChipGeometry, fromPortLabels: boolean, scale = 1): ChipPlacement {
-    if (!fromPortLabels) return { x: geo.labelX, y: geo.labelY, align: 'center', compact: false };
+    if (!fromPortLabels) {
+        const gap = geo.targetX - geo.sourceX;
+        // A straight edge needs room for the label AND the arrowhead. Wrap
+        // edges occupy their own row and have no such horizontal constraint.
+        return { x: geo.labelX, y: geo.labelY, align: 'center', compact: gap > 0 && gap < 88 * scale };
+    }
     return {
         x: geo.sourceX + PORT_PILL_CLEAR,
         y: geo.sourceY,

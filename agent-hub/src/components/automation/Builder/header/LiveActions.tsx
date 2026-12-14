@@ -36,7 +36,7 @@ export function SavingPill({ state, settled = false, readOnly = false }: { state
     }
     if (state === 'saved') {
         const saved = t('automations.header.saved', 'Saved');
-        return <span className={`${base} text-[var(--success)]`} title={saved}><Check size={12} /> <span className={word}>{saved}</span></span>;
+        return <span className={`${base} text-[var(--success-ink)]`} title={saved}><Check size={12} /> <span className={word}>{saved}</span></span>;
     }
     return null;
 }
@@ -58,7 +58,7 @@ interface LiveActionsProps {
     onDeactivate?: (() => void) | null;
 }
 
-const PRIMARY = 'flex items-center gap-1.5 h-8 px-3.5 rounded-lg text-[12px] font-semibold whitespace-nowrap bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:brightness-95 transition disabled:opacity-50';
+const PRIMARY = 'flex items-center gap-1.5 h-8 px-3.5 rounded-lg text-[12px] font-semibold whitespace-nowrap bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] enabled:hover:brightness-95 transition disabled:cursor-not-allowed disabled:bg-[var(--bg-tertiary)] disabled:text-[var(--text-secondary)]';
 // On a phone-width bar the primary keeps only its icon; the word stays its accessible name.
 const PHONE_WORD = '@max-[640px]/bar:sr-only';
 const SECONDARY = 'flex items-center gap-1.5 h-8 px-3 rounded-lg text-[12px] font-medium whitespace-nowrap text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)] transition disabled:opacity-50';

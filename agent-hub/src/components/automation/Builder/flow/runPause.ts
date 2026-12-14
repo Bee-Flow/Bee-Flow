@@ -79,9 +79,17 @@ export function bannerTitle(focus: RunFocus, pause: RunPause | null | undefined,
 /**
  * How long the run has been going: up to now while it runs, up to the moment
  * it paused while it waits (a test parked overnight is not "14h 3m" of work),
- * up to the last render for a failure.
+ * up to the recorded end for a failure. The time since a historical failure
+ * is never part of its duration.
  */
-export function bannerElapsedEnd(focus: RunFocus, now: number, ticking: boolean): number | null {
+export function bannerElapsedEnd(focus: RunFocus, now: number, ticking: boolean, finishedAt?: string | null): number | null {
+    // A completed simulation is a static notice. Its identity can still
+    // have a start date when it was restored from an earlier session.
+    if (focus.state === 'dry_done') return null;
+    if (focus.state === 'error') {
+        const finished = Date.parse(finishedAt || focus.finishedAt || '');
+        return Number.isFinite(finished) ? finished : null;
+    }
     if (isParked(focus)) {
         const paused = Date.parse(focus.pausedAt || '');
         return Number.isFinite(paused) ? paused : null;

@@ -146,7 +146,11 @@ export default function useAutomationApi() {
         // EventSource can't set headers). Optionally scoped to one automation.
         // onEvent(type, data) is called per event; resolves when the stream ends
         // or `signal` aborts. Throws on connect failure so callers fall back.
-        streamRuns: async ({ automationId = null, signal, onEvent }: RunStreamOptions = {}) => {
+        streamRuns: async ({ automationId = null, signal, onEvent, onOpen }: RunStreamOptions = {}) => {
+            // A view can be retired in the same commit (including a Strict
+            // Mode replay). Skip opening a socket that is already obsolete.
+            await Promise.resolve();
+            if (signal?.aborted) return;
             const qs = automationId ? `?automationId=${encodeURIComponent(automationId)}` : '';
             const r = await authFetch(`${API_BASE}/api/automation/_runs/stream${qs}`, { signal });
             if (!r.ok || !r.body) {
@@ -154,6 +158,7 @@ export default function useAutomationApi() {
                 err.status = r.status;
                 throw err;
             }
+            if (!signal?.aborted) onOpen?.();
             await readEventStream(
                 r.body,
                 (evt: string, data: unknown) => onEvent?.((data as { type?: string } | null)?.type || evt, data),

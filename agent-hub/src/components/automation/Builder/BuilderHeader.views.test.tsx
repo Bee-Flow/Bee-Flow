@@ -58,6 +58,14 @@ describe('BuilderHeader: view switcher', () => {
         await waitFor(() => expect(screen.getByRole('radio', { name: /Runs/ }).textContent).toBe('Runs38'));
         expect(screen.getByRole('radio', { name: /Versions/ }).textContent).toBe('Versions5');
         expect(authFetch).toHaveBeenCalledWith('/api/automation/a1/counts', expect.anything());
+        expect(screen.getByRole('radio', { name: /Runs/ })).toHaveAttribute('title', 'Live runs in the last 7 days, excluding tests');
+    });
+
+    it('does not imply history is empty when there are no recent production runs', async () => {
+        authFetch.mockResolvedValue(ok({ runs7d: 0, versions: 1 }));
+        render(withQueryClient(<BuilderHeader {...props()} />));
+        await waitFor(() => expect(screen.getByRole('radio', { name: /Versions/ }).textContent).toBe('Versions1'));
+        expect(screen.getByRole('radio', { name: 'Runs' }).textContent).toBe('Runs');
     });
 
     it('offers Versions as a view of its own and marks the current view', async () => {

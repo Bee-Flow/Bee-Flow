@@ -68,7 +68,7 @@ export default function ScheduleBuilder({ cron, tz, onChange }: ScheduleBuilderP
         () => preset.mode === 'custom' ? customDraft : cronFromPreset(preset),
         [preset, customDraft],
     );
-    const description = useMemo(() => describeCron(generatedCron), [generatedCron]);
+    const description = useMemo(() => describeCron(generatedCron, { t }), [generatedCron, t]);
 
     // Bubble changes up. We compare against the upstream value to avoid
     // a setState loop when the parent echoes the same cron back.

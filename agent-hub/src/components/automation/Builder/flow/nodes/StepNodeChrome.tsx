@@ -107,22 +107,30 @@ export function StepActionToolbar({
     );
 }
 
-/**
- * Quick-add "+" — past the right handle, filled in the theme ink. The caller
- * suppresses it on branch nodes, where "add after" is ambiguous.
- */
-export function AddAfterButton({ nodeId, onAddAfter, chromeVisibility }: { nodeId: string; onAddAfter: (nodeId: string) => void; chromeVisibility: string }) {
+/** A lone trigger needs a visible way to add its first action, even before hover. */
+export function AddAfterButton({ nodeId, onAddAfter, chromeVisibility, firstStep }: {
+    nodeId: string;
+    onAddAfter: (nodeId: string) => void;
+    chromeVisibility: string;
+    firstStep: boolean;
+}) {
     const { t } = useTranslation();
+    const label = t('automations.step_node_base.add_next_step', 'Add next step');
+    const placement = firstStep
+        ? 'left-1/2 top-full -translate-x-1/2 mt-5 @[68rem]/build:left-full @[68rem]/build:top-1/2 @[68rem]/build:translate-x-0 @[68rem]/build:-translate-y-1/2 @[68rem]/build:mt-0 @[68rem]/build:ml-10 h-10 px-3.5 gap-2 rounded-xl border-dashed whitespace-nowrap text-[13px] font-medium border-[var(--text-tertiary)]'
+        : `top-0 -right-8 size-6 rounded-full before:absolute before:right-full before:inset-y-0 before:w-3 border-[var(--border-default)] ${chromeVisibility}`;
     return (
         <button
             type="button"
             onClick={(e: ClickEvent) => { e.stopPropagation(); onAddAfter(nodeId); }}
             onMouseDown={stopDown}
-            className={`absolute top-1/2 -translate-y-1/2 -right-7 h-[22px] w-[22px] rounded-full flex items-center justify-center shadow-sm border border-[var(--border-default)] ${chromeVisibility} [background:var(--bg-card)] [color:var(--text-primary)]`}
-            title={t('automations.step_node_base.add_next_step', 'Add next step')}
-            aria-label={t('automations.step_node_base.add_next_step', 'Add next step')}
+            className={`nodrag nopan absolute flex items-center justify-center shadow-sm border bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] hover:border-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] ${placement}`}
+            title={label}
+            aria-label={label}
         >
-            <Plus size={13} />
+            {firstStep && <span aria-hidden="true" className="pointer-events-none absolute bottom-full left-1/2 h-5 border-l border-dashed border-[var(--text-tertiary)] @[68rem]/build:bottom-1/2 @[68rem]/build:left-auto @[68rem]/build:right-full @[68rem]/build:h-0 @[68rem]/build:w-10 @[68rem]/build:border-l-0 @[68rem]/build:border-t" />}
+            <Plus size={firstStep ? 16 : 14} aria-hidden="true" />
+            {firstStep && label}
         </button>
     );
 }
@@ -137,7 +145,7 @@ export function BadgeSlot({ badgeText, badge, badges }: { badgeText: string | nu
         <div className="absolute flex items-center gap-1 max-w-[96px] overflow-hidden [top:-9px] [right:10px]" data-testid="node-badge-slot">
             {badgeText ? (
                 <span
-                    className="text-[10px] font-bold leading-4 px-1.5 rounded-md whitespace-nowrap"
+                    className="text-[11px] font-semibold leading-4 px-1.5 rounded-md whitespace-nowrap"
                     style={{ background: (badge as ChromeBadge).bg, color: (badge as ChromeBadge).fg }}
                     data-testid="node-status-badge"
                 >

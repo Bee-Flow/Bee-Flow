@@ -55,7 +55,7 @@ describe('BuildingBlocksGroup: building blocks in the automations list', () => {
         await user.click(within(row).getByText('VAT check'));
         expect(onOpen).toHaveBeenCalledWith('vat');
         // And from the keyboard.
-        screen.getAllByTestId('step-row')[1].focus();
+        screen.getByRole('button', { name: /Customer lookup/ }).focus();
         await user.keyboard('{Enter}');
         expect(onOpen).toHaveBeenLastCalledWith('lookup');
     });
@@ -79,7 +79,18 @@ describe('BuildingBlocksGroup: building blocks in the automations list', () => {
         cleanup();
         renderGroup({ forceOpen: true, selectedId: 'vat' });
         expect(screen.getAllByTestId('step-row')).toHaveLength(2);
-        expect(screen.getAllByTestId('step-row')[0].className).toContain('bg-[var(--bg-secondary)]');
+        expect(screen.getByRole('button', { name: /VAT check/ }).getAttribute('aria-current')).toBe('true');
+    });
+
+    it('lets the user temporarily collapse and reopen search results without changing the saved choice', async () => {
+        const user = userEvent.setup();
+        store.set('automationBlocksOpen', false);
+        renderGroup({ filtering: true });
+        await user.click(header());
+        expect(screen.queryAllByTestId('step-row')).toHaveLength(0);
+        await user.click(header());
+        expect(screen.getAllByTestId('step-row')).toHaveLength(2);
+        expect(store.get('automationBlocksOpen')).toBe(false);
     });
 
     it('while filtering without matches the group steps aside', () => {

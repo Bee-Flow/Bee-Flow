@@ -68,6 +68,7 @@ export function buildRunQuery(opts: RunQuery = {}): string {
     const status = csv(opts.status); if (status) p.set('status', status);
     const trigger = csv(opts.trigger || opts.triggerKind); if (trigger) p.set('triggerKind', trigger);
     const mode = csv(opts.mode); if (mode) p.set('mode', mode);
+    if (opts.tests) p.set('tests', opts.tests);
     if (opts.since) p.set('since', opts.since);
     if (opts.until) p.set('until', opts.until);
     const qs = p.toString();
@@ -92,6 +93,7 @@ export function buildFacetQuery(opts: FacetQuery = {}): string {
     if (opts.kind) p.set('kind', opts.kind);
     const mode = Array.isArray(opts.mode) ? opts.mode.filter(Boolean).join(',') : opts.mode;
     if (mode) p.set('mode', mode);
+    if (opts.tests) p.set('tests', opts.tests);
     const qs = p.toString();
     return qs ? `?${qs}` : '';
 }

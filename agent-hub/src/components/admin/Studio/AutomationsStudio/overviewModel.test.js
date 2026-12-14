@@ -32,6 +32,33 @@ describe('overviewModel — reading a row', () => {
         expect(triggerKindOf(row({ triggerType: null }))).toBe('manual');
     });
 
+    it('uses the real trigger of older gallery drafts, including form and agent filters', () => {
+        const form = row({ isActive: false, isDraft: true, definition: { trigger: { kind: 'form' } } });
+        const agent = row({ isActive: false, neverLive: true, definition: { trigger: { kind: 'agent_call' } } });
+        expect(triggerTextOf(form)).toBe('Form submitted');
+        expect(countTriggers([form, agent])).toEqual({ all: 2, form: 1, agent_call: 1 });
+        expect(filterRows([form, agent], { trigger: 'agent_call' })).toEqual([agent]);
+        expect(groupRows([form], 'trigger').find(l => l.id === 'form')?.rows).toEqual([form]);
+    });
+
+    it('shows the configured schedule for a draft but never attributes unpublished edits to the live version', () => {
+        const definition = { trigger: { kind: 'schedule', schedule: { cron: '0 9 * * *', tz: 'America/New_York' } } };
+        expect(triggerTextOf(row({ isActive: false, isDraft: true, definition }))).toContain('America/New_York');
+        const live = row({ liveVersion: 2, pendingChanges: 1, definition });
+        expect(triggerTextOf(live)).toBe('Started by hand');
+        expect(triggerKindOf(live)).toBe('manual');
+        expect(triggerTextOf({ ...live, triggerType: 'app_event', definition: LIB[4].definition })).toBe('App event');
+    });
+
+    it('uses the same translated schedule and timezone as the editor', () => {
+        const nl = (key, fallback, vars) => {
+            if (key === 'automations.schedule.every_day_at') return `Elke dag om ${vars.time}`;
+            if (key === 'automations.schedule.with_tz') return `${vars.sentence} · ${vars.tz}`;
+            return fallback;
+        };
+        expect(triggerTextOf(LIB[0], nl)).toBe('Elke dag om 09:00 · Europe/Amsterdam');
+    });
+
     it('describes a schedule in words, an app event by its name, and a manual start as such', () => {
         expect(triggerTextOf(LIB[0])).toMatch(/09:00.*Europe\/Amsterdam/);
         expect(triggerTextOf(LIB[4])).toBe('New email (Gmail)');
@@ -186,5 +213,38 @@ describe('overviewModel — what is in a flow', () => {
     it('summarises small and absent flows plainly', () => {
         expect(flowSummaryOf(flow([]))).toBe('Started by hand → No steps yet');
         expect(flowSummaryOf(row())).toBe('Started by hand');
+    });
+});
+
+describe('overview — server fields and filtering', () => {
+    it('recognises integrations and tools across old and new step formats', () => {
+        const steps = [
+            { type: 'integration_action', appId: 'gmail', tool: 'gmail_send' },
+            { type: 'integration_action', integrationId: 'google-drive', action: 'drive_list' },
+            { type: 'integration_action', app: 'nextcloud', action: 'upload' },
+        ];
+        expect(stripModelOf(row({ definition: { steps } }), null).chips.slice(1)).toMatchObject([
+            { app: 'gmail', action: 'gmail_send' },
+            { app: 'google-drive', action: 'drive_list' },
+            { app: 'nextcloud', action: 'upload' },
+        ]);
+    });
+
+    it('keeps unscheduled, invalid and missing dates last on either sort direction', () => {
+        const rows = [
+            row({ title: 'Blank', lastRunAt: null }),
+            row({ title: 'Invalid', lastRunAt: 'bad date' }),
+            row({ title: 'Old', lastRunAt: '2025-11-24T00:00:00Z' }),
+            row({ title: 'New', lastRunAt: '2026-03-24T00:00:00Z' }),
+        ];
+        expect(sortRows(rows, 'lastRun', false).map(r => r.title)).toEqual(['New', 'Old', 'Blank', 'Invalid']);
+        expect(sortRows(rows, 'lastRun', true).map(r => r.title)).toEqual(['Old', 'New', 'Blank', 'Invalid']);
+        expect(rows[0].title).toBe('Blank');
+    });
+
+    it('offers the same waiting runs as the count, including both approvals and forms', () => {
+        const rows = ['awaiting_approval', 'awaiting_form', 'running', 'error'].map(lastStatus => row({ lastStatus }));
+        expect(countStates(rows).waiting).toBe(2);
+        expect(filterRows(rows, { state: 'waiting' }).map(r => r.lastStatus)).toEqual(['awaiting_approval', 'awaiting_form']);
     });
 });

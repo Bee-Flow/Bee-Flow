@@ -33,7 +33,7 @@ describe('ExecutionRow — stopping a waiting run', () => {
         const user = userEvent.setup();
         const { cancelRun, patchRow } = renderRow(run({ status: 'awaiting_form', journeyRunId: 'r9' }));
         await user.click(screen.getByTitle('Actions'));
-        await user.click(screen.getByRole('button', { name: 'Stop it' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Stop it' }));
         await waitFor(() => expect(cancelRun).toHaveBeenCalledWith('r9'));
         expect(patchRow).toHaveBeenCalledWith('r1', { status: 'cancelled' });
     });
@@ -44,7 +44,7 @@ describe('ExecutionRow — stopping a waiting run', () => {
             cleanup();
             const { cancelRun } = renderRow(run({ status, isTest: true }));
             await user.click(screen.getByTitle('Actions'));
-            await user.click(screen.getByRole('button', { name: 'Discard this test run' }));
+            await user.click(screen.getByRole('menuitem', { name: 'Discard this test run' }));
             await waitFor(() => expect(cancelRun).toHaveBeenCalledWith('r1'));
         }
     });
@@ -53,8 +53,8 @@ describe('ExecutionRow — stopping a waiting run', () => {
         const user = userEvent.setup();
         renderRow(run({ status: 'success' }));
         await user.click(screen.getByTitle('Actions'));
-        expect(screen.queryByRole('button', { name: 'Stop it' })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Discard this test run' })).toBeNull();
+        expect(screen.queryByRole('menuitem', { name: 'Stop it' })).toBeNull();
+        expect(screen.queryByRole('menuitem', { name: 'Discard this test run' })).toBeNull();
     });
 });
 

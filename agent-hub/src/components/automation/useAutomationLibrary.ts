@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import useAutomationApi from '../../hooks/useAutomationApi';
 import { toast } from '../shared/Toast';
@@ -8,7 +8,11 @@ import {
     invalidateAutomationTrash,
 } from '../../api/queries/automation/library';
 import { errorStatus } from '../../utils/caughtError';
-import { logger } from '../../utils/logger';
+import { useLibraryCount, useLibraryRows } from './useLibraryRows';
+import { useTranslation } from '@/hooks/useTranslation';
+import { useAutomationFiles } from './useAutomationFiles';
+import { useActiveRunIds } from './useActiveRunIds';
+
 /** One row of the sidebar's automation list. */
 export interface AutomationListRow {
     id: string;
@@ -38,7 +42,7 @@ interface StepRow {
     [key: string]: unknown;
 }
 
-export interface AutomationLibrary {
+export interface AutomationLibrary extends ReturnType<typeof useAutomationFiles> {
     automationApi: ReturnType<typeof useAutomationApi>;
     automations: AutomationListRow[];
     setAutomations: Dispatch<SetStateAction<AutomationListRow[]>>;
@@ -50,6 +54,8 @@ export interface AutomationLibrary {
     setPendingDeleteAutomation: Dispatch<SetStateAction<AutomationListRow | null>>;
     steps: StepRow[];
     stepsLoading: boolean;
+    stepsLoadFailed: boolean;
+    foldersLoadFailed: boolean;
     /** Ids of the automations executing right now — the sidebar's live dot. */
     activeRunIds: Set<string>;
     fetchAutomations: () => Promise<void>;
@@ -65,9 +71,6 @@ export interface AutomationLibrary {
     requestDeleteAutomation: (a: AutomationListRow) => void;
     confirmDeleteAutomation: () => Promise<void>;
     duplicateAutomation: (a: AutomationListRow) => Promise<void>;
-    exportAutomationJson: (a: AutomationListRow) => Promise<void>;
-    importAutomationFile: (file: File | null) => Promise<void>;
-    copyAutomationId: (a: AutomationListRow) => Promise<void>;
 }
 
 export interface UseAutomationLibraryOptions {
@@ -81,85 +84,14 @@ export interface UseAutomationLibraryOptions {
     openingBuilder: boolean;
     builderStepId: string | null;
     setBuilderAutomationId: (id: string | null) => void;
-    setBuilderInitialTab: (tab: string | null) => void;
+    setBuilderInitialTab: (tab: 'history' | null) => void;
     setBuilderStepId: (id: string | null) => void;
     setOpeningBuilder: (opening: boolean) => void;
+    setListFlyoutOpen: (open: boolean) => void;
 }
 
 /** What a failed request said, for a toast the user can act on. */
 const failureText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/**
- * The automation list and the read behind it: the rows, whether a read is
- * going, and whether the last one failed (an empty list is then not the truth).
- */
-function useAutomationList(automationApi: ReturnType<typeof useAutomationApi>) {
-    const [automations, setAutomations] = useState<AutomationListRow[]>([]);
-    const [automationsLoading, setAutomationsLoading] = useState(false);
-    const [automationsLoadFailed, setAutomationsLoadFailed] = useState(false);
-
-    // Every action re-reads the list, so two reads can be in the air at once
-    // (a toggle on one row while another row's re-read is still going). Only
-    // the newest read may write: an older answer arriving late would put a
-    // state on screen the server has already moved past.
-    const listReadSeq = useRef(0);
-    const fetchAutomations = useCallback(async () => {
-        const seq = ++listReadSeq.current;
-        setAutomationsLoading(true);
-        try {
-            const r = await automationApi.listAutomations<{ automations?: AutomationListRow[] }>();
-            if (seq !== listReadSeq.current) return;
-            setAutomations(r.automations || []);
-            setAutomationsLoadFailed(false);
-        } catch (err) {
-            console.warn('[AITasksDesigner] fetchAutomations failed:', failureText(err));
-            if (seq !== listReadSeq.current) return;
-            setAutomationsLoadFailed(true);
-        }
-        setAutomationsLoading(false);
-    }, [automationApi]);
-
-    return { automations, setAutomations, automationsLoading, automationsLoadFailed, fetchAutomations };
-}
-
-/**
- * Ids of the automations executing right now, read every 5 s so the sidebar
- * can show a live dot: n8n-style ambient awareness, so the user knows their
- * scheduled flows ran without opening each one.
- */
-function useActiveRunIds(automationApi: ReturnType<typeof useAutomationApi>): Set<string> {
-    // Poll active runs every 5s so the sidebar can show a live ● dot on
-    // any automation currently executing. n8n-style ambient awareness so
-    // the user knows their scheduled flows ran without opening each one.
-    const [activeRunIds, setActiveRunIds] = useState<Set<string>>(new Set());
-    useEffect(() => {
-        let alive = true;
-        const tick = async () => {
-            // A tab nobody is looking at needs no live dot; the read happens
-            // again the moment the tab comes back.
-            if (document.visibilityState === 'hidden') return;
-            try {
-                const r = await automationApi.getActiveRuns<{ active?: Array<{ automationId: string }> }>();
-                if (!alive || !r) return;
-                const nextIds = (r.active || []).map(x => x.automationId);
-                // Only replace the Set (and re-render the whole designer —
-                // sidebar + open builder) when the set of active runs actually
-                // CHANGED. Every 5s tick previously minted a fresh Set even
-                // when identical, forcing a full re-render on a timer.
-                setActiveRunIds(prev => {
-                    if (prev.size === nextIds.length && nextIds.every(id => prev.has(id))) return prev;
-                    return new Set(nextIds);
-                });
-            } catch (err) { logger.debug('silent — non-critical', err); }
-        };
-        tick();
-        const handle = setInterval(tick, 5000);
-        const onVisible = () => { if (document.visibilityState !== 'hidden') void tick(); };
-        document.addEventListener('visibilitychange', onVisible);
-        return () => { alive = false; clearInterval(handle); document.removeEventListener('visibilitychange', onVisible); };
-    }, [automationApi]);
-    return activeRunIds;
-}
 
 /**
  * Everything the sidebar lists: automations, their folders, the reusable
@@ -173,60 +105,50 @@ function useActiveRunIds(automationApi: ReturnType<typeof useAutomationApi>): Se
  */
 export default function useAutomationLibrary({
     confirm, builderAutomationId, openingBuilder, builderStepId,
-    setBuilderAutomationId, setBuilderInitialTab, setBuilderStepId, setOpeningBuilder,
+    setBuilderAutomationId, setBuilderInitialTab, setBuilderStepId, setOpeningBuilder, setListFlyoutOpen,
 }: UseAutomationLibraryOptions): AutomationLibrary {
+    const { t } = useTranslation();
     const automationApi = useAutomationApi();
-    const { automations, setAutomations, automationsLoading, automationsLoadFailed, fetchAutomations } = useAutomationList(automationApi);
+    const { rows: automations, setRows: setAutomations, loading: automationsLoading, failed: automationsLoadFailed, refresh: fetchAutomations } =
+        useLibraryRows<AutomationListRow>('automations', automationApi.listAutomations, builderAutomationId !== null || openingBuilder);
+    const { rows: steps, loading: stepsLoading, failed: stepsLoadFailed, refresh: fetchSteps } =
+        useLibraryRows<StepRow>('steps', automationApi.listSteps, builderStepId !== null);
+    useLibraryCount(automations, !automationsLoading && !automationsLoadFailed);
     const [pendingDeleteAutomation, setPendingDeleteAutomation] = useState<AutomationListRow | null>(null);
-    const [steps, setSteps] = useState<StepRow[]>([]);
-    const [stepsLoading, setStepsLoading] = useState(false);
-
-    const { folders, fetchFolders, createFolder, renameFolder, moveFolder, deleteFolder, moveToFolder } = useAutomationFolders({
+    const { folders, foldersLoadFailed, fetchFolders, createFolder, renameFolder, moveFolder, deleteFolder, moveToFolder } = useAutomationFolders({
         automationApi, automations, setAutomations, fetchAutomations,
     });
 
-    // Refresh the automation list whenever the builder closes — covers the
-    // case where the user finalised a draft, renamed via the inline title,
-    // toggled active, etc. and the sidebar should show the new state.
-    useEffect(() => {
-        if (builderAutomationId === null && !openingBuilder) { fetchAutomations(); }
-    }, [builderAutomationId, openingBuilder, fetchAutomations]);
-
-    // ── Reusable Steps (kind='block') ──────────────────────────────────────
-    const fetchSteps = useCallback(async () => {
-        setStepsLoading(true);
-        try {
-            const r = await automationApi.listSteps<{ steps?: StepRow[] }>();
-            setSteps(r.steps || []);
-        } catch (err) {
-            console.warn('[AITasksDesigner] fetchSteps failed:', failureText(err));
-        }
-        setStepsLoading(false);
-    }, [automationApi]);
-
-    useEffect(() => { fetchSteps(); }, [fetchSteps]);
-    // Refresh the Step list when the Step builder closes.
-    useEffect(() => {
-        if (builderStepId === null) fetchSteps();
-    }, [builderStepId, fetchSteps]);
+    const openDraft = useCallback((id: string) => {
+        setListFlyoutOpen(false);
+        setBuilderStepId(null);
+        setBuilderInitialTab(null);
+        setBuilderAutomationId(id);
+    }, [setListFlyoutOpen, setBuilderStepId, setBuilderInitialTab, setBuilderAutomationId]);
+    const files = useAutomationFiles(automationApi, fetchAutomations, openDraft);
 
     const onDeleteStep = useCallback(async (step: StepRow) => {
         if (!step?.id) return;
-        if (!(await confirm({ title: `Delete the Step "${step.title || 'Untitled'}"?`, description: "This can't be undone.", confirmLabel: 'Delete', destructive: true }))) return;
+        const title = step.title || t('automation_library.untitled_block', 'Untitled building block');
+        if (!(await confirm({
+            title: t('automation_library.delete_block', 'Delete the building block “{title}”?', { title }),
+            description: t('automation_library.delete_block_note', 'This permanently deletes the building block.'),
+            confirmLabel: t('studio_misc.menu.delete', 'Delete'), destructive: true,
+        }))) return;
         try {
             await automationApi.deleteStep(step.id);
             if (builderStepId === step.id) setBuilderStepId(null);
             await fetchSteps();
         } catch (err) {
             if (errorStatus(err) === 409) {
-                toast.error('This Step is still used by one or more automations. Remove it there first.');
+                toast.error(t('automation_library.block_in_use', 'Remove this building block from the automations using it before deleting it.'));
             } else {
-                toast.error(`Could not delete the Step: ${failureText(err)}`);
+                toast.error(t('automation_library.block_delete_failed', 'Could not delete the building block. {message}', { message: failureText(err) }));
             }
         }
-    }, [automationApi, fetchSteps, builderStepId, confirm, setBuilderStepId]);
+    }, [automationApi, fetchSteps, builderStepId, confirm, setBuilderStepId, t]);
 
-    const activeRunIds = useActiveRunIds(automationApi);
+    const activeRunIds = useActiveRunIds(automationApi, fetchAutomations);
 
     // Per-row in-flight dedupe for the active/pause toggle. Without this,
     // a rapid double-click fires two PATCHes against the same automation
@@ -243,11 +165,14 @@ export default function useAutomationLibrary({
             await fetchAutomations();
         } catch (err) {
             console.warn('[AITasksDesigner] toggleAutomation failed:', failureText(err));
-            toast.error(`Could not ${a.isActive ? 'pause' : 'activate'} “${a.title || a.id}”: ${failureText(err)}`);
+            const params = { title: a.title || a.id, message: failureText(err) };
+            toast.error(a.isActive
+                ? t('automation_library.pause_failed', 'Could not pause “{title}”. {message}', params)
+                : t('automation_library.activate_failed', 'Could not activate “{title}”. {message}', params));
         } finally {
             togglePendingRef.current.delete(a.id);
         }
-    }, [automationApi, fetchAutomations]);
+    }, [automationApi, fetchAutomations, t]);
 
     const requestDeleteAutomation = useCallback((a: AutomationListRow) => setPendingDeleteAutomation(a), []);
     // The dialog stays up until the delete and the re-read are done; a second
@@ -268,104 +193,32 @@ export default function useAutomationLibrary({
             await fetchAutomations();
         } catch (err) {
             console.warn('[AITasksDesigner] deleteAutomation failed:', failureText(err));
-            toast.error(failureText(err) || 'Could not delete that automation.');
+            toast.error(t('automation_library.trash_failed', 'Could not move the automation to the trash. {message}', { message: failureText(err) }));
         } finally {
             deletePendingRef.current = false;
         }
         setPendingDeleteAutomation(null);
-    }, [pendingDeleteAutomation, automationApi, fetchAutomations, builderAutomationId, setBuilderAutomationId, setOpeningBuilder]);
+    }, [pendingDeleteAutomation, automationApi, fetchAutomations, builderAutomationId, setBuilderAutomationId, setOpeningBuilder, t]);
 
     /** Duplicate an automation: a draft copy without runs, made by the
      *  server (POST /:id/duplicate), which also drops the app-button link
      *  and records "Copied from" as the copy's first version. */
+    const duplicating = useRef(new Set<string>());
     const duplicateAutomation = useCallback(async (a: AutomationListRow) => {
+        if (duplicating.current.has(a.id)) return;
+        duplicating.current.add(a.id);
         try {
             const newId = await duplicateAutomationOnServer(a.id);
             await fetchAutomations();
-            if (newId) {
-                setBuilderInitialTab(null); // a fresh copy always opens on the Editor
-                setBuilderAutomationId(newId);
-            }
+            if (newId) openDraft(newId);
+            else toast.error(t('automation_library.missing_id', 'The server did not return an ID. Check your library before trying again.'));
         } catch (err) {
             console.warn('[AITasksDesigner] duplicateAutomation failed:', failureText(err));
-            toast.error(failureText(err) || 'Could not duplicate that automation.');
+            toast.error(t('automation_library.duplicate_failed', 'Could not duplicate the automation. {message}', { message: failureText(err) }));
+        } finally {
+            duplicating.current.delete(a.id);
         }
-    }, [fetchAutomations, setBuilderAutomationId, setBuilderInitialTab]);
-
-    /**
-     * Export an automation as a portable JSON envelope.
-     *
-     * Goes through `GET /:id/export`, NOT `GET /:id`. The raw row carries
-     * `builderSession` — the entire AI conversation that built the automation —
-     * plus userId, organizationId and createdFromChatId, and it keeps the
-     * pinned step outputs (captured live data). The export route hands back an
-     * allow-listed envelope with all of that stripped, and it is the only shape
-     * `POST /import` will accept back.
-     */
-    const exportAutomationJson = useCallback(async (a: AutomationListRow) => {
-        try {
-            const { envelope, warnings } = await automationApi.exportAutomation<
-                { envelope: unknown; warnings?: string[] }
-            >(a.id);
-            const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `${(a.title || 'automation').replace(/[^a-z0-9-_]+/gi, '_')}.json`;
-            link.click();
-            // Chrome needs the object URL to outlive the click.
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-            if (warnings?.length) toast.success(warnings[0]);
-        } catch (err) {
-            console.warn('[AITasksDesigner] exportAutomationJson failed:', failureText(err));
-            toast.error(failureText(err) || 'Could not export that automation.');
-        }
-    }, [automationApi]);
-
-    /**
-     * Import one back. Always creates a NEW automation, never overwrites: the
-     * file carries no identity that could safely address an existing row, and
-     * silently replacing a live automation is not something a file picker should
-     * be able to do. The server re-keys every step id, so an import of the
-     * automation you exported five minutes ago is a genuine copy rather than a
-     * second document pointing at the first one's steps.
-     */
-    const importAutomationFile = useCallback(async (file: File | null) => {
-        if (!file) return;
-        try {
-            const text = await file.text();
-            let payload: { format?: string } | null;
-            try { payload = JSON.parse(text); }
-            catch { toast.error('That file is not JSON.'); return; }
-            // Cheap local check so an obviously wrong file gets an obviously
-            // right message instead of a server round trip.
-            if (!payload || payload.format !== 'beeflow.automation') {
-                toast.error('That is not a Bee Flow automation export.');
-                return;
-            }
-            const r = await automationApi.importAutomation<
-                { automation?: { id?: string }; warnings?: string[] }
-            >(payload);
-            await fetchAutomations();
-            const warned = r.warnings?.length
-                ? ` — ${r.warnings.length} thing${r.warnings.length === 1 ? '' : 's'} to check`
-                : '';
-            toast.success(`Imported as a draft${warned}.`);
-            if (r.automation?.id) {
-                setBuilderInitialTab(null);
-                setBuilderAutomationId(r.automation.id);
-            }
-        } catch (err) {
-            console.warn('[AITasksDesigner] importAutomation failed:', failureText(err));
-            toast.error(failureText(err) || 'Could not import that file.');
-        }
-    }, [automationApi, fetchAutomations, setBuilderAutomationId, setBuilderInitialTab]);
-
-    const copyAutomationId = useCallback(async (a: AutomationListRow) => {
-        try { await navigator.clipboard.writeText(a.id); }
-        catch (err) { console.warn('[AITasksDesigner] copyAutomationId failed:', failureText(err)); }
-    }, []);
-
+    }, [fetchAutomations, openDraft, t]);
 
     return {
         automationApi,
@@ -375,7 +228,7 @@ export default function useAutomationLibrary({
         automationsLoadFailed,
         pendingDeleteAutomation, setPendingDeleteAutomation,
         steps,
-        stepsLoading,
+        stepsLoading, stepsLoadFailed, foldersLoadFailed,
         activeRunIds,
         fetchAutomations,
         fetchFolders,
@@ -390,8 +243,6 @@ export default function useAutomationLibrary({
         requestDeleteAutomation,
         confirmDeleteAutomation,
         duplicateAutomation,
-        exportAutomationJson,
-        importAutomationFile,
-        copyAutomationId,
+        ...files,
     };
 }

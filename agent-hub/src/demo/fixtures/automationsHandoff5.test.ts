@@ -68,6 +68,19 @@ describe('automations demo: runs', () => {
         expect(body.definition.steps.length).toBeGreaterThan(0);
     });
 
+    it('uses the same test selection in the global run list and its counts', async () => {
+        const { call } = demo();
+        const q = '?tests=only&automationId=auto_demo_spend_report';
+        const { body: list } = await call('/api/automation/_runs/recent' + q + '&since=' + new Date(demoNow() - 86_400_000).toISOString());
+        const { body: counts } = await call('/api/automation/_runs/facets' + q + '&range=24');
+        expect(list.runs).toHaveLength(1);
+        expect(list.runs[0].isTest).toBe(true);
+        expect(counts.facets.status).toEqual({ error: 1 });
+        const { body: byTrigger } = await call('/api/automation/_runs/recent?triggerKind=schedule');
+        expect(byTrigger.runs.length).toBeGreaterThan(0);
+        expect(byTrigger.runs.every((run: Json) => run.triggerKind === 'schedule')).toBe(true);
+    });
+
     it('counts the facets over the same rows the list shows', async () => {
         const { call } = demo();
         const { body } = await call(`${SR}/runs?limit=100&since=${encodeURIComponent(new Date(demoNow() - 7 * 86_400_000).toISOString())}`);

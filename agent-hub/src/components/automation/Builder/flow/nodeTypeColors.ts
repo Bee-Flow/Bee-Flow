@@ -242,7 +242,7 @@ export function cardChrome({ group, type = null, status = null, pinned = false, 
         border = `1.5px solid ${sc}`;
         parts.push(`0 0 0 4px color-mix(in srgb, ${sc} 22%, transparent)`);
         const b = STATUS_BADGE[effective as string];
-        if (b) badge = { key: b.key, en: b.en, bg: sc, fg: '#fff' };
+        if (b) badge = { key: b.key, en: b.en, bg: `color-mix(in srgb, ${sc} 72%, black)`, fg: '#fff' };
         // The pulse lives inside this branch on purpose: it is the status
         // colour breathing, so a status without a colour cannot have one.
         if (effective === 'running') {

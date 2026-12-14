@@ -43,6 +43,7 @@ export function Select({ className, wrapperClassName, children, ...rest }: Selec
 }
 
 interface SearchFieldProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type' | 'onChange' | 'value'> {
+    ref?: React.Ref<HTMLInputElement>;
     value: string;
     onChange: (value: string) => void;
     /** What it searches, as the accessible name and the placeholder ("Filter documents"). */

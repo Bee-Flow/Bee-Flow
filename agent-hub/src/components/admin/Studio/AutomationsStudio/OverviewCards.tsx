@@ -1,27 +1,28 @@
-import { ChevronRight, Folder, FolderOpen } from 'lucide-react';
+import { ChevronRight, Folder, FolderOpen, Layers3, UsersRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { folderSectionsOf, type FolderSection } from './folderSections';
-import { NO_FOLDER, isFailing, triggerTextOf, type AutomationRecord, type RunIdSet } from './overviewModel';
-import { OutcomeBit, StatusBadge, TriggerTile, titleOf, useRowMenu } from './OverviewBits';
+import { NO_FOLDER, folderLabel, isFailing, stepCountOf, stepSummaryOf, triggerTextOf, type AutomationRecord, type RunIdSet } from './overviewModel';
+import { RunHistory, StatusBadge, TriggerTile, titleOf, useRowMenu } from './OverviewBits';
 import StepStrip from './StepStrip';
-import { TONE_CLASSES, triggerToneOf } from './triggerTone';
-import useRelativeTime from '@/hooks/useRelativeTime';
+import { cardStatusOf } from './cardStatus';
+import { triggerToneOf } from './triggerTone';
+import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import { useTranslation } from '@/hooks/useTranslation';
-import { formatNextRun } from '@/components/automation/taskFormatters';
-import { STATUS_TOKENS } from '@/components/shared/statusTokens';
+import { roleLabel } from './automationStatus';
 import type { CardProps, RowPropsFn } from './AutomationsOverview.types';
 import type { TreeFolder } from '@/components/automation/folderTree';
 
 /**
- * The cards view of "All automations": a gallery, grouped into the sidebar's
- * folders once the library has any. Each folder is a section with a sticky
+ * The cards view of "All automations": a gallery, optionally grouped into the sidebar's
+ * folders. Each folder is a section with a sticky
  * header (its path, its count) that folds away, so forty automations read as
  * five shelves rather than one wall of cards.
  */
 
-// The card grid: as many columns as fit at 21rem, by the overview's own
+// The card grid: as many columns as fit at 17rem, by the overview's own
 // width. auto-fill keeps empty tracks, so three automations stay card-sized.
-const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(21rem,100%),1fr))] gap-3';
+const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-3 @[60rem]/overview:gap-4';
 
 interface CardsViewProps {
     rows: AutomationRecord[];
@@ -29,26 +30,39 @@ interface CardsViewProps {
     rowProps?: RowPropsFn | null;
     activeRunIds?: RunIdSet | null;
     column: string;
+    grouped?: boolean;
+    filtering?: boolean;
 }
 
-export function CardsView({ rows, folders, rowProps, activeRunIds, column }: CardsViewProps) {
-    const sections = useMemo(() => folderSectionsOf(rows, folders), [rows, folders]);
-    const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
+export function CardsView({ rows, folders, rowProps, activeRunIds, column, filtering = false, grouped = true }: CardsViewProps) {
+    const { t } = useTranslation();
+    const sections = useMemo(() => grouped ? folderSectionsOf(rows, folders) : null, [rows, folders, grouped]);
+    const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
+    const [foldedResults, setFoldedResults] = useState<ReadonlySet<string>>(() => new Set());
+    useAdjustOnChange([filtering], () => setFoldedResults(new Set()));
+    const closed = filtering ? foldedResults : folded;
+    const setClosed = filtering ? setFoldedResults : setFolded;
     const toggle = (id: string) => setClosed((cur) => {
         const next = new Set(cur);
         if (next.has(id)) next.delete(id); else next.add(id);
         return next;
     });
     const cards = (list: AutomationRecord[]) => list.map(a => (
-        <Card key={a.id} automation={a} props={rowProps?.(a)} liveRunning={!!activeRunIds?.has?.(a.id)} />
+        <Card
+            key={a.id}
+            automation={a}
+            props={rowProps?.(a)}
+            liveRunning={!!activeRunIds?.has?.(a.id)}
+            folderPath={!grouped && folders && a.folderId ? folderLabel(folders, a.folderId) : undefined}
+        />
     ));
     if (!sections) {
-        return <div className={`${column} ${GRID} p-4`} data-testid="automations-overview-cards">{cards(rows)}</div>;
+        return <div className={`${column} ${GRID} p-4 @[55rem]/overview:px-6 @[55rem]/overview:py-5`} data-testid="automations-overview-cards">{cards(rows)}</div>;
     }
     return (
-        <div className={`${column} px-4 pb-4`} data-testid="automations-overview-cards">
+        <div className={`${column} px-4 pb-4 @[55rem]/overview:px-6`} data-testid="automations-overview-cards">
             {sections.map(s => (
-                <section key={s.id} data-testid="overview-folder-section" data-folder={s.id} aria-label={sectionName(s, null)}>
+                <section key={s.id} data-testid="overview-folder-section" data-folder={s.id} aria-label={sectionName(s, t)}>
                     <SectionHeader section={s} open={!closed.has(s.id)} onToggle={() => toggle(s.id)} />
                     {!closed.has(s.id) && <div className={GRID}>{cards(s.rows)}</div>}
                 </section>
@@ -77,7 +91,7 @@ function SectionHeader({ section: s, open, onToggle }: { section: FolderSection;
                 onClick={onToggle}
                 aria-expanded={open}
                 data-testid="overview-folder-header"
-                className="group/fh flex items-center gap-2 w-full min-w-0 text-left rounded-md px-1 py-1 hover:bg-[var(--bg-secondary)] transition"
+                className="group/fh flex items-center gap-2 w-full min-w-0 text-left rounded-md px-1 py-1 hover:bg-[var(--bg-tertiary)] transition"
             >
                 <ChevronRight size={14} aria-hidden="true" className={`shrink-0 text-[var(--text-tertiary)] transition-transform ${open ? 'rotate-90' : ''}`} />
                 {Icon && <Icon size={15} aria-hidden="true" className="shrink-0 text-[var(--text-tertiary)]" />}
@@ -85,66 +99,89 @@ function SectionHeader({ section: s, open, onToggle }: { section: FolderSection;
                     {parents && <span className="font-normal text-[var(--text-tertiary)]">{parents}</span>}
                     {leaf}
                 </span>
-                <span className="shrink-0 rounded-full bg-[var(--bg-secondary)] px-1.5 text-[11px] tabular-nums text-[var(--text-tertiary)]">{s.rows.length}</span>
+                <span className="shrink-0 rounded-full bg-[var(--bg-tertiary)] px-1.5 text-xs tabular-nums text-[var(--text-tertiary)]">{s.rows.length}</span>
                 <span className="flex-1 border-t border-[var(--border-subtle,var(--border-default))] ml-1" aria-hidden="true" />
             </button>
         </h3>
     );
 }
 
-export function Card({ automation: a, props, liveRunning, compact = false, hideLifecycle = false }: CardProps) {
+function StepCount({ automation }: { automation: AutomationRecord }) {
     const { t } = useTranslation();
-    const rel = useRelativeTime();
-    const { onContextMenu, kebab, menu } = useRowMenu(props);
-    const tone = triggerToneOf(a);
-    const failing = isFailing(a);
-    const paused = !a.isActive && !a.isDraft;
-    const nextRun = a.nextRunAt && a.isActive ? t('studio_misc.overview.next_at', 'Next {when}', { when: formatNextRun(a.nextRunAt) }) : null;
-    const when = nextRun || (a.lastRunAt ? t('studio_misc.overview.ran_at', 'Ran {when}', { when: rel(a.lastRunAt) }) : null);
-    const description = (a.description || '').trim();
+    const count = stepCountOf(automation);
     return (
-        <>
-            <div
-                role="button"
-                tabIndex={0}
-                data-testid="automations-overview-card"
-                data-automation-id={a.id}
-                data-tone={tone}
+        <span className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] shrink-0">
+            {count !== null && <>
+                <Layers3 size={13} aria-hidden="true" />
+                {count === 1 ? t('automations.templates.oneStep', '1 step') : t('automations.templates.steps', '{count} steps', { count })}
+            </>}
+        </span>
+    );
+}
+
+export function Card({ automation: a, props, liveRunning, compact = false, hideLifecycle = false, folderPath }: CardProps) {
+    const { t } = useTranslation();
+    const format = useLocaleFormat();
+    const { onContextMenu, kebab, menu, actions } = useRowMenu(props);
+    const role = roleLabel(actions.role, t);
+    const trigger = triggerTextOf(a, t);
+    const next = a.isActive ? format.dateTime(a.nextRunAt) : '';
+    const subtitle = next ? t('studio_misc.overview.next_at', 'Next {when}', { when: next }) : trigger;
+    const ownDescription = a.description?.trim();
+    const description = !compact && (ownDescription || stepSummaryOf(a, t));
+    const updated = cardStatusOf(a, liveRunning).outcome === null ? a.updatedAt || a.createdAt : null;
+    const age = updated ? format.relative(updated) : '';
+    const title = titleOf(a, t);
+    const failing = !liveRunning && isFailing(a);
+    return (
+        <article
+            data-testid="automations-overview-card"
+            data-automation-id={a.id}
+            data-tone={triggerToneOf(a)}
+            onContextMenu={onContextMenu}
+            className={`@container/card relative flex flex-col min-w-0 rounded-2xl border bg-[var(--bg-card)] shadow-xs transition-[box-shadow,border-color] hover:shadow-md hover:border-[var(--text-tertiary)] ${
+                failing ? 'border-[var(--error)]/60' : 'border-[var(--border-default)]'
+            } ${props?.selected ? 'ring-2 ring-[var(--accent-primary)]' : ''}`}
+        >
+            <button
+                type="button"
+                data-overview-action="open"
                 onClick={props?.onSelect}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props?.onSelect?.(); } }}
-                onContextMenu={onContextMenu}
-                className={`group relative flex flex-col overflow-hidden rounded-xl border bg-[var(--bg-card)] text-left transition-all hover:shadow-md cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${compact ? 'p-3 pt-3.5' : 'p-3.5 pt-4'} ${
-                    failing ? 'border-[var(--error)]' : 'border-[var(--border-subtle,var(--border-default))]'
-                } ${props?.selected ? 'ring-2 ring-[var(--accent-primary)]' : ''} ${paused ? 'opacity-80' : ''}`}
+                className={`flex flex-col flex-1 min-w-0 gap-2.5 @[20rem]/card:gap-3 text-left rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] ${compact ? 'p-3' : 'p-4 pb-3'}`}
             >
-                {/* The trigger's colour along the top edge: a page of cards
-                    sorts itself by kind before a title is read. */}
-                <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-[3px] ${TONE_CLASSES[tone].accent} ${a.isActive ? 'opacity-80' : 'opacity-40'}`} />
-                <div className="flex items-start gap-2.5 mb-2">
-                    <TriggerTile automation={a} size={compact ? 'md' : 'lg'} />
-                    <div className="flex-1 min-w-0 pt-0.5">
-                        <div className="flex items-center gap-1.5">
-                            <span className="text-sm font-semibold truncate text-[var(--text-primary)]" title={titleOf(a, t)}>{titleOf(a, t)}</span>
-                            {liveRunning && <span className={`h-1.5 w-1.5 rounded-full animate-pulse ${STATUS_TOKENS.running.solid} bg-current shrink-0`} aria-hidden="true" />}
-                        </div>
-                        <div className="text-xs mt-0.5 truncate text-[var(--text-secondary)]" title={triggerTextOf(a, t)}>{triggerTextOf(a, t)}</div>
-                    </div>
-                    <span className="-mr-1 -mt-1">{kebab}</span>
-                </div>
-                {!compact && description && (
-                    <p className="text-xs m-0 mb-2.5 line-clamp-2 text-[var(--text-secondary)]">{description}</p>
-                )}
-                <div className="mb-3 min-w-0">
-                    <StepStrip automation={a} small={compact} />
-                </div>
-                <div className="mt-auto flex items-center justify-between gap-2 min-w-0">
-                    {!hideLifecycle ? <StatusBadge automation={a} /> : <span />}
-                    <span className="flex items-center justify-end gap-2 min-w-0">
-                        <OutcomeBit automation={a} liveRunning={liveRunning} when={when} />
+                <span className="flex items-start gap-2.5 w-full">
+                    <span aria-hidden="true"><TriggerTile automation={a} size={compact ? 'md' : 'lg'} /></span>
+                    <span className="flex-1 min-w-0">
+                        <span className={`pr-8 font-semibold leading-5 text-[var(--text-primary)] line-clamp-2 [overflow-wrap:anywhere] ${compact ? 'text-sm' : 'text-[15px]'}`} title={title}>{title}</span>
+                        <span className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                            <span className="truncate" title={next ? `${trigger} · ${subtitle}` : trigger}>{subtitle}</span>
+                            {folderPath && (
+                                <span className="inline-flex items-center gap-1 max-w-[46%] min-w-0" title={folderPath}>
+                                    <Folder size={12} className="shrink-0" aria-hidden="true" />
+                                    <span className="truncate">{folderPath}</span>
+                                </span>
+                            )}
+                            {role && <UsersRound role="img" aria-label={role} size={14} className="shrink-0"><title>{role}</title></UsersRound>}
+                        </span>
                     </span>
-                </div>
+                </span>
+                {description && (
+                    <span className="line-clamp-2 [overflow-wrap:anywhere] text-[13px] leading-[1.4] text-[var(--text-secondary)]" title={description}>{description}</span>
+                )}
+                <span className="mt-auto w-full" aria-hidden={!!description && !ownDescription || undefined}>
+                    <StepStrip automation={a} small={compact} />
+                </span>
+            </button>
+            {kebab && <span className="absolute right-2 top-2">{kebab}</span>}
+            <div className={`flex items-center justify-between gap-2 min-w-0 min-h-10 pb-2 ${compact ? 'px-3' : 'px-4'}`}>
+                {!hideLifecycle || a.pendingChanges ? <StatusBadge automation={a} /> : <StepCount automation={a} />}
+                {age ? (
+                    <span className="text-xs text-[var(--text-secondary)] truncate" title={format.dateTime(updated)}>
+                        {t('automation_library.updated', 'Updated {when}', { when: age })}
+                    </span>
+                ) : <RunHistory automation={a} liveRunning={liveRunning} onOpenRuns={actions.onOpenRuns} />}
             </div>
             {menu}
-        </>
+        </article>
     );
 }

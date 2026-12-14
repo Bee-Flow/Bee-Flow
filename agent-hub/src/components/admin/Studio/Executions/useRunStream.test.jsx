@@ -10,23 +10,15 @@ vi.mock('@/hooks/useAutomationApi', () => ({ default: () => apiMock }));
 
 import useRunStream from './useRunStream';
 
-/**
- * CHARACTERISATION — the live run subscription as it behaves today.
- *
- * The interesting half of this hook is what it does when the connection is
- * NOT healthy: a stream the server closes mid-run, a stream that never
- * connects, a tab that goes away. Those paths are pinned here in detail
- * because they are the ones that decide whether a finished run ever reaches
- * the screen — and today several of them fail quietly. Where the pinned
- * behaviour is a wart, the test name says so.
- */
-
+// The transport normally acknowledges a connection before any data.
+// No acknowledgement lets a test simulate failure before the response.
 // A streamRuns that never settles by itself: the test decides when the
 // "connection" ends, and how.
-function deferredStream() {
+function deferredStream(accept = true) {
     const calls = [];
     const fn = vi.fn((opts) => new Promise((resolve, reject) => {
         calls.push({ ...opts, resolve, reject });
+        if (accept) opts.onOpen?.();
     }));
     return { fn, calls };
 }
@@ -136,38 +128,37 @@ describe('useRunStream — while the stream is healthy', () => {
 
 // ── a stream that stops halfway ─────────────────────────────────────────────
 describe('useRunStream — a stream the server closes mid-run', () => {
-    it('reconnects after the backoff, and says nothing at all about the gap (wrat)', async () => {
-        const { fn, calls } = deferredStream();
+    it('reports the gap and refreshes on a successful reconnect even if there is no event', async () => {
+        const { fn, calls } = deferredStream(false);
         apiMock.streamRuns = fn;
-        const { result, onEvent } = mount();
-
-        await act(async () => { calls[0].resolve(); await Promise.resolve(); });
-        // Still "live" while nothing is connected — the filter bar's indicator
-        // reads this and keeps claiming the list is live.
+        const onResume = vi.fn();
+        const { result, onEvent } = mount({ onResume });
+        expect(result.current.state).toBe('connecting');
+        act(() => calls[0].onOpen());
         expect(result.current.state).toBe('live');
-        expect(fn).toHaveBeenCalledTimes(1);
+        expect(onResume).not.toHaveBeenCalled();
 
+        await act(async () => { calls[0].resolve(); });
+        expect(result.current.state).toBe('connecting');
         await tick(1000);
         expect(fn).toHaveBeenCalledTimes(2);
-        // No synthetic event, no refetch: whatever the run did during the gap
-        // is simply not in the caller's hands.
         expect(onEvent).not.toHaveBeenCalled();
+        act(() => calls[1].onOpen());
+        expect(onResume).toHaveBeenCalledTimes(1);
         expect(result.current.state).toBe('live');
     });
 
-    it('a server that accepts and instantly closes loops on SSE forever — polling is never reached (wrat)', async () => {
+    it('falls back after three streams close without delivering any data', async () => {
         const { fn, calls } = deferredStream();
         apiMock.streamRuns = fn;
         const { result } = mount();
-        // Only the CATCH path counts failures, so an endlessly closing stream
-        // never trips the 3-failure fallback. Backoff still doubles.
-        for (const wait of [1000, 2000, 4000, 8000, 16000]) {
-            await act(async () => { calls[calls.length - 1].resolve(); await Promise.resolve(); });
+        for (const wait of [1000, 2000, 1000]) {
+            await act(async () => { calls[calls.length - 1].resolve(); });
             await tick(wait);
         }
-        expect(fn).toHaveBeenCalledTimes(6);
-        expect(apiMock.listRecentRuns).not.toHaveBeenCalled();
-        expect(result.current.state).toBe('live');
+        expect(fn).toHaveBeenCalledTimes(3);
+        expect(apiMock.listRecentRuns).toHaveBeenCalledTimes(1);
+        expect(result.current.state).toBe('polling');
     });
 });
 
@@ -186,7 +177,7 @@ describe('useRunStream — a non-ok response', () => {
         };
 
         await fail();
-        expect(result.current.state).toBe('live'); // failure 1 is invisible
+        expect(result.current.state).toBe('connecting');
         await tick(999);
         expect(fn).toHaveBeenCalledTimes(1);
         await tick(1);
@@ -277,12 +268,12 @@ describe('useRunStream — the polling fallback', () => {
         });
     });
 
-    it('calls a run that is merely WAITING "finished" (wrat: everything that is not running/queued/error lands here)', async () => {
+    it('does not report a run that needs approval as finished', async () => {
         runs([{ id: 'r1', status: 'running' }]);
         const { onEvent } = await intoPolling();
         apiMock.listRecentRuns.mockResolvedValue({ runs: [{ id: 'r1', status: 'awaiting_approval', automationId: 'a1' }] });
         await tick(5000);
-        expect(onEvent).toHaveBeenCalledWith('run.finished', {
+        expect(onEvent).toHaveBeenCalledWith('run.waiting', {
             runId: 'r1', automationId: 'a1', status: 'awaiting_approval', durationMs: undefined,
         });
         expect(onEvent).not.toHaveBeenCalledWith('run.started', expect.anything());
@@ -294,18 +285,22 @@ describe('useRunStream — the polling fallback', () => {
         apiMock.listRecentRuns.mockRejectedValueOnce(new Error('offline'));
         await tick(5000);
         expect(apiMock.listRecentRuns).toHaveBeenCalledTimes(2);
+        expect(result.current.state).toBe('connecting');
         await tick(5000);
         expect(apiMock.listRecentRuns).toHaveBeenCalledTimes(3);
         expect(result.current.state).toBe('polling');
     });
 
-    it('never climbs back to SSE on its own once it has fallen back (wrat)', async () => {
+    it('checks for a healthy stream again, then retires the fallback poll', async () => {
         runs([]);
         const { streamFn, result } = await intoPolling();
         const before = streamFn.mock.calls.length;
-        await tick(120_000);
-        expect(streamFn.mock.calls.length).toBe(before);
-        expect(result.current.state).toBe('polling');
+        await tick(60_000);
+        expect(streamFn.mock.calls.length).toBe(before + 1);
+        expect(result.current.state).toBe('live');
+        const count = apiMock.listRecentRuns.mock.calls.length;
+        await tick(15_000);
+        expect(apiMock.listRecentRuns).toHaveBeenCalledTimes(count);
     });
 });
 
@@ -327,6 +322,25 @@ describe('useRunStream — pausing on a hidden tab', () => {
         await setHidden(true);
         await setHidden(false);
         expect(fn).toHaveBeenCalledTimes(2);
+        expect(result.current.state).toBe('live');
+    });
+
+    it('ignores a late reply, data and close from the socket that was aborted on hide', async () => {
+        const { fn, calls } = deferredStream();
+        apiMock.streamRuns = fn;
+        const onResume = vi.fn();
+        const { onEvent, result } = mount({ onResume });
+        await setHidden(true);
+        await setHidden(false);
+        await act(async () => {
+            calls[0].onOpen();
+            calls[0].onEvent('run.finished', { runId: 'outdated' });
+            calls[0].resolve();
+        });
+        await tick(5000);
+        expect(fn).toHaveBeenCalledTimes(2);
+        expect(onEvent).not.toHaveBeenCalled();
+        expect(onResume).toHaveBeenCalledTimes(1);
         expect(result.current.state).toBe('live');
     });
 

@@ -77,7 +77,7 @@ export default function CanvasZoomStack({ onWrapToFit = null, onFit = null, pres
             onClick={() => { try { rf.zoomTo(1, { duration: 200 }); } catch (err) { logger.debug('canvas gone', err); } }}
             className={`${btn} ${cls} text-[10px] font-semibold tabular-nums !text-[var(--text-primary)]`}
             title={t('automations.canvas.zoom_reset', 'Zoom to 100%')}
-            aria-label={t('automations.canvas.zoom_reset', 'Zoom to 100%')}
+            aria-label={`${pct}% · ${t('automations.canvas.zoom_reset', 'Zoom to 100%')}`}
             data-testid="canvas-zoom-pct"
         >
             {pct}%

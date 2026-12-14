@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import ExecutionsTable from './ExecutionsTable';
 import ExecutionView from './ExecutionView';
 import type { ExecutionRun } from './ExecutionBar';
@@ -56,14 +57,10 @@ export default function ExecutionsPanel({
 
     // Adopt deep-link CHANGES (Back/Forward moving ?run=/?step=). Mount state
     // is seeded above; this only reacts to a genuinely different prop.
-    const lastInitialRef = useRef(initialRunId);
-    useEffect(() => {
-        if (initialRunId === lastInitialRef.current) return;
-        lastInitialRef.current = initialRunId;
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- adopting external navigation
-        setOpenRun(initialRunId ? { id: initialRunId } : null);
+    useAdjustOnChange([initialRunId, initialStepId], () => {
+        setOpenRun(prev => prev?.id === initialRunId ? prev : initialRunId ? { id: initialRunId } : null);
         setSelectedStepId(initialRunId ? (initialStepId || null) : null);
-    }, [initialRunId, initialStepId]);
+    });
 
     const openRunId = openRun?.id || null;
     useEffect(() => { onRunIdChange?.(openRunId); }, [openRunId, onRunIdChange]);
@@ -117,6 +114,7 @@ export default function ExecutionsPanel({
             </div>
             {openRunId && (
                 <ExecutionView
+                    key={openRunId}
                     runId={openRunId}
                     run={openRun}
                     scope={scope}

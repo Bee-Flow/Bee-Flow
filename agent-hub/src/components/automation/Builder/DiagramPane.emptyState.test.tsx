@@ -54,9 +54,10 @@ describe('DiagramPane — the empty canvas', () => {
         expect(onSendBrief).toHaveBeenCalledWith(expect.stringMatching(/Every Monday/));
     });
 
-    it('still points at the ribbon, for the people who reach there first', () => {
+    it('explains how to start without sending the user to a ribbon that is absent', () => {
         render(<DiagramPane definition={stub<ComponentProps<typeof DiagramPane>['definition']>(null)} editable onAddTrigger={vi.fn()} />);
-        expect(screen.getByText(/bar above/i)).toBeTruthy();
+        expect(screen.getByText(/Choose what starts a run/)).toBeTruthy();
+        expect(screen.queryByText(/bar above/i)).toBeNull();
     });
 
     it('renders no button on a surface that has no handler to call', () => {

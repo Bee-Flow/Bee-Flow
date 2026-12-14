@@ -88,7 +88,7 @@ export function welcomeIdeas(definition: FlowDefinition | null | undefined, sele
     return [...new Set(ideas)].slice(0, 3);
 }
 
-const CHIP_CLASS = 'flex items-center gap-2.5 text-left text-xs p-2.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--type-ai)] transition';
+const CHIP_CLASS = 'flex items-center gap-2.5 text-left text-[13px] leading-[1.4] p-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--type-ai)] transition';
 
 function IdeaList({ ideas, onPick, testId }: { ideas: string[]; onPick?: (text: string) => void; testId: string }) {
     if (!ideas.length) return null;
@@ -96,7 +96,7 @@ function IdeaList({ ideas, onPick, testId }: { ideas: string[]; onPick?: (text: 
         <div className="flex flex-col gap-2">
             {ideas.map((text) => (
                 <button key={text} type="button" data-testid={testId} disabled={!onPick} onClick={() => onPick?.(text)} className={CHIP_CLASS}>
-                    <Sparkles size={14} className="shrink-0 text-[var(--text-tertiary)]" /><span>{text}</span>
+                    <Sparkles size={15} className="shrink-0 text-[var(--type-ai)]" /><span>{text}</span>
                 </button>
             ))}
         </div>
@@ -109,10 +109,10 @@ function EmptyDraftWelcome({ onPick, workMode, onWorkModeChange }: Pick<Assistan
     // Both modes ask a few questions before they plan; only 'describe' is offered.
     const planning = workMode === 'describe' || workMode === 'plan';
     return (
-        <div className="flex flex-col gap-5 py-5 text-left">
+        <div className="flex flex-col gap-4 py-2 text-left">
             <div>
-                <h2 className="text-sm font-semibold text-[var(--text-primary)]">{t('automations.assistant.welcome_empty', 'What should happen? Tell me in your own words.')}</h2>
-                <p className="text-xs leading-5 mt-1 text-[var(--text-secondary)]">{t('automations.assistant.welcome_empty_hint', 'I build it with you. Pick an example, or describe your own below.')}</p>
+                <h2 className="text-[16px] font-semibold leading-5 text-[var(--text-primary)]">{t('automations.assistant.welcome_empty', 'What should happen? Tell me in your own words.')}</h2>
+                <p className="text-[13px] leading-5 mt-1.5 text-[var(--text-secondary)]">{t('automations.assistant.welcome_empty_hint', 'I build it with you. Pick an example, or describe your own below.')}</p>
             </div>
             {planning && (
                 <p role="status" data-testid="assistant-ask-first-on" className="flex items-start gap-2 text-xs leading-5 text-[var(--text-secondary)]">
@@ -122,19 +122,19 @@ function EmptyDraftWelcome({ onPick, workMode, onWorkModeChange }: Pick<Assistan
             )}
             {!planning && onWorkModeChange && (
                 <button type="button" data-testid="assistant-ask-first" onClick={() => onWorkModeChange('describe')}
-                    className="flex items-start gap-2.5 text-left p-3 rounded-lg border border-[var(--type-ai)] bg-[color-mix(in_srgb,var(--type-ai)_6%,var(--bg-card))] hover:bg-[color-mix(in_srgb,var(--type-ai)_12%,var(--bg-card))] transition">
+                    className="flex items-start gap-2.5 text-left p-3 rounded-xl border border-[var(--type-ai)]/40 bg-[color-mix(in_srgb,var(--type-ai)_6%,var(--bg-card))] hover:bg-[color-mix(in_srgb,var(--type-ai)_12%,var(--bg-card))] transition">
                     <ListChecks size={15} className="shrink-0 mt-0.5 text-[var(--type-ai)]" />
                     <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2 text-xs font-medium text-[var(--text-primary)]">
                             {t('automations.assistant.ask_first', 'Describe it')}
-                            <span className="rounded px-1.5 py-px text-[10px] font-medium text-[var(--type-ai)] bg-[color-mix(in_srgb,var(--type-ai)_14%,transparent)]">{t('automations.assistant.recommended', 'Recommended')}</span>
+                            <span className="rounded px-1.5 py-px text-xs font-medium text-[color-mix(in_srgb,var(--type-ai)_72%,var(--text-primary))] bg-[color-mix(in_srgb,var(--type-ai)_10%,transparent)]">{t('automations.assistant.recommended', 'Recommended')}</span>
                         </span>
-                        <span className="block mt-0.5 text-[11px] leading-4 text-[var(--text-tertiary)]">{t('automations.assistant.ask_first_hint', 'I ask a few questions first, then write a plan in plain words and build it after your OK.')}</span>
+                        <span className="block mt-0.5 text-xs leading-4 text-[var(--text-secondary)]">{t('automations.assistant.ask_first_hint', 'I ask a few questions first, then write a plan in plain words and build it after your OK.')}</span>
                     </span>
                 </button>
             )}
             <div>
-                <div className="text-[11px] font-medium text-[var(--text-tertiary)] mb-2">{t('automations.assistant.examples', 'For example')}</div>
+                <div className="text-xs font-medium text-[var(--text-secondary)] mb-2">{t('automations.assistant.examples', 'For example')}</div>
                 <IdeaList ideas={exampleBriefs(t)} onPick={onPick} testId="assistant-example-brief" />
             </div>
         </div>
@@ -148,10 +148,10 @@ export default function AssistantWelcome({ definition = null, selectedStep = nul
     }
     const selectedLabel = selectedStep ? (selectedStep.label || selectedStep.type || '') : '';
     return (
-        <div className="flex flex-col gap-5 py-5 text-left">
+        <div className="flex flex-col gap-4 py-2 text-left">
             <div>
-                <h2 className="text-sm font-semibold text-[var(--text-primary)]">{t('automations.assistant.welcome_existing', 'What would you like to change?')}</h2>
-                <p data-testid="assistant-seen" className="text-xs leading-5 mt-1 text-[var(--text-secondary)]">
+                <h2 className="text-[16px] font-semibold leading-5 text-[var(--text-primary)]">{t('automations.assistant.welcome_existing', 'What would you like to change?')}</h2>
+                <p data-testid="assistant-seen" className="text-[13px] leading-5 mt-1.5 text-[var(--text-secondary)]">
                     {seenSentence(definition, t)}
                     {selectedLabel && <> {t('automations.assistant.sees.selected', 'You have \'{label}\' selected.', { label: selectedLabel })}</>}
                 </p>

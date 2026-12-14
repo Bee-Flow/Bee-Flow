@@ -64,6 +64,6 @@ export function useOpeningFit({ measuredKey, fit, enabled }: OpeningFitInput): v
     useEffect(() => {
         if (!measuredKey || measuredKey === seenRef.current) return;
         seenRef.current = measuredKey;
-        if (enabled && openRef.current) fit({ duration: 0 });
+        if (enabled && openRef.current) fit({ duration: 0, maxZoom: 1 });
     }, [measuredKey, enabled, fit]);
 }

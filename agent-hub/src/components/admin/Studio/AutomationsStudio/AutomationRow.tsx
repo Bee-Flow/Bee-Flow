@@ -1,14 +1,11 @@
-import { Trash2, Bot, MoreVertical } from 'lucide-react';
-import React, { useState } from 'react';
-import ContextMenu from './ContextMenu';
-import { buildAutomationMenuItems } from './automationMenuItems';
-import { roleOf, roleLabel } from './automationStatus';
+import { Trash2, Bot } from 'lucide-react';
+import React from 'react';
+import { roleLabel } from './automationStatus';
 import { rowMetaParts, type RowMetaPart } from './cardStatus';
-import { TriggerTile } from './OverviewBits';
+import { TriggerTile, useRowMenu } from './OverviewBits';
 import { useTranslation } from '@/hooks/useTranslation';
 import { STATUS_TOKENS, tokenFor } from '@/components/shared/statusTokens';
 import type { AutomationRecord } from './overviewModel';
-import type { Point } from '../map/studioMap.types';
 
 /**
  * One row in the unified Automations sidebar. Used for both Automations and
@@ -36,12 +33,12 @@ import type { Point } from '../map/studioMap.types';
  *     and a viewer may still copy or export it.
  */
 const TONE_CLASS: Record<string, string> = {
-    draft: 'text-[var(--text-tertiary)]',
+    draft: 'text-[var(--text-secondary)]',
     live: 'text-[var(--success-ink)]',
     paused: 'text-[var(--text-secondary)]',
     pending: 'text-[var(--warning-ink)]',
     failed: 'text-[var(--error-ink)] font-medium',
-    trigger: 'text-[var(--text-tertiary)]',
+    trigger: 'text-[var(--text-secondary)]',
 };
 
 export interface AutomationRowProps {
@@ -60,41 +57,13 @@ export interface AutomationRowProps {
     liveRunning?: boolean;
 }
 
-export default function AutomationRow({
-    automation,
-    kind,
-    selected,
-    onSelect,
-    onDuplicate,
-    onExportJson,
-    onCopyId,
-    onDelete,
-    onToggleActive,
-    onOpenRuns,
-    onMoveToFolder,
-    canManage = true,
-    liveRunning = false,
-}: AutomationRowProps) {
+export default function AutomationRow(props: AutomationRowProps) {
+    const { automation, kind, selected, onSelect, liveRunning } = props;
     const { t } = useTranslation();
-    const [contextPos, setContextPos] = useState<Point | null>(null);
-
     const isAutomation = kind === 'automation';
     const isActive = !!automation.isActive;
-    const role = isAutomation ? roleOf(automation) : 'owner';
-    const isOwner = role === 'owner';
-    const canEdit = isOwner || role === 'edit';
-    // A viewer may read everything, so a copy or an export of it is theirs to make.
-    const canRead = canEdit || role === 'view';
-    const roleChip = roleLabel(role, t);
-    // What this caller's role allows (server/automation/access.js); the server
-    // refuses the rest anyway.
-    const allowed = {
-        onToggleActive: canEdit ? onToggleActive : undefined,
-        onDuplicate: canRead ? onDuplicate : undefined,
-        onExportJson: canRead ? onExportJson : undefined,
-        onMoveToFolder: canEdit ? onMoveToFolder : undefined,
-        onDelete: isOwner ? onDelete : undefined,
-    };
+    const { onContextMenu, kebab, menu, actions } = useRowMenu(props, isAutomation);
+    const roleChip = roleLabel(actions.role, t);
     const statusParts: RowMetaPart[] = isAutomation ? rowMetaParts(automation, t) : [];
     const lastStatus = automation.lastStatus;
     // Live-running poll (from getActiveRuns) outranks the persisted
@@ -135,118 +104,74 @@ export default function AutomationRow({
 
     const meta = isAutomation ? '' : taskMeta(automation);
 
-    // Single source of truth for "can the user mutate this automation". Both the
-    // context-menu opener and the hover-delete button honor it so users see
-    // a consistent permission story regardless of how they try to act.
-    const canMutate = !!onOpenRuns || (canManage && (
-        (isAutomation && !!allowed.onToggleActive)
-        || !!allowed.onDuplicate || !!allowed.onExportJson || !!onCopyId || !!allowed.onDelete || !!allowed.onMoveToFolder
-    ));
-
-    const onContextMenu = (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-        if (!canMutate) return;
-        e.preventDefault();
-        setContextPos({ x: e.clientX, y: e.clientY });
-    };
-
-    // Left-click twin of onContextMenu — same menuItems, same ContextMenu
-    // instance, just a different way to open it. Right-click only found the
-    // per-row actions by accident; this is the discoverable one.
-    const onMoreOptions = (e: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
-        e.stopPropagation();
-        const rect = e.currentTarget.getBoundingClientRect();
-        setContextPos({ x: rect.right, y: rect.bottom });
-    };
-
-    // One menu for every surface that lists automations — see automationMenuItems.
-    const menuItems = buildAutomationMenuItems({
-        isAutomation, isActive,
-        onToggleActive: allowed.onToggleActive, onOpenRuns, onDuplicate: allowed.onDuplicate,
-        onExportJson: allowed.onExportJson, onMoveToFolder: allowed.onMoveToFolder, onCopyId, onDelete: allowed.onDelete, t,
-    });
-
     return (
         <>
             <div
-                onClick={onSelect}
+                data-automation-id={automation.id}
                 onContextMenu={onContextMenu}
-                className={`group flex items-center gap-2 px-2 py-2 rounded-lg cursor-pointer text-sm transition ${
-                    selected
-                        ? 'bg-[var(--bg-secondary)] text-[var(--text-primary)]'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'
+                className={`group/row relative flex items-center rounded-lg text-sm transition-colors ${
+                    selected ? 'bg-[var(--bg-tertiary)]' : 'hover:bg-[var(--bg-tertiary)]/70'
                 }`}
-                title={tooltip}
             >
-                <span className="relative flex-shrink-0">
-                    {isAutomation
-                        ? <TriggerTile automation={automation} size="md" />
-                        : <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[var(--bg-secondary)] text-[var(--text-tertiary)]"><Bot size={13} aria-hidden="true" /></span>}
-                    {dotToken && (
-                        <span
-                            data-testid="automation-row-dot"
-                            aria-hidden="true"
-                            className={`absolute -right-0.5 -bottom-0.5 w-2 h-2 rounded-full bg-current ring-2 ring-[var(--bg-primary)] ${dotToken.solid}${liveRunning ? ' animate-pulse' : ''}`}
-                        />
-                    )}
-                </span>
-                <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5">
-                        <span className="truncate">{title}</span>
-                        {roleChip && (
+                <button
+                    type="button"
+                    onClick={onSelect}
+                    aria-current={selected || undefined}
+                    className="flex items-center flex-1 min-w-0 gap-2 pl-2 py-2 text-left rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+                    title={tooltip}
+                >
+                    <span aria-hidden="true" className="relative flex-shrink-0">
+                        {isAutomation
+                            ? <TriggerTile automation={automation} size="md" />
+                            : <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[var(--bg-secondary)] text-[var(--text-secondary)]"><Bot size={13} aria-hidden="true" /></span>}
+                        {dotToken && (
                             <span
-                                data-testid="automation-role-chip"
-                                className="shrink-0 text-[9px] font-semibold text-[var(--text-secondary)] bg-[var(--bg-tertiary)] px-1 py-px rounded"
-                            >
-                                {roleChip}
+                                data-testid="automation-row-dot"
+                                aria-hidden="true"
+                                className={`absolute -right-0.5 -bottom-0.5 w-2 h-2 rounded-full bg-current ring-2 ring-[var(--bg-primary)] ${dotToken.solid}${liveRunning ? ' animate-pulse' : ''}`}
+                            />
+                        )}
+                    </span>
+                    <span className="flex-1 min-w-0">
+                        <span className="flex items-center gap-1.5">
+                            <span className="truncate font-medium text-[var(--text-primary)]">{title}</span>
+                            {roleChip && (
+                                <span
+                                    data-testid="automation-role-chip"
+                                    className="shrink-0 text-xs font-semibold text-[var(--text-secondary)] bg-[var(--bg-tertiary)] px-1 py-px rounded"
+                                >
+                                    {roleChip}
+                                </span>
+                            )}
+                        </span>
+                        {(statusParts.length > 0 || meta) && (
+                            <span className="block text-xs text-[var(--text-secondary)] truncate" data-testid="automation-row-meta" title={metaText(statusParts, meta)}>
+                                {statusParts.map((p, i) => (
+                                    <React.Fragment key={p.tone}>
+                                        {i > 0 && ' · '}
+                                        <span data-status={p.tone} className={TONE_CLASS[p.tone]}>{p.text}</span>
+                                    </React.Fragment>
+                                ))}
+                                {statusParts.length > 0 && meta ? ' · ' : ''}
+                                {meta}
                             </span>
                         )}
-                    </div>
-                    {(statusParts.length > 0 || meta) && (
-                        <div className="text-[10.5px] text-[var(--text-tertiary)] truncate" data-testid="automation-row-meta" title={metaText(statusParts, meta)}>
-                            {statusParts.map((p, i) => (
-                                <React.Fragment key={p.tone}>
-                                    {i > 0 && ' · '}
-                                    <span data-status={p.tone} className={TONE_CLASS[p.tone]}>{p.text}</span>
-                                </React.Fragment>
-                            ))}
-                            {statusParts.length > 0 && meta ? ' · ' : ''}
-                            {meta}
-                        </div>
-                    )}
-                </div>
-                {canMutate && (
-                    <div className="flex items-center gap-0.5 flex-shrink-0">
-                        {/* Visible-by-default (not hover-only) so the actions menu is
-                            discoverable on touch/no-hover input too — that's the whole
-                            point of this button; right-click stays the hover-input shortcut. */}
-                        <button
-                            type="button"
-                            onClick={onMoreOptions}
-                            title={t('automations.library.moreOptions', 'More options')}
-                            aria-label={t('automations.library.moreOptions', 'More options')}
-                            className="opacity-60 group-hover:opacity-100 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] rounded p-0.5 transition"
-                        >
-                            <MoreVertical size={14} />
-                        </button>
-                        {allowed.onDelete && (
-                            <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); allowed.onDelete?.(); }}
-                                title={t('automations.library.moveToTrash', 'Move to trash')}
-                                aria-label={t('automations.library.moveToTrash', 'Move to trash')}
-                                className="opacity-0 group-hover:opacity-100 text-[var(--text-tertiary)] hover:text-[var(--error)] transition flex-shrink-0"
-                            >
-                                <Trash2 size={13} />
-                            </button>
-                        )}
-                    </div>
+                    </span>
+                </button>
+                {actions.onDelete && (
+                    <button
+                        type="button"
+                        onClick={actions.onDelete}
+                        title={t('automations.library.moveToTrash', 'Move to trash')}
+                        aria-label={t('automations.library.moveToTrash', 'Move to trash')}
+                        className="absolute right-9 flex size-8 items-center justify-center rounded-md bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:text-[var(--error-ink)] pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] [@media(hover:none)]:hidden"
+                    >
+                        <Trash2 size={15} aria-hidden="true" />
+                    </button>
                 )}
+                {kebab}
             </div>
-            <ContextMenu
-                position={contextPos}
-                items={menuItems}
-                onClose={() => setContextPos(null)}
-            />
+            {menu}
         </>
     );
 }

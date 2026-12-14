@@ -1,65 +1,56 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { RefObject } from 'react';
-import { describeCron } from './Builder/flow/scheduleBuilderUtils';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { TranslateFn } from '@/hooks/useTranslation';
 import type { PatternOrigin } from './Builder/usePatternOrigin';
 import { releaseStudioChrome } from '../../hooks/useStudioChrome';
+import { isSearchHotkey } from '../search/openSearch';
 import { toast } from '../shared/Toast';
 import { errorMessage } from '../../utils/caughtError';
-import type { QuickSwitcherItem } from '../admin/Studio/AutomationsStudio/QuickSwitcher';
 import type { AutomationLibrary, AutomationListRow } from './useAutomationLibrary';
 
 interface QuickSwitcherArgs {
     embedded: boolean;
-    automations: AutomationListRow[];
-    setBuilderInitialTab: (tab: string | null) => void;
+    automationsAllowed: boolean;
+    openBlock: (id: string) => void;
+    setListFlyoutOpen: (open: boolean) => void;
+    setBuilderInitialTab: (tab: 'history' | null) => void;
     setBuilderStepId: (id: string | null) => void;
     setBuilderAutomationId: (id: string | null) => void;
-    stepUrlAdoptedRef: RefObject<boolean>;
 }
 
 /** Cmd/Ctrl+K: the chord, the items it lists and the jump to the one picked. */
 export function useQuickSwitcher({
-    embedded, automations, setBuilderInitialTab, setBuilderStepId, setBuilderAutomationId, stepUrlAdoptedRef,
+    embedded, automationsAllowed, openBlock, setListFlyoutOpen, setBuilderInitialTab, setBuilderStepId, setBuilderAutomationId,
 }: QuickSwitcherArgs) {
     const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
 
     useEffect(() => {
-        if (!embedded) return;
+        if (!embedded || !automationsAllowed) return;
         const onKey = (e: KeyboardEvent) => {
-            const isModK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k';
-            if (!isModK) return;
-            // Only intercept when no other modifier surface owns it (ignore
-            // shift/alt combinations to leave room for browser shortcuts).
-            if (e.shiftKey || e.altKey) return;
+            if (!isSearchHotkey(e) || e.defaultPrevented || e.isComposing) return;
             e.preventDefault();
-            setQuickSwitcherOpen(true);
+            // The global search can also be opened explicitly from the rail.
+            // Avoid stacking a picker over it or over a confirmation dialog.
+            if (document.querySelector('[aria-modal="true"]') && !quickSwitcherOpen) return;
+            if (!e.repeat) setQuickSwitcherOpen(open => !open);
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [embedded]);
+    }, [embedded, automationsAllowed, quickSwitcherOpen]);
 
-    const quickSwitcherItems = useMemo<QuickSwitcherItem[]>(() => automations.map(it => ({
-        id: it.id,
-        kind: 'automation',
-        kindLabel: 'Automation',
-        title: it.title || 'Untitled automation',
-        // Readable, not raw: `0 9 * * *` in a quick-switcher subtitle
-        // helps nobody pick the right automation.
-        subtitle: String(it.triggerType) + (it.scheduleCron ? ` · ${describeCron(String(it.scheduleCron))}` : ''),
-    })), [automations]);
-
-    const onPickFromSwitcher = useCallback((item: { id?: string }) => {
+    const onPickFromSwitcher = useCallback((item: { id?: string; kind?: string }) => {
+        if (!automationsAllowed || !item.id) return;
+        setListFlyoutOpen(false);
         setQuickSwitcherOpen(false);
+        if (item.kind === 'block') { openBlock(item.id); return; }
         // Jumping to another automation leaves the previous one's builder state
         // (open run, forced tab, an open Step builder) behind — carrying any
         // of it across reads as the new automation misbehaving.
         setBuilderInitialTab(null);
         setBuilderStepId(null);
-        stepUrlAdoptedRef.current = true;
         setBuilderAutomationId(item.id ?? null);
-    }, [setBuilderAutomationId, setBuilderInitialTab, setBuilderStepId, stepUrlAdoptedRef]);
+    }, [automationsAllowed, openBlock, setListFlyoutOpen, setBuilderAutomationId, setBuilderInitialTab, setBuilderStepId]);
 
-    return { quickSwitcherOpen, setQuickSwitcherOpen, quickSwitcherItems, onPickFromSwitcher };
+    return { quickSwitcherOpen, setQuickSwitcherOpen, onPickFromSwitcher };
 }
 
 /**
@@ -100,8 +91,11 @@ interface TemplateTemplate {
     definition?: unknown;
 }
 
-function isTemplateReply(r: unknown): r is { template?: TemplateTemplate } {
-    return typeof r === 'object' && r !== null;
+function isTemplateReply(r: unknown): r is { template: TemplateTemplate } {
+    if (!r || typeof r !== 'object' || !('template' in r)) return false;
+    const template = r.template as TemplateTemplate | null;
+    return typeof template?.title === 'string' && !!template.title.trim()
+        && !!template.definition && typeof template.definition === 'object' && !Array.isArray(template.definition);
 }
 
 /**
@@ -111,7 +105,8 @@ function isTemplateReply(r: unknown): r is { template?: TemplateTemplate } {
  */
 export async function createFromTemplate(
     templateId: string,
-    { automationApi, fetchAutomations, open }: {
+    { automationApi, fetchAutomations, open, t }: {
+        t: TranslateFn;
         automationApi: AutomationLibrary['automationApi'];
         fetchAutomations: () => Promise<void>;
         open: (id: string) => void;
@@ -119,21 +114,25 @@ export async function createFromTemplate(
 ) {
     try {
         const r: unknown = await automationApi.getTemplate(templateId);
-        const tmpl = isTemplateReply(r) ? r.template : undefined;
-        if (!tmpl) return;
+        if (!isTemplateReply(r)) {
+            toast.error(t('automation_library.bad_template', 'This template is incomplete. Choose another template or try again.'));
+            return;
+        }
+        const tmpl = r.template;
         const created = await automationApi.createAutomation<{ automation?: { id?: string }; id?: string }>({
             title: tmpl.title,
             description: tmpl.description || null,
-            definition: tmpl.definition || {},
+            definition: tmpl.definition,
             // v1 then reads "Created from template <title>" in Versions.
             templateId: tmpl.id || templateId,
         });
         await fetchAutomations();
         const newId = created?.automation?.id || created?.id;
         if (newId) open(newId);
+        else toast.error(t('automation_library.missing_id', 'The server did not return an ID. Check your library before trying again.'));
     } catch (err) {
         console.warn('[AITasksDesigner] template pick failed:', errorMessage(err));
-        toast.error(`Could not load template: ${errorMessage(err)}`);
+        toast.error(t('automation_library.template_error', 'Could not load template. {message}', { message: errorMessage(err) }));
     }
 }
 
@@ -146,7 +145,7 @@ export function useDesignerState(automationsAllowed: boolean) {
     const [builderAutomationId, setBuilderAutomationId] = useState<string | null>(null); // null = list, string = open builder
     // Which tab the builder opens on (e.g. 'history' from a "View runs"
     // affordance). Consumed once on mount, then cleared.
-    const [builderInitialTab, setBuilderInitialTab] = useState<string | null>(null);
+    const [builderInitialTab, setBuilderInitialTab] = useState<'history' | null>(null);
     const [openingBuilder, setOpeningBuilder] = useState(false);
     // A brand-new automation has no id in `builderAutomationId` (it stays '')
     // until BuilderShell lazily creates the row server-side. `liveAutomationId`
@@ -209,6 +208,7 @@ export function useDesignerState(automationsAllowed: boolean) {
     // opened from an automation's builder), then swap in the target. ''
     // is a new one.
     const openBlock = (id: string, { runs = false }: { runs?: boolean } = {}) => {
+        if (!automationsAllowed) return;
         setListFlyoutOpen(false);
         setBuilderAutomationId(null);
         setOpeningBuilder(false);
@@ -217,6 +217,7 @@ export function useDesignerState(automationsAllowed: boolean) {
     };
     const onNewBlock = () => {
         if (!automationsAllowed) return;
+        setNewBuilderNonce(n => n + 1);
         openBlock('');
     };
 

@@ -41,7 +41,9 @@ export async function readEventStream(body: ReadableStream<Uint8Array>, onEvent:
             }
         }
     } finally {
-        try { reader.cancel(); } catch (err) { logger.debug('already closed', err); }
+        // A fetch abort rejects both read() and cancel(). Handle cleanup
+        // here; the original read error still reaches the subscriber.
+        try { await reader.cancel(); } catch (err) { logger.debug('already closed', err); }
     }
 }
 
