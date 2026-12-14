@@ -2,8 +2,15 @@ import { useCallback, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { createCowork, type CoworkRequestError } from '@/api/coworkApi';
 import type { CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
-import { useTranslation } from '@/hooks/useTranslation';
+import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { generateMessageId } from '@/utils/helpers';
+import { saveErrorMessage } from './mailTrigger';
+
+/** Every start surface should explain the same refusal in the owner's language. */
+export function createError(err: unknown, t: TranslateFn, fallback?: string) {
+    if ((err as CoworkRequestError)?.code === 'cowork_approval_unavailable') return t('cowork_guide.approval_failed', 'Bee cannot ask before sending right now. No assignment was created. Remove the recipients or check with your administrator.');
+    return saveErrorMessage(err, t) || fallback || t('cowork.error.create_failed', 'Could not create this work');
+}
 
 /** Recovery can open the saved assignment. It must not run a new assignment's setup again. */
 export class SavedAssignment extends Error {

@@ -7,8 +7,8 @@ import { X } from 'lucide-react';
 import { useState } from 'react';
 import Modal from '@/components/shared/Modal';
 import { MailTriggerEditor, useMailAccess } from '@/components/cowork/MailTriggerPanel';
-import { SavedAssignment, useConfirmedCreate } from '@/components/cowork/useConfirmedCreate';
-import { normaliseMailTrigger, saveErrorMessage } from '@/components/cowork/mailTrigger';
+import { createError, SavedAssignment, useConfirmedCreate } from '@/components/cowork/useConfirmedCreate';
+import { normaliseMailTrigger } from '@/components/cowork/mailTrigger';
 import { titleFromBrief } from '@/components/cowork/coworkSchedule';
 import { logger } from '@/utils/logger';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -52,7 +52,7 @@ export default function MailTriggerModal({ t, agent, onClose, onSaved }: MailTri
             await save(mailAssignment(agent.id, text, trigger));
         } catch (err) {
             if (!(err instanceof SavedAssignment)) {
-                setError(saveErrorMessage(err, t) || t('cowork.error.create_failed', 'Could not create this work'));
+                setError(createError(err, t));
                 setBusy(false);
                 return;
             }

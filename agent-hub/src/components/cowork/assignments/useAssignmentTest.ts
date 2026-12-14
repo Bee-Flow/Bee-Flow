@@ -24,7 +24,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { messageOf } from '@/utils/caughtError';
 import { stopRefusal } from '../stopping';
 import { startMaking } from '../useTaskSetup';
-import { SavedAssignment, useConfirmedCreate } from '../useConfirmedCreate';
+import { createError, SavedAssignment, useConfirmedCreate } from '../useConfirmedCreate';
 
 export type TestPhase =
     | { phase: 'idle' }
@@ -163,7 +163,7 @@ export default function useAssignmentTest(options: AssignmentTestOptions) {
                 setCreated(err.id);
                 setStep({ at: 'retained', message: err.message });
                 onExisting?.(err.id);
-            } else setStep({ at: 'refused', message: messageOf(err, fallback) });
+            } else setStep({ at: 'refused', message: createError(err, t, fallback) });
         } finally {
             busy.current = false;
         }

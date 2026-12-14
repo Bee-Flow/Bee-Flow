@@ -27,6 +27,17 @@ async function running() {
 }
 
 describe('Changing the description of a previous test', () => {
+    it('never downgrades requested approval to automatic delivery if approval becomes unavailable', async () => {
+        const calls = stubRecordingFetch(() => jsonResponse({ code: 'cowork_approval_unavailable', error: 'Unavailable' }, 409));
+        const { result } = renderHookWithClient(() => useAssignmentTest({ fallback: '', onTurnedOn: vi.fn() }));
+        const setup = { steps: true, askFirst: true, sendsTo: ['owner@example.com'] };
+        await act(async () => { await result.current.start({ ...PAYLOAD, setup } as never); });
+        expect(result.current.state).toMatchObject({ phase: 'failed', message: expect.stringMatching(/cannot ask before sending/) });
+        expect(calls).toHaveLength(1);
+        expect(calls[0]?.body).toMatchObject({ setup });
+        expect(result.current.again).toBeNull();
+    });
+
     it('recovers the original assignment without starting, approving or replacing its test', async () => {
         const calls = stubRecordingFetch(() => jsonResponse({ code: 'cowork_already_created', details: { id: 'c1' } }, 409));
         const onTurnedOn = vi.fn();

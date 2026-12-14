@@ -1,4 +1,5 @@
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/render';
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
@@ -57,6 +58,22 @@ describe('reviewing the first run', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
         await waitFor(() => expect(open).toHaveBeenCalledWith('existing'));
         expect(calls).toHaveLength(1);
+    });
+
+    it('keeps the original source and explains a disconnected mailbox at the final confirmation', async () => {
+        const calls = stubRecordingFetch(() => jsonResponse({ code: 'mail_not_connected', error: 'mail_not_connected' }, 409));
+        const onCreated = vi.fn();
+        const user = userEvent.setup();
+        renderWithClient(<LiveAssignment payload={{
+            title: 'Summarise incoming mail', prompt: 'Summarise each new mail', triggerKind: 'app_event', agentId: 'a1',
+            trigger: { provider: 'msgraph', event: 'mail.new' }, repeatInterval: null, modelTier: 'auto', timezone: 'Europe/Amsterdam',
+        }} onBack={vi.fn()} onCreated={onCreated} />);
+        await user.click(screen.getByRole('button', { name: 'Turn on' }));
+        expect(await screen.findByText(/That mail account is not connected/)).toBeVisible();
+        expect(screen.getByText(/Outlook/)).toBeVisible();
+        expect(onCreated).not.toHaveBeenCalled();
+        expect(calls).toHaveLength(1);
+        expect(calls[0]?.body).toMatchObject({ trigger: { provider: 'msgraph' } });
     });
 
     it('never starts an expired schedule from an open live confirmation', () => {

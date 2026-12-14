@@ -8,7 +8,7 @@ import { testQueryClient } from '@/shared/testing/renderWithProviders';
 import { useCreateSchedule } from './mutations';
 import { proposalFrom } from '../model/proposal';
 
-jest.mock('@/core/api/client', () => jest.requireActual('@/shared/testing/screenMocks').apiClient());
+afterEach(() => { jest.restoreAllMocks(); });
 
 it('reuses the confirmation key on a retry and starts no second test if the first save landed', async () => {
     const client = testQueryClient();
@@ -17,7 +17,7 @@ it('reuses the confirmation key on a retry and starts no second test if the firs
     const { result } = await renderHook(() => useCreateSchedule(onCreated), { wrapper });
     const proposal = proposalFrom('A daily note', { repeatInterval: 'daily', timeOfDay: '09:00' });
     const setup = { steps: true, sendsTo: [] };
-    const post = api.post as jest.Mock;
+    const post = jest.spyOn(api, 'post');
     const lost = new TypeError('Network request failed');
     const duplicate = new ApiError('Already saved', { status: 409, body: { code: 'cowork_already_created' } });
     post.mockRejectedValueOnce(lost).mockRejectedValueOnce(duplicate).mockResolvedValueOnce(null);
@@ -27,7 +27,7 @@ it('reuses the confirmation key on a retry and starts no second test if the firs
     expect(onCreated).toHaveBeenCalledWith('unknown');
     await act(async () => { await result.current.mutateAsync({ proposal: { ...proposal }, setup }); });
     expect(post).toHaveBeenCalledTimes(3);
-    const keys = post.mock.calls.map(([, , options]) => options.headers['Idempotency-Key']);
+    const keys = post.mock.calls.map(([, , options]) => options?.headers?.['Idempotency-Key']);
     expect(keys[0]).toBeTruthy();
     expect(keys[1]).toBe(keys[0]);
     expect(keys[2]).not.toBe(keys[1]);

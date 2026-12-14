@@ -23,9 +23,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { useCoworkAgents } from '@/api/queries/coworkReads';
 import { composeCowork, listCoworkMailProviders } from '../../api/coworkApi';
-import { SavedAssignment, useConfirmedCreate } from './useConfirmedCreate';
+import { createError, SavedAssignment, useConfirmedCreate } from './useConfirmedCreate';
 import { mailStartOf } from './coworkMailStart';
-import type { CoworkRequestError } from '../../api/coworkApi';
 import { MAIL_PROVIDERS, isMailTriggerReady, normaliseMailTrigger, describeMailTrigger } from './mailTrigger';
 import {
     buildCoworkPayload, titleFromBrief, describeSchedule, resolveWhen,
@@ -36,7 +35,6 @@ import { useEntitlements } from '../licensing/EntitlementsContext';
 import type {
     CoworkAgent, CoworkItem, CoworkPayload, CoworkSpec, CoworkTriggerPayload, MailTrigger, WhenState,
 } from '../../api/cowork.types';
-import { messageOf } from '../../utils/caughtError';
 
 export interface UseCoworkComposerOptions {
     enabled?: boolean;
@@ -135,14 +133,6 @@ function whenOfDraft(payload: CoworkPayload | CoworkTriggerPayload): WhenState {
     if (!('nextRunAt' in payload) || payload.startNow) return DEFAULT_WHEN;
     const first = new Date(payload.nextRunAt);
     return Number.isNaN(first.getTime()) ? DEFAULT_WHEN : { presetId: 'custom', date: toDateInput(first), time: toTimeInput(first) };
-}
-
-/** What a create call refused, as the sentence under the box. */
-function createError(err: unknown, t: ReturnType<typeof useTranslation>['t']): string {
-    if ((err as CoworkRequestError)?.code === 'cowork_approval_unavailable') return t('cowork_guide.approval_failed', 'Bee cannot ask before sending right now. No assignment was created. Remove the recipients or check with your administrator.');
-    return (err as CoworkRequestError)?.code === 'mail_not_connected'
-        ? t('cowork.mail_trigger.error_not_connected', 'That mail account is not connected. Connect it in Settings → Connections and try again.')
-        : messageOf(err, t('cowork.error.create_failed', 'Could not create this work'));
 }
 
 /** What this person may hand a task to: an agent (the beta the server gates POST on), and fixed steps. */

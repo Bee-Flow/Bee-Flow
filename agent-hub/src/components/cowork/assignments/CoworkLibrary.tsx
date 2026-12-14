@@ -117,7 +117,7 @@ export default function CoworkLibrary({ admin, bee, shown, asked, onOpenTask, on
         </Button>
     );
     const onPage = mode === 'advanced';
-    const header = <PageHeader title={t('sidebar.cowork', 'Cowork')} secondary={onPage ? undefined : opener} more={<Menu items={more} />}
+    const header = <PageHeader className="cowork-library-header" title={t('sidebar.cowork', 'Cowork')} secondary={onPage ? undefined : opener} more={<Menu items={more} />}
         titleHint={t('assignments.description_plain', 'An assignment is a job you give Bee once and Bee then does for you: on a schedule, or when something happens.')} />;
     const list = <AssignmentsPanel query={panel.query} setQuery={panel.setQuery} filter={panel.filter} onFilter={panel.setFilter} onOpenTask={panel.visit(onOpenTask)}
         onOpenShared={panel.visit((id: string) => onOpenPanel({ kind: 'shared', id }))} onAskBee={askBee} onNew={() => askBee()} wide={onPage} />;

@@ -4,10 +4,9 @@ import type { CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
-import { messageOf } from '@/utils/caughtError';
 import { isClockPayload } from '../coworkConfirmModel';
 import { useStartGuard } from '../useStartGuard';
-import { SavedAssignment, useConfirmedCreate } from '../useConfirmedCreate';
+import { createError, SavedAssignment, useConfirmedCreate } from '../useConfirmedCreate';
 import StartSummary from './StartSummary';
 import { PANEL } from './assignmentUi';
 
@@ -34,7 +33,7 @@ export default function LiveAssignment({ payload, onBack, onCreated }: {
             onCreated(item.id);
         } catch (reason) {
             if (reason instanceof SavedAssignment) return onCreated(reason.id);
-            setError(messageOf(reason, t('cowork.error.create_failed', 'Could not create this work')));
+            setError(createError(reason, t));
             setBusy(false);
         }
     };

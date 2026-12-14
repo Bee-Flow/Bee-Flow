@@ -125,8 +125,15 @@
     .cowork-examples { gap: .375rem; }
     .cowork-examples button { font-size: var(--ui-text-xs); padding-inline: .625rem; gap: .375rem; }
 }
+@container cowork (max-width: 26rem) {
+    .cowork-library-header > div { gap: .25rem; padding-inline: .5rem; }
+}
 @container cowork (max-width: 23rem) {
     .cowork-hero .cowork-conversation .cowork-start-tools svg { display: none; }
+}
+@container cowork (max-width: 22rem) {
+    .cowork-hero .cowork-conversation .cowork-start-tools button { font-size: var(--ui-text-xs); padding-inline: .25rem; }
+    .cowork-hero [data-welcome="true"] .cowork-conversation form { padding-inline: .45rem; column-gap: .125rem; }
 }
 @media (pointer: coarse) {
     .cowork-hero [data-welcome="true"] .cowork-conversation form button,
@@ -136,7 +143,7 @@
     .cowork-hero [data-welcome="true"] .cowork-conversation form:focus-within { outline-color: Highlight; }
 }
 
-/* The glance and the drawer use the same actions. A short pane puts the actions on a second line. */
+/* Keep quick actions alongside the short home summary. The full drawer needs room for more details. */
 .cowork-glance {
     width: var(--cowork-column);
     margin: clamp(1.5rem, 4.5cqh, 3rem) auto 0;
@@ -227,16 +234,21 @@
     .cowork-row-actions { max-width: none; justify-content: flex-start; padding-inline-start: 2.875rem; }
     .cowork-row-meta { display: grid; }
     .cowork-row-meta span + span { padding-inline-start: 0; border: 0; }
-    .cowork-glance .cowork-row-actions { padding-inline-start: 2.875rem; }
+    .cowork-glance .cowork-row-layout { flex-direction: row; align-items: center; padding-block: .5rem; gap: .5rem; }
+    .cowork-glance .cowork-assignment-open { align-items: center; gap: .5rem; min-height: 2.75rem; }
+    .cowork-glance .cowork-assignment-open .cowork-row-title { min-height: 0; }
+    .cowork-glance .cowork-row-actions { flex-direction: column; align-items: center; gap: .25rem; padding-inline-start: 0; max-width: 40%; }
+    .cowork-glance .cowork-row-actions button { max-width: 100%; white-space: normal; }
+}
+@container cowork-row (max-width: 21rem) {
+    .cowork-glance .cowork-assignment-open .cowork-row-icon { display: none; }
 }
 @container cowork-row (max-width: 20rem) {
-    .cowork-row-actions, .cowork-glance .cowork-row-actions { padding-inline-start: 0; }
+    .cowork-row-actions { padding-inline-start: 0; }
 }
 @media (pointer: coarse) {
     .cowork-glance-header button { min-height: 2.75rem; }
 }
-
-
 .cowork-glance-feedback { margin: .5rem 0; font-size: var(--ui-text-sm); color: var(--ui-text-muted); }
 @container cowork (max-width: 33rem) {
     .cowork-glance { margin-top: 1.25rem; }
@@ -252,7 +264,13 @@
         overflow-wrap: anywhere;
     }
 }
-
+@container cowork (max-height: 50rem) {
+    .cowork-viewport .cowork-hero .cowork-bee-dialog[data-welcome="true"]:has(.cowork-glance) > .cowork-welcome-orb { width: min(65%, 17cqh, 9rem); }
+    .cowork-welcome { margin-bottom: 1rem; }
+    .cowork-glance { margin-top: 1rem; }
+    .cowork-glance-header { margin-bottom: .25rem; }
+    .cowork-glance .cowork-row-layout { padding-block: .375rem; }
+}
 
 .cowork-schedule-days {
     display: grid;
