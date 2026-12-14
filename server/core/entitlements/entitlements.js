@@ -173,12 +173,16 @@ async function buildCeiling({ mode, tier, orgTier: _orgTier, orgId, orgIds, user
     // added to a plan before anyone, admin included, can use it), so the
     // integration ceiling below still governs them.
 
+    // One coherent plan per organisation for this resolution. Do not keep it
+    // on the session or share a lookup with any other request or background run.
+    const planGrants = new Map();
+
     // CORE — admin: all; else tier feature OR plan-additive grant (plan.allowed_features).
     for (const c of caps) {
         if (c.kind !== KIND.CORE) continue;
         if (superAdmin) { ceil.core.add(c.id); continue; }
         if (tiers.tierHasFeature(tier, c.licenseFeature)) { ceil.core.add(c.id); continue; }
-        if (orgIds.length && await license.orgGrantsFeature(orgIds, c.licenseFeature)) ceil.core.add(c.id);
+        if (orgIds.length && await license.orgGrantsFeature(orgIds, c.licenseFeature, planGrants)) ceil.core.add(c.id);
     }
 
     // BETA — admin: every beta; else allow-list per mode, then compound AND.
@@ -285,7 +289,7 @@ async function buildCeiling({ mode, tier, orgTier: _orgTier, orgId, orgIds, user
             if (c._customSource === 'mcp_library') {
                 if (mcpLicensed === null) {
                     mcpLicensed = tiers.tierHasFeature(tier, 'mcp_marketplace')
-                        || ((orgIds || []).length > 0 && await license.orgGrantsFeature(orgIds, 'mcp_marketplace').catch(() => false));
+                        || ((orgIds || []).length > 0 && await license.orgGrantsFeature(orgIds, 'mcp_marketplace', planGrants).catch(() => false));
                 }
                 if (mcpLicensed) ceil.integration.add(c.id);
             } else if (builderBeta) {

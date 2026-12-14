@@ -322,11 +322,20 @@ async function getOrgGrantedFeatures(/** @type {string | null | undefined} */ or
     return [...set];
 }
 
-async function orgGrantsFeature(/** @type {string | Array<string | null | undefined> | null | undefined} */ orgIds, /** @type {string} */ feature) {
+/**
+ * @param {string | Array<string | null | undefined> | null | undefined} orgIds
+ * @param {string} feature
+ * @param {Map<string, Awaited<ReturnType<typeof getOrgGrantedFeatures>>>} [grants] Local to a single ceiling computation.
+ */
+async function orgGrantsFeature(orgIds, feature, grants) {
     const ids = Array.isArray(orgIds) ? orgIds : (orgIds ? [orgIds] : []);
     for (const orgId of ids) {
         if (!orgId) continue;
-        const granted = await getOrgGrantedFeatures(orgId);
+        let granted = grants?.get(orgId);
+        if (!granted) {
+            granted = await getOrgGrantedFeatures(orgId);
+            grants?.set(orgId, granted);
+        }
         if (granted.includes(feature)) return true;
     }
     return false;
