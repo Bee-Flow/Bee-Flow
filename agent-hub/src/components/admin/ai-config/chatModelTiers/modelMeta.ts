@@ -147,6 +147,7 @@ export const openAIEffortOptions = (modelId: string | null | undefined): [string
         opts.push(['xhigh', 'xHigh — extended exploration']);
     }
     if (isGpt56Plus(modelId)) opts.push(['max', 'Max — deepest reasoning']);
+    if (modelId === 'gpt-6.3-astra') opts.push(['persistent', 'Persistent (beta) — up to 24 hours, higher token costs']);
     return opts;
 };
 
@@ -162,6 +163,7 @@ const MODEL_META: Record<string, ModelMeta> = {
     'ministral-3b-latest': { name: 'Ministral 3 3B', cat: 'Generalist' },
     'codestral-latest': { name: 'Codestral', cat: 'Coding' },
     // OpenAI
+    'gpt-6.3-astra': { name: 'GPT-6.3 Astra', cat: 'Reasoning' },
     'gpt-6-astra': { name: 'GPT-6 Astra', cat: 'Reasoning' },
     'gpt-5.6-sol': { name: 'GPT-5.6 Sol', cat: 'Reasoning' },
     'gpt-5.6-terra': { name: 'GPT-5.6 Terra', cat: 'Reasoning' },

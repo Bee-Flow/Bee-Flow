@@ -13,6 +13,7 @@
  * never forwarded as-is.
  *
  *   Responses:         input_text | input_image | input_file   (user/developer)
+ *                      input_audio                             (supported models, user only)
  *                      output_text                             (assistant)
  *   Chat Completions:  text | image_url | file
  */
@@ -21,6 +22,7 @@ const log = require('../../telemetry/log');
 
 /** `image_url` is either a bare string or `{ url, detail }`. */
 function _imageUrlOf(part) {
+    if (part.type === 'input_image') return { url: part.image_url || '', detail: part.detail };
     const img = part.image_url;
     if (typeof img === 'string') return { url: img, detail: undefined };
     return { url: img?.url || '', detail: img?.detail };
@@ -77,11 +79,52 @@ function _drop(part, api) {
     return null;
 }
 
+const ALPHANUMERIC = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+function _isFileId(id) {
+    if (typeof id !== 'string' || id.length <= 5 || id.length > 256 || !id.startsWith('file-')) return false;
+    return [...id.slice(5)].every(c => (ALPHANUMERIC + '_-').includes(c));
+}
+
+// Only inspect the media header and first payload character, even for large recordings.
+function _isInlineAudio(url) {
+    if (typeof url !== 'string') return false;
+    const prefix = 'data:audio/';
+    const marker = ';base64,';
+    const header = url.slice(0, prefix.length + 127 + marker.length).toLowerCase();
+    const end = header.indexOf(marker);
+    if (!header.startsWith(prefix) || end <= prefix.length) return false;
+    const subtype = header.slice(prefix.length, end);
+    const first = url[end + marker.length];
+    return !!first && (ALPHANUMERIC + '+/').includes(first)
+        && [...subtype].every(c => (ALPHANUMERIC + '.+-').includes(c));
+}
+
+function _responsesVideo(part, role, allowed) {
+    if (!allowed || role !== 'user') return _drop(part, 'Responses');
+    if (part.execution !== 'server' || !_isFileId(part.file_id)) {
+        throw new Error('Expected an uploaded OpenAI video file ID.');
+    }
+    return { type: 'input_video_reference', execution: 'server', file_id: part.file_id };
+}
+
+// Responses accepts uploaded files or inline data URLs, never arbitrary remote URLs.
+function _responsesAudio(part, role, allowAudio) {
+    if (!allowAudio || role !== 'user') return _drop(part, 'Responses');
+    if (typeof part.file_id === 'string' && part.file_id.trim()) {
+        return { type: 'input_audio', file_id: part.file_id.trim() };
+    }
+    if (_isInlineAudio(part.audio_url)) {
+        return { type: 'input_audio', audio_url: part.audio_url };
+    }
+    return _drop(part, 'Responses');
+}
+
 /**
  * One part for a Responses `input` message. Returns null for a part that has
  * to go. `role` is the Responses role ('developer' | 'user' | 'assistant').
  */
-function toResponsesPart(part, role) {
+function toResponsesPart(part, role, allowAudio = false, allowVideo = false) {
     if (!part || typeof part !== 'object') return null;
 
     const text = _textOf(part);
@@ -91,10 +134,14 @@ function toResponsesPart(part, role) {
     }
     if (role === 'assistant') return _drop(part, 'Responses (assistant)');
 
+    if (part.type === 'input_video_reference') return _responsesVideo(part, role, allowVideo);
+    if (part.type === 'input_audio') return _responsesAudio(part, role, allowAudio);
+    return _responsesImageOrFile(part);
+}
+
+function _responsesImageOrFile(part) {
     if (part.type === 'image_url' || part.type === 'input_image') {
-        const { url, detail } = part.type === 'input_image'
-            ? { url: part.image_url || '', detail: part.detail }
-            : _imageUrlOf(part);
+        const { url, detail } = _imageUrlOf(part);
         if (!url) return _drop(part, 'Responses');
         // `detail` is REQUIRED on a Responses input_image, unlike the Chat
         // Completions image_url block where it is optional.
@@ -151,9 +198,7 @@ function _completionsPart(part, role) {
     if (role === 'assistant') return _drop(part, 'Chat Completions (assistant)');
 
     if (part.type === 'image_url' || part.type === 'input_image') {
-        const { url, detail } = part.type === 'input_image'
-            ? { url: part.image_url || '', detail: part.detail }
-            : _imageUrlOf(part);
+        const { url, detail } = _imageUrlOf(part);
         if (!url) return _drop(part, 'Chat Completions');
         const clean = part.type === 'image_url' && _onlyKeys(part, ['type', 'image_url'])
             && typeof part.image_url === 'object' && _onlyKeys(part.image_url, ['url', 'detail']);

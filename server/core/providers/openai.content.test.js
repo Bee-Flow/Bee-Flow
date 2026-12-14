@@ -107,3 +107,21 @@ for (const [label, make] of [['OpenAI', () => new OpenAIProvider()], ['Azure', (
         assert.ok(messages[0].content[1].image_url.url.includes('/api/storage/tmp/'), 'caller history not rewritten');
     });
 }
+
+test('hosted video accepts only bounded OpenAI file IDs', () => {
+    const video = file_id => toResponsesPart({ type: 'input_video_reference', execution: 'server', file_id }, 'user', false, true);
+    assert.strictEqual(video('file-123_AB-z').file_id, 'file-123_AB-z');
+    for (const id of ['file-', 'file-x/y', 'file-x\n', 'file-' + 'a'.repeat(10000), null]) {
+        assert.throws(() => video(id), /video file ID/);
+    }
+});
+
+test('inline audio validates the bounded MIME header without scanning the payload', () => {
+    const audio = audio_url => toResponsesPart({ type: 'input_audio', audio_url }, 'user', true);
+    const valid = 'data:audio/x-wav;base64,YQ==';
+    assert.deepStrictEqual(audio(valid), { type: 'input_audio', audio_url: valid });
+    for (const url of ['data:audio/;base64,YQ==', 'data:audio/mp3;base64,', 'data:audio/a b;base64,YQ==',
+        'data:audio/' + 'a'.repeat(10000) + ';base64,YQ==', 'https://example.org/a.mp3']) {
+        assert.strictEqual(audio(url), null);
+    }
+});

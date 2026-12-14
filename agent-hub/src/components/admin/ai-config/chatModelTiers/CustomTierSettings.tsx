@@ -50,7 +50,7 @@ function CustomEffortOptions({ tier, stampedEfforts }: { tier: CustomTier; stamp
     }
     /* OpenAI: the effort vocabulary differs per generation. */
     const labels = OPENAI_LABELS(t);
-    return <>{openAIEffortOptions(tier.modelId).map(([value]) => <option key={value} value={value}>{labels[value] ?? value.charAt(0).toUpperCase() + value.slice(1)}</option>)}</>;
+    return <>{openAIEffortOptions(tier.modelId).map(([value, label]) => <option key={value} value={value}>{labels[value] ?? label}</option>)}</>;
 }
 
 function CustomReasoningFields({ tier, stampedEfforts, updateCustomTier }: Pick<CustomTierSettingsProps, 'tier' | 'stampedEfforts' | 'updateCustomTier'>) {

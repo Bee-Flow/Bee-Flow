@@ -99,3 +99,13 @@ describe('effort helpers', () => {
         expect(stampedEffortOptions(['none', 'high']).every(([, label]) => label.length > 0)).toBe(true);
     });
 });
+
+it('offers persistent reasoning only as an explicit GPT-6.3 Astra choice', async () => {
+    const { select, updateFn } = renderCard('thinking', { modelId: 'gpt-6.3-astra', reasoningEffort: 'medium' });
+    expect(optionValues(select)).toEqual(['low', 'medium', 'high', 'xhigh', 'max', 'persistent']);
+    expect(select.value).toBe('medium');
+    await userEvent.selectOptions(select, 'persistent');
+    expect(updateFn).toHaveBeenCalledWith('thinking', 'reasoningEffort', 'persistent');
+    cleanup();
+    expect(optionValues(renderCard('thinking', { modelId: 'gpt-6.2-astra' }).select)).not.toContain('persistent');
+});

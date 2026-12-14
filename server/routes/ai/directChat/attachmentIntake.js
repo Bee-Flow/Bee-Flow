@@ -126,7 +126,7 @@ async function intakeAttachments({ req, res, send, userId, convId, conversationI
         });
     };
 
-    const ctx = { req, send, documentScope, userId, orgId: userOrgId, convId, adapter, modelId, config, shield, contentParts, persistedAttachments, pushAttachment, scan, summaries };
+    const ctx = { req, res, send, documentScope, userId, orgId: userOrgId, convId, adapter, modelId, config, shield, contentParts, persistedAttachments, pushAttachment, scan, summaries };
     const auditCtx = { userOrgId, userId, conversationId, config, modelId };
     try {
         for (const att of attachments) await processAttachment(att, ctx);

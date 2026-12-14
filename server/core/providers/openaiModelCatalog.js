@@ -75,9 +75,21 @@ function priced(input, cachedInput, output, long) {
  *                          follow from the input rate (rateRules).
  */
 const OPENAI_MODELS = {
+    // https://developers.openai.com/api/docs/models/gpt-6.3-astra
+    'gpt-6.3-astra': {
+        name: 'GPT-6.3 Astra', cat: 'Reasoning', family: 'gpt-6.3',
+        desc: 'Complex coding, visual design and research',
+        context: 1_050_000, maxInput: 922_000, maxOutput: 128_000,
+        efforts: EFFORT_GPT6, defaultEffort: 'medium',
+        vision: true, audio: true, tools: true, toolsRequireResponses: true,
+        temperature: false, verbosity: false,
+        cacheTtlParam: CACHE_TTL_OPTIONS,
+        price: priced(8.0, 0.40, 40.0, { input: 16.0, cachedInput: 0.80, output: 60.0 }),
+        cutoff: '2026-05-18',
+    },
+
     // ── GPT-6.2 ──────────────────────────────────────────────────────────────
-    // OpenAI's recommended starting point (models page, 2026-12-07). Neither
-    // takes `none`; prices from the price list of the same date.
+    // Neither takes `none`; prices from the 2026-12-07 price list.
     'gpt-6.2-astra': {
         name: 'GPT-6.2 Astra', cat: 'Reasoning', family: 'gpt-6.2',
         desc: 'Flagship model for complex reasoning and coding',

@@ -19,7 +19,7 @@ const configStore = require('../../../stores/configStore');
 const log = require('../../../telemetry/log');
 const { importUploadedSpreadsheet, isSpreadsheetUpload, opensInFilePanel } = require('./spreadsheetImportIntake');
 const { base64Of, safeName, uniquePrefix, uploadOriginal } = require('../../../usecases/ai/directChat/attachmentUpload');
-const { readState, pushScanPages, pushUnreadable, handleExtractable, handleStoredSidecar, isStoredSidecar } = require('../../../usecases/ai/directChat/attachmentReading');
+const { readState, pushScanPages, pushUnreadable, handleVideo, handleExtractable, handleStoredSidecar, isStoredSidecar } = require('../../../usecases/ai/directChat/attachmentReading');
 
 const IMAGE_FALLBACK_MAX_BASE64 = 300 * 1024;
 
@@ -339,6 +339,7 @@ async function handleSpreadsheet(att, ctx) {
  */
 async function processAttachment(att, ctx) {
     if (isStoredSidecar(att)) return handleStoredSidecar(att, ctx);
+    if (att.type === 'video/mp4' && att.content) return handleVideo(att, ctx);
     if (att.type && att.type.startsWith('image/') && att.content) return handleImage(att, ctx);
     if (att.source === 'google-drive' && att.content) {
         // Google Drive file: already exported as plain text, inject directly
@@ -381,7 +382,8 @@ module.exports = { processAttachment };
  *   userId: string,
  *   orgId?: string | null,
  *   convId?: string | null,
- *   adapter: { supportsVision(modelId: string): boolean, supportsDocuments?: (modelId: string) => boolean },
+ *   res?: import('express').Response,
+ *   adapter: { createClient?: (key: string, options: { baseUrl: string }) => import('../../../usecases/ai/directChat/astraVideo.mts').VideoClient, supportsVision(modelId: string): boolean, supportsDocuments?: (modelId: string) => boolean },
  *   modelId: string,
  *   config: { providerType?: string, apiKey?: string, url?: string } | null | undefined,
  *   shield: { enabled?: boolean } | null | undefined,

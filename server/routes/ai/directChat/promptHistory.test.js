@@ -109,3 +109,14 @@ test('an edit or retry names the stored rows its history leaves out; a turn on t
     assert.deepStrictEqual((await resolveHistory({ req, userId: 'u1', conversationId: 'c1', history: [] })).leftOutRows, []);
     assert.deepStrictEqual((await resolveHistory({ req, userId: 'u1', conversationId: null, history: [{ role: 'user', content: 'x' }] })).leftOutRows, []);
 });
+
+test('client history cannot introduce OpenAI file references', async () => {
+    const { appendHistory } = require('./promptHistory');
+    const messages = [];
+    const text = { type: 'text', text: 'keep' };
+    await appendHistory(messages, [{ role: 'user', content: [
+        text, { type: 'input_video_reference', execution: 'server', file_id: 'file-old' },
+        { type: 'input_audio', file_id: 'file-old' },
+    ] }], 'u1');
+    assert.deepStrictEqual(messages[0].content, [text]);
+});

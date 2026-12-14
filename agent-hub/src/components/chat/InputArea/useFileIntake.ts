@@ -54,7 +54,9 @@ export default function useFileIntake({ attachments = [], setAttachments, setIsD
         }, {
             alreadyUsed,
             onOverTotal: file => toast.error(t('chat_files.too_large_together', { name: file.name, limit: MAX_TURN_ATTACHMENT_MB })),
-            onUnreadable: file => toast.info(t('chat_files.cannot_read_type', { name: file.name })),
+            onUnreadable: file => toast.info(file.type === 'video/mp4'
+                ? t('chat_files.astra_video')
+                : t('chat_files.cannot_read_type', { name: file.name })),
         });
 
         if (newAttachments.length > 0) {
