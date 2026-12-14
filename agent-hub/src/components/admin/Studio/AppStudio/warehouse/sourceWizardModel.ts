@@ -62,7 +62,17 @@ export const MAX_PERSONAL = 20;
  * core/dataEngine/dataModel/warehouseWords.mts) a column of a source maps onto directly.
  */
 export const WIZARD_FIELD_TYPES: readonly string[] = ['text', 'number', 'date', 'datetime', 'bool', 'json'];
-const KEY_RE = /^[a-z][a-z0-9_]{0,62}$/;
+/** Raw table and column keys start with a lowercase ASCII letter and fit in 63 bytes. */
+function isWarehouseKey(key: string): boolean {
+    if (typeof key !== 'string' || key.length === 0 || key.length > 63) return false;
+    for (let i = 0; i < key.length; i++) {
+        const c = key[i];
+        if (c >= 'a' && c <= 'z') continue;
+        if (i === 0 || (c !== '_' && (c < '0' || c > '9'))) return false;
+    }
+    return true;
+}
+
 const PARAM_RE = /^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/;
 /** The schedule's bounds (server: MIN_LOAD_MINUTES and MAX_LOAD_MINUTES). */
 export const SCHEDULE_MINUTES = { min: 1, max: 7 * 24 * 60 } as const;
@@ -153,7 +163,7 @@ export function tableKeyOf(name: string): string {
  * marked. A column the scan could not check (`unchecked`) starts marked, and the owner may unmark it.
  */
 function fieldsFromColumns(columns: readonly InspectColumn[], unchecked: readonly string[] = []): WizardField[] {
-    return columns.filter((c) => KEY_RE.test(c.key)).map((c) => ({
+    return columns.filter((c) => isWarehouseKey(c.key)).map((c) => ({
         key: c.key, type: WIZARD_FIELD_TYPES.includes(c.type) ? c.type : 'text', include: true,
         ...(c.personal ? { personal: c.personal, marked: true, found: !unchecked.includes(c.key) } : {}),
         ...(c.format ? { format: { ...c.format } } : {}), ...(c.formatAmbiguous ? { askFormat: true } : {}),
@@ -163,7 +173,8 @@ function fieldsFromColumns(columns: readonly InspectColumn[], unchecked: readonl
 /** After an inspection: the fields, and the first key candidate among them as the key when none was chosen. */
 export function withInspection(s: WizardState, columns: readonly InspectColumn[], keyCandidates: readonly string[][], unchecked: readonly string[] = []): WizardState {
     const fields = fieldsFromColumns(columns, unchecked);
-    const has = (k: string) => fields.some((f) => f.key === k);
+    const keys = new Set(fields.map((f) => f.key));
+    const has = (k: string) => keys.has(k);
     const keep = s.key.filter(has);
     const candidate = keyCandidates.find((c) => c.length > 0 && c.every(has)) ?? [];
     const key = keep.length ? keep : [...candidate];
@@ -256,7 +267,7 @@ function timingProblems(s: WizardState, minimum: number): Problem[] {
 function mappingProblems(s: WizardState, minimum: number): Problem[] {
     const out: Problem[] = [];
     const included = s.fields.filter((f) => f.include);
-    if (!KEY_RE.test(s.tableKey)) out.push('table_key');
+    if (!isWarehouseKey(s.tableKey)) out.push('table_key');
     if (!included.length) out.push('fields');
     out.push(...keyProblems(s));
     out.push(...timingProblems(s, minimum));
@@ -359,7 +370,7 @@ const ID_LIKE = /(^|_)id$|^id(_|$)|^key$|number$|nr$/;
 /** The columns an example event proposes, as an inspection would: the type its values suggest, and the id-like columns as key candidates. */
 export function inspectionOfSample(text: string): { columns: InspectColumn[]; keyCandidates: string[][] } {
     const event = sampleEvent(text) ?? {};
-    const columns = Object.entries(event).filter(([name]) => KEY_RE.test(name)).map(([name, value]): InspectColumn => {
+    const columns = Object.entries(event).filter(([name]) => isWarehouseKey(name)).map(([name, value]): InspectColumn => {
         const type = typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'bool' : value && typeof value === 'object' ? 'json' : typeof value === 'string' && ISO_TIME.test(value) ? 'datetime' : 'text';
         return { key: name, type, filled: 1, distinct: 1, keyCandidate: ID_LIKE.test(name), cursorCandidate: false };
     });

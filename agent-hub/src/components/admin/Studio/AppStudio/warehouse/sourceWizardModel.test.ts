@@ -17,6 +17,18 @@ describe('sourceWizardModel', () => {
         expect(tableKeyOf('contacts_raw')).toBe('contacts_raw');
     });
 
+    it('checks the same length and characters for inspected columns and the destination table', () => {
+        const key = 'a' + '9_'.repeat(31);
+        const invalid = ['', '_name', '0name', 'bad key', 'naïve', 'Upper', 'a.', 'a\n', key + '0', 'a'.repeat(100_000)];
+        const columns = [key, ...invalid].map((name) => ({ ...INSPECTION.columns[0], key: name }));
+        const state = withInspection(initialWizard(), columns, [invalid, [key]]);
+        expect(state.fields.map((field) => field.key)).toEqual([key]);
+        expect(state.skipped).toEqual(invalid);
+        expect(state.key).toEqual([key]);
+        expect(stepProblems({ ...state, tableKey: key }, 3)).not.toContain('table_key');
+        for (const tableKey of invalid) expect(stepProblems({ ...state, tableKey }, 3)).toContain('table_key');
+    });
+
     it('the first step needs an https address, an integration and tool, or a stored file', () => {
         const s = initialWizard();
         expect(stepProblems(s, 1)).toEqual(['url']);
