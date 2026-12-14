@@ -335,7 +335,7 @@ function writers(deps) {
  * `actorId` is who switches it on (the write's actor, and the owner fallback);
  * `session` and `organizationId` feed checkBeforeLiveCore.
  *
- * @param {{ automation: GoLiveAutomation, actorId: string, session?: Express.Session | null, organizationId?: string | null, deps?: Record<string, any> }} input
+ * @param {{ automation: GoLiveAutomation & import('./draftRevision').Draft, actorId: string, session?: Express.Session | null, organizationId?: string | null, deps?: Record<string, any> }} input
  * @returns {Promise<GoLiveResult>}
  */
 async function activateCore({ automation, actorId, session = null, organizationId = null, deps = {} }) {

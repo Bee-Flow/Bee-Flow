@@ -129,3 +129,27 @@ test('an ownership change switches event accounts without copying a cursor, and 
     assert.deepEqual(await store.listSchedulesForAutomation(a.id), []);
     assert.deepEqual(await store.getSubscriptionsForAutomation(a.id), []);
 });
+
+test('two simultaneous grants to an empty list never merge, and one batch can hold 200 principals', { skip: !enabled }, async t => {
+    const a = await fixture(t);
+    const { shareRevision } = require('../automation/shareRevision.mts');
+    const initial = shareRevision(a, []);
+    const save = (grants, revision) => store.replaceSharesForAutomation(a.id, grants, owner, revision);
+    const wanted = Array.from({ length: 200 }, () => ({ principalType: 'user', principalId: randomUUID(), role: 'view' }));
+    const attempts = await Promise.allSettled(wanted.slice(0, 2).map(s => save([s], initial)));
+    const rejected = attempts.filter(r => r.status === 'rejected');
+    assert.equal(rejected.length, 1);
+    assert.equal(rejected[0].reason.code, 'shares_changed');
+    const first = await store.listSharesForAutomation(a.id);
+    assert.equal(first.length, 1);
+    const all = await save(wanted, shareRevision(a, first));
+    assert.equal(all.length, 200);
+    assert.equal(first[0].id, all[0].id);
+    const revision = shareRevision(a, all);
+    assert.equal(revision, shareRevision(a, [...all].reverse()));
+    await save([], revision);
+    await assert.rejects(store.transferAutomationOwner(a.id, {
+        fromUserId: owner, toUserId: randomUUID(), byUserId: owner, expectedSharesRevision: revision,
+    }), { code: 'shares_changed' });
+    assert.equal((await store.getAutomation(a.id)).userId, owner);
+});

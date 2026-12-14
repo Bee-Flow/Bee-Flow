@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/automation`
 
-167 routes, 99 with a request schema. Back to the [endpoint reference](../reference.md).
+167 routes, 100 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -389,7 +389,11 @@ No request schema.
 
 **Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
 
-No request schema.
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `q` | string |  | max length 200 |
 
 ### `POST /api/automation/:id/publish`
 
@@ -487,6 +491,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `expectedSharesRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 | `shares` | array of object | yes | max items 200 |
 | `shares[].principalType` | one of `"user"`, `"group"` | yes |  |
 | `shares[].principalId` | string | yes | min length 1; max length 200 |
@@ -624,6 +629,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `expectedSharesRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 | `userId` | string | yes | min length 1 |
 
 ### `GET /api/automation/:id/usage`

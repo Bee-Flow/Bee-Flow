@@ -1705,7 +1705,9 @@ export interface ApiOperations {
         wmIds: Array<string>;
     }>;
     'GET /api/automation/{id}/notifications': Op<{ id: string | number }>;
-    'GET /api/automation/{id}/principals': Op<{ id: string | number }>;
+    'GET /api/automation/{id}/principals': Op<{ id: string | number }, {
+        q?: string;
+    }>;
     'POST /api/automation/{id}/publish': Op<{ id: string | number }, UndeclaredQuery, {
         expectedRevision?: string;
         version?: number;
@@ -1743,6 +1745,7 @@ export interface ApiOperations {
     }>;
     'GET /api/automation/{id}/shares': Op<{ id: string | number }>;
     'PUT /api/automation/{id}/shares': Op<{ id: string | number }, UndeclaredQuery, {
+        expectedSharesRevision?: string;
         shares: Array<{
             principalId: string;
             principalType: 'user' | 'group';
@@ -1864,6 +1867,7 @@ export interface ApiOperations {
     }>;
     'DELETE /api/automation/{id}/test-cases/{caseId}': Op<{ id: string | number; caseId: string | number }>;
     'POST /api/automation/{id}/transfer-owner': Op<{ id: string | number }, UndeclaredQuery, {
+        expectedSharesRevision?: string;
         userId: string;
     }>;
     'GET /api/automation/{id}/usage': Op<{ id: string | number }>;

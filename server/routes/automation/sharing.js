@@ -37,8 +37,9 @@ const { HttpError } = require('../../core/http/errors');
 const { isActiveAccount } = require('../../auth/accountStatusGate');
 const { editorDraft } = require('./editorDraft');
 const { commitLive } = require('../../automation/commitLive');
+const { checkShareRevision, shareRevision } = require('../../automation/shareRevision.mts');
 const { draftRevision } = require('../../automation/draftRevision');
-const { makeAutomationAccess, RANK } = require('../../automation/access');
+const { makeAutomationAccess } = require('../../automation/access');
 const { fallback } = require('../../utils/bestEffort');
 
 const PRINCIPAL_TYPE_TEXT = 'principalType is "user" or "group".';
@@ -51,37 +52,43 @@ const ShareEntry = z.object({
     role: z.enum(['run', 'view', 'edit'], { error: () => ROLE_TEXT }),
 }).strict();
 
+const ExpectedSharesRevision = z.string().regex(/^[a-f0-9]{64}$/, 'Use the sharesRevision from the access list.').optional();
 const SharesBody = z.object({
+    expectedSharesRevision: ExpectedSharesRevision,
     shares: z.array(ShareEntry, { error: 'shares is the full list of people and groups, [] for none.' }).max(200, 'At most 200 people and groups on one automation.'),
 }).strict();
 
 const TRANSFER_TEXT = 'userId is the id of the person who becomes the owner.';
 const TransferBody = z.object({
+    expectedSharesRevision: ExpectedSharesRevision,
     userId: worded(TRANSFER_TEXT).trim().min(1, TRANSFER_TEXT),
 }).strict();
 
 const keyOf = (s) => `${s.principalType}:${s.principalId}`;
-const nameOf = (u) => (u ? (u.displayName || u.username || null) : null);
+const nameOf = u => {
+    const name = u?.displayName || u?.name || u?.username;
+    return name && !String(name).includes('@') ? String(name) : null;
+};
 
 /**
  * @param {{ store?: typeof import('../../stores/automationStore'),
  *   getUser?: typeof import('../../stores/userStore').getUser,
- *   getGroup?: typeof import('../../stores/userStore').getGroup,
+ *   directoryNames?: typeof import('../../stores/userStore').directoryNamesByIds,
  *   hasPermission?: typeof import('../../auth/permissions').hasPermission,
- *   validateGroups?: typeof import('../../auth/permissions').validateSharedGroupsForOrg, // throws 400
  *   sharingGate?: import('express').RequestHandler, // for `automation_sharing`
  *   sharingAvailable?: (req: import('express').Request) => Promise<boolean>,
  *   subscriptions?: Pick<typeof import('../../automation/subscriptionSync'), 'revokeRemoteSubscriptions'|'syncAppEventSubscription'|'hasAppEventTrigger'>,
  *   agentBinding?: typeof import('../../automation/agentBinding'),
- *   listMembers?: (orgId: string) => Promise<Array<{ id: string, name?: string }>>, listGroups?: () => Promise<Array<{ id: string, name?: string }>> }} [overrides]
+ *   listMembers?: typeof import('../../stores/userStore').searchOrgDirectoryNames,
+ *   listGroups?: typeof import('../../stores/automationStore').automationGroups }} [overrides]
  */
 function makeSharingRouter(overrides = {}) {
     const router = express.Router();
     const store = () => overrides.store || require('../../stores/automationStore');
     const getUser = overrides.getUser || ((id) => require('../../stores/userStore').getUser(id));
-    const getGroup = overrides.getGroup || ((id) => require('../../stores/userStore').getGroup(id));
-    const validateGroups = overrides.validateGroups
-        || ((orgId, ids) => require('../../auth/permissions').validateSharedGroupsForOrg(orgId, ids));
+    const directoryNames = overrides.directoryNames
+        || ((orgId, ids) => require('../../stores/userStore').directoryNamesByIds(orgId, ids));
+    const listGroups = overrides.listGroups || ((orgId, ids) => store().automationGroups(orgId, ids));
     const subscriptions = () => overrides.subscriptions || require('../../automation/subscriptionSync');
     const agentBinding = () => overrides.agentBinding || require('../../automation/agentBinding');
     const access = makeAutomationAccess({
@@ -120,33 +127,30 @@ function makeSharingRouter(overrides = {}) {
 
     /** The GET answer, also returned after a PUT so the dialog redraws from it. */
     async function describe(a, orgId, shares) {
-        const owner = await getUser(a.userId).catch((e) => fallback('routes/automation/sharing:describe', e, null));
-        const ownerRef = { userId: a.userId, name: nameOf(owner) };
+        const userIds = shares.filter(s => s.principalType === 'user').map(s => s.principalId);
         const groupIds = shares.filter(s => s.principalType === 'group').map(s => s.principalId);
-        let counts = new Map();
-        if (groupIds.length && orgId) {
-            try { counts = await store().countGroupMembers(orgId, groupIds); }
-            catch (e) { log.warn(`[automation sharing] member count failed for ${a.id}: ${/** @type {Error} */ (e).message}`); }
-        }
-        const described = [];
-        for (const s of shares) {
-            if (s.principalType === 'user') {
-                const u = await getUser(s.principalId).catch((e) => fallback('routes/automation/sharing:describe#2', e, null));
-                described.push({
-                    principalType: 'user', principalId: s.principalId, role: s.role,
-                    name: nameOf(u), ...(u ? {} : { missing: true }),
-                });
-            } else {
-                const g = await Promise.resolve(getGroup(s.principalId)).catch((e) => fallback('routes/automation/sharing:describe#3', e, null));
-                described.push({
-                    principalType: 'group', principalId: s.principalId, role: s.role,
-                    name: g?.name || null,
-                    ...(counts.has(s.principalId) ? { memberCount: counts.get(s.principalId) } : (g ? { memberCount: 0 } : {})),
-                    ...(g ? {} : { missing: true }),
-                });
-            }
-        }
-        return { owner: ownerRef, runsAs: ownerRef, shares: described };
+        // A temporary lookup failure must not mark every grant as missing:
+        // the next edit would remove those people. Fail the read instead.
+        const [users, groups, counts] = await Promise.all([
+            orgId ? directoryNames(orgId, [a.userId, ...userIds]) : [],
+            orgId && groupIds.length ? listGroups(orgId, groupIds) : [],
+            orgId && groupIds.length ? store().countGroupMembers(orgId, groupIds) : new Map(),
+        ]);
+        const people = new Map();
+        for (const user of users) people.set(user.id, user.name);
+        const names = new Map();
+        for (const group of groups) names.set(group.id, group.name);
+        const ownerRef = { userId: a.userId, name: people.get(a.userId) || null };
+        const described = shares.map(({ principalType, principalId, role }) => {
+            const isGroup = principalType === 'group';
+            const name = (isGroup ? names : people).get(principalId);
+            return {
+                principalType, principalId, role, name: name || null,
+                ...(!name ? { missing: true } : {}),
+                ...(isGroup && name ? { memberCount: counts.get(principalId) ?? 0 } : {}),
+            };
+        });
+        return { owner: ownerRef, runsAs: ownerRef, shares: described, sharesRevision: shareRevision(a, shares) };
     }
 
     // ── GET /:id/shares ─────────────────────────────────────────────────
@@ -189,31 +193,31 @@ function makeSharingRouter(overrides = {}) {
             if (wanted.length && !orgId) {
                 throw new HttpError(400, 'no_organisation', 'This automation has no organisation, so it cannot be shared.');
             }
-            for (const s of wanted.filter(x => x.principalType === 'user')) {
-                const u = await getUser(s.principalId).catch((e) => fallback('routes/automation/sharing:makeSharingRouter', e, null));
-                if (!u || u.organizationId !== orgId) {
-                    throw new HttpError(400, 'share_user_unknown', 'Someone on the list is not a member of this organisation.');
-                }
-            }
+            const userIds = wanted.filter(x => x.principalType === 'user').map(x => x.principalId);
             const groupIds = wanted.filter(x => x.principalType === 'group').map(x => x.principalId);
-            if (groupIds.length) {
-                try { await validateGroups(orgId, groupIds); }
-                catch (e) {
-                    if (e?.status === 400) throw new HttpError(400, 'share_group_unknown', 'A group on the list is not a group of this organisation.');
-                    throw e;
-                }
+            if (userIds.length && (await directoryNames(orgId, userIds)).length !== userIds.length) {
+                throw new HttpError(400, 'share_user_unknown', 'Someone on the list is not an active member of this organisation.');
+            }
+            if (groupIds.length && (await listGroups(orgId, groupIds)).length !== groupIds.length) {
+                throw new HttpError(400, 'share_group_unknown', 'A group on the list is not a group of this organisation.');
             }
 
             const existing = await store().listSharesForAutomation(a.id);
+            const revision = checkShareRevision(a, existing, req.body.expectedSharesRevision);
             const before = new Map(existing.map(s => [keyOf(s), s.role]));
-            const widens = wanted.some(s => !before.has(keyOf(s)) || RANK[s.role] > RANK[before.get(keyOf(s))]);
-            req.automationShares = { a, acc, orgId, wanted, widens };
+            // View and run are independent rights. Switching either way adds
+            // a capability, though view ranks higher for reading history.
+            const widens = wanted.some(s => {
+                const role = before.get(keyOf(s));
+                return role !== 'edit' && role !== s.role;
+            });
+            req.automationShares = { a, acc, orgId, wanted, widens, revision };
             next();
         },
         (req, res, next) => (req.automationShares.widens ? sharingGate(req, res, next) : next()),
         async (/** @type {import('express').Request<{ id: string }, any, import('zod').infer<typeof SharesBody>, import('qs').ParsedQs>} */ req, res) => {
-            const { a, acc, orgId, wanted } = req.automationShares;
-            const saved = await store().replaceSharesForAutomation(a.id, wanted, req.session.user.id);
+            const { a, acc, orgId, wanted, revision } = req.automationShares;
+            const saved = await store().replaceSharesForAutomation(a.id, wanted, req.session.user.id, revision);
             log.info(`[automation sharing] ${a.id} shares set to ${saved.length} entr${saved.length === 1 ? 'y' : 'ies'} by ${req.session.user.id}`);
             const body = await describe(a, orgId, saved);
             res.json({
@@ -238,6 +242,8 @@ function makeSharingRouter(overrides = {}) {
         if (!isActiveAccount(target) || !orgId || target.organizationId !== orgId) {
             throw new HttpError(400, 'transfer_target_unknown', 'That person is not a member of this organisation.');
         }
+        const grants = await store().listSharesForAutomation(a.id);
+        const expectedSharesRevision = checkShareRevision(a, grants, req.body.expectedSharesRevision);
         const targetAccess = await access.roleFor(a, targetId);
         const mayOwn = targetAccess.via === 'admin' || (targetAccess.via === 'share' && targetAccess.role === 'edit');
         if (!mayOwn) {
@@ -250,7 +256,7 @@ function makeSharingRouter(overrides = {}) {
         const { automation: moved, registered } = await commitLive(store(), {
             id: a.id, owner: targetId, previousOwner: fromUserId, action: 'transfer',
             definition: a.isActive ? liveDef : undefined, expectedRevision: draftRevision(a),
-        }, db => db.transferAutomationOwner(a.id, { fromUserId, toUserId: targetId, byUserId: me }));
+        }, db => db.transferAutomationOwner(a.id, { fromUserId, toUserId: targetId, byUserId: me, expectedSharesRevision }));
         if (!moved) throw new HttpError(409, 'owner_changed', 'The owner of this automation changed in the meantime. Reload and try again.');
 
         const warnings = [];
@@ -307,24 +313,21 @@ function makeSharingRouter(overrides = {}) {
     // directory sits behind the approvals licence. Minimal fields only, the
     // getOrgMembersForDirectory precedent: id and name, never an e-mail.
     const listMembers = overrides.listMembers
-        || ((orgId) => require('../../stores/userStore').getOrgMembersForDirectory(orgId));
-    const listGroups = overrides.listGroups
-        || (() => require('../../stores/userStore').getAllGroups());
-    router.get('/:id/principals', async (req, res) => {
+        || ((orgId, query, limit) => require('../../stores/userStore').searchOrgDirectoryNames(orgId, query, limit));
+    const query = z.object({ q: z.string().trim().max(200).optional() }).strict();
+    router.get('/:id/principals', validate({ query }), async (req, res) => {
         const loaded = await loadAutomation(req, res, 'view');
         if (!loaded) return;
         const orgId = await access.organisationOf(loaded.a);
         if (!orgId) return res.json({ users: [], groups: [] });
-        const members = await Promise.resolve(listMembers(orgId)).catch((e) => fallback('routes/automation/sharing:makeSharingRouter#3', e, []));
-        const orgGroups = (await Promise.resolve(listGroups()).catch((e) => fallback('routes/automation/sharing:makeSharingRouter#4', e, [])))
-            .filter(g => String(g.organizationId || '') === String(orgId));
-        let counts = new Map();
-        if (orgGroups.length) {
-            try { counts = await store().countGroupMembers(orgId, orgGroups.map(g => String(g.id))); }
-            catch (e) { log.warn(`[automation sharing] member count failed for ${loaded.a.id}: ${/** @type {Error} */ (e).message}`); }
-        }
+        const typed = typeof req.query.q === 'string' ? req.query.q : '';
+        const [members, orgGroups] = await Promise.all([
+            listMembers(orgId, typed, 501), typed ? [] : listGroups(orgId),
+        ]);
+        const counts = orgGroups.length ? await store().countGroupMembers(orgId, orgGroups.map(g => String(g.id))) : new Map();
         res.json({
-            users: (members || []).map(u => ({ id: String(u.id), name: nameOf(u) || String(u.id) })),
+            ...(members.length > 500 ? { moreUsers: true } : {}),
+            users: members.slice(0, 500).map(u => ({ id: String(u.id), name: nameOf(u) || String(u.id) })),
             groups: orgGroups.map(g => ({
                 id: String(g.id), name: g.name || String(g.id), memberCount: counts.get(String(g.id)) ?? 0,
             })),

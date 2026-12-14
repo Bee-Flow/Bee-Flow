@@ -146,7 +146,7 @@ test('replace writes the whole list, keeps unchanged rows, drops the rest', asyn
 test('shared with me: direct and group shares, strongest role, owner named', async () => {
     await seedAutomation('s1', { updatedAt: '2026-09-02' });
     await seedAutomation('s2', { updatedAt: '2026-09-03' });
-    await seedAutomation('s3-trashed', { deleted: true });
+    await seedAutomation('s3-trashed');
     await seedAutomation('s4-other-org', { org: 'org2', userId: 'x' });
     await seedAutomation('s5-mine', { userId: 'vic' });
     await store.replaceSharesForAutomation('s1', [
@@ -155,6 +155,8 @@ test('shared with me: direct and group shares, strongest role, owner named', asy
     ], 'owner');
     await store.replaceSharesForAutomation('s2', [{ principalType: 'group', principalId: 'g-fin', role: 'view' }], 'owner');
     await store.replaceSharesForAutomation('s3-trashed', [{ principalType: 'user', principalId: 'vic', role: 'edit' }], 'owner');
+    await pg.query("UPDATE automations SET deleted_at = NOW() WHERE id = 's3-trashed'");
+    await assert.rejects(store.replaceSharesForAutomation('s3-trashed', [], 'owner'), { status: 404 });
     await store.replaceSharesForAutomation('s4-other-org', [{ principalType: 'user', principalId: 'vic', role: 'edit' }], 'x');
     await store.replaceSharesForAutomation('s5-mine', [{ principalType: 'group', principalId: 'g-fin', role: 'edit' }], 'vic');
 

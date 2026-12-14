@@ -57,7 +57,7 @@ function makeTrashHandlers(deps) {
         return null;
     };
 
-    async function trash(/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) {
+    async function trash(/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) {
         const userId = req.session.user.id;
         const a = await store.getAutomation(req.params.id);
         // Automations only. A reusable Step (kind 'block') lives in the same
@@ -97,7 +97,7 @@ function makeTrashHandlers(deps) {
         res.json({ automations: rows, retentionDays: TRASH_RETENTION_DAYS });
     }
 
-    async function restore(/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) {
+    async function restore(/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) {
         const a = await store.getAutomation(req.params.id, { includeDeleted: true });
         if (!a || !a.deletedAt) return res.status(404).json({ error: 'Not found', code: 'not_in_trash' });
         const access = await ownerOnly(req, res, a);

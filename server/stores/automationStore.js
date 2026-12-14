@@ -52,6 +52,7 @@ module.exports = {
     purgeTrashedAutomation: require('./automationStore/lifecycle').purgeTrashedAutomation,
     deleteRunsPastAutomationRetention: require('./automationStore/lifecycle').deleteRunsPastAutomationRetention,
     // Handoff 5, sharing and roles (automation/access.js decides what a role allows).
+    automationGroups: require('./automationStore/shares').automationGroups,
     listSharesForAutomation: require('./automationStore/shares').listSharesForAutomation,
     replaceSharesForAutomation: require('./automationStore/shares').replaceSharesForAutomation,
     listAutomationsSharedWithUser: require('./automationStore/shares').listAutomationsSharedWithUser,

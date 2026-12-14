@@ -70,6 +70,13 @@ async function replaceSecondarySchedules(automationStore, automationId, wanted) 
     return { synced, removed: true };
 }
 
+/**
+ * @param {string} automationId
+ * @param {import('../core/automationModel/automationGraph').AutomationDefinition} def
+ * @param {boolean} rearm
+ * @param {{nextRunAt: (cron: string, tz?: string, from?: number, opts?: {skipDate: (year: number, month: number, day: number) => boolean}) => Date|string|number|null}} [cron]
+ * @param {import('../core/automationModel/automationGraph').AutomationDefinition|null} [previousLive]
+ */
 function planSecondarySchedules(automationId, def, rearm, cron = require('./cron'), previousLive = null) {
     const { isDutchHoliday } = require('./holidays');
     const wanted = secondarySchedules(def);
