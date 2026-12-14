@@ -26,7 +26,7 @@ function mapping(t: T, a: Analysis) {
     return settings.join(' · ');
 }
 
-export function analysisDraft(t: T, table: string, { analysis, where }: Preview): string {
+function analysisDraft(t: T, table: string, { analysis, where }: Preview): string {
     const task = taskOf(analysis);
     const settings = mapping(t, analysis);
     return [
