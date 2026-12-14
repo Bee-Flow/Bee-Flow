@@ -37,7 +37,7 @@ import { useCallback, useMemo } from 'react';
 import useAppsCatalog from '../../hooks/useAppsCatalog';
 import type { CatalogApp } from '../../hooks/useAppsCatalog';
 import { useIntegrationStatus } from '../../hooks/useIntegrationStatus';
-import { useMyCoworkPolicy } from '../../api/coworkPolicy';
+import { useCoworkCatalog } from './coworkExampleAccess';
 
 /** One frozen empty list, so "we don't know" is a stable identity. */
 const EMPTY_APPS: CatalogApp[] = [];
@@ -58,47 +58,36 @@ export default function useCoworkApps({ agentIntegrations = null, value = null, 
     // Same module-cached read useAppsCatalog does, so this costs no extra
     // request — but read for its THIRD answer, which that hook drops.
     const { integrationStatus, unavailable } = useIntegrationStatus();
-    const appsUnavailable = unavailable === true;
-    const appsKnown = !appsUnavailable && integrationStatus != null;
+    const catalog = useCoworkCatalog(true);
+    const appsUnavailable = unavailable === true || catalog.unavailable;
+    const appsKnown = !appsUnavailable && integrationStatus != null && catalog.known;
 
-    // UNKNOWN NARROWS applies to the LIST as well, not only to the switches.
-    // `filterAvailableApps` skips the org allow-list entirely when
-    // `orgEnabledIntegrations` is missing — which is exactly what it is while
-    // the workspace read is in flight or after it failed. An MCP server the
-    // organisation switched off is therefore OFFERED during a failed read, and
-    // `toggleApp` writes whatever is offered into the item's own list: the
-    // unknown state gets recorded as an explicit, stored permission on a
-    // schedule that runs unattended. So while we cannot read the workspace we
-    // offer nothing, and the surfaces say so instead (`appsUnavailable`).
-    //
-    // The organisation may also have named the apps a cowork may use while
-    // nobody watches (its Cowork policy). A run leaves the others out anyway
-    // (server/core/cowork/runApps.mts); offering them here would only promise
-    // what the run will not do. Steps are not apps and always stay.
-    const policy = useMyCoworkPolicy().data;
-    const allowed = policy?.unattendedApps ?? null;
+    // Static app names alone prove neither a connection nor a grant. Dynamic tools come from the user's own
+    // connected servers and workflows, outside the static agent-tool registry. Their policy ids are server ids.
     const availableApps = useMemo(() => {
         if (!appsKnown) return EMPTY_APPS;
-        return allowed ? catalogueApps.filter((a) => a.isStep || allowed.includes(a.id)) : catalogueApps;
-    }, [appsKnown, allowed, catalogueApps]);
+        const runnable = new Set(catalog.apps.map(a => a.id));
+        return catalogueApps.filter(a => {
+            if (a.isStep) return true;
+            if (a.isMcp) return catalog.permits(a.id.replace('mcp_', 'mcp:'));
+            if (a.isN8n) return catalog.permits('n8n');
+            return runnable.has(a.id);
+        });
+    }, [appsKnown, catalog, catalogueApps]);
 
     const hasOwnList = Array.isArray(value);
 
     const isAppEnabled = useCallback(
         (appId: string) => {
-            // The item's own list is an answer we have, whatever the network
-            // did afterwards: it was stored on purpose and it only ever
-            // narrows. Keep answering from it.
-            if (hasOwnList) return value.includes(appId);
-            // No list of its own, and no readable workspace list either — we
-            // do not know what this run may touch, so we claim nothing.
-            if (!appsKnown) return false;
-            return isGloballyEnabled(appId);
+            const app = availableApps.find(a => a.id === appId);
+            if (!app) return false;
+            return app.isStep || (hasOwnList ? value.includes(appId) : isGloballyEnabled(appId));
         },
-        [hasOwnList, value, appsKnown, isGloballyEnabled],
+        [availableApps, hasOwnList, value, isGloballyEnabled],
     );
 
     const toggleApp = useCallback((appId: string) => {
+        if (!availableApps.some(a => a.id === appId && !a.isStep)) return;
         // No onChange means nobody is holding a per-item list — fall back to
         // editing the workspace preference, which is what the chat does.
         if (typeof onChange !== 'function') {
@@ -107,7 +96,7 @@ export default function useCoworkApps({ agentIntegrations = null, value = null, 
         }
         // Steps are always on and are never part of the stored list.
         const base = hasOwnList
-            ? value
+            ? value.filter(id => isAppEnabled(id))
             : availableApps.filter(a => !a.isStep && isAppEnabled(a.id)).map(a => a.id);
         onChange(base.includes(appId) ? base.filter(id => id !== appId) : [...base, appId]);
     }, [onChange, hasOwnList, value, availableApps, isAppEnabled, toggleGlobally]);

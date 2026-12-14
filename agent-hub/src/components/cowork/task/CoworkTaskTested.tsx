@@ -14,6 +14,7 @@ import { canTry } from '../coworkPlanModel';
 import { approvedWords } from './actionWords';
 import { useOnce } from './useOnce';
 import { ENTER } from '../coworkMotion';
+import DeliveryNotice from './DeliveryNotice';
 import { recipientWord } from './coworkTaskSendsModel';
 import { BTN_PRIMARY, BTN_QUIET, CARD, CARD_HEAD, Failure, META, ROW_ACTIONS } from './taskUi';
 import CoworkEffectPreview from './CoworkEffectPreview';
@@ -118,6 +119,7 @@ export default function CoworkTaskTested(props: CoworkTaskTestedProps) {
     if (!result) return null;
     return (
         <section className={`${CARD} ${ENTER}`} aria-labelledby="cowork-task-tested-h" data-testid="cowork-task-would-receive">
+            <DeliveryNotice plan={plan} t={t} />
             <TestedBody result={result} to={recipientWord(plan.draft?.recipients?.[result.stepId], t)} t={t} />
             {/* The answers side by side: approve what was seen, change it, or test once more. In sight however long the preview is. */}
             <Decision {...props} />

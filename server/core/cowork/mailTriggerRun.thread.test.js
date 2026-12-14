@@ -41,6 +41,7 @@ test('the prompt carries the rule on figures and the earlier messages inside the
 test('a run reads the conversation, puts it in the prompt and the figures of the mail on its context', async () => {
     const ran = [];
     const deps = {
+        canRead: async () => true,
         getSchedule: async () => ({ id: 's1', userId: 'u1', agentId: 'a1', isActive: true, triggerKind: 'app_event', prompt: 'Concept.' }),
         claim: async () => 'run1',
         countRecent: async () => 0,
@@ -59,6 +60,7 @@ test('a run reads the conversation, puts it in the prompt and the figures of the
 test('a conversation that cannot be read does not stop the run', async () => {
     const ran = [];
     const deps = {
+        canRead: async () => true,
         getSchedule: async () => ({ id: 's1', userId: 'u1', agentId: 'a1', isActive: true, triggerKind: 'app_event', prompt: 'Concept.' }),
         claim: async () => 'run1', countRecent: async () => 0,
         fetchMessage: async () => ({ from_email: 'ann@ext.com', subject: 'Vraag', body_text: 'Hoi', provider_thread_id: 'T1' }),

@@ -5,10 +5,11 @@
  * of 4", and both can be stopped right there; until that has ended it says Stopping.
  */
 import { useEffect, useState } from 'react';
-import { CalendarClock, Mail, Repeat, Square } from 'lucide-react';
+import { CalendarClock, Mail, Pause, Repeat, Square } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/ui/Button';
 import { ListRow } from '@/ui/ListRow';
+import { useCoworkItemActions } from '@/api/coworkTask';
 import { stopCowork } from '@/api/coworkApi';
 import { isMaking } from '@/api/coworkState';
 import { useCoworkRunTrace } from '@/api/queries/coworkPlan';
@@ -89,13 +90,35 @@ function NextAction({ item, status, changeWaits, onOpen }: { item: CoworkItem; s
     </Button>;
 }
 
-export default function AssignmentRow({ item, status, outcome, changeWaits = false, showLast = false, onOpen }: {
+/** Request the desired state explicitly. A stale list or a double click must never resume a paused assignment. */
+function PauseAssignment({ item, onDone }: { item: CoworkItem; onDone: (message: string) => void }) {
+    const { t } = useTranslation();
+    const { change } = useCoworkItemActions(item.id);
+    const title = item.title || t('assignments.untitled', 'Untitled assignment');
+    const pause = async () => {
+        onDone('');
+        try {
+            await change.mutateAsync({ isActive: false });
+            onDone(t('cowork_guide.paused', '“{title}” is paused. Open it to resume.', { title }));
+        } catch {
+            onDone(t('cowork_guide.pause_failed', 'Could not pause this assignment. Try again.'));
+        }
+    };
+    return <>
+        <Button size="sm" variant="ghost" icon={Pause} busy={change.isPending} onClick={() => { void pause(); }} aria-label={t('cowork_guide.pause', 'Pause “{title}”', { title })}>
+            <span className="cowork-pause-label">{t('cowork_task.action.pause', 'Pause')}</span>
+        </Button>
+    </>;
+}
+
+export default function AssignmentRow({ item, status, outcome, changeWaits = false, showLast = false, onOpen, onDone }: {
     item: CoworkItem; status: TaskStatus; outcome?: string;
     /** A change its owner asked for waits for their review. */
     changeWaits?: boolean;
     /** Say when it last ran, where a line has room for it. */
     showLast?: boolean;
     onOpen: (focus?: TaskFocus) => void;
+    onDone: (message: string) => void;
 }) {
     const { t, locale } = useTranslation();
     const language = locale || 'en';
@@ -110,7 +133,11 @@ export default function AssignmentRow({ item, status, outcome, changeWaits = fal
     return (
         <li data-testid="assignment-row" data-status={status} data-outcome={outcome}>
             <ListRow icon={Icon} title={item.title || t('assignments.untitled', 'Untitled assignment')} meta={meta} onOpen={() => onOpen()}
-                trailing={live ? <LiveStatus item={item} status={status} /> : <><Status status={status} /><NextAction item={item} status={status} changeWaits={changeWaits} onOpen={onOpen} /></>} />
+                trailing={live ? <LiveStatus item={item} status={status} /> : <>
+                    <Status status={status} />
+                    <NextAction item={item} status={status} changeWaits={changeWaits} onOpen={onOpen} />
+                    {status === 'scheduled' && item.isActive && <PauseAssignment item={item} onDone={onDone} />}
+                </>} />
         </li>
     );
 }

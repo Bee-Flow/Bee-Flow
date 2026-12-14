@@ -308,7 +308,7 @@
 /* With room for it, Back, the dots and Next sit under Bee, and Skip stands beside them. */
 @container (min-width: 36rem) {
     .cowork-intro-footer[data-tour] { display: grid; grid-template-columns: 1fr auto auto auto 1fr; width: 100%; }
-    .cowork-intro-footer[data-tour] > :first-child { grid-column: 2; }
+    .cowork-intro-footer[data-tour] > :first-child { justify-self: end; }
     .cowork-intro-footer[data-tour] > :last-child { justify-self: start; }
 }
 

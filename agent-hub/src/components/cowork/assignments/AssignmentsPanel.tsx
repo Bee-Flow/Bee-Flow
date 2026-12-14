@@ -109,7 +109,8 @@ function useFiltered({ items, cards }: Work) {
     }, [items, cards, outcomes]);
 }
 
-function Assignments({ filter, work, list, wide, onOpenTask, onNew }: {
+function Assignments({ filter, work, list, wide, onOpenTask, onNew, onDone }: {
+    onDone: (message: string) => void;
     filter: AssignmentFilter; wide: boolean; work: Work; list: ReturnType<typeof useFiltered>; onOpenTask: (id: string, focus?: TaskFocus) => void; onNew: () => void;
 }) {
     const { t } = useTranslation();
@@ -129,7 +130,7 @@ function Assignments({ filter, work, list, wide, onOpenTask, onNew }: {
     }
     return (
         <ul className="m-0 list-none p-0" data-testid="cowork-assignments">
-            {shown.map((item) => <AssignmentRow key={item.id} item={item} status={list.statuses.get(item.id) ?? 'scheduled'} outcome={list.outcomes?.[item.id]} changeWaits={changes.has(item.id)} showLast={wide} onOpen={(focus) => onOpenTask(item.id, focus)} />)}
+            {shown.map((item) => <AssignmentRow onDone={onDone} key={item.id} item={item} status={list.statuses.get(item.id) ?? 'scheduled'} outcome={list.outcomes?.[item.id]} changeWaits={changes.has(item.id)} showLast={wide} onOpen={(focus) => onOpenTask(item.id, focus)} />)}
         </ul>
     );
 }
@@ -181,7 +182,7 @@ export default function AssignmentsPanel({ filter, onFilter, onOpenTask, onOpenS
                     <h3 id="cowork-assignments-heading" className={SECTION_HEAD}>{filter === 'shared' ? filterName('shared', t) : t('assignments.mine.heading', 'Your assignments')}</h3>
                     {some && <Button size="sm" variant="secondary" icon={Plus} onClick={onNew}>{t('assignments.new.title', 'New assignment')}</Button>}
                 </div>
-                {filter === 'shared' ? <SharedRows onOpen={onOpenShared} /> : <Assignments filter={filter} work={work} list={list} wide={wide} onOpenTask={onOpenTask} onNew={onNew} />}
+                {filter === 'shared' ? <SharedRows onOpen={onOpenShared} /> : <Assignments onDone={setFlash} filter={filter} work={work} list={list} wide={wide} onOpenTask={onOpenTask} onNew={onNew} />}
             </section>
             <Examples onPick={(sentence) => onAskBee(sentence)} />
         </div>

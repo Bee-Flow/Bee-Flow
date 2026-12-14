@@ -14,7 +14,7 @@
 
 import { createRequire } from 'node:module';
 import type { Definition, ToolLookups } from '../core/cowork/plan/planTypes.mts';
-import { routineSignals, hintsOf, MIN_RUNS, type RoutineSignals, type RunLike } from '../core/cowork/routineSignals.mts';
+import { routineSignals, MIN_RUNS, type RoutineSignals, type RunLike } from '../core/cowork/routineSignals.mts';
 import { compareResults, type Comparison } from '../core/cowork/routineCompare.mts';
 import { planViewOf } from '../core/cowork/plan/planView.mts';
 import { longestText } from '../core/cowork/plan/planTrace.mts';
@@ -55,10 +55,10 @@ export async function routineAdviceOf(item: Item, deps: RoutineDeps = defaults()
 }
 
 /** The planner's hints; refused while there is not enough to go on. */
-export async function hintsFor(item: Item, deps: RoutineDeps = defaults()): Promise<string> {
+export async function hintsFor(item: Item, deps: RoutineDeps = defaults()): Promise<RoutineSignals> {
     const advice = await routineAdviceOf(item, deps);
     if (!advice.signals?.worthIt) throw new HttpError(409, 'cowork_routine_refused', `Making it routine needs ${MIN_RUNS} runs that went well and did the same thing each time.`);
-    return hintsOf(advice.signals);
+    return advice.signals;
 }
 
 /** The longest text a result step's row holds (a try-out keeps it as `wouldNotify`): what the result said. */

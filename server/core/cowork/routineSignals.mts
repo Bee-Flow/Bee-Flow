@@ -54,8 +54,10 @@ export function routineSignals(runs: RunLike[]): RoutineSignals {
 }
 
 /** What the planner is told about those runs. */
-export function hintsOf(signals: RoutineSignals): string {
-    const used = signals.steady.map((h) => `${h.tool} (about ${h.callsPerRun} call${h.callsPerRun === 1 ? '' : 's'} a run)`).join(', ');
+export function hintsOf(signals: RoutineSignals, allowed?: ReadonlySet<string>): string {
+    const steady = signals.steady.filter(h => !allowed || allowed.has(h.tool));
+    if (!steady.length) return '';
+    const used = steady.map((h) => `${h.tool} (about ${h.callsPerRun} call${h.callsPerRun === 1 ? '' : 's'} a run)`).join(', ');
     return [
         `This item ran ${signals.runs} times with an AI deciding every step. Every one of those runs used: ${used}.`,
         'Make those FIXED steps where the work is the same every run, with the same inputs the brief implies; keep an ai_step only where the work needs judgement or writing.',

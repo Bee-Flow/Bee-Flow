@@ -61,6 +61,15 @@ describe('resolveWhen', () => {
 });
 
 describe('advanceByRepeat', () => {
+    it('keeps the selected weekdays together on a fortnightly schedule', () => {
+        const monday = new Date(2026, 11, 7, 9);
+        const friday = new Date(2026, 11, 11, 9);
+        const later = new Date(2026, 11, 21, 9);
+        expect(advanceByRepeat(monday, 'biweekly', ['mon'])).toEqual(later);
+        expect(advanceByRepeat(monday, 'biweekly', ['mon', 'fri'])).toEqual(friday);
+        expect(advanceByRepeat(friday, 'biweekly', ['mon', 'fri'])).toEqual(later);
+    });
+
     it('advances the calendar intervals', () => {
         expect(advanceByRepeat(NOW, 'daily')!.getDate()).toBe(13);
         expect(advanceByRepeat(NOW, 'weekly')!.getDate()).toBe(19);

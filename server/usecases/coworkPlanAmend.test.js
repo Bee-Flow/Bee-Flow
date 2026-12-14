@@ -58,6 +58,13 @@ function world({ script = [FIX, says('The order search now reads only the open o
 
 const FAILED = { kind: 'step_failed', stepId: 'orders', stepTitle: 'Read the order table', errorClass: 'IntegrationError', runs: 2 };
 
+test('a plan referring to a disconnected app never goes into a repair request', async () => {
+    const { deps, seen } = world();
+    deps.builder.catalogFor = async () => ({ apps: [], toolNames: new Set() });
+    await assert.rejects(amendPlan({ item: ITEM, approved: APPROVED, facts: FAILED }, deps), { code: 'cowork_plan_refused' });
+    assert.equal(seen.chats.length, 0);
+});
+
 test('the change is made on a copy: the approved definition is left exactly as it was', async () => {
     const { deps } = world();
     const before = structuredClone(APPROVED);

@@ -17,6 +17,10 @@ const { syncCoworkMailTrigger, revokeCoworkMailTrigger, assertMailTriggerReady, 
 let baseUrl = 'https://bee.example.test';
 
 _setDepsForTests({
+    mailProviders: (id, current) => require('../core/cowork/mailAccess.mts').allowedMailProviders(id, current, {
+        policy: async () => require('../core/entitlements/coworkPolicy.mts').OPEN_POLICY,
+        gate: async () => ({ effectiveIntegrations: new Set(['outlook', 'gmail']), isAppOn: () => true }),
+    }),
     automationStore: {
         getSubscriptionsForCoworkSchedule: async () => rows,
         deleteSubscriptionsForCoworkSchedule: async (/** @type {string} */ id) => { deleted.push(id); rows = []; },

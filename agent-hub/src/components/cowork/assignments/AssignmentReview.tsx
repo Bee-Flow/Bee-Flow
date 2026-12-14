@@ -4,15 +4,18 @@
  * each time", on by default. Every row can be changed here before the test; the words come from the same model as
  * Cowork's confirmation (../coworkConfirmModel.ts), so what is tested is what was shown.
  */
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { Button } from '@/ui/Button';
-import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
+import { useTranslation } from '@/hooks/useTranslation';
 import type { CoworkPayload } from '@/api/cowork.types';
-import CoworkTimeField from '../CoworkTimeField';
-import { UsesRow } from '../CoworkConfirmRows';
+import { AddAddress, UsesRow } from '../CoworkConfirmRows';
+import { useCanReviewMessages } from '../useDeliveryReview';
+import { ScheduleFields, useScheduleInput } from '../CoworkScheduleQuestion';
+import { MailSource, mailOutcome } from '../MailSource';
+import FirstRun from '../FirstRun';
 import {
-    dayWords, hasTimeOfDay, isAddress, isClockPayload, schedulePartOf, timeOf, WEEK_DAYS, withDay, withoutRecipient, withRecipient, withTime,
-    type ConfirmChoices, type ConfirmView, type DayChoice,
+    dayWords, hasTimeOfDay, isClockPayload, type scheduleInputs, timeOf, withoutRecipient,
+    type ConfirmChoices, type ConfirmView,
 } from '../coworkConfirmModel';
 import { FIELD, LINK, MUTED, PANEL } from './assignmentUi';
 import { Summary } from '@/ui/Summary';
@@ -23,6 +26,9 @@ export interface AssignmentReviewProps {
     steps: boolean;
     /** The sentence does not say when: the When row asks. */
     asksWhen: boolean;
+    known: ReturnType<typeof scheduleInputs>;
+    editing: boolean;
+    onEditing: (value: boolean) => void;
     /** The sentence asks for a result for someone, without saying for whom. */
     asksRecipient: boolean;
     catalogue: ReadonlyArray<{ id: string; label: string }>;
@@ -33,100 +39,59 @@ export interface AssignmentReviewProps {
     unread?: { busy: boolean; onRetry: () => void };
 }
 
-function dayChoiceOf(payload: CoworkPayload): DayChoice | '' {
-    const days = payload.daysOfWeek ?? [];
-    if (payload.repeatInterval === 'daily' && days.length === 0) return 'day';
-    if (days.length === 5 && ['mon', 'tue', 'wed', 'thu', 'fri'].every((d) => days.includes(d))) return 'weekdays';
-    if (payload.repeatInterval === 'weekly' && days.length === 1) return (WEEK_DAYS as readonly string[]).includes(days[0]) ? days[0] as DayChoice : '';
-    if (!payload.repeatInterval && days.length === 0) return 'once';
-    return '';
+function ChangeSchedule({ payload, known, asksWhen, unread, onChoose, onEditing }: Pick<AssignmentReviewProps, 'known' | 'asksWhen' | 'unread' | 'onChoose' | 'onEditing'> & { payload: CoworkPayload }) {
+    const { t } = useTranslation();
+    const input = useScheduleInput({ payload, ...known, change: !asksWhen });
+    const schedule = input.answer();
+    return <div className="grid gap-2">
+        {asksWhen && <span className={MUTED}>{unread
+            ? t('cowork_home_flow.review.unread_when', 'Bee could not read when. Choose it here.')
+            : t('cowork_guide.choose_when', 'Choose when Bee should do this.')}</span>}
+        <div className="flex flex-wrap items-end gap-2"><ScheduleFields input={input} /></div>
+        <FirstRun schedule={schedule} />
+        <div className="flex gap-2">
+            <Button size="sm" variant="secondary" disabled={!schedule} onClick={() => {
+                const answer = input.answer();
+                if (answer) { onChoose({ schedule: answer }); onEditing(false); }
+            }}>{t('assignments.review.done', 'Done')}</Button>
+            {!asksWhen && <button type="button" className={LINK} onClick={() => onEditing(false)}>{t('assignments.cancel', 'Cancel')}</button>}
+        </div>
+    </div>;
 }
 
-function dayOptions(t: TranslateFn, locale: string): Array<{ value: DayChoice; label: string }> {
-    const monday = new Date(2024, 0, 1);
-    const weekday = (i: number) => new Date(monday.getFullYear(), 0, 1 + i).toLocaleDateString(locale, { weekday: 'long' });
-    return [
-        { value: 'once', label: t('assignments.when.once', 'Once') },
-        { value: 'day', label: t('assignments.when.daily', 'Every day') },
-        { value: 'weekdays', label: t('assignments.when.weekdays', 'Every weekday') },
-        ...WEEK_DAYS.map((day, i) => ({ value: day, label: t('assignments.when.every_day_of_week', 'Every {day}', { day: weekday(i) }) })),
-    ];
-}
-
-function WhenRow({ view, asksWhen, unread, onChoose }: Pick<AssignmentReviewProps, 'view' | 'asksWhen' | 'unread' | 'onChoose'>) {
+function WhenRow(props: AssignmentReviewProps) {
     const { t, locale } = useTranslation();
-    const [editing, setEditing] = useState(asksWhen);
-    const selectId = useId();
-    const timeId = useId();
-    const payload = view.payload;
-    if (!isClockPayload(payload)) return <span>{dayWords(payload, t)}</span>;
-    const time = timeOf(payload);
-    const choice = dayChoiceOf(payload);
-    const showTime = hasTimeOfDay(payload);
-    // Right away has no time of day to say.
-    const saysTime = showTime && !(payload.startNow && !payload.repeatInterval && !payload.daysOfWeek?.length);
-    if (!editing) {
-        return (
-            <span className="flex flex-wrap items-center gap-2">
-                <span data-testid="assignment-review-when">{dayWords(payload, t)}{saysTime ? ` ${t('assignments.when.at', 'at {time}', { time })}` : ''}</span>
-                <button type="button" className={LINK} onClick={() => setEditing(true)}>{t('assignments.review.change', 'Change')}</button>
-            </span>
-        );
-    }
-    return (
-        <span className="flex flex-col gap-2">
-            {asksWhen && <span className={MUTED}>{unread
-                ? t('cowork_home_flow.review.unread_when', 'Bee could not read when. Choose it here.')
-                : t('assignments.when.ask', 'Your description does not say when. Choose when Bee does it.')}</span>}
-            <span className="flex flex-wrap items-center gap-2">
-                <label htmlFor={selectId} className="sr-only">{t('assignments.when.label', 'When')}</label>
-                <select id={selectId} className={`${FIELD} w-auto`} value={choice} data-testid="assignment-review-day"
-                    onChange={(e) => onChoose({ schedule: schedulePartOf(withDay(payload, e.target.value as DayChoice, time)) })}>
-                    {choice === '' && <option value="">{dayWords(payload, t)}</option>}
-                    {dayOptions(t, locale || 'en').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-                {showTime && <>
-                    <label htmlFor={timeId} className={MUTED}>{t('assignments.when.at_label', 'at')}</label>
-                    <CoworkTimeField id={timeId} value={time} onChange={(next) => onChoose({ schedule: schedulePartOf(withTime(payload, next)) })} />
-                </>}
-                <button type="button" className={LINK} onClick={() => { onChoose({ schedule: schedulePartOf(payload) }); setEditing(false); }}>{t('assignments.review.done', 'Done')}</button>
-            </span>
+    const { payload } = props.view;
+    if (!isClockPayload(payload)) return <><span>{dayWords(payload, t)}</span><MailSource view={props.view} onChoose={props.onChoose} /></>;
+    if (props.editing || props.asksWhen) return <ChangeSchedule {...props} payload={payload} />;
+    const saysTime = hasTimeOfDay(payload) && !payload.startNow;
+    return <>
+        <span className="flex flex-wrap items-center gap-2">
+            <span data-testid="assignment-review-when">{dayWords(payload, t, undefined, locale)}{saysTime ? ` ${t('assignments.when.at', 'at {time}', { time: timeOf(payload) })}` : ''}</span>
+            <button type="button" className={LINK} onClick={() => props.onEditing(true)}>{t('assignments.review.change', 'Change')}</button>
         </span>
-    );
+        <FirstRun schedule={payload} />
+    </>;
 }
 
 function ReadsRow({ view, catalogue }: Pick<AssignmentReviewProps, 'view' | 'catalogue'>) {
     const { t } = useTranslation();
-    if (view.apps === null) return <span>{t('assignments.review.reads_chosen', 'Bee picks the apps it needs from what you connected, and shows them after the test.')}</span>;
+    if (view.apps === null) return <span>{t('cowork_guide.connected', 'Bee chooses from the apps you connected.')}</span>;
     if (view.apps.length === 0) return <span>{t('assignments.review.reads_nothing', 'Nothing outside Bee Flow: only what you wrote here.')}</span>;
     const names = view.apps.map((id) => catalogue.find((a) => a.id === id)?.label ?? id);
     return <span data-testid="assignment-review-reads">{names.join(', ')}</span>;
 }
 
-function AddressField({ onAdd }: { onAdd: (address: string) => void }) {
-    const { t } = useTranslation();
-    const [value, setValue] = useState('');
-    const id = useId();
-    const add = () => { if (isAddress(value)) { onAdd(value.trim()); setValue(''); } };
-    return (
-        <span className="flex flex-wrap items-center gap-2">
-            <label htmlFor={id} className="sr-only">{t('assignments.review.add_address', 'Add an e-mail address')}</label>
-            <input id={id} type="email" maxLength={320} className={`${FIELD} max-w-[280px]`} value={value} placeholder={t('assignments.review.address_placeholder', 'name@example.com')}
-                onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
-            <Button size="sm" variant="secondary" disabled={!isAddress(value)} onClick={add}>{t('assignments.review.add', 'Add')}</Button>
-        </span>
-    );
-}
-
 function SendsRow({ view, steps, asksRecipient, unread, onChoose }: Pick<AssignmentReviewProps, 'view' | 'steps' | 'asksRecipient' | 'unread' | 'onChoose'>) {
     const { t } = useTranslation();
     const approvalId = useId();
+    const canAsk = useCanReviewMessages(steps);
     const { payload, recipients } = view;
-    if (!isClockPayload(payload)) return <span>{t('assignments.review.sends_mail_draft', 'A draft reply to the sender of each e-mail. Nothing is sent without you.')}</span>;
-    if (!view.deliveryRequested && !unread) return <span>{t('assignments.review.sends_nothing', 'Nothing leaves Bee Flow. You find the result in this assignment.')}</span>;
+    if (!isClockPayload(payload)) return <span>{mailOutcome(payload, t)}</span>;
+    if (!view.deliveryRequested && !unread) return <span>{t('cowork_home_flow.readback.result_here', 'You find it here, in the assignment.')}</span>;
     const names = [...(recipients.me ? [t('assignments.review.you', 'You')] : []), ...recipients.others];
     return (
-        <span className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2">
             {unread && !view.deliveryRequested && <span className={MUTED}>{t('cowork_home_flow.review.unread_who', 'Bee could not read who gets the result. Choose it here, or leave it: you then find it in this assignment.')}</span>}
             {asksRecipient && <span className={MUTED}>{t('assignments.review.ask_recipient', 'Who should get the result?')}</span>}
             {names.length > 0 && <span data-testid="assignment-review-sends">{t('assignments.review.sends_to', 'Sends the result to {who}', { who: names.join(', ') })}</span>}
@@ -137,8 +102,8 @@ function SendsRow({ view, steps, asksRecipient, unread, onChoose }: Pick<Assignm
                         aria-label={t('assignments.review.remove_address', 'Remove {address}', { address })}>{address} ×</Button>
                 ))}
             </span>
-            <AddressField onAdd={(address) => onChoose({ recipients: withRecipient(recipients, address) })} />
-            {view.sendsToOthers && (steps ? (
+            <AddAddress view={view} onChoose={onChoose} t={t} />
+            {view.sendsToOthers && canAsk && (
                 <span className="flex items-start gap-2">
                     <input id={approvalId} type="checkbox" className="mt-1" checked={view.showFirst} onChange={(e) => onChoose({ showFirst: e.target.checked })}
                         aria-describedby={`${approvalId}-hint`} data-testid="assignment-review-approval" />
@@ -147,8 +112,8 @@ function SendsRow({ view, steps, asksRecipient, unread, onChoose }: Pick<Assignm
                         <span id={`${approvalId}-hint`} className={`block ${MUTED}`}>{t('cowork_home_flow.review.approval_hint', 'Bee shows you each message before it goes to someone else, under Needs you.')}</span>
                     </span>
                 </span>
-            ) : <span className={MUTED}>{t('assignments.review.approval_ai', 'Without fixed steps Bee cannot ask you first: what it writes is sent as it is.')}</span>)}
-        </span>
+            )}
+        </div>
     );
 }
 
@@ -169,7 +134,7 @@ export default function AssignmentReview(props: AssignmentReviewProps) {
                     <p className={`m-0 ${MUTED}`}>{t('cowork_home_flow.review.unread', 'Bee could not read your description just now. Fill in what is open here, or try again.')}</p>
                     <Button size="sm" variant="secondary" busy={unread.busy} onClick={unread.onRetry}>{t('cowork_task.retry', 'Try again')}</Button>
                 </div>
-            ) : <p className={`${MUTED} mb-4`}>{t('assignments.review.intro', 'Check it once. You can change anything here before the test.')}</p>}
+            ) : <p className={`${MUTED} mb-4`}>{t('cowork_guide.review', 'Check what Bee will do, when it starts and who will receive the result.')}</p>}
             <dl className="m-0 grid grid-cols-1 items-start gap-x-6 gap-y-1 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-y-4">
                 <dt className={LABEL}><label htmlFor={nameId}>{t('assignments.review.name', 'Name')}</label></dt>
                 <dd className={VALUE}><input id={nameId} type="text" maxLength={500} className={FIELD} value={view.title} onChange={(e) => onChoose({ title: e.target.value })} data-testid="assignment-review-name" /></dd>
@@ -179,7 +144,7 @@ export default function AssignmentReview(props: AssignmentReviewProps) {
                     <button type="button" className={`${LINK} mt-1`} onClick={props.onEditDescription}>{t('assignments.review.edit_description', 'Change the description')}</button>
                 </dd>
                 <dt className={LABEL}>{t('assignments.when.label', 'When')}</dt>
-                <dd className={VALUE}><WhenRow view={view} asksWhen={props.asksWhen} unread={props.unread} onChoose={onChoose} /></dd>
+                <dd className={VALUE}><WhenRow {...props} /></dd>
                 <dt className={LABEL}>{t('assignments.review.reads', 'What it reads')}</dt>
                 <dd className={VALUE}>
                     <ReadsRow view={view} catalogue={props.catalogue} />
@@ -194,7 +159,7 @@ export default function AssignmentReview(props: AssignmentReviewProps) {
             <p className={`${MUTED} mt-4`}>
                 {props.steps
                     ? t('assignments.review.how_steps', 'Next, Bee sets up the steps and tests them once on your real data. Nothing is sent or changed during the test.')
-                    : t('assignments.review.how_ai', 'Your organisation has no fixed steps, so Bee works it out each time. The test runs it once for real.')}
+                    : t('cowork_guide.before_start', 'Review the details now. You decide on the next screen whether to start the assignment.')}
             </p>
         </section>
     );

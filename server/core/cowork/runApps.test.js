@@ -73,3 +73,10 @@ test('a tool supplied by several apps stays when any one of them is listed', () 
     assert.deepStrictEqual(names(withinApps(tools, ['narrow'], suppliers)), ['shared_read']);
     assert.deepStrictEqual(names(withinApps(tools, ['full'], suppliers)), ['shared_read', 'full_send']);
 });
+
+test('an agent inherits the intersection with the assignment, including an explicit empty list', () => {
+    assert.deepStrictEqual(appsOfRun({ unattendedApps: ['gmail'], enabledApps: ['gmail', 'outlook'] }), ['gmail']);
+    assert.deepStrictEqual(appsOfRun({ unattendedApps: null, enabledApps: [] }), []);
+    assert.deepStrictEqual(appsOfRun({ unattendedApps: [], enabledApps: ['gmail'] }), []);
+    assert.deepStrictEqual(appsOfRun({ enabledApps: ['gmail'] }), ['gmail']);
+});

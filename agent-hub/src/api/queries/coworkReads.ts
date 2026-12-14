@@ -2,7 +2,6 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useMayListAgents } from '@/authedApp/useMayListAgents';
-import { retryDelay, retryRead } from './coworkPlan';
 import { listCoworkAgents, listCoworkMailProviders, listCoworkRuns } from '../coworkApi';
 import type { CoworkAgent, CoworkRun } from '../cowork.types';
 
@@ -23,24 +22,6 @@ export function useCoworkRunsQuery(coworkId: string | null | undefined, reloadKe
         // While the newest run goes on: it ends in the state it ended in, also when nothing else noticed.
         refetchInterval: ({ state: { data } }) => (data?.runs[0]?.status === 'running' ? RUN_POLL_MS : false),
     });
-}
-
-/**
- * The newest run of one item, read again until it is over: for a screen that started one and waits for how it ends.
- * `run` is null until the run shows up; `error` says that it cannot be read (the screen must not wait for ever).
- */
-export function useCoworkRunResult(coworkId: string | null) {
-    const query = useQuery<CoworkRun | null, Error>({
-        queryKey: ['cowork', 'run-result', coworkId ?? ''],
-        enabled: !!coworkId,
-        queryFn: async () => (await listCoworkRuns(coworkId as string, { limit: 1 })).runs[0] ?? null,
-        refetchInterval: ({ state: { data, error } }) => (error || (data && data.status !== 'running') ? false : RUN_POLL_MS),
-        staleTime: 0,
-        retry: retryRead,
-        retryDelay,
-    });
-    const run = query.data ?? null;
-    return { run, over: !!run && run.status !== 'running', error: query.error };
 }
 
 /**

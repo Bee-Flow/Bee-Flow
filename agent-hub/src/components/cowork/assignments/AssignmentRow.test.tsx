@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queryWrapper } from '@/test/queryWrapper';
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
 import type { CoworkItem } from '@/api/cowork.types';
@@ -11,9 +11,32 @@ const ITEM = { id: 'w1', title: 'Meeting checklist', prompt: '', runCount: 3, la
 
 function row(props: Partial<Parameters<typeof AssignmentRow>[0]> = {}) {
     const onOpen = vi.fn();
-    render(<ul><AssignmentRow item={ITEM} status="done" onOpen={onOpen} {...props} /></ul>, { wrapper: queryWrapper() });
-    return { onOpen, user: userEvent.setup() };
+    const onDone = vi.fn();
+    render(<ul><AssignmentRow item={ITEM} status="done" onOpen={onOpen} onDone={onDone} {...props} /></ul>, { wrapper: queryWrapper() });
+    return { onOpen, onDone, user: userEvent.setup() };
 }
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('Pause from the list', () => {
+    it('sets the desired state even if the server already paused it in another tab', async () => {
+        const calls = stubRecordingFetch(() => jsonResponse({ success: true }));
+        const { onOpen, onDone, user } = row({ status: 'scheduled', item: { ...ITEM, isActive: true } });
+        await user.click(screen.getByRole('button', { name: 'Pause “Meeting checklist”' }));
+        await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.stringContaining('is paused')));
+        expect(calls).toHaveLength(1);
+        expect(calls[0]).toMatchObject({ method: 'PUT', body: { isActive: false } });
+        expect(onOpen).not.toHaveBeenCalled();
+    });
+
+    it('keeps the task accessible and offers a retry when pausing fails', async () => {
+        stubRecordingFetch(() => jsonResponse({}, 409));
+        const { user, onDone } = row({ status: 'scheduled', item: { ...ITEM, isActive: true } });
+        await user.click(screen.getByRole('button', { name: 'Pause “Meeting checklist”' }));
+        await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.stringContaining('Could not pause')));
+        expect(screen.getByRole('button', { name: 'Pause “Meeting checklist”' })).toBeEnabled();
+    });
+});
 
 describe('AssignmentRow: the next thing to do beside the status', () => {
     it('a task that ran offers its result', async () => {
@@ -62,6 +85,5 @@ describe('AssignmentRow: its steps are being made', () => {
         expect(screen.getByTestId('cowork-status')).toHaveTextContent('Testing · step 2 of 4');
         await user.click(screen.getByRole('button', { name: 'Stop “Meeting checklist”' }));
         expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/cowork/w1/stop'))).toBe(true);
-        vi.unstubAllGlobals();
     });
 });

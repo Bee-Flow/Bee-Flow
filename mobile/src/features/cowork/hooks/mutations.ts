@@ -5,10 +5,12 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { composeCowork, createSchedule, deleteSchedule, resolveReview, runNow, stopSchedule, toggleSchedule } from '../api/endpoints';
+import { composeCowork, createSchedule, deleteSchedule, resolveReview, runNow, setScheduleActive, stopSchedule } from '../api/endpoints';
 import { coworkKeys } from '../api/keys';
+import { makePlan } from '../api/plan';
 import { proposalFrom, type Proposal } from '../model/proposal';
 import type { CoworkSetup } from '../model/setup';
+import { startConfirmed, type Started } from '../model/start';
 import type { ComposedCowork, ReviewAction } from '../model/types';
 
 interface Handlers {
@@ -20,7 +22,7 @@ interface Handlers {
 export function useToggleSchedule(id: string, handlers: Handlers = {}) {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: () => toggleSchedule(id),
+        mutationFn: (active: boolean) => setScheduleActive(id, active),
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: coworkKeys.schedule(id) });
             void queryClient.invalidateQueries({ queryKey: coworkKeys.schedules });
@@ -87,16 +89,16 @@ export function useComposeCowork(onProposal: (proposal: Proposal) => void) {
 }
 
 /** Create the confirmed schedule. Nothing exists until this runs. */
-export function useCreateSchedule(onCreated: () => void) {
+export function useCreateSchedule(onCreated: (started: Started) => void) {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async ({ proposal: p, setup }: { proposal: Proposal; setup: CoworkSetup }) => {
             if (!p.payload) throw new Error('Could not work out when this should run.');
-            return createSchedule({ ...p.payload, setup });
+            return startConfirmed({ ...p.payload, setup }, createSchedule, makePlan);
         },
-        onSuccess: () => {
-            onCreated();
-            void queryClient.invalidateQueries({ queryKey: coworkKeys.schedules });
+        onSuccess: (started) => {
+            onCreated(started);
+            void queryClient.invalidateQueries({ queryKey: ['cowork'] });
         },
     });
 }

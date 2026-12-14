@@ -93,6 +93,27 @@ describe('useCoworkComposer — composing from the brief', () => {
         expect(new Date(payload.nextRunAt).getTime()).toBeGreaterThan(Date.now());
     });
 
+    it('a weekday start requested on Saturday waits until Monday', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date(2026, 11, 12, 8, 30));
+            composeCowork.mockResolvedValue({ title: 'T', prompt: 'P', repeatInterval: 'weekdays', timeOfDay: '09:00' });
+            const api = harness();
+            await act(async () => { await api.submit('elke werkdag om 9 uur'); });
+            expect(createCowork.mock.calls[0][0].nextRunAt).toBe(new Date(2026, 11, 14, 9).toISOString());
+        } finally { vi.useRealTimers(); }
+    });
+
+    it('an hourly schedule does not also trigger an unannounced immediate run', async () => {
+        composeCowork.mockResolvedValue({ title: 'T', prompt: 'P', repeatInterval: 'hourly' });
+        const api = harness();
+        const before = Date.now();
+        await act(async () => { await api.submit('ieder uur'); });
+        const payload = createCowork.mock.calls[0][0];
+        expect(payload.startNow).toBeUndefined();
+        expect(Date.parse(payload.nextRunAt)).toBeGreaterThanOrEqual(before + 3600000);
+    });
+
     it('passes composed weekdays through', async () => {
         composeCowork.mockResolvedValue({
             title: 'T', prompt: 'P', repeatInterval: 'weekly',

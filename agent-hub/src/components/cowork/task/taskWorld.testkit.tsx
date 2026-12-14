@@ -168,8 +168,14 @@ function readResponse(world: World, path: string, url: string, reads: ReturnType
     if (path === TASK + '/runs') return runPage(world, url);
     if (path === TASK && world.item === null) return jsonResponse({ error: 'Forbidden' }, 403);
     if (path.startsWith(TASK) && path.slice(TASK.length) in reads) return jsonResponse(reads[path.slice(TASK.length)]);
+    return appResponse(path, others);
+}
+
+function appResponse(path: string, others: Record<string, unknown>) {
     // The owner has Microsoft 365 connected: Outlook, OneDrive and the like are theirs to switch on.
     if (path.includes('/ai/config/tiers-for-user')) return jsonResponse({ auto: {}, fast: { label: 'Fast', modelId: 'mail-model' } });
+    if (path.endsWith('/agents/tool-catalog')) return jsonResponse({ apps: ['outlook', 'onedrive'].map(id => ({ id, available: true })) });
+    if (path.endsWith('/policy/mine')) return jsonResponse({ unattendedApps: null, readOnly: false });
     if (path.endsWith('/ai/user-settings')) return jsonResponse({ isMicrosoftUser: true });
     return jsonResponse(others[path] ?? {});
 }
