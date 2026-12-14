@@ -15,7 +15,7 @@ const { planVersionWrite } = require('../../automation/diffSummary');
 const { AUTOMATION_SELECT, librarySelect, LIVE_INVARIANT_SQL, stripLiveFollowingFields } = require('./lifecycle');
 const { PERSON_FACING_SQL } = require('./personFacing.mts');
 const { finishClaim } = require('./runClaims.mts');
-const { reapStuckRuns } = require('./runReaper');
+const { reapStuckRuns, reapedRun } = require('./runReaper');
 
 /** @typedef {{ definition?: Record<string, unknown>, projectId?: string | null, [key: string]: unknown }} AutomationUpdates */
 /** @typedef {{ name?: string, description?: string, descriptionJson?: unknown, isLayoutOnly?: boolean }} VersionMeta */
@@ -417,9 +417,9 @@ async function reapExpiredApprovals() {
             AND r.status = 'awaiting_approval'
             AND r.awaiting_step_expires_at IS NOT NULL
             AND r.awaiting_step_expires_at < NOW()
-          RETURNING r.id, r.automation_id, r.user_id, due.due_step_id`,
+          RETURNING r.id, r.automation_id, r.user_id, r.started_by_user_id, r.root_run_id, r.mode, r.connections_mode, due.due_step_id`,
     );
-    return rows.map(r => ({ id: r.id, automationId: r.automation_id, userId: r.user_id, awaitingStepId: r.due_step_id ?? null }));
+    return rows.map(r => ({ ...reapedRun(r), awaitingStepId: r.due_step_id ?? null }));
 }
 
 /**
@@ -452,9 +452,9 @@ async function reapExpiredFormWaits() {
             AND NOT EXISTS (
                 SELECT 1 FROM automation_runs c WHERE c.parent_run_id = automation_runs.id
             )
-          RETURNING id, automation_id, user_id`,
+          RETURNING id, automation_id, user_id, started_by_user_id, root_run_id, mode, connections_mode`,
     );
-    return rows.map(r => ({ id: r.id, automationId: r.automation_id, userId: r.user_id }));
+    return rows.map(reapedRun);
 }
 
 /**

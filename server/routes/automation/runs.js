@@ -525,7 +525,7 @@ router.get('/_runs/org/facets', validate({ query: FacetsQuery }), async (req, re
 router.get('/_runs/stream', validate({ query: StreamQuery }), async (req, res) => {
     const me = req.session.user.id;
     const scopeAutomationId = req.query.automationId || null;
-    const { onAny } = require('../../core/runEventBus');
+    const { onUserRunEvent } = require('../../core/runEventBus');
     const { openSse } = require('../../core/http/sseHelpers');
     // The head Express's res.set wrote (it appends the charset), and a 25 s
     // `: keepalive` comment: unref'd, and it self-stops on res
@@ -533,9 +533,9 @@ router.get('/_runs/stream', validate({ query: StreamQuery }), async (req, res) =
     // 'close' never fired.
     const { sendRaw, stopHeartbeat } = openSse(res, {
         charset: 'utf-8', viaSetHeader: true, flush: true,
-        heartbeat: { intervalMs: 25_000, frame: ': keepalive\n\n' },
+        heartbeat: { intervalMs: 25_000, frame: ': keepalive\n\n', onDead: cleanup },
     });
-    const unsubscribe = onAny((event) => {
+    const unsubscribe = onUserRunEvent(me, (event) => {
         // Per-user scoping — never leak another user's run activity. The
         // run's owner (userId) and the person who started it get it: an
         // editor's test of a shared automation runs AS THE OWNER, and its
@@ -543,13 +543,24 @@ router.get('/_runs/stream', validate({ query: StreamQuery }), async (req, res) =
         // starter's own connections carries no data on its events either way
         // (runHeartbeat.makeLifecycleEmitter, runEventBus.emitRunClosed).
         if (!eventIsFor(event, me)) return;
-        if (scopeAutomationId && event.automationId && event.automationId !== scopeAutomationId) return;
+        if (scopeAutomationId && event.automationId !== scopeAutomationId) return;
+        // Bound the queue for a stalled receiver. On reconnect Studio
+        // refreshes from the store, including the event it could not receive.
+        if (res.writableLength > 256 * 1024) {
+            cleanup();
+            res.end();
+            return;
+        }
         sendRaw(`data: ${JSON.stringify(event)}\n\n`);
     });
-    req.on('close', () => {
+    function cleanup() {
         stopHeartbeat();
         unsubscribe();
-    });
+    }
+    req.once('close', cleanup);
+    res.once('close', cleanup);
+    res.once('finish', cleanup);
+    res.once('error', cleanup);
 });
 
 // Templates routes were moved to the top of this file (just before `/:id`)

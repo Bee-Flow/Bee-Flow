@@ -74,13 +74,10 @@ async function reapStuckAutomations() {
             : reaped;
         for (const r of expired) {
             log.warn(`[AutomationRunner] Reaper expired approval run ${r.id} (automation ${r.automationId})`);
-            try {
-                runEventBus.emitRunEvent('run.failed', {
-                    runId: r.id, automationId: r.automationId, userId: r.userId,
-                    status: 'error', errorClass: 'ApprovalExpired',
-                    error: 'Approval expired — no decision was made before the deadline.',
-                });
-            } catch (err) { bestEffort('core/automationRunner/scheduler/reapers:reapStuckAutomations#2', err); /* telemetry must never break the reaper */ }
+            runEventBus.emitRunClosed(r, {
+                status: 'error', errorClass: 'ApprovalExpired',
+                error: 'Approval expired — no decision was made before the deadline.',
+            });
         }
         await require('../approvalLifecycle').expireApprovalsForReapedRuns(expired);
     } catch (e) {
@@ -94,13 +91,10 @@ async function reapStuckAutomations() {
         const expired = await automationStore.reapExpiredFormWaits();
         for (const r of expired) {
             log.warn(`[AutomationRunner] Reaper expired form run ${r.id} (automation ${r.automationId})`);
-            try {
-                runEventBus.emitRunEvent('run.failed', {
-                    runId: r.id, automationId: r.automationId, userId: r.userId,
-                    status: 'error', errorClass: 'FormExpired',
-                    error: 'Form expired — the next page was never submitted.',
-                });
-            } catch (err) { bestEffort('core/automationRunner/scheduler/reapers:reapStuckAutomations#4', err); /* telemetry must never break the reaper */ }
+            runEventBus.emitRunClosed(r, {
+                status: 'error', errorClass: 'FormExpired',
+                error: 'Form expired — the next page was never submitted.',
+            });
         }
     } catch (e) {
         log.error('[AutomationRunner] reapExpiredFormWaits error:', /** @type {Error} */ (e).message);
@@ -112,13 +106,10 @@ async function reapStuckAutomations() {
         const stuckRuns = await automationStore.reapStuckRuns({ staleAfterMs: REAPER_FLOOR_MS, queuedStaleAfterMs: REAPER_FLOOR_MS + CONCURRENT_WAIT_MS });
         for (const r of stuckRuns) {
             log.warn(`[AutomationRunner] Reaper failed stuck run ${r.id} (automation ${r.automationId}) — no heartbeat`);
-            try {
-                runEventBus.emitRunEvent('run.failed', {
-                    runId: r.id, automationId: r.automationId, userId: r.userId,
-                    status: 'error', errorClass: 'RunnerDied',
-                    error: 'Run stopped heartbeating — the worker crashed or was killed.',
-                });
-            } catch (err) { bestEffort('core/automationRunner/scheduler/reapers:reapStuckAutomations#5', err); /* telemetry must never break the reaper */ }
+            runEventBus.emitRunClosed(r, {
+                status: 'error', errorClass: 'RunnerDied',
+                error: 'Run stopped heartbeating — the worker crashed or was killed.',
+            });
         }
     } catch (e) {
         log.error('[AutomationRunner] reapStuckRuns error:', /** @type {Error} */ (e).message);

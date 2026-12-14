@@ -29,8 +29,9 @@ before(async () => {
 after(close);
 
 test('an expired approval run is closed as before and comes back with the step it waited on', async () => {
+    await pg.query(`UPDATE automation_runs SET started_by_user_id='requester', root_run_id='done', mode='live', connections_mode='caller' WHERE id='late'`);
     const reaped = await reapExpiredApprovals();
-    assert.deepStrictEqual(reaped, [{ id: 'late', automationId: 'au1', userId: 'owner', awaitingStepId: 'ap' }]);
+    assert.deepStrictEqual(reaped, [{ id: 'late', automationId: 'au1', userId: 'owner', startedByUserId: 'requester', rootRunId: 'done', mode: 'live', connectionsMode: 'caller', awaitingStepId: 'ap' }]);
     const row = (await pg.query(`SELECT status, error_class, error, summary, awaiting_step_id, approval_token, finished_at, duration_ms FROM automation_runs WHERE id = 'late'`)).rows[0];
     assert.strictEqual(row.status, 'error');
     assert.strictEqual(row.error_class, 'ApprovalExpired');

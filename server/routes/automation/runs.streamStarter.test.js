@@ -34,7 +34,7 @@ async function subscribe(me, query = {}) {
     });
     await stream(req, res);
     const events = () => res.chunks.filter((c) => c.startsWith('data: ')).map((c) => JSON.parse(c.slice(6)));
-    return { events, close: () => req.emit('close') };
+    return { events, res, close: () => req.emit('close') };
 }
 
 test('the starter of a run on someone else\'s automation receives its events; strangers do not', async () => {
@@ -95,4 +95,43 @@ test('a run on its starter\'s own connections still streams no data to anyone', 
     assert.ok(owner.events().some((e) => e.runId === 'r6' && e.status === 'error'), 'the owner hears the failure');
     assert.ok(editor.events().some((e) => e.runId === 'r6' && e.status === 'cancelled'), 'the starter hears the close');
     owner.close(); editor.close();
+});
+
+test('missing ownership or workflow scope never turns a stream into a broadcast', async () => {
+    const personal = await subscribe('me');
+    const scoped = await subscribe('me', { automationId: 'a1' });
+    try {
+        emitRunEvent('run.failed', { runId: 'no-owner', automationId: 'a1', startedByUserId: 'me' });
+        emitRunEvent('run.failed', { runId: 'no-scope', userId: 'me' });
+        assert.deepStrictEqual(scoped.events(), []);
+        assert.deepStrictEqual(personal.events().map(e => e.runId), ['no-scope']);
+    } finally { scoped.close(); personal.close(); }
+});
+
+test('each of 500 streams gets just its own events and detaches even if only the response ended', async () => {
+    const list = await Promise.all(Array.from({ length: 500 }, (_, i) => subscribe(`participant${i}`)));
+    try {
+        for (let i = 0; i < list.length; i++) {
+            const userId = `participant${i}`;
+            emitRunEvent('run.started', { runId: `r${i}`, userId, startedByUserId: userId });
+        }
+        list.forEach((s, i) => {
+            s.res.emit(['close', 'finish', 'error'][i % 3]);
+            emitRunEvent('step.finished', { runId: 'late', userId: `participant${i}` });
+            assert.deepStrictEqual(s.events().map(e => e.runId), [`r${i}`]);
+        });
+    } finally { for (const s of list) s.close(); }
+});
+
+test('a very slow receiver is disconnected so its event queue cannot grow without bound', async () => {
+    const slow = await subscribe('me');
+    try {
+        let ended = false;
+        Object.assign(slow.res, { writableLength: 300000, end: () => { ended = true; } });
+        emitRunEvent('step.started', { userId: 'me', runId: 'r1' });
+        assert.ok(ended);
+        slow.res.writableLength = 0;
+        emitRunEvent('step.finished', { userId: 'me', runId: 'r1' });
+        assert.deepStrictEqual(slow.events(), []);
+    } finally { slow.close(); }
 });

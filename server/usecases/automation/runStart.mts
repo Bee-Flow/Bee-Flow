@@ -60,12 +60,12 @@ export async function sampleTriggerPayload(trig: Row | null | undefined, sampleU
 }
 
 /**
- * Is this run event for `me`? Events without an owner stay unscoped, as they
- * always were; otherwise the run's owner (userId) or the person who started it
+ * A personal stream requires an owner. Deliver only to that owner
+ * (userId) or the person who started it
  * (startedByUserId): an editor's test of a shared automation runs AS THE
  * OWNER, and its starter must still see it move.
  */
 export function eventIsFor(event: { userId?: string | null; startedByUserId?: string | null }, me: string): boolean {
-    if (!event.userId) return true;
+    if (!me || !event.userId) return false;
     return event.userId === me || (!!event.startedByUserId && event.startedByUserId === me);
 }

@@ -3447,11 +3447,6 @@
       "count": 1
     }
   },
-  "core/automationRunner/scheduler/reapers.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "core/automationRunner/sessionResolution.js": {
     "complexity": {
       "count": 1
