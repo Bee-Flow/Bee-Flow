@@ -682,6 +682,16 @@ The sender receives one of these responses.
 | 413 | `Request body too large` | The body is over the server's JSON size limit. |
 | 429 | `Too many requests …` | More than 120 requests a minute to one webhook, or 300 a minute from one IP address (the defaults of `AUTOMATION_WEBHOOK_RPM_PER_SLUG` and `AUTOMATION_WEBHOOK_RPM_PER_IP`; `0` switches a limit off). A `Retry-After` header says when to try again. |
 
+Serial workflows take one event or webhook run at a time. A busy workflow
+waits up to `AUTOMATION_CONCURRENT_WAIT_MS` (default five minutes). A timeout
+is visible as a cancelled run. Within each worker, the oldest local waiter
+checks the database slot and wakes on a local release. Other workers can
+acquire the slot between arrivals. The fallback polling interval is
+`AUTOMATION_CONCURRENT_POLL_MS` (default five seconds). A queued event stops
+if the workflow is paused or changes owner before it acquires its slot.
+When strict ordering matters across replicas, include a sequence number in
+your event. Different workflows can execute concurrently.
+
 A run and its nonce are saved in one transaction. If the connection fails before
 you receive a response, retry using the **same nonce**. If necessary, sign again
 with a fresh timestamp. A duplicate gets `401 Replayed nonce`. Creating a new nonce

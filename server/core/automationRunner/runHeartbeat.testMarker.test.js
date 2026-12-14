@@ -161,3 +161,33 @@ test('a resumed scheduled run continues alongside a busy automation without owni
     assert.ok(!scheduleKinds().includes('releaseAutomation'), 'the resume released the marker of the run that is still going');
     assert.ok(!scheduleWroteLastStatus());
 });
+
+test('an invalidated queued delivery never enters a step even under parallel policy', async (t) => {
+    const guards = [];
+    t.mock.method(storeStub, 'markRunning', async (_id, _token, guard) => {
+        guards.push(guard);
+        return 'inactive';
+    });
+    const a = automation();
+    a.definition.runPolicy = { concurrency: 'parallel' };
+    const run = await runner.executeAutomation(a, { triggerKind: 'webhook' });
+    assert.deepStrictEqual(guards, [{ runId: run.id, userId: 'owner-1' }]);
+    assert.strictEqual(run.status, 'cancelled');
+    assert.strictEqual(memory.stepsByRun.get(run.id).length, 0);
+    assert.deepStrictEqual(markerCalls, []);
+});
+
+test('a cancellation between acquisition and start releases the slot without doing any work', async (t) => {
+    const write = storeStub.updateRun;
+    t.mock.method(storeStub, 'updateRun', async (id, patch, expected) => {
+        if (patch.status === 'running') {
+            assert.deepStrictEqual(expected, { status: 'queued', notCancelled: true });
+            return false;
+        }
+        return write(id, patch, expected);
+    });
+    const run = await runner.executeAutomation(automation(), { triggerKind: 'app_event' });
+    assert.strictEqual(run.status, 'cancelled');
+    assert.strictEqual(memory.stepsByRun.get(run.id).length, 0);
+    assert.ok(markerCalls.some(([call, , result]) => call === 'releaseAutomation' && result.lastStatus === 'cancelled'));
+});

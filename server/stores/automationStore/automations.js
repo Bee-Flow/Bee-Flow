@@ -14,7 +14,7 @@ const { planVersionWrite } = require('../../automation/diffSummary');
 // a working-copy write never moves the live copy (see lifecycle.js).
 const { AUTOMATION_SELECT, librarySelect, LIVE_INVARIANT_SQL, stripLiveFollowingFields } = require('./lifecycle');
 const { PERSON_FACING_SQL } = require('./personFacing.mts');
-const { finishClaim } = require('./runClaims.mts');
+const { finishClaim, claimTrigger } = require('./runClaims.mts');
 const { reapStuckRuns, reapedRun } = require('./runReaper');
 
 /** @typedef {{ definition?: Record<string, unknown>, projectId?: string | null, [key: string]: unknown }} AutomationUpdates */
@@ -266,9 +266,11 @@ async function claimDueAutomations(instanceId, limit = 20, deferred = []) {
  * is mid-execution) so callers can decide whether to skip or queue.
  * @param {string} id
  * @param {string} instanceId
+ * @param {import('./runClaims.mts').TriggerGuard} [guard]
  */
-async function markRunning(id, instanceId) {
+async function markRunning(id, instanceId, guard) {
     await initDB();
+    if (guard) return claimTrigger(pool, id, instanceId, guard);
     const { rows } = await pool.query(
         `UPDATE automations
             SET last_status = 'running',

@@ -107,3 +107,48 @@ test('in-flight credentials follow the rotation overlap, also for header tokens'
         assert.ok((await store.createRun(second.args)).id);
     }
 });
+
+test('queued triggers recheck cross-process cancellation, pause and ownership before taking a slot', { skip: !enabled }, async () => {
+    const { args } = await entry();
+    const run = await store.createRun(args);
+    const guard = { runId: run.id, userId };
+    const claim = () => store.markRunning(automationId, 'waiting', guard);
+    assert.equal(await store.markRunning(automationId, 'active'), true);
+    assert.equal(await claim(), false);
+    assert.equal(await store.markRunning(automationId, 'other', { ...guard, userId: randomUUID() }), 'inactive');
+    await pool.query('UPDATE automations SET is_active = FALSE WHERE id = $1', [automationId]);
+    assert.equal(await claim(), 'inactive');
+    await pool.query('UPDATE automations SET is_active = TRUE WHERE id = $1', [automationId]);
+    assert.equal(await store.releaseAutomation(automationId, 'active', { lastStatus: 'success' }), true);
+    await store.requestCancelRun(run.id);
+    assert.equal(await claim(), 'cancelled');
+    const other = await store.createRun((await entry()).args);
+    assert.equal(await store.markRunning(automationId, 'second', { userId, runId: other.id }), true);
+    assert.equal(await store.releaseAutomation(automationId, 'second', { lastStatus: 'success' }), true);
+});
+
+test('two independent process queues share a single PostgreSQL slot for 100 arrivals', { skip: !enabled }, async () => {
+    const { TriggerWaitQueue } = require('../core/automationRunner/triggerWait.mts');
+    const queues = [new TriggerWaitQueue(), new TriggerWaitQueue()];
+    const order = [[], []];
+    let active = 0;
+    const arrivals = await pool.query(`INSERT INTO automation_runs
+        (id, automation_id, version, user_id, trigger_kind, mode, status, started_at)
+        SELECT $1::text || '-' || n, $1, 1, $2, 'webhook', 'live', 'queued', NOW()
+          FROM generate_series(1,100) AS n RETURNING id`, [automationId, userId]);
+    await Promise.all(arrivals.rows.map(async (run, i) => {
+        const local = queues[i % 2];
+        const attempt = () => store.markRunning(automationId, run.id, { runId: run.id, userId });
+        const acquired = await local.acquire(automationId, attempt, { waitMs: 20_000, pollMs: 25 });
+        assert.equal(acquired, true);
+        assert.equal(++active, 1);
+        order[i % 2].push(i);
+        await store.updateRun(run.id, { status: 'success' });
+        active--;
+        assert.equal(await store.releaseAutomation(automationId, run.id, { lastStatus: 'success' }), true);
+        local.released(automationId);
+    }));
+    for (const [processId, indices] of order.entries()) {
+        assert.deepEqual(indices, Array.from({ length: 50 }, (_, i) => i * 2 + processId));
+    }
+});

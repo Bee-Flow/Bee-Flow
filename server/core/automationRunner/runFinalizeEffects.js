@@ -12,6 +12,7 @@
 
 'use strict';
 
+const { triggerWait } = require('./triggerWait.mts');
 const holidays = require('../scheduling/holidays');
 const { automationRunPath, automationRunStepPath } = require('../../utils/appPaths');
 const log = require('../../telemetry/log');
@@ -51,6 +52,7 @@ async function releaseMarker(deps, { automation, claim, runStatus, finishedAt })
         const applied = await deps.automationStore.releaseAutomation(automation.id, claim.token, {
             lastStatus: runStatus, lastRunAt: finishedAt, slot,
         });
+        triggerWait.released(automation.id);
         if (!slot || slot.nextRunAt || applied === false) return;
         log.warn(`[AutomationRunner] Schedule of ${automation.id} has no future run`);
         await deps.notifyRunEvent(automation, 'onError', slot.id ? {

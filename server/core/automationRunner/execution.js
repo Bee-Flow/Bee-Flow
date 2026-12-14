@@ -271,7 +271,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     try {
         ownership = await heartbeat.claimRunMarker(RUN_DEPS, {
             automation, run, runPolicy, triggerKind, effectiveMode, isResume, startedAt, emitLifecycle,
-            holdsMarker: profile.holdsMarker, markerClaimed: scheduleClaimed, token,
+            holdsMarker: profile.holdsMarker, markerClaimed: scheduleClaimed, token, signal: cancelSignal,
         });
     } catch (e) {
         log.error(`[AutomationRunner] Could not acquire run claim for ${automation.id}: ${/** @type {Error} */ (e).message}`);
@@ -286,7 +286,12 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     let heartbeatTimer = null;
     let runState, tokenVault, ctx;
     try {
-        await automationStore.updateRun(run.id, { status: 'running', startedAt: new Date().toISOString() });
+        const entry = await heartbeat.beginRun(RUN_DEPS, {
+            automation, run, triggerKind, effectiveMode, startedAt, emitLifecycle, claim, signal: cancelSignal,
+        });
+        if (!entry.started) return entry.row;
+        // A suspended account must not start work after a long queue wait.
+        if (Date.now() - startedAt >= 1000) await assertOwnerMayRun(automation, triggerKind);
         emitLifecycle('run.started', {
             triggerKind, mode: effectiveMode, title: automation.title || null,
             kind: automation.kind || 'automation', version: automation.version,

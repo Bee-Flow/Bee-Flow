@@ -97,3 +97,33 @@ export async function finishClaim(db: Queryable, id: string, claim: string, resu
     );
     return rows[0]?.move === true;
 }
+
+export type TriggerGuard = { runId: string; userId: string };
+
+/**
+ * A queued event can wait minutes. Check the workflow, current owner and
+ * cancellation again when acquiring its slot. A deliberate parallel start
+ * may run alongside a busy slot, never alongside an invalidated one.
+ * A published update leaves already admitted runs on their recorded version.
+ */
+export async function claimTrigger(db: Queryable, id: string, token: string, guard: TriggerGuard): Promise<boolean | 'inactive' | 'cancelled'> {
+    const { rows } = await db.query(
+        `WITH active AS (
+            SELECT id, user_id FROM automations
+             WHERE id = $1 AND user_id = $3 AND is_active AND NOT is_draft AND deleted_at IS NULL
+             FOR UPDATE
+         ), queued AS (
+            SELECT r.id FROM automation_runs r JOIN active a ON a.id = r.automation_id AND a.user_id = r.user_id
+             WHERE r.id = $4 AND r.status = 'queued' AND r.cancel_requested IS NOT TRUE FOR UPDATE OF r
+         ), claimed AS (
+            UPDATE automations SET last_status = 'running', running_instance_id = $2, running_started_at = NOW()
+             WHERE id = $1 AND last_status IS DISTINCT FROM 'running' AND EXISTS (SELECT 1 FROM queued)
+             RETURNING id
+         )
+         SELECT EXISTS (SELECT 1 FROM active) AS active, EXISTS (SELECT 1 FROM queued) AS queued,
+                EXISTS (SELECT 1 FROM claimed) AS acquired`,
+        [id, token, guard.userId, guard.runId]);
+    if (!rows[0]?.active) return 'inactive';
+    if (!rows[0].queued) return 'cancelled';
+    return rows[0].acquired === true;
+}
