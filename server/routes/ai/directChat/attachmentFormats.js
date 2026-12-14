@@ -19,7 +19,7 @@ const configStore = require('../../../stores/configStore');
 const log = require('../../../telemetry/log');
 const { importUploadedSpreadsheet, isSpreadsheetUpload, opensInFilePanel } = require('./spreadsheetImportIntake');
 const { base64Of, safeName, uniquePrefix, uploadOriginal } = require('../../../usecases/ai/directChat/attachmentUpload');
-const { readState, pushScanPages, pushUnreadable, handleExtractable, handleStoredSidecar, isStoredSidecar } = require('../../../usecases/ai/directChat/attachmentReading');
+const { readState, pushScanPages, pushUnreadable, handleVideo, handleExtractable, handleStoredSidecar, isStoredSidecar } = require('../../../usecases/ai/directChat/attachmentReading');
 
 const IMAGE_FALLBACK_MAX_BASE64 = 300 * 1024;
 
@@ -331,28 +331,6 @@ async function handleSpreadsheet(att, ctx) {
         log.error(`[DirectChat] Spreadsheet processing failed for ${log.nameForLog(att.name)}:`, /** @type {Error} */ (e).message);
         await pushUnreadable(att, ctx);
     }
-}
-
-/**
- * MP4s stay available in the member's file list. Only a temporary reference
- * enters this turn, and the original OpenAI upload expires even after a crash.
- * @param {ChatAttachment} att
- * @param {AttachmentCtx} ctx
- */
-async function handleVideo(att, ctx) {
-    const buffer = Buffer.from(base64Of(att.content), 'base64');
-    const stored = await uploadOriginal({
-        userId: ctx.userId, filename: () => `${uniquePrefix()}_${safeName(att.name)}`,
-        buffer: () => buffer, contentType: 'video/mp4', label: 'video',
-    });
-    const { uploadAstraVideo } = require('../../../usecases/ai/directChat/astraVideo.mts');
-    const part = await uploadAstraVideo(buffer, ctx, message => log.warn(message)).catch(() => {
-        log.warn('[DirectChat] OpenAI video upload failed');
-        return null;
-    });
-    if (!part) return pushUnreadable(att, ctx, stored?.url || null);
-    ctx.contentParts.push(part);
-    await ctx.pushAttachment({ name: att.name, type: att.type, url: stored?.url || null, read: readState('read') });
 }
 
 /**

@@ -109,6 +109,28 @@ async function pushUnreadable(att, ctx, url = null) {
 }
 
 /**
+ * MP4s stay available in the member's file list. Only a temporary reference
+ * enters this turn, and the original OpenAI upload expires even after a crash.
+ * @param {ChatAttachment} att
+ * @param {AttachmentCtx} ctx
+ */
+async function handleVideo(att, ctx) {
+    const buffer = Buffer.from(base64Of(att.content), 'base64');
+    const stored = await uploadOriginal({
+        userId: ctx.userId, filename: () => `${uniquePrefix()}_${safeName(att.name)}`,
+        buffer: () => buffer, contentType: 'video/mp4', label: 'video',
+    });
+    const { uploadAstraVideo } = require('./astraVideo.mts');
+    const part = await uploadAstraVideo(buffer, ctx, message => log.warn(message)).catch(() => {
+        log.warn('[DirectChat] OpenAI video upload failed');
+        return null;
+    });
+    if (!part) return pushUnreadable(att, ctx, stored?.url || null);
+    ctx.contentParts.push(part);
+    await ctx.pushAttachment({ name: att.name, type: att.type, url: stored?.url || null, read: readState('read') });
+}
+
+/**
  * A file no reader here understands: kept (uploaded) so the person can open
  * it again, and said plainly to the model, which otherwise answered from
  * "This file has been uploaded" as if it had read it.
@@ -247,4 +269,4 @@ const READ_STATES = new Set(['read', 'scan', 'pictures', 'unreadable']);
  */
 const isStoredSidecar = (att) => !att.content && !!(att.extractedText || att.extractionKey || att.url || att.storageKey);
 
-module.exports = { readState, pushScanPages, pushUnreadable, handleGenericFile, handleExtractable, handleStoredSidecar, isStoredSidecar };
+module.exports = { readState, pushScanPages, pushUnreadable, handleVideo, handleGenericFile, handleExtractable, handleStoredSidecar, isStoredSidecar };

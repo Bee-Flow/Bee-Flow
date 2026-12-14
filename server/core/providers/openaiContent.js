@@ -79,9 +79,30 @@ function _drop(part, api) {
     return null;
 }
 
+const ALPHANUMERIC = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+function _isFileId(id) {
+    if (typeof id !== 'string' || id.length <= 5 || id.length > 256 || !id.startsWith('file-')) return false;
+    return [...id.slice(5)].every(c => (ALPHANUMERIC + '_-').includes(c));
+}
+
+// Only inspect the media header and first payload character, even for large recordings.
+function _isInlineAudio(url) {
+    if (typeof url !== 'string') return false;
+    const prefix = 'data:audio/';
+    const marker = ';base64,';
+    const header = url.slice(0, prefix.length + 127 + marker.length).toLowerCase();
+    const end = header.indexOf(marker);
+    if (!header.startsWith(prefix) || end <= prefix.length) return false;
+    const subtype = header.slice(prefix.length, end);
+    const first = url[end + marker.length];
+    return !!first && (ALPHANUMERIC + '+/').includes(first)
+        && [...subtype].every(c => (ALPHANUMERIC + '.+-').includes(c));
+}
+
 function _responsesVideo(part, role, allowed) {
     if (!allowed || role !== 'user') return _drop(part, 'Responses');
-    if (part.execution !== 'server' || typeof part.file_id !== 'string' || !/^file-[a-zA-Z0-9_-]+$/.test(part.file_id)) {
+    if (part.execution !== 'server' || !_isFileId(part.file_id)) {
         throw new Error('Expected an uploaded OpenAI video file ID.');
     }
     return { type: 'input_video_reference', execution: 'server', file_id: part.file_id };
@@ -93,7 +114,7 @@ function _responsesAudio(part, role, allowAudio) {
     if (typeof part.file_id === 'string' && part.file_id.trim()) {
         return { type: 'input_audio', file_id: part.file_id.trim() };
     }
-    if (typeof part.audio_url === 'string' && /^data:audio\/[a-z0-9.+-]+;base64,./i.test(part.audio_url)) {
+    if (_isInlineAudio(part.audio_url)) {
         return { type: 'input_audio', audio_url: part.audio_url };
     }
     return _drop(part, 'Responses');
