@@ -52,6 +52,10 @@ Ran (its one run ended because you stopped it).
 
 A task opens with Bee and an input field. On desktop the steps appear beside the orb. Select one or more steps and ask Bee to explain or change them. Ask for the latest result or an earlier run to read it alongside the conversation on a wide screen.
 
+While a task runs, **Overview** highlights the current step. The progress bar shows how many steps have succeeded. **Stop** ends this run. **Pause** puts future runs on hold.
+
+![A supplier digest in progress. Bee has finished five steps and is reading messages in step six.](../img/screenshots/features/cowork-progress/)
+
 You can also ask Bee to change the schedule, share the task or pause it. Bee shows the details for confirmation when the action needs your approval. Use **Overview** for the current result, **Runs** for history, **Steps** to review and test the plan, and **Settings** to change the schedule, apps or sharing.
 
 ### Settings: What, When, Uses, Sends to
@@ -98,6 +102,8 @@ what it can, such as a step that would run before the step it reads from.
 Open the task or ask Bee what needs your attention. Bee explains the cause when it is known and offers a next step, such as signing in again or retrying. The **Advanced** overview also lists tasks under **Needs you**.
 
 Open **See what happened** to inspect a failed run. **Go to step** takes you to the step that reported a problem, even if a later notification was delivered. For Nextcloud Mail, the report shows recorded counts where available. You can see whether the search checked any folders and how many messages it found. Open **Original AI message** to compare the explanation with the AI's own assessment.
+
+![The search checked two inboxes and found no messages. Step seven failed while preparing the summary.](../img/screenshots/features/cowork-report/)
 
 **Ask Bee to fix it** prepares a message you can edit before sending. If you already have a draft, Bee leaves it in place. Choose **Review and test the steps** to check a change before running again. **Run it again** starts a real run and can repeat actions that already succeeded.
 
