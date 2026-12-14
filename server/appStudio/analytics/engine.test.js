@@ -83,6 +83,8 @@ test('outliers compare peers, count excluded rows and distinguish a constant gro
     assert.equal(result.count, 2);
     const [high, low] = result.rows;
     assert.equal(high.label, 'a4');
+    assert.equal(high.groupSize, 5);
+    assert.equal(low.groupSize, 6);
     assert.equal(high.score, null);
     assert.equal(high.method, 'constant');
     assert.equal(low.direction, 'low');

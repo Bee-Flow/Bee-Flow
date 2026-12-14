@@ -2,6 +2,8 @@
 export type Row = Record<string, unknown>;
 export const MAX_ROWS = 5_000;
 export const MAX_DETAILS = 100;
+const LOCAL_KINDS = new Set(['forecast', 'predict', 'detect_anomalies', 'optimize']);
+export const isLocalAnalysis = (kind: unknown) => typeof kind === 'string' && LOCAL_KINDS.has(kind);
 
 export class AnalysisError extends Error {
     readonly code: string;

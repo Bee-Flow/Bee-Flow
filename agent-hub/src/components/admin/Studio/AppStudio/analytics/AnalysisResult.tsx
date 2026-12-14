@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ChartSpline, TriangleAlert } from 'lucide-react';
+import { ChartSpline, ChartScatter, ScanSearch, Waypoints, TriangleAlert } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import ForecastChart, { dateFormatter } from './ForecastChart';
 import { isResult, type Forecast, type Point, type Result } from './results';
@@ -11,9 +11,9 @@ type Plan = Extract<Result, { kind: 'optimize' }>;
 
 function useNumbers() {
     const { resolvedLocale } = useTranslation();
-    const standard = new Intl.NumberFormat(resolvedLocale, { maximumFractionDigits: 3 });
+    const standard = new Intl.NumberFormat(resolvedLocale, { maximumFractionDigits: 2 });
     const small = new Intl.NumberFormat(resolvedLocale, { maximumSignificantDigits: 3 });
-    return (v: number) => v && Math.abs(v) < 0.001 ? small.format(v) : standard.format(v);
+    return (v: number) => v && Math.abs(v) < 0.01 ? small.format(v) : standard.format(v);
 }
 
 function Metrics({ items }: { items: [string, string][] }) {
@@ -39,15 +39,18 @@ function Rows({ headers, rows, numeric = [], title }: {
 }
 
 function Quality({ data }: { data: Forecast | Prediction }) {
-    const { t } = useTranslation();
+    const { t, resolvedLocale } = useTranslation();
     const fmt = useNumbers();
     const forecast = data.kind === 'forecast';
+    const relative = data.baselineMae ? 1 - data.mae / data.baselineMae : 0;
+    const percent = new Intl.NumberFormat(resolvedLocale, { style: 'percent', maximumFractionDigits: 1 });
     return <>
         <Metrics items={[
             forecast ? ['model', t('studio_analysis.' + data.method)] : ['training', fmt(data.trainingCount)],
             ['mae', fmt(data.mae)], ['reference', fmt(data.baselineMae)],
         ]} />
         <p>{forecast ? t('studio_analysis.validation', { count: data.validationCount }) : t('studio_analysis.validation_cv')}</p>
+        {relative >= 0.001 && relative < 0.9995 && <p className="sa-fit">{t('studio_analysis.relative_fit', { percent: percent.format(relative) })}</p>}
         {data.mae >= data.baselineMae && <p className="sa-caution"><TriangleAlert size={16} aria-hidden />{t('studio_analysis.baseline_warning')}</p>}
     </>;
 }
@@ -57,6 +60,8 @@ function Outlook({ data }: { data: Forecast }) {
     const fmt = useNumbers();
     const date = dateFormatter(resolvedLocale, data.interval);
     const rows = (items: Point[]) => items.map((p) => [date.format(new Date(p.date + 'T00:00:00Z')), fmt(p.value)]);
+    const first = data.rows[0];
+    const next = date.format(new Date(first.date + 'T00:00:00Z'));
     const series = t('studio_analysis.series', {
         aggregation: t('studio_analysis.' + data.aggregation),
         period: t('studio_analysis.' + data.interval).toLocaleLowerCase(resolvedLocale),
@@ -64,7 +69,10 @@ function Outlook({ data }: { data: Forecast }) {
     return <>
         <Quality data={data} />
         {data.filled > 0 && <p className="sa-caution">{t('studio_analysis.filled', { count: data.filled })}</p>}
-        <div className="sa-series">{series}</div>
+        <div className="sa-series">
+            <span>{series}</span>
+            <span>{t('studio_analysis.next_estimate', { date: next })} <strong>{fmt(first.value)}</strong></span>
+        </div>
         <ForecastChart data={data} />
         <Rows headers={['interval', 'forecast']} numeric={['forecast']} rows={rows(data.rows)} />
         <details>
@@ -80,7 +88,7 @@ function Predictions({ data }: { data: Prediction }) {
     return <>
         <Quality data={data} />
         <Rows headers={['label', 'predicted', 'range']} numeric={['predicted']} rows={data.rows.map((r) =>
-            [r.label, fmt(r.value), r.outsideRange ? <strong className="sa-flag">{t('studio_analysis.outside')}</strong> : t('studio_analysis.within')])} />
+            [r.label, <strong className="sa-estimate">{fmt(r.value)}</strong>, r.outsideRange ? <strong className="sa-flag">{t('studio_analysis.outside')}</strong> : t('studio_analysis.within')])} />
         <details>
             <summary>{t('studio_analysis.model_inputs')}</summary>
             <Rows headers={['column', 'min', 'max', 'weight']} numeric={['min', 'max', 'weight']}
@@ -100,10 +108,10 @@ function Anomalies({ data }: { data: Outliers }) {
         {data.count === 0 ? <p>{t('studio_analysis.no_flags')}</p> : <>
             <Rows headers={['label', ...(grouped ? ['group_name'] : []), 'value', 'direction', 'median', 'limits', 'score']}
                 numeric={['value', 'median', 'score', 'limits']}
-                rows={data.rows.map((r) => [r.label, ...(grouped ? [r.group] : []), fmt(r.value),
+                rows={data.rows.map((r) => [r.label, ...(grouped ? [<>{r.group} <small>({fmt(r.groupSize)})</small></>] : []), fmt(r.value),
                     <strong className="sa-flag">{t('studio_analysis.' + r.direction)}</strong>,
                     fmt(r.median), fmt(r.lower) + ' – ' + fmt(r.upper), r.score === null ? t('studio_analysis.score_constant') : fmt(r.score)])} />
-            <p>{t('studio_analysis.review')}</p>
+            <p>{grouped && <>{t('studio_analysis.group_size')} </>}{t('studio_analysis.review')}</p>
         </>}
     </>;
 }
@@ -114,7 +122,10 @@ function Optimized({ data }: { data: Plan }) {
     switch (data.mode) {
         case 'budget': return <>
             <Metrics items={[['total_benefit', fmt(data.totalValue)], ['spent', fmt(data.spent)], ['remaining', fmt(data.remaining)]]} />
-            {data.capacity > 0 && <progress aria-label={t('studio_analysis.spent')} max={data.capacity} value={data.spent} />}
+            {data.capacity > 0 && <label className="sa-allocated">
+                {t('studio_analysis.cost_label', { value: fmt(data.spent), total: fmt(data.capacity) })}
+                <progress max={data.capacity} value={data.spent} />
+            </label>}
             {data.rows.length
                 ? <Rows headers={['item', 'cost', 'benefit']} numeric={['cost', 'benefit']} rows={data.rows.map((r) => [r.label, fmt(r.cost), fmt(r.value)])} />
                 : <p>{t('studio_analysis.nothing')}</p>}
@@ -144,9 +155,10 @@ function Details({ data }: { data: Result }) {
 export default function AnalysisResult({ value, label }: { value: unknown; label?: string | null }) {
     const { t } = useTranslation();
     const data = isResult(value) ? value : null;
+    const Icon = data ? { forecast: ChartSpline, predict: ChartScatter, detect_anomalies: ScanSearch, optimize: Waypoints }[data.kind] : ChartSpline;
     return <section className="sa-result" data-app-analysis={data?.kind ?? 'empty'}>
         <header>
-            <h3><ChartSpline size={18} aria-hidden />{label || t('studio_analysis.component')}</h3>
+            <h3><Icon size={18} aria-hidden />{label || t('studio_analysis.component')}</h3>
             {data && <span>{t('studio_analysis.row_count', { count: data.inputCount })}</span>}
         </header>
         {data ? <Details data={data} /> : <p>{value == null ? t('studio_analysis.no_result') : t('studio_analysis.bad_result')}</p>}

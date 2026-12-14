@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChartScatter, ChartSpline, CircleAlert, Database, LoaderCircle, PanelTopOpen, Play, ScanSearch, ShieldCheck, Waypoints } from 'lucide-react';
+import { ChartScatter, ChartSpline, CircleAlert, Database, LoaderCircle, Play, ScanSearch, ShieldCheck, Waypoints } from 'lucide-react';
 import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
 import useTranslation from '@/hooks/useTranslation';
 import type { AppDefinition } from '../inspector/appDefinition';
@@ -9,16 +9,17 @@ import AnalysisResult from './AnalysisResult';
 import { RowFilter } from './Inputs';
 import Guide from './Guide';
 import { defaultsFor, isScalar, kinds, taskOf, type Analysis, type Kind, type Preview, type Task } from './config';
-import { insertAnalysis } from './insertAnalysis';
+import AnalysisInsert from './AnalysisInsert';
+import AnalysisAssistant from './AnalysisAssistant';
 import { usePreview } from './usePreview';
 import './workspace.css';
 
-interface Props {
+export interface AnalysisViewProps {
     appId: string;
     definition: AppDefinition | null;
     screenId: string | null;
     disabled: boolean;
-    onInsert: (definition: AppDefinition, nodeId: string) => void;
+    onInsert: (definition: AppDefinition, nodeId: string, screenId: string) => void;
     onTables: () => void;
 }
 
@@ -36,31 +37,8 @@ function Methods({ active, choose }: { active: Kind; choose: (kind: Kind) => voi
     </div>;
 }
 
-function Insert({ request, title, view }: { request: Preview; title: string; view: Props }) {
-    const { t } = useTranslation();
-    const [failed, setFailed] = useState(false);
-    const screen = view.definition?.screens?.find((s) => s.id === view.screenId);
-    if (!screen || !view.definition) return <p>{t('studio_analysis.select_screen')}</p>;
-    const insert = () => {
-        if (view.disabled || !view.definition) return;
-        const added = insertAnalysis(view.definition, screen.id, request, title, t('studio_analysis.run_' + taskOf(request.analysis)));
-        if (!added) setFailed(true);
-        else view.onInsert(added.definition, added.nodeId);
-    };
-    return <div className="sa-insert">
-        <div>
-            <strong>{t('studio_analysis.on_screen', { name: screen.name || screen.id })}</strong>
-            <p>{t('studio_analysis.settings_only')}</p>
-            {failed && <p role="alert">{t('studio_analysis.insert_failed')}</p>}
-        </div>
-        <button type="button" className="sa-primary" onClick={insert} disabled={view.disabled}>
-            <PanelTopOpen size={16} aria-hidden />{t('studio_analysis.add')}
-        </button>
-    </div>;
-}
-
 interface WorkProps {
-    view: Props;
+    view: AnalysisViewProps;
     table: AppTable;
     tables: AppTable[];
     task: Task;
@@ -97,6 +75,7 @@ function Workbench({ view, table, tables, task, chooseTask, chooseTable }: WorkP
                         {tables.map((item) => <option key={item.id} value={item.id}>{item.name || item.key}</option>)}
                     </select>
                 </label>
+                {!view.disabled && <AnalysisAssistant request={request} table={table.key} />}
                 {fields.length ? <>
                     <RowFilter fields={fields} where={where} onChange={(filter) => { preview.clear(); setWhere(filter); }} />
                     <div className="sa-rule" />
@@ -112,7 +91,7 @@ function Workbench({ view, table, tables, task, chooseTask, chooseTable }: WorkP
             <div className="sa-output" aria-busy={!!preview.busy}>
                 <span role="status" className="sr-only">{preview.result && t('studio_analysis.result_ready')}</span>
                 {preview.result ? <>
-                    <Insert request={request} title={title} view={view} />
+                    <AnalysisInsert fields={fields} request={request} title={title} view={view} />
                     <AnalysisResult label={title} value={preview.result} />
                 </> : <Guide task={task} />}
             </div>
@@ -120,7 +99,7 @@ function Workbench({ view, table, tables, task, chooseTask, chooseTable }: WorkP
     </>;
 }
 
-export default function AnalysisView(view: Props) {
+export default function AnalysisView(view: AnalysisViewProps) {
     const { t } = useTranslation();
     const { client } = useOptionalQueryClient();
     const q = useAppTables(view.appId, client);
@@ -143,6 +122,7 @@ export default function AnalysisView(view: Props) {
                     <Database size={26} aria-hidden />
                     <h3>{t('studio_analysis.no_tables')}</h3>
                     <p>{t('studio_analysis.table_hint')}</p>
+                    {!view.disabled && <AnalysisAssistant />}
                     <button className="sa-primary" onClick={view.onTables}>{t('studio_analysis.tables')}</button>
                 </div> : <Workbench key={key} view={view} tables={tables} table={table} chooseTable={chooseTable} task={task} chooseTask={chooseTask} />}
         <p className="sa-rights">{t('studio_analysis.rights')}</p>

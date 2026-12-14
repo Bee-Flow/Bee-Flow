@@ -23,10 +23,10 @@ export function parseOptions(input: unknown): Options {
     return opts;
 }
 
-function compute(rows: Row[], opts: Options) {
+function compute(rows: Row[], opts: Options, validateModel: boolean) {
     switch (opts.kind) {
         case 'forecast': return forecast(rows, opts);
-        case 'predict': return predict(rows, opts);
+        case 'predict': return predict(rows, opts, validateModel);
         case 'detect_anomalies': return detect(rows, opts);
         case 'optimize':
             if (opts.mode === 'budget') return budget(rows, opts);
@@ -35,7 +35,7 @@ function compute(rows: Row[], opts: Options) {
     }
 }
 
-export function analyze(rows: unknown, opts: Options) {
+export function analyze(rows: unknown, opts: Options, { validateModel = false } = {}) {
     requireRows(rows);
-    return { inputCount: rows.length, ...compute(rows, opts) };
+    return { inputCount: rows.length, ...compute(rows, opts, validateModel) };
 }

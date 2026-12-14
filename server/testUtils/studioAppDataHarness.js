@@ -64,4 +64,26 @@ function directoryModel() {
     return { ...baseModel(), directory: { orgMembers: true } };
 }
 
-module.exports = { directoryModel, insertTaskRow, norm, canReadStudioApp, canWriteStudioApp, baseModel };
+/** A versioned app store for the route and Studio MCP fixtures.
+ * @param {Map<string, StudioAppRow & {definition?:unknown, definitionVersion?:number}>} apps
+ */
+function appFixtureStore(apps) {
+    return {
+        getStudioApp: async (/** @type {string} */ id) => apps.get(id) || null,
+        /** @param {string} id @param {string} uid @param {unknown} def @param {{expectedVersion:number}} opts */
+        saveDefinition: async (id, uid, def, opts) => {
+            const app = apps.get(id);
+            if (!app || app.userId !== uid) return { ok: false, notFound: true };
+            if (opts.expectedVersion !== app.definitionVersion) return { ok: false, conflict: true, currentVersion: app.definitionVersion };
+            app.definition = def;
+            app.definitionVersion = opts.expectedVersion + 1;
+            return { ok: true, version: app.definitionVersion };
+        },
+        canReadStudioApp,
+        // No fixture is filed into a Studio Project, so the async predicate is the sync one.
+        canReadStudioAppAsync: async (/** @type {Parameters<typeof canReadStudioApp>} */ ...args) => canReadStudioApp(...args),
+        canWriteStudioApp,
+    };
+}
+
+module.exports = { appFixtureStore, directoryModel, insertTaskRow, norm, canReadStudioApp, canWriteStudioApp, baseModel };

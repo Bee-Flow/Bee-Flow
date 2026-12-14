@@ -1,6 +1,6 @@
 import useTranslation from '@/hooks/useTranslation';
 import type { TableColumn } from '../inspector/aiFieldMatching';
-import { defaultsFor, fieldName, modes, setFeatures, type Analysis } from './config';
+import { defaultsFor, fieldName, isNumber, modes, setFeatures, type Analysis } from './config';
 import { Choice, Column, Numeric } from './Inputs';
 
 interface Props<A extends Analysis = Analysis> {
@@ -35,7 +35,8 @@ type PredictProps = Props<Extract<Analysis, { kind: 'predict' }>>;
 
 function Features({ value: a, fields, onChange }: PredictProps) {
     const { t } = useTranslation();
-    const available = fields.filter((f) => f.key !== a.valueField && f.type !== 'bool');
+    const candidates = fields.filter((f) => f.key !== a.valueField && f.type !== 'bool');
+    const available = candidates.some(isNumber) ? candidates.filter((f) => isNumber(f) || a.features.includes(f.key)) : candidates;
     const missing = a.features.filter((key) => !available.some((f) => f.key === key));
     return <fieldset className="sa-features">
         <legend>{t('studio_analysis.features')}</legend>

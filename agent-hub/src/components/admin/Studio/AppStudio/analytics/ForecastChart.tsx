@@ -12,13 +12,21 @@ function positions(points: Point[]) {
     const values = points.map((p) => p.value);
     const min = Math.min(...values);
     const max = Math.max(...values);
-    const band = (max - min || Math.abs(max) || 1) * 0.1;
-    const low = min - band;
-    const high = max + band;
+    // Round ticks in data units. A fixed-size range for a constant series keeps all
+    // coordinates finite, even for near-identical or very small measurements.
+    const delta = Math.max(max - min, Math.abs(max) * 1e-8, 1e-300);
+    const padding = min === max ? Math.max((Math.abs(max) || 1) / 10, 1e-300) : delta * 0.04;
+    const raw = (max - min + 2 * padding) / 4;
+    const factor = 10 ** Math.floor(Math.log10(raw));
+    const step = ([1, 2, 2.5, 5].find((n) => n * factor >= raw) ?? 10) * factor;
+    const first = Math.floor((min - padding) / step);
+    const last = Math.ceil((max + padding) / step);
+    const low = first * step;
+    const high = last * step;
     const x = (index: number) => index / (points.length - 1) * 540 + 84;
     const y = (v: number) => 16 + 168 * ((high - v) / (high - low));
     const at = (index: number) => x(index) + ',' + y(points[index].value);
-    const ticks = Array.from({ length: 5 }, (_, i) => high - (high - low) * i / 4);
+    const ticks = Array.from({ length: last - first + 1 }, (_, i) => (last - i) * step);
     return { x, y, at, ticks };
 }
 
@@ -32,7 +40,11 @@ export default function ForecastChart({ data }: { data: Forecast }) {
     const actual = data.history.map((_, i) => at(i)).join(' ');
     const future = points.slice(split).map((_, i) => at(i + split)).join(' ');
     const date = dateFormatter(resolvedLocale, data.interval);
-    const scale = new Intl.NumberFormat(resolvedLocale, { notation: 'compact', maximumSignificantDigits: 4 });
+    const magnitude = Math.max(...ticks.map(Math.abs));
+    const scale = new Intl.NumberFormat(resolvedLocale, {
+        notation: magnitude >= 100000 ? 'compact' : magnitude < 0.001 ? 'scientific' : 'standard',
+        maximumSignificantDigits: 5,
+    });
     const dates = [0, Math.floor((points.length - 1) * 0.5), points.length - 1];
     return <figure className="sa-chart">
         <svg viewBox="0 0 640 224" aria-hidden="true">

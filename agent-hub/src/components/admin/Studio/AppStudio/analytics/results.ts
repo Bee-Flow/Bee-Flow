@@ -40,7 +40,7 @@ const prediction = object({
 const detection = object({
     kind: oneOf('detect_anomalies'), inputCount: count, threshold: n, count, checked: count, empty: count, small: count, truncated: flag,
     rows: list(object({
-        label: text, group: (v): v is string | null => v === null || text(v), value: n, lower: n, upper: n, median: n,
+        label: text, groupSize: count, group: (v): v is string | null => v === null || text(v), value: n, lower: n, upper: n, median: n,
         direction: oneOf('low', 'high'), method: oneOf('constant', 'iqr', 'mad'),
         score: (v): v is number | null => v === null || n(v),
     })),

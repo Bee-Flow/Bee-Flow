@@ -2,7 +2,7 @@
 'use strict';
 
 /** Shared by the local analysis steps. Calculations may read a viewer's rows, so no anonymous
- * or model-driven read and no live source in a saved app test. */
+ * read. Owner-only MCP runs respect AI masking. No live source in a saved app test. */
 const column = (/** @type {string} */ description, required = false) => ({ type: 'string', maxLen: 120, required, description });
 
 /**
@@ -13,7 +13,7 @@ const column = (/** @type {string} */ description, required = false) => ({ type:
 function analysis(kind, fields, description) {
     return {
         kind, since: 5, side: 'server', budget: 'heavy', handler: 'file', childSlots: [], retrySafe: true, noLoop: true,
-        policy: { click: 'step', background: 'run', mailboxHook: 'refuse', unattended: 'run', mcpRun: 'refuse', mcpDryRun: 'skip', public: 'refuse', test: 'mock', egress: 'internal' },
+        policy: { click: 'step', background: 'run', mailboxHook: 'refuse', unattended: 'run', mcpRun: 'run', mcpDryRun: 'mock', public: 'refuse', test: 'mock', egress: 'internal' },
         fields: {
             source: { type: 'binding', required: true, description: 'Records binding (tableId, optional filter and match only) or a static, field or formula binding to an array of objects.' },
             ...fields,

@@ -141,6 +141,12 @@ A single app can use several techniques.
 | Answer a question | Search a selected knowledge base as the viewer and show sources beside the answer. | Try a question with no matching source and a user without access. |
 | Look up products | Let the AI step search selected app tables under the viewer's access rules. | Use the returned ids to look up current prices. Calculate totals with a formula or a code step. |
 | Record a field note | Add dictation to a multiline input when local transcription is enabled. | Let the user correct or discard the text before submission. |
+| Forecast demand or estimate a cost | Run a time series forecast on dated quantities, or learn a cost estimate from past jobs and their inputs. | Compare the validation error with the baseline and highlight inputs outside the training range. |
+| Review unusual invoices | Detect unusually high or low amounts within each contract type. | Show the reference range, skipped rows and group sizes before someone reviews a flagged item. |
+| Allocate work or money | Optimize a one-to-one assignment, a selection within budget or a round trip between coordinates. | Check unassigned tasks and remaining budget. Distances use straight-line travel over the globe, excluding roads and traffic. |
+
+These last three tasks use [local analysis actions](./apps-analysis.md). The app can
+return a plan to a custom screen for review without sending the rows to a model provider.
 
 Keep read, suggest and save actions separate. Review an AI connection when Studio
 asks for permission. A component test can simulate a reply while the real connection

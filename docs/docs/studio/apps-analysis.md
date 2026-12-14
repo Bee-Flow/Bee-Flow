@@ -9,6 +9,21 @@ calculate a plan. The calculations run on the Bee Flow server and need no model
 provider. The optional AI builder can design a screen around them using the
 organisation's configured AI service.
 
+## Ask the assistant to set it up
+
+Tell the app assistant what decision the app should support. For example, “Predict
+the cost of a new job from past quotes. Let the planner enter hours and distance.
+Warn if an estimate falls outside our experience.” The assistant can inspect the
+schema, check the calculation, build a form and show its results in the draft.
+It can also write a custom screen around the same calculation. Specify the business
+goal, such as highest annual benefit within budget, if several choices make sense.
+
+Already in **Data → Analysis**? Choose **Set up with AI**. The editor prepares a
+request using the table key, column keys and settings. It leaves out preview rows,
+filter values, the starting point, the budget and scenario values. Edit and send
+the request when ready. The assistant uses the configured model when you send it.
+Review the draft and test it as the intended role before publishing.
+
 ## Put an analysis on a screen
 
 1. Open the screen you want to use. Under **Data → Analysis**, choose a calculation
@@ -16,8 +31,10 @@ organisation's configured AI service.
 2. Pick the columns by name. Use **Filter rows** to narrow the selection before
    the calculation, for example to a single product or region.
 3. Choose **Run analysis** and review the result. Changing an input clears the preview.
-4. Choose **Add to screen**. The editor adds a button and an **Analysis results**
-   component in one change. Test the button in **Preview**. To change the action,
+4. Choose a destination or create a new signed-in screen. For an interactive
+   prediction or budget, enable the option to let app users enter values.
+5. Choose **Add to screen**. The editor adds a button or form and an **Analysis results**
+   component in one change. Test the action in **Preview**. To change the action,
    open [Logic](./apps-logic.md) and edit its settings.
 
 The app saves the mappings, filter and any fixed input values. Keep confidential values
@@ -94,3 +111,43 @@ For example, bind the budget's `capacity` to `value.budget` or the prediction's
 `scenario` to `value.inputs` to use the visitor's inputs. The result includes
 `inputCount` and `rows`. Use a mock answer in [saved app tests](./apps-tests.md).
 The built-in results component renders on the web.
+
+When an owner configures an [unattended run](./apps-server-runs.md), it uses the
+owner's identity. Check who can see any reports or records that later steps create.
+
+## Set up the analysis through MCP
+
+An operator can enable [Studio MCP](./apps-mcp.md) with `STUDIO_MCP_ENABLED=1`.
+The app owner needs the Studio entitlement, app management permission and the
+corresponding MCP scope. Start with `studio_list_apps` and `app_get_data_model`.
+For a read-only check call `app_preview_analysis` with these example arguments,
+substituting your app ID, table key and column keys.
+
+```json
+{
+  "appId": "<app id>",
+  "tableId": "quotes",
+  "analysis": { "kind": "predict", "valueField": "cost", "features": ["hours", "distance"] }
+}
+```
+
+The tool returns the mapping and numerical diagnostics. It excludes source rows
+and individual estimates. A complete training table can be validated even if
+there are no missing outcomes. The assistant respects AI masking on selected
+fields and filters. When a table or field is ambiguous, inspect the schema
+and choose the intended key.
+
+With write access, pass the same arguments to `app_add_analysis` plus a `title`
+and `dynamicInput: true`. For a standard screen the tool creates the inputs, the
+action and its output. Supply `screenId` to target a specific signed-in page.
+For budget optimization, omit `capacity` and provide a `budgetLabel` for the
+app's input. A repeat of the same request reuses the panel while it is intact.
+
+Use the returned `actionId` with `app_run_action`, `dryRun: true` and `scope.form`
+keyed by the returned `inputs[].name`. The action report can contain individual
+results. Use the preview tool when you only need diagnostics. For a custom screen,
+pass `output: "event"` instead of a screen ID. Bind the returned action to an
+event that returns a result. Test an interactive event with
+`scope.value.inputs` keyed by feature, or `scope.value.budget` for a budget.
+Check the draft with `app_finalize`. Adding an analysis leaves the data and the
+published app unchanged.

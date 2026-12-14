@@ -20,7 +20,7 @@ function screen(group: string | null, points: Point[], threshold: number) {
     const method = mad ? 'mad' : iqr ? 'iqr' : 'constant';
     const width = threshold * scale;
     return points.filter(({ value }) => Math.abs(value - median) > width).map(({ label, value }) => ({
-        label, group, value, method, median: rounded(median),
+        label, group, groupSize: points.length, value, method, median: rounded(median),
         lower: rounded(median - width), upper: rounded(median + width),
         direction: value > median ? 'high' : 'low',
         score: scale ? rounded(Math.abs(value - median) / scale) : null,

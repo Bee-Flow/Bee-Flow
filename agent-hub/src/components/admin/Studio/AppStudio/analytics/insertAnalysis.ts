@@ -1,26 +1,16 @@
-import type { AppDefinition } from '../inspector/appDefinition';
-import { addSection, collectIds, insertNode, setAction } from '../state/definitionOps';
-import { makeNode } from '../state/generators';
+import { placeAnalysis } from '@shared/appDefinition/analysisOps.mjs';
+import { addScreen, updateScreen } from '../state/definitionOps';
+import type { AppDefinition, AppScreen } from '../inspector/appDefinition';
 import { makeStep, type Preview } from './config';
 
-/** Build a single history entry. The actionResult binding follows loading, resets on failure
- * and avoids persisting a second copy of viewer-specific rows in a variable. */
-export function insertAnalysis(definition: AppDefinition, screenId: string, request: Preview, title: string, run: string) {
-    const section = addSection(definition, screenId);
-    if (!section.sectionId) return null;
-    const action = setAction(section.def, null, { kind: 'sequence', steps: [makeStep(request)] });
-    if (!action.actionId) return null;
-    const ids = collectIds(action.def);
-    const button = makeNode('button', ids, { label: run.slice(0, 80) });
-    const output = makeNode('analysis_result', ids, {
-        label: title.slice(0, 120), value: { kind: 'actionResult', actionId: action.actionId },
-    });
-    if (!button || !output) return null;
-    button.onClick = action.actionId;
-    const target = { screenId, parentId: section.sectionId };
-    const first = insertNode(action.def, { ...target, node: button });
-    if (!first.nodeId) return null;
-    const last = insertNode(first.def, { ...target, node: output });
-    if (!last.nodeId) return null;
-    return { definition: last.def as AppDefinition, nodeId: last.nodeId };
+export function newAnalysisPage(definition: AppDefinition, source: AppScreen, title: string) {
+    const { def, screenId } = addScreen(definition, { name: title.slice(0, 80) });
+    const roles = source.visibleToRoles;
+    const restricted = roles?.length ? updateScreen(def, screenId, { visibleToRoles: [...roles] }) : def;
+    return { def: restricted as AppDefinition, screenId };
+}
+
+export function insertAnalysis(definition: AppDefinition, screenId: string, request: Preview, labels: { title: string; button: string; budgetLabel?: string; predictionLabels?: string[] }) {
+    const panel = placeAnalysis(definition, screenId, makeStep(request), labels);
+    return panel && { definition: panel.definition as AppDefinition, nodeId: panel.nodeId };
 }

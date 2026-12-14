@@ -69,14 +69,14 @@ function refusalOf(hits: Iterable<string>): MaskedRefusal | null {
     return names.length ? maskedRefusal(names) : null;
 }
 
-export type TableReads = { filter?: unknown; sort?: unknown; orderBy?: unknown; search?: unknown };
+export type TableReads = { analysisFields?: readonly string[]; filter?: unknown; sort?: unknown; orderBy?: unknown; search?: unknown };
 
-/** app_query_data { tableId }: a filter, sort or search on a masked column, or null. */
+/** Refuse an analysis, filter, sort or search on a masked column. */
 export async function tableReadRefusal(draft: Draft, model: unknown, table: Obj, reads: TableReads, deps?: Pick<PayloadDeps, 'optedIn'>): Promise<MaskedRefusal | null> {
     const own = await maskedFieldsOf(draft, model, table, deps);
     const search = isObject(reads.search) && Array.isArray(reads.search.fields)
         ? reads.search.fields.map((f) => (isObject(f) ? f.field : f)) : [];
-    const named = [...filterFields(reads.filter, []), ...sortFields(reads.sort, reads.orderBy), ...search];
+    const named = [...(reads.analysisFields ?? []), ...filterFields(reads.filter, []), ...sortFields(reads.sort, reads.orderBy), ...search];
     return refusalOf(named.filter((n): n is string => isMasked(model, table, own, n)));
 }
 

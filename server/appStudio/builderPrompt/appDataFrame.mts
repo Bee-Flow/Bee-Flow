@@ -21,7 +21,7 @@ export const APP_DATA_TOOLS: ReadonlySet<string> = new Set([
     // Placed component ids and declared event names in the builder's wiring review.
     'app_code_screen',
     'app_list_tests', 'app_run_tests', 'app_upsert_test', 'app_save_test', 'app_propose_expectation', 'app_propose_baseline', 'app_inspect_impact', 'app_propose_test_data', 'app_upsert_test_data',
-    'app_query_measures', 'app_upsert_dataset', 'app_upsert_measure_dataset',
+    'app_query_measures', 'app_preview_analysis', 'app_upsert_dataset', 'app_upsert_measure_dataset',
     // The warehouse's sources: what a source holds, through warehouse/aiDataPayload.mts.
     'app_inspect_source', 'app_run_data_job',
     // A recipe's rows and profile, and a proposed column's sample rows, through warehouse/aiDataPayload.mts.

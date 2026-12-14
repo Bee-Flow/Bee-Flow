@@ -151,8 +151,9 @@ export function DataView({ app, definition, screenId, onCommit, dispatch, disabl
             <div className="studio-data-page min-h-0 flex-1 overflow-y-auto">
                 {nav.active === 'measures' ? <MeasuresView onDashboard={dashboard.open} onTables={() => nav.go('tables')} appId={app.id} definition={definition} disabled={disabled} /> : null}
                 {nav.active === 'analysis' && <AnalysisView key={app.id} appId={app.id} definition={definition} screenId={screenId}
-                    disabled={disabled} onTables={() => nav.go('tables')} onInsert={(next, nodeId) => {
+                    disabled={disabled} onTables={() => nav.go('tables')} onInsert={(next, nodeId, targetScreenId) => {
                         onCommit(next);
+                        if (targetScreenId !== screenId) dispatch({ type: 'set_screen', screenId: targetScreenId });
                         dispatch({ type: 'select_node', nodeId });
                         onLeave?.();
                     }} />}

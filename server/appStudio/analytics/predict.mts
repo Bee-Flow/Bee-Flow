@@ -56,7 +56,7 @@ function validation(samples: Sample[]) {
     return { mae: rounded(deviation / samples.length), baselineMae: rounded(baseline / samples.length) };
 }
 
-function collect(rows: Row[], opts: Predict) {
+function collect(rows: Row[], opts: Predict, validateModel: boolean) {
     const known: Sample[] = [];
     const unknown: Array<{ label: string; x: number[] }> = [];
     const vector = (row: Row) => opts.features.map((key) => numeric(cell(row, key)));
@@ -69,13 +69,14 @@ function collect(rows: Row[], opts: Predict) {
     if (known.length < Math.max(10, opts.features.length * 3)) {
         refuse('predict_short', 'Use at least ten known outcomes and at least three examples per input field.');
     }
-    if (!unknown.length) refuse('predict_target', 'Add a row with an empty target or enter values for a new prediction.');
+    // The assistant can validate a model before wiring a form, without inventing a scenario.
+    if (!unknown.length && !validateModel) refuse('predict_target', 'Add a row with an empty target or enter values for a new prediction.');
     if (unknown.length > MAX_DETAILS) refuse('predict_limit', 'Predict at most 100 missing values at once.');
     return { known, unknown };
 }
 
-export function predict(rows: Row[], opts: Predict) {
-    const { known, unknown } = collect(rows, opts);
+export function predict(rows: Row[], opts: Predict, validateModel = false) {
+    const { known, unknown } = collect(rows, opts, validateModel);
     const model = fit(known);
     if (model.ranges.every(({ min, max }) => min === max)) refuse('predict_constant', 'Choose inputs that vary across the training rows.');
     return {

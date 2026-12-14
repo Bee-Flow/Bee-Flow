@@ -6,48 +6,24 @@
  */
 
 import {
-    MAX_ERROR_CHARS, MAX_LOOP_ITERATIONS, MAX_REPORT_STEPS, RECORD_WRITES,
-    decideStep, isObject, limitText, short, testAnswerOf, trimResult,
+    MAX_LOOP_ITERATIONS, MAX_REPORT_STEPS, RECORD_WRITES,
+    decideStep, isObject, limitText, short, testAnswerOf,
 } from './mcpRunActionPolicy.mts';
 import type { Obj, RunLimits, RunScope, Step } from './mcpRunActionPolicy.mts';
-import type { Decision, StepEndEvent, StepEvent, StepResult, WalkHost, WalkState } from './sequenceWalk.mts';
+import type { Decision, StepEvent, StepResult, WalkHost, WalkState } from './sequenceWalk.mts';
 import { BindingRefusal, resolveRunBinding } from './runBindings.mts';
 import type { ReadData } from './runBindings.mts';
 import { defaultMockOf, mockStepResult } from './appTests/mockStep.mts';
 import { ownAction } from './actionCalls.mts';
 import { guardAllows } from './actionExecutor/stepGuard.mts';
 import type { MockHelpers } from './appTests/mockStep.mts';
+import { isLocalAnalysis } from './analytics/values.mts';
+import { reportOf, type StepReport } from './mcpRunReport.mts';
 import { webSearchOn } from './aiWebSearch.mts';
 
 export type App = { id: string; userId: string; name?: string | null; organizationId?: string | null; definition?: unknown; definitionVersion?: number | null };
 
-export type StepStatus = 'ok' | 'skipped' | 'refused' | 'error' | 'deferred';
-export type StepReport = {
-    path: string; kind: string; status: StepStatus; result?: unknown; error?: string; code?: string;
-    ms?: number; mocked?: boolean; iteration?: number;
-    /** Attempts of a retried step (only when more than one). */
-    attempts?: number;
-    /** The step failed and its onError handler ran; the run went on. */
-    handled?: boolean;
-};
-export type RunReport = {
-    ok: boolean; dryRun: boolean; actionId: string; definitionVersion?: number; steps: StepReport[]; vars?: unknown;
-    stopped?: string; truncated?: boolean; notes: string[];
-    /** True when the run took no paid run budget (nothing reached the executor in a dry run). */
-    free: boolean;
-    /** How many step runs got their mocked answer. */
-    mocked: number;
-    /** A background action: the lockKey this run resolved and the progress variable. */
-    background?: { lockKey: string | null; progressVar: string | null };
-    /** The run log row of this run (app_get_run reads it). */
-    runId?: string;
-    /**
-     * A step that writes rows reached the executor in a test twin: the twin is put back after the
-     * test. Counted by the run itself, so it holds when the report of the steps stopped at its cap.
-     */
-    wroteRows?: true;
-};
-export type RunOutcome = RunReport | { error: string; _fixHint?: string };
+export type { RunReport, StepReport, StepStatus, RunOutcome } from './mcpRunReport.mts';
 
 export type RunDeps = {
     getApp: (appId: string) => Promise<App | null>;
@@ -309,6 +285,20 @@ function rateLimitedStep(run: Run, f: StepEvent): StepResult {
     };
 }
 
+async function executeAnalysis(run: Run, step: Step, f: StepEvent, w: WalkState): Promise<StepResult> {
+    // This read is charged to the normal per-call read budget, never to the model.
+    if (f.loop !== null) return { ok: false, code: 'analysis_loop', error: 'Run one analysis over the selection outside the loop.', retryable: false };
+    if (run.limits.maxReads && run.reads >= run.limits.maxReads) {
+        return { ok: false, code: 'read_limit', error: 'The run reached its read limit.', retryable: false };
+    }
+    run.reads++;
+    return run.deps.executeStep(run.target.app, run.target.model, step, { ...ctxFor(run, w), analysisMcp: true });
+}
+
+function forbiddenMail(step: Step, f: StepEvent, dryRun: boolean | undefined) {
+    return step.kind === 'send_email' && (dryRun || f.loop !== null || step.mode !== 'draft');
+}
+
 async function executeFor(run: Run, step: Step, f: StepEvent, w: WalkState): Promise<StepResult> {
     const { dryRun, userId } = run.opts;
     // A saved test runs only what its `test` answer lets it: an unmocked `mock` step never reaches the executor.
@@ -317,9 +307,10 @@ async function executeFor(run: Run, step: Step, f: StepEvent, w: WalkState): Pro
     if (run.opts.test && writesRows(step.kind) && !run.opts.twin) {
         return { ok: false, code: 'not_in_twin', retryable: false, error: `${f.path} (${f.kind}) writes rows: a test writes only in the test copy of the app.` };
     }
-    if (step.kind === 'send_email' && (dryRun || f.loop !== null || step.mode !== 'draft')) {
+    if (forbiddenMail(step, f, dryRun)) {
         return { ok: false, error: 'send_email is not allowed here', retryable: false };
     }
+    if (isLocalAnalysis(step.kind)) return executeAnalysis(run, step, f, w);
     const twinWrite = Boolean(run.opts.twin) && writesRows(step.kind);
     if (twinWrite) run.wroteRows = true;
     // A write in the test twin costs nothing (no model, nothing outside): it takes no paid run.
@@ -329,21 +320,6 @@ async function executeFor(run: Run, step: Step, f: StepEvent, w: WalkState): Pro
         run.chargedHere = true;
     }
     return run.deps.executeStep(run.target.app, run.target.model, step, ctxFor(run, w));
-}
-
-function reportOf(e: StepEndEvent): StepReport {
-    const error = e.error ?? e.note;
-    return {
-        path: e.path, kind: e.kind, status: e.status,
-        ...(e.result !== undefined ? { result: trimResult(e.result) } : {}),
-        ...(error !== undefined ? { error: String(error).slice(0, MAX_ERROR_CHARS) } : {}),
-        ...(e.code ? { code: e.code } : {}),
-        ms: e.ms,
-        ...(e.mocked ? { mocked: true } : {}),
-        ...(e.iteration !== null ? { iteration: e.iteration } : {}),
-        ...(e.attempts !== undefined && e.attempts > 1 ? { attempts: e.attempts } : {}),
-        ...(e.handled ? { handled: true } : {}),
-    };
 }
 
 export function hostFor(run: Run): WalkHost {
@@ -390,9 +366,4 @@ export function hostFor(run: Run): WalkHost {
         // A dry run reads top to bottom: the branches of a parallel step run one after another.
         ...(opts.dryRun ? { sequentialBranches: 'dryRun: the branches of this parallel step ran one after another; a real run starts them side by side.' } : {}),
     };
-}
-
-export function dryRunNote(run: Run): string {
-    if (run.chargedHere) return 'dryRun: nothing was written or sent. AI steps that were not mocked ran and cost the owner\'s AI budget like a click.';
-    return 'dryRun: nothing was written or sent. No step reached the model or the executor, so this run was free.';
 }
