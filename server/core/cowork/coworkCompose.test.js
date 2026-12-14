@@ -214,6 +214,15 @@ test('calendar dates, explicit one-offs and suggested hours survive composition 
     assert.strictEqual(normaliseSpec({ repeatInterval: 'daily', oneOff: 'now' }).oneOff, undefined);
 });
 
+test('a calendar date can anchor a specific week, but cannot shift an hourly or mail trigger', () => {
+    const request = { firstRunDate: '2027-01-20', repeatInterval: 'biweekly', timeOfDay: '09:00', daysOfWeek: ['fri'] };
+    const spec = normaliseSpec(request);
+    assert.strictEqual(spec.firstRunDate, request.firstRunDate);
+    assert.deepStrictEqual(spec.daysOfWeek, ['fri']);
+    assert.strictEqual(normaliseSpec({ ...request, startsOn: 'new_mail' }).firstRunDate, undefined);
+    assert.strictEqual(normaliseSpec({ ...request, repeatInterval: 'hourly' }).firstRunDate, undefined);
+});
+
 test('a clarification contains one question and at most two distinct, usable answers', () => {
     const clarification = {
         question: ' What do you need? ',

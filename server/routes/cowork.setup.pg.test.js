@@ -39,6 +39,78 @@ test('a new task keeps what its owner chose, waits for its steps, and neither st
     assert.strictEqual((await api.call('GET', `/api/cowork/${id}`)).body.setup.steps, 'wanted', 'the task says so itself');
 });
 
+test('retrying a confirmation after a lost response never creates or starts another assignment', async () => {
+    const body = { ...BASE, nextRunAt: '2099-01-23T08:00:00Z', setup: { steps: true } };
+    const headers = { 'Idempotency-Key': 'first-confirmation' };
+    const first = await api.call('POST', '/api/cowork', { body, headers });
+    assert.strictEqual(first.status, 200);
+    const retry = await api.call('POST', '/api/cowork', { body: { ...body, startNow: true }, headers });
+    assert.deepStrictEqual([retry.status, retry.body.code], [409, 'cowork_already_created']);
+    assert.deepStrictEqual(retry.body.details, { id: first.body.id });
+    assert.strictEqual(await runsOf(first.body.id), 0);
+    const another = await api.call('POST', '/api/cowork', { body, headers: { 'Idempotency-Key': 'new-confirmation' } });
+    assert.strictEqual(another.status, 200);
+    assert.notStrictEqual(another.body.id, first.body.id);
+});
+
+test('a stale setup page cannot discard a task switched on in another tab', async () => {
+    const body = { ...BASE, nextRunAt: '2099-01-23T08:00:00Z', setup: { steps: true } };
+    const make = async () => {
+        const res = await api.call('POST', '/api/cowork', { body });
+        assert.strictEqual(res.status, 200);
+        return `/api/cowork/${res.body.id}`;
+    };
+    const unused = await make();
+    assert.strictEqual((await api.call('DELETE', unused + '?onlySetup=true')).body.success, true);
+    assert.strictEqual((await api.call('GET', unused)).status, 404);
+    const live = await make();
+    assert.strictEqual((await api.call('PUT', live + '/setup', { body: { mode: 'ai' } })).status, 200);
+    assert.strictEqual((await api.call('DELETE', live + '?onlySetup=true')).status, 409);
+    assert.strictEqual((await api.call('DELETE', live + '?onlySetup=false')).status, 400);
+    assert.strictEqual((await api.call('GET', live)).body.isActive, true);
+});
+
+test('a repeated pause stays paused and a stale resume preserves an intervening hold', async () => {
+    const nextRunAt = '2099-01-23T08:00:00.000Z';
+    const body = { ...BASE, nextRunAt, repeatInterval: 'biweekly', daysOfWeek: ['fri'], timeOfDay: '09:00', timezone: 'Europe/Amsterdam' };
+    const created = await api.call('POST', '/api/cowork', { body });
+    assert.strictEqual(created.status, 200);
+    const id = created.body.id;
+    const url = `/api/cowork/${id}`;
+    const change = (/** @type {boolean} */ active) => api.call('PUT', url, { body: active ? { isActive: true, resumeFrom: 'owner' } : { isActive: false } });
+    assert.strictEqual((await change(false)).body.success, true);
+    assert.strictEqual((await change(false)).body.success, true);
+    assert.strictEqual((await store.getSchedule(id))?.inactiveReason, 'owner');
+    assert.strictEqual((await change(true)).body.success, true);
+    assert.strictEqual((await store.getSchedule(id))?.nextRunAt, nextRunAt);
+    await change(false);
+    await store.updateSchedule(id, { isActive: false, inactiveReason: 'review' });
+    assert.strictEqual((await change(true)).status, 409);
+    assert.strictEqual((await api.call('POST', url + '/toggle')).status, 409);
+    assert.strictEqual((await store.getSchedule(id))?.inactiveReason, 'review');
+    assert.strictEqual(await runsOf(id), 0);
+});
+
+test('a lost confirmation is still recoverable when it filled the last slot', async () => {
+    const userId = 'u-last-slot';
+    const last = h.serve('/api/cowork', require('./cowork'), { user: { id: userId, organizationId: null } });
+    const body = { ...BASE, nextRunAt: '2099-01-23T08:00:00Z' };
+    const post = (/** @type {string} */ key) => last.call('POST', '/api/cowork', { body, headers: { 'Idempotency-Key': key } });
+    try {
+        const { maxSchedules } = (await last.call('GET', '/api/cowork')).body;
+        for (let i = 1; i < maxSchedules; i++) await store.createSchedule({ ...body, userId });
+        const first = await post('last-slot');
+        assert.strictEqual(first.status, 200);
+        const retry = await post('last-slot');
+        assert.deepStrictEqual([retry.status, retry.body.details], [409, { id: first.body.id }]);
+        const other = await post('other');
+        assert.deepStrictEqual([other.status, other.body.code, other.body.details], [400, 'cowork_limit', undefined]);
+        assert.strictEqual(await store.getScheduleCount(userId), maxSchedules);
+    } finally {
+        await last.close();
+    }
+});
+
 test('the set-up of a new task is checked: recipients are "me" or an address, and nothing unknown', async () => {
     for (const setup of [{ sendsTo: ['sam'] }, { sendsTo: ['sam@example'] }, { sendsTo: 'me' }, { steps: 'yes' }, { askFirst: 1 }, { mode: 'ai' }, { sendsTo: Array.from({ length: 22 }, (_, i) => `p${i}@example.com`) }]) {
         assert.strictEqual((await api.call('POST', '/api/cowork', { body: { ...BASE, setup } })).status, 400, JSON.stringify(setup));
@@ -59,4 +131,18 @@ test('the run history says how each run ended in its owner\'s words; the raw err
     const res = await api.call('GET', `/api/cowork/${item?.id}/runs`);
     assert.deepStrictEqual(res.body.runs.map((/** @type {any} */ r) => [r.id, r.plain]), [['run-bad', 'An app this assignment uses is no longer allowed.'], ['run-ok', null]]);
     assert.strictEqual(res.body.runs[0].error, error);
+});
+
+test('a completed one-off from before pause reasons can still be given a new time', async () => {
+    const userId = 'u-setup';
+    const old = await store.createSchedule({ ...BASE, userId, nextRunAt: '2021-01-11T09:00:00Z' });
+    const id = old.id;
+    await pg.query('UPDATE cowork_schedules SET is_active = FALSE, inactive_reason = NULL, last_run_at = next_run_at WHERE id = $1', [id]);
+    assert.strictEqual((await store.getSchedule(id))?.inactiveReason, 'ended');
+    const nextRunAt = '2099-01-23T09:00:00.000Z';
+    const res = await api.call('PUT', `/api/cowork/${id}`, { body: { nextRunAt } });
+    assert.strictEqual(res.status, 200);
+    const moved = await store.getSchedule(id);
+    assert.deepStrictEqual([moved?.nextRunAt, moved?.isActive, moved?.inactiveReason], [nextRunAt, true, null]);
+    assert.strictEqual(await runsOf(id), 0);
 });

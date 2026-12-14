@@ -360,6 +360,13 @@ async function syncCoworkMailTrigger(schedule) {
     return sub;
 }
 
+/** Keep the remote references through a conditional delete. The local rows cascade on success.
+ * @param {string} scheduleId */
+async function revokeAfterDiscard(scheduleId) {
+    const rows = await automationStore.getSubscriptionsForCoworkSchedule(scheduleId) || [];
+    return () => revokeRemote(async () => rows, rows[0]?.userId, `cowork schedule ${scheduleId}`);
+}
+
 /**
  * Delete the subscription row(s) of a Cowork item and revoke the remote Graph
  * subscription first (the row holds its id). Best effort like the automation one.
@@ -379,7 +386,7 @@ async function revokeCoworkMailTrigger(scheduleId) {
 // The cowork store resumes mail triggers after an OAuth reconnect but may not require this feature: it is handed the sync here.
 require('../stores/coworkStore').setMailTriggerSync(syncCoworkMailTrigger);
 
-module.exports = { _setDepsForTests, syncAppEventSubscription, revokeRemoteSubscriptions, syncCoworkMailTrigger, revokeCoworkMailTrigger, assertMailTriggerReady, connectedMailProviders, hasAppEventTrigger, appEventFingerprint };
+module.exports = { _setDepsForTests, syncAppEventSubscription, revokeRemoteSubscriptions, syncCoworkMailTrigger, revokeCoworkMailTrigger, revokeAfterDiscard, assertMailTriggerReady, connectedMailProviders, hasAppEventTrigger, appEventFingerprint };
 
 /** @typedef {{ id?: string, kind?: string, appEvent?: { provider?: string, event?: string, filter?: Record<string, unknown>|null } }} AppTrigger */
 

@@ -78,6 +78,61 @@ test.after(async () => {
     if (_probe && (await _probe.catch(() => 'unavailable')) === null) await require('../db').pool.end().catch(() => {});
 });
 
+test('concurrent retries store one assignment per confirmation and owner', async (t) => {
+    const skip = await pgUnavailable();
+    if (skip) return t.skip(skip);
+    const userId = `tu_${crypto.randomUUID()}`;
+    const input = {
+        userId, title: 'Friday', prompt: 'Prepare notes',
+        nextRunAt: new Date(Date.now() + 86_400_000).toISOString(), repeatInterval: 'weekly',
+    };
+    const key = crypto.randomUUID();
+    try {
+        const writes = await Promise.all(Array.from({ length: 5 }, () => coworkStore.createSchedule(input, key)));
+        assert.strictEqual(writes.filter(Boolean).length, 1);
+        assert.strictEqual((await coworkStore.getSchedules(userId)).length, 1);
+        assert.strictEqual(await coworkStore.getCreationId(userId + '-2', key), null);
+        const other = await coworkStore.createSchedule({ ...input, userId: userId + '-2' }, key);
+        assert.strictEqual(other.userId, userId + '-2');
+        assert.strictEqual(await coworkStore.getCreationId(userId, key), writes.find(Boolean)?.id);
+        assert.strictEqual(await coworkStore.getCreationId(userId + '-2', key), other.id);
+        assert.ok(!JSON.stringify(other).includes(key));
+    } finally {
+        for (const owner of [userId, userId + '-2']) {
+            for (const task of await coworkStore.getSchedules(owner)) await coworkStore.deleteSchedule(task.id);
+        }
+    }
+});
+
+test('resuming a pause from an earlier read cannot override a newer hold', async (t) => {
+    const skip = await pgUnavailable();
+    if (skip) return t.skip(skip);
+    const item = await coworkStore.createSchedule({
+        userId: `tu_${crypto.randomBytes(4).toString('hex')}`, title: 'Resume', prompt: 'Prepare notes',
+        nextRunAt: new Date(Date.now() + 86_400_000).toISOString(), repeatInterval: 'daily',
+    });
+    try {
+        await coworkStore.updateSchedule(item.id, { isActive: false });
+        assert.strictEqual(await coworkStore.updateSchedule(item.id, { isActive: true }, 'unspecified'), true);
+        await coworkStore.updateSchedule(item.id, { isActive: false, inactiveReason: 'owner' });
+        assert.strictEqual(await coworkStore.updateSchedule(item.id, { isActive: true }, 'owner'), true);
+        for (const inactiveReason of ['review', 'budget', 'sign_in', 'choose_time']) {
+            await coworkStore.updateSchedule(item.id, { isActive: false, inactiveReason });
+            assert.strictEqual(await coworkStore.updateSchedule(item.id, { isActive: true }, 'unspecified'), false);
+            assert.strictEqual(await coworkStore.updateSchedule(item.id, { isActive: true, nextRunAt: new Date().toISOString() }, 'ended'), false);
+            assert.strictEqual(await coworkStore.updateSchedule(item.id, { isActive: true }, 'owner'), false);
+            assert.strictEqual(await coworkStore.updateSchedule(item.id, { isActive: true, nextRunAt: new Date().toISOString() }, 'owner'), false);
+            assert.strictEqual(await coworkStore.updateSchedule(item.id, { isActive: false, inactiveReason: 'owner' }, 'active'), false);
+            if (inactiveReason !== 'review') assert.strictEqual(await coworkStore.updateSchedule(item.id, { isActive: true }, 'review'), false);
+            const kept = await coworkStore.getSchedule(item.id);
+            assert.strictEqual(kept.isActive, false);
+            assert.strictEqual(kept.inactiveReason, inactiveReason);
+        }
+    } finally {
+        await coworkStore.deleteSchedule(item.id);
+    }
+});
+
 test('a successful attempt opens and closes exactly one run row', async (t) => {
     const skip = await pgUnavailable();
     if (skip) return t.skip(skip);

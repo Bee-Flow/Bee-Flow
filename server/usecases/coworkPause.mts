@@ -11,7 +11,7 @@
  */
 
 import { createRequire } from 'node:module';
-import { isOver, type InactiveReason } from '../stores/coworkClock.mts';
+import { INACTIVE_REASONS, isOver, type InactiveReason, type PauseState } from '../stores/coworkClock.mts';
 import { heldForSetup } from '../core/cowork/taskSetup.mts';
 import { isRepeating } from '../core/cowork/runShared.mts';
 import { startsOnEvent } from './coworkStepsNeeded.mts';
@@ -25,9 +25,13 @@ export interface PausedItem {
     nextRunAt?: string | null; lastRunAt?: string | null; runCount?: number | null; planId?: string | null; planAutomationId?: string | null; setup?: TaskSetup | null;
 }
 
+/** Match the state we acted on when the update reaches the database. */
+export const pauseState = (item: PausedItem): PauseState =>
+    item.isActive ? 'active' : INACTIVE_REASONS.find(reason => reason === item.inactiveReason) ?? 'unspecified';
+
 export interface PauseDeps {
     store: {
-        updateSchedule: (id: string, updates: { isActive?: boolean; inactiveReason?: InactiveReason | null }) => Promise<unknown>;
+        updateSchedule: (id: string, updates: { isActive?: boolean; inactiveReason?: InactiveReason | null }, expected?: PauseState) => Promise<unknown>;
         moveToNextMoment: (id: string) => Promise<string | null>;
     };
     now: () => Date;
@@ -39,6 +43,16 @@ export const pauseDeps = (): PauseDeps => ({ store: nodeRequire('../stores/cowor
 const passed = (at: string | null | undefined, now: Date): boolean => !!at && new Date(at) <= now;
 
 const refused = (message: string) => new HttpError(409, 'cowork_time_passed', message);
+
+/** A stale Resume action is never an approval. Only afterApproval may release a review hold. */
+export function assertManualResume(item: PausedItem) {
+    if (item.inactiveReason === 'review' || heldForSetup(item)) {
+        throw new HttpError(409, 'cowork_waits_for_steps', 'Review and approve the steps before resuming this assignment.');
+    }
+    if (item.inactiveReason === 'choose_time') throw refused('Choose a new time before resuming this assignment.');
+}
+
+export const changedPause = () => new HttpError(409, 'cowork_pause_changed', 'This assignment changed. Check its current status before trying again.');
 
 /** What resuming does: it goes on, or moves on first. Throws when it needs a new time. */
 export function resumeOf(item: PausedItem, now: Date): 'on' | 'move' {
@@ -52,14 +66,19 @@ export function resumeOf(item: PausedItem, now: Date): 'on' | 'move' {
 /** Put a paused task on again. */
 export async function resume(item: PausedItem, deps: PauseDeps = pauseDeps()): Promise<{ isActive: boolean }> {
     if (resumeOf(item, deps.now()) === 'move') await deps.store.moveToNextMoment(item.id);
-    await deps.store.updateSchedule(item.id, { isActive: true });
+    const saved = await deps.store.updateSchedule(item.id, { isActive: true }, pauseState(item));
+    if (saved === false) throw changedPause();
     return { isActive: true };
 }
 
 /** Pause a task that is on, resume one that is off. */
 export async function toggled(item: PausedItem, deps: PauseDeps = pauseDeps()): Promise<{ isActive: boolean }> {
-    if (!item.isActive) return resume(item, deps);
-    await deps.store.updateSchedule(item.id, { isActive: false, inactiveReason: 'owner' });
+    if (!item.isActive) {
+        assertManualResume(item);
+        return resume(item, deps);
+    }
+    const saved = await deps.store.updateSchedule(item.id, { isActive: false, inactiveReason: 'owner' }, 'active');
+    if (saved === false) throw changedPause();
     return { isActive: false };
 }
 
@@ -95,8 +114,10 @@ export async function afterApproval(item: PausedItem, deps: PauseDeps = pauseDep
     if (item.inactiveReason !== 'review') return 'paused';
     try {
         return (await resume(item, deps)).isActive ? 'on' : 'paused';
-    } catch {
-        await deps.store.updateSchedule(item.id, { inactiveReason: 'choose_time' });
+    } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'cowork_time_passed')) throw error;
+        const saved = await deps.store.updateSchedule(item.id, { inactiveReason: 'choose_time' }, 'review');
+        if (saved === false) throw changedPause();
         return 'choose_time';
     }
 }
