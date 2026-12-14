@@ -97,12 +97,68 @@ test('run cursor round-trips (started_at, id)', () => {
     assert.equal(back.id, 'run-123');
 });
 
-test('encodeRunCursor returns null without a started_at (queued rows)', () => {
-    assert.equal(encodeRunCursor({ id: 'x', started_at: null }), null);
+test('encodeRunCursor keeps a boundary within the undated tail', () => {
+    assert.deepStrictEqual(decodeRunCursor(encodeRunCursor({ id: 'x', started_at: null })), { startedAt: null, id: 'x' });
     assert.equal(encodeRunCursor(null), null);
 });
 
+test('paging at individual microseconds continues into and through the undated tail', async () => {
+    await pg.exec(`
+        INSERT INTO automation_runs (id, automation_id, user_id, version, trigger_kind, mode, status, started_at) VALUES
+          ('p-a', 'a1', 'u1', 1, 'manual', 'live', 'success', '2026-06-26T10:00:00.999999Z'),
+          ('p-b', 'a1', 'u1', 1, 'manual', 'live', 'success', '2026-06-26T10:00:00.999998Z'),
+          ('p-c', 'a1', 'u1', 1, 'manual', 'live', 'queued', NULL),
+          ('p-d', 'a1', 'u1', 1, 'manual', 'live', 'queued', NULL);
+    `);
+    try {
+        /** @type {string | null} */
+        let cursor = null;
+        const seen = [];
+        for (let n = 0; n < 8; n++) {
+            const page = await store.listRunsForUser('u1', { cursor, limit: 1 });
+            seen.push(...ids(page));
+            cursor = page.nextCursor;
+            if (!cursor) break;
+        }
+        assert.deepStrictEqual(seen, ['r3', 'r2', 'p-a', 'p-b', 'r1', 'p-d', 'p-c']);
+        assert.equal(cursor, null);
+    } finally {
+        await pg.exec("DELETE FROM automation_runs WHERE id LIKE 'p-%'");
+    }
+});
+
+test('active includes only visible library rows and the viewer’s own starts on current shares', async () => {
+    const scope = { orgId: 'org-9', groupIds: ['project'] };
+    await pg.exec(`
+        INSERT INTO automation_runs (id, automation_id, user_id, version, trigger_kind, mode, status, started_by_user_id) VALUES
+          ('active-a', 'a-legacy', 'u2', 1, 'manual', 'live', 'running', 'u1'),
+          ('active-b', 'a-legacy', 'u2', 1, 'manual', 'live', 'running', 'u2'),
+          ('active-c', 'a-trash', 'u1', 1, 'manual', 'live', 'queued', 'u1'),
+          ('active-d', 'a-other', 'u3', 1, 'manual', 'live', 'queued', 'u1'),
+          ('active-e', 'a-legacy', 'u1', 1, 'manual', 'live', 'running', 'u1');
+        INSERT INTO automation_shares (id, automation_id, principal_type, principal_id, role) VALUES
+          ('s1', 'a-legacy', 'group', 'project', 'edit'), ('s2', 'a-other', 'user', 'u1', 'run');
+    `);
+    try {
+        const listing = async (opts = {}) => (await store.getActiveRunsForUser('u1', opts)).map(row => row.runId).sort();
+        assert.deepStrictEqual(await listing(), ['r2-leg']);
+        assert.deepStrictEqual(await listing(scope), ['active-a', 'r2-leg']);
+        assert.deepStrictEqual(await listing({ orgId: 'org-9', groupIds: [] }), ['r2-leg']);
+        await pg.exec("UPDATE automation_shares SET principal_type = 'user', principal_id = 'u1' WHERE id = 's1'");
+        assert.deepStrictEqual(await listing({ orgId: 'org-9' }), ['active-a', 'r2-leg']);
+        await pg.exec("DELETE FROM automation_shares WHERE id = 's1'");
+        assert.deepStrictEqual(await listing(scope), ['r2-leg']);
+    } finally {
+        await pg.exec("DELETE FROM automation_runs WHERE id LIKE 'active-%'; DELETE FROM automation_shares WHERE id IN ('s1', 's2')");
+    }
+});
+
 test('decodeRunCursor tolerates garbage → null (falls back to page 1)', () => {
+    for (const o of [
+        { s: 'bad', i: 'x' }, { s: '2026-02-30T00:00:00.123456Z', i: 'x' },
+        { s: '0000-01-01T00:00:00.000Z', i: 'x' }, { s: 1, i: 'x' },
+        { s: null, i: { foo: true } }, { s: null, i: 'x\u0000' },
+    ]) assert.equal(decodeRunCursor(Buffer.from(JSON.stringify(o)).toString('base64url')), null);
     assert.equal(decodeRunCursor('not-base64!!'), null);
     assert.equal(decodeRunCursor(''), null);
     assert.equal(decodeRunCursor(undefined), null);

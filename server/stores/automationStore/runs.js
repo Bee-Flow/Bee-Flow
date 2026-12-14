@@ -11,7 +11,8 @@ const { projectOrgRun } = require('./orgRunRow');
 const { JOURNEY_LATERAL, JOURNEY_HEAD_ONLY, ORG_SCOPE_JOIN, buildRunFilterWhere } = require('./runsFilter');
 const { RUN_FACET_AUTOMATIONS_CAP, getRunFacetsForUser, getRunFacetsForAutomation, getRunFacetsForOrg, getRunCountForUserSince, getRecentRunStatusesForUser, getRunCountsForProjects } = require('./runsStats');
 const { recordRunStep, recordRunStepWith, getRunSteps, getRunsInChain, getRunStepsForChain, getLatestRunInChain, getRunStepsForRuns } = require('./runsSteps');
-const { bestEffort } = require('../../utils/bestEffort');
+const { PERSON_FACING_SQL } = require('./personFacing.mts');
+const { encodeRunCursor, decodeRunCursor } = require('./runCursor.mts');
 
 // ── Runs ───────────────────────────────────────────────
 
@@ -162,28 +163,6 @@ function rowToOrgRunRow(r, viewerUserId = null) {
     return projectOrgRun(rowToRunWithAutomation(r), viewerUserId);
 }
 
-// Opaque full-precision keyset cursor. An invalid cursor restarts the list.
-function encodeRunCursor(row) {
-    if (!row || !row.started_at) return null;
-    // Prefer the FULL-microsecond-precision string the query selects as
-    // `started_at_cursor`. node-postgres parses timestamptz into a JS Date
-    // (millisecond precision), so encoding from `row.started_at` alone drops
-    // the µs — and then the keyset `(started_at,id) < (cursor)` comparison
-    // skips rows that share a millisecond but differ in microseconds. With the
-    // full-precision string the boundary is exact.
-    const s = row.started_at_cursor || new Date(row.started_at).toISOString();
-    const payload = { s, i: row.id };
-    return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-}
-function decodeRunCursor(cursor) {
-    if (!cursor || typeof cursor !== 'string') return null;
-    try {
-        const o = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-        if (o && o.s && o.i) return { startedAt: o.s, id: o.i };
-    } catch (err) { bestEffort('stores/automationStore/runs:decodeRunCursor', err); /* fall through */ }
-    return null;
-}
-
 /**
  * Keyset list of journey heads. Organisation and personal history have
  * different projections (rowToOrgRunRow and rowToRunWithAutomation).
@@ -201,8 +180,13 @@ async function listRunsScoped(scope, filters = {}, project = rowToRunWithAutomat
 
     // Keyset: rows strictly older than the cursor in (started_at DESC, id DESC).
     const cur = decodeRunCursor(filters.cursor);
-    if (cur) {
-        clause += ` AND (r.started_at, r.id) < ($${idx}, $${idx + 1})`;
+    if (cur && cur.startedAt === null) {
+        clause += ` AND r.started_at IS NULL AND r.id < $${idx}`;
+        params.push(cur.id);
+        idx++;
+    } else if (cur) {
+        // A tuple comparison alone never reaches rows without a timestamp.
+        clause += ` AND ((r.started_at, r.id) < ($${idx}, $${idx + 1}) OR r.started_at IS NULL)`;
         params.push(cur.startedAt, cur.id);
         idx += 2;
     }
@@ -314,20 +298,30 @@ async function touchRunHeartbeat(runId) {
 }
 
 /**
- * Active (running / paused-on-a-human) runs for a user. Powers the
- * "● Running" dot in the automation list sidebar and the concurrent-run
- * guard. Joins to automations so the caller can match by automationId
- * without a second round-trip.
+ * Current activity in the caller's library. A shared automation contributes
+ * only the caller's own runs, while a direct or group share still exists.
+ * @param {string} userId
+ * @param {{orgId?: string | null, groupIds?: string[]}} [audience]
  */
-async function getActiveRunsForUser(userId) {
+async function getActiveRunsForUser(userId, { orgId = null, groupIds = [] } = {}) {
     await initDB();
     const rows = await getAll(
         `SELECT r.id, r.automation_id, r.status, r.started_at, r.trigger_kind
            FROM automation_runs r
-          WHERE r.user_id = $1
+           JOIN automations a ON a.id = r.automation_id AND a.user_id = r.user_id
+           LEFT JOIN users o ON o.id = a.user_id AND a.organization_id IS NULL
+          WHERE (r.user_id = $1 OR (r.started_by_user_id = $1
+                AND COALESCE(a.organization_id, o."organizationId") = $2
+                AND EXISTS (
+                    SELECT 1 FROM automation_shares s
+                     WHERE s.automation_id = r.automation_id AND s.role IN ('run', 'view', 'edit')
+                       AND ((s.principal_type = 'user' AND s.principal_id = $1)
+                         OR (s.principal_type = 'group' AND s.principal_id = ANY($3::text[])))
+                )))
             AND r.status IN ('queued', 'running', 'awaiting_approval', 'awaiting_form')
+            AND a.deleted_at IS NULL AND ${PERSON_FACING_SQL}
           ORDER BY r.started_at DESC NULLS LAST`,
-        [userId],
+        [userId, orgId, groupIds],
     );
     return rows.map(r => ({
         runId: r.id,

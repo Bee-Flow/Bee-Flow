@@ -237,7 +237,8 @@ router.get('/:id/steps/:stepId/rerun-plan', validate({ query: RerunPlanQuery }),
  */
 router.get('/_runs/active', async (req, res) => {
     const userId = req.session.user.id;
-    const active = await automationStore.getActiveRunsForUser(userId);
+    const scope = await automationAccess.shareAudience(userId);
+    const active = await automationStore.getActiveRunsForUser(userId, scope || {});
     res.json({ active });
 });
 

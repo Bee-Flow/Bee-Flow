@@ -128,6 +128,13 @@ function makeAutomationAccess(overrides = {}) {
     const hasPermission = overrides.hasPermission
         || ((id, perm, session) => require('../auth/permissions').hasPermission(id, perm, session));
 
+    /** Fresh membership for the library and its live indicators. */
+    async function shareAudience(userId) {
+        const user = await getUser(userId);
+        if (!isActiveAccount(user) || !user.organizationId) return null;
+        return { orgId: user.organizationId, groupIds: groupsOf(user) };
+    }
+
     /** The organisation an automation belongs to: its own, else its owner's. */
     async function organisationOf(automation, ownerRow = undefined) {
         if (automation?.organizationId) return automation.organizationId;
@@ -237,7 +244,7 @@ function makeAutomationAccess(overrides = {}) {
         return null;
     }
 
-    return { roleFor, canAccessAutomation, canStartById, guard, runGuard, organisationOf };
+    return { shareAudience, roleFor, canAccessAutomation, canStartById, guard, runGuard, organisationOf };
 }
 
 /**
@@ -322,6 +329,7 @@ module.exports = {
     isOwnRun,
     canAccessAutomation: defaultAccess.canAccessAutomation,
     roleFor: defaultAccess.roleFor,
+    shareAudience: defaultAccess.shareAudience,
 };
 
 /**
