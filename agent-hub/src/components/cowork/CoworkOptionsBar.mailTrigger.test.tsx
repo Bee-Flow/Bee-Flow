@@ -49,15 +49,38 @@ describe('CoworkOptionsBar: when a new email arrives', () => {
 
         setup({ agentId: 'a1' });
         await user.click(screen.getByTestId('cowork-repeat-chip'));
-        expect(screen.getByText('When a new email arrives…')).toBeTruthy();
+        expect(await screen.findByText('When a new email arrives…')).toBeVisible();
     });
 
     it('starts a gmail trigger when the option is picked', async () => {
         const user = userEvent.setup();
         const props = setup({ agentId: 'a1' });
         await user.click(screen.getByTestId('cowork-repeat-chip'));
-        await user.click(screen.getByText('When a new email arrives…'));
+        await user.click(await screen.findByText('When a new email arrives…'));
         expect(props.onMailTriggerChange).toHaveBeenCalledWith({ provider: 'gmail', event: 'mail.new', filter: {} });
+    });
+
+    it('never preselects one of two mailboxes in chat', async () => {
+        const user = userEvent.setup();
+        const props = setup({ agentId: 'a1' });
+        stubMailProviders(['gmail', 'msgraph']);
+        await user.click(screen.getByTestId('cowork-repeat-chip'));
+        const outlook = await screen.findByRole('option', { name: /On new email · Outlook/ });
+        expect(screen.getByRole('option', { name: /On new email · Gmail/ })).toHaveAttribute('aria-selected', 'false');
+        expect(outlook).toHaveAttribute('aria-selected', 'false');
+        expect(props.onMailTriggerChange).not.toHaveBeenCalled();
+        await user.click(outlook);
+        expect(props.onMailTriggerChange).toHaveBeenCalledExactlyOnceWith(defaultMailTrigger('msgraph'));
+    });
+
+    it('keeps the existing schedule when no mailbox is confirmed', async () => {
+        const user = userEvent.setup();
+        const props = setup({ agentId: 'a1', repeatInterval: 'weekly' });
+        stubMailProviders([]);
+        await user.click(screen.getByTestId('cowork-repeat-chip'));
+        expect(await screen.findByTestId('mail-trigger-none')).toBeVisible();
+        expect(screen.getByRole('option', { name: 'Every week' })).toHaveAttribute('aria-selected', 'true');
+        expect(props.onMailTriggerChange).not.toHaveBeenCalled();
     });
 
     it('starts an Outlook trigger when only Outlook is connected', async () => {
@@ -117,14 +140,18 @@ describe('MailTriggerPanel', () => {
         expect(screen.getByTestId('mail-trigger-none').textContent).not.toMatch(/Gmail|Outlook/);
     });
 
-    it('moves to Outlook when only Outlook is connected, and never shows the Gmail fields', async () => {
+    it('waits for the owner to move a Gmail trigger to Outlook, without offering unavailable fields', async () => {
         stubMailProviders(['msgraph']);
+        const user = userEvent.setup();
         const onChange = vi.fn();
         render(withQueryClient(<MailTriggerPanel value={defaultMailTrigger('gmail')} onChange={onChange} />));
         expect(screen.getByTestId('mail-trigger-loading')).toBeTruthy();
-        await waitFor(() => expect(onChange).toHaveBeenCalledWith({ provider: 'msgraph', event: 'mail.new', filter: {} }));
+        const source = await screen.findByLabelText('Mailbox');
+        expect(source).toHaveValue('');
+        expect(onChange).not.toHaveBeenCalled();
         expect(screen.queryByLabelText('Gmail label id (optional)')).toBeNull();
-        expect(screen.queryByTestId('mail-trigger-panel')).toBeNull();
+        await user.selectOptions(source, 'msgraph');
+        expect(onChange).toHaveBeenCalledExactlyOnceWith(defaultMailTrigger('msgraph'));
     });
 
     it('has no Gmail label field for an Outlook trigger', async () => {
@@ -135,11 +162,17 @@ describe('MailTriggerPanel', () => {
         expect(within(panel).queryByLabelText('Gmail label id (optional)')).toBeNull();
     });
 
-    it('offers both mail apps when the connections cannot be read', async () => {
+    it('offers a retry instead of suggesting unverified apps when the connections cannot be read', async () => {
         stubMailProviders(null);
-        render(withQueryClient(<MailTriggerPanel value={defaultMailTrigger('gmail')} onChange={vi.fn()} />));
-        const panel = await screen.findByTestId('mail-trigger-panel');
-        expect(within(panel).getAllByRole('radio')).toHaveLength(2);
+        const onChange = vi.fn();
+        render(withQueryClient(<MailTriggerPanel value={defaultMailTrigger('gmail')} onChange={onChange} />));
+        const retry = await screen.findByRole('button', { name: 'Try again' });
+        expect(screen.queryByLabelText('Mailbox')).toBeNull();
+        expect(screen.queryByTestId('mail-trigger-panel')).toBeNull();
+        stubMailProviders(['gmail']);
+        await userEvent.setup().click(retry);
+        expect(await screen.findByLabelText('Mailbox')).toHaveValue('gmail');
+        expect(onChange).not.toHaveBeenCalled();
     });
 });
 
@@ -151,6 +184,7 @@ describe('mailTrigger helpers', () => {
     });
 
     it('needs a real address for a shared Outlook mailbox', () => {
+        expect(isMailTriggerReady({ provider: 'msgraph', event: 'mail.new', filter: { mailbox: '' } })).toBe(false);
         expect(isMailTriggerReady({ provider: 'msgraph', event: 'mail.new', filter: { mailbox: 'team@' } })).toBe(false);
         expect(isMailTriggerReady({ provider: 'msgraph', event: 'mail.new', filter: { mailbox: 'team@example.com' } })).toBe(true);
         expect(isMailTriggerReady(null)).toBe(false);

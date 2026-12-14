@@ -21,7 +21,7 @@
  * name a page's component.
  */
 import type { TeamworkTurn } from './coworkTeamworkRequest';
-import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import { preloadableLazy, type PreloadableComponent } from '@/utils/lazyWithReload';
 import type { TaskFocus } from './CoworkNeedFrame';
 import type { CoworkViewer } from '@/api/cowork.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -33,7 +33,10 @@ export type CoworkSheetPanel =
     | { kind: 'teamwork'; request?: TeamworkTurn }
     | { kind: 'templates'; section?: string }
     | { kind: 'org'; section?: string }
-    | { kind: 'new' };
+    | { kind: 'new'; fromHome?: HomeBrief };
+
+/** The home remains mounted behind the form. Keep this transfer out of URLs and separate from a form-only draft. */
+export interface HomeBrief { text: string; sync: (text: string) => void }
 
 export type CoworkSheetKind = CoworkSheetPanel['kind'];
 
@@ -55,20 +58,26 @@ export interface CoworkSheetPanelProps {
 }
 
 interface PageEntry {
-    component: LazyExoticComponent<ComponentType<CoworkSheetPanelProps>>;
+    component: PreloadableComponent<CoworkSheetPanelProps>;
     /** The page's name for a screen reader, until its own heading is there (a task gives its title). */
     label: readonly [string, string];
 }
 
 export const COWORK_SHEET_PANELS: Readonly<Record<CoworkSheetKind, PageEntry>> = {
-    task: { component: lazy(() => import('./task/CoworkTaskView')), label: ['cowork_pages.name.task', 'Assignment'] },
-    shared: { component: lazy(() => import('./task/CoworkTaskShared')), label: ['cowork_pages.name.shared', 'Shared assignment'] },
-    settings: { component: lazy(() => import('./panels/CoworkSettingsPanel')), label: ['cowork_pages.name.settings', 'Cowork preferences'] },
-    teamwork: { component: lazy(() => import('./panels/CoworkTeamworkPanel')), label: ['cowork_pages.name.teamwork', 'Teamwork'] },
-    templates: { component: lazy(() => import('./panels/CoworkTemplatesPanel')), label: ['cowork_pages.name.templates', 'Start from a template'] },
-    org: { component: lazy(() => import('./panels/CoworkOrgPanel')), label: ['cowork_pages.name.org', 'Admin rules'] },
-    new: { component: lazy(() => import('./assignments/NewAssignment')), label: ['assignments.new.title', 'New assignment'] },
+    task: { component: preloadableLazy<CoworkSheetPanelProps>(() => import('./task/CoworkTaskView')), label: ['cowork_pages.name.task', 'Assignment'] },
+    shared: { component: preloadableLazy<CoworkSheetPanelProps>(() => import('./task/CoworkTaskShared')), label: ['cowork_pages.name.shared', 'Shared assignment'] },
+    settings: { component: preloadableLazy<CoworkSheetPanelProps>(() => import('./panels/CoworkSettingsPanel')), label: ['cowork_pages.name.settings', 'Cowork preferences'] },
+    teamwork: { component: preloadableLazy<CoworkSheetPanelProps>(() => import('./panels/CoworkTeamworkPanel')), label: ['cowork_pages.name.teamwork', 'Teamwork'] },
+    templates: { component: preloadableLazy<CoworkSheetPanelProps>(() => import('./panels/CoworkTemplatesPanel')), label: ['cowork_pages.name.templates', 'Start from a template'] },
+    org: { component: preloadableLazy<CoworkSheetPanelProps>(() => import('./panels/CoworkOrgPanel')), label: ['cowork_pages.name.org', 'Admin rules'] },
+    new: { component: preloadableLazy<CoworkSheetPanelProps>(() => import('./assignments/NewAssignment')), label: ['assignments.new.title', 'New assignment'] },
 };
+
+// Load only the code on pointer or keyboard intent. Task data waits until the page is opened.
+export function pageIntent(kind: CoworkSheetKind) {
+    const load = () => { void COWORK_SHEET_PANELS[kind].component.preload(); };
+    return { onPointerEnter: load, onFocus: load };
+}
 
 /** What a kind of page is called: on what opens it, and for a screen reader until the page's own heading is there. */
 export function pageName(kind: CoworkSheetKind, t: TranslateFn): string {

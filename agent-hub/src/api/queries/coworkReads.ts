@@ -28,8 +28,9 @@ export function useCoworkRunsQuery(coworkId: string | null | undefined, reloadKe
  * The mail apps the user has connected, from Cowork's own route: the server
  * answers with the check a save runs, so the settings offer what a save accepts.
  */
-export function useCoworkMailProvidersQuery() {
+export function useCoworkMailProvidersQuery(enabled = true) {
     return useQuery<string[], Error>({
+        enabled,
         queryKey: ['cowork', 'mail-providers'],
         queryFn: listCoworkMailProviders,
         staleTime: 60_000,

@@ -5,6 +5,7 @@
  * Cowork's confirmation (../coworkConfirmModel.ts), so what is tested is what was shown.
  */
 import { useId } from 'react';
+import { Blocks, CalendarClock, ListChecks, Send, Tag } from 'lucide-react';
 import { Button } from '@/ui/Button';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { CoworkPayload } from '@/api/cowork.types';
@@ -117,9 +118,6 @@ function SendsRow({ view, steps, asksRecipient, unread, onChoose }: Pick<Assignm
     );
 }
 
-const LABEL = 'text-[var(--ui-text-muted)] text-[length:var(--ui-text-sm)] sm:pt-2';
-const VALUE = 'm-0 mb-3 min-w-0 text-[var(--ui-text)] sm:mb-0';
-
 export default function AssignmentReview(props: AssignmentReviewProps) {
     const { t } = useTranslation();
     const { view, unread, onChoose } = props;
@@ -135,26 +133,26 @@ export default function AssignmentReview(props: AssignmentReviewProps) {
                     <Button size="sm" variant="secondary" busy={unread.busy} onClick={unread.onRetry}>{t('cowork_task.retry', 'Try again')}</Button>
                 </div>
             ) : <p className={`${MUTED} mb-4`}>{t('cowork_guide.review', 'Check what Bee will do, when it starts and who will receive the result.')}</p>}
-            <dl className="m-0 grid grid-cols-1 items-start gap-x-6 gap-y-1 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-y-4">
-                <dt className={LABEL}><label htmlFor={nameId}>{t('assignments.review.name', 'Name')}</label></dt>
-                <dd className={VALUE}><input id={nameId} type="text" maxLength={500} className={FIELD} value={view.title} onChange={(e) => onChoose({ title: e.target.value })} data-testid="assignment-review-name" /></dd>
-                <dt className={LABEL}>{t('assignments.review.what', 'What Bee does')}</dt>
-                <dd className={VALUE}>
+            <dl className="cowork-review">
+                <dt><Tag aria-hidden="true" /><label htmlFor={nameId}>{t('assignments.review.name', 'Name')}</label></dt>
+                <dd><input id={nameId} type="text" maxLength={500} className={FIELD} value={view.title} onChange={(e) => onChoose({ title: e.target.value })} data-testid="assignment-review-name" /></dd>
+                <dt><ListChecks aria-hidden="true" />{t('assignments.review.what', 'What Bee does')}</dt>
+                <dd>
                     <span className="block whitespace-pre-wrap break-words">{view.payload.prompt}</span>
                     <button type="button" className={`${LINK} mt-1`} onClick={props.onEditDescription}>{t('assignments.review.edit_description', 'Change the description')}</button>
                 </dd>
-                <dt className={LABEL}>{t('assignments.when.label', 'When')}</dt>
-                <dd className={VALUE}><WhenRow {...props} /></dd>
-                <dt className={LABEL}>{t('assignments.review.reads', 'What it reads')}</dt>
-                <dd className={VALUE}>
+                <dt><CalendarClock aria-hidden="true" />{t('assignments.when.label', 'When')}</dt>
+                <dd><WhenRow {...props} /></dd>
+                <dt><Blocks aria-hidden="true" />{t('assignments.review.reads', 'What it reads')}</dt>
+                <dd>
                     <ReadsRow view={view} catalogue={props.catalogue} />
                     <details className="mt-2">
                         <Summary className={LINK}>{t('assignments.review.change_apps', 'Change the apps')}</Summary>
                         <div className="mt-2"><UsesRow view={view} onChoose={onChoose} t={t} catalogue={props.catalogue} /></div>
                     </details>
                 </dd>
-                <dt className={LABEL}>{t('assignments.review.sends', 'What it sends or changes')}</dt>
-                <dd className={VALUE}><SendsRow view={view} steps={props.steps} asksRecipient={props.asksRecipient} unread={props.unread} onChoose={onChoose} /></dd>
+                <dt><Send aria-hidden="true" />{t('assignments.review.sends', 'What it sends or changes')}</dt>
+                <dd><SendsRow view={view} steps={props.steps} asksRecipient={props.asksRecipient} unread={props.unread} onChoose={onChoose} /></dd>
             </dl>
             <p className={`${MUTED} mt-4`}>
                 {props.steps

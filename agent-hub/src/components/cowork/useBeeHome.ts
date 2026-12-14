@@ -14,7 +14,7 @@ import { useCoworkHomeRequest, type HomeReply } from '@/api/coworkHomeIntent';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { useTranslation } from '@/hooks/useTranslation';
 import type CoworkOrb from './CoworkOrb';
-import type { ComposerSeed, CoworkSheetPanel, HomeTransfer } from './coworkSheetPanels';
+import { COWORK_SHEET_PANELS, type ComposerSeed, type CoworkSheetPanel, type HomeTransfer } from './coworkSheetPanels';
 import { homeShortcut } from './coworkHomeShortcuts';
 import type { TaskMessageInput } from './task/TaskMessageInput';
 import { teamworkRequest } from './coworkTeamworkRequest';
@@ -83,6 +83,13 @@ function namedQuestion(items: Candidate[], message: string) {
     if (!/^(?:why|waarom|share|deel|pause|pauzeer|resume|hervat|delete|verwijder|rename|hernoem)\b/i.test(message)) return;
     const titles = items.filter(item => item.title && message.toLowerCase().includes(item.title.toLowerCase()));
     return titles.length === 1 ? titles[0] : undefined;
+}
+
+// A question already pointing to one assignment can warm its page before Enter. No text leaves the box.
+function useNamedPage(items: Candidate[], text: string) {
+    const target = namedQuestion(items, text.trim());
+    const page = target && (target.sharedBy === undefined ? 'task' : 'shared');
+    useEffect(() => { if (page) void COWORK_SHEET_PANELS[page].component.preload(); }, [page]);
 }
 
 /** Start on new work; at the limit it says so and gives the sentence back. */
@@ -264,6 +271,7 @@ export function useBeeHome(props: BeeInputProps) {
     const { queued, queue } = useHomeTurnQueue(preparing, submit);
     const { responses, original, offer, clear } = useHomeResponses(pendingDraft);
     const candidates = accessibleCandidates(items, destinations?.sharedItems);
+    useNamedPage(candidates, text);
     const giveBack = (sentence: string) => { edit(current => current.trim() ? current : sentence); inputRef.current?.focus(); };
     const answers = useBeeAnswers({ ...props, candidates, offer, giveBack, t });
     const { apply, pick, visit, notice, setNotice } = answers;

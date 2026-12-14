@@ -13,7 +13,7 @@
  * list, and who it sends to with "show me each message first" as its set-up (server usecases/coworkSetup.mts).
  */
 import { isAddress, sameAddress, sendsToList, withRecipient, type Recipients } from './coworkRecipients';
-import { WORK_DAYS, cadenceLine, nextOccurrence, repeatLabel, toDateInput, toTimeInput } from './coworkSchedule';
+import { WEEK_DAYS, WORK_DAYS, cadenceLine, nextOccurrence, repeatLabel, resolveWhen, toDateInput, toTimeInput } from './coworkSchedule';
 import type { CoworkPayload, CoworkTriggerPayload, MailProvider } from '@/api/cowork.types';
 import type { CoworkDraft } from './useCoworkComposer';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -21,7 +21,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 export { isAddress, withRecipient };
 export type { Recipients };
 
-export const WEEK_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+export { WEEK_DAYS };
 type WeekDay = typeof WEEK_DAYS[number];
 export type DayChoice = 'once' | 'day' | 'weekdays' | WeekDay;
 
@@ -39,18 +39,23 @@ export function needsDay({ payload, spec }: CoworkDraft): boolean {
 }
 
 function knownDate(draft: CoworkDraft, now = new Date()): string | undefined {
-    const date = draft.spec?.firstRunDate;
+    if (!draft.spec) return undefined;
+    const { firstRunDate: date, timeOfDay: time, daysOfWeek, repeatInterval } = draft.spec;
     if (!date || date < toDateInput(now)) return undefined;
-    if (draft.spec?.timeOfDay && new Date(date + 'T' + draft.spec.timeOfDay) <= now) return undefined;
+    const days = daysOfWeek?.length ? daysOfWeek : repeatInterval === 'weekdays' ? WORK_DAYS : null;
+    const first = nextOccurrence(time || '12:00', days, { now, fromDate: date });
+    if (!first || (time && (toTimeInput(first) !== time || first <= now))) return undefined;
     return date;
 }
 
 export function scheduleInputs(draft: CoworkDraft) {
-    const { spec } = draft;
+    const { spec, payload } = draft;
+    const repeating = isClockPayload(payload) && !!(payload.repeatInterval || payload.daysOfWeek?.length);
     return {
         firstDate: knownDate(draft),
+        fromDate: repeating ? spec?.firstRunDate : undefined,
         knownTime: spec?.timeIsSuggested ? undefined : spec?.timeOfDay,
-        once: !!spec?.firstRunDate || spec?.oneOff === 'scheduled',
+        once: !repeating && (!!spec?.firstRunDate || spec?.oneOff === 'scheduled'),
     };
 }
 
@@ -61,7 +66,8 @@ export function needsScheduleAnswer(draft: CoworkDraft): boolean {
     if (spec?.startsOn === 'new_mail') return true;
     if (spec?.oneOff === 'now' && payload.startNow) return false;
     const { knownTime, once, firstDate } = scheduleInputs(draft);
-    const dated = once || ['monthly', 'quarterly', 'yearly'].includes(payload.repeatInterval ?? '');
+    if (spec?.firstRunDate && !firstDate) return true;
+    const dated = once || ['monthly', 'quarterly', 'yearly'].includes(String(payload.repeatInterval));
     return dated ? !firstDate || !knownTime : needsDay(draft) || (hasTimeOfDay(payload) && !knownTime);
 }
 
@@ -114,10 +120,24 @@ export function withDay(payload: CoworkPayload, choice: DayChoice, time: string,
     return rescheduled(payload, scheduleOf(choice), time, now);
 }
 
+function anchored(payload: CoworkPayload) {
+    if (payload.repeatInterval) return ['biweekly', 'monthly', 'quarterly', 'yearly'].includes(payload.repeatInterval);
+    return !payload.daysOfWeek?.length;
+}
+
 /** The draft at another time of day, on the days it already had. */
 export function withTime(payload: CoworkPayload, time: string, now: Date = new Date()): CoworkPayload {
     if (payload.repeatInterval === 'hourly') return payload;
-    return rescheduled(payload, { repeatInterval: payload.repeatInterval, ...(payload.daysOfWeek?.length ? { daysOfWeek: payload.daysOfWeek } : {}) }, time, now);
+    const { repeatInterval, daysOfWeek, startNow, nextRunAt } = payload;
+    const first = new Date(nextRunAt);
+    // Changing only the clock must not bring a future date or a fortnightly schedule forward.
+    if (!startNow && Number.isFinite(first.getTime())) {
+        const sameDay = resolveWhen('custom', { date: toDateInput(first), time });
+        if (sameDay && (sameDay > now || anchored(payload))) {
+            return { ...payload, nextRunAt: sameDay.toISOString(), ...(repeatInterval || daysOfWeek?.length ? { timeOfDay: time } : {}) };
+        }
+    }
+    return rescheduled(payload, { repeatInterval, ...(daysOfWeek?.length ? { daysOfWeek } : {}) }, time, now);
 }
 
 /** It runs at a time of day the card can show and change (not hourly, not on a mail). */

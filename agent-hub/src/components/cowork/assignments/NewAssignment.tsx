@@ -12,6 +12,7 @@
  * (`?step=review`), so the browser's Back goes one step back.
  */
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { ArrowRight, Check } from 'lucide-react';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { ItemPage } from '@/ui/PageTemplates';
@@ -24,7 +25,7 @@ import { useMayHaveSteps } from '../useMayHaveSteps';
 import { confirmView, isClockPayload, missingDestination, needsScheduleAnswer, scheduleInputs, startPayload, type ConfirmChoices } from '../coworkConfirmModel';
 import { takeHandedBrief } from '../coworkHandedBrief';
 import { keepSentence, keptSentence } from '../coworkHomeDraft';
-import type { CoworkSheetPanelProps } from '../coworkSheetPanels';
+import type { CoworkSheetPanelProps, HomeBrief } from '../coworkSheetPanels';
 import useCoworkApps from '../useCoworkApps';
 import useCoworkComposer, { type CoworkDraft } from '../useCoworkComposer';
 import type { CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
@@ -33,6 +34,7 @@ import { useAddressPart } from '../useAddressPart';
 import AssignmentReview from './AssignmentReview';
 import LiveAssignment from './LiveAssignment';
 import { useDeliveryReview } from '../useDeliveryReview';
+import { useStartGuard } from '../useStartGuard';
 import AssignmentTestStep from './AssignmentTestStep';
 import ExampleChips from './ExampleChips';
 import { FIELD, MUTED, PANEL } from './assignmentUi';
@@ -51,11 +53,10 @@ function stepName(step: Step, t: TranslateFn): string {
 function StepIndicator({ step, live, t }: { step: Step; live: boolean; t: TranslateFn }) {
     const at = STEPS.indexOf(step);
     return (
-        <ol className="m-0 mb-6 flex list-none flex-wrap gap-x-6 gap-y-2 p-0" aria-label={t('assignments.steps_label', 'Steps')}>
+        <ol className="cowork-progress" aria-label={t('assignments.steps_label', 'Steps')}>
             {STEPS.map((s, i) => (
-                <li key={s} aria-current={s === step ? 'step' : undefined}
-                    className={`flex items-center gap-2 text-[length:var(--ui-text-sm)] ${i <= at ? 'font-semibold text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`}>
-                    <span aria-hidden="true" className={`flex size-6 items-center justify-center rounded-full border ${i <= at ? 'border-[var(--ui-text)] bg-[var(--ui-bg-selected)]' : 'border-[var(--ui-border-strong)]'}`}>{i + 1}</span>
+                <li key={s} aria-current={s === step ? 'step' : undefined} data-done={i < at}>
+                    <span aria-hidden="true">{i < at ? <Check size={16} /> : i + 1}</span>
                     {live && s === 'test' ? t('cowork_home.confirm.start_ai', 'Start') : stepName(s, t)}
                 </li>
             ))}
@@ -105,30 +106,37 @@ function Describe({ text, setText, busy, error, onNext, onCancel, limit, stepTyp
     const atLimit = limit !== null;
     return (
         <form className={`${PANEL} flex flex-col gap-4 p-4 sm:p-6`} onSubmit={(e) => { e.preventDefault(); onNext(); }} data-testid="assignment-describe" data-tour="cowork-composer">
-            <label htmlFor="assignment-brief" className="text-[length:var(--ui-text-lg)] font-semibold">{t('assignments.describe.label', 'What should Bee do for you?')}</label>
+            <div className="flex flex-col gap-1">
+                <label htmlFor="assignment-brief" className="cowork-setup-heading">{t('assignments.describe.label', 'What should Bee do for you?')}</label>
+                <p id="assignment-hint" className={MUTED}>{t('assignments.describe.hint', 'Say what Bee should do, when, and who gets the result. One or two sentences is enough.')}</p>
+            </div>
             {atLimit && <p role="status" className={MUTED} data-testid="assignment-at-limit">{t('cowork_home.at_limit', 'You have {count} assignments, the most you can have. Delete one to add another.', { count: limit })}</p>}
-            <textarea id="assignment-brief" rows={4} maxLength={4000} className={`${FIELD} resize-y`} value={text} disabled={atLimit || busy} onChange={(e) => setText(e.target.value)}
+            <textarea id="assignment-brief" aria-describedby="assignment-hint" rows={4} maxLength={4000} className={`${FIELD} resize-y`} value={text} disabled={atLimit || busy} onChange={(e) => setText(e.target.value)}
                 placeholder={t('cowork_guide.placeholder', 'For example, remind me every Friday at 16:00 to submit my hours.')} />
-            <p className={MUTED}>{t('assignments.describe.hint', 'Say what Bee should do, when, and who gets the result. One or two sentences is enough.')}</p>
-            {!atLimit && <CoworkBriefOptions stepTypes={stepTypes} onPickStep={(label) => setText(withStep(text, label, t))} t={t} {...model} />}
-            {!busy && !text.trim() && <div className="flex flex-col gap-2">
-                <span className="text-[length:var(--ui-text-sm)] font-medium text-[var(--ui-text-muted)]">{t('assignments.examples.heading', 'Start from an example')}</span>
-                <ExampleChips onPick={setText} />
-            </div>}
+            {!atLimit && !busy && <>
+                <div className="cowork-setup-tools">
+                    {!text.trim() && <span className={MUTED}>{t('assignments.examples.heading', 'Start from an example')}</span>}
+                    <CoworkBriefOptions stepTypes={stepTypes} onPickStep={(label) => setText(withStep(text, label, t))} t={t} {...model} />
+                </div>
+                {!text.trim() && <ExampleChips onPick={setText} />}
+            </>}
             {error && <Banner tone="danger" message={error} />}
-            <div className="flex flex-wrap gap-2">
+            <div className="cowork-wizard-actions">
                 <Button variant="secondary" onClick={onCancel}>{t('assignments.cancel', 'Cancel')}</Button>
-                <Button type="submit" variant="primary" busy={busy} disabled={!text.trim() || atLimit} data-testid="assignment-describe-next">{t('assignments.describe.next', 'Next: review')}</Button>
+                <Button type="submit" variant="primary" busy={busy} disabled={!text.trim() || atLimit} data-testid="assignment-describe-next">{t('assignments.describe.next', 'Next: review')}<ArrowRight size={16} aria-hidden="true" /></Button>
             </div>
         </form>
     );
 }
 
 /** The sentence, what Bee read in it, and the member's own changes; the page moves to Review when a reading arrives. */
-function useDraftOfSentence(modelTier: string) {
+function useDraftOfSentence(modelTier: string, fromHome?: HomeBrief) {
     const [handed] = useState(takeHandedBrief);
-    const [text, setText] = useState(() => handed.brief || keptSentence('new'));
-    useEffect(() => { keepSentence('new', text); }, [text]);
+    const [text, setText] = useState(() => fromHome?.text || handed.brief || keptSentence('new'));
+    useEffect(() => {
+        if (fromHome) fromHome.sync(text);
+        else keepSentence('new', text);
+    }, [text, fromHome]);
     const [choices, setChoices] = useState<ConfirmChoices>({});
     const [step, setStep] = useState<Step>('describe');
     // A step beyond the description needs what was read in it: a reload starts there again, with the sentence.
@@ -149,10 +157,10 @@ function useDraftOfSentence(modelTier: string) {
     const handedRead = useRef(false);
     const submit = cowork.submit;
     useEffect(() => {
-        if (handedRead.current || !handed.brief) return;
+        if (fromHome || handedRead.current || !handed.brief) return;
         handedRead.current = true;
         void submit(handed.brief);
-    }, [handed.brief, submit]);
+    }, [fromHome, handed.brief, submit]);
     const edit = (value: string, clarify = false) => {
         setText(value);
         setConfirmed(null);
@@ -188,13 +196,16 @@ function ReviewStep({ review, unread, catalogue, onChoose, onBack, onNext }: {
     const { view, fixed, asksWhen, asksRecipient } = review;
     const delivery = useDeliveryReview(view, fixed);
     const [editing, setEditing] = useState(false);
+    const guard = useStartGuard(asksWhen || editing ? null : view.payload);
+    const blocked = editing || asksWhen || asksRecipient || delivery.blocked || !!unread?.busy || !view.title.trim() || !!guard.warning;
     return (
         <div className="flex flex-col gap-4">
             <AssignmentReview known={review.known} editing={editing} onEditing={setEditing} view={view} steps={fixed} asksWhen={asksWhen} asksRecipient={asksRecipient} unread={unread} catalogue={catalogue} onChoose={onChoose} onEditDescription={onBack} />
             {delivery.confirmation}
-            <div className="flex flex-wrap gap-2">
+            {guard.warning && <p className={MUTED} role="alert">{guard.warning}</p>}
+            <div className="cowork-wizard-actions">
                 <Button variant="secondary" onClick={onBack}>{t('assignments.back', 'Back')}</Button>
-                <Button variant="primary" disabled={editing || asksWhen || asksRecipient || delivery.blocked || !!unread?.busy || !view.title.trim()} onClick={() => onNext(startPayload(delivery.reviewed, fixed))} data-testid="assignment-review-next">{fixed ? t('assignments.review.next', 'Next: test') : t('cowork_guide.next_start', 'Next, confirm start')}</Button>
+                <Button variant="primary" disabled={blocked} onClick={() => { if (guard.check()) onNext(startPayload(delivery.reviewed, fixed)); }} data-testid="assignment-review-next">{fixed ? t('assignments.review.next', 'Next: test') : t('cowork_guide.next_start', 'Next, confirm start')}<ArrowRight size={16} aria-hidden="true" /></Button>
             </div>
         </div>
     );
@@ -224,7 +235,7 @@ function StartStep({ confirmed, onCreated, test, setStep, open }: {
 }) {
     const back = () => setStep('review');
     if (!confirmed.setup?.steps) return <LiveAssignment payload={confirmed} onBack={back} onCreated={onCreated} />;
-    return <AssignmentTestStep state={test.state} turningOn={test.turningOn} turnOnError={test.turnOnError}
+    return <AssignmentTestStep payload={confirmed} state={test.state} turningOn={test.turningOn} turnOnError={test.turnOnError}
         onStart={() => { void test.start(confirmed); }} onTurnOn={() => { void test.turnOn(); }}
         onAgain={test.again} onStop={() => { void test.stop(); }} stopping={test.stopping} stopError={test.stopError}
         onBack={back} onReword={() => setStep('describe')} onOpen={(id) => open({ kind: 'task', id })} />;
@@ -237,18 +248,22 @@ function currentReview(step: Step, draft: CoworkDraft | null, t: TranslateFn) {
     };
 }
 
-export default function NewAssignment({ close, open }: CoworkSheetPanelProps) {
+export default function NewAssignment({ close, open, panel }: CoworkSheetPanelProps) {
     const { t } = useTranslation();
     const steps = useMayHaveSteps();
     const { availableApps } = useCoworkApps();
     const catalogue = useMemo(() => availableApps.filter((a) => !a.isStep), [availableApps]);
     const list = useCoworkList();
     const { selectedTier, setSelectedTier, modelTiers } = useModelTierSelection({ storageKey: 'coworkPreferredTier', legacyStorageKey: 'coworkTier', defaultTier: 'thinking', taskType: 'automation' });
-    const { text, edit, choices, setChoices, step, setStep, cowork, read, confirmed, setConfirmed } = useDraftOfSentence(selectedTier);
-    const openCreated = (id: string) => { keepSentence('new', ''); open({ kind: 'task', id }); };
+    const fromHome = panel.kind === 'new' ? panel.fromHome : undefined;
+    const { text, edit, choices, setChoices, step, setStep, cowork, read, confirmed, setConfirmed } = useDraftOfSentence(selectedTier, fromHome);
+    const saved = () => { if (fromHome) fromHome.sync(''); else keepSentence('new', ''); };
+    const openCreated = (id: string) => { saved(); open({ kind: 'task', id }); };
     const test = useAssignmentTest({
         fallback: t('assignments.test.failed', 'The test did not work. Open the assignment to see why.'),
-        onTurnedOn: openCreated,
+        onSaved: saved,
+        onExisting: openCreated,
+        onTurnedOn: id => open({ kind: 'task', id }),
     });
     const limit = limitOf(list.data, !!test.again);
     const review = reviewOf(cowork.draft, choices, text, catalogue, steps);
@@ -256,11 +271,11 @@ export default function NewAssignment({ close, open }: CoworkSheetPanelProps) {
     const page = useStepFocus(question ? 'question' : step);
     // Whichever way the test was left, what it showed is over: what is tested next is what the review says then.
     useAdjustOnChange([step], ([was]) => { if (was === 'test') test.reset(); });
-    const leave = () => { keepSentence('new', ''); close(); };
+    const leave = () => { if (!fromHome) keepSentence('new', ''); close(); };
     const header = <PageHeader title={t('assignments.new.title', 'New assignment')} crumbs={[{ label: t('sidebar.cowork', 'Cowork'), onClick: close }]} />;
     return (
         <ItemPage header={header}>
-            <div ref={page} className="mx-auto w-full max-w-[720px]" data-testid="new-assignment">
+            <div ref={page} className="cowork-wizard mx-auto w-full max-w-[720px]" data-testid="new-assignment">
                 <StepIndicator step={step} live={!(review?.fixed ?? steps)} t={t} />
                 {step === 'describe' && <Describe text={text} setText={edit} busy={cowork.submitting} error={cowork.error} onCancel={leave} onNext={() => read(text)}
                     limit={limit} stepTypes={list.data?.stepTypes} model={{ tiers: modelTiers, tier: selectedTier, onTier: setSelectedTier }} />}

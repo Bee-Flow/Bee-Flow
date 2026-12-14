@@ -14,6 +14,7 @@
  * under them, and afterwards every Cowork read is read again, so the card goes once its need is gone.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ChevronRight } from 'lucide-react';
 import { createContext, useCallback, useContext, type ReactNode } from 'react';
 import { useOnce } from './task/useOnce';
 import { ENTER, LEAVE, TINT, useLeave } from './coworkMotion';
@@ -71,9 +72,13 @@ export function NeedFrame({ need, solo, onOpenTask, title, sub, extra, actions, 
     const { ref, mounted, leaving } = useLeave<HTMLElement>(open);
     const overview = useContext(NeedsOverview);
     if (!mounted) return null;
-    if (overview) return <button type="button" className="flex w-full flex-col items-start gap-1 px-4 py-3 text-left hover:bg-[var(--bg-secondary)]"
+    if (overview) return <button type="button" className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[var(--bg-secondary)]"
         data-testid="cowork-need-card" data-kind={need.kind} onClick={() => onOpenTask(need.itemId, 'review')}>
-        <strong>{need.title || t('cowork_home.untitled', 'Untitled assignment')}</strong><span className={META}>{title}</span>
+        <span className="grid min-w-0 gap-1 [overflow-wrap:anywhere]">
+            <strong className="text-[length:var(--ui-text-md)] font-semibold">{need.title || t('cowork_home.untitled', 'Untitled assignment')}</strong>
+            <span className={META}>{title}</span>
+        </span>
+        <ChevronRight className="shrink-0 text-[var(--ui-text-muted)]" size={16} aria-hidden="true" />
     </button>;
     return (
         <article ref={ref} className={`flex flex-col gap-3 p-4 ${leaving ? LEAVE : ENTER} ${solo ? SOLO_TONE[tone] : ''}`} data-testid="cowork-need-card" data-kind={need.kind}>

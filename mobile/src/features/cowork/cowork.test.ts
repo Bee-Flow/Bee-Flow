@@ -175,6 +175,14 @@ describe('proposalFrom — the brief-to-schedule derivation', () => {
         expect(p.payload?.nextRunAt).toBe(new Date(2026, 11, 14, 9).toISOString());
     });
 
+    it('starts on the first named day on or after the requested date, even in a later fortnight', () => {
+        const request = { firstRunDate: '2027-01-20', repeatInterval: 'biweekly', timeOfDay: '09:00', daysOfWeek: ['fri'] };
+        const p = proposalFrom('every other Friday from January 20', request, NOW);
+        expect(p.payload?.nextRunAt).toBe(new Date(2027, 0, 22, 9).toISOString());
+        expect(p.payload?.startNow).toBeUndefined();
+        expect(proposalFrom('since last year', { ...request, firstRunDate: '2025-01-01' }, NOW).payload).toBeNull();
+    });
+
     it('respects a specific date in the request', () => {
         const p = proposalFrom('remind me', { firstRunDate: '2027-01-20', timeOfDay: '09:00' }, NOW);
         expect(p.payload?.nextRunAt).toBe(new Date(2027, 0, 20, 9).toISOString());

@@ -20,22 +20,30 @@ automations, and letting a task ask you first needs one with approvals. See [Tie
 
 On your first visit, Bee demonstrates a weekly digest with sample data. You can pause the introduction or play it again from the three-dot menu. Choose **Talk to Bee** or **Advanced**. Cowork remembers your choice. You can change it under **View**.
 
-1. Tell Bee what you want done and when. Choosing an example only fills in the box. You can edit the text before sending it.
+1. Tell Bee what you want done and when. Choosing an example only fills in the box. You can edit the text before sending it. Choose **Step by step** to carry your text into the setup form, or **Templates** to browse starting points.
 2. Check the proposed work, the first run, the repeat pattern and the recipients. Choose **Change** on a row or **Change my request** to return to your text. If new mail starts the task, check the mailbox. When two are available, choose the one Bee should use.
 3. Check how Bee will deliver the result. If your workspace supports message approval, you can have Bee show you each message first. If it cannot ask before sending, review the addresses and explicitly allow automatic delivery, or remove the recipients.
 4. Choose how to start based on what your workspace supports.
 
-**Set up and test** saves a task that waits for approval. The test can read real data. It simulates changes and delivery. You can leave the page or stop the test. Find it under **Assignments** and review the steps, the test result and any recipients before approving the first real run. If setup fails, open the saved task and try again there.
+**Set up and test** saves a task that waits for approval. The test can read real data. It simulates changes and delivery. You can leave the page or stop the test. Find it under **Assignments** and review the steps, the test result and any recipients before approving the first real run.
+
+If setup fails, you can retry it. Editing the request before retrying replaces the unused setup. If someone has already approved the steps or the task has run, Cowork keeps it and asks you to check the assignment first.
 
 **Turn on** and **Run now** start a task without a test. **Turn on** enables the schedule or event. **Run now** starts work immediately. The task can change data and send messages when it runs.
 
-The orb shows the task’s steps in execution order. It draws app icons as coloured networks. As each step starts, its icon moves forward and the previous step recedes. With reduced motion enabled, the current step appears in a still frame.
+If you lose the connection while saving, check **Assignments** first. If you retry from the same confirmation on the web and Bee finds the saved assignment, it opens that assignment without starting another test or run. A fresh request, even with the same wording, can create a separate assignment.
+
+The orb is still at rest. A new step brings its app icon forward briefly and then settles. With reduced motion enabled, the current step appears in a still frame. Read the status beside the task to follow its progress.
 
 Under **Apps and model**, you can limit the apps for an assignment. The picker checks your connections, access and organisation rules. A saved choice cannot grant access to a disconnected app. When you need only text, choose **Use no apps**.
 
-The home page highlights work waiting for you, a task in progress, the next scheduled run or a recent result. You can pause a scheduled task directly in **Assignments**. Open the task to resume it. Use **Stop** to interrupt work already in progress.
+For recurring work, choose **Change** on the schedule to set a later start date. Bee shows the first matching day. For example, a Friday task starting from a Wednesday first runs that Friday. Leave the optional date empty to use the next available time.
 
-**Assignments** at the top right lists your tasks: what needs you first, then the rest, with the filters **On**, **Paused**, **Finished** and **Shared with me**. In **Advanced** that list stands on the page, under Bee. **Set it up yourself**, templates, **Teamwork** and your **Cowork preferences** are in the three-dot menu. Administrators can also open **Admin rules** there.
+**At a glance** highlights decisions waiting for you, work in progress and upcoming runs. A start time that has passed does not confirm that a task ran. Open the task to check its runs and results.
+
+Use **Pause** to prevent future starts or **Stop** to interrupt work in progress. You can resume an assignment you paused from the same list. Check the trigger in the confirmation before choosing **Resume**. If the task needs approval, a new time or a connection, open the task to resolve that first.
+
+Open **Assignments** at the top right to see what needs you first, then the rest. Filter by **On**, **Paused**, **Finished** or **Shared with me**. With four or more tasks, you can search by name or instructions, or by the owner of a shared task. Press Escape once to clear a search. In **Advanced** the list appears beneath Bee. **Set it up yourself**, templates, **Teamwork** and your **Cowork preferences** are in the three-dot menu. Administrators can also open **Admin rules** there.
 
 A task always has one of these states: On, Running, Testing, Needs you, Failed, Paused, Done, Nothing to do, or
 Ran (its one run ended because you stopped it).
@@ -61,6 +69,10 @@ Everything about one task is under the same four questions the card asked at the
   **Ask me before every change or message**, **Show me each message first**, or **Don't ask** (offered
   after ten good runs). After you let the same message to the same recipient through five times, Cowork
   offers to let that one go on its own; one stop takes that away again.
+
+To repeat every other week, choose **Every two weeks** under **When**, pick a starting date and select the days. For example, choose a Monday and select Monday and Thursday. Bee uses the first Monday and Thursday, skips the following week and repeats. Check the date of the next run and the task’s time zone before saving. Choose another time if the clocks move forward and skip the time you entered.
+
+For a task triggered by email, check the mailbox and filters under **When**. If the previous mailbox becomes unavailable, reconnect it or explicitly choose another mailbox. Check any provider-specific filters before saving.
 
 ### Steps: fixed steps instead of AI every time
 

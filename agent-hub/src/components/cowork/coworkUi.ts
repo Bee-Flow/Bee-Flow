@@ -85,4 +85,4 @@ export const TAG_WARN = `${TAG} bg-[color-mix(in_srgb,var(--warning)_14%,var(--b
 export const TAG_BAD = `${TAG} bg-[color-mix(in_srgb,var(--error)_10%,var(--bg-card))] text-[var(--error-ink)]`;
 export const TAG_ACCENT = `${TAG} bg-[color-mix(in_srgb,var(--accent-primary)_14%,var(--bg-card))] text-[var(--accent-primary)]`;
 /** Work in progress (Running, Testing). */
-export const TAG_LIVE = `${TAG} bg-[color-mix(in_srgb,var(--type-ai)_12%,var(--bg-card))] text-[var(--type-ai)]`;
+export const TAG_LIVE = `${TAG} bg-[var(--ui-info-soft)] text-[color-mix(in_srgb,var(--ui-info)_77%,var(--ui-text))]`;

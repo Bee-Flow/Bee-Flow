@@ -1,11 +1,11 @@
 import type { OrbStep } from '@/api/coworkPlan.types';
 import { useEffect, useRef } from 'react';
-import { Mic, Sparkles, Workflow, Save, ScanLine, Play, Wrench, Eye, Pencil, CircleX, Boxes, Send, Hand } from 'lucide-react';
+import { Mic, Sparkles, Workflow, Save, ScanLine, Play, Wrench, Pencil, CircleX, Boxes, Send, Hand } from 'lucide-react';
 import IntegrationLogo from '@/components/automation/Builder/flow/nodes/IntegrationLogo';
 import { paletteItemForType } from '@/components/automation/Builder/flow/stepPalette';
 import { readOrbGlyph, type NeuralGlyph } from './coworkOrbGlyph';
 
-const ICONS = { thinking: Sparkles, creating: Workflow, saving: Save, testing: ScanLine, executing: Play, repair: Wrench, rest: Eye, edit: Pencil, discard: CircleX, deliver: Send, ask: Hand };
+const ICONS = { thinking: Sparkles, creating: Workflow, saving: Save, testing: ScanLine, executing: Play, repair: Wrench, rest: null, edit: Pencil, discard: CircleX, deliver: Send, ask: Hand };
 export interface OrbWork { flow?: OrbStep[]; focus?: number; action?: keyof typeof ICONS; apps?: (string | null | undefined)[] | null; stepType?: string }
 
 export default function CoworkOrbSources({ action = 'thinking', apps, flow, focus, stepType, onRead }: OrbWork & { onRead: (marks: (NeuralGlyph | null)[]) => void }) {
@@ -16,13 +16,18 @@ export default function CoworkOrbSources({ action = 'thinking', apps, flow, focu
             (step.kind === 'ai' ? Sparkles : step.kind === 'ask' ? Hand : step.kind === 'deliver' ? Send : Boxes),
     })) ?? [];
     const marks = steps.length ? steps : ids.map(id => ({ id, app: id, Icon: id === 'meeting-notes' ? Mic : Boxes }));
-    if (!steps.length || focus === undefined || focus < 0 || focus >= steps.length) {
-        marks.push({ id: 'activity-' + action, app: stepType ? ids[0] : null, Icon: paletteItemForType(stepType ?? '')?.icon ?? ICONS[action] });
+    const fallback = ICONS[action];
+    if (fallback && !steps[focus ?? -1]) {
+        marks.push({ id: 'activity-' + action, app: stepType ? ids[0] : null, Icon: paletteItemForType(stepType ?? '')?.icon ?? fallback });
     }
     const key = JSON.stringify([marks.map(mark => [mark.id, mark.app]), flow?.map(s => [s.type, s.kind]), stepType]);
     useEffect(() => {
         const root = source.current;
         if (!root || typeof CanvasRenderingContext2D === 'undefined' || typeof Path2D === 'undefined') return;
+        if (!root.childElementCount) {
+            onRead([]);
+            return;
+        }
         let version = 0;
         const read = async () => {
             const current = ++version;

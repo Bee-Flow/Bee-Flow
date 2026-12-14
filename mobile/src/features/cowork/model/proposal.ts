@@ -44,14 +44,11 @@ function requiredDateMissing({ firstRunDate, repeatInterval, daysOfWeek }: Compo
 function firstMoment(spec: ComposedCowork | null, now: Date) {
     if (!spec || requiredDateMissing(spec)) return null;
     const { timeOfDay: time, repeatInterval: repeat, daysOfWeek: days, firstRunDate: date } = spec;
-    if (date && !time) return null;
-    if (date && time) {
-        const first = new Date(date + 'T' + time);
-        return first > now && toDateInput(first) === date && toTimeInput(first) === time ? first : null;
-    }
+    if (date && date < toDateInput(now)) return null;
     if (repeat === 'hourly') return advanceByRepeat(now, repeat);
     if (!time) return null;
-    return nextOccurrence(time, days?.length ? days : repeat === 'weekdays' ? WORK_DAYS : null, { now });
+    const first = nextOccurrence(time, days?.length ? days : repeat === 'weekdays' ? WORK_DAYS : null, { now, fromDate: date });
+    return first && first > now && toTimeInput(first) === time ? first : null;
 }
 
 function correctionOf(spec: ComposedCowork | null, runAt: Date | null) {

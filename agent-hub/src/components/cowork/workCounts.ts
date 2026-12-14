@@ -44,11 +44,12 @@ export const APPROVALS_PATH = '/app/approvals';
  * looking for, so Cowork and the bell keep a way to the Approvals page while nothing waits.
  */
 export function useWork() {
-    const items = useCoworkList().data?.items ?? NO_ITEMS;
+    const list = useCoworkList();
+    const items = list.data?.items ?? NO_ITEMS;
     const cards = useCoworkNeedCards(items);
     const approvals = useApprovalsNavQuery(true, false).data;
     const waiting = waitingOf(cards, approvals?.pendingCount ?? 0);
-    return { items, cards, waiting, running: items.filter((item) => isRunning(item) || isMaking(item.planJob)), hasApprovals: approvals?.hasApprovals ?? false };
+    return { list, items, cards, waiting, running: items.filter((item) => isRunning(item) || isMaking(item.planJob)), hasApprovals: approvals?.hasApprovals ?? false };
 }
 
 /** The numbers on the sidebar's Cowork place and its "n running" line. */

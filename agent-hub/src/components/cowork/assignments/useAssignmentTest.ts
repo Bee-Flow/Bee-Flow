@@ -13,17 +13,18 @@
  */
 import { useCallback, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { createCowork, stopCowork } from '@/api/coworkApi';
+import { stopCowork } from '@/api/coworkApi';
 import { approveCoworkPlan } from '@/api/coworkPlanApi';
 import { isMaking, isTesting, passedSetupTest } from '@/api/coworkState';
 import { useCoworkPlanQuery } from '@/api/queries/coworkPlan';
-import { apiJson } from '@/api/typedRequest';
+import { discardCoworkSetup } from '@/api/coworkTask';
 import type { CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
 import type { PlanState, PlanningTestStep } from '@/api/coworkPlan.types';
 import { useTranslation } from '@/hooks/useTranslation';
 import { messageOf } from '@/utils/caughtError';
 import { stopRefusal } from '../stopping';
 import { startMaking } from '../useTaskSetup';
+import { SavedAssignment, useConfirmedCreate } from '../useConfirmedCreate';
 
 export type TestPhase =
     | { phase: 'idle' }
@@ -32,12 +33,16 @@ export type TestPhase =
     | { phase: 'testing'; id: string; step?: PlanningTestStep }
     | { phase: 'tested'; id: string; plan: PlanState }
     | { phase: 'stopped'; id: string }
-    | { phase: 'failed'; id: string | null; message: string };
+    | { phase: 'failed'; id: string | null; message: string; retained?: boolean };
 
 type Payload = CoworkPayload | CoworkTriggerPayload;
 export interface AssignmentTestOptions {
     /** The words a failure falls back on (already translated). */
     fallback: string;
+    /** The held assignment can now be found under Assignments. */
+    onSaved?: () => void;
+    /** Inspect an earlier confirmation without making, testing or approving its steps. */
+    onExisting?: (id: string) => void;
     /** The assignment is on: open its page. */
     onTurnedOn: (id: string) => void;
 }
@@ -105,12 +110,14 @@ function useStopTest(id: string | null) {
 }
 
 /** What is on its way to the server, or was refused by it, before the plan or the run can say where it stands. */
-type Step = { at: 'idle' | 'creating' | 'starting' | 'following' } | { at: 'refused'; message: string };
+type Step = { at: 'idle' | 'creating' | 'starting' | 'following' } | { at: 'refused' | 'retained'; message: string };
 
 export default function useAssignmentTest(options: AssignmentTestOptions) {
-    const { fallback } = options;
+    const { fallback, onSaved, onExisting } = options;
+    const { t } = useTranslation();
     const client = useQueryClient();
     const [created, setCreated] = useState<string | null>(null);
+    const { save } = useConfirmedCreate();
     const [step, setStep] = useState<Step>({ at: 'idle' });
     const busy = useRef(false);
     const plan = useCoworkPlanQuery(step.at === 'following' ? created : null);
@@ -136,17 +143,31 @@ export default function useAssignmentTest(options: AssignmentTestOptions) {
         busy.current = true;
         setStep({ at: 'creating' });
         try {
-            if (created) await apiJson('DELETE /api/cowork/{id}', { params: { id: created } });
+            if (created) {
+                try {
+                    await discardCoworkSetup(created);
+                } catch {
+                    setStep({ at: 'retained', message: t('cowork_routines.test.changed', 'Bee could not replace the previous test. Check the assignment before trying again.') });
+                    return;
+                } finally {
+                    void client.invalidateQueries({ queryKey: ['cowork'] });
+                }
+            }
             setCreated(null);
-            const next = (await createCowork(payload)).id;
+            const next = (await save(payload)).id;
             setCreated(next);
+            onSaved?.();
             await test(next);
         } catch (err) {
-            setStep({ at: 'refused', message: messageOf(err, fallback) });
+            if (err instanceof SavedAssignment) {
+                setCreated(err.id);
+                setStep({ at: 'retained', message: err.message });
+                onExisting?.(err.id);
+            } else setStep({ at: 'refused', message: messageOf(err, fallback) });
         } finally {
             busy.current = false;
         }
-    }, [created, fallback, test]);
+    }, [created, fallback, onSaved, onExisting, test, client, t, save]);
 
     const state = phaseOf({ step, created, plan: plan.data, planError: plan.error, fallback });
     const { turnOn, turningOn, turnOnError } = useTurnOn(state, options);
@@ -154,7 +175,7 @@ export default function useAssignmentTest(options: AssignmentTestOptions) {
     return {
         state, start, turnOn, turningOn, turnOnError: state.phase === 'creating' ? null : turnOnError,
         /** The same assignment once more, after a test that failed or was stopped; nothing to repeat before it exists. */
-        again: created ? () => { void test(created); } : null,
+        again: created && step.at !== 'retained' ? () => { void test(created); } : null,
         stop, stopping, stopError,
         /** Back to the description or the review: what is shown of this test is over. */
         reset: () => { clearStopError(); setStep({ at: 'idle' }); },
@@ -165,6 +186,7 @@ function phaseOf({ step, created, plan, planError, fallback }: {
     step: Step; created: string | null; plan: PlanState | undefined; planError: Error | null; fallback: string;
 }): TestPhase {
     if (step.at === 'idle' || step.at === 'creating') return { phase: step.at };
+    if (step.at === 'retained') return { phase: 'failed', id: created, message: step.message, retained: true };
     if (step.at === 'refused') return { phase: 'failed', id: created, message: step.message };
     if (!created) return { phase: 'creating' };
     if (step.at === 'starting') return { phase: 'setting_up', id: created };

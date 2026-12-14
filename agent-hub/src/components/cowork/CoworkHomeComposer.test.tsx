@@ -46,10 +46,11 @@ const inOrg = (ui: ReactElement, steps = true) => <EntitlementsContext.Provider 
 
 function renderComposer({ steps = true, stepTypes = [] as string[], items = [] as CoworkItem[] } = {}) {
     const onCreated = vi.fn();
+    const openTask = vi.fn();
     const onTemplates = vi.fn();
     const onAskTask = vi.fn();
-    renderWithClient(inOrg(<CoworkHomeComposer items={items} onAskTask={onAskTask} stepTypes={stepTypes} atLimit={false} maxItems={10} onTemplates={onTemplates} onCreated={onCreated} setup={null} />, steps));
-    return { onCreated, onTemplates, onAskTask };
+    renderWithClient(inOrg(<CoworkHomeComposer items={items} openTask={openTask} onAskTask={onAskTask} stepTypes={stepTypes} atLimit={false} maxItems={10} onTemplates={onTemplates} onCreated={onCreated} setup={null} />, steps));
+    return { onCreated, onTemplates, onAskTask, openTask };
 }
 
 const box = () => screen.getByLabelText('Assignment instructions');
@@ -158,6 +159,24 @@ describe('CoworkHomeComposer', () => {
         expect(within(card).queryByLabelText('Add an address')).toBeNull();
     });
 
+    it('opens a recovered task without invoking the new task setup a second time', async () => {
+        serve(WEEKLY);
+        const { openTask, onCreated } = renderComposer();
+        const { user, card } = await write('Every Monday at 09:00, summarise my meetings');
+        expect(created()).toBeUndefined();
+        const request = fetch;
+        vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) => init?.method === 'POST'
+            ? Promise.resolve(jsonResponse({ code: 'cowork_already_created', details: { id: 'original' } }, 409))
+            : request(url, init)));
+        await user.click(within(card).getByRole('button', { name: 'Set up and test' }));
+        await waitFor(() => expect(openTask).toHaveBeenCalledWith('original'));
+        expect(onCreated).not.toHaveBeenCalled();
+        const writes = vi.mocked(fetch).mock.calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET');
+        expect(writes).toHaveLength(1);
+        expect(String(writes[0]?.[0])).toMatch(/\/api\/cowork$/);
+        expect(box()).toHaveValue('');
+    });
+
     it('asks for the missing frequency, day and time under the orb before creating a task', async () => {
         serve({ title: 'Meeting overview', prompt: 'Summarise my meetings' });
         const { onCreated } = renderComposer();
@@ -168,7 +187,7 @@ describe('CoworkHomeComposer', () => {
         expect(within(card).getAllByRole('radio').map(r => r.textContent)).toEqual(['Now', 'Later', 'Repeat']);
         await user.click(within(card).getByRole('radio', { name: 'Repeat' }));
         await user.selectOptions(within(card).getByLabelText('How often'), 'weekly');
-        await user.selectOptions(within(card).getByLabelText('Which day?'), 'mon');
+        await user.click(within(card).getByRole('button', { name: 'Mon (Monday)' }));
         expect(next).toBeDisabled();
         fireEvent.change(within(card).getByLabelText('At what time?'), { target: { value: '15:45' } });
         expect(created()).toBeUndefined();
@@ -447,6 +466,33 @@ describe('CoworkHomeComposer', () => {
         expect(calls.filter(c => c.method === 'POST' && pathOf(c) === '/api/cowork')).toHaveLength(1);
         expect(created()?.body).toMatchObject({ setup: { steps: true, sendsTo: to } });
         expect(screen.queryByText('Review your assignment')).toBeNull();
+    });
+
+    it('keeps the first active week of every other Friday when a time is supplied later', async () => {
+        serve({ ...WEEKLY, firstRunDate: '2099-01-21', repeatInterval: 'biweekly', daysOfWeek: ['fri'], timeOfDay: undefined });
+        renderComposer();
+        const { user, card } = await write('Every other Friday starting January 21, 2099', false);
+        const from = within(card).getByLabelText('From date');
+        expect(from).toHaveValue('2099-01-21');
+        fireEvent.change(within(card).getByLabelText('At what time?'), { target: { value: '09:30' } });
+        const start = within(card).getByRole('button', { name: 'Set up and test' });
+        for (const value of ['2020-01-01', '']) {
+            fireEvent.change(from, { target: { value } });
+            expect(start).toBeDisabled();
+        }
+        fireEvent.change(from, { target: { value: '2099-01-21' } });
+        await user.click(start);
+        await waitFor(() => expect(created()?.body).toMatchObject({
+            nextRunAt: new Date(2099, 0, 23, 9, 30).toISOString(), repeatInterval: 'biweekly', daysOfWeek: ['fri'], timeOfDay: '09:30',
+        }));
+    });
+
+    it('keeps the weekday and date when both are given up front', async () => {
+        serve({ ...WEEKLY, firstRunDate: '2099-01-21', repeatInterval: 'biweekly', daysOfWeek: ['fri'] });
+        renderComposer();
+        const { user, card } = await write('Every other Friday at 09:00 starting January 21, 2099');
+        await user.click(within(card).getByRole('button', { name: 'Set up and test' }));
+        await waitFor(() => expect(created()?.body).toMatchObject({ nextRunAt: new Date(2099, 0, 23, 9).toISOString(), repeatInterval: 'biweekly' }));
     });
 
     it('uses a stated one-off date and asks only for the time', async () => {

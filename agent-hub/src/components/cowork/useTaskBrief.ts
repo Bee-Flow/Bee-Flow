@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import useModelTierSelection from '@/hooks/useModelTierSelection';
 import type { CoworkItem, CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
 import { canTestDraft, confirmView, isClockPayload, missingDestination, needsScheduleAnswer, startPayload, type ConfirmChoices } from './coworkConfirmModel';
+import { startProblem } from './useStartGuard';
 import { takeHandedBrief } from './coworkHandedBrief';
 import type { ComposerSeed } from './coworkSheetPanels';
 import useCoworkApps from './useCoworkApps';
@@ -64,7 +65,7 @@ function useQuickTest(advanced: boolean, choices: ConfirmChoices, setStarting: (
         if (view.sendsToOthers && !canAsk) return null;
         if (missingDestination(draft, view, choices) || (!choices.schedule && needsScheduleAnswer(draft))) return null;
         const payload = startPayload(view, true);
-        if (!isClockPayload(payload)) return null;
+        if (!isClockPayload(payload) || startProblem(payload)) return null;
         setStarting(true);
         return payload;
     };
@@ -90,18 +91,25 @@ interface TaskBriefProps {
     atLimit: boolean;
     seed?: ComposerSeed | null;
     onCreated: (item: CoworkItem, sentence: string) => void;
+    openTask?: (id: string) => void;
 }
 
 export type TaskBrief = ReturnType<typeof useTaskBrief>;
 
-export default function useTaskBrief({ guided, atLimit, seed = null, onCreated }: TaskBriefProps) {
+export default function useTaskBrief({ guided, atLimit, seed = null, onCreated, openTask }: TaskBriefProps) {
     const [handed] = useState(takeHandedBrief);
     const [text, setText] = useState(handed.brief);
     const [choices, setChoices] = useState<ConfirmChoices>({});
     const [advanced, setAdvanced] = useState(false);
     const [starting, setStarting] = useState(false);
     const { selectedTier, setSelectedTier, modelTiers } = useModelTierSelection({ storageKey: 'coworkPreferredTier', legacyStorageKey: 'coworkTier', defaultTier: 'thinking', taskType: 'automation' });
-    const cowork = useCoworkComposer({ confirm: true, mustRead: guided, weeklyOn: handed.weekday });
+    const onExisting = useCallback((id: string) => {
+        setText('');
+        setAdvanced(false);
+        setChoices({});
+        openTask?.(id);
+    }, [openTask]);
+    const cowork = useCoworkComposer({ confirm: true, mustRead: guided, weeklyOn: handed.weekday, onExisting: openTask ? onExisting : undefined });
     const { stop, ...reread } = useReread(cowork, selectedTier);
     const { reset } = cowork;
     const close = useCallback(() => { stop(); setChoices({}); setAdvanced(false); reset(); }, [stop, reset]);

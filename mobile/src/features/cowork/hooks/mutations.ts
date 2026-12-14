@@ -4,6 +4,8 @@
  */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import * as Crypto from 'expo-crypto';
+import { useRef } from 'react';
 
 import { composeCowork, createSchedule, deleteSchedule, resolveReview, runNow, setScheduleActive, stopSchedule } from '../api/endpoints';
 import { coworkKeys } from '../api/keys';
@@ -91,10 +93,13 @@ export function useComposeCowork(onProposal: (proposal: Proposal) => void) {
 /** Create the confirmed schedule. Nothing exists until this runs. */
 export function useCreateSchedule(onCreated: (started: Started) => void) {
     const queryClient = useQueryClient();
+    const request = useRef<{ proposal: Proposal; key: string } | null>(null);
     return useMutation({
         mutationFn: async ({ proposal: p, setup }: { proposal: Proposal; setup: CoworkSetup }) => {
             if (!p.payload) throw new Error('Could not work out when this should run.');
-            return startConfirmed({ ...p.payload, setup }, createSchedule, makePlan);
+            if (request.current?.proposal !== p) request.current = { proposal: p, key: Crypto.randomUUID() };
+            const { key } = request.current;
+            return startConfirmed({ ...p.payload, setup }, body => createSchedule(body, key), makePlan);
         },
         onSuccess: (started) => {
             onCreated(started);

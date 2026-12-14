@@ -1,53 +1,52 @@
-import { createContext, type ReactNode } from 'react';
-import { CalendarClock, ChevronRight, CircleCheck, CircleHelp, Activity } from 'lucide-react';
-import type { CoworkItem } from '@/api/cowork.types';
+import { createContext, useState, type ReactNode } from 'react';
+import { ArrowRight, ChevronRight, CircleUserRound } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { FOCUS_RING, TEXT_SM } from '@/ui/cx';
-import { taskStatus } from '../coworkTaskStatus';
-import { lastLine, nextLine } from '../coworkTaskRowModel';
-import type { useWork } from '../workCounts';
 import type { TaskFocus } from '../CoworkNeedFrame';
+import type { useWork } from '../workCounts';
+import { previewItems, statusesOf, type RecentRow } from './assignmentModel';
+import AssignmentRow from './AssignmentRow';
+import { AssignmentReadFailure } from './AssignmentSearch';
 
-/** The library owns the drawer. The home input knows when it is quiet enough to show this one link. */
 export const ActivitySlot = createContext<ReactNode>(null);
 
-type Work = ReturnType<typeof useWork>;
-
-function highlight({ items, cards }: Work, now: Date) {
-    let next: CoworkItem | undefined;
-    let last: CoworkItem | undefined;
-    for (const item of items) {
-        const status = taskStatus(item, cards);
-        if (status === 'scheduled' && item.isActive && item.nextRunAt && Date.parse(item.nextRunAt) >= now.getTime()
-            && (!next?.nextRunAt || Date.parse(item.nextRunAt) < Date.parse(next.nextRunAt))) next = item;
-        if (item.lastStatus === 'success' && item.lastRunAt && Number.isFinite(Date.parse(item.lastRunAt))
-            && (!last?.lastRunAt || Date.parse(item.lastRunAt) > Date.parse(last.lastRunAt))) last = item;
-    }
-    return { next, last };
+interface Props {
+    work: ReturnType<typeof useWork>;
+    outcomes?: Record<string, string>;
+    open: (id: string, focus?: TaskFocus) => void;
+    showAll: () => void;
 }
 
-export default function HomeActivity({ work, showAll, open }: {
-    work: Work; showAll: () => void; open: (id: string, focus?: TaskFocus) => void;
-}) {
-    const { t, locale } = useTranslation();
-    const now = new Date();
-    const { next, last } = highlight(work, now);
-    const { waiting, running } = work;
-    const link = waiting.total > 0
-        ? { icon: CircleHelp, text: t('cowork_guide.waiting', 'Waiting for you ({count})', { count: waiting.total }), go: showAll }
-        : running.length > 0
-            ? { icon: Activity, text: t('cowork_guide.busy', 'In progress ({count})', { count: running.length }), go: showAll }
-            : next
-                ? { icon: CalendarClock, text: nextLine(next, 'scheduled', t, locale || 'en', now), title: next.title, go: () => open(next.id) }
-                : last && { icon: CircleCheck, text: lastLine(last, t, locale || 'en', now), title: last.title, go: () => open(last.id, 'result') };
-    if (!link) return null;
-    return (
-        <button type="button" className={`mt-3 flex max-w-full items-center gap-2 rounded-[var(--ui-radius-md)] px-3 py-2 text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)] pointer-coarse:min-h-11 ${TEXT_SM} ${FOCUS_RING}`}
-            data-testid="cowork-activity" onClick={link.go} aria-haspopup={link.go === showAll ? 'dialog' : undefined}>
-            <link.icon aria-hidden className="size-4 shrink-0" />
-            <span className="shrink-0 font-medium">{link.text}</span>
-            {link.title && <span className="truncate text-[var(--ui-text-muted)]">{link.title}</span>}
-            <ChevronRight className="size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden />
-        </button>
-    );
+function Attention({ count, onReview }: { count: number; onReview: () => void }) {
+    const { t } = useTranslation();
+    return <button type="button" className="cowork-glance-waiting" onClick={onReview}>
+        <span className="cowork-row-icon"><CircleUserRound aria-hidden="true" size={18} /></span>
+        <span>{t('cowork_guide.waiting', 'Waiting for you ({count})', { count })}</span>
+        <span aria-hidden="true">{t('cowork_routines.home.review', 'Review')}<ChevronRight size={15} /></span>
+    </button>;
+}
+
+/** One decision link and the nearest starts. Keep the just-paused row within reach to undo it. */
+export default function HomeActivity({ work, outcomes, open, showAll }: Props) {
+    const { t } = useTranslation();
+    const [recent, setRecent] = useState<RecentRow | null>(null);
+    const [flash, setFlash] = useState('');
+    const { items, cards, waiting, list } = work;
+    if (!items.length && !waiting.total && !list.error) return null;
+    const statuses = statusesOf(items, cards, outcomes);
+    const shown = previewItems(items, cards, statuses, waiting.total ? 2 : 3, recent);
+    return <section className="cowork-glance" aria-labelledby="cowork-glance-title" data-testid="cowork-activity">
+        <div className="cowork-glance-header">
+            <h2 id="cowork-glance-title">{t('cowork_routines.home.overview', 'At a glance')}</h2>
+            <button type="button" onClick={showAll} aria-haspopup="dialog">
+                {t('cowork_routines.home.view_all', 'View all')}<ArrowRight size={15} aria-hidden="true" />
+            </button>
+        </div>
+        {list.error && <AssignmentReadFailure stale={!!list.data} retry={list.refetch} />}
+        {!!waiting.total && <Attention count={waiting.total} onReview={showAll} />}
+        {flash && <p role="status" className="cowork-glance-feedback">{flash}</p>}
+        {!!shown.length && <ul className="cowork-glance-rows">{shown.map((item, index) =>
+            <AssignmentRow key={item.id} compact item={item} changeWaits={cards.some(c => c.itemId === item.id && c.kind === 'change')} status={statuses.get(item.id) ?? 'scheduled'}
+                onOpen={focus => open(item.id, focus)} onDone={message => { setRecent({ id: item.id, index }); setFlash(message); }} />
+        )}</ul>}
+    </section>;
 }

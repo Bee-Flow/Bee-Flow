@@ -1,5 +1,5 @@
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
-import type { CoworkTriggerPayload } from '@/api/cowork.types';
+import type { CoworkTriggerPayload, MailProvider } from '@/api/cowork.types';
 import type { ConfirmRowProps } from './CoworkConfirmRows';
 import { mailProviderLabel } from './mailTrigger';
 import { FIELD, META } from './coworkUi';
@@ -16,16 +16,22 @@ export function MailSource({ view, onChoose }: Pick<ConfirmRowProps, 'view' | 'o
     const { t } = useTranslation();
     const mail = view.mail;
     if (!mail) return null;
-    const label = t('cowork_guide.mailbox', 'Mailbox');
     if (mail.providers.length === 1) return <span className="block font-medium">{mailProviderLabel(mail.providers[0], t)}</span>;
+    return <MailboxChoice providers={mail.providers} selected={mail.selected} onSelect={mailProvider => onChoose({ mailProvider })} />;
+}
+
+export function MailboxChoice({ providers, selected, onSelect, disabled }: {
+    providers: readonly MailProvider[]; selected?: MailProvider | null; onSelect: (provider: MailProvider) => void; disabled?: boolean;
+}) {
+    const { t } = useTranslation();
     return <label className="mt-1 flex flex-wrap items-center gap-2">
-        <span className={META}>{label}</span>
-        <select className={FIELD} value={mail.selected ?? ''} required onChange={event => {
-            const provider = mail.providers.find(p => p === event.target.value);
-            if (provider) onChoose({ mailProvider: provider });
+        <span className={META}>{t('cowork_guide.mailbox', 'Mailbox')}</span>
+        <select className={FIELD} value={selected ?? ''} disabled={disabled} required onChange={event => {
+            const provider = providers.find(p => p === event.target.value);
+            if (provider) onSelect(provider);
         }}>
             <option value="" disabled>{t('cowork_guide.choose_mailbox', 'Choose a mailbox')}</option>
-            {mail.providers.map(p => <option key={p} value={p}>{mailProviderLabel(p, t)}</option>)}
+            {providers.map(p => <option key={p} value={p}>{mailProviderLabel(p, t)}</option>)}
         </select>
     </label>;
 }

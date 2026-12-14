@@ -7,8 +7,10 @@ import { useId, useState } from 'react';
 import type { CoworkPayload } from '@/api/cowork.types';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import CoworkActivity from './CoworkActivity';
-import { schedulePartOf, timeOf, WEEK_DAYS, withTime, type SchedulePart } from './coworkConfirmModel';
-import { advanceByRepeat, COWORK_REPEAT_OPTIONS, resolveWhen, toDateInput, toTimeInput } from './coworkSchedule';
+import ScheduleDays from './ScheduleDays';
+import { useRefreshAt } from './useStartGuard';
+import { timeOf, type SchedulePart } from './coworkConfirmModel';
+import { advanceByRepeat, COWORK_REPEAT_OPTIONS, nextOccurrence, resolveWhen, toDateInput, toTimeInput, WEEK_DAYS, WORK_DAYS } from './coworkSchedule';
 import CoworkTimeField from './CoworkTimeField';
 import { ALERT, BUTTON_PRIMARY, FIELD, LINK_INLINE, META } from './coworkUi';
 import { SegmentedControl } from '@/ui/SegmentedControl';
@@ -17,6 +19,7 @@ interface Props {
     payload: CoworkPayload;
     knownTime?: string;
     firstDate?: string;
+    fromDate?: string;
     once: boolean;
     submitLabel: string;
     /** The sentence asked for a start on each new e-mail, which cannot be offered: why. */
@@ -32,6 +35,7 @@ const weekly = (repeat: string) => repeat === 'weekly' || repeat === 'biweekly';
 type Moment = 'now' | 'later' | 'repeat';
 const momentOf = (repeat: string): Moment | '' => (repeat === 'now' ? 'now' : repeat === 'once' ? 'later' : repeat ? 'repeat' : '');
 const dated = (repeat: string) => ['once', 'monthly', 'quarterly', 'yearly'].includes(repeat);
+const canStartLater = (repeat: string) => weekly(repeat) || repeat === 'daily' || repeat === 'weekdays';
 
 const SOON: ReadonlySet<string> = new Set(['now', 'hourly']);
 
@@ -42,39 +46,41 @@ function startingSoon(repeat: 'now' | 'hourly', now: Date): SchedulePart {
         : { repeatInterval: repeat, nextRunAt: advanceByRepeat(now, repeat)!.toISOString() };
 }
 
-function chosenSchedule(payload: CoworkPayload, repeat: string, day: string, date: string, time: string): SchedulePart | null {
-    const repeatInterval = repeat === 'once' ? null : repeat;
-    const now = new Date();
-    if (!repeat) return null;
-    if (SOON.has(repeat)) return startingSoon(repeat as 'now' | 'hourly', now);
-    if (!time) return null;
-    if (dated(repeat)) {
-        const first = resolveWhen('custom', { date, time, now });
-        if (!first || first <= now) return null;
-        return { repeatInterval, nextRunAt: first.toISOString(), ...(repeatInterval ? { timeOfDay: time } : {}) };
-    }
-    const daysOfWeek = day ? [day] : payload.daysOfWeek;
-    if (weekly(repeat) && !daysOfWeek?.length) return null;
-    return schedulePartOf(withTime({ ...payload, repeatInterval, daysOfWeek }, time, now));
+export type ScheduleGap = 'moment' | 'how_often' | 'day' | 'date' | 'time' | 'past' | 'invalid';
+interface Choice { repeat: string; days: string[]; date: string; time: string; datedRepeat: boolean }
+
+/** A specific start and a repeat on selected days have different date rules. For a fortnight,
+ * the first matching day on or after the selected date sets the first active week. */
+function firstMoment({ repeat, days, date, time }: Choice, now: Date) {
+    if (dated(repeat)) return resolveWhen('custom', { date, time });
+    const allowed = weekly(repeat) ? days : repeat === 'weekdays' ? WORK_DAYS : null;
+    return nextOccurrence(time, allowed, { now, fromDate: date || undefined });
 }
 
-/** What is still missing from the answer; 'past': the moment chosen has passed. Null when it is complete. */
-export type ScheduleGap = 'moment' | 'how_often' | 'day' | 'date' | 'time' | 'past' | 'invalid' | null;
+function missingField({ repeat, days, date, time, datedRepeat }: Choice, now: Date): ScheduleGap | null {
+    if (weekly(repeat) && !days.length) return 'day';
+    if ((dated(repeat) || datedRepeat) && !date) return 'date';
+    if (date && date < toDateInput(now)) return 'past';
+    return time ? null : 'time';
+}
 
-function gapOf(repeat: string, needsWeekday: boolean, day: string, date: string, time: string): ScheduleGap {
+function chosenSchedule(choice: Choice, now = new Date()): SchedulePart | ScheduleGap {
+    const { repeat, days, date, time } = choice;
     if (!repeat) return 'moment';
     if (repeat === 'pick') return 'how_often';
-    if (SOON.has(repeat)) return null;
-    if (needsWeekday && !day) return 'day';
-    if (dated(repeat) && !date) return 'date';
-    if (!time) return 'time';
-    if (!dated(repeat)) return null;
-    const first = resolveWhen('custom', { date, time });
-    if (!first || toDateInput(first) !== date || toTimeInput(first) !== time) return 'invalid';
-    return first <= new Date() ? 'past' : null;
+    if (SOON.has(repeat)) return startingSoon(repeat as 'now' | 'hourly', now);
+    const gap = missingField(choice, now);
+    if (gap) return gap;
+    const first = firstMoment(choice, now);
+    if (!first || toTimeInput(first) !== time || (dated(repeat) && toDateInput(first) !== date)) return 'invalid';
+    if (first <= now) return 'past';
+    return {
+        repeatInterval: repeat === 'once' ? null : repeat, nextRunAt: first.toISOString(),
+        ...(weekly(repeat) ? { daysOfWeek: days } : {}), ...(repeat === 'once' ? {} : { timeOfDay: time }),
+    };
 }
 
-type ScheduleInput = Pick<Props, 'payload' | 'knownTime' | 'firstDate' | 'once'> & {
+type ScheduleInput = Pick<Props, 'payload' | 'knownTime' | 'firstDate' | 'fromDate' | 'once'> & {
     /** It has a moment already, and the owner changes it: everything can be chosen again, starting from what it is. */
     change?: boolean;
 };
@@ -82,38 +88,51 @@ type ScheduleInput = Pick<Props, 'payload' | 'knownTime' | 'firstDate' | 'once'>
 /** The repeat the sentence named, as the fields know it; '' when it named none. */
 const namedRepeat = ({ payload, once }: ScheduleInput): string => payload.repeatInterval || (payload.daysOfWeek?.length ? 'weekly' : once ? 'once' : '');
 
-/** What the fields start with when the moment is asked: what the sentence said of it. */
-function askedStart(input: ScheduleInput) {
-    const named = namedRepeat(input);
-    return { cadence: named, repeat: named, day: '', time: input.knownTime || input.payload.timeOfDay || '', date: input.firstDate || '' };
+function initialDate(input: ScheduleInput, repeat: string) {
+    const first = new Date(input.payload.nextRunAt);
+    const hasDate = input.change && !input.payload.startNow && Number.isFinite(first.getTime());
+    if (!hasDate) return input.firstDate || input.fromDate || '';
+    if (dated(repeat) || repeat === 'biweekly' || input.fromDate) return toDateInput(first);
+    // Keep a manually deferred series, but let an ordinary time edit pick the next matching day.
+    const days = repeat === 'weekdays' ? WORK_DAYS : input.payload.daysOfWeek;
+    const usual = nextOccurrence(timeOf(input.payload), days);
+    return usual && toDateInput(first) > toDateInput(usual) ? toDateInput(first) : '';
 }
 
-/** What they start with when it is changed: the moment it has now. */
-function changeStart(input: ScheduleInput) {
-    const { payload } = input;
+function initialChoice(input: ScheduleInput) {
+    const { payload, change } = input;
     const named = namedRepeat(input);
-    if (payload.startNow && !named) return { cadence: '', repeat: 'now', day: '', time: '', date: '' };
-    const repeat = named || 'once';
-    const first = payload.startNow ? '' : toDateInput(new Date(payload.nextRunAt));
-    return { cadence: '', repeat, day: payload.daysOfWeek?.[0] ?? '', time: payload.startNow ? '' : timeOf(payload), date: dated(repeat) ? first : '' };
+    const repeat = change && !named ? (payload.startNow ? 'now' : 'once') : named;
+    const time = change ? (payload.startNow ? '' : timeOf(payload)) : input.knownTime || payload.timeOfDay || '';
+    const days = WEEK_DAYS.filter(day => payload.daysOfWeek?.includes(day));
+    const date = initialDate(input, repeat);
+    return { cadence: change ? '' : named, repeat, days, time, date };
 }
 
 export function useScheduleInput(props: ScheduleInput) {
-    const [start] = useState(() => (props.change ? changeStart(props) : askedStart(props)));
+    const [start] = useState(() => initialChoice(props));
     const { cadence } = start;
     const [repeat, setRepeat] = useState(start.repeat);
-    const [day, setDay] = useState(start.day);
+    const [days, setDays] = useState<string[]>(start.days);
     const [time, setTime] = useState(start.time);
-    const [date, setDate] = useState(start.date);
-    // Several days can only be kept as they are: the day field holds one.
-    const keepsDays = weekly(repeat) && (!props.change || (props.payload.daysOfWeek?.length ?? 0) > 1);
-    const payload = keepsDays ? props.payload : { ...props.payload, daysOfWeek: undefined };
-    const needsWeekday = weekly(repeat) && !payload.daysOfWeek?.length;
-    // 'pick': Repeat is chosen, how often not yet.
-    const answer = () => gap ? null : chosenSchedule(payload, repeat, needsWeekday ? day : '', date, time);
-    const timeOnly = !!cadence && !needsWeekday && (!dated(repeat) || !!props.firstDate);
-    const gap = gapOf(repeat, needsWeekday, day, date, time);
-    return { cadence, repeat, setRepeat, needsWeekday, day, setDay, date, setDate, time, setTime, timeOnly, answer, gap };
+    // Switching the frequency must not carry a fortnight's anchor into a daily schedule.
+    const [dates, setDates] = useState(() => ({ [start.repeat]: start.date }));
+    const date = dates[repeat] || '';
+    const setDate = (value: string) => setDates(current => ({ ...current, [repeat]: value }));
+    const needsWeekday = weekly(repeat) && (props.change || !start.days.length);
+    const datedRepeat = !!props.fromDate && start.repeat === repeat && canStartLater(repeat);
+    const choice = { repeat, days, date, time, datedRepeat };
+    const result = chosenSchedule(choice);
+    const gap = typeof result === 'string' ? result : null;
+    useRefreshAt(typeof result === 'string' || SOON.has(repeat) ? null : Date.parse(result.nextRunAt));
+    // Re-evaluate the clock on submit even when the form was left open for a while.
+    const answer = () => {
+        const current = chosenSchedule(choice);
+        return typeof current === 'string' ? null : current;
+    };
+    const timeOnly = !!cadence && !needsWeekday && !datedRepeat && (!dated(repeat) || !!props.firstDate);
+    const showFrom = canStartLater(repeat) && !timeOnly;
+    return { cadence, repeat, setRepeat, needsWeekday, days, setDays, date, setDate, datedRepeat, showFrom, time, setTime, timeOnly, answer, gap };
 }
 
 export function mailGapWords(gap: NonNullable<Props['mailGap']>, t: TranslateFn): string {
@@ -145,24 +164,23 @@ function MomentChoice({ repeat, setRepeat, t }: { repeat: string; setRepeat: (re
 const asksTime = (repeat: string, knownTime?: string) => !!repeat && !['hourly', 'now', 'pick'].includes(repeat) && !knownTime;
 
 /** The moment chosen has passed: said, with what to do, next to the fields. */
-function PastMoment({ gap, t }: { gap: ScheduleGap; t: TranslateFn }) {
+function PastMoment({ gap, t }: { gap: ScheduleGap | null; t: TranslateFn }) {
     if (gap === 'invalid') return <p role="alert" className={`basis-full ${ALERT}`}>{t('cowork_guide.invalid_time', 'That time does not exist on this date. Choose a different time.')}</p>;
     if (gap !== 'past') return null;
     return <p role="alert" className={`basis-full ${ALERT}`}>{t('cowork_home_flow.when.past', 'That moment has passed. Choose a later date or time.')}</p>;
 }
 
 export function ScheduleFields({ input, knownTime, firstDate }: { input: ReturnType<typeof useScheduleInput>; knownTime?: string; firstDate?: string }) {
-    const { t, locale } = useTranslation();
-    const { cadence, repeat, setRepeat, needsWeekday, day, setDay, date, setDate, time, setTime, timeOnly, gap } = input;
+    const { t } = useTranslation();
+    const { cadence, repeat, setRepeat, needsWeekday, days, setDays, date, setDate, time, setTime, timeOnly, gap } = input;
     const timeId = useId();
     const correct = gap === 'past' || gap === 'invalid';
     return <>
         {!cadence && <MomentChoice repeat={repeat} setRepeat={setRepeat} t={t} />}
-        {needsWeekday && <label className="grid gap-1">{t('cowork_home.confirm.which_day', 'Which day?')}
-            <select required className={FIELD} value={day} onChange={event => setDay(event.target.value)}>
-                <option value="" disabled>—</option>
-                {WEEK_DAYS.map((value, i) => <option key={value} value={value}>{new Date(2024, 0, 8 + i, 12).toLocaleDateString(locale, { weekday: 'long' })}</option>)}
-            </select>
+        {needsWeekday && <ScheduleDays days={days} onChange={setDays} />}
+        {input.showFrom && <label className="grid gap-1">{input.datedRepeat ? t('cowork_routines.schedule.from', 'From date')
+            : t('cowork_routines.schedule.optional_start', 'From date (optional)')}
+            <input required={input.datedRepeat} className={FIELD} type="date" min={toDateInput(new Date())} value={date} onChange={event => setDate(event.target.value)} />
         </label>}
         {dated(repeat) && (!firstDate || correct || date !== firstDate) && <label className="grid gap-1">{t('cowork.when.date_aria', 'Date')}
             <input required className={FIELD} type="date" min={toDateInput(new Date())} value={date} onChange={event => setDate(event.target.value)} />

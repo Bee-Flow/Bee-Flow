@@ -1,7 +1,7 @@
 // A task's Settings as data (./coworkTaskSettingsModel.ts): "Save and test" exactly when the steps must be made again,
 // what a save of each row sends (its own fields, nothing else), and which start goes through PUT /start.
 import { describe, expect, it } from 'vitest';
-import { canSave, changeOf, draftOf, mustRebuild, otherZone, rowChanged, saveEffect, startChoiceOf } from './coworkTaskSettingsModel';
+import { canSave, changeOf, clockProblem, draftOf, mustRebuild, otherZone, rowChanged, saveEffect, startChoiceOf } from './coworkTaskSettingsModel';
 import type { CoworkItem } from '@/api/cowork.types';
 
 const ITEM: CoworkItem = {
@@ -11,6 +11,44 @@ const ITEM: CoworkItem = {
 const NOW = new Date('2026-11-24T10:00:00');
 
 describe('coworkTaskSettingsModel', () => {
+    it('keeps the anchor week and all selected days when changing a fortnightly task', () => {
+        const draft = draftOf({ ...ITEM, timezone: 'Europe/Amsterdam', repeatInterval: 'biweekly',
+            daysOfWeek: ['thu', 'mon'], nextRunAt: '2026-12-07T08:00:00Z' }, null, 'ai', NOW);
+        expect(changeOf('when', { ...draft, time: '10:15' }, NOW)).toMatchObject({
+            daysOfWeek: ['mon', 'thu'], repeatInterval: 'biweekly', timeOfDay: '10:15', nextRunAt: '2026-12-07T09:15:00.000Z',
+        });
+        expect(changeOf('when', { ...draft, days: ['thu'] }, NOW)?.nextRunAt).toBe('2026-12-10T08:00:00.000Z');
+        expect(changeOf('when', { ...draft, days: [] }, NOW)).toBeNull();
+        const past = { ...draft, date: '2026-11-23', days: ['thu'] };
+        expect(clockProblem(past, NOW)).toBe('past');
+        expect(changeOf('when', past, NOW)).toBeNull();
+        expect(changeOf('when', { ...draft, repeat: 'daily' }, NOW)?.daysOfWeek).toBeNull();
+    });
+
+    it.each(['weekly', 'daily', 'weekdays'])('preserves a delayed %s start on a time-only edit', repeatInterval => {
+        const later = draftOf({ ...ITEM, timezone: 'Europe/Amsterdam', repeatInterval,
+            daysOfWeek: repeatInterval === 'weekly' ? ['mon'] : null, nextRunAt: '2027-01-18T08:00:00Z' }, null, 'ai', NOW);
+        expect(later.deferred).toBe(true);
+        expect(changeOf('when', { ...later, time: '10:15' }, NOW)?.nextRunAt).toBe('2027-01-18T09:15:00.000Z');
+        expect(draftOf(ITEM, null, 'ai', NOW).deferred).toBeFalsy();
+    });
+
+    it('keeps legacy lists of weekdays when no repeat interval was stored', () => {
+        const draft = draftOf({ ...ITEM, repeatInterval: null, daysOfWeek: ['tue', 'thu'] }, null, 'ai', NOW);
+        expect(changeOf('when', draft, NOW)).toMatchObject({ repeatInterval: 'weekly', daysOfWeek: ['tue', 'thu'] });
+    });
+
+    it('checks a date on the task clock, including the missing and doubled hours in Amsterdam', () => {
+        const item = { ...ITEM, timezone: 'Europe/Amsterdam', repeatInterval: null, daysOfWeek: null };
+        const draft = { ...draftOf(item, null, 'ai', NOW), date: '2027-03-28' };
+        expect(changeOf('when', { ...draft, time: '01:30' }, NOW)?.nextRunAt).toBe('2027-03-28T00:30:00.000Z');
+        expect(clockProblem({ ...draft, time: '02:30' }, NOW)).toBe('invalid');
+        expect(changeOf('when', { ...draft, date: '2027-10-31', time: '02:30' }, NOW)?.nextRunAt).toBe('2027-10-31T00:30:00.000Z');
+        for (const patch of [{ time: '' }, { time: '25:01' }, { date: '' }, { date: '2027-02-29' }, { date: '2026-11-23' }, { time: '02:30' }]) {
+            expect(changeOf('when', { ...draft, ...patch }, NOW)).toBeNull();
+        }
+    });
+
     it('asks to rebuild the steps of a task with fixed steps when its sentence, its start or its apps change, not for a new name or time', () => {
         const initial = draftOf(ITEM, null, 'steps', NOW);
         expect(mustRebuild({ ...initial, title: 'Monday digest', time: '07:30' }, initial)).toBe(false);
@@ -50,7 +88,13 @@ describe('coworkTaskSettingsModel', () => {
         const clock = changeOf('when', { ...initial, repeat: 'weekly', days: ['wed', 'mon'] }, NOW);
         expect(clock).toMatchObject({ triggerKind: 'schedule', repeatInterval: 'weekly', daysOfWeek: ['mon', 'wed'], timeOfDay: '09:00' });
         expect(clock).not.toHaveProperty('title');
-        expect(changeOf('when', { ...initial, kind: 'email' }, NOW)).toMatchObject({ triggerKind: 'app_event', trigger: { provider: 'gmail', event: 'mail.new' } });
+        const byMail = { ...initial, kind: 'email', mode: 'steps' } as const;
+        expect(changeOf('when', byMail, NOW)).toBeNull();
+        const mail = { provider: 'msgraph', event: 'mail.new' } as const;
+        expect(changeOf('when', { ...byMail, mail }, NOW)).toMatchObject({ triggerKind: 'app_event', trigger: mail });
+        expect(canSave('when', { ...byMail, mail, mode: 'ai' })).toBe(false);
+        expect(canSave('when', { ...byMail, mail: { ...mail, filter: { folder: ' ' } } })).toBe(false);
+        expect(canSave('when', { ...byMail, mail: { ...mail, filter: { mailbox: 'bad@' } } })).toBe(false);
         expect(changeOf('when', { ...initial, kind: 'row', tableId: 't1' }, NOW)).toBeNull();
     });
 

@@ -4,7 +4,7 @@
  */
 import { useContext, useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
 import { useStartExamples } from './assignments/ExampleChips';
-import { FOCUS_RING, TEXT_SM } from '@/ui/cx';
+import { SetupLinks, Welcome } from './CoworkStart';
 import { ActivitySlot } from './assignments/HomeActivity';
 import { TaskMessageInput } from './task/TaskMessageInput';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -99,27 +99,24 @@ function AtLimitLine({ count }: { count: number }) {
     </p>;
 }
 
-const START_BUTTON = `inline-flex min-h-9 items-center justify-center gap-2 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-3 py-1 font-medium text-[var(--ui-text)] hover:border-[var(--ui-border-strong)] hover:bg-[var(--ui-bg-subtle)] pointer-coarse:min-h-11 ${TEXT_SM} ${FOCUS_RING}`;
-
 /** Everyday examples only fill the input. The person can change the request before Bee even reads it. */
 function StartLine({ fill }: { fill: (example: string) => void }) {
     const { t } = useTranslation();
     const examples = useStartExamples();
-    return <div className="flex w-full max-w-[42rem] flex-col items-center gap-3 text-center" data-testid="cowork-start-line">
-        <p className={`m-0 text-[var(--ui-text-muted)] ${TEXT_SM}`}>{t('cowork_guide.start', 'Once or on a schedule. You’ll see the details before you start.')}</p>
-        <div className="cowork-start-options flex max-w-full flex-wrap justify-center gap-2">
-            {examples.map(({ icon: Icon, label, example }, index) =>
-                <button key={label} type="button" className={START_BUTTON} onClick={() => fill(example)} data-testid={index === 0 ? 'cowork-start-example' : undefined}>
-                    <Icon aria-hidden className="size-4 shrink-0 text-[var(--ui-text-muted)]" />{label}
-                </button>)}
-        </div>
+    return <div className="cowork-examples" role="group" aria-label={t('cowork_routines.home.examples', 'Examples to edit')}>
+        {examples.map(({ icon: Icon, label, short, example }, index) =>
+            <button type="button" key={label} onClick={() => fill(example)} title={example} aria-label={label} data-testid={index === 0 ? 'cowork-start-example' : undefined}>
+                <Icon size={16} strokeWidth={1.7} aria-hidden="true" />
+                <span className="cowork-example-full">{label}</span>
+                <span className="cowork-example-short">{short}</span>
+            </button>)}
     </div>;
 }
 
-/** The start line shows on the home's own empty box, while Bee says and asks nothing. */
-function showsStart(props: BeeInputProps, bee: Pick<ReturnType<typeof useBeeHome>, 'busy' | 'queued' | 'responses' | 'choices' | 'surface' | 'failed' | 'held' | 'notice'>): boolean {
+/** Keep the starter controls in place while typing, until a conversation begins. */
+function isWelcome(props: BeeInputProps, bee: Pick<ReturnType<typeof useBeeHome>, 'busy' | 'queued' | 'responses' | 'choices' | 'surface' | 'failed' | 'held' | 'notice'>): boolean {
     const quiet = ![bee.busy, bee.queued, bee.responses.length, bee.choices, bee.surface, bee.failed, bee.held, bee.notice, props.engaged, props.error, props.failure].some(Boolean);
-    return quiet && !props.advanced && !props.taskId && !props.destinations?.embedded && !props.text.trim();
+    return quiet && !props.advanced && !props.taskId && !props.destinations?.embedded;
 }
 
 /** What is typed, or the sentence that is open, is kept for this tab: leaving or a reload never loses it. */
@@ -158,7 +155,9 @@ function UnderBox({ props, idle }: { props: BeeInputProps; idle: boolean }) {
     const { edit, inputRef } = props;
     const activity = useContext(ActivitySlot);
     if (idle) return <>
-        {props.atLimit ? <AtLimitLine count={props.maxItems ?? props.items.length} /> : <StartLine fill={(example) => { edit(example); inputRef.current?.focus(); }} />}
+        {props.atLimit ? <AtLimitLine count={props.maxItems ?? props.items.length} /> : <div className="cowork-suggestions">
+            {!props.text.trim() && <StartLine fill={(example) => { edit(example); inputRef.current?.focus(); }} />}
+        </div>}
         {activity}
     </>;
     // Said before typing (the advanced home says it itself). The box stays open: it is also how an assignment is paused, changed or asked about.
@@ -176,14 +175,12 @@ export default function CoworkBeeInput(props: BeeInputProps) {
     useHomeTransfer(props, bee.receive);
     useKept(props, bee);
     const failure = failureOf(props, bee);
-    const idle = showsStart(props, bee);
-    const { t } = useTranslation();
+    const idle = isWelcome(props, bee);
+    const welcome = idle && !props.atLimit;
     const dialog = useEscape(busy && asked ? bee.stop : onEscape);
-    return <div ref={dialog} className="cowork-bee-dialog">
+    return <div ref={dialog} className="cowork-bee-dialog" data-welcome={welcome}>
         {!destinations?.embedded && <div className="cowork-welcome-orb"><CoworkOrb tone={busy ? 'thinking' : 'rest'} {...props.orb} /></div>}
-        {idle && !props.atLimit && <h2 className="m-0 text-center text-[clamp(1.125rem,3cqw,1.5rem)] font-semibold tracking-tight text-[var(--ui-text)]">
-            {t('cowork_guide.heading', 'What would you like Bee to do?')}
-        </h2>}
+        {welcome && <Welcome blank={!text.trim()} />}
         <HasTaskOrb.Provider value><div className="cowork-home-context">
             {props.children}
             {choices && <TaskChoices choices={choices} pick={bee.pick} empty={destinations?.emptyTasks} />}
@@ -197,6 +194,7 @@ export default function CoworkBeeInput(props: BeeInputProps) {
         </div></HasTaskOrb.Provider>
         <div className="cowork-conversation" data-bee-pending={Boolean(queued)}>
             <TaskMessageInput text={text} setText={edit} inputRef={inputRef} send={() => { void bee.submit(); }} busy={busy || !!queued}
+                starter={welcome} tools={welcome && <SetupLinks text={text} edit={edit} destinations={destinations} />}
                 {...boxIds(props.advanced)} maxLength={4000} />
         </div>
         <UnderBox props={props} idle={idle} />

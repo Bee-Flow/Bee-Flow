@@ -7,7 +7,7 @@ import type { NeedCardData } from '../coworkNeedsModel';
 import CoworkNeedCard from '../CoworkNeedCard';
 import CoworkStatusPill from '../CoworkStatusPill';
 import { whenLine } from '../coworkOverviewModel';
-import { fullTimestamp } from '../coworkFormat';
+import { lastLine } from '../coworkTaskRowModel';
 import { startsByItself } from '../coworkTaskStatus';
 import type { TaskFocus } from '../CoworkNeedFrame';
 import type { CoworkSheetPanelProps } from '../coworkSheetPanels';
@@ -37,14 +37,14 @@ function saysNext(item: CoworkItem, { status, latest }: Facts): boolean {
 export function StatusLine({ item, facts, testId, t }: { item: CoworkItem; facts: Facts; testId?: string; t: TranslateFn }) {
     const { locale } = useTranslation();
     const next = saysNext(item, facts) ? nextMoment(item, t, locale) : null;
-    const last = facts.latest && !facts.live ? fullTimestamp(facts.latest.startedAt, t) : null;
-    const parts = [
-        whenLine(item, t),
-        next ? t('cowork_task.result.next', 'Next: {when}', { when: next }) : null,
-        last ? t('cowork_task.head.last_run', 'Last run: {when}', { when: last }) : null,
-    ];
-    return <p className="m-0 flex flex-wrap items-center gap-2" data-testid={testId}>
-        <CoworkStatusPill status={facts.status} animate={false} /><span className={META} data-testid="cowork-task-when">{parts.filter(Boolean).join(' · ')}</span>
+    const last = facts.latest && !facts.live ? lastLine({ lastRunAt: facts.latest.startedAt, timezone: item.timezone }, t, locale) : null;
+    return <p className="cowork-task-timing m-0 flex flex-wrap items-center gap-2" data-testid={testId}>
+        <CoworkStatusPill status={facts.status} animate={false} />
+        <span className={META} data-testid="cowork-task-when">
+            <span>{whenLine(item, t, false, locale)}</span>
+            {next && <span>{t('cowork_task.result.next', 'Next: {when}', { when: next })}</span>}
+            {last && <span>{last}</span>}
+        </span>
     </p>;
 }
 

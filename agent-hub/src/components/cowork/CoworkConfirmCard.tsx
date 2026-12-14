@@ -15,6 +15,7 @@ import CoworkConfirmAgent from './CoworkConfirmAgent';
 import CoworkModelPicker from './CoworkModelPicker';
 import CoworkScheduleQuestion from './CoworkScheduleQuestion';
 import CoworkTimeField from './CoworkTimeField';
+import { useStartGuard } from './useStartGuard';
 import { repeatLabel } from './coworkSchedule';
 import useCoworkApps from './useCoworkApps';
 import type { CoworkDraft, UseCoworkComposerReturn } from './useCoworkComposer';
@@ -64,7 +65,7 @@ function WhenField({ payload, asking, setChanging, setTimeInvalid, onChoose }: W
     };
     return (
         <div className="min-w-0 flex flex-wrap items-center gap-2" data-testid="cowork-confirm-when">
-            {asking ? <DayPicker current={clock ? dayChoiceOf(clock) : ''} onPick={pick} onLeave={() => setChanging(false)} t={t} locale={locale || 'en'} /> : <span>{dayWords(payload, t)}{showTime ? ` ${t('cowork_home.confirm.at', 'at')}` : ''}</span>}
+            {asking ? <DayPicker current={clock ? dayChoiceOf(clock) : ''} onPick={pick} onLeave={() => setChanging(false)} t={t} locale={locale || 'en'} /> : <span>{dayWords(payload, t, undefined, locale)}{showTime ? ` ${t('cowork_home.confirm.at', 'at')}` : ''}</span>}
             {clock && showTime && (
                 <>
                     <label htmlFor="cowork-confirm-time" className="sr-only">{t('cowork_home.confirm.what_time', 'At what time?')}</label>
@@ -224,17 +225,21 @@ function DraftReview({ advanced, onAdvanced, cowork, draft, choices, view, steps
     const fixed = steps && (isClockPayload(view.payload) || !view.payload.agentId);
     const delivery = useDeliveryReview(view, fixed);
     const [timeInvalid, setTimeInvalid] = useState(false);
-    const busy = cowork.submitting || rereading || delivery.blocked || (advanced && hasTimeOfDay(view.payload) && timeInvalid);
+    const guard = useStartGuard(view.payload);
+    const warning = guard.warning && <p role="alert" className={META}>{guard.warning}</p>;
+    const busy = cowork.submitting || rereading || delivery.blocked || !!guard.warning || (advanced && hasTimeOfDay(view.payload) && timeInvalid);
+    const start = () => { if (guard.check()) onStart(startPayload(delivery.reviewed, fixed)); };
     if (!advanced) return <CoworkActivity message={fixed ? view.title : t('cowork_home.confirm.start_question', 'Start “{title}” on this schedule?', { title: view.title })} work={{ action: 'ask' }} tone="rest" testId="cowork-confirm">
         <div className="grid gap-3 text-center">
             <ReviewSummary view={view} steps={delivery.canAsk} t={t} />
+            {warning}
             <MailSource view={view} onChoose={onChoose} />
             <CoworkConfirmAgent view={view} spec={draft.spec} chosen={choices.agentId} steps={steps} onChoose={onChoose} t={t} />
             <CardOptions view={view} catalogue={catalogue} onChoose={onChoose} model={model} t={t} />
             {delivery.confirmation}
             <div className="flex justify-center gap-2">
                 <button className={LINK_INLINE} onClick={onCancel}>{t('cowork_home.confirm.cancel', 'Cancel')}</button>
-                <button className={BUTTON_PRIMARY} disabled={busy} onClick={() => onStart(startPayload(delivery.reviewed, fixed))}>{startLabel(false, fixed, t)}</button>
+                <button className={BUTTON_PRIMARY} disabled={busy} onClick={start}>{startLabel(false, fixed, t)}</button>
             </div>
         </div>
     </CoworkActivity>;
@@ -246,9 +251,10 @@ function DraftReview({ advanced, onAdvanced, cowork, draft, choices, view, steps
             <button type="button" aria-expanded={advanced} className={LINK_INLINE + ' self-start'} onClick={onAdvanced}>{t('cowork_overview.advanced', 'Advanced')}</button>
             {delivery.confirmation}
             <p className={META}>{hintOf(fixed, t)}</p>
+            {warning}
             {rereading && <p role="status" className={META}>{t('cowork_home.confirm.rereading', 'Reading your sentence again…')}</p>}
             <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className={BUTTON_PRIMARY} data-testid="cowork-confirm-start" disabled={busy} onClick={() => onStart(startPayload(delivery.reviewed, fixed))}>
+                <button type="button" className={BUTTON_PRIMARY} data-testid="cowork-confirm-start" disabled={busy} onClick={start}>
                     {startLabel(cowork.submitting && !rereading, fixed, t)}
                 </button>
                 <button type="button" className={BUTTON_SECONDARY} disabled={cowork.submitting && !rereading} onClick={onCancel}>{t('cowork_home.confirm.cancel', 'Cancel')}</button>

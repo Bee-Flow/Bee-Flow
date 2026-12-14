@@ -2,7 +2,7 @@
 // (./taskWorld.testkit.tsx): each of the four rows always shows its value, opens in place one at a time, and saves
 // through its own route. "Save" for what leaves the steps alone, "Save and test" for what makes them again; the one
 // "Ask me" choice maps to the three levels; the apps chips save `enabledApps`.
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INDEPENDENCE, ITEM, NO_PLAN, PLAN_TO_OTHERS, PLAN_WAITING, openAdvancedTask, openTask } from './taskWorld.testkit';
 
@@ -53,6 +53,18 @@ describe('CoworkTaskSettings', () => {
         await waitFor(() => expect(sent('PUT', TASK)?.body).toEqual({ title: 'Weekly digest on Monday', prompt: 'Sum up the week.' }));
         expect(sent('POST', `${TASK}/plan/make`)).toBeUndefined();
         await waitFor(() => expect(within(what).queryByLabelText('Name')).toBeNull());
+    });
+
+    it('keeps unsaved changes and never rebuilds when the update was not accepted', async () => {
+        const { user, sent } = await openAdvancedTask({ change: () => ({ success: false }) });
+        const what = within(await openRow(user, 'what'));
+        const text = what.getByLabelText('What should be done?');
+        await user.type(text, ' Add invoices.');
+        await user.click(what.getByRole('button', { name: 'Save and test' }));
+        await waitFor(() => expect(sent('PUT', TASK)).toBeTruthy());
+        expect(await what.findByRole('alert')).toBeVisible();
+        expect(text).toHaveValue('Sum up the week. Add invoices.');
+        expect(sent('POST', `${TASK}/plan/make`)).toBeUndefined();
     });
 
     it('What: a new sentence for fixed steps says before saving that the steps are rebuilt and tested, then does it', async () => {
@@ -109,6 +121,22 @@ describe('CoworkTaskSettings', () => {
         expect(sent('PUT', TASK)).toBeUndefined();
     });
 
+    it('When: a later date moves a weekly start to the next matching day on the assignment clock', async () => {
+        const { user, sent } = await openAdvancedTask({ item: { ...ITEM, timezone: 'Europe/Amsterdam', daysOfWeek: ['fri'] } });
+        const form = within(await openRow(user, 'when'));
+        const date = form.getByLabelText('From date (optional)');
+        const save = form.getByRole('button', { name: 'Save' });
+        fireEvent.change(date, { target: { value: '2020-01-01' } });
+        expect(save).toBeDisabled();
+        fireEvent.change(date, { target: { value: '2099-01-21' } });
+        expect(form.getByTestId('cowork-task-when-next')).toBeVisible();
+        expect(sent('PUT', TASK)).toBeUndefined();
+        await user.click(save);
+        await waitFor(() => expect(sent('PUT', TASK)?.body).toMatchObject({
+            nextRunAt: '2099-01-23T08:00:00.000Z', timeOfDay: '09:00', daysOfWeek: ['fri'], repeatInterval: 'weekly',
+        }));
+    });
+
     it('When: another schedule is "Save", sent as the clock only', async () => {
         const { user, sent } = await openAdvancedTask();
         const when = await openRow(user, 'when');
@@ -120,7 +148,7 @@ describe('CoworkTaskSettings', () => {
         expect(sent('PUT', `${TASK}/start`)).toBeUndefined();
     });
 
-    it('When: every start is offered, a mail start says it only drafts, and a webhook is "Save and test" through the start route', async () => {
+    it('When: every start is offered, mail explains the approved steps, and a webhook is "Save and test" through the start route', async () => {
         const { user, sent } = await openAdvancedTask({ sessionUser: { id: 'u1', provider: 'nextcloud' } });
         const when = await openRow(user, 'when');
         const kinds = within(when).getByLabelText('It starts');
@@ -128,11 +156,73 @@ describe('CoworkTaskSettings', () => {
             'On a schedule', 'When a new e-mail arrives', 'After another assignment finishes', 'When a table gets a new row', 'When a new file lands in a folder', 'When another system calls it (webhook)',
         ]));
         await user.selectOptions(kinds, 'email');
-        expect(when).toHaveTextContent('An assignment that starts from a mail only drafts its reply');
+        expect(await within(when).findByText(/Bee follows the steps you approve/)).toBeVisible();
         await user.selectOptions(kinds, 'webhook');
         await user.click(within(when).getByRole('button', { name: 'Save and test' }));
         await waitFor(() => expect(sent('PUT', `${TASK}/start`)?.body).toEqual({ kind: 'webhook' }));
         expect(sent('PUT', TASK)).toBeUndefined();
+    });
+
+    it('When: switching to email never selects one of two mailboxes on the owner’s behalf', async () => {
+        const { user, sent } = await openAdvancedTask({ mailProviders: () => ['gmail', 'msgraph'] });
+        const row = within(await openRow(user, 'when'));
+        await user.selectOptions(row.getByLabelText('It starts'), 'email');
+        const source = await row.findByLabelText('Mailbox');
+        expect(source).toHaveValue('');
+        const save = row.getByRole('button', { name: 'Save and test' });
+        expect(save).toBeDisabled();
+        await user.selectOptions(source, 'msgraph');
+        await user.type(row.getByLabelText('From contains (optional)'), 'orders');
+        expect(sent('PUT', TASK)).toBeUndefined();
+        await user.click(save);
+        await waitFor(() => expect(sent('PUT', TASK)?.body).toMatchObject({
+            triggerKind: 'app_event', trigger: { provider: 'msgraph', event: 'mail.new', filter: { from: 'orders' } },
+        }));
+    });
+
+    it('When: choosing Shared without an address never saves the personal mailbox', async () => {
+        const { user, sent } = await openAdvancedTask({ mailProviders: () => ['msgraph'] });
+        const row = within(await openRow(user, 'when'));
+        await user.selectOptions(row.getByLabelText('It starts'), 'email');
+        await user.selectOptions(await row.findByLabelText('Mailbox'), 'msgraph');
+        const save = row.getByRole('button', { name: 'Save and test' });
+        expect(save).toBeEnabled();
+        await user.click(row.getByRole('radio', { name: 'Shared mailbox' }));
+        expect(save).toBeDisabled();
+        const address = row.getByLabelText('Shared mailbox address');
+        await user.type(address, 'team@example.com');
+        expect(save).toBeEnabled();
+        await user.clear(address);
+        expect(save).toBeDisabled();
+        await user.type(address, 'me');
+        expect(save).toBeDisabled();
+        expect(sent('PUT', TASK)).toBeUndefined();
+        await user.click(row.getByRole('radio', { name: 'My mailbox' }));
+        expect(save).toBeEnabled();
+    });
+
+    it('When: a read failure or lost mailbox cannot silently reroute a saved trigger to a different inbox', async () => {
+        let online = false;
+        const item = { ...ITEM, triggerKind: 'app_event', trigger: { provider: 'gmail', event: 'mail.new', filter: { from: 'orders', labelIds: ['INBOX'] } } };
+        const { user, sent } = await openAdvancedTask({ item, mailProviders: () => online ? ['msgraph'] : null });
+        const row = within(await openRow(user, 'when'));
+        expect(await row.findByText(/could not check which mailboxes/)).toBeVisible();
+        expect(row.queryByLabelText('Mailbox')).toBeNull();
+        expect(row.getByRole('button', { name: /^Save/ })).toBeDisabled();
+        online = true;
+        await user.click(row.getByRole('button', { name: 'Try again' }));
+        const source = await row.findByLabelText('Mailbox');
+        expect(source).toHaveValue('');
+        expect(row.getByText(/previous mailbox is unavailable/)).toBeVisible();
+        expect(row.getByRole('button', { name: /^Save/ })).toBeDisabled();
+        await user.selectOptions(source, 'msgraph');
+        expect(row.getByLabelText('From contains (optional)')).toHaveValue('orders');
+        expect(sent('PUT', TASK)).toBeUndefined();
+        await user.click(row.getByRole('button', { name: /^Save/ }));
+        await waitFor(() => expect(sent('PUT', TASK)?.body).toMatchObject({
+            trigger: { provider: 'msgraph', event: 'mail.new', filter: { from: 'orders' } },
+        }));
+        expect(sent('PUT', TASK)?.body).not.toHaveProperty('trigger.filter.labelIds');
     });
 
     it('When: a new file in a folder, which watches a Nextcloud folder, is not offered to someone without Nextcloud', async () => {

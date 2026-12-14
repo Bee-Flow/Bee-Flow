@@ -5,7 +5,7 @@ import type { CoworkItem } from '@/api/cowork.types';
 import type { NeedCardData } from '../coworkNeedsModel';
 import { isRecurringRequest } from '../makeAssignment';
 import { waitingOf } from '../workCounts';
-import { filterAssignments, runningStep, shownAsCard, statusesOf, waitingCount } from './assignmentModel';
+import { filterAssignments, previewItems, runningStep, searchAssignments, shownAsCard, statusesOf, waitingCount } from './assignmentModel';
 import { needLine } from './needWords';
 
 const t = (_key: string, en: string, params?: Record<string, unknown>) => en.replace(/\{(\w+)\}/g, (_m, k: string) => String(params?.[k] ?? ''));
@@ -13,6 +13,33 @@ const item = (id: string, extra: Partial<CoworkItem> = {}): CoworkItem => ({ id,
 const card = (kind: NeedCardData['kind'], itemId = 'a', n = 0): NeedCardData => ({ key: `${kind}-${itemId}-${n}`, kind, itemId, title: 'Weekly digest' });
 
 describe('filters', () => {
+    it('matches every term across title, prompt or shared owner, irrespective of case, order and accents', () => {
+        const one = item('Résumé', { prompt: 'Check the Friday meeting' });
+        const other = item('Self review');
+        expect(searchAssignments([one, other], '  FRIDAY  resume ')).toEqual([one]);
+        expect(searchAssignments([one, other], 'friday self')).toEqual([]);
+        const shared = { title: 'Focus time', ownerName: 'Léa Peters' };
+        expect(searchAssignments([shared], 'lea FOCUS')).toEqual([shared]);
+    });
+
+    it('keeps a just-paused task accessible without crowding out live work or repeating a waiting card', () => {
+        const future = new Date(Date.now() + 120_000).toISOString();
+        const pending = item('waiting');
+        const running = item('live', { running: true });
+        const paused = item('paused', { isActive: false, inactiveReason: 'owner' });
+        const soon = item('soon', { nextRunAt: future });
+        const later = item('later', { nextRunAt: new Date(Date.now() + 240_000).toISOString() });
+        const all = [pending, later, paused, running, soon];
+        const needs = [card('review', 'waiting')];
+        const statuses = statusesOf(all, needs);
+        const recent = { id: 'paused', index: 0 };
+        expect(previewItems(all, needs, statuses, 3, null)).toEqual([running, soon, later]);
+        expect(previewItems(all, needs, statuses, 2, recent)).toEqual([running, paused]);
+        expect(previewItems(all, needs, statuses, 1, recent)).toEqual([running]);
+        expect(previewItems([soon, later, paused], [], statuses, 3, recent)).toEqual([paused, soon, later]);
+        expect(all[0]).toBe(pending);
+    });
+
     const later = new Date(Date.now() + 86_400_000).toISOString();
     const items = [
         item('on'), item('paused', { isActive: false, inactiveReason: 'owner' }), item('failed', { lastStatus: 'error' }), item('asks'),

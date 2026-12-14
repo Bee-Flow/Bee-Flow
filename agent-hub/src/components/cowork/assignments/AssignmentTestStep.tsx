@@ -8,6 +8,9 @@ import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { passedSetupTest } from '@/api/coworkState';
+import type { CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
+import { useStartGuard } from '../useStartGuard';
+import StartSummary from './StartSummary';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import { keepLineBreaks } from '../task/coworkTaskModel';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
@@ -19,6 +22,7 @@ import type { TestPhase } from './useAssignmentTest';
 import { MUTED, PANEL } from './assignmentUi';
 
 export interface AssignmentTestStepProps {
+    payload?: CoworkPayload | CoworkTriggerPayload;
     state: TestPhase;
     onStart: () => void;
     /** The same assignment once more; null while there is none yet (then the start is tried again). */
@@ -183,35 +187,44 @@ function Heading({ verdict, created, t }: { verdict: Verdict; created: boolean; 
     );
 }
 
-const Buttons = ({ children }: { children: ReactNode }) => <div className="flex flex-wrap gap-2">{children}</div>;
+const Buttons = ({ children }: { children: ReactNode }) => <div className="cowork-wizard-actions">{children}</div>;
 
 /** Before the start: what the test does, and the way back. */
-function Intro({ onBack, onStart, t }: Pick<AssignmentTestStepProps, 'onBack' | 'onStart'> & { t: TranslateFn }) {
+function Intro({ onBack, onStart, onAgain, blocked, t }: Pick<AssignmentTestStepProps, 'onBack' | 'onStart' | 'onAgain'> & { blocked: boolean; t: TranslateFn }) {
     return (
         <>
             <p className={MUTED}>{t('assignments.test.intro_steps', 'Bee sets up the steps and runs them once on your real data. Nothing is sent or changed.')}</p>
+            {onAgain && <p className={MUTED}>{t('cowork_routines.test.replacing', 'Starting this test replaces the previous unapproved test.')}</p>}
             <Buttons>
                 <Button variant="secondary" onClick={onBack}>{t('assignments.back', 'Back')}</Button>
-                <Button variant="primary" onClick={onStart} data-testid="assignment-test-start">{t('assignments.test.start', 'Start the test')}</Button>
+                <Button variant="primary" disabled={blocked} onClick={onStart} data-testid="assignment-test-start">{t('assignments.test.start', 'Start the test')}</Button>
             </Buttons>
         </>
     );
 }
 
 /** After the test: the one thing to do next, and the ways out that fit how it ended. */
-function Outcome({ state, verdict, t, ...p }: AssignmentTestStepProps & { verdict: Verdict; t: TranslateFn }) {
+function Outcome({ state, verdict, t, blocked, ...p }: AssignmentTestStepProps & { verdict: Verdict; blocked: boolean; t: TranslateFn }) {
     const id = 'id' in state ? state.id : null;
     const turnOn = verdict === 'good';
-    const retry = verdict === 'bad' || verdict === 'stopped';
+    const retry = (verdict === 'bad' || verdict === 'stopped') && !(state.phase === 'failed' && state.retained);
     return (
         <Buttons>
             {retry && !id && <Button variant="secondary" onClick={p.onBack}>{t('assignments.back', 'Back')}</Button>}
             {retry && id && <Button variant="secondary" onClick={p.onReword}>{t('assignments.review.edit_description', 'Change the description')}</Button>}
             {id && <Button variant="secondary" onClick={() => p.onOpen(id)}>{t('assignments.test.open', 'Open the assignment')}</Button>}
-            {retry && <Button variant="primary" onClick={id && p.onAgain ? p.onAgain : p.onStart} data-testid="assignment-test-again">{t('cowork_task.retry', 'Try again')}</Button>}
+            {retry && <Button variant="primary" disabled={blocked} onClick={id && p.onAgain ? p.onAgain : p.onStart} data-testid="assignment-test-again">{t('cowork_task.retry', 'Try again')}</Button>}
             {turnOn && <Button variant="primary" busy={p.turningOn} onClick={p.onTurnOn} data-testid="assignment-turn-on">{t('assignments.turn_on', 'Turn on')}</Button>}
         </Buttons>
     );
+}
+
+/** Once a held item exists, it has its own recovery path after approval. */
+function useBeforeTest({ state, payload, onStart }: AssignmentTestStepProps) {
+    const preview = state.phase === 'idle' || (state.phase === 'failed' && !state.id) ? payload : null;
+    const guard = useStartGuard(preview ?? null);
+    const start = () => { if (guard.check()) onStart(); };
+    return { preview, start, warning: guard.warning };
 }
 
 export default function AssignmentTestStep(props: AssignmentTestStepProps) {
@@ -221,15 +234,18 @@ export default function AssignmentTestStep(props: AssignmentTestStepProps) {
     const verdict = verdictOf(state);
     const ended = verdict !== null;
     const stoppable = !!progress && state.phase !== 'creating';
+    const { preview, start, warning } = useBeforeTest(props);
     return (
         <section className={`${PANEL} flex flex-col gap-4 p-4 sm:p-6`} aria-labelledby="assignment-test-heading" data-testid="assignment-test" data-verdict={verdict ?? undefined}>
             <h2 id="assignment-test-heading" tabIndex={-1} className="m-0 text-[length:var(--ui-text-lg)] font-semibold outline-none"><Heading verdict={verdict} created={!('id' in state && state.id === null)} t={t} /></h2>
-            {state.phase === 'idle' && <Intro {...props} t={t} />}
+            {preview && <StartSummary payload={preview} expired={!!warning} />}
+            {warning && <Banner tone="danger" message={warning} />}
+            {state.phase === 'idle' && <Intro {...props} onStart={start} blocked={!!warning} t={t} />}
             {progress && <Progress message={progress} stop={stoppable ? { onStop, stopping, stopError } : null}
                 hint={stoppable ? t('cowork_home_flow.test.time', 'This usually takes 1 to 2 minutes. You can leave this page: it goes on, and you find it under Assignments.') : null} />}
             <Result state={state} verdict={verdict} t={t} />
             {turnOnError && <Banner tone="danger" message={turnOnError} />}
-            {ended && <Outcome {...props} verdict={verdict} t={t} />}
+            {ended && <Outcome {...props} verdict={verdict} onStart={start} blocked={!!warning} t={t} />}
         </section>
     );
 }

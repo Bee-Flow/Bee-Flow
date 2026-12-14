@@ -9,6 +9,7 @@ import { useDeliveryReview } from './useDeliveryReview';
 import { closesOnEscape } from './closesOnEscape';
 import { MailSource, mailOutcome } from './MailSource';
 import FirstRun from './FirstRun';
+import { useStartGuard } from './useStartGuard';
 import CoworkActivity from './CoworkActivity';
 import CoworkConfirmAgent from './CoworkConfirmAgent';
 import { SendsToRow, UsesRow } from './CoworkConfirmRows';
@@ -189,6 +190,10 @@ function Options({ draft, view, choices, steps, catalogue, model, onChoose, t }:
 /** A start on a new e-mail has no moment to choose; its fields are never shown. */
 const NO_CLOCK: CoworkPayload = { title: '', prompt: '', nextRunAt: '1970-01-01T00:00:00.000Z', repeatInterval: null, modelTier: 'auto', timezone: 'UTC' };
 
+function ReviewedTime({ warning, schedule }: { warning: string | null; schedule: Parameters<typeof FirstRun>[0]['schedule'] }) {
+    return warning ? <p role="alert" className={ALERT}>{warning}</p> : <FirstRun schedule={schedule} />;
+}
+
 function ReadbackCard({ view, when, onKeep, ...props }: CoworkReadbackProps & { view: ConfirmView; when: When; onKeep: () => void }) {
     const { draft, sentence, choices, onChoose, steps, catalogue, rereading, error, onStart, onReword } = props;
     const { t, locale } = useTranslation();
@@ -196,10 +201,12 @@ function ReadbackCard({ view, when, onKeep, ...props }: CoworkReadbackProps & { 
     // A task on a new mail without an agent runs as its fixed steps, made and tested like a clock task.
     const fixed = steps && (isClockPayload(view.payload) || !view.payload.agentId);
     const schedule = when.open ? input.answer() : null;
+    const reviewedTime = when.open ? schedule : when.clock;
+    const guard = useStartGuard(reviewedTime);
     const delivery = useDeliveryReview(view, fixed, schedule);
     const start = () => {
         const answer = when.open ? input.answer() : null;
-        if (when.open && !answer) return;
+        if ((when.open && !answer) || !guard.check()) return;
         const change: Partial<ConfirmChoices> = answer ? { schedule: answer } : {};
         if (answer) { onChoose(change); when.setChanging(false); }
         onStart(startPayload(confirmView(draft, { ...choices, ...change, showFirst: delivery.reviewed.showFirst }, sentence, catalogue), fixed));
@@ -215,14 +222,14 @@ function ReadbackCard({ view, when, onKeep, ...props }: CoworkReadbackProps & { 
                 {when.open ? <WhenFields draft={draft} when={when} input={input} onKeep={onKeep} t={t} />
                     : <Said label={whenLabel} t={t} onChange={when.clock ? () => when.setChanging(true) : undefined}>{whenWords(view.payload, t, locale)}</Said>}
                 <MailSource view={view} onChoose={onChoose} />
-                <FirstRun schedule={when.open ? schedule : when.clock} />
+                <ReviewedTime warning={guard.warning} schedule={reviewedTime} />
             </Row>
             <ResultRow view={view} steps={fixed} canAsk={delivery.canAsk} onChoose={onChoose} t={t} />
         </dl>
         <Options {...props} view={view} t={t} />
         <div className="mt-3 empty:hidden">{delivery.confirmation}</div>
-        <StartRow fixed={fixed} mail={!when.clock} immediate={!!(when.open ? schedule : when.clock)?.startNow} busy={rereading || delivery.blocked} error={error} waits={when.open ? openWords(input.gap, t) : null} onReword={onReword} t={t}
-            start={when.open && !schedule ? null : start} />
+        <StartRow fixed={fixed} mail={!when.clock} immediate={!!reviewedTime?.startNow} busy={rereading || delivery.blocked} error={error} waits={when.open ? openWords(input.gap, t) : null} onReword={onReword} t={t}
+            start={guard.warning || (when.open && !schedule) ? null : start} />
     </div>;
 }
 
