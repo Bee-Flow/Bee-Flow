@@ -153,7 +153,13 @@ async function getRunStepsForChain(runId) {
         [runId],
     );
     const byStep = new Map();
-    for (const row of rows) byStep.set(`${row.step_id}#${row.attempts}`, row);
+    for (const row of rows) {
+        const key = `${row.step_id}#${row.attempts}`;
+        // A resumed step starts at attempt one again. Replacing a Map value in
+        // place would leave it before the preceding leg's second attempt.
+        byStep.delete(key);
+        byStep.set(key, row);
+    }
     return [...byStep.values()].map(rowToRunStep);
 }
 
