@@ -308,6 +308,28 @@ test('rootStepId and triggerHeaders survive the resume', async () => {
     assert.deepEqual(outputOf(resumed.id, 'meta'), { page: 'tok-abc' });
 });
 
+test('a broken or inaccessible history cannot continue a form or repeat its actions', async () => {
+    memory.automation = formAutomation(1);
+    const paused = await runner.executeAutomation(memory.automation, {
+        triggerKind: 'form', triggerPayload: { name: 'Ada' }, mode: 'live',
+    });
+    const row = runs.get(paused.id);
+    const resume = () => runner.resumeFromStep(paused.id, 'fp1', { decision: { answer1: 'first' } });
+    for (const id of [paused.id, 'missing']) {
+        row.parentRunId = id;
+        await assert.rejects(resume(), /previous results/);
+    }
+
+    row.parentRunId = 'older';
+    for (const changes of [{ startedByUserId: 'stranger', connectionsMode: 'caller' },
+        { userId: 'other-owner' }, { automationId: 'other-workflow' }, { mode: 'dry_run' }]) {
+        runs.set('older', { ...row, id: 'older', parentRunId: null, ...changes });
+        await assert.rejects(resume(), /previous results/);
+    }
+    assert.strictEqual(runs.size, 2);
+    assert.strictEqual(row.status, 'awaiting_form');
+});
+
 test('THREE pages work — the second resume still sees page one\'s answers', async () => {
     // Two mechanisms have to hold for this, and both were missing at first:
     //   1. the injected answers are RECORDED on the resuming run (runDag

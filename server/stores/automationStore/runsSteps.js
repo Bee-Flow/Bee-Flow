@@ -210,4 +210,26 @@ async function getRunStepsForRuns(runIds) {
     return rows.map(rowToRunStep);
 }
 
-module.exports = { recordRunStep, recordRunStepWith, getRunSteps, getRunsInChain, getRunStepsForChain, getLatestRunInChain, getRunStepsForRuns };
+/**
+ * The exact parents needed to continue a paused step, without loading a
+ * trigger payload per page. A retry's parent may be outside its current
+ * journey. UNION keeps a broken cycle finite. The runner checks that the
+ * returned links form an unbroken, readable path before fetching values.
+ * @param {string} id
+ */
+async function getRunAncestry(id) {
+    await initDB();
+    const rows = await getAll(
+        `WITH RECURSIVE parents AS (
+             SELECT id, parent_run_id, automation_id, user_id, started_by_user_id, connections_mode, mode
+               FROM automation_runs WHERE id = $1
+             UNION
+             SELECT p.id, p.parent_run_id, p.automation_id, p.user_id, p.started_by_user_id, p.connections_mode, p.mode
+               FROM automation_runs p
+               JOIN parents c ON p.id = c.parent_run_id
+                AND p.automation_id = c.automation_id AND p.user_id = c.user_id
+         ) SELECT * FROM parents`, [id]);
+    return rows.map(rowToRun);
+}
+
+module.exports = { getRunAncestry, recordRunStep, recordRunStepWith, getRunSteps, getRunsInChain, getRunStepsForChain, getLatestRunInChain, getRunStepsForRuns };

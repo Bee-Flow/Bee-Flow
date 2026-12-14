@@ -9,11 +9,12 @@
 
 const automationStore = require('../../stores/automationStore');
 const { isTruncatedOutput } = require('../../stores/automationStore/payloadTruncation');
-const { replayEntryFromRow, withFullOutput } = require('./replaySeeding');
+const { replayEntryFromRow, withFullOutput, loadRunStepsForRuns } = require('./replaySeeding');
 const { gapsReadAfterPause } = require('./replayGaps');
 const { executeAutomation } = require('./execution');
 const { automationForRun, withWorkingSettings } = require('./definitionForRun');
-const { fallback: fallbackSwallowed } = require('../../utils/bestEffort');
+const { canReadRunData, isCallerRun } = require('../../auth/callerRunVisibility');
+const { HttpError } = require('../http/errors');
 // The paused run's profile decides what the continuation is (runProfile.mts),
 // and the default decision has the one approval output shape (approvalOutput.mts).
 const { profileOfRun } = require('../automationModel/runProfile.mts');
@@ -84,24 +85,38 @@ async function automationToResume(original) {
 /** @typedef {Awaited<ReturnType<typeof automationStore.getRunSteps>>[number]} StepRow */
 /** @typedef {{ output: unknown, status: string }} ReplayEntry  what runDag replays for one step */
 
+/** Validate every ancestor before reading any of its step values. */
+function mayReplayParent(parent, original) {
+    if (!parent || parent.automationId !== original.automationId || parent.userId !== original.userId) return false;
+    if (parent.mode === 'dry_run' && original.mode !== 'dry_run') return false;
+    if (isCallerRun(parent) && !isCallerRun(original)) return false;
+    return canReadRunData(parent, original.startedByUserId);
+}
+
 /**
- * The run and its ancestors, oldest first.
- *
- * Walk the WHOLE ancestor chain, oldest first. runDag does not re-record
- * the steps it replays, so a run that was itself resumed only has rows for
- * the steps it dispatched live. Reading just this run would silently drop
- * everything produced before the previous pause — which is the normal case
- * for a three-page form (page 1's answers live on the first run's rows).
- * @param {RunRow} original  the paused run row
- * @returns {Promise<RunRow[]>}
+ * Every form page records only the steps it dispatched live. Read the
+ * ancestry and step outputs in two queries for any number of pages. A
+ * missing link cannot silently discard prior answers or supply stale data.
+ * @param {RunRow} original
+ * @returns {Promise<StepRow[]>}
  */
-async function runChainOldestFirst(original) {
-    const chain = [];
-    for (let cur = original, guard = 0; cur && guard < 50; guard++) {
-        chain.unshift(cur);
-        cur = cur.parentRunId ? await automationStore.getRun(cur.parentRunId).catch((e) => fallbackSwallowed('core/automationRunner/resume:resumeFromStep#2', e, null)) : null;
+async function resumeRows(original) {
+    if (!original.parentRunId) return automationStore.getRunSteps(original.id);
+    const links = await automationStore.getRunAncestry(original.id);
+    const byId = new Map(links.map(run => [run.id, run]));
+    const seen = new Set([original.id]);
+    let id = original.parentRunId;
+    while (id) {
+        const parent = byId.get(id);
+        if (seen.has(id) || !mayReplayParent(parent, original)) {
+            throw new HttpError(409, 'resume_history_missing', 'This run’s previous results are unavailable. Start a new run.');
+        }
+        seen.add(id);
+        id = parent.parentRunId;
     }
-    return chain;
+    const ids = [...seen].reverse();
+    const steps = await loadRunStepsForRuns(ids);
+    return ids.flatMap(key => steps.get(key) || []);
 }
 
 /**
@@ -139,8 +154,10 @@ async function replayFromRows(previousSteps) {
         if (entry) {
             replayedStepState[s.stepId] = entry;
             gaps.delete(s.stepId);
-        } else if (isTruncatedOutput(s.output)) {
-            gaps.set(s.stepId, Number(s.output.originalBytes) || null);
+        } else {
+            delete replayedStepState[s.stepId];
+            if (isTruncatedOutput(s.output)) gaps.set(s.stepId, Number(s.output.originalBytes) || null);
+            else gaps.delete(s.stepId);
         }
     }
     return { replayedStepState, gaps };
@@ -156,10 +173,7 @@ async function replayFromRows(previousSteps) {
  * @param {{ decision: Record<string, unknown> | null, userId: string | null }} answer
  */
 async function replayStateForResume(original, automation, fromStepId, { decision, userId }) {
-    const previousSteps = [];
-    for (const r of await runChainOldestFirst(original)) {
-        previousSteps.push(...await automationStore.getRunSteps(r.id));
-    }
+    const previousSteps = await resumeRows(original);
     const { replayedStepState, gaps } = await replayFromRows(previousSteps);
     // Definition-level pins win over history, exactly as they do for a partial
     // run — a step pinned since the pause must serve its pin on the resume too,

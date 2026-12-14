@@ -81,6 +81,18 @@ test('the answering leg supersedes the previous step even when it had more attem
     assert.deepStrictEqual(grouped.get('head').map(r => r.status), ['success']);
 });
 
+test('resumption walks only the actual parents, beyond 50 pages, and stops at the ownership boundary', async () => {
+    await run({ id: 'foreign', user_id: 'another', status: 'success' });
+    await pg.query(`INSERT INTO automation_runs (id, parent_run_id, automation_id, version, user_id, trigger_kind, status)
+        SELECT 'page' || n, CASE WHEN n = 1 THEN 'foreign' ELSE 'page' || (n - 1) END, 'a1', 1, 'u1', 'form', 'success'
+        FROM generate_series(1, 65) n`);
+    const rows = await store.getRunAncestry('page65');
+    assert.strictEqual(rows.length, 65);
+    assert.ok(rows.every(row => row.userId === 'u1'));
+    await pg.query("UPDATE automation_runs SET parent_run_id = 'page65' WHERE id = 'page1'");
+    assert.strictEqual((await store.getRunAncestry('page65')).length, 65);
+});
+
 test('one journey lists as one row: the head, reporting the last leg', async () => {
     await journey();
     const { runs } = await store.listRunsForUser('u1', { automationId: 'a1' });

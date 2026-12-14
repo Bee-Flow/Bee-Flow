@@ -106,14 +106,14 @@ async function loadRunStepsForRuns(runIds) {
     // read six columns. The batched store call is preferred when present; the
     // loop stays as the fallback so this works on a store that predates it.
     if (typeof automationStore.getRunStepsForRuns === 'function') {
-        const rows = await automationStore.getRunStepsForRuns(runIds).catch((e) => fallback('core/automationRunner/replaySeeding:loadRunStepsForRuns', e, null));
+        const rows = await automationStore.getRunStepsForRuns(runIds);
         if (Array.isArray(rows)) {
             for (const r of rows) byRun.get(r.runId)?.push(r);
             return byRun;
         }
     }
     for (const id of runIds) {
-        byRun.set(id, await automationStore.getRunSteps(id).catch((e) => fallback('core/automationRunner/replaySeeding:loadRunStepsForRuns#2', e, [])));
+        byRun.set(id, await automationStore.getRunSteps(id));
     }
     return byRun;
 }
@@ -150,7 +150,9 @@ async function loadRunStepsForRuns(runIds) {
  */
 async function seedReplayState(automationId, currentVersion, stepIdFor, opts = {}) {
     if (opts.seedRunId) return seedReplayStateFromRun(automationId, currentVersion, stepIdFor, opts);
-    const all = await automationStore.getRunsForAutomation(automationId, { limit: REPLAY_RUN_WINDOW }).catch((e) => fallback('core/automationRunner/replaySeeding:seedReplayState', e, []));
+    // Unavailable history is not an empty history. Starting with an empty
+    // cache could repeat an upstream step that already sent or wrote data.
+    const all = await automationStore.getRunsForAutomation(automationId, { limit: REPLAY_RUN_WINDOW });
     // A run on its starter's own connections holds the starter's data: it seeds
     // nobody else's partial run (auth/callerRunVisibility.js).
     const runsWindow = (all || []).filter(r => r?.id && !replayFacts(r).simulated && canReadRunData(r, opts.viewerUserId));
@@ -208,7 +210,7 @@ async function seedReplayState(automationId, currentVersion, stepIdFor, opts = {
  * `runsWindow[0]` is too (the other legs follow, newest first).
  */
 async function seedReplayStateFromRun(automationId, currentVersion, stepIdFor, opts) {
-    const run = await automationStore.getRun(opts.seedRunId).catch((e) => fallback('core/automationRunner/replaySeeding:seedReplayStateFromRun', e, null));
+    const run = await automationStore.getRun(opts.seedRunId);
     if (!run || run.automationId !== automationId || !canReadRunData(run, opts.viewerUserId)) {
         throw new HttpError(404, 'seed_run_not_found', 'The run to take the inputs from was not found.');
     }
@@ -216,13 +218,13 @@ async function seedReplayStateFromRun(automationId, currentVersion, stepIdFor, o
         throw new HttpError(409, 'seed_run_synthetic', 'A dry run holds sample data, not real inputs. Pick a live or test run.');
     }
     // Oldest leg first. The chosen run is always one of them.
-    const chain = (await automationStore.getRunsInChain(run.id).catch((e) => fallback('core/automationRunner/replaySeeding:seedReplayStateFromRun#2', e, []))) || [];
+    const chain = await automationStore.getRunsInChain(run.id);
     const usable = (l) => l?.id && l.automationId === automationId && !replayFacts(l).simulated && canReadRunData(l, opts.viewerUserId);
     const orderedLegs = chain.filter(l => l?.id === run.id || usable(l));
     if (!orderedLegs.some(l => l.id === run.id)) orderedLegs.push(run);
     const legIndex = new Map(orderedLegs.map((l, i) => [l.id, i]));
     const legById = new Map(orderedLegs.map(l => [l.id, l]));
-    const allRows = await automationStore.getRunStepsForChain(run.id).catch((e) => fallback('core/automationRunner/replaySeeding:seedReplayStateFromRun#3', e, []));
+    const allRows = await automationStore.getRunStepsForChain(run.id);
     // Stable sort by leg: a later leg's row for a step lands after (and so
     // overrides) an earlier leg's.
     const rows = (allRows || [])
@@ -273,7 +275,7 @@ function withReplayStale(runRow, staleFrom) {
     return { ...runRow, replayStale: entries.map(([stepId, version]) => ({ stepId, version })) };
 }
 
-module.exports = { replayEntryFromRow, seedReplayState, seedReplayStateFromRun, withReplayStale, withFullOutput };
+module.exports = { loadRunStepsForRuns, replayEntryFromRow, seedReplayState, seedReplayStateFromRun, withReplayStale, withFullOutput };
 
 /**
  * @typedef {NonNullable<ReturnType<typeof import('../../stores/automationStore/rowMappers').rowToRun>>} RunRow

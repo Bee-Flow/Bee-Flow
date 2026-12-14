@@ -61,6 +61,8 @@ function makeMemoryRunStore() {
             return true;
         },
         getRunsForAutomation: async () => /** @type {unknown[]} */ ([]),
+        getRunAncestry: async () => Array.from(runs.values()),
+        getRunStepsForRuns: async (/** @type {string[]} */ ids) => ids.flatMap(id => (stepsByRun.get(id) || []).map(step => ({ ...step, runId: id }))),
         getRunSteps: async (/** @type {string} */ id) => (stepsByRun.get(id) || []).map(s => ({ ...s })),
         // Upsert on (runId, stepId, attempts), exactly like the real store's
         // ON CONFLICT clause. The runner writes a 'running' row when a step starts
