@@ -62,12 +62,11 @@ export default function FloatingValidationPill({ fatalError, validation, aborted
     // "1 binding missing · step 12" reads; "1 issue" only counts.
     const only = total === 1 && hasValidationRecords ? (errors[0] || warnings[0]) : null;
     const onlyStep = only ? resolveOwningStepId(only, def) : null;
-    const onlyLabel = only
-        ? `${humanizeIssueText(only.message, labelById)}${onlyStep && labelById.get(onlyStep) ? ` · ${labelById.get(onlyStep)}` : ''}`
-        : null;
+    const onlyLabel = only && humanizeIssueText(only.message, labelById);
+    const stepName = onlyStep && labelById.get(onlyStep);
 
     return (
-        <div ref={menu} className="relative flex flex-col items-start gap-2" data-testid="validation-pill"
+        <div ref={menu} className="relative flex max-w-full flex-col items-start gap-2" data-testid="validation-pill"
             onKeyDownCapture={(event) => {
                 if (open && event.key === 'Escape') {
                     event.stopPropagation();
@@ -78,20 +77,23 @@ export default function FloatingValidationPill({ fatalError, validation, aborted
             <button
                 type="button" ref={toggle} aria-expanded={open} aria-controls={open ? panelId : undefined}
                 onClick={() => setOpen(o => !o)}
-                className={`flex items-center gap-1.5 rounded-lg bg-[var(--bg-card)] border px-2.5 py-[5px] text-[12px] font-semibold shadow-sm hover:bg-[var(--bg-tertiary)] transition max-w-[min(360px,42cqw)] ${tone}`}
+                className={`flex items-center gap-1.5 rounded-lg bg-[var(--bg-card)] border px-2.5 py-[5px] text-[12px] font-semibold shadow-sm hover:bg-[var(--bg-tertiary)] transition max-w-[min(360px,100%)] ${tone}`}
                 title={open ? t('automations.floating_validation_pill.collapse', 'Collapse') : t('automations.issue.count', 'Review validation issues ({n})', { n: total })}
             >
                 <Icon size={14} aria-hidden className="shrink-0" />
                 <span className="truncate">
                     {/* Expanded, the chip is the collapse control and says the
                         count; the record itself is in the list right below. */}
-                    {(!open && onlyLabel) || countLabel}
+                    {!open && onlyLabel ? <>
+                        {onlyLabel}
+                        {stepName && <span className="@max-[42rem]/canvas:sr-only"> · {stepName}</span>}
+                    </> : countLabel}
                 </span>
                 {open ? <ChevronUp size={12} className="opacity-80 shrink-0" /> : <ChevronDown size={12} className="opacity-80 shrink-0" />}
             </button>
             {open && (
                 <div
-                    id={panelId} className="absolute left-0 top-full mt-1 z-30 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] w-[min(420px,60cqw)] max-h-[min(50vh,280px)] wrap-anywhere overflow-y-auto [box-shadow:var(--shadow-popover)]"
+                    id={panelId} className="absolute left-0 top-full mt-1 z-30 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] w-[min(420px,calc(100cqw-3rem))] max-h-[min(50vh,280px)] wrap-anywhere overflow-y-auto [box-shadow:var(--shadow-popover)]"
                 >
                     <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--border-default)]">
                         <div className="text-xs uppercase tracking-wide font-semibold text-[var(--text-tertiary)]">

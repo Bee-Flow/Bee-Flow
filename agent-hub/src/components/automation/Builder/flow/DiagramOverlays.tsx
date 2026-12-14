@@ -79,6 +79,10 @@ export interface DiagramOverlaysProps {
 export default function DiagramOverlays(p: DiagramOverlaysProps) {
     const { t } = useTranslation();
     const { definition, allowEdgeEdits, handleArrange, shortCanvas, editingStepId } = p;
+    const position = editingStepId ? {
+        n: p.stepNumberById.get(editingStepId) ?? '?',
+        total: [...p.stepNumberById.values()].filter(v => typeof v === 'number').length,
+    } : undefined;
     const AnyZoomStack = CanvasZoomStack;
     const AnySouthBar = CanvasSouthBar;
     const AnyPill = FloatingValidationPill;
@@ -154,14 +158,16 @@ export default function DiagramOverlays(p: DiagramOverlaysProps) {
             {/* North-west zone: what the canvas holds, and what is wrong with
                 it. The validation chip used to float bottom-right, on top of
                 the minimap. */}
-            <Panel position="top-left">
-                <div className="flex items-center gap-1.5">
+            <Panel position="top-left" className="max-w-[calc(100cqw-17rem)] @max-[42rem]/canvas:max-w-[calc(100cqw-9rem)]">
+                <div className="flex max-w-full flex-wrap items-center gap-1.5 @max-[58rem]/canvas:flex-col @max-[58rem]/canvas:items-start">
                     {editingStepId ? (!shortCanvas && (
-                        <div className="px-2.5 py-[5px] rounded-lg bg-[var(--bg-card)] border border-[var(--border-default)] text-[12px] text-[var(--text-secondary)] shadow-sm whitespace-nowrap" data-testid="editing-chip">
-                            {t('automations.canvas.editing_chip', 'Step {n} of {total} · Esc closes · Alt+←/→ previous/next', {
-                                n: p.stepNumberById.get(editingStepId) ?? '?',
-                                total: [...p.stepNumberById.values()].filter(v => typeof v === 'number').length,
-                            })}
+                        <div className="max-w-full truncate px-2.5 py-[5px] rounded-lg bg-[var(--bg-card)] border border-[var(--border-default)] text-[12px] text-[var(--text-secondary)] shadow-sm whitespace-nowrap" data-testid="editing-chip">
+                            <span className="@max-[42rem]/canvas:hidden">
+                                {t('automations.canvas.editing_chip', 'Step {n} of {total} · Esc closes · Alt+←/→ previous/next', position)}
+                            </span>
+                            <span className="@[42rem]/canvas:hidden">
+                                {t('automation_canvas.editing_compact', 'Step {n} of {total} · Esc closes', position)}
+                            </span>
                         </div>
                     )) : (
                         <FlowSummaryChip definition={definition} finder={p.interactive && p.onFocusStep && !p.structuralEditsBlocked ? {
@@ -185,7 +191,7 @@ export default function DiagramOverlays(p: DiagramOverlaysProps) {
             {/* North-east zone: the "Lines" lens (where there are lines) and
                 the legend behind the help button. */}
             {!shortCanvas && (
-                <Panel position="top-right" className="@max-[37rem]/canvas:top-10!">
+                <Panel position="top-right">
                     <div className="flex flex-col items-end gap-1.5">
                         <div className="flex items-start gap-1.5">
                             {(definition.edges || []).length > 0 && (

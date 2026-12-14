@@ -261,7 +261,7 @@ export function NodeChip({ children, tone = 'neutral', title }: { children?: Rea
                 ? { background: 'color-mix(in srgb, var(--error) 16%, transparent)', color: 'var(--error)' }
                 : { background: 'var(--bg-tertiary)', color: 'var(--text-secondary)' };
     return (
-        <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold leading-4 px-1.5 rounded-md whitespace-nowrap" style={style} title={title}>
+        <span className="inline-flex min-w-0 items-center gap-0.5 text-[10px] font-semibold leading-4 px-1.5 rounded-md whitespace-nowrap" style={style} title={title}>
             {children}
         </span>
     );

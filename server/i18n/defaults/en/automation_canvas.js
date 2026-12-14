@@ -42,6 +42,7 @@ module.exports = {
     "automation_canvas.distinct": "One per {field} · from {source}",
     "automation_canvas.drop_tool": "Drop an app here to give it a tool",
     "automation_canvas.each_row": "Each row: {actions}",
+    "automation_canvas.editing_compact": "Step {n} of {total} · Esc closes",
     "automation_canvas.editor_denied": "This item is unavailable or you no longer have permission to view it.",
     "automation_canvas.editor_offline": "Check your connection and try again.",
     "automation_canvas.editor_title": "Editor · {title}",

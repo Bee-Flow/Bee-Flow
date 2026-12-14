@@ -41,6 +41,7 @@
     "automation_canvas.distinct": "Eén per {field} uit {source}",
     "automation_canvas.drop_tool": "Sleep hier een app om die te koppelen",
     "automation_canvas.each_row": "Per rij · {actions}",
+    "automation_canvas.editing_compact": "Stap {n} van {total} · Esc sluit",
     "automation_canvas.editor_denied": "Dit item is niet beschikbaar of je hebt geen toegang meer.",
     "automation_canvas.editor_offline": "Controleer je verbinding en probeer het opnieuw.",
     "automation_canvas.editor_title": "Editor · {title}",

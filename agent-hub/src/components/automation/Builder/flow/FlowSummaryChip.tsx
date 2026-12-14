@@ -47,7 +47,7 @@ export default function FlowSummaryChip({ definition, finder }: { definition?: F
     }
     return (
         <div
-            className="px-2.5 py-[5px] rounded-lg bg-[var(--bg-card)] border border-[var(--border-default)] text-[12px] text-[var(--text-secondary)] shadow-sm whitespace-nowrap"
+            className="max-w-full truncate px-2.5 py-[5px] rounded-lg bg-[var(--bg-card)] border border-[var(--border-default)] text-[12px] text-[var(--text-secondary)] shadow-sm whitespace-nowrap"
             data-testid="flow-summary"
         >
             {parts.join(' · ')}

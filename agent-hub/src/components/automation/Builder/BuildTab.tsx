@@ -53,13 +53,8 @@ export default function BuildTab(props: BuildTabProps) {
             {headerProps && (
                 <BuilderHeader {...headerProps} flush infoSlot={<BuildSummary p={props} />} />
             )}
-            {/* The ribbon STAYS while the drawer is open: it is how a step gets
-                added, and closing the editor to add one was the wrong trade
-                (2026-09-03). Collapsed it is one 48px row; the drawer caps
-                itself at calc(100% - 200px) and the canvas row keeps a 220px
-                minimum, so nothing is squeezed out. */}
-            {/* An empty automation already offers every trigger on the canvas.
-                Until a trigger exists there is no graph to drop a ribbon item on. */}
+            {/* Keep adding steps while editing. A new draft already shows
+                the trigger choices directly on the canvas. */}
             {!readOnly && <BuildRibbon p={props} m={m} />}
             <div className="relative flex flex-1 min-h-0">
                 {showChat && (

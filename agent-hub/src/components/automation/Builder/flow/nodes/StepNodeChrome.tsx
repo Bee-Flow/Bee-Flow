@@ -117,11 +117,12 @@ export function AddAfterButton({ nodeId, onAddAfter, chromeVisibility, firstStep
     const { t } = useTranslation();
     const label = t('automations.step_node_base.add_next_step', 'Add next step');
     const placement = firstStep
-        ? 'left-1/2 top-full -translate-x-1/2 mt-5 @[68rem]/build:left-full @[68rem]/build:top-1/2 @[68rem]/build:translate-x-0 @[68rem]/build:-translate-y-1/2 @[68rem]/build:mt-0 @[68rem]/build:ml-10 h-10 px-3.5 gap-2 rounded-xl border-dashed whitespace-nowrap text-[13px] font-medium border-[var(--text-tertiary)]'
+        ? 'left-1/2 top-full -translate-x-1/2 mt-5 @[820px]/canvas:left-full @[820px]/canvas:top-1/2 @[820px]/canvas:translate-x-0 @[820px]/canvas:-translate-y-1/2 @[820px]/canvas:mt-0 @[820px]/canvas:ml-10 h-10 px-3.5 gap-2 rounded-xl border-dashed whitespace-nowrap text-[13px] font-medium border-[var(--text-tertiary)]'
         : `top-0 -right-8 size-6 rounded-full before:absolute before:right-full before:inset-y-0 before:w-3 border-[var(--border-default)] ${chromeVisibility}`;
     return (
         <button
             type="button"
+            data-add-after={nodeId}
             onKeyDown={event => {
                 // A keyboard press on + must not also select or open its node.
                 if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
@@ -132,7 +133,7 @@ export function AddAfterButton({ nodeId, onAddAfter, chromeVisibility, firstStep
             title={label}
             aria-label={label}
         >
-            {firstStep && <span aria-hidden="true" className="pointer-events-none absolute bottom-full left-1/2 h-5 border-l border-dashed border-[var(--text-tertiary)] @[68rem]/build:bottom-1/2 @[68rem]/build:left-auto @[68rem]/build:right-full @[68rem]/build:h-0 @[68rem]/build:w-10 @[68rem]/build:border-l-0 @[68rem]/build:border-t" />}
+            {firstStep && <span aria-hidden="true" className="pointer-events-none absolute bottom-full left-1/2 h-5 border-l border-dashed border-[var(--text-tertiary)] @[820px]/canvas:bottom-1/2 @[820px]/canvas:left-auto @[820px]/canvas:right-full @[820px]/canvas:h-0 @[820px]/canvas:w-10 @[820px]/canvas:border-l-0 @[820px]/canvas:border-t" />}
             <Plus size={firstStep ? 16 : 14} aria-hidden="true" />
             {firstStep && label}
         </button>

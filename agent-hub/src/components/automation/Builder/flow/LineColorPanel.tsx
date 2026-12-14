@@ -109,13 +109,13 @@ export default function LineColorPanel({
                 aria-controls={open ? id : undefined} onClick={() => setOpen(o => !o)}
                 className="inline-flex h-[34px] gap-2 items-center rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 text-xs font-medium text-[var(--text-secondary)] shadow-sm hover:bg-[var(--bg-secondary)] aria-expanded:bg-[var(--bg-secondary)]">
                 <Waypoints size={14} />
-                <span>{t('automation_library.lines', 'Lines')}</span>{' '}
+                <span className="@max-[42rem]/canvas:sr-only">{t('automation_library.lines', 'Lines')}</span>{' '}
                 <span className="text-[var(--text-primary)] @max-[42rem]/canvas:sr-only">{modes.find(([m]) => m === mode)?.[1]}</span>
                 <ChevronDown size={13} className={open ? 'rotate-180' : ''} />
             </button>
             {open && (
                 <div id={id} role="dialog" aria-label={label}
-                    className="absolute right-0 top-full z-30 mt-2 w-[352px] max-w-[calc(100vw-84px)] max-h-[60vh] overflow-y-auto overscroll-contain rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] shadow-xl p-3.5 space-y-4 text-xs leading-relaxed">
+                    className="absolute right-0 top-full z-30 mt-2 w-[352px] max-w-[calc(100cqw-5rem)] max-h-[60vh] overflow-y-auto overscroll-contain rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] shadow-xl p-3.5 space-y-4 text-xs leading-relaxed">
                     <div role="group" aria-label={t('automations.line_color_panel.colour_lines_by', 'Colour lines by')}>
                         <h3 className="mb-2 text-[13px] font-semibold text-[var(--text-primary)]">
                             {t('automations.line_color_panel.colour_lines_by', 'Colour lines by')}

@@ -195,11 +195,11 @@ export default function StepFinder({ children, ...props }: Props & { children: R
     }, [root, setOpen]);
     const label = t('automation_library.find_step', 'Find a step');
     return (
-        <div ref={root} className="relative">
+        <div ref={root} className="relative max-w-full">
             <button type="button" ref={trigger} title={label} aria-haspopup="dialog" aria-expanded={open}
                 aria-controls={open ? id : undefined} aria-keyshortcuts="Control+f Meta+f" onClick={() => setOpen(!open)}
-                className="flex h-[34px] items-center gap-2 whitespace-nowrap rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 text-[12px] font-medium text-[var(--text-primary)] shadow-sm transition hover:bg-[var(--bg-secondary)]">
-                <Search size={14} /> {children}
+                className="flex h-[34px] max-w-full items-center gap-2 whitespace-nowrap rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 text-[12px] font-medium text-[var(--text-primary)] shadow-sm transition hover:bg-[var(--bg-secondary)]">
+                <Search size={14} className="shrink-0" /> <span className="truncate">{children}</span>
                 <kbd className="rounded border border-[var(--border-default)] px-1 font-sans text-[11px] text-[var(--text-secondary)] @max-[50rem]/canvas:hidden">{modKeyLabel()} F</kbd>
                 <span className="sr-only">{label}</span>
             </button>

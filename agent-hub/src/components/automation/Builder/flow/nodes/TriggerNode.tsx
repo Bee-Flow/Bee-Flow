@@ -1,4 +1,4 @@
-import { Stethoscope } from 'lucide-react';
+import { Globe2, Stethoscope } from 'lucide-react';
 import React from 'react';
 import IntegrationLogo from './IntegrationLogo';
 import StepNodeBase, { NodeChip } from './StepNodeBase';
@@ -57,9 +57,16 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
         // "Every day at 09:00", not `0 9 * * *`. A schedule the author can't
         // read at a glance is a schedule they can't check.
         sub = cron ? (
-            <span className="inline-flex items-center gap-1">
-                <NodeChip title={cron}>{describeCron(cron, { t })}</NodeChip>
-                {tz && <NodeChip>{tz}</NodeChip>}
+            <span className="inline-flex max-w-full items-center gap-1">
+                <NodeChip title={cron}><span className="truncate">{describeCron(cron, { t })}</span></NodeChip>
+                {tz && (
+                    <span className="inline-flex shrink-0">
+                        <NodeChip title={tz}>
+                            {tz.length > 5 && <Globe2 size={12} aria-hidden />}
+                            <span className={tz.length > 5 ? 'sr-only' : undefined}>{tz}</span>
+                        </NodeChip>
+                    </span>
+                )}
             </span>
         ) : { muted: t('automation_library.no_schedule', 'no schedule yet') };
     } else if (kind === 'app_event') {

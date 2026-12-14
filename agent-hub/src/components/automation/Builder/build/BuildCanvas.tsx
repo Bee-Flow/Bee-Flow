@@ -54,7 +54,7 @@ export default function BuildDiagramColumn({ p, m, reviewOpen, setReviewOpen, pr
     useCloseReviewWhenBuilt(state.reviewPlan, setReviewOpen);
     const ndvStep = m.drawer.ndvStep;
     return (
-        <div className={`flex-1 min-w-0 flex flex-col relative bg-[var(--bg-primary)] ${chatVisible(p) ? '@max-[44rem]/build:invisible' : ''}`}>
+        <div className={`@container/workspace flex-1 min-w-0 flex flex-col relative bg-[var(--bg-primary)] ${chatVisible(p) ? '@max-[44rem]/build:invisible' : ''}`}>
             {reviewOpen && state.reviewPlan && <PlanReview plan={state.reviewPlan} running={state.running} onReject={p.onRejectPlan} onApprove={pauseAfterStep => { setReviewOpen(false); p.onApprovePlan?.(pauseAfterStep); }} onClose={() => setReviewOpen(false)} onComment={(section, index, line) => {
                 setAssistantOpen(true);
                 setWorkMode?.('plan');
@@ -72,14 +72,15 @@ export default function BuildDiagramColumn({ p, m, reviewOpen, setReviewOpen, pr
             {!!state.pendingExternalDraft && (
                 <ExternalDraftBanner onAccept={p.acceptExternalDraft} onDismiss={p.dismissExternalDraft} />
             )}
-            <div className="flex-1 min-h-0 flex relative" style={ndvStep ? { minHeight: 220 } : undefined}>
-                <CanvasRow p={p} m={m} />
-                {m.manager.layersOpen && <FlowletsDrawer p={p} m={m} />}
+            {/* Use the width left after chat and navigation. The same mounted
+                editor moves below the canvas when the columns no longer fit. */}
+            <div className={`flex-1 min-h-0 min-w-0 flex flex-col ${p.ndvDensity === 'quick' ? '@min-[840px]/workspace:flex-row' : ''}`}>
+                <div className="flex-1 min-h-0 min-w-0 flex relative">
+                    <CanvasRow p={p} m={m} />
+                    {m.manager.layersOpen && <FlowletsDrawer p={p} m={m} />}
+                </div>
+                {ndvStep && <StepDrawer p={p} m={m} />}
             </div>
-            {/* The step editor — a bottom drawer under the canvas (design 1h).
-                A flex sibling of the canvas row, so the canvas shrinks by
-                itself; no portal, no backdrop. */}
-            {ndvStep && <StepDrawer p={p} m={m} />}
             {p.formTest && (
                 <Suspense fallback={null}>
                 <FormRunOverlay

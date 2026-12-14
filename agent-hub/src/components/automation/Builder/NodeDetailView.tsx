@@ -214,9 +214,10 @@ export default function NodeDetailView({
             data-testid="ndv-drawer"
             data-density={quick ? 'quick' : 'full'}
             ref={drawerRef}
-            // Capped so the canvas keeps a readable strip above it on a laptop.
-            className="@container/ndv relative flex flex-col flex-shrink-0 border-t border-[var(--border-default)] overflow-hidden max-h-[min(calc(100%-260px),60%)]"
-            style={{ height: quick ? (quickStacked ? QUICK_H_STACKED : QUICK_H) : drawerH, boxShadow: '0 -8px 24px rgba(0,0,0,.06)' }}
+            className={`@container/ndv relative flex flex-col min-w-0 shrink-0 border-t border-[var(--border-default)] overflow-hidden max-h-[max(230px,calc(100%-152px))] shadow-[0_-6px_20px_rgba(0,0,0,.05)] ${quick
+                ? '@min-[840px]/workspace:h-full! @min-[840px]/workspace:max-h-full @min-[840px]/workspace:w-[clamp(420px,40cqw,560px)] @min-[840px]/workspace:border-t-0 @min-[840px]/workspace:border-l @min-[840px]/workspace:shadow-[-4px_0_16px_rgba(0,0,0,.04)]'
+                : ''}`}
+            style={{ height: quick ? (quickStacked ? QUICK_H_STACKED : QUICK_H) : drawerH }}
         >
             {!quick && (
                 <div
