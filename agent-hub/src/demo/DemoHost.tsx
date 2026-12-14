@@ -164,6 +164,7 @@ export default function DemoHost({ feature: featureId }: DemoHostProps) {
         <div
             className="demo-host h-[100dvh] flex flex-col bg-[var(--bg-primary)] text-[var(--text-primary)] overflow-hidden"
             data-demo-feature={feature.id}
+            role={feature.id === 'automations' ? 'main' : undefined}
         >
             {isStandaloneFullScreen() ? <CloseDemoButton /> : null}
             {/* overflow-y-auto, not hidden. Several demos are taller than the

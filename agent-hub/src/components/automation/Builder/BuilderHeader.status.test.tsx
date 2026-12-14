@@ -49,7 +49,7 @@ describe('BuilderHeader: status wording', () => {
         setup(LIVE);
         const pill = screen.getByTestId('live-status');
         expect(pill.textContent).toBe('Live · v3');
-        expect(pill.className).toContain('var(--success)');
+        expect(pill.className).toContain('var(--success-ink)');
         expect(screen.queryByTestId('live-pending')).toBeNull();
     });
 
@@ -59,11 +59,10 @@ describe('BuilderHeader: status wording', () => {
         expect(screen.getByTestId('live-pending').textContent).toBe('editing v5 · 2 changes not live yet');
     });
 
-    it('the pending line only shows on a wide bar; the pill always carries it as its tooltip', () => {
-        // A small bar hides the line rather than truncating it into "editing v5 · …".
+    it('provides a compact working version and an explicit full pending status', () => {
         setup(AHEAD);
-        expect(screen.getByTestId('live-pending').className).toMatch(/(^| )hidden( |$)/);
-        expect(screen.getByTestId('live-pending').className).toContain('@min-[1700px]/bar:inline');
+        expect(screen.getByTestId('live-working').textContent).toBe('Editing v5');
+        expect(screen.getByRole('status').contains(screen.getByTestId('live-status'))).toBe(true);
         // The tooltip names both versions first, then the count.
         expect(screen.getByTestId('live-status').getAttribute('title')).toBe('v3 is live. You are editing v5.\nediting v5 · 2 changes not live yet');
     });
@@ -76,8 +75,7 @@ describe('BuilderHeader: status wording', () => {
     it('a phone-width bar folds the status to its dot and the primary to its icon, keeping both names', () => {
         // Under 640px the words ran under the view menu (390px screenshot).
         setup(NEVER);
-        // The status words already fold below 900px (a 1024px laptop beside the Studio menu).
-        expect(screen.getByText('Draft · never live').className).toContain('@max-[900px]/bar:sr-only');
+        expect(screen.getByText('Draft · never live').className).toContain('@max-[92px]/identity:sr-only');
         const activate = screen.getByRole('button', { name: /Activate/ });
         expect(activate.querySelector('span')?.className).toContain('@max-[640px]/bar:sr-only');
         expect(screen.getByTestId('trigger-tile').className).toContain('@max-[640px]/bar:hidden');

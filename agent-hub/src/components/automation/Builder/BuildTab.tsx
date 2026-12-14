@@ -7,6 +7,7 @@ import { useState } from 'react';
 import AssistantColumn from './build/AssistantColumn';
 import BuildDiagramColumn from './build/BuildCanvas';
 import type { BuildTabProps } from './build/buildTabTypes';
+import useTranslation from '@/hooks/useTranslation';
 import { AutomationSummary } from './build/jsComponents';
 import { editsBesideLiveVersion } from './build/workingCopyNote';
 import useBuildTabModel from './build/useBuildTabModel';
@@ -110,14 +111,18 @@ export default function BuildTab(props: BuildTabProps) {
 
 /** The header's "what this does" summary, of the flowlet when scoped into one. */
 function BuildSummary({ p }: { p: BuildTabProps }) {
+    const { t } = useTranslation();
     const { scopeKey, rootDef, state } = p;
     const layer = scopeKey ? rootDef?.layers?.[scopeKey] : null;
+    const description = typeof p.automation?.description === 'string' ? p.automation.description : '';
     return (
         <AutomationSummary
-            label={layer ? 'What this flowlet does' : 'What this automation does'}
+            label={layer
+                ? t('automations.header.summary_flowlet', 'What this flowlet does')
+                : t('automations.header.summary_automation', 'What this automation does')}
             text={layer
                 ? ((layer.description as string) || '')
-                : (state.summary || (rootDef?.description as string) || '')}
+                : (state.summary || (rootDef?.description as string) || description)}
         />
     );
 }

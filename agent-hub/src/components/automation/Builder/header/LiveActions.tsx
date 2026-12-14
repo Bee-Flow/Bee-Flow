@@ -12,24 +12,17 @@ export function blocksPublish(state?: SavingState) {
     return state === 'saving' || needsReview(state);
 }
 
-/**
- * The autosave indicator. `settled` is what an idle or finished save reads
- * as: nothing on the Editor (the canvas speaks for itself), "Saved
- * automatically" on Settings (artboard 5b), where there is no Save button.
- * Below 1400px of bar "Saving…" and "Saved" keep only their icon (the words
- * stay the tooltip and the accessible text). "Saved automatically" keeps its
- * words and goes whole below 1180px, since a lone tick there would read as a
- * stray mark. "Not saved" always keeps its words.
- */
+// Settings explains autosave. The compact header keeps the save state
+// next to the version, without moving the test and activation controls.
 export function SavingPill({ state, settled = false, readOnly = false }: { state: SavingState; settled?: boolean; readOnly?: boolean }) {
     const { t } = useTranslation();
     // A managed automation saves nothing, so it never claims to have.
     if (readOnly || state === 'stale') return null;
-    const base = 'inline-flex items-center gap-[5px] text-[12px] whitespace-nowrap flex-shrink-0';
-    const word = '@max-[1400px]/bar:sr-only';
+    const base = 'inline-flex items-center gap-[4px] text-[11px] whitespace-nowrap flex-shrink-0';
+    const word = '@max-[294px]/identity:sr-only';
     if (state === 'saving') {
         const saving = t('automations.header.saving', 'Saving…');
-        return <span className={`${base} text-[var(--text-tertiary)]`} title={saving}><Loader2 size={12} className="animate-spin" /> <span className={word}>{saving}</span></span>;
+        return <span className={`${base} text-[var(--text-secondary)]`} title={saving}><Loader2 size={12} className="animate-spin" /> <span className={word}>{saving}</span></span>;
     }
     if (state === 'error') {
         return (
@@ -40,7 +33,7 @@ export function SavingPill({ state, settled = false, readOnly = false }: { state
     }
     if (settled) {
         const saved = t('automations.header.saved_automatically', 'Saved automatically');
-        return <span className={`${base} text-[var(--text-tertiary)] @max-[1180px]/bar:hidden`}><Check size={12} /> {saved}</span>;
+        return <span title={saved} className={`${base} text-[var(--text-secondary)]`}><Check size={12} /><span className={word}>{saved}</span></span>;
     }
     if (state === 'saved') {
         const saved = t('automations.header.saved', 'Saved');
