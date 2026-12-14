@@ -66,6 +66,11 @@ let api;
 
 before(() => {
     swap(automationStore, 'getAutomation', async (id) => (id === 'a1' ? JSON.parse(JSON.stringify(A1)) : null));
+    swap(automationStore, 'updateAutomation', async (id, patch, userId, options) => {
+        assert.match(options.expectedRevision, /^[a-f0-9]{64}$/);
+        assert.equal(id, A1.id);
+        return { ...A1, ...patch };
+    });
     swap(automationStore, 'listSharesForAutomation', async (id) => (id === 'a1' ? SHARES : []));
     swap(automationStore, 'getAutomationsForUser', async (userId) => (userId === 'owner' ? [JSON.parse(JSON.stringify(A1))] : []));
     swap(automationStore, 'listAutomationsSharedWithUser', async (userId, opts) => {
@@ -174,6 +179,24 @@ test('canStart: the automation, its run list and a single run all say who may st
     assert.strictEqual((await call('GET', '/runs/run-ron', { as: 'ron' })).body.run.canStart, true);
     const list = await call('GET', '/', { as: 'vic' });
     assert.strictEqual(list.body.automations[0].canStart, false, 'the shared list says so too');
+});
+
+test('the editor receives a draft revision, stale saves fail before writing, and other readers see no token', async () => {
+    const revision = async as => (await call('GET', '/a1', { as })).body.automation.draftRevision;
+    const token = await revision('owner');
+    assert.match(token, /^[a-f0-9]{64}$/);
+    assert.equal(await revision('ed'), token);
+    assert.equal(await revision('vic'), undefined);
+    assert.equal(await revision('ron'), undefined);
+    const rename = expectedRevision => call('PUT', '/a1', { as: 'ed', body: { title: 'Edited title', expectedRevision } });
+    const good = await rename(token);
+    assert.equal(good.status, 200);
+    assert.notEqual(good.body.automation.draftRevision, token);
+    assert.equal((await rename(undefined)).status, 200);
+    const stale = await rename('0'.repeat(64));
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.code, 'automation_changed');
+    assert.equal((await rename('invalid')).status, 400);
 });
 
 test('PUT /:id: an editor may not move the automation into a folder', async () => {

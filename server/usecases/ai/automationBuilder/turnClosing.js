@@ -311,7 +311,7 @@ async function storeSession(turn, closing, questionsMeta) {
             updatedAt: new Date().toISOString(),
             ...(catalogOrder ? { catalogOrder } : {}),
             ...sessionMemory({ messages, fewShotMessages: turn.fewShotMessages, snapshot, draftWrap, proposal }),
-        }, { trimBlock: HISTORY_EVICT_BLOCK });
+        }, { trimBlock: HISTORY_EVICT_BLOCK, expectedVersion: snapshot?.version ?? 0 });
     } catch (err) { bestEffort('usecases/ai/automationBuilder/turnClosing:closeTurn', err); /* non-fatal */ }
 }
 

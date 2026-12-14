@@ -224,11 +224,12 @@ export function useNameVersionMutation(automationId: string) {
 }
 
 /** Restore a version into the working copy. Resolves with the updated automation row. */
-export function useRestoreVersionMutation(automationId: string) {
+export function useRestoreVersionMutation(automationId: string, expectedRevision?: string) {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: async (versionId: string) => {
-            const body = asObj(await apiClient.post<unknown>(`${base(automationId)}/${encodeURIComponent(versionId)}/restore`));
+            const url = `${base(automationId)}/${encodeURIComponent(versionId)}/restore`;
+            const body = asObj(await apiClient.post<unknown>(url, expectedRevision ? { expectedRevision } : undefined));
             return asObj(body?.automation);
         },
         onSettled: () => qc.invalidateQueries({ queryKey: ['automation', automationId, 'versions'] }),

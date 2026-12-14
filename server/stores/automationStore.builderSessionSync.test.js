@@ -78,6 +78,44 @@ const { postgresSkipReason } = require('../testUtils/requirePostgres');
         assert.deepStrictEqual(snap.draft, { keep: true }, 'a title-only update does not touch the snapshot draft');
     });
 
+    // Eight tabs opened on the same row. Only the first write can win,
+    // including where the public version does not move (renames, layout).
+    const { draftRevision } = require('../automation/draftRevision');
+    await withRow(null, async ({ id, userId }) => {
+        const original = { trigger: { kind: 'manual', id: 'm' }, steps: [], edges: [] };
+        const before = await store.updateAutomation(id, { definition: original }, userId);
+        const expectedRevision = draftRevision(before);
+        await pool.query(`UPDATE automations SET last_status = 'success', updated_at = NOW() WHERE id = $1`, [id]);
+        const results = await Promise.allSettled(Array.from({ length: 8 }, (_, i) =>
+            store.updateAutomation(id, { definition: {
+                ...original, trigger: { ...original.trigger, position: { x: 100 + i, y: 120 } },
+            } }, userId, { expectedRevision })));
+        const writes = results.filter(r => r.status === 'fulfilled');
+        assert.equal(writes.length, 1);
+        for (const result of results) {
+            if (result.status !== 'rejected') continue;
+            assert.equal(result.reason.code, 'automation_changed');
+            assert.equal(result.reason.status, 409);
+        }
+        const current = await store.getAutomation(id);
+        assert.equal(current.version, before.version);
+        assert.notEqual(draftRevision(current), expectedRevision);
+        const currentRevision = draftRevision(current);
+        await store.setBuilderSession(id, userId, { draft: original, conversation: [] }, { expectedVersion: 0 });
+        const saved = await store.getBuilderSession(id, userId);
+        assert.deepStrictEqual(saved.draft, current.definition, 'finishing an old chat cannot put the old layout back');
+        const late = await store.setBuilderSession(id, userId, { draft: original }, { expectedVersion: 0 });
+        assert.ok(!late.ok && late.conflict);
+        await store.updateAutomation(id, { title: 'Edited' }, userId, { expectedRevision: currentRevision });
+        await assert.rejects(store.updateAutomation(id, { title: 'Old tab' }, userId, { expectedRevision: currentRevision }),
+            { code: 'automation_changed' });
+        const renamed = await store.getAutomation(id);
+        assert.equal(renamed.title, 'Edited');
+        await pool.query('UPDATE automations SET deleted_at = NOW() WHERE id = $1', [id]);
+        await assert.rejects(store.updateAutomation(id, { definition: original }, userId, { expectedRevision: draftRevision(renamed) }),
+            { code: 'automation_changed' });
+    });
+
     console.log('automationStore.builderSessionSync.test.js: all tests passed');
     process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

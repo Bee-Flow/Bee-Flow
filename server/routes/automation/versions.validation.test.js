@@ -179,6 +179,13 @@ test('a restore takes no options: a body key is refused, and nothing is written'
 
 // ═══ A restore is a save: the trigger follows ═══════════════════════
 
+test('a stale version restore cannot displace the newer draft', async () => {
+    const res = await dispatch({ method: 'POST', url: '/a1/versions/vWeekly/restore', body: { expectedRevision: '0'.repeat(64) } });
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.body.code, 'automation_changed');
+    assert.equal(written(), undefined);
+});
+
 test('restoring a weekly version onto a manual automation arms the weekly schedule', async () => {
     const res = await dispatch({ method: 'POST', url: '/a1/versions/vWeekly/restore', body: undefined });
     assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
@@ -188,6 +195,7 @@ test('restoring a weekly version onto a manual automation arms the weekly schedu
     assert.strictEqual(w.scheduleTz, 'Europe/Amsterdam');
     assert.ok(w.nextRunAt && Date.parse(w.nextRunAt) > Date.now(), `next_run_at is computed, got ${w.nextRunAt}`);
     assert.strictEqual(res.body.restoredFromVersion, 2);
+    assert.match(res.body.automation.draftRevision, /^[a-f0-9]{64}$/);
 });
 
 test('restoring a manual version onto a scheduled automation stops the schedule', async () => {

@@ -1,0 +1,46 @@
+// @typecheck strict
+const { createHash } = require('node:crypto');
+const { HttpError } = require('../core/http/errors');
+
+/**
+ * A version excludes layout edits. updated_at also changes on unrelated
+ * writes (execution, chat and publication). Hash the mapped, saved draft
+ * instead, including its identity so an ownership change invalidates a tab.
+ * Both inputs come from Postgres JSONB through the same row mapper, never
+ * directly from the request body.
+ * @typedef {{id: string, userId: string, organizationId?: string|null, projectId?: string|null,
+ *     version: number, title: string, description?: string|null, definition: unknown}} Draft
+ * @param {Draft} draft
+ */
+function draftRevision(draft) {
+    const { id, userId, organizationId, projectId, version, title, description, definition } = draft;
+    return createHash('sha256')
+        .update(JSON.stringify([id, userId, organizationId, projectId, version, title, description, definition]))
+        .digest('hex');
+}
+
+/**
+ * @param {Draft|null} draft
+ * @param {string|null|undefined} expectedRevision
+ */
+function assertCurrentDraft(draft, expectedRevision) {
+    if (expectedRevision != null && (!draft || draftRevision(draft) !== expectedRevision)) {
+        throw new HttpError(409, 'automation_changed', 'This draft has changed since you opened it. Your edits have not been saved.');
+    }
+}
+
+/**
+ * Keep a server-side cursor on a builder turn without exposing it through
+ * serialized tool state, prompts, conversations or API responses.
+ * @template {object} T
+ * @param {T} wrapper
+ * @param {Draft} draft
+ */
+function rememberDraftRevision(wrapper, draft) {
+    Object.defineProperty(wrapper, 'draftRevision', {
+        configurable: true, enumerable: false, value: draftRevision(draft),
+    });
+    return wrapper;
+}
+
+module.exports = { draftRevision, assertCurrentDraft, rememberDraftRevision };

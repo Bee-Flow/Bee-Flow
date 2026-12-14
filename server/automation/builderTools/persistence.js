@@ -6,6 +6,7 @@
  * facade.
  */
 
+const { rememberDraftRevision } = require('../draftRevision');
 const automationStore = require('../../stores/automationStore');
 const { validateDefinition } = require('../validate');
 const { getDeliverableEvents } = require('../deliverableEvents');
@@ -170,13 +171,14 @@ async function persistDraft(draftWrap, { finalize = false } = {}) {
             coworkScheduleId: draftWrap.coworkScheduleId || null,
         });
         draftWrap.automationId = a.id;
+        rememberDraftRevision(draftWrap, a);
         // The builder writes datatable steps like any other author, and this is
         // the only save path it has — without this its automations never appear in
         // "used by", so the destructive-change guard cannot see them either.
         await syncDatatableUsage(a.id, orgId, def, { label: 'builderTools' });
         await syncKbSources(a.id, def, { userId: draftWrap.userId, title: a.title });
         if (canFinalize) {
-            return automationStore.updateAutomation(a.id, { isDraft: false }, draftWrap.userId);
+            return automationStore.updateAutomation(a.id, { isDraft: false }, draftWrap.userId, { expectedRevision: draftWrap.draftRevision });
         }
         if (finalize && !validation.ok) /** @type {typeof a & { validationErrors?: unknown }} */ (a).validationErrors = validation.errors;
         return a;
@@ -195,7 +197,12 @@ async function persistDraft(draftWrap, { finalize = false } = {}) {
         scheduleTz,
     };
     if (canFinalize) updates.isDraft = false;
-    const u = await automationStore.updateAutomation(draftWrap.automationId, updates, draftWrap.userId);
+    // Keep the revision this turn actually read, even if a different tab
+    // wrote between that read and the side-effect lookups above.
+    const u = await automationStore.updateAutomation(draftWrap.automationId, updates, draftWrap.userId, {
+        expectedRevision: draftWrap.draftRevision,
+    });
+    rememberDraftRevision(draftWrap, u);
     await syncDatatableUsage(draftWrap.automationId, draftWrap.orgId || u?.organizationId || null, def,
         { label: 'builderTools' });
     await syncKbSources(draftWrap.automationId, def, { userId: draftWrap.userId, title: u?.title || draftWrap.title });

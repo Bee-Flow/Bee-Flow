@@ -12,31 +12,33 @@
 
 'use strict';
 
-/** @param {import('../../core/automationModel/automationGraph').AutomationDefinition | null | undefined} definition */
-const modeOf = (definition) => (definition && definition.runPolicy && definition.runPolicy.connections === 'caller' ? 'caller' : 'owner');
+/** @param {unknown} definition */
+function modeOf(definition) {
+    const policy = definition && typeof definition === 'object' && 'runPolicy' in definition && definition.runPolicy;
+    return policy && typeof policy === 'object' && 'connections' in policy && policy.connections === 'caller' ? 'caller' : 'owner';
+}
 
 /**
  * `updates` with the stored connections mode put back unless `allowChange`
  * (passed only by a route that proved the owner role) is set.
  *
- * @param {{ query: (sql: string, params?: any[]) => Promise<{ rows: any[] }> }} client
- * @param {string} id
- * @param {{ definition?: any }} updates
- * @param {string|null|undefined} _savedByUserId  who saved; deliberately not a reason to allow the change
+ * Read the previous definition from the same locked row as the revision
+ * check. An earlier unprotected SELECT could put a stale policy back.
+ * @param {{ definition_json?: unknown }|null|undefined} row
+ * @param {import('./automations').AutomationUpdates} updates
  * @param {boolean} allowChange
  */
-async function keepConnectionsPolicy(client, id, updates, _savedByUserId, allowChange) {
-    const next = updates && updates.definition;
-    if (allowChange || !next || typeof next !== 'object' || Array.isArray(next)) return updates;
-    const { rows } = await client.query('SELECT user_id, definition_json FROM automations WHERE id = $1', [id]);
-    const row = rows[0];
-    if (!row) return updates;
+function keepConnectionsPolicy(row, updates, allowChange) {
+    const next = updates?.definition;
+    if (allowChange || !row || !next || typeof next !== 'object' || Array.isArray(next)) return updates;
     const stored = typeof row.definition_json === 'string' ? JSON.parse(row.definition_json) : row.definition_json;
     const keep = modeOf(stored);
     if (modeOf(next) === keep) return updates;
-    const runPolicy = { ...(next.runPolicy || {}) };
+    /** @type {Record<string, unknown>} */
+    const runPolicy = next.runPolicy && typeof next.runPolicy === 'object' ? { ...next.runPolicy } : {};
     if (keep === 'caller') runPolicy.connections = 'caller';
     else delete runPolicy.connections;
+    /** @type {Record<string, unknown>} */
     const definition = { ...next, runPolicy };
     if (!Object.keys(runPolicy).length) delete definition.runPolicy;
     return { ...updates, definition };

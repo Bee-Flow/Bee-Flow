@@ -13,6 +13,7 @@ import { describeVersion } from './versionText';
 interface AutomationLike {
     id?: string | null;
     version?: number | null;
+    draftRevision?: string;
     liveVersion?: number | null;
     liveAt?: string | null;
 }
@@ -37,7 +38,7 @@ function pickSelected(rows: VersionRow[], selectedId: string | null): VersionRow
 function useRestoreFlow(automation: AutomationLike | null | undefined, onRestored: Props['onRestored'], onDone: () => void) {
     const { t } = useTranslation();
     const confirmAction = useBuilderConfirm();
-    const restore = useRestoreVersionMutation(automation?.id ?? '');
+    const restore = useRestoreVersionMutation(automation?.id ?? '', automation?.draftRevision);
     const run = async (target: VersionRow) => {
         const params = { version: target.version };
         const description = automation?.liveVersion != null

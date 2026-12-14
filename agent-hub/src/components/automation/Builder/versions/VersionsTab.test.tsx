@@ -111,7 +111,7 @@ describe('VersionsTab', () => {
         const { confirm, onRestored } = renderTab();
         await user.click(await screen.findByRole('button', { name: 'Restore to v3' }));
         expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Restore v3?' }));
-        expect(client.post).toHaveBeenCalledWith('/api/automation/a1/versions/r3/restore');
+        expect(client.post).toHaveBeenCalledWith('/api/automation/a1/versions/r3/restore', undefined);
         expect(onRestored).toHaveBeenCalledWith({ id: 'a1', version: 6 });
     });
 

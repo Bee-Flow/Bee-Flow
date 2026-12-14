@@ -1,8 +1,9 @@
 import type { RunRowData } from '@/api/queries/automation/runs';
 import { mayEditRun, mayStartRun } from '@/api/queries/automation/runAccess';
 import type { TranslateFn } from '@/hooks/useTranslation';
-import type { ConfirmOptions } from '@/components/shared/useConfirm';
 import { runPhase } from './runPhase';
+
+type RetryOptions = { title: string; description: string; confirmLabel: string; cancelLabel: string; destructive: boolean };
 
 /** Server: replayFacts. Legacy preview rows may only record a trigger kind. */
 export function isPreview(run: RunRowData) {
@@ -18,7 +19,7 @@ export function offersFullRetry(run: RunRowData, hidden = false) {
 }
 
 /** A real test still writes data. The starter needs to know what could repeat. */
-export async function confirmRetry(t: TranslateFn, ask: (options: ConfirmOptions) => Promise<unknown>, run: RunRowData) {
+export async function confirmRetry(t: TranslateFn, ask: (options: RetryOptions) => Promise<unknown>, run: RunRowData) {
     if (!mayStartRun(run) || !offersFullRetry(run) || !runPhase(run).terminal) return false;
     if (isPreview(run)) return true;
     const test = runPhase(run).isTest || run.isTest;

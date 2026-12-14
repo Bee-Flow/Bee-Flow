@@ -4,6 +4,7 @@
  */
 
 const crypto = require('crypto');
+const { assertCurrentDraft } = require('../../automation/draftRevision');
 const { keepConnectionsPolicy } = require('./connectionsPolicy');
 const { buildAutomationUpdate } = require('./automationUpdate');
 const { initDB, run, getOne, getAll, pool, withTransaction } = require('./core');
@@ -26,6 +27,7 @@ const { reapStuckRuns } = require('./runReaper');
  * @property {{ deploymentId?: string } | null} [managedWrite]
  * @property {typeof import('../managedPartsDefault') | null} [managedParts]
  * @property {boolean} [allowConnectionsChange]
+ * @property {string|null} [expectedRevision]
  */
 
 /**
@@ -528,9 +530,19 @@ async function updateAutomation(id, updates, savedByUserId, opts = {}) {
  * @param {UpdateAutomationOpts} [opts]
  */
 async function updateAutomationWith(client, id, updates, savedByUserId, {
-    goLive = false, versionMeta = null, forceVersion = false, managedWrite = null, managedParts = null, allowConnectionsChange = false,
+    goLive = false, versionMeta = null, forceVersion = false, managedWrite = null, managedParts = null, allowConnectionsChange = false, expectedRevision = null,
 } = {}) {
-    updates = await keepConnectionsPolicy(client, id, updates, savedByUserId, allowConnectionsChange);
+    // Serialize the read, revision check, policy and actual write. Check
+    // under the lock even when the route has already compared its snapshot.
+    const { rows } = await client.query(
+        `SELECT id, user_id, organization_id, project_id, title, description,
+                version, definition_json, live_version, deleted_at
+           FROM automations WHERE id = $1 FOR UPDATE`, [id]);
+    const locked = rows[0];
+    if (expectedRevision != null) {
+        assertCurrentDraft(locked?.deleted_at ? null : rowToAutomation(locked), expectedRevision);
+    }
+    updates = keepConnectionsPolicy(locked, updates, allowConnectionsChange);
     const { write, definitionJson, buildFor, built: initial } = buildAutomationUpdate(updates);
     if (!initial) return false;
     const definitionChanged = definitionJson !== null;
@@ -538,8 +550,6 @@ async function updateAutomationWith(client, id, updates, savedByUserId, {
     // at all (layout-only is not) and describes what changed. The live
     // version rides along: it decides which columns this write may move.
     // Locked, so a concurrent publish cannot slip in between.
-    const prevRow = await client.query('SELECT definition_json, live_version, project_id FROM automations WHERE id = $1 FOR UPDATE', [id]);
-    const locked = prevRow.rows[0];
     const hasLive = locked?.live_version != null;
     if (locked) {
         // On a managed automation only the allow-list moves without a deploy.
@@ -563,7 +573,7 @@ async function updateAutomationWith(client, id, updates, savedByUserId, {
     }
     let plan = null;
     if (definitionChanged) {
-        const pj = prevRow.rows[0]?.definition_json;
+        const pj = locked?.definition_json;
         const prevDefinition = typeof pj === 'string' ? safeParse(pj, {}) : (pj || {});
         plan = planVersionWrite(/** @type {Parameters<typeof planVersionWrite>[0]} */ (prevDefinition), /** @type {Parameters<typeof planVersionWrite>[1]} */ (updates.definition), { versionMeta, forceVersion });
     }

@@ -6,6 +6,7 @@
  * mutation goes through.
  */
 
+const { rememberDraftRevision } = require('../../../automation/draftRevision');
 const automationStore = require('../../../stores/automationStore');
 const { emptyDefinition } = require('../../../automation/builderTools');
 const { UNTITLED_AUTOMATION, MAX_TITLE } = require('../../../automation/builderTools/deriveTitle');
@@ -40,7 +41,7 @@ async function loadOrCreateDraft({ userId, builderSessionId, automationId, seedM
     if (automationId) {
         const a = await automationStore.getAutomation(automationId);
         if (a && a.userId === userId) {
-            return {
+            return rememberDraftRevision({
                 userId,
                 builderSessionId: builderSessionId || a.createdFromChatId || `bs_${Date.now().toString(36)}`,
                 automationId: a.id,
@@ -50,7 +51,7 @@ async function loadOrCreateDraft({ userId, builderSessionId, automationId, seedM
                 title: a.title,
                 description: a.description,
                 def: a.definition && Object.keys(a.definition).length ? a.definition : emptyDefinition(),
-            };
+            }, a);
         }
     }
     const seed = seedFor(seedMetadata);
