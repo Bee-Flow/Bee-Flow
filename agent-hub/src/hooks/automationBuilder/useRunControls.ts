@@ -2,7 +2,6 @@ import { useCallback, useLayoutEffect, useRef, type Dispatch, type SetStateActio
 import type { DryRun } from '../builderStream';
 import type { AutomationBuilderState } from './types';
 import { GATEWAY_DROP, awaitRunAfterDrop, markStepFailed, stepRowUnchanged } from '../../api/dryRun';
-import { errorBody, RefusedError } from '../../api/mutate';
 import useAutomationApi from '../useAutomationApi';
 import type { AutomationApiError, PartialRunBody } from '../useAutomationApi';
 import useFollowedRun, { type PhaseOf, type SettledRun } from './useFollowedRun';
@@ -82,6 +81,12 @@ function confirmNeeded(e: unknown): ExecuteStepResult {
 /** What POST /:id/steps/:stepId/run answers: 202 { runId } or 200 { run, steps, stepRecord }. */
 type ExecuteReply = { runId?: string; run?: DryRun; steps?: StepRows; stepRecord?: unknown };
 
+async function readStepRows(runId: string, signal?: AbortSignal): Promise<StepRows | null> {
+    const r = await apiRequest('GET /api/automation/runs/{id}/steps', { params: { id: runId }, init: signal ? { signal } : undefined });
+    const j = await r.json();
+    return !signal?.aborted && Array.isArray(j?.steps) ? j.steps : null;
+}
+
 function stopTarget(runId: string, run?: DryRun | null) {
     if (!run || run.id !== runId) return undefined;
     const leg = typeof run.journeyRunId === 'string' ? run.journeyRunId : runId;
@@ -150,7 +155,7 @@ export default function useRunControls(
      * that re-render churn is what made the Output panel's spinner animate
      * unevenly instead of smoothly.
      */
-    const pollRunProgress = useCallback(async (runId?: string | null, { merge = false }: { merge?: boolean } = {}) => {
+    const pollRunProgress = useCallback(async (runId?: string | null, { merge = false, signal }: { merge?: boolean; signal?: AbortSignal } = {}) => {
         if (!runId) return null;
         const seq = ++pollSeqRef.current;
         // Claim the run id here, not after the await: two polls can be in
@@ -159,58 +164,47 @@ export default function useRunControls(
         // only ever add to the ones on screen.
         const startsFreshRun = runId !== polledRunIdRef.current && !partialRunRef.current && !merge;
         polledRunIdRef.current = runId;
-        try {
-            let r: Response;
-            try {
-                r = await apiRequest('GET /api/automation/runs/{id}/steps', { params: { id: runId } });
-            } catch (err) {
-                if (!(err instanceof RefusedError)) throw err;
-                const j = errorBody(err) ?? {};
-                return null;
+        const read = readStepRows(runId, signal);
+        const steps = await (signal ? read : read.catch(() => null));
+        if (!steps) return null;
+        // Responses are applied in ARRIVAL order, which is not issue order:
+        // a slow poll landing after a newer one used to re-freeze the panels
+        // with rows that were already stale when they arrived. Ignore any
+        // response older than the last one applied.
+        if (seq <= appliedPollSeqRef.current) return steps;
+        appliedPollSeqRef.current = seq;
+        setState(s => {
+            const base = startsFreshRun ? [] : (s.steps || []);
+            const byId = new Map(base.map(st => [st.stepId, st]));
+            // Keep the OLD row object for any stepId whose response is
+            // structurally identical to what's already there (BFSF-396).
+            // A running step's row is polled every 750ms and the server
+            // re-serializes it fresh every time even when nothing about
+            // it changed, so without this every tick still swaps in a
+            // new object per row and the array-level check below never
+            // sees two equal arrays.
+            for (const ns of steps) {
+                const prev = byId.get(ns.stepId) ?? null;
+                byId.set(ns.stepId, stepRowUnchanged(prev, ns) ? prev : ns);
             }
-            const j = await r.json().catch(() => ({}));
-            const steps = Array.isArray(j.steps) ? j.steps : [];
-            // Responses are applied in ARRIVAL order, which is not issue order:
-            // a slow poll landing after a newer one used to re-freeze the panels
-            // with rows that were already stale when they arrived. Ignore any
-            // response older than the last one applied.
-            if (seq <= appliedPollSeqRef.current) return steps;
-            appliedPollSeqRef.current = seq;
-            setState(s => {
-                const base = startsFreshRun ? [] : (s.steps || []);
-                const byId = new Map(base.map(st => [st.stepId, st]));
-                // Keep the OLD row object for any stepId whose response is
-                // structurally identical to what's already there (BFSF-396).
-                // A running step's row is polled every 750ms and the server
-                // re-serializes it fresh every time even when nothing about
-                // it changed, so without this every tick still swaps in a
-                // new object per row and the array-level check below never
-                // sees two equal arrays.
-                for (const ns of steps) {
-                    const prev = byId.get(ns.stepId) ?? null;
-                    byId.set(ns.stepId, stepRowUnchanged(prev, ns) ? prev : ns);
-                }
-                const merged = Array.from(byId.values());
-                const prevList = s.steps || [];
-                // Nothing a rendered row cares about moved: bail out of the
-                // setState entirely rather than committing a new array that
-                // is content-identical to the old one. NodeDetailView (and
-                // everything under it, including the Output panel's
-                // "Running" spinner) re-renders on every `steps` change, so
-                // this is what stops that subtree from re-rendering once a
-                // second for as long as a step sits at 'running' with
-                // nothing new to report — the re-render churn that was
-                // competing with the spinner's CSS animation for paint
-                // frames and made it look jittery.
-                const unchanged = !startsFreshRun
-                    && merged.length === prevList.length
-                    && merged.every((row, i) => row === prevList[i]);
-                return unchanged ? s : { ...s, steps: merged };
-            });
-            return steps;
-        } catch {
-            return null;
-        }
+            const merged = Array.from(byId.values());
+            const prevList = s.steps || [];
+            // Nothing a rendered row cares about moved: bail out of the
+            // setState entirely rather than committing a new array that
+            // is content-identical to the old one. NodeDetailView (and
+            // everything under it, including the Output panel's
+            // "Running" spinner) re-renders on every `steps` change, so
+            // this is what stops that subtree from re-rendering once a
+            // second for as long as a step sits at 'running' with
+            // nothing new to report — the re-render churn that was
+            // competing with the spinner's CSS animation for paint
+            // frames and made it look jittery.
+            const unchanged = !startsFreshRun
+                && merged.length === prevList.length
+                && merged.every((row, i) => row === prevList[i]);
+            return unchanged ? s : { ...s, steps: merged };
+        });
+        return steps;
     }, [setState]);
 
     // The tracker: the only writer of state.dryRun, fed the rows by the poll above.

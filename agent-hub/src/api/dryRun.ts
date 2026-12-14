@@ -7,25 +7,11 @@ import { API_BASE, authFetch } from '../utils/helpers';
  *  bookkeeping of a failed execute. */
 
 /**
- * True when two run-step rows are the same as far as anything on screen is
- * concerned — status, output, duration and retry count are the only fields
- * StatusStrip / the output panel render (see RunTabContainer). Deliberately
- * ignores everything else (startedAt/finishedAt, piiSummary, ...) so a poll
- * that re-fetches an already-'running' row with nothing new to say doesn't
- * read as a change (BFSF-396). `output` needs a real value compare, not
- * `===` — it's freshly parsed JSON on every poll, so two structurally
- * identical outputs never share a reference.
+ * The drawer displays input, errors, timing and access restrictions too.
+ * A row with unchanged output may have lost its previously visible input.
  */
 export function stepRowUnchanged(a: Record<string, unknown> | null, b: Record<string, unknown> | null) {
-    if (a === b) return true;
-    if (!a || !b) return false;
-    return a.status === b.status
-        && a.durationMs === b.durationMs
-        && a.attempts === b.attempts
-        && deepEqual(a.output, b.output)
-        // A re-run that fixed a mapping changes only its warnings; keeping the
-        // old row would go on showing "found nothing" for a fixed input.
-        && deepEqual(a.bindingWarnings, b.bindingWarnings);
+    return deepEqual(a, b);
 }
 
 /**
