@@ -15,27 +15,40 @@
  * Timezone: nextRunAt is computed in the supplied IANA timezone, converted
  * back to UTC for storage. We use Intl.DateTimeFormat tricks rather than
  * adding a new dep — accuracy is "to the minute", which is fine for cron.
- * @param {number} min
- * @param {number} max
- * @param {string} field
  */
 
-function parseField(field, min, max) {
-    const out = new Set();
-    if (field === '*') {
-        for (let i = min; i <= max; i++) out.add(i);
-        return out;
+// Even a fully enumerated minute, hour, date, month and weekday list
+// fits comfortably. Bound the number of list entries as well as expansion.
+const MAX_CRON_LENGTH = 1024;
+
+function checkRange({ part, first, last, stride, a, b }, min, max) {
+    if (a < min || a > b || b > max || (first === '*' && last !== undefined)) {
+        throw new Error(`Invalid cron range: ${part} (expected ${min}-${max})`);
     }
+    if (stride && !last && first !== '*') throw new Error('Use a range or * before a step');
+}
+
+function parseRange(part, min, max, stored) {
+    const match = part.match(/^([0-9]+|\*)(?:-([0-9]+))?(?:\/([0-9]+))?$/);
+    if (!match) throw new Error(`Invalid cron field: ${part}`);
+    const [, first, last, stride] = match;
+    const a = first === '*' ? min : Number(first);
+    const b = last === undefined ? (first === '*' ? max : a) : Number(last);
+    const step = Number(stride ?? 1);
+    if (!Number.isSafeInteger(step) || step < 1) throw new Error('Step must be a positive whole number');
+    // Previously published schedules ignored values outside the field.
+    // Keep their behaviour until edited, without ever iterating outside
+    // the domain. New schedules must not silently drop part of a list.
+    if (!stored) checkRange({ part, first, last, stride, a, b }, min, max);
+    return { a, b: Math.min(b, max), step };
+}
+
+function parseField(field, min, max, stored) {
+    const out = new Set();
     for (const part of field.split(',')) {
-        const m = part.match(/^([0-9]+|\*)(?:-([0-9]+))?(?:\/([0-9]+))?$/);
-        if (!m) throw new Error(`Invalid cron field: ${part}`);
-        const a = m[1] === '*' ? min : parseInt(m[1], 10);
-        const b = m[2] !== undefined ? parseInt(m[2], 10) : (m[1] === '*' ? max : a);
-        const step = m[3] !== undefined ? parseInt(m[3], 10) : 1;
-        if (step < 1) throw new Error('Step must be >= 1');
+        const { a, b, step } = parseRange(part, min, max, stored);
         for (let v = a; v <= b; v += step) {
-            if (v < min || v > max) continue;
-            out.add(v);
+            if (v >= min) out.add(v);
         }
     }
     return out;
@@ -44,16 +57,17 @@ function parseField(field, min, max) {
 /**
  * @param {string} cron
  */
-function parseCron(cron) {
+function parseCron(cron, { stored = false } = {}) {
+    if (typeof cron !== 'string' || cron.length > MAX_CRON_LENGTH) throw new Error(`Cron must be text up to ${MAX_CRON_LENGTH} characters`);
     const f = cron.trim().split(/\s+/);
     if (f.length !== 5) throw new Error(`Cron must have 5 fields, got ${f.length}`);
     const [minute, hour, dom, month, dow] = f;
     const fields = {
-        minute: parseField(minute, 0, 59),
-        hour:   parseField(hour, 0, 23),
-        dom:    parseField(dom, 1, 31),
-        month:  parseField(month, 1, 12),
-        dow:    parseField(dow, 0, 7),
+        minute: parseField(minute, 0, 59, stored),
+        hour:   parseField(hour, 0, 23, stored),
+        dom:    parseField(dom, 1, 31, stored),
+        month:  parseField(month, 1, 12, stored),
+        dow:    parseField(dow, 0, 7, stored),
     };
     if (fields.dow.has(7)) { fields.dow.delete(7); fields.dow.add(0); }
     return fields;
@@ -77,6 +91,8 @@ function formatterForTz(tz) {
             hour: 'numeric', minute: 'numeric', second: 'numeric',
             hour12: false, weekday: 'short',
         });
+        // Time zone aliases and alternative casing must not grow the cache indefinitely.
+        if (_fmtCache.size >= 512) _fmtCache.delete(_fmtCache.keys().next().value);
         _fmtCache.set(tz, fmt);
     }
     return fmt;
@@ -226,7 +242,7 @@ function firstWallClockOccurrence(year, month, day, hour, minute, tz) {
  * @param {string} cron
  */
 function nextRunAt(cron, tz = 'Europe/Amsterdam', fromTs = Date.now(), opts = undefined) {
-    const fields = parseCron(cron);
+    const fields = parseCron(cron, { stored: true });
     const skipDate = typeof opts?.skipDate === 'function' ? opts.skipDate : null;
     const limit = fromTs + 366 * 24 * 60 * 60 * 1000;
     // Same start point the minute-walker used: the next whole minute, strictly
@@ -255,20 +271,21 @@ function nextRunAt(cron, tz = 'Europe/Amsterdam', fromTs = Date.now(), opts = un
         if (skipDate && skipDate(year, month, day)) continue;
 
         const floor = dayIndex === 0 ? firstDayFloor : 0;
-        for (const hour of hours) {
-            if (hour * 60 + 59 < floor) continue;
-            for (const minute of minutes) {
-                if (hour * 60 + minute < floor) continue;
-                const ts = firstWallClockOccurrence(year, month, day, hour, minute, tz);
-                // null = this wall time is inside a DST spring-forward gap;
-                // `< startTs` = it already happened (only reachable on the
-                // first day, and inside a fall-back's repeated hour).
-                if (ts === null || ts < startTs) continue;
-                // Candidates are produced in ascending order, so the first one
-                // past the horizon means there is nothing inside it.
-                if (ts >= limit) return null;
-                return new Date(ts).toISOString();
-            }
+        const ts = firstMatchOnDay({ year, month, day, tz }, { hours, minutes, floor, startTs });
+        if (ts !== null) return ts >= limit ? null : new Date(ts).toISOString();
+    }
+    return null;
+}
+
+function firstMatchOnDay({ year, month, day, tz }, { hours, minutes, floor, startTs }) {
+    for (const hour of hours) {
+        if (hour * 60 + 59 < floor) continue;
+        for (const minute of minutes) {
+            if (hour * 60 + minute < floor) continue;
+            const ts = firstWallClockOccurrence(year, month, day, hour, minute, tz);
+            // Skip the spring-forward gap and the early occurrence of a
+            // repeated minute that has already fired during fall-back.
+            if (ts !== null && ts >= startTs) return ts;
         }
     }
     return null;

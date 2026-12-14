@@ -32,7 +32,12 @@ const { envInt } = require('../../utils/envNumber.mts');
 // the limiter's default. Generous enough for normal manual testing, low enough
 // that a stuck client or a script can't flood the runner. Tunable via env.
 const RUN_TRIGGER_RPM = envInt('AUTOMATION_RUN_TRIGGER_RPM', 30, { min: 1 });
-const runTriggerLimiter = perUserRateLimit({ windowMs: 60_000, max: RUN_TRIGGER_RPM });
+const runTriggerLimiter = perUserRateLimit({ name: 'automation-run-trigger', windowMs: 60_000, max: RUN_TRIGGER_RPM });
+// Previewing edits must not spend the user's budget for real executions.
+const schedulePreviewLimiter = perUserRateLimit({
+    name: 'automation-schedule-preview', windowMs: 60_000,
+    max: envInt('AUTOMATION_SCHEDULE_PREVIEW_RPM', 30, { min: 1 }),
+});
 
 // Find exactly one interrupted start, never the newest run of a workflow.
 // This endpoint only confirms the caller's own id. The usual run and step
@@ -278,7 +283,7 @@ router.get('/_runs/active', async (req, res) => {
  * this was the one route in the file with no limiter at all. The cap is 5
  * because the only caller (ScheduleBuilder) asks for 3.
  */
-router.post('/_schedule/preview', runTriggerLimiter, validate({ body: SchedulePreviewBody }), async (req, res) => {
+router.post('/_schedule/preview', schedulePreviewLimiter, validate({ body: SchedulePreviewBody }), async (req, res) => {
     const { cron: cronExpr, tz, count } = req.body;
     const skipHolidays = req.body.skipHolidays === true;
     try {
@@ -312,7 +317,7 @@ router.post('/_schedule/preview', runTriggerLimiter, validate({ body: SchedulePr
     } catch (e) {
         // Only the time zone can throw past parseCron (Intl rejects an
         // unknown IANA name); the scheduler would hit the same error.
-        return res.json({ valid: false, error: `Unknown time zone "${tz}": ${/** @type {Error} */ (e).message}` });
+        return res.json({ valid: false, reason: 'timezone', error: `Unknown time zone "${tz}": ${/** @type {Error} */ (e).message}` });
     }
     res.json({ valid: true, cron: cronExpr, tz, next, skipHolidays, skipped });
 });
