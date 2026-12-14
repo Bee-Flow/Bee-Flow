@@ -4,7 +4,7 @@ import type { FlowDefinition } from './types';
 import type { StepIssue, StepIssues } from './nodes/nodeProps';
 
 export interface Validation { errors?: StepIssue[]; warnings?: StepIssue[] }
-interface ScopeEntry extends SidecarEntry { callStepId?: string; layerKey?: string; childIds?: string[] }
+interface ScopeEntry extends SidecarEntry { callStepId?: string; layerKey?: string | null; childIds?: string[] }
 
 export function matchValidationToStep(validation: Validation | null | undefined, stepId: string | null | undefined, triggerId?: string): StepIssues {
     return issuesForStep(validation, stepId, triggerId);
@@ -27,7 +27,7 @@ export function validationForLayer(raw: unknown, key: string | null): Validation
 }
 
 /** The drawer reads exactly the same issues as the inline node on the canvas. */
-export function validationForDrawer(validation: Validation | null, def: FlowDefinition | null, sidecar: Map<string, ScopeEntry>, id?: string) {
+export function validationForDrawer(validation: Validation | null, def: FlowDefinition | null | undefined, sidecar: Map<string, ScopeEntry>, id?: string) {
     if (!validation || !id?.includes('/')) return validation;
     const issues = buildIssuesByStep(validation, def, sidecar).get(id);
     if (!issues) return null;

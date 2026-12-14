@@ -13,7 +13,8 @@ import FlowSummaryChip from './FlowSummaryChip';
 import LineColorPanel from './LineColorPanel';
 import { miniMapColor } from './nodeTypeColors';
 import type { EdgeColorMode } from './useEdgeColorMode';
-import type { DiagramDefinition, StepId } from './diagramPaneTypes';
+import type { StepIssues } from './nodes/nodeProps';
+import type { DiagramDefinition, RunByStep, StepId } from './diagramPaneTypes';
 import type { RunIdentity } from './useFailedRunBanner';
 
 // The overlay pieces are untyped .jsx components; their props pass through
@@ -51,6 +52,8 @@ export interface DiagramOverlaysProps {
     // north-west
     editingStepId: StepId | null;
     stepNumberById: Map<StepId, number | string>;
+    runByStep: RunByStep;
+    issuesByStep: Map<StepId, StepIssues>;
     fatalError: any;
     validation: any;
     aborted: any;
@@ -161,7 +164,9 @@ export default function DiagramOverlays(p: DiagramOverlaysProps) {
                             })}
                         </div>
                     )) : (
-                        <FlowSummaryChip definition={definition} />
+                        <FlowSummaryChip definition={definition} finder={p.interactive && p.onFocusStep && !p.structuralEditsBlocked ? {
+                            stepNumberById: p.stepNumberById, runByStep: p.runByStep, issuesByStep: p.issuesByStep, onFocusStep: p.onFocusStep,
+                        } : null} />
                     )}
                     <AnyPill
                         fatalError={p.fatalError}
@@ -200,7 +205,8 @@ export default function DiagramOverlays(p: DiagramOverlaysProps) {
                 </Panel>
             )}
             {!shortCanvas && <MiniMap
-                className="@max-[64rem]/canvas:hidden!"
+                className="overflow-hidden border border-[var(--border-default)] shadow-sm @max-[64rem]/canvas:hidden!"
+                bgColor="var(--bg-card)"
                 pannable
                 zoomable
                 // South-east zone: 160×96 (design 1a).
@@ -210,7 +216,7 @@ export default function DiagramOverlays(p: DiagramOverlaysProps) {
                 nodeColor={(n: Node) => ((n.type === 'row_label' || n.type === 'ai_tool' || n.type === 'ghost_step')
                     ? 'transparent'
                     : miniMapColor(p.typeGroupById.get(n.id) || null, (n.data as any)?.runStep?.status || null))}
-                maskColor="rgba(0,0,0,0.04)"
+                maskColor="color-mix(in srgb, var(--text-primary) 8%, transparent)"
             />}
         </>
     );

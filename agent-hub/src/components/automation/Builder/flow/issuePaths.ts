@@ -3,7 +3,7 @@
 type RecordWithPath = { path?: string };
 type NodeRef = { id?: string };
 type Graph = { trigger?: NodeRef | null; triggers?: NodeRef[]; steps?: NodeRef[] };
-type Scope = { kind?: string; callStepId?: string; layerKey?: string; childIds?: string[]; triggerId?: string | null };
+type Scope = { kind?: string; callStepId?: string; layerKey?: string | null; childIds?: string[]; triggerId?: string | null };
 type Records<T> = { errors?: T[]; warnings?: T[] };
 
 const INDEXED = /^(?:steps|triggers)\[([^\]]+)\](?:\.|$)/;

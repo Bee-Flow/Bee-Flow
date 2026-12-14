@@ -1,3 +1,5 @@
+import { type ComponentProps } from 'react';
+import StepFinder from './StepFinder';
 import useTranslation from '@/hooks/useTranslation';
 import { isInlineId } from './inlineFlowlets';
 import type { FlowDefinition } from './types';
@@ -25,7 +27,8 @@ export function flowSummary(definition?: FlowDefinition | null) {
     return { steps: nodes.length, branches, loops, empty: false };
 }
 
-export default function FlowSummaryChip({ definition }: { definition?: FlowDefinition | null }) {
+type Finder = Omit<ComponentProps<typeof StepFinder>, 'definition' | 'children'>;
+export default function FlowSummaryChip({ definition, finder }: { definition?: FlowDefinition | null; finder?: Finder | null }) {
     const { t } = useTranslation();
     const s = flowSummary(definition);
     const parts = s.empty
@@ -35,6 +38,13 @@ export default function FlowSummaryChip({ definition }: { definition?: FlowDefin
             ...(s.branches ? [s.branches === 1 ? t('automations.canvas.summary_branch', '{n} branch', { n: 1 }) : t('automations.canvas.summary_branches', '{n} branches', { n: s.branches })] : []),
             ...(s.loops ? [s.loops === 1 ? t('automations.canvas.summary_loop', '{n} loop', { n: 1 }) : t('automations.canvas.summary_loops', '{n} loops', { n: s.loops })] : []),
         ];
+    if (finder && definition && s.steps) {
+        return (
+            <StepFinder definition={definition} {...finder}>
+                <span data-testid="flow-summary">{parts.join(' · ')}</span>
+            </StepFinder>
+        );
+    }
     return (
         <div
             className="px-2.5 py-[5px] rounded-lg bg-[var(--bg-card)] border border-[var(--border-default)] text-[12px] text-[var(--text-secondary)] shadow-sm whitespace-nowrap"
