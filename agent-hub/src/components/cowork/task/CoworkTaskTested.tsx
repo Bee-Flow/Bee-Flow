@@ -9,6 +9,7 @@
  * (opens What in Settings, where the sentence is) and "Test, sends nothing" (once more). The page shows this card in place of the
  * "check the steps" card of Needs you, so there is one place to decide and one Approve on the page.
  */
+import { CalendarClock, Check, FlaskConical, Pencil } from 'lucide-react';
 import { canApprove, isTesting } from '@/api/coworkState';
 import { canTry } from '../coworkPlanModel';
 import { approvedWords } from './actionWords';
@@ -63,7 +64,7 @@ function TestedBody({ result, to, t }: { result: TriedResult; to: string | null 
                     : t('cowork_task.tested.safe', 'From the test, on your real data. Nothing was sent.')}
             </p>
             <CoworkEffectPreview effects={result.effects ?? []} t={t} />
-            {result.text && <div className="flex flex-col gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-2.5">
+            {result.text && <div className="cowork-trial-output">
                 {result.title && <span className="text-[14px] font-semibold text-[var(--text-primary)] break-words">{result.title}</span>}
                 <div className="min-w-0 break-words text-[var(--text-primary)]" data-testid="cowork-task-would-receive-text">
                     <MarkdownRenderer content={result.text} />
@@ -102,12 +103,12 @@ function Decision({ coworkId, plan, changed = false, onApproved, onChooseTime, o
             <div className="cowork-decision flex flex-col gap-2">
                 {ask && <p className="m-0 text-[14px] leading-5 font-medium text-[var(--text-primary)]" data-testid="cowork-task-would-receive-ask">{ask}</p>}
                 <div className={ROW_ACTIONS}>
-                    {fingerprint && <button type="button" className={BTN_PRIMARY} disabled={approve.isPending} onClick={() => onApprove(fingerprint)}>{approveLabel(schedule, t, locale)}</button>}
+                    {fingerprint && <button type="button" className={BTN_PRIMARY} disabled={approve.isPending} onClick={() => onApprove(fingerprint)}><Check size={16} aria-hidden="true" />{approveLabel(schedule, t, locale)}</button>}
                     {plan.stale && onMakeAgain && <button type="button" className={BTN_PRIMARY} onClick={onMakeAgain}>{t('cowork_task.moment.make_again', 'Make the steps again')}</button>}
-                    <button type="button" className={BTN_QUIET} onClick={onChange}>{t('cowork_task.tested.change', 'Change something')}</button>
-                    <button type="button" className={BTN_QUIET} disabled={!canTry(plan) || isTesting(plan) || approve.isPending} onClick={onTest}>{t('cowork_task.steps.test', 'Test, sends nothing')}</button>
+                    <button type="button" className={BTN_QUIET} disabled={approve.isPending} onClick={onChange}><Pencil size={15} aria-hidden="true" />{t('cowork_task.tested.change', 'Change something')}</button>
+                    <button type="button" className={BTN_QUIET} disabled={!canTry(plan) || isTesting(plan) || approve.isPending} onClick={onTest}><FlaskConical size={15} aria-hidden="true" />{t('cowork_task.steps.test', 'Test, sends nothing')}</button>
                 </div>
-                {fingerprint && next && <p className={META} data-testid="cowork-task-next-run">{t('cowork_task.when.next_run', 'Next run: {when}', { when: next })}</p>}
+                {fingerprint && next && <p className={META} data-testid="cowork-task-next-run"><CalendarClock size={15} aria-hidden="true" />{t('cowork_task.when.next_run', 'Next run: {when}', { when: next })}</p>}
                 <Failure error={approve.error} t={t} />
             </div>
     );
@@ -121,7 +122,7 @@ export default function CoworkTaskTested(props: CoworkTaskTestedProps) {
         <section className={`${CARD} ${ENTER}`} aria-labelledby="cowork-task-tested-h" data-testid="cowork-task-would-receive">
             <DeliveryNotice plan={plan} t={t} />
             <TestedBody result={result} to={recipientWord(plan.draft?.recipients?.[result.stepId], t)} t={t} />
-            {/* The answers side by side: approve what was seen, change it, or test once more. In sight however long the preview is. */}
+            {/* On small screens the decision follows the preview so it stays readable. */}
             <Decision {...props} />
         </section>
     );

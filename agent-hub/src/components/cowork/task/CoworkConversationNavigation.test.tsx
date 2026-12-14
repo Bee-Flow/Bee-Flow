@@ -42,7 +42,7 @@ it('can read finished work and return to live progress during another run', asyn
     await user.type(input, 'Open history{Enter}');
     expect(await screen.findByTestId('cowork-task-runs')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Delete this assignment' })).toBeNull();
-    await user.click(await screen.findByRole('button', {name: 'Back to the orb'}));
+    await user.click(await screen.findByRole('button', {name: 'Back to overview'}));
     expect(await screen.findByRole('complementary', {name: 'Steps'})).toBeVisible();
 });
 

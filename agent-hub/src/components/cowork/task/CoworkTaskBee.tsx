@@ -3,16 +3,18 @@
  * assignment is at, its steps; ./CoworkOrbWorkspace.tsx), or the one part of it she was asked to open, under her
  * (./CoworkTaskOrb.tsx). The page hands in the parts it also shows as tabs (`parts`).
  */
-import { type ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import { ArrowLeft } from 'lucide-react';
+import { LINK_INLINE } from '../coworkUi';
 import { isOrbShowing } from './orbViews';
 import CoworkOrbComposer from './CoworkOrbComposer';
 import CoworkOrbWorkspace from './CoworkOrbWorkspace';
 import CoworkStepRail from './CoworkStepRail';
 import { ChangesBody, ProofBody } from './CoworkTaskHistory';
-import { CurrentActivity, RunHistory, RunRead } from './CoworkTaskNow';
+import { CurrentActivity, RunHistory, RunRead, StatusLine } from './CoworkTaskNow';
 import CoworkTaskOrb, { isSetting, type OrbView } from './CoworkTaskOrb';
 import CoworkTaskResult from './CoworkTaskResult';
-import CoworkTaskRuns from './CoworkTaskRuns';
+import { FailedRun } from './CoworkTaskRuns';
 import type { TaskTab } from './orbViews';
 import MomentActions, { type MomentDoes } from './MomentActions';
 import { MemoryPart, SpendingPart } from './TaskSetKeeps';
@@ -24,23 +26,22 @@ import type { TaskConversation } from './useTaskConversation';
 import type { Facts } from './useTaskFacts';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { PlanState } from '@/api/coworkPlan.types';
-import { useCoworkRunTrace } from '@/api/queries/coworkPlan';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 
 type TracedStep = { id: string; status: string };
-const isStopped = ({ status }: TracedStep) => status === 'failed' || status === 'error';
 const runningIn = (steps: readonly TracedStep[] | undefined) => steps?.find(step => step.status === 'running')?.id;
 
-/** The last run, when it failed on its steps: the run whose steps say where. */
-const failedRunId = ({ latest, live }: Facts): string => (!live && latest?.planId && runFailed(latest) ? latest.id : '');
+function activeStep(facts: Facts) {
+    return runningIn(facts.tryOut.state?.steps) ?? facts.maker.making.testStep?.id ?? runningIn(facts.trace?.steps);
+}
 
 /** The step that is done now, and the one its last run (or the test just made) stopped at. */
-function useMarkedSteps(itemId: string, facts: Facts): { active?: string; stopped?: string } {
-    const trace = useCoworkRunTrace(itemId, facts.liveRun?.id ?? failedRunId(facts)).data;
-    const steps: readonly TracedStep[] = trace?.recorded ? trace.steps : [];
-    if (facts.live) return { active: runningIn(facts.tryOut.state?.steps) ?? facts.maker.making.testStep?.id ?? runningIn(steps) };
-    const tested = facts.lastTest;
-    return { stopped: (tested ? stoppedAt(tested)?.id : undefined) ?? steps.find(isStopped)?.id };
+function markedSteps(facts: Facts, t: TranslateFn) {
+    if (facts.live) return { active: activeStep(facts) };
+    // A retained test still belongs on Steps. Only a fresh test or an unapproved draft takes precedence here.
+    if (facts.lastTest && (facts.here.tryState?.done || !facts.plan?.upToDate)) return { stopped: stoppedAt(facts.lastTest)?.id };
+    const issue = facts.latest?.outcome?.kind === 'ai_failed' ? t('cowork_task.trace.ai_step', 'The AI reported a problem here') : undefined;
+    return { stopped: facts.problem, issue };
 }
 
 /** Moments that are about its last run: what can be done about it is offered where that run is read as well. */
@@ -49,17 +50,34 @@ const ABOUT_RUN: ReadonlySet<TaskMoment['kind']> = new Set<TaskMoment['kind']>([
 /** What the moment offers besides reading that run, which is on screen. */
 function elsewhere(moment: TaskMoment): TaskMoment {
     const here = (action: TaskMoment['primary']) => action?.do === 'open' && action.view === 'result';
-    return { ...moment, primary: here(moment.primary) ? null : moment.primary, more: moment.more.filter((action) => !here(action)) };
+    const more = moment.more.filter((action) => !here(action));
+    return { ...moment, primary: here(moment.primary) ? more.shift() ?? null : moment.primary, more };
 }
 
 /** Its last result, read: as a run with its steps when it failed, else as the text it is. */
-function GuidedResult({ item, facts, moment, does, onRuns, t }: Pick<Props, 'item' | 'facts' | 'moment' | 'does' | 'onRuns' | 't'>) {
+type ResultProps = Pick<Props, 'item' | 'facts' | 'moment' | 'does' | 'onRuns' | 'onSteps' | 't'>;
+
+function TaskRunResult({ item, facts, moment, does, onRuns, onSteps, t }: ResultProps) {
     const { locale } = useTranslation();
-    if (facts.latest && runFailed(facts.latest)) return <div className="flex flex-col items-start gap-3">
-        <CoworkTaskRuns key={facts.latest.id} coworkId={item.id} runs={[facts.latest]} initialRunId={facts.latest.id} withReceipts t={t} />
+    if (facts.latest && runFailed(facts.latest)) return <FailedRun key={facts.latest.id} coworkId={item.id} run={facts.latest} t={t} onSteps={facts.plan?.draft ? onSteps : undefined}>
         {ABOUT_RUN.has(moment.kind) && <MomentActions moment={elsewhere(moment)} does={does} t={t} />}
-    </div>;
+    </FailedRun>;
     return <CoworkTaskResult item={item} latest={facts.latest} locale={locale} owned onRuns={onRuns} t={t} />;
+}
+
+/** In the advanced view the same report opens without the orb. */
+export function PlainRunReport({ back, ...props }: ResultProps & { back: () => void }) {
+    const { item, facts, t } = props;
+    const heading = useRef<HTMLHeadingElement>(null);
+    useLayoutEffect(() => heading.current?.focus(), []);
+    return <>
+        <StatusLine item={item} facts={facts} testId="cowork-task-header" t={t} />
+        <div className="cowork-detail-heading flex flex-wrap items-center justify-between gap-2">
+            <h2 tabIndex={-1} className="font-semibold outline-none" ref={heading}>{t('cowork_task.moment.last_run', 'The last run')}</h2>
+            <button type="button" className={LINK_INLINE} onClick={back}><ArrowLeft size={15} aria-hidden="true" />{t('cowork_task.trace.back', 'Back to overview')}</button>
+        </div>
+        <TaskRunResult {...props} />
+    </>;
 }
 
 function SelectableSteps({ plan, chat, stopped, t }: { plan: PlanState | undefined; chat: TaskConversation; stopped?: string; t: TranslateFn }) {
@@ -70,11 +88,11 @@ function SelectableSteps({ plan, chat, stopped, t }: { plan: PlanState | undefin
 interface Props {
     item: CoworkItem; facts: Facts; view: OrbView; setView: (view: OrbView) => void;
     chat: TaskConversation; moment: TaskMoment; does: MomentDoes;
-    parts: Record<TaskTab, ReactNode>; operation: ReactNode; heading: ReactNode; actions: ReactNode; onRuns: () => void; t: TranslateFn;
+    parts: Record<TaskTab, ReactNode>; operation: ReactNode; heading: ReactNode; actions: ReactNode; onRuns: () => void; onSteps: () => void; t: TranslateFn;
 }
 
 /** The part of the assignment a view shows under Bee. */
-function usePart({ item, facts, moment, does, parts, operation, actions, onRuns, t }: Props, current: OrbView, workspace: ReactNode): ReactNode {
+function usePart({ item, facts, moment, does, parts, operation, actions, onRuns, onSteps, t }: Props, current: OrbView, workspace: ReactNode): ReactNode {
     const { locale } = useTranslation();
     const views: Record<OrbView, ReactNode> = {
         ...parts,
@@ -84,8 +102,8 @@ function usePart({ item, facts, moment, does, parts, operation, actions, onRuns,
         changes: <ChangesBody coworkId={item.id} plan={facts.plan} t={t} />,
         proof: <ProofBody coworkId={item.id} t={t} />,
         test: parts.steps, compare: parts.steps, run: operation, pause: operation, resume: operation, delete: operation,
-        result: <RunRead facts={facts} t={t}><GuidedResult item={item} facts={facts} moment={moment} does={does} onRuns={onRuns} t={t} /></RunRead>,
-        history: <RunHistory itemId={item.id} facts={facts} t={t} />,
+        result: <RunRead facts={facts} t={t}><TaskRunResult item={item} facts={facts} moment={moment} does={does} onRuns={onRuns} onSteps={onSteps} t={t} /></RunRead>,
+        history: <RunHistory itemId={item.id} facts={facts} onSteps={onSteps} t={t} />,
         review: parts.result, overview: workspace, edit: workspace, actions, what: parts.settings, when: parts.settings, uses: parts.settings, sends: parts.settings,
     };
     return views[current];
@@ -110,10 +128,11 @@ export default function CoworkTaskBee(props: Props) {
     const { item, facts, view, setView, chat, moment, does, heading, t } = props;
     const { plan, live } = facts;
     const draft = plan?.draft;
-    const marked = useMarkedSteps(item.id, facts);
+    const marked = markedSteps(facts, t);
     const current = viewOf(view, facts);
     const activity = live ? (actions: ReactNode) => <CurrentActivity item={item} facts={facts} action={actions} t={t} /> : undefined;
-    const workspace = <CoworkOrbWorkspace item={item} plan={plan} chat={chat} moment={moment} does={does} live={activity} {...marked} t={t} />;
+    const workspace = <CoworkOrbWorkspace item={item} plan={plan} chat={chat} moment={moment} does={does} live={activity}
+        progress={facts.liveKind === 'running' ? facts.trace?.steps : undefined} {...marked} t={t} />;
     const part = usePart(props, current, workspace);
     const steps = <SelectableSteps plan={plan} chat={chat} stopped={marked.stopped} t={t} />;
     // What is on the go wins over every view that shows how it stands; reading an older result meanwhile does not.

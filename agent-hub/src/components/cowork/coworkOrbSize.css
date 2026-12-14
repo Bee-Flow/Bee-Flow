@@ -1,0 +1,35 @@
+/* The selected workspace still decides where words, actions and steps live.
+   Limit the decoration separately so a short viewport always wins. */
+.cowork-viewport[data-orb="auto"] .cowork-bee-dialog:has(.cowork-glance-waiting) > .cowork-welcome-orb {
+    max-width: min(18cqh, 10rem);
+}
+.cowork-viewport[data-orb="auto"] .cowork-activity > .cowork-orb { max-width: min(21cqh, 11rem); }
+.cowork-viewport[data-orb="auto"] .cowork-side-orb > .cowork-orb { max-width: 6rem; }
+.cowork-viewport[data-orb="large"] .cowork-hero [data-welcome="true"] > .cowork-welcome-orb {
+    width: min(100%, 34cqh, 19rem);
+}
+.cowork-viewport[data-orb="compact"] .cowork-welcome-orb,
+.cowork-viewport[data-orb="compact"] .cowork-orb { max-width: min(12cqh, 4.5rem); }
+.cowork-viewport[data-orb="compact"] .cowork-task-anchor > .cowork-orb { max-width: 2rem; }
+.cowork-intro[data-orb="compact"] .cowork-intro-orb { max-width: 4.5rem; }
+.cowork-viewport:is([data-orb="compact"], [data-orb="auto"]) .cowork-orb-workspace .cowork-activity > .cowork-orb {
+    order: -1;
+}
+
+.cowork-intro-orb:empty, .cowork-side-orb:empty, .cowork-welcome-orb:empty { display: none; }
+.cowork-intro[data-orb="off"] .cowork-intro-workspace { grid-template-columns: minmax(0, 1fr); }
+.cowork-intro[data-orb="off"] .cowork-intro-rail { grid-column: 1; justify-self: center; }
+.cowork-viewport[data-orb="off"] .cowork-task-anchor { padding: .8rem 1rem; }
+.cowork-viewport[data-orb="off"] .cowork-orb-workspace.is-review > [data-caption] { display: none; }
+.cowork-viewport[data-orb="off"] .cowork-orb-workspace.is-review { grid-template-columns: minmax(0, 1fr); }
+.cowork-viewport[data-orb="off"] .cowork-orb-workspace.is-review .cowork-workspace-steps {
+    grid-column: 1;
+    width: min(100%, 36rem);
+    justify-self: center;
+}
+
+@container (max-width: 45.99rem) {
+    .cowork-viewport[data-orb="auto"] .cowork-activity > .cowork-orb { max-width: min(12cqh, 5rem); }
+    .cowork-viewport[data-orb="auto"] .cowork-side-orb > .cowork-orb { max-width: 4.5rem; }
+    .cowork-viewport[data-orb="compact"] .cowork-welcome-orb, .cowork-viewport[data-orb="compact"] .cowork-orb { max-width: 3rem; }
+}

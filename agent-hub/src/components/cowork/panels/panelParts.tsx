@@ -71,7 +71,7 @@ export function PanelShell({ title, meta, tag, testId, children }: { title: stri
     return <PanelLayout title={title} meta={meta} tag={tag} testId={testId}
         viewKey={advanced ? 'expanded' : section}
         action={guided && <button type="button" className={LINK_INLINE} onClick={() => setExpandedAt(advanced ? null : section)}>
-            {advanced ? t('cowork_task.orb.back', 'Back to the orb') : t('cowork_overview.advanced', 'Advanced')}
+            {advanced ? t('cowork_task.trace.back', 'Back to overview') : t('cowork_overview.advanced', 'Advanced')}
         </button>}>
         <PanelSectionsContext.Provider value={guided && !advanced ? group : null}>{children}</PanelSectionsContext.Provider>
     </PanelLayout>;

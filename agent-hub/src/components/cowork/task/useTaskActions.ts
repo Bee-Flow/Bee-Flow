@@ -19,6 +19,7 @@ import { asksWords, hasOutput } from './taskMoment';
 import { useOnce } from './useOnce';
 import type { Facts } from './useTaskFacts';
 import type { Nav } from './useTaskNavigation';
+import type { TaskConversation } from './useTaskConversation';
 
 const STOPPED = {
     making: ['cowork_task.talk.stopped_making', 'Stopped. The steps are as they were.'],
@@ -34,7 +35,7 @@ type Told = { line: string; view: 'result' | 'review' | null };
 
 /** How a run that is over is told, and what opens with it; null while it is not known yet what it waits for. */
 function endOf(run: CoworkRun, { cards }: Pick<Facts, 'cards'>, t: TranslateFn): Told | null {
-    if (runFailed(run)) return { line: t('cowork_task.talk.run_failed', 'It did not work: {why}', { why: runLine(run, t) }), view: null };
+    if (runFailed(run)) return { line: t('cowork_task.talk.run_failed', 'It did not work: {why}', { why: runLine(run, t) }), view: run.planId ? 'result' : null };
     if (runStatus(run) === 'needs') {
         const asked = cards.find((card) => card.kind === 'send' || card.kind === 'review');
         return asked ? { line: asksWords(asked, t), view: asked.decidedBy ? null : 'review' } : null;
@@ -42,11 +43,19 @@ function endOf(run: CoworkRun, { cards }: Pick<Facts, 'cards'>, t: TranslateFn):
     return hasOutput(run) ? { line: t('cowork_task.talk.run_done', 'Done. Your result is ready.'), view: 'result' } : { line: runLine(run, t), view: null };
 }
 
+function showEnd({ line, view }: Told, nav: Nav, withBee: boolean, chat: TaskConversation) {
+    if (!line && !view) return;
+    const show = withBee && nav.tab === 'overview' && nav.view === 'overview';
+    if (show && view) nav.setView(view);
+    if (view === 'review') chat.say(line);
+    else if (!(show && view)) chat.notify(line);
+}
+
 /**
  * A run its owner started on this page (by hand, or by approving one that was due) is told as it ends, and what they
  * waited for opens (the result, or the question it stopped for), unless they went on to something else.
  */
-function useRunEnd(facts: Facts, nav: Nav, withBee: boolean, say: (line: string) => void) {
+function useRunEnd(facts: Facts, nav: Nav, withBee: boolean, chat: TaskConversation) {
     const { t } = useTranslation();
     const before = useRef<{ id: string | null } | null>(null);
     const { live, latest, firstRun, cards } = facts;
@@ -57,10 +66,8 @@ function useRunEnd(facts: Facts, nav: Nav, withBee: boolean, say: (line: string)
         const told = latest.status === 'stopped' ? STOPPED_RUN : endOf(latest, { cards }, t);
         if (!told) return;
         before.current = null;
-        if (told.line) say(told.line);
-        const { view } = told;
-        if (withBee && view && nav.tab === 'overview') nav.setView((was) => (was === 'overview' ? view : was));
-    }, [live, latest, firstRun, cards, withBee, nav, say, t]);
+        showEnd(told, nav, withBee, chat);
+    }, [live, latest, firstRun, cards, withBee, nav, chat, t]);
     return { begin: () => { before.current = { id: latest?.id ?? null }; }, giveUp: () => { before.current = null; } };
 }
 
@@ -87,26 +94,33 @@ function useStop(item: CoworkItem, facts: Facts, say: (line: string) => void, re
         const made = facts.liveKind === 'making';
         markStopping(item);
         try {
-            const { what = made ? 'making' : 'run' } = await stop.mutateAsync();
+            const { stopped, what = made ? 'making' : 'run' } = await stop.mutateAsync();
+            if (stopped !== true) throw new Error(t('cowork_task.stop_failed', 'Couldn’t stop the assignment. Check its current status.'));
             setAsked(what === 'making' && firstSteps ? 'first_making' : what);
         } catch (error) { clearStopping(item.id); refused(error); }
     });
     return { stopNow, stopping: stop.isPending || facts.liveKind === 'stopping' };
 }
 
-export function useTaskActions({ item, facts, nav, withBee, say }: { item: CoworkItem; facts: Facts; nav: Nav; withBee: boolean; say: (line: string) => void }) {
+export function useTaskActions({ item, facts, nav, withBee, chat }: { item: CoworkItem; facts: Facts; nav: Nav; withBee: boolean; chat: TaskConversation }) {
     const { t, locale } = useTranslation();
     const { runNow, change } = useCoworkItemActions(item.id);
     const once = useOnce();
-    const runEnd = useRunEnd(facts, nav, withBee, say);
+    const runEnd = useRunEnd(facts, nav, withBee, chat);
+    const say = chat.notify;
     const refused = (error: unknown) => say(messageOf(error, t('cowork_task.failed', 'That did not work. Try again.')));
     /** Start a run now, without a question. */
     const start = () => once(async () => {
+        say('');
+        const restore = nav.followRetry();
         runEnd.begin();
         try {
             await runNow.mutateAsync();
-            say(t('cowork_task.talk.running', 'It is running. The result appears here when it is done.'));
-        } catch (error) { runEnd.giveUp(); refused(error); }
+        } catch (error) {
+            runEnd.giveUp();
+            restore?.();
+            refused(error);
+        }
     });
     const run = () => { if (runReaches(item, facts.plan)) nav.setView('run'); else start(); };
     const setActive = (isActive: boolean) => once(async () => {

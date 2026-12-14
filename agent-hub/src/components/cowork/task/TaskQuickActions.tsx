@@ -18,8 +18,8 @@ export function QuickButtons({ item, facts, actions, t }: { item: CoworkItem; fa
     if (facts.live && facts.liveKind !== 'starting') {
         // It keeps the focus while it is being stopped: what takes a while is not taken from under the keyboard.
         const { stopping } = actions;
-        return <Button variant="secondary" icon={Square} aria-disabled={stopping} aria-busy={stopping} className={stopping ? 'cursor-default opacity-60' : undefined}
-            onClick={stopping ? undefined : actions.stop} data-testid="cowork-task-stop">
+        return <Button key="stop" variant="secondary" icon={Square} aria-disabled={stopping} aria-busy={stopping} className={stopping ? 'cursor-default opacity-60' : undefined}
+            onClick={event => { if (!stopping && event.detail < 2) actions.stop(); }} data-testid="cowork-task-stop">
             {stopping ? t('cowork_task.action.stopping', 'Stopping…') : t('cowork_task.action.stop', 'Stop')}
         </Button>;
     }
@@ -28,7 +28,7 @@ export function QuickButtons({ item, facts, actions, t }: { item: CoworkItem; fa
     const paused = item.isActive === false;
     return <>
         <Button variant="secondary" icon={Play} disabled={!!why || actions.busy} title={why ?? undefined} onClick={actions.run} data-testid="cowork-task-run-now">{t('cowork_task.action.run_now', 'Run now')}</Button>
-        {canPauseOrResume(item) && <Button variant="ghost" icon={paused ? Play : Pause} disabled={actions.busy} onClick={paused ? actions.resume : actions.pause}>
+        {canPauseOrResume(item) && <Button key={paused ? 'resume' : 'pause'} variant={paused ? 'primary' : 'ghost'} data-resume={paused || undefined} icon={paused ? Play : Pause} disabled={actions.busy} onClick={event => { if (event.detail < 2) (paused ? actions.resume : actions.pause)(); }}>
             {paused ? t('cowork_task.action.resume', 'Resume') : t('cowork_task.action.pause', 'Pause')}
         </Button>}
     </>;

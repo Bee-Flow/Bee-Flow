@@ -3,6 +3,7 @@ import CoworkOrbSources, { type OrbWork } from './CoworkOrbSources';
 import type { NeuralGlyph } from './coworkOrbGlyph';
 import { OrbAppearanceContext, type OrbLook } from './coworkOrbAppearance';
 import { useOrbTheme } from './useOrbTheme';
+import { useOrbSize } from './coworkOrbPreference';
 import { createContext, useContext, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { drawOrbFrame, type ActivityTone, type OrbPattern } from './coworkOrbFrame';
@@ -27,7 +28,8 @@ export const HasTaskOrb = createContext(false);
 
 export default function CoworkOrb(props: OrbProps) {
     const anchored = useContext(HasTaskOrb);
-    return anchored ? null : <AnimatedOrb {...props} />;
+    const size = useOrbSize();
+    return anchored || size === 'off' ? null : <AnimatedOrb {...props} />;
 }
 
 function AnimatedOrb({ tone = 'thinking', activity, work }: OrbProps) {

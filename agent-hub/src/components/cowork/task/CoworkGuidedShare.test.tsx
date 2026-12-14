@@ -120,7 +120,7 @@ it('discards an unconfirmed edit on Back and can handle the same spoken request 
     const ask = async () => user.type(await readyTaskInput(), 'Share with Sam{Enter}');
     await ask();
     await user.selectOptions(await screen.findByRole('combobox',{name:'What Sam can do'}),'approver');
-    await user.click(screen.getByRole('button',{name:'Back to the orb'}));
+    await user.click(screen.getByRole('button',{name:'Back to overview'}));
     expect(all('PUT','/api/cowork/w1/shares')).toHaveLength(0);
     await ask();
     expect(await screen.findByRole('combobox',{name:'What Sam can do'})).toHaveValue('viewer');

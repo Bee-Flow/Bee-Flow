@@ -184,6 +184,13 @@
     margin-bottom: .25rem;
 }
 .cowork-glance-waiting:hover { background: var(--ui-accent-soft); }
+.cowork-glance-label { min-width: 0; display: grid; gap: .125rem; }
+.cowork-glance-label strong { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cowork-glance-label strong + span { font-size: var(--ui-text-sm); color: var(--ui-text-muted); }
+.cowork-glance-waiting[data-failed] { background: color-mix(in srgb, var(--ui-danger-soft) 64%, var(--ui-bg-surface)); }
+.cowork-glance-waiting[data-failed]:hover { background: var(--ui-danger-soft); }
+.cowork-glance-waiting[data-failed] .cowork-row-icon { color: var(--ui-danger); background: var(--ui-bg-surface); }
+.cowork-glance-waiting[data-failed] .cowork-glance-label strong + span { color: var(--ui-danger); }
 .cowork-glance-waiting > :last-child { margin-inline-start: auto; }
 .cowork-row-icon {
     display: grid;

@@ -84,7 +84,7 @@ describe('the introduction', () => {
         first.unmount();
         renderWithClient(<CoworkPage user={viewer} />);
         expect(await screen.findByRole('textbox', { name: /Ask Bee/ })).toBeInTheDocument();
-        expect(document.querySelector('.cowork-orb')).toBeInTheDocument();
+        await waitFor(() => expect(document.querySelector('.cowork-orb')).toBeInTheDocument());
     });
 
     it('lets a new account skip the introduction straight to the view choice', async () => {
@@ -316,6 +316,9 @@ describe('Bee on the Cowork home', () => {
         expect(posted('/api/cowork/a1/plan/make')?.body).toEqual({ background: true });
         plan = DONE;
         await waitFor(() => expect(onNavigate).toHaveBeenLastCalledWith('cowork/a1'), { timeout: 4000 });
+        expect(await screen.findByTestId('cowork-task-would-receive-text')).toHaveTextContent('Four meetings, two decisions.');
+        expect(posted('/api/cowork/a1/plan/approve')).toBeUndefined();
+        expect(posted('/api/cowork/a1/run-now')).toBeUndefined();
     });
 
     it('Escape in the open fields of When closes them, and leaves the readback standing', async () => {
@@ -574,6 +577,16 @@ describe('the Cowork library', () => {
         await user.click(await panel.findByRole('button', { name: 'New assignment' }));
         await waitFor(() => expect(beeInput()).toHaveFocus());
         expect(screen.queryByTestId('cowork-assignments-panel')).toBeNull();
+    });
+
+    it('names a single failed assignment at a glance and opens its report directly without retrying', async () => {
+        serve({ items: [{ ...ITEM, lastStatus: 'error' }], needs: [{ kind: 'failed', itemId: ITEM.id, title: ITEM.title, runId: 'run-1', failure: { cause: 'ai_failed' } }] });
+        const { user } = renderPage();
+        await user.click(await screen.findByRole('button', { name: /Weekly digest.*This run failed/ }));
+        expect(await screen.findByTestId('cowork-task-header')).toBeVisible();
+        expect(screen.queryByTestId('cowork-assignments-panel')).toBeNull();
+        expect(await screen.findByRole('button', { name: 'Back to overview' })).toBeVisible();
+        expect(posted('/api/cowork/w1/run-now')).toBeUndefined();
     });
 
     it('lists what waits under "Needs you", approvals included, with one count', async () => {

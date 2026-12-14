@@ -64,12 +64,12 @@ export function runMarkdown(run: CoworkRun): string {
 const WAITING: ReadonlySet<string> = new Set([...UNDECIDED, 'needs_review']);
 
 /** A run in the one status vocabulary (../coworkTaskStatus.ts): Running, Needs you, Failed, Stopped, Nothing to do or Done. */
-export function runStatus(run: Pick<CoworkRun, 'status' | 'review' | 'producedOutput'>): TaskStatus {
+export function runStatus(run: Pick<CoworkRun, 'status' | 'review' | 'producedOutput' | 'outcome'>): TaskStatus {
     if (run.status === 'running') return 'running';
     if (WAITING.has(run.status) || (run.review && !run.review.resolution)) return 'needs';
     if (runFailed(run)) return 'failed';
     if (endedByOwner(run.status)) return 'stopped';
-    return run.producedOutput === false ? 'nothing' : 'done';
+    return run.outcome?.kind === 'nothing_to_do' || run.producedOutput === false ? 'nothing' : 'done';
 }
 
 /** A run that is still open, in a line; null for one that is over. */
@@ -89,7 +89,7 @@ export function runLine(run: ReadRun, t: TranslateFn, markdown = runMarkdown(run
     if (plain) return plain;
     if (endedByOwner(run.status)) return run.ofOther ? t('cowork_task.run.by_owner', 'Its owner stopped it.') : t('cowork_task.run.by_you', 'You stopped it.');
     if (run.error || runFailed(run)) return t('cowork_task.run.stopped', 'It stopped before it was done.');
-    if (run.producedOutput === false) return t('cowork_task.run.nothing', 'Nothing to do this time.');
+    if (runStatus(run) === 'nothing') return t('cowork_task.run.nothing', 'Nothing to do this time.');
     return firstLine(markdown) || t('cowork_task.run.no_text', 'It finished without a text.');
 }
 
@@ -104,6 +104,6 @@ export function runReason(run: ReadRun, t: TranslateFn): string {
     if (plain) return plain;
     if (endedByOwner(run.status)) return t('cowork_task.run.reason_by_you', 'You stopped this run. What it had already done stays done.');
     if (run.error || runFailed(run)) return t('cowork_task.run.reason_stopped', 'This run stopped before it was done. What it had already done stays done.');
-    if (run.producedOutput === false) return t('cowork_task.run.reason_nothing', 'There was nothing to do this time.');
+    if (runStatus(run) === 'nothing') return t('cowork_task.run.reason_nothing', 'There was nothing to do this time.');
     return t('cowork_task.run.reason_done', 'Every step finished as planned.');
 }

@@ -8,8 +8,9 @@
  * next step, what waits and the latest result, with "Ask Bee" beside the page. The other tabs are the same for
  * everyone, and have "Ask Bee" beside them.
  */
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { Sparkles } from 'lucide-react';
 import { useCoworkMode } from '../coworkDisplayMode';
 import { canTry } from '../coworkPlanModel';
 import { teamworkRequest } from '../coworkTeamworkRequest';
@@ -20,7 +21,8 @@ import { useTakePendingQuestion } from '../usePendingBeeDraft';
 import { pageName, type CoworkSheetPanelProps } from '../coworkSheetPanels';
 import CoworkOrbComposer from './CoworkOrbComposer';
 import useTaskConversation, { type TaskConversation } from './useTaskConversation';
-import CoworkTaskBee from './CoworkTaskBee';
+import CoworkTaskBee, { PlainRunReport } from './CoworkTaskBee';
+import { runFailed } from './coworkTaskModel';
 import CoworkOperationReview from './CoworkOperationReview';
 import { isOperation, isSetting, type OrbView } from './CoworkTaskOrb';
 import CoworkTaskChange from './CoworkTaskChange';
@@ -85,8 +87,9 @@ function peopleDestination(next: string): next is PeopleRowId {
 function AskBee({ page: { chat, facts, nav, t } }: { page: PageParts }) {
     return (
         <section className="cowork-ask-bee flex h-full min-h-0 flex-col gap-2 p-4" aria-label={t('assignments.ask_bee', 'Ask Bee')}>
-            <h2 className="m-0 text-[length:var(--ui-text-md)] font-semibold text-[var(--ui-text)]">{t('assignments.ask_bee', 'Ask Bee')}</h2>
+            <h2 className="m-0 text-[length:var(--ui-text-md)] font-semibold text-[var(--ui-text)]"><Sparkles size={17} aria-hidden="true" />{t('assignments.ask_bee', 'Ask Bee')}</h2>
             <p className="m-0 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)]">{t('assignments.ask_bee_hint', 'Ask a question about this assignment, or tell Bee what to change.')}</p>
+            {facts.liveKind === 'running' && <p className="cowork-action-notice" role="status">{t('cowork_task.talk.running', 'It is running. The result appears here when it is done.')}</p>}
             <CoworkOrbComposer chat={chat} makesSteps={!!facts.plan?.draft && !facts.plan.upToDate} live={facts.live || !facts.plan}
                 onSeeChange={nav.tab === 'overview' ? undefined : () => nav.openTab('overview')} />
         </section>
@@ -105,7 +108,7 @@ function useTabs(item: CoworkItem, t: TranslateFn): Array<{ id: AssignmentTab; l
 
 /** A row of Settings that was asked for has the focus: after the menu it was asked from gave it back. */
 function focusRow(id: string) {
-    window.setTimeout(() => document.querySelector<HTMLElement>(`[data-row="${id}"]`)?.focus({ preventScroll: true }), 0);
+    window.setTimeout(() => document.querySelector<HTMLElement>(`[data-row="${id}"]`)?.focus(), 0);
 }
 
 /** What the header's menu opens. */
@@ -213,10 +216,10 @@ function Asked({ page: { item, facts, nav, actions, gone, t } }: { page: PagePar
     return <CoworkOperationReview operation={view} item={item} plan={facts.plan} heldBy={facts.heldBy} actions={actions} onDone={back} t={t} />;
 }
 
-const now = ({ item, facts, mayPlan, open, nav, chat, locale, t }: PageParts): ReactNode => (
-    <NowOfTask item={item} facts={facts} mayPlan={mayPlan} open={open} locale={locale} t={t}
+const now = ({ item, facts, mayPlan, open, nav, actions, chat, locale, t }: PageParts): ReactNode => (
+    <NowOfTask item={item} facts={facts} mayPlan={mayPlan} open={open} onRun={actions.run} locale={locale} t={t}
         // Said and done: what was decided on is gone, so Bee is shown with where it stands now.
-        say={(line) => { chat.say(line); if (nav.view === 'review' || nav.view === 'result') nav.setView('overview'); }}
+        say={(line) => { chat.notify(line); if (nav.view === 'review' || nav.view === 'result') nav.setView('overview'); }}
         onRuns={() => nav.openTab('runs')} onChange={() => nav.openSetting('what')} />
 );
 
@@ -224,6 +227,8 @@ const now = ({ item, facts, mayPlan, open, nav, chat, locale, t }: PageParts): R
 function PlainOverview({ page }: { page: PageParts }) {
     const { item, facts, nav, chat, moment, does, t } = page;
     const carded = onACard(moment.kind, facts);
+    if (nav.view === 'result' && !facts.live && facts.latest && runFailed(facts.latest)) return <PlainRunReport item={item} facts={facts} moment={moment} does={does} t={t}
+        onRuns={() => nav.openTab('runs')} onSteps={() => nav.openTab('steps')} back={() => nav.setView('overview')} />;
     return <>
         <StatusLine item={item} facts={facts} testId="cowork-task-header" t={t} />
         {isOperation(nav.view) && <Asked page={page} />}
@@ -245,7 +250,7 @@ function access({ item, nav, open, gone, t }: PageParts, focused: boolean, onAcc
 /** Overview with Bee: her workspace, and under her the one part of the assignment she was asked to open. */
 function BeeOverview({ page }: { page: PageParts }) {
     const { item, facts, nav, chat, moment, does, actions, mayPlan, agentName, open, rebuild, select, locale, t } = page;
-    const { view, setView, openView } = nav;
+    const { view, setView } = nav;
     const saved = () => { setView('overview'); chat.say(t('cowork_task.talk.saved_setting', 'Saved.')); };
     const parts: Record<TaskTab, ReactNode> = {
         result: <>{!facts.live && <ProposalReview chat={chat} draft={facts.plan?.draft} t={t} />}{now(page)}</>,
@@ -255,10 +260,10 @@ function BeeOverview({ page }: { page: PageParts }) {
             controlsOnly={!!facts.plan?.draft} onRebuild={rebuild} agentName={agentName} tryOut={tryOutOf(facts)} here={facts.here.tryState ?? null} lastTest={facts.lastTest} />,
         people: access(page, true, () => { setView('overview'); chat.say(t('cowork_task.share.saved', 'Access updated.')); }),
         history: <CoworkTaskHistory item={item} plan={facts.plan} t={t}>
-            <RunHistory itemId={item.id} facts={facts} onSteps={() => openView('steps')} t={t} />
+            <RunHistory itemId={item.id} facts={facts} onSteps={() => nav.openTab('steps')} t={t} />
         </CoworkTaskHistory>,
     };
-    return <CoworkTaskBee chat={chat} item={item} facts={facts} view={view} setView={setView} moment={moment} does={does} parts={parts} operation={<Asked page={page} />} onRuns={() => nav.openTab('runs')} t={t}
+    return <CoworkTaskBee chat={chat} item={item} facts={facts} view={view} setView={setView} moment={moment} does={does} parts={parts} operation={<Asked page={page} />} onRuns={() => nav.openTab('runs')} onSteps={() => nav.openTab('steps')} t={t}
         heading={<StatusLine item={item} facts={facts} testId="cowork-task-header" t={t} />}
         actions={<CoworkTaskActions item={item} heldBy={facts.heldBy} busy={chat.busy || actions.busy}
             onRunNow={() => select('run')} onToggle={() => select(item.isActive === false ? 'resume' : 'pause')} onShare={() => select('share')}
@@ -275,7 +280,7 @@ function StepsTab({ page: { item, facts, nav, agentName, rebuild, chat, t } }: {
     return <>
         {nav.tab === 'steps' && <CoworkTaskChange chat={chat} draft={facts.plan?.draft} approved={!!facts.plan?.upToDate} live={facts.live} t={t} />}
         <CoworkTaskSteps coworkId={item.id} mode={facts.mode} plan={facts.plan} latestRun={facts.latest} runs={facts.runs.length} t={t} live={facts.live} readOnly={false} controlsOnly={false} onRebuild={rebuild}
-            agentName={agentName} tryOut={tryOutOf(facts)} here={facts.here.tryState ?? null} lastTest={facts.lastTest} />
+            agentName={agentName} tryOut={tryOutOf(facts)} here={facts.here.tryState ?? null} lastTest={facts.lastTest} problem={facts.problem} />
     </>;
 }
 
@@ -325,34 +330,24 @@ function usePage({ item, facts, panel, open: openPage, close, user, fillComposer
     const chat = useTaskConversation({ item, plan: facts.plan, job: facts.job, view: underBee || isOperation(nav.view) ? nav.view : VIEW_OF[nav.tab], live: facts.live, changeShown: showsChange(nav, underBee),
         select, openTask: (id, shared) => open({kind: shared ? 'shared' : 'task', id}), rebuild, t });
     usePendingQuestion(panel, chat, facts.planReady);
-    const actions = useTaskActions({ item, facts, nav, withBee, say: chat.say });
+    const actions = useTaskActions({ item, facts, nav, withBee, chat });
     const { moment, does } = useMoment({ item, facts, nav, chat, actions, withBee, rebuild });
-    const page: PageParts = { item, facts, nav, chat, moment, does, actions, mayPlan, locale, t, open, close, rebuild, select,
+    const inCaption = nav.tab === 'overview' && nav.view === 'overview' && chat.notice === moment.message;
+    const page: PageParts = { item, facts, nav, chat: inCaption ? { ...chat, notice: '' } : chat, moment, does, actions, mayPlan, locale, t, open, close, rebuild, select,
         gone: () => { forgetTask(item.id); onGone(); close(); },
         share: () => { nav.setPeople('share'); nav.openTab('settings'); focusRow('share'); },
         agentName: agents.find((a) => a.id === item.agentId)?.name ?? null };
     return { page, withBee, underBee };
 }
 
-/** Back and Forward take what had the focus off the screen with its tab: the tab that is shown then has it. */
-function useTabFocus({ tab, tabId }: Nav) {
-    const was = useRef(tab);
-    useEffect(() => {
-        if (was.current === tab) return;
-        was.current = tab;
-        if (document.activeElement === document.body) document.getElementById(uiTabId(tabId, tab))?.focus({ preventScroll: true });
-    }, [tab, tabId]);
-}
-
 function TaskMain(props: OwnProps & { facts: Facts }) {
     const { page, withBee, underBee } = usePage(props);
     const { item, facts, nav, t } = page;
     const tabs = useTabs(item, t);
-    useTabFocus(nav);
     // Beside Bee nothing is shown twice: only the tab on screen is there. Advanced keeps every tab's place.
     const shown = (id: AssignmentTab) => !withBee || id === nav.tab;
     return (
-        <ItemPage header={<AssignmentHeader page={page} />}
+        <ItemPage className="cowork-assignment" header={<AssignmentHeader page={page} />}
             tabs={<Tabs className="cowork-task-tabs" items={tabs} value={nav.tab} onChange={nav.setTab} label={t('assignments.tabs.label', 'Assignment sections')} idPrefix={nav.tabId} />}
             aside={underBee ? undefined : <AskBee page={page} />}>
             <div data-testid={withBee ? undefined : 'cowork-task-view'} data-status={facts.status}>
@@ -363,7 +358,6 @@ function TaskMain(props: OwnProps & { facts: Facts }) {
                     </div>
                 ))}
             </div>
-            {!underBee && <div className="mt-8 border-t border-[var(--ui-border)] lg:hidden"><AskBee page={page} /></div>}
         </ItemPage>
     );
 }

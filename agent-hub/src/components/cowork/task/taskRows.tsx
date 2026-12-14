@@ -8,6 +8,8 @@
  */
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
+import { Blocks, CalendarClock, FileText, Send, type LucideIcon } from 'lucide-react';
+import type { SettingRowId } from './coworkTaskSettingsModel';
 import { ENTER, Expand, SWAP, TINT, useReveal } from '../coworkMotion';
 import { CARD as SURFACE, FOCUS_INSET } from '../coworkUi';
 import { BTN_LINK, BTN_PRIMARY, BTN_QUIET, Chevron, Failure, META, ROW_ACTIONS, TAG_OK, TAG_WARN } from './taskUi';
@@ -24,7 +26,9 @@ export const PART = 'flex flex-col gap-2.5 pt-4 border-t border-[var(--border-su
 export const CHOICE_ON = 'border-[var(--accent-primary)] bg-[var(--bg-tertiary)] text-[var(--text-primary)]';
 export const CHOICE_OFF = 'border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-secondary)]';
 
-interface SettingRowProps<Id extends string> {
+const SETTING_ICONS: Record<SettingRowId, LucideIcon> = { what: FileText, when: CalendarClock, uses: Blocks, sends: Send };
+
+interface SettingRowProps<Id extends SettingRowId> {
     id: Id;
     label: string;
     /** Where it stands now, in plain words; always shown. */
@@ -43,20 +47,22 @@ interface SettingRowProps<Id extends string> {
 }
 
 /** One row of Settings: opened, it is edited in place, right under its value. Only the opened row renders its body. */
-export function SettingRow<Id extends string>({ id, label, value, note, open, saved = false, unsaved = false, focused, onToggle, t, children }: SettingRowProps<Id>) {
+export function SettingRow<Id extends SettingRowId>({ id, label, value, note, open, saved = false, unsaved = false, focused, onToggle, t, children }: SettingRowProps<Id>) {
     const bodyId = useId();
     const ref = useReveal<HTMLDivElement>(open);
+    const Icon: LucideIcon = SETTING_ICONS[id];
     if (focused) return open ? <div className="flex flex-col gap-4">{children}</div> : null;
     return (
         <div ref={ref} className="scroll-my-4 border-t border-[var(--border-subtle)]" data-testid={`cowork-task-setting-${id}`}>
             <button
                 type="button"
+                data-row={id}
                 aria-expanded={open}
                 aria-controls={bodyId}
                 onClick={() => onToggle(open ? null : id)}
-                className={`w-full min-h-11 px-4 py-3 grid grid-cols-[80px_minmax(0,1fr)_auto] sm:grid-cols-[96px_minmax(0,1fr)_auto] items-start gap-x-3 text-left hover:bg-[var(--item-hover-bg)] ${TINT} ${FOCUS_INSET}`}
+                className={`cowork-setting w-full min-h-11 px-4 py-3 grid items-start gap-x-3 text-left hover:bg-[var(--item-hover-bg)] ${TINT} ${FOCUS_INSET}`}
             >
-                <span className="text-[13px] font-medium leading-5 text-[var(--text-tertiary)]">{label}</span>
+                <span className="inline-flex items-center gap-2 text-[13px] font-medium leading-5 text-[var(--text-tertiary)]"><Icon aria-hidden="true" size={16} />{label}</span>
                 <span className="min-w-0 flex flex-col gap-0.5">
                     <span key={value} className={`${SWAP} text-[14px] leading-5 break-words line-clamp-2 text-[var(--text-primary)]`} data-testid={`cowork-task-setting-${id}-value`}>{value}</span>
                     {note && <span key={note} className={`${SWAP} text-[13px] leading-5 break-words text-[var(--text-secondary)]`}>{note}</span>}
@@ -108,7 +114,7 @@ export function TechnicalDetails({ text, more, t }: { text: string | null | unde
     const bodyId = useId();
     if (!text && !more) return null;
     return (
-        <div className="flex flex-col" data-testid="cowork-task-technical">
+        <div className="cowork-technical flex flex-col" data-testid="cowork-task-technical">
             <div>
                 <button type="button" className={BTN_LINK} aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((v) => !v)}>
                     {t('cowork_task.technical', 'Technical details')}

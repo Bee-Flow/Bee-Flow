@@ -36,7 +36,7 @@ function labels(t: TranslateFn): Record<OrbView, string> {
         resume: t('cowork_task.action.resume', 'Resume'),
         delete: t('cowork_task.more.delete', 'Delete this assignment'),
         review: t('cowork_task.moment.review', 'Look and decide'),
-        overview: t('cowork_task.orb.back', 'Back to the orb'),
+        overview: t('cowork_task.trace.back', 'Back to overview'),
         result: t('cowork_task.tabs.result', 'Result'),
         edit: t('cowork_task.edit.task', 'Adjust this assignment'),
         when: t('cowork_task.orb.schedule', 'Schedule'),
@@ -98,9 +98,9 @@ export default function CoworkTaskOrb({ title, status, coworkId, view, select, w
         <div key={scene} className="cowork-task-scroll">
             {workspace && <div className="cowork-task-identity">{heading}</div>}
             <section aria-label={name} className={workspace ? undefined : 'cowork-detail-content w-full min-w-0 text-left'}>
-                {!workspace && <div className="flex flex-wrap items-center justify-between gap-2">
+                {!workspace && <div className="cowork-detail-heading flex flex-wrap items-center justify-between gap-2">
                     <h2 data-view-heading="" tabIndex={-1} className="m-0 text-base font-semibold outline-none">{name}</h2>
-                    {!isOperation(view) && <button type="button" className={LINK_INLINE} onClick={() => select('overview')}><ArrowLeft aria-hidden="true" size={14}/>{names.overview}</button>}
+                    {!isOperation(view) && <button type="button" className={LINK_INLINE} aria-label={names.overview} title={names.overview} onClick={() => select('overview')}><ArrowLeft aria-hidden="true" size={16}/><span>{names.overview}</span></button>}
                 </div>}
                 <HasTaskOrb.Provider value={!workspace}>{children}</HasTaskOrb.Provider>
             </section>

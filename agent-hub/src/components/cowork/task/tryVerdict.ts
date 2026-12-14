@@ -4,9 +4,12 @@
  */
 import type { PlanState, PlanTried, PlanTryState } from '@/api/coworkPlan.types';
 
-/** The plan's own record of the test of exactly these steps, once it is closed. */
-export function keptVerdict(plan: PlanState | undefined) {
-    return plan?.tried?.current && plan.tried.status !== 'running' ? plan.tried : null;
+/** A new test can finish before the plan refreshes. The fingerprint alone cannot identify its verdict. */
+export function keptVerdict(plan: PlanState | undefined, state?: PlanTryState | null) {
+    const tried = plan?.tried;
+    if (!tried?.current || tried.status === 'running') return null;
+    if (state?.tryId && tried.tryId && state.tryId !== tried.tryId) return null;
+    return tried;
 }
 
 /** Why the test did not pass, where the server says it in a plain sentence (no code, no class of an error); '' otherwise. */
@@ -20,7 +23,10 @@ export function stoppedAt(state: PlanTryState) {
     return state.steps.find((s) => s.status === 'failed' || s.status === 'error');
 }
 
+export const testStopped = (state: PlanTryState) => state.status === 'cancelled' || state.status === 'stopped';
+
 export function testFailed(plan: PlanState | undefined, state: PlanTryState): boolean {
-    const kept = keptVerdict(plan);
-    return kept ? kept.status === 'failed' : !!state.error || !!stoppedAt(state);
+    if (testStopped(state)) return false;
+    if (state.status === 'failed' || state.status === 'error' || state.error || state.problems?.length || stoppedAt(state)) return true;
+    return keptVerdict(plan, state)?.status === 'failed';
 }

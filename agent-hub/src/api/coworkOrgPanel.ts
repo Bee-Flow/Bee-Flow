@@ -4,9 +4,11 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiJson, apiUrl } from './typedRequest';
+import type { OrbSize } from './coworkPolicy';
 
 export interface CoworkOrgOverview { orgId: string; name: string; spent: number | null }
 export interface OrgCoworkPolicy {
+    orbDefault?: OrbSize;
     ceiling: 'asks_everything' | 'asks_before_sending' | 'on_its_own';
     readOnly: boolean;
     /** The apps a task may use while nobody watches; null: every app. */
@@ -15,7 +17,7 @@ export interface OrgCoworkPolicy {
     habitsAllowed?: boolean;
     autoFix?: boolean;
 }
-export type OrgPolicyPatch = Partial<Pick<OrgCoworkPolicy, 'readOnly' | 'unattendedApps' | 'monthlyBudget' | 'habitsAllowed' | 'autoFix'>>;
+export type OrgPolicyPatch = Partial<OrgCoworkPolicy>;
 export interface ReceiptsAudit {
     checkedAt: string;
     items: number;

@@ -61,6 +61,14 @@ describe('CoworkOrgPanel', () => {
         expect(screen.getByRole('button', { name: 'Save limit' })).toBeDisabled();
     });
 
+    it('offers the same orb default in Admin rules without changing any permissions', async () => {
+        const calls = serve();
+        renderWithClient(<CoworkOrgPanel />);
+        const field = await screen.findByRole('combobox', { name: 'Default appearance of Bee’s orb' });
+        await userEvent.setup().selectOptions(field, 'compact');
+        await waitFor(() => expect(put(calls)?.body).toEqual({ orbDefault: 'compact' }));
+    });
+
     it('a switch saves at once', async () => {
         const calls = serve();
         renderWithClient(<CoworkOrgPanel />);

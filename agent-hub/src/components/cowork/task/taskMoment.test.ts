@@ -153,6 +153,20 @@ describe('what this screen just did', () => {
         expect(taskMoment(facts({ plan: tested('failed'), here })).kind).toBe('test_failed');
     });
 
+    it('does not trust the previous test of the same steps while the plan refreshes', () => {
+        const tried = { ...tested('passed').tried!, tryId: 'earlier', problems: ['Earlier explanation.'] };
+        const plan = { ...approved, tried };
+        const failedHere = taskMoment(facts({ plan, here: { tryState: tryState({ status: 'error' }) } }));
+        expect(failedHere.kind).toBe('test_failed');
+        expect(failedHere.about).toBeUndefined();
+        expect(taskMoment(facts({ plan: { ...approved, tried: { ...tried, status: 'failed' } }, here })).kind).toBe('test_passed');
+        expect(taskMoment(facts({ here: { tryState: tryState({ problems: ['Missing input'] }) } })).kind).toBe('test_failed');
+    });
+
+    it('never counts a cancelled test as passing or a problem with the steps', () => {
+        expect(taskMoment(facts({ here: { tryState: tryState({ status: 'cancelled' }) } })).kind).toBe('scheduled');
+    });
+
     it('says why the test could not start and why the steps could not be made', () => {
         expect(taskMoment(facts({ here: { testError: 'Your budget is used up.' } })).message).toBe('The test could not start: Your budget is used up.');
         expect(taskMoment(facts({ here: { makeError: 'Too many requests.' } })).message).toBe('I could not make the steps: Too many requests.');

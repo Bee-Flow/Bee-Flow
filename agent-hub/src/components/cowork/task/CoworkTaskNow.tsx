@@ -3,6 +3,7 @@
  * what waits for the owner, what is on the go, the latest result, and its runs.
  */
 import { type ReactNode, useState } from 'react';
+import { CalendarClock, CalendarDays, History } from 'lucide-react';
 import type { NeedCardData } from '../coworkNeedsModel';
 import CoworkNeedCard from '../CoworkNeedCard';
 import CoworkStatusPill from '../CoworkStatusPill';
@@ -41,9 +42,9 @@ export function StatusLine({ item, facts, testId, t }: { item: CoworkItem; facts
     return <p className="cowork-task-timing m-0 flex flex-wrap items-center gap-2" data-testid={testId}>
         <CoworkStatusPill status={facts.status} animate={false} />
         <span className={META} data-testid="cowork-task-when">
-            <span>{whenLine(item, t, false, locale)}</span>
-            {next && <span>{t('cowork_task.result.next', 'Next: {when}', { when: next })}</span>}
-            {last && <span>{last}</span>}
+            <span><CalendarDays size={15} aria-hidden="true" />{whenLine(item, t, false, locale)}</span>
+            {next && <span className="cowork-scheduled-next"><CalendarClock size={15} aria-hidden="true" />{t('cowork_task.result.next', 'Next: {when}', { when: next })}</span>}
+            {last && <span className="cowork-scheduled-last"><History size={15} aria-hidden="true" />{last}</span>}
         </span>
     </p>;
 }
@@ -98,6 +99,7 @@ function useHeldCard(cards: readonly NeedCardData[]): [readonly NeedCardData[], 
 
 interface NowProps {
     item: CoworkItem; facts: Facts; mayPlan: boolean; open: CoworkSheetPanelProps['open']; onChange: () => void;
+    onRun: () => void;
     /** Bee says what was done here. */
     say: (line: string) => void;
     onRuns?: () => void;
@@ -110,7 +112,7 @@ function shownCards(cards: readonly NeedCardData[], { tested, live }: { tested: 
 }
 
 /** What waits for the owner, what is on the go, or the latest result; and what it could do cheaper. */
-export function NowOfTask({ item, facts, mayPlan, open, onChange, say, onRuns, locale, t }: NowProps) {
+export function NowOfTask({ item, facts, mayPlan, open, onChange, say, onRun, onRuns, locale, t }: NowProps) {
     const [cards, hold] = useHeldCard(facts.cards);
     const onOpenTask = (itemId: string, focus?: TaskFocus) => open({ kind: 'task', id: itemId, ...(focus ? { focus } : {}) });
     const quiet = !facts.blocked && !facts.live;
@@ -118,7 +120,7 @@ export function NowOfTask({ item, facts, mayPlan, open, onChange, say, onRuns, l
     const tested = !facts.live && !!triedResultOf(facts.plan);
     return (
         <>
-            {shownCards(cards, { tested, live: facts.live }).map((need) => <CoworkNeedCard key={need.key} need={need} solo onOpenTask={onOpenTask} onDone={say} onHold={hold} />)}
+            {shownCards(cards, { tested, live: facts.live }).map((need) => <CoworkNeedCard key={need.key} need={need} solo onOpenTask={onOpenTask} onDone={say} onRun={onRun} onHold={hold} />)}
             {!facts.live && <CoworkPlannerWords plan={facts.plan} t={t} />}
             {facts.plan && tested && (
                 <CoworkTaskTested coworkId={item.id} plan={facts.plan} changed={cards.some((card) => card.kind === 'check' && card.changed)} schedule={item} onApproved={say} onChooseTime={() => onOpenTask(item.id, 'when')} onChange={onChange}

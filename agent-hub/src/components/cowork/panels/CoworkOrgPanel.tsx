@@ -12,6 +12,7 @@ import { receiptsAuditDownloadUrl, useCoworkOrgOverview, useOrgCoworkPolicy, use
 import useAppsCatalog from '@/hooks/useAppsCatalog';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { ALERT, BUTTON_SECONDARY } from '../coworkUi';
+import OrbSizeField from '../OrbSizeField';
 import { BODY, CARD, INPUT, LabeledField, META, PanelButton, PanelReadProblem, PanelSection, PanelShell, Problem, SwitchRow } from './panelParts';
 
 type Level = 'fine' | 'close' | 'over';
@@ -126,6 +127,7 @@ function RulesSection({ policy, saving, onSave }: { policy: OrgCoworkPolicy; sav
                     checked={policy.autoFix !== false} disabled={saving} onChange={(autoFix) => onSave({ autoFix })} />
                 <SwitchRow id="cowork-panels-habits" label={t('cowork_panels.org.suggest', 'Allow “Suggest an assignment when I repeat a question”')} sub={t('cowork_panels.org.habits_sub', 'Each person still has to turn it on. You never see what it noticed.')}
                     checked={policy.habitsAllowed !== false} disabled={saving} onChange={(habitsAllowed) => onSave({ habitsAllowed })} />
+                <OrbSizeField value={policy.orbDefault} disabled={saving} onSelect={(orbDefault) => onSave({ orbDefault })} />
             </div>
         </PanelSection>
     );

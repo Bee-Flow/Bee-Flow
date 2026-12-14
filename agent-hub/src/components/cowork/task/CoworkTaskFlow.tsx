@@ -70,18 +70,22 @@ function stageDescription(rows: TaskStep[], t: TranslateFn) {
     return [stepWord(first, t), first.app].filter(Boolean).join(' · ');
 }
 
-function Stage({ rows, t }: { rows: TaskStep[]; t: TranslateFn }) {
-    const [open, setOpen] = useState(false);
+function Stage({ rows, t, problem }: { rows: TaskStep[]; t: TranslateFn; problem?: string }) {
+    // A trace can arrive after this view opens. Keep a manual choice once made.
+    const [opened, setOpen] = useState<boolean>();
+    const affected = rows.some(step => step.id === problem);
+    const open = opened ?? (affected && rows.length > 1);
     const first = rows[0]!;
     const expandable = rows.length > 1 || !!first.inputNames?.length;
     return <div className="relative">
-        <div className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-card)]">
+        <div data-problem={affected || undefined} className="cowork-stage rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-card)]">
             <div className="flex items-center gap-3 px-4 py-3" data-testid="cowork-task-step">
                 <StepTile step={first} />
                 <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-[14px] font-semibold text-[var(--text-primary)]">
-                        <span className="break-words">{stageTitle(rows, t)}</span>
+                        <span className="min-w-0 break-words">{stageTitle(rows, t)}</span>
                         {rows.some(step => step.changed) && <Changed t={t} />}
+                        {affected && <span className="cowork-stage-note">{t('cowork_task.trace.last_failed_here', 'Failed in the last run')}</span>}
                     </div>
                     <div className="text-[13px] text-[var(--text-secondary)]" data-testid="cowork-task-step-word">
                         {stageDescription(rows, t)}
@@ -93,7 +97,7 @@ function Stage({ rows, t }: { rows: TaskStep[]; t: TranslateFn }) {
                 </button>}
             </div>
             {open && <ol className="m-0 list-none space-y-3 border-t border-[var(--border-subtle)] px-4 py-3">
-                {rows.map(step => <li key={step.id} className="flex items-start gap-3">
+                {rows.map(step => <li key={step.id} data-problem={step.id === problem || undefined} className="flex items-start gap-3">
                     <StepTile step={step} />
                     <div className="min-w-0 break-words text-[13px]">
                         <span className="font-medium">{step.title}</span> {step.changed && <Changed t={t} />}
@@ -106,11 +110,11 @@ function Stage({ rows, t }: { rows: TaskStep[]; t: TranslateFn }) {
     </div>;
 }
 
-export default function CoworkTaskFlow({ steps, t }: { steps: TaskStep[]; t: TranslateFn }) {
+export default function CoworkTaskFlow({ steps, t, problem }: { steps: TaskStep[]; t: TranslateFn; problem?: string }) {
     return <ol className="m-0 list-none p-0">
         {stagesOf(steps).map((rows, index) => <li key={rows[0]!.id}>
             {index > 0 && <ArrowDown aria-hidden="true" size={18} className="ml-[23px] text-[var(--text-tertiary)]" />}
-            <Stage rows={rows} t={t} />
+            <Stage rows={rows} t={t} problem={problem} />
         </li>)}
     </ol>;
 }

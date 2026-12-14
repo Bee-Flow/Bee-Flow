@@ -23,7 +23,7 @@ export const runFailed = (run: Pick<CoworkRun, 'status'>): boolean => web.runFai
 export const runMarkdown = (run: CoworkRun): string => web.runMarkdown(read(run));
 
 /** A run in the task vocabulary: Running, Needs you, Failed, Stopped, Nothing to do or Done. */
-export const runStatus = (run: Pick<CoworkRun, 'status' | 'review' | 'producedOutput'>): TaskStatus =>
+export const runStatus = (run: Pick<CoworkRun, 'status' | 'review' | 'producedOutput' | 'outcome'>): TaskStatus =>
     web.runStatus({ ...run, status: run.status ?? '' });
 
 /** One plain line for a run: the server's own sentence when it has one, else what came out of it, or that it stopped. */

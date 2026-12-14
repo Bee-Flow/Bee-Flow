@@ -3,6 +3,19 @@
 // Merged into GUI_DEFAULTS by ./index.js. The frontend copy (agent-hub/src/i18n/en-defaults.js)
 // is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
 module.exports = {
+    "cowork_panels.orb.title": "Appearance",
+    "cowork_panels.orb.label": "Bee’s orb",
+    "cowork_panels.orb.default": "Default appearance of Bee’s orb",
+    "cowork_panels.orb.auto": "Automatic",
+    "cowork_panels.orb.large": "Large",
+    "cowork_panels.orb.compact": "Compact",
+    "cowork_panels.orb.off": "Hidden",
+    "cowork_panels.orb.inherit": "Follow default ({size})",
+    "cowork_panels.orb.unavailable": "Follow default",
+    "cowork_panels.orb.explain": "Automatic gives the orb more room on the home page and keeps it small while you work. Progress is always shown in words.",
+    "cowork_panels.orb.org_hint": "Applies to everyone who follows this default. Each person can choose their own appearance in Cowork preferences.",
+    "cowork_panels.orb.fallback": "The default is unavailable. Using Automatic for now.",
+    "cowork_panels.orb.saved": "Appearance saved.",
     "cowork_panels.cancel": "Cancel",
     "cowork_panels.chip.make": "Make it an assignment",
     "cowork_panels.chip.not_now": "Not now",

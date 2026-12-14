@@ -112,6 +112,7 @@ const readRunList: (raw: unknown) => CoworkRun[] = shapeListOf({
     review: readReview,
     plain: field.strOrNull,
     producedOutput: (value: unknown) => (typeof value === 'boolean' ? value : null),
+    outcome: nullable(shapeOf({ kind: field.str('') })),
     planId: field.strOrNull,
 });
 

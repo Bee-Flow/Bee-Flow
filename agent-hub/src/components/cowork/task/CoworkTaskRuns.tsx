@@ -6,10 +6,7 @@
  *
  * A run's raw error is shown only under "Technical details" in its opened row, never in a line a person reads.
  */
-import { paletteItemForType } from '@/components/automation/Builder/flow/stepPalette';
-import { Workflow, Sparkles, Send } from 'lucide-react';
-import IntegrationLogo from '@/components/automation/Builder/flow/nodes/IntegrationLogo';
-import { useId, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { listCoworkRuns } from '@/api/coworkApi';
 import { fullTimestamp } from '../coworkFormat';
@@ -20,8 +17,11 @@ import { runFailed, runLine, runMarkdown, runReason, runStatus } from './coworkT
 import ResultActions from './ResultActions';
 import { TechnicalDetails } from './taskRows';
 import { BTN_LINK, Chevron, LABEL, META, ReceiptMark, ROW_ACTIONS, TAG_OK } from './taskUi';
-import { plainStepTitle, scriptSummary } from '../coworkOverviewModel';
+import RunTimeline from './RunTimeline';
+import { mailAdvice, type MailAdvice } from './mailAdvice';
 import { useCoworkRunTrace } from '@/api/queries/coworkPlan';
+import { elapsed, problemStepId } from './traceModel';
+import { ArrowRight, CircleAlert, Clock3, Timer } from 'lucide-react';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import { useReceipts, useRunReceipt } from '@/api/coworkReceipts';
 import type { CoworkRun } from '@/api/cowork.types';
@@ -42,62 +42,106 @@ function Receipt({ coworkId, runId, t }: { coworkId: string; runId: string; t: T
     );
 }
 
-function RunSteps({ coworkId, runId, t }: { coworkId: string; runId: string; t: TranslateFn }) {
-    const trace = useCoworkRunTrace(coworkId, runId);
-    if (trace.isPending) return <p role="status">{t('cowork_task.trace.loading', 'Loading run steps…')}</p>;
-    if (!trace.data?.recorded) return <p>{t('cowork_task.trace.missing', 'Step details are unavailable for this run.')}</p>;
-    return <ol className="list-none space-y-2 p-0">{trace.data.steps.map((step) => {
-        const Icon = paletteItemForType(step.type ?? '')?.icon ?? (step.kind === 'ai' ? Sparkles : step.kind === 'deliver' ? Send : Workflow);
-        return (
-            <li className="flex items-start gap-2" key={step.id}>
-                <span aria-hidden="true" className="mt-0.5">
-                    <IntegrationLogo integrationId={step.app} fallback={<Icon size={16} />} />
-                </span>
-                <div>
-                    {plainStepTitle(step, t)} · {step.status === 'not_reached' ? t('cowork_task.trace.skipped', 'Not reached') :
-                        step.status === 'success' ? t('cowork_task.trace.done', 'Done') :
-                        step.error || step.status === 'failed' || step.status === 'error' ? t('cowork_task.trace.failed', 'Failed') : step.status}
-                    {step.type === 'code' && <p className="m-0 text-[13px] text-[var(--text-secondary)]">{scriptSummary(step, t)}</p>}
-                    <TechnicalDetails text={step.error} t={t} />
-                </div>
-            </li>
-        );
-    })}</ol>;
+function RunStamp({ run, index, jump, t }: { run: CoworkRun; index: number; jump: () => void; t: TranslateFn }) {
+    const duration = elapsed(run.durationMs);
+    return <div className="cowork-run-stamp">
+        <span><Clock3 size={15} aria-hidden="true" />{fullTimestamp(run.startedAt, t)}</span>
+        {duration && <span><Timer size={15} aria-hidden="true" />{duration}</span>}
+        {index >= 0 && <button type="button" className="cowork-run-jump" onClick={jump}>
+            {t('cowork_task.trace.jump', 'Go to step {number}', { number: index + 1 })}
+        </button>}
+    </div>;
+}
+
+function OriginalMessage({ line, t }: { line: string; t: TranslateFn }) {
+    return <details className="cowork-run-original">
+        <summary>{t('cowork_task.trace.model_report', 'Original AI message')}</summary>
+        <p>{line}</p>
+    </details>;
+}
+
+function ReviewSteps({ run, onSteps, t }: { run: CoworkRun; onSteps?: () => void; t: TranslateFn }) {
+    if (!run.planId || !onSteps || !runFailed(run)) return null;
+    return <button type="button" className={`cowork-run-review ${BTN_LINK}`} onClick={onSteps}>
+        {t('cowork_task.trace.review', 'Review and test the steps')}<ArrowRight size={15} aria-hidden="true" />
+    </button>;
+}
+
+/** The latest failed run stays open. Recovery never depends on scrolling through the full trace. */
+export function FailedRun({ coworkId, run, children, onSteps, t }: { coworkId: string; run: CoworkRun; children: ReactNode; onSteps?: () => void; t: TranslateFn }) {
+    const trace = useCoworkRunTrace(coworkId, run.planId ? run.id : '');
+    const advice = mailAdvice(run, trace.data, t);
+    const problem = useRef<HTMLLIElement>(null);
+    const steps = trace.data?.recorded && trace.data.runId === run.id ? trace.data.steps : [];
+    const failed = problemStepId(run, steps);
+    const index = steps.findIndex(step => step.id === failed);
+    const jump = () => {
+        problem.current?.focus({ preventScroll: true });
+        problem.current?.scrollIntoView?.({ block: 'center' });
+    };
+    const line = run.plain?.trim() || runLine(run, t);
+    return <article className="cowork-run-report" data-testid="cowork-task-run" data-plan={!!run.planId}>
+        <div className="cowork-run-summary">
+            <RunStamp run={run} index={index} jump={jump} t={t} />
+            <div className="cowork-run-diagnosis">
+                <h3><CircleAlert aria-hidden="true" size={19} />{advice?.title ?? problemTitle(run, t)}</h3>
+                <p data-testid="cowork-task-run-line">{advice?.detail ?? line}</p>
+                {advice && <OriginalMessage line={line} t={t} />}
+            </div>
+            {children}
+            <ReviewSteps run={run} onSteps={onSteps} t={t} />
+            <TechnicalDetails text={run.error} t={t} more={<Receipt coworkId={coworkId} runId={run.id} t={t} />} />
+        </div>
+        {run.planId && <RunTimeline run={run} trace={trace} problemRef={problem} t={t} />}
+    </article>;
+}
+
+function problemTitle(run: CoworkRun, t: TranslateFn): string {
+    if (run.outcome?.kind === 'ai_failed') return t('cowork_task.trace.ai_failed', 'Bee couldn’t complete the AI step');
+    if (run.outcome?.kind === 'incomplete') return t('cowork_task.trace.missing_input', 'A step was missing input');
+    return t('cowork_task.trace.run_failed', 'This run failed');
 }
 
 /** What came of it in one line; whole once its row is open. */
 const LineOf = ({ line, whole }: { line: string; whole: boolean }) => (
-    <span className={`col-span-full row-start-2 sm:col-span-1 sm:row-start-auto min-w-0 text-[var(--text-secondary)] ${whole ? 'break-words' : 'truncate'}`} data-testid="cowork-task-run-line">{line}</span>
+    <span className="cowork-run-line" data-whole={whole} data-testid="cowork-task-run-line">{line}</span>
 );
+
+function RunReason({ run, advice, line, markdown, t }: { run: CoworkRun; advice?: MailAdvice; line: string; markdown: string; t: TranslateFn }) {
+    const reason = runReason(run, t);
+    if (advice) return <><p className="m-0">{advice.detail}</p><OriginalMessage line={reason} t={t} /></>;
+    if (reason === line || reason === markdown.trim()) return null;
+    return <span className="whitespace-pre-wrap break-words" data-testid="cowork-task-run-detail">{reason}</span>;
+}
 
 function RunRow({ run, coworkId, open, onToggle, withReceipts, onSteps, t }: { run: CoworkRun; coworkId: string; open: boolean; onToggle: () => void; withReceipts: boolean; onSteps?: () => void; t: TranslateFn }) {
     const status = runStatus(run);
     const bodyId = useId();
     const markdown = runMarkdown(run);
-    const line = runLine(run, t, markdown);
-    const reason = runReason(run, t);
+    const ownsTrace = withReceipts && !!run.planId;
+    const trace = useCoworkRunTrace(coworkId, ownsTrace ? run.id : '', open);
+    const advice = mailAdvice(run, trace.data, t);
+    const line = advice?.title ?? runLine(run, t, markdown);
     return (
-        <li className="border-t first:border-t-0 border-[var(--border-subtle)]" data-testid="cowork-task-run">
+        <li className="cowork-run-entry" data-testid="cowork-task-run" data-open={open}>
             <button
                 type="button"
                 aria-expanded={open}
                 aria-controls={bodyId}
                 onClick={onToggle}
-                className={`-mx-2 w-[calc(100%+1rem)] min-h-11 px-2 py-3 grid grid-cols-[minmax(0,1fr)_auto_16px] sm:grid-cols-[110px_120px_minmax(0,1fr)_16px] items-center gap-x-3 gap-y-1 rounded-[var(--radius-md)] text-left text-[14px] leading-5 hover:bg-[var(--item-hover-bg)] ${TINT} ${FOCUS_INSET}`}
+                className={`cowork-run-button ${TINT} ${FOCUS_INSET}`}
             >
-                <span className="text-[var(--text-secondary)] tabular-nums">{fullTimestamp(run.startedAt, t)}</span>
-                <span className="font-medium text-[var(--text-primary)]" data-status={status}>{taskStatusLabel(status, t)}</span>
+                <span className="cowork-run-when">{fullTimestamp(run.startedAt, t)}</span>
+                <span className="cowork-run-badge" data-status={status}>{taskStatusLabel(status, t)}</span>
                 <LineOf line={line} whole={open} />
-                <span className="col-start-3 row-start-1 sm:col-start-4"><Chevron open={open} /></span>
+                <span className="cowork-run-chevron"><Chevron open={open} /></span>
             </button>
-            <Expand open={open} id={bodyId} className="pb-3.5 flex flex-col gap-2 text-[14px] leading-5 text-[var(--text-primary)]">
-                {reason !== line && reason !== markdown.trim() && <span className="whitespace-pre-wrap break-words" data-testid="cowork-task-run-detail">{reason}</span>}
+            <Expand open={open} id={bodyId} className="cowork-run-body flex flex-col gap-3 text-[14px] leading-5 text-[var(--text-primary)]">
+                <RunReason run={run} advice={advice} line={line} markdown={markdown} t={t} />
                 {markdown && <MarkdownRenderer content={markdown} className="min-w-0 break-words" />}
                 {markdown && withReceipts && <ResultActions markdown={markdown} t={t} />}
-                {withReceipts && open && run.planId && <RunSteps coworkId={coworkId} runId={run.id} t={t} />}
-                {open && run.planId && runFailed(run) && onSteps && <button type="button" className={BTN_LINK} onClick={onSteps}>
-                    {t('cowork_task.trace.review', 'Review and test the steps')}
-                </button>}
+                {ownsTrace && open && <RunTimeline run={run} trace={trace} t={t} />}
+                {open && <ReviewSteps run={run} onSteps={onSteps} t={t} />}
                 <TechnicalDetails text={run.error} t={t} more={withReceipts && open ? <Receipt coworkId={coworkId} runId={run.id} t={t} /> : undefined} />
             </Expand>
         </li>
@@ -155,11 +199,11 @@ export default function CoworkTaskRuns({ coworkId, runs, total, withReceipts, he
         setLimit(n => n + SHOWN);
     };
     return (
-        <div className="flex flex-col gap-1" data-testid="cowork-task-runs">
+        <div className="cowork-runs" data-testid="cowork-task-runs">
             {heading && <span className={LABEL}>{heading}</span>}
             {runs.length > 0 && done.length === 0 && <p role="status">{t('cowork_task.runs.in_progress', 'The current run is still in progress.')}</p>}
             {runs.length === 0 && <p className="text-[14px] text-[var(--text-secondary)]">{t('cowork_task.runs.none', 'It has not run yet.')}</p>}
-            <ul className="list-none m-0 p-0">
+            <ul className="cowork-run-list">
                 {done.slice(0, limit).map((run) => (
                     <RunRow key={run.id} run={run} coworkId={coworkId} open={open === run.id} onToggle={() => setOpen((o) => (o === run.id ? null : run.id))} withReceipts={withReceipts} onSteps={onSteps} t={t} />
                 ))}

@@ -29,8 +29,7 @@ import { ALERT, CARD, LINK_BUTTON, LIST_ROW, META } from './coworkUi';
 import useCoworkList from './useCoworkList';
 import useCoworkNeedCards from './useCoworkNeedCards';
 import { OngoingSetups } from './CoworkHomeSetup';
-import type { FollowedTask } from './coworkHomeDraft';
-import useTaskSetup from './useTaskSetup';
+import useTaskSetup, { type ReadyTask } from './useTaskSetup';
 import { taskStatus } from './coworkTaskStatus';
 import { useCoworkHome, type CoworkHome as CoworkHomeData } from '@/api/coworkHome';
 import { useMyDesks } from '@/api/coworkDesks';
@@ -214,16 +213,20 @@ function useHomeSetup({ onOpenTask, onAskTask, keep }: Pick<CoworkHomeProps, 'on
     const homeElement = useRef<HTMLDivElement>(null);
     const openedDuringSetup = useRef('');
     const dismissSetup = useRef(() => {});
-    const [readyTask, setReadyTask] = useState<FollowedTask | null>(null);
-    const finish = useCallback((task: FollowedTask) => {
+    const [readyTask, setReadyTask] = useState<ReadyTask | null>(null);
+    const show = useCallback((id: string, task: ReadyTask | null) => {
+        if (task?.id === id && task.review) onOpenTask(id, 'review');
+        else onOpenTask(id);
+    }, [onOpenTask]);
+    const finish = useCallback((task: ReadyTask) => {
         // Home stays mounted behind other pages while setup finishes.
         const home = homeElement.current;
         if (openedDuringSetup.current === task.id) { dismissSetup.current(); return; }
         if (!home || home.closest('[hidden], [data-bee-embedded=true]')) return;
         dismissSetup.current();
         if (isSpeaking(home)) setReadyTask(task);
-        else onOpenTask(task.id);
-    }, [onOpenTask]);
+        else show(task.id, task);
+    }, [show]);
     const { setup, begin, stop, stopError, again, dismiss, remove, removeError } = useTaskSetup(finish, { keep });
     useEffect(() => { dismissSetup.current = dismiss; });
     const created = useCallback((item: CoworkItem, sentence: string) => {
@@ -232,8 +235,8 @@ function useHomeSetup({ onOpenTask, onAskTask, keep }: Pick<CoworkHomeProps, 'on
         void client.invalidateQueries({ queryKey: ['cowork'] });
         void begin({ ...item, sentence });
     }, [client, begin]);
-    const openFromBee = (id: string) => { setReadyTask(null); onOpenTask(id); };
-    const open = (id: string) => { if (setup?.status === 'running') openedDuringSetup.current = id; else dismiss(); onOpenTask(id); };
+    const openFromBee = (id: string) => { setReadyTask(null); show(id, readyTask); };
+    const open = (id: string) => { if (setup?.status === 'running') openedDuringSetup.current = id; else dismiss(); show(id, setup); };
     const askFromBee = (id: string, text: string, isShared?: boolean) => {
         openedDuringSetup.current = id;
         setReadyTask(null);

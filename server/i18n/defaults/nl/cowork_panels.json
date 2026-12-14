@@ -1,5 +1,18 @@
 {
   "translations": {
+    "cowork_panels.orb.title": "Uiterlijk",
+    "cowork_panels.orb.label": "Orb van Bee",
+    "cowork_panels.orb.default": "Standaardweergave van de orb van Bee",
+    "cowork_panels.orb.auto": "Automatisch",
+    "cowork_panels.orb.large": "Groot",
+    "cowork_panels.orb.compact": "Compact",
+    "cowork_panels.orb.off": "Verborgen",
+    "cowork_panels.orb.inherit": "Standaard volgen ({size})",
+    "cowork_panels.orb.unavailable": "Standaard volgen",
+    "cowork_panels.orb.explain": "Bij Automatisch is de orb groter op de startpagina en kleiner tijdens het werk. Je ziet de voortgang altijd in tekst.",
+    "cowork_panels.orb.org_hint": "Dit geldt voor iedereen die de standaard volgt. Iedereen kan zelf een weergave kiezen in de Cowork-voorkeuren.",
+    "cowork_panels.orb.fallback": "De standaard is niet beschikbaar. Bee gebruikt voorlopig Automatisch.",
+    "cowork_panels.orb.saved": "Weergave opgeslagen.",
     "cowork_panels.cancel": "Annuleren",
     "cowork_panels.chip.make": "Maak er een taak van",
     "cowork_panels.chip.not_now": "Niet nu",

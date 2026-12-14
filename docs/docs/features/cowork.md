@@ -25,7 +25,7 @@ On your first visit, Bee demonstrates a weekly digest with sample data. You can 
 3. Check how Bee will deliver the result. If your workspace supports message approval, you can have Bee show you each message first. If it cannot ask before sending, review the addresses and explicitly allow automatic delivery, or remove the recipients.
 4. Choose how to start based on what your workspace supports.
 
-**Set up and test** saves a task that waits for approval. The test can read real data. It simulates changes and delivery. You can leave the page or stop the test. Find it under **Assignments** and review the steps, the test result and any recipients before approving the first real run.
+**Set up and test** saves a task that waits for approval. The test can read real data. It simulates changes and delivery. If you stay on the setup screen and the current steps pass with a preview, Bee opens that preview for you to review. Check the steps, the result and any recipients before approving the first real run. You can also stop the test or leave the page and return through **Assignments**.
 
 If setup fails, you can retry it. Editing the request before retrying replaces the unused setup. If someone has already approved the steps or the task has run, Cowork keeps it and asks you to check the assignment first.
 
@@ -33,13 +33,13 @@ If setup fails, you can retry it. Editing the request before retrying replaces t
 
 If you lose the connection while saving, check **Assignments** first. If you retry from the same confirmation on the web and Bee finds the saved assignment, it opens that assignment without starting another test or run. A fresh request, even with the same wording, can create a separate assignment.
 
-The orb is still at rest. A new step brings its app icon forward briefly and then settles. With reduced motion enabled, the current step appears in a still frame. Read the status beside the task to follow its progress.
+The orb is still at rest. A new step brings its app icon forward briefly and then settles. With reduced motion enabled, the current step appears in a still frame. You can always read progress in the status beside the task.
 
 Under **Apps and model**, you can limit the apps for an assignment. The picker checks your connections, access and organisation rules. A saved choice cannot grant access to a disconnected app. When you need only text, choose **Use no apps**.
 
 For recurring work, choose **Change** on the schedule to set a later start date. Bee shows the first matching day. For example, a Friday task starting from a Wednesday first runs that Friday. Leave the optional date empty to use the next available time.
 
-**At a glance** highlights decisions waiting for you, work in progress and upcoming runs. A start time that has passed does not confirm that a task ran. Open the task to check its runs and results.
+**At a glance** highlights decisions waiting for you, work in progress and upcoming runs. If only one of your assignments needs attention, select it to open the decision or failed run directly. A start time that has passed does not confirm that a task ran. Open the task to check its runs and results.
 
 Use **Pause** to prevent future starts or **Stop** to interrupt work in progress. You can resume an assignment you paused from the same list. Check the trigger in the confirmation before choosing **Resume**. If the task needs approval, a new time or a connection, open the task to resolve that first.
 
@@ -52,7 +52,7 @@ Ran (its one run ended because you stopped it).
 
 A task opens with Bee and an input field. On desktop the steps appear beside the orb. Select one or more steps and ask Bee to explain or change them. Ask for the latest result or an earlier run to read it alongside the conversation on a wide screen.
 
-You can also ask Bee to change the schedule, share the task or pause it. Bee shows the details for confirmation when the action needs your approval. Choose **Advanced** to work directly with **Result**, **Settings**, **Steps**, **People** and **History**.
+You can also ask Bee to change the schedule, share the task or pause it. Bee shows the details for confirmation when the action needs your approval. Use **Overview** for the current result, **Runs** for history, **Steps** to review and test the plan, and **Settings** to change the schedule, apps or sharing.
 
 ### Settings: What, When, Uses, Sends to
 
@@ -83,7 +83,7 @@ what it can, such as a step that would run before the step it reads from.
 
 - The first time, you see **what the test produced** and who each sending step reaches, in plain words,
   and you choose **Approve** or **Change something**. Steps that later want to do more ask again.
-- **Test, sends nothing** runs the steps on today's data without changing or sending anything.
+- **Test, sends nothing** runs the steps on today's data without changing or sending anything. The test checks whether the AI could complete its task, just as a real run does. A completed check that finds no matching messages can be a valid result.
 - **Compare with last month** runs changed steps on what the earlier runs read. It touches no app at
   all, shows per run whether the outcome is the same, and says so plainly when a run could not be
   compared.
@@ -96,6 +96,11 @@ what it can, such as a step that would run before the step it reads from.
 ### When something goes wrong
 
 Open the task or ask Bee what needs your attention. Bee explains the cause when it is known and offers a next step, such as signing in again or retrying. The **Advanced** overview also lists tasks under **Needs you**.
+
+Open **See what happened** to inspect a failed run. **Go to step** takes you to the step that reported a problem, even if a later notification was delivered. For Nextcloud Mail, the report shows recorded counts where available. You can see whether the search checked any folders and how many messages it found. Open **Original AI message** to compare the explanation with the AI's own assessment.
+
+**Ask Bee to fix it** prepares a message you can edit before sending. If you already have a draft, Bee leaves it in place. Choose **Review and test the steps** to check a change before running again. **Run it again** starts a real run and can repeat actions that already succeeded.
+
 What Cowork can repair without widening what the task may do, it repairs itself, tests, and reports with
 **Undo**. The raw message is under **Technical details**.
 
@@ -187,6 +192,10 @@ Outlook. In a try the agent reads its knowledge bases only.
 
 Everything about you, for all your tasks:
 
+- In **Appearance**, choose **Automatic**, **Large**, **Compact** or **Hidden** for Bee’s orb on the web.
+  Automatic makes it smaller while you work. Hiding it keeps your view, steps, status and controls.
+  **Follow default** uses the organisation’s choice, or Automatic if no default was set. Your choice follows
+  your account across browsers.
 - **E-mail me each morning what needs me**.
 - **Suggest a task when I repeat a question**: when you ask the same kind of thing in chat on the same
   weekday four weeks in a row, Cowork offers once to do it for you. It keeps only which apps a chat used
@@ -196,7 +205,9 @@ Everything about you, for all your tasks:
 
 **Admin rules** on the Cowork home holds what applies to every task of the organisation:
 
-- **Read-only mode**: tasks read and write drafts, but change and send nothing, until you switch it off.
+- **Read-only mode** blocks new runs until you turn it off.
+- **Default appearance of Bee’s orb** applies to members who follow the default. Members can override
+  it at any time. This setting only affects the display.
 - **Automatic fixes**: Cowork repairs a broken step by itself when the fix needs no new permission. The
   owner sees it and can undo it.
 - **Apps tasks may use without asking**: an app that is off here is left out of every run nobody watches.

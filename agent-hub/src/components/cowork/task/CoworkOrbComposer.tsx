@@ -137,6 +137,7 @@ export default function CoworkOrbComposer(props: ComposerProps) {
             {tooMany && <p role="alert" className={ALERT}>{t('cowork_task.orb.shorten', 'Select fewer steps or shorten the change.')}</p>}
             <AboutSteps chat={chat} t={t} />
         </div>
-        <TaskMessageInput text={chat.text} setText={chat.setText} send={chat.send} busy={chat.dialog.isPending || tooMany} />
+        {chat.notice && <p className="cowork-action-notice" role="status">{chat.notice}</p>}
+        <TaskMessageInput text={chat.text} setText={chat.setText} send={chat.send} inputRef={chat.input} busy={chat.dialog.isPending || tooMany} />
     </div>;
 }
