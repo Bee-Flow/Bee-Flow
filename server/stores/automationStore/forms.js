@@ -485,7 +485,7 @@ async function attachFormSessionRun(id, runId) {
     await run(
         `UPDATE automation_form_sessions SET run_id = $2, updated_at = NOW(),
                 expires_at = GREATEST(expires_at, NOW() + ($3::bigint * INTERVAL '1 millisecond'))
-          WHERE id = $1`,
+          WHERE id = $1 AND expires_at > clock_timestamp()`,
         [id, runId, SESSION_TTL_MS],
     );
 }
@@ -499,7 +499,7 @@ async function touchFormSession(id) {
     await run(
         `UPDATE automation_form_sessions SET updated_at = NOW(),
                 expires_at = GREATEST(expires_at, NOW() + ($2::bigint * INTERVAL '1 millisecond'))
-          WHERE id = $1`,
+          WHERE id = $1 AND expires_at > clock_timestamp()`,
         [id, SESSION_TTL_MS],
     );
 }

@@ -1567,6 +1567,8 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `reason` | string |  | max length 2000 |
+| `expectedLegId` | string |  | min length 1; max length 200 |
+| `expectedStepId` | string |  | min length 1; max length 512 |
 
 ### `GET /api/automation/runs/:runId/compare/:otherRunId`
 

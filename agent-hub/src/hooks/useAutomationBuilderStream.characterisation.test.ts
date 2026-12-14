@@ -323,11 +323,13 @@ describe('useAutomationBuilderStream characterisation: run controls', () => {
     it('stopRun posts the cancel and reports ok', async () => {
         const { result } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
         expect(await result.current.stopRun(null)).toBe(false);
-        mockedFetch.mockResolvedValueOnce(jsonResponse({}, { ok: true }));
+        mockedFetch.mockResolvedValueOnce(jsonResponse({ accepted: true }, { ok: true }));
         expect(await result.current.stopRun('r/1')).toBe(true);
         expect(mockedFetch).toHaveBeenCalledWith('/api/automation/runs/r%2F1/cancel', { method: 'POST' });
         mockedFetch.mockRejectedValueOnce(new Error('x'));
         expect(await result.current.stopRun('r2')).toBe(false);
+        mockedFetch.mockResolvedValueOnce(jsonResponse({}));
+        expect(await result.current.stopRun('r3')).toBe(false);
     });
 
 });

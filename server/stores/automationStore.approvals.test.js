@@ -196,6 +196,56 @@ test('the run, approval and request audit are all durable or none is', { skip: !
     });
 });
 
+test('one of eight stop requests closes a form, its row, and its visitor session', { skip: !enabled }, async () => {
+    await withWait('form', async ({ id, child, automationId }) => {
+        const page = await store.createFormPage(automationId);
+        const session = await store.createFormSession(page.id, automationId, { isTest: true });
+        await store.attachFormSessionRun(session.id, id);
+        await store.recordRunStep({ runId: id, stepId: 'page', stepType: 'form_page', status: 'awaiting_form', startedAt: new Date() });
+        await store.updateRun(id, { awaitingStepExpiresAt: new Date(Date.now() + 60_000) });
+        assert.equal(await store.cancelFormWait(id, 'other', 'Stop'), null);
+        assert.equal((await store.getRun(id)).status, 'awaiting_form');
+        const attempts = await Promise.all(Array.from({ length: 8 }, () => store.cancelFormWait(id, 'page', 'Stop')));
+        assert.equal(attempts.filter(Boolean).length, 1);
+        const closed = await store.getRun(id);
+        assert.equal(closed.status, 'cancelled');
+        assert.equal(closed.awaitingStepExpiresAt, null);
+        assert.equal((await store.getRunSteps(id))[0].status, 'cancelled');
+        // A poll or delayed attachment already en route may not revive a closed link.
+        await store.touchFormSession(session.id);
+        await store.attachFormSessionRun(session.id, id);
+        const ended = await pool.query('SELECT expires_at <= NOW() AS ended FROM automation_form_sessions WHERE id = $1', [session.id]);
+        assert.equal(ended.rows[0].ended, true);
+        assert.equal(await store.createRun(child), null);
+    });
+});
+
+test('an approval withdrawal commits the audit, the step and the run together or rolls back', { skip: !enabled }, async () => {
+    await withWait('form', async ({ id, automationId }) => {
+        await store.updateRun(id, { status: 'running', awaitingStepId: null });
+        const request = { runId: id, stepId: 'review', ownerId: owner, organizationId: org, automationId };
+        const wait = { status: 'awaiting_approval', awaitingStepId: request.stepId, approvalToken: randomUUID() };
+        const approval = await store.createApproval(request, wait);
+        const decision = { decidedBy: owner, reason: 'Cancel' };
+        const stop = (comment) => store.withdrawApproval(approval, { ...decision, comment }, 'builder', 'Cancelled');
+        try {
+            await store.recordRunStep({ runId: id, stepId: 'review', stepType: 'approval', status: 'awaiting_approval', startedAt: new Date() });
+            // A failed audit write must roll back the earlier decision.
+            await assert.rejects(stop('invalid\x00comment'), { code: '22021' });
+            assert.equal((await store.getApproval(approval.id)).status, 'pending');
+            assert.equal((await store.getRun(id)).status, 'awaiting_approval');
+            const attempts = await Promise.all(Array.from({ length: 8 }, () => stop('Withdraw')));
+            assert.equal(attempts.filter(Boolean).length, 1);
+            assert.equal((await store.getApproval(approval.id)).status, 'cancelled');
+            assert.deepEqual((await store.getApprovalAudit(approval.id)).map(a => a.decision), ['requested', 'cancelled']);
+            assert.equal((await store.getRun(id)).status, 'cancelled');
+            assert.equal((await store.getRunSteps(id))[0].status, 'cancelled');
+            const { rows } = await pool.query('SELECT approval_token FROM automation_runs WHERE id = $1', [id]);
+            assert.equal(rows[0].approval_token, null);
+        } finally { await pool.query('DELETE FROM automation_approvals WHERE id = $1', [approval.id]); }
+    });
+});
+
 test('a late cancellation beats the approval pause and creates no card', { skip: !enabled }, async () => {
     await withWait('form', async ({ id, automationId }) => {
         await store.updateRun(id, { status: 'running', awaitingStepId: null });

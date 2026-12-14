@@ -24,9 +24,8 @@ type Session = { user?: { id?: string; isAdmin?: boolean } } | null | undefined;
 // The store is untyped JavaScript.
 const store = (): Record<string, (...a: any[]) => Promise<any>> => nodeRequire('../../stores/automationStore');
 const facts = () => nodeRequire('../../automation/pausedRunFacts.mts') as typeof import('../../automation/pausedRunFacts.mts');
-const { fallback, bestEffort } = nodeRequire('../../utils/bestEffort') as {
+const { fallback } = nodeRequire('../../utils/bestEffort') as {
     fallback: <T>(where: string, e: unknown, value: T) => T;
-    bestEffort: (where: string, e: unknown) => void;
 };
 const emitRunClosed = (run: Row, end: { status: string; summary?: string; continuedBy?: string }): void => {
     (nodeRequire('../../core/runEventBus') as { emitRunClosed: (r: Row, e: object) => void }).emitRunClosed(run, end);
@@ -97,27 +96,13 @@ export function finaliseContinuedRun(parent: Row, child: { id: string }): void {
  * answers "expired"), and the stream hears it. Returns the closed row.
  */
 export async function closeFormWait(run: Row): Promise<Row> {
-    const s = store();
-    const stepId = run.awaitingStepId;
-    const closed = await s.updateRun(run.id, {
-        status: 'cancelled',
-        summary: FORM_WAIT_CLOSED,
-        finishedAt: new Date().toISOString(),
-        awaitingStepId: null,
-    }, { status: 'awaiting_form', stepId });
+    const closed = await store().cancelFormWait(run.id, run.awaitingStepId ?? null, FORM_WAIT_CLOSED);
     if (!closed) {
         const { HttpError } = nodeRequire('../../core/http/errors') as typeof import('../../core/http/errors.js');
         throw new HttpError(409, 'run_changed', 'The form was already answered or closed.');
     }
-    const followUps = [
-        stepId ? () => s.closeAwaitingStepRow(run.id, stepId, 'awaiting_form', 'cancelled') : null,
-        () => s.endFormSessionForRun(run.id),
-    ];
-    await Promise.all(followUps.map((fn) => (fn ? Promise.resolve().then(fn) : null)
-        ?.catch((e: unknown) => bestEffort('usecases/automation/runPauseOps:closeFormWait', e))));
-    emitRunClosed(run, { status: 'cancelled', summary: FORM_WAIT_CLOSED });
-    const fresh = await s.getRun(run.id).catch((e: unknown) => fallback('usecases/automation/runPauseOps:closeFormWait#2', e, null));
-    return fresh || { ...run, status: 'cancelled', summary: FORM_WAIT_CLOSED, awaitingStepId: null };
+    emitRunClosed(closed, { status: 'cancelled', summary: FORM_WAIT_CLOSED });
+    return closed;
 }
 
 /**

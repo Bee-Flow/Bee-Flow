@@ -46,6 +46,12 @@ async function withPatched(fn) {
     const saved = {};
     /** @type {Record<string, any>} */
     const patch = {
+        withdrawApproval: async (/** @type {typeof APPROVAL} */ approval, /** @type {{ decidedBy: string }} */ decision) => {
+            assert.equal(approval.runId, RUN.id);
+            assert.equal(approval.stepId, RUN.awaitingStepId);
+            assert.equal(decision.decidedBy, 'owner');
+            return { cancelled: { ...APPROVAL, status: 'cancelled' }, closedRun: { ...RUN, status: 'cancelled' } };
+        },
         decideApproval: async (/** @type {string} */ _id, /** @type {any} */ p) => ({ ...APPROVAL, ...p }),
         appendApprovalAudit: async () => {},
         getApproval: async () => APPROVAL,
@@ -80,13 +86,11 @@ async function withPatched(fn) {
     }
 }
 
-test('withdraw cancels the run, closes its paused step row and emits run.finished with the journey root', async () => {
+test('withdraw emits run.finished with the journey root after the transaction', async () => {
     await withPatched(/** @type {any} */ (async (/** @type {any[]} */ events) => {
         const { code } = await withdraw({ approval: APPROVAL, deciderId: 'owner', source: 'builder' });
         assert.strictEqual(code, 200);
-        const write = calls.updateRun.find((c) => c.id === 'leg2');
-        assert.strictEqual(write.u.status, 'cancelled');
-        assert.deepStrictEqual(calls.closeStep, [['leg2', 'ap_1', 'awaiting_approval', 'cancelled']]);
+        assert.deepStrictEqual(calls.updateRun, [], 'no second run write outside the transaction');
         const finished = events.filter((e) => e.type === 'run.finished' && e.runId === 'leg2');
         assert.strictEqual(finished.length, 1);
         assert.strictEqual(finished[0].status, 'cancelled');

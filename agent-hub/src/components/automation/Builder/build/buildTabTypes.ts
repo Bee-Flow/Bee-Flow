@@ -149,7 +149,7 @@ export interface BuildTabProps {
     onVisualEdit?: Fn<[def: FlowDefinition]>;
     onExecuteStep: (...args: never[]) => unknown;
     onRetryFromStep: (...args: never[]) => unknown;
-    onStopRun?: Fn<[runId: string], unknown>;
+    onStopRun?: Fn<[runId: string, options?: { requireWait: boolean }], unknown>;
     fatalError: unknown;
     onDismissFatal: () => void;
     onDiagnose?: Fn;

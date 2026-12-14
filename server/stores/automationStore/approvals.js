@@ -11,7 +11,8 @@
 const crypto = require('crypto');
 const { run, getOne, getAll, withTransaction } = require('./core');
 const { buildRunUpdate } = require('./runUpdate');
-const { fromJsonb } = require('./rowMappers');
+const { fromJsonb, rowToRun } = require('./rowMappers');
+const { makePauseRowStore } = require('./pauseRowStore.mts');
 const { buildUpdate } = require('../lib/sqlBuilder');
 // Node strips the types of a .mts file on load, and require() takes an ES module.
 const { sandboxFields, sandboxParams, makeApprovalSweeps } = require('./approvalSandbox.mts');
@@ -366,6 +367,34 @@ async function decideApproval(id, { status, decidedBy, decidedByName = null, rea
     return rowToApproval(r);
 }
 
+/**
+ * One durable withdrawal. Hold the run lock before the approval lock, in
+ * the same order as createApproval. An inbox can close an orphaned request,
+ * but the builder must never claim it stopped a run that already moved on.
+ */
+async function withdrawApproval(approval, decision, source, summary) {
+    const { id, runId, stepId } = approval;
+    return withTransaction(async client => {
+        const one = async (sql, params) => (await client.query(sql, params)).rows[0] || null;
+        const waiting = runId && await one(
+            `SELECT id FROM automation_runs WHERE id = $1 AND status = 'awaiting_approval'
+                AND awaiting_step_id = $2 FOR UPDATE`, [runId, stepId]);
+        if (!waiting && source === 'builder') return null;
+        const cancelled = await decideApproval(id, { ...decision, status: 'cancelled' }, one);
+        if (!cancelled) return null;
+        if (cancelled.runId !== (runId ?? null) || cancelled.stepId !== (stepId ?? null)) {
+            throw new Error('The approval no longer belongs to this wait.');
+        }
+        await appendApprovalAudit({
+            approvalId: id, runId, stepId, decidedBy: decision.decidedBy, decision: 'cancelled',
+            comment: decision.comment, source,
+        }, one);
+        const closed = waiting && await makePauseRowStore(client).cancelWait(runId, stepId, 'awaiting_approval', summary);
+        if (waiting && !closed) throw new Error('The waiting run changed during withdrawal.');
+        return { cancelled, closedRun: rowToRun(closed) };
+    });
+}
+
 /** Reaper: flip the pending rows for runs whose approval deadline passed. */
 async function expireApprovalsForRuns(runIds) {
     if (!Array.isArray(runIds) || !runIds.length) return [];
@@ -488,6 +517,7 @@ module.exports = {
     listApprovals,
     getApprovalFacets,
     decideApproval,
+    withdrawApproval,
     withApprovalBallot,
     getApprovalVotes,
     countPendingApprovalsForApp,

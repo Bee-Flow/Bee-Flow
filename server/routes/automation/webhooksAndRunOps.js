@@ -170,11 +170,12 @@ router.get('/runs/:id', async (req, res) => {
     // Opened from the history, this row stands for the whole journey — so
     // it reports the outcome of the leg that ran LAST, not the 'success'
     // this leg recorded when it handed off to the one that continued it.
-    const leg = await automationStore.getLatestRunInChain(run.id).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon', e, null));
+    const leg = await automationStore.getLatestRunInChain(run.id);
     if (leg && leg.id !== run.id && leg.userId === run.userId && leg.automationId === run.automationId) {
         Object.assign(run, {
             journeyRunId: leg.id,
             status: leg.status,
+            cancelRequested: leg.cancelRequested === true,
             finishedAt: leg.finishedAt,
             summary: leg.summary,
             error: leg.error,
@@ -522,6 +523,12 @@ async function formPickCaller(req) {
     };
 }
 
+function matchesCancelTarget(run, body) {
+    if (body?.expectedLegId && body.expectedLegId !== run.id) return false;
+    if (!body?.expectedStepId) return true;
+    return (run.status === 'awaiting_approval' || run.status === 'awaiting_form') && body.expectedStepId === run.awaitingStepId;
+}
+
 /**
  * Request cancellation of an in-flight run. Honoured at the next "between
  * steps" check on whichever runner pod is executing the run, so cancel
@@ -535,6 +542,9 @@ router.post('/runs/:runId/cancel', validate({ body: CancelRunBody }), async (req
     const original = await resolveActionableRun(req.params.runId);
     if (!original) return res.status(404).json({ error: 'Not found' });
     if (!await runAccess(req, res, original, 'act')) return;
+    // A restart of yesterday's paused test must not cancel a continuation
+    // that another tab or approver started in the meantime.
+    if (!matchesCancelTarget(original, req.body)) return res.status(409).json({ error: 'The run has moved on. Refresh its status.' });
     if (!['queued', 'running', 'awaiting_approval', 'awaiting_form'].includes(original.status)) {
         return res.status(409).json({ error: `Run is in ${original.status} state and cannot be cancelled` });
     }
@@ -551,16 +561,17 @@ router.post('/runs/:runId/cancel', validate({ body: CancelRunBody }), async (req
         const approvalService = require('../../automation/approvalService');
         const approval = await approvalService.ensureApprovalForRun(original);
         if (!approval) return res.status(409).json({ error: 'Run is not awaiting approval.' });
-        const { code, body } = await approvalService.withdraw({
+        const { code, body, closedRun } = await approvalService.withdraw({
             approval, deciderId: userId, reason: req.body.reason, source: 'builder',
         });
         if (code !== 200) return res.status(code).json(body);
-        const fresh = await automationStore.getRun(original.id).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon#9', e, null));
-        return res.status(202).json({ accepted: true, run: redactRunForViewer(fresh || original, userId) });
+        if (!closedRun) return res.status(409).json({ error: 'The waiting run changed.' });
+        return res.status(202).json({ accepted: true, run: redactRunForViewer(closedRun, userId) });
     }
     const runner = require('../../core/automationRunner');
     const updated = await runner.requestCancel(original.id);
-    return res.status(202).json({ accepted: true, run: redactRunForViewer(updated || original, userId) });
+    if (!updated) return res.status(409).json({ error: 'Could not confirm the stop request. Refresh the run status.' });
+    return res.status(202).json({ accepted: true, run: redactRunForViewer(updated, userId) });
 });
 
 /**

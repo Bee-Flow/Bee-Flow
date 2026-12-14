@@ -34,6 +34,7 @@ describe('canvas stop and restart', () => {
         });
         expect(h.result.current?.pendingAction).toBe('restart');
         expect(h.deps.onStopRun).toHaveBeenCalledOnce();
+        expect(h.deps.onStopRun).toHaveBeenCalledWith('original', { requireWait: true });
         expect(h.deps.onRestartWithAnswers).not.toHaveBeenCalled();
         await act(async () => { done(true); });
         expect(h.deps.onRestartWithAnswers).toHaveBeenCalledWith('original');

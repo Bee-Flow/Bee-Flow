@@ -214,33 +214,22 @@ async function withdraw({ approval, deciderId, reason = null, source = 'studio' 
     const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
     const decidedByName = await deciderName(deciderId);
 
-    // Same conditional write as a decision — a withdraw racing an approve
-    // loses cleanly (409) instead of cancelling a decided row.
-    const cancelled = await automationStore.decideApproval(approval.id, {
-        status: 'cancelled',
+    const result = await automationStore.withdrawApproval(approval, {
         decidedBy: deciderId,
         decidedByName,
         reason: trimmedReason || 'Withdrawn before a decision was made.',
-    });
-    if (!cancelled) {
+        comment: trimmedReason || null,
+    }, source, WITHDRAWN_SUMMARY);
+    if (!result) {
         const fresh = await automationStore.getApproval(approval.id);
-        return outcome(409, { error: `This approval was already ${fresh?.status || 'decided'}.`, status: fresh?.status });
+        return outcome(409, { error: 'The approval or its run has already changed.', status: fresh?.status });
     }
-    await automationStore.appendApprovalAudit({
-        approvalId: approval.id, runId: approval.runId, stepId: approval.stepId,
-        decidedBy: deciderId, decision: 'cancelled',
-        comment: trimmedReason || null, source,
-    }).catch((e) => bestEffort('automation/approvalService:withdraw', e));
+    const { cancelled, closedRun } = result;
+    if (closedRun) require('../core/runEventBus').emitRunClosed(closedRun, { status: 'cancelled', summary: WITHDRAWN_SUMMARY });
     require('./approvalEvents').dispatchApprovalDecided(cancelled);
     await require('./approvalHooks').runOnDecidedHook(cancelled);
     // A withdrawn deployment gate cancels the deployment it guarded.
     await recordDeploymentOutcome(cancelled);
-
-    // Close the paused run — it is the withdrawn question's mechanism.
-    if (approval.runId) {
-        const run = await automationStore.getRun(approval.runId).catch((e) => fallback('automation/approvalService:withdraw#2', e, null));
-        if (run && run.status === 'awaiting_approval' && run.awaitingStepId === approval.stepId) await closeWithdrawnRun(run, approval.stepId);
-    }
 
     // Tell the people who were asked (and the owner, when an admin withdrew).
     // A test approval was only ever the tester's: nobody else hears of it.
@@ -262,7 +251,7 @@ async function withdraw({ approval, deciderId, reason = null, source = 'studio' 
         log.warn(`[approvalService] withdraw notify failed: ${/** @type {Error} */ (e).message}`);
     }
 
-    return outcome(200, { accepted: true, approval: cancelled });
+    return { ...outcome(200, { accepted: true, approval: cancelled }), closedRun };
 }
 
 /**
@@ -290,25 +279,6 @@ async function withdrawRecipients(cancelled, deciderId) {
 }
 
 const WITHDRAWN_SUMMARY = 'Approval withdrawn — the run was closed without a decision.';
-
-/**
- * The run a withdrawn approval paused: cancelled, its paused step row too (it
- * would otherwise go on saying "Waiting for your approval" on a closed run),
- * and the stream hears it (run-watch F10).
- */
-async function closeWithdrawnRun(run, stepId) {
-    const closed = await automationStore.updateRun(run.id, {
-        status: 'cancelled',
-        summary: WITHDRAWN_SUMMARY,
-        finishedAt: new Date().toISOString(),
-        awaitingStepId: null,
-        approvalToken: null,
-    }).then(() => true, (e) => { bestEffort('automation/approvalService:withdraw#3', e); return false; });
-    if (!closed) return;
-    await Promise.resolve().then(() => automationStore.closeAwaitingStepRow(run.id, stepId, 'awaiting_approval', 'cancelled'))
-        .catch((e) => bestEffort('automation/approvalService:closeWithdrawnRun', e));
-    require('../core/runEventBus').emitRunClosed(run, { status: 'cancelled', summary: WITHDRAWN_SUMMARY });
-}
 
 /**
  * Save-time org check for every approval assignee in a definition. validate.js

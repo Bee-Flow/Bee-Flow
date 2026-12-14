@@ -66,5 +66,20 @@ export function makePauseRowStore(db: Queryable, { ready = async () => {} }: { r
         ));
     }
 
-    return { closeAwaitingStepRow, getFormSessionsForJourney, endFormSessionForRun };
+    /** Called in the transaction that owns both the waiting row and its dependants. */
+    async function cancelWait(runId: string, stepId: string | null, status: 'awaiting_form' | 'awaiting_approval', summary: string) {
+        const { rows } = await db.query(
+            `UPDATE automation_runs SET status = 'cancelled', summary = $4, finished_at = NOW(),
+                    awaiting_step_id = NULL, awaiting_step_expires_at = NULL, approval_token = NULL, outcome_json = NULL
+              WHERE id = $1 AND status = $2 AND awaiting_step_id IS NOT DISTINCT FROM $3
+              RETURNING *`,
+            [runId, status, stepId, summary],
+        );
+        if (!rows.length) return null;
+        if (stepId) await closeAwaitingStepRow(runId, stepId, status, 'cancelled');
+        if (status === 'awaiting_form') await endFormSessionForRun(runId);
+        return rows[0];
+    }
+
+    return { closeAwaitingStepRow, getFormSessionsForJourney, endFormSessionForRun, cancelWait };
 }

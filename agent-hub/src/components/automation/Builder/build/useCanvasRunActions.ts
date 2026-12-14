@@ -20,7 +20,7 @@ export default function useCanvasRunActions(p: Options, runId?: string | null): 
         const action = { id: runId, kind };
         actionRef.current = action;
         setPending(action);
-        const accepted = await Promise.resolve().then(() => p.onStopRun?.(runId)).catch(() => false);
+        const accepted = await Promise.resolve().then(() => p.onStopRun?.(runId, { requireWait: kind === 'restart' })).catch(() => false);
         if (actionRef.current !== action) return;
         try {
             if (accepted !== true) {

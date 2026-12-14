@@ -82,6 +82,14 @@ function confirmNeeded(e: unknown): ExecuteStepResult {
 /** What POST /:id/steps/:stepId/run answers: 202 { runId } or 200 { run, steps, stepRecord }. */
 type ExecuteReply = { runId?: string; run?: DryRun; steps?: StepRows; stepRecord?: unknown };
 
+function stopTarget(runId: string, run?: DryRun | null) {
+    if (!run || run.id !== runId) return undefined;
+    const leg = typeof run.journeyRunId === 'string' ? run.journeyRunId : runId;
+    const waiting = run.status === 'awaiting_form' || run.status === 'awaiting_approval';
+    const step = waiting && typeof run.awaitingStepId === 'string' ? run.awaitingStepId : undefined;
+    return { expectedLegId: leg, expectedStepId: step };
+}
+
 /** What a settled follow of an Execute answers. */
 const settledResult = (runId: string, settled: SettledRun | null, stepId: string): ExecuteStepResult => (settled
     ? { kind: 'settled', run: settled.run, steps: settled.steps, stepRecord: settled.steps.find(s => s.stepId === stepId) ?? null }
@@ -281,11 +289,16 @@ export default function useRunControls(
      * the runner checks the abort signal between steps. Acknowledges
      * immediately; the caller's progress poll surfaces the final status.
      */
-    const stopRun = useCallback(async (runId?: string | null) => {
+    const stopRun = useCallback(async (runId?: string | null, { requireWait = false } = {}) => {
         if (!runId) return false;
+        // A restart only follows a confirmed closure of the very same wait.
+        const body = stopTarget(runId, stateRef.current.dryRun);
+        if (requireWait && !body?.expectedStepId) return false;
         try {
-            const r = await apiFetch('POST /api/automation/runs/{runId}/cancel', { params: { runId } });
-            return r.ok;
+            const r = await apiFetch('POST /api/automation/runs/{runId}/cancel', { params: { runId }, body });
+            if (!r.ok) return false;
+            const result = await r.json();
+            return result?.accepted === true && (!body?.expectedStepId || result.run?.status === 'cancelled');
         } catch {
             return false;
         }

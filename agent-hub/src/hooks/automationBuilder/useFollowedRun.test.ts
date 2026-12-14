@@ -97,6 +97,20 @@ describe('useFollowedRun — follow a run by its id', () => {
         expect(result.current.state.steps.map(s => s.stepId)).toEqual(['fp', 's9']);
     });
 
+    it('binds a restart to the very same wait, and requires a confirmed closure', async () => {
+        const statusesSeen: string[] = ['running', 'cancelled'];
+        server = runServer(url => url.endsWith('/cancel') ? json({ accepted: true, run: { status: statusesSeen.shift() } }, 202) : undefined);
+        const { result } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
+        expect(await result.current.stopRun('r1', { requireWait: true })).toBe(false);
+        statuses.r1 = [{ status: 'awaiting_form', extra: { journeyRunId: 'next', awaitingStepId: 'page' } }];
+        await act(async () => { await result.current.followRun('r1'); });
+        expect(await result.current.stopRun('r1', { requireWait: true })).toBe(false);
+        expect(await result.current.stopRun('r1', { requireWait: true })).toBe(true);
+        const stops = server.calls.filter(c => c.url.endsWith('/cancel'));
+        expect(stops).toHaveLength(2);
+        expect(stops[0].body).toEqual({ expectedLegId: 'next', expectedStepId: 'page' });
+    });
+
     it('a run that cannot be read (gone) settles the stub as failed instead of polling forever', async () => {
         server = runServer();
         const { result } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));

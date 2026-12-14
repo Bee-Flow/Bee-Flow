@@ -55,6 +55,7 @@ async function withPatched(fn) {
     const rec = { resume: /** @type {any[]} */ ([]), bells: /** @type {any[]} */ ([]), dispatched: /** @type {any[]} */ ([]) };
     /** @type {Array<[Record<string, any>, string, any]>} */
     const patches = [
+        [automationStore, 'withdrawApproval', async () => ({ cancelled: { ...TEST_APPROVAL, status: 'cancelled' }, closedRun: { ...RUN, status: 'cancelled' } })],
         [automationStore, 'decideApproval', async (/** @type {string} */ _id, /** @type {any} */ p) => ({ ...TEST_APPROVAL, ...p })],
         [automationStore, 'appendApprovalAudit', async () => {}],
         [automationStore, 'getApproval', async () => TEST_APPROVAL],

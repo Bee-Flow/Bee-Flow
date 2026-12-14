@@ -1568,6 +1568,8 @@ export interface ApiOperations {
         respond?: 'created' | 'finished';
     }>;
     'POST /api/automation/runs/{runId}/cancel': Op<{ runId: string | number }, UndeclaredQuery, {
+        expectedLegId?: string;
+        expectedStepId?: string;
         reason?: string;
     }>;
     'GET /api/automation/runs/{runId}/compare/{otherRunId}': Op<{ runId: string | number; otherRunId: string | number }, {

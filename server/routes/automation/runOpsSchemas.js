@@ -66,7 +66,11 @@ const ApproveStepBody = bodyOf({
 });
 
 const ApproveRunBody = bodyOf({ decision: Decision, reason: Reason });
-const CancelRunBody = bodyOf({ reason: Reason });
+const CancelRunBody = bodyOf({
+    reason: Reason,
+    expectedLegId: z.string().min(1).max(200).optional(),
+    expectedStepId: z.string().min(1).max(512).optional(),
+});
 
 const SOURCE_TEXT = 'source is the id of a pick source.';
 const FormPickBody = bodyOf({
