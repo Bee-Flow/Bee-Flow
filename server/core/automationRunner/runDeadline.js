@@ -16,7 +16,7 @@
  */
 
 const { runTimeoutMsFor } = require('./runPolicy');
-const { fallback, bestEffort } = require('../../utils/bestEffort');
+const { bestEffort } = require('../../utils/bestEffort');
 
 /**
  * @returns {Promise<{ runResult, runErrorObj, runErrorMsg, runStatus, wasCancelled }>}
@@ -74,8 +74,11 @@ async function raceRunDag(deps, {
     // abort on the normal success/approval path (runDag already settled there).
     let dagDone = false;
     const dagPromise = runDag(automation.definition || {}, ctx, runState, effectiveMode, dispatchStep, { recordSteps: true, skipUntilStepId, onlyStepId, fromStepId, untilStepId, rootStepId, replayGaps });
-    dagPromise.then(() => { dagDone = true; }, () => { dagDone = true; });
-    const dagSettled = dagPromise.catch((e) => fallback('core/automationRunner/runDeadline:raceRunDag', e)); // swallow the late rejection once the race has already taken it
+    // A pause rejects with the rendered page/approval attached. The race
+    // consumes the original rejection; this second handle is exclusively a
+    // completion barrier for cleanup, never an error report.
+    const settled = () => { dagDone = true; };
+    const dagSettled = dagPromise.then(settled, settled);
     const guard = new Promise((_, reject) => {
         const arm = () => {
             const ms = deadlineAt - Date.now();
@@ -87,15 +90,14 @@ async function raceRunDag(deps, {
         };
         arm();
     });
-    guard.catch((e) => bestEffort('core/automationRunner/runDeadline:raceRunDag#2', e)); // never an unhandled rejection
     // Abort signal also rejects the race, so the cancel endpoint can stop
     // the run even when the runDag promise is awaiting a long upstream call.
+    let onAbort = () => {};
     const cancelGuard = new Promise((_, reject) => {
-        const onAbort = () => reject(new Error('Run cancelled'));
+        onAbort = () => reject(new Error('Run cancelled'));
         if (cancelSignal.aborted) onAbort();
         else cancelSignal.addEventListener('abort', onAbort, { once: true });
     });
-    cancelGuard.catch((e) => bestEffort('core/automationRunner/runDeadline:raceRunDag#3', e)); // finally may abort() and reject this with no live race handler
 
     try {
         runResult = await Promise.race([dagPromise, guard, cancelGuard]);
@@ -115,6 +117,7 @@ async function raceRunDag(deps, {
             runStatus = 'error';
         }
     } finally {
+        cancelSignal.removeEventListener?.('abort', onAbort);
         // §WS2.1 — if the race ended via timeout or cancel while runDag is still
         // in flight, abort the controller so dispatchStep's between-step check
         // short-circuits it, then wait for it to unwind so no further step runs
