@@ -24,6 +24,7 @@ const { bestEffort } = require('../../utils/bestEffort');
  */
 async function createRun(args) {
     await initDB();
+    if (args.handoff) return require('./runHandoff').startAfterPause(args, createRunWith);
     return getRun(await createRunWith(run, args));
 }
 
@@ -131,9 +132,7 @@ function rowToOrgRunRow(r, viewerUserId = null) {
     return projectOrgRun(rowToRunWithAutomation(r), viewerUserId);
 }
 
-// Encode/decode an opaque keyset cursor — (started_at, id) of the last row on
-// the page. Base64url JSON keeps it tamper-evident-ish and URL-safe; a bad
-// cursor decodes to null so the caller falls back to page 1 (never a 500).
+// Opaque full-precision keyset cursor. An invalid cursor restarts the list.
 function encodeRunCursor(row) {
     if (!row || !row.started_at) return null;
     // Prefer the FULL-microsecond-precision string the query selects as
@@ -156,19 +155,8 @@ function decodeRunCursor(cursor) {
 }
 
 /**
- * Cross-automation / scoped run list, newest-first, with keyset (cursor)
- * pagination + server-side filters. Powers the n8n-style executions table for
- * the global view, a single automation, and a single Step (the Step's runs are
- * just automation_runs with automation_id = the block id).
- *
- * `scope` is buildRunFilterWhere's — `{ user: { userId } }` or
- * `{ org: { orgId } }`, and nothing else gets a row back.
- *
- * Returns { runs, nextCursor }. JOINs automations for title/kind/icon/trigger.
- *
- * `project` is the row mapper, and it is a PARAMETER because the two scopes
- * hand back different fields on purpose — see rowToOrgRunRow.
- *
+ * Keyset list of journey heads. Organisation and personal history have
+ * different projections (rowToOrgRunRow and rowToRunWithAutomation).
  * @param {{ user?: { userId?: string | null }, org?: { orgId?: string | null }, automation?: { automationId?: string | null } }} scope  buildRunFilterWhere's scope
  * @param {any} [filters]
  * @param {(row: any) => any} [project]
@@ -334,7 +322,7 @@ const RUN_COLUMNS = {
     outcome: 'outcome_json',
 };
 
-async function updateRun(id, updates) {
+async function updateRun(id, updates, expected = {}) {
     await initDB();
     const write = (updates && updates.outcome !== undefined)
         ? { ...updates, outcome: updates.outcome == null ? null : JSON.stringify(updates.outcome) }
@@ -343,7 +331,11 @@ async function updateRun(id, updates) {
         table: 'automation_runs',
         updates: write,
         columnMap: RUN_COLUMNS,
-        where: [{ col: 'id', value: id }],
+        where: [
+            { col: 'id', value: id },
+            ...(expected.status ? [{ col: 'status', value: expected.status }] : []),
+            ...(expected.stepId ? [{ col: 'awaiting_step_id', value: expected.stepId }] : []),
+        ],
         quoteCols: true,
     });
     if (!built) return false;
@@ -387,7 +379,7 @@ module.exports = { createRun, createRunWith, getRun, getRunsForAutomation, getRe
  * @typedef {{ automationId: string, version?: number | null, userId: string, triggerKind: string, triggerPayload?: unknown,
  *   mode?: string, parentRunId?: string | null, rootRunId?: string | null, rootStepId?: string | null, isTest?: boolean,
  *   startedByUserId?: string | null, callerAgentId?: string | null, callerConversationId?: string | null,
- *   connectionsMode?: string | null, runProfile?: Record<string, unknown> | null }} CreateRunArgs
+ *   handoff?: import('./runHandoff').Handoff | null, connectionsMode?: string | null, runProfile?: Record<string, unknown> | null }} CreateRunArgs
  * @typedef {{ user?: { userId: string }, org?: { orgId: string }, automation?: { automationId: string } }} RunScope
  * @typedef {{ status?: string | string[], triggerKind?: string | string[], mode?: string | string[],
  * automationId?: string, kind?: string, sinceTs?: string | null, untilTs?: string | null,

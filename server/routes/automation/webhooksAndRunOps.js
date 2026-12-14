@@ -472,10 +472,10 @@ router.post('/runs/:runId/form', runTriggerLimiter, validate({ body: RunFormBody
     const finalise = async (/** @type {{ id?: string } | null | undefined} */ child) => {
         if (finalised || !child?.id) return;
         finalised = true;
-        await finaliseContinuedRun(run, /** @type {{ id: string }} */ (child));
+        finaliseContinuedRun(run, /** @type {{ id: string }} */ (child));
     };
     const outcome = await startCapped((onRunCreated) => runner.resumeFromStep(run.id, pending.stepId, {
-        decision: { ...values }, userId,
+        decision: { ...values }, userId, claimFormPage: true,
         onRunCreated: async (child) => { onRunCreated(child); await finalise(child); },
     }), { respond: req.body.respond, label: 'automation/runs/form' });
     if (outcome.kind === 'pending') return res.status(202).json(pendingRunBody(outcome.runId));
@@ -576,35 +576,8 @@ router.post('/runs/:runId/cancel', validate({ body: CancelRunBody }), async (req
 });
 
 /**
- * Decide the RUN-level first-run confirmation (`awaiting_confirm`).
- *
- * Body: { decision?: 'approve' | 'reject', reason?: string }
- *
- *  - approve — promote the automation to live: clear `needsFirstRunConfirm` on
- *    the automation and execute it once, as this route has always done.
- *  - reject  — a decision about THIS run only. Nothing is executed, and the
- *    gate STAYS on the automation: a refusal is not a reconfiguration of the
- *    automation, and a gate that disappears when you say "no" is not a gate.
- *    The waiting row is closed as `cancelled` + `summary` + `finishedAt` —
- *    the same shape approvalService.withdraw() gives a paused run that a
- *    human closed without letting it continue. Deliberately NOT `error` /
- *    `ApprovalRejected`: that status is for a journey that broke mid-flight,
- *    and it would light up the failure notification, the error facet and the
- *    "Run it again" button. Here the dry run finished fine; it just is not
- *    being promoted. Note this is today the ONLY way to close such a row —
- *    POST /runs/:runId/cancel refuses `awaiting_confirm` on purpose.
- *
- * WHY A MISSING DECISION DEFAULTS TO 'approve'. Not because silence means
- * consent, but because of the factual caller list for this path: agent-hub's
- * `useAutomationApi.approveRun(runId)` sends NO body, and its two callers are
- * ExecutionsTable's ⋯ "Approve" (means approve) and ExecutionView's bar (the
- * bug repaired alongside this, in the same build). Nothing else in the repo,
- * mobile included, calls it. Defaulting to 'reject' — or 400-ing an empty
- * body — would break Approve in every browser tab that is already open,
- * trading a UI bug for an API break; that is exactly the trade approvalService
- * refuses for the sister route (see its `source !== 'builder'` note). The
- * default is never WIDER than an explicit approval — it IS one. An
- * unreadable or unknown decision is a 400, never a silent approve.
+ * Legacy first-run previews. New activations no longer ask for one.
+ * An omitted decision still means approve for already deployed clients.
  */
 router.post('/runs/:id/approve', validate({ body: ApproveRunBody }), async (req, res) => {
     const userId = req.session.user.id;
@@ -615,47 +588,33 @@ router.post('/runs/:id/approve', validate({ body: ApproveRunBody }), async (req,
     const a = await automationStore.getAutomation(run.automationId);
     if (!a) return res.status(404).json({ error: 'Automation not found' });
 
-    // Same two lines as the step gate (approve-step → approvalService), so
-    // both gates speak one vocabulary.
-    const { decision } = req.body;
-
+    if (!await automationAccess.guard(req, res, a, 'edit')) return;
+    const { decision, reason } = req.body;
     if (decision === 'reject') {
-        // Reason is OPTIONAL here for the same reason it is optional on
-        // approve-step's builder source: the shipped ExecutionBar has no
-        // reason field, so requiring one would 400 the very button this
-        // change repairs. It is carried into the summary when given, so
-        // "why did this never go live?" stays answerable.
-        const reason = req.body.reason || '';
-        // The gate stays: `needsFirstRunConfirm` is deliberately NOT
-        // touched on this branch, and the automation is not updated at all.
-        await automationStore.updateRun(run.id, {
-            status: 'cancelled',
-            summary: reason
-                ? `First-run confirmation declined: ${reason}`
-                : 'First-run confirmation declined — the automation was not run live.',
-            finishedAt: new Date().toISOString(),
-        });
-        const fresh = await automationStore.getRun(run.id).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon#10', e, null));
-        return res.json({ accepted: true, decision: 'reject', run: redactRunForViewer(fresh || run, userId) });
+        const summary = reason ? `First-run confirmation declined: ${reason}` : 'First-run confirmation declined — the automation was not run live.';
+        const closed = await automationStore.updateRun(run.id, {
+            status: 'cancelled', summary, finishedAt: new Date().toISOString(), outcome: null,
+        }, { status: 'awaiting_confirm' });
+        if (!closed) return res.status(409).json({ code: 'run_changed', error: 'The preview was already decided.' });
+        const fresh = await automationStore.getRun(run.id);
+        require('../../core/runEventBus').emitRunClosed(run, { status: 'cancelled', summary });
+        return res.json({ accepted: true, decision, run: redactRunForViewer(fresh, userId) });
     }
 
-    // Approve — unchanged behaviour. This clearing of the gate must stay
-    // BELOW the reject branch: above it, refusing would still strip the
-    // gate permanently, which was half the original defect.
-    await automationStore.updateAutomation(a.id, { needsFirstRunConfirm: false }, userId);
-    // Re-execute live (the original run remains in history as awaiting_confirm).
+    const live = require('../../core/automationRunner/definitionForRun').automationForRun(a, { mode: 'live', triggerKind: 'manual' });
+    if (!a.needsFirstRunConfirm || a.userId !== run.userId || live.version !== run.version) {
+        return res.status(409).json({ code: 'run_changed', error: 'This preview no longer matches the automation. Start a new run.' });
+    }
+    // Clearing the gate and creating the child are a single conditional
+    // transaction after the runner has checked the owner's current rights.
     const runner = require('../../core/automationRunner');
-    setImmediate(async () => {
-        // Chosen BEFORE the spread (handoff 5): the spread drops the row's
-        // non-enumerable live copy, and a live run of an automation that has one
-        // must execute it, not the working copy.
-        try {
-            const live = require('../../core/automationRunner/definitionForRun').automationForRun(a, { mode: 'live', triggerKind: 'manual' });
-            await runner.executeAutomation({ ...live, needsFirstRunConfirm: false }, { triggerKind: 'manual', mode: 'live', confirmFirstRun: true, startedByUserId: userId });
-        }
-        catch (e) { log.error('[automation/runs/approve] error:', /** @type {Error} */ (e).message); }
-    });
-    res.json({ accepted: true, decision: 'approve' });
+    const result = await startCapped(onRunCreated => runner.executeAutomation({ ...live, needsFirstRunConfirm: false }, {
+        triggerKind: 'manual', mode: 'live', startedByUserId: userId, onRunCreated,
+        handoff: { kind: 'confirm', id: run.id },
+    }), { respond: 'created', label: 'automation/confirm' });
+    const runId = result.kind === 'pending' ? result.runId : result.run.id;
+    require('../../core/runEventBus').emitRunClosed(run, { status: 'success', continuedBy: runId });
+    return res.json({ accepted: true, decision: 'approve', runId });
 });
 
 /**

@@ -41,12 +41,12 @@ function reset() {
             id: 'run1',
             userId: 'user1',
             automationId: 'a1',
-            status: 'awaiting_confirm',
+            version: 3, status: 'awaiting_confirm',
             summary: null,
             finishedAt: null,
         },
     };
-    AUTOMATIONS = { a1: { id: 'a1', userId: 'user1', needsFirstRunConfirm: true, definition: { steps: [] } } };
+    AUTOMATIONS = { a1: { id: 'a1', version: 3, userId: 'user1', needsFirstRunConfirm: true, definition: { steps: [] } } };
     calls.updateRun.length = 0;
     calls.updateAutomation.length = 0;
     calls.execute.length = 0;
@@ -202,14 +202,17 @@ test('approve still does what it always did: clears the gate and runs live', asy
     assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
     assert.strictEqual(res.body.accepted, true);
     assert.strictEqual(res.body.decision, 'approve');
-    assert.deepStrictEqual(calls.updateAutomation, [{ id: 'a1', updates: { needsFirstRunConfirm: false }, userId: 'user1' }]);
+    assert.deepStrictEqual(calls.updateAutomation, [], 'gate is only cleared as part of the child insert');
+    assert.strictEqual(res.body.runId, 'run2');
     assert.strictEqual(calls.execute.length, 1);
-    assert.deepStrictEqual(calls.execute[0], {
-        id: 'a1', needsFirstRunConfirm: false, triggerKind: 'manual', mode: 'live', confirmFirstRun: true,
+    const { onRunCreated, ...executed } = calls.execute[0];
+    assert.strictEqual(typeof onRunCreated, 'function');
+    assert.deepStrictEqual(executed, {
+        id: 'a1', needsFirstRunConfirm: false, triggerKind: 'manual', mode: 'live', handoff: { kind: 'confirm', id: 'run1' },
         // Handoff 5: the person who approved started this run.
         startedByUserId: 'user1',
     });
-    // The historical row is left as-is by approve — it stays awaiting_confirm.
+    // The preview and gate are handled together by the store.
     assert.deepStrictEqual(calls.updateRun, []);
 });
 
@@ -226,7 +229,8 @@ test('a missing decision falls back to approve — the old, safe contract', asyn
         assert.strictEqual(res.statusCode, 200, `${label}: ${JSON.stringify(res.body)}`);
         assert.strictEqual(res.body.accepted, true, label);
         assert.strictEqual(calls.execute.length, 1, `${label}: should have run live`);
-        assert.strictEqual(calls.updateAutomation.length, 1, `${label}: should have cleared the gate`);
+        assert.deepStrictEqual(calls.execute[0].handoff, { kind: 'confirm', id: 'run1' });
+        assert.strictEqual(calls.updateAutomation.length, 0, `${label}: no independent gate write`);
         assert.deepStrictEqual(calls.updateRun, [], `${label}: should not have closed the run`);
     }
 });
@@ -302,4 +306,15 @@ test('missing run and missing automation are still 404, before any decision is r
     assert.strictEqual(noAutomation.statusCode, 404, JSON.stringify(noAutomation.body));
     assert.strictEqual(noAutomation.body.error, 'Automation not found');
     assert.deepStrictEqual(calls.updateRun, [], 'no run may be closed when its automation is gone');
+});
+
+test('an old preview cannot launch today’s version, a new owner’s copy, or an already cleared gate', async () => {
+    for (const patch of [{ version: 4 }, { userId: 'another' }, { needsFirstRunConfirm: false }]) {
+        reset();
+        Object.assign(AUTOMATIONS.a1, patch);
+        const res = makeRes();
+        await approve(req('run1', { decision: 'approve' }), res);
+        assert.strictEqual(res.statusCode, patch.userId ? 403 : 409);
+        assert.deepStrictEqual(calls.execute, []);
+    }
 });

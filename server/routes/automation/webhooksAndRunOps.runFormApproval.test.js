@@ -187,16 +187,13 @@ test('respond "created": 202 with the child id at once; the answered leg closes 
     assert.strictEqual(res.statusCode, 202, JSON.stringify(res.body));
     assert.strictEqual(res.body.runId, 'r2');
     assert.ok(Date.now() - started < 150, 'did not wait for the continuation');
-    const closed = calls.updateRun.find((u) => u.id === 'r1');
-    assert.ok(closed, 'the answered leg was closed');
-    assert.strictEqual(closed.updates.status, 'success');
-    assert.match(closed.updates.summary, /r2/);
+    assert.strictEqual(calls.resume[0].opts.claimFormPage, true);
     const finished = events.find((e) => e.type === 'run.finished' && e.runId === 'r1');
     assert.ok(finished, 'run.finished for the answered leg');
     assert.strictEqual(finished.rootRunId, 'r1');
     assert.strictEqual(finished.continuedBy, 'r2');
     await later(250);
-    assert.strictEqual(calls.updateRun.filter((u) => u.id === 'r1').length, 1, 'closed once, not again when the child ended');
+    assert.deepStrictEqual(calls.updateRun, [], 'the runner claimed the parent, no separate write after it ended');
 });
 
 test('an editor can see the pause but cannot decide a request addressed to a colleague', async () => {

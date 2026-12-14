@@ -356,6 +356,28 @@ test('handoff 5: a resumed run finishes on the version it started on, even after
     }
 });
 
+test('a pending answer never runs a newer graph or changes owner on resume', async () => {
+    AUTOMATION = { ...twoRootAutomation(), version: 1 };
+    const paused = await runner.executeAutomation(AUTOMATION, {
+        triggerKind: 'app_event', rootStepId: 'trig_mail', triggerPayload: { subject: 'Hello' },
+    });
+    assert.strictEqual(paused.status, 'awaiting_approval');
+    const resume = () => runner.resumeFromStep(paused.id, 'ap', { decision: { approved: true }, userId: 'user-1' });
+    AUTOMATION = { ...AUTOMATION, version: 2, liveVersion: 2 };
+    try {
+        storeStub.getVersionDefinition = async () => null;
+        await assert.rejects(resume, /original version is no longer available/);
+        storeStub.getVersionDefinition = async () => { throw new Error('version store offline'); };
+        await assert.rejects(resume, /version store offline/);
+        AUTOMATION = { ...AUTOMATION, userId: 'different-owner' };
+        await assert.rejects(resume, /owner changed/);
+        assert.strictEqual(runs.size, 1);
+        assert.strictEqual(paused.status, 'awaiting_approval');
+    } finally {
+        delete storeStub.getVersionDefinition;
+    }
+});
+
 test('handoff 5: runPolicy.concurrency parallel runs alongside a busy automation instead of being refused', async () => {
     const automation = splitAutomation({ runPolicy: { concurrency: 'parallel' } });
     AUTOMATION = automation;

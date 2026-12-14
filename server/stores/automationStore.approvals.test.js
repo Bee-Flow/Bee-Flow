@@ -110,3 +110,61 @@ test('a late voter cannot follow a handover and an aborted ballot writes nothing
         assert.equal(await store.withApprovalBallot(id, 'final', () => assert.fail('expired vote')), null);
     } finally { await pool.query('DELETE FROM automation_approvals WHERE id = $1', [id]); }
 });
+
+async function withWait(kind, fn) {
+    const automationId = randomUUID();
+    await pool.query(`INSERT INTO automations (id, user_id, title, definition_json, version, is_active, is_draft,
+                        needs_first_run_confirm, trigger_type) VALUES ($1, $2, 'Handoff', '{}'::jsonb, 3, TRUE, FALSE, TRUE, 'manual')`,
+    [automationId, owner]);
+    try {
+        const args = { automationId, userId: owner, version: 3, triggerKind: 'manual', startedByUserId: owner };
+        const { id } = await store.createRun(args);
+        const status = kind === 'confirm' ? 'awaiting_confirm' : 'awaiting_form';
+        await store.updateRun(id, { status, awaitingStepId: kind === 'form' ? 'page' : null });
+        const child = kind === 'confirm' ? { ...args, handoff: { kind, id } }
+            : { ...args, parentRunId: id, rootRunId: id, handoff: { kind, id, stepId: 'page' } };
+        await fn({ id, child, status, automationId });
+    } finally { await pool.query('DELETE FROM automations WHERE id = $1', [automationId]); }
+}
+
+for (const kind of ['confirm', 'form']) {
+    test(`${kind}: duplicate answers create exactly one new run and close the original in the same commit`, { skip: !enabled }, async () => {
+        await withWait(kind, async ({ id, child, status, automationId }) => {
+            const wrong = kind === 'confirm' ? { ...child, version: 4 }
+                : { ...child, handoff: { ...child.handoff, stepId: 'later-page' } };
+            assert.equal(await store.createRun(wrong), null);
+            assert.equal((await store.getRun(id)).status, status);
+            // Trip the required trigger_kind constraint after claiming the
+            // parent, including the gate write for a confirmation.
+            await assert.rejects(() => store.createRun({ ...child, triggerKind: null }), { code: '23502' });
+            assert.equal((await store.getRun(id)).status, status);
+            assert.equal((await store.getAutomation(automationId)).needsFirstRunConfirm, true);
+            const attempts = await Promise.all(Array.from({ length: 10 }, () => store.createRun(child)));
+            const winners = attempts.filter(Boolean);
+            assert.equal(winners.length, 1);
+            const parent = await store.getRun(id);
+            assert.equal(parent.status, 'success');
+            assert.ok(parent.summary.includes(winners[0].id));
+            assert.equal(parent.awaitingStepId, null);
+            assert.equal((await store.getAutomation(automationId)).needsFirstRunConfirm, kind !== 'confirm');
+            assert.equal(await store.updateRun(id, { status: 'cancelled' }, { status }), false);
+            assert.equal((await store.getRunsForAutomation(automationId)).length, 2);
+        });
+    });
+
+    test(`${kind}: cancelling the wait before a submission prevents every continuation`, { skip: !enabled }, async () => {
+        await withWait(kind, async ({ id, child, status, automationId }) => {
+            assert.equal(await store.updateRun(id, { status: 'cancelled' }, { status }), true);
+            assert.equal(await store.createRun(child), null);
+            assert.equal((await store.getRunsForAutomation(automationId)).length, 1);
+            assert.equal((await store.getAutomation(automationId)).needsFirstRunConfirm, true);
+        });
+    });
+}
+
+test('a late form answer cannot overwrite expiry', { skip: !enabled }, async () => {
+    await withWait('form', async ({ id, child }) => {
+        await store.updateRun(id, { awaitingStepExpiresAt: new Date(Date.now() - 15000).toISOString() });
+        assert.equal(await store.createRun(child), null);
+    });
+});

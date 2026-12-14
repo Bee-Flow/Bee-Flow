@@ -82,24 +82,11 @@ export async function refusePublicJourney(run: Row): Promise<void> {
 }
 
 /**
- * Close out the run that was just continued.
- *
- * resumeFromStep starts a CHILD run and leaves the parent in 'awaiting_form'
- * forever; the reaper would later flip a page the author actually ANSWERED to a
- * "FormExpired" error. Same shape as formPublic's finaliseResumedParent, minus
- * the session — a builder test has no journey row to re-point.
- *
- * Called when the child EXISTS, so its event reaches the stream before the
- * child's own run.started: a list keyed on the journey reads "handed on", then
- * "running", never a stale "waiting".
+ * The builder commits both rows together (automationStore/runHandoff).
+ * Emit only after commit, before the next leg's started event.
  */
-export async function finaliseContinuedRun(parent: Row, child: { id: string }): Promise<void> {
+export function finaliseContinuedRun(parent: Row, child: { id: string }): void {
     const summary = `Continued from the form — see run ${child.id}`;
-    await store().updateRun(parent.id, {
-        status: 'success',
-        summary,
-        finishedAt: new Date().toISOString(),
-    }).catch((e: unknown) => bestEffort('usecases/automation/runPauseOps:finaliseContinuedRun', e));
     emitRunClosed(parent, { status: 'success', summary, continuedBy: child.id });
 }
 
@@ -112,12 +99,16 @@ export async function finaliseContinuedRun(parent: Row, child: { id: string }): 
 export async function closeFormWait(run: Row): Promise<Row> {
     const s = store();
     const stepId = run.awaitingStepId;
-    await s.updateRun(run.id, {
+    const closed = await s.updateRun(run.id, {
         status: 'cancelled',
         summary: FORM_WAIT_CLOSED,
         finishedAt: new Date().toISOString(),
         awaitingStepId: null,
-    });
+    }, { status: 'awaiting_form', stepId });
+    if (!closed) {
+        const { HttpError } = nodeRequire('../../core/http/errors') as typeof import('../../core/http/errors.js');
+        throw new HttpError(409, 'run_changed', 'The form was already answered or closed.');
+    }
     const followUps = [
         stepId ? () => s.closeAwaitingStepRow(run.id, stepId, 'awaiting_form', 'cancelled') : null,
         () => s.endFormSessionForRun(run.id),

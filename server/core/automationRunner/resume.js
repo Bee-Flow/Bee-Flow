@@ -44,11 +44,14 @@ const PAUSED_STATUSES = new Set(['awaiting_form', 'awaiting_approval', 'awaiting
  * The automation a paused run continues on: the definition of the version it
  * STARTED on. Also read by automation/approvalDecision.js, which must look at
  * the same definition to know whether a reject has a branch to continue on.
- * @param {{ automationId: string, version?: number | null, triggerKind?: string | null, isTest?: boolean | null }} original  the paused run row
+ * @param {{ automationId: string, userId?: string | null, version?: number | null, triggerKind?: string | null, isTest?: boolean | null }} original  the paused run row
  */
 async function automationToResume(original) {
     const stored = await automationStore.getAutomation(original.automationId);
     if (!stored) throw new Error(`Automation ${original.automationId} not found`);
+    if (original.userId && stored.userId !== original.userId) {
+        throw new Error('The owner changed while this run was waiting. Start a new run.');
+    }
     // A feature that started this journey on a definition of its own keeps it to the end (./heldDefinitions.js).
     const held = await heldDefinitionOf(original);
     if (held) return { ...automationForRun(stored, { mode: 'live', triggerKind: original.triggerKind, isTest: !!original.isTest }), definition: held, version: original.version ?? null };
@@ -60,9 +63,12 @@ async function automationToResume(original) {
     // truth; a legacy run whose version was never snapshotted falls back to
     // the copy a run of this kind would execute today.
     const pinned = typeof automationStore.getVersionDefinition === 'function'
-        ? await Promise.resolve().then(() => automationStore.getVersionDefinition(stored.id, original.version)).catch((e) => fallbackSwallowed('core/automationRunner/resume:resumeFromStep', e, null))
+        ? await automationStore.getVersionDefinition(stored.id, original.version)
         : null;
     const fallback = automationForRun(stored, { mode: 'live', triggerKind: original.triggerKind, isTest: !!original.isTest });
+    if (!pinned && original.version != null && fallback.version != null && original.version !== fallback.version) {
+        throw new Error('This run’s original version is no longer available. Start a new run.');
+    }
     // Spread, then pin: the spread drops the row's non-enumerable live copy,
     // so executeAutomation runs exactly this definition. The pinned steps keep
     // the working copy's SETTINGS (notifications, run policy, app buttons):
@@ -183,9 +189,9 @@ async function replayStateForResume(original, automation, fromStepId, { decision
  * @param {string} fromStepId
  * @param {{ decision?: Record<string, unknown> | null, userId?: string | null, rootStepId?: string | null,
  *   triggerHeaders?: Record<string, string> | null, onRunCreated?: ((run: { id?: string }) => unknown) | null,
- *   onRunFinished?: ((run: unknown) => unknown) | null, continuesJourney?: boolean }} [options]
+ *   onRunFinished?: ((run: unknown) => unknown) | null, continuesJourney?: boolean, claimFormPage?: boolean }} [options]
  */
-async function resumeFromStep(runId, fromStepId, { decision = null, userId = null, rootStepId = null, triggerHeaders = null, onRunCreated = null, onRunFinished = null, continuesJourney = false } = {}) {
+async function resumeFromStep(runId, fromStepId, { decision = null, userId = null, rootStepId = null, triggerHeaders = null, onRunCreated = null, onRunFinished = null, continuesJourney = false, claimFormPage = false } = {}) {
     const original = await automationStore.getRun(runId);
     if (!original) throw new Error(`Run ${runId} not found`);
     const automation = await automationToResume(original);
@@ -211,6 +217,7 @@ async function resumeFromStep(runId, fromStepId, { decision = null, userId = nul
         untilStepId: profile.stopAfterStepId,
         profileOverride: profile,
         parentRunId: runId,
+        ...(claimFormPage ? { handoff: { kind: 'form', id: original.id, stepId: fromStepId } } : {}),
         // Continuing a pause keeps the journey the visitor started, so the
         // history shows their three-question form as ONE run instead of one row
         // per answer. A retry of a run that already ended is a new journey.
