@@ -403,7 +403,7 @@ router.get('/_runs/facets', validate({ query: FacetsQuery }), async (req, res) =
     const sinceTs = new Date(Date.now() - range * 3600 * 1000).toISOString();
     const base = parseRunFilters(req);
     const facets = await automationStore.getRunFacetsForUser(userId, {
-        sinceTs, automationId: base.automationId, kind: base.kind, mode: base.mode,
+        sinceTs, automationId: base.automationId, kind: base.kind, mode: base.mode, tests: base.tests,
     });
     res.json({ facets, rangeHours: range });
 });
@@ -509,7 +509,7 @@ router.get('/_runs/org/facets', validate({ query: FacetsQuery }), async (req, re
     const sinceTs = new Date(Date.now() - range * 3600 * 1000).toISOString();
     const base = parseRunFilters(req);
     const facets = await automationStore.getRunFacetsForOrg(viewer.orgId, {
-        sinceTs, automationId: base.automationId, kind: base.kind, mode: base.mode,
+        sinceTs, automationId: base.automationId, kind: base.kind, mode: base.mode, tests: base.tests,
     });
     res.json({ facets, rangeHours: range, scope: 'org' });
 });

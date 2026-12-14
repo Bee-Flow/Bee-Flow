@@ -64,6 +64,18 @@ test('the automation scope still narrows the starter\'s stream', async () => {
     editor.close();
 });
 
+test('live-mode tests carry the test flag on start, so the log can apply its filter immediately', async () => {
+    const owner = await subscribe('owner1');
+    try {
+        for (const isTest of [true, false]) {
+            const run = { id: isTest ? 'trial' : 'production', isTest };
+            const emit = makeLifecycleEmitter({ run, automation: { id: 'a1', userId: 'owner1' }, effectiveMode: 'live' });
+            emit('run.started', { mode: 'live' });
+            assert.strictEqual(owner.events().at(-1).isTest, isTest);
+        }
+    } finally { owner.close(); }
+});
+
 test('a run on its starter\'s own connections still streams no data to anyone', async () => {
     const editor = await subscribe('editor3');
     const owner = await subscribe('owner1');

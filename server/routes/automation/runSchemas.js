@@ -93,6 +93,7 @@ const RerunPlanQuery = z.object({
 
 const SEARCH_TEXT = 'q is a search term of at most 100 characters.';
 const TESTS_TEXT = 'tests is "include", "exclude" or "only".';
+const testsFilter = z.enum(['include', 'exclude', 'only'], { error: () => TESTS_TEXT }).optional();
 const RunsQuery = z.object({
     status: list('status'),
     triggerKind: list('triggerKind'),
@@ -109,7 +110,7 @@ const RunsQuery = z.object({
     // `tests`: test runs in (default), out, or only.
     q: worded(SEARCH_TEXT).trim().max(100, SEARCH_TEXT).optional(),
     startedBy: one('startedBy', 'a user id or "me"'),
-    tests: z.enum(['include', 'exclude', 'only'], { error: () => TESTS_TEXT }).optional(),
+    tests: testsFilter,
 }).strict();
 
 const FacetsQuery = z.object({
@@ -117,6 +118,7 @@ const FacetsQuery = z.object({
     automationId: one('automationId', 'the id of an automation'),
     kind: one('kind', 'an automation kind'),
     mode: list('mode'),
+    tests: testsFilter,
 }).strict();
 
 const StreamQuery = z.object({

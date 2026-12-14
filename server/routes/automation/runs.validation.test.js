@@ -112,6 +112,22 @@ test('the filters a caller may narrow on still narrow', async () => {
     assert.strictEqual(filters.limit, 10);
 });
 
+test('the run list and its facet counts filter on the same test flag, independent of transport mode', async () => {
+    for (const tests of ['exclude', 'only', 'include']) {
+        for (const endpoint of ['recent', 'facets']) {
+            const res = await dispatch({ method: 'GET', url: '/_runs/' + endpoint + '?tests=' + tests });
+            assert.strictEqual(res.statusCode, 200);
+            const filters = touched.at(-1).args[1];
+            assert.strictEqual(filters.tests, tests === 'include' ? undefined : tests);
+            assert.strictEqual(filters.mode, undefined);
+        }
+    }
+});
+
+test('an unknown test group is refused even on the counts endpoint', async () => {
+    await refuses({ method: 'GET', url: '/_runs/facets?tests=unknown' }, 'query.tests');
+});
+
 test('a facets query only takes the context keys, not the list filters', async () => {
     // The chips show the full breakdown you can switch TO, so a status
     // filter there would be a caller expecting something this cannot do.

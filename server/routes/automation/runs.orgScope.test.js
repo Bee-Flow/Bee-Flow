@@ -270,6 +270,13 @@ test('GET /_runs/org/facets proves the permission AGAIN, on its own', async () =
     assert.equal(calls.facets.length, 0);
 });
 
+test('GET /_runs/org/facets counts the selected test group within the authorised scope', async () => {
+    reset();
+    const res = await call(orgFacets, { query: { tests: 'only' } });
+    assert.equal(res.statusCode, 200);
+    assert.equal(calls.facets[0].filters.tests, 'only');
+});
+
 test('GET /_runs/org/facets clamps range to 1..720 hours, like its user-scoped twin', async () => {
     reset();
     await call(orgFacets, { query: { range: '99999' } });

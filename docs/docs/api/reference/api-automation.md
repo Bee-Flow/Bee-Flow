@@ -713,6 +713,7 @@ No request schema.
 | `automationId` | string |  | min length 1 |
 | `kind` | string |  | min length 1 |
 | `mode` | string |  |  |
+| `tests` | one of `"include"`, `"exclude"`, `"only"` |  |  |
 
 ### `GET /api/automation/_runs/org`
 
@@ -748,6 +749,7 @@ No request schema.
 | `automationId` | string |  | min length 1 |
 | `kind` | string |  | min length 1 |
 | `mode` | string |  |  |
+| `tests` | one of `"include"`, `"exclude"`, `"only"` |  |  |
 
 ### `GET /api/automation/_runs/recent`
 
