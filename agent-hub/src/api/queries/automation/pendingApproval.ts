@@ -18,6 +18,9 @@ interface PendingApprovalField {
 
 export interface PendingApprovalSnapshot {
     approvalId: string;
+    stepId?: string;
+    stage?: string | null;
+    canAct: boolean;
     /** The question as it was rendered when the run paused. */
     prompt: string;
     detailsMd: string | null;
@@ -48,8 +51,12 @@ function readPendingApproval(body: unknown): PendingApprovalSnapshot | null {
     const p = body && typeof body === 'object' ? (body as Obj).pendingApproval : null;
     if (!p || typeof p !== 'object') return null;
     const a = p as Obj;
+    if (typeof a.approvalId !== 'string' || !a.approvalId) return null;
     return {
-        approvalId: String(a.approvalId ?? ''),
+        approvalId: a.approvalId,
+        stepId: typeof a.stepId === 'string' ? a.stepId : undefined,
+        stage: typeof a.stage === 'string' || a.stage === null ? a.stage : undefined,
+        canAct: (body as Obj).canAct === true,
         prompt: typeof a.prompt === 'string' ? a.prompt : '',
         detailsMd: typeof a.detailsMd === 'string' && a.detailsMd ? a.detailsMd : null,
         fields: Array.isArray(a.fields) ? a.fields.filter(isField) : [],
@@ -62,7 +69,7 @@ function readPendingApproval(body: unknown): PendingApprovalSnapshot | null {
 async function fetchPendingApproval(runId: string): Promise<PendingApprovalSnapshot | null> {
     const res = await authFetch(`${API_BASE}/api/automation/runs/${encodeURIComponent(runId)}/form`);
     if (!res.ok) throw await failure(res, 'Could not read the approval this run waits on.');
-    return readPendingApproval(await res.json().catch(() => null));
+    return readPendingApproval(await res.json());
 }
 
 const pendingApprovalKey = (runId: string | null, stepId: string | null) => ['automation', 'pending-approval', runId, stepId] as const;

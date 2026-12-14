@@ -103,7 +103,7 @@ function useRowActions({ run, api, patchRow, refresh, onOpen, onOpenEditor }: Ex
     // awaiting_confirm is a RUN-level gate and routes to /runs/:id/approve;
     // approve-step answers a step-level awaiting_approval.
     const isAwaitStep = run.status === 'awaiting_approval';
-    const isAwaitRun = run.status === 'awaiting_confirm';
+    const isAwaitRun = run.status === 'awaiting_confirm' && run.canConfirm !== false;
     const running = isRunningRun(run);
     // A run paused on a form page or an approval has nothing executing, but it
     // can be stopped all the same: the server closes it without an answer.
@@ -116,17 +116,17 @@ function useRowActions({ run, api, patchRow, refresh, onOpen, onOpenEditor }: Ex
     const items: Array<MenuItem | false | ''> = [
         // Left out, like every action the reader may not take, when the server says they may not start a run.
         run.status === 'error' && mayStartRun(run) && { label: t('studio_misc.runrow.run_again', 'Run it again'), icon: <RotateCcw size={14} />, onClick: () => act(() => api.retryRun(automationId, liveId)) },
-        (running || waiting) && { label: stopLabel(t, run), icon: <Ban size={14} />, onClick: () => act(() => api.cancelRun(liveId), { status: 'cancelled' }), danger: true },
-        (isAwaitStep || isAwaitRun) && { label: t('studio_misc.runrow.approve', 'Approve'), icon: <Check size={14} />, onClick: () => act(() => (isAwaitRun ? api.approveRun(liveId, 'approve') : api.approveStep(liveId, 'approve'))) },
+        (running || waiting) && run.canAct !== false && { label: stopLabel(t, run), icon: <Ban size={14} />, onClick: () => act(() => api.cancelRun(liveId), { status: 'cancelled' }), danger: true },
+        isAwaitRun && { label: t('studio_misc.runrow.approve', 'Approve'), icon: <Check size={14} />, onClick: () => act(() => api.approveRun(liveId, 'approve')) },
         // A STEP rejection needs a reason (server-enforced), so the menu routes
         // to the run view's decision panel. A RUN-level first-run rejection is
         // one word, decided here in one click, meaning the same as in the run
         // view's bar: this run is closed and the confirm gate stays on.
         isAwaitRun && { label: t('studio_misc.runrow.reject', 'Reject'), icon: <X size={14} />, onClick: () => act(() => api.approveRun(liveId, 'reject'), { status: 'cancelled' }), danger: true },
         isAwaitStep && { label: t('studio_misc.runrow.review_decide', 'Review & decide'), icon: <Eye size={14} />, onClick: onOpen },
-        { label: t('studio_misc.runrow.open_run', 'Open this run'), icon: <Eye size={14} />, onClick: onOpen },
+        !isAwaitStep && { label: t('studio_misc.runrow.open_run', 'Open this run'), icon: <Eye size={14} />, onClick: onOpen },
         { label: t('studio_misc.runrow.copy_link', 'Copy a link to this run'), icon: <Link2 size={14} />, onClick: () => copyRun(run.id, 'link') },
-        automationId && { label: t('studio_misc.runrow.open_editor', 'Open in editor'), icon: <ExternalLink size={14} />, onClick: () => onOpenEditor?.(automationId) },
+        automationId && run.canOpenEditor !== false && { label: t('studio_misc.runrow.open_editor', 'Open in editor'), icon: <ExternalLink size={14} />, onClick: () => onOpenEditor?.(automationId) },
         { label: t('studio_misc.runrow.copy_id', 'Copy run id'), icon: <Copy size={14} />, onClick: () => copyRun(run.id, 'id') },
     ];
     return { menuItems: items.filter((i): i is MenuItem => !!i), pending, actionError, manualCopy };

@@ -165,40 +165,12 @@ export default function ExecutionView({
     };
     const onCancel = async () => { await api.cancelRun(runId); loadRun(); };
     const onApprove = async (decision: string) => {
-        // awaiting_confirm is a RUN-level gate (POST /runs/:id/approve);
-        // approve-step answers a step-level awaiting_approval. approve-step
-        // returns the CHILD run that continues — open it.
-        // The run-level gate TAKES the decision word too: approving promotes
-        // the automation to live, rejecting closes this run as cancelled and
-        // leaves the first-run gate on. Dropping the word here (it used to be
-        // thrown away) made Reject run the automation and strip the gate.
-        if (run?.status === 'awaiting_confirm') {
-            await api.approveRun(runId, decision === 'reject' ? 'reject' : 'approve');
-            await Promise.all([loadRun(), fetchSteps()]);
-            return;
-        }
-        const res = await api.approveStep(runId, decision) as { run?: { id?: string } } | null;
-        const childId = res?.run?.id;
-        if (decision === 'approve' && childId && childId !== runId && onOpenAnotherRun) {
-            onOpenAnotherRun(childId);
-            return;
-        }
+        if (run?.status !== 'awaiting_confirm') return;
+        await api.approveRun(runId, decision === 'reject' ? 'reject' : 'approve');
         await Promise.all([loadRun(), fetchSteps()]);
     };
 
-    // The paused step's rendered question (recorded on its run-step row) and
-    // its declared approver questions (from the versioned definition snapshot).
-    const awaitingApproval = React.useMemo(() => {
-        if (run?.status !== 'awaiting_approval') return null;
-        const row = (steps || []).find(st => st.status === 'awaiting_approval');
-        if (!row) return null;
-        const defStep = (definition?.steps || []).find(ds => ds.id === row.stepId);
-        return {
-            stepId: row.stepId,
-            prompt: row.output?.prompt || defStep?.prompt || '',
-            fields: Array.isArray(defStep?.approval?.fields) ? defStep.approval.fields : null,
-        };
-    }, [run?.status, steps, definition]);
+    const awaitingApproval = React.useMemo(() => currentApproval(run, steps, definition), [run, steps, definition]);
 
     if (loadError && !run) {
         return (
@@ -242,8 +214,7 @@ export default function ExecutionView({
                 </div>
             )}
             <RunProblemBanner run={run} steps={steps} />
-            {/* Answer the page or decide the approval here, in the form test overlay attached to this run. */}
-            <ExecutionFormAttach run={run} onChanged={() => { loadRun(); fetchSteps(); }} />
+            <ExecutionFormAttach run={run} hasDecisionPanel={!!awaitingApproval} onChanged={() => { loadRun(); fetchSteps(); }} />
             {run?.status === 'awaiting_approval' && awaitingApproval && (
                 <div className="flex-shrink-0 border-b border-[var(--border-default)] overflow-y-auto max-h-[45%]">
                     {/* The SAME decision surface as the builder and the
@@ -251,7 +222,14 @@ export default function ExecutionView({
                         required on reject. The bar's old naked buttons sent
                         no reason, which the server now (rightly) refuses. */}
                     <ApprovalActionBar
+                        key={`${awaitingApproval.approvalId}:${awaitingApproval.stage}`}
                         runId={run.journeyRunId || run.id}
+                        approvalId={awaitingApproval.approvalId}
+                        stage={awaitingApproval.stage}
+                        detailsMd={awaitingApproval.detailsMd}
+                        canDecide={awaitingApproval.canDecide === true}
+                        waitingOn={awaitingApproval.waitingOn ?? null}
+                        isTest={awaitingApproval.isTest}
                         stepId={awaitingApproval.stepId}
                         prompt={awaitingApproval.prompt}
                         fields={awaitingApproval.fields}
@@ -294,4 +272,34 @@ function ExecutionViewSection({ steps, definition, selectedStepId, selectStep, r
                 emptyDefinitionMessage={loading ? t('studio_misc.runview.loading', 'Loading the run…') : t('studio_misc.runview.definition_unavailable', 'Definition unavailable for this run.')} />
         </div>
     </div>;
+}
+
+/** Render the active leg's snapshot even when the timeline has not arrived yet. */
+function currentApproval(run: ExecutionRun | null, steps: StepRow[], definition: RunDefinition | null) {
+    if (run?.status !== 'awaiting_approval' || run.dataHidden) return null;
+    const request = run.pendingApproval;
+    if (request) {
+        const seat = request.waitingOn;
+        return {
+            ...request, stepId: request.stepId ?? run.awaitingStepId ?? undefined,
+            waitingOn: seat ? { stageName: seat.stageName ?? null, seatCount: seat.seatCount ?? 0 } : null,
+        };
+    }
+    return previousQuestion(run, steps, definition);
+}
+
+function previousQuestion(run: ExecutionRun, steps: StepRow[], definition: RunDefinition | null) {
+    // A legacy response may carry a recorded question but no snapshot.
+    // Never answer a step that stayed paused on a previous leg.
+    const row = steps.findLast(st => st.status === 'awaiting_approval'
+        && (!run.awaitingStepId || st.stepId === run.awaitingStepId));
+    if (!row) return null;
+    const defStep = (definition?.steps || []).find(ds => ds.id === row.stepId);
+    return {
+        stepId: row.stepId,
+        approvalId: run.approvalId ?? undefined, stage: undefined, detailsMd: null,
+        isTest: run.isTest, canDecide: false, waitingOn: null,
+        prompt: row.output?.prompt || defStep?.prompt || '',
+        fields: Array.isArray(defStep?.approval?.fields) ? defStep.approval.fields : null,
+    };
 }

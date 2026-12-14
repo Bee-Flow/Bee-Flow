@@ -30,6 +30,8 @@ export interface ProfileView {
 export interface WaitingOn { stageName: string | null; seatCount: number }
 export interface PendingApproval {
     approvalId: string;
+    stage: string | null;
+    stepId: string;
     prompt: string;
     detailsMd: string | null;
     fields: unknown[];
@@ -40,9 +42,11 @@ export interface PendingApproval {
 export interface ApprovalViewer {
     userId: string;
     groupIds: string[];
+    orgId: string | null;
+    isOrgAdmin: boolean;
     isOrgAdminOfOrg: (orgId: string) => boolean;
 }
-type ApprovalStore = { getApprovalForRunStep?: (runId: string, stepId: string, opts: { pendingOnly: boolean }) => Promise<Row | null> };
+type ApprovalStore = { getApprovalVotes?: (id: string) => Promise<Row[]>; getApprovalForRunStep?: (runId: string, stepId: string, opts: { pendingOnly: boolean }) => Promise<Row | null> };
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 
@@ -113,14 +117,17 @@ export async function approvalViewerFor(session: { user?: { id?: string; isAdmin
     const userId = session?.user?.id;
     if (!userId) return null;
     const userStore = nodeRequire('../stores/userStore') as { getUser: (id: string) => Promise<Row | null> };
-    const user = await userStore.getUser(userId).catch(() => null);
+    const user = await userStore.getUser(userId);
+    const { isActiveAccount } = nodeRequire('../auth/accountStatusGate') as typeof import('../auth/accountStatusGate.js');
+    if (!user || !isActiveAccount(user)) return null;
     const { parseGroupIds } = nodeRequire('../auth/orgMembership') as { parseGroupIds: (u: Row) => unknown[] };
     const { isOrgAdminRole } = nodeRequire('../auth/permissions') as { isOrgAdminRole: (r: unknown) => boolean };
     const orgId = str(user?.organizationId);
     const isOrgAdmin = !!(user && (isOrgAdminRole(user.orgRole) || session?.user?.isAdmin));
     return {
         userId,
-        groupIds: user ? parseGroupIds(user).map(String) : [],
+        orgId, isOrgAdmin,
+        groupIds: parseGroupIds(user).map(String),
         isOrgAdminOfOrg: (target: string) => !!(isOrgAdmin && orgId && String(target) === orgId),
     };
 }
@@ -135,17 +142,27 @@ export async function pendingApprovalFor(run: Row | null | undefined, viewer: Ap
     if (!run || run.status !== 'awaiting_approval' || !runId || !stepId || typeof store.getApprovalForRunStep !== 'function') return null;
     const approval = await store.getApprovalForRunStep(runId, stepId, { pendingOnly: true });
     if (!approval) return null;
-    const { canDecide } = nodeRequire('./approvalRulebook') as { canDecide: (a: Row, v: ApprovalViewer | null) => boolean };
-    const { featureLetsDecide } = nodeRequire('./approvalService') as { featureLetsDecide: (a: Row, userId: string) => Promise<boolean> };
     const profile = profileView(run);
+    const canDecide = await decisionAvailable(approval, viewer, store);
     return {
-        approvalId: String(approval.id),
+        approvalId: String(approval.id), stepId, stage: str(approval.stage),
         prompt: typeof approval.prompt === 'string' ? approval.prompt : '',
         detailsMd: str(approval.detailsMd),
         fields: Array.isArray(approval.fields) ? approval.fields : [],
         // The rulebook, and the feature that started the journey (Cowork: only the owner or the CURRENT approver).
-        canDecide: !!viewer && canDecide(approval, viewer) && await featureLetsDecide(approval, viewer.userId),
+        canDecide,
         waitingOn: waitingOnOf(approval),
         isTest: typeof approval.isTest === 'boolean' ? approval.isTest : profile?.kind !== 'production',
     };
+}
+
+async function decisionAvailable(approval: Row, viewer: ApprovalViewer | null, store: ApprovalStore): Promise<boolean> {
+    const rules = nodeRequire('./approvalRulebook') as typeof import('./approvalRulebook.js');
+    const { featureLetsDecide } = nodeRequire('./approvalService') as { featureLetsDecide: (a: Row, userId: string) => Promise<boolean> };
+    let canDecide = !!viewer && rules.canDecide(approval, viewer) && await featureLetsDecide(approval, viewer.userId);
+    if (canDecide && (rules.hasStages(approval) || rules.hasPanel(approval))) {
+        const votes = await store.getApprovalVotes?.(String(approval.id));
+        canDecide = !!votes && rules.hasOpenSeat(approval, viewer, votes);
+    }
+    return canDecide;
 }

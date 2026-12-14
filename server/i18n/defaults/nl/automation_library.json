@@ -6,6 +6,8 @@
     "automation_library.amber": "ambergeel",
     "automation_library.app_event": "App-gebeurtenis",
     "automation_library.app_event_hint": "Reageer op een gebeurtenis in een gekoppelde app.",
+    "automation_library.approval_changed": "Dit verzoek is gewijzigd. Bekijk het opnieuw voordat je beslist.",
+    "automation_library.approval_unavailable": "Het huidige goedkeuringsverzoek kon niet worden gecontroleerd.",
     "automation_library.bad_export": "Dit bestand is geen export van een Bee Flow-automatisering.",
     "automation_library.bad_json": "Dit is geen JSON-bestand.",
     "automation_library.bad_template": "Dit sjabloon is onvolledig. Kies een ander sjabloon of probeer het opnieuw.",

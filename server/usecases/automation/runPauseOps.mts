@@ -57,8 +57,7 @@ export async function pendingFormPage(run: Row | null | undefined): Promise<{ st
 export async function formJourneyExtras(session: Session, run: Row): Promise<Row> {
     if (run.status === 'awaiting_approval') {
         const viewer = await facts().approvalViewerFor(session);
-        const pendingApproval = await facts().pendingApprovalFor(run, viewer, store())
-            .catch((e: unknown) => fallback('usecases/automation/runPauseOps:formJourneyExtras', e, null));
+        const pendingApproval = await facts().pendingApprovalFor(run, viewer, store());
         return { pendingApproval };
     }
     if (!FINISHED_STATUSES.has(run.status)) return {};
@@ -75,8 +74,7 @@ export async function formJourneyExtras(session: Session, run: Row): Promise<Row
 export async function refusePublicJourney(run: Row): Promise<void> {
     const s = store();
     if (typeof s.getFormSessionsForJourney !== 'function') return;
-    const sessions: { isTest: boolean }[] = await s.getFormSessionsForJourney(run.id)
-        .catch((e: unknown) => fallback('usecases/automation/runPauseOps:refusePublicJourney', e, []));
+    const sessions: { isTest: boolean }[] = await s.getFormSessionsForJourney(run.id);
     if (sessions.some((x) => !x.isTest)) {
         const { HttpError } = nodeRequire('../../core/http/errors') as { HttpError: new (status: number, code: string, message: string) => Error };
         throw new HttpError(409, 'public_journey', 'Somebody is filling in this form on its public page. Their answers continue it, not the builder.');
@@ -149,8 +147,10 @@ export async function addRunViewFacts(session: Session, run: Row): Promise<void>
     const viewer = await f.approvalViewerFor(session);
     const pending = await f.pendingApprovalFor({ ...run, id: run.journeyRunId || run.id }, viewer, store())
         .catch((e: unknown) => fallback('usecases/automation/runPauseOps:addRunViewFacts#2', e, null));
+    run.pendingApproval = pending;
     if (!pending) return;
     run.approvalId = pending.approvalId;
+    run.approvalStage = pending.stage;
     run.canDecide = pending.canDecide;
     run.waitingOn = pending.waitingOn;
 }

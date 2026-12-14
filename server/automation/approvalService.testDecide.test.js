@@ -137,3 +137,15 @@ test('a test announcement keeps only the tester and the owner, and says Test onc
     assert.equal(out.title, 'Test: already marked');
     assert.equal(testAnnouncement(TEST_APPROVAL, [], 'Approval expired').title, 'Test: Approval expired');
 });
+
+test('a past organisation and a different paused step no longer admit a decision', async () => {
+    const former = { ...viewer('tester'), orgId: 'other' };
+    assert.equal(canDecide(TEST_APPROVAL, former), false);
+    assert.equal(require('./approvalRulebook').canView(TEST_APPROVAL, former), false);
+    await withPatched(async (rec) => {
+        const run = { ...RUN, awaitingStepId: 'ap_2' };
+        const { code } = await decide({ approval: TEST_APPROVAL, run, deciderId: 'tester', decision: 'approve', source: 'studio' });
+        assert.equal(code, 409);
+        assert.equal(rec.resume.length, 0);
+    });
+});

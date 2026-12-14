@@ -196,7 +196,8 @@ export default function useAutomationApi() {
         // controller (cross-pod safe).
         retryRun: (id: string, runId: string) => send('POST', `/${id}/runs/${runId}/retry`),
         cancelRun: (runId: string) => send('POST', `/runs/${runId}/cancel`),
-        approveStep: (runId: string, decision: string, reason?: string, answers?: unknown, opts: { respond?: RunRespond } = {}) => send('POST', `/runs/${runId}/approve-step`, { decision, reason, answers, ...(opts.respond ? { respond: opts.respond } : {}) }),
+        approveStep: (runId: string, decision: string, reason?: string, answers?: unknown, opts: { respond?: RunRespond; expectedApprovalId?: string; expectedStepId?: string; expectedStage?: string | null } = {}) =>
+            send('POST', `/runs/${runId}/approve-step`, { decision, reason, answers, ...opts }),
         // Answer the form page a run waits on; the continuation is a child run.
         continueForm: <T = unknown>(runId: string, body: RunFormBody) => send<T>('POST', `/runs/${encodeURIComponent(runId)}/form`, body),
         // ── Approvals section (durable decision records) ──────────────
@@ -215,7 +216,7 @@ export default function useAutomationApi() {
         approvalFacets: (scope?: string) => get(`/approvals/facets${scope ? `?scope=${scope}` : ''}`),
         approvalDirectory: () => get('/approvals/directory'),
         getApproval: (id: string) => get(`/approvals/${id}`),
-        decideApproval: (id: string, decision: string, reason?: string, answers?: unknown) => send('POST', `/approvals/${id}/decide`, { decision, reason, answers }),
+        decideApproval: (id: string, decision: string, reason?: string, answers?: unknown, expectedStage?: string | null) => send('POST', `/approvals/${id}/decide`, { decision, reason, answers, expectedStage }),
         withdrawApproval: (id: string, reason?: string) => send('POST', `/approvals/${id}/withdraw`, { reason }),
         // Attachment downloads are plain navigations, not fetches — the
         // browser handles the attachment disposition.

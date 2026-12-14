@@ -105,7 +105,7 @@ export interface ApprovalDecisionResponse {
 /** The approvals calls of the automation API, with the shapes this view reads. */
 export type ApprovalApi = Omit<ReturnType<typeof useAutomationApi>, 'getApproval' | 'decideApproval' | 'withdrawApproval'> & {
     getApproval: (id: string) => Promise<ApprovalDetailData>;
-    decideApproval: (id: string, decision: string, reason?: string, answers?: unknown) => Promise<ApprovalDecisionResponse>;
+    decideApproval: (id: string, decision: string, reason?: string, answers?: unknown, expectedStage?: string | null) => Promise<ApprovalDecisionResponse>;
     withdrawApproval: (id: string, reason?: string) => Promise<ApprovalDecisionResponse>;
 };
 

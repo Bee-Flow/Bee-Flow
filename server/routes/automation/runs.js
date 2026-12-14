@@ -15,7 +15,7 @@ const { entryDefinitionOf, resolveTriggerStepId } = require('../../usecases/auto
 const { resolveRunPolicy } = require('../../core/automationRunner/runPolicy');
 const { describeNoticeFor } = require('../../core/automationRunner/callerNotice');
 // Handoff 5 sharing: who may start, test and read the runs of an automation.
-const { makeAutomationAccess, roleSatisfies, mayStartRun } = require('../../automation/access');
+const { makeAutomationAccess, roleSatisfies, mayStartRun, runControls } = require('../../automation/access');
 const automationAccess = makeAutomationAccess({ store: automationStore });
 
 const { startCapped, pendingRunBody } = require('../../core/automationRunner/startCapped.mts');
@@ -354,8 +354,9 @@ router.get('/:id/runs', validate({ query: RunsQuery }), async (req, res) => {
         });
         if (counted) facets = segmentCounts(counted.status);
     }
+    const rows = await runRows.decorate(runs, { automation: a, viewerId: userId, canStart: mayStartRun(access) });
     res.json({
-        runs: await runRows.decorate(runs, { automation: a, viewerId: userId, canStart: mayStartRun(access) }),
+        runs: rows.map((row, i) => ({ ...row, ...runControls(runs[i], access, userId) })),
         nextCursor,
         myRole: access.role, canStart: mayStartRun(access),
         onlyMine: access.role === 'run',
@@ -369,15 +370,8 @@ router.get('/:id/runs', validate({ query: RunsQuery }), async (req, res) => {
  * failures across all of their automations without drilling in one by
  * one. Always scoped to the requesting user — no admin-wide endpoint.
  *
- * That last sentence still stands for THIS route and for /_runs/facets below,
- * and it must keep standing. The organisation-wide read that Studio → Runs &
- * log offers is a SEPARATE pair of endpoints (/_runs/org and
- * /_runs/org/facets, further down) with a permission check of its own. It was
- * built beside these rather than as a `?scope=org` on them for one reason: a
- * scope parameter on a route that is user-scoped by contract makes every
- * existing caller — the builder's history tab, the polling fallback in
- * useRunStream, the approvals backfill — one query-string away from returning
- * somebody else's runs.
+ * Organisation-wide history has separate endpoints and explicit permission
+ * checks. There is deliberately no scope switch on user-only routes.
  */
 router.get('/_runs/recent', validate({ query: RunsQuery }), async (req, res) => {
     const userId = req.session.user.id;

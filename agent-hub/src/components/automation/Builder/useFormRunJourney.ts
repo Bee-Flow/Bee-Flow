@@ -101,7 +101,7 @@ export default function useFormRunJourney(o: FormRunJourneyOptions) {
         typed: () => { typedRef.current = true; },
         back: () => setPrompt(null),
         decide: async (decision: string, reason?: string, answers?: unknown) => {
-            continued(await decideRunApproval(runId, decision, reason, answers), false);
+            continued(await decideRunApproval(runId, decision, reason, answers, s.approval), false);
         },
         withdraw: async () => { await discardRun(runId); follower.follow(runId); },
         discardAndClose: async () => { await discardRun(runId); follower.stop(); o.onClose({}); },

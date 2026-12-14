@@ -7,13 +7,13 @@ interface Cursor {
 }
 
 interface Filters {
-    viewer?: { userId?: string; groupIds?: string[] } | null;
+    viewer?: { userId?: string; groupIds?: string[]; orgId?: string | null } | null;
     org?: { orgId?: string } | null;
     status?: string | string[];
     cursor?: Cursor | null;
     appId?: string | null;
     automationId?: string | null;
-    projectId?: string | null;
+    projectId?: string | number | null;
     q?: string | null;
 }
 
@@ -30,6 +30,12 @@ function addScope({ org, viewer }: Filters, params: unknown[], conds: string[]) 
         params.push(org.orgId);
         conds.push(`organization_id = $${params.length}`);
     } else if (viewer && viewer.userId) {
+        // Historical rows retain the tenant where they were requested.
+        // A person who moved cannot carry their old seats to another tenant.
+        if (viewer.orgId !== undefined) {
+            params.push(viewer.orgId);
+            conds.push(`(organization_id IS NULL OR organization_id = $${params.length})`);
+        }
         const groupIds = Array.isArray(viewer.groupIds) ? viewer.groupIds.filter(Boolean) : [];
         params.push(viewer.userId);
         const uIdx = params.length;

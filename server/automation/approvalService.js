@@ -32,28 +32,19 @@ const { fallback, bestEffort } = require('../utils/bestEffort');
 const { hasRunnerPort, runnerPort } = require('../core/automationRunner/featurePorts');
 
 /**
- * Lazy backfill: a run paused before the approvals table existed (or whose
- * row failed to write) still needs a row the moment anything touches it.
- * The rendered prompt is recoverable from the awaiting step row's recorded
- * output; the rich extras are not — a backfilled row is plain by nature.
+ * Only old runs which predate profiles and have no approval record may
+ * get a plain legacy row. A current runner is still composing its routed
+ * snapshot just after it writes awaiting_approval. Backfilling then could
+ * replace a panel with an owner-only decision. A committed decision must
+ * never be re-opened during the handoff to the continuation either.
  */
-async function ensureApprovalForRun(run, automation) {
-    // NOT licence-gated, deliberately — and gating it would break the drain.
-    //
-    // This never originates work: the first line returns null unless the run
-    // is ALREADY parked at an approval step, which only happens after
-    // execApproval's Enterprise check passed (or on a row that predates it).
-    // All it does is materialise the record for a pause that already
-    // happened. Its three callers are the gated list route and the two
-    // deliberately-ungated approve-step paths — and those approve-step paths
-    // call it to MATERIALISE THE ROW THEY THEN DECIDE. A capability check here
-    // would therefore make an unlicensed org unable to finish a run it paused
-    // while licensed: exactly the stranding the asymmetric gate exists to
-    // prevent. The gate belongs at the mint sites (engine execApproval,
-    // appStudio requestApprovalStep), not here.
-    if (!run?.awaitingStepId) return null;
-    const existing = await automationStore.getApprovalForRunStep(run.id, run.awaitingStepId, { pendingOnly: true });
-    if (existing) return existing;
+async function ensureApprovalForRun(run, automation = null) {
+    if (!run?.awaitingStepId || run.status !== 'awaiting_approval') return null;
+    const existing = await automationStore.getApprovalForRunStep(run.id, run.awaitingStepId);
+    if (existing) return existing.status === 'pending' ? existing : null;
+    if (run.profile || run.runProfile) return null;
+    automation ||= await automationStore.getAutomation(run.automationId);
+    if (!automation || automation.userId !== run.userId) return null;
     let prompt = '';
     try {
         const steps = await automationStore.getRunSteps(run.id);
@@ -160,20 +151,7 @@ async function decide({ approval, run, deciderId, decision, reason = null, answe
     // carry its reason — "why did this never go out?" is asked weeks later by
     // someone who was not in the room.
     //
-    // NOT on source 'builder'. That is the legacy owner-scoped
-    // POST /runs/:runId/approve-step (routes/automation/webhooksAndRunOps.js),
-    // which has accepted reason-less rejections since it shipped, and the
-    // clients calling it are BROWSERS THAT ARE ALREADY RUNNING. Two of the
-    // three Reject controls in the already-released SPA send no reason at
-    // all — ExecutionsTable's ⋯ menu and ExecutionView both call
-    // approveStep(id, 'reject') with no third argument, and ApprovalActionBar
-    // sends undefined when its optional box is empty. Enforcing this on that
-    // endpoint 400s every one of them until the user happens to hard-reload,
-    // which is a breaking API change wearing the clothes of a validation fix.
-    //
-    // So the rule holds where the contract is new — 'studio', the Approvals
-    // panel, whose UI has always required the field — and the legacy endpoint
-    // keeps the contract it shipped with. ('nextcloud' only ever approves.)
+    // Older builders could reject without a reason. Keep that API contract.
     const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
     if (decision === 'reject' && !trimmedReason && source !== 'builder') {
         return outcome(400, { error: 'A reason is required to reject.', field: 'reason' });
@@ -195,6 +173,10 @@ async function decide({ approval, run, deciderId, decision, reason = null, answe
     // (recorded on the row, delivered via the on_decided hook, the
     // approval.decided event, or the deployment it guards).
     const runless = isRunless(approval);
+    if (!runless && run && ((approval.runId && approval.runId !== run.id)
+        || (run.awaitingStepId && approval.stepId && approval.stepId !== run.awaitingStepId))) {
+        return outcome(409, { code: 'approval_changed', error: 'The run moved on to a different approval.' });
+    }
     if (!runless && (!run || run.status !== 'awaiting_approval' || !run.awaitingStepId)) {
         // The run moved on without us (cancelled, decided elsewhere pre-table,
         // deleted). Close the row so the list stops advertising a decision

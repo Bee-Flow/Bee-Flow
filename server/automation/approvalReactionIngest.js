@@ -202,6 +202,7 @@ async function handleTalkReaction({ orgId, ncUid = null, payload = {} }) {
         if (approval.status !== 'pending') return verdict('already_decided', { status: approval.status });
 
         if (approval.isTest) return verdict('sandbox_approval');
+        if (approval.source === 'app_golive') return verdict('studio_decision_required');
         if (approval.organizationId && approval.organizationId !== orgId) return verdict('org_mismatch');
         // One person can have a seat in two stages. A reaction visible on
         // the first card must never approve the second stage as well.
@@ -236,7 +237,7 @@ async function handleTalkReaction({ orgId, ncUid = null, payload = {} }) {
 
         // ── The decision. THE existing path, not a parallel one. ─────────
         const approvalService = require('./approvalService');
-        const run = approval.runId ? await automationStore.getRun(approval.runId).catch((e) => fallback('automation/approvalReactionIngest:handleTalkReaction#2', e, null)) : null;
+        const run = approval.runId ? await automationStore.getRun(approval.runId) : null;
         const { code, body } = await approvalService.decide({
             approval,
             run,

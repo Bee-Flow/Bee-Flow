@@ -54,6 +54,9 @@ const Decision = z.preprocess((v) => {
 const Reason = worded('reason must be text.').trim().max(2000, 'A reason is at most 2000 characters.').optional();
 
 const ApproveStepBody = bodyOf({
+    expectedApprovalId: z.string().min(1).max(200).optional(),
+    expectedStepId: z.string().min(1).max(512).optional(),
+    expectedStage: z.string().max(200).nullish(),
     decision: Decision,
     reason: Reason,
     // The answers belong to the form the approval asked for, and the form

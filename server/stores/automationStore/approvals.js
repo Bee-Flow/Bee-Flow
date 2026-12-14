@@ -442,9 +442,13 @@ async function cancelOrphanedPendingApprovals() {
     return rows.map((r) => /** @type {NonNullable<ReturnType<typeof rowToApproval>>} */ (rowToApproval(r))); // a selected row maps, never to null
 }
 
-/** Append-only event log (requested/approved/rejected/expired/cancelled). */
-/** @param {(sql: string, params: unknown[]) => Promise<unknown>} [write] */
-async function appendApprovalAudit(/** @type {{ approvalId: string, runId?: string | null, stepId?: string | null, decidedBy?: string | null, decision: string, comment?: string | null, source?: string | null }} */ { approvalId, runId = null, stepId = null, decidedBy = null, decision, comment = null, source = null }, write = run) {
+/**
+ * Append-only event log (requested/approved/rejected/expired/cancelled).
+ * @param {{ approvalId: string, runId?: string | null, stepId?: string | null, decidedBy?: string | null, decision: string, comment?: string | null, source?: string | null }} event
+ * @param {(sql: string, params: unknown[]) => Promise<unknown>} [write]
+ */
+async function appendApprovalAudit(event, write = run) {
+    const { approvalId, runId = null, stepId = null, decidedBy = null, decision, comment = null, source = null } = event;
     await write(
         `INSERT INTO automation_approval_audit (id, approval_id, run_id, step_id, decided_by, decision, comment, source)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,

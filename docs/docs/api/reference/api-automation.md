@@ -857,6 +857,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `expectedStage` | string or null |  |  |
 | `decision` | one of `"approve"`, `"reject"` | yes |  |
 | `reason` | string or null |  |  |
 | `answers` | object or null |  |  |
@@ -1531,6 +1532,9 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `expectedApprovalId` | string |  | min length 1; max length 200 |
+| `expectedStepId` | string |  | min length 1; max length 512 |
+| `expectedStage` | string or null |  |  |
 | `decision` | one of `"approve"`, `"reject"` | yes |  |
 | `reason` | string |  | max length 2000 |
 | `answers` | any |  |  |

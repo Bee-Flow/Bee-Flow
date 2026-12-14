@@ -201,12 +201,12 @@ describe('ExecutionsTable — the ⋯ menu on a waiting run', () => {
         await waitFor(() => expect(apiMock.approveRun).toHaveBeenCalledWith('r9', 'reject'));
     });
 
-    it('keeps a STEP-level rejection out of the list — it needs a reason, so it opens the run', () => {
+    it('a step-level decision always opens the question before allowing an answer', () => {
         renderTable([run({ status: 'awaiting_approval' })]);
         openMenu();
         expect(screen.getByRole('menuitem', { name: 'Review & decide' })).toBeTruthy();
         expect(screen.queryByRole('menuitem', { name: 'Reject' })).toBeNull();
-        expect(screen.getByRole('menuitem', { name: 'Approve' })).toBeTruthy();
+        expect(screen.queryByRole('menuitem', { name: 'Approve' })).toBeNull();
     });
 });
 

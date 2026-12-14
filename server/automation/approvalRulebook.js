@@ -250,19 +250,16 @@ function panelProgress(approval, votes) {
 }
 
 function canDecide(approval, viewer) {
-    if (!approval || !viewer?.userId) return false;
+    if (!inScope(approval, viewer)) return false;
+    if (approval.isTest) return approval.ownerId === viewer.userId
+        || (approval.sandboxUserId || approval.assigneeUserId) === viewer.userId;
     // Four-eyes before every shape below: a deploy's requester holds no
     // decision on it, whatever seat, ownership or admin right they also hold.
     if (isOwnDeploymentRequest(approval, viewer.userId)) return false;
-    // Staged rows: only the CURRENT stage's people may act. Someone seated in
-    // stage 3 has no vote while stage 1 is running — being asked later is not
-    // being asked now.
+    // Only the current stage votes. The owner and admins may watch.
     if (hasStages(approval)) {
         return isSeatedInStage(currentStage(approval), viewer);
     }
-    // Panel rows: the PANEL is the authority. Owner and org admin keep view
-    // and withdraw rights, but cannot vote a seat they do not hold — an
-    // "everyone must approve" that the owner can bypass is theatre.
     if (hasPanel(approval)) {
         if ((approval.stage || 'panel') === 'final') return isFinalApprover(approval, viewer);
         return isSeatedOnPanel(approval, viewer);
@@ -286,39 +283,39 @@ function canDecide(approval, viewer) {
     return false;
 }
 
-/**
- * Read-visibility: decide rights, PLUS the requester watching their own ask
- * (an app's request_approval records the real viewer as requestedBy — they
- * authored the request's contents, so seeing its fate leaks nothing). View
- * only: requestedBy never satisfies canDecide, and an `anon:` id never
- * reaches here with a session at all.
- */
+/** Requesters and chain participants may watch even when they cannot decide. */
 function canView(approval, viewer) {
-    if (!approval || !viewer?.userId) return false;
+    if (!inScope(approval, viewer)) return false;
+    if (approval.isTest && approval.organizationId && viewer.isOrgAdminOfOrg?.(approval.organizationId)) return true;
     if (canDecide(approval, viewer)) return true;
     if (approval.requestedBy && approval.requestedBy === viewer.userId) return true;
-    // A staged approval is watchable by everyone it concerns for its whole
-    // life — the owner, an org admin, and every seat in every stage, whether
-    // their turn has come, passed, or was skipped.
+    if (!hasStages(approval) && !hasPanel(approval)) return false;
+    if (approval.ownerId === viewer.userId) return true;
+    if (approval.organizationId && viewer.isOrgAdminOfOrg?.(approval.organizationId)) return true;
+    if (hasStages(approval)) return isChainParticipant(approval, viewer);
+    return isSeatedOnPanel(approval, viewer) || isFinalApprover(approval, viewer);
+}
+
+// HTTP viewers carry the current organisation, including null for personal
+// accounts. Internal seat-only checks prove the organisation at their boundary.
+function inScope(approval, viewer) {
+    return !!approval && !!viewer?.userId && (!approval.organizationId || viewer.orgId === undefined
+        || viewer.orgId === approval.organizationId);
+}
+
+/** A decision control is only useful while this person can still cast a vote. */
+function hasOpenSeat(approval, viewer, votes) {
     if (hasStages(approval)) {
-        if (approval.ownerId === viewer.userId) return true;
-        if (approval.organizationId && typeof viewer.isOrgAdminOfOrg === 'function'
-            && viewer.isOrgAdminOfOrg(approval.organizationId)) return true;
-        return isChainParticipant(approval, viewer);
+        const stage = currentStage(approval);
+        return !!stage && seatIndexFor(stage.approvers || [], votes.filter(v => v.stage === stage.key), viewer) >= 0;
     }
-    // Panel rows narrow canDecide to the current stage — but the owner, the
-    // org admin, every seat and the final approver may all WATCH throughout.
-    if (hasPanel(approval)) {
-        if (approval.ownerId === viewer.userId) return true;
-        if (approval.organizationId && typeof viewer.isOrgAdminOfOrg === 'function'
-            && viewer.isOrgAdminOfOrg(approval.organizationId)) return true;
-        if (isSeatedOnPanel(approval, viewer) || isFinalApprover(approval, viewer)) return true;
-    }
-    return false;
+    if (!hasPanel(approval)) return true;
+    if (approval.stage === 'final') return !votes.some(v => v.stage === 'final' && v.voterId === viewer.userId);
+    return seatIndexFor(approval.approvers, votes.filter(v => v.stage === 'panel'), viewer) >= 0;
 }
 
 module.exports = {
-    isRunless, isOwnDeploymentRequest, deploymentRequesterId, votableSeatCount,
+    inScope, hasOpenSeat, isRunless, isOwnDeploymentRequest, deploymentRequesterId, votableSeatCount,
     hasPanel, isSeatedOnPanel, isFinalApprover,
     hasStages, currentStage, isSeatedInStage, isChainParticipant, evaluateStage, seatIndexFor,
     evaluatePanel, mergeVoteAnswers, voteSummary, neededVotes, panelProgress, canDecide, canView,
@@ -336,6 +333,7 @@ module.exports = {
  * @typedef ApprovalViewer  who is asking
  * @property {string} [userId]
  * @property {string[]} [groupIds]
+ * @property {string|null} [orgId]
  * @property {(orgId: string) => boolean} [isOrgAdminOfOrg]
  */
 
@@ -357,6 +355,8 @@ module.exports = {
  * @typedef ApprovalLike  the parts of an approval row this rulebook reads
  * @property {string|null} [source]
  * @property {string|null} [requestedBy]
+ * @property {boolean} [isTest]
+ * @property {string|null} [sandboxUserId]
  * @property {string|null} [ownerId]
  * @property {string|null} [organizationId]
  * @property {string|null} [status]

@@ -79,18 +79,32 @@ function SnapshotBar({ runId, stepId, isTest, runStep, onFollowRun }: SnapshotBa
             </div>
         );
     }
-    // No snapshot (a run paused before approvals had rows, or one the reader
-    // may not open): the decision still works, without extra questions.
     const snap: PendingApprovalSnapshot | null = query.data ?? null;
+    if (!snap || query.isError || (snap.stepId && snap.stepId !== stepId)) {
+        return (
+            <div role="status" className="mx-3 my-2 flex items-center justify-between gap-3 rounded-lg border border-[var(--border-default)] p-3 text-xs">
+                {t('automation_library.approval_unavailable', 'The current approval could not be verified.')}
+                <button type="button" className="shrink-0 rounded-md border border-[var(--border-default)] px-2 py-1 hover:bg-[var(--bg-tertiary)]"
+                    disabled={query.isFetching} onClick={() => { void query.refetch(); onFollowRun?.(runId); }}>
+                    {t('studio_misc.runview.try_again', 'Try again')}
+                </button>
+            </div>
+        );
+    }
     return (
         <ApprovalActionBar
+            key={`${snap.approvalId}:${snap.stage}`}
             runId={runId}
             stepId={stepId}
-            prompt={snap?.prompt || recordedPrompt(runStep)}
-            fields={snap ? snap.fields as ApprovalField[] : null}
-            canDecide={snap ? snap.canDecide : true}
-            waitingOn={snap?.waitingOn ?? null}
-            isTest={snap ? snap.isTest : isTest}
+            approvalId={snap.approvalId}
+            stage={snap.stage}
+            detailsMd={snap.detailsMd}
+            canWithdraw={snap.canAct}
+            prompt={snap.prompt || recordedPrompt(runStep)}
+            fields={snap.fields as ApprovalField[]}
+            canDecide={snap.canDecide}
+            waitingOn={snap.waitingOn}
+            isTest={snap.isTest || isTest}
             onFollowRun={onFollowRun}
             // A vote leaves the run waiting: read who it waits on now.
             onResolved={() => { void query.refetch(); }}

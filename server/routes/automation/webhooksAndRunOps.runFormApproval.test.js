@@ -27,7 +27,9 @@ let RUNS = {};
 let STEPS = {};
 let APPROVAL = null;
 let SESSIONS = [];
-let WORKING = { id: 'a1', userId: 'user1', definition: { steps: [{ id: 'ap_1', type: 'approval', approval: { fields: [{ name: 'po', label: 'CHANGED IN THE BUILDER' }] } }] } };
+let votes = [];
+let status = null;
+let WORKING = { organizationId: 'org1', id: 'a1', userId: 'user1', definition: { steps: [{ id: 'ap_1', type: 'approval', approval: { fields: [{ name: 'po', label: 'CHANGED IN THE BUILDER' }] } }] } };
 const calls = { updateRun: [], resume: [] };
 const later = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -38,6 +40,8 @@ function reset() {
     STEPS = { r1: [{ stepId: 'fp_2', status: 'awaiting_form', output: { form: PAGE } }] };
     APPROVAL = null;
     SESSIONS = [];
+    votes = [];
+    status = null;
     WORKING = { ...WORKING, version: undefined };
     calls.updateRun.length = 0;
     calls.resume.length = 0;
@@ -51,11 +55,16 @@ before(() => {
     swap(automationStore, 'getAutomation', async () => ({ ...WORKING }));
     swap(automationStore, 'getRunSteps', async (id) => (STEPS[id] || []).map((s) => ({ ...s })));
     swap(automationStore, 'getLatestRunInChain', async (id) => (RUNS[id] ? { ...RUNS[id] } : null));
-    swap(automationStore, 'getPendingApprovalIdsForRuns', async () => new Map());
+    swap(automationStore, 'getApprovalVotes', async () => votes);
+    swap(automationStore, 'listSharesForAutomation', async () => [
+        { principalType: 'user', principalId: 'ed', role: 'edit' },
+        { principalType: 'user', principalId: 'tester', role: 'run' },
+    ]);
+    swap(require('../../auth/permissions'), 'hasPermission', async () => false);
     swap(automationStore, 'getApprovalForRunStep', async (runId, stepId) => (APPROVAL && APPROVAL.runId === runId && APPROVAL.stepId === stepId ? { ...APPROVAL } : null));
     swap(automationStore, 'getFormSessionsForJourney', async () => SESSIONS);
     swap(automationStore, 'updateRun', async (id, updates) => { calls.updateRun.push({ id, updates }); if (RUNS[id]) Object.assign(RUNS[id], updates); return true; });
-    swap(userStore, 'getUser', async (id) => ({ id, organizationId: 'org1', groups: '["g-finance"]', orgRole: 'member' }));
+    swap(userStore, 'getUser', async (id) => ({ id, status, organizationId: 'org1', groups: '["g-finance"]', orgRole: 'member' }));
     swap(runner, 'resumeFromStep', async (runId, stepId, opts) => {
         calls.resume.push({ runId, stepId, opts });
         RUNS.r2 = { id: 'r2', userId: 'user1', automationId: 'a1', status: 'running', rootRunId: 'r1', mode: 'live' };
@@ -71,6 +80,7 @@ const { onAny } = require('../../core/runEventBus');
 after(() => { restore(); setImmediate(() => process.exit(process.exitCode || 0)); });
 
 const getForm = runRoute(router, 'get', '/runs/:runId/form');
+const postApproval = runRoute(router, 'post', '/runs/:runId/approve-step');
 const postForm = runRoute(router, 'post', '/runs/:runId/form');
 const getRun = runRoute(router, 'get', '/runs/:id');
 const req = (params, body = {}, userId = 'user1') => ({ params, body, query: {}, session: { user: { id: userId } } });
@@ -91,6 +101,8 @@ test('a journey waiting on an approval shows it from the row snapshot, decidable
     assert.strictEqual(res.body.waiting, false);
     const p = res.body.pendingApproval;
     assert.strictEqual(p.approvalId, 'apr_1');
+    assert.strictEqual(p.stepId, 'ap_1');
+    assert.strictEqual(p.stage, null);
     assert.strictEqual(p.prompt, 'Approve the order?');
     assert.strictEqual(p.detailsMd, '**Total** 120');
     // The approver decides on what was ASKED, never on today's working copy.
@@ -185,4 +197,60 @@ test('respond "created": 202 with the child id at once; the answered leg closes 
     assert.strictEqual(finished.continuedBy, 'r2');
     await later(250);
     assert.strictEqual(calls.updateRun.filter((u) => u.id === 'r1').length, 1, 'closed once, not again when the child ended');
+});
+
+test('an editor can see the pause but cannot decide a request addressed to a colleague', async () => {
+    reset();
+    waitOnApproval({ assigneeUserId: 'finance' });
+    const read = await getForm(req({ runId: 'r1' }, {}, 'ed'), makeRes());
+    assert.strictEqual(read.body.pendingApproval.canDecide, false);
+    assert.strictEqual(read.body.canAct, true);
+    for (const decision of ['approve', 'reject']) {
+        const res = await postApproval(req({ runId: 'r1' }, { decision }, 'ed'), makeRes());
+        assert.strictEqual(res.statusCode, 403, JSON.stringify(res.body));
+    }
+    assert.strictEqual(calls.resume.length, 0);
+});
+
+test('a run share lets the sandbox tester decide alongside the owner', async () => {
+    reset();
+    RUNS.r1.startedByUserId = 'tester';
+    waitOnApproval({ isTest: true, sandboxUserId: 'tester', assigneeUserId: 'tester' });
+    const read = await getForm(req({ runId: 'r1' }, {}, 'tester'), makeRes());
+    assert.strictEqual(read.body.pendingApproval.canDecide, true);
+    const submit = id => postApproval(req({ runId: 'r1' }, { decision: 'approve' }, id), makeRes());
+    assert.strictEqual((await submit('user1')).statusCode, 400);
+    assert.strictEqual((await submit('ed')).statusCode, 403);
+    const tester = await submit('tester');
+    assert.strictEqual(tester.statusCode, 400, JSON.stringify(tester.body));
+    assert.ok(tester.body.fieldErrors.length, 'only a current voter gets to validation of the snapshot');
+    status = 'suspended';
+    assert.strictEqual((await submit('tester')).statusCode, 403);
+});
+
+test('a stale action cannot follow a later approval, step or stage in the same journey', async () => {
+    reset();
+    waitOnApproval({ stage: 's2', stages: [{ key: 's2', approvers: [{ userId: 'user1' }] }] });
+    for (const stale of [{ expectedStage: 's1' }, { expectedStage: null }, { expectedStepId: 'different' }, { expectedApprovalId: 'prior' }]) {
+        const res = await postApproval(req({ runId: 'r1' }, { decision: 'approve', ...stale }), makeRes());
+        assert.strictEqual(res.statusCode, 409);
+        assert.strictEqual(res.body.code, 'approval_changed');
+    }
+    const read = () => getForm(req({ runId: 'r1' }), makeRes());
+    const current = (await read()).body.pendingApproval;
+    assert.strictEqual(current.canDecide, true);
+    assert.strictEqual(current.stage, 's2');
+    votes = [{ voterId: 'user1', stage: 's2', seatIndex: 0 }];
+    assert.strictEqual((await read()).body.pendingApproval.canDecide, false);
+    assert.strictEqual(calls.resume.length, 0);
+});
+
+test('backfill never creates an unassigned replacement during handoff or snapshot creation', async () => {
+    reset();
+    waitOnApproval({ status: 'approved' });
+    const submit = () => postApproval(req({ runId: 'r1' }, { decision: 'approve' }), makeRes());
+    assert.strictEqual((await submit()).statusCode, 409);
+    APPROVAL = null;
+    RUNS.r1.profile = { kind: 'production' };
+    assert.strictEqual((await submit()).statusCode, 409);
 });

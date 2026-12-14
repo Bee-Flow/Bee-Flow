@@ -41,7 +41,10 @@ mock(path.join(SERVER, 'stores/automationStore'), {
             && String(d.externalRef.messageId) === String(messageId)) ? d : null;
     },
     getApproval: async (id) => (state.approval && state.approval.id === id ? state.approval : null),
-    getRun: async () => null,
+    getRun: async () => {
+        if (state.unavailable) throw new Error('Temporary outage');
+        return null;
+    },
     claimPendingTalkDeliveries: async limit => state.deliveriesForPoll.splice(0, limit),
     claimTalkNudge: async id => {
         if (state.nudged.has(id)) return false;
@@ -84,6 +87,7 @@ function setup({ approval, delivery, users } = {}) {
     rec.decides = []; rec.replies = [];
     state.nudged = new Set();
     state.ownerOrg = 'org1';
+    state.unavailable = false;
     state.approval = approval || {
         id: 'apr_1', status: 'pending', organizationId: 'org1', ownerId: 'owner',
         prompt: 'Pay it?', fields: null, runId: null, stages: STAGES, stage: 's1',
@@ -348,4 +352,21 @@ test('a persistent reaction gives one hint, and the original tenant is required 
     state.ownerOrg = 'org2';
     state.deliveriesForPoll = [state.delivery];
     assert.equal((await ingest.pollTalkReactions()).checked, 0);
+});
+
+test('transient run read failures never masquerade as a missing run during Talk approval', async () => {
+    setup();
+    state.approval.runId = 'run1';
+    state.unavailable = true;
+    const result = await ingest.handleTalkReaction({ orgId: 'org1', ncUid: 'ada', payload: reaction() });
+    assert.equal(result.outcome, 'error');
+    assert.equal(rec.decides.length, 0);
+});
+
+test('an app go-live requires its second-person check in Studio', async () => {
+    setup();
+    state.approval.source = 'app_golive';
+    const result = await ingest.handleTalkReaction({ orgId: 'org1', ncUid: 'ada', payload: reaction() });
+    assert.equal(result.outcome, 'studio_decision_required');
+    assert.equal(rec.decides.length, 0);
 });

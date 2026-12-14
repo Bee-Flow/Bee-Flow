@@ -40,6 +40,7 @@ const USERS = {
     both: { id: 'both', organizationId: 'org1', groups: ['g-fin'] },
     adm: { id: 'adm', organizationId: 'org1', groups: [] },
     stranger: { id: 'stranger', organizationId: 'org1', groups: [] },
+    disabled: { id: 'disabled', organizationId: 'org1', groups: ['g-fin'], status: 'suspended' },
     outsider: { id: 'outsider', organizationId: 'org2', groups: ['g-fin'] },
     otherAdmin: { id: 'otherAdmin', organizationId: 'org2', groups: [] },
 };
@@ -56,6 +57,7 @@ function build({ shares = SHARES, users = USERS, admins = ['adm', 'otherAdmin'],
     const calls = { getUser: 0, hasPermission: 0, listShares: 0 };
     const access = makeAutomationAccess({
         store: {
+            getAutomation: async () => A,
             async listSharesForAutomation() {
                 calls.listShares++;
                 if (failShares) throw new Error('db down');
@@ -107,7 +109,8 @@ test('a lookup that fails is no role, never a guess', async () => {
     const { access } = build({ failShares: true });
     assert.deepStrictEqual(await access.roleFor(A, 'ed'), { role: null, via: null });
     const throwingUsers = makeAutomationAccess({
-        store: { listSharesForAutomation: async () => SHARES },
+        store: {
+            getAutomation: async () => A, listSharesForAutomation: async () => SHARES },
         getUser: async () => { throw new Error('users down'); },
         hasPermission: async () => true,
     });
@@ -200,4 +203,17 @@ test('mayStartRun: run, edit and owner start a run; view, nothing and nonsense d
     for (const role of ['view', null, undefined, 'admin']) assert.strictEqual(mayStartRun(role), false, String(role));
     assert.strictEqual(mayStartRun({ role: 'view', runShare: true }), true, 'a run share beside a view share');
     assert.strictEqual(mayStartRun({ role: 'view' }), false);
+});
+
+test('current membership and run ownership determine whether a combined viewer and starter may act', async () => {
+    const { access } = build({ admins: ['disabled'] });
+    assert.strictEqual((await access.roleFor(A, 'disabled')).role, null);
+    const req = { session: { user: { id: 'both' } } };
+    const res = { status(code) { assert.strictEqual(code, 403); return this; }, json() {} };
+    const own = { userId: 'owner', automationId: A.id, startedByUserId: 'both' };
+    const other = { ...own, startedByUserId: 'ron' };
+    assert.ok(await access.runGuard(req, res, own, 'act'));
+    assert.ok(await access.runGuard(req, res, other, 'read'));
+    assert.strictEqual(await access.runGuard(req, res, other, 'act'), null);
+    assert.strictEqual(await access.runGuard(req, res, own, 'edit'), null);
 });

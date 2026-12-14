@@ -115,8 +115,8 @@ async function finishCommittedDecision(decided, call) {
     if (deciderId !== approval.ownerId) {
         const { notifyApproval, automationForApproval } = require('./approvalNotify');
         await notifyApproval({
-            approval: decided || approval,
-            automation: await automationForApproval(approval),
+            approval: decided,
+            automation: await automationForApproval(decided),
             recipientIds: [approval.ownerId],
             category: 'heads_up',
             title: decision === 'approve'
@@ -159,7 +159,7 @@ async function rejectHasBranch(run, stepId) {
     if (!run?.automationId || !stepId) return false;
     try {
         const { automationToResume } = require('../core/automationRunner/resume');
-        const automation = await automationToResume(run);
+        const automation = await automationToResume({ ...run, automationId: run.automationId });
         const edges = Array.isArray(automation?.definition?.edges) ? automation.definition.edges : [];
         return edges.some((/** @type {{ from?: string, label?: string } | null} */ e) => e && e.from === stepId && e.label === ON_REJECTED_LABEL);
     } catch (e) {

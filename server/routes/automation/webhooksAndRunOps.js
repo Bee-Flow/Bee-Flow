@@ -10,7 +10,7 @@ const { validate } = require('../../core/http/validate');
 const { bodyOf } = require('../../core/http/schemaParts');
 const { HttpError } = require('../../core/http/errors');
 // Handoff 5 sharing: what a role may do with an automation and its runs.
-const { makeAutomationAccess, mayReadRun, roleSatisfies } = require('../../automation/access');
+const { makeAutomationAccess, mayReadRun, mayActOnRun, mayStartRun, runControls, roleSatisfies } = require('../../automation/access');
 const { isTestRun } = require('../../core/automationRunner/definitionForRun');
 const { assertCanReadRunData, redactRunForViewer, redactStepsForViewer, redactChainStepsForViewer } = require('../../auth/callerRunVisibility');
 const { envInt } = require('../../utils/envNumber.mts');
@@ -164,12 +164,13 @@ router.delete('/:id/form/:token', async (req, res) => {
 router.get('/runs/:id', async (req, res) => {
     const run = await automationStore.getRun(req.params.id);
     if (!run) return res.status(404).json({ error: 'Not found' });
-    if (!await runAccess(req, res, run, 'read')) return;
+    const access = await runAccess(req, res, run, 'read');
+    if (!access) return;
     // Opened from the history, this row stands for the whole journey — so
     // it reports the outcome of the leg that ran LAST, not the 'success'
     // this leg recorded when it handed off to the one that continued it.
     const leg = await automationStore.getLatestRunInChain(run.id).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon', e, null));
-    if (leg && leg.id !== run.id) {
+    if (leg && leg.id !== run.id && leg.userId === run.userId && leg.automationId === run.automationId) {
         Object.assign(run, {
             journeyRunId: leg.id,
             status: leg.status,
@@ -191,19 +192,19 @@ router.get('/runs/:id', async (req, res) => {
                 : null,
         });
     }
-    // Handoff 5: the approval a waiting run waits on, for "send reminder".
-    if (run.status === 'awaiting_approval' && typeof automationStore.getPendingApprovalIdsForRuns === 'function') {
-        const pending = await automationStore.getPendingApprovalIdsForRuns([run.journeyRunId || run.id]).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon#2', e, null));
-        run.approvalId = pending?.get(run.journeyRunId || run.id) || null;
-    }
     await addRunViewFacts(req.session, run);
-    res.json({ run: { ...redactRunForViewer(run, req.session.user.id), canStart: (await automationAccess.canStartById(run.automationId, req.session.user.id, req.session)) === true } });
+    const viewerId = req.session.user.id;
+    const canStart = access.via === 'owner'
+        ? (await automationAccess.canStartById(run.automationId, viewerId, req.session)) === true
+        : mayStartRun(access);
+    res.json({ run: { ...redactRunForViewer(run, viewerId), ...runControls(run, access, viewerId), canStart } });
 });
 
 router.get('/runs/:id/steps', async (req, res) => {
     const run = await automationStore.getRun(req.params.id);
     if (!run) return res.status(404).json({ error: 'Not found' });
-    if (!await runAccess(req, res, run, 'read')) return;
+    const access = await runAccess(req, res, run, 'read');
+    if (!access) return;
     // The WHOLE journey, not just this leg. An automation that paused on a form
     // continues in a child run, and each leg only records the steps it
     // dispatched live — so reading one leg shows a timeline full of holes
@@ -215,8 +216,9 @@ router.get('/runs/:id/steps', async (req, res) => {
     // the steps that actually existed then, not the current definition.
     // Falls back to the current definition for legacy runs whose version
     // predates version snapshotting.
-    let definition = await automationStore.getVersionDefinition(run.automationId, run.version);
-    if (!definition) {
+    const maySeeFlow = roleSatisfies(access.role, 'view');
+    let definition = maySeeFlow ? await automationStore.getVersionDefinition(run.automationId, run.version) : null;
+    if (maySeeFlow && !definition) {
         const a = await automationStore.getAutomation(run.automationId);
         definition = a?.definition || null;
     }
@@ -323,29 +325,13 @@ router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: bodyOf
     }
 });
 
-/**
- * Approve / reject the step an awaiting_approval run is paused on.
- *
- * Body: { decision: 'approve' | 'reject', reason?: string }
- * Returns the new run row produced by resumeFromStep — note this is a
- * CHILD run, linked to the original via parent_run_id; the original row
- * stays in `awaiting_approval` so the lineage is intact.
- *
- * The user must own the automation (org-level approve-anyone-else's-run
- * is intentionally NOT supported here — that requires per-step ACLs).
- */
-/**
- * The run an action addressed at `runId` should actually operate on: the newest
- * leg of its journey. For a run that was never paused this is the run itself.
- * Falls back to the addressed row if the chain lookup fails, so an action never
- * breaks on a bookkeeping problem.
- * @param {string} runId
- */
+/** The current leg of the journey. A failed read must never target an earlier leg. */
 async function resolveActionableRun(runId) {
     const addressed = await automationStore.getRun(runId);
     if (!addressed) return null;
-    const leg = await automationStore.getLatestRunInChain(runId).catch((e) => fallback('routes/automation/webhooksAndRunOps:resolveActionableRun', e, null));
-    return (leg && leg.userId === addressed.userId) ? leg : addressed;
+    const leg = await automationStore.getLatestRunInChain(runId);
+    if (!leg) return addressed;
+    return leg.userId === addressed.userId && leg.automationId === addressed.automationId ? leg : null;
 }
 
 router.post('/runs/:runId/approve-step', validate({ body: ApproveStepBody }), async (req, res) => {
@@ -357,12 +343,8 @@ router.post('/runs/:runId/approve-step', validate({ body: ApproveStepBody }), as
     // genuinely waiting sits one link further down.
     const original = await resolveActionableRun(req.params.runId);
     if (!original) return res.status(404).json({ error: 'Run not found' });
-    // Owner-only here BY DESIGN: runs are owner-scoped surfaces (GET
-    // /runs/:id 403s everyone else), so this route can only ever be
-    // reached by the owner. Assignees, group members and org admins
-    // decide through POST /api/automation/approvals/:id/decide, whose
-    // auth matrix lives in approvalService.canDecide.
-    if (!await runAccess(req, res, original, 'edit')) return;
+    // A run role gives visibility. Only the current approver may decide.
+    if (!await runAccess(req, res, original, 'read')) return;
     if (original.status !== 'awaiting_approval') {
         return res.status(409).json({ error: `Run is in ${original.status} state, not awaiting_approval` });
     }
@@ -372,11 +354,16 @@ router.post('/runs/:runId/approve-step', validate({ body: ApproveStepBody }), as
 
     const { decision, reason, answers, respond } = req.body;
     const approvalService = require('../../automation/approvalService');
-    const automation = await automationStore.getAutomation(original.automationId).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon#6', e, null));
-    // Runs paused before the approvals table existed have no row yet —
-    // ensure one so the decision lands in the audit trail like any other.
-    const approval = await approvalService.ensureApprovalForRun(original, automation);
-    if (!approval) return res.status(409).json({ error: 'Run has no recorded awaiting step' });
+    const viewer = await require('../../automation/pausedRunFacts.mts').approvalViewerFor(req.session);
+    const approval = await approvalService.ensureApprovalForRun(original);
+    if (!approval || (req.body.expectedStepId !== undefined && req.body.expectedStepId !== original.awaitingStepId)
+        || (req.body.expectedApprovalId !== undefined && req.body.expectedApprovalId !== approval.id)
+        || (req.body.expectedStage !== undefined && req.body.expectedStage !== (approval.stage ?? null))) {
+        return res.status(409).json({ code: 'approval_changed', error: 'The request changed. Review the current approval.' });
+    }
+    if (!approvalService.canDecide(approval, viewer)) {
+        return res.status(403).json({ error: 'You cannot decide this approval.' });
+    }
 
     const { code, body } = await approvalService.decide({
         approval,
@@ -419,13 +406,15 @@ router.post('/runs/:runId/approve-step', validate({ body: ApproveStepBody }), as
 router.get('/runs/:runId/form', async (req, res) => {
     const run = await resolveActionableRun(req.params.runId);
     if (!run) return res.status(404).json({ error: 'Not found' });
-    if (!await runAccess(req, res, run, 'read')) return;
+    const access = await runAccess(req, res, run, 'read');
+    if (!access) return;
     assertCanReadRunData(run, req.session.user.id, 'see or answer its form');
     const pending = await pendingFormPage(run);
     return res.json({
         runId: run.id,
         status: run.status,
         ...(pending ? { waiting: true, stepId: pending.stepId, form: pending.form } : { waiting: false }),
+        canAct: mayActOnRun(run, access, req.session.user.id),
         ...await formJourneyExtras(req.session, run),
     });
 });
@@ -572,8 +561,7 @@ router.post('/runs/:runId/cancel', validate({ body: CancelRunBody }), async (req
     // (so the inbox agrees), notifies whoever was asked, and flips the run.
     if (original.status === 'awaiting_approval') {
         const approvalService = require('../../automation/approvalService');
-        const a = await automationStore.getAutomation(original.automationId).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon#8', e, null));
-        const approval = await approvalService.ensureApprovalForRun(original, a);
+        const approval = await approvalService.ensureApprovalForRun(original);
         if (!approval) return res.status(409).json({ error: 'Run is not awaiting approval.' });
         const { code, body } = await approvalService.withdraw({
             approval, deciderId: userId, reason: req.body.reason, source: 'builder',

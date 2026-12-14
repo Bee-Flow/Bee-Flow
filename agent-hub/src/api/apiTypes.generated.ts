@@ -1290,6 +1290,7 @@ export interface ApiOperations {
     'POST /api/automation/approvals/{id}/decide': Op<{ id: string | number }, UndeclaredQuery, {
         answers?: Record<string, unknown> | null;
         decision: 'approve' | 'reject';
+        expectedStage?: string | null;
         reason?: string | null;
     }>;
     'GET /api/automation/approvals/{id}/files/{fileId}': Op<{ id: string | number; fileId: string | number }>;
@@ -1560,6 +1561,9 @@ export interface ApiOperations {
     'POST /api/automation/runs/{runId}/approve-step': Op<{ runId: string | number }, UndeclaredQuery, {
         answers?: unknown;
         decision: 'approve' | 'reject';
+        expectedApprovalId?: string;
+        expectedStage?: string | null;
+        expectedStepId?: string;
         reason?: string;
         respond?: 'created' | 'finished';
     }>;

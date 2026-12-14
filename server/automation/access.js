@@ -45,6 +45,7 @@
 'use strict';
 
 const log = require('../telemetry/log');
+const { isActiveAccount } = require('../auth/accountStatusGate');
 const { fallback } = require('../utils/bestEffort');
 const { HttpError } = require('../core/http/errors');
 
@@ -148,7 +149,7 @@ function makeAutomationAccess(overrides = {}) {
         if (automation.userId === userId) return { role: 'owner', via: 'owner' };
         try {
             const user = await getUser(userId);
-            if (!user) return NONE;
+            if (!isActiveAccount(user)) return NONE;
             const orgId = await organisationOf(automation);
             if (!orgId || user.organizationId !== orgId) return NONE;
             // Checked, not inferred: the real groups and roles, the same
@@ -228,9 +229,8 @@ function makeAutomationAccess(overrides = {}) {
         if (run.userId === me) return { role: 'owner', via: 'owner' };
         const a = await store().getAutomation(run.automationId).catch((e) => fallback('automation/access:runGuard', e, null));
         const acc = a ? await roleFor(a, me, { session: req.session }) : NONE;
-        const own = acc.role === 'run' && isOwnRun(run, me);
         const ok = need === 'edit' ? roleSatisfies(acc.role, 'edit')
-            : need === 'act' ? (roleSatisfies(acc.role, 'edit') || own)
+            : need === 'act' ? mayActOnRun(run, acc, me)
                 : mayReadRun(run, acc, me);
         if (ok) return acc;
         res.status(403).json({ error: 'Forbidden', code: 'automation_forbidden', need: need === 'read' ? 'view' : 'edit' });
@@ -289,6 +289,19 @@ function mayReadRun(run, access, userId) {
     return access.role === 'run' && isOwnRun(run, userId);
 }
 
+/** A participant can act on their own runs even if they also have a view share. */
+function mayActOnRun(run, access, userId) {
+    return roleSatisfies(access?.role, 'edit') || (mayStartRun(access) && isOwnRun(run, userId));
+}
+
+function runControls(run, access, userId) {
+    return {
+        canAct: mayActOnRun(run, access, userId),
+        canConfirm: roleSatisfies(access?.role, 'edit'),
+        canOpenEditor: roleSatisfies(access?.role, 'view'),
+    };
+}
+
 const defaultAccess = makeAutomationAccess();
 
 module.exports = {
@@ -303,6 +316,8 @@ module.exports = {
     makeAutomationAccess,
     projectForViewer,
     mayReadRun,
+    mayActOnRun,
+    runControls,
     isOwnRun,
     canAccessAutomation: defaultAccess.canAccessAutomation,
     roleFor: defaultAccess.roleFor,

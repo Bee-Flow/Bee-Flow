@@ -49,6 +49,10 @@ export interface RunRowData {
     approvalId?: string | null;
     /** May the reader run it again? The server's answer (runAccess.ts); absent = not known. */
     canStart?: boolean | null;
+    canAct?: boolean;
+    canConfirm?: boolean;
+    canOpenEditor?: boolean;
+    dataHidden?: boolean;
 }
 
 export interface RunStepRecord {

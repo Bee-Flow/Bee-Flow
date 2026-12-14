@@ -82,6 +82,9 @@ before(() => {
     swap(userStore, 'getUser', async (id) => USERS[id] || null);
     swap(permissions, 'hasPermission', async (id, perm) => perm === 'manage_automations' && id === 'adm');
     swap(automationStore, 'getRunSteps', async () => []);
+    swap(automationStore, 'getRunsInChain', async id => [RUNS[id]]);
+    swap(automationStore, 'getRunStepsForChain', async id => [{ runId: id, stepId: 's1', status: 'success' }]);
+    swap(automationStore, 'getVersionDefinition', async () => A1.definition);
     // The runner itself is not what this file is about: record what was started.
     swap(require('../../core/automationRunner'), 'executeAutomation', async (a, opts) => {
         seen.executed.push({ id: a.id, opts });
@@ -297,4 +300,24 @@ test('diagnosing a trigger takes no fields: one sent is refused by name before t
     const res = await call('POST', '/a1/diagnose-trigger', { as: 'owner', body: { provider: 'gmail' } });
     assert.strictEqual(res.status, 400, JSON.stringify(res.body));
     assert.match(res.body.error, /Diagnosing a trigger does not take "provider"/);
+});
+
+test('run controls distinguish reading, stopping an own run and promoting a first run', async () => {
+    for (const [as, id, canAct, canConfirm, canOpenEditor] of [
+        ['vic', 'run-owner', false, false, true],
+        ['ed', 'run-owner', true, true, true],
+        ['ron', 'run-ron', true, false, false],
+    ]) {
+        const { run } = (await call('GET', '/runs/' + id, { as })).body;
+        assert.deepStrictEqual([run.canAct, run.canConfirm, run.canOpenEditor], [canAct, canConfirm, canOpenEditor]);
+    }
+});
+
+test('a run share sees their own results without the definition through history', async () => {
+    const own = await call('GET', '/runs/run-ron/steps', { as: 'ron' });
+    assert.strictEqual(own.status, 200);
+    assert.strictEqual(own.body.steps.length, 1);
+    assert.strictEqual(own.body.definition, null);
+    const viewer = await call('GET', '/runs/run-ron/steps', { as: 'vic' });
+    assert.deepStrictEqual(viewer.body.definition, A1.definition);
 });

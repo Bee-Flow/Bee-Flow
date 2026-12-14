@@ -7,6 +7,8 @@ module.exports = {
     "automation_library.amber": "amber",
     "automation_library.app_event": "App event",
     "automation_library.app_event_hint": "React to activity in a connected app.",
+    "automation_library.approval_changed": "This request changed. Review it again before deciding.",
+    "automation_library.approval_unavailable": "The current approval could not be verified.",
     "automation_library.bad_export": "That is not a Bee Flow automation export.",
     "automation_library.bad_json": "That file is not JSON.",
     "automation_library.bad_template": "This template is incomplete. Choose another template or try again.",

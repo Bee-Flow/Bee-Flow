@@ -61,14 +61,16 @@ function makeApprovalReminder(deps) {
     }
 
     /**
-     * @param {{ approvalId: string, viewer: { userId: string, isOrgAdminOfOrg?: Function }, session?: any }} p
+     * @param {{ approvalId: string, viewer: { userId: string, orgId?: string | null, isOrgAdminOfOrg?: Function }, session?: any }} p
      * @returns {Promise<{ reminded: true, remindedAt: string, nextAllowedAt: string, recipients: number }>}
      */
     async function remind({ approvalId, viewer, session = null }) {
         if (!viewer?.userId) throw new HttpError(401, 'unauthorized', 'Not signed in');
         const approval = await store.getApproval(approvalId);
-        const asking = approval ? await mayRemind(approval, viewer, session) : false;
-        if (!approval || (!asking && !canView(approval, viewer))) {
+        if (!require('./approvalRulebook').inScope(approval, viewer)) throw new HttpError(404, 'approval_not_found', 'Approval not found');
+        if (approval.isTest) throw new HttpError(409, 'test_approval', 'Test approvals do not send reminders.');
+        const asking = await mayRemind(approval, viewer, session);
+        if (!asking && !canView(approval, viewer)) {
             throw new HttpError(404, 'approval_not_found', 'Approval not found');
         }
         if (!asking) {
