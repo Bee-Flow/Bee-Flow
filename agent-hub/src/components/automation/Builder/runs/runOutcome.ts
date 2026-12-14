@@ -7,6 +7,7 @@
  */
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { RunRowData } from '@/api/queries/automation/runs';
+import { runPhase } from './runPhase';
 
 export type RunTone = 'success' | 'error' | 'waiting' | 'running' | 'neutral';
 
@@ -332,6 +333,19 @@ export function clockTime(iso: string | null | undefined, locale?: string, secon
     });
 }
 
+export function testLabel(t: TranslateFn, run: RunRowData, compact = false) {
+    const { isDry, isTest } = runPhase(run);
+    if (!isTest) return '';
+    if (isDry) return compact
+        ? t('runs.tab.dry_chip', 'Dry run')
+        : t('runs.tab.dry_detail', 'dry run, no live actions');
+    if (run.profile?.kind === 'test' || run.mode === 'live') return compact
+        ? t('runs.tab.live_chip', 'Live test')
+        : t('runs.tab.live_detail', 'test with live actions');
+    // Older rows can be marked as a test without recording its mode.
+    return compact ? t('runs.tab.test_chip', 'test') : t('runs.tab.test_run', 'test run');
+}
+
 /** "Today 10:55 · 8.9 s · manually by admin · version 5 · test run". */
 export function runMeta(t: TranslateFn, run: RunRowData, locale?: string, now: Date = new Date()): string {
     const when = run.startedAt ? new Date(run.startedAt) : null;
@@ -346,6 +360,6 @@ export function runMeta(t: TranslateFn, run: RunRowData, locale?: string, now: D
         formatSeconds(t, run.durationMs),
         howStartedText(t, run),
         run.version != null ? t('runs.tab.version_n', 'version {n}', { n: run.version }) : '',
-        run.isTest || run.mode === 'dry_run' ? t('runs.tab.test_run', 'test run') : '',
+        testLabel(t, run),
     ].filter(Boolean).join(' · ');
 }

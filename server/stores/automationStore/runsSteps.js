@@ -1,4 +1,5 @@
 // @typecheck
+const { JOURNEY_RUN_IDS, latestLegSteps } = require('./journeyScope.mts');
 const { initDB, run, getOne, getAll } = require('./core');
 const { rowToRun, rowToRunStep } = require('./rowMappers');
 const { redactorFor, persistedInputOf, stripNulDeep } = require('./persistedInput.mts');
@@ -126,7 +127,7 @@ async function getRunsInChain(runId) {
     await initDB();
     const rows = await getAll(
         `SELECT * FROM automation_runs
-          WHERE COALESCE(root_run_id, id) = (SELECT COALESCE(root_run_id, id) FROM automation_runs WHERE id = $1)
+          WHERE id IN (${JOURNEY_RUN_IDS})
           ORDER BY started_at ASC NULLS FIRST, id ASC`,
         [runId],
     );
@@ -148,13 +149,11 @@ async function getRunStepsForChain(runId) {
     const rows = await getAll(
         `SELECT s.* FROM automation_run_steps s
            JOIN automation_runs r ON r.id = s.run_id
-          WHERE COALESCE(r.root_run_id, r.id) = (SELECT COALESCE(root_run_id, id) FROM automation_runs WHERE id = $1)
+          WHERE r.id IN (${JOURNEY_RUN_IDS})
           ORDER BY r.started_at ASC NULLS FIRST, r.id ASC, s.started_at NULLS LAST, s.step_id, s.attempts`,
         [runId],
     );
-    const byStep = new Map();
-    for (const row of rows) byStep.set(`${row.step_id}#${row.attempts}`, row);
-    return [...byStep.values()].map(rowToRunStep);
+    return latestLegSteps(rows).map(rowToRunStep);
 }
 
 /**
@@ -170,7 +169,7 @@ async function getLatestRunInChain(runId) {
     await initDB();
     const row = await getOne(
         `SELECT * FROM automation_runs
-          WHERE COALESCE(root_run_id, id) = (SELECT COALESCE(root_run_id, id) FROM automation_runs WHERE id = $1)
+          WHERE id IN (${JOURNEY_RUN_IDS})
           ORDER BY started_at DESC NULLS LAST, id DESC
           LIMIT 1`,
         [runId],

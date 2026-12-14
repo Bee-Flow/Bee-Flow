@@ -3,7 +3,7 @@ import { offersFullRetry } from './retryPrompt';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { RunRowData } from '@/api/queries/automation/runs';
 import {
-    clockTime, formatSeconds, formatWaited, howStartedText, runSentence, runSubject, runTone, stepBars, stepsText,
+    clockTime, formatSeconds, formatWaited, howStartedText, runSentence, runSubject, runTone, stepBars, stepsText, testLabel,
 } from './runOutcome';
 import RunStatusIcon, { StepBars } from './RunStatusIcon';
 import { mayEditRun, mayStartRun, viewOnlyRunHint } from '@/api/queries/automation/runAccess';
@@ -27,7 +27,7 @@ export default function RunRow({ run, selected, first, onOpen, onFix, onRetry, o
     const tone = runTone(run);
     const sentence = runSentence(t, run);
     const steps = stepsText(t, run);
-    const isTest = !!run.isTest || run.mode === 'dry_run';
+    const test = testLabel(t, run, true);
 
     const { actions, factText } = rowActions({ run, busy, onFix, onRetry, onRemind }, t, steps);
 
@@ -62,9 +62,9 @@ export default function RunRow({ run, selected, first, onOpen, onFix, onRetry, o
                         </span>
                     )}
                 </span>
-                {isTest && (
-                    <span className="px-1.5 rounded-full bg-[var(--bg-tertiary)] text-[10px] font-semibold shrink-0">
-                        {t('runs.tab.test_chip', 'test')}
+                {test && (
+                    <span title={testLabel(t, run)} className="px-1.5 rounded bg-[var(--bg-tertiary)] text-[11px] leading-4 font-semibold shrink-0">
+                        {test}
                     </span>
                 )}
             </div>

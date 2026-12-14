@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { RunRowData } from '@/api/queries/automation/runs';
 import {
-    formatSeconds, formatWaited, groupRunsByDay, howStartedText, runMeta, runSentence, runSubject, runTone, stepBars, stepsText,
+    formatSeconds, formatWaited, groupRunsByDay, howStartedText, runMeta, runSentence, runSubject, runTone, stepBars, stepsText, testLabel,
 } from './runOutcome';
 import { humanKey, ioFields, mainList, stepResult } from './runIo';
 
@@ -76,6 +76,13 @@ describe('meta line', () => {
         expect(stepsText(t, waiting)).toBe('step 3 of 4');
         expect(stepBars(waiting)).toEqual(['success', 'success', 'waiting', 'pending']);
         expect(stepBars(run({ stepStatuses: ['success', 'error'] }))).toEqual(['success', 'error']);
+    });
+    it('names simulated and real tests, with the run profile authoritative', () => {
+        expect(testLabel(t, run({ mode: 'dry_run' }), true)).toBe('Dry run');
+        expect(testLabel(t, run({ mode: 'live', isTest: true }), true)).toBe('Live test');
+        expect(testLabel(t, run({ mode: 'dry_run', profile: { kind: 'production' } }))).toBe('');
+        expect(runMeta(t, run({ profile: { kind: 'test' } }))).toContain('test with live actions');
+        expect(runMeta(t, run({ profile: { kind: 'dry' } }))).toContain('dry run, no live actions');
     });
     it('builds the detail meta', () => {
         const now = new Date('2026-09-28T12:00:00');

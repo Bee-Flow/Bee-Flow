@@ -26,7 +26,11 @@
     "runs.rerun.error_missing": "Deze stap heeft de uitvoer van {steps} nodig. Kies een uitvoering die deze gegevens heeft vastgelegd.",
     "runs.rerun.error_not_found": "De uitvoering is niet gevonden of je hebt geen toegang tot de gegevens.",
     "runs.rerun.error_synthetic": "Een simulatie bevat geen echte uitvoergegevens. Kies een live-uitvoering.",
-    "runs.rerun.running": "Opnieuw uitvoeren"
+    "runs.rerun.running": "Opnieuw uitvoeren",
+    "runs.tab.dry_chip": "Simulatie",
+    "runs.tab.dry_detail": "simulatie zonder echte acties",
+    "runs.tab.live_chip": "Live test",
+    "runs.tab.live_detail": "test met echte acties"
   },
   "sameAsEnglish": []
 }

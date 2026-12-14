@@ -16,9 +16,11 @@ const { PERSON_FACING_SQL } = require('./personFacing.mts');
  */
 const JOURNEY_LATERAL = `
     LEFT JOIN LATERAL (
-        SELECT l.id, l.status, l.finished_at, l.summary, l.error, l.error_class, l.handled_error_count, l.outcome_json
+        SELECT l.id, l.status, l.finished_at, l.summary, l.error, l.error_class, l.handled_error_count, l.outcome_json,
+               l.awaiting_step_id, l.awaiting_step_expires_at, l.cancel_requested
           FROM automation_runs l
          WHERE COALESCE(l.root_run_id, l.id) = COALESCE(r.root_run_id, r.id)
+           AND l.automation_id = r.automation_id AND l.user_id = r.user_id
          ORDER BY l.started_at DESC NULLS LAST, l.id DESC
          LIMIT 1
     ) j ON TRUE`;

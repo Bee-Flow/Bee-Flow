@@ -56,6 +56,25 @@ function countedSteps(definition, triggerIds = triggerIdsOf(definition)) {
     return steps.filter(s => s && s.id && !triggerIds.has(s.id) && !NOT_A_STEP.has(s.type));
 }
 
+// Summarise the entire plan. A simple slice hides the only failed step
+// when e.g. step 65 of 70 fails. Keep the payload bounded for large pages.
+function progressBars(statuses, total) {
+    if (total <= STEP_BARS_MAX) {
+        const bars = statuses.slice();
+        while (bars.length < total) bars.push('pending');
+        return bars;
+    }
+    return Array.from({ length: STEP_BARS_MAX }, (_, i) => {
+        const start = Math.floor(i * total / STEP_BARS_MAX);
+        const end = Math.floor((i + 1) * total / STEP_BARS_MAX);
+        const group = statuses.slice(start, end);
+        return group.find(s => s === 'error' || s === 'failed')
+            || group.find(s => WAITING.has(s) || s === 'running')
+            || group.find(s => s === 'handled_error')
+            || statuses[end - 1] || 'pending';
+    });
+}
+
 /**
  * @param {object|null} definition   the copy that ran (null when unknown)
  * @param {Array<{ stepId?: string, attempts?: unknown, [k: string]: unknown }>} stepRows   status rows of every leg of the journey
@@ -74,9 +93,7 @@ function stepProgress(definition, stepRows, status) {
     const stepsTotal = status === 'success'
         ? (recorded.length || planned)
         : Math.max(recorded.length, planned);
-    const bars = statuses.slice(0, STEP_BARS_MAX);
-    while (bars.length < Math.min(stepsTotal, STEP_BARS_MAX)) bars.push('pending');
-    return { stepsTotal, stepsDone, stepStatuses: bars };
+    return { stepsTotal, stepsDone, stepStatuses: progressBars(statuses, stepsTotal) };
 }
 
 /** The trigger node a run entered through. */

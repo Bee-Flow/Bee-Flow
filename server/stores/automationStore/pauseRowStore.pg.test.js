@@ -19,7 +19,8 @@ const store = makePauseRowStore(db);
 before(async () => {
     // The columns these queries read; is_test arrives with the run-profile migration.
     await pg.exec(`
-        CREATE TABLE automation_runs (id TEXT PRIMARY KEY, root_run_id TEXT);
+        CREATE TABLE automation_runs (id TEXT PRIMARY KEY, root_run_id TEXT,
+            automation_id TEXT DEFAULT 'a1', user_id TEXT DEFAULT 'u1');
         CREATE TABLE automation_form_sessions (
             id TEXT PRIMARY KEY, run_id TEXT, is_test BOOLEAN, expires_at TIMESTAMPTZ, updated_at TIMESTAMPTZ,
             pending_work JSONB, pending_lease_until TIMESTAMPTZ, pending_attempts INT DEFAULT 0
@@ -31,7 +32,7 @@ after(async () => { await pg.close(); });
 beforeEach(async () => {
     await pg.exec(`
         TRUNCATE automation_runs; TRUNCATE automation_form_sessions; TRUNCATE automation_run_steps;
-        INSERT INTO automation_runs VALUES ('head', NULL), ('leg2', 'head'), ('leg3', 'head'), ('other', NULL);
+        INSERT INTO automation_runs (id, root_run_id) VALUES ('head', NULL), ('leg2', 'head'), ('leg3', 'head'), ('other', NULL);
         INSERT INTO automation_form_sessions VALUES
             ('visitor', 'leg2', NULL, NOW() + INTERVAL '1 hour', NOW(), '{"kind":"resume"}', NOW(), 2),
             ('tester', 'other', TRUE, NOW() + INTERVAL '1 hour', NOW(), NULL, NULL, 0);

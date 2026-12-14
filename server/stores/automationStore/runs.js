@@ -147,6 +147,9 @@ function rowToRunWithAutomation(r) {
         ...base,
         journeyRunId: r.journey_run_id,
         status: r.journey_status || base.status,
+        awaitingStepId: r.journey_awaiting_step_id ?? null,
+        awaitingStepExpiresAt: r.journey_awaiting_step_expires_at ? new Date(r.journey_awaiting_step_expires_at).toISOString() : null,
+        cancelRequested: !!r.journey_cancel_requested,
         finishedAt: r.journey_finished_at ? new Date(r.journey_finished_at).toISOString() : null,
         durationMs: r.journey_duration_ms != null ? Number(r.journey_duration_ms) : null,
         summary: r.journey_summary ?? null,
@@ -210,14 +213,17 @@ async function listRunsScoped(scope, filters = {}, project = rowToRunWithAutomat
                 -- The journey's outcome, which is the LAST leg's, not the head's.
                 j.id AS journey_run_id, j.status AS journey_status,
                 j.finished_at AS journey_finished_at, j.summary AS journey_summary,
+                j.awaiting_step_id AS journey_awaiting_step_id, j.awaiting_step_expires_at AS journey_awaiting_step_expires_at,
+                j.cancel_requested AS journey_cancel_requested,
                 j.error AS journey_error, j.error_class AS journey_error_class,
                 j.handled_error_count AS journey_handled_error_count,
                 j.outcome_json AS journey_outcome_json,
-                -- Wall clock from the first submission to the last leg's finish.
-                -- NULL while the journey is still going, so the table shows its
-                -- "…" rather than the head leg's own few milliseconds.
-                CASE WHEN j.finished_at IS NULL OR r.started_at IS NULL THEN NULL
-                     ELSE GREATEST(0, ROUND(EXTRACT(EPOCH FROM (j.finished_at - r.started_at)) * 1000))
+                -- A single run has its own measured duration, like GET /runs/:id.
+                -- For a journey include all legs and waits, at JS Date precision.
+                CASE WHEN j.id = r.id THEN r.duration_ms
+                     WHEN j.finished_at IS NULL OR r.started_at IS NULL THEN NULL
+                     ELSE GREATEST(0, EXTRACT(EPOCH FROM (date_trunc('milliseconds', j.finished_at)
+                          - date_trunc('milliseconds', r.started_at))) * 1000)
                 END AS journey_duration_ms
            FROM automation_runs r
            JOIN automations a ON a.id = r.automation_id${where.joinUsers ? ORG_SCOPE_JOIN : ''}${JOURNEY_LATERAL}

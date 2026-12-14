@@ -182,3 +182,18 @@ test('decorate: a run on its starter\'s own connections shows its data to the st
     const nobody = await decorate(rows(), { automation: { id: 'a1', definition: DEF } });
     assert.ok(!('summary' in nobody[0]), 'no viewer named means hidden');
 });
+
+test('progress includes late errors and waits in large runs without unbounded status arrays', () => {
+    const steps = Array.from({ length: 500 }, (_, i) => ({ id: `s${i}`, type: 'set' }));
+    const rows = steps.map(s => ({ stepId: s.id, status: 'success' }));
+    rows[396].status = 'handled_error';
+    rows[496].status = 'error';
+    const failed = stepProgress({ steps }, rows, 'error');
+    assert.equal(failed.stepStatuses.length, STEP_BARS_MAX);
+    assert.equal(failed.stepStatuses.at(-1), 'error');
+    assert.ok(failed.stepStatuses.includes('handled_error'));
+    rows[496].status = 'awaiting_form';
+    const paused = stepProgress({ steps }, rows.slice(0, 497), 'awaiting_form');
+    assert.equal(paused.stepStatuses.at(-1), 'awaiting_form');
+    assert.equal(paused.stepsDone, 496);
+});

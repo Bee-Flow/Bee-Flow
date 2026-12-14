@@ -120,6 +120,7 @@ const COUNTED_RUN_SQL = `
       LEFT JOIN LATERAL (
           SELECT l.status FROM automation_runs l
            WHERE COALESCE(l.root_run_id, l.id) = COALESCE(r.root_run_id, r.id)
+             AND l.automation_id = r.automation_id AND l.user_id = r.user_id
            ORDER BY l.started_at DESC NULLS LAST, l.id DESC
            LIMIT 1
       ) j ON TRUE
