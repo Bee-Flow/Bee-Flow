@@ -10,6 +10,7 @@ import BuilderHeader from './BuilderHeader';
 import AiActQuestionsDialog from './settings/AiActQuestionsDialog';
 import GoLiveDialog, { type GoLiveKind } from './header/GoLiveDialog';
 import SettingsTab from './SettingsTab';
+import type { ReadinessActions } from './settings/ReadinessChecklist';
 import TriggerDiagnosePanel from './TriggerDiagnosePanel';
 
 /**
@@ -19,7 +20,7 @@ import TriggerDiagnosePanel from './TriggerDiagnosePanel';
  * ExecutionsPanel all lead back to the shell), and a layout importing them
  * would join that cycle.
  */
-export interface BuilderShellLayoutProps {
+export interface BuilderShellLayoutProps extends ReadinessActions {
     /** useConfirm's ask; published to every panel through BuilderConfirmContext. */
     confirm: BuilderConfirmFn;
     confirmDialog: ReactNode;
@@ -68,7 +69,7 @@ export default function BuilderShellLayout({
     confirm, confirmDialog, aiActGate, setAiActGate, retryAfterAiAct, goLive, cancelGoLive, confirmGoLive,
     serverAutomation, state, tab, setTab,
     headerProps, diagnoseOpen, diagnoseResult, diagnoseLoading, diagnoseError, setDiagnoseOpen, diagnoseAnchorRef,
-    onSaveAutomation, settingsSection, workMode, setWorkMode, isStep, setServerAutomation, onDryRun, t,
+    onReview, onOpenSection, onSaveAutomation, settingsSection, workMode, setWorkMode, isStep, setServerAutomation, onDryRun, t,
     editor, versions, history, recovery,
 }: BuilderShellLayoutProps) {
     const automationId = serverAutomation?.id || state.automationId;
@@ -92,7 +93,7 @@ export default function BuilderShellLayout({
                 />
             )}
             {goLive && (
-                <GoLiveDialog automation={serverAutomation} action={goLive.action} onCancel={cancelGoLive} onConfirm={confirmGoLive} />
+                <GoLiveDialog automation={serverAutomation} action={goLive.action} onCancel={cancelGoLive} onConfirm={confirmGoLive} onReview={onReview} onOpenSection={onOpenSection} />
             )}
             {/* On Build, BuildTab renders this same header (with the add-step
                 ribbon embedded in it); on the other tabs the shell renders it. */}
@@ -118,6 +119,7 @@ export default function BuilderShellLayout({
                         workMode={workMode}
                         onWorkModeChange={isStep ? undefined : setWorkMode}
                         onOpenTab={setTab}
+                        onReview={onReview}
                         onAutomationChange={setServerAutomation}
                     />
                 )}

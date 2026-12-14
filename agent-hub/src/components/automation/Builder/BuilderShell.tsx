@@ -146,7 +146,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     const persistedAutomationId = state.automationId || automationId || serverAutomation?.id || null;
 
 
-    const { scopeKey, setScopeKey, scopedDef } = useFlowletScope({
+    const { scopeKey, setScopeKey, scopedDef, reviewIssue } = useFlowletScope({
         effectiveDef, initialScopeKey, onScopeChange, setNdvStepId,
     });
 
@@ -330,6 +330,11 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
                     onReplace={row => { syncServerRow(row); closeNdv(); closeFormTest(); handleDismissFatal(); setTab('build'); }}
                 />,
                 headerProps, diagnoseOpen, diagnoseResult, diagnoseLoading, diagnoseError, setDiagnoseOpen, diagnoseAnchorRef,
+                onOpenSection: openSettingsAt,
+                onReview: target => {
+                    if (target.kind === 'run') openRunInRuns(target.id);
+                    else { setTab('build'); reviewIssue(target.path); }
+                },
                 onSaveAutomation, settingsSection, workMode, setWorkMode, isStep, setServerAutomation, onDryRun, t,
             }}
             build={{

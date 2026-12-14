@@ -45,6 +45,9 @@ test('a hand-written pinned sample is an issue, like at activation', () => {
     assert.strictEqual(s.ok, false);
     assert.strictEqual(s.issues, 1);
     assert.strictEqual(s.firstIssue?.code, 'pin.edited_sample_blocks_activation');
+    assert.strictEqual(s.firstIssue?.path, 'steps[s1].pinnedOutput');
+    const nested = stepsCompleteOf({ ...OK_DEF, layers: { enrich: def } }, { ok: true, errors: [] });
+    assert.strictEqual(nested.firstIssue?.path, 'layers.enrich.steps[s1].pinnedOutput');
     const captured = { ...OK_DEF, steps: [{ ...OK_DEF.steps[0], pinnedOutput: { x: 1 }, pinnedSource: 'captured' }] };
     assert.strictEqual(stepsCompleteOf(captured, { ok: true, errors: [] }).ok, true);
 });

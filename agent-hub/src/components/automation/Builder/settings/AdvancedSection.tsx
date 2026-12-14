@@ -38,6 +38,7 @@ interface Props {
     onSave: SaveFn;
     /** Open on mount (a deep link to #advanced). */
     defaultOpen?: boolean;
+    expandRequest?: number;
     /** The viewer may only look (a view or run share). */
     readOnly?: boolean;
 }
@@ -47,11 +48,12 @@ interface Props {
  * a step fails, the time budget, parallel runs, how long runs are kept, and
  * the webhooks. Every choice has a safe default and saves by itself.
  */
-export default function AdvancedSection({ automation, onSave, defaultOpen = false, readOnly = false }: Props) {
+export default function AdvancedSection({ automation, onSave, defaultOpen = false, expandRequest = 0, readOnly = false }: Props) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(defaultOpen);
     // A deep link to #advanced while the page is already open unfolds it too.
     useAdjustOnChange([defaultOpen], () => { if (defaultOpen) setOpen(true); });
+    useAdjustOnChange([expandRequest], () => { if (expandRequest > 0) setOpen(true); });
     const policy = readRunPolicy(automation);
     const [duration, setDuration] = useState(policy.maxDurationMin ? String(policy.maxDurationMin) : '');
     const [error, setError] = useState<string | null>(null);
@@ -76,7 +78,7 @@ export default function AdvancedSection({ automation, onSave, defaultOpen = fals
                 className="flex items-center gap-2 text-left text-[var(--text-secondary)] flex-wrap"
             >
                 <ChevronRight size={14} className={`transition-transform ${open ? 'rotate-90' : ''}`} />
-                <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">{t('automations.settings.advanced', 'Advanced')}</h2>
+                <h2 className="text-base font-semibold text-[var(--text-primary)]">{t('automations.settings.advanced', 'Advanced')}</h2>
                 {!open && <span className="text-[12px]">{t('automations.settings.advanced_summary', 'error handling · maximum duration · keeping runs · webhooks')}</span>}
             </button>
             {open && (

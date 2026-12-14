@@ -53,6 +53,16 @@ function lastTestOf(runs) {
     return null;
 }
 
+/** Pin issues use the same path notation as the validator so Studio
+ * can take the user to the right step, including inside a flowlet.
+ * @param {{id?: string | null, layerKey?: string | null, kind?: string}} pin */
+function pinPath(pin) {
+    if (!pin.id) return null;
+    const graph = pin.layerKey ? `layers.${pin.layerKey}.` : '';
+    const collection = pin.kind === 'trigger' ? 'triggers' : 'steps';
+    return `${graph}${collection}[${pin.id}].pinnedOutput`;
+}
+
 /**
  * The steps half: validator errors plus hand-written pinned samples.
  * `validation` is validateDefinition's result for the working copy.
@@ -66,7 +76,7 @@ function stepsCompleteOf(definition, validation) {
     const first = errors[0]
         ? { code: errors[0].code, path: errors[0].path ?? null, message: errors[0].message }
         : edited[0]
-            ? { code: 'pin.edited_sample_blocks_activation', path: null, message: `Step "${edited[0].id || '(no id)'}" serves sample data you wrote by hand instead of running.` }
+            ? { code: 'pin.edited_sample_blocks_activation', path: pinPath(edited[0]), message: `Step "${edited[0].id || '(no id)'}" serves sample data you wrote by hand instead of running.` }
             : null;
     return { ok: issues === 0, issues, firstIssue: first };
 }

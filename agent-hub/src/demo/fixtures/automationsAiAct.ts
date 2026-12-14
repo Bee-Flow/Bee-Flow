@@ -176,7 +176,7 @@ function suggestionOf(r: AiActRecord) {
 
 // A step with a setting still empty: only the draft has one.
 const INCOMPLETE: Record<string, Obj> = {
-    auto_demo_vat: { ok: false, issues: 1, firstIssue: { code: 'step.missing_input', path: 'steps.0.to', message: '"Email the accountant" needs a recipient.' } },
+    auto_demo_vat: { ok: false, issues: 1, firstIssue: { code: 'step.missing_input', path: 'steps[remind].to', message: '"Remind me" needs a recipient.' } },
 };
 
 function readinessOf(state: AiState, id: string) {

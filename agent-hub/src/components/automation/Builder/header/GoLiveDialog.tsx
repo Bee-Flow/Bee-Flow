@@ -6,7 +6,7 @@ import { useAiActCheck } from '@/api/queries/automation/aiActCheck';
 import { useWorkingVsLiveDiffQuery } from '@/api/queries/automation/versions';
 import FieldDiffTable from '../versions/FieldDiffTable';
 import { aiActVisible } from '../settings/AiActSection';
-import { ReadinessChecklist, readinessItems } from '../settings/ReadinessChecklist';
+import { ReadinessChecklist, readinessItems, type ReadinessActions } from '../settings/ReadinessChecklist';
 import { PRIMARY_BTN, SECONDARY_BTN } from '../settings/settingsUi';
 import { liveStateOf, type LiveRow, type LiveState } from './liveState';
 
@@ -15,7 +15,7 @@ export type GoLiveKind = 'publish' | 'activate';
 /** The automation row as the shell holds it: the live columns plus what keys the readiness cache. */
 export type GoLiveRow = LiveRow & { id?: string | null; updatedAt?: unknown; description?: unknown };
 
-export interface GoLiveDialogProps {
+export interface GoLiveDialogProps extends ReadinessActions {
     automation: GoLiveRow | null;
     action: GoLiveKind;
     onCancel: () => void;
@@ -73,7 +73,7 @@ function ChangesSection({ automationId, stamp, live }: { automationId: string; s
     const diff = useWorkingVsLiveDiffQuery(automationId, stamp, true);
     const changes = diff.data?.changes ?? [];
     let body;
-    if (diff.isError) body = <p role="alert" className="text-[var(--error)]">{t('automations.versions.diffFailed', 'The changes could not be loaded.')}</p>;
+    if (diff.isError) body = <p role="alert" className="text-[var(--error-ink)]">{t('automations.versions.diffFailed', 'The changes could not be loaded.')}</p>;
     else if (!diff.data) body = <p className="text-[var(--text-tertiary)]">{t('common.loading', 'Loading…')}</p>;
     else if (changes.length === 0) body = <p className="text-[var(--text-secondary)]">{t('automations.versions.noChanges', 'No changes that affect how it runs.')}</p>;
     else {
@@ -91,7 +91,7 @@ function ChangesSection({ automationId, stamp, live }: { automationId: string; s
     );
 }
 
-function ChecksSection({ automationId, stamp, readiness, failed, loading, workingVersion }: {
+function ChecksSection({ automationId, stamp, readiness, failed, loading, workingVersion, ...actions }: ReadinessActions & {
     automationId: string; stamp: string; readiness: Readiness | undefined; failed: boolean; loading: boolean; workingVersion: number | null;
 }) {
     const { t } = useTranslation();
@@ -101,8 +101,8 @@ function ChecksSection({ automationId, stamp, readiness, failed, loading, workin
         <section className="flex flex-col gap-1.5">
             <h3 className="font-semibold">{t('automations.golive.checks_title', 'Before it goes live')}</h3>
             {loading && <p className="text-[var(--text-tertiary)]">{t('automations.ready.loading', 'Checking…')}</p>}
-            {failed && <p role="alert" className="text-[var(--error)]">{t('automations.golive.checks_failed', 'The checks could not be loaded.')}</p>}
-            {readiness && <ReadinessChecklist items={readinessItems(readiness, t, check.data, workingVersion)} />}
+            {failed && <p role="alert" className="text-[var(--error-ink)]">{t('automations.golive.checks_failed', 'The checks could not be loaded.')}</p>}
+            {readiness && <ReadinessChecklist items={readinessItems(readiness, t, check.data, workingVersion)} {...actions} />}
             {tested != null && workingVersion != null && tested !== workingVersion && (
                 <p className="text-[var(--text-secondary)]" data-testid="golive-tested-on">
                     {t('automations.golive.tested_on', 'The last test ran on v{tested}, not on v{version}.', { tested, version: workingVersion })}
@@ -149,10 +149,11 @@ function useGoLiveState(automation: GoLiveRow | null, action: GoLiveKind) {
     const newVersion = putsNewVersionLive(live, action);
     const readiness = useReadiness(newVersion ? id : null, stamp, { fresh: true });
     const loading = newVersion && !!id && (readiness.isLoading || readiness.isFetching);
-    const reason = newVersion && !loading ? untestedReason(readiness.data, readiness.isError, t, !!id, live.workingVersion) : null;
+    const incomplete = newVersion && !readiness.isError && readiness.data?.stepsComplete.ok === false;
+    const reason = newVersion && !loading && !incomplete ? untestedReason(readiness.data, readiness.isError, t, !!id, live.workingVersion) : null;
     const words = goLiveWords(live, newVersion, t);
     const showChanges = action === 'publish' && live.liveVersion != null;
-    return { live, id, stamp, newVersion, readiness, loading, reason, words, showChanges };
+    return { live, id, stamp, newVersion, readiness, loading, incomplete, reason, words, showChanges };
 }
 
 /**
@@ -162,11 +163,11 @@ function useGoLiveState(automation: GoLiveRow | null, action: GoLiveKind) {
  * explicit "anyway". The server decides nothing on a test result
  * (automation/goLive.js); this dialog only makes the choice a deliberate one.
  */
-export default function GoLiveDialog({ automation, action, onCancel, onConfirm }: GoLiveDialogProps) {
+export default function GoLiveDialog({ automation, action, onCancel, onConfirm, onReview, onOpenSection }: GoLiveDialogProps) {
     const { t } = useTranslation();
     const cancelRef = useRef<HTMLButtonElement | null>(null);
     const [anyway, setAnyway] = useState(false);
-    const { live, id, stamp, newVersion, readiness, loading, reason, words, showChanges } = useGoLiveState(automation, action);
+    const { live, id, stamp, newVersion, readiness, loading, incomplete, reason, words, showChanges } = useGoLiveState(automation, action);
 
     return (
         <Modal
@@ -180,7 +181,7 @@ export default function GoLiveDialog({ automation, action, onCancel, onConfirm }
             footer={(
                 <div className="flex items-center justify-end gap-2">
                     <button ref={cancelRef} type="button" onClick={onCancel} className={SECONDARY_BTN}>{t('common.cancel', 'Cancel')}</button>
-                    <button type="button" onClick={onConfirm} disabled={loading || (!!reason && !anyway)} className={PRIMARY_BTN} data-testid="golive-confirm">
+                    <button type="button" onClick={onConfirm} disabled={loading || incomplete || (!!reason && !anyway)} className={PRIMARY_BTN} data-testid="golive-confirm">
                         {words.confirm}
                     </button>
                 </div>
@@ -193,6 +194,8 @@ export default function GoLiveDialog({ automation, action, onCancel, onConfirm }
                     <ChecksSection
                         automationId={id} stamp={stamp} readiness={readiness.isError || loading ? undefined : readiness.data} failed={readiness.isError}
                         loading={loading} workingVersion={live.workingVersion}
+                        onReview={onReview && (target => { onCancel(); onReview(target); })}
+                        onOpenSection={onOpenSection && (id => { onCancel(); onOpenSection(id); })}
                     />
                 )}
                 {reason && <AnywayBox reason={reason} checked={anyway} onChange={setAnyway} />}

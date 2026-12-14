@@ -74,6 +74,23 @@ describe('Settings page', () => {
         expect(screen.getByRole('button', { name: 'Duplicate' }).matches(':disabled')).toBe(false);
     });
 
+    it('uses keyboard navigation to reach and reopen the advanced fields', async () => {
+        const user = userEvent.setup();
+        render(withQueryClient(<SettingsTab automation={automation} onSave={vi.fn()} />));
+        const toc = within(screen.getByRole('navigation', { name: 'Settings sections' }));
+        const entry = toc.getByRole('button', { name: 'Advanced' });
+        toc.getByRole('button', { name: 'General' }).focus();
+        await user.keyboard('{End}');
+        expect(entry).toHaveFocus();
+        await user.keyboard('{Enter}');
+        expect(screen.getByRole('region', { name: 'Advanced' })).toHaveFocus();
+        expect(screen.getByTestId('webhook-panel')).toBeInTheDocument();
+        await user.click(within(screen.getByRole('region', { name: 'Advanced' })).getByRole('button', { name: 'Advanced' }));
+        expect(screen.queryByTestId('webhook-panel')).toBeNull();
+        await user.click(entry);
+        expect(screen.getByTestId('webhook-panel')).toBeInTheDocument();
+    });
+
     it('opens Advanced when the page is deep-linked to it', () => {
         render(withQueryClient(<SettingsTab automation={automation} onSave={vi.fn()} initialSection="advanced" />));
         expect(screen.getByTestId('webhook-panel')).toBeTruthy();

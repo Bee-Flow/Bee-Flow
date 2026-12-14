@@ -23,17 +23,17 @@ export interface SettingsAutomation {
 }
 
 // Primary = the accent, never the design's ink fill (owner rule).
-export const PRIMARY_BTN = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90 disabled:opacity-50 transition';
-export const SECONDARY_BTN = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[12px] font-medium border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-50 transition';
-export const LINK_BTN = 'inline-flex items-center gap-1 text-[12px] underline underline-offset-2 hover:opacity-80';
-export const FIELD = 'w-full px-2.5 py-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[12px] text-[var(--text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary-hover)]';
-export const SELECT = 'px-2 py-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[12px] text-[var(--text-primary)]';
+export const PRIMARY_BTN = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90 disabled:opacity-50 transition';
+export const SECONDARY_BTN = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-medium border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-50 transition';
+export const LINK_BTN = 'inline-flex items-center gap-1 text-[13px] underline underline-offset-2 hover:opacity-80';
+export const FIELD = 'w-full px-3 py-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[13px] text-[var(--text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary-hover)]';
+export const SELECT = 'px-2 py-1.5 max-w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[13px] text-[var(--text-primary)]';
 
 export function SectionHeading({ id, children, aside }: { id?: string; children: React.ReactNode; aside?: React.ReactNode }) {
     return (
         <div className="flex items-baseline gap-2 flex-wrap">
-            <h2 id={id} className="text-[15px] font-semibold text-[var(--text-primary)]">{children}</h2>
-            {aside && <span className="text-[12px] text-[var(--text-tertiary)]">{aside}</span>}
+            <h2 id={id} className="text-base font-semibold text-[var(--text-primary)]">{children}</h2>
+            {aside && <span className="text-xs text-[var(--text-secondary)]">{aside}</span>}
         </div>
     );
 }
@@ -42,7 +42,7 @@ export function SectionHeading({ id, children, aside }: { id?: string; children:
 export function FieldGrid({ children }: { children: React.ReactNode }) {
     return (
         <div className="@container/fields">
-            <div className="grid grid-cols-1 @[560px]/fields:grid-cols-[180px_minmax(0,1fr)] gap-x-5 gap-y-3 items-start text-[12px]">
+            <div className="grid grid-cols-1 @[560px]/fields:grid-cols-[180px_minmax(0,1fr)] gap-x-5 gap-y-4 items-start text-[13px]">
                 {children}
             </div>
         </div>
@@ -53,7 +53,7 @@ export function FieldLabel({ htmlFor, children, hint }: { htmlFor?: string; chil
     return (
         <label htmlFor={htmlFor} className="pt-2 font-medium text-[var(--text-primary)]">
             {children}
-            {hint && <div className="mt-0.5 font-normal leading-[15px] text-[var(--text-tertiary)]">{hint}</div>}
+            {hint && <div className="mt-0.5 font-normal text-xs leading-[18px] text-[var(--text-secondary)]">{hint}</div>}
         </label>
     );
 }
@@ -74,7 +74,7 @@ export function Choice<T extends string>({ value, options, onChange, label }: {
                     role="radio"
                     aria-checked={value === o.value}
                     onClick={() => onChange(o.value)}
-                    className={`px-3 py-1 rounded-md text-[12px] font-medium transition ${value === o.value
+                    className={`px-3 py-1 rounded-md text-[13px] font-medium transition ${value === o.value
                         ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}
                 >

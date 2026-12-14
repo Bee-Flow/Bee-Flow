@@ -46,9 +46,10 @@ function serve({ ready, diff = DIFF }: { ready: unknown; diff?: unknown }) {
 
 function open(automation: GoLiveRow, action: GoLiveKind) {
     const onCancel = vi.fn();
+    const onReview = vi.fn();
     const onConfirm = vi.fn();
-    render(withQueryClient(<GoLiveDialog automation={automation} action={action} onCancel={onCancel} onConfirm={onConfirm} />));
-    return { onCancel, onConfirm, confirm: () => screen.getByTestId('golive-confirm') };
+    render(withQueryClient(<GoLiveDialog automation={automation} action={action} onCancel={onCancel} onConfirm={onConfirm} onReview={onReview} />));
+    return { onCancel, onConfirm, onReview, confirm: () => screen.getByTestId('golive-confirm') };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -128,6 +129,21 @@ describe('GoLiveDialog', () => {
         await screen.findByText(/^Last test passed/);
         await user.click(confirm());
         expect(onConfirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('routes an incomplete step back to the editor instead of offering a bypass', async () => {
+        const path = 'layers.billing.steps[mail].inputs.to';
+        serve({ ready: { ...readiness(null), canActivate: false, stepsComplete: {
+            ok: false, issues: 2, firstIssue: { code: 'step.missing_input', path, message: 'Missing recipient' },
+        } } });
+        const { confirm, onConfirm, onCancel, onReview } = open(LIVE, 'publish');
+        const fix = await screen.findByRole('button', { name: /2 issues to resolve.*Review in editor/ });
+        expect(confirm()).toBeDisabled();
+        expect(screen.queryByRole('checkbox')).toBeNull();
+        await userEvent.setup().click(fix);
+        expect(onCancel).toHaveBeenCalledOnce();
+        expect(onReview).toHaveBeenCalledWith({ kind: 'step', path });
+        expect(onConfirm).not.toHaveBeenCalled();
     });
 
     it('Cancel and Escape close it without confirming', async () => {

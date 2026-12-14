@@ -14,7 +14,7 @@ export type Tri = 'yes' | 'no' | 'unknown';
 export interface Readiness {
     stepsComplete: { ok: boolean; issues: number; firstIssue: { code: string; path: string | null; message: string } | null };
     /** `version`: the working version the test ran on; `status`: the run's own status word. Both null when the server did not say. */
-    lastTest: { ok: boolean; at: string | null; version: number | null; status: string | null } | null;
+    lastTest: { ok: boolean; runId?: string | null; at: string | null; version: number | null; status: string | null } | null;
     aiAct: { required: boolean; status: AiActStatus; expiresAt: string | null; outcome: string | null };
     description: { ok: boolean };
     canActivate: boolean;
@@ -113,6 +113,7 @@ function parseReadiness(body: unknown): Readiness {
             ok: test.ok === true,
             at: dateOrNull(test.at),
             version: typeof test.version === 'number' && Number.isFinite(test.version) ? test.version : null,
+            runId: str(test.runId),
             status: str(test.status),
         } : null,
         aiAct: {

@@ -4,7 +4,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { describeCron } from '../flow/scheduleBuilderUtils';
 import { triggerTypeLabel } from '../flow/triggerLabels';
 import StartDialog, { START_CARD_ICON } from './StartDialog';
-import { LINK_BTN, SectionHeading, withDefinition } from './settingsUi';
+import { SECONDARY_BTN, SectionHeading, withDefinition } from './settingsUi';
 import type { SaveFn, SettingsAutomation } from './settingsUi';
 import { cardFromTrigger } from './startChoice';
 import type { StartCard, TriggerStep } from './startChoice';
@@ -49,21 +49,15 @@ export default function StartSection({ automation, onSave }: Props) {
     return (
         <div className="flex flex-col gap-3">
             <SectionHeading>{t('automations.settings.start_section', 'Start')}</SectionHeading>
-            <div className="@container/start">
-                <div className="grid grid-cols-1 @[560px]/start:grid-cols-2 gap-2.5 text-[12px]">
-                    <div className="flex gap-2.5 p-3 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)]">
-                        <Icon size={16} className="text-[var(--type-trigger)] shrink-0" />
-                        <div className="min-w-0">
-                            <div className="font-semibold">{t('automations.settings.start_label', 'Start: {name}', { name: startName })}</div>
-                            <div className="mt-0.5 text-[var(--text-tertiary)]">
-                                {startDetail}{startDetail ? ' · ' : ''}
-                                <button type="button" className={`${LINK_BTN} text-[var(--text-secondary)]`} onClick={() => setStartOpen(true)} disabled={!automation}>
-                                    {t('automations.settings.change', 'change')}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+            <div className="flex items-center flex-wrap gap-3 px-3.5 py-3 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)]">
+                <Icon size={16} className="text-[var(--type-trigger)] shrink-0" aria-hidden />
+                <div className="min-w-0 flex-1 wrap-anywhere">
+                    <div className="font-semibold">{t('automations.settings.start_label', 'Start: {name}', { name: startName })}</div>
+                    {startDetail && <div className="mt-0.5 text-xs text-[var(--text-secondary)]">{startDetail}</div>}
                 </div>
+                <button type="button" className={SECONDARY_BTN} onClick={() => setStartOpen(true)} disabled={!automation}>
+                    {t('automations.settings.change', 'change')}
+                </button>
             </div>
             {startOpen && (
                 <StartDialog
