@@ -9,6 +9,7 @@ export interface TriggerDraft {
     label?: string;
     scheduleCron?: string;
     scheduleTz?: string;
+    scheduleSkipHolidays?: boolean;
     params?: DesignedField[] | null;
     filter?: TriggerFilterValues | null;
     appProvider?: string;

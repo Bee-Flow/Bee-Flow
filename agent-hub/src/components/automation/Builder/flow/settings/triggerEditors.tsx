@@ -40,6 +40,7 @@ function TriggerFields({ draft, set, setNested, errorSections = new Set(), catal
         <>
             <FormRow label={t('automations.trigger_editors.trigger_kind', 'Trigger kind')} hint={isSecondaryTrigger ? 'Additional triggers can be webhooks, app events or schedules — manual, form, agent and app triggers can only be the primary trigger.' : undefined}>
                 <select
+                    aria-label={t('automations.trigger_editors.trigger_kind', 'Trigger kind')}
                     value={kind}
                     onChange={(e) => {
                         const next = e.target.value;
@@ -80,9 +81,11 @@ function TriggerFields({ draft, set, setNested, errorSections = new Set(), catal
                         <ScheduleBuilder
                             cron={draft.scheduleCron || ''}
                             tz={draft.scheduleTz || 'Europe/Amsterdam'}
-                            onChange={({ cron, tz }: { cron: string; tz: string }) => {
+                            skipHolidays={draft.scheduleSkipHolidays}
+                            onChange={({ cron, tz, skipHolidays }) => {
                                 set('scheduleCron', cron);
                                 set('scheduleTz', tz);
+                                if (skipHolidays !== !!draft.scheduleSkipHolidays) set('scheduleSkipHolidays', skipHolidays);
                             }}
                         />
                     )}

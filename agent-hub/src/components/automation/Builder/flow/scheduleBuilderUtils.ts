@@ -53,7 +53,7 @@ export const TIMEZONE_OPTIONS: string[] = (() => {
     try {
         if (typeof Intl?.supportedValuesOf === 'function') {
             const list = Intl.supportedValuesOf('timeZone');
-            if (Array.isArray(list) && list.length > 20) return list;
+            if (Array.isArray(list) && list.length > 20) return ['UTC', ...list.filter((tz) => tz !== 'UTC')];
         }
     } catch (err) { logger.debug('fall through', err); }
     return [
@@ -66,9 +66,6 @@ export const TIMEZONE_OPTIONS: string[] = (() => {
         'Australia/Sydney',
     ];
 })();
-
-const SCHEDULE_MODES: ScheduleMode[] = ['minute', 'hourly', 'daily', 'weekly', 'monthly', 'custom'];
-export { SCHEDULE_MODES };
 
 /**
  * Try to decompose a cron string into one of our preset modes. Anything
@@ -113,9 +110,12 @@ export function presetFromCron(cron: unknown): SchedulePreset {
     const timed = /^\d+$/.test(m) && /^\d+$/.test(h) && parseInt(m, 10) <= 59 && parseInt(h, 10) <= 23;
 
     // Weekly: M H * * D[,D,...]  (DOM is *, DOW is restricted).
+    if (mon === '*' && dom === '*' && timed && dow === '1-5') {
+        return { mode: 'weekly', hour: Number(h), minute: Number(m), days: [...WEEKDAY_IDS] };
+    }
     if (mon === '*' && dom === '*' && timed && /^[0-7](,[0-7])*$/.test(dow)) {
         const days = dow.split(',').map((d: string) => parseInt(d, 10) === 7 ? 0 : parseInt(d, 10));
-        return { mode: 'weekly', hour: parseInt(h, 10), minute: parseInt(m, 10), days };
+        return { mode: 'weekly', hour: parseInt(h, 10), minute: parseInt(m, 10), days: [...new Set(days)] };
     }
 
     // Monthly on day D: M H D * *.
@@ -173,7 +173,7 @@ export function cronFromPreset(preset: SchedulePreset | null | undefined): strin
             return `${m} ${h} ${d} * *`;
         }
         case 'custom':
-            return typeof preset.cron === 'string' && preset.cron.trim() ? preset.cron.trim() : '0 9 * * *';
+            return preset.cron ?? '';
         default:
             return '0 9 * * *';
     }
@@ -192,6 +192,7 @@ export function cronFromPreset(preset: SchedulePreset | null | undefined): strin
  */
 export function describeCron(cron: string, { t = null, tz = null }: DescribeCronOptions = {}): string {
     const tr: CronTranslate = (key: string, fallback: string, params?: Record<string, unknown>) => (typeof t === 'function' ? t(key, fallback, params) : fillParams(fallback, params));
+    if (!cron.trim()) return tr('automations.schedule.choose', 'Choose when to run');
     const sentence = describeCronSentence(presetFromCron(cron), tr);
     return tz ? tr('automations.schedule.with_tz', '{sentence} · {tz}', { sentence, tz }) : sentence;
 }
@@ -212,7 +213,7 @@ function describeCronSentence(preset: SchedulePreset, tr: CronTranslate): string
         case 'daily':
             return tr('automations.schedule.every_day_at', 'Every day at {time}', { time: time() });
         case 'weekly': {
-            if ((preset.days as number[]).length === WEEKDAY_IDS.length && WEEKDAY_IDS.every((d: number) => (preset.days as number[]).includes(d))) {
+            if (isWeekdaySchedule(preset)) {
                 return tr('automations.schedule.every_weekday_at', 'Every weekday at {time}', { time: time() });
             }
             const labels = (preset.days as number[])
@@ -248,4 +249,39 @@ function clampInt(v: unknown, min: number, max: number, fallback: number): numbe
     if (i < min) return min;
     if (i > max) return max;
     return i;
+}
+
+export type Frequency = ScheduleMode | 'weekday' | '';
+
+function isWeekdaySchedule(preset: SchedulePreset) {
+    return preset.days?.length === WEEKDAY_IDS.length && WEEKDAY_IDS.every((d) => preset.days?.includes(d));
+}
+
+export function frequencyOf(cron: string, preset: SchedulePreset): Frequency {
+    if (!cron.trim()) return '';
+    return isWeekdaySchedule(preset) ? 'weekday' : preset.mode;
+}
+
+/** Only called on a deliberate selection. Never generate a time when opening an editor. */
+export function scheduleFor(mode: string, prev: SchedulePreset): SchedulePreset {
+    const time = { hour: prev.hour ?? 9, minute: prev.minute ?? 0 };
+    switch (mode) {
+        case 'minute': return { mode, everyN: prev.everyN ?? 5 };
+        case 'hourly': return { mode, minute: time.minute };
+        case 'daily': return { mode, ...time };
+        case 'weekday': return { mode: 'weekly', ...time, days: [...WEEKDAY_IDS] };
+        case 'weekly': return { mode, ...time, days: [1] };
+        case 'monthly': return { mode, ...time, day: prev.day ?? 1 };
+        default: return prev;
+    }
+}
+
+export function withDayToggled(preset: SchedulePreset, id: number): SchedulePreset {
+    const selected = new Set(preset.days ?? WEEKDAYS.map((d) => d.id));
+    if (selected.has(id)) selected.delete(id);
+    else selected.add(id);
+    if (!selected.size) return preset;
+    const time = { hour: preset.hour, minute: preset.minute };
+    if (selected.size === 7) return { mode: 'daily', ...time };
+    return { mode: 'weekly', ...time, days: [...selected] };
 }

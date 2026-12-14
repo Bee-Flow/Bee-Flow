@@ -43,11 +43,12 @@ async function failure(res: Response, fallback: string): Promise<SettingsRequest
     return new SettingsRequestError(message, res.status, code);
 }
 
-async function postJson(path: string, body: unknown, fallback: string): Promise<unknown> {
+async function postJson(path: string, body: unknown, fallback: string, signal?: AbortSignal): Promise<unknown> {
     const res = await authFetch(`${BASE}${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body ?? {}),
+        signal,
     });
     if (!res.ok) throw await failure(res, fallback);
     return res.json().catch(() => null);
@@ -140,28 +141,44 @@ export async function downloadAutomationExport(id: string, title: string): Promi
 
 // ── Schedule preview ───────────────────────────────────────────────────────
 
-export interface SchedulePreview { valid: boolean; next: string[]; error: string | null }
+export interface SchedulePreview {
+    valid: boolean;
+    next: string[];
+    skipped: string[];
+    timezoneError: boolean;
+}
 
 function parseSchedulePreview(body: unknown): SchedulePreview {
     const raw = obj(body);
-    const next = Array.isArray(raw.next) ? raw.next.filter((s): s is string => typeof s === 'string') : [];
-    return { valid: raw.valid !== false, next, error: text(raw.error) };
+    const dates = Array.isArray(raw.next) ? raw.next : [];
+    const next = dates.filter((s): s is string => typeof s === 'string' && Number.isFinite(Date.parse(s)));
+    if (typeof raw.valid !== 'boolean' || (raw.valid && (!Array.isArray(raw.next) || next.length !== dates.length))) {
+        throw new Error('Incomplete schedule preview');
+    }
+    const skipped = Array.isArray(raw.skipped)
+        ? raw.skipped.map((r) => obj(r).date).filter((s): s is string => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s))
+        : [];
+    return { valid: raw.valid, next, skipped, timezoneError: raw.reason === 'timezone' };
 }
 
-async function fetchSchedulePreview(cron: string, tz: string, skipHolidays: boolean): Promise<SchedulePreview> {
-    // `skipHolidays` only travels when set: the preview body is strict, so a
-    // server without the holiday calendar keeps answering the plain case.
-    const body: Record<string, unknown> = { cron, tz, count: 3 };
-    if (skipHolidays) body.skipHolidays = true;
-    return parseSchedulePreview(await postJson('/_schedule/preview', body, 'Could not preview this schedule.'));
+async function fetchSchedulePreview(cron: string, tz: string, skipHolidays: boolean, signal: AbortSignal): Promise<SchedulePreview> {
+    const body = { cron, tz, count: 3, ...(skipHolidays && { skipHolidays }) };
+    return parseSchedulePreview(await postJson('/_schedule/preview', body, 'Could not preview this schedule.', signal));
 }
 
 export function useSchedulePreviewQuery(cron: string, tz: string, skipHolidays: boolean, { enabled = true } = {}) {
     return useQuery<SchedulePreview, Error>({
         queryKey: automationSettingsKeys.schedulePreview(cron, tz, skipHolidays),
-        queryFn: () => fetchSchedulePreview(cron, tz, skipHolidays),
+        queryFn: ({ signal }) => fetchSchedulePreview(cron, tz, skipHolidays, signal),
         enabled: enabled && !!cron,
-        staleTime: 60_000,
+        retry: false,
+        staleTime: 15_000,
+        // Keep the next times current while the editor remains open.
+        refetchInterval: (query) => {
+            const first = query.state.data?.next[0];
+            if (!first || query.state.error) return false;
+            return Math.max(30_000, Math.min(86_400_000, Date.parse(first) - Date.now() + 1000));
+        },
     });
 }
 

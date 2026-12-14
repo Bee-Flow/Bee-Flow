@@ -1,374 +1,198 @@
-import React, { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Calendar, Clock, AlertCircle } from 'lucide-react';
-import useAutomationApi from '@/hooks/useAutomationApi';
-import { fieldLabelClass, inputClass } from './settings/formStyles';
+import { useId, useState, type ReactNode } from 'react';
+import Toggle from '@/components/shared/Toggle';
+import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import { useTranslation } from '@/hooks/useTranslation';
+import { fieldLabelClass, FOCUS_RING, hintTextClass, inputClass } from './settings/formStyles';
 import {
-    WEEKDAYS,
-    TIMEZONE_OPTIONS,
-    presetFromCron,
-    cronFromPreset,
-    describeCron,
-    type SchedulePreset,
+    WEEKDAYS, TIMEZONE_OPTIONS, presetFromCron, cronFromPreset, frequencyOf, scheduleFor,
+    withDayToggled, type SchedulePreset,
 } from './scheduleBuilderUtils';
-import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
-import { messageOf } from '@/utils/caughtError';
+import ScheduleSummary, { useSchedulePreview, type Preview, type ScheduleValue } from './SchedulePreview';
 
-interface ScheduleBuilderProps {
+interface Props {
     cron?: string | null;
     tz?: string | null;
-    onChange?: ((v: { cron: string; tz: string }) => void) | null;
+    skipHolidays?: boolean;
+    onChange: (v: ScheduleValue) => void;
 }
 
-interface PreviewState {
-    valid: boolean;
-    error: string | null;
-    next: string[];
+/** Autosaving inspector. An empty schedule stays empty until the author chooses a frequency. */
+export default function ScheduleBuilder({ cron, tz, skipHolidays, onChange }: Props) {
+    const value = { cron: cron || '', tz: tz || 'Europe/Amsterdam', skipHolidays: !!skipHolidays };
+    const preview = useSchedulePreview(value);
+    return <ScheduleFields value={value} onChange={onChange} preview={preview} />;
 }
 
-/**
- * Visual schedule builder. Replaces the two raw cron/timezone text
- * inputs with a frequency-driven UI: pick a mode (Every N minutes /
- * Hourly / Daily / Weekly / Monthly / Custom), fill in the params,
- * and see the generated cron expression + a server-validated preview
- * of the next firing times.
- *
- * Power users keep their escape hatch: Custom mode is just the raw
- * 5-field expression. Loading an automation whose cron doesn't match a
- * preset auto-opens in Custom so we never lose user-typed precision.
- *
- * Contract with the parent inspector:
- *   onChange({ cron, tz }) fires on every meaningful edit so the
- *   existing autosave plumbing in StepInspector picks it up unchanged.
- */
-export default function ScheduleBuilder({ cron, tz, onChange }: ScheduleBuilderProps) {
+interface FieldsProps {
+    value: ScheduleValue;
+    onChange: (v: ScheduleValue) => void;
+    preview: Preview;
+}
+
+/** Keep the raw field when a pattern looks like a preset halfway through typing. */
+export function ScheduleFields({ value, onChange, preview }: FieldsProps) {
     const { t } = useTranslation();
-    const [preset, setPreset] = useState(() => presetFromCron(cron));
-    const [customDraft, setCustomDraft] = useState(() => cron || '0 9 * * *');
-    const [tzValue, setTzValue] = useState(tz || 'Europe/Amsterdam');
-
-    // Re-seed when the upstream cron/tz changes (e.g. user picked another
-    // step then came back, or the JSON tab edited the field).
-    const lastSeenCron = useRef(cron);
-    const lastSeenTz = useRef(tz);
-    useEffect(() => {
-        if (cron !== lastSeenCron.current) {
-            lastSeenCron.current = cron;
-            setPreset(presetFromCron(cron));
-            if (cron) setCustomDraft(cron);
-        }
-        if (tz !== lastSeenTz.current) {
-            lastSeenTz.current = tz;
-            setTzValue(tz || 'Europe/Amsterdam');
-        }
-    }, [cron, tz]);
-
-    // Derive the cron string for the current preset on every render so
-    // the preview chip stays in sync with the form controls.
-    const generatedCron = useMemo(
-        () => preset.mode === 'custom' ? customDraft : cronFromPreset(preset),
-        [preset, customDraft],
-    );
-    const description = useMemo(() => describeCron(generatedCron, { t }), [generatedCron, t]);
-
-    // Bubble changes up. We compare against the upstream value to avoid
-    // a setState loop when the parent echoes the same cron back.
-    const emitChange = useEffectEvent(() => {
-        if (generatedCron !== cron || tzValue !== tz) {
-            // What the parent hands back next is this very edit, not a change
-            // from outside: re-seeding from it would re-read a pattern typed in
-            // Advanced as a preset the moment it happens to look like one
-            // (`0 9 * * 1` on the way to `0 9 * * 1-5`) and take the field away.
-            lastSeenCron.current = generatedCron;
-            lastSeenTz.current = tzValue;
-            onChange?.({ cron: generatedCron, tz: tzValue });
-        }
+    const { cron, tz, skipHolidays } = value;
+    const preset = presetFromCron(cron);
+    const [custom, setCustom] = useState<string | null>(null);
+    const [expanded, setExpanded] = useState(false);
+    useAdjustOnChange([cron], () => {
+        if (custom !== cron) setCustom(null);
     });
-    useEffect(() => { emitChange(); }, [generatedCron, tzValue]);
-
-    // Backend next-runs preview. Debounced because the user can rattle
-    // through several edits per second (typing in the minute field).
-    const api = useAutomationApi();
-    const [preview, setPreview] = useState<PreviewState>({ valid: true, error: null, next: [] });
-    const [loading, setLoading] = useState(false);
-    useEffect(() => {
-        if (!generatedCron) return;
-        const handle = setTimeout(async () => {
-            setLoading(true);
-            try {
-                const r = await api.previewSchedule<{ valid?: boolean; error?: string | null; next?: string[] } | null>(generatedCron, tzValue, 3);
-                setPreview({
-                    valid: !!r?.valid,
-                    error: r?.error || null,
-                    next: Array.isArray(r?.next) ? r.next : [],
-                });
-            } catch (e) {
-                setPreview({ valid: false, error: messageOf(e, 'Preview failed'), next: [] });
-            } finally {
-                setLoading(false);
-            }
-        }, 300);
-        return () => clearTimeout(handle);
-    }, [generatedCron, tzValue, api]);
-
+    const mode = custom === cron ? 'custom' : frequencyOf(cron, preset);
+    const selectMode = (next: string) => {
+        setCustom(next === 'custom' ? cron : null);
+        setExpanded(false);
+        if (next !== 'custom') onChange({ ...value, cron: cronFromPreset(scheduleFor(next, preset)) });
+    };
+    const update = (patch: Partial<ScheduleValue>) => onChange({ ...value, ...patch });
     return (
-        <div className="space-y-3">
-            <ScheduleBuilderSection2 t={t} preset={preset} setPreset={setPreset} tzValue={tzValue} setTzValue={setTzValue} />
-
-            {preset.mode === 'minute' && (
-                <Field label={t('automations.schedule_builder.every', 'Every')}>
-                    <div className="flex items-center gap-2">
-                        <input
-                            type="number" min={1} max={59}
-                            value={preset.everyN ?? 1}
-                            onChange={(e) => setPreset({ ...preset, everyN: parseInt(e.target.value, 10) || 1 })}
-                            className={inputClass() + ' w-24'}
-                        />
-                        <span className="text-xs text-[var(--text-secondary)]">{t('automations.schedule_builder.minute_s', 'minute(s)')}</span>
-                    </div>
-                </Field>
-            )}
-
-            {preset.mode === 'hourly' && (
-                <Field label={t('automations.schedule_builder.minute_of_the_hour', 'Minute of the hour')}>
-                    <input
-                        type="number" min={0} max={59}
-                        value={preset.minute ?? 0}
-                        onChange={(e) => setPreset({ ...preset, minute: parseInt(e.target.value, 10) || 0 })}
-                        className={inputClass() + ' w-24'}
-                    />
-                </Field>
-            )}
-
-            {(preset.mode === 'daily' || preset.mode === 'weekly' || preset.mode === 'monthly') && (
-                <Field label={t('automations.schedule_builder.at_time', 'At time')}>
-                    <TimePicker
-                        hour={preset.hour ?? 9}
-                        minute={preset.minute ?? 0}
-                        onChange={(h, m) => setPreset({ ...preset, hour: h, minute: m })}
-                    />
-                </Field>
-            )}
-
-            {preset.mode === 'weekly' && (
-                <Field label={t('automations.schedule_builder.on_days', 'On days')}>
-                    <div className="flex flex-wrap gap-1">
-                        {WEEKDAYS.map(d => {
-                            const selected = (preset.days || []).includes(d.id);
-                            return (
-                                <button
-                                    key={d.id}
-                                    type="button"
-                                    onClick={() => {
-                                        const days = new Set(preset.days || []);
-                                        if (days.has(d.id)) days.delete(d.id);
-                                        else days.add(d.id);
-                                        const nextDays = Array.from(days).sort((a, b) => a - b);
-                                        setPreset({ ...preset, days: nextDays.length ? nextDays : [1] });
-                                    }}
-                                    className={`text-xs px-2.5 py-1 rounded-md border transition ${
-                                        selected
-                                            ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                                            : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--border-default)] hover:text-[var(--text-primary)]'
-                                    }`}
-                                >
-                                    {d.label}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </Field>
-            )}
-
-            {preset.mode === 'monthly' && (
-                <Field label={t('automations.schedule_builder.on_day_of_month', 'On day of month')}>
-                    <select
-                        value={preset.day ?? 1}
-                        onChange={(e) => setPreset({ ...preset, day: parseInt(e.target.value, 10) || 1 })}
-                        className={inputClass() + ' w-24'}
-                    >
-                        {Array.from({ length: 31 }, (_, i) => i + 1).map(d => (
-                            <option key={d} value={d}>{d}</option>
-                        ))}
+        <div className="@container/schedule space-y-3">
+            <div className="grid items-end gap-3 @[340px]/schedule:grid-cols-2">
+                <Field label={t('automations.settings.frequency', 'How often')}>
+                    <select className={inputClass()} value={mode} onChange={(e) => selectMode(e.target.value)}>
+                        {!mode && <option value="" disabled>{t('automations.schedule.choose', 'Choose when to run')}</option>}
+                        <option value="minute">{t('automations.schedule_builder.every_n_minutes', 'Every N minutes')}</option>
+                        <option value="hourly">{t('automations.schedule_builder.hourly', 'Hourly')}</option>
+                        <option value="daily">{t('automations.schedule_builder.daily', 'Daily')}</option>
+                        <option value="weekday">{t('automations.schedule.weekdays', 'Weekdays')}</option>
+                        <option value="weekly">{t('automations.schedule_builder.weekly', 'Weekly')}</option>
+                        <option value="monthly">{t('automations.schedule_builder.monthly', 'Monthly')}</option>
+                        <option value="custom">{t('automations.schedule.custom', 'Custom schedule')}</option>
                     </select>
                 </Field>
-            )}
-
-            {/* The word "cron" appears nowhere in this editor: nearly every
-                author has never met it, and the five presets above cover what
-                they actually want. This escape hatch stays for the rare
-                schedule the presets can't express — described by its shape
-                ("minute hour …") rather than by its name. */}
-            {preset.mode === 'custom' && (
-                <Field
-                    label={t('automations.schedule_builder.timing_pattern', 'Timing pattern')}
-                    hint={t('automations.schedule_builder.five_values_minute_hour_day_of', 'Five values: minute · hour · day of month · month · day of week. Use * for “every”, N for a value, N-M for a range, N,M for a list, */N for every Nth.')}
-                >
-                    <input
-                        type="text"
-                        value={customDraft}
-                        onChange={(e) => setCustomDraft(e.target.value)}
-                        placeholder="0 9 * * 1"
-                        className={inputClass() + ' font-mono'}
-                    />
+                <Field label={t('automations.settings.timezone', 'Time zone')}>
+                    <select className={inputClass()} value={tz} onChange={(e) => update({ tz: e.target.value })}>
+                        {!TIMEZONE_OPTIONS.includes(tz) && <option value={tz}>{tz}</option>}
+                        {TIMEZONE_OPTIONS.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
+                    </select>
                 </Field>
-            )}
-
-            {/* Preview chip — always visible. A plain-English description plus
-                the next 3 actual firing times from the server. Errors render
-                inline below. The raw pattern is shown only in Advanced mode,
-                where the author typed it themselves; everywhere else it was
-                machine noise next to a sentence that already said it. */}
-            <ScheduleBuilderSection description={description} preset={preset} generatedCron={generatedCron} preview={preview} t={t} tzValue={tzValue} loading={loading} />
-        </div>
-    );
-}
-
-function ScheduleBuilderSection2({ t, preset, setPreset, tzValue, setTzValue }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; preset: SchedulePreset; setPreset: React.Dispatch<React.SetStateAction<SchedulePreset>>; tzValue: string; setTzValue: React.Dispatch<React.SetStateAction<string>>; }) {
-    return <div className="grid grid-cols-2 gap-3">
-        <Field label={t('automations.schedule_builder.frequency', 'Frequency')}>
-            <select
-                value={preset.mode}
-                onChange={(e) => setPreset(presetForMode(e.target.value, preset))}
-                className={inputClass()}
-            >
-                <option value="minute">{t('automations.schedule_builder.every_n_minutes', 'Every N minutes')}</option>
-                <option value="hourly">{t('automations.schedule_builder.hourly', 'Hourly')}</option>
-                <option value="daily">{t('automations.schedule_builder.daily', 'Daily')}</option>
-                <option value="weekly">{t('automations.schedule_builder.weekly', 'Weekly')}</option>
-                <option value="monthly">{t('automations.schedule_builder.monthly', 'Monthly')}</option>
-                <option value="custom">{t('automations.schedule_builder.advanced_custom_pattern', 'Advanced — custom pattern')}</option>
-            </select>
-        </Field>
-        <Field label={t('automations.schedule_builder.timezone', 'Timezone')}>
-            <select
-                value={tzValue}
-                onChange={(e) => setTzValue(e.target.value)}
-                className={inputClass()}
-            >
-                {TIMEZONE_OPTIONS.includes(tzValue) ? null : <option value={tzValue}>{tzValue}</option>}
-                {TIMEZONE_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
-            </select>
-        </Field>
-    </div>;
-}
-
-function ScheduleBuilderSection({ description, preset, generatedCron, preview, t, tzValue, loading }: { description: string; preset: SchedulePreset; generatedCron: string; preview: PreviewState; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; tzValue: string; loading: boolean; }) {
-    return <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-secondary)]/40 p-3 text-xs space-y-1.5">
-        <div className="flex items-center gap-2">
-            <Calendar size={12} className="text-[var(--text-tertiary)] flex-shrink-0" />
-            <span className="text-[var(--text-secondary)]">{description}</span>
-            {preset.mode === 'custom' && (
-                <code className="ml-auto font-mono text-[10px] text-[var(--text-tertiary)] bg-[var(--bg-primary)] border border-[var(--border-default)] rounded px-1.5 py-0.5">
-                    {generatedCron || '—'}
-                </code>
-            )}
-        </div>
-        {!preview.valid && preview.error && (
-            <div className="flex items-center gap-2 text-red-600 dark:text-red-400">
-                <AlertCircle size={12} className="flex-shrink-0" />
-                <span>{preview.error}</span>
             </div>
-        )}
-        {preview.valid && (
-            <div className="flex items-start gap-2">
-                <Clock size={12} className="text-[var(--text-tertiary)] flex-shrink-0 mt-0.5" />
-                <div className="flex-1 min-w-0">
-                    <div className="text-[var(--text-tertiary)] mb-0.5">
-                        {t('automations.schedule_builder.next_runs_in', 'Next runs in')} {tzValue}:
-                    </div>
-                    {loading && preview.next.length === 0 && (
-                        <div className="text-[var(--text-tertiary)]">{t('automations.schedule_builder.computing', 'Computing…')}</div>
+            {mode && mode !== 'custom' && (
+                <Timing preset={preset} change={(next) => update({ cron: cronFromPreset(next) })} />
+            )}
+            {mode && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+                    <HolidayToggle checked={skipHolidays} onChange={(next) => update({ skipHolidays: next })} />
+                    {mode !== 'custom' && (
+                        <button type="button" className={`rounded underline underline-offset-2 ${FOCUS_RING}`}
+                            aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+                            {expanded ? t('automations.settings.hide_cron', 'Hide cron notation') : t('automations.settings.show_cron', 'Show cron notation')}
+                        </button>
                     )}
-                    {preview.next.length > 0 ? (
-                        <ul className="space-y-0.5">
-                            {preview.next.map((iso, i) => (
-                                <li key={iso + i} className="font-mono text-[11px] text-[var(--text-primary)] tabular-nums">
-                                    {formatInTz(iso, tzValue)}
-                                </li>
-                            ))}
-                        </ul>
-                    ) : (!loading && (
-                        <div className="text-[var(--text-tertiary)]">{t('automations.schedule_builder.no_upcoming_runs_in_the_next', 'No upcoming runs in the next year.')}</div>
-                    ))}
                 </div>
-            </div>
-        )}
-    </div>;
-}
-
-/**
- * When the user switches mode, carry over hour/minute when possible
- * (daily ↔ weekly ↔ monthly all share them) and seed sensible defaults
- * for the others. Keeps the form from feeling like it forgot the
- * user's choices the moment they tab between modes.
- */
-function presetForMode(nextMode: string, prev: SchedulePreset): SchedulePreset {
-    const carry = {
-        hour:   typeof prev.hour   === 'number' ? prev.hour   : 9,
-        minute: typeof prev.minute === 'number' ? prev.minute : 0,
-    };
-    switch (nextMode) {
-        case 'minute':  return { mode: 'minute', everyN: prev.everyN || 5 };
-        case 'hourly':  return { mode: 'hourly', minute: carry.minute };
-        case 'daily':   return { mode: 'daily', ...carry };
-        case 'weekly':  return { mode: 'weekly', ...carry, days: prev.days?.length ? prev.days : [1] };
-        case 'monthly': return { mode: 'monthly', ...carry, day: prev.day || 1 };
-        case 'custom':  return { mode: 'custom', cron: prev.cron || cronFromPreset(prev) };
-        default:        return prev;
-    }
-}
-
-function TimePicker({ hour, minute, onChange }: { hour: number; minute: number; onChange: (hour: number, minute: number) => void }) {
-    return (
-        <div className="flex items-center gap-1">
-            <select
-                value={hour}
-                onChange={(e) => onChange(parseInt(e.target.value, 10), minute)}
-                className={inputClass() + ' w-20 font-mono'}
-            >
-                {Array.from({ length: 24 }, (_, i) => i).map(h => (
-                    <option key={h} value={h}>{pad2(h)}</option>
-                ))}
-            </select>
-            <span className="text-[var(--text-tertiary)]">:</span>
-            <select
-                value={minute}
-                onChange={(e) => onChange(hour, parseInt(e.target.value, 10))}
-                className={inputClass() + ' w-20 font-mono'}
-            >
-                {Array.from({ length: 60 }, (_, i) => i).map(m => (
-                    <option key={m} value={m}>{pad2(m)}</option>
-                ))}
-            </select>
+            )}
+            {(mode === 'custom' || (expanded && !!mode)) && (
+                <Pattern cron={cron} invalid={preview.status === 'invalid'} onEdit={(next) => {
+                    setCustom(next);
+                    update({ cron: next });
+                }} />
+            )}
+            <ScheduleSummary value={value} preview={preview} />
         </div>
     );
 }
 
-function Field({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children?: ReactNode }) {
+function HolidayToggle({ checked, onChange }: { checked: boolean; onChange: (next: boolean) => void }) {
+    const { t } = useTranslation();
+    const id = useId();
+    const label = t('automations.schedule.dutch_holidays', 'Skip Dutch public holidays');
+    return (
+        <div className="flex items-center gap-2">
+            <Toggle id={id} size="sm" checked={checked} onChange={onChange} ariaLabel={label} />
+            <label htmlFor={id} className="cursor-pointer">{label}</label>
+        </div>
+    );
+}
+
+function Pattern({ cron, invalid, onEdit }: { cron: string; invalid: boolean; onEdit: (next: string) => void }) {
+    const { t } = useTranslation();
+    const hintId = useId();
     return (
         <div>
-            <div className={`${fieldLabelClass()} mb-1`}>{label}</div>
-            {children}
-            {hint && <div className="text-[11px] text-[var(--text-tertiary)] mt-1 leading-snug">{hint}</div>}
+            <Field label={t('automations.settings.cron', 'Cron notation')}>
+                <input
+                    type="text" value={cron} onChange={(e) => onEdit(e.target.value)} spellCheck={false}
+                    aria-invalid={invalid} aria-describedby={hintId} placeholder="0 9 * * 1" className={`${inputClass()} font-mono`}
+                />
+            </Field>
+            <p id={hintId} className={`mt-1 ${hintTextClass()}`}>
+                {t('automations.schedule.pattern_hint', 'Minute (0–59) · hour (0–23) · day (1–31) · month (1–12) · weekday (0–7, Sunday is 0 or 7). Use * for every value, 1-5 for a range, 1,3 for a list or */5 for a step.')}
+            </p>
         </div>
     );
 }
 
-function pad2(n: number) {
-    const s = String(n);
-    return s.length < 2 ? `0${s}` : s;
+function Field({ label, children }: { label: string; children: ReactNode }) {
+    return <label className={`block min-w-0 space-y-1 ${fieldLabelClass()}`}><span className="block">{label}</span>{children}</label>;
 }
 
-function formatInTz(iso: string, tz: string) {
-    try {
-        const d = new Date(iso);
-        return new Intl.DateTimeFormat('en-GB', {
-            timeZone: tz,
-            year: 'numeric', month: '2-digit', day: '2-digit',
-            hour: '2-digit', minute: '2-digit',
-            hour12: false,
-        }).format(d).replace(',', '');
-    } catch (_) {
-        return iso;
-    }
+interface TimingProps {
+    preset: SchedulePreset;
+    change: (next: SchedulePreset) => void;
+}
+
+function Timing({ preset, change }: TimingProps) {
+    const { t } = useTranslation();
+    const { mode, everyN = 1, day = 1, hour = 9, minute = 0 } = preset;
+    const set = (patch: Partial<SchedulePreset>) => change({ ...preset, ...patch });
+    if (mode === 'minute') return (
+        <div>
+            <NumberChoice label={t('automations.schedule.interval', 'Minutes between runs')} min={1} max={59} value={everyN} set={(n) => set({ everyN: n })} />
+            {60 % everyN !== 0 && <p className={hintTextClass()}>{t('automations.schedule.interval_hint', 'The interval restarts on the hour. The last gap each hour is shorter.')}</p>}
+        </div>
+    );
+    if (mode === 'hourly') return (
+        <NumberChoice label={t('automations.schedule_builder.minute_of_the_hour', 'Minute of the hour')} max={59} value={minute} set={(n) => set({ minute: n })} />
+    );
+    return (
+        <>
+            <div className="grid grid-cols-2 items-end gap-3 @[340px]/schedule:grid-cols-[repeat(auto-fit,minmax(96px,1fr))]">
+                {mode === 'monthly' && <NumberChoice label={t('automations.settings.day_of_month', 'Day of the month')} min={1} max={31} value={day} set={(n) => set({ day: n })} />}
+                <NumberChoice label={t('automations.schedule.hour', 'Hour')} max={23} value={hour} set={(n) => set({ hour: n })} />
+                <NumberChoice label={t('automations.schedule.minute', 'Minute')} max={59} value={minute} set={(n) => set({ minute: n })} />
+            </div>
+            {mode === 'monthly' && day > 28 && <p className={hintTextClass()}>{t('automations.schedule.short_month', 'Months without this day are skipped.')}</p>}
+            {(mode === 'daily' || mode === 'weekly') && <Days preset={preset} change={change} />}
+        </>
+    );
+}
+
+function NumberChoice({ label, min = 0, max, value, set }: { label: string; min?: number; max: number; value: number; set: (n: number) => void }) {
+    return (
+        <Field label={label}>
+            <select className={`${inputClass()} tabular-nums`} value={value} onChange={(e) => set(Number(e.target.value))}>
+                {Array.from({ length: max - min + 1 }, (_, i) => min + i).map((n) => (
+                    <option key={n} value={n}>{min ? n : String(n).padStart(2, '0')}</option>
+                ))}
+            </select>
+        </Field>
+    );
+}
+
+function Days({ preset, change }: TimingProps) {
+    const { t } = useTranslation();
+    return (
+        <fieldset className="min-w-0">
+            <legend className={`mb-1 ${fieldLabelClass()}`}>{t('automations.settings.days', 'Days')}</legend>
+            <div className="grid grid-cols-7 gap-1">
+                {WEEKDAYS.map(({ id, label }) => {
+                    const selected = preset.days?.includes(id) ?? true;
+                    const last = selected && preset.days?.length === 1;
+                    return (
+                        <button
+                            key={id} type="button" aria-pressed={selected} aria-disabled={last}
+                            onClick={() => { if (!last) change(withDayToggled(preset, id)); }}
+                            className={`min-h-8 rounded-md border text-xs font-medium transition ${FOCUS_RING} ${selected
+                                ? 'bg-[var(--text-primary)] border-[var(--text-primary)] text-[var(--bg-card)]'
+                                : 'bg-[var(--bg-card)] border-[var(--border-default)] text-[var(--text-secondary)] hover:border-[var(--text-primary)]'}`}
+                        >
+                            {t(`automations.schedule.day_${label.toLowerCase()}`, label)}
+                        </button>
+                    );
+                })}
+            </div>
+            {preset.days?.length === 1 && <p className={`mt-1 ${hintTextClass()}`}>{t('automations.schedule.keep_day', 'Select another day before removing the last one.')}</p>}
+        </fieldset>
+    );
 }

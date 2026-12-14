@@ -5,10 +5,11 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useTriggerProvidersQuery } from '@/api/queries/automation/settings';
 import Modal from '@/components/shared/Modal';
 import { defaultFormDeclaration } from '../flow/settings/formDeclarations';
-import ScheduleInWords from './ScheduleInWords';
+import { ScheduleFields } from '../flow/ScheduleBuilder';
+import { useSchedulePreview } from '../flow/SchedulePreview';
 import { PRIMARY_BTN, SECONDARY_BTN } from './settingsUi';
-import { START_CARDS, cardFromTrigger, cronFromWords, triggerFromChoice, wordsFromCron } from './startChoice';
-import type { ScheduleWords, StartCard, TriggerStep } from './startChoice';
+import { START_CARDS, cardFromTrigger, triggerFromChoice } from './startChoice';
+import type { StartCard, TriggerStep } from './startChoice';
 import { messageOf } from '@/utils/caughtError';
 
 export const START_CARD_ICON: Record<StartCard, LucideIcon> = {
@@ -46,21 +47,24 @@ export default function StartDialog({ open, trigger, onClose, onApply }: Props) 
     const { t } = useTranslation();
     const text = useStartCardText();
     const [card, setCard] = useState<StartCard | null>(() => cardFromTrigger(trigger));
-    const [words, setWords] = useState<ScheduleWords>(() => wordsFromCron(trigger?.schedule?.cron));
-    const [tz, setTz] = useState(trigger?.schedule?.tz || 'Europe/Amsterdam');
-    const [skipHolidays, setSkipHolidays] = useState(!!trigger?.schedule?.skipHolidays);
+    const [schedule, setSchedule] = useState(() => ({
+        cron: trigger?.kind === 'schedule' ? (trigger.schedule?.cron ?? '') : '0 7 * * 1,2,3,4,5',
+        tz: trigger?.schedule?.tz || 'Europe/Amsterdam',
+        skipHolidays: !!trigger?.schedule?.skipHolidays,
+    }));
+    const preview = useSchedulePreview(schedule, open && card === 'schedule');
+    const invalidSchedule = card === 'schedule' && preview.status !== 'ready';
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const providers = useTriggerProvidersQuery({ enabled: open && card === 'email' });
 
     const apply = async () => {
-        if (!card) return;
+        if (!card || invalidSchedule || saving) return;
         setSaving(true);
         setError(null);
         try {
-            const cron = words.freq === 'custom' ? words.cron : cronFromWords(words);
             await onApply(triggerFromChoice(trigger, {
-                card, cron, tz, skipHolidays, providers: providers.data, defaultForm: defaultFormDeclaration,
+                card, ...schedule, providers: providers.data, defaultForm: defaultFormDeclaration,
             }));
             onClose();
         } catch (e) {
@@ -111,16 +115,7 @@ export default function StartDialog({ open, trigger, onClose, onApply }: Props) 
                         </div>
                     </div>
                     {card === 'schedule' && (
-                        <ScheduleInWords
-                            words={words}
-                            tz={tz}
-                            skipHolidays={skipHolidays}
-                            onChange={(n) => {
-                                if (n.words) setWords(n.words);
-                                if (n.tz) setTz(n.tz);
-                                if (n.skipHolidays !== undefined) setSkipHolidays(n.skipHolidays);
-                            }}
-                        />
+                        <ScheduleFields value={schedule} preview={preview} onChange={setSchedule} />
                     )}
                     {card === 'app' && (
                         <p className="text-[var(--text-secondary)]">
@@ -139,7 +134,7 @@ export default function StartDialog({ open, trigger, onClose, onApply }: Props) 
                         <Info size={13} /> {t('automations.settings.start_canvas_note', 'The start card on the canvas changes too')}
                     </span>
                     <button type="button" className={SECONDARY_BTN} onClick={onClose}>{t('common.cancel', 'Cancel')}</button>
-                    <button type="button" className={PRIMARY_BTN} onClick={apply} disabled={!card || saving}>
+                    <button type="button" className={PRIMARY_BTN} onClick={apply} disabled={!card || saving || invalidSchedule}>
                         {t('automations.settings.set_start', 'Set start')}
                     </button>
                 </div>

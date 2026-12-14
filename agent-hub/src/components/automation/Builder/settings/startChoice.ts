@@ -1,7 +1,5 @@
 /**
- * The start dialog's six cards (artboard 5e-2) mapped onto the trigger kinds
- * the runner knows, plus the "schedule in words" model behind it. Pure: the
- * dialog and its tests share it.
+ * The start dialog's cards mapped onto the trigger kinds the runner knows.
  *
  *   manual    → kind 'manual'
  *   schedule  → kind 'schedule'                     (schedule.cron/tz/skipHolidays)
@@ -96,65 +94,4 @@ export function triggerFromChoice(base: TriggerStep | null | undefined, input: C
     const next: TriggerStep = { ...prev, type: 'trigger', kind, schedule: null, appEvent: null, form: null, ...cardFields(prev, input) };
     if (isGeneratedTriggerLabel(prev.label)) next.label = defaultTriggerLabel(kind);
     return next;
-}
-
-// ── Schedule in words ──────────────────────────────────────────────────────
-
-export type Frequency = 'weekday' | 'day' | 'week' | 'month' | 'custom';
-export interface ScheduleWords { freq: Frequency; days: number[]; hour: number; minute: number; dayOfMonth: number; cron: string }
-
-const WEEKDAYS = [1, 2, 3, 4, 5];
-const sameDays = (a: number[], b: number[]) => a.length === b.length && a.every((d) => b.includes(d));
-
-/** Read a cron into the words model; anything else stays 'custom' and round-trips unchanged. */
-export function wordsFromCron(cron: string | undefined): ScheduleWords {
-    const fallback: ScheduleWords = { freq: 'weekday', days: WEEKDAYS, hour: 7, minute: 0, dayOfMonth: 1, cron: '0 7 * * 1,2,3,4,5' };
-    const parts = (cron || '').trim().split(/\s+/);
-    if (!cron || !cron.trim()) return fallback;
-    if (parts.length !== 5) return { ...fallback, freq: 'custom', cron: cron.trim() };
-    const [m, h, dom, mon, dow] = parts;
-    const custom = { ...fallback, freq: 'custom' as const, cron: cron.trim() };
-    if (!/^\d+$/.test(m) || !/^\d+$/.test(h) || mon !== '*') return custom;
-    const base = { hour: Number(h), minute: Number(m), cron: cron.trim() };
-    if (dom === '*' && dow === '*') return { ...fallback, ...base, freq: 'day', days: [0, 1, 2, 3, 4, 5, 6] };
-    if (dom === '*' && /^[0-7](,[0-7])*$/.test(dow)) {
-        const days = [...new Set(dow.split(',').map((d) => Number(d) % 7))];
-        return { ...fallback, ...base, freq: sameDays(days, WEEKDAYS) ? 'weekday' : 'week', days };
-    }
-    if (dom === '*' && dow === '1-5') return { ...fallback, ...base, freq: 'weekday', days: WEEKDAYS };
-    if (/^\d+$/.test(dom) && dow === '*') return { ...fallback, ...base, freq: 'month', dayOfMonth: Number(dom) };
-    return custom;
-}
-
-/** The cron for a words model. 'custom' keeps its own expression. */
-export function cronFromWords(w: Omit<ScheduleWords, 'cron'> & { cron?: string }): string {
-    const m = Math.min(Math.max(Math.trunc(w.minute) || 0, 0), 59);
-    const h = Math.min(Math.max(Math.trunc(w.hour) || 0, 0), 23);
-    switch (w.freq) {
-        case 'day': return `${m} ${h} * * *`;
-        case 'weekday': return `${m} ${h} * * 1,2,3,4,5`;
-        case 'week': {
-            const days = [...new Set(w.days)].sort((a, b) => a - b);
-            return `${m} ${h} * * ${(days.length ? days : [1]).join(',')}`;
-        }
-        case 'month': return `${m} ${h} ${Math.min(Math.max(Math.trunc(w.dayOfMonth) || 1, 1), 31)} * *`;
-        default: return (w.cron || '').trim() || `${m} ${h} * * *`;
-    }
-}
-
-/** Toggling a day button: the frequency follows the set of days. */
-export function toggleDay(w: ScheduleWords, day: number): ScheduleWords {
-    const has = w.days.includes(day);
-    const days = has ? w.days.filter((d) => d !== day) : [...w.days, day];
-    if (!days.length) return w;
-    const freq: Frequency = days.length === 7 ? 'day' : sameDays(days, WEEKDAYS) ? 'weekday' : 'week';
-    const next = { ...w, days, freq };
-    return { ...next, cron: cronFromWords(next) };
-}
-
-/** Changing the frequency select. */
-export function withFrequency(w: ScheduleWords, freq: Frequency): ScheduleWords {
-    const days = freq === 'weekday' ? WEEKDAYS : freq === 'day' ? [0, 1, 2, 3, 4, 5, 6] : freq === 'week' ? (w.days.length && w.days.length < 7 ? w.days : [1]) : w.days;
-    const next = { ...w, freq, days };
-    return { ...next, cron: cronFromWords(next) };
 }

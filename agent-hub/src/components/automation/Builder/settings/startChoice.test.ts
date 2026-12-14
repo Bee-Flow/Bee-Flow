@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { cardFromTrigger, cronFromWords, toggleDay, triggerFromChoice, withFrequency, wordsFromCron } from './startChoice';
-import { describeCron } from '../flow/scheduleBuilderUtils';
+import { cardFromTrigger, triggerFromChoice } from './startChoice';
+import { cronFromPreset, describeCron, frequencyOf, presetFromCron, scheduleFor, withDayToggled } from '../flow/scheduleBuilderUtils';
 
 describe('cardFromTrigger', () => {
     it('maps the stored trigger kinds onto the six start cards', () => {
@@ -54,31 +54,31 @@ describe('triggerFromChoice', () => {
 });
 
 describe('schedule in words', () => {
-    it('reads a weekday cron and writes it back unchanged', () => {
-        const w = wordsFromCron('0 7 * * 1,2,3,4,5');
-        expect(w).toMatchObject({ freq: 'weekday', hour: 7, minute: 0 });
-        expect(cronFromWords(w)).toBe('0 7 * * 1,2,3,4,5');
+    it('reads a weekday schedule from a list or range and shows the same weekdays', () => {
+        for (const cron of ['0 7 * * 1,2,3,4,5', '0 7 * * 1-5']) {
+            const preset = presetFromCron(cron);
+            expect(frequencyOf(cron, preset)).toBe('weekday');
+            expect(cronFromPreset(preset)).toBe('0 7 * * 1,2,3,4,5');
+        }
     });
 
-    it('keeps a cron it cannot put in words as custom', () => {
-        const w = wordsFromCron('*/15 * * * *');
-        expect(w.freq).toBe('custom');
-        expect(cronFromWords(w)).toBe('*/15 * * * *');
+    it('offers minute intervals without needing a custom schedule', () => {
+        const preset = presetFromCron('*/15 * * * *');
+        expect(preset.mode).toBe('minute');
+        expect(cronFromPreset(preset)).toBe('*/15 * * * *');
     });
 
-    it('lets the day buttons steer the frequency', () => {
-        let w = wordsFromCron('30 8 * * 1,2,3,4,5');
-        w = toggleDay(w, 6);
-        expect(w.freq).toBe('week');
-        expect(w.cron).toBe('30 8 * * 1,2,3,4,5,6');
-        w = toggleDay(w, 0);
-        expect(w.freq).toBe('day');
-        expect(w.cron).toBe('30 8 * * *');
+    it('lets day buttons steer the frequency', () => {
+        const six = withDayToggled(presetFromCron('30 8 * * 1,2,3,4,5'), 6);
+        expect(cronFromPreset(six)).toBe('30 8 * * 1,2,3,4,5,6');
+        const seven = withDayToggled(six, 0);
+        expect(seven.mode).toBe('daily');
+        expect(cronFromPreset(seven)).toBe('30 8 * * *');
     });
 
     it('switches to monthly on the chosen day', () => {
-        const w = withFrequency({ ...wordsFromCron('0 9 * * *'), dayOfMonth: 15 }, 'month');
-        expect(w.cron).toBe('0 9 15 * *');
+        const preset = scheduleFor('monthly', { ...presetFromCron('0 9 * * *'), day: 15 });
+        expect(cronFromPreset(preset)).toBe('0 9 15 * *');
     });
 });
 
