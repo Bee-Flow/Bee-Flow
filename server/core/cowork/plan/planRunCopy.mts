@@ -80,9 +80,14 @@ export function withIsolatedScripts(definition: Definition): Definition {
     return { ...definition, steps: isolatedSteps(definition.steps) };
 }
 
+/** Try the same step contracts as a live run. The runner still holds back writes in dry-run mode. */
+export function tryCopyOf(definition: Definition): Definition {
+    return { ...definition, steps: isolatedSteps(definition.steps, true) };
+}
+
 /** The definition a plan run executes. */
 export function runCopyOf(definition: Definition, maxMinutes: number = runMaxMinutes()): Definition {
-    const copy: Definition = { ...definition, steps: isolatedSteps(definition.steps, true), notificationSettings: OWNER_ONLY_NOTIFICATIONS };
+    const copy: Definition = { ...tryCopyOf(definition), notificationSettings: OWNER_ONLY_NOTIFICATIONS };
     if (definition.runPolicy !== undefined) copy.runPolicy = heldPolicy(definition.runPolicy, maxMinutes);
     return copy;
 }

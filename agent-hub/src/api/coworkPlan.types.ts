@@ -208,8 +208,19 @@ export interface PlanTryStart {
     fingerprint: string;
 }
 
+/** Counts only, from the recorded tool calls. No mailbox, address, subject or body. */
+export interface MailReadCounts {
+    kind: 'accounts' | 'mailboxes' | 'messages' | 'read';
+    count: number;
+    checked: number;
+    failed: number;
+    skipped: number;
+    reauth: number;
+}
+
 /** One plan step of a try-out (server/usecases/coworkPlanTry.mts). */
 export interface PlanTryStep {
+    mail?: MailReadCounts;
     type?: string;
     app?: string;
     description?: string | null;
@@ -235,6 +246,7 @@ export interface PlanTryStep {
 export interface PlanTryState {
     tryId: string;
     status: string;
+    problems?: string[];
     done: boolean;
     summary: string | null;
     error: string | null;
