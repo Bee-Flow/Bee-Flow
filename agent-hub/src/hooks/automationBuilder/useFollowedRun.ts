@@ -47,6 +47,7 @@ export interface SettledRun { run: DryRun; steps: StepRows }
 interface FollowOptions {
     /** 'full' starts on a clean canvas; 'partial' (Execute step) and 'journey' merge into the rows on screen. */
     kind?: FollowKind;
+    testMode?: 'dry' | 'live';
     startedAt?: number | string | null;
 }
 
@@ -89,6 +90,7 @@ class RunFollower {
     follow(runId: string, opts: FollowOptions = {}): Promise<SettledRun | null> {
         const kind = opts.kind || 'full';
         const stub: DryRun = { id: runId, status: 'running', startedAt: (opts.startedAt as DryRun['startedAt']) ?? null };
+        if (opts.testMode) stub.profile = { kind: opts.testMode === 'dry' ? 'dry' : 'test' };
         this.setState(s => ({ ...s, dryRun: stub, steps: kind === 'full' ? [] : s.steps }));
         return this.start(runId, kind, null);
     }

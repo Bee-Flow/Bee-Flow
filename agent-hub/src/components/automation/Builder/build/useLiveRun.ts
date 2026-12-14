@@ -1,20 +1,9 @@
 import { useMemo } from 'react';
-import { computeRunFocus as computeRunFocusJs } from '../flow/runFocus';
-import type { RunFocus } from '../flow/runFocus';
+import { computeRunFocus } from '../flow/runFocus';
 import type { FlowDefinition, RunStepRow } from '../flow/types';
-import { useDryRunReplay as useDryRunReplayJs } from '../flow/useDryRunReplay';
+import { useDryRunReplay } from '../flow/useDryRunReplay';
 import { useReducedMotion } from '../flow/useReducedMotion';
 import { runPhase } from '../runs/runPhase';
-
-// runFocus.js reads a missing definition as an empty graph; its JSDoc says object.
-const computeRunFocus = computeRunFocusJs as (opts: {
-    runSteps?: RunStepRow[]; runInFlight?: boolean; definition: FlowDefinition | null;
-}) => RunFocus | null;
-
-// useDryRunReplay.js is JavaScript; this is the part of its contract BuildTab reads.
-const useDryRunReplay = useDryRunReplayJs as (opts: {
-    steps: RunStepRow[] | undefined; seq: unknown; enabled: boolean; reducedMotion: boolean; definition: FlowDefinition | null;
-}) => { visibleSteps: RunStepRow[]; currentStepId: string | null };
 
 export interface LiveRunState {
     steps?: RunStepRow[];
@@ -44,7 +33,7 @@ export default function useLiveRun({ state, flatDef }: {
     // the activity list can show the test as its live row instead of leaving
     // the spinner on the call before it for as long as the run takes.
     const liveRunFocus = useMemo(
-        () => (liveRunInFlight ? computeRunFocus({ runSteps: state.steps, runInFlight: true, definition: flatDef }) : null),
+        () => (liveRunInFlight ? computeRunFocus({ runSteps: state.steps, runInFlight: true, definition: flatDef ?? undefined }) : null),
         [liveRunInFlight, state.steps, flatDef],
     );
 
@@ -55,8 +44,9 @@ export default function useLiveRun({ state, flatDef }: {
     // touched, so a replay is never mistaken for a run in flight.
     const reducedMotion = useReducedMotion();
     const { visibleSteps: replaySteps, currentStepId: replayStepId } = useDryRunReplay({
-        steps: state.steps, seq: state.dryRunSeq, enabled: true, reducedMotion, definition: flatDef,
+        steps: state.steps, seq: typeof state.dryRunSeq === 'number' ? state.dryRunSeq : undefined,
+        runId: state.dryRun?.id, enabled: !liveRunInFlight, reducedMotion, definition: flatDef,
     });
 
-    return { liveRunInFlight, liveRunFocus, replaySteps, replayStepId };
+    return { liveRunInFlight, liveRunFocus, replaySteps: replaySteps ?? [], replayStepId: replayStepId ?? null };
 }

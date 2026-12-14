@@ -3,6 +3,7 @@ import type { RefObject } from 'react';
 import { computeRunFocus } from './runFocus';
 import type { FocusDefinition, RunFocus } from './runFocus';
 import type { RunRow } from './diagramPaneTypes';
+import type { RunPhaseName } from '../runs/runPhase';
 import type { RunPause } from './runPause';
 
 /** Which run the banner talks about, as the host knows it (the run row, not the merged step rows). */
@@ -14,6 +15,9 @@ export interface RunIdentity {
     finishedAt?: string | null;
     /** A dry run that has finished: the canvas says that nothing was sent or written. */
     dryFinished?: boolean;
+    phase?: RunPhaseName;
+    replaying?: boolean;
+    cancelRequested?: boolean;
     /** Open this run in Runs. Absent where the host has no Runs to open. */
     onOpen?: ((runId: string) => void) | null;
     /** Whose run it is and what may be done while it waits (flow/runPause.ts). Absent where the host does not know. */
@@ -32,7 +36,7 @@ const LAYOUT_KEYS = new Set(['position', 'width', 'height']);
 
 function stepSignature(definition: FocusDefinition | undefined, stepId: string | null): string {
     if (!stepId) return '';
-    const all = [definition?.trigger, ...(definition?.steps || [])];
+    const all = [definition?.trigger, ...(definition?.triggers || []), ...(definition?.steps || [])];
     const step = all.find(s => s?.id === stepId);
     return step ? JSON.stringify(step, (k, v: unknown) => (LAYOUT_KEYS.has(k) ? undefined : v)) : '';
 }
@@ -56,8 +60,11 @@ interface Params {
  */
 export function useFailedRunBanner({ runSteps, runInFlight, definition, runIdentity = null, focusRef = null }: Params) {
     const focus = useMemo(
-        () => computeRunFocus({ runSteps, runInFlight, definition, dryFinished: runIdentity?.dryFinished === true }),
-        [runSteps, runInFlight, definition, runIdentity?.dryFinished],
+        () => computeRunFocus({
+            runSteps, runInFlight, definition, dryFinished: runIdentity?.dryFinished === true,
+            phase: runIdentity?.replaying ? undefined : runIdentity?.phase,
+        }),
+        [runSteps, runInFlight, definition, runIdentity?.dryFinished, runIdentity?.phase, runIdentity?.replaying],
     );
     const runKey = runIdentity?.id ?? runIdentity?.startedAt ?? focus?.startedAt ?? null;
     const banner = useBannerMark(focus, definition, runKey);

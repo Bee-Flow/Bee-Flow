@@ -1,5 +1,5 @@
 /**
- * "Where the run is" — the top-centre canvas banner.
+ * "Where the run is" — the canvas banner.
  *
  * A status border and a pulsing node say "something is happening"; they don't
  * say WHAT, or WHERE, and on a flow bigger than the viewport the active node is
@@ -26,10 +26,15 @@
  * once, and makes `done > total` unrepresentable rather than merely unlikely.
  */
 
+import { finalStepAttempts } from '../runs/stepAttempts';
+import type { RunPhaseName } from '../runs/runPhase';
 import type { RunRow } from './diagramPaneTypes';
 
 // Rows in these states have finished their work and count toward progress.
-const DONE_STATES = ['success', 'skipped', 'pinned'];
+const DONE_STATES = new Set(['success', 'skipped', 'pinned', 'handled_error']);
+// As in server/automation/runListRows.stepProgress, the trigger can be
+// the step needing attention, but it is not one of the counted actions.
+const NOT_COUNTED = new Set(['trigger', 'note', 'sticky', 'sticky_note', 'comment']);
 
 // A run parked on a form page. Its own status, not the run's: the row is what
 // the banner is pointing at, and it is what makes "Open the form" honest.
@@ -43,11 +48,13 @@ interface FocusStep {
     id?: string;
     label?: string;
     tool?: string;
+    type?: string;
     [key: string]: unknown;
 }
 
 export interface FocusDefinition {
     trigger?: FocusStep | null;
+    triggers?: FocusStep[];
     steps?: FocusStep[];
     [key: string]: unknown;
 }
@@ -80,69 +87,70 @@ interface RunFocusParams {
     definition?: FocusDefinition;
     /** The run these rows belong to is a dry run that has finished (build/runIdentity.ts). */
     dryFinished?: boolean;
+    /** The current run takes precedence over rows retained from a previous leg. */
+    phase?: RunPhaseName;
 }
 
-function liveGraph(definition: FocusDefinition | undefined): FocusStep[] {
-    return [definition?.trigger, ...(definition?.steps || [])].filter(Boolean) as FocusStep[];
+function liveGraph(definition: FocusDefinition | undefined) {
+    const triggers = [definition?.trigger, ...(definition?.triggers || [])];
+    const triggerIds = new Set(triggers.map(row => row?.id));
+    const graph = new Map<string, FocusStep>();
+    const actions = new Set<string>();
+    for (const node of [...triggers, ...(definition?.steps || [])]) {
+        if (!node?.id) continue;
+        graph.set(node.id, node);
+        if (!triggerIds.has(node.id) && !NOT_COUNTED.has(node.type || '')) actions.add(node.id);
+    }
+    return { graph, actions };
 }
 
-function labelOf(step: FocusStep | null | undefined, stepId: string | null): string {
-    if (!step) return stepId || '';
-    return step.label || step.tool || stepId || '';
+/** A resolved leg cannot keep a previous wait or an earlier red row active. */
+function focusTarget(rows: FocusRow[], inFlight: boolean, phase?: RunPhaseName) {
+    const find = (status: string) => rows.find(row => row.status === status);
+    const failed = () => rows.findLast(row => row.status === 'error' || row.status === 'failed');
+    switch (phase) {
+        case 'done':
+        case 'cancelled': return undefined;
+        case 'running': return find('running');
+        case 'paused_form': return find(AWAITING_FORM);
+        case 'paused_approval': return find(AWAITING_APPROVAL);
+        case 'failed': return failed();
+        default: return inFlight ? find('running') : find('running') || find(AWAITING_FORM) || find(AWAITING_APPROVAL) || failed();
+    }
+}
+
+function describeTarget(target: FocusRow | undefined, graph: Map<string, FocusStep>) {
+    const stepId = target?.stepId || null;
+    const step = stepId ? graph.get(stepId) : null;
+    // A missing label must not expose an internal step id.
+    return { stepId, label: step?.label || step?.tool || '' };
+}
+
+function targetState(target: FocusRow | undefined): Pick<RunFocus, 'state' | 'finishedAt' | 'awaitingForm' | 'awaitingApproval' | 'pausedAt'> {
+    const failed = target?.status === 'error' || target?.status === 'failed';
+    const awaitingForm = target?.status === AWAITING_FORM;
+    const awaitingApproval = target?.status === AWAITING_APPROVAL;
+    return {
+        state: failed ? 'error' : 'running',
+        ...(failed && typeof target.finishedAt === 'string' ? { finishedAt: target.finishedAt } : {}),
+        awaitingForm, awaitingApproval,
+        pausedAt: awaitingForm || awaitingApproval ? (target?.startedAt || null) : null,
+    };
 }
 
 /** Returns null when there is nothing to show. */
-export function computeRunFocus({ runSteps, runInFlight = false, definition, dryFinished = false }: RunFocusParams = {}): RunFocus | null {
-    const graph = liveGraph(definition);
-    const liveIds = new Set(graph.map((s: FocusStep) => s.id).filter(Boolean));
-
-    // BFSF-364: a row whose step has been deleted describes a graph that no
-    // longer exists. Drop it before anything is derived from it — every field
-    // below (target, label, done) read stale rows otherwise.
-    const rows = (runSteps || []).filter((s: FocusRow) => s?.stepId && liveIds.has(s.stepId));
-
-    const running = rows.find((s: FocusRow) => s.status === 'running');
-    const failed = rows.find((s: FocusRow) => s.status === 'error');
-    // A run parked on a form or a decision IS the run, and it is the state an
-    // author most wants a way out of — so it names the banner when nothing is
-    // executing. While the run executes again (a decision was just given, the
-    // page just answered), the row that still says "waiting" is history.
-    const waiting = runInFlight ? undefined : rows.find((s: FocusRow) => s.status === AWAITING_FORM);
-    const deciding = runInFlight ? undefined : rows.find((s: FocusRow) => s.status === AWAITING_APPROVAL);
-    const parked = waiting || deciding;
-    const target = running || parked || (runInFlight ? null : failed);
-    const done = rows.filter((s: FocusRow) => DONE_STATES.includes(s.status as string)).length;
+export function computeRunFocus({ runSteps, runInFlight = false, definition, dryFinished = false, phase }: RunFocusParams = {}): RunFocus | null {
+    const { graph, actions } = liveGraph(definition);
+    const visible = (runSteps || []).filter(row => row?.stepId && graph.has(row.stepId) && !row.parentStepId);
+    const rows = finalStepAttempts(visible);
+    const target = focusTarget(rows, runInFlight, phase);
+    const done = rows.filter(row => row.stepId && actions.has(row.stepId) && DONE_STATES.has(row.status || '')).length;
+    const total = actions.size;
     if (!target?.stepId && !runInFlight) {
-        // A finished dry run looks like a finished run on the canvas. It names
-        // no step and counts no time: it only says that nothing left the building.
         if (!dryFinished || rows.length === 0) return null;
-        return { stepId: null, label: '', done, total: graph.length, state: 'dry_done', startedAt: null, awaitingForm: false, awaitingApproval: false, pausedAt: null };
+        return { stepId: null, label: '', done, total, state: 'dry_done', startedAt: null, awaitingForm: false, awaitingApproval: false, pausedAt: null };
     }
-    const stepId = target?.stepId || null;
-    const step = stepId ? graph.find((s: FocusStep) => s.id === stepId) : null;
-
-    return {
-        stepId,
-        // `step` is now guaranteed present whenever stepId is — the id came out
-        // of liveIds — so the raw-id fallback is defence only, never the path a
-        // user sees.
-        label: labelOf(step, stepId),
-        done,
-        total: graph.length,
-        state: running || parked ? 'running' : (failed ? 'error' : 'running'),
-        // When the RUN began — the earliest row's start, not this step's, so
-        // the banner's clock answers "how long has this been going" (design
-        // 1d, "12m 33s"). Null when no row carries one; the clock then simply
-        // does not render rather than counting from the epoch.
-        startedAt: earliestStart(rows),
-        ...(typeof failed?.finishedAt === 'string' && target === failed ? { finishedAt: failed.finishedAt } : {}),
-        // About THE STEP THE BANNER NAMES, not about the run as a whole: with
-        // something executing, "Open the form" would point at a pause the run
-        // has already moved past.
-        awaitingForm: !!target && target === waiting,
-        awaitingApproval: !!target && target === deciding,
-        pausedAt: target && target === parked ? (target.startedAt || null) : null,
-    };
+    return { ...describeTarget(target, graph), done, total, startedAt: earliestStart(visible), ...targetState(target) };
 }
 
 function earliestStart(rows: FocusRow[]): string | null {

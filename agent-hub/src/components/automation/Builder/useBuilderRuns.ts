@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { toast } from '../../shared/Toast';
+import { computeRunFocus } from './flow/runFocus';
 import useFormOverlayAutoOpen from './flow/useFormOverlayAutoOpen';
 import { runWithCallerNotice } from './callerNotice';
 import { acknowledgeCallerNotice, fetchCallerNotice } from '@/api/queries/automation/callerNotice';
@@ -27,6 +28,7 @@ export interface UseBuilderRunsOptions {
     /** The run on the canvas, its rows and the step executing now. */
     state: Pick<Stream['state'], 'dryRun' | 'steps' | 'executingStepId'>;
     effectiveDef: FlowDefinition | null;
+    canvasVisible?: boolean;
     executeStep: Stream['executeStep'];
     /** Follow a run by the id the server gave it; resolves when it first pauses or ends. */
     followRun: Stream['followRun'];
@@ -130,7 +132,7 @@ function confirmUpstream(confirm: Confirm, t: TranslateFn, names: string) {
  * the header menu do nothing (`runBlocked`).
  */
 export default function useBuilderRuns({
-    api, state, effectiveDef, executeStep, followRun, continueRun, setRunResult,
+    api, state, effectiveDef, canvasVisible = false, executeStep, followRun, continueRun, setRunResult,
     ensureAutomationCreated, flushDraft, noteManagedRefusal, busy, setBusy, setError, confirm, setTab,
 }: UseBuilderRunsOptions) {
     const { t } = useTranslation();
@@ -146,11 +148,7 @@ export default function useBuilderRuns({
     const startBlocked = busy || !!state.executingStepId || runInFlight;
     const runBlocked = startBlocked || !!formTest;
 
-    // The run row as the server answered it; the toast reads its status, profile and outcome.
-    const toastSettled = (run: unknown, steps: unknown) => {
-        const row = run as ToastRun;
-        runOutcomeToast(t, row, { stepLabel: toastStepLabel(effectiveDef, row, steps) });
-    };
+    const toastSettled = useRunNotice(canvasVisible && !formTest, effectiveDef, t);
 
     /** The start request itself: a dry run pauses for real; a live run is a test run of the working copy. */
     const sendStart = async (mode: FormRunMode, aid: string, body: RunStartBody): Promise<RunStartReply | null | 'declined'> => {
@@ -166,7 +164,7 @@ export default function useBuilderRuns({
     };
 
     /** The server answered: follow the run by its id, or show a run that is already over. */
-    const startedFrom = (r: RunStartReply | null): FormRunStartResult => {
+    const startedFrom = (r: RunStartReply | null, mode: FormRunMode): FormRunStartResult => {
         if (r?.skipped) {
             const message = r.message || t('automation_testing.start.nothing_to_run', 'Nothing to run against yet.');
             toast.info(message);
@@ -179,7 +177,7 @@ export default function useBuilderRuns({
             setRunResult(r.run, r.steps);
             toastSettled(r.run, r.steps);
         } else {
-            void followRun(runId, { kind: 'full' }).then((settled) => { if (settled) toastSettled(settled.run, settled.steps); });
+            void followRun(runId, { kind: 'full', testMode: mode }).then((settled) => { if (settled) toastSettled(settled.run, settled.steps); });
         }
         return { kind: 'started', runId };
     };
@@ -213,7 +211,7 @@ export default function useBuilderRuns({
                 return { kind: 'skipped', message };
             }
             const reply = viaForm ? await sendFormTest(api, mode, aid, body, { confirm, t, untilStepId: viaForm.untilStepId }) : await sendStart(mode, aid, body);
-            return reply === 'declined' ? { kind: 'declined' } : startedFrom(reply);
+            return reply === 'declined' ? { kind: 'declined' } : startedFrom(reply, mode);
         } catch (e: unknown) {
             const recovered = aid && isDrop(e) ? await recoverStart(aid, clickedAt) : null;
             if (recovered) return recovered;
@@ -337,5 +335,25 @@ export default function useBuilderRuns({
     return {
         formTest, handleExecuteStep, handleRetryFromStep, onDryRun, onRunLive, onFormTestRun, onFollowRun,
         onRestartWithAnswers, closeFormTest, openFormOverlay, runBlocked,
+    };
+}
+
+function useRunNotice(visible: boolean, effectiveDef: FlowDefinition | null, t: TranslateFn) {
+    // The canvas already announces a completed simulation. A start can
+    // settle after switching tabs or opening a drawer, so read visibility then.
+    const visibleCanvas = useRef<FlowDefinition | null>(null);
+    useLayoutEffect(() => {
+        visibleCanvas.current = visible ? effectiveDef : null;
+        return () => { visibleCanvas.current = null; };
+    }, [visible, effectiveDef]);
+
+    // The run row as the server answered it; the toast reads its status, profile and outcome.
+    return (run: unknown, steps: unknown) => {
+        const row = run as ToastRun;
+        const { isDry, phase } = runPhase(row);
+        const definition = visibleCanvas.current;
+        if (isDry && phase === 'done' && definition && Array.isArray(steps)
+            && computeRunFocus({ definition, runSteps: steps, dryFinished: true, phase })?.state === 'dry_done') return;
+        runOutcomeToast(t, row, { stepLabel: toastStepLabel(effectiveDef, row, steps) });
     };
 }

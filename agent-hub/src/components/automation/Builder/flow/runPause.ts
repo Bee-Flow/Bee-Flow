@@ -32,6 +32,7 @@ export interface RunPause {
     /** "Review & decide": open the waiting step's drawer, where the approval bar is. */
     onReview?: ((stepId: string) => void) | null;
     /** "Stop this test" / "Discard": close the waiting test run (POST /runs/:id/cancel). */
+    pendingAction?: 'stop' | 'restart' | null;
     onStop?: (() => void) | null;
     /** "Restart with the current version": a new dry run that replays this run's answers. */
     onRestart?: (() => void) | null;
@@ -73,6 +74,8 @@ export function bannerTitle(focus: RunFocus, pause: RunPause | null | undefined,
         if (pause && !pause.isTest) return t('automations.canvas.run_visitor_on_page', 'A visitor is on “{page}”', { page: focus.label });
         return t('automations.canvas.run_waiting_form_title', 'Waiting for the form');
     }
+    if (pause?.isDry) return t('automation_canvas.simulating', 'Dry run in progress');
+    if (pause?.isTest) return t('automation_canvas.testing_live', 'Test with live actions');
     return t('automations.canvas.run_live', 'Live run');
 }
 

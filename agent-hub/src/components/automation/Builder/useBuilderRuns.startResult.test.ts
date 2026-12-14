@@ -49,12 +49,27 @@ describe('useBuilderRuns — the overlay\'s start result', () => {
         await act(async () => { out = await h.result.current.onFormTestRun(ANSWERS, { mode: 'dry' }); });
         expect(out).toEqual({ kind: 'started', runId: 'r1' });
         expect(h.deps.api.formTest).toHaveBeenCalledWith('a1', { values: ANSWERS, mode: 'dry', respond: 'created' });
-        expect(h.deps.followRun).toHaveBeenCalledWith('r1', { kind: 'full' });
+        expect(h.deps.followRun).toHaveBeenCalledWith('r1', { kind: 'full', testMode: 'dry' });
         // The run is going: no word about it being over.
         expect(success).not.toHaveBeenCalled();
 
         await act(async () => { h.settleFollow({ run: { id: 'r1', status: 'success', mode: 'dry_run' }, steps: [] }); });
         expect(success).toHaveBeenCalledWith('Dry run finished. Open a step to see its output.');
+    });
+
+    it.each([
+        { visible: true, stepId: 's1', toasts: 0 },
+        { visible: true, stepId: 'gone', toasts: 1 },
+        { visible: false, stepId: 's1', toasts: 1 },
+    ])('avoids a second success notice only with the finished banner on screen ($visible, $stepId)', async ({ visible, stepId, toasts }) => {
+        const h = renderBuilderRuns(runDefinition(), { canvasVisible: true });
+        h.deps.api.formTest.mockResolvedValue({ runId: 'r1' });
+        await act(async () => { await h.result.current.onFormTestRun(ANSWERS, { mode: 'dry' }); });
+        h.rerender({ canvasVisible: visible });
+        await act(async () => {
+            h.settleFollow({ run: { id: 'r1', status: 'success', mode: 'dry_run' }, steps: [{ stepId, status: 'success' }] });
+        });
+        expect(success).toHaveBeenCalledTimes(toasts);
     });
 
     it('a live start is a test run of the working copy, and a pause is not reported as finished', async () => {

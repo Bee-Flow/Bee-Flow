@@ -59,6 +59,17 @@ describe('useDryRunReplay', () => {
         expect(result.current.currentStepId).toBeNull();
     });
 
+    it('a follow of another run immediately replaces all frames of the last simulation', () => {
+        const steps = [row('trg'), row('a'), row('b')];
+        const { result, rerender } = mount({ steps, seq: 0 });
+        rerender({ steps, seq: 1, runId: 'dry' });
+        expect(result.current.replaying).toBe(true);
+        const next = [row('trg'), row('c')];
+        rerender({ steps: next, seq: 1, runId: 'live' });
+        expect(result.current.visibleSteps).toBe(next);
+        expect(result.current.replaying).toBe(false);
+    });
+
     it('a new seq reveals the rows one by one — running first, real once the next one starts — and ends on the same array', () => {
         const steps = [row('trg'), row('a'), row('b')];
         const { result, rerender } = mount({ steps, seq: 0, definition: DEF });
@@ -90,6 +101,15 @@ describe('useDryRunReplay', () => {
         // …and then nothing else happens, however long it sits there.
         act(() => { vi.advanceTimersByTime(10 * REPLAY_STEP_MS); });
         expect(result.current.visibleSteps).toBe(steps);
+    });
+
+    it('shows large results immediately and never allocates the quadratic set of frames', () => {
+        const steps = Array.from({ length: 500 }, (_, n) => row('s' + n));
+        const { result, rerender } = mount({ steps: [], seq: 0 });
+        rerender({ steps, seq: 1 });
+        expect(result.current.replaying).toBe(false);
+        expect(result.current.visibleSteps).toBe(steps);
+        expect(replayFrames(steps)).toEqual([]);
     });
 
     it('honours a custom stepMs', () => {

@@ -10,7 +10,6 @@ import AutomationSummaryJs from '../chat/AutomationSummary';
 import MessageBubbleJs from '../chat/MessageBubble';
 import PlanReviewJs from '../chat/PlanReview';
 import ProposalCardJs from '../chat/ProposalCard';
-import RunProgressBannerJs from '../chat/RunProgressBanner';
 import WorkModePickerJs from '../chat/WorkModePicker';
 import DiagramPaneJs from '../DiagramPane';
 import AddStepMenuJs from '../flow/AddStepMenu';
@@ -145,8 +144,6 @@ export const MessageBubble = MessageBubbleJs;
 export const ProposalCard = ProposalCardJs;
 
 export const PlanReview = PlanReviewJs;
-
-export const RunProgressBanner = RunProgressBannerJs;
 
 export const WorkModePicker = WorkModePickerJs;
 

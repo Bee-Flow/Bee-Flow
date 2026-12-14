@@ -226,6 +226,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
         formTest, handleExecuteStep, handleRetryFromStep, onDryRun, onRunLive, onFormTestRun, onFollowRun, closeFormTest,
         openFormOverlay, runBlocked, onRestartWithAnswers,
     } = useBuilderRuns({
+        canvasVisible: tab === 'build' && !scopeKey && !ndvStepId,
         api, state, effectiveDef, executeStep, followRun, continueRun, setRunResult,
         ensureAutomationCreated, flushDraft: forceSaveNow, noteManagedRefusal: noteActionRefusal, busy, setBusy, setError, confirm, setTab,
     });

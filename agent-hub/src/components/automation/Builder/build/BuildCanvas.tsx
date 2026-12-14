@@ -5,12 +5,13 @@ import { Suspense } from 'react';
 import useCloseReviewWhenBuilt from './useCloseReviewWhenBuilt';
 import { lazyWithI18n } from '@/utils/lazyWithReload';
 import { runIdentityOf, type RunPauseActions } from './runIdentity';
+import useCanvasRunActions from './useCanvasRunActions';
 import { runPhase } from '../runs/runPhase';
 import { autoMapToastMessage } from './addStepModel';
 import type { BuildTabProps } from './buildTabTypes';
 import { AssistantLauncher, ContextAddPopover, ExternalDraftBanner, ProposalPreviewOverlay } from './CanvasOverlays';
 import {
-    AssistantFieldProvider, CanvasPlanPanel, DiagramPane, FlowletsPanel, NodeDetailView, PlanReview, RunProgressBanner,
+    AssistantFieldProvider, CanvasPlanPanel, DiagramPane, FlowletsPanel, NodeDetailView, PlanReview,
 } from './jsComponents';
 import type { DiagramPaneProps } from './jsComponents';
 import type { BuildTabModel } from './useBuildTabModel';
@@ -119,6 +120,7 @@ function CanvasRow({ p, m: { diagramRef, ...m } }: { p: BuildTabProps; m: BuildT
     const { state, readOnly = false } = p;
     // The plan exists only once the agent has written one — so this is "while
     // it builds", and it stays readable for a moment after the turn ends.
+    const runActions = useCanvasRunActions(p, state.dryRun?.id);
     const hasPlan = Array.isArray(state.todos) && state.todos.length > 0;
     return (
         <div className="relative flex-1 min-w-0">
@@ -143,16 +145,9 @@ function CanvasRow({ p, m: { diagramRef, ...m } }: { p: BuildTabProps; m: BuildT
                 // drag-mirror state can't leak across scopes.
                 key={p.scopeKey || 'root'}
                 ref={diagramRef}
-                {...canvasPaneProps(p, m)}
+                {...canvasPaneProps(p, m, runActions)}
                 cameraInsetLeft={hasPlan ? PLAN_PANEL_INSET_PX : 0}
             />
-            {m.run.liveRunInFlight && (
-                <RunProgressBanner
-                    run={state.dryRun}
-                    steps={state.steps}
-                    onStop={() => { if (state.dryRun?.id) p.onStopRun?.(state.dryRun.id); }}
-                />
-            )}
             {/* The validation chip and the Flowlets button live in the
                 canvas's own overlay zones (DiagramPane: north-west and
                 south-west). The new node lands at palette.position. */}
@@ -167,34 +162,12 @@ function CanvasRow({ p, m: { diagramRef, ...m } }: { p: BuildTabProps; m: BuildT
 type CanvasModel = Omit<BuildTabModel, 'diagramRef'>;
 
 /** Everything the canvas is handed, apart from its key, ref and camera inset. */
-function canvasPaneProps(p: BuildTabProps, m: CanvasModel): DiagramPaneProps {
-    return { ...canvasEditProps(p, m), ...canvasRunProps(p, m), ...canvasFlowletProps(p, m) };
-}
-
-/**
- * What the run banner may do about a waiting run: open the waiting step's
- * drawer (its approval bar), stop the test (POST /runs/:id/cancel, which closes
- * a form wait and withdraws an approval), and restart a test of an older
- * version as a new dry run with its answers. A stop or restart puts the
- * canvas back on the run at once instead of the next slow read.
- */
-function runPauseActions(p: BuildTabProps, runId: string | null | undefined): RunPauseActions | null {
-    if (!runId) return null;
-    const stop = async () => {
-        await p.onStopRun?.(runId);
-        p.onFollowRun?.(runId);
-    };
-    return {
-        onReview: (stepId) => p.openNdv(stepId),
-        onStop: p.onStopRun ? () => { void stop(); } : null,
-        onRestart: p.onStopRun && p.onRestartWithAnswers
-            ? () => { void (async () => { await p.onStopRun?.(runId); await p.onRestartWithAnswers?.(runId); })(); }
-            : null,
-    };
+function canvasPaneProps(p: BuildTabProps, m: CanvasModel, runActions: RunPauseActions | null): DiagramPaneProps {
+    return { ...canvasEditProps(p, m), ...canvasRunProps(p, m, runActions), ...canvasFlowletProps(p, m) };
 }
 
 /** The run drawn on the canvas, and what the canvas can do about it. */
-function canvasRunProps(p: BuildTabProps, m: CanvasModel): DiagramPaneProps {
+function canvasRunProps(p: BuildTabProps, m: CanvasModel, runActions: RunPauseActions | null): DiagramPaneProps {
     const { state, onOpenFormOverlay } = p;
     const dryRunId = state.dryRun?.id;
     // Only my own test answers its pages from here (RUN-07): a production run
@@ -209,7 +182,7 @@ function canvasRunProps(p: BuildTabProps, m: CanvasModel): DiagramPaneProps {
         onExecuteStep: p.onExecuteStep,
         executingStepId: state.executingStepId,
         runInFlight: m.run.liveRunInFlight,
-        runIdentity: runIdentityOf(state.dryRun, p.onOpenRun || null, runPauseActions(p, dryRunId)),
+        runIdentity: { ...runIdentityOf(state.dryRun, p.onOpenRun || null, runActions), replaying: !!m.run.replayStepId },
         onDiagnose: p.scopedDef?.trigger?.kind === 'app_event' ? p.onDiagnose : null,
         fatalError: p.fatalError,
         aborted: state.aborted,

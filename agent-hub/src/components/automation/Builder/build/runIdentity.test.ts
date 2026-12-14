@@ -37,6 +37,11 @@ describe('runIdentityOf', () => {
             waitingOn: { stageName: 'Finance', seatCount: 2 }, onStop,
         });
     });
+    it('keeps inspecting a step available but respects the individual run controls', () => {
+        const actions = { onStop: () => {}, onRestart: () => {}, onReview: () => {} };
+        expect(runIdentityOf({ canAct: false }, null, actions).pause).toMatchObject({ onReview: actions.onReview, onStop: null, onRestart: null });
+        expect(runIdentityOf({ canStart: false }, null, actions).pause).toMatchObject({ onStop: actions.onStop, onRestart: null });
+    });
     it('knows nothing it was not told', () => {
         expect(runIdentityOf({ id: 'r6', mode: 'live' }, null).pause).toMatchObject({ canDecide: null, waitingOn: null, versionBehind: false });
     });

@@ -3,6 +3,7 @@
  * result, the "Got in / Passed on" rows, and which list gets the table.
  */
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { finalStepAttempts } from './stepAttempts';
 import type { RunStepRecord } from '@/api/queries/automation/runs';
 import { nounFor } from './runOutcome';
 import { stepPayload } from '../flow/stepPayload';
@@ -105,12 +106,7 @@ export function stepResult(t: TranslateFn, step: RunStepRecord): string {
 
 /** One record per top-level step, the latest attempt, in first-seen order. */
 export function latestSteps(steps: RunStepRecord[]): RunStepRecord[] {
-    const byId = new Map<string, RunStepRecord>();
-    for (const s of steps) {
-        if (s.parentStepId) continue;
-        byId.set(s.stepId, s);
-    }
-    return [...byId.values()];
+    return finalStepAttempts(steps);
 }
 
 /** Duration of one step record: its own field, else its timestamps. */
