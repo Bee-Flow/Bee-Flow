@@ -29,14 +29,28 @@ const BAR_CLS: Record<string, string> = {
     running: 'bg-[var(--accent-primary)]',
 };
 
-/** One small bar per step, coloured by how that step went. */
+// Long flows must leave room for the row actions. A short strip of
+// contiguous groups keeps errors and waits visible, even in a 500-step run.
+function strip(statuses: string[]): string[] {
+    const size = 8;
+    if (statuses.length <= size) return statuses;
+    return Array.from({ length: size }, (_, i) => {
+        const batch = statuses.slice(Math.floor(i * statuses.length / size), Math.floor((i + 1) * statuses.length / size));
+        return batch.find(s => s === 'error' || s === 'failed')
+            || batch.find(s => s.startsWith('awaiting') || s === 'waiting' || s === 'running')
+            || batch.find(s => s === 'handled_error')
+            || batch[batch.length - 1];
+    });
+}
+
+/** One small bar per step or group of steps, coloured by outcome. */
 export function StepBars({ statuses }: { statuses: string[] }) {
     if (!statuses.length) return null;
     return (
         <span className="inline-flex gap-0.5 shrink-0" aria-hidden>
-            {statuses.map((s, i) => (
+            {strip(statuses).map((s, i) => (
                 // Bars have no identity beyond their position.
-                <span key={i} data-bar={s} className={`w-3.5 h-1 rounded-sm ${BAR_CLS[s] || 'bg-[var(--bg-tertiary)]'}`} />
+                <span key={i} data-bar={s} className={`w-2.5 h-1 rounded-sm ${BAR_CLS[s] || 'bg-[var(--bg-tertiary)]'}`} />
             ))}
         </span>
     );

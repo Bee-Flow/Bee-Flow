@@ -98,7 +98,7 @@ test('every discovered English namespace has its Dutch here, key for key', () =>
 // add-nl-* catalogues plus the file here together cover every key, so the
 // next English key without Dutch fails here instead of reaching a Dutch
 // screen in English. Its Dutch goes in the file here.
-const COMPLETE_LISTED_NAMESPACES = ['meeting_notes'];
+const COMPLETE_LISTED_NAMESPACES = ['meeting_notes', 'automations', 'runs', 'automation_run_checks'];
 
 /** Every key some add-nl catalogue ships Dutch for, or declares the same as English. */
 function catalogueKeys() {

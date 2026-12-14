@@ -1,17 +1,17 @@
 import { useCallback, useState } from 'react';
 import type { RunListFilters } from '@/api/queries/automation/runs';
-import { useInvalidateRuns, useRunList } from '@/api/queries/automation/runs';
-import useRunStreamJs from '@/components/admin/Studio/Executions/useRunStream';
+import { useRunList } from '@/api/queries/automation/runs';
+import { useRunUpdates } from './useRunUpdates';
 import ExecutionViewJs from '@/components/admin/Studio/Executions/ExecutionView';
 import RunFilters from './RunFilters';
 import RunList from './RunList';
+import RunLoadFailure from './RunLoadFailure';
 import RunDetail from './RunDetail';
 import RunCompare from './RunCompare';
 import RunsLeftColumn from './RunsLeftColumn';
 import { useRunsViews } from './useRunsViews';
 import { useTranslation } from '@/hooks/useTranslation';
 
-const useRunStream = useRunStreamJs;
 // ExecutionView is plain JS whose defaults (`= null`) are all tsc can infer from.
 const ExecutionView = ExecutionViewJs;
 
@@ -34,9 +34,9 @@ export interface RunsTabProps {
  * stays mounted after that, so switching to the Editor and back keeps the
  * filters, the scroll and the open run.
  *
- * Widths follow the tab's own container: one pane below 960px, a 480px list
- * on a laptop so the run keeps its room, the designed 560px from 1400px. The
- * list never grows past that; every extra pixel goes to the run.
+ * Widths follow the tab's own container: one pane below 960px, one third
+ * for the run list on larger displays, with the remaining space for the
+ * timeline and data.
  */
 export default function RunsTab(props: RunsTabProps) {
     const { active = true } = props;
@@ -101,6 +101,18 @@ function CanvasView({ runId, active, stepId, onSelectStep, onBack, onOpenEditor,
     );
 }
 
+// Show the newest run until a specific one is chosen. A denied page
+// must hide even an already open detail or comparison from the cache.
+function displayedRun(list: ReturnType<typeof useRunList>, openRunId: string | null, comparing: boolean) {
+    const runs = list.data || [];
+    return {
+        runs,
+        shownRunId: list.denied ? null : openRunId || runs[0]?.id || null,
+        showDetail: !list.denied && (!!openRunId || comparing),
+        canShowRun: !comparing && !list.denied,
+    };
+}
+
 function RunsTabBody({
     automationId, active = true, initialRunId = null, initialStepId = null, onRunStateChange, onOpenEditor,
 }: RunsTabProps) {
@@ -112,21 +124,16 @@ function RunsTabBody({
     } = useRunsViews(openRun);
 
     const list = useRunList(automationId, filters, active);
-    const runs = list.data || [];
-    // Nothing chosen yet: show the newest run without claiming it in the URL.
-    const shownRunId = openRunId || runs[0]?.id || null;
+    const { runs, shownRunId, showDetail, canShowRun } = displayedRun(list, openRunId, !!compare);
 
-    const invalidate = useInvalidateRuns();
-    // Heartbeats say nothing new; every other event may change a row.
-    useRunStream({ enabled: active, automationId, onResume: invalidate, onEvent: (type) => { if (type !== 'step.heartbeat') invalidate(); } });
+    useRunUpdates({ active, automationId, shownRunId });
 
     const selectStep = useCallback((sid: string | null) => {
         setStepId(sid);
         onRunStateChange?.({ runId: shownRunId, stepId: sid }, { replace: true });
     }, [onRunStateChange, shownRunId, setStepId]);
-    const showDetail = !!openRunId || !!compare;
 
-    if (canvasRunId) {
+    if (canvasRunId && !list.denied) {
         return (
             <CanvasView
                 runId={canvasRunId}
@@ -142,7 +149,7 @@ function RunsTabBody({
 
     return (
         <div className="h-full min-h-0 @container/runs">
-            <div className="h-full min-h-0 grid grid-cols-1 @[960px]/runs:grid-cols-[480px_minmax(0,1fr)] @[1400px]/runs:grid-cols-[560px_minmax(0,1fr)] bg-[var(--bg-primary)]">
+            <div className="h-full min-h-0 grid grid-cols-1 @[960px]/runs:grid-cols-[clamp(380px,33%,500px)_minmax(0,1fr)] bg-[var(--bg-primary)]">
                 <RunsLeftColumn
                     automationId={automationId}
                     active={active}
@@ -152,12 +159,15 @@ function RunsTabBody({
                     onCompareGolden={compareGolden}
                     onOpenRun={openFromList}
                 >
-                    <RunFilters automationId={automationId} active={active} filters={filters} onChange={setFilters} onOpenRun={openFromList} />
+                    <RunFilters facets={list.facets} filters={filters} onChange={setFilters} onOpenRun={openFromList} />
                     <RunList
                         automationId={automationId}
                         runs={runs}
                         loading={list.isLoading}
                         failed={list.isError}
+                        paging={list.paging}
+                        failedPage={list.failedPage}
+                        onNext={list.more ? list.next : undefined}
                         onReload={() => { void list.refetch(); }}
                         selectedRunId={shownRunId}
                         onOpenRun={openFromList}
@@ -165,8 +175,9 @@ function RunsTabBody({
                     />
                 </RunsLeftColumn>
                 <section aria-label={t('runs.tab.detail_label', 'Run')} className={`min-h-0 flex-col ${showDetail ? 'flex' : 'hidden @[960px]/runs:flex'}`}>
-                    {compare && <RunCompare runId={compare.a} otherRunId={compare.b} ignoredPaths={compare.ignored} onClose={closeCompare} onOpenRun={openFromList} />}
-                    {!compare && shownRunId && (
+                    {list.denied && <RunLoadFailure issue={list.denied} onRetry={() => { void list.refetch(); }} />}
+                    {compare && !list.denied && <RunCompare runId={compare.a} otherRunId={compare.b} ignoredPaths={compare.ignored} onClose={closeCompare} onOpenRun={openFromList} />}
+                    {canShowRun && shownRunId && (
                         <RunDetail
                             automationId={automationId}
                             runId={shownRunId}

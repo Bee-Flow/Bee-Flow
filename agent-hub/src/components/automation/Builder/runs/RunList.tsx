@@ -39,6 +39,9 @@ interface RunListProps {
     runs: RunRowData[];
     loading: boolean;
     failed: boolean;
+    paging?: boolean;
+    failedPage?: boolean;
+    onNext?: () => void;
     /** Read the list again after a failed read. */
     onReload?: () => void;
     selectedRunId: string | null;
@@ -48,10 +51,64 @@ interface RunListProps {
 
 /** The runs, one group per day, each row with its own next move. */
 export default function RunList({
-    automationId, runs, loading, failed, onReload, selectedRunId, onOpenRun, onOpenEditor,
+    automationId, runs, loading, failed, paging, failedPage, onNext, onReload, selectedRunId, onOpenRun, onOpenEditor,
 }: RunListProps) {
     const { t, locale } = useTranslation();
     const groups = useMemo(() => groupRunsByDay(t, runs, locale), [t, runs, locale]);
+    const { onFix, onRetry, onRemind, busyId } = useRunActions({ automationId, onOpenRun, onOpenEditor });
+
+    if (loading) {
+        return <div className="px-4 py-6 text-xs text-[var(--text-tertiary)]">{t('runs.tab.loading', 'Loading runs…')}</div>;
+    }
+    if (failed) {
+        return <LoadFailed t={t} onReload={onReload} />;
+    }
+    if (!runs.length) {
+        return (
+            <div className="px-4 py-8 text-center text-xs text-[var(--text-secondary)]">
+                {t('runs.tab.empty', 'No runs match these filters.')}
+            </div>
+        );
+    }
+
+    return (
+        <div role="list" aria-label={t('runs.tab.list_label', 'Runs')} className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+            {groups.map((g, gi) => (
+                <div key={g.key} role="presentation">
+                    <div
+                        role="presentation"
+                        className={`px-4 pt-2 pb-1 text-[10px] tracking-wider uppercase font-semibold text-[var(--text-tertiary)] ${gi > 0 ? 'border-t border-[var(--border-default)]' : ''}`}
+                    >
+                        {g.label}
+                    </div>
+                    {g.runs.map((run, i) => (
+                        <RunRow
+                            key={run.id}
+                            run={run}
+                            first={i === 0}
+                            selected={run.id === selectedRunId}
+                            busy={busyId != null}
+                            onOpen={onOpenRun}
+                            onFix={onFix}
+                            onRetry={onRetry}
+                            onRemind={onRemind}
+                        />
+                    ))}
+                </div>
+            ))}
+            {onNext && <div role="listitem" className="p-3 text-center border-t border-[var(--border-default)] text-xs">
+                {failedPage && <p role="alert" className="mb-2 text-[var(--error-ink)]">{t('automation_canvas.older_failed', 'Could not load older runs.')}</p>}
+                <button type="button" onClick={onNext} disabled={paging}
+                    className="w-full font-medium border rounded-lg border-[var(--border-default)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] px-3 py-2 disabled:opacity-60">
+                    {paging ? t('runs.tab.loading', 'Loading runs…') : t('automation_canvas.load_runs', 'Load older runs')}
+                </button>
+            </div>}
+        </div>
+    );
+}
+
+function useRunActions({ automationId, onOpenRun, onOpenEditor }: Pick<RunListProps, 'automationId' | 'onOpenRun' | 'onOpenEditor'>) {
+    const { t } = useTranslation();
     const retry = useRetryRun(automationId);
     const remind = useRemindApproval();
     const [busyId, setBusyId] = useState<string | null>(null);
@@ -90,45 +147,5 @@ export default function RunList({
         }
     };
 
-    if (loading) {
-        return <div className="px-4 py-6 text-xs text-[var(--text-tertiary)]">{t('runs.tab.loading', 'Loading runs…')}</div>;
-    }
-    if (failed) {
-        return <LoadFailed t={t} onReload={onReload} />;
-    }
-    if (!runs.length) {
-        return (
-            <div className="px-4 py-8 text-center text-xs text-[var(--text-secondary)]">
-                {t('runs.tab.empty', 'No runs match these filters.')}
-            </div>
-        );
-    }
-
-    return (
-        <div role="list" aria-label={t('runs.tab.list_label', 'Runs')} className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-            {groups.map((g, gi) => (
-                <div key={g.key} role="presentation">
-                    <div
-                        role="presentation"
-                        className={`px-4 pt-2 pb-1 text-[10px] tracking-wider uppercase font-semibold text-[var(--text-tertiary)] ${gi > 0 ? 'border-t border-[var(--border-default)]' : ''}`}
-                    >
-                        {g.label}
-                    </div>
-                    {g.runs.map((run, i) => (
-                        <RunRow
-                            key={run.id}
-                            run={run}
-                            first={i === 0}
-                            selected={run.id === selectedRunId}
-                            busy={busyId === run.id}
-                            onOpen={onOpenRun}
-                            onFix={onFix}
-                            onRetry={onRetry}
-                            onRemind={onRemind}
-                        />
-                    ))}
-                </div>
-            ))}
-        </div>
-    );
+    return { onFix, onRetry, onRemind, busyId };
 }

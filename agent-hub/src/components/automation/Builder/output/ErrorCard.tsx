@@ -3,28 +3,8 @@ import { AlertCircle, Lock, Plug, Share2 } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
-/** One way to fix a failed step, as the server's error classifier offers it. */
-export interface ErrorFix {
-    id: 'share_folder' | 'switch_account' | 'reconnect' | 'pick_other' | 'open_settings' | 'retry' | string;
-    /** English, from the server: the fallback when no key translates it. */
-    label?: string | null;
-    /** 'automations.output.fix_*': the server's translation key for the label. */
-    labelKey?: string | null;
-    params?: Record<string, unknown> | null;
-}
-
-/** A run-step row's `errorInfo` (server: automation_run_steps.error_info). */
-export interface StepErrorInfo {
-    code?: string | null;
-    title?: string | null;
-    cause?: string | null;
-    settingKey?: string | null;
-    fixes?: ErrorFix[] | null;
-    technical?: string | null;
-    titleKey?: string | null;
-    causeKey?: string | null;
-    params?: Record<string, unknown> | null;
-}
+import type { ErrorFix, StepErrorInfo } from '@/api/queries/automation/runFailure';
+export type { ErrorFix, StepErrorInfo } from '@/api/queries/automation/runFailure';
 
 interface ErrorCardProps {
     info: StepErrorInfo | null;
@@ -32,6 +12,8 @@ interface ErrorCardProps {
     error: string | null;
     /** The older one-line hint the row may carry instead of `info`. */
     remediation?: string | null;
+    readOnly?: boolean;
+    busy?: boolean;
     onRetry?: (() => void) | null;
     /**
      * Fixes that change a setting (other account, pick another, open the
@@ -152,12 +134,12 @@ function errorTexts(t: TranslateFn, info: StepErrorInfo | null, error: string | 
  * (artboard 4a): a title, the cause, the fixes the server offered, and the
  * raw message one click away for whoever needs it.
  */
-export default function ErrorCard({ info, error, remediation = null, onRetry = null, onFix = null }: ErrorCardProps) {
+export default function ErrorCard({ info, error, remediation = null, onRetry = null, onFix = null, readOnly, busy }: ErrorCardProps) {
     const { t } = useTranslation();
     const [showTech, setShowTech] = useState(false);
     const [explain, setExplain] = useState<string | null>(null);
     const { title, cause, technical } = errorTexts(t, info, error, remediation);
-    const fixes = (info?.fixes || []).filter(f => f && f.id);
+    const fixes = readOnly ? [] : (info?.fixes || []).filter(f => f?.id);
 
     const run = (fix: ErrorFix) => {
         setExplain(null);
@@ -178,12 +160,12 @@ export default function ErrorCard({ info, error, remediation = null, onRetry = n
                     <ErrorIcon info={info} />
                     <span>{title}</span>
                 </div>
-                {cause && <div className="text-[var(--text-secondary)] leading-[17px] whitespace-pre-wrap break-words">{cause}</div>}
+                {cause && <div className="text-[var(--text-secondary)] leading-[17px] whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{cause}</div>}
             </div>
             {(fixes.length > 0 || technical) && (
                 <div className="px-3.5 py-2.5 flex gap-1.5 flex-wrap items-center border-t border-[var(--border-default)]">
                     {fixes.map((f, i) => (
-                        <button key={`${f.id}-${i}`} type="button" onClick={() => run(f)} className={i === 0 ? PRIMARY : SECONDARY}>
+                        <button key={`${f.id}-${i}`} type="button" onClick={() => run(f)} disabled={busy} className={`${i === 0 ? PRIMARY : SECONDARY} disabled:opacity-50`}>
                             {i === 0 && f.id === 'share_folder' && <Share2 size={12} aria-hidden />}
                             {fixLabel(t, f)}
                         </button>
@@ -197,7 +179,7 @@ export default function ErrorCard({ info, error, remediation = null, onRetry = n
             )}
             {explain && <div className="px-3.5 pb-2.5 text-[var(--text-secondary)]" role="status">{explain}</div>}
             {showTech && technical && (
-                <pre className="mx-3.5 mb-3 p-2 rounded-md bg-[var(--bg-secondary)] text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap break-words max-h-40 overflow-auto custom-scrollbar">{technical}</pre>
+                <pre className="mx-3.5 mb-3 p-2 rounded-md bg-[var(--bg-secondary)] text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-h-40 overflow-auto custom-scrollbar">{technical}</pre>
             )}
         </div>
     );

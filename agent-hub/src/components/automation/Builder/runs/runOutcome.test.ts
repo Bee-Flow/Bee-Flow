@@ -127,7 +127,7 @@ describe('runIo', () => {
         const out = { result: { total: 2 }, logs: ['a', 'b', 'c'], httpCalls: 0 };
         expect(mainList(out)).toBeNull();
         expect(mainList(out, 'code')).toBeNull();
-        expect(stepResult(t, { stepId: 's', stepType: 'code', output: out })).toBe('1 fields');
+        expect(stepResult(t, { stepId: 's', stepType: 'code', output: out })).toBe('1 field');
     });
     it('reads the list inside what a code step returned', () => {
         expect(mainList({ result: [1, 2], logs: ['a', 'b', 'c'] }, 'code')).toEqual({ key: '', rows: [1, 2] });

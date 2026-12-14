@@ -4,6 +4,7 @@
  */
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { RunStepRecord } from '@/api/queries/automation/runs';
+import { nounFor } from './runOutcome';
 import { stepPayload } from '../flow/stepPayload';
 import { humanizeExpression as humanizeExpressionJs, humanizeTemplate, humanizeToolName } from '../flow/displayHelpers';
 
@@ -39,8 +40,8 @@ function kindOf(v: unknown): IoKind {
 function previewValue(t: TranslateFn, v: unknown): string {
     switch (kindOf(v)) {
         case 'empty': return t('runs.io.empty', 'empty');
-        case 'list': return t('runs.io.rows', 'table · {n} rows', { n: (v as unknown[]).length });
-        case 'record': return t('runs.io.fields', '{n} fields', { n: Object.keys(v as object).length });
+        case 'list': return (v as unknown[]).length === 1 ? t('automation_canvas.table_one', 'table · 1 row') : t('runs.io.rows', 'table · {n} rows', { n: (v as unknown[]).length });
+        case 'record': return Object.keys(v as object).length === 1 ? t('automation_canvas.field_one', '1 field') : t('runs.io.fields', '{n} fields', { n: Object.keys(v as object).length });
         case 'flag': return v ? t('runs.io.yes', 'yes') : t('runs.io.no', 'no');
         case 'number': return String(v);
         default: {
@@ -87,11 +88,15 @@ export function mainList(value: unknown, stepType?: string | null): { key: strin
 
 /** The step's result in a few words: "23 files", "3 fields", the error. */
 export function stepResult(t: TranslateFn, step: RunStepRecord): string {
+    if (step.dataHidden) return t('automation_canvas.data_hidden', 'Data hidden');
+    if (step.errorInfo?.titleKey) return t(step.errorInfo.titleKey, step.errorInfo.title || step.error || '', step.errorInfo.params || {});
+    if (step.errorInfo?.title) return step.errorInfo.title;
     if (step.error) return String(step.error).replace(/\s+/g, ' ').slice(0, 120);
     const list = mainList(step.output, step.stepType);
     if (list) {
+        if (!list.key && list.rows.length === 1) return t('automation_canvas.item_one', '1 item');
         return list.key
-            ? t('runs.io.result_named', '{n} {what}', { n: list.rows.length, what: humanKey(list.key).toLowerCase() })
+            ? t('runs.io.result_named', '{n} {what}', { n: list.rows.length, what: nounFor(t, humanKey(list.key).toLowerCase(), list.rows.length) })
             : t('runs.io.result_items', '{n} items', { n: list.rows.length });
     }
     if (step.output == null) return '';
@@ -121,7 +126,6 @@ const STRUCTURAL = new Set([
     'notes', 'disabled', 'layerKey', 'outputSchema', 'codeHash', 'inputSchema', 'sideEffect', 'appId',
 ]);
 const SECRET_KEY = /secret|password|passwd|token|api[_-]?key|credential/i;
-const MAX_CONFIG = 12;
 
 type LabelMap = Map<string, string> | null;
 // The JS helper's JSDoc types its label map as `null`; it takes a Map.
@@ -169,7 +173,7 @@ export function configFields(t: TranslateFn, stepDef: Record<string, unknown> | 
     }
     const fe = stepDef.forEach as { overRef?: string } | undefined;
     if (fe?.overRef) entries.push(['forEach', humanizeTemplate(`{{${fe.overRef}}}`, labels)]);
-    return entries.slice(0, MAX_CONFIG).map(([k, v]) => {
+    return entries.map(([k, v]) => {
         const label = k === 'tool' ? t('runs.io.action', 'Action') : k === 'forEach' ? t('runs.io.for_each', 'Once for each') : humanKey(k);
         const secret = SECRET_KEY.test(k) || /\bsecrets\./.test(JSON.stringify(v) || '');
         const preview = secret ? t('runs.io.hidden', 'hidden') : (settingText(t, v, labels) || t('runs.io.empty', 'empty'));

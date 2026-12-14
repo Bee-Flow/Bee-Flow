@@ -5,7 +5,7 @@ import {
     clockTime, formatSeconds, formatWaited, howStartedText, runSentence, runSubject, runTone, stepBars, stepsText,
 } from './runOutcome';
 import RunStatusIcon, { StepBars } from './RunStatusIcon';
-import { mayStartRun, viewOnlyRunHint } from '@/api/queries/automation/runAccess';
+import { mayEditRun, mayStartRun, viewOnlyRunHint } from '@/api/queries/automation/runAccess';
 
 interface RunRowProps {
     run: RunRowData;
@@ -18,7 +18,7 @@ interface RunRowProps {
     busy?: boolean;
 }
 
-const LINK = 'underline hover:text-[var(--text-primary)] disabled:opacity-50';
+const LINK = 'underline underline-offset-2 hover:text-[var(--text-primary)] disabled:opacity-50';
 
 /** One run in the list: what it did in a sentence, and what you can do next. */
 export default function RunRow({ run, selected, first, onOpen, onFix, onRetry, onRemind, busy = false }: RunRowProps) {
@@ -28,40 +28,7 @@ export default function RunRow({ run, selected, first, onOpen, onFix, onRetry, o
     const steps = stepsText(t, run);
     const isTest = !!run.isTest || run.mode === 'dry_run';
 
-    // Facts may truncate; the next moves never do, so a long file name cannot
-    // push "Fix" or "send reminder" out of the row.
-    let facts: string[];
-    let actions: React.ReactNode[] = [];
-    if (tone === 'error') {
-        facts = [runSubject(run) || steps];
-        actions = [
-            <button key="fix" type="button" disabled={busy} onClick={(e) => { e.stopPropagation(); onFix(run); }} className={`${LINK} font-semibold text-[var(--text-primary)]`}>
-                {t('runs.tab.fix', 'Fix')}
-            </button>,
-            <button
-                key="retry"
-                type="button"
-                disabled={busy || !mayStartRun(run)}
-                title={mayStartRun(run) ? undefined : viewOnlyRunHint(t)}
-                onClick={(e) => { e.stopPropagation(); onRetry(run); }}
-                className={LINK}
-            >
-                {t('runs.tab.try_again', 'try again')}
-            </button>,
-        ];
-    } else if (tone === 'waiting') {
-        facts = [steps, t('runs.tab.waited', 'already {time}', { time: formatWaited(t, run.startedAt) })];
-        if (run.status === 'awaiting_approval') {
-            actions = [
-                <button key="remind" type="button" disabled={busy} onClick={(e) => { e.stopPropagation(); onRemind(run); }} className={LINK}>
-                    {t('runs.tab.send_reminder', 'send reminder')}
-                </button>,
-            ];
-        }
-    } else {
-        facts = [steps, formatSeconds(t, run.durationMs), howStartedText(t, run)];
-    }
-    const factText = facts.filter(Boolean).join(' · ');
+    const { actions, factText } = rowActions({ run, busy, onFix, onRetry, onRemind }, t, steps);
 
     return (
         <div
@@ -69,27 +36,27 @@ export default function RunRow({ run, selected, first, onOpen, onFix, onRetry, o
             data-run-id={run.id}
             aria-current={selected || undefined}
             onClick={() => onOpen(run.id)}
-            className={`px-4 py-2.5 grid grid-cols-[22px_minmax(0,1fr)_auto] gap-x-2.5 gap-y-1 cursor-pointer text-xs ${
+            className={`px-4 py-3 grid grid-cols-[22px_minmax(0,1fr)_auto] gap-x-2.5 gap-y-1 cursor-pointer text-xs ${
                 first ? '' : 'border-t border-[var(--border-default)]'
             } ${selected
                 ? 'bg-[color-mix(in_srgb,var(--type-ai)_7%,transparent)] shadow-[inset_3px_0_0_var(--accent-primary)]'
                 : 'hover:bg-[var(--bg-secondary)]'}`}
         >
             <span className="mt-px"><RunStatusIcon tone={tone} /></span>
-            <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(run.id); }} className="min-w-0 text-left font-semibold text-[var(--text-primary)] truncate" title={sentence}>
+            <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(run.id); }} aria-current={selected ? "true" : undefined} className="min-w-0 text-left text-[13px] leading-[18px] font-semibold text-[var(--text-primary)] line-clamp-2 [overflow-wrap:anywhere]" title={sentence}>
                 {sentence}
             </button>
             <span className="text-[var(--text-tertiary)] tabular-nums">{clockTime(run.startedAt, locale)}</span>
             <span />
-            <div className="min-w-0 flex items-center gap-2 text-[var(--text-secondary)]">
+            <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[var(--text-secondary)]">
                 <StepBars statuses={stepBars(run)} />
-                <span className="min-w-0 flex items-center">
-                    <span className="min-w-0 truncate" title={factText}>{factText}</span>
+                <span className="min-w-0 flex-1 flex items-center gap-x-1.5 gap-y-1 flex-wrap">
+                    <span className="min-w-0 max-w-full truncate" title={factText}>{factText}</span>
                     {actions.length > 0 && (
                         <span className="shrink-0 whitespace-nowrap">
                             {actions.map((a, i) => (
                                 // Separators sit between parts whose identity is their position.
-                                <React.Fragment key={i}>{(i > 0 || factText) && '\u00a0· '}{a}</React.Fragment>
+                                <React.Fragment key={i}>{i > 0 && '\u00a0· '}{a}</React.Fragment>
                             ))}
                         </span>
                     )}
@@ -103,4 +70,45 @@ export default function RunRow({ run, selected, first, onOpen, onFix, onRetry, o
             <span className="text-[var(--text-tertiary)]">{run.version != null ? `v${run.version}` : ''}</span>
         </div>
     );
+}
+
+function rowActions({ run, busy, onFix, onRetry, onRemind }: Pick<RunRowProps, 'run' | 'busy' | 'onFix' | 'onRetry' | 'onRemind'>,
+    t: ReturnType<typeof useTranslation>['t'], steps: string) {
+    const tone = runTone(run);
+    // Facts may truncate; the next moves never do, so a long file name cannot
+    // push "Fix" or "send reminder" out of the row.
+    let facts: string[];
+    let actions: React.ReactNode[] = [];
+    if (tone === 'error') {
+        facts = [runSubject(run) || steps];
+        actions = [
+            mayEditRun(run) && <button key="fix" type="button" disabled={busy} onClick={(e) => { e.stopPropagation(); onFix(run); }} className={`${LINK} font-semibold text-[var(--text-primary)]`}>
+                {t('runs.tab.fix', 'Fix')}
+            </button>,
+            <button
+                key="retry"
+                type="button"
+                disabled={busy || !mayStartRun(run)}
+                title={mayStartRun(run) ? undefined : viewOnlyRunHint(t)}
+                onClick={(e) => { e.stopPropagation(); onRetry(run); }}
+                className={LINK}
+            >
+                {t('runs.tab.try_again', 'try again')}
+            </button>,
+        ].filter(Boolean);
+    } else if (tone === 'waiting') {
+        facts = [steps, t('runs.tab.waited', 'already {time}', { time: formatWaited(t, run.startedAt) })];
+        if (run.status === 'awaiting_approval' && !run.isTest && run.mode !== 'dry_run' && run.approvalId) {
+            actions = [
+                <button key="remind" type="button" disabled={busy} onClick={(e) => { e.stopPropagation(); onRemind(run); }} className={LINK}>
+                    {t('runs.tab.send_reminder', 'send reminder')}
+                </button>,
+            ];
+        }
+    } else {
+        facts = [steps, formatSeconds(t, run.durationMs), howStartedText(t, run)];
+    }
+    const factText = facts.filter(Boolean).join(' · ');
+
+    return { actions, factText };
 }

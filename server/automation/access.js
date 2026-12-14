@@ -298,6 +298,7 @@ function runControls(run, access, userId) {
     return {
         canAct: mayActOnRun(run, access, userId),
         canConfirm: roleSatisfies(access?.role, 'edit'),
+        canEdit: roleSatisfies(access?.role, 'edit'),
         canOpenEditor: roleSatisfies(access?.role, 'view'),
     };
 }

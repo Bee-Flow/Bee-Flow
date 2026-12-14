@@ -3,7 +3,7 @@ import { ArrowLeft, Link as LinkIcon, PenLine, RotateCcw } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { RunRowData } from '@/api/queries/automation/runs';
 import { retriedRunId, useRetryRun } from '@/api/queries/automation/runs';
-import { mayStartRun, runStartRefusal, viewOnlyRunHint } from '@/api/queries/automation/runAccess';
+import { mayEditRun, mayStartRun, runStartRefusal, viewOnlyRunHint } from '@/api/queries/automation/runAccess';
 import { toast } from '@/components/shared/Toast';
 import { runMeta, runSentence, runTone } from './runOutcome';
 import RunStatusIcon from './RunStatusIcon';
@@ -12,11 +12,12 @@ import GoldenControl from './GoldenControl';
 import CompareWithMenu from './CompareWithMenu';
 
 /** The link that reopens this run in the builder's Runs tab. */
-function runLink(runId: string, href: string = window.location.href): string {
+function runLink(runId: string, stepId?: string | null, href: string = window.location.href): string {
     const url = new URL(href);
     url.searchParams.set('view', 'runs');
     url.searchParams.set('run', runId);
-    url.searchParams.delete('step');
+    if (stepId) url.searchParams.set('step', stepId);
+    else url.searchParams.delete('step');
     return url.toString();
 }
 
@@ -30,10 +31,11 @@ interface RunDetailHeaderProps {
     onCompare?: (otherRunId: string) => void;
     /** The run's data is hidden from this viewer: no golden, no compare. */
     dataHidden?: boolean;
+    selectedStepId?: string | null;
 }
 
 /** The run in one sentence, how it came about, and the next moves. */
-export default function RunDetailHeader({ automationId, run, onOpenRun, onOpenEditor, onClose, onCompare, dataHidden = false }: RunDetailHeaderProps) {
+export default function RunDetailHeader({ automationId, run, onOpenRun, onOpenEditor, onClose, onCompare, dataHidden = false, selectedStepId }: RunDetailHeaderProps) {
     const { t, locale } = useTranslation();
     const retry = useRetryRun(automationId);
     const [retrying, setRetrying] = useState(false);
@@ -42,7 +44,7 @@ export default function RunDetailHeader({ automationId, run, onOpenRun, onOpenEd
 
     const copyLink = async () => {
         try {
-            await navigator.clipboard.writeText(runLink(run.id));
+            await navigator.clipboard.writeText(runLink(run.id, selectedStepId));
             toast.success(t('runs.tab.link_copied', 'Link copied.'));
         } catch {
             toast.error(t('runs.tab.link_copy_failed', 'Could not copy the link.'));
@@ -68,15 +70,15 @@ export default function RunDetailHeader({ automationId, run, onOpenRun, onOpenEd
             </button>
             <RunStatusIcon tone={tone} size={18} />
             <div className="min-w-0 flex-1">
-                <h2 className="font-semibold text-sm text-[var(--text-primary)] truncate">{runSentence(t, run)}</h2>
-                <div className="text-[var(--text-tertiary)] truncate">{runMeta(t, run, locale)}</div>
+                <h2 className="font-semibold text-[15px] leading-5 text-[var(--text-primary)] line-clamp-2 [overflow-wrap:anywhere]">{runSentence(t, run)}</h2>
+                <div className="mt-1 text-[var(--text-secondary)] leading-4 line-clamp-2">{runMeta(t, run, locale)}</div>
             </div>
             <div className="flex gap-1.5 shrink-0">
                 {finished && !dataHidden && onCompare && <CompareWithMenu automationId={automationId} run={run} onCompare={onCompare} />}
-                {finished && !dataHidden && <GoldenControl automationId={automationId} run={run} />}
+                {finished && !dataHidden && mayEditRun(run) && <GoldenControl automationId={automationId} run={run} />}
                 <RunAction icon={LinkIcon} label={t('runs.tab.copy_link', 'Copy link')} onClick={copyLink} />
                 <RunAction icon={RotateCcw} label={t('runs.tab.run_again', 'Run again with this input')} onClick={runAgain} disabled={!finished || retrying || !mayStartRun(run)} hint={mayStartRun(run) ? undefined : viewOnlyRunHint(t)} />
-                <RunAction icon={PenLine} label={t('runs.tab.open_editor', 'Open in editor')} onClick={() => onOpenEditor?.(null)} />
+                {onOpenEditor && run.canOpenEditor !== false && <RunAction icon={PenLine} label={t('runs.tab.open_editor', 'Open in editor')} onClick={() => onOpenEditor(null)} />}
             </div>
         </header>
     );

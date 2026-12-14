@@ -361,7 +361,7 @@
   },
   "src/api/queries/automation/runs.ts": {
     "@typescript-eslint/no-floating-promises": {
-      "count": 3
+      "count": 2
     },
     "no-restricted-imports": {
       "count": 1

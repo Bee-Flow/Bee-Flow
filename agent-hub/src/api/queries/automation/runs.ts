@@ -6,8 +6,10 @@
 // written before the migration carry none of them, and the renderers fall
 // back to status/summary/error/triggerKind.
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_BASE, authFetch } from '@/utils/helpers';
+import type { StepErrorInfo } from './runFailure';
 import { AutomationRequestError } from './http';
 
 type RunOutcomeCode =
@@ -51,6 +53,7 @@ export interface RunRowData {
     canStart?: boolean | null;
     canAct?: boolean;
     canConfirm?: boolean;
+    canEdit?: boolean;
     canOpenEditor?: boolean;
     dataHidden?: boolean;
 }
@@ -69,6 +72,8 @@ export interface RunStepRecord {
     output?: unknown;
     error?: string | null;
     errorClass?: string | null;
+    errorInfo?: StepErrorInfo | null;
+    remediation?: string | null;
     /** Inputs whose mapping found nothing in this step (runs/bindingMisses.ts reads them). */
     bindingWarnings?: unknown;
     /** Which try of the step this row is (a retried step has several). */
@@ -110,15 +115,13 @@ const STATUS_SETS: Record<Exclude<RunStatusFilter, 'all'>, string[]> = {
 export const runsKeys = {
     all: ['automation-runs'] as const,
     list: (automationId: string, f: RunListFilters) => ['automation-runs', 'list', automationId, f] as const,
-    facets: (automationId: string, f: Omit<RunListFilters, 'status'>) =>
-        ['automation-runs', 'facets', automationId, f] as const,
     run: (runId: string) => ['automation-runs', 'run', runId] as const,
     steps: (runId: string) => ['automation-runs', 'steps', runId] as const,
 };
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     const res = await authFetch(`${API_BASE}/api/automation${path}`, { signal });
-    if (!res.ok) throw new Error(`GET ${path} ${res.status}`);
+    if (!res.ok) throw new AutomationRequestError(`GET ${path} ${res.status}`, res.status, null);
     return await res.json() as T;
 }
 
@@ -169,43 +172,62 @@ export function facetCounts(byStatus: Record<string, number> | null | undefined)
     };
 }
 
-export function useRunList(automationId: string | null, filters: RunListFilters, enabled: boolean) {
-    return useQuery<RunRowData[], Error>({
-        queryKey: runsKeys.list(automationId || '', filters),
-        queryFn: async ({ signal }) => {
-            const body = await getJson<{ runs?: RunRowData[] }>(
-                `/${encodeURIComponent(automationId as string)}/runs${runListQuery(filters)}`, signal,
-            );
-            return Array.isArray(body?.runs) ? body.runs : [];
-        },
-        enabled: enabled && !!automationId,
-        staleTime: 10_000,
-    });
+interface RunPage {
+    runs?: RunRowData[];
+    facets?: Partial<RunFacetCounts> & { byStatus?: Record<string, number> };
+    nextCursor?: string | null;
 }
 
-/**
- * The segment counts. GET /:id/runs sends them on its first page, counted
- * with every filter but the status (automation-scoped, so shared viewers and
- * run-only members get their own numbers). Asked for once per period,
- * search and test switch, with a one-row page, so picking a segment does not
- * blank them.
- */
-export function useRunFacets(automationId: string | null, filters: RunListFilters, enabled: boolean) {
-    const { status: _status, ...rest } = filters;
-    return useQuery<RunFacetCounts, Error>({
-        queryKey: runsKeys.facets(automationId || '', rest),
-        queryFn: async ({ signal }) => {
-            const query = runListQuery({ ...rest, status: 'all' }, Date.now(), 1);
-            const body = await getJson<{ facets?: Partial<RunFacetCounts> & { byStatus?: Record<string, number> } }>(
-                `/${encodeURIComponent(automationId as string)}/runs${query}`, signal,
+function readCounts(f: RunPage['facets']): RunFacetCounts | undefined {
+    if (!f) return undefined;
+    if (f.byStatus) return facetCounts(f.byStatus);
+    return { all: Number(f.all) || 0, failed: Number(f.failed) || 0, waiting: Number(f.waiting) || 0, running: Number(f.running) || 0 };
+}
+
+/** The first page carries counts for every status. Freeze the start of the
+ * time window for the rest of the pages and deduplicate overlapping cursors. */
+export function useRunList(automationId: string | null, filters: RunListFilters, enabled: boolean) {
+    const query = useInfiniteQuery({
+        queryKey: runsKeys.list(automationId || '', filters),
+        initialPageParam: null as { cursor: string; at: number } | null,
+        queryFn: async ({ signal, pageParam }) => {
+            const at = pageParam?.at ?? Date.now();
+            const cursor = pageParam ? `&cursor=${encodeURIComponent(pageParam.cursor)}` : '';
+            const body = await getJson<RunPage>(
+                `/${encodeURIComponent(automationId || '')}/runs${runListQuery(filters, at)}${cursor}`, signal,
             );
-            const f = body?.facets;
-            if (f?.byStatus) return facetCounts(f.byStatus);
-            return { all: Number(f?.all) || 0, failed: Number(f?.failed) || 0, waiting: Number(f?.waiting) || 0, running: Number(f?.running) || 0 };
+            return { at, rows: Array.isArray(body?.runs) ? body.runs : [], counts: readCounts(body?.facets), cursor: body?.nextCursor };
         },
+        getNextPageParam: ({ cursor, at }, _pages, _last, params) =>
+            cursor && !params.some(page => page?.cursor === cursor) ? { cursor, at } : undefined,
         enabled: enabled && !!automationId,
+        retry: retryHistoryRead,
         staleTime: 10_000,
     });
+    const data = useMemo(() => {
+        if (!query.data) return undefined;
+        const seen = new Map<string, RunRowData>();
+        for (const page of query.data.pages) {
+            for (const row of page.rows) if (!seen.has(row.id)) seen.set(row.id, row);
+        }
+        return Array.from(seen.values());
+    }, [query.data]);
+    const denied = query.error instanceof AutomationRequestError && [401, 403, 404].includes(query.error.status) ? query.error : null;
+    return {
+        data: denied ? undefined : data,
+        facets: denied ? undefined : query.data?.pages[0]?.counts,
+        isLoading: query.isLoading, isError: query.isError && (!query.isFetchNextPageError || !!denied),
+        refetch: query.refetch, more: query.hasNextPage,
+        paging: query.isFetchingNextPage, failedPage: query.isFetchNextPageError,
+        next: () => { void query.fetchNextPage({ cancelRefetch: false }); },
+        denied,
+    };
+}
+
+function retryHistoryRead(failures: number, error: Error): boolean {
+    // Don't retain the last successful data through a permission retry loop.
+    if (error instanceof AutomationRequestError && error.status < 500) return false;
+    return failures < 1;
 }
 
 export function useRun(runId: string | null, enabled: boolean) {
@@ -218,6 +240,7 @@ export function useRun(runId: string | null, enabled: boolean) {
             return body.run;
         },
         enabled: enabled && !!runId,
+        retry: retryHistoryRead,
     });
 }
 
@@ -229,6 +252,7 @@ export function useRunSteps(runId: string | null, enabled: boolean) {
             return { steps: Array.isArray(body?.steps) ? body.steps : [], definition: body?.definition ?? null };
         },
         enabled: enabled && !!runId,
+        retry: retryHistoryRead,
     });
 }
 
@@ -273,12 +297,6 @@ export function useRemindApproval() {
         },
         onSuccess: () => { qc.invalidateQueries({ queryKey: runsKeys.all }); },
     });
-}
-
-/** Refresh everything this tab shows — the live stream's answer to an event. */
-export function useInvalidateRuns() {
-    const qc = useQueryClient();
-    return () => { qc.invalidateQueries({ queryKey: runsKeys.all }); };
 }
 
 /**

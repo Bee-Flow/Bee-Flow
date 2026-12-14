@@ -70,11 +70,26 @@ function stopReason(t: TranslateFn, run: RunRowData): string {
     const reason = param(run, 'reason');
     const where = param(run, 'where');
     const english = code ? genericReason(code, where) : null;
-    // Anything else is the failing step's own error title: shown as sent.
-    if (!english || (reason && reason !== english)) return oneLine(reason) || oneLine(run.error);
+    if (!english || (reason && reason !== english)) return stepReason(t, code, reason) || oneLine(run.error);
     if (where && code === 'no_access') return t('runs.reason.no_access_to', 'no access to {where}', { where });
     if (where && code === 'not_found') return t('runs.reason.not_found_at', '{where} was not found', { where });
     return t(`runs.reason.${code}`, english);
+}
+
+// The outcome predates titleKey. Translate only known classifier wording,
+// preserving custom explanations supplied by a step or its author.
+function stepReason(t: TranslateFn, code: string, reason: string): string {
+    if (code === 'validation' && reason === 'a setting has a value this step cannot use') {
+        return t('automation_canvas.bad_setting', 'a setting has a value this step cannot use');
+    }
+    if (code === 'auth_expired') {
+        const match = /^the (.+) sign-in has expired$/i.exec(reason);
+        if (match) return t('automation_canvas.expired_service', 'the {service} sign-in has expired', { service: match[1] });
+    }
+    if (code === 'guardrail_blocked' && reason.toLowerCase() === 'the privacy shield stopped this step') {
+        return t('automation_canvas.privacy_stop', 'the privacy shield stopped this step');
+    }
+    return oneLine(reason);
 }
 
 // The list nouns the server names in English (plural); others read as sent.
@@ -84,8 +99,11 @@ const NOUNS: Record<string, [string, string]> = {
     items: ['item', 'items'],
 };
 
-function nounFor(t: TranslateFn, noun: string, count: number): string {
-    const pair = NOUNS[noun];
+export function nounFor(t: TranslateFn, noun: string, count: number): string {
+    if (noun === 'vendors') return count === 1 ? t('automation_canvas.vendor_one', 'vendor') : t('automation_canvas.vendor_many', 'vendors');
+    if (noun === 'values') return count === 1 ? t('automation_canvas.value_one', 'value') : t('automation_canvas.value_many', 'values');
+    if (noun === 'results') return count === 1 ? t('automation_canvas.result_one', 'result') : t('automation_canvas.result_many', 'results');
+    const pair = Object.hasOwn(NOUNS, noun) ? NOUNS[noun] : null;
     if (!pair) return noun;
     return count === 1 ? t(`runs.noun.${pair[0]}`, pair[0]) : t(`runs.noun.${pair[1]}`, pair[1]);
 }

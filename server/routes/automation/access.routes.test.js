@@ -309,7 +309,7 @@ test('run controls distinguish reading, stopping an own run and promoting a firs
         ['ron', 'run-ron', true, false, false],
     ]) {
         const { run } = (await call('GET', '/runs/' + id, { as })).body;
-        assert.deepStrictEqual([run.canAct, run.canConfirm, run.canOpenEditor], [canAct, canConfirm, canOpenEditor]);
+        assert.deepStrictEqual([run.canAct, run.canConfirm, run.canOpenEditor, run.canEdit], [canAct, canConfirm, canOpenEditor, as === 'ed']);
     }
 });
 

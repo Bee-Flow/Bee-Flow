@@ -22,6 +22,15 @@ export function mayStartRun(source: { canStart?: boolean | null } | null | undef
     return source?.canStart !== false;
 }
 
+/** Editing and partial replay need a stronger grant than starting a live run. */
+export function mayEditRun(source: {
+    canEdit?: boolean; canOpenEditor?: boolean; canConfirm?: boolean; canStart?: boolean | null;
+}): boolean {
+    // Older servers only expose the 'edit' grant as canConfirm. A read or
+    // run-only grant must never turn on the replay / capture controls.
+    return source.canEdit ?? source.canConfirm ?? (source.canOpenEditor !== false && mayStartRun(source));
+}
+
 /** The sentence that goes where a start is not on offer, and on the refusal. */
 export function viewOnlyRunHint(t: TranslateFn): string {
     return t('automations.run.viewOnlyHint', 'You can view this automation but not start it. Ask the owner for run access.');

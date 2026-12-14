@@ -11,7 +11,7 @@ export const DEMO_NAMESPACES: Record<string, string[]> = {
     automations: [
         'admin', 'agent', 'agent_schedules', 'agent_skills', 'agent_studio', 'agent_usage',
         'agent_wizard', 'app', 'app_studio', 'approvals', 'apps', 'automation_canvas', 'automation_editor', 'automation_library',
-        'automations', 'chat', 'chat_monitoring', 'cms_site', 'code_step', 'comments', 'common',
+        'automation_run_checks', 'automation_testing', 'automations', 'chat', 'chat_monitoring', 'cms_site', 'code_step', 'comments', 'common',
         'compliance', 'condition_node', 'connections', 'cowork', 'datatables', 'dlp', 'documents',
         'editor', 'encryption', 'error', 'flatten_node', 'forms', 'http_query', 'knowledge',
         'license', 'managed_part', 'meeting_notes', 'meetings', 'modules', 'notebooks', 'org',
