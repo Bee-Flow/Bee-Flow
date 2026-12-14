@@ -197,6 +197,14 @@ test('the screenshot budget is per user and refills', () => {
     _shotBudget.clear();
 });
 
+test('app_code_render draws in the same browser as app_screenshot and spends the same budget', async () => {
+    const { SHOT_MAX_PER_WINDOW, _shotBudget } = mcpBuilder._test;
+    _shotBudget.set('render-user', { count: SHOT_MAX_PER_WINDOW, resetAt: Date.now() + 60_000 });
+    const { result } = await mcpBuilder.callTool('app_code_render', { appId: 'app_x', component: 'Card' }, { userId: 'render-user' });
+    assert.match(result.content, /budget spent/);
+    _shotBudget.clear();
+});
+
 test('row counts are keyed by table id whichever key the store used', () => {
     const model = { tables: [{ id: 'tbl_a', key: 'alpha' }, { id: 'tbl_b', key: 'beta' }] };
     assert.deepEqual(mcpBuilder.normalizeRowCounts(model, { tbl_a: 3, beta: '7' }), { tbl_a: 3, tbl_b: 7 });

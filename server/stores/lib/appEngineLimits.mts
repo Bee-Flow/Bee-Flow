@@ -49,7 +49,7 @@ export function engineRowCap(env: Env = process.env): number {
  * What one app transaction does, and so which statement time-out it runs under:
  *
  *   read     a screen, step or tool read                  STUDIO_APP_READ_STATEMENT_TIMEOUT_MS   30000
- *   measure  a measure query                              STUDIO_MEASURE_STATEMENT_TIMEOUT_MS    20000
+ *   measure  a measure query                              STUDIO_MEASURE_STATEMENT_TIMEOUT_MS    15000
  *   preview  the first rows of a step in the query editor  STUDIO_QUERY_PREVIEW_MS                5000
  *   load     loading and refreshing a table in bulk       STUDIO_WH_STATEMENT_TIMEOUT_MS        120000
  *   write    a record write, a migration                  the database pool's own time-out
@@ -60,7 +60,7 @@ export type AppTxKind = 'read' | 'measure' | 'preview' | 'load' | 'write';
 
 const KIND_TIMEOUTS: Readonly<Record<Exclude<AppTxKind, 'write'>, readonly [string, number]>> = Object.freeze({
     read: ['STUDIO_APP_READ_STATEMENT_TIMEOUT_MS', 30_000],
-    measure: ['STUDIO_MEASURE_STATEMENT_TIMEOUT_MS', 20_000],
+    measure: ['STUDIO_MEASURE_STATEMENT_TIMEOUT_MS', 15_000],
     preview: ['STUDIO_QUERY_PREVIEW_MS', 5_000],
     load: ['STUDIO_WH_STATEMENT_TIMEOUT_MS', 120_000],
 });

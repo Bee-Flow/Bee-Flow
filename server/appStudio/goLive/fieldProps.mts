@@ -16,7 +16,7 @@ import type { Obj } from './defWalk.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
-type PropSpec = { type?: string; itemShape?: Obj };
+type PropSpec = { type?: string; itemShape?: Obj; default?: unknown };
 type ComponentSpec = { props?: Record<string, PropSpec> };
 
 const specOf = (type: string): ComponentSpec | null => {
@@ -46,7 +46,23 @@ const PROP_SOURCES: Readonly<Record<string, Readonly<Record<string, readonly str
         citationLabelKey: null,
     },
     input_relation: { displayField: ['@tableId'] },
+    resource_planner: {
+        resourceKey: ['resources'], nameKey: ['resources'], subtitleKey: ['resources'],
+        capacityKey: ['resources'], availabilityKey: ['resources'],
+    },
 });
+
+// The operation views can use a conventional field if it exists. An explicit mapping,
+// or a field that existed on the published model, still participates in rename and rollback.
+const OPTIONAL_DEFAULTS: Readonly<Record<string, readonly string[]>> = {
+    estimate_sheet: ['groupKey', 'subgroupKey', 'unitKey'],
+    resource_planner: ['startKey', 'detailKey', 'toneKey', 'subtitleKey'],
+    work_queue: ['detailKey', 'descriptionKey', 'priorityKey', 'assigneeKey', 'dueKey', 'toneKey'],
+};
+
+function isOptionalDefault(type: string, prop: string, value: string, spec: PropSpec): boolean {
+    return value === spec.default && Object.hasOwn(OPTIONAL_DEFAULTS, type) && OPTIONAL_DEFAULTS[type].includes(prop);
+}
 
 /** Props called …Key or …Field that never name a field (a reset counter, a lock, a thread id). */
 const NOT_A_FIELD = new Set(['resetKey', 'lockKey', 'threadKey', 'replyToThreadKey']);
@@ -60,7 +76,7 @@ const MAIN_FIRST = ['source', 'data', 'records'];
  * One place a component names a field: the value, the binding props it belongs to (`all`: each of
  * them; else the first the node has), and how to write another key there.
  */
-export type PropRef = { value: string; sources: readonly string[]; all: boolean; path: string; computed: boolean; set: (key: string) => void };
+export type PropRef = { value: string; sources: readonly string[]; all: boolean; path: string; computed: boolean; optionalDefault?: boolean; set: (key: string) => void };
 
 function mainSources(spec: ComponentSpec, type: string): string[] {
     const own = PROP_SOURCES[type] ?? {};
@@ -103,7 +119,10 @@ export function propRefsOf(type: string, props: Obj): PropRef[] {
         const value = props[prop];
         if (p?.type === 'string' && FIELD_PROP.test(prop) && typeof value === 'string' && value) {
             const from = sourcesOf(type, prop, main);
-            if (from) out.push({ value, ...from, path: `props.${prop}`, computed: false, set: (k) => { props[prop] = k; } });
+            if (from) out.push({
+                value, ...from, path: `props.${prop}`, computed: false,
+                optionalDefault: isOptionalDefault(type, prop, value, p), set: (k) => { props[prop] = k; },
+            });
         } else if (p?.type === 'list' && isObject(p.itemShape) && (p.itemShape.key || p.itemShape.field)) {
             out.push(...listRefs(listOf(value), prop, main));
         }

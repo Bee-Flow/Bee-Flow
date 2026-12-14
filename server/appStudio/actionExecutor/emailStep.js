@@ -394,4 +394,4 @@ function outboundMessageValues(relationField, reply, mail) {
  * }} SentReply  what went out, as the thread records it
  */
 
-module.exports = { sendEmailStep, htmlAttributeText, outboundScanText };
+module.exports = { sendEmailStep, htmlAttributeText, outboundScanText, emailSendModule };

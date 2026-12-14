@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeAll, describe, it, expect, vi } from 'vitest';
 
 // The palette (row 2) reads the component catalog; the views mount panels that
 // each run their own fetch. This suite is about the HEADER — its five
@@ -89,16 +89,22 @@ function renderHeader({ app = {}, ...props }: HeaderTestProps = {}) {
 
 afterEach(() => { setAdvancedMode(false); vi.restoreAllMocks(); });
 
+// The views load as their own chunk; import it once up front so a cold runner
+// does not spend the first find's wait on transforming it.
+beforeAll(async () => {
+    await import('./EditorViews');
+}, 60_000);
+
 describe('EditorHeader — the segments are one control', () => {
-    it('shows Edit · Preview · Data · Roles without Advanced mode: no Logic segment, no counter', () => {
+    it('keeps the logic overview and wired-action count available in basic mode', () => {
         renderHeader();
         expect(screen.getByRole('radio', { name: 'Edit' })).toHaveAttribute('aria-checked', 'true');
         expect(screen.getByRole('radio', { name: 'Preview' })).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: 'Data' })).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: 'Roles' })).toBeInTheDocument();
         // The device switch is a radio group too, so count the view segments by name.
-        expect(['Edit', 'Preview', 'Data', 'Logic', 'Roles'].filter((n) => screen.queryByRole('radio', { name: new RegExp(`^${n}`) }))).toEqual(['Edit', 'Preview', 'Data', 'Roles']);
-        expect(screen.queryByRole('radio', { name: /Logic/ })).not.toBeInTheDocument();
+        expect(['Edit', 'Preview', 'Data', 'Logic', 'Roles'].filter((n) => screen.queryByRole('radio', { name: new RegExp(`^${n}`) }))).toEqual(['Edit', 'Preview', 'Data', 'Logic', 'Roles']);
+        expect(screen.getByRole('radio', { name: /^Logic\s*1$/ })).toBeInTheDocument();
     });
 
     it('shows Edit · Preview · Data · Logic n · Roles in Advanced mode, with the wired-logic count', () => {
@@ -109,7 +115,7 @@ describe('EditorHeader — the segments are one control', () => {
         expect(screen.getByRole('radio', { name: /^Logic\s*1$/ })).toBeInTheDocument();
     });
 
-    it('the ⋯ menu switches Advanced mode with a checkbox item, and the Logic segment follows', async () => {
+    it('the ⋯ menu switches Advanced mode with a checkbox item, while Logic stays available', async () => {
         const user = userEvent.setup();
         renderHeader();
         await user.click(screen.getByRole('button', { name: 'More' }));
@@ -125,7 +131,7 @@ describe('EditorHeader — the segments are one control', () => {
         expect(screen.queryByRole('menuitem', { name: 'Run history' })).not.toBeInTheDocument();
     });
 
-    it('goes back to Edit when Advanced mode is turned off while Logic is open', async () => {
+    it('keeps Logic open when advanced mode is turned off', async () => {
         const user = userEvent.setup();
         setAdvancedMode(true);
         const onViewChange = vi.fn();
@@ -133,10 +139,10 @@ describe('EditorHeader — the segments are one control', () => {
         await user.click(screen.getByRole('radio', { name: /^Logic/ }));
         expect(onViewChange).toHaveBeenLastCalledWith('logic');
         await act(async () => setAdvancedMode(false));
-        expect(onViewChange).toHaveBeenLastCalledWith('edit');
+        expect(onViewChange).toHaveBeenLastCalledWith('logic');
     });
 
-    it('Run history (Advanced off) opens the run log without the Logic tab, and its action link turns Advanced on', async () => {
+    it('Run history opens the run log directly and keeps basic mode', async () => {
         const user = userEvent.setup();
         const onViewChange = vi.fn();
         renderHeader(stub<Parameters<typeof renderHeader>[0]>({ onViewChange }));
@@ -168,9 +174,9 @@ describe('EditorHeader — the segments are one control', () => {
         expect(screen.queryByRole('radio', { name: 'Variables' })).not.toBeInTheDocument();
         // The views load as their own chunk (HeaderRows), so they appear a moment after the click.
         expect(await screen.findByRole('tab', { name: /Variables/ })).toBeInTheDocument();
-        // Models is a subtab of Data too: it shows the measures of the data model.
+        // Measures is a subtab of Data too, beside the one Tables tab.
         expect(screen.queryByText('measures-view')).not.toBeInTheDocument();
-        await user.click(screen.getByRole('tab', { name: 'Models' }));
+        await user.click(screen.getByRole('tab', { name: 'Measures' }));
         expect(screen.getByText('measures-view')).toBeInTheDocument();
 
         await user.click(screen.getByRole('radio', { name: 'Roles' }));
@@ -243,6 +249,23 @@ describe('EditorHeader — publish, view-as and the ⋯ menu', () => {
         expect(capsule).toHaveTextContent('Owner');
         await user.click(capsule);
         expect(screen.getByRole('menuitemradio', { name: 'Seller' })).toBeInTheDocument();
+    });
+
+    it('opens the role picker directly from More and applies the same role as the capsule', async () => {
+        const user = userEvent.setup();
+        const onCommandOpenChange = vi.fn();
+        renderHeader({ onCommandOpenChange });
+        const more = screen.getByRole('button', { name: 'More' });
+        await user.click(more);
+        await user.click(screen.getByRole('menuitem', { name: 'View as role…' }));
+        expect(screen.getByRole('menuitemradio', { name: 'Owner (full view)' })).toHaveAttribute('aria-checked', 'true');
+        await user.click(screen.getByRole('menuitem', { name: 'More' }));
+        await user.click(screen.getByRole('menuitem', { name: 'View as role…' }));
+        await user.keyboard('{End}{Enter}');
+        expect(screen.getByTestId('view-as-capsule')).toHaveTextContent('Seller');
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        expect(more).toHaveFocus();
+        expect(onCommandOpenChange).not.toHaveBeenCalled();
     });
 
     it('⌘K, version history and view-as-role live in the ⋯ menu', async () => {

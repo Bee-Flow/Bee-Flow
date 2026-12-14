@@ -32,6 +32,8 @@ export type BuildStatus = 'ok' | 'failed';
 export interface BuildRow {
     buildId: string; treeHash: string; status: BuildStatus; diagnostics: unknown[];
     artifacts: Record<string, string>; sourcemaps: Record<string, string>; imports: Record<string, string[]>;
+    /** The releases of the organisation's libraries the build was made with, { name: release hash }. */
+    libraries: Record<string, string>;
     toolchain: string; createdBy: string | null; createdAt: string | null;
 }
 export interface WriteInput { orgId: string | null; appId: string; path: string; text: string; expectedVersion?: number; userId: string | null; origin: FileOrigin }
@@ -68,7 +70,7 @@ function toBuild(row: Record<string, unknown>): BuildRow {
     return {
         buildId: String(row.build_id), treeHash: String(row.tree_hash), status: row.status === 'ok' ? 'ok' : 'failed',
         diagnostics: json(row.diagnostics, []), artifacts: json(row.artifacts, {}), sourcemaps: json(row.sourcemaps, {}),
-        imports: json(row.imports, {}), toolchain: String(row.toolchain), createdBy: typeof row.created_by === 'string' ? row.created_by : null,
+        imports: json(row.imports, {}), libraries: json(row.libraries, {}), toolchain: String(row.toolchain), createdBy: typeof row.created_by === 'string' ? row.created_by : null,
         createdAt: iso(row.created_at),
     };
 }
@@ -220,12 +222,17 @@ async function restoreTree(c: Ctx, appId: string, treeHash: string, userId: stri
     return true;
 }
 
-async function saveBuild(c: Ctx, appId: string, b: Omit<BuildRow, 'createdAt'>): Promise<void> {
+/** What a build is saved with: the libraries are left out by a caller that has none. */
+export type BuildInput = Omit<BuildRow, 'createdAt' | 'libraries'> & { libraries?: Record<string, string> };
+
+async function saveBuild(c: Ctx, appId: string, b: BuildInput): Promise<void> {
     await c.ready();
     await c.db.query(
-        `INSERT INTO studio_app_code_builds (app_id, build_id, tree_hash, status, diagnostics, artifacts, sourcemaps, imports, toolchain, created_by)
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8::jsonb, $9, $10) ON CONFLICT (app_id, build_id) DO NOTHING`,
-        [appId, b.buildId, b.treeHash, b.status, JSON.stringify(b.diagnostics), JSON.stringify(b.artifacts), JSON.stringify(b.sourcemaps), JSON.stringify(b.imports), b.toolchain, b.createdBy],
+        `INSERT INTO studio_app_code_builds (app_id, build_id, tree_hash, status, diagnostics, artifacts, sourcemaps, imports, libraries, toolchain, created_by)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8::jsonb, $9::jsonb, $10, $11)
+         ON CONFLICT (app_id, build_id) DO UPDATE SET status = EXCLUDED.status, diagnostics = EXCLUDED.diagnostics, artifacts = EXCLUDED.artifacts,
+             sourcemaps = EXCLUDED.sourcemaps, imports = EXCLUDED.imports, libraries = EXCLUDED.libraries`,
+        [appId, b.buildId, b.treeHash, b.status, JSON.stringify(b.diagnostics), JSON.stringify(b.artifacts), JSON.stringify(b.sourcemaps), JSON.stringify(b.imports), JSON.stringify(b.libraries ?? {}), b.toolchain, b.createdBy],
     );
 }
 
@@ -345,7 +352,7 @@ export function makeCodeStore(db: Queryable, opts: { ready?: () => Promise<unkno
         getTree: (appId: string, treeHash: string) => getTree(c, appId, treeHash),
         treeTexts: (appId: string, treeHash: string) => treeTexts(c, appId, treeHash),
         restoreTree: (appId: string, treeHash: string, userId: string | null) => restoreTree(c, appId, treeHash, userId),
-        saveBuild: (appId: string, b: Omit<BuildRow, 'createdAt'>) => saveBuild(c, appId, b),
+        saveBuild: (appId: string, b: BuildInput) => saveBuild(c, appId, b),
         getBuild: (appId: string, buildId: string) => getBuild(c, appId, buildId),
         greenBuildOf: (appId: string, sha: string) => greenBuildOf(c, appId, sha),
         prune: (appId: string, keep: { builds: string[]; trees: string[] }) => prune(c, appId, keep),

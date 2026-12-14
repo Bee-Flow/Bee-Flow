@@ -10,6 +10,7 @@ const studioAppDataStore = require('../../stores/studioAppDataStore');
 const rlsGateway = require('../../appStudio/rlsGateway');
 const actionExecutor = require('../../appStudio/actionExecutor');
 const dataReadRunner = require('../../appStudio/dataReadRunner');
+const layerReadRole = require('../../appStudio/layerReadRole.mts'); // a builder reads a warehouse layer under their own role
 const {
     handleErr, resolveDataContext, publicTable, parseListQuery, kickStaleSync, LINK_REFUSED, linkedTableFlags, readOne,
 } = require('./appDataContext');
@@ -60,11 +61,12 @@ async function listTables(req, res) {
         const counts = ctx.role === 'owner' ? ((await studioAppDataStore.getRowCounts(ctx.app.id, ctx.app.userId)) || {}) : null;
         const tables = [];
         for (const t of /** @type {NonNullable<typeof ctx.model.tables>} */ (ctx.model.tables)) { // resolveDataContext answered 404 without a table list
-            if (!rlsGateway.canRead(t, ctx.role)) continue;
+            const role = layerReadRole.roleFor(ctx, t); // a builder reads a warehouse layer under their own role
+            if (!rlsGateway.canRead(t, role)) continue;
             const flags = await linkedTableFlags(ctx, t);
             if (flags === LINK_REFUSED) continue;
-            const rowCount = counts ? { rowCount: Math.max(0, Number(counts[t.key]) || 0) } : {};
-            tables.push({ ...publicTable(t, ctx.role), ...rowCount, .../** @type {{ linked: boolean, readOnly: boolean } | null} */ (flags) });
+            const rowCount = counts && role === 'owner' ? { rowCount: Math.max(0, Number(counts[t.key]) || 0) } : {};
+            tables.push({ ...publicTable(t, role), ...rowCount, .../** @type {{ linked: boolean, readOnly: boolean } | null} */ (flags) });
         }
         res.json({ tables });
     } catch (err) { handleErr(res, err, 'tables'); }
@@ -79,9 +81,9 @@ async function listRecords(req, res) {
     try {
         const ctx = await resolveDataContext(req, res, { tableId: req.params.tableId });
         if (!ctx) return;
-        if (!rlsGateway.canRead(ctx.table, ctx.role)) return res.status(403).json({ error: 'Forbidden' });
+        if (!rlsGateway.canRead(ctx.table, layerReadRole.roleFor(ctx, ctx.table))) return res.status(403).json({ error: 'Forbidden' });
 
-        const { records, nextCursor, total, notes } = await dataReadRunner.runRecordList(ctx, ctx.table, {
+        const { records, nextCursor, total, notes, scales } = await dataReadRunner.runRecordList(ctx, ctx.table, {
             ...parseListQuery(req), cursor: req.query.cursor, limit: req.query.limit, total: req.query.total === '1',
         });
         // appVersion rides along on the read every screen already makes: a
@@ -89,7 +91,7 @@ async function listRecords(req, res) {
         // single extra request.
         res.json({
             records, nextCursor, appVersion: ctx.app.publishedVersion ?? null,
-            ...(total !== undefined ? { total } : {}), ...(notes ? { notes } : {}),
+            ...(total !== undefined ? { total } : {}), ...(notes ? { notes } : {}), ...(scales ? { scales } : {}),
         });
         // AFTER the response: a connector-filled table refreshes itself when
         // someone looks at stale data, so an app nobody opens costs no API quota.
@@ -135,7 +137,7 @@ async function getRecord(req, res) {
     try {
         const ctx = await resolveDataContext(req, res, { tableId: req.params.tableId });
         if (!ctx) return;
-        if (!rlsGateway.canRead(ctx.table, ctx.role)) return res.status(403).json({ error: 'Forbidden' });
+        if (!rlsGateway.canRead(ctx.table, layerReadRole.roleFor(ctx, ctx.table))) return res.status(403).json({ error: 'Forbidden' });
         const record = await readOne(ctx, req.params.recordId);
         if (!record) return res.status(404).json({ error: 'Record not found' });
         res.json({ record });

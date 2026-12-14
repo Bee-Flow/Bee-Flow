@@ -6,6 +6,7 @@ import { RepeatableList } from '@/components/admin/product-website/fields';
 import FormulaField from '../inspector/logic/FormulaField';
 import { TextField } from '../inspector/panels/kit';
 import LocaleNumberField, { WholeNumberHint } from './LocaleNumberField';
+import FieldSummary from './FieldSummary';
 import { isWholeNumberField } from './numberInput';
 import { safeTargetTypes } from './fieldConversions';
 import FieldDisplayEditor from './FieldDisplayEditor';
@@ -349,7 +350,7 @@ export default function TableDesigner({ table, tables, savedTable = null, onChan
     const savedTypeById = new Map(savedFields.map((f) => [f.id, f.type || 'text']));
 
     return (
-        <div className="flex flex-col gap-3">
+        <div className="studio-field-editor flex flex-col gap-3">
             <TextField
                 label={t('studio_apps_tables.designer.table_name', 'Table name')}
                 value={table.name}
@@ -361,6 +362,7 @@ export default function TableDesigner({ table, tables, savedTable = null, onChan
 
             <RepeatableList
                 items={fields}
+                itemMeta={(field) => <FieldSummary field={field} tables={tables || []} />}
                 onChange={(next) => removal.apply(fields, next, savedTypeById, () => set({ fields: next }))}
                 makeNew={() => ({ id: newFieldId(), key: '', name: '', type: 'text', required: false, unique: false })}
                 label={t('studio_apps_tables.designer.fields', 'Fields')}

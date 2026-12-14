@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { usePortalDocument } from '@/components/shared/portalRoot';
+import ReportMailToggle from './ReportMailToggle';
 
 /**
  * UserMenu — who is looking at this app. A small initials button that opens
@@ -122,6 +123,8 @@ export default function UserMenu({ viewer, onExit = null, collapsed = false, dir
                             {t('studio_apps_runtime.user_menu.all_apps', 'All apps')}
                         </button>
                     ) : null}
+                    {/* A person's own say over the reports an app mails to them: only in an app that mails any. */}
+                    {onExit ? <ReportMailToggle /> : null}
                 </div>
             ) : null}
         </div>

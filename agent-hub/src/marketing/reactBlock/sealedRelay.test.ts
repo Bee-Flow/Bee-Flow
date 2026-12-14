@@ -19,6 +19,20 @@ describe('installRelay (the outer frame of a sealed block)', () => {
         expect(inner.postMessage).toHaveBeenCalledWith({ type: 'bf-react-props', props: { who: 'Ada' } }, '*');
     });
 
+    it('accepts a bounded font update from the host only and forwards no other fields', () => {
+        const { parent, inner, send } = setup();
+        const css = '@font-face{font-family:"Head";src:url(data:font/woff2;base64,d09GMg==)}';
+        const type = 'bf-react-fonts';
+        send(inner, { type, css });
+        send({}, { type, css });
+        for (const bad of [false, null, {}, 'html{color:teal}', css.repeat(6000)]) send(parent, { type, css: bad });
+        expect(inner.postMessage).not.toHaveBeenCalled();
+        expect(parent.postMessage).not.toHaveBeenCalled();
+        send(parent, { type, css, other: 42 });
+        send(parent, { type, css: '' });
+        expect(inner.postMessage.mock.calls).toEqual([[{ type, css }, '*'], [{ type, css: '' }, '*']]);
+    });
+
     it('passes a height and an event from the inner frame to the app page, rebuilt and capped', () => {
         const { parent, inner, send } = setup();
         send(inner, { type: 'bf-react-resize', height: 99999.2, extra: 1 });

@@ -266,3 +266,71 @@ test('a refused code file names the rule it broke, so the screen can say which',
     assert.deepEqual(['../x.ts', 'notes.txt', 'Mijn Component.tsx', 'components/__check.ts', 'components/A/index.tsx'].map((p) => codeFileRefusal(p, '')?.reason ?? null),
         ['path', 'extension', 'spaces', 'reserved', null]);
 });
+
+test('library pins that arrive with an import name this organisation\'s own releases only: a missing one is said and nothing is built', async () => {
+    const hash = `sha256:${'7'.repeat(64)}`;
+    await kit.libraries.create({ orgId: 'org_other', name: 'finance', title: '', userId: 'u' });
+    const lib = await kit.libraries.getByName('org_other', 'finance');
+    await kit.libraries.saveFiles({ orgId: 'org_other', id: lib.id, files: { 'index.ts': 'export const a = 1;\n' }, userId: 'u' });
+    const foreign = (await kit.libraries.publish({ orgId: 'org_other', id: lib.id, note: '', userId: 'u' })).release.releaseHash;
+    const files = Object.entries(TIMELINE_FILES).map(([path, text]) => ({ path, text }));
+    for (const pin of [hash, foreign]) {
+        const def = timelineApp();
+        def.code = { libraries: { finance: pin } };
+        let saved = 0;
+        const apps = { getStudioApp: async () => ({ id: 'app_b', userId: 'u_owner', organizationId: 'org_a', definitionVersion: 1, definition: def }), saveDefinition: async () => { saved += 1; return { ok: true }; } };
+        const builds = kit.store.getBuild;
+        let looked = 0;
+        kit.store.getBuild = async (...a) => { looked += 1; return builds.apply(kit.store, a); };
+        try {
+            const out = await installCodePart('app_b', files, 'u_owner', { store: kit.store, libraryStore: kit.libraries, apps, data: { getDataModel: async () => ({ model: ORDERS_MODEL }) }, gate: async () => null });
+            assert.equal(out.added, files.length);
+            assert.match(out.warnings[0], /not built: it uses the libraries finance, and this organisation has no such release/);
+        } finally { kit.store.getBuild = builds; }
+        assert.equal(looked, 0, 'no build was made, and no library of another organisation was read for one');
+        assert.equal(saved, 0);
+    }
+});
+
+test('from blank to a custom data-backed screen through the builder, in a single build', needsTsc, async () => {
+    const { applyToolCall } = require('../builderTools');
+    const { emptyDefinition } = require('../componentSpecs');
+    await kit.query("INSERT INTO studio_apps (id, user_id) VALUES ('app_first', 'u_owner')");
+    const wrap = wrapFor('app_first', emptyDefinition('Orders'));
+    const call = (name, args) => applyToolCall(name, args, wrap);
+    const component = 'OrderDesk';
+    const setup = {
+        name: component, label: 'Order desk',
+        props: { orders: { type: 'binding', shape: { table: 'tbl_orders' } } },
+        events: { open: {} },
+        queries: { find: { params: { q: 'string' }, shape: { table: 'tbl_orders' } } },
+        source: [
+            'export default function OrderDesk({orders, emit}: OrderDeskProps) {',
+            '    return <main><h1>Review</h1>{orders?.map(o =>',
+            '        <button key={o.id} onClick={() => void emit("open", {id:o.id})}>{o.name}</button>)}</main>;',
+            '}',
+        ].join('\n'),
+    };
+    const made = await call('app_code_component', setup);
+    assert.equal(made.error, undefined);
+    assert.equal(made.build.status, 'ok', JSON.stringify(made.build.diagnostics));
+    assert.deepEqual(made.schema.queries, setup.queries);
+    const home = wrap.def.homeScreenId;
+    const screen = { screenId: home, component, name: 'Orders', values: { orders: { kind: 'records', tableId: 'tbl_orders' } } };
+    const unwired = await call('app_code_screen', { ...screen, events: { open: 'act_missing' } });
+    assert.match(unwired.error, /act_missing/);
+    const toast = await call('app_set_action', { action: { kind: 'sequence', steps: [{ kind: 'toast', message: 'Selected' }] } });
+    assert.ok(toast.actionId, toast.error);
+    const wired = await call('app_code_screen', { ...screen, events: { open: toast.actionId } });
+    assert.equal(wired.screenId, home, wired.error);
+    assert.equal(wrap.def.screens.length, 1);
+    assert.equal(wrap.def.code.build, made.build.buildId);
+    assert.deepEqual(require('../validate').validateAppDefinition(wrap.def, { dataModel: ORDERS_MODEL }).errors, []);
+    assert.equal(await gate('app_first', wrap.def), null);
+    const changed = await call('app_code_component', { ...setup, source: 'export default function X() { return null; }' });
+    assert.match(changed.error, /already declared/);
+    assert.equal((await kit.store.readFile('app_first', made.path)).text, setup.source);
+    const broken = await call('app_code_component', { name: 'Broken', props: { bad: { type: 'other' } }, source: setup.source });
+    assert.match(broken.error, /schema/);
+    assert.equal((await kit.store.listFiles('app_first')).length, 1);
+});

@@ -9,9 +9,10 @@ import { nOf } from '../../KnowledgeStudio/plural';
 import AutomationPicker from '../inspector/AutomationPicker';
 import { setAction } from '../state/definitionOps';
 import type { WiredAutomation } from '../inspector/useEventWiring';
-import type { LogicTableRow, RowStatus, LogicaTabProps } from './LogicaTab.types';
+import type { RowStatus, LogicaTabProps } from './LogicaTab.types';
 import { RefusedError } from '@/api/mutate';
-import { LogicTable } from './LogicTable';
+import LogicExplorer from './LogicExplorer';
+import './logicExplorer.css';
 import NewActionMenu from './NewActionMenu';
 import WatchersPanel from './WatchersPanel';
 import ServerTriggersSlot from './ServerTriggersSlot';
@@ -97,20 +98,8 @@ export function pendingCountOf(facets: { status?: { pending?: number } } | null)
     return Number.isFinite(n) ? n : 0;
 }
 
-export default function LogicaTab({
-    app,
-    definition,
-    onCommit,
-    onReveal,
-    saveNotices = null,
-    disabled = false,
-}: LogicaTabProps) {
+function useLogicOverview({ app, definition, saveNotices }: LogicaTabProps) {
     const { t } = useTranslation();
-    const [pickerOpen, setPickerOpen] = useState(false);
-
-    // Eén gedeeld verzoek per sessie (module-cache in automationTitles.js) —
-    // de kolom "Gebeurt" naamt er automatiseringen mee en de sectie hieronder leest er
-    // projectId en stappen uit.
     const automationRows = useAutomationRows(true);
     const titleFor = useMemo(
         () => (id?: string | null) => (automationRows && automationRows[id ?? '']?.title) || null,
@@ -187,43 +176,49 @@ export default function LogicaTab({
         return { state: 'none' };
     };
 
+    return { rows, automations, titleFor, statusOf, noticesByRow };
+}
+
+export default function LogicaTab({
+    app,
+    definition,
+    onCommit,
+    onReveal,
+    saveNotices = null,
+    disabled = false,
+}: LogicaTabProps) {
+    const { t } = useTranslation();
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const [selected, select] = useState('');
+    const onCreate = (id: string) => select(`orphan:${id}`);
+
+    // Eén gedeeld verzoek per sessie (module-cache in automationTitles.js) —
+    // de kolom "Gebeurt" naamt er automatiseringen mee en de sectie hieronder leest er
+    // projectId en stappen uit.
+    const { rows, automations, titleFor, statusOf, noticesByRow } = useLogicOverview({ app, definition, saveNotices });
     const addAutomation = (automation: WiredAutomation) => {
         setPickerOpen(false);
         if (!automation?.id || typeof onCommit !== 'function') return;
         // De actie komt binnen zonder dat er iets naar wijst. Dat is precies
         // wat er is gebeurd, dus verschijnt hij als onbedrade rij ("Nothing
         // starts this yet") in plaats van hem stilletjes ergens aan te hangen.
-        const { def } = setAction(definition, null, { kind: 'run_automation', automationId: automation.id });
+        const { def, actionId } = setAction(definition, null, { kind: 'run_automation', automationId: automation.id });
         onCommit(def);
+        if (actionId) onCreate(actionId);
     };
-
-    const byScreen = useMemo(() => {
-        const groups: { key: string; name: string; rows: LogicTableRow[] }[] = [];
-        const index = new Map<string, { key: string; name: string; rows: LogicTableRow[] }>();
-        for (const row of rows) {
-            const key = row.screenId || '__app__';
-            if (!index.has(key)) {
-                const group = { key, name: row.screenName || '', rows: [] };
-                index.set(key, group);
-                groups.push(group);
-            }
-            index.get(key)?.rows.push(row);
-        }
-        return groups;
-    }, [rows]);
 
     const empty = rows.length === 0 && automations.length === 0;
 
     return (
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto" data-editor-view="logic">
-            <div className="mx-auto w-full max-w-5xl p-4">
+            <div className="studio-logic-page">
                 <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
-                        <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                        <h2 className="text-lg font-semibold text-[var(--text-primary)]">
                             {t('app_studio.views.logic_title', 'What happens in this app')}
                         </h2>
                         <p className="text-xs text-[var(--text-tertiary)]">
-                            {t('app_studio.views.logic_desc', 'Every component that does something, by screen. Select one to change it.')}
+                            {t('studio_logic.description', 'Choose an action to see its steps, data and settings. The arrow takes you to the screen.')}
                         </p>
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -231,8 +226,10 @@ export default function LogicaTab({
                             <NewActionMenu
                                 definition={definition}
                                 onCommit={onCommit}
+                                onCreate={onCreate}
                                 onPickAutomation={() => setPickerOpen(true)}
                                 disabled={disabled}
+                                app={app}
                             />
                         ) : null}
                         <button
@@ -254,14 +251,9 @@ export default function LogicaTab({
                         {t('app_studio.views.logic_empty', 'Nothing is wired yet — select a button on the canvas and choose what it should do.')}
                     </p>
                 ) : (
-                    <LogicTable
-                        groups={byScreen}
-                        automations={automations}
-                        statusOf={statusOf}
-                        noticesByRow={noticesByRow}
-                        onReveal={onReveal}
-                        t={t}
-                    />
+                    <LogicExplorer key={app.id} rows={rows} automations={automations} definition={definition} appId={app.id}
+                        selected={selected} select={select} commit={disabled ? undefined : onCommit} titleFor={titleFor}
+                        statusOf={statusOf} noticesByRow={noticesByRow} onReveal={onReveal} />
                 )}
                 {definition && typeof onCommit === 'function' ? <WatchersPanel definition={definition} onCommit={onCommit} disabled={disabled} /> : null}
                 <ServerTriggersSlot app={app} definition={definition} onCommit={onCommit} disabled={disabled} />

@@ -207,9 +207,13 @@ services:
       # docs/docs/self-hosting/env.md, STUDIO_APP_DATABASE_URL.
       - STUDIO_APP_DATABASE_URL=${STUDIO_APP_DATABASE_URL:-}
       # App Studio parts that are off until switched on (docs/docs/self-hosting/env.md):
-      # loading data at scale, and code components.
+      # loading data at scale, code components, building with several agents, report
+      # delivery, and the assistant in the query editor.
       - STUDIO_WH_ENABLED=${STUDIO_WH_ENABLED:-}
       - STUDIO_APP_CODE_COMPONENTS_ENABLED=${STUDIO_APP_CODE_COMPONENTS_ENABLED:-}
+      - STUDIO_APP_TEAM_BUILD_ENABLED=${STUDIO_APP_TEAM_BUILD_ENABLED:-}
+      - STUDIO_REPORT_DELIVERY_ENABLED=${STUDIO_REPORT_DELIVERY_ENABLED:-}
+      - STUDIO_QUERY_AI_ENABLED=${STUDIO_QUERY_AI_ENABLED:-}
       # App Studio over MCP: mounts POST /mcp/studio so an external coding
       # agent can build apps in this instance instead of shipping a template
       # module in a new image. Empty (the default) means the route is never

@@ -14,7 +14,9 @@
  *                              the AI chat, documents, attachments and the app's images. A builder
  *                              runs it as a person of the app (`app_use`): their own app role and the
  *                              app's row rules decide what they read and write there, never the owner's
- *   write, owner and builder   screens and actions, data model objects, tests. What only the owner
+ *   write, owner and builder   screens and actions, data model objects, tests and their test data;
+ *                              running the tests (they run in the app's test copy, where nothing acts
+ *                              as the owner: appStudio/goLive/twin.mts). What only the owner
  *                              may change on a screen, an action or an object waits for the owner
  *                              (./ownerOnlyChanges.mts). The AI builder too: a builder's turn runs
  *                              the tools a builder may use and saves part by part as that builder,
@@ -22,7 +24,7 @@
  *                              (./builderTools/builderTurnRights.mts).
  *   owner only                 publishing, the app roles and the role mapping, the builders, code
  *                              files and builds, sources and connections, the check's policy and its
- *                              full run, running the tests (a run uses the owner's connections), the
+ *                              full run, the
  *                              triggers, the app's settings, the versions and putting one back, the
  *                              run log, deciding a change that waits, public pages, managing data in
  *                              bulk and exporting it, deleting
@@ -59,12 +61,14 @@ export const BUILD_RIGHTS = Object.freeze({
     screens: 'builder',
     data_model_objects: 'builder',
     tests_write: 'builder',
+    // the tests run in the app's test copy as nobody of the owner (appStudio/goLive/twin.mts); on a
+    // server without one the runner itself refuses anyone but the owner (appTests/runTests.mts)
+    tests_run: 'builder',
     // the AI builder, within the same rules (./builderTools/builderTurnRights.mts)
     ai_builder: 'builder',
     // a builder stops building the app (removing another builder is the owner's: the handler checks)
     leave: 'builder',
     // the owner's
-    tests_run: 'owner',
     publish: 'owner',
     roles: 'owner',
     builders: 'owner',
@@ -139,6 +143,9 @@ export const ROUTE_RIGHTS: Readonly<Record<string, BuildRight>> = Object.freeze(
     'POST /:id/tests/:testId/confirm': 'tests_write',
     'DELETE /:id/tests/:testId': 'tests_write',
     'POST /:id/tests/run': 'tests_run',
+    'GET /:id/tests/data': 'tests',
+    'PUT /:id/tests/data': 'tests_write',
+    'POST /:id/tests/data/propose': 'tests_write',
     'GET /:id/code': 'code',
     'GET /:id/code/file': 'code',
     'POST /:id/code/check-model': 'code',

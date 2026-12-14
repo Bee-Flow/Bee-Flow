@@ -38,7 +38,7 @@ const url = process.env.CLASSIFY_SERVICE_URL;
 const apiKey = process.env.CLASSIFY_SERVICE_API_KEY || process.env.SERVICES_API_KEY || '';
 
 const corpus = JSON.parse(readFileSync(corpusPath, 'utf8'));
-const TIER_ORDER = ['fast', 'thinking', 'writer', 'standard', 'deep_thinking'];
+const TIER_ORDER = ['fast', 'thinking', 'writer', 'deep_thinking'];
 const tiers = Object.fromEntries(TIER_ORDER.map((t) => [t, { modelId: `eval-${t}` }]));
 
 function report(name, rows) {

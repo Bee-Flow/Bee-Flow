@@ -1,5 +1,5 @@
 import { AlertTriangle, AppWindow, Database, Plug, Plus, Trash2, Workflow } from 'lucide-react';
-import { connectorProblem, labelForKind } from './connectorModel';
+import { connectorProblem, labelForKind, loadsIntoApp } from './connectorModel';
 import type { Connector, ConnectorGroup, IntegrationCatalog } from './connectorModel';
 import { getIntegrationIcon } from '@/config/integrationIcons';
 import useTranslation from '@/hooks/useTranslation';
@@ -21,7 +21,7 @@ function ConnectorRow({ c, active, catalog, disabled, onSelect, onRemove }: Conn
                 type="button"
                 onClick={onSelect}
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm"
-                style={{ background: active ? 'var(--bg-tertiary)' : 'transparent', color: 'var(--text-primary)' }}
+                aria-pressed={active}
             >
                 <Plug className="h-3.5 w-3.5 shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
                 <span className="truncate">{c.name || c.id}</span>
@@ -33,7 +33,7 @@ function ConnectorRow({ c, active, catalog, disabled, onSelect, onRemove }: Conn
                     <span className="ml-auto text-[9px] uppercase tracking-wide text-[var(--text-tertiary)]">{labelForKind(c.kind, t)}</span>
                 )}
             </button>
-            <button
+            {!loadsIntoApp(c) && <button
                 type="button"
                 aria-label={t('studio_apps_bi.connectors.delete', 'Delete {name}', { name: c.name || c.id })}
                 onClick={onRemove}
@@ -45,13 +45,12 @@ function ConnectorRow({ c, active, catalog, disabled, onSelect, onRemove }: Conn
                 className="p-1 rounded opacity-60 hover:opacity-100 focus-visible:opacity-100 hover:bg-[var(--bg-card-hover)] transition-opacity text-[var(--error)]"
             >
                 <Trash2 className="h-3.5 w-3.5" />
-            </button>
+            </button>}
         </div>
     );
 }
 
 interface ConnectorListProps {
-    list: Connector[];
     grouped: ConnectorGroup[];
     selectedId: string | null;
     adding: boolean;
@@ -65,19 +64,16 @@ interface ConnectorListProps {
 }
 
 /** The connector list, grouped by app, with the two ways to add one. */
-export default function ConnectorList({ list, grouped, selectedId, adding, choosing, catalog, disabled, onSelect, onRemove, onPick, onAdd }: ConnectorListProps) {
+export default function ConnectorList({ grouped, selectedId, adding, choosing, catalog, disabled, onSelect, onRemove, onPick, onAdd }: ConnectorListProps) {
     const { t } = useTranslation();
     return (
-        <div className="w-60 shrink-0 border-r pr-3 flex flex-col gap-1 overflow-y-auto max-h-[26rem] border-[var(--border-default)]">
-            {list.length === 0 ? (
-                <p className="px-1 py-2 text-xs text-[var(--text-tertiary)]">
-                    {t('studio_apps_bi.connectors.none_yet', 'No connectors yet. Pick the apps and actions this app should pull data from.')}
-                </p>
-            ) : grouped.map((group) => (
+        <div className="studio-connector-rail w-60 shrink-0 border-r pr-3 flex flex-col gap-1 overflow-y-auto max-h-[26rem] border-[var(--border-default)]">
+            {grouped.map((group) => (
                 <div key={group.appId} className="flex flex-col gap-0.5">
                     <div className="flex items-center gap-1.5 px-1 pt-1.5">
                         <div className="w-3.5 h-3.5 flex items-center justify-center shrink-0">
-                            {group.appId !== 'other' ? getIntegrationIcon(group.appId) : <Workflow className="h-3 w-3 text-[var(--text-tertiary)]" />}
+                            {group.appId === 'warehouse:loads' ? <Database size={14} /> :
+                                group.appId !== 'other' ? getIntegrationIcon(group.appId) : <Workflow className="h-3 w-3 text-[var(--text-tertiary)]" />}
                         </div>
                         <span className="truncate text-[10px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
                             {group.label}
@@ -110,7 +106,7 @@ export default function ConnectorList({ list, grouped, selectedId, adding, choos
                         className="inline-flex items-center gap-1.5 rounded-md border border-dashed px-2 py-1.5 text-xs border-[var(--border-default)] text-[var(--text-secondary)]"
                     >
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        {t('studio_apps_bi.connectors.automation_or_web', 'Automation or web address')}
+                        {t('studio_workspace.addConnector', 'New connector')}
                     </button>
                 </>
             )}

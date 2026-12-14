@@ -56,8 +56,11 @@ const store = () => nodeRequire('../../stores/studioAppData/restorePointStore.mt
 const ddl = () => nodeRequire('../../core/dataEngine/dataModel/ddl') as { isAlterPhysical: (f: unknown) => boolean };
 const isPhysical = (t: ModelTable): boolean => t.source === undefined || t.source === null;
 const isRaw = (t: ModelTable): boolean => t.layer === 'raw';
+/** A model table keeps no restore point: its refresh builds it again from its raw tables, and no copy of it outlives an erase. */
+const isModel = (t: ModelTable): boolean => t.layer === 'model';
 
 export type Removals = { columns: Array<{ table: ModelTable; fields: ModelField[] }>; tables: ModelTable[] };
+const withoutModelTables = (r: Removals): Removals => ({ columns: r.columns.filter((c) => !isModel(c.table)), tables: r.tables.filter((t) => !isModel(t)) });
 
 /** A field whose new type cannot hold some of its values: they are cleared, `bad` picks those rows (over the old column). */
 export type Retyped = { table: ModelTable; field: ModelField; to: string; bad: string };
@@ -190,7 +193,7 @@ export async function createRestorePoints(input: CreateInput): Promise<MadePoint
     const { client, appId } = input;
     const core = input.core || client;
     const schema = appSchemaOf(appId);
-    const removals = removalsOf(input.current, input.next);
+    const removals = withoutModelTables(removalsOf(input.current, input.next));
     const made: MadePoint[] = [];
     const days = restorePointDays();
     type Copy = (target: CopyTarget) => Promise<void>;
@@ -217,7 +220,7 @@ export async function createRestorePoints(input: CreateInput): Promise<MadePoint
         if (!kept.length) continue;
         await record({ table, kind: 'fields', fields: withPositions(table, kept), keyed: isRaw(table) && present.has('_bf_key'), copy: (t) => copyColumns(t, kept) });
     }
-    for (const r of input.clears ? retypedOf(input.current, input.next) : []) {
+    for (const r of input.clears ? retypedOf(input.current, input.next).filter((x) => !isModel(x.table)) : []) {
         if (!await tableExists(client, schema, r.table.key)) continue;
         const present = await columnsOf(client, schema, r.table.key);
         if (!present.has(r.field.key)) continue;

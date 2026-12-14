@@ -117,7 +117,7 @@ function checkAction(t: Obj, at: string, kind: TriggerKind | null, ctx: Validate
     }
     const problems = unattendedActionProblems(action, String(t.actionId), { resolveCalled: (id) => ownAction(actions, id), refusedKinds: refusedKindsOf(kind, t) });
     for (const p of problems) {
-        ctx.pushE({ code: p.code, severity: 'error', path: `actions.${String(t.actionId)}${p.path ? `.${p.path}` : ''}`, message: p.message, hint: p.hint });
+        ctx.pushE({ code: p.code, severity: 'error', path: `actions.${String(t.actionId)}${p.path ? `.${p.path}` : ''}`, message: p.message, hint: p.hint, ...(p.msg ? { msg: p.msg } : {}) });
     }
 }
 

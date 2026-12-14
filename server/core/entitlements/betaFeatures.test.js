@@ -147,8 +147,8 @@ function buildRes() {
     for (const id of ['meeting_notes', 'advanced_analytics', 'skills']) {
         assert.strictEqual(beta.getFeatureLifecycle(id), beta.BetaLifecycle.GA, `${id} is GA`);
     }
-    // `flow` depends on Skills but stays an opt-in beta of its own.
-    assert.strictEqual(beta.getFeatureLifecycle('flow'), beta.BetaLifecycle.BETA, 'flow stays beta');
+    // The Flow model tier is retired, and its beta with it: a stored grant is an unknown id.
+    assert.ok(!beta.BETA_FEATURES.some(f => f.id === 'flow'), 'flow is no longer registered');
     // The KB "beta badge" flag is gone: the chat KB picker is open to every
     // signed-in account, and a stale id in a stored list is simply unknown.
     assert.ok(!beta.BETA_FEATURES.some(f => f.id === 'knowledge_bases_beta'),

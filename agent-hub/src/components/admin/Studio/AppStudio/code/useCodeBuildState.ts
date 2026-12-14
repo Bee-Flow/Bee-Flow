@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { errorStatus } from '@/utils/caughtError';
 import type { AppDefinition } from '../inspector/appDefinition';
 import { useAppEditor } from '../state/AppEditorContext';
+import { librariesOf, withLibraries } from './libraryApi';
 import { buildCode, fetchCodeOverview, type CodeBuildOutcome, type CodeOverview, type CodePin } from './appCodeApi';
 
 /**
@@ -23,7 +24,7 @@ import { buildCode, fetchCodeOverview, type CodeBuildOutcome, type CodeOverview,
  *   useAdoptCurrentBuild(appId)     when the draft's build is stale or gone and the product has the
  *                                   one to take over (built after a model save, or the stored pin),
  *                                   the draft takes its pin
- *   useRunCodeBuild(appId, overview) builds the working tree and puts its pin in the draft as it is
+ *   useRunCodeBuild(appId, overview) builds the working tree (with other pins on the organisation's libraries when asked) and puts its pin in the draft as it is
  *                                   when the build answers; the build state shows the outcome at once
  *   declaresCode(definition)        whether the app declares any code component
  */
@@ -45,10 +46,11 @@ function draftBuildOf(definition: unknown): string | null {
 
 export const declaresCode = (definition: unknown): boolean => isObj(definition) && isObj(definition.codeComponents) && Object.keys(definition.codeComponents).length > 0;
 
-/** The draft with a build's pin in `code`, keeping the organisation's `off` the server set. */
+/** The draft with a build's pin in `code`, keeping the organisation's `off` the server set and the pins on libraries (the pin's own win). */
 export function withBuildPin(definition: AppDefinition, pin: CodePin): AppDefinition {
     const code = isObj(definition.code) ? definition.code : {};
-    return { ...definition, code: { ...(typeof code.off === 'string' ? { off: code.off } : {}), ...pin } };
+    const libraries = pin.libraries ?? (isObj(code.libraries) ? code.libraries : undefined);
+    return { ...definition, code: { ...(typeof code.off === 'string' ? { off: code.off } : {}), ...(libraries ? { libraries } : {}), ...pin, ...(libraries ? { libraries } : {}) } };
 }
 
 /** The query key the editor's table list lives under (bi/useAppTables.ts); the tables panel refetches it after every model save. */
@@ -119,18 +121,20 @@ const NO_OVERVIEW: CodeOverview = { off: null, files: [], components: [], build:
  * nothing draws from it). The draft taken is the one when the build answers: an edit made while it
  * ran survives the pin.
  */
-export function useRunCodeBuild(appId: string | null, overview: CodeOverview | undefined): () => Promise<CodeBuildOutcome> {
+export function useRunCodeBuild(appId: string | null, overview: CodeOverview | undefined): (libraries?: Record<string, string>) => Promise<CodeBuildOutcome> {
     const client = useQueryClient();
     const { definition, dispatch } = useAppEditor();
     const latest = useRef(definition);
     useLayoutEffect(() => { latest.current = definition; }, [definition]);
-    return useCallback(async () => {
+    return useCallback(async (libraries?: Record<string, string>) => {
         if (!appId) throw new Error('No app to build.');
-        const out = await buildCode(appId);
+        // The pins of the draft (or the ones this build moves them to): the build reads them from here, not from the stored draft.
+        const pins = libraries ?? librariesOf(latest.current);
+        const out = await buildCode(appId, latest.current || libraries ? pins : undefined);
         const summary = { buildId: out.buildId, status: out.status, diagnostics: out.diagnostics, createdAt: null, artifact: out.pin.bundle ?? null };
         client.setQueryData<CodeOverview>(codeOverviewKey(appId, out.buildId), { ...(overview ?? NO_OVERVIEW), build: summary, stale: false, current: null });
         const now = latest.current;
-        if (now) dispatch({ type: 'set_definition', definition: withBuildPin(now, out.pin) });
+        if (now) dispatch({ type: 'set_definition', definition: withBuildPin(withLibraries(now, pins), out.pin) });
         void client.invalidateQueries({ queryKey: ['app-code', appId] });
         return out;
     }, [appId, client, dispatch, overview]);

@@ -13,16 +13,27 @@
  * primary key, so it never multiplies rows. A field hidden from the viewer's role on any table of
  * the path (column rights) is refused as an unknown field, like everywhere else in the compiler.
  *
+ * A LINK OF A MODEL TABLE (`relation.on`, modelTableValidate.mts) holds the target's business key,
+ * not its id: the derived table is keyed on that field (as text, the type of the link column),
+ * and on one row per key (DISTINCT ON) unless the key is a declared key of the target, so a key
+ * that repeats never multiplies rows either. A split (`groupSql`) over a path that crosses such a
+ * link puts the rows that find no row there, or carry no key, under UNKNOWN_MEMBER (a text value;
+ * a number or date keeps the empty group): totals keep agreeing with the fact table.
+ *
+ * A TABLE IN BETWEEN and AS IT WAS THEN: measurePairs.mts.
+ *
  * `walkPath` is the structure alone (for the validator and the access rule); `PathJoins` compiles
  * the joins of one query, each path prefix once.
  */
 
 import { createRequire } from 'node:module';
 
+import { bridgeHop, historyColumns, historyJoinSql, linkKeyOf, matchedKey, pairsJoinSql } from './measurePairs.mts';
+
 const nodeRequire = createRequire(import.meta.url);
 
-export type Field = { id?: string; key?: string; type?: string; relation?: { table?: string; many?: boolean } | null;computed?: { stored?: boolean; type?: unknown } | null; access?: unknown; indexed?: unknown };
-export type Table = { id?: string; key?: string; name?: string; fields?: Field[]; source?: unknown; layer?: unknown; access?: unknown };
+export type Field = { id?: string; key?: string; type?: string; relation?: { table?: string; many?: boolean; on?: string } | null;computed?: { stored?: boolean; type?: unknown } | null; access?: unknown; indexed?: unknown; indexReason?: unknown };
+export type Table = { id?: string; key?: string; name?: string; fields?: Field[]; source?: unknown; layer?: unknown; access?: unknown; keys?: unknown; bridge?: unknown; history?: unknown };
 export type Model = { tables?: unknown; measures?: unknown; roles?: unknown };
 export type AccessFilter = { where: string; params: unknown[]; columns?: unknown };
 export type Who = { role: unknown; viewer: unknown };
@@ -74,7 +85,10 @@ export function tableRefusal(table: Table): string | null {
     return null;
 }
 
-export type Hop = { from: Table; field: Field; to: Table };
+/** `reverse`: a hop backwards into a table in between, over its link to `from` (`field` is that link). */
+export type Hop = { from: Table; field: Field; to: Table; reverse?: true };
+
+export { bridgeHop, linkKeyOf };
 export type WalkedPath = { hops: Hop[]; table: Table; field: Field };
 
 /** The columns every table has, as fields: a measure may order or split by when a row was made. */
@@ -103,6 +117,20 @@ function columnlessWhy(field: Field): string | null {
  */
 export const ANY_HOPS = 64;
 
+/** One hop of a path from `current`: a single relation, or backwards into a table in between; or why not. */
+function hopOf(model: Model, current: Table, part: string, path: string): Hop | { error: string } {
+    const field = fieldOf(current, part);
+    const bridged = field ? null : bridgeHop(model, current, part);
+    if (bridged) return { from: current, field: bridged.field, to: bridged.bridge, reverse: true };
+    if (!field || field.type !== 'relation' || !field.relation || field.relation.many === true) {
+        return { error: `"${part}" in "${path}" is no single relation of "${current.key}"` };
+    }
+    const target = findTable(model, field.relation.table);
+    if (!target) return { error: `relation "${part}" in "${path}" points at no table of this app` };
+    const refused = tableRefusal(target);
+    return refused ? { error: refused } : { from: current, field, to: target };
+}
+
 /**
  * The relations and the final field of `path` from `table`, or an error sentence. The final
  * field must have a column (no read-time computed field, no lookup or many relation).
@@ -115,16 +143,10 @@ export function walkPath(model: Model, table: Table, path: unknown, maxHops: num
     const hops: Hop[] = [];
     let current = table;
     for (const part of parts.slice(0, -1)) {
-        const field = fieldOf(current, part);
-        if (!field || field.type !== 'relation' || !field.relation || field.relation.many === true) {
-            return { error: `"${part}" in "${path}" is no single relation of "${current.key}"` };
-        }
-        const target = findTable(model, field.relation.table);
-        if (!target) return { error: `relation "${part}" in "${path}" points at no table of this app` };
-        const refused = tableRefusal(target);
-        if (refused) return { error: refused };
-        hops.push({ from: current, field, to: target });
-        current = target;
+        const hop = hopOf(model, current, part, path);
+        if ('error' in hop) return hop;
+        hops.push(hop);
+        current = hop.to;
     }
     const last = parts[parts.length - 1];
     const field = fieldOf(current, last);
@@ -179,6 +201,19 @@ export function filterValue(field: Field, value: unknown): { value: unknown } | 
     return ['string', 'number', 'boolean'].includes(typeof value) ? { value: String(value) } : { error: `the value for "${String(field.key)}" is a text, a number or true/false` };
 }
 
+/** The group a split puts the rows under that a link of a model table finds no row for. */
+export const UNKNOWN_MEMBER = '(unknown)';
+
+/** The SQL a derived table is keyed on, and whether it needs one row per key (see the header). */
+function linkKeySql(target: Table, on: string | null): { sql: string; distinct: boolean } {
+    if (!on) return { sql: qi('id'), distinct: false };
+    const field = fieldOf(target, on);
+    if (!field || columnlessWhy(field)) throw new CompileError(`a link points at "${on}", which is no stored field of "${String(target.key)}"`);
+    const col = valueKind(field) === 'text' ? qi(on) : `CAST(${qi(on)} AS TEXT)`;
+    const keyed = Array.isArray(target.keys) && target.keys.some((k) => Array.isArray(k) && k.length === 1 && k[0] === on);
+    return { sql: col, distinct: !keyed };
+}
+
 /** One scoped table of a query: as the role reads it, with the predicate it is read under. */
 type Scoped = { table: Table; filter: AccessFilter; fm: Map<string, Field> };
 
@@ -195,8 +230,14 @@ export class PathJoins {
     private readonly joins: { sql: string; params: unknown[] }[] = [];
     /** prefix ("customer", "customer.country") → the alias of its derived table. */
     private readonly aliases = new Map<string, string>();
+    /** path → the alias of its last derived table, for a path that crosses a link of a model table. */
+    private readonly linked = new Map<string, string>();
     /** Every table the query reads, by key (the fact table first). */
     readonly tablesRead: string[];
+    /** True once a path crossed a table in between: a fact row may come back once per pair (the header). */
+    crossesBridge = false;
+    /** The SQL of the fact row's date when a changing value is read as it was then (the header), else null. */
+    private asOf: string | null = null;
 
     constructor(model: Model, fact: Table, factFilter: AccessFilter, who: Who, maxHops: number) {
         this.model = model;
@@ -209,6 +250,11 @@ export class PathJoins {
 
     /** The fact table as the role reads it. */
     get factTable(): Table { return this.fact.table; }
+
+    /** Read a column that keeps history as it was on the fact row's date (`dateSql`); before any path is read. */
+    useHistory(dateSql: string): void {
+        this.asOf = dateSql;
+    }
 
     /** The SQL of a plain field of the fact table (refused as unknown when hidden or absent). */
     fieldSql(key: unknown): string {
@@ -228,37 +274,96 @@ export class PathJoins {
         if (parts.length - 1 > this.maxHops) throw new CompileError(`"${path}" follows ${parts.length - 1} relations; a path follows at most ${this.maxHops}`);
         let current: Scoped = this.fact;
         let fromSql = '';
+        let crossesLink = false;
+        let alias = '';
         for (let i = 0; i < parts.length - 1; i += 1) {
-            const part = parts[i];
-            const field = current.fm.get(part);
-            if (!field) throw new CompileError(`unknown field: ${part}`);
-            if (field.type !== 'relation' || !field.relation || field.relation.many === true) {
-                throw new CompileError(`"${part}" in "${path}" is no single relation`);
-            }
-            const fkSql = i === 0 ? this.fieldSql(part) : fromSql;
-            const target = findTable(this.model, field.relation.table);
-            if (!target) throw new CompileError(`relation "${part}" points at no table of this app`);
-            const refused = tableRefusal(target);
-            if (refused) throw new CompileError(refused);
-            const scoped = this.scope(target);
-            const isLast = i === parts.length - 2;
-            const valueKey = isLast ? parts[parts.length - 1] : parts[i + 1];
-            const valueSql = core.resolveColumn(scoped.table, valueKey, scoped.fm);
-            const prefix = parts.slice(0, i + 2).join('.');
-            let alias = this.aliases.get(prefix);
-            if (!alias) {
-                alias = qi(`__p${this.joins.length}`);
-                this.aliases.set(prefix, alias);
-                this.joins.push({
-                    sql: `LEFT JOIN (SELECT ${qi('id')} AS ${qi('__rid')}, ${valueSql} AS ${qi('__rv')} FROM ${qi(String(target.key))} WHERE (${scoped.filter.where})) AS ${alias} ON ${alias}.${qi('__rid')} = ${fkSql}`,
-                    params: [...scoped.filter.params],
-                });
-                if (!this.tablesRead.includes(String(target.key))) this.tablesRead.push(String(target.key));
-            }
+            const joined = this.joinHop(parts, i, current, fromSql);
+            crossesLink ||= joined.link;
+            alias = joined.alias;
             fromSql = `${alias}.${qi('__rv')}`;
-            current = scoped;
+            current = joined.scoped;
         }
+        if (crossesLink) this.linked.set(path, alias);
         return fromSql;
+    }
+
+    /** The join of hop `i` of a path from `current` (whose value is `fromSql` after the first hop): its alias, its table, whether it crosses a link of a model table. */
+    private joinHop(parts: string[], i: number, current: Scoped, fromSql: string): { alias: string; scoped: Scoped; link: boolean } {
+        const part = parts[i];
+        const { field, target, reverse } = this.hop(current, part, parts.join('.'));
+        // Backwards into a table in between, the key is the column of this table its link matches on.
+        const plainFk = i === 0 ? this.fieldSql(reverse ? matchedKey(field) : part) : fromSql;
+        const scoped = this.scope(target);
+        const valueKey = parts[i + 1];
+        const on = reverse ? matchedKey(field) : linkKeyOf(field);
+        if (reverse) this.crossesBridge = true;
+        // The next hop goes backwards into a table in between: this table gives the column that link matches on.
+        const ahead = scoped.fm.has(valueKey) ? null : bridgeHop(this.model, scoped.table, valueKey);
+        const history = i === parts.length - 2 && !reverse && this.asOf !== null && historyColumns(target).includes(valueKey);
+        const alias = this.joinOf(parts.slice(0, i + 2).join('.'), target, scoped, on, {
+            valueSql: core.resolveColumn(scoped.table, ahead ? matchedKey(ahead.field) : valueKey, scoped.fm),
+            // A link column may still hold its recipe's number until the next refresh writes it as text.
+            fkSql: on ? `CAST(${plainFk} AS TEXT)` : plainFk,
+            ...(reverse ? { pairsOn: core.resolveColumn(scoped.table, String(field.key), scoped.fm) } : {}),
+            ...(history ? { history: true } : {}),
+        });
+        return { alias, scoped, link: on !== null };
+    }
+
+    /** One step of a path: the single relation it follows and the table it reaches (refused otherwise). */
+    private hop(current: Scoped, part: string, path: string): { field: Field; target: Table; reverse?: true } {
+        const field = current.fm.get(part);
+        const bridged = field ? null : bridgeHop(this.model, current.table, part);
+        if (bridged) {
+            const refusedBridge = tableRefusal(bridged.bridge);
+            if (refusedBridge) throw new CompileError(refusedBridge);
+            return { field: bridged.field, target: bridged.bridge, reverse: true };
+        }
+        if (!field) throw new CompileError(`unknown field: ${part}`);
+        if (field.type !== 'relation' || !field.relation || field.relation.many === true) {
+            throw new CompileError(`"${part}" in "${path}" is no single relation`);
+        }
+        const target = findTable(this.model, field.relation.table);
+        if (!target) throw new CompileError(`relation "${part}" points at no table of this app`);
+        const refused = tableRefusal(target);
+        if (refused) throw new CompileError(refused);
+        return { field, target };
+    }
+
+    /** The alias of the join of a path prefix, the join added the first time the prefix is read. */
+    private joinOf(prefix: string, target: Table, scoped: Scoped, on: string | null, sql: { valueSql: string; fkSql: string; pairsOn?: string; history?: true }): string {
+        const known = this.aliases.get(prefix);
+        if (known) return known;
+        const alias = qi(`__p${this.joins.length}`);
+        this.aliases.set(prefix, alias);
+        if (sql.pairsOn || sql.history) {
+            this.joins.push(sql.pairsOn
+                ? pairsJoinSql(String(target.key), scoped.filter, alias, { ...sql, pairsOn: sql.pairsOn })
+                : historyJoinSql({ id: String(target.id), keySql: linkKeySql(target, on).sql }, this.asOf as string, scoped.filter, alias, sql));
+            if (!this.tablesRead.includes(String(target.key))) this.tablesRead.push(String(target.key));
+            return alias;
+        }
+        const key = linkKeySql(target, on);
+        const one = key.distinct ? `DISTINCT ON (${key.sql}) ` : '';
+        const order = key.distinct ? ` ORDER BY ${key.sql}` : '';
+        this.joins.push({
+            sql: `LEFT JOIN (SELECT ${one}${key.sql} AS ${qi('__rid')}, ${sql.valueSql} AS ${qi('__rv')} FROM ${qi(String(target.key))} WHERE (${scoped.filter.where})${order}) AS ${alias} ON ${alias}.${qi('__rid')} = ${sql.fkSql}`,
+            params: [...scoped.filter.params],
+        });
+        if (!this.tablesRead.includes(String(target.key))) this.tablesRead.push(String(target.key));
+        return alias;
+    }
+
+    /**
+     * The SQL of a path to split by: its value, and UNKNOWN_MEMBER for the rows a link of a model
+     * table along it finds no row for (the header). A path without such a link is its value.
+     */
+    groupSql(path: string): string {
+        const sql = this.columnSql(path);
+        const alias = this.linked.get(path);
+        const field = alias ? this.fieldAt(path) : null;
+        if (!alias || !field || valueKind(field) !== 'text') return sql;
+        return `CASE WHEN ${alias}.${qi('__rid')} IS NULL THEN '${UNKNOWN_MEMBER}' ELSE ${sql} END`;
     }
 
     /** A table of a path as the viewer reads it; a table the role may not read reads no row. */

@@ -9,6 +9,8 @@ module.exports = {
         + 'or last / first with agg.orderBy and agg.per (the latest row per key, summed: a stock, a balance). expr is a row expression over the table\'s fields ("amount - coalesce(discount, 0)"). '
         + 'A where clause is { field | path, op, value }; a path follows single relations ("customer.region"). '
         + 'A calculation: { key, name?, calc: "(revenue - cost) / revenue", params?: [{ name, type: "number", default }] } over other measures; a division by zero is empty. '
+        + 'Time variants are switches on the measure: variants: ["lastYear", "monthToDate", "yearToDate", "changeLastYearPct", "last12Months"] (they need the app\'s calendar and a dateField); '
+        + 'each is a figure a binding reads as { measure, time: "lastYear" } ("Revenue, last year"). A version of a measure (the same with an extra condition) has versionOf: <its key> and follows its variants. '
         + 'A measure never reads a raw or linked table; a role that may not read a field it reads does not see it. The data model shape is in app_inspect_catalog { family: "modelOptions" }.',
     schema: {
         type: 'object',

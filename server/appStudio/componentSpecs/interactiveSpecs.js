@@ -17,12 +17,24 @@ const INTERACTIVE_SPECS = {
         label: 'Filter bar', category: 'Data',
         description: 'A row of filter controls (search, select, toggle, date). Each control writes vars.filters.<name>, for use in records-binding filter formulas.',
         props: {
+            // Schema 5: 'screen' makes the bar a filter of the whole screen (a report): its controls filter
+            // every number and chart of the screen that can follow them. 'variables' (identity) writes vars.filters.
+            target: {
+                type: 'enum', values: ['variables', 'screen'], default: 'variables', since: 5,
+                description: 'What the controls filter: variables (default) or screen. With variables, each control writes vars.filters.<name>, for filter formulas. screen: the controls filter every number, chart and table of this screen that reads measures and can follow them; the measure fields they name by path (path, and measure for a list of values).',
+            },
             fields: {
                 type: 'list', maxItems: LIMITS.MAX_FILTER_BAR_FIELDS, default: [],
                 itemShape: {
                     name: { type: 'string', required: true, maxLen: 60 },
                     label: { type: 'string', maxLen: 120 },
-                    type: { type: 'enum', values: ['search', 'select', 'toggle', 'date'], default: 'search' },
+                    type: {
+                        type: 'enum', values: ['search', 'select', 'toggle', 'date', 'dateRange', 'relativeDate', 'dimension'], default: 'search',
+                        valuesSince: { dateRange: 5, relativeDate: 5, dimension: 5 },
+                        description: 'dateRange, relativeDate and dimension filter a screen (target: screen): a from and to day, a period such as "last 30 days", or one or more values of a field (listed only from rows the viewer may read).',
+                    },
+                    path: { type: 'string', maxLen: 200, since: 5, description: 'The field the control filters, for target screen. It may be a relation path such as customer.region, read from the table of each measure.' },
+                    measure: { type: 'string', maxLen: 120, since: 5, description: 'The measure whose table lists the values. For a dimension only: the key of that measure.' },
                     options: {
                         type: 'list', maxItems: LIMITS.MAX_SELECT_OPTIONS, default: [],
                         itemShape: { value: { type: 'string', required: true, maxLen: 200 }, label: { type: 'string', maxLen: 200 } },

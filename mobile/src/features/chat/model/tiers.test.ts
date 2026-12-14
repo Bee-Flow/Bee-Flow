@@ -1,6 +1,6 @@
 /** The tier names and subtitles the composer and the investigation card show. */
 
-import { orderTiers, tierDescription, tierLabel } from './tiers';
+import { orderTiers, reconcileTier, tierDescription, tierLabel } from './tiers';
 
 describe('the Investigate tier', () => {
     it('is named Investigate, whatever label the server still ships for the key', () => {
@@ -18,5 +18,17 @@ describe('the Investigate tier', () => {
 
     it('leaves the other built-in names alone', () => {
         expect(['fast', 'thinking', 'pro', 'deep_thinking'].map((key) => tierLabel(key))).toEqual(['Fast', 'Think', 'Deep Thinking', 'Deep Thinking']);
+    });
+});
+
+describe('the retired Flow tier', () => {
+    const MAP = { auto: {}, fast: { modelId: 'm1' }, thinking: { modelId: 'm2' } };
+
+    it('a remembered Flow choice becomes Think, the tier that replaced it', () => {
+        expect(reconcileTier('standard', MAP)).toBe('thinking');
+    });
+
+    it('falls back to auto when Think is not offered either', () => {
+        expect(reconcileTier('standard', { auto: {}, fast: { modelId: 'm1' } })).toBe('auto');
     });
 });

@@ -5,22 +5,9 @@ import type { SavePayload, SaveNotice } from './saveNotices';
 export type TFn = (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string;
 
 /** One line of the table, as far as this tab reads it. */
-export interface LogicTableRow {
-    key: string;
-    kind: string;
-    wired: boolean;
-    screenId: string | null;
-    screenName: string;
-    nodeId: string | null;
-    nodeType: string | null;
-    surfaceLabel: string | null;
-    actionKind: string | null;
-    automationId: string | null;
-    when: string;
-    what: string;
-}
+export type LogicTableRow = import('./logicImpact').ActionRow;
+type InspectRow = (row: LogicTableRow) => void;
 
-/** What a row's status column shows. */
 export interface RowStatus {
     state: string;
     text?: string;
@@ -44,6 +31,7 @@ export interface LogicRowProps {
     status: RowStatus;
     notices: SaveNotice[];
     onReveal?: RevealFn;
+    onInspect: InspectRow;
     t: TFn;
 }
 
@@ -71,5 +59,6 @@ export interface LogicTableProps {
     statusOf: (row: LogicTableRow) => RowStatus;
     noticesByRow: Map<string, SaveNotice[]>;
     onReveal?: RevealFn;
+    onInspect: InspectRow;
     t: TFn;
 }

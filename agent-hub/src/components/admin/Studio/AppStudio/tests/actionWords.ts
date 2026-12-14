@@ -8,7 +8,7 @@
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { AppAction } from '../inspector/appDefinition';
 import { describeAction } from '../inspector/actionLabels';
-import type { ActionInfo, TestSummary } from './testsApi';
+import type { ActionInfo, DataInfo, TestSummary } from './testsApi';
 
 /** What an action does, from its kind and its first steps, when it has no name. */
 function describe(info: ActionInfo, t: TranslateFn): string {
@@ -55,15 +55,28 @@ export function actionWordsOfDefinition(actions: Readonly<Record<string, unknown
 }
 
 /** The actions of the tests list, with the words each is shown with. */
-export function actionsOfList(list: { actions?: ActionInfo[] } | null | undefined, t: TranslateFn): { actions: ActionInfo[]; words: Record<string, string> } {
+export function actionsOfList(list: { actions?: ActionInfo[]; data?: DataInfo } | null | undefined, t: TranslateFn): { actions: ActionInfo[]; words: Record<string, string> } {
     const actions = list?.actions ?? [];
-    return { actions, words: actionWordsOf(actions, t) };
+    return { actions, words: { ...actionWordsOf(actions, t), ...dataWordsOf(list?.data, t) } };
+}
+
+/** What a data test is about, by the name a person gave the source, the table or the measure (`source:<id>`, `table:<key>`, `measure:<key>`). */
+function dataWordsOf(data: DataInfo | undefined, t: TranslateFn): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const s of data?.sources ?? []) out[`source:${s.id}`] = t('studio_tests.label_load', 'The load of source “{name}”', { name: s.name });
+    for (const r of data?.recipes ?? []) out[`table:${r.key}`] = t('studio_tests.label_recipe', 'The recipe of table “{name}”', { name: r.name });
+    for (const m of data?.measures ?? []) out[`measure:${m.key}`] = t('studio_tests.label_measure', 'The measure “{name}”', { name: m.name });
+    return out;
 }
 
 /** What a test is about, in the person's words. */
 export function testAbout(test: Pick<TestSummary, 'target' | 'label' | 'labelKey' | 'labelValues'>, words: Record<string, string>, t: TranslateFn): string {
     const id = typeof test.target.actionId === 'string' ? test.target.actionId : '';
     if (id && Object.hasOwn(words, id)) return words[id];
+    for (const kind of ['source', 'table', 'measure'] as const) {
+        const ref = typeof test.target[kind] === 'string' ? `${kind}:${test.target[kind]}` : '';
+        if (ref && Object.hasOwn(words, ref)) return words[ref];
+    }
     return test.labelKey ? t(test.labelKey, test.label, test.labelValues ?? {}) : test.label;
 }
 

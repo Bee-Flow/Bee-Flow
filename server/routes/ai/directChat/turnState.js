@@ -14,7 +14,7 @@
 /** @typedef {Extract<Awaited<ReturnType<typeof import('./turnSetup').resolveTurnSetup>>, { tiers: unknown }>} TurnSetup */
 /** @typedef {Extract<Awaited<ReturnType<typeof import('./toolStackAssembly').assembleToolStack>>, { toolDisclosure: unknown }>} ToolStack */
 /** @typedef {Awaited<ReturnType<typeof import('./promptAssembly').buildPromptAndHistory>>} PromptAndHistory */
-/** @typedef {Extract<Awaited<ReturnType<typeof import('./sessionSkillSetup').setupSessionSkills>>, { sessionSkills: unknown }>} SessionSkillSetup */
+/** @typedef {Extract<Awaited<ReturnType<typeof import('./sessionSkillSetup').setupSessionSkills>>, { lastResponseId: unknown }>} SessionSkillSetup */
 /** @typedef {Extract<Awaited<ReturnType<typeof import('./attachmentIntake').processAttachmentsAndUserMessage>>, { persistedAttachments: unknown }>} AttachmentIntake */
 /** @typedef {Extract<Awaited<ReturnType<typeof import('./inputGates').runInputGates>>, { regexConfig: unknown }>} InputGates */
 /**
@@ -51,8 +51,6 @@ const turnTiming = require('../../../usecases/ai/directChat/turnTiming.mts');
  *   requestSystemPrompt?: string | null,
  *   activeSkillIds?: string[] | null,
  *   requestReasoningEffort?: string | null,
- *   requestSessionSkills?: unknown,
- *   requestActivatedSessionSkillIds?: string[] | null,
  *   requestedKbIds?: string[] | null,
  *   webpagePlanExecution?: unknown,
  *   createImage?: boolean | null,
@@ -74,7 +72,7 @@ function createTurnState({
     message, conversationId, modelTier, history, attachments, imageGenSettings, nanoBananaSettings,
     disabledMedia, webSearchEnabled, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable,
     sidePanelWebpage, sidePanelDocument, projectId, timezone, requestSystemPrompt, activeSkillIds, requestReasoningEffort,
-    requestSessionSkills, requestActivatedSessionSkillIds, requestedKbIds, webpagePlanExecution, incognito = false,
+    requestedKbIds, webpagePlanExecution, incognito = false,
     createImage = null, browseWebEnabled, fileSelection = null, askFormUi = false, formAnswers = null, a2uiUi = false, a2uiAction = null,
     requestStartedAt,
 }) {
@@ -86,7 +84,7 @@ function createTurnState({
         message, conversationId, modelTier, history, attachments, imageGenSettings, nanoBananaSettings,
         disabledMedia, webSearchEnabled, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable,
         sidePanelWebpage, sidePanelDocument, projectId, timezone, requestSystemPrompt, activeSkillIds, requestReasoningEffort,
-        requestSessionSkills, requestActivatedSessionSkillIds, requestedKbIds, webpagePlanExecution, createImage, browseWebEnabled, fileSelection,
+        requestedKbIds, webpagePlanExecution, createImage, browseWebEnabled, fileSelection,
         // ask_user (core/conversation/askForm.mts): whether the client draws the card, and the answers this message carries.
         askFormUi, formAnswers: require('../../../core/conversation/askForm.mts').sanitizeFormAnswers(formAnswers),
         // show_ui (core/conversation/a2uiTool.mts): whether the client draws A2UI interfaces, the button action this
@@ -180,18 +178,20 @@ function createTurnState({
         _sharedThread: /** @type {Awaited<ReturnType<typeof import('../../../stores/agent/conversationAccess').resolveConversationAccess>> | null} */ (null),
 
         // ── setupSessionSkills ────────────────────────────────────────
-        isStandardTier: /** @type {SessionSkillSetup['isStandardTier']} */ (UNSET),
         lastResponseId: /** @type {SessionSkillSetup['lastResponseId']} */ (UNSET),
         conversationSummary: /** @type {SessionSkillSetup['conversationSummary']} */ (UNSET),
         conversationSummaryUpTo: /** @type {SessionSkillSetup['conversationSummaryUpTo']} */ (UNSET),
         _loadedSummary: /** @type {SessionSkillSetup['_loadedSummary']} */ (UNSET),
-        sessionSkills: /** @type {SessionSkillSetup['sessionSkills']} */ (UNSET),
-        activatedSessionSkillIds: /** @type {SessionSkillSetup['activatedSessionSkillIds']} */ (UNSET),
-        completedSessionSkillIds: /** @type {SessionSkillSetup['completedSessionSkillIds']} */ (UNSET),
-        sessionSkillsCompletions: /** @type {SessionSkillSetup['sessionSkillsCompletions']} */ (UNSET),
-        bootstrappedSessionSkills: /** @type {SessionSkillSetup['bootstrappedSessionSkills']} */ (UNSET),
+        // The chat-local step pipeline of the retired Flow tier: a turn no
+        // longer starts or loads one, so these stay empty and the step
+        // machine (usecases/ai/directChat/stepMachine.js) and the stage model
+        // swap (stageModelSwap.js) find nothing to do.
+        sessionSkills: /** @type {import('../../../core/tools/sessionSkillRuntime').SessionSkill[]} */ ([]),
+        activatedSessionSkillIds: /** @type {string[]} */ ([]),
+        completedSessionSkillIds: /** @type {string[]} */ ([]),
+        sessionSkillsCompletions: /** @type {Array<Record<string, unknown>>} */ ([]),
         activeStageModelStageId: /** @type {string | null} */ (null),
-        // The tier whose model a Flow stage swap loaded (null: the turn's own tier).
+        // The tier whose model a stage swap loaded (null: the turn's own tier).
         activeStageTier: /** @type {string | null} */ (null),
         // An Investigate turn's run (usecases/ai/directChat/research/researchRun.mts): its slot, limits, snapshot.
         research: /** @type {import('../../../usecases/ai/directChat/research/researchRun.mts').ResearchRun | null} */ (null),

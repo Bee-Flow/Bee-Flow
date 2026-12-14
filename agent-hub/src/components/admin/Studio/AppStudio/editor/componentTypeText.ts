@@ -79,6 +79,9 @@ const TYPES: Record<string, readonly [Text, Text]> = {
     react_block: [['studio_editor.components.react_block.label', 'React block'], ['studio_editor.components.react_block.description', 'A block written in code for this app.']],
     slider: [['studio_editor.components.slider.label', 'Slider'], ['studio_editor.components.slider.description', 'A slider to choose a number.']],
     switch: [['studio_editor.components.switch.label', 'Switch'], ['studio_editor.components.switch.description', 'A switch to turn something on or off.']],
+    resource_planner: [['studio_operations.planner', 'Resource planner'], ['studio_operations.planner_desc', 'Schedule work by day and resource, with capacity warnings.']],
+    estimate_sheet: [['studio_operations.estimate', 'Estimate'], ['studio_operations.estimate_desc', 'Group line items, edit quantities and calculate costs.']],
+    work_queue: [['studio_operations.queue', 'Work queue'], ['studio_operations.queue_desc', 'Find, inspect and complete tasks by due date and status.']],
     tree: [['studio_editor.components.tree.label', 'Tree'], ['studio_editor.components.tree.description', 'Items in folders that open and close.']],
     wizard: [['studio_editor.components.wizard.label', 'Wizard'], ['studio_editor.components.wizard.description', 'A form split into steps, one at a time.']],
 };

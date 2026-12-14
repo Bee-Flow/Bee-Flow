@@ -66,6 +66,14 @@ test('a public component with a query is a validation error; on a public page co
     assert.deepEqual(errorsOf(onPublicPage(appWith({ decl: { public: true } }))), [], 'props only is fine');
 });
 
+test('on a public page a code event does not reach the delivery of a report either', () => {
+    const delivery = { kind: 'sequence', steps: [{ kind: 'send_view', connectorId: 'conn_1', screenId: 'scr_a', recipients: ['a@example.org'] }] };
+    const base = appWith({ decl: { public: true, events: { approve: {} } }, placement: { events: { approve: 'act_report' } }, extra: { actions: { act_report: delivery } } });
+    assert.ok(!errorsOf(base).includes('code_component.public_outbound'), 'behind sign-in it is the publish check that asks');
+    assert.ok(errorsOf(onPublicPage(base)).includes('code_component.public_outbound'), 'a public page refuses the step that sends out');
+    assert.deepEqual(outboundStepsOf(base, 'act_report'), ['send_view']);
+});
+
 test('on a public page an event may not reach a step that sends data out', () => {
     const base = appWith({ decl: { public: true, events: { approve: {} } }, placement: { events: { approve: 'act_mail' } }, extra: { actions: { act_mail: MAIL } } });
     assert.ok(!errorsOf(base).includes('code_component.public_outbound'), 'behind sign-in it is the publish check that asks');

@@ -99,7 +99,7 @@
 'use strict';
 
 const { PUBLIC_ROLE_KEY } = require('./dataModel/vocabulary');
-const { isLayerTable } = require('./dataModel/warehouseWords.mts');
+const { isLayerTable, isModelTable } = require('./dataModel/warehouseWords.mts');
 const { AccessError, qi, rowFilterToSql } = require('./rowFilterSql.mts');
 const { validateRowFilter, rowFilterWarnings, rowFilterForAction } = require('./rowFilterCheck.mts');
 const { columnRightsFor, canReadField, canWriteField, OWNER_ACCESS } = require('./columnRights.mts');
@@ -134,11 +134,12 @@ function defaultScope(mode, action) {
  * access.default applies. Unknown/absent role → deny.
  */
 function resolveScope(tableMeta, role, action) {
-    // A table in a warehouse layer is written by its load run alone (the bulk write guard, not
-    // this filter), and read by the owner alone: no role, row rule or default opens it.
+    // A table in a warehouse layer is written by its load run or its refresh alone (not through
+    // this filter). A raw table is read by the owner alone: no role, row rule or default opens it.
+    // A model table is read like an app table, under the viewer's role and row rules.
     if (isLayerTable(tableMeta)) {
         if (action !== 'read') return action === 'create' ? false : 'none';
-        return role === 'owner' ? 'all' : 'none';
+        if (!isModelTable(tableMeta)) return role === 'owner' ? 'all' : 'none';
     }
     if (role === 'owner') return action === 'create' ? true : 'all';
     if (!role) return action === 'create' ? false : 'none';

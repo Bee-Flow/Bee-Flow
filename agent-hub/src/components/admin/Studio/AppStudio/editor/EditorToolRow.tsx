@@ -1,5 +1,5 @@
 import { Redo2, Undo2 } from 'lucide-react';
-import { CompactComponentBar } from './ComponentRibbon';
+import ScreenLayoutTools from './ScreenLayoutTools';
 import ScreenTabs from './ScreenTabs';
 import BreakpointSwitch from './BreakpointSwitch';
 import IconButton from '@/components/shared/IconButton';
@@ -53,7 +53,7 @@ export default function EditorToolRow({ onCommit, canUndo, canRedo, onUndo, onRe
             <span aria-hidden="true" className="h-5 w-px shrink-0 bg-[var(--border-default)]" />
             <ScreenTabs onCommit={onCommit} inline />
             <span aria-hidden="true" className="h-5 w-px shrink-0 bg-[var(--border-default)]" />
-            <CompactComponentBar onCommit={onCommit} />
+            <ScreenLayoutTools onCommit={onCommit} />
         </div>
     );
 }

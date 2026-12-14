@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-246 routes, 135 with a request schema. Back to the [endpoint reference](../reference.md).
+249 routes, 138 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -1620,7 +1620,34 @@ No request schema.
 |-------|------|:--------:|-------|
 | `q` | string |  |  |
 
+## `api/studio-code-admin`
+
+### `GET /api/studio-code-admin/vendors`
+
+**Access:** Signed-in user · Platform admin
+
+**Query:** object (no other keys)
+
+### `PUT /api/studio-code-admin/vendors`
+
+**Access:** Signed-in user · Platform admin
+
+**Query:** object (no other keys)
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `name` | string | yes |  |
+| `off` | boolean | yes |  |
+
 ## `api/studio-warehouse`
+
+### `POST /api/studio-warehouse/inbox/:inboxId`
+
+**Access:** middleware `admit`
+
+**Body:** any
 
 ### `GET /api/studio-warehouse/orgs/:orgId/declaration`
 

@@ -49,6 +49,11 @@ export interface AppPlan {
     blocks: AppBlock[];
     /** Distinct component types this client dropped, in first-seen order. */
     unsupported: string[];
+    /**
+     * A code screen (screen.kind 'code', definition version 5): a whole screen written as code.
+     * The phone never runs app code, so it draws nothing of it and says to open it on the web.
+     */
+    webOnly?: boolean;
 }
 
 /** What a block builder may do: add blocks, name what it skipped, walk on. */
@@ -248,6 +253,7 @@ export function planScreen(
         ?? screens.find((s) => s.id === definition.homeScreenId)
         ?? screens[0] ?? null;
     if (!screen) return { screen: null, blocks: [], unsupported: [] };
+    if (screen.kind === 'code') return { screen, blocks: [], unsupported: [], webOnly: true };
 
     const unsupported: string[] = [];
     const ctx: PlanContext = {

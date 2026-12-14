@@ -4,6 +4,26 @@
 type Json = any;
 
 declare namespace DbRow {
+    /** Row of `_bf_erase_marks`. */
+    interface BfEraseMarks {
+        n: string;
+        table_id: string;
+        updated_at: Date;
+    }
+    /** Row of `_bf_inbox`. */
+    interface BfInbox {
+        body_json: Json;
+        received_at: Date;
+        row_key: string;
+        seq: string;
+        source_id: string;
+        table_id: string;
+    }
+    /** Row of `_bf_inbox_count`. */
+    interface BfInboxCount {
+        n: string;
+        source_id: string;
+    }
     /** Row of `_bf_load_state`. */
     interface BfLoadState {
         cursor: string | null;
@@ -3664,6 +3684,7 @@ declare namespace DbRow {
         created_by: string | null;
         diagnostics: Json;
         imports: Json;
+        libraries: Json;
         sourcemaps: Json;
         status: string;
         toolchain: string;
@@ -3942,6 +3963,24 @@ declare namespace DbRow {
         last_seen_at: Date | null;
         visits: string;
     }
+    /** Row of `studio_app_question_shapes`. */
+    interface StudioAppQuestionShapes {
+        app_id: string;
+        asked: string;
+        behind: string;
+        cached: string;
+        durations: number[];
+        first_seen: Date;
+        from_summary: string;
+        last_seen: Date;
+        org_id: string | null;
+        shape: Json;
+        shape_hash: string;
+        slow: string;
+        stopped: string;
+        summary_id: string | null;
+        table_id: string;
+    }
     /** Row of `studio_app_record_events`. */
     interface StudioAppRecordEvents {
         app_id: string;
@@ -3989,6 +4028,22 @@ declare namespace DbRow {
         table_id: string;
         table_key: string;
     }
+    /** Row of `studio_app_speed_decisions`. */
+    interface StudioAppSpeedDecisions {
+        app_id: string;
+        built_at: Date | null;
+        decided_at: Date;
+        decided_by: string;
+        decision: string;
+        detail: Json | null;
+        index_def: Json | null;
+        org_id: string | null;
+        p50_after: number | null;
+        p50_before: number | null;
+        reason: string;
+        shape_hash: string;
+        table_id: string;
+    }
     /** Row of `studio_app_table_jobs`. */
     interface StudioAppTableJobs {
         app_id: string;
@@ -4023,6 +4078,13 @@ declare namespace DbRow {
         table_key: string;
         updated_at: Date;
     }
+    /** Row of `studio_app_team_runs`. */
+    interface StudioAppTeamRuns {
+        app_id: string;
+        heartbeat_at: Date;
+        run_id: string;
+        started_at: Date;
+    }
     /** Row of `studio_app_templates`. */
     interface StudioAppTemplates {
         category: string | null;
@@ -4038,6 +4100,33 @@ declare namespace DbRow {
         title: string;
         updated_at: Date;
         version: number;
+    }
+    /** Row of `studio_app_test_baselines`. */
+    interface StudioAppTestBaselines {
+        app_id: string;
+        approved_at: Date | null;
+        approved_by: string | null;
+        def_hash: string | null;
+        proposed_at: Date | null;
+        proposed_by: string | null;
+        proposed_def_hash: string | null;
+        proposed_snapshot: string | null;
+        proposed_stamp: string | null;
+        revision: number;
+        snapshot: string | null;
+        stamp: string | null;
+        test_id: string;
+    }
+    /** Row of `studio_app_test_fixtures`. */
+    interface StudioAppTestFixtures {
+        app_id: string;
+        created_by: string | null;
+        data: Json;
+        item_count: number;
+        part: string;
+        set_key: string;
+        table_id: string;
+        updated_at: Date;
     }
     /** Row of `studio_app_test_revisions`. */
     interface StudioAppTestRevisions {
@@ -4096,6 +4185,18 @@ declare namespace DbRow {
         trigger_id: string;
         updated_at: Date;
     }
+    /** Row of `studio_app_twins`. */
+    interface StudioAppTwins {
+        app_id: string;
+        busy_by: string | null;
+        busy_until: Date | null;
+        created_at: Date;
+        dirty: boolean;
+        model_hash: string | null;
+        seed_hash: string | null;
+        twin_id: string;
+        used_at: Date;
+    }
     /** Row of `studio_app_versions`. */
     interface StudioAppVersions {
         app_id: string;
@@ -4140,11 +4241,22 @@ declare namespace DbRow {
         enabled_by: string;
         object_id: string;
     }
+    /** Row of `studio_app_wh_inbox`. */
+    interface StudioAppWhInbox {
+        app_id: string;
+        created_at: Date;
+        inbox_id: string;
+        rotated_at: Date | null;
+        secret_hash: string;
+        source_id: string;
+    }
     /** Row of `studio_app_wh_sources`. */
     interface StudioAppWhSources {
         app_id: string;
         confirmed_at: Date | null;
+        confirmed_host: string | null;
         confirmed_owner: string | null;
+        fresh_state: string | null;
         last_queued_at: Date | null;
         paused: boolean;
         paused_reason: string | null;
@@ -4197,6 +4309,7 @@ declare namespace DbRow {
         template_id: string | null;
         template_install_hash: string | null;
         template_version: number | null;
+        twin_of: string | null;
         updated_at: Date | null;
         user_id: string;
     }
@@ -4288,6 +4401,29 @@ declare namespace DbRow {
         version_id: string | null;
         version_seq: number;
         visibility: string;
+    }
+    /** Row of `studio_org_libraries`. */
+    interface StudioOrgLibraries {
+        created_at: Date;
+        created_by: string | null;
+        files: Json;
+        id: string;
+        name: string;
+        organization_id: string;
+        title: string;
+        updated_at: Date;
+        updated_by: string | null;
+    }
+    /** Row of `studio_org_library_releases`. */
+    interface StudioOrgLibraryReleases {
+        created_at: Date;
+        created_by: string | null;
+        files: Json;
+        library_id: string;
+        note: string;
+        organization_id: string;
+        release_hash: string;
+        version: number;
     }
     /** Row of `studio_org_wh_consent`. */
     interface StudioOrgWhConsent {

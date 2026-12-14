@@ -1,7 +1,7 @@
 import { LogOut } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useAvatarGeneration } from '@/api/queries/avatarGeneration';
-import { useUiLocales } from '@/api/queries/settingsLocales';
+import { saveOwnLocale, useUiLocales } from '@/api/queries/settingsLocales';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import AvatarPicker from '../AvatarPicker';
@@ -76,7 +76,7 @@ export default function AccountSection({ user, onUpdateUser, onLogout, focusSecu
                     <label htmlFor={languageId} className="block text-sm font-medium text-[var(--text-primary)]">
                         {t('member_settings.language', 'Language')}
                     </label>
-                    <Select id={languageId} value={locale} onChange={e => setLocale(e.target.value)} wrapperClassName="flex w-full sm:w-64">
+                    <Select id={languageId} value={locale} onChange={e => { setLocale(e.target.value); void saveOwnLocale(e.target.value); }} wrapperClassName="flex w-full sm:w-64">
                         {locales.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
                     </Select>
                     <p className="m-0 text-sm text-[var(--text-muted)]">{t('member_settings.language_hint', 'Dates follow the language you choose.')}</p>

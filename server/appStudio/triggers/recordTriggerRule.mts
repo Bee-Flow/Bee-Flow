@@ -118,10 +118,10 @@ export type WriteSource =
     | { kind: 'trigger'; depth: number; triggerId: string | null; origin?: ChainOrigin };
 
 /** The steps an action may not hold when a stranger's write can start it (rule 3). */
-export const PUBLIC_REFUSED_KINDS: readonly string[] = Object.freeze(['send_email', 'run_automation', 'request_approval', 'delete_record', 'http_request']);
+export const PUBLIC_REFUSED_KINDS: readonly string[] = Object.freeze(['send_email', 'send_view', 'run_automation', 'request_approval', 'delete_record', 'http_request']);
 
 /** The steps no run may hold in a chain that a call from outside started (rule 6; the webhook kind's own list). */
-export const INBOUND_REFUSED_KINDS: readonly string[] = Object.freeze(['http_request']);
+export const INBOUND_REFUSED_KINDS: readonly string[] = Object.freeze(['http_request', 'send_view']);
 
 /** The depth given to a run whose chain could not be read: beyond every limit, so its writes fire nothing. */
 export const UNKNOWN_DEPTH = 1_000_000;

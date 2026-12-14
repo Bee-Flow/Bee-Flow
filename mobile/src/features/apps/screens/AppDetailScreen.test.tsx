@@ -73,4 +73,18 @@ describe('AppDetailScreen', () => {
         const [, , options] = await pressGo(false);
         expect(options.query).toBeUndefined();
     });
+
+    it('shows "Open on the web" on a code screen (definition version 5) and draws none of its code', async () => {
+        const app = runtime(false);
+        app.definition.screens[0] = {
+            id: 's1',
+            name: 'Planning',
+            kind: 'code',
+            sections: [{ id: 'sec1', children: [{ id: 'c1', type: 'code_component', props: { label: 'Go', component: 'Planning' } } as never] }],
+        } as never;
+        get.mockResolvedValue({ ...app, definition: { ...app.definition, schemaVersion: 5, codeComponents: { Planning: { phone: 'hide' } } } });
+        await renderWithProviders(<AppDetailScreen id="app1" draft={false} />);
+        expect(await screen.findByText('Open on the web')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Go' })).toBeNull();
+    });
 });

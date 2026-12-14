@@ -22,8 +22,8 @@
  *   tables  — only what a table grants the reserved role `public` explicitly.
  */
 
-import { childStepSlots } from '@shared/appDefinition/stepFlow.mjs';
-import { canonicalTemplate, inspectTemplate } from '@shared/blockTemplate/index.mjs';
+import { nodeRefs } from '@shared/appDefinition/actionRefs.mjs';
+import { calleesOf } from '../../state/actionSteps';
 import type { AppDefinition, AppScreen } from '../../inspector/appDefinition';
 import { NODE_EVENTS } from '../../state/definitionOps';
 import { PUBLIC_ROLE_KEY, tableGrant } from '../publishAccessSummary';
@@ -136,42 +136,11 @@ export function setLookKnob(pa: PublicAccess, part: LookPart, key: string, value
 
 // ── What an anonymous visitor reaches ─────────────────────────────────
 
-const ACTION_LIST_PROPS = ['itemActions', 'rowActions', 'bulkActions', 'toolbarActions'];
-
-/** The actions a custom_block runs: an event that is wired AND that a control of its template raises (server customBlock/blockRefs.mts). */
-function blockActionIds(block: unknown): string[] {
-    if (!isObject(block) || !isObject(block.events) || typeof block.template !== 'string') return [];
-    const events = block.events;
-    return inspectTemplate(canonicalTemplate(block.template).nodes).events
-        .map((name) => events[name])
-        .filter((id): id is string => typeof id === 'string' && id !== '');
-}
-
-/** The actions a react_block runs: every wired event (its component raises them from code; server customBlock/blockRefs.mts). */
-function reactBlockActionIds(block: unknown): string[] {
-    if (!isObject(block) || !isObject(block.events)) return [];
-    return Object.values(block.events).filter((id): id is string => typeof id === 'string' && id !== '');
-}
-
-/** The actions one node runs: its events, the four action lists, addRowActionId, columns[].actionId, a custom_block's or react_block's wired events. */
-function nodeActionIds(node: Obj): string[] {
-    const out: string[] = [];
-    for (const ev of NODE_EVENTS) if (typeof node[ev] === 'string' && node[ev]) out.push(node[ev] as string);
-    const props = isObject(node.props) ? node.props : {};
-    const entries = [...ACTION_LIST_PROPS.flatMap((k) => (Array.isArray(props[k]) ? props[k] as unknown[] : [])),
-        ...(Array.isArray(props.columns) ? props.columns as unknown[] : [])];
-    for (const e of entries) if (isObject(e) && typeof e.actionId === 'string' && e.actionId) out.push(e.actionId);
-    if (typeof props.addRowActionId === 'string' && props.addRowActionId) out.push(props.addRowActionId);
-    if (node.type === 'custom_block') out.push(...blockActionIds(props.block));
-    if (node.type === 'react_block') out.push(...reactBlockActionIds(props.block));
-    return out;
-}
-
 function wiredActions(screens: AppScreen[]): Set<string> {
     const out = new Set<string>();
     const visit = (node: unknown) => {
         if (!isObject(node)) return;
-        for (const id of nodeActionIds(node)) out.add(id);
+        for (const { actionId } of nodeRefs(node, NODE_EVENTS)) out.add(actionId);
         for (const child of Array.isArray(node.children) ? node.children : []) visit(child);
     };
     for (const screen of screens) {
@@ -182,25 +151,7 @@ function wiredActions(screens: AppScreen[]): Set<string> {
     return out;
 }
 
-// The server's bounds (componentSpecs/limits.js): call_action hops below a
-// public root, and the step nesting a walk follows (MAX_ACTION_DEPTH + 1).
 const MAX_CALL_HOPS = 3;
-const MAX_STEP_NESTING = 9;
-
-/** The ids one action calls through call_action. */
-function calleesOf(action: unknown): string[] {
-    const out: string[] = [];
-    const walk = (list: unknown[], depth: number) => {
-        for (const step of list) {
-            if (!isObject(step)) continue;
-            if (step.kind === 'call_action' && typeof step.actionId === 'string') out.push(step.actionId);
-            if (depth >= MAX_STEP_NESTING) continue;
-            for (const slot of childStepSlots(step)) walk(slot.steps, depth + 1);
-        }
-    };
-    if (isObject(action)) walk(action.kind === 'sequence' ? (Array.isArray(action.steps) ? action.steps : []) : [action], 1);
-    return out;
-}
 
 /** The actions `roots` call, hop by hop, that are not roots themselves. */
 function calledFrom(all: Obj, roots: string[]): string[] {

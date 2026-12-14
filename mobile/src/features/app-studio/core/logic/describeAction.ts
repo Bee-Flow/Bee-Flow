@@ -76,6 +76,7 @@ const DESCRIBE: Readonly<Record<string, Describe>> = {
         return n === 1 ? t(K('flow_steps'), 'A flow of {count} step', { count: n }) : t(K('flow_steps_plural'), 'A flow of {count} steps', { count: n });
     },
     send_email: (_a, _d, { t }) => t(K('send_email'), 'Send an e-mail'),
+    call_action: (_a, _d, { t }) => t('app_studio.inspector.kind_call_action', 'Run another action'),
     create_record: (_a, _d, { t }) => t(K('create_record'), 'Add a row'),
     ai_extract: (_a, _d, { t }) => t(K('ai_extract'), 'AI · extract from document'),
     ai_generate: (_a, _d, { t }) => t(K('ai_generate'), 'AI · generate / summarize'),

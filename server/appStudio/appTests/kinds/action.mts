@@ -6,7 +6,12 @@
  * the current paths before every check and run, so a test follows a step that moved.
  *
  * A run happens inside a test world (utils/testWorld.mts) and an outbound probe
- * (core/http/outboundProbe.js); its status, in this order:
+ * (core/http/outboundProbe.js). With the app's test twin (goLive/twin.mts, `c.twin`) it runs THERE:
+ * the steps that write rows write the twin, the run acts as the test's persona (`as`) or the
+ * twin's own owner, the test's own rows (`given`) are put in first, a `{ "$ref": "<table>.<key>" }`
+ * in its scope is the named row, and afterwards `rows.<table>` and `fired` read the twin; every
+ * table is put back after a test that wrote. A persona whose role may not run the action gets a
+ * run that stops at once (ok false). Its status, in this order:
  *   error outbound_refused    a door refused a call to the outside (provider, mail, fetch, socket)
  *   error outbound_attempted  a connection happened anyway, to a host that is not one of Bee Flow's
  *                             own (utils/socketFence.mts isOwnEndpoint); only the host is named
@@ -33,9 +38,12 @@ import type { Refusal } from '../../../utils/testWorld.mts';
 import { isOwnEndpoint } from '../../../utils/socketFence.mts';
 import type { TestRow } from '../../../stores/studioApp/tests.mts';
 import type { Obj, RunCtx, TestKind, TestReport, TestStatus } from '../testTypes.mts';
-import { actionPlaces } from '../../goLive/names.mts';
-import { walkNodes } from '../../goLive/defWalk.mts';
-import { nodeActionRefs } from '../../nodeActionRefs.mts';
+import { rowTablesOf } from '../expectations.mts';
+import { resolveDeep } from '../../goLive/fixtures.mts';
+import { TestDataError } from '../../goLive/twin.mts';
+import type { TestScene, TwinSession } from '../../goLive/twin.mts';
+import { writesRows } from '../../mcpRunHost.mts';
+import { formStartValues, nameOf } from '../actionForm.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { canonicalJson } = nodeRequire('../../../utils/stableJson') as { canonicalJson: (v: unknown) => string };
@@ -110,15 +118,32 @@ function hostsOf(refusals: Refusal[]): string {
     return named.slice(0, 5).join(', ');
 }
 
-type Ran = { report: RunReport; view: OutcomeView; refusals: Refusal[]; peers: string[]; crashed: boolean };
+type Problem = { code: string; error: string; key?: string; values?: Record<string, string | number> };
+export type Ran = { report: RunReport; view: OutcomeView; refusals: Refusal[]; peers: string[]; crashed: boolean; problem?: Problem };
 
-async function runOnceInWorld(c: RunCtx, t: TestRow, spec: CheckedTest['spec'], budgetMs: number): Promise<Ran> {
-    const actionId = actionIdOf(t.target);
+/**
+ * What a test runs: the action, the definition it runs in (the draft, or the draft with an action of
+ * the kind's own, such as the write of a trigger test), who it acts as in the twin, how that one is
+ * let in (the role's gate, the public surface, or no gate for the kind's own action) and the kind's
+ * own reading of the outcome.
+ */
+export type RunPlan = {
+    actionId: string; def: Obj;
+    as: { persona: string } | { public: true } | null;
+    gate: 'role' | 'public' | 'none';
+    view?: (view: OutcomeView) => OutcomeView;
+};
+
+/** One walk of the action in a test world, against `target` (the app, or its twin) as `twin.viewer` when given. */
+export async function walkInWorld(c: RunCtx, plan: RunPlan, spec: CheckedTest['spec'], budgetMs: number, on: { target: RunCtx['target']; twin?: { viewer: Obj } }): Promise<Ran> {
+    const { target, twin } = on;
+    const { actionId } = plan;
+    // The run log is the app's own (the twin is in no list), with the person who ran the test.
     const recorder = await startLoggedRun(c.deps.run, c.target.app, actionId, c.userId, { origin: 'test', dryRun: true });
     const t0 = c.deps.run.now();
-    const settled = await probes().runWithProbeSettled(() => runInTestWorld(() => runOnce(c.target, {
+    const settled = await probes().runWithProbeSettled(() => runInTestWorld(() => runOnce(target, {
         actionId, userId: c.userId, dryRun: true, test: true, scope: spec.scope, mock: spec.mock, chargeUpFront: false,
-        budgetMs, tool: 'app_run_tests', recorder,
+        budgetMs, tool: 'app_run_tests', recorder, ...(twin ? { twin } : {}),
     }, c.deps.run)));
     const world = settled.result;
     // A connection to one of Bee Flow's own endpoints (its object store, the shared browser) is no egress.
@@ -139,7 +164,78 @@ async function runOnceInWorld(c: RunCtx, t: TestRow, spec: CheckedTest['spec'], 
     return { report, view, refusals: world.refusals, peers, crashed: false };
 }
 
-function budgetFor(c: RunCtx): number {
+const emptyView = (stopped: string | null): OutcomeView => ({ ok: false, stopped, failed: null, vars: {}, result: null, steps: new Map() });
+const emptyReport = (actionId: string): RunReport => ({ ok: false, dryRun: true, actionId, steps: [], notes: [], free: true, mocked: 0 });
+const problemRan = (actionId: string, problem: Problem): Ran => ({ report: emptyReport(actionId), view: emptyView(null), refusals: [], peers: [], crashed: false, problem });
+
+/** Whether the viewer may run the action: a role as a click is gated (runGateRules.actionRoleAccess), a visitor as a public page is. */
+export function mayRun(plan: RunPlan, role: unknown): boolean {
+    if (plan.gate === 'none' || role === 'owner') return true;
+    if (plan.gate === 'public') {
+        const surface = (nodeRequire('../../publicAccess') as { resolvePublicSurface: (d: unknown) => { ok: boolean; actionIds?: Set<string> } }).resolvePublicSurface(plan.def);
+        return surface.ok && !!surface.actionIds?.has(plan.actionId);
+    }
+    if (typeof role !== 'string' || !role) return false;
+    const gate = nodeRequire('../../runGateRules.js') as { actionRoleAccess: (d: unknown, id: string, r: string) => { allowed: boolean } };
+    return gate.actionRoleAccess(plan.def, plan.actionId, role).allowed;
+}
+
+const whoOf = (as: RunPlan['as']): string => (as && 'persona' in as ? `persona "${as.persona}"` : (as ? 'a visitor of a public page' : 'this test'));
+
+/** A `{ "$ref": "<table>.<key>" }` anywhere in the scope, read as the named row of the twin. */
+async function scopeWithRows(scope: CheckedTest['spec']['scope'], scene: TestScene): Promise<CheckedTest['spec']['scope']> {
+    const read = async (v: unknown, depth: number): Promise<unknown> => {
+        if (depth > 6) return v;
+        if (Array.isArray(v)) return Promise.all(v.map((x) => read(x, depth + 1)));
+        if (!isObject(v)) return v;
+        if (typeof v.$ref === 'string' && Object.keys(v).length === 1) {
+            const at = v.$ref.lastIndexOf('.');
+            return at > 0 ? (await scene.row(v.$ref.slice(0, at), v.$ref.slice(at + 1))) ?? null : null;
+        }
+        const out: Obj = {};
+        for (const [k, x] of Object.entries(v)) out[k] = await read(x, depth + 1);
+        return out;
+    };
+    return await read(scope, 0) as CheckedTest['spec']['scope'];
+}
+
+/** A step that wrote, or may have written, rows of the twin: the run counts it (its step report stops at a cap). */
+export const wroteRows = (report: RunReport): boolean => report.wroteRows === true || report.steps.some((s) => writesRows(s.kind) && s.status !== 'skipped' && s.status !== 'refused');
+
+/** The run in the app's test twin: see the header. */
+async function runInTwin(c: RunCtx, session: TwinSession, plan: RunPlan, spec: CheckedTest['spec'], budgetMs: number): Promise<Ran> {
+    const { actionId } = plan;
+    const viewer = await session.viewerOf(plan.as);
+    if (!viewer) {
+        const name = plan.as && 'persona' in plan.as ? plan.as.persona : '';
+        return problemRan(actionId, { code: 'persona_missing', error: `The test acts as the persona "${name}", which the test data does not have.`, key: 'studio_tests.err_persona_missing', values: { name } });
+    }
+    if (!mayRun(plan, viewer.role)) {
+        const stopped = `The role of ${whoOf(plan.as)} may not run this action.`;
+        return { report: { ...emptyReport(actionId), stopped }, view: emptyView(stopped), refusals: [], peers: [], crashed: false };
+    }
+    try {
+        const out = await session.runTest({ given: spec.given ?? null, viewer, read: rowTablesOf(spec.expect) }, async (scene) => {
+            const scope = await scopeWithRows(spec.scope, scene);
+            const ran = await walkInWorld(c, plan, { ...spec, scope }, budgetMs, { target: { app: scene.app, def: plan.def, model: scene.model }, twin: { viewer: scene.viewer } });
+            return { value: ran, wrote: ran.crashed || wroteRows(ran.report) };
+        });
+        const view = { ...out.value.view, rows: out.rows, fired: out.fired };
+        return { ...out.value, view: plan.view ? plan.view(view) : view };
+    } catch (err) {
+        if (err instanceof TestDataError) return problemRan(actionId, { code: 'test_data', error: err.message, key: err.key, values: err.values });
+        throw err;
+    }
+}
+
+async function runOnceInWorld(c: RunCtx, plan: RunPlan, spec: CheckedTest['spec'], budgetMs: number): Promise<Ran> {
+    if (c.twin) return runInTwin(c, c.twin, plan, spec, budgetMs);
+    // Without a twin: a visitor's or a persona's run is the twin's; the draft runs as the owner, writing nothing.
+    if (plan.as) return problemRan(plan.actionId, { code: 'needs_twin', error: 'A test that acts as a persona or a visitor runs in the test copy of the app, which this server does not have.', key: 'studio_tests.err_needs_twin' });
+    return walkInWorld(c, plan, spec, budgetMs, { target: { ...c.target, def: plan.def } });
+}
+
+export function budgetFor(c: RunCtx): number {
     const spent = c.deps.run.now() - c.startedAt;
     const remaining = c.limits.testsBudgetMs ? Math.max(1, c.limits.testsBudgetMs - spent) : 0;
     const budget = [c.limits.budgetMs, remaining].filter((n) => n > 0).reduce((m, n) => Math.min(m, n), Number.POSITIVE_INFINITY);
@@ -157,7 +253,9 @@ function touchOf(ran: Ran): Obj {
     };
 }
 
-function judge(c: RunCtx, ran: Ran, spec: CheckedTest['spec']): Pick<TestReport, 'status' | 'failures' | 'error' | 'code' | '_fixHint'> {
+/** Why a run cannot be judged by its expectations (a refused call, a missing mock, a limit), or null when it can. */
+export function ranProblem(c: RunCtx, ran: Ran): Pick<TestReport, 'status' | 'failures' | 'error' | 'code' | '_fixHint'> | null {
+    if (ran.problem) return { status: 'error', code: ran.problem.code, failures: [], error: ran.problem.error };
     if (ran.refusals.length) {
         return { status: 'error', code: 'outbound_refused', failures: [], error: `The test tried to reach outside Bee Flow and was refused (${hostsOf(ran.refusals)}).`, _fixHint: 'Mock the step that reads from outside; a step that sends or writes is recorded, never run.' };
     }
@@ -174,29 +272,73 @@ function judge(c: RunCtx, ran: Ran, spec: CheckedTest['spec']): Pick<TestReport,
     }
     const blocked = blockedBy(ran.report, c);
     if (blocked) return { status: 'infra', code: 'infra', failures: [], error: blocked };
-    const { pass, results } = evaluateTest(ran.view, spec.expect, trimValue);
+    return null;
+}
+
+/** The name a person gave the field a refused write named (its key, when no table of the app has it). */
+function fieldName(model: unknown, fieldKey: string): string {
+    const tables = isObject(model) && Array.isArray(model.tables) ? model.tables : [];
+    for (const table of tables) {
+        const fields = isObject(table) && Array.isArray(table.fields) ? table.fields : [];
+        const found = fields.find((fld) => isObject(fld) && fld['key'] === fieldKey && typeof fld.name === 'string' && fld.name.trim());
+        if (isObject(found)) return String(found.name).trim();
+    }
+    return fieldKey;
+}
+
+/** The run's view with the field a refused write named said by its name, as the editor shows it. */
+function namedView(view: OutcomeView, model: unknown): OutcomeView {
+    const field = view.failed?.field;
+    return view.failed && field ? { ...view, failed: { ...view.failed, field: fieldName(model, field) } } : view;
+}
+
+function judge(c: RunCtx, ran: Ran, spec: CheckedTest['spec']): Pick<TestReport, 'status' | 'failures' | 'error' | 'code' | '_fixHint'> {
+    const problem = ranProblem(c, ran);
+    if (problem) return problem;
+    // A relative date in an expectation (@today+3d) is the twin's day, as in its test data.
+    const clock = c.twin?.state.clock;
+    const expect = clock ? spec.expect.map((e) => (Object.hasOwn(e, 'value') ? { ...e, value: resolveDeep(e.value, clock) } : e)) : spec.expect;
+    const { pass, results } = evaluateTest(namedView(ran.view, c.target.model), expect, trimValue);
     return { status: pass ? 'passed' : 'failed', failures: results.filter((r) => !r.pass) };
 }
 
-async function runTest(c: RunCtx, t: TestRow): Promise<TestReport> {
-    const started = c.deps.run.now();
-    const smoke = onlyChecksOk(t.spec.expect);
-    const base = {
+/** What a test is about before it runs: its id, kind, target, name, revision and how much it counts. */
+export function reportBase(t: TestRow, smoke: boolean) {
+    return {
         id: t.id, kind: t.kind, target: t.target, name: t.name, wasStatus: t.lastStatus, revision: t.revision,
         coverage: coverageOf({ origin: t.origin, intent: t.intent, confirmedBy: t.confirmedBy, smoke }), free: true,
     };
+}
+
+/** The test as it no longer fits the app: an error with the reason, nothing run. */
+export function staleReport(t: TestRow, smoke: boolean, problem: { error: string; _fixHint?: string }): TestReport {
+    return { ...reportBase(t, smoke), status: 'error', code: 'stale', ms: 0, failures: [], error: `The test no longer fits the app: ${problem.error}`, ...(problem._fixHint ? { _fixHint: problem._fixHint } : {}) };
+}
+
+async function runTest(c: RunCtx, t: TestRow): Promise<TestReport> {
     const checked = check(c.target.def, t.target, { name: t.name, ...t.spec });
-    if ('error' in checked) {
-        return { ...base, status: 'error', code: 'stale', ms: 0, failures: [], error: `The test no longer fits the app: ${checked.error}`, ...(checked._fixHint ? { _fixHint: checked._fixHint } : {}) };
-    }
-    let ran = await runOnceInWorld(c, t, checked.spec, budgetFor(c));
-    let verdict = judge(c, ran, checked.spec);
+    if ('error' in checked) return staleReport(t, onlyChecksOk(t.spec.expect), checked);
+    const as = typeof checked.spec.as === 'string' ? { persona: checked.spec.as.slice('persona:'.length) } : null;
+    const actionId = actionIdOf(t.target);
+    // A field the test gives no value starts as the form starts it (a date of today), on the twin's day when there is one.
+    const clock = c.twin?.state.clock ?? { today: new Date().toISOString().slice(0, 10), now: new Date().toISOString() };
+    const form = { ...formStartValues(c.target.def, actionId, clock), ...checked.spec.scope.form };
+    const spec = { ...checked.spec, scope: { ...checked.spec.scope, form } };
+    return runPlanned(c, t, spec, { actionId, def: c.target.def, as, gate: 'role' });
+}
+
+/** Run a checked spec by its plan: once, once more after a limit, and judged by its expectations. */
+export async function runPlanned(c: RunCtx, t: TestRow, spec: CheckedTest['spec'], plan: RunPlan): Promise<TestReport> {
+    const started = c.deps.run.now();
+    const base = reportBase(t, onlyChecksOk(spec.expect));
+    let ran = await runOnceInWorld(c, plan, spec, budgetFor(c));
+    let verdict = judge(c, ran, spec);
     let retried = false;
     // One more run after a limit: never silently green, and labelled.
     if (verdict.status === 'infra' && (!c.limits.testsBudgetMs || c.deps.run.now() - c.startedAt < c.limits.testsBudgetMs)) {
         retried = true;
-        ran = await runOnceInWorld(c, t, checked.spec, budgetFor(c));
-        verdict = judge(c, ran, checked.spec);
+        ran = await runOnceInWorld(c, plan, spec, budgetFor(c));
+        verdict = judge(c, ran, spec);
     }
     const { report, view } = ran;
     const status: TestStatus = verdict.status;
@@ -211,80 +353,6 @@ async function runTest(c: RunCtx, t: TestRow): Promise<TestReport> {
         ...(view.captured ? { captured: { sent: view.captured.sent.count, effects: view.captured.effects.count, wouldWrite: view.captured.wouldWrite.count } } : {}),
         ...(status === 'passed' ? { touch: touchOf(ran) } : {}),
     };
-}
-
-/** The name a person gave an action, or null. */
-function nameOf(action: Obj | null): string | null {
-    return action && typeof action.name === 'string' && action.name.trim() ? action.name.trim() : null;
-}
-
-const MAX_FORM_STEPS = 50;
-
-/**
- * What the simple form of the Tests tab needs per action: its name (null when it has none), its
- * kind and the kinds of its first steps (the editor names it by what it does), and the steps a
- * test gives an answer (path, kind, and the variable the step fills, when it has one).
- */
-/** A field of a form: the name its value goes in (`form.<name>`) and the label a person sees. */
-export type FormField = { name: string; label: string };
-
-/** The fields inside a form node, each by its name once, in the order of the form. */
-function fieldsOfForm(form: Obj): FormField[] {
-    const out: FormField[] = [];
-    const walk = (nodes: unknown): void => {
-        for (const n of Array.isArray(nodes) ? nodes : []) {
-            if (!isObject(n)) continue;
-            const props = isObject(n.props) ? n.props : {};
-            const name = typeof props.name === 'string' ? props.name.trim() : '';
-            if (name && n.type !== 'form' && !out.some((f) => f.name === name)) {
-                out.push({ name, label: typeof props.label === 'string' && props.label.trim() ? props.label.trim() : name });
-            }
-            walk(n.children);
-        }
-    };
-    walk(form.children);
-    return out;
-}
-
-/** Per action a form sends to, the fields of that form: what a test of the action can fill in. */
-function formFieldsByAction(def: Obj): Map<string, FormField[]> {
-    const out = new Map<string, FormField[]>();
-    walkNodes(def, ({ node }) => {
-        if (node.type !== 'form') return;
-        for (const ref of nodeActionRefs(node)) if (!out.has(ref.actionId)) out.set(ref.actionId, fieldsOfForm(node));
-    });
-    return out;
-}
-
-/**
- * The actions as the test form shows them: name, kind and first steps, the steps a test answers,
- * and what runs it (the label of its button, the screen of its form, with that form's fields), so
- * an action without a name is called after what a person clicks, never after its steps alone.
- */
-export function actionsForForm(def: Obj): Obj[] {
-    const actions = isObject(def.actions) ? def.actions : {};
-    const screens: Record<string, string> = {};
-    for (const s of Array.isArray(def.screens) ? def.screens : []) if (isObject(s) && typeof s.id === 'string' && typeof s.name === 'string' && s.name.trim()) screens[s.id] = s.name.trim();
-    const places = actionPlaces(def, screens);
-    const fields = formFieldsByAction(def);
-    return Object.keys(actions).filter((id) => isObject(actions[id])).map((id) => {
-        const action = actions[id] as Obj;
-        const steps = action.kind === 'sequence' && Array.isArray(action.steps) ? action.steps.filter(isObject) : [];
-        const byPath = new Map<string, Obj>();
-        steps.forEach((st, i) => byPath.set(`steps[${i}]`, st));
-        const opts = { rootId: id, kinds: TEST_MOCK_KINDS, resolveCallee: (callee: string) => actionOf(def, callee) };
-        const mockable = mockablePaths(action, opts).slice(0, MAX_FORM_STEPS).map((p) => {
-            const resultVar = byPath.get(p.path)?.resultVar;
-            return { path: p.path, kind: p.kind, ...(typeof resultVar === 'string' && resultVar ? { resultVar } : {}) };
-        });
-        return {
-            id, name: nameOf(action), kind: String(action.kind ?? ''), stepCount: steps.length,
-            stepKinds: steps.slice(0, 3).map((st) => String(st.kind ?? '')), mockable,
-            ...(places.buttons[id] ? { button: places.buttons[id] } : {}),
-            ...(places.forms[id] ? { form: places.forms[id] } : {}),
-            ...(fields.has(id) ? { formFields: fields.get(id) } : {}),
-        };
-    });
 }
 
 export const actionTestKind: TestKind = {
@@ -316,3 +384,6 @@ export const actionTestKind: TestKind = {
     changedParts,
     run: runTest,
 };
+
+export { actionsForForm } from '../actionForm.mts';
+export type { FormField } from '../actionForm.mts';

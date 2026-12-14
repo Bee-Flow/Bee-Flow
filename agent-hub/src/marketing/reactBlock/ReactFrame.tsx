@@ -40,6 +40,8 @@ export interface ReactFrameProps {
     css: string;
     /** The `:root{…}` rule of themeCss. */
     theme: string;
+    /** Sealed only. The app host resolves its data-only font faces after the first paint. */
+    fontCss?: string;
     props: BlockProps;
     mode: FrameMode;
     minHeight: number;
@@ -77,9 +79,11 @@ export interface ReactFrameProps {
 
 type FrameMessage = { type?: unknown; height?: unknown } & Record<string, unknown>;
 
-function postProps(frame: HTMLIFrameElement | null, props: BlockProps): void {
-    // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- sandboxed srcDoc frame has an opaque origin, so '*' is the only target that reaches it; the props are the block's public content, or a sealed app block's inputs the viewer may already read, sent to this element's own frame
-    frame?.contentWindow?.postMessage({ type: 'bf-react-props', props }, '*');
+type DrawInput = { type: 'bf-react-props'; props: BlockProps } | { type: 'bf-react-fonts'; css: string };
+
+function postInput(frame: HTMLIFrameElement | null, input: DrawInput): void {
+    // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- sandboxed srcDoc frame has an opaque origin, so '*' is the only target that reaches it; only public content or a sealed block's inputs and fonts available to the viewer go to this element's own frame
+    frame?.contentWindow?.postMessage(input, '*');
 }
 
 /** The id an event asks its answer under: a safe non-negative integer, else null (nobody waits). */
@@ -153,13 +157,32 @@ function useDocKey(srcDoc: string | undefined, sealed: boolean): number {
     return docKey;
 }
 
+/** Read the latest committed value in load and message handlers without replacing listeners. */
+function useLatest<T>(value: T) {
+    const ref = useRef(value);
+    useEffect(() => { ref.current = value; }, [value]);
+    return ref;
+}
+
 /** The latest state for a code component's frame, posted whenever it changes; the ref for the load handler. */
 function useFrameState(frameRef: RefObject<HTMLIFrameElement | null>, sealed: boolean, frameState: ReactFrameProps['frameState']) {
     const stateJson = frameState ? JSON.stringify(frameState) : '';
-    const latest = useRef(frameState);
-    useEffect(() => { latest.current = frameState; }, [frameState]);
-    useEffect(() => { if (sealed && stateJson) postState(frameRef.current, latest.current); }, [frameRef, sealed, stateJson]);
+    const latest = useLatest(frameState);
+    useEffect(() => { if (sealed && stateJson) postState(frameRef.current, latest.current); }, [frameRef, sealed, stateJson, latest]);
     return latest;
+}
+
+/**
+ * A late font must keep the document alive. Replacing it would discard a selection, pending
+ * calls and typed input. Replay the latest rules on load if they arrived before the relay.
+ */
+function useFrameFonts(frameRef: RefObject<HTMLIFrameElement | null>, css: string | undefined) {
+    useEffect(() => {
+        if (css !== undefined) postInput(frameRef.current, { type: 'bf-react-fonts', css });
+    }, [frameRef, css]);
+    return () => {
+        if (css) postInput(frameRef.current, { type: 'bf-react-fonts', css });
+    };
 }
 
 /** The frame's height from a resize message, or null when the message carries none. */
@@ -169,7 +192,7 @@ function reportedHeight(data: FrameMessage): number | null {
     return Math.min(Math.ceil(h), MAX_FRAME_HEIGHT);
 }
 
-export default function ReactFrame({ runtime, compiled, css, theme, props, mode, minHeight, title, lang = '', policy = 'site', onFrameEvent, fill = false, onFrameLog, onFrameDraw, onFrameCall, frameState = null }: ReactFrameProps) {
+export default function ReactFrame({ runtime, compiled, css, theme, fontCss, props, mode, minHeight, title, lang = '', policy = 'site', onFrameEvent, fill = false, onFrameLog, onFrameDraw, onFrameCall, frameState = null }: ReactFrameProps) {
     const sealed = policy === 'sealed';
     const log = sealed && Boolean(onFrameLog);
     const notices = useRef<Notices>({ onFrameLog, onFrameDraw });
@@ -181,8 +204,7 @@ export default function ReactFrame({ runtime, compiled, css, theme, props, mode,
     // object with the same values posts nothing and rebuilds nothing.
     const propsJson = JSON.stringify(props ?? {});
     const currentProps = useMemo(() => JSON.parse(propsJson) as BlockProps, [propsJson]);
-    const latestProps = useRef(currentProps);
-    useEffect(() => { latestProps.current = currentProps; }, [currentProps]);
+    const latestProps = useLatest(currentProps);
 
     // The props the document is built with: the ones current when the
     // document last had to be rebuilt, not every later edit.
@@ -198,18 +220,17 @@ export default function ReactFrame({ runtime, compiled, css, theme, props, mode,
         [runtime, compiled, css, theme, docProps, mode, lang, policy, title, log],
     );
     const docKey = useDocKey(srcDoc, sealed);
-    const onEvent = useRef(onFrameEvent);
-    useEffect(() => { onEvent.current = onFrameEvent; }, [onFrameEvent]);
-    const onCall = useRef(onFrameCall);
-    useEffect(() => { onCall.current = onFrameCall; }, [onFrameCall]);
+    const onEvent = useLatest(onFrameEvent);
+    const onCall = useLatest(onFrameCall);
     const latestState = useFrameState(frameRef, sealed, frameState);
+    const replayFonts = useFrameFonts(frameRef, sealed ? fontCss : undefined);
     // Which document the frame holds: an answer goes only to the document whose event it answers.
     const docGeneration = useRef(0);
     useEffect(() => { docGeneration.current += 1; }, [srcDoc]);
 
     useEffect(() => {
         if (srcDoc === undefined || currentProps === docProps) return;
-        postProps(frameRef.current, currentProps);
+        postInput(frameRef.current, { type: 'bf-react-props', props: currentProps });
     }, [currentProps, docProps, srcDoc]);
 
     useEffect(() => {
@@ -234,13 +255,14 @@ export default function ReactFrame({ runtime, compiled, css, theme, props, mode,
         };
         window.addEventListener('message', onMessage);
         return () => window.removeEventListener('message', onMessage);
-    }, [sealed]);
+    }, [sealed, onCall, onEvent]);
 
     // Props edited while the new document was loading were posted to the old
     // one; send the latest once the frame is up. A sealed document holds no
     // props at all: it always gets them here.
     const onLoad = () => {
-        if (sealed || latestProps.current !== docProps) postProps(frameRef.current, latestProps.current);
+        replayFonts();
+        if (sealed || latestProps.current !== docProps) postInput(frameRef.current, { type: 'bf-react-props', props: latestProps.current });
         if (sealed) postState(frameRef.current, latestState.current);
     };
 

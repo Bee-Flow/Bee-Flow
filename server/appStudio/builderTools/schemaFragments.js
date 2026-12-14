@@ -1,5 +1,6 @@
 // @typecheck
 const { LIMITS, STYLE_KNOBS, ACTION_KINDS, STEP_KINDS, TOAST_TONES } = require('../componentSpecs');
+const { MAX_AI_LOOKUP_TABLES } = require('../componentSpecs/aiLookupTablesField');
 const { APP_DESIGN_PRESETS } = require('../appDesignPresets');
 // Descriptions name the BASE values only (catalogTiers.mts): prose that listed an extension value
 // would move with every registry file. The enums below carry every value, extension ones last.
@@ -135,7 +136,7 @@ const UPDATE_COMPONENT_PATCH_PROPS = {
     ...UPDATE_NODE_LOGIC_PROPS,
 };
 
-const ACTION_OBJECT_DESC = `{ kind, …fields of that kind } — shapes: catalog Actions / Sequence steps. SAVE A FORM: {kind:"sequence", steps:[{kind:"create_record", tableId, values:{<fieldKey>:{kind:"formula",expr:"form.<inputName>"}}}, {kind:"refresh", tableId}, {kind:"toast", message}]} wired to the form's onSubmit. {kind:"field"} exists ONLY in run_automation inputMapping. A sequence has no onError/onSuccess; a server step in it may carry onError {steps} / retry. LONG WORK: background:true on the sequence runs it as a server job (no browser steps but toast/refresh and a leading confirm), lockKey refuses a second start for the same key, progressVar names the variable shown as progress.`;
+const ACTION_OBJECT_DESC = `For AI use a sequence with typed steps. { kind, …fields of that kind } — shapes: catalog Actions / Sequence steps. SAVE A FORM: {kind:"sequence", steps:[{kind:"create_record", tableId, values:{<fieldKey>:{kind:"formula",expr:"form.<inputName>"}}}, {kind:"refresh", tableId}, {kind:"toast", message}]} wired to the form's onSubmit. {kind:"field"} exists ONLY in run_automation inputMapping. A sequence has no onError/onSuccess; a server step in it may carry onError {steps} / retry. LONG WORK: background:true on the sequence runs it as a server job (no browser steps but toast/refresh and a leading confirm), lockKey refuses a second start for the same key, progressVar names the variable shown as progress.`;
 
 // The action object's declared shape. An object with NO `properties` renders
 // as `properties:{}` on Gemma's chat template — the model was shown an empty
@@ -145,6 +146,32 @@ const ACTION_OBJECT_DESC = `{ kind, …fields of that kind } — shapes: catalog
 // actionNormalise.repairAction keeps reading whatever arrives.
 const ACTION_STEP_PROPS = {
     kind: { type: 'string', enum: [...STEP_KINDS] },
+    purpose: { type: 'string', maxLength: 220, description: 'code: a plain sentence describing the calculation in the user’s language.' },
+    code: { type: 'string', description: 'code: function main(inputs, ctx) returning a JSON value, isolated from the network and database.' },
+    language: { type: 'string', enum: ['js', 'ts'] },
+    inputs: { type: 'object', description: 'code: named Bee Flow bindings passed to main. Read its result in later steps via vars.<resultVar>.' },
+    expr: { type: 'string', description: 'condition, while or switch formula.' },
+    then: { type: 'array', items: { type: 'object' }, description: 'Steps if the condition holds.' },
+    else: { type: 'array', items: { type: 'object' }, description: 'Steps otherwise.' },
+    value: { type: 'object', description: 'return or set_variable: a binding, e.g. {kind:"formula",expr:"vars.suggestion.text"}.' },
+    name: { type: 'string', description: 'set_variable: the variable name.' },
+    prompt: { type: 'string', description: 'ai_generate: instructions. Pass the input as promptContext.' },
+    promptContext: { type: 'object', description: 'A binding for the minimum data the model needs, e.g. {kind:"formula",expr:"value.message"} from a code event.' },
+    contextSources: { type: 'array', maxItems: LIMITS.MAX_CONTEXT_SOURCES, items: { type: 'object' }, description: 'Extra inputs as {label,source:binding}.' },
+    lookupTables: { type: 'array', maxItems: MAX_AI_LOOKUP_TABLES, items: { type: 'string' }, description: 'Approved app table ids the AI step may search as the viewer.' },
+    attachments: { type: 'object', description: 'ai_generate: file input binding.' },
+    documentMode: { type: 'string', enum: ['auto', 'text', 'images'] },
+    output: { type: 'string', enum: ['text', 'structured'] },
+    temperature: { type: 'number', minimum: 0, maximum: 2 },
+    checks: { type: 'array', items: { type: 'object' }, description: 'AI answer checks, e.g. {kind:"allowedFrom",field:"category",ref:"value.categories"}.' },
+    repairRounds: { type: 'integer', minimum: 0, maximum: LIMITS.MAX_AI_REPAIR_ROUNDS, description: 'Extra attempts for failed AI checks. Zero stops immediately.' },
+    schema: { type: 'array', items: { type: 'object' }, description: 'ai_extract or structured ai_generate: [{name,type,description,required}].' },
+    source: { type: 'object', description: 'ai_extract: file binding.' },
+    query: { type: 'object', description: 'kb_query: question binding.' },
+    topK: { type: 'integer', minimum: 1, maximum: 20, description: 'kb_query: number of matches.' },
+    knowledgeBaseIds: { type: 'array', items: { type: 'string' }, description: 'Only explicitly chosen, permitted knowledge bases.' },
+    expectedUpdatedAt: { type: 'object', description: 'update_record: bind to the row version being edited.' },
+    guard: { type: 'string', description: 'Server-checked formula on a server step. An unmet guard skips that step.' },
     tableId: { type: 'string', description: 'tbl_… id (record steps, refresh).' },
     recordId: { type: 'object', description: 'update/delete_record: a binding for ONE row, e.g. {kind:"formula",expr:"form.item.id"}. Leave it out when you use filter.' },
     filter: { type: 'array', items: { type: 'object' }, description: 'update/delete_record instead of recordId: change every row matching these clauses [{field, op, value}] (value may be {kind:"formula",expr}); an empty value changes nothing.' },
@@ -164,6 +191,7 @@ const ACTION_STEP_PROPS = {
 
 const ACTION_OBJECT_PROPS = {
     kind: { type: 'string', enum: [...ACTION_KINDS] },
+    resultShape: { type: 'object', description: 'For a sequence wired to a code event with returns:true, declare {type:"string"} or {fields:{title:"string",amount:"number"}}. Return exactly that value.' },
     steps: {
         type: 'array',
         description: 'sequence only: the steps, in order.',
@@ -181,6 +209,7 @@ const ACTION_OBJECT_PROPS = {
     tone: { type: 'string', enum: [...TOAST_TONES] },
     modalId: { type: 'string', description: 'open_modal / close_modal: the modal cmp_… id.' },
     url: { type: 'string', description: 'open_url: https URL.' },
+    runOn: { type: 'string', enum: ['server'], description: 'sequence: wait for a server-side run. Only use steps supported on the server.' },
     background: { type: 'boolean', description: 'sequence: run as a server job that keeps running when the page is closed; the page shows progress and the result.' },
     lockKey: { type: 'object', description: 'sequence with background: a binding, e.g. {kind:"formula",expr:"\'order:\' + item.id"}; a second start with the same key while one runs is refused.' },
     progressVar: { type: 'string', description: 'sequence with background: the variable a set_variable step writes as the progress text (e.g. "status").' },

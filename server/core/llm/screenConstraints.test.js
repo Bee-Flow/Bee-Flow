@@ -35,6 +35,14 @@ test('"only a dashboard" in English and Dutch reads as exactly one screen', () =
     }
 });
 
+test('the Dutch article "een" before "scherm" is no count; "één" and a figure are', () => {
+    // "Een scherm om uren in te voeren en een overzicht …" asks for a screen and an overview.
+    assert.equal(deriveScreenConstraints('Een scherm om uren in te voeren en een overzicht met totaal uren per klant.'), null);
+    assert.equal(deriveScreenConstraints('Maak een app met een scherm voor klanten en een pagina voor facturen.'), null);
+    assert.equal(deriveScreenConstraints('Ik wil één scherm met alles erop.').screens, 1);
+    assert.equal(deriveScreenConstraints('Ik wil 1 scherm met alles erop.').screens, 1);
+});
+
 test('"no detail page" is a constraint on its own; an explicit count is exact; nothing said is null', () => {
     assert.deepEqual(deriveScreenConstraints('A dashboard and a list, but no detail page.'), { screens: null, exact: false, noDetail: true, wantsDetail: false, source: 'no detail page' });
     assert.equal(deriveScreenConstraints('Een overzicht zonder detailscherm.').noDetail, true);

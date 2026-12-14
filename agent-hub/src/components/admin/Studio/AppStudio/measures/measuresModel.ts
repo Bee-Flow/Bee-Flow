@@ -41,6 +41,10 @@ export interface Measure {
     format?: MeasureFormat;
     calc?: string;
     params?: MeasureParam[];
+    /** Its time switches (timeVariantModel.ts); absent: none of its own yet. */
+    variants?: string[];
+    /** The key of the measure this one is a version of: it follows that measure's switches. */
+    versionOf?: string;
 }
 
 interface ModelField { key?: string; type?: string }
@@ -55,6 +59,8 @@ export interface MeasureModel {
     calendar?: unknown;
     /** Not stored in the model: the server's answer (GET schema), per role the measure keys it cannot see. */
     hiddenMeasures?: Record<string, string[]>;
+    /** Not stored in the model: the server's fold of old variant datasets per measure key (GET schema `legacyVariants`). */
+    legacyVariants?: Record<string, { variants: Array<'lastYear' | 'monthToDate' | 'yearToDate' | 'changeLastYearPct' | 'last12Months'>; datasets: Array<{ id: string; name: string; time: 'lastYear' | 'monthToDate' | 'yearToDate' | 'changeLastYearPct' | 'last12Months' }> }>;
 }
 
 /** The table a measure names, by its id or its key (the server accepts both). */
@@ -136,7 +142,7 @@ export function askAiText(m: Measure, t: TranslateFn): string {
  * One entry of a binding's `measures`: a key, or { measure, variant?, share?, ignore?, as? }
  * (server core/dataEngine/measures/measureVariants.mts).
  */
-export type MeasureEntry = string | { measure: string; as?: string; variant?: Record<string, unknown>; share?: string; ignore?: string[] };
+export type MeasureEntry = string | { measure: string; as?: string; variant?: Record<string, unknown>; share?: string; ignore?: string[]; time?: string };
 
 /** A measures binding as the picker reads it. */
 export interface MeasuresBindingDraft {

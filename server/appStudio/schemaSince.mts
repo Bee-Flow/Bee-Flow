@@ -37,7 +37,8 @@
  * props and design keys that took only an https URL before (appAssets.mts ASSET_REF_SINCE).
  * So does a list of action ids in a component event slot (shared/appDefinition/
  * clientTriggers.mjs ACTION_LIST_SINCE): a slot held one id before schema 3.
- * And `sid`, the stable id of a sequence step (stepIds.mts STEP_ID_SINCE, schema 4).
+ * And `sid`, the stable id of a sequence step (stepIds.mts STEP_ID_SINCE, schema 4), and a trigger
+ * of a kind added later: every trigger needs at least its kind's `since` (triggers/triggerKinds.mts).
  *
  * An entry without `since` belongs to the base. The walk itself is the pure
  * shared/appDefinition/schemaVersion.mjs; this module builds its index from the
@@ -59,6 +60,7 @@ import { ACTION_LIST_SINCE, hasActionListSlot } from '../shared/appDefinition/cl
 import { mappingKindSince } from './schemaSinceMappings.mts';
 import { hasStyleTokenRef } from './designTokens.mts';
 import { STEP_ID_SINCE, hasStepIds } from './stepIds.mts';
+import { triggerKind } from './triggers/triggerKinds.mts';
 import type { DefinitionKeyEntry } from './definitionKeyRegistry.mts';
 
 type SinceMap = Record<string, number>;
@@ -99,7 +101,7 @@ const specs = nodeRequire('./componentSpecs.js') as {
     THEME_SPEC: SpecTable;
     DESIGN_SPEC: SpecTable;
     EVENT_NAMES: readonly string[];
-    KEY_MARKS: Record<'section' | 'sectionStyle' | 'node' | 'nav' | 'navGroup' | 'variable', SpecTable> & Record<'binding' | 'queryShape', Record<string, QueryMark>>;
+    KEY_MARKS: Record<'section' | 'sectionStyle' | 'node' | 'nav' | 'navGroup' | 'variable' | 'codePin', SpecTable> & Record<'binding' | 'queryShape', Record<string, QueryMark>>;
 };
 const queryMarks = nodeRequire('./componentSpecs/queryMarks.js') as {
     bindingKeysSince: (marks: Catalogue['bindingKeyMarks']) => Record<string, SinceMap>;
@@ -265,6 +267,7 @@ export function liveCatalogue(): Catalogue {
             nav: specs.KEY_MARKS.nav,
             navGroup: specs.KEY_MARKS.navGroup,
             variable: specs.KEY_MARKS.variable,
+            codePin: specs.KEY_MARKS.codePin,
         },
         queryValuesSince: QUERY_VALUES_SINCE,
         bindingKeyMarks: specs.KEY_MARKS.binding,
@@ -286,7 +289,20 @@ export function requiredSchemaVersion(definition: unknown): number {
     if (required < TOKEN_REF_SINCE && hasStyleTokenRef(definition)) required = TOKEN_REF_SINCE;
     // A stable step id (`sid`, stepIds.mts) on a sequence step is read by schema 4 only.
     if (required < STEP_ID_SINCE && hasStepIds(definition)) required = STEP_ID_SINCE;
+    // A trigger is read only by a schema that knows its kind (each kind's `since`, triggers/kinds/*.mts).
+    required = Math.max(required, triggerKindSince(definition));
     return required >= ASSET_REF_SINCE || !hasAssetRef(definition) ? required : ASSET_REF_SINCE;
+}
+
+/** The highest `since` of the kinds of the definition's triggers (0 without triggers, or with a kind this install does not know). */
+function triggerKindSince(definition: unknown): number {
+    const triggers = definition && typeof definition === 'object' ? (definition as { triggers?: unknown }).triggers : null;
+    let since = 0;
+    for (const t of Array.isArray(triggers) ? triggers : []) {
+        const kind = t && typeof t === 'object' ? triggerKind((t as { kind?: unknown }).kind) : null;
+        if (kind && kind.since > since) since = kind.since;
+    }
+    return since;
 }
 
 /** True when `definition` was written by an install that knows a newer schema than this one. */

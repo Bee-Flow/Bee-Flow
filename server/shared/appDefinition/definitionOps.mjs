@@ -197,9 +197,33 @@ export function updateNav(def, patch) {
     return { ...def, nav: { ...(def.nav || {}), ...patch } };
 }
 
+/** Materialise the chosen theme, navigation and design together. Keep the app's own logo. */
+export function applyAppPreset(def, preset) {
+    if (!preset) return def;
+    const logoUrl = def.design?.logoUrl;
+    const design = logoUrl ? { ...preset.design, logoUrl } : preset.design;
+    const themed = updateTheme(def, preset.theme);
+    return updateNav(updateDesign(themed, design), { style: preset.navStyle });
+}
+
 // ---------------------------------------------------------------------------
 // Screen / section ops
 // ---------------------------------------------------------------------------
+
+/**
+ * The untouched default screen a new app starts with: the only screen, still
+ * called Home, and nothing on it. A build's FIRST screen takes its place
+ * (measured 2026-09-14: every playbook app kept an empty "Home" beside the
+ * screens the model added — the person opened the app on a blank page).
+ */
+export function untouchedDefaultScreen(def) {
+    const screens = Array.isArray(def?.screens) ? def.screens : [];
+    if (screens.length !== 1) return null;
+    const scr = screens[0];
+    if (!scr || scr.kind === 'code' || String(scr.name || '').trim().toLowerCase() !== 'home') return null;
+    const empty = (scr.sections || []).every((sec) => !sec || !Array.isArray(sec.children) || sec.children.length === 0);
+    return empty ? scr : null;
+}
 
 /**
  * Append a new screen (with one empty section). Returns { def, screenId }.

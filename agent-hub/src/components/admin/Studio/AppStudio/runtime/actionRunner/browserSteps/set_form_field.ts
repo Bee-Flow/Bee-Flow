@@ -12,7 +12,7 @@ const entry: BrowserStepModule = {
     run: async (env, step, st) => {
         if (typeof step.form !== 'string' || !step.form || typeof step.field !== 'string' || !step.field) return;
         const value = await readActionBinding(env, step.value, st);
-        setAppFormField(step.form, step.field, value);
+        setAppFormField(env.ctx.ui?.channel(step.form) ?? step.form, step.field, value);
     },
 };
 

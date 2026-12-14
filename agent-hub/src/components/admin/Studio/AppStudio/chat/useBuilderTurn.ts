@@ -75,6 +75,29 @@ const planReveal = planRevealJs;
 
 interface DraftMeta {
     lastCall?: { added?: Array<{ id?: string } | null> } | null;
+    /** The agent of a team run whose finished part this draft brings: it is shown whole, at once. */
+    landed?: string;
+}
+
+/**
+ * The film of one draft: what it added is dealt one card at a time, in the order the model wrote
+ * it (the tool_call's `added`), each cell holding its slot invisibly until its turn. New screens
+ * ring their tab pill. Which screen the canvas shows is decided there (useBuildFollow) from the
+ * same cue: this pane never switches screens mid-build. A draft that lands while the previous
+ * one is still being dealt waits its turn instead of playing over the tail of it.
+ *
+ * A part a team's agent landed is the exception: it was built out of sight and is finished, so
+ * every cell of it shows at once. Dealt card by card (up to 15 s a part, each part queued behind
+ * the one before) the canvas ran far behind a run whose agents land close together, and was
+ * still dealing after the run had ended.
+ */
+function draftReveal({ diff, def, meta, reducedMotion, previous, now }: {
+    diff: DraftDiff; def: AppDefinition; meta: DraftMeta | null; reducedMotion: boolean; previous: RevealCue | null; now: number;
+}) {
+    const added = meta && meta.lastCall && Array.isArray(meta.lastCall.added) ? meta.lastCall.added : [];
+    const hintIds = added.map((a) => a && a.id).filter(Boolean) as string[];
+    const whole = !!(meta && meta.landed);
+    return queueBehind(planReveal({ diff, definition: def, hintIds, reducedMotion: whole || reducedMotion }), previous, now);
 }
 
 /** Adopt the turn's last draft: the server already persisted it, so autosave must not re-save. */
@@ -134,21 +157,9 @@ export function useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, o
             onAppUpdatedRef.current?.({ id: appId, name: metaAfter.name, description: metaAfter.description, icon: metaAfter.icon });
         }
 
-        const diff = diffDefinitions(revealBaseline, def);
-        // The film: what this draft added is dealt one card at a time, in the
-        // order the model wrote it (the tool_call's `added`), each cell holding
-        // its slot invisibly until its turn. New screens ring their tab pill.
-        // Which screen the canvas shows is decided there (useBuildFollow) from
-        // the same cue — this pane never switches screens mid-build.
-        const hintIds = (meta && meta.lastCall && Array.isArray(meta.lastCall.added)) ? meta.lastCall.added.map((a) => a && a.id).filter(Boolean) as string[] : [];
-        // A draft that lands while the previous one is still being dealt waits
-        // its turn instead of playing over the tail of it.
+        const diff = diffDefinitions(revealBaseline, def) as DraftDiff;
         const now = Date.now();
-        const plan = queueBehind(
-            planReveal({ diff, definition: def, hintIds, reducedMotion: reducedMotionRef.current }),
-            revealRef.current,
-            now,
-        );
+        const plan = draftReveal({ diff, def, meta, reducedMotion: reducedMotionRef.current, previous: revealRef.current, now });
         if (plan.ids.length || plan.screens.length) {
             dispatch({ type: 'set_recent_ids', ids: [...plan.ids, ...plan.screens], delays: plan.animate ? plan.delays : null });
             const cue = { plan, at: now };
@@ -223,7 +234,7 @@ export function useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, o
 
     const stream = useAppBuilderStream({
         appId,
-        onDraft: handleDraft as (definition: unknown, version: unknown, appId: unknown, meta: { lastCall: unknown }) => void,
+        onDraft: handleDraft as (definition: unknown, version: unknown, appId: unknown, meta: { lastCall: unknown; landed?: string }) => void,
         onDone: handleDone,
         onError: handleError,
         onDataModel: handleDataModel,

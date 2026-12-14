@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/components/admin/Studio/AppStudio/studioAppsApi', () => {
@@ -153,6 +153,93 @@ describe('useAppBuilderStream — turn record, engine, tool calls, checklist', (
         expect(bodies[0]).toMatchObject({ workMode: 'plan', planMode: 'always' });
         expect(bodies[1].planMode).toBe('never');
         expect(bodies[1]).not.toHaveProperty('workMode');
+    });
+
+    it('a team turn goes to its own route with its own body, and its events build the run on the reply; without Team the turn keeps the assistant\'s route', async () => {
+        authFetch.mockImplementation(() => Promise.resolve(sseResponse([
+            sse('builder_session', { sessionId: 'bs-1', appId: 'app-1' }),
+            sse('team_started', { runId: 'team_1', limits: { parallel: 4 } }),
+            sse('team_agent', { id: 'coordinator', kind: 'coordinator', title: 'Coordinator', state: 'working', steps: 0 }),
+            sse('team_plan', { summary: 'Two agents build the shop.', agents: [{ id: 'build_orders', kind: 'build', title: 'Orders', screens: ['Orders'], after: [] }] }),
+            sse('message', { content: 'Two agents are building it.' }),
+            sse('team_agent', { id: 'build_orders', kind: 'build', title: 'Orders', state: 'done', steps: 3, parts: 1 }),
+            sse('team_checks', { round: 0, checks: [{ id: 'validation', status: 'ok', count: 0 }] }),
+            sse('team_summary', { runId: 'team_1', agents: 1, finished: 1, failed: 0, stopped: null, checks: [{ id: 'validation', status: 'ok', count: 0 }], rounds: 0, waitsForOwner: 0, left: [], tokens: 900, finalized: true }),
+            sse('done', { appId: 'app-1', finalized: true, team: { runId: 'team_1' } }),
+        ])));
+        const { result } = renderHook(() => useAppBuilderStream({ appId: 'app-1' }));
+        await act(async () => { await result.current.send('Build a shop', { team: true, workMode: 'build', planMode: 'never', modelTier: 'auto', context: { screenId: 'scr_1' } }); });
+        const [url, init] = authFetch.mock.calls[0];
+        expect(url).toMatch(/\/api\/studio-apps\/builder\/team\/stream$/);
+        // The team route takes the request, how to work and where it belongs, nothing of the assistant's own turn.
+        expect(Object.keys(JSON.parse(init.body)).sort()).toEqual(['appId', 'message', 'modelTier', 'timezone', 'workMode']);
+        expect(JSON.parse(init.body)).toMatchObject({ message: 'Build a shop', appId: 'app-1', modelTier: 'auto', workMode: 'build' });
+
+        const reply = result.current.messages.find((m) => m.role === 'assistant');
+        expect(reply.content).toBe('Two agents are building it.');
+        expect(reply.teamRun.plan).toBe('Two agents build the shop.');
+        expect(reply.teamRun.agents.map((a) => [a.title, a.state, a.screens])).toEqual([['Coordinator', 'working', []], ['Orders', 'done', ['Orders']]]);
+        expect(reply.teamRun.result).toMatchObject({ agents: 1, finished: 1, finalized: true, tokens: 900 });
+        expect(result.current.turn.firstEventAt).toBeTypeOf('number');
+        expect(result.current.waitingTeamPlan).toBeNull();
+
+        await act(async () => { await result.current.send('Rename the button', { workMode: 'build' }); });
+        expect(authFetch.mock.calls[1][0]).toMatch(/\/api\/studio-apps\/builder\/stream$/);
+        // "Just advise" builds nothing: with Team still chosen the answer is the assistant's own.
+        await act(async () => { await result.current.send('What would you change?', { team: true, workMode: 'discuss' }); });
+        expect(authFetch.mock.calls[2][0]).toMatch(/\/api\/studio-apps\/builder\/stream$/);
+    });
+
+    it('a plan that waits is kept by its id; the start names the plan and sends no text and no plan of its own', async () => {
+        const plan = { summary: 'Two agents build the shop.', agents: [{ id: 'build_orders', kind: 'build', title: 'Orders', screens: ['Orders'], after: [] }] };
+        authFetch.mockImplementationOnce(() => Promise.resolve(sseResponse([
+            sse('builder_session', { sessionId: 'bs-1', appId: 'app-1' }),
+            sse('team_started', { runId: 'team_1' }),
+            sse('team_plan', { ...plan, awaiting: true, planId: 'plan_7' }),
+            sse('done', { appId: 'app-1', finalized: false, team: { runId: 'team_1' }, teamPlan: { planId: 'plan_7', plan } }),
+        ])));
+        const { result } = renderHook(() => useAppBuilderStream({ appId: 'app-1' }));
+        await act(async () => { await result.current.send('Build a shop', { team: true, workMode: 'plan' }); });
+        expect(JSON.parse(authFetch.mock.calls[0][1].body).workMode).toBe('plan');
+        expect(result.current.waitingTeamPlan).toBe('plan_7');
+        expect(result.current.messages.find((m) => m.role === 'assistant').teamRun.awaiting).toBe('plan_7');
+
+        authFetch.mockImplementationOnce(() => Promise.resolve(sseResponse([
+            sse('team_started', { runId: 'team_2' }),
+            sse('team_plan', { ...plan, awaiting: false }),
+            sse('done', { appId: 'app-1', finalized: true, team: { runId: 'team_2' }, teamPlan: null }),
+        ])));
+        await act(async () => { await result.current.send({ team: true, teamStart: { planId: 'plan_7' }, workMode: 'plan', modelTier: 'auto' }); });
+        const [url, init] = authFetch.mock.calls[1];
+        expect(url).toMatch(/\/api\/studio-apps\/builder\/team\/stream$/);
+        const body = JSON.parse(init.body);
+        expect(body.start).toEqual({ planId: 'plan_7' });
+        expect(body).not.toHaveProperty('message');
+        expect(body).not.toHaveProperty('plan');
+        // The server no longer names a waiting plan: nothing is left to start.
+        expect(result.current.waitingTeamPlan).toBeNull();
+    });
+
+    it('offers a team only where the saved session says it is on, and shows a saved run and a waiting plan again after a reload', async () => {
+        const off = renderHook(() => useAppBuilderStream({ appId: 'app-1' }));
+        await waitFor(() => expect(studioAppsApi.getBuilderSession).toHaveBeenCalled());
+        expect(off.result.current.teamEnabled).toBe(false);
+        expect(off.result.current.waitingTeamPlan).toBeNull();
+
+        const kept = { runId: 'team_1', plan: 'Two agents.', awaiting: 'plan_7', agents: [{ id: 'coordinator', kind: 'coordinator', title: 'Coordinator', state: 'done', steps: 1, parts: 2 }], checks: [], result: null };
+        studioAppsApi.getBuilderSession.mockResolvedValue({
+            team: { enabled: true },
+            snapshot: {
+                sessionId: 'bs-1', teamPlan: { planId: 'plan_7', plan: {} },
+                messages: [{ role: 'user', content: 'Build a shop' }, { role: 'assistant', content: 'Here is the plan.', teamRun: kept }, { role: 'assistant', content: 'Odd.', teamRun: 'not a run' }],
+            },
+        });
+        const on = renderHook(() => useAppBuilderStream({ appId: 'app-2' }));
+        await waitFor(() => expect(on.result.current.teamEnabled).toBe(true));
+        expect(on.result.current.messages[1].teamRun.agents[0]).toMatchObject({ id: 'coordinator', state: 'done', screens: [] });
+        expect(on.result.current.messages[1].teamRun.awaiting).toBe('plan_7');
+        expect(on.result.current.messages[2].teamRun).toBeUndefined();
+        expect(on.result.current.waitingTeamPlan).toBe('plan_7');
     });
 
     it('openTurn and rateOf follow the automation builder contract', () => {

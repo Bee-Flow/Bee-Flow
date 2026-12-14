@@ -1,5 +1,5 @@
 import { render, fireEvent } from '@testing-library/react';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import AppForm from './AppForm';
 import AppInputTextarea, { activeToken, matchSnippets } from './AppInputTextarea';
 import { RuntimeProvider, DEFAULT_RUNTIME } from '../RuntimeContext';
@@ -20,7 +20,7 @@ const REPLIES = [
     { id: '3', title: 'Thanks', shortcut: '/dank', body: 'Thanks for letting us know.' },
 ];
 
-function renderBox(props = {}, mode = 'run') {
+function renderBox(props = {}, mode = 'run', currentUser: unknown = null) {
     const node = {
         id: 'cmp_t', type: 'input_textarea',
         props: {
@@ -38,7 +38,7 @@ function renderBox(props = {}, mode = 'run') {
         children: [node],
     };
     const utils = render(
-        <RuntimeProvider value={stub<ComponentProps<typeof RuntimeProvider>['value']>({ ...DEFAULT_RUNTIME, mode })}>
+        <RuntimeProvider value={stub<ComponentProps<typeof RuntimeProvider>['value']>({ ...DEFAULT_RUNTIME, mode, currentUser })}>
             <AppForm node={formNode}><AppInputTextarea node={stub<ComponentProps<typeof AppInputTextarea>['node']>(node)} /></AppForm>
         </RuntimeProvider>,
     );
@@ -117,5 +117,26 @@ describe('AppInputTextarea snippets', () => {
         const { type, container } = renderBox({}, 'edit');
         type('/');
         expect(container.querySelector('[data-app-snippets]')).toBeNull();
+    });
+});
+
+describe('optional local dictation', () => {
+    it('only offers the microphone to a signed-in viewer, on a live, enabled field', () => {
+        const getUserMedia = vi.fn();
+        vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+        vi.stubGlobal('MediaRecorder', class {});
+        try {
+            const viewer = { id: 'editor' };
+            for (const [mode, enabled, user] of [['edit', true, viewer], ['run', false, viewer], ['run', true, null], ['run', true, {}]] as const) {
+                const hidden = renderBox({ dictation: enabled }, mode, user);
+                expect(hidden.queryByRole('button', { name: 'Dictate' })).toBeNull();
+                hidden.unmount();
+            }
+            const form = renderBox({ dictation: true }, 'run', viewer);
+            expect(form.getByRole('button', { name: 'Dictate' }).getAttribute('type')).toBe('button');
+            expect(getUserMedia).not.toHaveBeenCalled();
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 });

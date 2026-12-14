@@ -1,6 +1,7 @@
 // @typecheck
 /**
- * Direct Chat — the Flow-tier per-stage model swap.
+ * Direct Chat — the per-stage model swap of a chat-local step pipeline (the
+ * retired Flow tier's; a turn does not load one, see turnState.js).
  *
  * When the planner declared a `tier` for a stage, this swaps the turn's
  * modelId/config/adapter/apiKey/apiUrl to that tier for the duration of that
@@ -62,7 +63,7 @@ function loadModelOnTurn(turn, model) {
 async function swapModelForActiveStage(turn, deps = {}) {
     const d = { ...DEFAULT_DEPS, ...deps };
     const { send, userId } = turn;
-    if (!turn.isStandardTier || !Array.isArray(turn.sessionSkills) || turn.sessionSkills.length === 0) return;
+    if (!Array.isArray(turn.sessionSkills) || turn.sessionSkills.length === 0) return;
     const state = d.describeStepMachineState(turn.sessionSkills, turn.activatedSessionSkillIds, turn.completedSessionSkillIds);
     const stageId = state.currentActiveId;
     if (!stageId || stageId === turn.activeStageModelStageId) return;
@@ -78,7 +79,7 @@ async function swapModelForActiveStage(turn, deps = {}) {
         try {
             const { classifyWithLLM } = require('../../../core/llm/promptClassifier');
             const classifyTiers = Object.fromEntries(
-                Object.entries(turn.tiers).filter(([k]) => !k.startsWith('custom:') && k !== 'standard' && k !== 'swarm')
+                Object.entries(turn.tiers).filter(([k]) => !k.startsWith('custom:') && k !== 'swarm')
             );
             const seed = [stage.name, stage.description, stage.instructions].filter(Boolean).join('\n\n');
             const result = await classifyWithLLM(seed, classifyTiers, { userOrgId: turn.userOrgForTiers, userId });

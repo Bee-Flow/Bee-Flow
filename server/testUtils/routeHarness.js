@@ -84,10 +84,11 @@ function recordDb(answer = () => undefined, { pg } = {}) {
      * Stores that initialise when they are loaded keep querying for a while
      * after the router is required (schema, backfills). Wait until the
      * database has been quiet for `quietMs` with no statement still running
-     * (on a loaded machine a slow statement outlasts any fixed window), then
+     * (on a loaded machine a slow statement outlasts any fixed window; the cap
+     * only bounds a database that never goes quiet), then
      * forget what was recorded.
      */
-    async function settle(quietMs = 150, maxMs = 10_000) {
+    async function settle(quietMs = 150, maxMs = 30_000) {
         const start = Date.now();
         let seen = -1;
         while ((seen !== all.length || pending > 0) && Date.now() - start < maxMs) {

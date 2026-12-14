@@ -94,7 +94,7 @@ function selectToolMenu(profile, toolSchemas) {
 // (e.g. the same model configured twice): prefer the tier that admins
 // conventionally point at the stronger model. Unknown keys sort after the
 // known ones, alphabetically.
-const AUTO_TIER_TIEBREAK = ['deep_thinking', 'smart', 'pro', 'thinking', 'standard', 'writer', 'fast'];
+const AUTO_TIER_TIEBREAK = ['deep_thinking', 'smart', 'pro', 'thinking', 'writer', 'fast'];
 
 /**
  * "auto" model policy for the APP builder: pick the MOST CAPABLE configured

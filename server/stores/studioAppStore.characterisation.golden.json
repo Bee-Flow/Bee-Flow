@@ -1098,6 +1098,13 @@
     ]
    },
    {
+    "ch": "getAll",
+    "sql": "SELECT id FROM studio_apps WHERE twin_of = $1",
+    "params": [
+     "app-1"
+    ]
+   },
+   {
     "ch": "dep",
     "name": "studioAppDbStore.reset",
     "args": [
@@ -1256,6 +1263,32 @@
     "sql": "DELETE FROM studio_app_record_events WHERE app_id = $1",
     "params": [
      "app-1"
+    ]
+   },
+   {
+    "ch": "getAll",
+    "sql": "SELECT key, value FROM config",
+    "params": []
+   },
+   {
+    "ch": "run",
+    "sql": "DELETE FROM config WHERE key = $1",
+    "params": [
+     "studio_report_delivery_optout:app-1"
+    ]
+   },
+   {
+    "ch": "getAll",
+    "sql": "SELECT key FROM config WHERE key LIKE $1 ESCAPE '\\'",
+    "params": [
+     "studio\\_report\\_threshold:app-1:%"
+    ]
+   },
+   {
+    "ch": "getAll",
+    "sql": "SELECT key FROM config WHERE key LIKE $1 ESCAPE '\\'",
+    "params": [
+     "studio\\_report\\_delivered:app-1:%"
     ]
    },
    {

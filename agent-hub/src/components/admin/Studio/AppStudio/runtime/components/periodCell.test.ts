@@ -14,6 +14,14 @@ const INFO = {
 };
 
 describe('the columns of a measure answer', () => {
+    it('inherits a saved currency for an unformatted measure and respects an explicit format', () => {
+        const format = { style: 'currency', currency: 'GBP', decimals: 2 };
+        const info = { won: { ...INFO.won, format } };
+        const cols = withMeasureColumns([{ key: 'won' }, { key: 'won', format: 'number' }], info, t);
+        expect(cols[0]).toMatchObject({ format: 'currency', measureFormat: format });
+        expect(cols[1]).toEqual({ key: 'won', label: 'Won revenue', format: 'number' });
+    });
+
     it('are headed by the field per its level and by the measure, never by their keys', () => {
         const cols = withMeasureColumns([{ key: 'closed_on_month', label: 'closed_on_month' }, { key: 'won' }, { key: 'won_pp_change_pct', label: 'Growth' }, { key: 'other', label: 'other' }], INFO, t);
         expect(cols.map((c) => c.label)).toEqual(['Closed per month', 'Won revenue', 'Growth', 'other']);

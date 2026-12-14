@@ -5,7 +5,6 @@ import { getAiConfig, postAiConfig } from '@/api/aiConfig';
 
 const initialTiers = (): TierConfig => ({
     fast: { modelId: '', label: 'Fast' },
-    standard: { modelId: '', label: 'Flow (Direct)' },
     swarm: { modelId: '', label: 'Investigate (direct chat)' },
     thinking: { modelId: '', label: 'Thinking' },
     writer: { modelId: '', label: 'Writer' },

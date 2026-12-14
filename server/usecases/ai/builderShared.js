@@ -45,7 +45,7 @@ function isGemini3Model(modelId) {
 
 // Tier keys tried, in order, when flooring a small auto-resolved model up to a
 // capable one. The first whose configured model is non-small wins.
-const BUILDER_FLOOR_TIER_ORDER = ['standard', 'thinking', 'deep_thinking', 'writer', 'pro', 'smart'];
+const BUILDER_FLOOR_TIER_ORDER = ['thinking', 'deep_thinking', 'writer', 'pro', 'smart'];
 
 /**
  * Floor an auto-resolved builder model to at least a non-small capability

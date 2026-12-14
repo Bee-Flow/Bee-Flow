@@ -16,7 +16,7 @@ const { makeTableJobStore, TABLE_JOBS_DDL, HEARTBEAT_SECONDS, STALE_SECONDS } = 
 const { pg, close } = usePglitePool();
 
 before(async () => {
-    await pg.exec("CREATE TABLE studio_apps (id TEXT PRIMARY KEY); INSERT INTO studio_apps (id) VALUES ('app-1'), ('app-2')");
+    await pg.exec("CREATE TABLE studio_apps (id TEXT PRIMARY KEY, twin_of TEXT); INSERT INTO studio_apps (id) VALUES ('app-1'), ('app-2')");
     for (const sql of TABLE_JOBS_DDL) await pg.exec(sql);
     for (const sql of TABLE_JOBS_DDL) await pg.exec(sql);      // running the schema again changes nothing
 });

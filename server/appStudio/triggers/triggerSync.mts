@@ -10,6 +10,7 @@
  *     version restore, a stage's prepare: they change the draft, and a draft has no rows;
  *   - a published copy that changed some other way: the next fire finds the armed row no longer
  *     matches it and disarms it (unattendedIdentity.mts rule 4).
+ * The state a threshold trigger keeps between readings goes here too, for every trigger no longer armed.
  * Disarming needs no hook of its own either: an unpublish removes the rows here, a deleted app
  * takes its rows with it (ON DELETE CASCADE, stores/studioApp/deleteApp.js), and a deactivated
  * owner, a lapsed licence or a switched-off module is read at every fire and by the job's own
@@ -47,6 +48,8 @@ export type SyncDeps = {
     now: () => number;
     limits: () => TriggerLimits;
     log: { info: (...a: unknown[]) => void; warn: (...a: unknown[]) => void };
+    /** The state a threshold trigger keeps between its readings, deleted for every trigger not in `keep`. */
+    forgetThresholds: (appId: string, keep: readonly string[]) => Promise<unknown>;
 };
 
 function defaultDeps(): SyncDeps {
@@ -56,6 +59,7 @@ function defaultDeps(): SyncDeps {
         now: () => Date.now(),
         limits: () => triggerLimits(),
         log: nodeRequire('../../telemetry/log') as SyncDeps['log'],
+        forgetThresholds: (appId, keep) => (nodeRequire('../../stores/studioReportState.mts') as typeof import('../../stores/studioReportState.mts')).forgetThresholdsExcept(appId, keep),
     };
 }
 
@@ -83,6 +87,15 @@ export function armedTriggersOf(def: unknown, now: number, limits: TriggerLimits
     return out;
 }
 
+/** The state of a threshold trigger goes with its armed row: a trigger removed, switched off or no longer published starts afresh. */
+async function forgetDisarmedThresholds(appId: string, armed: readonly DesiredTrigger[], deps: SyncDeps): Promise<void> {
+    try {
+        await deps.forgetThresholds(appId, armed.filter((t) => t.kind === 'measureThreshold').map((t) => t.triggerId));
+    } catch (e) {
+        deps.log.warn(`[StudioTriggers] app=${appId} could not forget the state of removed threshold triggers (${(e as Error)?.name || 'error'})`);
+    }
+}
+
 /**
  * Make the app's armed rows equal to its published definition (none when it is not published).
  * Never throws: the publish that called it has already happened. Null when the sync failed; the
@@ -96,10 +109,13 @@ export async function syncAppTriggers(appId: string, given: Partial<SyncDeps> = 
         if (!app || !app.isPublished || !isObject(app.publishedDefinition)) {
             const removed = await store.disarmApp(appId);
             forgetArmedRecordTriggers();
+            await forgetDisarmedThresholds(appId, [], deps);
             return { armed: 0, updated: 0, kept: 0, removed };
         }
-        const out = await store.syncApp(app.id, app.userId, armedTriggersOf(app.publishedDefinition, deps.now(), deps.limits()));
+        const armed = armedTriggersOf(app.publishedDefinition, deps.now(), deps.limits());
+        const out = await store.syncApp(app.id, app.userId, armed);
         forgetArmedRecordTriggers();
+        await forgetDisarmedThresholds(app.id, armed, deps);
         if (out.armed || out.updated || out.removed) deps.log.info(`[StudioTriggers] app=${app.id} armed ${out.armed}, updated ${out.updated}, kept ${out.kept}, removed ${out.removed}`);
         return out;
     } catch (e) {

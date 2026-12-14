@@ -6,8 +6,9 @@ title: Tests of an app
 
 A test runs one action of your app with an input you choose and checks what came out. You can run
 it again after every change, so you see at once when a change breaks something that worked. A test
-never reaches outside Bee Flow: nothing is sent, nothing is written, and a step that would ask an
-outside service answers with the reply you give it.
+never reaches outside Bee Flow and never touches the app itself: it runs in a **test copy** of the
+app with its own **test data**, nothing is sent, and a step that would ask an outside service
+answers with the reply you give it.
 
 You find the tests in the **Tests** view of the editor (the segment after Roles). A dot next to the
 save status shows how they stand: red when a test fails, green when every test passes, hollow when
@@ -19,13 +20,157 @@ Every step kind has a fixed answer to "what happens in a test":
 
 | Answer | Step kinds | In a test |
 |--------|------------|-----------|
-| run | variables, conditions, switches, loops, code, calling another action | Runs as usual. |
+| run | variables, conditions, switches, loops, code, calling another action; creating, changing and deleting rows | Runs as usual. A step that writes rows writes them in the test copy (see below), never in the app. |
 | mock | AI steps, knowledge base questions, data reads from a connector, a web request (also a `GET`), browsing, the query log of a knowledge base, a sanctions check | Answers with the mock you give in the test. Without one the test ends in `error` with the code `needs_mock` and a hint which step needs an answer. A step that waits for an approval goes on as approved unless the mock gives another decision. |
-| capture | record writes, files and documents, mail, automations, asking for an approval | Not done. The test records what the step would have done: record writes and files under `wouldWrite`, mail under `sent`, the rest (automations, approvals) under `effects`. |
+| capture | files and documents, mail, automations, asking for an approval | Not done. The test records what the step would have done: files under `wouldWrite`, mail under `sent`, the rest (automations, approvals) under `effects`. |
 | skip | steps that need the page (navigate, dialogs, a toast, a download) | Skipped. |
 
 On top of that, a test runs in a closed world: any other attempt to reach a host outside Bee Flow is
 refused, and the test ends in `error` with the code `outbound_attempted` and the host it tried.
+
+## The test copy
+
+Every app gets a test copy the first time its tests run: a second app that nobody owns, in the same
+organisation, never published, with a schema of its own built from the app's data model. It shows up
+in no list, search or count of apps; its storage counts in the organisation's storage.
+
+- The copy holds the app's **test data**, not its rows. A step that creates, changes or deletes rows
+  does that in the copy; afterwards `rows.<table>` reads the copy (`rows.orders.count`,
+  `rows.orders.o1.status` for the row of the test data named `o1`).
+- After every test that wrote rows (or brought rows of its own, below) every table of the copy goes
+  back to its starting rows in one go, also the rows a delete took along and the values the database
+  computes. The next test starts from the same rows, whatever the order the tests run in.
+- A record trigger of your draft counts in the copy but never runs: `fired.count` is how often the
+  draft's triggers would start, `fired.items` which ones on which row. Nothing is delivered.
+- A test acts as nobody of your organisation: as the owner of the copy (who may do everything), or
+  as one of the **personas** of the test data. It never uses your mailbox, connections or AI budget,
+  so whoever may edit the app can run its tests, also a builder who is not the owner.
+- The copy has no connections: a table filled by a connector or a source is an ordinary table there.
+- When the data model changes, the copy follows it with the next run. A copy nobody tested with for
+  `STUDIO_APP_TWIN_IDLE_DAYS` days goes, and comes back with the next run.
+
+On a server that keeps app data in SQLite (not Postgres) there is no test copy: the tests run on the
+app itself, record what they would write under `wouldWrite`, and only the owner runs them.
+
+## Test data and personas
+
+Open **Tests**, then the **Test data** tab.
+
+- Per table, the rows the tests start from, in a grid. **Suggest edge rows** fills in rows that break
+  apps, from the field types alone: empty values, zero, a negative number, a long text, letters with
+  diacritics, every choice, month end, a leap day, the days the clocks change. They are kept only
+  when you click **Save**. Give a row a name to point at it from a test.
+- A date may be relative: `@today`, `@today+3d`, `@today-2w`, `@monthEnd`, `@now-2h`. It is worked
+  out on the day of the database each time the copy is filled, so a test still holds a month later.
+  An expectation may use the same words.
+- **Personas** are who a test acts as. A persona has a role of the app, or the groups of your
+  organisation it is in (then the app's role mapping gives it its role, the way it gives a person
+  theirs), and the attributes a row rule reads, such as `region = North`. A row of the test data can
+  be a persona's own (`$by: "persona:north"`), for rules about own rows.
+- Test data is synthetic. The AI writes it from the data model only and never reads a row of the
+  app. If you type a real value, erasing a person by that value (the warehouse erase with
+  `{ subject }`) also takes it out of the test data, the tests and their kept revisions, the kept
+  reports of the check before publication and the logged runs of the tests (it becomes `[erased]`),
+  and drops the test copy. Typed rows have no source key, so an erase by key finds nothing there.
+- An app has at most `STUDIO_APP_TEST_FIXTURE_ROWS` rows of test data, and one table at most
+  `STUDIO_APP_TEST_FIXTURE_PART_BYTES` of it; a save or an import above either is refused.
+
+In a test, `as: "persona:north"` makes it act as that persona (a persona whose role may not run the
+action gets a run that stops at once), and `given` adds rows for this test only:
+`{ "orders": [ { "$key": "o9", "status": "open" } ] }`. In `scope`, `{ "$ref": "orders.o1" }` is the
+row named `o1`.
+
+## Kinds of tests
+
+| Kind | What it tests |
+|------|---------------|
+| Action | One action, from the input you give it (above). |
+| Trigger | One record trigger: the test makes a change in the copy (`write: { table, event: create, values }`, or `update` / `delete` of a named row) and `fired` says how often this trigger would start; `firedAll` counts every trigger. |
+| Public page | One action as a visitor of the app's public page runs it. The action must be on a public screen, and a step a public page refuses makes the test stale. Or the page itself: a public screen opened as the visitor, with steps, as a [screen test](#screen-tests) (in the copy only). |
+| Screen | One screen opened as a person with a role, in the test copy: it follows the steps you give (click, type, wait) and reads what the page shows. See [Screen tests](#screen-tests). |
+| Access | What each role reaches: for every persona with a role, the rows it reads per table against what the app's access rules say (none, own rows, a row rule, every row), and that it cannot change a row another persona made where its role changes only its own rows. Add probes of your own: a persona, a table and how many rows it should read. |
+| Code component | One code component, drawn on its own with the values the test gives it. It reads nothing of the app, so it runs outside the test copy: a round of only these tests opens no copy, and anyone who may edit the app runs it on any server. |
+| Load | What the load of one source makes of rows you give it as test data (no source is contacted): how many rows are written, which are turned away (`rejected`), and the rows the raw table holds afterwards. Needs the data warehouse; only the owner of the app writes, reads and runs it. |
+| Recipe | What the recipe of one model table makes of rows you give the tables under it (raw tables and app tables; a recipe that reads another model table gets the whole chain built from them): the rows, how many, and sums per group. A join on keys that repeat fails the test with the sentence of the join. Needs the data warehouse; only the owner of the app. A recipe that cannot run ends the test as not run to the end, never as passed. |
+| Measure | What a measure answers on the test data (plus rows of the test itself), with a split, a period or a filter, against the numbers you worked out by hand, as a persona: a measure that persona may not see stays out of the answer, and `hidden` says it must. Works without the warehouse. |
+
+The rows of a data test (given and expected) are test data: write synthetic values. They are kept in
+the test, so erasing a person by value takes them out too. A test holds at most
+`STUDIO_APP_DATA_TEST_ROWS` given and `STUDIO_APP_DATA_TEST_EXPECT_ROWS` expected rows (`0` = no
+limit). They run in the test copy only; the failure of a column that names a person shows `[hidden]`
+instead of its value. In the Tests view a data test is a form of grids: type the rows, leave a box
+empty to leave it out of the comparison, and say whether the order counts.
+
+**Checks and changed recipes.** The checks of a model table (`checks`) are not tests: the Tests view and the
+check before publication show them as a line of their own (how the last refresh of that table ended, in counts),
+and they never change a result or the outcome of the check. A recipe that is changed since its table was last
+built is compared with the live table before the new rows take its place: the number of rows and, per group of
+one column, the number of rows and the sums, as counts only (never a group name or a value). Under the policy
+`block` or `warn` of the app a difference above `STUDIO_APP_RECONCILE_TOLERANCE_PCT` (default 0: any) holds the
+new rows exactly like a failing `block` check: the live table stays, and the owner lets the new rows through or
+turns them down; under `off` the run says what differed. The check before publication also says, as a line that
+asks nothing, when a changed recipe or measure reads a table above `STUDIO_APP_GOLIVE_SCAN_ROWS` rows or has no test.
+
+Above the tests, the view names triggers that start on the same change of a table, and a trigger
+whose action writes the table it listens to (each run would start the next).
+
+## Screen tests
+
+A screen test opens one screen of the app in the headless browser, as a **person of your test data**, in
+the test copy. The page is the real app runtime: it draws what that person's role may see, and what a
+click starts runs on the server against the test copy, as that person. Nothing of your real data is read,
+a mail is recorded and never sent, and a call to the outside is answered by the test's mock.
+
+| Part of the test | What it does |
+|------------------|--------------|
+| Screen | The screen to open. A screen the person's role may not open is a **result**, not an error: say `screen.shown` is false and the test passes. |
+| Looks at it as | A persona of the test data. Left empty: the first persona that has a role. A persona by group sees the screen of the role the role mapping gives it. |
+| Window size | Desktop, tablet or phone. One per test; the default is desktop. |
+| Steps | Click a part of the screen, type a value into one, wait for a part or for a text. You pick the part from the list of the screen; an id is never typed. |
+| Checks | What the page shows (the text, whether a part is there, its text, how many there are), the rows the clicks left in the copy, what was sent or recorded, and `screen.shown`. |
+| Buttons against access | The buttons this person sees, against what its role may do in the live version: a role that loses a button fails, and so does a button shown for an action the role may not run. |
+| Look | The page written down as text and compared with a look a person approved (below). |
+
+The page makes **no network request of its own**. Its data is read from the test copy as that person's
+role may read it, and an action goes to the server through one in-process function. A request that leaves
+the page anyway is refused, and the test fails with the request named. A page that never reports that it
+is drawn (a part still shows a loading state) is not a pass: the test says what was missing and ends
+`infra`. A server without a screen renderer says so (`no_renderer`).
+
+When an action a click starts stops, the result says which step of the steps it was, which part of the
+screen was clicked and which step of the action stopped.
+
+### The look of a screen
+
+With **Compare the page with a look a person approved** the page is written down as text (every element,
+its classes and its words, with the clocks and generated numbers masked) and compared with the look a
+person approved. The first run has nothing to compare with: it ends `Error` and the look it drew waits in
+the test's panel. A person approves it there (**Approve the new look**); from then on the test fails when
+the screen looks different, and the panel shows what changed line by line.
+
+- **Only a person approves a look.** The assistant can propose one (`app_propose_baseline`: the test runs
+  once and its drawing waits; one card asks the person), never approve it, and never loosen a test to make
+  it pass.
+- A difference that only comes from the platform (a new version of Bee Flow or its house style) while your
+  app and test data are exactly what the look was approved on **never fails a test**: it is a line of its
+  own in the result, and the person approves the new look when they have seen it.
+- The texts are kept per test, capped by `STUDIO_APP_TEST_SNAPSHOT_BYTES`, travel with an export, a template
+  or a Solution only as the look that was approved (never its history), and arrive as a proposal. When a
+  person is erased by their value, every look that holds it is removed and approved again.
+
+### Duration
+
+Screens are drawn one browser context each, and at most `STUDIO_APP_GOLIVE_SCREEN_CONCURRENCY` (2) at a
+time per server process: the screen tests of every round running on it and the builder's screenshots
+share those slots. The tests of one round run one after the other; the slots keep several rounds and
+screenshots at once from filling the browser. A draw above the limit waits in the queue, in the order
+it came, and never fails for it.
+
+Measured on a development stack (one shared browser, a machine under other load): **forty screen tests
+of one plain screen**, each opening it as a persona, taking one click and reading the page, ran as one
+round in **36 seconds**, about 0.9 s per test. A screen with many components or slow data takes
+longer. A round that reaches `STUDIO_APP_GOLIVE_FAST_BUDGET_MS` ends its remaining tests `infra` and
+says so.
 
 ## Write a test
 
@@ -36,8 +181,8 @@ refused, and the test ends in `error` with the code `outbound_attempted` and the
    - `mock`: per step path, the answer of a step that would reach outside Bee Flow, for example
      `{ "steps[0]": { "text": "Approved" } }`;
    - `expect`: a list of `{ path, op, value }`. A path starts at `ok`, `stopped`, `vars`, `result`,
-     `sent`, `wouldWrite` or `effects`, or at a step (`steps[0].result`). A new test starts with one
-     expectation: the run ends well (`ok is true`).
+     `sent`, `wouldWrite`, `effects`, `rows` or `fired`, or at a step (`steps[0].result`). A new test
+     starts with one expectation: the run ends well (`ok is true`).
 3. Click **Save**.
 
 Click **Run** to run the test (it saves an edit first), or **Run all** above the list. The panel
@@ -255,9 +400,10 @@ closes green. The first publication of an app has nothing to compare with and is
 
 ## Tests travel with the app
 
-An export, an import, a template and a Solution carry the tests and their revisions. Imported tests
-arrive unconfirmed: confirm them again in the Tests view. A test that does not fit the app it
-arrives in (its action is missing) reports an error with a hint when it runs.
+An export, an import, a template and a Solution carry the tests and their revisions, the test
+data with its personas, and the looks a person approved for the screen tests (they arrive as proposals). Imported tests arrive unconfirmed: confirm them again in the Tests view. A
+test that does not fit the app it arrives in (its action is missing) reports an error with a hint
+when it runs; test data that does not fit its data model is left out, and the import says so.
 
 ## Limits
 
@@ -267,7 +413,17 @@ arrives in (its action is missing) reports an error with a hint when it runs.
 | `STUDIO_MCP_RUN_TESTS_MAX` | `100` | Tests one round runs. |
 | `STUDIO_APP_GOLIVE_FAST_BUDGET_MS` | `60000` | Time budget of one round, in milliseconds. `STUDIO_MCP_RUN_TESTS_BUDGET_MS` is the older name and still works when the new one is not set. |
 | `STUDIO_APP_TEST_REVISIONS` | `50` | Revisions kept per test. |
-| `STUDIO_APP_GOLIVE_BUDGET_MS` | `900000` | Time budget of the full round of the check before publication. |
+| `STUDIO_APP_TEST_FIXTURE_ROWS` | `20000` | Rows of test data one app may have. |
+| `STUDIO_APP_DATA_TEST_ROWS` | `2000` | Rows a data test is given. `0` = unlimited. |
+| `STUDIO_APP_DATA_TEST_EXPECT_ROWS` | `2000` | Rows a data test expects. `0` = unlimited. |
+| `STUDIO_APP_RECONCILE_GROUPS` | `100000` | Groups read per table when a changed recipe is compared with the live table. `0` = every group. |
+| `STUDIO_APP_RECONCILE_TOLERANCE_PCT` | `0` | The percentage of groups that may differ before a changed recipe holds the new rows (0: any difference). |
+| `STUDIO_APP_TEST_FIXTURE_PART_BYTES` | `33554432` | Bytes of test data of one table (32 MiB). |
+| `STUDIO_APP_TWIN_IDLE_DAYS` | `30` | Days a test copy is kept without a test run (`0`: kept with the app). |
+| `STUDIO_APP_GOLIVE_SCREEN_CONCURRENCY` | `2` | Screens one server process draws at once, for the screen tests and the builder's screenshots together. Above it a draw waits in the queue (`0`: unlimited). |
+| `STUDIO_APP_TEST_SNAPSHOT_BYTES` | `262144` | Bytes of the text of one approved look of a screen (256 KiB). A larger screen cannot be compared and the test says so (`0`: unlimited). |
+| `STUDIO_APP_GOLIVE_WORKERS` | `1` | Checks before publication one server process runs at once, in a lane of their own. |
+| `STUDIO_APP_GOLIVE_BUDGET_MS` | `900000` | Time budget of the full round of the check before publication. The round runs as a job of the data queue in its own go-live lane. |
 | `STUDIO_APP_GOLIVE_REPORT_DAYS` | `365` | Days a report of the check is kept (`0`: always). |
 | `STUDIO_APP_PUBLISHED_VERSIONS` | `100` | Publications kept in the version history. |
 | `STUDIO_APP_WATCH_HOURS` | `24` | Hours an app is watched after a new version goes live (`0`: no watch; a fraction such as `0.1`, six minutes, for a test stack). |

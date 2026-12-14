@@ -9,8 +9,9 @@
  * by side, so the path is worth pinning rather than remembering.
  */
 
+import { StrictMode } from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const authFetch = vi.fn();
 vi.mock('../../utils/helpers', () => ({
@@ -75,5 +76,67 @@ describe('useDictation', () => {
         });
         await waitFor(() => expect(result.current.error).toBe('No speech detected.'));
         expect(onText).not.toHaveBeenCalled();
+    });
+});
+
+describe('dictation lifecycle', () => {
+    const stopTrack = vi.fn();
+    const media = { getTracks: () => [{ stop: stopTrack }] };
+    const getUserMedia = vi.fn();
+    class Recorder {
+        static latest: Recorder;
+        state = 'inactive';
+        onstop: (() => void) | null = null;
+        ondataavailable: ((event: { data: Blob }) => void) | null = null;
+        static isTypeSupported() { return true; }
+        start() { Recorder.latest = this; this.state = 'recording'; }
+        stop() {
+            this.state = 'inactive';
+            this.ondataavailable?.({ data: new Blob([new Uint8Array(3000)]) });
+            this.onstop?.();
+        }
+    }
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+        vi.stubGlobal('MediaRecorder', Recorder);
+        getUserMedia.mockResolvedValue(media);
+    });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('releases a microphone granted after the field disappeared', async () => {
+        const { result, unmount } = renderHook(() => useDictation());
+        let starting: Promise<void>;
+        act(() => { starting = result.current.start(); });
+        unmount();
+        await act(async () => { await starting; });
+        expect(stopTrack).toHaveBeenCalledOnce();
+        expect(authFetch).not.toHaveBeenCalled();
+    });
+
+    it('discards the recording on cancellation and while navigating away', async () => {
+        const { result, unmount } = renderHook(() => useDictation());
+        await act(() => result.current.start());
+        act(() => { result.current.cancel(); });
+        expect(result.current.state).toBe('idle');
+        await act(() => result.current.start());
+        unmount();
+        Recorder.latest.stop();
+        expect(stopTrack).toHaveBeenCalledTimes(2);
+        expect(authFetch).not.toHaveBeenCalled();
+    });
+
+    it('inserts into the latest field even when the value changed while recording', async () => {
+        authFetch.mockResolvedValue(okResponse({ text: 'extra' }));
+        const first = vi.fn(), latest = vi.fn();
+        const { result, rerender } = renderHook(({ onText }) => useDictation({ onText }), {
+            initialProps: { onText: first }, wrapper: StrictMode,
+        });
+        await act(() => result.current.start());
+        rerender({ onText: latest });
+        await act(async () => { result.current.stop(); });
+        expect(first).not.toHaveBeenCalled();
+        expect(latest).toHaveBeenCalledWith('extra');
+        expect(stopTrack).toHaveBeenCalledOnce();
     });
 });

@@ -1,0 +1,79 @@
+.studio-preview-controls {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    color: var(--ui-text-muted);
+    font-size: 12px;
+}
+.studio-preview-controls .studio-search { margin-right: auto; }
+.studio-preview-grid {
+    overflow: auto;
+    border-radius: 9px;
+    border: 1px solid var(--ui-border);
+    max-height: 52dvh;
+    min-width: 0;
+    max-width: 100%;
+    overscroll-behavior: contain;
+    font-variant-numeric: tabular-nums;
+}
+.studio-preview-grid table { border-collapse: separate; border-spacing: 0; }
+.studio-preview-grid th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    vertical-align: top;
+    min-width: 165px;
+    max-width: 220px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--ui-border);
+    background-color: color-mix(in srgb, var(--ui-text) 3%, var(--ui-bg-surface));
+}
+.studio-preview-grid th + th, .studio-preview-grid td + td { border-left: 1px solid var(--ui-border); }
+.studio-preview-grid td {
+    border-bottom: 1px solid var(--ui-border);
+    color: var(--ui-text);
+    font-size: 13px;
+    padding: 7px 12px;
+}
+.studio-preview-grid td[data-type=number] { text-align: right; }
+.studio-preview-grid tbody tr:last-child td { border-bottom: 0; }
+.studio-preview-grid tbody tr:nth-child(even) { background: color-mix(in srgb, var(--ui-text) 2%, transparent); }
+.studio-preview-grid tbody tr:hover { background-color: var(--studio-tint, var(--ui-bg-subtle)); }
+.studio-column-head { width: 100%; max-width: 190px; overflow-wrap: anywhere; }
+.studio-column-head > :first-child { color: var(--ui-text); font-size: 13px; font-weight: 650; }
+.studio-column-head button:first-child { color: var(--studio-blue, var(--ui-text)); cursor: pointer; }
+.studio-column-head > :not(:first-child) { font-size: 11.5px; line-height: 16px; }
+.studio-column-head > span:last-child > *, .studio-column-head > span:last-child .truncate { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.studio-column-head progress { display: block; width: 100%; height: 4px; appearance: none; border: 0; margin: 3px 0; }
+.studio-column-head progress::-webkit-progress-bar { background-color: var(--ui-border); border-radius: 4px; }
+.studio-column-head progress::-webkit-progress-value { background: var(--studio-teal, #0d8c79); border-radius: 4px; }
+.studio-column-head progress::-moz-progress-bar { background: var(--studio-teal, #0d8c79); border-radius: 4px; }
+.studio-preview-grid[data-profiles=false] .studio-column-head > :not(:first-child, :last-child) { display: none; }
+.studio-preview-grid[data-profiles=false] th { min-width: 150px; }
+
+.studio-filter-trigger {
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--ui-border); border-radius: 6px; flex: none;
+    width: 26px; height: 24px; cursor: pointer; color: var(--ui-text-muted);
+    background-color: var(--ui-bg-surface);
+}
+.studio-filter-trigger:is(:hover, [aria-expanded=true]) { color: var(--ui-text); border-color: var(--accent-primary); }
+.studio-filter-menu {
+    padding: 12px; color: var(--ui-text); font-size: 13px; font-weight: normal;
+    display: flex; flex-direction: column; gap: 8px; text-align: left;
+}
+.studio-filter-order { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.studio-filter-order > button { padding-inline: 5px; }
+.studio-filter-values { display: flex; flex-direction: column; min-width: 0; gap: 9px; }
+.studio-filter-values legend { font-weight: 580; padding: 8px 0; border-top: 1px solid var(--ui-border); width: 100%; }
+.studio-filter-values p { color: var(--ui-text-muted); font-size: 12px; line-height: 1.4; }
+.studio-filter-list {
+    border: 1px solid var(--ui-border); max-height: min(215px, 30vh); overflow-y: auto;
+    border-radius: 7px; padding: 4px; overscroll-behavior: contain;
+}
+.studio-filter-list label { display: flex; align-items: center; cursor: pointer; gap: 9px; padding: 6px; border-radius: 5px; }
+.studio-filter-list label:hover { background-color: var(--ui-bg-subtle); }
+.studio-filter-list label:has(:checked) { background-color: color-mix(in srgb, var(--accent-primary) 8%, transparent); }
+.studio-filter-list small { color: var(--ui-text-muted); font-size: 12px; margin-left: auto; font-variant-numeric: tabular-nums; }

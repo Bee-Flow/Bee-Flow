@@ -22,7 +22,7 @@ export function validateTierChoice(field: string, fs: { maxLen?: number }, value
     const invalid = () => pushE({
         code: 'action.step_field_invalid', severity: 'error', path,
         message: `\`${field}\` is a tier name or {kind:"formula",expr}.`,
-        hint: 'Use "fast", "standard" or "thinking", or a formula such as {"kind":"formula","expr":"params.quick ? \'fast\' : \'thinking\'"}.',
+        hint: 'Use "fast", "thinking" or "pro" (deep thinking), or a formula such as {"kind":"formula","expr":"params.quick ? \'fast\' : \'thinking\'"}.',
     });
     if (typeof value === 'string') {
         if (fs.maxLen && value.length > fs.maxLen) pushE({ code: 'action.step_field_invalid', severity: 'error', path, message: `\`${field}\` is ${value.length} chars — the maximum is ${fs.maxLen}.`, hint: 'Shorten it.' });

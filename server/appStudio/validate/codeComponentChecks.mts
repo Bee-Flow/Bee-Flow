@@ -19,6 +19,7 @@
  *   code_component.raw_table         a binding on a raw table (never: raw data is the warehouse's),
  *                                    under any prop
  *   code_component.public_screen     a component that is not public, placed on a public screen
+ *   screen.code_shape / code_public  a code screen's shape, and never on a public page (../code/codeScreen.mts)
  *   (queries, public code, outbound events, result shapes: ./codeCapabilityChecks.mts)
  *   code.not_built                  components are declared, but there is no build
  *   code.build_stale                 the build was made for other component schemas
@@ -30,6 +31,7 @@
 import { createRequire } from 'node:module';
 import { BINDING_SHAPE_KINDS, codeComponentNodes, componentDecl, isObject, schemaHash } from '../code/codeComponents.mts';
 import { checkPublicDeclaration, checkPublicInstance, checkQueries, checkResultShapes } from './codeCapabilityChecks.mts';
+import { checkCodeScreens, publicScreenIds } from '../code/codeScreen.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { DATA_BINDING_KINDS } = nodeRequire('../collectDataBindings') as { DATA_BINDING_KINDS: Set<string> };
@@ -49,7 +51,7 @@ export interface CodeCheckCtx {
 }
 
 /** A field type of the data model as a shape type (code/codeComponents.mts SHAPE_FIELD_TYPES). */
-const SHAPE_OF_FIELD: Readonly<Record<string, string>> = Object.freeze({
+export const SHAPE_OF_FIELD: Readonly<Record<string, string>> = Object.freeze({
     text: 'string', richtext: 'string', select: 'string', user: 'string', relation: 'string',
     number: 'number', autonumber: 'number', rollup: 'number',
     bool: 'boolean', date: 'date', datetime: 'date', multiselect: 'string[]',
@@ -212,14 +214,6 @@ function checkRef(kind: 'events' | 'vars' | 'targets', name: string, ref: unknow
     }
 }
 
-/** The ids of the screens a public page shows (its entry screen and publicAccess.screenIds), or an empty set. */
-function publicScreens(def: Obj): Set<string> {
-    const pa = isObject(def.publicAccess) ? def.publicAccess : {};
-    const ids = Array.isArray(pa.screenIds) ? pa.screenIds.filter((s): s is string => typeof s === 'string') : [];
-    if (typeof pa.entryScreenId === 'string') ids.push(pa.entryScreenId);
-    return new Set(ids);
-}
-
 function nodesByScreen(def: Obj): Array<{ screenId: string; path: string; node: Obj; props: Obj }> {
     const out: Array<{ screenId: string; path: string; node: Obj; props: Obj }> = [];
     (Array.isArray(def.screens) ? def.screens : []).forEach((screen, si) => {
@@ -234,7 +228,7 @@ function nodesByScreen(def: Obj): Array<{ screenId: string; path: string; node: 
 /** Every finding about the code components of `def`. `dataModel` is undefined when the caller has none. */
 export function checkCodeComponents(def: Obj, dataModel: unknown, ctx: CodeCheckCtx & Obj, validateBinding: ValidateBinding): void {
     const placed = nodesByScreen(def);
-    const pub = publicScreens(def);
+    const pub = publicScreenIds(def);
     const bindingCheck = (name: string, decl: Obj, value: unknown, path: string): void => checkBinding(name, decl, value, path, { ...ctx, dataModel, validateBinding });
     for (const { screenId, path, props } of placed) {
         const decl = componentDecl(def, props.component);
@@ -256,6 +250,7 @@ export function checkCodeComponents(def: Obj, dataModel: unknown, ctx: CodeCheck
     for (const [name, decl] of Object.entries(isObject(def.codeComponents) ? def.codeComponents : {})) {
         if (isObject(decl)) checkPublicDeclaration(name, decl, ctx);
     }
+    checkCodeScreens(def, ctx.pushE);
     checkCodeBuild(def, ctx);
 }
 

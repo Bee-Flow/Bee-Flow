@@ -43,20 +43,22 @@ const mockStudioAppStore = {
 
 // ── Require-cache injection (before builderTools loads) ─────────────
 
+// Keyed by the resolved file, not the request text: the render service is reached through
+// appStudio/screenRenderer.mts ('../services/appStudioRender'), the store from builderTools/.
 const MOCKS = {
-    '../../services/appStudioRender': mockRenderService,
-    '../../stores/studioAppStore': mockStudioAppStore,
+    [require.resolve('../services/appStudioRender')]: mockRenderService,
+    [require.resolve('../stores/studioAppStore')]: mockStudioAppStore,
 };
 const MOCK_IDS = {};
-for (const [request, exportsObj] of Object.entries(MOCKS)) {
-    const mockId = `mock:${request}`;
-    MOCK_IDS[request] = mockId;
+for (const [file, exportsObj] of Object.entries(MOCKS)) {
+    const mockId = `mock:${file}`;
+    MOCK_IDS[file] = mockId;
     require.cache[mockId] = { id: mockId, filename: mockId, loaded: true, exports: exportsObj };
 }
 const originalResolve = Module._resolveFilename;
 Module._resolveFilename = function (request, parent, ...rest) {
-    if (Object.prototype.hasOwnProperty.call(MOCK_IDS, request)) return MOCK_IDS[request];
-    return originalResolve.call(this, request, parent, ...rest);
+    const file = originalResolve.call(this, request, parent, ...rest);
+    return Object.prototype.hasOwnProperty.call(MOCK_IDS, file) ? MOCK_IDS[file] : file;
 };
 
 const { applyToolCall, TOOL_SCHEMAS, MUTATING_TOOLS, _test } = require('./builderTools');

@@ -26,14 +26,13 @@ describe.each(Object.entries(fixtures))('logic rows on %s', (_name, def) => {
         for (const opts of [undefined, { titleFor }]) {
             expect(port.logicRows(def, opts as never)).toEqual(web.default?.(def, opts));
         }
-        // With a translator the web still names actions in English (its
-        // describeAction takes no t); the port translates them too, under
-        // mobile.app_studio.action.*. Everything else is the same text.
-        const translated = JSON.stringify(port.logicRows(def, { titleFor, t: shout })).replace(
-            /\[mobile\.app_studio\.action\.[a-z_]+\] /g,
-            '',
-        );
-        expect(JSON.parse(translated)).toEqual(web.default?.(def, { titleFor, t: shout }));
+        // With a translator both name actions in the reader's language, each under
+        // its own keys (the web studio_apps_insp.labels.*, the port
+        // mobile.app_studio.action.*): compared without those marks, the
+        // English text is the same, and so is everything else.
+        const unmarked = (rows: unknown, keys: RegExp) => JSON.parse(JSON.stringify(rows).replace(keys, ''));
+        expect(unmarked(port.logicRows(def, { titleFor, t: shout }), /\[mobile\.app_studio\.action\.[a-z_]+\] /g))
+            .toEqual(unmarked(web.default?.(def, { titleFor, t: shout }), /\[studio_apps_insp\.labels\.[a-z_]+\] /g));
         expect(port.countWiredLogic(def)).toBe(web.countWiredLogic?.(def));
         const rows = port.logicRows(def);
         const notices = [
@@ -53,6 +52,53 @@ describe.each(Object.entries(fixtures))('logic rows on %s', (_name, def) => {
         }
         expect(port.actionOptions(def, { titleFor })).toEqual(webLabels.actionOptions?.(def, titleFor));
         expect([...port.collectBoundTableIds(def)]).toEqual([...(web.collectBoundTableIds?.(def) as Set<string>)]);
+    });
+});
+
+describe('saved app behavior on both clients', () => {
+    const app: AppDefinition = {
+        codeComponents: { TaskList: { events: { finish: { label: 'Close job' }, showDetails: {} } } },
+        screens: [{
+            id: 'jobs', name: 'Jobs', events: { onOpen: ['read', 'show'] },
+            timers: [{ actionId: 'read', everySeconds: 30 }],
+            sections: [{ id: 'main', children: [
+                { id: 'work', type: 'work_queue', props: { title: 'Today' }, onChange: 'update' },
+                { id: 'list', type: 'code_component', props: { component: 'TaskList', events: { finish: 'update' } } },
+                { id: 'preview', type: 'custom_block', props: { block: {
+                    template: '<button data-emit="refresh">Refresh</button>', events: { refresh: 'read', stale: 'unused' },
+                } } },
+            ] }],
+        }],
+        watchers: [{ id: 'search', actionId: 'read', expr: 'vars.search' }],
+        triggers: [{ id: 'night', kind: 'schedule', actionId: 'read', enabled: false }],
+        actions: {
+            read: { kind: 'refresh' }, show: { kind: 'toast' }, unused: { kind: 'toast' },
+            update: { kind: 'sequence', steps: [{
+                kind: 'condition', then: [{ kind: 'call_action', actionId: 'save' }],
+                onError: { steps: [{ kind: 'call_action', actionId: 'report' }] },
+            }] },
+            save: { kind: 'call_action', actionId: 'update' },
+            report: { kind: 'toast' },
+        },
+    };
+
+    it('keeps the event order and labels, including declared events without an action', () => {
+        const rows = port.logicRows(app);
+        expect(rows).toEqual(web.default?.(app));
+        expect(rows.filter(r => r.event === 'onOpen').map(r => r.actionId)).toEqual(['read', 'show']);
+        expect(rows.find(r => r.event === 'onChange')).toMatchObject({ surfaceLabel: 'Today', when: 'When someone uses the task action' });
+        expect(rows.find(r => r.event === 'finish')).toMatchObject({ actionId: 'update', when: 'On “Close job”' });
+        expect(rows.find(r => r.event === 'showDetails')).toMatchObject({ wired: false, when: 'On “show Details”' });
+        expect(rows.find(r => r.kind === 'trigger')?.when).toBe('On a schedule (off)');
+    });
+
+    it('walks error handlers, stops on a cycle and ignores a stale template binding', () => {
+        const rows = port.logicRows(app);
+        expect(rows.filter(r => r.kind === 'call').map(r => [r.parentActionId, r.actionId])).toEqual([
+            ['update', 'save'], ['update', 'report'], ['save', 'update'],
+        ]);
+        expect(rows.filter(r => r.kind === 'orphan_action').map(r => r.actionId)).toEqual(['unused']);
+        expect(port.countWiredLogic(app)).toBe(web.countWiredLogic?.(app));
     });
 });
 

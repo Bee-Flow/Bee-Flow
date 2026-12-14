@@ -19,7 +19,9 @@ const SCREEN_SPEC = {
     maxWidth: { type: 'enum', values: ['narrow', 'medium', 'wide', 'full'], default: 'medium' },
     // v2 (optional): a layout hint for the renderer; visibleToRoles gates the
     // whole screen by role KEY (role definitions live server-side, not here).
-    kind: { type: 'enum', values: [null, 'dashboard'], default: null },
+    // Schema 5: 'code', a whole screen written as code. Its one section holds one code_component
+    // node that fills the screen (code/codeScreen.mts); never on a public page, a note on a phone.
+    kind: { type: 'enum', values: [null, 'dashboard', 'code'], default: null, valuesSince: { code: 5 } },
     // v3 (optional): one line saying what the screen is FOR. Written once,
     // shown in four places — the mega-menu panel, the mobile drawer, the
     // sidebar tooltip when collapsed, and the screen inspector. Short on

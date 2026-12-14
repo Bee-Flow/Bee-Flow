@@ -18,19 +18,34 @@
  *     them makes the answer stale.
  * An answer older than STUDIO_MEASURE_CACHE_SECONDS is computed again; an app keeps at most
  * STUDIO_MEASURE_CACHE_MAX_BYTES_PER_APP of answers (the oldest go first).
+ *
+ * THE QUESTION LOG. Every read, a cached one too, is counted under the shape it asks of each model
+ * table, with its time and whether it was stopped (warehouse/questionLog.mts): no value, no viewer.
+ *
+ * SUMMARY TABLES. A query a summary table of its fact table can answer, as the same numbers, reads the
+ * summary (core/dataEngine/measures/summaryChoice.mts); the answer names it (`answeredFrom`) and so does
+ * the question log. A summary is used only when it was built from the data version the fact table has
+ * now (its refresh records that version, warehouse/summaryFreshness.mts); one that is behind is not, the
+ * fact table answers and the log counts the read as `behind`.
  */
 
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 
+import { applyContext } from '../core/dataEngine/measures/measureContext.mts';
 import { compileMeasureQuery, MeasureQueryError, type MeasureQuery, type CompiledMeasureQuery } from '../core/dataEngine/measures/measureCompiler.mts';
 import { measureLimit } from '../core/dataEngine/measures/measureLimits.mts';
 import { findTable, type Model, type Table } from '../core/dataEngine/measures/measurePaths.mts';
 import { assertPgEngine } from './engineGate.mts';
 import { measureCacheStore, type MeasureCacheStore } from '../stores/studioAppData/measureCache.mts';
-import { calendarOf, calendarStamp, CALENDAR_STAMP_SQL } from '../core/dataEngine/measures/calendarTable.mts';
+import { calendarOf, calendarStamp, todayIn, CALENDAR_STAMP_SQL } from '../core/dataEngine/measures/calendarTable.mts';
 import { namedSplitColumns } from './measureColumnNames.mts';
 import { queueCalendarBuild, type QueueCalendar } from './dataModel/measureCalendarSave.mts';
+import { recordQuestion, type QuestionRecord } from './warehouse/questionLog.mts';
+import { measureShapes } from './warehouse/questionShape.mts';
+import { answeredFromOf, chooseSummary } from '../core/dataEngine/measures/summaryChoice.mts';
+import { isSummaryFresh } from './warehouse/summaryFreshness.mts';
+import { isQueryTimeout } from '../core/dataEngine/queryTimeout.mts';
 // The data job that builds the calendar table registers itself with the queue's worker.
 import './measureCalendar.mts';
 
@@ -62,6 +77,10 @@ export type MeasureAnswer = {
     truncated: boolean;
     cached: boolean;
     asOf: string;
+    /** The filters of the screen's context this query could not follow (by name): the visual says it is not filtered by them. */
+    contextSkipped?: string[];
+    /** The summary table that answered in place of the fact table (summaryChoice.mts); absent: the fact table did. */
+    answeredFrom?: ReturnType<typeof answeredFromOf>;
 };
 
 type QueryFn = (ownerScope: string, appId: string, sql: string, params: unknown[], opts: { kind: string }) => Promise<{ rows: Record<string, unknown>[] }>;
@@ -79,9 +98,11 @@ export type MeasureReadDeps = {
      * else the app's format), null for none. Part of the cache key: a day bucket is a day in it.
      */
     timeZone(app: { id: string }): Promise<string | null>;
+    /** Count a question that ran or a cached answer (warehouse/questionLog.mts); absent: not counted. */
+    logQuestion?(rec: QuestionRecord): void;
 };
 
-function realDeps(): MeasureReadDeps {
+export function realDeps(): MeasureReadDeps {
     const db = nodeRequire('../stores/studioAppDbStore') as { query: QueryFn };
     const data = nodeRequire('../stores/studioAppDataStore') as { getDataModel(appId: string, userId: string): Promise<{ dataVersions?: Record<string, unknown> } | null> };
     return {
@@ -99,6 +120,7 @@ function realDeps(): MeasureReadDeps {
         cache: measureCacheStore(),
         now: () => new Date(),
         queueCalendar: queueCalendarBuild,
+        logQuestion: recordQuestion,
         timeZone: (app) => {
             const { readAppTimeZone } = nodeRequire('../stores/lib/appTimeZone.mts') as { readAppTimeZone(run: unknown, appId: string): Promise<string | null> };
             // As the transaction's own lookup: a failed read falls back to no zone, the session's.
@@ -174,41 +196,113 @@ export function cacheKeyOf(ctx: MeasureReadCtx, compiled: CompiledMeasureQuery, 
     };
 }
 
-/** Run a measure query for the viewer in `ctx`. Throws MeasureQueryError (422) and engine_pg_required (409). */
-export async function runMeasureRead(ctx: MeasureReadCtx, query: MeasureQuery, opts: { refresh?: boolean; deps?: MeasureReadDeps } = {}): Promise<MeasureAnswer> {
-    const deps = opts.deps ?? realDeps();
-    await deps.assertEngine(ctx.app);
-    const who = { role: ctx.role ?? null, viewer: ctx.viewer ?? {} };
-    const compiled = compileMeasureQuery(ctx.model, query, who);
-    // The split columns named by their fields, for a table's headers (measureColumnNames.mts); the key stays as it is.
-    const base = { columns: namedSplitColumns(ctx.model, query, compiled.columns), omitted: compiled.omitted };
-    if (!compiled.sql) return { ...base, rows: [], truncated: false, cached: false, asOf: deps.now().toISOString() };
+/**
+ * The screen's filters joined to the query's own: what they stand for is in the statement and its
+ * parameters, so in the cache key. `contextSkipped` is set only for a query that had a context.
+ */
+async function withReportContext(ctx: MeasureReadCtx, asked: MeasureQuery, who: { role: string | null; viewer: Record<string, unknown> }, deps: MeasureReadDeps) {
+    const zone = await deps.timeZone(ctx.app);
+    const { query, skipped } = applyContext(ctx.model, asked, who, { zone, today: todayIn(zone ?? calendarOf(ctx.model)?.timeZone, deps.now()) });
+    const hasContext = (asked as { context?: unknown }).context !== undefined && (asked as { context?: unknown }).context !== null;
+    return { query, zone, contextSkipped: hasContext ? { contextSkipped: skipped } : {} };
+}
 
-    // A cached answer too rests on the table: checked before the cache, so no answer of another calendar is served.
-    if (compiled.calendar) await assertCalendarCurrent(ctx, deps);
-    const key = cacheKeyOf(ctx, compiled, who, await deps.timeZone(ctx.app));
-    const versionKey = versionKeyOf(await deps.dataVersions(ctx.app), compiled.tablesRead);
-    if (deps.cache && !opts.refresh) {
-        const hit = await deps.cache.get(key, versionKey, measureLimit('cacheSeconds'));
-        if (hit && Array.isArray(hit.result.rows)) {
-            return { ...base, rows: hit.result.rows as Record<string, unknown>[], truncated: hit.result.truncated === true, cached: true, asOf: hit.computedAt ?? deps.now().toISOString() };
+/**
+ * Counts the question in the question log under the shape it asks of each model table (no value, no
+ * viewer: warehouse/questionShape.mts). Never fails the read.
+ */
+function questionCounter(ctx: MeasureReadCtx, query: MeasureQuery, deps: MeasureReadDeps, source: Source): (ms: number, o: { cached?: boolean; stopped?: boolean }) => void {
+    return (ms, o) => {
+        if (!deps.logQuestion) return;
+        try {
+            for (const shape of measureShapes(ctx.model, query)) {
+                deps.logQuestion({
+                    appId: ctx.app.id, orgId: ctx.orgId ?? ctx.app.organizationId ?? null, shape, ms, cached: o.cached === true, stopped: o.stopped === true,
+                    ...(source.summary ? { summary: String(source.summary.table.id) } : {}), ...(source.behind ? { behind: true } : {}),
+                });
+            }
+        } catch (err) { bestEffort('appStudio/measureRead:questionLog', err); }
+    };
+}
+
+/** The statement a read runs: the fact table's, or a summary's that gives the same answer (the header). */
+type Source = { compiled: CompiledMeasureQuery; model: unknown; summary: Extract<ReturnType<typeof chooseSummary>, { model: unknown }>['summary'] | null; behind: boolean };
+
+const sameAnswerShape = (a: CompiledMeasureQuery, b: CompiledMeasureQuery): boolean => JSON.stringify([a.columns, a.omitted, a.limit]) === JSON.stringify([b.columns, b.omitted, b.limit]);
+
+/** The fact table's statement, or the summary's when one answers and is fresh; a summary that fails to compile is passed over. */
+function sourceOf(ctx: MeasureReadCtx, query: MeasureQuery, who: { role: string | null; viewer: Record<string, unknown> }, base: CompiledMeasureQuery, versions: Record<string, unknown>): Source {
+    const fromBase: Source = { compiled: base, model: ctx.model, summary: null, behind: false };
+    try {
+        const choice = chooseSummary(ctx.model, query, who, { fresh: (s) => isSummaryFresh(versions, s) });
+        if ('fallback' in choice) {
+            if (choice.fallback === 'stale') log().debug(`[measures] app ${ctx.app.id}: the summary ${String(choice.summary?.table.id)} is behind its table; the table answers`);
+            return { ...fromBase, behind: choice.fallback === 'stale' };
         }
+        const compiled = compileMeasureQuery(choice.model, choice.query as MeasureQuery, who);
+        return compiled.sql && sameAnswerShape(compiled, base) ? { compiled, model: choice.model, summary: choice.summary, behind: false } : fromBase;
+    } catch (err) {
+        bestEffort('appStudio/measureRead:summary', err);
+        return fromBase;
     }
+}
+const log = () => nodeRequire('../telemetry/log.js') as { debug: (...a: unknown[]) => void };
 
-    const asOf = deps.now().toISOString();
+/** Keep an answer in the cache; a cache that cannot keep it never fails the read. */
+async function keepAnswer(deps: MeasureReadDeps, key: ReturnType<typeof cacheKeyOf>, versionKey: string, result: { rows: Record<string, unknown>[]; truncated: boolean }): Promise<void> {
+    if (!deps.cache) return;
+    try {
+        await deps.cache.put(key, versionKey, result, { maxBytes: measureLimit('cacheBytesPerApp'), maxAgeSeconds: measureLimit('cacheSeconds') });
+    } catch (err) { bestEffort('appStudio/measureRead:cache', err); }
+}
+
+/** The rows of the statement, counted in the question log; its failure as the refusal a person reads. */
+async function runStatement(ctx: MeasureReadCtx, compiled: CompiledMeasureQuery, deps: MeasureReadDeps, counted: ReturnType<typeof questionCounter>): Promise<Record<string, unknown>[]> {
+    const started = performance.now();
     const { rows } = await deps.query(ctx.ownerScope, ctx.app.id, compiled.sql, compiled.params, { kind: 'measure' }).catch(async (err: unknown) => {
+        if (isQueryTimeout(err)) counted(performance.now() - started, { stopped: true });
         // The calendar table is not built yet (a new calendar, an app moved here): build it, and say so.
         if (compiled.calendar && errorCode(err) === '42P01') throw await calendarBuilding(ctx, deps);
         // A value the database cannot compute with (the save and the compiler refuse what they can
         // see): a refusal with a fixed sentence, never the database's own text, which quotes values.
         throw isDataError(err) ? new MeasureQueryError('a measure of this query does not compute over the values of its fields; check the types of the fields it reads') : err;
     });
+    counted(performance.now() - started, {});
+    return rows;
+}
+
+/** Run a measure query for the viewer in `ctx`. Throws MeasureQueryError (422) and engine_pg_required (409). */
+export async function runMeasureRead(ctx: MeasureReadCtx, asked: MeasureQuery, opts: { refresh?: boolean; deps?: MeasureReadDeps } = {}): Promise<MeasureAnswer> {
+    const deps = opts.deps ?? realDeps();
+    await deps.assertEngine(ctx.app);
+    const who = { role: ctx.role ?? null, viewer: ctx.viewer ?? {} };
+    const { query, contextSkipped, zone } = await withReportContext(ctx, asked, who, deps);
+    const factCompiled = compileMeasureQuery(ctx.model, query, who);
+    // The split columns named by their fields, for a table's headers (measureColumnNames.mts); the key stays as it is.
+    const base = { columns: namedSplitColumns(ctx.model, query, factCompiled.columns), omitted: factCompiled.omitted };
+    if (!factCompiled.sql) return { ...base, rows: [], truncated: false, cached: false, asOf: deps.now().toISOString(), ...contextSkipped };
+
+    // A cached answer too rests on the table: checked before the cache, so no answer of another calendar is served.
+    if (factCompiled.calendar) await assertCalendarCurrent(ctx, deps);
+    const versions = await deps.dataVersions(ctx.app);
+    const source = sourceOf(ctx, query, who, factCompiled, versions);
+    const compiled = source.compiled;
+    const answeredFrom = source.summary ? { answeredFrom: answeredFromOf(source.summary) } : {};
+    const key = cacheKeyOf({ ...ctx, model: source.model }, compiled, who, zone);
+    const versionKey = versionKeyOf(versions, compiled.tablesRead);
+    const counted = questionCounter(ctx, query, deps, source);
+    if (deps.cache && !opts.refresh) {
+        const hit = await deps.cache.get(key, versionKey, measureLimit('cacheSeconds'));
+        if (hit && Array.isArray(hit.result.rows)) {
+            counted(0, { cached: true });
+            return { ...base, rows: hit.result.rows as Record<string, unknown>[], truncated: hit.result.truncated === true, cached: true, asOf: hit.computedAt ?? deps.now().toISOString(), ...contextSkipped, ...answeredFrom };
+        }
+    }
+
+    const asOf = deps.now().toISOString();
+    const rows = await runStatement(ctx, compiled, deps, counted);
     const truncated = rows.length > compiled.limit;
     const kept = truncated ? rows.slice(0, compiled.limit) : rows;
-    if (deps.cache) {
-        try {
-            await deps.cache.put(key, versionKey, { rows: kept, truncated }, { maxBytes: measureLimit('cacheBytesPerApp'), maxAgeSeconds: measureLimit('cacheSeconds') });
-        } catch (err) { bestEffort('appStudio/measureRead:cache', err); /* a cache that cannot keep an answer never fails the read */ }
-    }
-    return { ...base, rows: kept, truncated, cached: false, asOf };
+    await keepAnswer(deps, key, versionKey, { rows: kept, truncated });
+    return { ...base, rows: kept, truncated, cached: false, asOf, ...contextSkipped, ...answeredFrom };
 }

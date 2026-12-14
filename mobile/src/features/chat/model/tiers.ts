@@ -35,15 +35,13 @@ export type TierMap = Record<TierKey, TierInfo>;
 /**
  * Display names for the built-in tiers.
  *
- * Deliberately a lookup rather than a prettify-the-key function: `standard` →
- * "Flow" and `pro` → "Deep Thinking" are not derivable, and a user who sees
- * "Standard" on the phone and "Flow" on the web will reasonably think they are
- * different things.
+ * Deliberately a lookup rather than a prettify-the-key function: `pro` →
+ * "Deep Thinking" is not derivable, and a user who sees "Pro" on the phone and
+ * "Deep Thinking" on the web will reasonably think they are different things.
  */
 const BUILT_IN_LABELS: Record<string, string> = {
     auto: 'Auto',
     fast: 'Fast',
-    standard: 'Flow',
     swarm: 'Investigate',
     thinking: 'Think',
     writer: 'Write',
@@ -59,7 +57,6 @@ const BUILT_IN_LABELS: Record<string, string> = {
 const BUILT_IN_DESCRIPTIONS: Record<string, string> = {
     auto: 'Optimal choice',
     fast: 'Quick answers',
-    standard: 'Multi-stage orchestration',
     swarm: 'Looks things up in several places and writes an answer with sources',
     thinking: 'Complex problems',
     writer: 'Long-form content',
@@ -82,7 +79,7 @@ export function tierDescription(key: TierKey, info?: TierInfo): string {
 
 /**
  * The tiers that sit on a single "how hard should it think" axis, shallowest
- * first (tierMeta.ts DEPTH_TIER_KEYS on the web). Flow, Write and custom tiers
+ * first (tierMeta.ts DEPTH_TIER_KEYS on the web). Write and custom tiers
  * are KINDS of work, not depths: putting Write between Think and Deep Thinking
  * on a slider would assert a ranking that does not exist. They render as pills
  * under the track instead.
@@ -111,7 +108,10 @@ export function splitTiers(map: TierMap): { stops: TierKey[]; others: TierKey[] 
  * first — with anything unrecognised (custom tiers) after the built-ins in
  * whatever order the server sent them.
  */
-const DEPTH_ORDER = ['auto', 'fast', 'standard', 'thinking', 'writer', 'pro', 'deep_thinking', 'swarm'];
+const DEPTH_ORDER = ['auto', 'fast', 'thinking', 'writer', 'pro', 'deep_thinking', 'swarm'];
+
+/** Tiers the product no longer offers, each read as the tier that took its place (the server's core/entitlements/retiredTiers.mts). */
+const RETIRED_TIERS: Readonly<Record<string, string>> = Object.freeze({ standard: 'thinking' });
 
 export function orderTiers(map: TierMap): TierKey[] {
     const keys = Object.keys(map);
@@ -130,6 +130,9 @@ export function orderTiers(map: TierMap): TierKey[] {
  */
 export function reconcileTier(stored: TierKey | null, map: TierMap): TierKey {
     if (stored && Object.prototype.hasOwnProperty.call(map, stored)) return stored;
+    // A remembered retired tier (`standard`, the Flow tier) is the tier that replaced it.
+    const replacement = stored ? RETIRED_TIERS[stored] : undefined;
+    if (replacement && Object.prototype.hasOwnProperty.call(map, replacement)) return replacement;
     if (Object.prototype.hasOwnProperty.call(map, 'auto')) return 'auto';
     return orderTiers(map)[0] ?? 'auto';
 }

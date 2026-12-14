@@ -38,6 +38,7 @@ interface ComboBoxProps {
     selectedIds: ComboId[];
     onPick: (id: ComboId) => void;
     onRemove: (id: ComboId) => void;
+    onQueryChange?: (text: string) => void;
     multiple?: boolean;
     disabled?: boolean;
     placeholder?: string | null;
@@ -82,19 +83,7 @@ export const CANDIDATE_LIMIT = 500;
 // How many options the list shows at once after filtering.
 const VISIBLE_OPTIONS = 50;
 
-export default function ComboBox({
-    id, label, required = false, error = null,
-    options, selectedIds, onPick, onRemove,
-    multiple = false, disabled = false, placeholder = null,
-    isLoading = false, loadError = null,
-    emptyText = null, disabledText = null,
-    renderOption = null, renderChip = null,
-    pinned = null, part,
-}: ComboBoxProps) {
-    const { t } = useTranslation();
-    const pc = (name: string) => (part ? ` bfa-${part}__${name}` : '');
-    const placeholderText = placeholder ?? t('studio_apps_runtime.inputs.combo_search', 'Search…');
-    const emptyMessage = emptyText ?? t('studio_apps_runtime.inputs.combo_no_matches', 'No matches.');
+function useCombo({ id, options, selectedIds, onPick, onQueryChange, multiple, isLoading, loadError, pinned }: ComboBoxProps) {
     const [query, setQuery] = useState('');
     const [open, setOpen] = useState(false);
     // Which option the arrow keys are on. Without this the list is pointer-only
@@ -102,8 +91,6 @@ export default function ComboBox({
     // nothing can be picked from the keyboard at all.
     const [activeIndex, setActiveIndex] = useState(-1);
 
-    const byId = useMemo(() => new Map(options.map((c): [ComboId, ComboOption] => [c.id, c])), [options]);
-    const labelFor = (cid: ComboId) => byId.get(cid)?.label ?? String(cid);
 
     const filtered = useMemo(() => {
         const q = query.trim().toLowerCase();
@@ -121,23 +108,30 @@ export default function ComboBox({
     const pick = (cid: ComboId) => {
         onPick(cid);
         setQuery('');
+        onQueryChange?.('');
+        setActiveIndex(-1);
         if (!multiple) setOpen(false);
     };
 
+    const shift = (e: KeyboardEvent<HTMLInputElement>) => {
+        if (!open) { setOpen(true); return; }
+        const count = filtered.length;
+        if (!count) return;
+        const step = e.key === 'ArrowDown' ? 1 : -1;
+        const next = activeIndex < 0 && step === -1 ? count - 1 : (activeIndex + step + count) % count;
+        setActiveIndex(next);
+        e.currentTarget.ownerDocument.getElementById(`${id}-opt-${filtered[next].id}`)?.scrollIntoView?.({ block: 'nearest' });
+    };
     const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+        if (e.nativeEvent.isComposing) return;
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
-            if (!open) { setOpen(true); return; }
-            const step = e.key === 'ArrowDown' ? 1 : -1;
-            const count = filtered.length;
-            if (!count) return;
-            setActiveIndex((i) => (i + step + count) % count);
+            shift(e);
             return;
         }
-        if (e.key === 'Enter' && open && activeIndex >= 0 && filtered[activeIndex]) {
+        if (e.key === 'Enter' && open && (query || activeIndex >= 0)) {
             e.preventDefault();
-            pick(filtered[activeIndex].id);
-            setActiveIndex(-1);
+            if (!loadError && !isLoading && filtered[activeIndex]) pick(filtered[activeIndex].id);
             return;
         }
         if (e.key === 'Escape' && open) {
@@ -147,18 +141,93 @@ export default function ComboBox({
         }
     };
 
+    const change = (text: string) => {
+        setQuery(text);
+        onQueryChange?.(text);
+        setOpen(true);
+        setActiveIndex(-1);
+    };
+    return { query, change, open, setOpen, onKeyDown, filtered, activeIndex, setActiveIndex, pick };
+}
+
+type Parts = (name: string) => string;
+
+function Options({ props, state, pc }: { props: ComboBoxProps; state: ReturnType<typeof useCombo>; pc: Parts }) {
+    const { id, isLoading, loadError, emptyText, disabled, disabledText, renderOption } = props;
+    const { pick, activeIndex, setActiveIndex, filtered } = state;
+    const { t } = useTranslation();
+    const emptyMessage = emptyText ?? t('studio_apps_runtime.inputs.combo_no_matches', 'No matches.');
+    return (
+        <div
+            className={`absolute z-20 left-0 right-0 top-full mt-1 max-h-48 overflow-y-auto border shadow-lg [background:var(--bg-card)] [border-color:var(--border-default)] [border-radius:var(--app-radius)]${pc('menu')}`}
+            role="listbox"
+            id={`${id}-listbox`}
+        >
+            {/* A load error must not read as "no results" — a 403,
+                a 500 or a connector that needs reconnecting all
+                used to reach the user as the words "no matching
+                records", and they concluded the table was empty. */}
+            {loadError ? (
+                <div
+                    className="px-2.5 py-2 text-xs [color:var(--error)]!"
+                    role="alert"
+                    data-app-combobox-error="true"
+                >
+                    {String(loadError)}
+                </div>
+            ) : isLoading ? (
+                <div className="px-2.5 py-2 text-xs text-[var(--text-muted)]">{t('studio_apps_runtime.inputs.loading', 'Loading…')}</div>
+            ) : filtered.length ? (
+                filtered.map((c, i) => (
+                    <button
+                        key={c.id}
+                        id={`${id}-opt-${c.id}`}
+                        type="button"
+                        role="option"
+                        aria-selected={i === activeIndex}
+                        // mouseDown so the input's blur cannot
+                        // close the list before the pick lands.
+                        onMouseDown={(e) => { e.preventDefault(); pick(c.id); }}
+                        onMouseEnter={() => setActiveIndex(i)}
+                        className={`w-full text-left px-2.5 py-1.5 text-sm hover:bg-[var(--bg-tertiary)]${pc('option')}`}
+                        style={{
+                            color: 'var(--text-primary)',
+                            background: i === activeIndex ? 'var(--bg-tertiary)' : undefined,
+                        }}
+                    >
+                        {renderOption ? renderOption(c) : c.label}
+                    </button>
+                ))
+            ) : (
+                <div className="px-2.5 py-2 text-xs text-[var(--text-muted)]">
+                    {disabled ? (disabledText || emptyMessage) : emptyMessage}
+                </div>
+            )}
+        </div>
+    );
+}
+
+export default function ComboBox(props: ComboBoxProps) {
+    const { id, label, required, error, options, selectedIds, onRemove, disabled, placeholder, disabledText, renderChip, part } = props;
+    const { t } = useTranslation();
+    const state = useCombo(props);
+    const { query, change, open, setOpen, onKeyDown, filtered, activeIndex } = state;
+    const byId = useMemo(() => new Map(options.map((c): [ComboId, ComboOption] => [c.id, c])), [options]);
+    const labelFor = (cid: ComboId) => byId.get(cid)?.label ?? String(cid);
+    const pc = (name: string) => (part ? ` bfa-${part}__${name}` : '');
+    const placeholderText = placeholder ?? t('studio_apps_runtime.inputs.combo_search', 'Search…');
     return (
         <Field part={part} id={id} label={label} required={required} error={error}>
             <div className="flex flex-col gap-2">
                 {selectedIds.length ? (
-                    <ul className={`flex flex-wrap gap-1.5${pc('chips')}`} aria-label={`${label} selected`}>
+                    <ul className={`flex flex-wrap gap-1.5${pc('chips')}`} aria-label={t('studio_operations.selected_label', '{label} selected', { label })}>
                         {selectedIds.map((cid) => (
                             <li
                                 key={cid}
                                 className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 text-xs font-medium [background:var(--app-primary-soft)] [color:var(--app-primary)]! [border-radius:var(--app-radius)]${pc('chip')}`}
                             >
                                 {renderChip ? renderChip(byId.get(cid) || { id: cid, label: labelFor(cid) }) : labelFor(cid)}
-                                <button type="button" onClick={() => onRemove(cid)} aria-label={`Remove ${labelFor(cid)}`} className="[color:inherit]">
+                                <button type="button" onClick={() => onRemove(cid)} aria-label={t('studio_operations.remove_choice', 'Remove {label}', { label: labelFor(cid) })} className="[color:inherit]">
                                     <X className="w-3 h-3" aria-hidden="true" />
                                 </button>
                             </li>
@@ -178,67 +247,20 @@ export default function ComboBox({
                         disabled={disabled}
                         role="combobox"
                         aria-expanded={open}
-                        aria-controls={`${id}-listbox`}
+                        aria-controls={open ? `${id}-listbox` : undefined}
                         aria-activedescendant={open && activeIndex >= 0 && filtered[activeIndex] ? `${id}-opt-${filtered[activeIndex].id}` : undefined}
                         autoComplete="off"
                         onFocus={() => setOpen(true)}
                         // The delay lets an option's click land first. A shorter
                         // one loses the pick on a slow render.
                         onBlur={() => setTimeout(() => setOpen(false), 150)}
-                        onChange={(e) => { setQuery(e.target.value); setOpen(true); setActiveIndex(-1); }}
+                        onChange={(e) => change(e.target.value)}
                         onKeyDown={onKeyDown}
                         className={`${INPUT_CLASS} pr-7${pc('control')}`}
                         style={inputStyle(error)}
                     />
                     <ChevronDown className="w-4 h-4 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-[var(--text-muted)]" aria-hidden="true" />
-                    {open ? (
-                        <div
-                            className={`absolute z-20 left-0 right-0 top-full mt-1 max-h-48 overflow-y-auto border shadow-lg [background:var(--bg-card)] [border-color:var(--border-default)] [border-radius:var(--app-radius)]${pc('menu')}`}
-                            role="listbox"
-                            id={`${id}-listbox`}
-                        >
-                            {/* A load error must not read as "no results" — a 403,
-                                a 500 or a connector that needs reconnecting all
-                                used to reach the user as the words "no matching
-                                records", and they concluded the table was empty. */}
-                            {loadError ? (
-                                <div
-                                    className="px-2.5 py-2 text-xs [color:var(--error)]!"
-                                    role="alert"
-                                    data-app-combobox-error="true"
-                                >
-                                    {String(loadError)}
-                                </div>
-                            ) : isLoading ? (
-                                <div className="px-2.5 py-2 text-xs text-[var(--text-muted)]">{t('studio_apps_runtime.inputs.loading', 'Loading…')}</div>
-                            ) : filtered.length ? (
-                                filtered.map((c, i) => (
-                                    <button
-                                        key={c.id}
-                                        id={`${id}-opt-${c.id}`}
-                                        type="button"
-                                        role="option"
-                                        aria-selected={i === activeIndex}
-                                        // mouseDown so the input's blur cannot
-                                        // close the list before the pick lands.
-                                        onMouseDown={(e) => { e.preventDefault(); pick(c.id); }}
-                                        onMouseEnter={() => setActiveIndex(i)}
-                                        className={`w-full text-left px-2.5 py-1.5 text-sm hover:bg-[var(--bg-tertiary)]${pc('option')}`}
-                                        style={{
-                                            color: 'var(--text-primary)',
-                                            background: i === activeIndex ? 'var(--bg-tertiary)' : undefined,
-                                        }}
-                                    >
-                                        {renderOption ? renderOption(c) : c.label}
-                                    </button>
-                                ))
-                            ) : (
-                                <div className="px-2.5 py-2 text-xs text-[var(--text-muted)]">
-                                    {disabled ? (disabledText || emptyMessage) : emptyMessage}
-                                </div>
-                            )}
-                        </div>
-                    ) : null}
+                    {open && <Options props={props} state={state} pc={pc} />}
                 </div>
             </div>
         </Field>

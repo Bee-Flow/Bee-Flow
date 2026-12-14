@@ -33,7 +33,7 @@ describe('the gauge', () => {
         expect(depthFraction(stops, 'thinking')).toBe(0.5);
         expect(depthFraction(stops, 'pro')).toBe(1);
         expect(depthFraction(stops, 'auto')).toBeNull();
-        expect(depthFraction(stops, 'standard')).toBeNull();
+        expect(depthFraction(stops, 'writer')).toBeNull();
         expect(depthFraction(['auto', 'fast'], 'fast')).toBe(1);
     });
 });

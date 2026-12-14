@@ -124,3 +124,20 @@ test('the derive jobs of the same table go on as before beside the queue', async
     assert.equal((await derive.latest('app-1', 'tbl_raw', 'derive')).status, 'running');
     assert.deepEqual(await queue.listRuns('app-1'), [], 'a derive job is no data run');
 });
+
+test('a refresh run keeps which way it ran and why; the lowest open load below a refresh is found', async () => {
+    const run = await queue.enqueue(load({ kind: 'refresh', tableId: 'tbl_model', sourceId: null }));
+    assert.ok(await queue.claim(run.jobId, 'r'));
+    const mode = { mode: 'parts', reason: 'changed', n: 1204, text: 'In parts: 1,204 changed rows.' };
+    await queue.finish(run.jobId, 'r', { status: 'done', rowsIn: 1204, inserted: 1300, deleted: 1290, refreshMode: mode });
+    const [listed] = await queue.listRuns('app-1', { kind: 'refresh' });
+    assert.deepEqual(listed.refreshMode, mode);
+    assert.equal((await queue.getRun('app-1', run.jobId)).refreshMode.text, 'In parts: 1,204 changed rows.');
+
+    const open = await queue.enqueue(load({ tableId: 'tbl_raw' }));
+    const later = await queue.enqueue(load({ kind: 'refresh', tableId: 'tbl_model2', sourceId: null }));
+    assert.equal(await queue.openBelow('app-1', ['tbl_raw'], later.jobId), Number(open.jobId));
+    assert.equal(await queue.openBelow('app-1', ['tbl_raw'], open.jobId), null, 'a load queued after the refresh is not below it');
+    assert.equal(await queue.openBelow('app-1', ['tbl_other'], later.jobId), null);
+    assert.equal(await queue.openBelow('app-2', ['tbl_raw'], later.jobId), null, 'another app\'s loads do not count');
+});

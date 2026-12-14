@@ -224,7 +224,7 @@ test('a backfill fills the fields and the details rows of rows written without t
     const { startBackfill, dryRunBackfill, backfillPending } = require('./deriveBackfill.mts');
     const { pg, close } = usePglitePool();
     closers.push(close);
-    await pg.exec(`CREATE TABLE studio_apps (id TEXT PRIMARY KEY); INSERT INTO studio_apps (id) VALUES ('${app.id}')`);
+    await pg.exec(`CREATE TABLE studio_apps (id TEXT PRIMARY KEY, twin_of TEXT); INSERT INTO studio_apps (id) VALUES ('${app.id}')`);
     for (const sql of TABLE_JOBS_DDL) await pg.exec(sql);
     const jobs = makeTableJobStore({ query: (sql, params) => pg.query(sql, params) });
     const ctx = { app, model: MODEL, table: PRODUCTS };

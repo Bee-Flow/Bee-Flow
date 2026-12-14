@@ -1,3 +1,4 @@
+import { useUiQueryScope } from './uiState';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { reportAppVersion } from './appVersionSignal';
@@ -9,6 +10,7 @@ import { apiUrl } from '@/api/typedRequest';
 import { studioAppFetch } from '@/api/queries/studioApps';
 import type { ConnectorBinding, DataBinding } from './resolveBinding.types';
 import { measureQuery } from './measureBinding';
+import { rememberScales } from './fieldScales';
 
 /** The bindings this hook fetches: a data read, or a connector run. */
 type FetchBinding = DataBinding | ConnectorBinding;
@@ -96,7 +98,10 @@ function datasetParams(binding: FetchBinding): Record<string, unknown> | null {
  * The optional parts of a record read (several sort columns, the related rows to bring along, the
  * columns to load): each travels only when the binding has it, on both roads.
  */
-const recordReadExtras = (b: DataBinding) => ({ orderBy: b.orderBy ?? undefined, expand: b.expand ?? undefined, fields: b.fields ?? undefined });
+export const recordReadOptions = (b: DataBinding) => ({
+    match: b.match ?? undefined, search: b.search ?? undefined, sort: b.sort ?? undefined,
+    orderBy: b.orderBy ?? undefined, expand: b.expand ?? undefined, fields: b.fields ?? undefined,
+});
 
 /**
  * The query an aggregate binding sends, the same on the batch road and on /data/query. Note
@@ -139,12 +144,15 @@ function batchDescriptor(id: string, binding: FetchBinding, limit: unknown) {
         kind: 'records',
         tableId: binding.tableId,
         filters: binding.filter ?? undefined,
-        match: binding.match ?? undefined,
-        search: binding.search ?? undefined,
-        sort: binding.sort ?? undefined,
-        ...recordReadExtras(binding),
+        ...recordReadOptions(binding),
         limit,
     };
+}
+
+/** A dataset answer that is a measure answer: rows with the columns (splits and measures) and the moment they were computed. */
+function isMeasureAnswerBody(body: unknown): boolean {
+    const b = body as { rows?: unknown; columns?: unknown; asOf?: unknown } | null;
+    return !!b && Array.isArray(b.rows) && typeof b.asOf === 'string' && Array.isArray(b.columns) && b.columns.some((c) => !!c && typeof c === 'object' && ((c as { kind?: unknown }).kind === 'measure' || (c as { kind?: unknown }).kind === 'by'));
 }
 
 /**
@@ -178,10 +186,13 @@ async function fetchBatched(appId: string | null, binding: FetchBinding, key: st
     if (binding.kind === 'measures') return body ?? null;
     if (binding.kind === 'dataset') {
         if (body === undefined) return null;
+        // A saved view that reads measures answers like a measure query: the whole answer (rows, columns, asOf) is kept.
+        if (isMeasureAnswerBody(body)) return body;
         return (body as ReadBody).result !== undefined ? (body as ReadBody).result : body;
     }
     if (body === undefined) return binding.kind === 'record' ? null : [];
     reportAppVersion(encodeURIComponent(String(appId)), answer.appVersion as string | number | null | undefined);
+    rememberScales('tableId' in binding ? binding.tableId : null, body);
     const rows = Array.isArray((body as ReadBody).records) ? (body as ReadBody).records as NonNullable<ReadBody['records']> : [];
     return binding.kind === 'record' ? (rows[0] ?? null) : rows;
 }
@@ -266,10 +277,7 @@ export async function fetchBinding(appId: string | null, binding: FetchBinding, 
 
     const query = qs({
         filter: binding.filter,
-        match: binding.match,
-        search: binding.search,
-        sort: binding.sort,
-        ...recordReadExtras(binding),
+        ...recordReadOptions(binding),
         limit,
         sample: sample ? 1 : undefined,
     });
@@ -282,6 +290,7 @@ export async function fetchBinding(appId: string | null, binding: FetchBinding, 
     // the run page listens for it and offers a reload when it moves past the
     // version this session loaded. See appVersionSignal.
     reportAppVersion(id, body?.appVersion);
+    rememberScales(binding.tableId, body);
     const rows = Array.isArray(body?.records) ? body.records : Array.isArray(body) ? body : [];
     return binding.kind === 'record' ? (rows[0] ?? null) : rows;
 }
@@ -312,6 +321,7 @@ export const RATE_LIMIT_RETRY = {
 
 export default function useAppDataSource(binding: unknown, { appId: appIdOverride, sample = false, refreshMs = 0 }: { appId?: string | null; sample?: boolean; refreshMs?: number } = {}) {
     const ctx = useDataContext();
+    const visit = useUiQueryScope();
     const appId = appIdOverride ?? ctx.appId;
     const key = dataCacheKey(binding as FetchBinding | null | undefined);
     const enabled = !!key && !!appId && DATA_KINDS.has((binding as FetchBinding | null | undefined)?.kind);
@@ -323,7 +333,7 @@ export default function useAppDataSource(binding: unknown, { appId: appIdOverrid
     const query = useQuery<unknown, DataError>({
         // Sampled and live share nothing: cache them under distinct keys so an
         // edit-mode sample never masquerades as the full published result.
-        queryKey: ['studio-app-data', appId, sample ? 'sample' : 'live', key],
+        queryKey: ['studio-app-data', appId, sample ? 'sample' : 'live', key, ...visit],
         queryFn: () => fetchBinding(appId, binding as FetchBinding, { sample, cacheKey: key }),
         enabled,
         // A polled query must go stale BEFORE its own tick, or refetchInterval

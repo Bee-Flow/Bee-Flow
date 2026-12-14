@@ -29,7 +29,7 @@ const { fieldIndexErrors } = require('./fieldIndexValidate.mts');
 const { isDataModelNewer, dataModelNewerMessage, DATA_MODEL_VERSION } = require('../../core/dataEngine/dataModel/modelVersion.mts');
 const { warehouseModelErrors } = require('./warehouseValidate.mts');
 // A raw table counts against the warehouse limits (warehouseLimits.mts), not the app's own.
-const { isRawTable } = require('../../core/dataEngine/dataModel/warehouseWords.mts');
+const { isLayerTable } = require('../../core/dataEngine/dataModel/warehouseWords.mts');
 const { measureErrors } = require('./measureValidate.mts');
 const { measuresModelVersion } = require('./measureCanonical.mts');
 
@@ -163,7 +163,7 @@ function validateDataModel(model) {
     }
     // The warehouse words (layer, subjectFields, load): silent when absent.
     errors.push(...warehouseModelErrors(model));
-    const appTables = model.tables.filter((t) => !isRawTable(t)).length;
+    const appTables = model.tables.filter((t) => !isLayerTable(t)).length;
     if (appTables > DATA_LIMITS.MAX_TABLES_PER_APP) {
         errors.push(`too many tables: ${appTables} > ${DATA_LIMITS.MAX_TABLES_PER_APP}`);
     }
@@ -208,7 +208,7 @@ function validateDataModel(model) {
         errors.push(...tableSourceErrors(table.source, where));
 
         if (!Array.isArray(table.fields)) { errors.push(`${where}.fields must be an array`); continue; }
-        if (!isRawTable(table) && table.fields.length > DATA_LIMITS.MAX_FIELDS_PER_TABLE) {
+        if (!isLayerTable(table) && table.fields.length > DATA_LIMITS.MAX_FIELDS_PER_TABLE) {
             errors.push(`${where} has too many fields: ${table.fields.length} > ${DATA_LIMITS.MAX_FIELDS_PER_TABLE}`);
         }
 

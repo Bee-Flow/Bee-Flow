@@ -46,6 +46,9 @@ const TABLE_USER_COLUMNS = Object.freeze([
     'studio_app_wh_sources.confirmed_owner',
     'studio_org_wh_consent.accepted_by',
     'studio_app_wh_ai_values.enabled_by',
+    // Who approved, and who proposed, the look of a screen test (stores/studioApp/testBaselines.mts).
+    'studio_app_test_baselines.approved_by',
+    'studio_app_test_baselines.proposed_by',
 ]);
 
 /**

@@ -54,6 +54,19 @@ test('snake_case and camelCase names read as the words they were written from', 
     assert.equal(P.kindFromName({ key: 'username' }), null);
 });
 
+test('a number or code of a customer, a contact or a supplier is an identifier, not the person', () => {
+    const cases = [
+        // Identifiers: no person by name.
+        [{ key: 'customer_no' }, null], [{ key: 'klant_nr' }, null], [{ key: 'customerId' }, null], [{ key: 'contact_id' }, null],
+        [{ key: 'supplier_code' }, null], [{ key: 'debiteur', name: 'Klant nummer' }, null], [{ key: 'client_ref' }, null], [{ key: 'name_key' }, null],
+        // Still personal by name.
+        [{ key: 'email' }, 'email'], [{ key: 'email_address' }, 'email'], [{ key: 'phone_number' }, 'phone'], [{ key: 'telefoon_nr' }, 'phone'],
+        [{ key: 'naam' }, 'name'], [{ key: 'contact_name' }, 'name'], [{ key: 'achternaam' }, 'name'], [{ key: 'adres' }, 'address'],
+        [{ key: 'postcode' }, 'address'], [{ key: 'id_number' }, 'id_number'], [{ key: 'account_number' }, 'financial'], [{ key: 'customer' }, 'supplier'],
+    ];
+    for (const [field, kind] of cases) assert.equal(P.kindFromName(field), kind, JSON.stringify(field));
+});
+
 test('every canonical guard category is either a kind of personal data or listed as not one', () => {
     // The old private map keyed on the category squashed to snake_case, which
     // no canonical id is — so 'PhoneNumber' matched nothing and a column of

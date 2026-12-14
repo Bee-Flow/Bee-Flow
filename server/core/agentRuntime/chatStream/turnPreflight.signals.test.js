@@ -79,7 +79,7 @@ function preflight({ agent = AGENT, userId = MEMBER, metadata = {} } = {}) {
         messageMetadata: { orgId: 'org-1', chatSignals: MARKED, ...metadata },
         globalConfig: {}, config: { providerType: 'openai', url: 'https://api.openai.com/v1' }, modelToUse: 'gpt-x',
         conversation: { id: 'conv-99', messages: [] }, messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: 'hello there' }],
-        tools: [], validProjectId: null, validProject: null, isStandardTier: false,
+        tools: [], validProjectId: null, validProject: null,
         onEvent: () => {}, userSave: null, promptUserMsg: null,
     });
 }
@@ -197,7 +197,7 @@ test('a DLP-tokenised message is the stored copy from the first write on', async
         messageMetadata: { orgId: 'org-1', chatSignals: MARKED },
         globalConfig: {}, config: { providerType: 'openai', url: 'https://api.openai.com/v1' }, modelToUse: 'gpt-x',
         conversation: { id: 'conv-99', messages: [] }, messages: [{ role: 'user', content: 'mail a@b.example' }],
-        tools: [], validProjectId: null, validProject: null, isStandardTier: false,
+        tools: [], validProjectId: null, validProject: null,
         onEvent: () => {}, userSave, promptUserMsg: null,
     });
     assert.equal(userSave.content, 'mail [EMAIL_1]');

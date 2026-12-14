@@ -155,7 +155,7 @@ test('both toolsets carry the design doctrine', () => {
  * visual vocabulary with its values, so the model knows what exists without a lookup. Every name
  * and value it states is checked here against the spec that defines it.
  */
-test('the full prompt names the visual vocabulary with real values; the core prompt keeps its no-CSS claim', () => {
+test('the full prompt describes native styling and both prompts allow custom React screens', () => {
     const full = buildSystemPrompt({ toolset: 'full', catalogText: 'CATALOG' });
     const groups = (name) => require(`./componentSpecs/styleKnobGroups/${name}.js`).knobs;
     const { FONT_ROLE_FAMILIES } = require('./appFontRoles');
@@ -186,15 +186,15 @@ test('the full prompt names the visual vocabulary with real values; the core pro
         assert.ok(vocab.includes(key), key);
     }
     // The three layers and the design review of a screenshot.
-    assert.match(full, /The LOOK has three layers/);
+    assert.match(full, /For native layouts the LOOK has three layers/);
     assert.match(full, /judge the shot as a designer: one clear focal point, a visible type scale/);
     assert.match(full, /make one bolder move/);
     assert.match(full, /All of it comes out of the same 8/);
     assert.match(full, /STRUCTURE FIRST: a redesign changes the structure before the paint/);
     assert.ok(!full.includes('STRUCTURE, NOT CSS'));
-    // The small band has neither the stylesheet nor the extension knobs: its prompt says so, as before.
+    // The small band can build custom screens while the native stylesheet and extension knobs stay out.
     const core = buildSystemPrompt({ toolset: 'core', catalogMode: 'filtered' });
-    assert.ok(core.includes('There is no HTML, CSS or JavaScript here'));
+    assert.ok(core.includes('your own React screens or reusable components'));
     for (const word of ['VISUAL VOCABULARY', 'AIM HIGHER', 'customCss', 'cssClass', 'design_css', 'three layers']) assert.ok(!core.includes(word), word);
 });
 
@@ -501,11 +501,10 @@ test('the full prompt teaches the instrument idiom with a buildable recipe; the 
     assert.match(full, /concat\(vars\.entry, "7"\)/, 'the digit-append formula, verbatim');
     assert.match(full, /display \+ buttons \+ variables, not form \+ table/, 'the one-line generalisation');
     assert.match(full, /STATE = variables with app_set_variables/);
-    // Core: app_set_variables is not on the menu, so the recipe is unbuildable
-    // there — the prompt says so in one line instead of teaching 1.5k of it.
+    // The variable tool joins the small menu through codeToolMenu. The base prompt stays short.
     const core = buildSystemPrompt({ toolset: 'core', catalogText: 'CATALOG' });
     assert.ok(!core.includes('## App shapes'));
-    assert.match(core, /An INSTRUMENT \(calculator, counter, timer\) needs app variables, which this menu cannot declare — tell the user plainly instead of building a form for it/);
+    assert.match(core, /An INSTRUMENT \(calculator, counter, timer\) needs local state or app variables/);
 });
 
 test('troubleshooting adapts to the toolset instead of naming a missing instrument', () => {
@@ -943,7 +942,8 @@ test('the draft state says NOT NAMED YET on its first line while the app is Unti
     const untitled = renderDraftState(emptyDefinition());
     assert.match(untitled.split('\n')[0], /^app "Untitled app" icon=\w+ — NOT NAMED YET: call app_set_meta$/);
     const named = renderDraftState(emptyDefinition('Facturen'));
-    assert.match(named.split('\n')[0], /^app "Facturen" icon=\w+$/);
+    // A named app says the name is the user's: the model keeps it unless asked.
+    assert.match(named.split('\n')[0], /^app "Facturen" icon=\w+ — the user's own name: keep it and the description unless they ask for new ones$/);
     assert.ok(!named.includes('NOT NAMED YET'));
 });
 

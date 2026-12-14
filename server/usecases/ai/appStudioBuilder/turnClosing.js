@@ -48,6 +48,7 @@ const { reportHeldForOwner } = require('./builderSaves.mts');
  *   persistBroken: boolean,
  *   clientGone: boolean,
  *   steps?: import('./turnRecord.mts').SavedStep[],
+ *   receipt?: import('./turnReceipt.mts').TurnReceipt|null,
  * }} BuilderTurn
  * @typedef {import('../../../appStudio/builderTools').BuilderDraft & { _todos?: unknown[], _designBrief?: string|null }} TurnDraft
  * @typedef {{ phases?: Array<{ label?: string|null }> }} ApprovedPlan

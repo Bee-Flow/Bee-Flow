@@ -4,6 +4,7 @@
  * (Data, Logic, Roles, Tests), and the leave-Roles confirmation. The shell hides the canvas and the inspector while
  * one is open (onViewChange).
  */
+import RoleReadPreview from '../../rbac/privacy/RoleReadPreview';
 import { Eye } from 'lucide-react';
 import { Suspense, useEffect } from 'react';
 import type { Dispatch, ReactNode } from 'react';
@@ -28,33 +29,40 @@ const RolesView = lazy(() => loadViews().then((m) => ({ default: m.RolesView }))
 const TestsView = lazy(() => loadViews().then((m) => ({ default: m.TestsView })));
 
 interface PreviewRoleBannerProps {
+    app: HeaderApp;
+    onAccess?: () => void;
     previewRole: string;
     previewRoleName: string | null;
     onExit: () => void;
 }
 
 /** View-as-role banner — a subtle strip while previewing a role. */
-export function PreviewRoleBanner({ previewRole, previewRoleName, onExit }: PreviewRoleBannerProps) {
+export function PreviewRoleBanner({ app, previewRole, previewRoleName, onAccess, onExit }: PreviewRoleBannerProps) {
     const { t } = useTranslation();
     return (
         <div
             className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b px-3 py-1.5 text-xs [border-color:var(--border-default)]! [background:color-mix(in_srgb,var(--accent-primary)_10%,transparent)] [color:var(--text-secondary)]!"
             data-preview-role-banner={previewRole}
         >
-            <Eye className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
-            <span>
-                {t('app_studio.header.previewing_as', 'Previewing as')}{' '}
-                <strong className="text-[var(--text-primary)]">{previewRoleName}</strong>
-                {' — '}
-                {t('app_studio.header.previewing_desc', 'screens and components hidden from this role are hidden here. Lists and tables still show everything you can see; each person only gets their own rows once they open the app themselves.')}
-            </span>
-            <button
-                type="button"
-                onClick={onExit}
-                className="font-semibold underline underline-offset-2 text-[var(--accent-primary)]"
-            >
-                {t('app_studio.header.exit_preview', 'Exit preview')}
-            </button>
+            <div className="flex min-w-0 flex-[1_1_22rem] items-start gap-2 wrap-anywhere">
+                <Eye className="mt-px h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
+                <span>
+                    {t('app_studio.header.previewing_as', 'Previewing as')}{' '}
+                    <strong className="text-[var(--text-primary)]">{previewRoleName}</strong>
+                    {' — '}
+                    {t('app_studio.header.previewing_desc', 'screens and components hidden from this role are hidden here. Lists and tables still show everything you can see; each person only gets their own rows once they open the app themselves.')}
+                </span>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+                {onAccess && <RoleReadPreview key={app.id + ':' + previewRole} app={app} role={previewRole} name={previewRoleName || previewRole} onAccess={onAccess} />}
+                <button
+                    type="button"
+                    onClick={onExit}
+                    className="font-semibold underline underline-offset-2 text-[var(--accent-primary)]"
+                >
+                    {t('app_studio.header.exit_preview', 'Exit preview')}
+                </button>
+            </div>
         </div>
     );
 }
@@ -95,13 +103,15 @@ export interface HeaderViewRowsProps {
     onUndo?: () => void;
     onRedo?: () => void;
     onLeaveData: () => void;
+    /** Opens Access and privacy in the Roles area (the Tables toolbar's door). */
+    onOpenAccess?: () => void;
     onRolesDirtyChange: (key: keyof RolesDirty, dirty: boolean) => void;
 }
 
 /** Row 2 in EDIT view, or the view that replaces the canvas. */
 export function HeaderViewRows({
     view, app, definition, screenId, streamLock, dispatch, dataOpen, renderLogic,
-    onCommit, canUndo, canRedo, onUndo, onRedo, onLeaveData, onRolesDirtyChange,
+    onCommit, canUndo, canRedo, onUndo, onRedo, onLeaveData, onOpenAccess, onRolesDirtyChange,
 }: HeaderViewRowsProps) {
     // A failed prefetch is not an error yet: the lazy view retries (and reloads after a redeploy) when it is opened.
     useEffect(() => { loadViews().catch((err: unknown) => logger.debug('[HeaderRows] views prefetch failed', err)); }, []);
@@ -121,6 +131,7 @@ export function HeaderViewRows({
                     disabled={streamLock}
                     initialTab={dataOpen.tab}
                     onLeave={onLeaveData}
+                    onOpenAccess={onOpenAccess}
                 />
             </Suspense>
         );

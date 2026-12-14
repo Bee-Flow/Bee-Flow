@@ -104,6 +104,7 @@ const EXEMPT = new Map([
     ['stores/ddl/cowork-plans-2026-11.js', 'DDL module of coworkStore (Cowork plans), applied by that store itself'],
     ['stores/ddl/cowork-templates-2026-11.js', 'DDL module of stores/coworkTemplates.mts (Cowork templates), applied by that store itself (ladder)'],
     ['stores/ddl/studio-app-code-2026-12.js', 'DDL module of stores/studioAppCode/index.mts (the code of App Studio apps), applied by that store itself (ladder)'],
+    ['stores/ddl/studio-org-libraries-2026-12.js', 'DDL module of stores/studioAppCode/index.mts (the code libraries of an organisation), applied by that store itself after the app code tables'],
     ['stores/ddl/project-sidebar-pins-2026-11.js', 'DDL module of stores/projectSidebarPins.mts (sidebar pins of projects), applied by that store itself (ladder)'],
     ['stores/ddl/drive-connections-2026-12.js', 'DDL module of stores/driveConnections.mts (connected drive folders), applied by that store itself (ladder)'],
     ['stores/ddl/integration-connections-2026-06.js', 'DDL-module van integrationConnectionStore, door die store zelf aangeroepen'],

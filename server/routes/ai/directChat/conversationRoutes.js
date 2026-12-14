@@ -8,11 +8,7 @@
 // @typecheck
 const express = require('express');
 const router = express.Router();
-const configStore = require('../../../stores/configStore');
 const agentStore = require('../../../stores/agentStore');
-const { getProviderForModel } = require('../../../core/aiAgent');
-const { getAdapter } = require('../../../core/providers');
-const { bootstrapSessionSkills } = require('../../../core/tools/sessionSkillRuntime');
 const { requireAuth } = require('../../../auth/permissions');
 const { usableKbIdsForRequest } = require('../../../core/kb/kbAccess');
 const { MAX_ATTACHED_KB_IDS } = require('../../../core/kb/kbSelection');
@@ -20,8 +16,6 @@ const { encryptionOpts } = require('./shared');
 const { z, typeError } = require('../../../utils/zod');
 const { validate } = require('../../../core/http/validate');
 const { HttpError } = require('../../../core/http/errors');
-const { fallback } = require('../../../utils/bestEffort');
-const { loadBootstrapUserContext } = require('../../../usecases/ai/directChat/bootstrapUserContext.mts');
 
 // ── What a caller may send ────────────────────────────────────────────────
 // Every schema is `.strict()`: a key the router does not read is a client
@@ -46,14 +40,6 @@ const ConversationPatch = z.object({
         // is the same question twice.
         .transform((ids) => [...new Set(ids)])
         .optional(),
-}).strict();
-
-const RegenerateBody = z.object({
-    message: z.string({ error: typeError({ invalid: 'message must be text.' }) }).trim().optional(),
-    // The prompt is written for a place, so an absent or blank zone is UTC
-    // rather than a refusal — the caller did not claim a zone, it has none.
-    timezone: z.string({ error: typeError({ invalid: 'timezone must be text.' }) }).trim().optional()
-        .transform((v) => v || 'UTC'),
 }).strict();
 
 const ImportSkillBody = z.object({
@@ -132,73 +118,6 @@ router.get('/direct/conversations/:id/session-skills', requireAuth, async (req, 
         activatedSkillIds: activated,
         modelTier: conv.model_tier || 'fast',
     });
-});
-
-// Regenerate the chat-local session-skill set for a Standard-tier conversation.
-// Body: { message? }   — optional refining prompt. If absent, re-uses the
-//                          first user message from the conversation.
-// Resets `activatedSessionSkillIds` since the new ids won't match the old ones.
-router.post('/direct/conversations/:id/session-skills/regenerate', requireAuth, validate({ body: RegenerateBody }), async (req, res) => {
-    const userId = req.session.user.id;
-    const conv = await agentStore.getDirectConversation(req.params.id, userId, encryptionOpts(req));
-    if (!conv) return res.status(404).json({ error: 'Conversation not found' });
-
-    // Resolve the tier the conversation uses; we only regenerate for Standard.
-    const userStoreForOrg = require('../../../stores/userStore');
-    const callerForOrg = await userStoreForOrg.getUser(userId);
-    const callerOrgId = callerForOrg?.organizationId || null;
-    const { isEUModeActive } = require('../../../core/llm/modelResolver');
-    const { isEU } = await isEUModeActive({ userOrgId: callerOrgId, userId }).catch(() => ({ isEU: false }));
-    const tiersKey = isEU ? 'chat_model_tiers_eu' : 'chat_model_tiers';
-    const tiers = (await configStore.getConfig(tiersKey)) || {};
-    const tier = tiers.standard || {};
-    if (!tier.modelId) {
-        return res.status(400).json({ error: 'Standard tier is not configured.' });
-    }
-
-    // Pick the bootstrap model (cheap if configured, otherwise main).
-    let bootstrapModelId = tier.bootstrapModelId || tier.modelId;
-    let bootstrapConfig;
-    try {
-        bootstrapConfig = await getProviderForModel(bootstrapModelId);
-    } catch (_) {
-        // Cheap model unavailable — fall back to the main tier model.
-        bootstrapConfig = await getProviderForModel(tier.modelId);
-        bootstrapModelId = tier.modelId;
-    }
-    const bootstrapAdapter = getAdapter(bootstrapConfig.providerType, (bootstrapConfig.url || '').replace(/\/+$/, ''));
-
-    // Determine the seed message — body override > first user message > placeholder.
-    const overrideMessage = req.body.message || null;
-    const firstUserMsg = (Array.isArray(conv.messages) ? conv.messages : []).find(m => m.role === 'user')?.content;
-    const seedMessage = overrideMessage || firstUserMsg || '[No prior user text — derive broadly useful skills.]';
-
-    // Pull user/org context for tone/language tailoring.
-    let userContext = null;
-    try {
-        userContext = await loadBootstrapUserContext(require('../../../stores/userStore'), userId, req.session?.user?.language);
-    } catch (err) { fallback('routes/ai/directChat/conversationRoutes:anon', err); /* non-fatal */ }
-
-    const newSkills = await bootstrapSessionSkills({
-        adapter: bootstrapAdapter,
-        apiKey: bootstrapConfig.apiKey,
-        apiUrl: (bootstrapConfig.url || '').replace(/\/+$/, ''),
-        modelId: bootstrapModelId,
-        message: seedMessage,
-        timezone: req.body.timezone,
-        userContext,
-    });
-
-    // Persist new skills + reset activations & completions. Preserve existing messages.
-    const existingMessages = Array.isArray(conv.messages) ? conv.messages : [];
-    await agentStore.updateDirectConversation(req.params.id, existingMessages, userId, {
-        sessionSkills: newSkills,
-        activatedSessionSkillIds: [],
-        completedSessionSkillIds: [],
-        sessionSkillsCompletions: [],
-    }, encryptionOpts(req));
-
-    res.json({ success: true, skills: newSkills, activatedSkillIds: [], completedSkillIds: [] });
 });
 
 // Delete one chat-local session skill from a conversation.

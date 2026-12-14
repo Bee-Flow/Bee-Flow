@@ -52,10 +52,14 @@ const endpoint = (name: string) => {
     return worded(message).trim().refine((v: string) => v === '' || /^https?:\/\/\S+$/i.test(v), message).optional();
 };
 
-const TIER_NAMES = ['fast', 'standard', 'swarm', 'thinking', 'writer', 'pro',
+const TIER_NAMES = ['fast', 'swarm', 'thinking', 'writer', 'pro',
     // A hand-written legacy alias that still wins where someone set it
     // (core/meetingNotes/summaryHelpers.js), so it has to survive a save.
-    'smart'];
+    'smart',
+    // The retired Flow tier: an older panel sends the stored map back whole,
+    // so the name is still taken. Its row is kept, never offered or resolved
+    // (core/llm/modelResolver RETIRED_TIERS).
+    'standard'];
 const TIER_TEXT = 'A tier is an object: { modelId, … }.';
 const Tier = z.object({
     modelId: z.string({ error: typeError({ invalid: 'A tier\'s modelId is text.' }) }).optional(),

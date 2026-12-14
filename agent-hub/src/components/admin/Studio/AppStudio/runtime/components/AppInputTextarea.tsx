@@ -8,6 +8,7 @@ import useValueFrom from '../useValueFrom';
 import type { CannedResponse } from '@/components/support/SupportInboxPanel.types';
 import type { BindingInput } from '../resolveBinding.types';
 import { textPartClasses } from '../styleKnobs/text';
+import { FieldDictation } from './FieldDictation';
 import type { NodeProps } from './appNode.types';
 
 /**
@@ -52,6 +53,7 @@ interface InputTextareaProps {
     placeholder?: string | null;
     required?: boolean;
     rows?: number;
+    dictation?: boolean;
     snippetKey?: string;
     snippetBody?: string;
     snippetLabel?: string;
@@ -61,7 +63,7 @@ interface InputTextareaProps {
 
 export default function AppInputTextarea({ node }: NodeProps<InputTextareaProps>) {
     const { t } = useTranslation();
-    const { mode, actionState, dataState, scope } = useRuntime();
+    const { mode, currentUser, actionState, dataState, scope } = useRuntime();
     const {
         name, label = t('studio_apps_runtime.rich_text.message', 'Message'), placeholder = null, required = false, rows = 4,
         snippetKey = 'shortcut', snippetBody = 'body', snippetLabel = 'title',
@@ -164,6 +166,11 @@ export default function AppInputTextarea({ node }: NodeProps<InputTextareaProps>
                     </ul>
                 ) : null}
             </div>
+            {isRun && node.props?.dictation === true && <FieldDictation viewer={currentUser} onText={words => {
+                const before = String(value ?? '').trimEnd();
+                setValue(before ? before + ' ' + words : words);
+                ref.current?.focus();
+            }} />}
         </Field>
     );
 }

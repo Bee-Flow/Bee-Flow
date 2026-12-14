@@ -87,20 +87,20 @@ const {
 
     // ── applyBuilderTierFloor ──
     {
-        const tiers = { fast: { modelId: 'ministral-8b' }, standard: { modelId: 'claude-sonnet-4-6' }, thinking: { modelId: 'claude-opus-4-8' } };
+        const tiers = { fast: { modelId: 'ministral-8b' }, thinking: { modelId: 'claude-sonnet-4-6' }, deep_thinking: { modelId: 'claude-opus-4-8' } };
         const r = applyBuilderTierFloor('fast', 'ministral-8b', tiers);
-        assert.strictEqual(r.tier, 'standard', 'small model is floored to the first non-small tier');
-        assert.strictEqual(r.modelId, 'claude-sonnet-4-6', 'floored model id is the standard tier model');
+        assert.strictEqual(r.tier, 'thinking', 'small model is floored to the first non-small tier');
+        assert.strictEqual(r.modelId, 'claude-sonnet-4-6', 'floored model id is the thinking tier model');
     }
     {
-        const tiers = { fast: { modelId: 'ministral-8b' }, standard: { modelId: 'claude-sonnet-4-6' } };
-        const r = applyBuilderTierFloor('standard', 'claude-sonnet-4-6', tiers);
+        const tiers = { fast: { modelId: 'ministral-8b' }, thinking: { modelId: 'claude-sonnet-4-6' } };
+        const r = applyBuilderTierFloor('thinking', 'claude-sonnet-4-6', tiers);
         assert.strictEqual(r.modelId, 'claude-sonnet-4-6', 'non-small model is left unchanged');
-        assert.strictEqual(r.tier, 'standard', 'non-small tier is left unchanged');
+        assert.strictEqual(r.tier, 'thinking', 'non-small tier is left unchanged');
     }
     {
         // Small-only org: no non-small tier to floor to → unchanged.
-        const tiers = { fast: { modelId: 'ministral-8b' }, standard: { modelId: 'gpt-5-mini' } };
+        const tiers = { fast: { modelId: 'ministral-8b' }, thinking: { modelId: 'gpt-5-mini' } };
         const r = applyBuilderTierFloor('fast', 'ministral-8b', tiers);
         assert.strictEqual(r.modelId, 'ministral-8b', 'small-only org keeps the small model');
         assert.strictEqual(r.tier, 'fast', 'small-only org keeps the resolved tier');

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import scopedStorage from '@/utils/scopedStorage';
 import type { DraftContext, EditorChrome } from '../../chat/builderPaneModel';
 import type { BuildCueValue } from '../BuildCueContext';
@@ -10,6 +10,7 @@ export type BuildCue = BuildCueValue;
 
 interface ChromeInputs {
     chatPane: SidePane;
+    hasAssistant?: boolean;
     commitTurn: EditorChrome['commitTurn'];
     markSaved: EditorChrome['markSaved'];
     flush: EditorChrome['flush'];
@@ -29,7 +30,7 @@ interface ChromeInputs {
  * whole turn). The live build is state here because the pane and the canvas
  * are siblings under the shell (see BuildCueContext.js).
  */
-export function useChromeHandles({ chatPane, commitTurn, markSaved, flush, adoptServerDefinition, appId, undo }: ChromeInputs) {
+export function useChromeHandles({ chatPane, hasAssistant, commitTurn, markSaved, flush, adoptServerDefinition, appId, undo }: ChromeInputs) {
     const { setOpen: setChatOpen } = chatPane;
     // Reach the AI composer from anywhere (⌘K's "Ask the AI builder"): open
     // the chat pane FIRST — focus() inside a display:none subtree is a no-op,
@@ -55,10 +56,28 @@ export function useChromeHandles({ chatPane, commitTurn, markSaved, flush, adopt
         focusAiChat();
     }, [focusAiChat]);
 
+    // Keep fine-grained focus in refs. Only switching Data tabs updates the assistant's suggestions.
+    const [dataTab, setDataTab] = useState<string | null>(null);
+    const dataFocusRef = useRef<DraftContext | null>(null);
+    const reportDataFocus = useCallback((focus: DraftContext | null) => { dataFocusRef.current = focus; }, []);
+    const dataFocus = useCallback(() => dataFocusRef.current, []);
+    const dataAreaRef = useRef<string | null>(null);
+    const reportDataArea = useCallback((tab: string | null, visibleTab?: string) => {
+        dataAreaRef.current = tab;
+        setDataTab(visibleTab ?? tab);
+    }, []);
+    const dataArea = useCallback(() => dataAreaRef.current, []);
+
     const [buildCue, setBuildCue] = useState<BuildCue | null>(null);
+    const openTestsRef = useRef<(() => void) | null>(null);
+    const registerOpenTests = useCallback((open: () => void) => {
+        openTestsRef.current = open;
+        return () => { openTestsRef.current = null; };
+    }, []);
+    const openTests = useCallback(() => openTestsRef.current?.(), []);
     const chrome = useMemo(
-        () => ({ commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue }),
-        [commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft],
+        () => ({ hasAssistant, commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests }),
+        [hasAssistant, commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests],
     );
     return { chrome, buildCue };
 }

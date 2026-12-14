@@ -170,6 +170,8 @@ function validate(trigger: Obj, at: string, ctx: KindValidateCtx): void {
 const record: TriggerKind = {
     kind: 'record',
     since: 3,
+    // In a test (the app's test twin) a trigger of this kind is counted as fired, never delivered.
+    test: 'capture',
     fields: ['tableId', 'on', 'fields', 'when', 'allowPublicWrites'],
     canon,
     validate,

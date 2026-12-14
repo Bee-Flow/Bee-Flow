@@ -4,6 +4,8 @@ import OrgAiContextEditor from './OrgAiContextEditor';
 import OrgAiParticipationEditor from './OrgAiParticipationEditor';
 import OrgAutomationImageAiEditor from './OrgAutomationImageAiEditor';
 import OrgAppGoLiveEditor from './OrgAppGoLiveEditor';
+import StudioCodeVendorsEditor from './StudioCodeVendorsEditor';
+import { ServerWideDivider } from '../dashboard/serverWideNav';
 import OrgCollabEditor from './OrgCollabEditor';
 import useOrgSubscription from './orgInfo/license/useOrgSubscription';
 import type { OrgSubscriptionState } from './orgInfo/license/useOrgSubscription';
@@ -145,6 +147,7 @@ const PARTS: Readonly<Record<string, (c: PartContext) => ReactNode>> = {
             <OrgIntegrationCacheEditor orgId={c.form.orgData.id} />
             <OrgAutomationImageAiEditor orgId={c.form.orgData.id} />
             <OrgAppGoLiveEditor orgId={c.form.orgData.id} />
+            {c.isPlatformAdmin ? <><ServerWideDivider /><StudioCodeVendorsEditor /></> : null}
         </div>
     ),
     // The organisation's Cowork policy: its own row, not a part of the Privacy Shield, whose steps are closed while the

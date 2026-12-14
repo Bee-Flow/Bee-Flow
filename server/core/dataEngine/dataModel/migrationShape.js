@@ -47,6 +47,8 @@ function coerceModelShape(model) {
             source: t.source ?? null,
             // The layer survives too: a raw table is made with its load columns (ddl.js, warehouseWords.mts).
             layer: typeof t.layer === 'string' && t.layer ? t.layer : null,
+            // Whether a model table keeps history (a table `_bf_hist_<id>` beside it, migrationHistory.mts).
+            history: isPlainObject(t.history) && Array.isArray(t.history.columns) && t.history.columns.length > 0,
             fields: (Array.isArray(t.fields) ? t.fields : [])
                 .filter(f => isPlainObject(f) && typeof f.id === 'string' && typeof f.key === 'string'),
             // A stage table's retired columns (retainRetired). Ignored otherwise.
@@ -75,7 +77,7 @@ module.exports = { isPhysical, coerceModelShape };
  */
 
 /**
- * @typedef {{ id: string, key: string, source: unknown, layer?: string | null, fields: ModelField[], retired: RetiredEntry[], indexes?: Array<{ fields?: unknown[] }> }} ModelTable
+ * @typedef {{ id: string, key: string, source: unknown, layer?: string | null, history?: boolean, fields: ModelField[], retired: RetiredEntry[], indexes?: Array<{ fields?: unknown[] }> }} ModelTable
  * @typedef {{ tables: ModelTable[] }} ModelShape
  */
 

@@ -76,6 +76,7 @@ export default {
     "studio_apps_runtime.cad.show_full_size": "Show at full size",
     "studio_apps_runtime.cad.show_full_size_space": "Full size (space)",
     "studio_apps_runtime.cad.view_model": "View 3D model of {name}",
+    "studio_apps_runtime.chart.empty": "No chart data yet.",
     "studio_apps_runtime.calendar.empty": "No events yet.",
     "studio_apps_runtime.calendar.more": "+{n} more",
     "studio_apps_runtime.calendar.next_month": "Next month",
@@ -361,6 +362,7 @@ export default {
     "studio_apps_runtime.ui.clear_search": "Clear search",
     "studio_apps_runtime.ui.could_not_load": "This could not be loaded.",
     "studio_apps_runtime.ui.needs_connection": "This needs a connection first.",
+    "studio_apps_runtime.ui.not_allowed": "You may not see what belongs here.",
     "studio_apps_runtime.ui.nothing_to_show": "Nothing to show yet.",
     "studio_apps_runtime.ui.query_timeout": "This took too long to load. Narrow the search or the filters, or try again later.",
     "studio_apps_runtime.ui.try_again": "Try again",
@@ -404,4 +406,6 @@ export default {
     "studio_apps_runtime.inputs.not_number": "Enter a number, such as {example}.",
     "studio_apps_runtime.inputs.number_other_signs": "This is written with the signs of another language. Write decimals with “{decimal}”, such as {example}.",
     "studio_apps_runtime.inputs.number_too_long": "This number has more digits than can be kept exactly. Use at most 15 digits.",
+    "studio_apps_runtime.screen_hidden_preview": "This screen isn’t visible to the previewed role.",
+    "studio_apps_runtime.screen_hidden_live": "You don’t have access to this page. Ask whoever shared this app if you need it.",
 };

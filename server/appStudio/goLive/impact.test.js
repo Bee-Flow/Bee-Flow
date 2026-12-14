@@ -46,6 +46,17 @@ test('a change to one action touches its tests and its screens, not the tests of
     assert.deepEqual(imp.affected.tests.map((t) => t.id), ['t_a']);
 });
 
+test('a screen test follows its screen and the actions its clicks ran', () => {
+    const tests = [
+        { id: 's_screen', name: 'orders screen', kind: 'screen', target: { screenId: 'scr_orders' }, touch: null },
+        { id: 's_click', name: 'approve by click', kind: 'screen', target: { screenId: 'scr_elsewhere' }, touch: { actions: ['act_approve'], writes: [] } },
+        { id: 's_other', name: 'untouched', kind: 'screen', target: { screenId: 'scr_elsewhere' }, touch: { actions: ['act_intake'], writes: [] } },
+    ];
+    const v = variant((d) => { d.actions.act_approve.steps[0].values.status.value = 'done'; });
+    const imp = computeImpact({ publishedDef: sampleDef(), publishedModel: sampleModel(), def: v.def, model: v.model, tests });
+    assert.deepEqual(imp.affected.tests.map((t) => t.id).sort(), ['s_click', 's_screen']);
+});
+
 test('a type change names every screen and formula that uses the field, also on screens that did not change', () => {
     const imp = impactOf((_d, m) => { m.tables[0].fields.find((f) => f.key === 'amount').type = 'text'; });
     assert.deepEqual(imp.typeChanges.length, 1);

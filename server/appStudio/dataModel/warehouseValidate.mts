@@ -6,8 +6,12 @@
  *   table.layer          one of TABLE_LAYERS. A raw table has no linked source, no derive rules
  *                        and no other access than the owner's (the canonicalizer writes that
  *                        block), and only the field types a source value can have.
+ *   table.recipe, keys   a model table's (modelTableValidate.mts)
  *   table.subjectFields  the field keys that identify a person in the table (an erase request
  *                        finds the person's rows by them), each a field of the table, at most 20.
+ *   table.notPersonal    the field keys a person decided hold no personal data (the register of
+ *                        personal data stops proposing them): fields of the table, at most
+ *                        MAX_NOT_PERSONAL, none of them a subject field too.
  *   connector.load       the closed load block of a source: its raw `target`, `strategy`, `key`,
  *                        `cursor`, `paging`, `deletes` (with `tombstone` for "tombstoneField"),
  *                        `schedule` and `formats` (per field how the source writes its dates and
@@ -15,23 +19,29 @@
  *                        block or a load block, never both, and one raw table has one source.
  */
 
+
 import {
     LOAD_CONNECTOR_KINDS, LOAD_CURSOR_KINDS, LOAD_DELETES, LOAD_PAGING_KINDS, LOAD_STRATEGIES,
     MAX_LOAD_KEY_FIELDS, RAW_FIELD_TYPES, TABLE_LAYERS, isRawTable, modelVersionNeeded,
 } from '../../core/dataEngine/dataModel/warehouseWords.mts';
+import { freshnessErrors, versionErrors } from '../warehouse/databaseSourceRules.mts';
+import { groupNearLiveErrors } from './groupGate.mts';
 import { formatsErrors } from '../warehouse/valueFormats.mts';
+import { modelTableErrors } from './modelTableValidate.mts';
 import { warehouseLimitErrors } from './warehouseLimits.mts';
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 const MAX_SUBJECT_FIELDS = 20;
+const MAX_NOT_PERSONAL = 200;
 // Only the words a load run acts on: a word without behaviour is refused, not silently ignored.
-const LOAD_KEYS = new Set(['target', 'strategy', 'key', 'cursor', 'paging', 'deletes', 'tombstone', 'schedule', 'formats']);
+const LOAD_KEYS = new Set(['target', 'strategy', 'key', 'cursor', 'paging', 'deletes', 'tombstone', 'schedule', 'formats', 'version', 'freshness']);
 const MAX_TOMBSTONE_VALUES = 20;
 const CURSOR_KEYS = new Set(['field', 'kind', 'overlapSeconds', 'timezone', 'param']);
 const PAGING_KEYS = new Set(['kind', 'path', 'param', 'pageSize', 'limitParam', 'maxPages']);
 const MAX_OVERLAP_SECONDS = 86400;
-const MIN_LOAD_MINUTES = 5;
+// A minute: the operator's floor (STUDIO_WH_MIN_POLL_SECONDS) is applied by the clock, not by the definition.
+const MIN_LOAD_MINUTES = 1;
 const MAX_LOAD_MINUTES = 7 * 24 * 60;
 
 function fieldKeysOf(table: Obj): Set<string> {
@@ -65,13 +75,14 @@ function rawTableErrors(table: Obj, where: string): string[] {
     return out;
 }
 
-function tableErrors(table: unknown, where: string): string[] {
+function tableErrors(table: unknown, where: string, model?: unknown): string[] {
     if (!isObject(table)) return [];
     const out: string[] = [];
     if (table.layer !== undefined && !TABLE_LAYERS.includes(String(table.layer))) {
         out.push(`${where}.layer must be one of ${TABLE_LAYERS.join(', ')}`);
     }
     if (isRawTable(table)) out.push(...rawTableErrors(table, where));
+    out.push(...modelTableErrors(model, table, where));
     if (table.subjectFields !== undefined) {
         const keys = fieldKeysOf(table);
         const sf = table.subjectFields;
@@ -83,6 +94,23 @@ function tableErrors(table: unknown, where: string): string[] {
             if (new Set(sf).size !== sf.length) out.push(`${where}.subjectFields names a field twice`);
         }
     }
+    out.push(...notPersonalErrors(table, where));
+    return out;
+}
+
+/** `notPersonal`: field keys of the table, each once, none of them a subject field as well. */
+function notPersonalErrors(table: Obj, where: string): string[] {
+    const np = table.notPersonal;
+    if (np === undefined) return [];
+    if (!Array.isArray(np) || np.length > MAX_NOT_PERSONAL) return [`${where}.notPersonal must be a list of at most ${MAX_NOT_PERSONAL} field keys`];
+    const keys = fieldKeysOf(table);
+    const out: string[] = [];
+    const bad = np.filter((k) => typeof k !== 'string' || !keys.has(k));
+    if (bad.length) out.push(`${where}.notPersonal names ${bad.map((k) => JSON.stringify(k)).join(', ')}, not a field of the table`);
+    if (new Set(np).size !== np.length) out.push(`${where}.notPersonal names a field twice`);
+    const subjects = new Set(Array.isArray(table.subjectFields) ? table.subjectFields : []);
+    const both = np.filter((k) => subjects.has(k));
+    if (both.length) out.push(`${where}.notPersonal names ${both.map((k) => JSON.stringify(k)).join(', ')}, which subjectFields marks as personal`);
     return out;
 }
 
@@ -136,7 +164,18 @@ function loadBlockErrors(load: Obj, target: Obj | null, where: string): string[]
     if (load.paging !== undefined) out.push(...pagingErrors(load.paging, `${where}.paging`));
     if (load.schedule !== undefined) out.push(...scheduleErrors(load.schedule, `${where}.schedule`));
     if (load.formats !== undefined) out.push(...formatsErrors(load.formats, keys, `${where}.formats`));
+    if (load.freshness !== undefined) out.push(...freshnessErrors(load.freshness, `${where}.freshness`));
+    out.push(...versionErrors(load, keys, `${where}.version`), ...pushErrors(load, where));
     return [...out, ...deletesErrors(load, where)];
+}
+
+/** A push source takes what its senders send: no cursor, no paging, no schedule and no reconcile of its own. */
+function pushErrors(load: Obj, where: string): string[] {
+    if (load.strategy !== 'push') return [];
+    const out: string[] = [];
+    for (const k of ['cursor', 'paging', 'schedule']) if (load[k] !== undefined) out.push(`${where}.${k} is not for strategy "push": the source sends its rows when it has them`);
+    if (load.deletes !== undefined && load.deletes !== 'none') out.push(`${where}.deletes is not for strategy "push": a copy of a row that is older than the one the table has is never written, so a delete has no place in an inbox`);
+    return out;
 }
 
 /** The field a source marks deleted rows in, and the values that mean "deleted". */
@@ -165,6 +204,8 @@ function connectorLoadErrors(conn: Obj, where: string, rawById: Map<string, Obj>
     const load = conn.load as Obj;
     const out: string[] = [];
     if (!LOAD_CONNECTOR_KINDS.includes(String(conn.kind))) out.push(`${where}.load is only for a source of kind ${LOAD_CONNECTOR_KINDS.join(', ')}`);
+    const pushes = isObject(conn.load) && conn.load.strategy === 'push';
+    if (pushes !== (conn.kind === 'push')) out.push(`${where}: a source of kind "push" loads with strategy "push", and only that kind does`);
     if (conn.sync !== undefined && conn.sync !== null) out.push(`${where} has a sync block and a load block: a source fills an app table (sync) or a raw table (load), not both`);
     const targetId = typeof load.target === 'string' ? load.target : '';
     const target = rawById.get(targetId) || null;
@@ -186,8 +227,9 @@ export function warehouseModelErrors(model: unknown): string[] {
         out.push(`the model uses warehouse words (layer, subjectFields, load), which need modelVersion ${need}`);
     }
     if (need > 1) out.push(...warehouseLimitErrors(model));
+    out.push(...groupNearLiveErrors(model));
     const tables = Array.isArray(model.tables) ? model.tables : [];
-    tables.forEach((t, i) => out.push(...tableErrors(t, `tables[${i}]`)));
+    tables.forEach((t, i) => out.push(...tableErrors(t, `tables[${i}]`, model)));
     const rawById = new Map<string, Obj>();
     for (const t of tables) if (isObject(t) && isRawTable(t) && typeof t.id === 'string') rawById.set(t.id, t);
     const targets = new Map<string, string>();

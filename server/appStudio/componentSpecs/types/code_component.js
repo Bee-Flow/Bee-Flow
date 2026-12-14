@@ -31,6 +31,7 @@ module.exports = {
         vars: { type: 'object', objectShape: 'codeValues', since: 4, description: 'Per declared variable: the name of the app variable it is here.' },
         targets: { type: 'object', objectShape: 'codeValues', since: 4, description: 'Per declared target: the id of the screen it opens here.' },
         enabled: { type: 'boolean', since: 4, description: 'false turns this instance off; it draws nothing.' },
+        followFilters: { type: 'boolean', since: 5, description: 'true: the measures queries of this instance follow the filters of the screen (its filter bar, the clicks on its charts) where the measures can. Off by default. A code component never sets a filter of the screen itself.' },
     },
     styleKnobs: ['span', 'height'],
     defaultStyle: { span: 12 },

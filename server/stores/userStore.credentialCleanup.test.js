@@ -85,9 +85,11 @@ const restore = installResolveStub({
     // user/ aggregates use.
     './configStore': {
         getConfig: async () => null,
+        getConfigFresh: async () => null,
         getSecret: async () => null,
         setConfig: async () => {},
         deleteConfig: async () => {},
+        listKeysWithPrefix: async () => [],
     },
     '../configStore': {
         getConfig: async () => null,

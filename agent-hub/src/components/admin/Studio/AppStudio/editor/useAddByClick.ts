@@ -1,5 +1,7 @@
 import { useCallback } from 'react';
-import type { AppDefinition } from '../inspector/appDefinition';
+import useTranslation from '@/hooks/useTranslation';
+import type { AppDefinition, AppNode } from '../inspector/appDefinition';
+import { APP_COMPONENT_TYPES } from '../runtime/componentRegistry';
 import { useAppEditor } from '../state/AppEditorContext';
 import { findNode, findScreen, insertNode } from '../state/definitionOps';
 import { buildNode } from './dnd';
@@ -11,22 +13,41 @@ import { buildNode } from './dnd';
  * land out of sight on the previous screen. With nothing usable selected,
  * append to the current screen's last section.
  */
-/** Where a clicked component goes: after the selected node on this screen, else at the end of its last section. */
-function addTarget(definition: AppDefinition | null, screenId: string | null | undefined, selectedNodeId: string | null | undefined): { parentId: string | null; index?: number } {
+/** Where a field goes in a form: never after a submit button of its own, which sends what stands above it. */
+function beforeSubmit(form: AppNode, index: number): number {
+    const children = form.children || [];
+    const submitAt = children.findIndex((c) => c.type === 'button' && (c.props as { role?: unknown } | undefined)?.role === 'submit');
+    return submitAt >= 0 ? Math.min(index, submitAt) : index;
+}
+
+/** Next to the selected node; a field goes INTO a selected form, and never below a form's submit button. */
+function besideSelected(node: AppNode, parent: AppNode, at: number, type: string | undefined): { parentId: string; index: number } {
+    const isInput = !!(type && APP_COMPONENT_TYPES[type]?.isInput);
+    if (isInput && node.type === 'form') return { parentId: node.id, index: beforeSubmit(node, (node.children || []).length) };
+    return { parentId: parent.id, index: isInput && parent.type === 'form' ? beforeSubmit(parent, at + 1) : at + 1 };
+}
+
+/**
+ * Where a clicked component goes: after the selected node on this screen, else at the end of its last section.
+ * A field added while a form is selected goes INTO that form, at its end (the form's own submit button is drawn
+ * below its children): next to the form its value would never be sent.
+ */
+export function addTarget(definition: AppDefinition | null, screenId: string | null | undefined, selectedNodeId: string | null | undefined, type?: string): { parentId: string | null; index?: number } {
     const selected = selectedNodeId ? findNode(definition, selectedNodeId) : null;
-    if (selected && selected.screen.id === screenId) return { parentId: selected.parent.id, index: selected.index + 1 };
+    if (selected && selected.screen.id === screenId) return besideSelected(selected.node, selected.parent as AppNode, selected.index, type);
     const screen = findScreen(definition, screenId) || definition?.screens?.[0];
     const sections = screen?.sections || [];
     return { parentId: sections[sections.length - 1]?.id || null };
 }
 
 export function useAddByClick(onCommit: ((def: AppDefinition) => void) | undefined) {
+    const { t } = useTranslation();
     const { definition, screenId, selectedNodeId, streamLock, dispatch } = useAppEditor();
     return useCallback((type: string, component?: string) => {
         if (streamLock) return;
-        const node = buildNode(type, component);
+        const node = buildNode(type, component, t);
         if (!node) return;
-        const { parentId, index } = addTarget(definition, screenId, selectedNodeId);
+        const { parentId, index } = addTarget(definition, screenId, selectedNodeId, type);
         if (!parentId) return;
 
         const { def, nodeId } = insertNode(definition, { parentId, index, node });
@@ -34,5 +55,5 @@ export function useAddByClick(onCommit: ((def: AppDefinition) => void) | undefin
         onCommit?.(def);
         dispatch({ type: 'select_node', nodeId });
         dispatch({ type: 'set_recent_ids', ids: [nodeId] });
-    }, [definition, screenId, selectedNodeId, streamLock, dispatch, onCommit]);
+    }, [t, definition, screenId, selectedNodeId, streamLock, dispatch, onCommit]);
 }

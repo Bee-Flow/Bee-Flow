@@ -23,12 +23,12 @@ const INSPECTOR = { widthKey: 'appStudioInspectorWidth', openKey: 'appStudioInsp
 export const CHAT = { widthKey: 'appStudioChatWidth', openKey: 'appStudioChatOpen', defaultWidth: 340, min: 280, max: 480 };
 
 /** A side column's remembered width and open state. */
-function useSidePane(pane: { widthKey: string; openKey: string; defaultWidth: number }) {
+function useSidePane(pane: { widthKey: string; openKey: string; defaultWidth: number }, initialOpen?: boolean) {
     const [width, setWidth] = useState(
         () => parseInt(scopedStorage.getItem(pane.widthKey) as string, 10) || pane.defaultWidth,
     );
     const [open, setOpen] = useState(
-        () => scopedStorage.getItem(pane.openKey) !== '0',
+        () => initialOpen ?? (scopedStorage.getItem(pane.openKey) !== '0'),
     );
     const persistWidth = useCallback((w: number) => {
         scopedStorage.setItem(pane.widthKey, String(w));
@@ -56,9 +56,10 @@ const RAIL_WIDTH = 40;
  * selected, so it is the one you need beside the canvas); when even that is
  * not enough both float. `null` (not measured, jsdom) keeps both in place.
  */
-export function floatingPanes(shellWidth: number | null, chatWidth: number, inspectorWidth: number) {
+export function floatingPanes(shellWidth: number | null, chatWidth: number, inspectorWidth: number, preferChat = false) {
     if (shellWidth == null || shellWidth - chatWidth - inspectorWidth >= MIN_CENTER) return { chat: false, inspector: false };
-    if (chatWidth > 0 && shellWidth - RAIL_WIDTH - inspectorWidth >= MIN_CENTER) return { chat: true, inspector: false };
+    if (preferChat && shellWidth - RAIL_WIDTH - chatWidth >= MIN_CENTER) return { chat: false, inspector: true };
+    if (!preferChat && chatWidth > 0 && shellWidth - RAIL_WIDTH - inspectorWidth >= MIN_CENTER) return { chat: true, inspector: false };
     return { chat: chatWidth > 0, inspector: inspectorWidth > 0 };
 }
 
@@ -70,8 +71,8 @@ type FloatingName = 'chat' | 'inspector';
  * only one floats open at a time. Its open state is not remembered: it is a
  * temporary look, the remembered choice still applies once there is room.
  */
-export function useShellPanes(chat: SidePane, inspector: SidePane, floats: { chat: boolean; inspector: boolean }) {
-    const [active, setActive] = useState<FloatingName | null>(null);
+export function useShellPanes(chat: SidePane, inspector: SidePane, floats: { chat: boolean; inspector: boolean }, startWithChat = false) {
+    const [active, setActive] = useState<FloatingName | null>(startWithChat ? 'chat' : null);
     const setFor = useCallback((name: FloatingName) => (value: SetStateAction<boolean>) => setActive((current) => {
         const isOpen = current === name;
         const next = typeof value === 'function' ? value(isOpen) : value;
@@ -98,16 +99,17 @@ export function useShellPanes(chat: SidePane, inspector: SidePane, floats: { cha
  * remembered ones, and the panes as rendered (in place or floating). The
  * inspector only counts while it is shown (`inspectorShown`).
  */
-export function useEditorPanes(hasChat: boolean, inspectorShown: boolean) {
-    const storedChat = useSidePane(CHAT);
-    const storedInspector = useSidePane(INSPECTOR);
+export function useEditorPanes(hasChat: boolean, inspectorShown: boolean, startWithChat = false) {
+    const preferChat = hasChat && startWithChat;
+    const storedChat = useSidePane(CHAT, preferChat ? true : undefined);
+    const storedInspector = useSidePane(INSPECTOR, preferChat ? false : undefined);
     const [shellRef, shellWidth] = useContainerWidth();
-    const floats = floatingPanes(
-        shellWidth,
-        hasChat ? storedChat.width : 0,
-        inspectorShown ? storedInspector.width : 0,
-    );
-    const { chatPane, inspectorPane } = useShellPanes(storedChat, storedInspector, floats);
+    // For an explicit AI request keep the composer beside the canvas whenever it fits.
+    // Seed both layouts before measurement, without changing preferences for other apps.
+    const chatWidth = hasChat ? storedChat.width : 0;
+    const inspectorWidth = inspectorShown ? storedInspector.width : 0;
+    const floats = floatingPanes(shellWidth, chatWidth, inspectorWidth, preferChat);
+    const { chatPane, inspectorPane } = useShellPanes(storedChat, storedInspector, floats, preferChat);
     return { shellRef, floats, chatPane, inspectorPane };
 }
 

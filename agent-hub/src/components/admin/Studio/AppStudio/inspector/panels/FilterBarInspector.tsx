@@ -1,4 +1,4 @@
-import { usePatch } from './kit';
+import { SelectField, usePatch } from './kit';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { RepeatableList, inputCls } from '@/components/admin/product-website/fields';
@@ -22,6 +22,15 @@ function getFieldTypesOptions(t: TranslateFn) {
     ];
 }
 
+/** The kinds that filter the whole screen: a range of days, a period such as "last 30 days", the values of a field. */
+function getScreenTypesOptions(t: TranslateFn) {
+    return [
+        { value: 'dateRange', label: t('studio_reports.inspector.type_date_range', 'Range of days') },
+        { value: 'relativeDate', label: t('studio_reports.inspector.type_relative', 'Period (last 30 days, this month)') },
+        { value: 'dimension', label: t('studio_reports.inspector.type_dimension', 'Values of a field') },
+    ];
+}
+
 /** One option of a select filter; the panel reads both members defensively. */
 interface FilterOption {
     value?: string;
@@ -34,20 +43,64 @@ interface FilterField {
     label?: string;
     type?: string;
     options?: FilterOption[];
+    path?: string;
+    measure?: string;
 }
 
 interface FilterBarInspectorProps {
     fields?: FilterField[];
+    target?: string;
+}
+
+/** What a control of a bar that filters the screen also needs: the field it filters, and for a list of values the measure it reads them from. */
+function ScreenFieldInputs({ field, update }: { field: FilterField; update: (next: FilterField) => void }) {
+    const { t } = useTranslation();
+    return (
+        <>
+            <input
+                type="text"
+                className={inputCls}
+                value={field.path || ''}
+                onChange={(e) => update({ ...field, path: e.target.value })}
+                placeholder={t('studio_reports.inspector.path_placeholder', 'Field to filter, such as status or customer.region')}
+                spellCheck={false}
+                aria-label={t('studio_reports.inspector.path', 'Field to filter')}
+            />
+            {field.type === 'dimension' ? (
+                <input
+                    type="text"
+                    className={inputCls}
+                    value={field.measure || ''}
+                    onChange={(e) => update({ ...field, measure: e.target.value })}
+                    placeholder={t('studio_reports.inspector.measure_placeholder', 'A measure of the same table, to list the values from')}
+                    spellCheck={false}
+                    aria-label={t('studio_reports.inspector.measure', 'Measure to list the values from')}
+                />
+            ) : null}
+        </>
+    );
 }
 
 function FilterBarInspector({ node, definition, onCommit, disabled = false }: PanelProps<FilterBarInspectorProps>) {
     const props = node.props || {};
     const { t } = useTranslation();
-    const FIELD_TYPES = getFieldTypesOptions(t);
+    const screen = props.target === 'screen';
+    const FIELD_TYPES = screen ? [...getFieldTypesOptions(t).filter((o) => o.value !== 'search'), ...getScreenTypesOptions(t)] : getFieldTypesOptions(t);
     const patch = usePatch(node, definition, onCommit);
 
     return (
         <div className="flex flex-col gap-4">
+            <SelectField
+                label={t('studio_reports.inspector.target', 'What the filters filter')}
+                value={props.target ?? 'variables'}
+                onChange={(v) => patch({ target: v })}
+                options={[
+                    { value: 'variables', label: t('studio_reports.inspector.target_variables', 'Records of a list (through formulas)') },
+                    { value: 'screen', label: t('studio_reports.inspector.target_screen', 'The numbers and charts of this screen') },
+                ]}
+                disabled={disabled}
+                ariaLabel={t('studio_reports.inspector.target', 'What the filters filter')}
+            />
             <fieldset disabled={disabled} className="min-w-0">
                 <RepeatableList
                     label={t('studio_apps_panels.filter_bar.filters', 'Filters')}
@@ -84,6 +137,7 @@ function FilterBarInspector({ node, definition, onCommit, disabled = false }: Pa
                             >
                                 {FIELD_TYPES.map((ft) => <option key={ft.value} value={ft.value}>{ft.label}</option>)}
                             </select>
+                            {screen ? <ScreenFieldInputs field={field} update={update} /> : null}
                             {field.type === 'select' ? (
                                 <RepeatableList
                                     label={t('studio_apps_panels.common.options', 'Options')}
@@ -126,4 +180,4 @@ function FilterBarInspector({ node, definition, onCommit, disabled = false }: Pa
     );
 }
 
-registerInspector('filter_bar', FilterBarInspector, { props: ['fields'], items: { fields: ['name', 'label', 'type', 'options'], 'fields[].options': ['value', 'label'] } });
+registerInspector('filter_bar', FilterBarInspector, { props: ['fields', 'target'], items: { fields: ['name', 'label', 'type', 'options', 'path', 'measure'], 'fields[].options': ['value', 'label'] } });

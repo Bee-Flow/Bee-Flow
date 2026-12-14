@@ -10,6 +10,14 @@ const MODEL = { tables: [ORDERS] };
 const t: TranslateFn = ((_k: string, fallback: string, vars?: Record<string, unknown>) => fallback.replace(/\{(\w+)\}/g, (_m, n: string) => String(vars?.[n] ?? ''))) as TranslateFn;
 
 describe('measureEdit', () => {
+    it('keeps a saved measure’s display unless the maker explicitly selects automatic formatting', () => {
+        const format = { style: 'percent' as const, decimals: 1 };
+        const measure = { key: 'margin', table: 'orders', agg: { fn: 'avg', field: 'amount' }, format };
+        const draft = draftOf(measure, MODEL);
+        expect(measureFromDraft({ ...draft, name: 'Margin' }, measure, MODEL).format).toEqual(format);
+        expect(measureFromDraft({ ...draft, format: undefined }, measure, MODEL)).not.toHaveProperty('format');
+    });
+
     it('a computed yes/no field is stored as true or false, as the form offers it as yes or no', () => {
         const paid = { key: 'paid', name: 'Paid', type: 'computed', computed: { type: 'boolean' } };
         const model = { tables: [{ ...ORDERS, fields: [...ORDERS.fields, paid] }] };

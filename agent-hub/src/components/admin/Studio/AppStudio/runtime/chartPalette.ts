@@ -49,10 +49,14 @@ export function resolveSeriesColor(color: unknown, index: number, palette: strin
     return chartColorAt(index);
 }
 
-// Axis / grid / tooltip styling — platform tokens only. Shared with the
-// product's own dashboards (components/shared/charts) and re-exported here so
-// App Studio's charts and the Studio's charts cannot drift apart.
-export { CHART_AXIS, CHART_GRID_STROKE, CHART_TOOLTIP_STYLE } from '@/components/shared/charts/chartChrome';
+// Keep the platform axes and give the tick labels the same contrast as a table
+// header, including in an app whose theme is darker than the editor.
+import { CHART_AXIS as BASE_AXIS } from '@/components/shared/charts/chartChrome';
+export { CHART_GRID_STROKE, CHART_TOOLTIP_STYLE } from '@/components/shared/charts/chartChrome';
+export const CHART_AXIS = { ...BASE_AXIS, tick: { fill: 'var(--text-secondary)' } };
+
+// A sparse series should read as bars even when it has just one category.
+export const MAX_BAR_SIZE = 42;
 
 /**
  * A number formatter for tick / tooltip values: makeValueFormatter(valueFormat, { app, options }?)

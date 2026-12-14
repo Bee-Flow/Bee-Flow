@@ -22,6 +22,7 @@
 
 import { OWNER_ONLY } from '../buildRights.mts';
 import { isLayerTable } from '../../core/dataEngine/dataModel/warehouseWords.mts';
+import { ownerOnlyTable } from '../layerReadRole.mts';
 
 /** The tools a builder's turn runs. Writes among them save per part, as the builder. */
 export const BUILDER_TURN_TOOLS: ReadonlySet<string> = new Set([
@@ -41,6 +42,13 @@ export const BUILDER_TURN_TOOLS: ReadonlySet<string> = new Set([
     // the data model: tables, fields and measures (saved per object)
     'app_upsert_table', 'app_remove_table', 'app_upsert_measure', 'app_remove_measure', 'app_set_calendar',
 ]);
+
+/**
+ * The assistant's tools for a model table's recipe (warehouse/recipeTools.mts). They read the raw
+ * rows of the app and write the steps that make its model tables, so they are the owner's: off the
+ * list above, and refused with the owner-only answer in a team run a builder started as well.
+ */
+export const RECIPE_TOOLS: ReadonlySet<string> = new Set(['app_preview_recipe', 'app_propose_column', 'app_set_recipe']);
 
 export type OwnerOnlyRefusal = { error: string; code: string; msg: { key: string }; _fixHint: string };
 
@@ -100,9 +108,9 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 const listOf = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter(isObj) : []);
 
-/** The ids and keys of the tables a source loads. */
+/** The ids and keys of the tables only the owner reads (the tables a source loads: appStudio/layerReadRole.mts). */
 function loadedRefs(model: unknown): Set<unknown> {
-    return new Set(listOf(isObj(model) ? model.tables : null).filter((t) => isLayerTable(t)).flatMap((t) => [t.id, t.key]));
+    return new Set(listOf(isObj(model) ? model.tables : null).filter((t) => ownerOnlyTable(t)).flatMap((t) => [t.id, t.key]));
 }
 
 /**
@@ -113,7 +121,8 @@ function loadedRefs(model: unknown): Set<unknown> {
  */
 export function readModelOf(draftWrap: { dataModel?: unknown } | null | undefined): unknown {
     const model = draftWrap?.dataModel ?? null;
-    if (!isBuilderTurn(draftWrap) || !isObj(model) || !loadedRefs(model).size) return model;
+    // Every layer table: a model table is read by app_query_data alone, under the builder's own role.
+    if (!isBuilderTurn(draftWrap) || !isObj(model) || !listOf(model.tables).some((t) => isLayerTable(t))) return model;
     return { ...model, tables: listOf(model.tables).filter((t) => !isLayerTable(t)) };
 }
 

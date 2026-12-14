@@ -5,7 +5,11 @@
 
 type Obj = Record<string, unknown>;
 
-export type ChangeLine = { kind: 'added' | 'removed' | 'changed'; path: string; before?: string; after?: string };
+export type ChangeLine = {
+    kind: 'added' | 'removed' | 'changed'; path: string; before?: string; after?: string;
+    /** The path by its parts, and the values as they are stored (unquoted): for a sentence about the line (./changeWords.ts). */
+    segs: string[]; was?: string; now?: string;
+};
 
 const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -34,7 +38,7 @@ function leaves(v: unknown, path: string[] = [], out: Map<string, string> = new 
 }
 
 /** A value in quotes as plain text: quotes inside it become plain ones, line breaks spaces, long text is cut. */
-function quoted(value: string): string {
+export function quoted(value: string): string {
     const clean = value.replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
     return `“${clean.length > 120 ? `${clean.slice(0, 119)}…` : clean}”`;
 }
@@ -46,9 +50,10 @@ export function changeLines(before: unknown, after: unknown): ChangeLine[] {
     const out: ChangeLine[] = [];
     for (const [path, value] of now) {
         const old = was.get(path);
-        if (old === undefined) out.push({ kind: 'added', path, after: quoted(value) });
-        else if (old !== value) out.push({ kind: 'changed', path, before: quoted(old), after: quoted(value) });
+        const segs = path.split(' › ');
+        if (old === undefined) out.push({ kind: 'added', path, after: quoted(value), segs, now: value });
+        else if (old !== value) out.push({ kind: 'changed', path, before: quoted(old), after: quoted(value), segs, was: old, now: value });
     }
-    for (const [path, value] of was) if (!now.has(path)) out.push({ kind: 'removed', path, before: quoted(value) });
+    for (const [path, value] of was) if (!now.has(path)) out.push({ kind: 'removed', path, before: quoted(value), segs: path.split(' › '), was: value });
     return out;
 }

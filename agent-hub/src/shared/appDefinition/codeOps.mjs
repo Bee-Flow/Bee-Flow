@@ -48,3 +48,41 @@ export function renameCodeProp(def, component, from, to) {
         return values === node.props.values ? node : { ...node, props: { ...node.props, values } };
     });
 }
+
+/** A public entry and its extra pages are never eligible for a full code screen.
+ * @param {Obj} def
+ * @returns {Set<string>}
+ */
+export function publicScreenIds(def) {
+    const access = isObj(def.publicAccess) ? def.publicAccess : {};
+    const ids = Array.isArray(access.screenIds) ? access.screenIds.filter(s => typeof s === 'string') : [];
+    if (typeof access.entryScreenId === 'string') ids.push(access.entryScreenId);
+    return new Set(ids);
+}
+
+/** Match a whole page, never a component nested inside a layout or sitting alongside another control.
+ * @param {unknown} screen
+ * @returns {Obj | null}
+ */
+export function singleCodeNode(screen) {
+    if (!isObj(screen) || !Array.isArray(screen.sections) || screen.sections.length !== 1) return null;
+    const section = screen.sections[0];
+    const children = isObj(section) ? section.children : undefined;
+    if (!Array.isArray(children) || children.length !== 1) return null;
+    return isObj(children[0]) && children[0].type === 'code_component' ? children[0] : null;
+}
+
+/** Keep all ids, visibility rules, wiring and custom styles. The caller checks the app's code and public-page gates.
+ * @param {Obj} screen
+ * @param {string} component
+ * @returns {Obj | null}
+ */
+export function fillCodeScreen(screen, component) {
+    if (screen.kind && screen.kind !== 'page') return null;
+    const node = singleCodeNode(screen);
+    if (!node || !isObj(node.props) || node.props.component !== component) return null;
+    const section = /** @type {Obj[]} */ (screen.sections)[0];
+    const child = { ...node, style: { ...(isObj(node.style) ? node.style : {}), span: 12, height: 'fill' } };
+    const style = { ...(isObj(section.style) ? section.style : {}), height: 'fill' };
+    return { ...screen, kind: 'code', maxWidth: 'full', sections: [{ ...section, style, children: [child] }] };
+}

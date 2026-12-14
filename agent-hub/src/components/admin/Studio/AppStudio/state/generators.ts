@@ -24,6 +24,8 @@
 import { APP_COMPONENT_TYPES } from '../runtime/componentRegistry';
 import { deepClone, newId } from './definitionOps';
 import type { ImportField, ImportTable } from '../tables/spreadsheetPaste';
+import { dashboardFields, displayExpansions } from '@shared/appDefinition/dashboard.mjs';
+import type { ModelTable } from '../tables/tablesManagerModel';
 import type { AppNode } from '../inspector/appDefinition';
 
 // field type → input component type (writable fields only; computed is skipped).
@@ -64,7 +66,7 @@ function uniqueId(kind: string, taken: Set<string>) {
 }
 
 /** Build a component node from the registry defaults with prop overrides. */
-function makeNode(type: string, taken: Set<string>, propOverrides: Record<string, unknown> | null | undefined) {
+export function makeNode(type: string, taken: Set<string>, propOverrides: Record<string, unknown> | null | undefined) {
     const entry = APP_COMPONENT_TYPES[type];
     if (!entry) return null;
     const node: AppNode = {
@@ -162,7 +164,7 @@ export function buildFormForTable(table: ImportTable, { taken }: { taken?: Itera
  * Build a `data_grid` bound to the table's records, one column per field.
  * Returns { node }.
  */
-export function buildGridForTable(table: ImportTable, { taken }: { taken?: Iterable<string> | null } = {}) {
+export function buildGridForTable(table: ImportTable, { taken, tables = [] }: { taken?: Iterable<string> | null; tables?: ModelTable[] } = {}) {
     const seen = taken instanceof Set ? taken : new Set(taken || []);
     const fields = Array.isArray(table?.fields) ? table.fields : [];
     const columns = fields.map((f) => ({
@@ -171,8 +173,9 @@ export function buildGridForTable(table: ImportTable, { taken }: { taken?: Itera
         format: FIELD_COLUMN_FORMAT[f.type ?? ''] || 'text',
     }));
 
+    const labels = displayExpansions(dashboardFields(fields, tables), columns.map((col) => col.key));
     const node = makeNode('data_grid', seen, {
-        source: { kind: 'records', tableId: table?.id ?? table?.key ?? null },
+        source: { kind: 'records', tableId: table?.id ?? table?.key ?? null, ...labels },
         columns,
         searchable: true,
     });

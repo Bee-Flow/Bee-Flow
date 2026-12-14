@@ -11,11 +11,12 @@
  *   - code: a React block whose source changes, a code step that is new or changed, a step with
  *     code in a recipe that is new or changed (writing code stays with app management; using a
  *     recipe that holds one does not wait);
- *   - access that gets wider: a screen or component shown to a role it was hidden from, more people
- *     who may run an action that acts with the owner's credentials (however it is wired: ./ownerReach.mts,
- *     judged on the whole save in usecases/studioApps/saveParts.mts), a new or
- *     changed app role, public access, a table's access rules or wider column rights, a right for
- *     public visitors, the role mapping and the organisation member list;
+ *   - access that gets wider: a screen or component shown to a role it was hidden from, a part that
+ *     newly offers its data as a file to download (`exportable`), more people who may run an action
+ *     that acts with the owner's credentials (however it is wired: ./ownerReach.mts, judged on the
+ *     whole save in usecases/studioApps/saveParts.mts), a new or changed app role, public access, a
+ *     table's access rules or wider column rights, a right for public visitors, the role mapping and
+ *     the organisation member list;
  *   - the app's own switches: web search, browsing, the link hosts, the server scope; the app's code
  *     and its code components;
  *   - what runs by itself: the app's triggers and watchers;
@@ -86,6 +87,8 @@ const added = (before: unknown, after: unknown, key: string): string[] => {
 type HeldKey = { key: string; kind?: string; counted?: boolean; says: string };
 const HELD_STEP_KEYS: readonly HeldKey[] = [
     { key: 'code', kind: 'code', says: 'code' },
+    // The language of a code step: moving it to TypeScript is a change of the code (appStudio/code/stepTypescript.mts).
+    { key: 'language', kind: 'code', says: 'code' },
     { key: 'knowledgeBaseIds', says: 'knowledge' },
     { key: 'webSearch', counted: true, says: 'web' },
     { key: 'documentId', says: 'document' },
@@ -95,6 +98,9 @@ const HELD_STEP_KEYS: readonly HeldKey[] = [
     { key: 'allowedDomains', kind: 'ai_browse', says: 'browse' },
     { key: 'to', kind: 'send_email', says: 'mail' },
     { key: 'cc', kind: 'send_email', says: 'mail' },
+    // The people a report is delivered to, and the screen it carries: both widen who receives what, in the owner's name.
+    { key: 'recipients', kind: 'send_view', says: 'mail' },
+    { key: 'screenId', kind: 'send_view', says: 'report' },
 ];
 
 const blank = (x: unknown): boolean => x === undefined || x === null || x === false || x === '';
@@ -166,7 +172,7 @@ function withValues(key: string, vars: Record<string, string>, values: readonly 
  */
 const OWNER_STEPS: ReadonlyArray<{ says: string; is: (step: Obj) => boolean }> = [
     // In this order: a step is said once, by the first that matches (a mail step names its connection too).
-    { says: 'mail_step', is: (step) => step.kind === 'send_email' },
+    { says: 'mail_step', is: (step) => step.kind === 'send_email' || step.kind === 'send_view' },
     { says: 'automation_step', is: (step) => typeof step.automationId === 'string' && step.automationId !== '' },
     { says: 'connection_step', is: (step) => typeof step.connectorId === 'string' && step.connectorId !== '' },
 ];
@@ -211,30 +217,39 @@ function actionReasons(before: unknown, after: unknown, id: string): Reason[] {
     for (const [says, values] of gained) out.push(withValues(`studio_builders.reason_action_${says}`, { name }, values));
     // A changed step of the owner's kind, unless a reason above already names what it reaches.
     for (const says of ownerStepChanges(before, after)) {
-        if ((says === 'automation_step' && automation) || (says === 'connection_step' && connection) || (says === 'mail_step' && held.has('mail'))) continue;
+        if ((says === 'automation_step' && automation) || (says === 'connection_step' && connection) || (says === 'mail_step' && (held.has('mail') || held.has('report')))) continue;
         out.push(say(`studio_builders.reason_action_${says}`, { name }));
     }
     return out;
 }
 
-function screenReasons(before: unknown, after: unknown): Reason[] {
-    const name = named(isObj(after) ? (after.name ?? after.id) : '');
+const exportable = (n: Obj | undefined): boolean => isObj(n?.props) && (n.props as Obj).exportable === true; // offers its data as a file
+const blockSource = (n: Obj | undefined): unknown => (isObj(n?.props) && isObj((n.props as Obj).block) ? ((n.props as Obj).block as Obj).source : undefined);
+/** What the parts of a screen gained: parts shown to more people (and the roles), changed code, parts newly offering a download (the numbers they show leave the screen as a file). */
+function screenGains(before: unknown, after: unknown): { wider: string[]; newRoles: Set<string>; code: boolean; exports: number } {
     const old = nodesById(before);
-    const out: Reason[] = [];
+    const nodes = [...nodesById(after)];
     const wider: string[] = [];
-    let code = false;
     const newRoles = new Set<string>();
     const note = (was: string[] | null, now: string[] | null): void => { for (const r of now ?? []) if (was && !was.includes(r)) newRoles.add(r); };
-    for (const [id, node] of nodesById(after)) {
+    for (const [id, node] of nodes) {
         const was = old.get(id);
         if (was && gains(list(was.visibleToRoles), list(node.visibleToRoles)) && !wider.includes(id)) { wider.push(id); note(list(was.visibleToRoles), list(node.visibleToRoles)); }
-        const source = (n: Obj | undefined): unknown => (isObj(n?.props) && isObj((n.props as Obj).block) ? ((n.props as Obj).block as Obj).source : undefined);
-        if (node.type === 'react_block' && source(node) !== source(was)) code = true;
     }
+    const code = nodes.some(([id, node]) => node.type === 'react_block' && blockSource(node) !== blockSource(old.get(id)));
+    const exports = nodes.filter(([id, node]) => exportable(node) && !exportable(old.get(id))).length;
+    return { wider, newRoles, code, exports };
+}
+
+function screenReasons(before: unknown, after: unknown): Reason[] {
+    const name = named(isObj(after) ? (after.name ?? after.id) : '');
+    const out: Reason[] = [];
+    const { wider, newRoles, code, exports } = screenGains(before, after);
     if (wider.length) out.push(wider.length === 1 ? say('studio_builders.reason_screen_wider_one', { name }) : say('studio_builders.reason_screen_wider', { name, count: wider.length }));
     // The roles that see more now, by name (a part shown to everyone is said by the sentence above).
     if (newRoles.size) out.push(say('studio_builders.reason_screen_roles', { name, values: quotedValues([...newRoles]) }));
     if (code) out.push(say('studio_builders.reason_screen_code', { name }));
+    if (exports) out.push(exports === 1 ? say('studio_builders.reason_screen_export_one', { name }) : say('studio_builders.reason_screen_export', { name, count: exports }));
     return out;
 }
 
@@ -330,7 +345,16 @@ function tableReasons(before: unknown, after: unknown): Reason[] {
     if (stable(b.source) !== stable(a.source)) out.push(say('studio_builders.reason_table_source', { table }));
     const gone = droppedFields(b, a);
     if (gone.length) out.push(say(gone.length === 1 ? 'studio_builders.reason_table_loses_one' : 'studio_builders.reason_table_loses', { table, fields: fieldNames(b, gone) }));
+    // A field of a model table brings a column of loaded raw data to the roles that read it.
+    const added = a.layer === 'model' ? newFieldKeys(b, a) : [];
+    if (added.length) out.push(say('studio_builders.reason_model_fields', { table, fields: fieldNames(a, added) }));
     return out;
+}
+
+/** The keys of the fields `a` has and `b` had not. */
+function newFieldKeys(b: Obj, a: Obj): string[] {
+    const had = new Set((Array.isArray(b.fields) ? b.fields.filter(isObj) : []).map((f) => String(f.key)));
+    return (Array.isArray(a.fields) ? a.fields.filter(isObj) : []).map((f) => String(f.key)).filter((k) => !had.has(k));
 }
 
 /**
@@ -338,8 +362,17 @@ function tableReasons(before: unknown, after: unknown): Reason[] {
  * management, so it waits. Using a recipe that holds such a step, and changing its other steps, does not.
  */
 function recipeReasons(before: unknown, after: unknown, table = ''): Reason[] {
-    if (!added(before, after, 'code').length) return [];
-    return [table ? say('studio_builders.reason_recipe_code', { table }) : say('studio_builders.reason_recipe_code_any')];
+    if (added(before, after, 'code').length) return [table ? say('studio_builders.reason_recipe_code', { table }) : say('studio_builders.reason_recipe_code_any')];
+    // A recipe reads raw tables, which are the owner's alone: what it brings into a model table, and
+    // so to the roles that read it, is the owner's call (a new recipe, or a step that changed).
+    if (stable(before) !== stable(after) && readsRaw(after)) return [table ? say('studio_builders.reason_recipe_raw', { table }) : say('studio_builders.reason_recipe_raw_any')];
+    return [];
+}
+
+/** True when a recipe reads a raw table: every recipe starts from one (`{ from }`). */
+function readsRaw(recipe: unknown): boolean {
+    const steps = isObj(recipe) && Array.isArray(recipe.steps) ? recipe.steps : [];
+    return steps.some((s) => isObj(s) && s.from !== undefined);
 }
 
 function removedTableReasons(before: unknown): Reason[] {

@@ -72,6 +72,24 @@ test('app validation reports the VALIDATOR\'s own record, with its deep link', (
     assert.strictEqual(findings[0].deepLink, '/app/studio/apps/app1');
 });
 
+test('a note that a reference is only verified at publication is not a thing that needs a person', () => {
+    // A table component that reads a table the app's own data model has not been shown: the
+    // validator says "not verified until publish" and asks nothing of anyone.
+    const APP_UNVERIFIED = {
+        schemaVersion: 2,
+        meta: { name: 'Deals' },
+        screens: [{ id: 'scr1', name: 'Home', sections: [{ id: 'sec1', children: [
+            { id: 'c1', type: 'table', props: { source: { kind: 'records', tableId: 'tbl_deal' } } },
+        ] }] }],
+    };
+    const { findings, gaps } = evaluateAppValidation({
+        apps: [{ id: 'app1', name: 'Deals', definition: APP_UNVERIFIED }],
+        gaps: [],
+    });
+    assert.deepStrictEqual(findings.map((f) => f.code), [], 'no row, so no count either');
+    assert.deepStrictEqual(gaps, []);
+});
+
 test('an app with nothing wrong produces no rows and no gap — the good news', () => {
     const { findings, gaps } = evaluateAppValidation({
         apps: [{ id: 'app2', name: 'Fine', definition: APP_OK }],

@@ -4403,6 +4403,182 @@
     "title": "Bill of materials pricing copy",
     "sha": "a8071738c5957af128194e80c567fb19bcdb3fc9f83d4ad15c82a4eaf9bbfb4d"
   },
+  "app-project-desk/asIs": {
+    "ok": true,
+    "report": {
+      "screens": 14,
+      "actions": 20,
+      "tables": 5,
+      "seededTables": {
+        "tbl_pdpeople": 4,
+        "tbl_pdprojects": 4,
+        "tbl_pdtasks": 12,
+        "tbl_pdlines": 7,
+        "tbl_pdnotes": 1
+      },
+      "seededRows": 28,
+      "bytes": 59002,
+      "requires": [],
+      "warnings": []
+    },
+    "templateKeys": [
+      "id",
+      "version",
+      "title",
+      "description",
+      "category",
+      "icon",
+      "tags",
+      "definition",
+      "dataModel",
+      "seed"
+    ],
+    "title": "Project desk",
+    "sha": "bc796f2f8ec2e209b332a610ea5aa72cffa4a461325757fb038f0909c0552458"
+  },
+  "app-project-desk/rows": {
+    "ok": true,
+    "report": {
+      "screens": 14,
+      "actions": 20,
+      "tables": 5,
+      "seededTables": {
+        "tbl_pdprojects": 4,
+        "tbl_pdpeople": 4,
+        "tbl_pdtasks": 12,
+        "tbl_pdlines": 7,
+        "tbl_pdnotes": 1
+      },
+      "seededRows": 28,
+      "bytes": 58658,
+      "requires": [],
+      "warnings": []
+    },
+    "templateKeys": [
+      "id",
+      "version",
+      "title",
+      "description",
+      "category",
+      "icon",
+      "tags",
+      "definition",
+      "dataModel",
+      "seed"
+    ],
+    "title": "Project desk",
+    "sha": "28441e65614d4d7605dd4bf13395e159c1b56892e0a048642931abccb9901af1"
+  },
+  "app-project-desk/oneRow": {
+    "ok": true,
+    "report": {
+      "screens": 14,
+      "actions": 20,
+      "tables": 5,
+      "seededTables": {
+        "tbl_pdpeople": 1,
+        "tbl_pdprojects": 1,
+        "tbl_pdtasks": 1,
+        "tbl_pdlines": 1,
+        "tbl_pdnotes": 1
+      },
+      "seededRows": 5,
+      "bytes": 54621,
+      "requires": [],
+      "warnings": [
+        "23 seed row(s) dropped (not an object, or over the 1-row per-table ceiling).",
+        "1 relation value(s) emptied: they pointed at rows this file does not carry."
+      ]
+    },
+    "templateKeys": [
+      "id",
+      "version",
+      "title",
+      "description",
+      "category",
+      "icon",
+      "tags",
+      "definition",
+      "dataModel",
+      "seed"
+    ],
+    "title": "Project desk",
+    "sha": "9b65ca1a4c180d751c440986d83c7be6f9bd7ff7c869ffc5a97195c677647e87"
+  },
+  "app-project-desk/noModel": {
+    "ok": true,
+    "report": {
+      "screens": 14,
+      "actions": 20,
+      "tables": 0,
+      "seededTables": {},
+      "seededRows": 0,
+      "bytes": 47109,
+      "requires": [],
+      "warnings": [
+        "28 example row(s) dropped: the file carries rows but no data model to put them in.",
+        "binding.table_unverified @ screens[0].sections[0].children[1].props.value.tableId",
+        "binding.table_unverified @ screens[0].sections[0].children[2].props.value.tableId",
+        "binding.table_unverified @ screens[0].sections[0].children[3].props.value.tableId",
+        "binding.table_unverified @ screens[0].sections[0].children[4].props.value.tableId",
+        "binding.table_unverified @ screens[0].sections[0].children[5].props.source.tableId",
+        "binding.table_unverified @ screens[1].sections[0].children[1].props.source.tableId",
+        "binding.table_unverified @ screens[2].sections[0].children[1].props.source.tableId",
+        "binding.table_unverified @ screens[3].sections[0].children[1].props.source.tableId",
+        "binding.table_unverified @ screens[3].sections[0].children[1].props.resources.tableId",
+        "binding.table_unverified @ screens[4].sections[0].children[1].props.source.tableId",
+        "binding.table_unverified @ screens[5].sections[0].children[1].props.source.tableId"
+      ]
+    },
+    "templateKeys": [
+      "id",
+      "version",
+      "title",
+      "description",
+      "category",
+      "icon",
+      "tags",
+      "definition"
+    ],
+    "title": "Project desk",
+    "sha": "ce63acc098ff3d6cfc85b49fcae3699a68835ddd3d62e252d223ec01a9c62982"
+  },
+  "app-project-desk/fullMeta": {
+    "ok": true,
+    "report": {
+      "screens": 14,
+      "actions": 20,
+      "tables": 5,
+      "seededTables": {
+        "tbl_pdpeople": 4,
+        "tbl_pdprojects": 4,
+        "tbl_pdtasks": 12,
+        "tbl_pdlines": 7,
+        "tbl_pdnotes": 1
+      },
+      "seededRows": 28,
+      "bytes": 59125,
+      "requires": [],
+      "warnings": [
+        "1 seed table(s) dropped: the file seeds tables this template's data model does not contain."
+      ]
+    },
+    "templateKeys": [
+      "id",
+      "version",
+      "title",
+      "description",
+      "category",
+      "icon",
+      "tags",
+      "definition",
+      "dataModel",
+      "seed",
+      "datasets"
+    ],
+    "title": "Project desk copy",
+    "sha": "8312798becc705fa2cdb5594bf94b31fb8ac456cab31472a3a31277e5e228b52"
+  },
   "noTitle": {
     "ok": false,
     "errors": [
@@ -4441,9 +4617,9 @@
   "newerSchema": {
     "ok": false,
     "errors": [
-      "This app was made with a newer version of Bee Flow (definition version 999; this installation reads up to 4). Update Bee Flow to change it."
+      "This app was made with a newer version of Bee Flow (definition version 999; this installation reads up to 5). Update Bee Flow to change it."
     ],
-    "sha": "7e1ddb8fe46b4868c19b01266a3cb91b5065971d2f2dc5bd7656be4a4f67aeaf"
+    "sha": "1a22271760642e2d2fd08abb8eedca4f817226837343c2cf28879d7a0069d332"
   },
   "validationErrors": {
     "ok": false,

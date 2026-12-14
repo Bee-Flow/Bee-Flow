@@ -8,7 +8,12 @@
  * INDEXES. A save marks `indexed: true` on the fields a measure filters and groups by most: its
  * `dateField`, and every relation field along the paths it reads. The migration of that save
  * builds them like any other index (and the migration preview lists them); a field already
- * indexed is left alone, and removing a measure leaves its indexes in place.
+ * indexed is left alone, and removing a measure leaves its indexes in place. A model table gets
+ * them too: its refresh builds them on the next table before the swap (shadowSwap.mts).
+ *
+ * A field it marks also gets `indexReason`: "measure_date" for a date field, "link" for a relation
+ * field on a path, so the Speed panel can say why the index is there (warehouse/modelSpeed.mts). A
+ * field a person marked has none.
  */
 
 import { createRequire } from 'node:module';
@@ -64,12 +69,17 @@ export function measuresModelVersion(model: unknown): number {
 
 export { canonicalCalendar } from './calendarValidate.mts';
 
-function markIndexed(table: Table, field: Field, done: Set<string>, repairs: string[]): void {
+/** Why a save marked a field as indexed (the header; fieldIndexValidate.mts INDEX_REASONS). */
+type IndexReason = 'measure_date' | 'link';
+
+function markIndexed(table: Table, field: Field, reason: IndexReason, at: { done: Set<string>; repairs: string[] }): void {
     const id = `${String(table.key)}.${String(field.key)}`;
-    if (done.has(id) || field.indexed === true) return;
-    done.add(id);
+    // A column every table has (created_at) is no field of the table: it has its own index already.
+    if (at.done.has(id) || field.indexed === true || !(Array.isArray(table.fields) && table.fields.includes(field))) return;
+    at.done.add(id);
     field.indexed = true;
-    repairs.push(`indexed "${id}" for a measure`);
+    field.indexReason = reason;
+    at.repairs.push(`indexed "${id}" for a measure`);
 }
 
 /**
@@ -79,16 +89,17 @@ function markIndexed(table: Table, field: Field, done: Set<string>, repairs: str
  */
 export function indexMeasureFields(model: Model, repairs: string[]): string[] {
     const done = new Set<string>();
+    const at = { done, repairs };
     for (const m of measuresOf(model)) {
         if (isCalc(m)) continue;
         const table = findTable(model, m.table);
         if (!table || tableRefusal(table)) continue;
         const date = typeof m.dateField === 'string' ? walkPath(model, table, m.dateField, 0) : null;
-        if (date && !('error' in date)) markIndexed(date.table, date.field, done, repairs);
+        if (date && !('error' in date)) markIndexed(date.table, date.field, 'measure_date', at);
         for (const path of pathsRead(m)) {
             const walked = walkPath(model, table, path, ANY_HOPS);
             if ('error' in walked) continue;
-            for (const hop of walked.hops) if (!tableRefusal(hop.from)) markIndexed(hop.from, hop.field, done, repairs);
+            for (const hop of walked.hops) if (!tableRefusal(hop.from)) markIndexed(hop.from, hop.field, 'link', at);
         }
     }
     return [...done];

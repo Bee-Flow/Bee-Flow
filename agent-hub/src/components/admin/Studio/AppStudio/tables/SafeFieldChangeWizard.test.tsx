@@ -8,6 +8,7 @@ import { RefusedError } from '@/api/mutate';
 import toast from '@/components/shared/Toast';
 import { inCodeEditor, overviewOf, serveCode, stopServing } from '../code/codeEditor.testkit';
 import { fieldChangeApi } from './fieldChangeApi';
+import { momentText } from './fieldChangeText';
 import type { FieldChangeProposal, FieldChangeRow, RestorePoint } from './fieldChangeApi';
 import { asBuilder } from '../collab/buildRights.testkit';
 import FieldChangesSection from './FieldChangesSection';
@@ -159,7 +160,8 @@ describe('FieldChangesSection', () => {
         unmount();
         list.mockResolvedValue({ changes: [{ ...ROW, step: 'switched', status: { waits: { kind: 'watch', msg: { key: 'studio_tests.fc_wait_watch' }, text: '', until: later.toISOString() }, moved: [] } }] });
         render(withQueries(<FieldChangesSection appId="app_1" table={TABLE} dirty={false} onChangeSafely={() => {}} onModelChanged={() => {}} />));
-        const time = later.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+        // The time alone today; the day and the time when the hour ahead is past midnight.
+        const time = momentText(later.toISOString(), 'en');
         expect(await screen.findByText(`Waiting for the watch of the publication, until about ${time}.`)).toBeTruthy();
         expect((screen.getByRole('button', { name: 'Finish' }) as HTMLButtonElement).disabled).toBe(true);
     });

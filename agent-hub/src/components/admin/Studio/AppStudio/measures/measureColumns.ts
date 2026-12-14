@@ -15,6 +15,8 @@ import type { MeasureEntry, MeasureModel, ShowAs } from './measuresModel';
 import { TIME_SHOW_AS, entryKey, entryShownAs, measuresOf, showAsOf } from './measuresModel';
 import { tableByRef } from './measureEdit';
 import { variantText } from './variantModel';
+import { entryTime, figureKey, figureName } from './timeVariantModel';
+import { levelWord } from '../runtime/components/periodCell';
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -55,23 +57,15 @@ export function entryColumn(entry: unknown): string | null {
     if (key === null || typeof entry === 'string') return key;
     const e = entry as Obj;
     if (typeof e.as === 'string' && e.as) return e.as;
+    // A figure of a time switch: the server's figureKey (core/dataEngine/measures/timeVariants.mts).
+    const time = entryTime(e);
+    if (time) return figureKey(key, time);
     const share = typeof e.share === 'string' ? [e.share === 'total' ? 'share' : `share_${e.share}`] : [];
     return [key, ...variantWords(isObject(e.variant) ? e.variant : {}), ...share].join('_').toLowerCase().slice(0, 63);
 }
 
-/** A level in the reader's words. */
-export function levelWord(level: string, t: TranslateFn): string {
-    switch (level) {
-        case 'day': return t('studio_measures.level_day', 'day');
-        case 'week': return t('studio_measures.level_week', 'week');
-        case 'quarter': return t('studio_measures.level_quarter', 'quarter');
-        case 'year': return t('studio_measures.level_year', 'year');
-        case 'fiscalPeriod': return t('studio_measures.level_fiscal_period', 'fiscal month');
-        case 'fiscalQuarter': return t('studio_measures.level_fiscal_quarter', 'fiscal quarter');
-        case 'fiscalYear': return t('studio_measures.level_fiscal_year', 'fiscal year');
-        default: return t('studio_measures.level_month', 'month');
-    }
-}
+/** A level in the reader's words: one wording for the editor and the running app. */
+export { levelWord };
 
 /** The name of a field of a measure's table, through relations ("Customer › Region"); the key when the model does not know it. */
 export function fieldPathName(model: MeasureModel | null | undefined, tableRef: string | undefined, path: string): string {
@@ -86,6 +80,14 @@ export function fieldPathName(model: MeasureModel | null | undefined, tableRef: 
 }
 
 /** The columns of a measures binding, the splits first, as the server answers them. */
+/** The heading of a measure's column: its name, a switch's figure name, or the name with how it is shown. */
+function entryLabel(entry: unknown, name: string, t: TranslateFn): string {
+    const time = entryTime(entry);
+    if (time) return figureName(name, time, t);
+    const how = typeof entry === 'string' ? '' : variantText(entry, t);
+    return how ? `${name} · ${how}` : name;
+}
+
 export function measureColumns(binding: unknown, model: MeasureModel | null | undefined, t: TranslateFn): MeasureColumn[] {
     if (!isObject(binding) || binding.kind !== 'measures') return [];
     const entries = Array.isArray(binding.measures) ? binding.measures : [];
@@ -111,8 +113,7 @@ export function measureColumns(binding: unknown, model: MeasureModel | null | un
         const ordinal = seen.get(key) ?? 0;
         seen.set(key, ordinal + 1);
         const name = measures.find((m) => m.key === key)?.name || key;
-        const how = typeof entry === 'string' ? '' : variantText(entry, t);
-        cols.push({ key: column, kind: 'measure', measure: key, ordinal, label: how ? `${name} · ${how}` : name });
+        cols.push({ key: column, kind: 'measure', measure: key, ordinal, label: entryLabel(entry, name, t) });
     }
     return [...by, ...cols];
 }

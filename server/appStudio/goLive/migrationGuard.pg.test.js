@@ -32,6 +32,19 @@ const ORDERS = (fields) => ({ id: 'tbl_g00001', key: 'orders', name: 'Orders', f
 const LOG = { id: 'tbl_g00002', key: 'log', name: 'Log', fields: [field('fld_g00004', 'line')] };
 const model = (...tables) => ({ modelVersion: 1, tables });
 
+/**
+ * An erase by a person's value also reaches the copies in the core database that keep values without
+ * the source key (the test data and kept reports of the app's tests, ./testErase.mts): for the length
+ * of such a test the core database is one PGlite of its own, its stores made by their first use.
+ */
+let corePg = null;
+function coreDatabase(t) {
+    corePg ??= require('../../testUtils/pgliteTemplate').newPglite();
+    const core = require('../../testUtils/pglitePool').usePglitePool(corePg);
+    t.after(() => core.restore());
+}
+after(async () => { await corePg?.close(); });
+
 const modelOf = async (appId) => (await kit.query('SELECT model FROM studio_app_data_meta WHERE app_id = $1', [appId])).rows[0].model;
 const versionOf = async (appId) => (await kit.query('SELECT model_version FROM studio_app_data_meta WHERE app_id = $1', [appId])).rows[0].model_version;
 
@@ -241,7 +254,8 @@ test('a person is erased from what a removed raw table left behind', async () =>
     await assert.rejects(eraseFromRemovedTable(app, KEEP.id, { keys: ['k1'] }, OWNER, deps), (e) => e.code === 'table_not_removed');
 });
 
-test('a person is erased from the kept values of a removed subject column of a raw table that stays', async () => {
+test('a person is erased from the kept values of a removed subject column of a raw table that stays', async (t) => {
+    coreDatabase(t);
     const { eraseFromTable, subjectPointsOf } = require('../warehouse/warehouseService.mts');
     const RAW = { id: 'tbl_g00030', key: 'leads', name: 'Leads', layer: 'raw', access: { default: 'owner' }, subjectFields: ['email', 'phone'], fields: [field('fld_g00030', 'email'), field('fld_g00031', 'phone')] };
     await kit.app('g4', OWNER, model(RAW));
@@ -262,7 +276,8 @@ test('a person is erased from the kept values of a removed subject column of a r
     assert.deepEqual((await kit.inSchema('g4', 'SELECT id FROM leads ORDER BY id')).map((r) => r.id), ['r2'], 'and their live row');
 });
 
-test('a raw table whose only subject column was removed still erases a person through the column\'s kept values', async () => {
+test('a raw table whose only subject column was removed still erases a person through the column\'s kept values', async (t) => {
+    coreDatabase(t);
     const { eraseFromTable, subjectPointsOf } = require('../warehouse/warehouseService.mts');
     const { createRestorePoints } = require('./restorePoints.mts');
     const RAW = { id: 'tbl_g00040', key: 'signups', name: 'Signups', layer: 'raw', access: { default: 'owner' }, subjectFields: ['email'], fields: [field('fld_g00040', 'email'), field('fld_g00041', 'plan')] };

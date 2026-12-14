@@ -57,7 +57,7 @@ async function prepareTurn({ agentId, userId, userMessage, userAuth, onEvent, hi
     // branch of the turn passes through.
     const _setup = await setupTurn({ agentId, userId, userMessage, userAuth, onEvent, messageMetadata, _pendingTurnReleases, _turnCallId });
     const {
-        agent, globalConfig, modelToUse, config, disableExternalTools, isStandardTier,
+        agent, globalConfig, modelToUse, config, disableExternalTools,
         activatedSkillIds, skillApps, baseIntegrationToolNames, conversation, isEphemeral,
         _sharedThread,
     } = _setup;
@@ -91,7 +91,7 @@ async function prepareTurn({ agentId, userId, userMessage, userAuth, onEvent, hi
     const _preflight = await runTurnPreflight({
         agent, agentId, userId, userMessage, userAuth, messageMetadata, globalConfig,
         config, modelToUse, conversation, messages, tools: _setup.tools, validProjectId, validProject,
-        isStandardTier, onEvent, userSave, promptUserMsg,
+        onEvent, userSave, promptUserMsg,
     });
 
     // The list of earlier files rides the volatile half: the same text every

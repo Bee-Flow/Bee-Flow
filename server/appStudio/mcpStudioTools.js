@@ -116,8 +116,17 @@ const STUDIO_TOOLS = [
         },
     },
     {
+        name: 'app_propose_baseline',
+        description: 'Propose how a screen looks now as the baseline of a screen test (kind "screen", or a public page, with baseline: true). The test runs once in the app\'s test copy and its drawing waits as a proposal. You never approve a baseline: a person approves it in the App Studio editor (Tests view). Say in your answer what you changed and why the new look is right.',
+        parameters: {
+            type: 'object',
+            properties: { testId: { type: 'string', description: 'The id or name of the screen test (app_list_tests).' } },
+            required: ['testId'],
+        },
+    },
+    {
         name: 'app_run_tests',
-        description: 'Run the tests of the app against the latest saved draft, as the app OWNER (owner only). Every test runs in a test world: nothing leaves Bee Flow, mail, record writes and automations are recorded (sent / wouldWrite / effects), never done, and a step that reads from outside needs a mock. Returns { verdict, tier, summary, parts, failures: [{ test, path, expected, actual, step, explain }], tests } with per test passed | failed | error | infra | not_run (infra: a limit or the time budget cut the run short; it ran once more and names the variable; never a pass), the steps of a test that did not pass, wasStatus and the runId of its logged run. tier "fast" (the default) runs every test within the fast-round budget; narrow with only (test ids or names), or with actionIds / names.',
+        description: 'Run the tests of the app against the latest saved draft, in its test copy (the app\'s editors; on a server without a test copy, the owner only). Every test runs in a test world: nothing leaves Bee Flow; record writes run in the test copy (rows.<table> reads it afterwards, fired the record triggers that would start), mail and automations are recorded (sent / effects), never done, and a step that reads from outside needs a mock. Returns { verdict, tier, summary, parts, failures: [{ test, path, expected, actual, step, explain }], tests } with per test passed | failed | error | infra | not_run (infra: a limit or the time budget cut the run short; it ran once more and names the variable; never a pass), the steps of a test that did not pass, wasStatus and the runId of its logged run. tier "fast" (the default) runs every test within the fast-round budget; narrow with only (test ids or names), or with actionIds / names.',
         parameters: {
             type: 'object',
             properties: {
@@ -127,6 +136,16 @@ const STUDIO_TOOLS = [
                 names: { type: 'array', items: { type: 'string' }, description: 'Only the tests with these names (at most 50).' },
             },
         },
+    },
+    {
+        name: 'app_propose_test_data',
+        description: require('./builderTools/tools/app_propose_test_data.js').description,
+        parameters: require('./builderTools/tools/app_propose_test_data.js').schema,
+    },
+    {
+        name: 'app_upsert_test_data',
+        description: require('./builderTools/tools/app_upsert_test_data.js').description,
+        parameters: require('./builderTools/tools/app_upsert_test_data.js').schema,
     },
     {
         name: 'app_list_runs',

@@ -20,9 +20,9 @@
  *     naming one, so refusing it would close nothing.
  *   - A turn that names any other tier its groups do not allow is refused
  *     with tierAccess's 403 `tier_not_permitted`, before a model is resolved.
- *     The surface's own downgrades run first (the notebook reads `standard`
- *     as `fast`; direct chat runs Flow without its betas as `fast`), so what
- *     they downgrade is never refused.
+ *     A retired tier (`standard`, the Flow tier, from an older client or a
+ *     stored choice) is read as the tier that replaced it first, and measured
+ *     under that name.
  *   - `auto` is not refused: it is how a tier is chosen, and the classifier
  *     now chooses only from the tiers this person's groups allow (plus `fast`,
  *     the fallback it always had). For a person whose groups do not narrow
@@ -41,6 +41,7 @@
 
 const log = require('../../telemetry/log');
 const { groupTierGateFor, tierRefusal } = require('../entitlements/tierAccess');
+const { readRetiredTier } = require('../entitlements/retiredTiers.mts');
 
 const DEFAULT_TIER = 'fast';
 const AUTO = 'auto';
@@ -68,23 +69,22 @@ async function turnTierRefusal({ tier, userId, deps = {} }) {
  * The tier a turn runs on, or the refusal to answer instead.
  *
  * @param {{ modelTier?: string|null, message: unknown, tiers: Record<string, any>, userId: string,
- *   userOrgId?: string|null, surface: string, standardIsFast?: boolean, classifyAuto?: boolean,
+ *   userOrgId?: string|null, surface: string, classifyAuto?: boolean,
  *   conversationId?: string|null,
  *   autoEligible?: (key: string) => boolean, deps?: { groupTierGateFor?: Function, classifyWithLLM?: Function,
  *   sticky?: import('./tierStickiness.mts').StickyDeps } }} args
  *   `modelTier`: what the request named (req.body.modelTier); `message`: the turn's message, for the
  *   `auto` classifier; `tiers`: the surface's tier map; `surface`: log tag, e.g. 'NotebookChat';
- *   `standardIsFast`: the surface reads `standard` as `fast`; `classifyAuto`: the surface resolves
+ *   A retired tier (`standard`, the Flow tier) is read as the tier that replaced it. `classifyAuto`: the surface resolves
  *   `auto` with the classifier; `autoEligible`: keys `auto` may land on at all; `conversationId`: the
  *   conversation the turn belongs to, so `auto` can keep its earlier tier (none on a new chat)
  * @returns {Promise<{ tier: string, refusal?: undefined } | { refusal: { status: number, code: string, error: string }, tier?: undefined }>}
  */
 async function resolveTurnTier({
     modelTier, message, tiers, userId, userOrgId = null, surface,
-    standardIsFast = false, classifyAuto = true, autoEligible = () => true, conversationId = null, deps = {},
+    classifyAuto = true, autoEligible = () => true, conversationId = null, deps = {},
 }) {
-    let resolvedTier = modelTier || DEFAULT_TIER;
-    if (standardIsFast && resolvedTier === 'standard') resolvedTier = DEFAULT_TIER;
+    let resolvedTier = readRetiredTier(modelTier || DEFAULT_TIER);
 
     const refusal = await turnTierRefusal({ tier: resolvedTier, userId, deps });
     if (refusal) {
@@ -114,7 +114,6 @@ async function resolveTurnTier({
             resolvedTier = DEFAULT_TIER;
         }
     }
-    if (standardIsFast && resolvedTier === 'standard') resolvedTier = DEFAULT_TIER;
     // modelTier is request input (unknown); the callers' tier maps treat a non-name as unknown.
     return { tier: /** @type {string} */ (resolvedTier) };
 }

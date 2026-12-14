@@ -79,3 +79,10 @@ test('the full rule is untouched by the core wording', () => {
     assert.doesNotMatch(r, /ONE GROUP PER CALL/);
     assert.match(r, /A twenty-key calculator is four calls, not seventy/, 'the original text is verbatim');
 });
+
+test('both builders can use a bound dashboard or choose a custom design', () => {
+    for (const prompt of [core(), full()]) {
+        assert.ok(prompt.includes('app_add_screen {name,dashboard:{tableId,columns'));
+        assert.ok(prompt.includes('custom layouts'));
+    }
+});

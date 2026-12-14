@@ -1,3 +1,4 @@
+import AiLookupTables from './AiLookupTables';
 import useTranslation from '@/hooks/useTranslation';
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
 import { INPUT_CLS } from './panels/kit';
@@ -87,6 +88,7 @@ function AiExtractEditor({ action, commit, formFields, disabled }: AiExtractEdit
             />
             <ModelTierRow value={action.modelTier} onChange={(tier) => set({ modelTier: tier })} disabled={disabled} />
             <KbMultiSelect value={action.knowledgeBaseIds} onChange={(ids) => set({ knowledgeBaseIds: ids })} disabled={disabled} />
+            <AiLookupTables selected={action.lookupTables} onChange={(lookupTables) => set({ lookupTables })} disabled={disabled} />
             <WriteToEditor
                 writeTo={action.writeTo}
                 schemaFields={action.schema}

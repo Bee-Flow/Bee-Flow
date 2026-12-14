@@ -63,13 +63,11 @@ async function assembleToolStack({ agent, agentId, userId, userAuth, messageMeta
     const disableExternalTools = agent.config?.disableExternalTools === true;
 
     // Effective tier for this request — direct override from the message wins,
-    // otherwise the agent's configured `tier:<name>` (or no tier at all).
-    // Hoisted above tool assembly so the skill-app allowlist partitions
-    // static vs dynamic skills exactly like the prompt-side skill injection
-    // (the Flow tier, key 'standard', forces every skill dynamic).
-    const effectiveTier = (messageMetadata?.modelTier && String(messageMetadata.modelTier))
+    // otherwise the agent's configured `tier:<name>` (or no tier at all). A
+    // retired tier (`standard`) is the tier that replaced it.
+    const namedTier = (messageMetadata?.modelTier && String(messageMetadata.modelTier))
         || (typeof agent.model === 'string' && agent.model.startsWith('tier:') ? agent.model.slice(5) : null);
-    const isStandardTier = effectiveTier === 'standard';
+    const effectiveTier = namedTier ? String(require('../entitlements/retiredTiers.mts').readRetiredTier(namedTier)) : null;
 
     // ── Skill-scoped app enablement ──────────────────────────────
     // Skills can carry their own enabledIntegrations. Static skills contribute
@@ -96,7 +94,6 @@ async function assembleToolStack({ agent, agentId, userId, userAuth, messageMeta
                 activatedSkillIds,
                 orgId: messageMetadata?.orgId,
                 userId,
-                forceDynamicSkills: isStandardTier,
             });
         } catch (skillErr) {
             log.warn('[AgentRuntime] Skill app allowlist resolution failed:', /** @type {Error} */ (skillErr).message);
@@ -227,7 +224,7 @@ async function assembleToolStack({ agent, agentId, userId, userAuth, messageMeta
     // show_ui (A2UI) on the same terms, an MCP result's A2UI drawn only when offered; show_visual and MCP Apps Views also need the org's rich visuals and a tier above fast (core/conversation/a2uiVisual.mts).
     if (messageMetadata) Object.assign(messageMetadata, await require('../conversation/a2uiVisual.mts').offerSurfaceTools(tools, { a2uiUi: messageMetadata.a2uiUi === true, unattended, tier: effectiveTier, orgId: messageMetadata.orgId || null }));
 
-    return { tools, disableExternalTools, effectiveTier, isStandardTier, activatedSkillIds, skillApps, n8nOrgId, baseIntegrationToolNames, toolParamsMap, unattended, sandboxWithheld };
+    return { tools, disableExternalTools, effectiveTier, activatedSkillIds, skillApps, n8nOrgId, baseIntegrationToolNames, toolParamsMap, unattended, sandboxWithheld };
 }
 
 /**

@@ -10,6 +10,10 @@
 import { useRef, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 
+export { WorkQueue } from './operations/WorkQueue';
+export { EstimateSheet } from './operations/EstimateSheet';
+export { ResourcePlanner } from './operations/ResourcePlanner';
+
 const STYLE_ID = 'bf-ui-style';
 // Lines are the text colour, faded: the frame's theme names no border colour of its own.
 const STYLES = `

@@ -202,7 +202,7 @@ async function runSetupPhases(turn, body) {
     const {
         message, conversationId, modelTier, history, attachments, disabledMedia, webSearchEnabled,
         notebookspaceContent, notebookspaceSelection, notebookspaceAvailable, sidePanelWebpage, sidePanelDocument,
-        projectId, timezone, requestSystemPrompt, activeSkillIds, requestSessionSkills, requestActivatedSessionSkillIds,
+        projectId, timezone, requestSystemPrompt, activeSkillIds,
         requestedKbIds, webpagePlanExecution, createImage, browseWebEnabled, fileSelection,
     } = body;
 
@@ -248,23 +248,15 @@ async function runSetupPhases(turn, body) {
     if (!claimedThread) return false;
 
     Object.assign(turn, await setupSessionSkills({
-        req, send, userId, convId: turn.convId, config: turn.config,
+        req, userId, convId: turn.convId, config: turn.config,
         clientHistoryProvided: turn.clientHistoryProvided, modelId: turn.modelId,
         disableSearchOnUpload: turn.disableSearchOnUpload, directChatTools: turn.directChatTools,
-        resolvedTier: turn.resolvedTier, requestSessionSkills, requestActivatedSessionSkillIds, message, timezone,
-        tier: turn.tier, adapter: turn.adapter, apiKey: turn.apiKey, apiUrl: turn.apiUrl,
-        messages: turn.messages, volatileMessage: turn.volatileMessage, autoSelected: modelTier === 'auto',
-        // A turn that works on a file goes straight to the file tools: Auto starts no step pipeline for it.
         loadConversation,
-        worksOnFile: require('../../../usecases/ai/directChat/sessionBootstrapRule.mts').turnWorksOnFile({ attachments, fileSelection, hasOfficeFile: hasOfficeFile(turn, userId) }),
     }));
 
-    // Reassigns the turn's model/adapter when a Flow stage asked for its own
-    // tier; bound here because the tool dispatcher calls it too.
+    // Reassigns the turn's model/adapter when a stage asks for its own tier;
+    // bound here because the tool dispatcher calls it too.
     turn.swapModelForActiveStage = () => swapModelForActiveStage(turn);
-    // Run once at the start so a step-1 stage with a tier override picks its
-    // model before the first LLM round.
-    await turn.swapModelForActiveStage();
     const attachmentIntake = await processAttachmentsAndUserMessage({
         req, res: turn.res, send, userId, convId: turn.convId, conversationId, modelTier, message, attachments,
         adapter: turn.adapter, modelId: turn.modelId, config: turn.config, messages: turn.messages, documentScope: turn.documentScope,

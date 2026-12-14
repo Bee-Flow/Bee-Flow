@@ -109,6 +109,23 @@ describe('een event zonder actie verdwijnt niet', () => {
         expect(row!.querySelectorAll('[data-logic-notice="warning"]').length).toBe(1);
     });
 
+    it('says a trigger finding in words from the dictionary, without the action id', async () => {
+        renderTab({
+            definition: definitionWith(stub<Parameters<typeof definitionWith>[0]>([]), { act_1mlq0q: { kind: 'sequence', steps: [] } }),
+            saveNotices: {
+                errors: [{
+                    code: 'triggers.action_empty',
+                    path: 'actions.act_1mlq0q.steps',
+                    message: 'Action "act_1mlq0q" has no steps, so a trigger has nothing to run.',
+                    msg: { key: 'studio_apps_schedule.finding.action_empty' },
+                }],
+            },
+        });
+        const notice = document.querySelector('[data-logic-notice="error"]') as HTMLElement;
+        expect(notice.textContent).toBe('The action this trigger runs has no steps yet, so it has nothing to do. Add a step, for example one that mails the report.');
+        expect(document.body.textContent).not.toContain('act_1mlq0q');
+    });
+
     it('zet een app-brede melding niet op een willekeurige rij', async () => {
         renderTab({
             definition: definitionWith(stub<Parameters<typeof definitionWith>[0]>([{ id: 'nd_b', type: 'button', props: { text: 'Go' } }])),

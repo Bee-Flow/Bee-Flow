@@ -1,0 +1,10 @@
+{
+  "translations": {
+    "studio_canvas.default.button_label": "Knop",
+    "studio_canvas.default.checkbox_label": "Ja",
+    "studio_canvas.default.checkbox_name": "akkoord",
+    "studio_canvas.input_outside_form": "Het veld “{label}” staat niet in een formulier, dus de waarde wordt nooit verstuurd. Zet het in het formulier.",
+    "studio_canvas.input_outside_form_unnamed": "Een veld staat niet in een formulier, dus de waarde wordt nooit verstuurd. Zet het in een formulier."
+  },
+  "sameAsEnglish": []
+}

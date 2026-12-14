@@ -329,14 +329,16 @@ async function adoptSaved(draftWrap, saved, version, note) {
 
 /**
  * Keep the list-card columns (name/description/icon) in step with the
- * definition's meta after app_set_meta. Best-effort — the definition is the
- * source of truth; a failed card sync never fails the save.
+ * definition's meta after app_set_meta. Best-effort — a failed card sync never
+ * fails the save. A draft loaded from an app carries the meta it started from
+ * (`_syncedMetaKey`, ./cardMeta.mts): the card is written only when the draft's
+ * meta changed after that, so a name read before a rename is never written back.
  */
 async function syncCardMeta(draftWrap) {
     const meta = draftWrap.def?.meta;
     // The app's name and icon are the owner's settings: a builder's turn never renames the card.
     if (!meta || draftWrap.partSaves) return;
-    const key = `${meta.name}\u0000${meta.description}\u0000${meta.icon}`;
+    const key = require('./cardMeta.mts').cardMetaKey(meta);
     if (draftWrap._syncedMetaKey === key) return;
     try {
         const studioAppStore = require('../../stores/studioAppStore');

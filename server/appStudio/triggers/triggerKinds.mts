@@ -23,6 +23,10 @@
  *                unattended (unattendedPolicy.mts); [] for none
  *   refusedKindsFor  (trigger) => step kinds this one trigger refuses besides, read from its own
  *                fields (a record trigger that strangers can start); optional
+ *   gate         (arm, input) => whether a run starts at one of its times (a threshold); optional
+ *   test         what a trigger of this kind does in a saved app test (the app's test twin,
+ *                goLive/twin.mts): 'capture', counted as `fired` and never delivered. Every kind
+ *                answers: a kind without it fails the boot (checkKind) and the catalogue test.
  *   shape, description   catalogue text for the AI builder
  *
  * What every kind shares is not here: the arming (triggerSync.mts), the claim and the run
@@ -36,9 +40,19 @@ import { fileURLToPath } from 'node:url';
 
 export type Obj = Record<string, unknown>;
 export type Push = (code: string, path: string, message: string) => void;
-export type Finding = { code: string; severity: string; path: string; message: string; hint: string };
+export type Finding = { code: string; severity: string; path: string; message: string; hint: string; msg?: { key: string } };
 /** `def` is the definition; `dataModel` the app's data model when the validator was handed one (undefined: it was not). */
 export type KindValidateCtx = { pushE: (f: Finding) => void; pushW: (f: Finding) => void; def?: Obj; dataModel?: unknown };
+
+/** What a gate is given: the armed trigger, and the run's input as the owner (unattendedIdentity.mts). */
+export type GateInput = {
+    arm: { appId: string; triggerId: string; config: Obj };
+    input: { app: Obj; def: Obj; model: unknown; viewer: Obj };
+};
+/** What a gate answers: start the run (with what it is handed, and a callback that learns whether it did), or say why not. */
+export type GateAnswer =
+    | { fire: true; scope: Obj; settle?: (started: boolean) => Promise<void> }
+    | { fire: false; status: 'unchanged' | 'skipped' | 'refused'; note: string };
 
 export type TriggerKind = {
     kind: string;
@@ -51,15 +65,27 @@ export type TriggerKind = {
     refusedKinds: readonly string[];
     /** Step kinds ONE trigger of this kind refuses on top of `refusedKinds`, read from its own fields. */
     refusedKindsFor?: (trigger: Obj) => readonly string[];
+    /**
+     * A kind that fires by looking at something (a measure beside a limit) decides at each of its times
+     * whether a run starts. Called after the identity and the limits are settled, before the run
+     * starts; the kinds without it always start one.
+     */
+    gate?: (arm: GateInput['arm'], input: GateInput['input']) => Promise<GateAnswer>;
+    /** In a saved app test: counted as fired, never delivered. */
+    test: TriggerTestAnswer;
     shape: string;
     description: string;
 };
 
+/** What a trigger may do in a saved app test (the step catalogue's `test` column, for triggers). */
+export const TRIGGER_TEST_ANSWERS = Object.freeze(['capture'] as const);
+export type TriggerTestAnswer = typeof TRIGGER_TEST_ANSWERS[number];
+
 const KINDS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'kinds');
 const nodeRequire = createRequire(import.meta.url);
-const NAME_OK = 'abcdefghijklmnopqrstuvwxyz0123456789_';
+const NAME_OK = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_';
 
-/** A kind name: lower case letters, digits and underscores, starting with a letter, at most 40. */
+/** A kind name: letters, digits and underscores, starting with a lower case letter (`record`, `dataReady`), at most 40. */
 export function isKindName(name: unknown): name is string {
     if (typeof name !== 'string' || !name || name.length > 40 || name[0] < 'a' || name[0] > 'z') return false;
     for (const ch of name) if (!NAME_OK.includes(ch)) return false;
@@ -72,14 +98,16 @@ export function checkKind(entry: unknown, fileName: string | null = null): Trigg
     const e = entry as Partial<TriggerKind> | null;
     if (!e || typeof e !== 'object') throw new Error(`${where}: must export a trigger kind as its default`);
     const problems: string[] = [];
-    if (!isKindName(e.kind)) problems.push('"kind" is a lower_snake_case name');
+    if (!isKindName(e.kind)) problems.push('"kind" is a lower_snake_case or lowerCamelCase name');
     else if (fileName !== null && e.kind !== fileName) problems.push(`"kind" (${e.kind}) equals the file name`);
     if (!Number.isInteger(e.since) || (e.since as number) < 3) problems.push('"since" is an integer of 3 or more');
     if (!Array.isArray(e.fields) || !e.fields.every((f) => typeof f === 'string' && f && !ENVELOPE_FIELDS.includes(f))) problems.push('"fields" lists its own field names (never id, kind, actionId or enabled)');
     for (const fn of ['canon', 'validate', 'config'] as const) if (typeof e[fn] !== 'function') problems.push(`"${fn}" is a function`);
     if (e.nextFireAt !== undefined && typeof e.nextFireAt !== 'function') problems.push('"nextFireAt" is a function when present');
     if (e.refusedKindsFor !== undefined && typeof e.refusedKindsFor !== 'function') problems.push('"refusedKindsFor" is a function when present');
+    if (e.gate !== undefined && typeof e.gate !== 'function') problems.push('"gate" is a function when present');
     if (!Array.isArray(e.refusedKinds) || !e.refusedKinds.every((k) => typeof k === 'string')) problems.push('"refusedKinds" lists step kinds ([] for none)');
+    if (!(TRIGGER_TEST_ANSWERS as readonly unknown[]).includes(e.test)) problems.push(`"test" says what it does in a test (${TRIGGER_TEST_ANSWERS.join(', ')})`);
     if (typeof e.shape !== 'string' || !e.shape || typeof e.description !== 'string' || !e.description) problems.push('"shape" and "description" are catalogue text');
     if (problems.length) throw new Error(`${where}: ${problems.join('; ')}`);
     return e as TriggerKind;

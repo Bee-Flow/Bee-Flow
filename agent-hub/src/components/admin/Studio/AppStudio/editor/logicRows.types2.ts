@@ -1,3 +1,4 @@
+import { ownAction } from '../state/actionSteps';
 import { describeAction } from '../inspector/actionLabels';
 import type { AppAction, AppDefinition } from '../inspector/appDefinition';
 import type { TranslateFn } from '../../../../../hooks/useTranslation';
@@ -12,9 +13,9 @@ export function actionsOf(definition: AppDefinition | null): Record<string, AppA
  * `describeAction` names; that there is NOTHING to name is a different message and must not pass as a name.
  */
 export function whatOf(t: TranslateFn, actionId: string, definition: AppDefinition | null, titleFor: ((automationId?: string | null) => string | null) | null) {
-    const action = actionsOf(definition)[actionId];
+    const action = ownAction(definition?.actions, actionId);
     if (!action) return t('app_studio.canvas.mark_missing_action', 'points at an action that no longer exists');
-    return describeAction(actionId, action, definition, titleFor);
+    return describeAction(actionId, action, definition, titleFor, t);
 }
 
 export function baseRow(extra: RowExtra & Pick<LogicRow, 'what'>): LogicRow {
@@ -44,7 +45,7 @@ export function makeEmitter({ rows, definition, titleFor, t, referenced }: MakeE
             rows.push(baseRow({ ...row, wired: false, what: t('app_studio.logic.no_action_yet', 'No action yet') }));
         },
         wired(row: RowExtra, actionId: string) {
-            const action = actions[actionId];
+            const action = ownAction(actions, actionId);
             referenced.add(actionId);
             rows.push(baseRow({
                 ...row,

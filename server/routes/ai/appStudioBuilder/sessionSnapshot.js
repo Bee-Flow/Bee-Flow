@@ -26,6 +26,7 @@ const { validate } = require('../../../core/http/validate');
 const { z } = require('../../../utils/zod');
 const { sessionUser } = require('../../../core/http/sessionUser');
 const { buildRoleOf } = require('../../studioApps/access');
+const { teamBuildOnFor } = require('../../../appStudio/teamBuildPolicy.mts');
 
 const NoQuery = z.object({}).strict();
 
@@ -46,7 +47,10 @@ router.get('/session/:appId', requireAuth, validate({ query: NoQuery }), async (
     const snapshot = role === 'builder'
         ? await studioAppStore.getBuilderSessionOf(appId, userId)
         : await studioAppStore.getBuilderSession(appId, userId);
-    res.json({ snapshot: snapshot ?? null });
+    // Where several agents may build an app (appStudio/teamBuildPolicy.mts, off unless switched on) the
+    // answer says so, and the assistant offers that mode; off, the answer is what it always was.
+    const team = await teamBuildOnFor(app?.organizationId, req.session?.user?.organizationId);
+    res.json({ snapshot: snapshot ?? null, ...(team ? { team: { enabled: true } } : {}) });
 });
 
 module.exports = router;

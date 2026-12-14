@@ -165,7 +165,19 @@ export function makeTableJobStore(db: Queryable, { ready = async () => {}, stale
         return rows.map((r) => ({ ...jobOf(r), tableId: String(r.table_id), kind: String(r.kind) }));
     }
 
-    return { start, beat, finish, latest, lastDoneHash, recentJobs, ...makeStaleMarks(db, ready) };
+    /**
+     * How far a job the worker claimed is, in the columns `latest` reads (`done` of `rows`): the
+     * check before publication runs in the queue's go-live lane and says per test how far it is.
+     */
+    async function progress(jobId: string, claimToken: string, done: number, total: number): Promise<boolean> {
+        const res = await db.query(
+            `UPDATE studio_app_table_jobs SET done = $3, rows = $4 WHERE id = $1 AND claim_token = $2 AND status = 'running' RETURNING id`,
+            [jobId, claimToken, whole(done), whole(total)],
+        );
+        return res.rows.length > 0;
+    }
+
+    return { start, beat, finish, latest, lastDoneHash, recentJobs, progress, ...makeStaleMarks(db, ready) };
 }
 
 export type StaleMark = { appId: string; tableId: string; reason: string; markedAt: string | null };
@@ -183,7 +195,10 @@ function makeStaleMarks(db: Queryable, ready: () => Promise<unknown>) {
     async function markStale(appId: string, tableId: string, reason: string): Promise<void> {
         await ready();
         await db.query(
-            `INSERT INTO studio_app_derive_stale (app_id, table_id, reason) VALUES ($1, $2, $3)
+            // Never for a test copy of an app: its rows are put back after every test, and nothing
+            // runs in it outside a test (goLive/twin.mts).
+            `INSERT INTO studio_app_derive_stale (app_id, table_id, reason)
+             SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM studio_apps a WHERE a.id = $1 AND a.twin_of IS NOT NULL)
              ON CONFLICT (app_id, table_id) DO UPDATE SET last_marked_at = NOW()`,
             [appId, tableId, String(reason).slice(0, 40)],
         );

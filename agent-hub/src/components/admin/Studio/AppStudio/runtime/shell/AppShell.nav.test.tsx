@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AppShell from '../AppShell';
 import type { ComponentProps } from 'react';
 
@@ -36,10 +37,13 @@ const SIDEBAR_DEF = {
 const VIEWER = { id: 'u1', name: 'Vera Viewer', email: 'vera@example.test', isOwner: false, roleKey: 'member' };
 
 function renderShell(props?: Partial<ComponentProps<typeof AppShell>>) {
+    // The person's menu asks whether the app mails reports to them (shell/ReportMailToggle.tsx).
     return render(
-        <AppShell definition={DEF} screenId="scr_home01" onNavigate={() => {}} {...props}>
-            <div>content</div>
-        </AppShell>,
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <AppShell definition={DEF} screenId="scr_home01" onNavigate={() => {}} {...props}>
+                <div>content</div>
+            </AppShell>
+        </QueryClientProvider>,
     );
 }
 
@@ -175,6 +179,20 @@ describe('AppShell — sidebar', () => {
         expect(again.querySelector('.app-nav-sidebar')!.hasAttribute('data-collapsed')).toBe(true);
         await user.click(screen.getByRole('button', { name: 'Expand navigation' }));
         expect(window.localStorage.getItem('appStudio.nav.collapsed.app-42')).toBeNull();
+    });
+
+    it('folds a narrow embedded app without writing over a wide-screen preference', async () => {
+        const measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 760, 800));
+        try {
+            const { container } = renderSidebar({ appId: 'narrow-layout' });
+            const sidebar = container.querySelector('.app-nav-sidebar');
+            expect(sidebar).toHaveAttribute('data-collapsed');
+            await userEvent.click(screen.getByRole('button', { name: 'Expand navigation' }));
+            expect(sidebar).not.toHaveAttribute('data-collapsed');
+            expect(window.localStorage.length).toBe(0);
+        } finally {
+            measure.mockRestore();
+        }
     });
 
     it('does not persist collapse without an appId', async () => {

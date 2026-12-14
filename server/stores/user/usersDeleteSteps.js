@@ -151,7 +151,8 @@ async function eraseConfigKeys(userId, fail) {
 }
 
 /**
- * Sessions, MCP tokens and credentials, and CMS upload tickets.
+ * Sessions, MCP tokens and credentials, CMS upload tickets, and the person's id in the opt-out
+ * records of the reports App Studio apps mail (stores/studioReportState.mts).
  * @param {string} userId @param {Step} step
  */
 async function eraseSessionsAndTokens(userId, step) {
@@ -160,6 +161,7 @@ async function eraseSessionsAndTokens(userId, step) {
     await step('mcp_tokens', () => run('DELETE FROM mcp_tokens WHERE user_id = $1', [userId]));
     await step('mcp credentials', () => require('./mcpCredentialErasure.mts').eraseMcpCredentials(userId));
     await step('cms upload tickets', () => eraseCmsUploadTickets(userId));
+    await step('studio report opt-outs', () => require('../studioReportState.mts').eraseOptOutsOf(userId));
 }
 
 /**

@@ -45,7 +45,7 @@ function recorder() {
 /** @param {Record<string, unknown>} t */
 function assistantRow(t) {
     return buildAssistantRow(/** @type {any} */ ({
-        fullContent: 'Plus kost 41 euro per maand.', modelId: 'm', resolvedTier: 'standard', modelTier: 'standard',
+        fullContent: 'Plus kost 41 euro per maand.', modelId: 'm', resolvedTier: 'thinking', modelTier: 'thinking',
         tokenisationInfo: null, memoryUsed: [], thinkingParts: [], thinkingContent: '', convId: null,
         generatedImages: [], generatedAudio: [], generatedFiles: [], collectedEmailDrafts: [], collectedCalendarDrafts: [],
         collectedMapEmbeds: [], collectedToolHistory: [], sessionSkills: [],

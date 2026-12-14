@@ -117,14 +117,19 @@ test('the fingerprint covers the trigger, its action and what that calls, and no
 });
 
 test('a trigger kind is one file: the registry refuses a malformed one, and a second kind needs no edit elsewhere', async () => {
-    assert.deepEqual(triggerKinds().map((k) => k.kind).sort(), ['record', 'schedule', 'webhook']);
+    assert.deepEqual(triggerKinds().map((k) => k.kind).sort(), ['dataReady', 'measureThreshold', 'record', 'schedule', 'webhook']);
     assert.throws(() => checkKind({ ...schedule, kind: 'Schedule' }), /lower_snake_case/);
     assert.throws(() => checkKind({ ...schedule, since: 2 }), /"since"/);
     assert.throws(() => checkKind({ ...schedule, fields: ['actionId'] }), /"fields"/);
     assert.throws(() => checkKind({ ...schedule, refusedKinds: undefined }), /"refusedKinds"/);
     assert.throws(() => checkKind(schedule, 'other'), /equals the file name/);
+    // What it does in a test is part of the kind: without an answer (or with one a test does not know) the registry refuses it.
+    const { test: _answer, ...unanswered } = schedule;
+    assert.throws(() => checkKind(unanswered), /"test"/);
+    assert.throws(() => checkKind({ ...schedule, test: 'run' }), /"test"/);
+    for (const kind of triggerKinds()) assert.equal(kind.test, 'capture', `${kind.kind}: in a test it is counted as fired, never delivered`);
     // A kind that fires on an event: no nextFireAt, its own field, and a step kind it refuses on top of the catalogue.
-    const record = { kind: 'record', since: 3, fields: ['tableId'], canon: (raw) => ({ tableId: String(raw.tableId) }), validate() {}, config: (t) => ({ tableId: t.tableId }), refusedKinds: ['send_email'], shape: '{…}', description: 'On a changed record.' };
+    const record = { kind: 'record', since: 3, fields: ['tableId'], canon: (raw) => ({ tableId: String(raw.tableId) }), validate() {}, config: (t) => ({ tableId: t.tableId }), refusedKinds: ['send_email'], test: 'capture', shape: '{…}', description: 'On a changed record.' };
     await _withTriggerKinds([schedule, record], () => {
         const actions = { act_job1: { kind: 'sequence', steps: [{ kind: 'send_email', connectorId: 'c', to: { kind: 'static', value: 'a@b.test' }, subject: 's', body: 'b' }] } };
         const def = { ...canon(undefined).def, schemaVersion: 3, actions, triggers: [{ id: 'r', kind: 'record', actionId: 'act_job1', tableId: 'orders' }, { id: 's', kind: 'schedule', actionId: 'act_job1', schedule: DAILY }] };
@@ -147,6 +152,8 @@ const RUNS = [
     'sanctions_screen',
     // Text of the app rendered into a PDF or Word file, kept as an attachment of the app: nothing leaves Bee Flow.
     'generate_document',
+    // A report mailed to named members of the organisation, each read under their own access, from the owner's mailbox: an owner decision (the switch of report delivery gates it).
+    'send_view',
     'break', 'code', 'continue', 'parallel', 'raise_error', 'return', 'try', 'while',
 ];
 
@@ -183,6 +190,8 @@ test('contract: the other execution forms of the base kinds are what they were',
 test('unattendedActionProblems: a missing action, an empty one, a bare action, a step inside a branch and an error handler', () => {
     assert.equal(unattendedActionProblems(null, 'a')[0].code, 'triggers.action_unresolved');
     assert.equal(unattendedActionProblems({ kind: 'sequence', steps: [] }, 'a')[0].code, 'triggers.action_empty');
+    assert.deepEqual(unattendedActionProblems({ kind: 'sequence', steps: [] }, 'a')[0].msg, { key: 'studio_apps_schedule.finding.action_empty' });
+    assert.deepEqual(unattendedActionProblems({ kind: 'navigate', screenId: 's' }, 'a')[0].msg, { key: 'studio_apps_schedule.finding.step_needs_page' });
     assert.deepEqual(unattendedActionProblems(write('t'), 'a'), []);
     assert.deepEqual(unattendedActionProblems({ kind: 'navigate', screenId: 's' }, 'a').map((p) => p.path), ['steps[0]']);
     const nested = { kind: 'sequence', steps: [

@@ -31,7 +31,7 @@ describe('ClaudeSettingsSection', () => {
         const props = renderSection();
         await user.click(screen.getByRole('button', { name: 'Apply all recommended' }));
         const dialog = await screen.findByRole('dialog');
-        expect(dialog.textContent).toContain('4 tiers');
+        expect(dialog.textContent).toContain('3 tiers');
         await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
         expect(props.applyAllClaudeRecommended).not.toHaveBeenCalled();
 
@@ -44,15 +44,15 @@ describe('ClaudeSettingsSection', () => {
     it('disables Apply on the rows whose model family the server does not offer', () => {
         renderSection();
         const applyButtons = screen.getAllByRole('button', { name: 'Apply' });
-        // fast (Haiku), standard, swarm, thinking, writer (Sonnet), pro (Opus): only the Sonnet rows apply.
-        expect(applyButtons.map(b => (b as HTMLButtonElement).disabled)).toEqual([true, false, false, false, false, true]);
+        // fast (Haiku), swarm, thinking, writer (Sonnet), pro (Opus): only the Sonnet rows apply.
+        expect(applyButtons.map(b => (b as HTMLButtonElement).disabled)).toEqual([true, false, false, false, true]);
     });
 
     it('names the newest model of each family the catalogue offers, not a fixed one', () => {
         renderSection({ chatModels: [{ id: 'claude-opus-4-7' }, { id: 'claude-opus-5' }, { id: 'claude-sonnet-5' }] });
         const rows = screen.getAllByRole('row').slice(1);
-        expect(rows[5].textContent).toContain('Claude Opus 5');
-        expect(rows[3].textContent).toContain('Claude Sonnet 5');
+        expect(rows[4].textContent).toContain('Claude Opus 5');
+        expect(rows[2].textContent).toContain('Claude Sonnet 5');
         expect(rows[0].textContent).toContain('This server offers no model of this kind.');
     });
 
@@ -74,7 +74,7 @@ describe('ClaudeSettingsSection', () => {
 describe('useClaudeSettings: applying recommendations', () => {
     const start: TierConfig = {
         fast: { modelId: 'mistral-small-latest' },
-        standard: { modelId: 'mistral-large-latest' },
+        writer: { modelId: 'mistral-large-latest' },
         pro: { modelId: 'mistral-large-latest' },
     };
     const setup = () => {
@@ -88,11 +88,11 @@ describe('useClaudeSettings: applying recommendations', () => {
         const { setConfig, result } = setup();
         let changed = 0;
         act(() => { changed = result.current.applyAllClaudeRecommended([{ id: 'claude-haiku-4-5-20251001' }, { id: 'claude-sonnet-4-6' }]); });
-        expect(changed).toBe(5);
+        expect(changed).toBe(4);
         const update = setConfig.mock.calls[0][0] as (prev: TierConfig) => TierConfig;
         const next = update(start);
         expect(next.fast.modelId).toBe('claude-haiku-4-5-20251001');
-        expect(next.standard.modelId).toBe('claude-sonnet-4-6');
+        expect(next.writer.modelId).toBe('claude-sonnet-4-6');
         expect(next.thinking.modelId).toBe('claude-sonnet-4-6');
         expect(next.pro).toEqual(start.pro);
     });
@@ -105,7 +105,7 @@ describe('useClaudeSettings: applying recommendations', () => {
         const next = update(start);
         expect(next.fast).toEqual(start.fast);
         expect(next.pro).toEqual(start.pro);
-        expect(next.standard.modelId).toBe('claude-sonnet-4-6');
+        expect(next.writer.modelId).toBe('claude-sonnet-4-6');
     });
 
     it('Apply all with nothing applicable leaves the configuration alone', () => {
@@ -127,9 +127,9 @@ describe('useClaudeSettings: applying recommendations', () => {
     // the regular setter. It now lands in the EU table, and only there.
     it('one EU tier: the recommendation lands in the EU table, the regular one stays as it is', () => {
         const { setConfig, setEuConfig, result } = setup();
-        act(() => { result.current.applyClaudeRecommendedForTier('standard', [{ id: 'claude-sonnet-5' }], 'eu'); });
+        act(() => { result.current.applyClaudeRecommendedForTier('writer', [{ id: 'claude-sonnet-5' }], 'eu'); });
         expect(setConfig).not.toHaveBeenCalled();
         const update = setEuConfig.mock.calls[0][0] as (prev: TierConfig) => TierConfig;
-        expect(update(start).standard.modelId).toBe('claude-sonnet-5');
+        expect(update(start).writer.modelId).toBe('claude-sonnet-5');
     });
 });

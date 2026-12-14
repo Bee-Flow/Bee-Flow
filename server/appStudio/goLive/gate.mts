@@ -24,32 +24,31 @@
  * ./waitingPublication.mts): the process whose round ends publishes it, and how it ended stays
  * readable from every process. A round that starts first ends one that nothing ran for.
  *
- * previewGoLive answers the same view without starting anything: the Check tab, the tool
- * app_inspect_impact and GET /api/studio-apps/:id/golive read it.
+ * previewGoLive answers the same view without starting anything (the Check tab, app_inspect_impact, GET …/golive).
  */
 
 import { createRequire } from 'node:module';
 import { buildAccessContract, compareContracts, firstPublicationValues } from './accessContract.mts';
 import { mergeBooks } from './names.mts';
+import { publicReadLines } from './publicReads.mts';
 import type { AccessContract } from './accessContract.mts';
 import { namesOf } from './removedNames.mts';
 import type { AppName, NameReason } from './removedNames.mts';
 import type { Impact, ImpactTest } from './impact.mts';
+import { tableCheckLines, type CheckLine } from './tableChecks.mts';
 import { adviceOf, codeTreesOf, comparable, impactOf, liveSide, testsAtPublication } from './gateInputs.mts';
-import { fingerprintOf, platformVersion } from './fingerprint.mts';
-import type { FingerprintParts } from './fingerprint.mts';
+import { fingerprintOf, platformVersion, type FingerprintParts } from './fingerprint.mts';
 import { ackCounts, judge } from './judge.mts';
 import type { BuildState, GateLine, Judgement, RoundVerdict } from './judge.mts';
 import { checkAppPolicyChange, effectivePolicy, readOrgMinimum } from './policy.mts';
 import type { EffectivePolicy, Policy } from './policy.mts';
 import { buildReport, removedTests, runningRound, startFullRound } from './report.mts';
-import { failingNames, newestReport, roundView } from './roundView.mts';
+import { failingNames, lacksRenderer, newestReport, roundView } from './roundView.mts';
 import type { RoundRequest, RoundResult } from './report.mts';
-import { askSecondPerson, secondAcks } from './secondPerson.mts';
-import type { AskResult, AskedLine } from './secondPerson.mts';
+import { askSecondPerson, secondAcks, type AskResult, type AskedLine } from './secondPerson.mts';
 import type { GoLiveReportStore, GoLiveReportRow } from '../../stores/studioApp/goLiveReports.mts';
 import type { CodeTrees } from '../code/goLiveInputs.mts';
-import { buildStateOf, codeTreesDefault, listTestsDefault, loadModelDefault, rowCountsDefault } from './gateReaders.mts';
+import { buildStateOf, codeTreesDefault, listTestsDefault, loadModelDefault, hashOf, previousReportOf, rowCountsDefault } from './gateReaders.mts';
 import { endOfRound, processWaiting, resumeAndSettle } from './waitingPublication.mts';
 import { roundOfThisVersion } from './roundVersion.mts';
 import type { WaitingPort } from './waitingPublication.mts';
@@ -88,6 +87,10 @@ export type GateDeps = {
     codeTrees?: (appId: string, refs: { before: string | null; after: string | null }) => Promise<CodeTrees>;
     /** The row count per table key (studio_app_table_stats), for the scan advice (./scanWarning.mts). */
     rowCounts?: (appId: string, ownerId: string) => Promise<Record<string, number>>;
+    /** One hash over the app's test data and personas (./fixtures.mts), in the fingerprint; null without any. */
+    testDataHash?: (appId: string) => Promise<string | null>;
+    /** One hash over the approved screen baselines (../appTests/baselines.mts), in the fingerprint; null without any. */
+    baselinesHash?: (appId: string) => Promise<string | null>;
 };
 
 export type PublishInput = {
@@ -111,6 +114,7 @@ export type Context = {
     impact: Impact; previousReport: Obj | null;
     /** Advice lines that need nothing: a new read that scans a large table. */
     advice: GateLine[];
+    checks: CheckLine[]; // how the last refresh of each model table with checks ended: its own line, not in the verdict
 };
 
 // ── Gathering ───────────────────────────────────────────────────────────────
@@ -122,12 +126,6 @@ export async function policyOf(app: GateApp, sharedGroups: string[] | null | und
     return effectivePolicy({ shared, managed: await deps.managed(app) }, await deps.orgMinimum(orgId), statePolicy);
 }
 
-async function previousReportOf(reportId: string | null | undefined, appId: string, deps: GateDeps): Promise<Obj | null> {
-    if (!reportId) return null;
-    const row = await deps.reports().getReport(appId, reportId);
-    return row ? row.report : null;
-}
-
 export async function gather(input: PublishInput, deps: GateDeps): Promise<Context> {
     const { app, def } = input;
     // Compared with both sides in the same canonical form: a draft the routes did not canonicalise
@@ -135,24 +133,23 @@ export async function gather(input: PublishInput, deps: GateDeps): Promise<Conte
     // fingerprint stays on the draft as it is, so a stored report keeps matching it.
     const now = comparable(def);
     const store = deps.reports();
-    const [state, model, tests, stored] = await Promise.all([
-        store.appState(app.id), deps.loadModel(app.id, app.userId), deps.listTests(app.id), store.listRemovedNames(app.id),
+    const [state, model, tests, stored, testData, baselines] = await Promise.all([
+        store.appState(app.id), deps.loadModel(app.id, app.userId), deps.listTests(app.id), store.listRemovedNames(app.id), hashOf(deps.testDataHash, app.id),
+        hashOf(deps.baselinesHash, app.id),
     ]);
     const policy = await policyOf(app, input.sharedGroups, input.organizationId, state?.policy, deps);
     const snapshot = app.publishedDefinition ? await store.lastPublication(app.id) : null;
     const beforeDef = comparable(app.publishedDefinition ?? null);
     const beforeModel = snapshot?.dataModel ?? model;
-    const { fingerprint, parts } = fingerprintOf({ def, model, tests: tests.map((t) => ({ id: t.id, revision: t.revision })) });
+    const { fingerprint, parts } = fingerprintOf({ def, model, tests: tests.map((t) => ({ id: t.id, revision: t.revision })), testData, baselines });
     const codeTrees = await codeTreesOf(app.id, beforeDef, now, deps);
     const previousReport = await previousReportOf(snapshot?.reportId, app.id, deps);
     const impact = impactOf({ publishedDef: beforeDef ?? {}, publishedModel: beforeModel, def: now, model, tests, first: !beforeDef, ...(codeTrees ? { codeTrees } : {}) }, testsAtPublication(snapshot, previousReport));
     return {
         app, def, model, tests, policy, exempt: !!state?.preexisting && !state?.baselineAt,
-        beforeDef, beforeModel, ...liveSide(beforeDef, beforeModel, now, model),
-        after: buildAccessContract(now, model),
-        reasons: [...stored, ...(input.reasons ?? [])],
-        fingerprint, parts, impact, previousReport,
-        advice: await adviceOf(app, beforeDef, now, model, deps),
+        beforeDef, beforeModel, ...liveSide(beforeDef, beforeModel, now, model), after: buildAccessContract(now, model),
+        reasons: [...stored, ...(input.reasons ?? [])], fingerprint, parts, impact, previousReport, checks: await tableCheckLines(app, model),
+        advice: await adviceOf(app, beforeDef, now, model, { rowCounts: deps.rowCounts, data: { beforeModel, tests } }),
     };
 }
 
@@ -166,14 +163,15 @@ async function reportForPrint(c: Context, deps: GateDeps): Promise<GoLiveReportR
     return newestReport(await Promise.all((['passed', 'failed', 'error'] as const).map((v) => store.reportFor(c.app.id, c.fingerprint, v))));
 }
 
-function roundRequest(c: Context, actorId: string, deps: GateDeps): RoundRequest {
-    return {
-        appId: c.app.id, ownerId: c.app.userId, fingerprint: c.fingerprint, testCount: c.tests.length,
+/** The round of `c` and what its end does (./goLiveJob.mts too: its `stillCurrent` keeps a report only for the app as checked). */
+export function roundRequest(c: Context, actorId: string, deps: GateDeps, opts: { stillCurrent?: () => Promise<boolean> } = {}): RoundRequest {
+    const req: RoundRequest = {
+        appId: c.app.id, ownerId: c.app.userId, fingerprint: c.fingerprint, testCount: c.tests.length, actorId, orgId: c.app.organizationId ?? null,
         revisions: new Map(c.tests.map((t) => [t.id, t.revision])),
         affected: new Set(c.impact.affected.tests.map((t) => t.id)),
         onResult: async (round: RoundResult) => {
-            // A round of another version than the fingerprint names keeps no report and publishes nothing.
-            if (!await roundOfThisVersion(c, round, deps)) return void await (await deps.waiting.take(c.app.id))?.settle(endOfRound('infra'));
+            // No report under a fingerprint the round did not run on (`stillCurrent`: the test copy's job; ./roundVersion.mts).
+            if ((opts.stillCurrent && !(await opts.stillCurrent())) || !(await roundOfThisVersion(c, round, deps))) { await req.onLost?.(); return; }
             await deps.reports().saveReport(c.app.id, {
                 fingerprint: c.fingerprint, tier: 'full', verdict: round.verdict, createdBy: actorId, platformVersion: deps.platform(),
                 report: buildReport({ tier: 'full', fingerprint: c.fingerprint, parts: c.parts, platformVersion: deps.platform(), round }),
@@ -184,13 +182,13 @@ function roundRequest(c: Context, actorId: string, deps: GateDeps): RoundRequest
             if (round.verdict === 'passed') await resumeAndSettle(c.app.id, taken);
             else await taken.settle(endOfRound(round.verdict));
         },
-        // The round ended without a verdict: the waiting publication ends too, unless a newer round
-        // runs now (its end decides then).
+        // No verdict: the waiting publication ends too, unless a newer round runs now (its end decides).
         onLost: async () => {
             if ((await deps.runningRound(c.app.id)).running) return;
             await (await deps.waiting.take(c.app.id))?.settle(endOfRound('infra'));
         },
     };
+    return req;
 }
 
 /** The round the verdict reads: a stored report, none needed, one running, or none yet (not_run). */
@@ -237,9 +235,9 @@ function viewOf(c: Context, j: Judgement, round: Round | null): Obj {
         firstPublication: !c.beforeDef,
         lines: j.lines, missingAcks: j.missingAcks, missingReasons: j.missingReasons, counts: j.counts,
         fingerprint: c.fingerprint,
-        impact: { changes: c.impact.changes, sections: c.impact.sections, typeChanges: c.impact.typeChanges, affected: c.impact.affected },
+        impact: { changes: c.impact.changes, sections: c.impact.sections, typeChanges: c.impact.typeChanges, affected: c.impact.affected, dataCoverage: c.impact.dataCoverage },
         round: round ? roundView({ verdict: round.verdict, reportId: round.report?.id ?? null, jobId: round.jobId, tests: round.report?.report.tests, at: round.report?.createdAt ?? null }) : null,
-        tests: c.tests.map((t) => ({ id: t.id, name: t.name, kind: t.kind, revision: t.revision })),
+        tests: c.tests.map((t) => ({ id: t.id, name: t.name, kind: t.kind, revision: t.revision })), checks: c.checks,
     };
 }
 
@@ -248,7 +246,7 @@ async function judgeContext(c: Context, input: PublishInput, deps: GateDeps, rou
     return judge({
         policy: c.policy.policy, exempt: c.exempt,
         contract: compareContracts(c.before, c.after), removed: c.removed, reasons: c.reasons,
-        build: await deps.buildState(c.app, c.def), round: round ? { verdict: round.verdict, failing: failingNames(round.report?.report.tests) } : null,
+        build: await deps.buildState(c.app, c.def), round: round ? { verdict: round.verdict, failing: failingNames(round.report?.report.tests), noRenderer: lacksRenderer(round.report?.report.tests) } : null,
         removedTests: round ? removedTests(c.previousReport, c.tests) : [],
         acks: input.acks ?? [], secondAcks: second, advice: c.advice,
         names: mergeBooks(c.before.names, c.after.names),
@@ -256,6 +254,7 @@ async function judgeContext(c: Context, input: PublishInput, deps: GateDeps, rou
         firstPublication: c.beforeDef ? null : firstPublicationValues(c.after),
         // A publication takes the data model changes live: under block a second person acknowledges each part.
         modelChanges: c.beforeDef ? (c.impact.sections.dataModel ?? []) : [],
+        publicReads: publicReadLines(comparable(c.def), c.model, c.after, mergeBooks(c.before.names, c.after.names)),
     });
 }
 
@@ -395,5 +394,7 @@ export function defaultGateDeps(): GateDeps {
         askSecond: (app, actorId, input) => askSecondPerson(app, actorId, input),
         codeTrees: codeTreesDefault,
         rowCounts: rowCountsDefault,
+        testDataHash: (appId) => (nodeRequire('./twinDeps.mts') as typeof import('./twinDeps.mts')).testDataHashOfApp(appId),
+        baselinesHash: (appId) => (nodeRequire('../appTests/baselines.mts') as typeof import('../appTests/baselines.mts')).baselinesHashOfApp(appId),
     };
 }

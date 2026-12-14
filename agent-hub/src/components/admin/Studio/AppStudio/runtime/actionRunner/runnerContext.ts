@@ -3,6 +3,7 @@
  * ref, so the callbacks stay identity-stable and never read stale data) and
  * the hook-owned writers.
  */
+import type { UiStore } from '../uiState';
 import type { EffectContext } from './applyEffects';
 import type { DataState } from '../DataContext';
 import type { BrowseEvent } from '../BrowserRunContext';
@@ -46,6 +47,7 @@ export interface LiveInputs {
 }
 
 export interface RunnerContext {
+    ui?: UiStore;
     appId: string | null;
     draft: boolean;
     tr: Translate;

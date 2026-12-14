@@ -51,6 +51,9 @@ test('under warn it asks one acknowledgement of the owner, and then saves', asyn
     assert.deepEqual(asked.details.missingAcks, ['live_reads_field:orders.note']);
     assert.match(asked.message, /Orders › note/);
     assert.match(asked.message, /before this data model change is saved/, 'the sentence is about the save, not a publication');
+    // One sentence with the number in it, singular for one: not a clause that ends in a colon and a count.
+    assert.ok(asked.message.startsWith('1 change needs your acknowledgement before this data model change is saved. '));
+    assert.equal(asked.details.sentenceMsg['key'], 'studio_golive.sentence_needs_ack_save_one');
     const pass = await checkModelSave(save(withoutNote(), { acks: ['live_reads_field:orders.note'], reasons: reason }), d);
     assert.equal(pass.ok, true);
     assert.deepEqual([d.audits.length, d.removed.length], [0, 0], 'nothing is kept before the save commits');

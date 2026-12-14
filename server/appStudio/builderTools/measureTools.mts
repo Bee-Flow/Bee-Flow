@@ -26,6 +26,7 @@ import { runMeasureRead, type MeasureAnswer, type MeasureReadCtx } from '../meas
 import { knownMeasuresHint } from '../measureBuilderLines.mts';
 import { pgEngineRefusalOf, type PgEngineRefusal } from '../engineGate.mts';
 import type { MeasureQuery } from '../../core/dataEngine/measures/measureCompiler.mts';
+import { measureEntryKey } from '../../core/dataEngine/measures/measureEntry.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -89,7 +90,7 @@ export function findMeasureRefs(model: Model, def: unknown, key: string): string
         if (Array.isArray(v)) return v.some(uses);
         if (!isObject(v)) return false;
         // An entry is a key or { measure: <key>, variant?, share? }.
-        if (v.kind === 'measures' && Array.isArray(v.measures) && v.measures.some((e) => e === key || (isObject(e) && e.measure === key))) return true;
+        if (v.kind === 'measures' && Array.isArray(v.measures) && v.measures.some((e) => measureEntryKey(e) === key)) return true;
         return Object.values(v).some(uses);
     };
     const d = isObject(def) ? def : {};
@@ -122,7 +123,7 @@ export async function engineRefusalFor(draftWrap: { appId?: string | null }, eng
 
 export async function applyUpsertMeasure(draftWrap: Draft, args: unknown, deps: MeasureToolDeps = defaultDeps()): Promise<Result> {
     const measure = isObject(args) && isObject(args.measure) ? { ...args.measure } : null;
-    if (!measure) return { error: 'Pass measure: { key, name?, table, agg: { fn, field? | expr? }, where?, dateField?, grain?, format? } or { key, name?, calc, params? }.', _fixHint: 'app_inspect_catalog { family: "modelOptions" } shows the shape of a measure.' };
+    if (!measure) return { error: 'Pass measure: { key, name?, table, agg: { fn, field? | expr? }, where?, dateField?, grain?, format?, variants?, versionOf? } or { key, name?, calc, params?, variants? }.', _fixHint: 'app_inspect_catalog { family: "modelOptions" } shows the shape of a measure.' };
     const before = modelOf(draftWrap);
     const replaced = listOf(before).find((x) => sameMeasure(x, measure));
     // Saved as the save stores it: canonical, so a new measure has its id and key, the model its

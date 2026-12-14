@@ -110,10 +110,10 @@ test('every topic the prompt asks for by name exists', () => {
     }
     // The index line of the full catalogue names topics by bare word: each is one.
     const index = renderCatalogText().split('\n')[0];
-    for (const name of ['formulas', 'sizing', 'sequences', 'actions', 'data_model', 'mail_apps', 'derived_fields', 'documents', 'theme', 'screens', 'node_logic', 'bindings', 'variables', 'limits']) {
+    for (const name of ['formulas', 'sizing', 'sequences', 'actions', 'ai_actions', 'data_model', 'mail_apps', 'derived_fields', 'documents', 'theme', 'screens', 'node_logic', 'bindings', 'variables', 'limits']) {
         assert.ok(index.includes(name) && CATALOG_TOPIC_NAMES.includes(name), `${name} is in the index and served`);
     }
-    assert.deepEqual([...CATALOG_TOPIC_NAMES].sort(), ['actions', 'bindings', 'code_components', 'data_model', 'derived_fields', 'design_css', 'design_example', 'documents', 'formulas', 'freeform', 'layout_dashboard', 'layout_form_wizard', 'layout_kanban_board', 'layout_landing', 'layout_list_detail', 'layout_report', 'layouts', 'limits', 'mail_apps', 'measures', 'node_logic', 'screens', 'sequences', 'sizing', 'testing', 'theme', 'variables', 'warehouse']);
+    assert.deepEqual([...CATALOG_TOPIC_NAMES].sort(), ['actions', 'ai_actions', 'bindings', 'code_components', 'data_model', 'derived_fields', 'design_css', 'design_example', 'documents', 'formulas', 'freeform', 'layout_dashboard', 'layout_form_wizard', 'layout_kanban_board', 'layout_landing', 'layout_list_detail', 'layout_report', 'layouts', 'limits', 'mail_apps', 'measures', 'node_logic', 'screens', 'sequences', 'sizing', 'testing', 'theme', 'variables', 'warehouse']);
 });
 
 test('topic code_components: no new react_block while the code tools work, promote the one there, every tool it names is on the menu', async () => {
@@ -223,17 +223,17 @@ test('the small band keeps every capability: what its catalogue stopped spelling
 
 // ── The statements the prompt used to make two ways (MAP 6.4) ────────
 
-test('one story on the look: catalog first for structure, three layers for the look, no blanket "no CSS" claim beside an extension tier', () => {
+test('native layout guidance coexists with custom screens on both menus', () => {
     assert.ok(!FULL.includes('There is no HTML, CSS or JavaScript here'));
     assert.ok(!FULL.includes('exist only as escape hatches'), 'the stylesheet and the blocks are layers, not a last resort');
-    assert.match(FULL, /CATALOG FIRST for structure and data/);
-    assert.match(FULL, /The LOOK has three layers, and a finished app uses all three: \(1\) a preset .*\(2\) each component's look and style knobs, the Extensions knobs included .*\(3\) the app stylesheet, design\.customCss, aimed at components through node\.cssClass \(styled as \.u-<class>\)/);
+    assert.match(FULL, /whole custom screens or a mix/);
+    assert.match(FULL, /the LOOK has three layers: \(1\) a preset .*\(2\) each component's look and style knobs, the Extensions knobs included .*\(3\) the app stylesheet, design\.customCss, aimed at components through node\.cssClass \(styled as \.u-<class>\)/);
     assert.match(FULL, /never for layout \(no grid-column, display or position on a cell\)/);
-    assert.match(FULL, /A custom_block or react_block is welcome for a showpiece no catalog component can draw/);
-    assert.match(FULL, /data entry, tables and anything gated by roles stay on catalog components/);
+    assert.match(FULL, /A code screen may include custom forms, tables and business interactions/);
+    assert.match(FULL, /Enforce roles and field access in Bee Flow/);
     assert.match(FULL, /Read an Extensions entry with app_inspect_catalog before you use it, and never write HTML, CSS or JavaScript outside the stylesheet, those two blocks and a code component \(while the CODE COMPONENTS note says they are on\)/);
-    // The small band has no extension tier, so for it the sentence is still true.
-    assert.ok(CORE.includes('There is no HTML, CSS or JavaScript here'));
+    assert.ok(!CORE.includes('There is no HTML, CSS or JavaScript here'));
+    assert.match(CORE, /when enabled by the CODE COMPONENTS note/);
     assert.ok(!CORE.includes('### Extensions'));
 });
 

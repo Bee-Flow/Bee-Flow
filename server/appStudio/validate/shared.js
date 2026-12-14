@@ -11,7 +11,7 @@ const { pickClosestId } = require('../../utils/closestId.mts');
 /** @param {unknown} v */
 function isObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
 
-/** @typedef {{ code: string; severity: string; path: string; message: string; hint: string; }} DataRefRecord */
+/** @typedef {{ code: string; severity: string; path: string; message: string; hint: string; msg?: { key: string; values?: Record<string, string> }; }} DataRefRecord */
 
 // Data-reference finding — an error normally (publish), demoted to a warning
 // when the caller opted in via opts.dataRefsAsWarnings (human draft saves).
@@ -38,6 +38,7 @@ module.exports = { isObject, pushDataRef, pickClosestId };
  *   dataFieldTypes?: Map<string, Map<string, string>> | null, dataRelationTargets?: Map<string, Map<string, string>> | null,
  *   dataTableSources: Map<string, any> | null, knownDatatables: Set<string> | null, dataDatasets: Set<string> | null,
  *   dataRestrictedFields?: import('./columnRightsChecks.mts').RestrictedFields | null,
+ *   pendingWrites?: import('./columnRightsChecks.mts').WriteAdvice[],
  *   dataConnectors: Set<string> | null, dataMailboxConnectors: Set<string> | null, dataRestConnectors?: Set<string> | null, dataRefsAsWarnings: boolean,
  *   aiBrowsingEnabled: boolean, aiWebSearchEnabled?: boolean, target?: { id?: string | null, title?: string }, actions?: Record<string, unknown> | null,
  *   inErrorHandler?: boolean, allowedLinkHosts?: string[], serverScopeWide?: boolean,

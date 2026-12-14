@@ -44,15 +44,16 @@ function seedSystemAgentsAtBoot() {
                     // environment, every support thread would escalate with an
                     // unhelpful "model not found" error. Auto-fallback to a tier
                     // that IS configured. Picks the first tier with a non-empty
-                    // modelId in the order: fast → standard → thinking → writer → pro.
-                    const tierName = agent.model.slice(5);
-                    const tiers = (await cfgStore.getConfig('chat_model_tiers')) || {};
+                    // modelId in the order: fast → thinking → writer → pro. A retired
+                    // tier (`standard`) is read as the tier that replaced it.
+                    const tierName = String(require('../core/entitlements/retiredTiers.mts').readRetiredTier(agent.model.slice(5)));
+                    const tiers = require('../core/entitlements/retiredTiers.mts').withoutRetiredTiers((await cfgStore.getConfig('chat_model_tiers')) || {});
                     /**
                      * @param {string} t
                      */
                     const configured = (t) => tiers[t]?.modelId && String(tiers[t].modelId).trim().length > 0;
                     if (tierName !== 'auto' && !configured(tierName)) {
-                        const fallback = ['fast', 'standard', 'thinking', 'writer', 'pro'].find(configured);
+                        const fallback = ['fast', 'thinking', 'writer', 'pro'].find(configured);
                         if (fallback) {
                             await pool.query(
                                 `UPDATE agents SET model = $1, updated_at = now() WHERE id = $2`,

@@ -20,7 +20,7 @@ const { collectDataBindings } = require('../collectDataBindings');
 const { cleanCustomBlock } = require('./blockShape.mts');
 const { sanitizeBlockCss } = require('./blockCss.mts');
 const { blockSaveLimits } = require('./blockLimits.mts');
-const { blockActionRefs, templateEvents } = require('./blockRefs.mts');
+const { blockActionRefs, templateEvents } = require('../../shared/appDefinition/actionRefs.mjs');
 const ops = require('../../shared/appDefinition/definitionOps.mjs');
 
 const X = 'http://leak.example/x';

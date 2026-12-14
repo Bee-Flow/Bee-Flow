@@ -2,8 +2,7 @@
 /**
  * App Studio — the shared READ runner.
  *
- * One implementation of "run a read against an app's data", used by every
- * surface that serves one:
+ * One implementation of "run a read against an app's data", used by every surface that serves one:
  *
  *   routes/studioAppData.js    GET  /:id/data/tables/:tableId/records
  *                              POST /:id/data/query
@@ -55,6 +54,8 @@ const { isQueryTimeout, QUERY_TIMEOUT } = require('../core/dataEngine/queryTimeo
 const { relatedForAggregate } = require('../core/dataEngine/aggregateRelated.mts');
 const { relationRead, finishRecords } = require('../core/dataEngine/relationRead.mts');
 const { isLayerTable } = require('../core/dataEngine/dataModel/warehouseWords.mts');
+const { timedRead } = require('./warehouse/questionLog.mts'); // a read of a model table counted under its shape, never a value
+const { roleFor, viewerFor, measureCtx } = require('./layerReadRole.mts'); // a builder reads a layer under their own role
 const log = require('../telemetry/log');
 const { bestEffort } = require('../utils/bestEffort');
 
@@ -77,7 +78,7 @@ function findTable(model, ref) {
 function requireReadableTable(ctx, ref) {
     const table = findTable(ctx.model, ref);
     if (!table) throw readError(404, 'Table not found');
-    if (!rlsGateway.canRead(table, ctx.role)) {
+    if (!rlsGateway.canRead(table, roleFor(ctx, table))) {
         if (isLayerTable(table)) require('./warehouse/audit.mts').auditLayerRefusal(ctx, table);
         throw readError(403, 'Forbidden');
     }
@@ -108,8 +109,8 @@ function readPlan(ctx, table) {
     if (!datatableSource.isDatatableBacked(table)) {
         return Promise.resolve({
             tableMeta: table,
-            role: ctx.role,
-            viewer: ctx.viewer,
+            role: roleFor(ctx, table),
+            viewer: viewerFor(ctx, table),
             dialect: undefined,
             query: (sql, params) => studioAppDbStore.query(ctx.ownerScope, ctx.app.id, sql, params),
         });
@@ -176,7 +177,7 @@ async function runRecordList(ctx, table, opts = {}) {
     }
     const descriptor = recordListDescriptor(opts, { cursor: opts.cursor, limit: opts.limit, dialect: plan.dialect, readTimeComputed: true });
     const compiled = queryCompiler.compileRecordList(plan.tableMeta, descriptor, accessFilter, read);
-    const { result, notes } = await queryWithComputed(plan.query, compiled);
+    const { result, notes } = await timedRead(ctx.app, table, 'list', descriptor, () => queryWithComputed(plan.query, compiled));
     const { rows } = /** @type {{ rows: Record<string, unknown>[] }} */ (result);
 
     /** @type {string | null} */
@@ -189,7 +190,7 @@ async function runRecordList(ctx, table, opts = {}) {
     const total = opts.total === true ? { total: await countRecords(plan, descriptor, accessFilter, read) } : {};
     // The related rows, each under its own table's row rules, and only the columns asked for.
     const records = await finishRecords(compiled, rows, plan.query);
-    return { records, nextCursor, ...total, ...(notes.length ? { notes } : {}) };
+    return { records, nextCursor, ...total, ...(notes.length ? { notes } : {}), ...require('./warehouse/modelScales.mts').scalesOf(plan.tableMeta) };
 }
 
 /**
@@ -213,9 +214,9 @@ async function runInlineAggregate(ctx, table, descriptor = {}) {
     const accessFilter = rlsGateway.compileAccessFilter(plan.tableMeta, plan.role, plan.viewer, 'read', { dialect: plan.dialect });
     // A groupBy through a relation reads the related table under the same role and viewer.
     const related = relatedForAggregate(datatableSource.isDatatableBacked(table) ? null : ctx.model, plan.tableMeta, descriptor.groupBy, plan, descriptor.filters);
-    const { sql, params } = queryCompiler.compileAggregate(plan.tableMeta,
-        aggregateDescriptor(descriptor, { limit: descriptor.limit, dialect: plan.dialect }), accessFilter, related);
-    const { rows } = await plan.query(sql, params);
+    const aggregate = aggregateDescriptor(descriptor, { limit: descriptor.limit, dialect: plan.dialect });
+    const { sql, params } = queryCompiler.compileAggregate(plan.tableMeta, aggregate, accessFilter, related);
+    const { rows } = await timedRead(ctx.app, table, 'aggregate', aggregate, () => plan.query(sql, params));
     return { rows };
 }
 
@@ -247,23 +248,21 @@ async function runSavedDataset(ctx, datasetId, opts = {}) {
     if (datatableSource.isDatatableBacked(table)) {
         throw readError(501, 'A saved dataset cannot read a linked Studio table yet.');
     }
-    const out = await datasetCache.runDataset(ctx.app, ctx.model, dataset, ctx.viewer, { refresh, params });
+    const out = await datasetCache.runDataset(ctx.app, ctx.model, dataset, viewerFor(ctx, table), { refresh, params });
     return { rows: out.rows, columns: out.columns, truncated: out.truncated, cached: out.cached };
 }
 
 /**
- * A measure query (appStudio/measureRead.mts): the numbers of the data model's measures for this
- * viewer, from the cache when the tables have not changed. Postgres only (engine_pg_required).
+ * A measure query (appStudio/measureRead.mts): the numbers of the data model's measures for this viewer,
+ * from the cache when the tables have not changed. Postgres only (engine_pg_required).
  * @param {ReadCtx} ctx
  * @param {Record<string, unknown>} query
  * @param {{ refresh?: boolean }} [opts]
  */
-const runMeasures = (ctx, query, opts = {}) => require('./measureRead.mts').runMeasureRead(ctx, query, { refresh: opts.refresh === true });
+const runMeasures = (ctx, query, opts = {}) => require('./measureRead.mts').runMeasureRead(measureCtx(ctx), query, { refresh: opts.refresh === true });
 
-// ── Batch descriptors ───────────────────────────────────────────────
-
-/** The read kinds a batch may carry. Connectors are absent on purpose. */
-const BATCH_READ_KINDS = new Set(['records', 'aggregate', 'dataset', 'measures']);
+/** The read kinds a batch may carry (batch descriptors). Connectors are absent on purpose. */
+const BATCH_READ_KINDS = new Set(['records', 'aggregate', 'dataset', 'measures', 'measureValues', 'measureRows', 'measureMatrix']);
 
 /**
  * Run ONE descriptor from a batch and answer in the same shape the dedicated
@@ -299,6 +298,9 @@ async function runBatchRead(ctx, read) {
     }
 
     if (kind === 'measures') return { payload: await runMeasures(ctx, read), table: null };
+    // The reads a report screen adds: the values of a dimension filter, the rows behind a number, a matrix of measures (every number a measure read of this viewer).
+    if (kind === 'measureValues' || kind === 'measureRows') return { payload: await require('./measureReport.mts').runReportRead(ctx, read), table: null };
+    if (kind === 'measureMatrix') return { payload: await require('./measureMatrix.mts').runMeasureMatrix(measureCtx(ctx), read), table: null };
 
     const table = requireReadableTable(ctx, read.tableId);
     if (kind === 'aggregate') {
@@ -366,7 +368,7 @@ async function runBatch(ctx, reads, { onTable } = {}) {
 function restrictedReadStatus(ctx, read, err) {
     if (!err || /** @type {Error} */ (err).name !== 'CompileError') return 500;
     const table = findTable(ctx.model, read.tableId);
-    const columns = table ? rlsGateway.columnRightsFor(table, ctx.role) : null;
+    const columns = table ? rlsGateway.columnRightsFor(table, roleFor(ctx, table)) : null;
     return columns && columns.hidden.length ? 422 : 500;
 }
 
@@ -390,7 +392,7 @@ module.exports = {
  * @typedef {{ rows: Array<Record<string, any>>, columns?: unknown[], truncated?: boolean }} QueryResult  raw database rows
  * @typedef {{ tableMeta: DataTable, role: string | null | undefined, viewer: Record<string, unknown> | undefined, dialect: string | undefined, query: (sql: string, params: unknown[]) => Promise<QueryResult> }} ReadPlan  where a table's rows live and under which rights
  * @typedef {{
- *   model: DataModel, role?: string | null, viewer?: Record<string, unknown>, viewerId?: string | null,
+ *   model: DataModel, role?: string | null, viewer?: Record<string, unknown>, viewerId?: string | null, layerRole?: string | null,
  *   app: { id: string, userId: string, organizationId?: string | null }, ownerScope: string,
  *   _datatablePlans?: Map<string, Promise<ReadPlan>>,
  * }} ReadCtx  the per-request context of a read

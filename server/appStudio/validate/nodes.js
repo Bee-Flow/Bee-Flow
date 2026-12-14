@@ -27,6 +27,7 @@ const { checkDocumentPicker } = require('./documentPicker');
 const { checkActionWiring, checkNodeAdvisories } = require('./nodeWiring');
 const { nodeActionRefs } = require('../nodeActionRefs.mts');
 const { noteUiTarget } = require('./uiStepChecks.mts');
+const { outsideFormFinding } = require('./inputFormChecks.mts');
 const { screenTriggerRefs, watchersOf } = require('../../shared/appDefinition/clientTriggers.mjs');
 const { checkObjectValue } = require('./objectChecks.mts');
 const { checkFramedBlock } = require('./customBlockChecks.mts');
@@ -548,9 +549,7 @@ function validateNode(node, path, depth, formId, ctx, parent = ROOT_PARENT) {
         pushE({ code: 'form.nested', severity: 'error', path, message: 'A form cannot be nested inside another form.', hint: 'Move this form out to its own section or card.' });
     }
     if (spec.isInput) {
-        if (!formId) {
-            pushW({ code: 'input.outside_form', severity: 'warning', path, message: `${node.type} sits outside a form — its value is never submitted.`, hint: 'Wrap it in a form component so an action can read it.' });
-        }
+        if (!formId) pushW(outsideFormFinding(node.type, props, path));
         const name = props.name;
         if (typeof name === 'string' && name) {
             ctx.allInputNames.add(name);

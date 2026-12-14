@@ -44,6 +44,24 @@ async function bumpDataVersion(appId, tableKey, ownerId) {
     return r ? whole(r.data_version) : null;
 }
 
+/**
+ * Set a data version to a given value (owner-scoped): the version of a table that another one was
+ * built from (appStudio/warehouse/summaryFreshness.mts keeps it under a key no table can have).
+ * Returns the value, or null when the app isn't owned.
+ * @param {string | number} version
+ */
+async function setDataVersion(appId, tableKey, version, ownerId) {
+    await initDB();
+    const r = await getOne(
+        `INSERT INTO studio_app_table_stats (app_id, table_key, data_version)
+         SELECT $1, $2, $3 WHERE ${OWNED('$4')}
+         ON CONFLICT (app_id, table_key) DO UPDATE SET data_version = EXCLUDED.data_version, updated_at = NOW()
+         RETURNING data_version`,
+        [appId, tableKey, whole(version), ownerId],
+    );
+    return r ? whole(r.data_version) : null;
+}
+
 /** Row counts of the app's tables, by table key (owner-scoped). {} when no meta row. */
 async function getRowCounts(appId, ownerId) {
     await initDB();
@@ -140,4 +158,4 @@ async function recountRows(appId, ownerId, tables) {
     });
 }
 
-module.exports = { bumpDataVersion, getRowCounts, setRowCount, bumpRowCount, recountRows };
+module.exports = { bumpDataVersion, setDataVersion, getRowCounts, setRowCount, bumpRowCount, recountRows };

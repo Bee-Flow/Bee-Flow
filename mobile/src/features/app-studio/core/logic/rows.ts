@@ -11,6 +11,9 @@
  * one out is the failure this table exists to prevent.
  */
 
+import { ownAction } from '@/features/app-studio/mirror/actionSteps';
+import { appTriggers, calledActions, componentEvents, emitSlot, instanceName, screenTriggers } from '@/features/app-studio/mirror/logicTriggers';
+
 import { EN_ONLY, type Translate } from '../msg';
 import { NODE_ACTION_LISTS } from '../ops';
 import type { AppDefinition, AppNode, AppScreen } from '../types';
@@ -21,7 +24,7 @@ export type TitleFor = ((automationId: unknown) => string | null | undefined) | 
 
 export interface LogicRow {
     key: string;
-    kind: 'event' | 'screen_open' | 'orphan_action' | 'automation';
+    kind: 'event' | 'screen_open' | 'orphan_action' | 'automation' | 'screen_trigger' | 'trigger' | 'watcher' | 'call';
     wired: boolean;
     screenId: string | null;
     screenName: string;
@@ -31,6 +34,7 @@ export interface LogicRow {
     surface: string | null;
     surfaceLabel: string | null;
     actionId: string | null;
+    parentActionId?: string;
     actionKind: string | null;
     automationId: string | null;
     path: string;
@@ -114,7 +118,7 @@ interface Ctx {
 
 /** What is behind an action id, or that nothing is. */
 export function whatOf(ctx: Pick<Ctx, 'definition' | 'titleFor' | 't'>, actionId: string): string {
-    const action = actionsOf(ctx.definition)[actionId];
+    const action = ownAction(ctx.definition?.actions, actionId);
     if (!action) return ctx.t('app_studio.canvas.mark_missing_action', 'points at an action that no longer exists');
     return describeAction(actionId, action, ctx.definition, { titleFor: ctx.titleFor, t: ctx.t });
 }
@@ -126,7 +130,7 @@ function emitPlain(ctx: Ctx, row: RowSeed): void {
 }
 
 function emitWired(ctx: Ctx, row: RowSeed, actionId: string): void {
-    const action = actionsOf(ctx.definition)[actionId];
+    const action = ownAction(ctx.definition?.actions, actionId);
     ctx.referenced.add(actionId);
     ctx.rows.push(baseRow({
         ...row,
@@ -138,7 +142,7 @@ function emitWired(ctx: Ctx, row: RowSeed, actionId: string): void {
     }));
 }
 
-/** The descriptive "screen opens" row, derived from the data bindings (there is no such event). */
+/** The automatic data load is separate from actions attached to screen open. */
 function screenOpenRow(t: Translate, screen: AppScreen, screenIndex: number, nodes: PathedNode[]): LogicRow | null {
     const loaders = nodes.filter(({ node }) => collectBoundTableIds(node.props).size > 0);
     if (!loaders.length) return null;
@@ -161,14 +165,18 @@ function screenOpenRow(t: Translate, screen: AppScreen, screenIndex: number, nod
     });
 }
 
-type Common = Pick<LogicRow, 'screenId' | 'screenName' | 'nodeId' | 'nodeType' | 'path'>;
+export type RowCommon = Pick<LogicRow, 'screenId' | 'screenName' | 'nodeId' | 'nodeType' | 'path'>;
+export type RowExtra = RowSeed & { when: string };
+export interface Emitter {
+    plain(row: RowExtra): void;
+    wired(row: RowExtra, actionId: string): void;
+}
 
-function emitEventRows(ctx: Ctx, node: AppNode, common: Common): void {
+function emitEventRows(t: Translate, node: AppNode, common: RowCommon, emit: Emitter): void {
+    const surfaceLabel = instanceName(node);
     for (const event of eventSlotsOf(node)) {
-        const wired = node[event];
-        const row = { ...common, key: `${node.id}:${event}`, event, when: eventText(ctx.t, event) };
-        if (typeof wired === 'string' && wired) emitWired(ctx, row, wired);
-        else emitPlain(ctx, row);
+        const row = { ...common, key: `${node.id}:${event}`, event, surfaceLabel, when: eventText(t, event, node.type) };
+        emitSlot(row, node[event], emit, t);
     }
 }
 
@@ -179,7 +187,7 @@ function labelOf(entry: { label?: unknown } | null | undefined): string | null {
 
 type Entry = { actionId?: unknown; label?: unknown };
 
-function emitSurfaceRows(ctx: Ctx, node: AppNode, common: Common): void {
+function emitSurfaceRows(ctx: Ctx, node: AppNode, common: RowCommon): void {
     const props = (node.props && typeof node.props === 'object' ? node.props : {}) as Record<string, unknown>;
     const { path } = common;
     for (const listKey of NODE_ACTION_LISTS) {
@@ -244,22 +252,30 @@ export function logicRows(
     { titleFor = null, t = EN_ONLY }: { titleFor?: TitleFor; t?: Translate } = {},
 ): LogicRow[] {
     const ctx: Ctx = { definition, titleFor, t, rows: [], referenced: new Set() };
+    const emit: Emitter = {
+        plain: (row) => emitPlain(ctx, row),
+        wired: (row, id) => emitWired(ctx, row, id),
+    };
     (Array.isArray(definition?.screens) ? definition.screens : []).forEach((screen, screenIndex) => {
         const nodes = nodesOfScreen(screen, screenIndex);
         const opener = screenOpenRow(t, screen, screenIndex, nodes);
         if (opener) ctx.rows.push(opener);
+        screenTriggers(screen, screenIndex, emit, t);
         for (const { node, path } of nodes) {
-            const common: Common = {
+            const common: RowCommon = {
                 screenId: screen.id,
                 screenName: screen.name || '',
                 nodeId: node.id || null,
                 nodeType: node.type || null,
                 path,
             };
-            emitEventRows(ctx, node, common);
+            emitEventRows(t, node, common, emit);
+            componentEvents(node, common, emit, t, definition ?? null);
             emitSurfaceRows(ctx, node, common);
         }
     });
+    appTriggers(definition ?? null, emit, t);
+    calledActions(definition ?? null, ctx.referenced, emit, t);
     emitOrphans(ctx);
     return ctx.rows;
 }

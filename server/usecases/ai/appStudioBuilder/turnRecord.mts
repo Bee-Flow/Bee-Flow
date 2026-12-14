@@ -4,7 +4,8 @@
  *
  *   recordStep(turn, event)              keep a compact copy of a `tool_call` event the turn sent
  *   assistantEntry(parts, turn, start, def)  the assistant line of the snapshot: the reply, its steps
- *                                        (the "Built" rows) and what it changed ("What changed")
+ *                                        (the "Built" rows), what it changed ("What changed") and,
+ *                                        in the Data area, its receipt (./turnReceipt.mts)
  *   joinReply(parts)                     the rounds of one reply, each its own paragraph
  *
  * Before, the snapshot kept only the reply's text, glued round to round ("…the component code.The
@@ -15,11 +16,15 @@
  * size from the head, whole turns at a time.
  */
 
+import { cleanReceipt, type TurnReceipt } from './turnReceipt.mts';
+import { testOutcome, type TurnTestRun } from './testReport.mts';
+
 type Obj = Record<string, unknown>;
 
-export type SavedStep = { name: string; ok: boolean; summary: string; added?: Obj[]; error?: string; arguments?: string };
+/** `errorSaid`: `error` is a sentence written for the person (buildTools.js), so a reloaded chat shows it as it was. */
+export type SavedStep = { name: string; ok: boolean; summary: string; added?: Obj[]; error?: string; errorSaid?: true; arguments?: string };
 export type TurnChanges = { added: string[]; changed: string[] };
-type StepTurn = { steps?: SavedStep[] };
+type StepTurn = { steps?: SavedStep[]; receipt?: TurnReceipt | null; testRun?: TurnTestRun | null; mutatingToolCalls?: number };
 
 export const MAX_STEPS = 60;
 export const MAX_IDS = 40;
@@ -38,6 +43,7 @@ export function recordStep(turn: StepTurn, event: Obj): void {
         step.added = event.added.filter(isObject).slice(0, MAX_ADDED).map((a) => ({ id: a.id ?? null, type: a.type ?? null, label: typeof a.label === 'string' ? a.label.slice(0, 120) : null }));
     }
     if (typeof event.error === 'string' && event.error) step.error = event.error.slice(0, 300);
+    if (step.error && event.errorSaid === true) step.errorSaid = true;
     if (typeof event.arguments === 'string' && event.arguments.length <= MAX_ARGS) step.arguments = event.arguments;
     steps.push(step);
 }
@@ -112,7 +118,7 @@ function withinBytes(steps: SavedStep[]): SavedStep[] {
 }
 
 /** An assistant line of the saved conversation: its text, the step rows and what the turn changed. */
-export type AssistantEntry = { role: string; content: string; toolCalls?: unknown[]; changes?: ReturnType<typeof turnChanges> };
+export type AssistantEntry = { role: string; content: string; toolCalls?: unknown[]; changes?: ReturnType<typeof turnChanges>; receipt?: TurnReceipt; testOutcome?: Obj };
 
 /**
  * The assistant line of the snapshot, or null when the turn wrote no text and ran no step. A turn
@@ -129,5 +135,8 @@ export function assistantEntry(parts: readonly string[], turn: StepTurn, start: 
         const changes = turnChanges(start.startJson, def);
         if (changes.added.length || changes.changed.length) entry.changes = changes;
     }
+    const receipt = cleanReceipt(turn.receipt);
+    if (receipt) entry.receipt = receipt;
+    if (turn.testRun) entry.testOutcome = testOutcome(turn.testRun, turn.mutatingToolCalls ?? 0);
     return content || entry.toolCalls || entry.changes ? entry : null;
 }

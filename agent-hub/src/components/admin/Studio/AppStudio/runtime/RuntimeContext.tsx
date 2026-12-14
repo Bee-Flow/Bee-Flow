@@ -115,6 +115,8 @@ export interface RuntimeValue {
     appCode?: unknown;
     /** definition.codeComponents (schema 4): the declared components; a code_component reads its defaults there. */
     appCodeComponents?: unknown;
+    /** Action result projections for code events with returns enabled. */
+    actionResults?: ReadonlyMap<string, unknown>;
     /** Opens a screen of the app (the live surface's navigation); absent where nothing navigates (editor, previews). */
     navigate?: ((screenId: string, params?: unknown) => void) | null;
     scope: Partial<ExpressionScope>;

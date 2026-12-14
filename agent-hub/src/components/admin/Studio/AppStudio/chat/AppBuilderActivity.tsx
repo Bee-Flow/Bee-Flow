@@ -1,6 +1,6 @@
 import { Check, ChevronRight, Hammer, Layers, Loader2, Sparkles, TriangleAlert } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
-import { appDetailPayload, describeAppToolCall, landedIcon } from './appToolCallDisplay';
+import { appDetailPayload, describeAppToolCall, landedIcon, turnLabel } from './appToolCallDisplay';
 import type { AppToolCall, AppToolCallRow } from './appToolCallDisplay';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { StepBadge, TimelineRail } from '@/components/chat/MessageItem/timelineParts';
@@ -30,6 +30,7 @@ export default function AppBuilderActivity({ toolCalls, running = false, t = nul
     const failed = rows.filter((r) => r.status === 'failed').length;
     const activeIdx = running ? rows.length - 1 : -1;
     const tr = (key: string, en: string, params?: Record<string, unknown>): string => (t ? t(key, en, params) : en.replace(/\{(\w+)\}/g, (m, k) => (params && k in params ? String(params[k]) : m)));
+    const done = turnLabel(calls);
 
     return (
         <div
@@ -41,9 +42,11 @@ export default function AppBuilderActivity({ toolCalls, running = false, t = nul
                     ? <Loader2 size={13} className="flex-shrink-0 animate-spin motion-reduce:animate-none [color:var(--editor-accent,var(--accent))]" />
                     : <Hammer size={13} className="flex-shrink-0" />}
                 <span className="font-medium">
-                    {running ? tr('app_studio.builder.act.building', 'Building') : tr('app_studio.builder.act.built', 'Built')}
+                    {running ? tr('app_studio.builder.act.building', 'Building') : tr(done.key, done.en)}
                 </span>
-                <span className="text-[11px] text-[var(--text-secondary)]">{tr('app_studio.builder.act.calls', '{n} calls', { n: rows.length })}</span>
+                <span className="text-[11px] text-[var(--text-secondary)]">
+                    {rows.length === 1 ? tr('studio_builder_steps.steps_one', '1 step') : tr('studio_builder_steps.steps', '{n} steps', { n: rows.length })}
+                </span>
                 {failed > 0 && (
                     <span className="ml-auto flex items-center gap-1 text-[11px] text-[var(--warning)]" title={tr('app_studio.builder.act.refused_title', 'Calls the builder refused — each row says why')}>
                         <TriangleAlert size={11} />
@@ -103,7 +106,7 @@ function ActivityRow({ n, row, tc, active }: { n: number; row: AppToolCallRow; t
                     </span>
                     <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
                         <span className="whitespace-nowrap font-medium text-[var(--text-primary)]">{row.title}</span>
-                        {row.detail && !batch && (
+                        {row.detail && !batch && !failed && (
                             <span className="min-w-0 truncate text-[var(--text-tertiary)]" title={row.detail}>{row.detail}</span>
                         )}
                     </span>
@@ -126,15 +129,16 @@ function ActivityRow({ n, row, tc, active }: { n: number; row: AppToolCallRow; t
                 )}
             </summary>
             <div className="px-1 pb-1.5 pl-9">
-                {row.error && (
-                    <div className="mb-1.5 rounded-md px-2 py-1.5 [background:color-mix(in_srgb,var(--warning)_10%,transparent)] [color:var(--text-primary)]">
-                        <div>{row.error}</div>
-                        {row.hint && <div className="mt-0.5 text-[var(--text-secondary)]">{row.hint}</div>}
+                {/* A refused step: one plain sentence; the model's error and the call's JSON stay with the model. */}
+                {failed ? (
+                    <div className="rounded-md px-2 py-1.5 [background:color-mix(in_srgb,var(--warning)_10%,transparent)] [color:var(--text-primary)]" data-testid="activity-refusal">
+                        {row.error}
                     </div>
+                ) : (
+                    <pre className="max-h-60 overflow-auto whitespace-pre-wrap rounded-md border border-[var(--border-default)] bg-[var(--bg-primary)] p-2 text-[var(--text-primary)]">
+                        {JSON.stringify(appDetailPayload(tc), null, 2)}
+                    </pre>
                 )}
-                <pre className="max-h-60 overflow-auto whitespace-pre-wrap rounded-md border border-[var(--border-default)] bg-[var(--bg-primary)] p-2 text-[var(--text-primary)]">
-                    {JSON.stringify(appDetailPayload(tc), null, 2)}
-                </pre>
             </div>
         </details>
     );

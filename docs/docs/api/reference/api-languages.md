@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/languages`
 
-27 routes, 12 with a request schema. Back to the [endpoint reference](../reference.md).
+28 routes, 13 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -227,6 +227,16 @@ No request schema.
 No request schema.
 
 ## `user`
+
+### `PUT /api/languages/user/locale`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `locale` | string | yes | min length 1 |
 
 ### `GET /api/languages/user/locales`
 

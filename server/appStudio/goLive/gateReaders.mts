@@ -1,11 +1,11 @@
 /**
  * What the check before publication (./gate.mts defaultGateDeps) reads from the stores by default:
- * the app's saved tests, its data model and row counts, the files of its pinned code trees, and the
- * state of its code build.
+ * the app's saved tests, its data model and row counts, the files of its pinned code trees, the
+ * state of its code build, and the report the last publication named.
  */
 
 import { createRequire } from 'node:module';
-import type { GateApp, GateTest } from './gate.mts';
+import type { GateApp, GateDeps, GateTest } from './gate.mts';
 import type { BuildState } from './judge.mts';
 import type { CodeTrees } from '../code/goLiveInputs.mts';
 
@@ -51,3 +51,13 @@ export async function buildStateOf(app: GateApp, def: unknown, gate?: (input: { 
     if (!out) return null;
     return BUILD_OF_REFUSAL[out.body.code] ?? 'red';
 }
+
+/** The report the last publication named, or null. */
+export async function previousReportOf(reportId: string | null | undefined, appId: string, deps: Pick<GateDeps, 'reports'>): Promise<Record<string, unknown> | null> {
+    if (!reportId) return null;
+    const row = await deps.reports().getReport(appId, reportId);
+    return row ? row.report : null;
+}
+
+/** An optional hash reader of the deps (test data, baselines), or null without one. */
+export const hashOf = (read: ((appId: string) => Promise<string | null>) | undefined, appId: string): Promise<string | null> | null => (read ? read(appId) : null);

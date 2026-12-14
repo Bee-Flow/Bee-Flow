@@ -26,6 +26,7 @@
  *                        (at most 50, each cut to 500 characters)
  *   parent -> frame  { type: 'bf-react-props', props }  re-render, state kept
  *                    { type: 'bf-react-result', id, ok }  sealed only: how an emit() ended
+ *                    { type: 'bf-react-fonts', css }      sealed only: the app fonts, read by the host
  *
  * Sealed (OPTS.sealed, App Studio's react_block): the document holds no props, so
  * nothing renders until the first `bf-react-props` arrives, and the component gets

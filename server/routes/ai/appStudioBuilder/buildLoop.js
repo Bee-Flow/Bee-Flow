@@ -34,6 +34,8 @@ const {
 } = require('../../../usecases/ai/appStudioBuilder/buildTools');
 const { appendImageReviews } = require('../../../core/media/imageReview.mts');
 const { sendTurnLine, repeatedStopLine } = require('../../../usecases/ai/appStudioBuilder/turnLine.mts');
+const { startComponentReview, componentReviewNote } = require('../../../usecases/ai/appStudioBuilder/componentReview.mts');
+const { overDataBudget } = require('../../../appStudio/dataPack/dataTurnBudget.mts');
 const log = require('../../../telemetry/log');
 
 /**
@@ -72,6 +74,29 @@ function freshLoopState(profile, tier) {
     };
 }
 
+/** What a data turn's model is told once its budget is spent (never saved: the turn's own messages are not kept). */
+const DATA_BUDGET_NOTE = '[DATA BUDGET — machine-generated] This turn has used its budget: call no more tools. Answer now, in two or three sentences, with what you found and what waits for the user.';
+
+/**
+ * A turn in the Data area stops at its budget (appStudio/dataPack/dataTurnBudget.mts): the first
+ * time, the model is told to answer with what it has; when it calls tools again, the turn ends with
+ * a line in the person's language. True: end the turn now.
+ * @param {import('../../../usecases/ai/appStudioBuilder/turnClosing').BuilderTurn} turn
+ * @param {number} iter
+ * @param {import('../../../usecases/ai/appStudioBuilder/buildRound').BuildCtx} ctx
+ * @param {import('../../../usecases/ai/appStudioBuilder/buildRound').LoopState} ls
+ */
+async function stopAtDataBudget(turn, iter, ctx, ls) {
+    if (!ctx.dataView || !overDataBudget({ iter, messages: ctx.messages, tools: ctx.tools, toolCalls: turn.toolCallCount })) return false;
+    if (ls.dataBudgetSaid) {
+        await sendTurnLine(ctx.send, ctx.proseParts, ctx.locale, { key: 'studio_builder_lines.data_budget' });
+        return true;
+    }
+    ctx.messages.push({ role: 'user', content: DATA_BUDGET_NOTE });
+    ls.dataBudgetSaid = true;
+    return false;
+}
+
 /**
  * One round; returns 'next' to run another, or 'end' to end the turn.
  * @param {import('../../../usecases/ai/appStudioBuilder/turnClosing').BuilderTurn} turn
@@ -93,12 +118,24 @@ async function runRound(turn, iter, ctx, ls) {
     if (!response.toolCalls || !response.toolCalls.length) {
         const settled = settleToolLessRound(response, recoveredRound, thinkingForReplay, iter, ctx, ls);
         if (settled === 'retry') return 'next';
+        if (settled === 'done' && requestReview(turn, ctx, ls, { content: response.content || '', thinking: thinkingForReplay })) return 'next';
         if (settled === 'done') turn.modelEndedTurn = true; // final prose: turn done
         return 'end';
     }
 
     ctx.messages.push(assistantToolMessage(response, thinkingForReplay));
     const mutatedThisIter = await runRoundTools(turn, response.toolCalls, ctx, ls);
+    return afterTools(turn, ctx, ls, mutatedThisIter);
+}
+
+/**
+ * @param {import('../../../usecases/ai/appStudioBuilder/turnClosing').BuilderTurn} turn
+ * @param {import('../../../usecases/ai/appStudioBuilder/buildRound').BuildCtx} ctx
+ * @param {import('../../../usecases/ai/appStudioBuilder/buildRound').LoopState} ls
+ * @param {boolean} mutatedThisIter
+ * @returns {Promise<'next'|'end'>}
+ */
+async function afterTools(turn, ctx, ls, mutatedThisIter) {
     if (turn.persistBroken) return 'end';
     // A question card is out: the refusals of calls made after it in the
     // same round are expected, not a stuck model, so they never print the
@@ -115,7 +152,24 @@ async function runRound(turn, iter, ctx, ls) {
     if (turn.proposedPlan) return 'end';
     if (mutatedThisIter) validateAfterMutation(turn, ctx, ls);
     const reviewPending = appendImageReviews(ctx.messages, ctx.imageReviews);
+    if (turn.lastFinalized && !reviewPending && requestReview(turn, ctx, ls)) return 'next';
     return turn.lastFinalized && !reviewPending ? 'end' : 'next';
+}
+
+/**
+ * @param {import('../../../usecases/ai/appStudioBuilder/turnClosing').BuilderTurn} turn
+ * @param {import('../../../usecases/ai/appStudioBuilder/buildRound').BuildCtx} ctx
+ * @param {import('../../../usecases/ai/appStudioBuilder/buildRound').LoopState} ls
+ * @param {{content: string, thinking: ReturnType<typeof thinkingToReplay>}} [reply]
+ */
+function requestReview(turn, ctx, ls, reply) {
+    if (turn.iter + 1 >= ctx.iterationBudget || !turn.builtThisTurn || turn.heldChange || turn.persistBroken) return false;
+    const note = componentReviewNote(ls.componentReview, ctx.draftWrap.def, turn.testRun);
+    if (!note) return false;
+    if (reply) ctx.messages.push({ role: 'assistant', content: reply.content, ...(reply.thinking.length ? { thinking: reply.thinking } : {}) });
+    ctx.messages.push({ role: 'user', content: note });
+    turn.lastFinalized = false;
+    return true;
 }
 
 /**
@@ -125,6 +179,9 @@ async function runRound(turn, iter, ctx, ls) {
 async function runBuildLoop(turn, ctx) {
     const { res, iterationBudget, profile, tier } = ctx;
     const ls = freshLoopState(profile, tier);
+    if (ctx.workMode?.mode !== 'discuss' && !ctx.dataView && !ctx.beforeCall && ctx.toolNameSet.has('app_code_component') && ctx.toolNameSet.has('app_bind_action')) {
+        ls.componentReview = startComponentReview(ctx.draftWrap.def);
+    }
     for (turn.iter = 0; turn.iter < iterationBudget; turn.iter++) {
         // Read-only alias for this round: only the loop header advances it.
         const iter = turn.iter;
@@ -132,6 +189,7 @@ async function runBuildLoop(turn, ctx) {
             log.info('[appStudioBuilder/stream] client disconnected — aborting build loop');
             break;
         }
+        if (await stopAtDataBudget(turn, iter, ctx, ls)) break;
         if (await runRound(turn, iter, ctx, ls) === 'end') break;
     }
 }

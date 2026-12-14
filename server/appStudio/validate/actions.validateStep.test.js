@@ -173,6 +173,16 @@ test('call_action: an unknown target and a loop that calls a sender', () => {
     assert.deepEqual(run([loopOf({ kind: 'call_action', actionId: 'act_send' })], ctx), [`E action.send_email_in_loop @${P}[0].steps`]);
 });
 
+test('a warehouse lookup would fail at run time, so report it at the exact step before publishing', () => {
+    for (const layer of ['dataLayerTables', 'dataModelTables']) {
+        const steps = [generate({ lookupTables: ['tbl_a'] })];
+        const ctx = { [layer]: new Set(['tbl_a']) };
+        const failure = 'action.step_field_invalid @actions.act_1.steps[0].lookupTables[0]';
+        assert.deepEqual(run(steps, ctx), ['E ' + failure]);
+        assert.deepEqual(run(steps, { ...ctx, dataRefsAsWarnings: true }), ['W ' + failure]);
+    }
+});
+
 test('lookupTables: tables of the app pass; an unknown table, a fifth table or a non-list is an error with a hint', () => {
     assert.deepEqual(errorsOf([generate({ lookupTables: ['tbl_a'] }), extract([{ name: 'a', type: 'string' }])]), []);
     const [unknown] = errorsOf([generate({ lookupTables: ['tbl_b'] })]);
@@ -186,4 +196,26 @@ test('lookupTables: tables of the app pass; an unknown table, a fifth table or a
     const [notList] = errorsOf([generate({ lookupTables: 'tbl_a' })]);
     assert.match(notList.message, /must be an array/);
     assert.ok(notList.hint);
+});
+
+test('a step that writes a field the table does not have is said to a person by the table\'s and the fields\' names, not ids', () => {
+    const errors = [];
+    const model = { tables: [{ id: 'tbl_tk', key: 'tickets', name: 'Tickets', fields: [{ key: 'status', name: 'Status' }, { key: 'details', name: 'Omschrijving' }, { key: 'priority' }] }] };
+    validateAction('act_1', { kind: 'sequence', steps: [att('create_record', { tableId: 'tbl_tk', values: { subject: st('x') } })] }, 'actions.act_1', {
+        pushE: (r) => errors.push(r), pushW: () => {}, screenIds: new Set(), ownedAutomations: undefined,
+        dataTables: new Map([['tbl_tk', new Set(['status', 'details', 'priority'])]]), dataMeasureModel: model,
+    });
+    const finding = errors.find((r) => r.code === 'step.unknown_field');
+    assert.ok(finding, JSON.stringify(errors));
+    assert.match(finding.message, /references field "subject"/, 'the English for the AI builder stays as it was');
+    assert.deepEqual(finding.msg, { key: 'studio_validate.unknown_field', values: { field: 'subject', table: 'Tickets', fields: 'Status, Omschrijving, priority' } });
+});
+
+test('without the model at hand the table is named by its id, still in a sentence of ours', () => {
+    const errors = [];
+    validateAction('act_1', { kind: 'sequence', steps: [att('create_record', { tableId: 'tbl_a', values: { ghost: st(1) } })] }, 'actions.act_1', {
+        pushE: (r) => errors.push(r), pushW: () => {}, screenIds: new Set(), ownedAutomations: undefined,
+        dataTables: new Map([['tbl_a', new Set(['name'])]]),
+    });
+    assert.deepEqual(errors.find((r) => r.code === 'step.unknown_field').msg, { key: 'studio_validate.unknown_field', values: { field: 'ghost', table: 'tbl_a', fields: 'name' } });
 });

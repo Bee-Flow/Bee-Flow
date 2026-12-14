@@ -2,7 +2,7 @@
  * Three controls of the header's row 1: the six view segments, the save
  * notices ("⚠ n to check" and its portalled panel) and the publish pill.
  */
-import { AlertCircle, Database, Eye, FlaskConical, Loader2, Pencil, Shield, UploadCloud, Workflow } from 'lucide-react';
+import { AlertCircle, Database, Eye, FlaskConical, Loader2, Pencil, Shield, UploadCloud, ListChecks } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { HeaderView, PublishState, RevealTarget } from './headerModel';
 import useTranslation from '@/hooks/useTranslation';
@@ -23,28 +23,28 @@ interface ViewSegmentsProps {
     /** Edit stays reachable while the AI streams only if it is already open. */
     editing: boolean;
     logicCount: number;
-    /** The Logic segment (and its counter) only exists in Advanced mode. */
-    advanced: boolean;
     /** For the owner: how many builders' changes wait for them (the Builders tab of Roles). */
     waitingCount?: number;
 }
 
-// The Preview adds the device switch to the row, so its labels fold a stage
-// earlier: at the plain @6xl threshold the labelled row plus the switch no
-// longer fit and the ⋯ button dropped to a row of its own.
-const segmentLabel = (text: string, previewing: boolean) => (
-    <span className={previewing ? '@max-[1360px]/edhead:sr-only' : '@max-6xl/edhead:sr-only'}>{text}</span>
-);
+// Keep the most-used destinations legible alongside the inspector. Preview needs room for devices.
+const LABEL_FOLD = {
+    edit: { primary: '@max-[565px]/edhead:sr-only', preview: '@max-[690px]/edhead:sr-only', secondary: '@max-[830px]/edhead:sr-only' },
+    preview: { primary: '@max-[820px]/edhead:sr-only', preview: '@max-[955px]/edhead:sr-only', secondary: '@max-[1160px]/edhead:sr-only' },
+};
 
 // A segment that shows only its icon drops the padding and the gap its word needed.
-const ICON_ONLY = { edit: '@max-6xl/edhead:*:px-2! @max-6xl/edhead:*:gap-0.5!', preview: '@max-[1360px]/edhead:*:px-2! @max-[1360px]/edhead:*:gap-0.5!' };
+const ICON_ONLY = { edit: '@max-6xl/edhead:*:px-2! @max-6xl/edhead:*:gap-1!', preview: '@max-[1360px]/edhead:*:px-2! @max-[1360px]/edhead:*:gap-0.5!' };
 
-/** The six segments (five without Advanced mode) — centered. Below @6xl the words go sr-only, so the names survive. */
-export function ViewSegments({ view, onSelect, isManaged, streamLock, editing, logicCount, advanced, waitingCount = 0 }: ViewSegmentsProps) {
+/** The six segments (five without Advanced mode) — centered. The names survive each fold. */
+export function ViewSegments({ view, onSelect, isManaged, streamLock, editing, logicCount, waitingCount = 0 }: ViewSegmentsProps) {
     const { t } = useTranslation();
     const previewing = view === 'preview';
     // The name stays as a tooltip and an accessible name when the words fold away to icons.
-    const segment = (text: string) => ({ label: segmentLabel(text, previewing), title: text });
+    const fold = previewing ? LABEL_FOLD.preview : LABEL_FOLD.edit;
+    const segment = (text: string, priority: keyof typeof fold = 'secondary') => ({
+        label: <span className={fold[priority]}>{text}</span>, title: text,
+    });
     return (
         // Never narrower than the tabs: the free space of the row goes here (so the tabs sit centred),
         // and when the row runs short the app name and the notice give way, not the tabs.
@@ -56,10 +56,10 @@ export function ViewSegments({ view, onSelect, isManaged, streamLock, editing, l
                 value={view}
                 onChange={(next) => onSelect(next)}
                 options={[
-                    { value: 'edit', ...segment(t('app_studio.header.view_edit', 'Edit')), icon: <Pencil className="h-3 w-3" aria-hidden="true" />, disabled: isManaged || (streamLock && !editing) },
-                    { value: 'preview', ...segment(t('app_studio.header.view_preview', 'Preview')), icon: <Eye className="h-3 w-3" aria-hidden="true" /> },
-                    { value: 'data', ...segment(t('app_studio.header.view_data', 'Data')), icon: <Database className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
-                    ...(advanced ? [{ value: 'logic' as const, ...segment(t('app_studio.header.view_logic', 'Logic')), icon: <Workflow className="h-3 w-3" aria-hidden="true" />, badge: logicCount || null, disabled: streamLock }] : []),
+                    { value: 'edit', ...segment(t('app_studio.header.view_edit', 'Edit'), 'primary'), icon: <Pencil className="h-3 w-3" aria-hidden="true" />, disabled: isManaged || (streamLock && !editing) },
+                    { value: 'preview', ...segment(t('app_studio.header.view_preview', 'Preview'), 'preview'), icon: <Eye className="h-3 w-3" aria-hidden="true" /> },
+                    { value: 'data', ...segment(t('app_studio.header.view_data', 'Data'), 'primary'), icon: <Database className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
+                    { value: 'logic', ...segment(t('app_studio.header.view_logic', 'Logic')), icon: <ListChecks className="h-3 w-3" aria-hidden="true" />, badge: logicCount || null, disabled: streamLock },
                     { value: 'roles', ...segment(t('app_studio.header.view_roles', 'Roles')), icon: <Shield className="h-3 w-3" aria-hidden="true" />, badge: waitingCount || null, disabled: streamLock },
                     { value: 'tests', ...segment(t('studio_tests.view_tests', 'Tests')), icon: <FlaskConical className="h-3 w-3" aria-hidden="true" />, disabled: streamLock },
                 ]}

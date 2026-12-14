@@ -8,7 +8,7 @@ custom_edit_url: null
 
 # Endpoint reference
 
-Every route the server mounts, 2183 in all, read from the running app rather than written by hand. 1395 of them declare a request schema (body, query or path parameters), shown below as fields; the other 788 say "No request schema". The same data as an OpenAPI 3.1 document: [openapi.json](pathname:///openapi.json).
+Every route the server mounts, 2250 in all, read from the running app rather than written by hand. 1461 of them declare a request schema (body, query or path parameters), shown below as fields; the other 789 say "No request schema". The same data as an OpenAPI 3.1 document: [openapi.json](pathname:///openapi.json).
 
 ## How to read it
 
@@ -23,7 +23,7 @@ Every route the server mounts, 2183 in all, read from the running app rather tha
 | Area | Routes | With a request schema |
 |------|-------:|----------------------:|
 | [`/agents`](./reference/agents.md) | 76 | 57 |
-| [`/ai`](./reference/ai.md) | 138 | 77 |
+| [`/ai`](./reference/ai.md) | 137 | 76 |
 | [`/api/admin`](./reference/api-admin.md) | 37 | 24 |
 | [`/api/automation`](./reference/api-automation.md) | 167 | 99 |
 | [`/api/branding`](./reference/api-branding.md) | 10 | 2 |
@@ -36,7 +36,7 @@ Every route the server mounts, 2183 in all, read from the running app rather tha
 | [`/api/icons`](./reference/api-icons.md) | 12 | 7 |
 | [`/api/integrations`](./reference/api-integrations.md) | 62 | 35 |
 | [`/api/kb`](./reference/api-kb.md) | 56 | 40 |
-| [`/api/languages`](./reference/api-languages.md) | 27 | 12 |
+| [`/api/languages`](./reference/api-languages.md) | 28 | 13 |
 | [`/api/mcp-library`](./reference/api-mcp-library.md) | 13 | 8 |
 | [`/api/notebooks`](./reference/api-notebooks.md) | 35 | 21 |
 | [`/api/org-privacy-shield`](./reference/api-org-privacy-shield.md) | 11 | 6 |
@@ -47,7 +47,7 @@ Every route the server mounts, 2183 in all, read from the running app rather tha
 | [`/api/skills`](./reference/api-skills.md) | 18 | 18 |
 | [`/api/step`](./reference/api-step.md) | 11 | 6 |
 | [`/api/stripe`](./reference/api-stripe.md) | 12 | 7 |
-| [`/api/studio-apps`](./reference/api-studio-apps.md) | 165 | 131 |
+| [`/api/studio-apps`](./reference/api-studio-apps.md) | 229 | 194 |
 | [`/api/studio-documents`](./reference/api-studio-documents.md) | 84 | 53 |
 | [`/api/subscriptions`](./reference/api-subscriptions.md) | 31 | 21 |
 | [`/api/support`](./reference/api-support.md) | 44 | 25 |
@@ -57,5 +57,5 @@ Every route the server mounts, 2183 in all, read from the running app rather tha
 | [`/api/webpages`](./reference/api-webpages.md) | 51 | 46 |
 | [`/api/webpages-preview`](./reference/api-webpages-preview.md) | 18 | 3 |
 | [`/auth`](./reference/auth.md) | 182 | 96 |
-| [Other endpoints](./reference/other.md) | 246 | 135 |
-| **Total** | **2183** | **1395** |
+| [Other endpoints](./reference/other.md) | 249 | 138 |
+| **Total** | **2250** | **1461** |

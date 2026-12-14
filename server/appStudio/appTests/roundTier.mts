@@ -33,7 +33,17 @@ export async function touchedTests(app: App & { publishedDefinition?: unknown },
     const published = await publishedModel(app.id);
     const impact = computeImpact({ publishedDef: app.publishedDefinition, publishedModel: published ?? model, def: app.definition, model, tests: all });
     const ids = new Set(impact.affected.tests.map((t) => t.id));
-    return all.filter((t) => ids.has(t.id));
+    // A component test runs when the import graph of the build says a change reaches its component.
+    // So does one that last passed on another bundle (another compiler or library list, same tree).
+    const components = all.some((t) => t.kind === 'component') ? await touchedComponentsOf(app) : new Set<string>();
+    const { ranOnOtherBundle } = nodeRequire('../code/componentImpact.mts') as typeof import('../code/componentImpact.mts');
+    const componentRuns = (t: TestRow): boolean => components.has(String(t.target.component)) || ranOnOtherBundle(t.touch, app.definition);
+    return all.filter((t) => ids.has(t.id) || (t.kind === 'component' && componentRuns(t)));
+}
+
+async function touchedComponentsOf(app: App & { publishedDefinition?: unknown }): Promise<Set<string>> {
+    const { touchedComponents } = nodeRequire('../code/componentImpact.mts') as typeof import('../code/componentImpact.mts');
+    return touchedComponents(app.id, app.publishedDefinition, app.definition);
 }
 
 /** The limits of a round: the full round has its own budget and no per-call count. */

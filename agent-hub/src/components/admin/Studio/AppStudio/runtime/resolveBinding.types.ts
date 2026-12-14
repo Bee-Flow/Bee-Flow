@@ -44,6 +44,8 @@ export interface DataBinding {
     range?: unknown;
     /** measures only: `{ n, by, others? }`, the first n groups of the one split. */
     topN?: unknown;
+    /** measures only: the filters of the screen this visual follows (reportClauses.ts); added by the runtime, never written in a definition. */
+    context?: unknown;
     datasetId?: string | null;
     filter?: unknown;
     /** How the top-level filters join: every one (default) or any one. */
@@ -90,6 +92,10 @@ export interface ResolveResult<V = unknown> {
     measureFormat?: Record<string, unknown>;
     /** A measures binding: what the answer says about each column (its split level, its name, a share or change in %). */
     measureColumns?: Readonly<Record<string, MeasureColumnInfo>>;
+    /** A measures binding: the filters of the screen the answer is not narrowed by (it could not follow them), by name. */
+    contextSkipped?: string[];
+    /** A measures binding: what else the screen filters it by (a click on another chart, a drill-through), as "name: value". */
+    filteredBy?: string[];
 }
 
 /** `pick`: which row ('last' or the first) and which column of a row-shaped result. */

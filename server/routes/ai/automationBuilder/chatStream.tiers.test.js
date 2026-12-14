@@ -65,7 +65,6 @@ const TIERS = {
     fast: { modelId: 'claude-haiku-4-5' },
     thinking: { modelId: 'claude-sonnet-4-6' },
     pro: { modelId: 'claude-opus-4-8' },
-    standard: { modelId: 'claude-sonnet-5' },
     'custom:legal': { modelId: 'legal-model', custom: true },
 };
 
@@ -95,7 +94,7 @@ test('auto with none of the configured tiers theirs is the same refusal', async 
 test('auto classifies over the person\'s own tiers only', async () => {
     classifierPick = 'thinking';
     const run = await h.run({ tiers: TIERS, body: { modelTier: 'auto' } });
-    assert.deepStrictEqual(classified, [['fast', 'thinking']], 'not pro, not standard, never a custom tier');
+    assert.deepStrictEqual(classified, [['fast', 'thinking']], 'not pro, never a custom tier');
     assert.deepStrictEqual(run.first('model_selected'), { tier: 'thinking', modelId: 'claude-sonnet-4-6' });
 });
 
@@ -112,7 +111,7 @@ test('the capability floor bumps a small auto pick only within the person\'s tie
     permitted = new Set(['fast']);
     const run = await h.run({ tiers: TIERS, body: { modelTier: 'auto' } });
     assert.deepStrictEqual(run.first('model_selected'), { tier: 'fast', modelId: 'claude-haiku-4-5' },
-        'thinking and standard are configured, but not theirs to be floored onto');
+        'thinking and pro are configured, but not theirs to be floored onto');
 });
 
 test('the ai_step tiers the builder AI may pick are the person\'s own', async () => {

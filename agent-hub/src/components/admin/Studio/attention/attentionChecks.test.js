@@ -62,6 +62,7 @@ describe('normaliseAttentionRow', () => {
             severity: 'error',
             kind: 'solution',
             targetId: 'p1',
+            targetTitle: null,
             message: '"Onboarding" cannot be published yet: 2 findings need a person.',
             remediation: 'Open it',
             deepLink: '/app/studio/solutions/p1',

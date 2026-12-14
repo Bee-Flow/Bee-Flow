@@ -1,0 +1,159 @@
+/* The viewport can include a wide chat pane. Size the editor against its own available space. */
+.studio-query { container: studio-query / inline-size; }
+.studio-query-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) clamp(340px, 33%, 430px); align-items: start; }
+.studio-query-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    padding: 14px;
+    border-radius: 12px;
+    border: var(--studio-rule);
+    background: var(--studio-surface);
+}
+.studio-query [data-testid=draft-bar] { min-height: 28px; }
+.studio-query [data-testid=draft-status] { display: inline-flex; align-items: center; gap: 7px; color: var(--ui-text-muted); }
+.studio-query [data-testid=draft-status]::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--studio-blue); }
+.studio-recipe-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 5px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--ui-text) 3%, var(--studio-surface));
+    border: var(--studio-rule);
+}
+.studio-recipe-actions button, .studio-column-actions button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 9px;
+    border-radius: 6px;
+    font-weight: 500;
+    font-size: 13px;
+    cursor: pointer;
+}
+.studio-recipe-actions button svg { color: var(--studio-blue); }
+.studio-recipe-actions button:hover:not(:disabled), .studio-column-actions button:hover:not(:disabled) {
+    background-color: var(--studio-surface);
+    box-shadow: 0 0 0 1px var(--ui-border), 0 1px 3px #0001;
+}
+.studio-recipe-divider { height: 20px; border-left: var(--studio-rule); margin-inline: 5px; }
+.studio-column-actions { display: flex; flex-wrap: wrap; gap: 5px; padding: 10px; border-radius: 9px; background: var(--studio-tint); }
+.studio-column-actions legend { float: left; width: 100%; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.studio-column-actions button { padding: 5px 8px; font-size: 12px; background: var(--studio-surface); border: var(--studio-rule); }
+.studio-recipe-conflict { border: 1px solid var(--studio-amber); padding: 10px; border-radius: 8px; font-size: 13px; }
+.studio-recipe-conflict ol { list-style: decimal; margin: 8px 0; padding-inline-start: 20px; }
+.studio-recipe-conflict label { display: flex; gap: 6px; align-items: center; }
+.studio-query [data-testid=table-preview] { position: sticky; top: 0; }
+.studio-query [data-testid=table-preview] h3 { margin-bottom: 0; font-weight: 600; }
+.studio-query [data-testid=step-list] ol { gap: 7px; }
+.studio-query [data-testid=step-list] ol > li { padding: 9px; box-shadow: none; }
+.studio-query [data-testid=step-list] ol > li:has([aria-pressed=true]) { border-color: var(--studio-blue); background: var(--studio-tint); }
+.studio-query [data-testid=step-list] ol > li > div:first-child > span:first-child {
+    color: var(--studio-blue);
+    background: var(--studio-tint);
+    font-weight: 600;
+    display: grid;
+    place-items: center;
+    border-radius: 6px;
+    width: 22px;
+    height: 24px;
+}
+.studio-query [data-testid=step-menu] { margin-block: 4px; gap: 6px; }
+.studio-query [data-testid=step-menu] button[aria-expanded] { border: var(--studio-rule); font-weight: 500; }
+.studio-query [data-testid=step-menu] button[aria-expanded=true], .studio-query-panel [role=tab][aria-selected=true] { color: var(--studio-blue); background: var(--studio-tint); }
+.studio-query [data-testid=step-settings] { border-color: var(--studio-blue); outline: none; scroll-margin: 12px; }
+.studio-query [data-testid=step-settings] h3 { color: var(--studio-blue); font-weight: 600; }
+.studio-query [data-testid=step-settings] :is(select, input) { min-width: 0; }
+.studio-query-panel [role=tablist] { padding-bottom: 10px; border-bottom: var(--studio-rule); }
+.studio-query-panel [role=tab] { font-size: 13px; }
+@container studio-query (max-width: 790px) {
+    .studio-query-grid { grid-template-columns: minmax(0,1fr); align-content: start; }
+    .studio-query [data-testid=table-preview] { position: static; }
+    .studio-query [data-testid=preview-grid] { max-height: 38dvh; }
+    .studio-query-grid:has([data-testid=step-settings], [data-testid=column-detail], [data-testid=publish-summary]) .studio-query-panel { order: -1; }
+    .studio-recipe-actions button { padding: 6px; font-size: 12px; }
+}
+.studio-join-keys, .studio-join-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+}
+.studio-join-keys > * { min-width: 0; }
+.studio-join-keys :is(p,button) { grid-column: 1 / -1; justify-self: start; font-size: 12px; }
+.studio-join-keys label { overflow-wrap: anywhere; }
+.studio-join-choices { min-width: 0; font-size: 12px; }
+.studio-join-choices legend { margin-bottom: 6px; color: var(--text-secondary); }
+.studio-join-choices p { margin-top: 7px; color: var(--text-secondary); }
+.studio-join-grid label {
+    position: relative;
+    display: grid;
+    grid-template-columns: 30px 1fr;
+    column-gap: 8px;
+    align-items: center;
+    font-weight: 500;
+    padding: 8px;
+    border-radius: 8px;
+    border: var(--studio-rule);
+    color: var(--ui-text-muted);
+    cursor: pointer;
+}
+.studio-join-grid svg { grid-row: 1 / 3; }
+.studio-join-grid strong { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ui-text); }
+.studio-join-grid label:is(:hover, :has(:checked)) { color: var(--studio-blue); border-color: currentColor; background: var(--studio-tint); }
+.studio-join-grid label:has(:focus-visible) { outline: 2px solid var(--studio-blue); outline-offset: 2px; }
+
+.studio-rule-level { display: flex; flex-direction: column; gap: 7px; }
+.studio-rule-level legend { margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.studio-rule-level label {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: var(--studio-rule);
+    cursor: pointer;
+}
+.studio-rule-level label:has(input:checked) { background: var(--studio-tint); border-color: var(--studio-blue); }
+.studio-rule-level input { accent-color: var(--studio-blue); }
+.studio-rule-result { border-radius: 8px; padding: 12px; background: color-mix(in srgb, currentColor 8%, transparent); color: var(--studio-teal); }
+.studio-rule-result[data-failed=true] { color: var(--studio-amber); }
+.studio-checks [data-check-kind] { padding-block: 10px; align-items: center; border-bottom: var(--studio-rule); }
+.studio-checks [data-check-kind] > span:first-child { flex: 1 1 180px; }
+.studio-checks [role=alert] { color: var(--ui-danger); }
+
+.studio-model-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.studio-model-heading > div { flex: 1 1 245px; }
+.studio-model-screen [data-testid=table-shape] > div:first-child {
+    background: color-mix(in srgb, var(--ui-text) 3%, var(--studio-surface));
+    border-radius: 9px;
+    padding: 8px 12px;
+}
+.studio-model-screen [data-testid=grain-text] { font-size: 13px; color: var(--ui-text-muted); }
+.studio-model-screen [data-testid=grain-text] + button { margin-inline-end: auto; }
+.studio-model-runs li { padding-block: 10px; }
+.studio-model-runs li > span:last-of-type { line-height: 1.5; }
+.studio-model-runs [data-testid=refresh-mode] { color: var(--ui-text-muted); }
+.studio-preview-held {
+    color: var(--studio-amber);
+    background-color: color-mix(in srgb, var(--studio-amber) 7%, var(--studio-surface));
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-weight: 500;
+    font-size: 13px;
+}
+.studio-query [data-testid=table-preview] > section:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+@container studio-query (width >= 1020px) {
+    .studio-query [data-testid=table-preview] > section:first-child {
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+    }
+    .studio-query [data-testid=table-preview] :is(.studio-preview-grid, p) { grid-column: 1 / -1; }
+    .studio-query [data-testid=table-preview] .studio-preview-controls { grid-column: 2; grid-row: 1; }
+}

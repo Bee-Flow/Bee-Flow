@@ -14,20 +14,23 @@ import { filterValue, type PathJoins } from './measurePaths.mts';
 import type { Clause } from './measureCalc.mts';
 import { measureLimit, limitWords, rangeWords, type MeasureLimitName } from './measureLimits.mts';
 
+/** `matrix_too_large`: a matrix with more cells than the installation draws (core/dataEngine/measures/matrix.mts). */
+export type MeasureQueryCode = 'unknown_measure' | 'measure_query' | 'matrix_too_large';
+
 /** A refusal of a measure query: 422 with a sentence the client may show as it is. */
 export class MeasureQueryError extends Error {
     status = 422;
     safe = true;
-    code: 'unknown_measure' | 'measure_query';
+    code: MeasureQueryCode;
 
-    constructor(message: string, code: 'unknown_measure' | 'measure_query' = 'measure_query') {
+    constructor(message: string, code: MeasureQueryCode = 'measure_query') {
         super(message);
         this.name = 'MeasureQueryError';
         this.code = code;
     }
 }
 
-const FILTER_OPS = new Set(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull', 'isNotNull']);
+export const FILTER_OPS = new Set(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn', 'isNull', 'isNotNull', 'contains']);
 const COMPARE: Readonly<Record<string, string>> = Object.freeze({ gt: '>', gte: '>=', lt: '<', lte: '<=' });
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -65,6 +68,12 @@ function coercerFor(joins: PathJoins, target: string): (v: unknown) => unknown {
     };
 }
 
+/** Substring search for a report picker. Treat wildcard characters literally. */
+function containsSql(col: string, value: unknown): SqlPart {
+    if (typeof value !== 'string' || value.length > 1000) return fail('a contains filter takes text up to 1000 characters');
+    return { sql: `strpos(lower(CAST(${col} AS text)), lower(CAST(? AS text))) > 0`, params: [value] };
+}
+
 /** The SQL of one filter clause over the query's joins. */
 export function clauseSql(clause: unknown, joins: PathJoins): SqlPart {
     if (!isObject(clause)) return fail('a filter is { field | path, op, value }');
@@ -75,6 +84,7 @@ export function clauseSql(clause: unknown, joins: PathJoins): SqlPart {
     if (!FILTER_OPS.has(op)) fail(`unknown filter op: ${op}`);
     const col = guarded(() => joins.columnSql(target as string));
     if (op === 'isNull' || op === 'isNotNull') return { sql: `${col} IS ${op === 'isNull' ? '' : 'NOT '}NULL`, params: [] };
+    if (op === 'contains') return containsSql(col, c.value);
     const coerce = coercerFor(joins, target as string);
     if (op === 'in' || op === 'notIn') return listSql(col, op, c.value, coerce);
     if (!['string', 'number', 'boolean'].includes(typeof c.value)) fail(`the value of a "${op}" filter is a text, a number or true/false`);

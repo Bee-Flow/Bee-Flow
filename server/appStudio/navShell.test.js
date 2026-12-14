@@ -78,6 +78,9 @@ test('the shell keys are stored in their own order, need schema 3 and save again
 test('only nav.style none needs schema 3 among the styles', () => {
     assert.equal(canon(app({ style: 'rail' })).def.schemaVersion, 2);
     assert.equal(canon(app({ style: 'none' })).def.schemaVersion, 3);
+    const workspace = canon(app({ style: 'workspace' }));
+    assert.equal(workspace.def.schemaVersion, 5);
+    assert.equal(workspace.def.nav.style, 'workspace');
 });
 
 test('a screen whose id the canonicalizer reassigns keeps its nav item; an item to no screen goes', () => {

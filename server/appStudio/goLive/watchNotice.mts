@@ -28,6 +28,7 @@ const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.ch
 
 /** The key of the message: actions, code components, or both. */
 function messageKey(n: Notice): string {
+    if (!n.actions.length && !n.components?.length && n.tables?.length) return 'studio_warehouse.watch_message_tables';
     if (!n.components?.length) return 'studio_tests.watch_message';
     return n.actions.length ? 'studio_code.watch_message_both' : 'studio_code.watch_message_components';
 }
@@ -40,6 +41,7 @@ export function noticeWords(n: Notice): { title: string; message: string } {
     const message = {
         'studio_tests.watch_message': `${since}, these actions do worse than before: ${n.actions.join(', ') || 'see the runs'}. Open the app's runs to look, or make the previous version live again in the version history.`,
         'studio_code.watch_message_components': `${since}, these code components fail more often than before: ${components}. Open the app in the Studio to look at their code, or make the previous version live again in the version history.`,
+        'studio_warehouse.watch_message_tables': `${since}, these tables are behind the goal that was set for them: ${(n.tables ?? []).join(', ')}. Open the Sources tab to look, or make the previous version live again in the version history.`,
         'studio_code.watch_message_both': `${since}, these actions do worse than before: ${n.actions.join(', ')}, and these code components fail more often: ${components}. Open the app's runs and the code of those components to look, or make the previous version live again in the version history.`,
     }[messageKey(n)] ?? '';
     return { title: `${app}: the new live version does worse`, message };
@@ -57,7 +59,7 @@ async function say(deps: NoticeDeps, locale: string, key: string, vars: Record<s
 /** One notification and one mail for `n`; a failing part is logged, never thrown. */
 export async function sendWatchNotice(n: Notice, deps: NoticeDeps = defaultNoticeDeps()): Promise<void> {
     const english = noticeWords(n);
-    const vars = { app: n.appName, version: n.version ?? '', actions: n.actions.join(', '), components: (n.components ?? []).join(', ') };
+    const vars = { app: n.appName, version: n.version ?? '', actions: n.actions.join(', '), components: (n.components ?? []).join(', '), tables: (n.tables ?? []).join(', ') };
     const message = messageKey(n);
     const link = `/app/studio/apps/${encodeURIComponent(n.appId)}`;
     try {

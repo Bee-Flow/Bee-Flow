@@ -157,6 +157,7 @@ export function InputTextInspector({ node, definition, onCommit, disabled = fals
 // ── input_textarea ─────────────────────────────────────────────────────────
 
 interface InputTextareaInspectorProps {
+    dictation?: boolean;
     name?: string;
     label?: string;
     placeholder?: string | null;
@@ -172,6 +173,13 @@ export function InputTextareaInspector({ node, definition, onCommit, disabled = 
     return (
         <div className="flex flex-col gap-4">
             <CommonFields props={props} patch={patch} disabled={disabled} />
+            <Toggle
+                label={t('studio_operations.enable_voice', 'Offer local dictation to signed-in users')}
+                checked={!!props.dictation}
+                onChange={(v) => patch({ dictation: v })}
+                disabled={disabled}
+                size="sm"
+            />
             <Slider
                 label={t('studio_apps_panels.input_textarea.rows', 'Rows')}
                 value={typeof props.rows === 'number' && Number.isFinite(props.rows) ? props.rows : 4}
@@ -384,7 +392,7 @@ export function InputDateInspector({ node, definition, onCommit, disabled = fals
 }
 
 registerInspector('input_text', InputTextInspector, { props: ['name', 'label', 'placeholder', 'inputType', 'defaultValue', 'valueFrom', 'required'] });
-registerInspector('input_textarea', InputTextareaInspector, { props: ['name', 'label', 'placeholder', 'rows', 'valueFrom', 'required'] });
+registerInspector('input_textarea', InputTextareaInspector, { props: ['name', 'label', 'placeholder', 'rows', 'valueFrom', 'dictation', 'required'] });
 registerInspector('input_number', InputNumberInspector, { props: ['name', 'label', 'min', 'max', 'step', 'defaultValue', 'required'] });
 registerInspector('input_select', InputSelectInspector, { props: ['name', 'label', 'placeholder', 'options', 'defaultValue', 'valueFrom', 'required'], items: { options: ['value', 'label'] } });
 registerInspector('input_checkbox', InputCheckboxInspector, { props: ['name', 'label', 'defaultChecked'] });

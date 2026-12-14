@@ -86,6 +86,11 @@ export const EXTENSION_STEP_KINDS = Object.freeze({
         "retrySafe": true,
         "server": false
     },
+    "send_view": {
+        "childSlots": [],
+        "retrySafe": false,
+        "server": true
+    },
     "set_form_field": {
         "childSlots": [],
         "retrySafe": true,

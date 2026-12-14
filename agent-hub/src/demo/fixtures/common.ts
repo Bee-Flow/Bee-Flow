@@ -131,7 +131,6 @@ export const COMMON_ROUTES = {
     'GET /ai/config/chat-models': () => ({
         tiers: {
             fast:     { label: 'Fast', model: 'demo-fast' },
-            standard: { label: 'Standard', model: 'demo-standard' },
             thinking: { label: 'Thinking', model: 'demo-thinking' },
         },
         default: 'fast',
@@ -146,7 +145,6 @@ export const COMMON_ROUTES = {
     'GET /ai/config/tiers-for-user': () => ({
         tiers: {
             fast:     { label: 'Fast', description: 'Quick answers for everyday work' },
-            standard: { label: 'Standard', description: 'The default balance of speed and depth' },
             thinking: { label: 'Thinking', description: 'Slower, for problems worth the wait' },
         },
         default: 'fast',

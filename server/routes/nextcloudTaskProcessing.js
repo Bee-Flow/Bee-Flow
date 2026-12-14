@@ -250,12 +250,12 @@ async function runAgentTurn({ input, org, user }) {
     }
     messages.push({ role: 'user', content: String(input.input || '') });
 
-    // 'balanced' is NOT a real tier (valid: fast/standard/thinking/…), and
+    // 'balanced' is NOT a real tier (valid: fast/thinking/…), and
     // passed bare it was treated as a literal model id — "Model balanced not
     // found in any configured provider", 500 on every agent turn. Use the
-    // real 'standard' tier and fall back to the org's global default model so a
+    // real 'thinking' tier and fall back to the org's global default model so a
     // stack that hasn't mapped that tier still answers.
-    const modelId = await resolveModelWithGlobalFallback('tier:standard', {
+    const modelId = await resolveModelWithGlobalFallback('tier:thinking', {
         userOrgId: org.id, userId,
     });
 
@@ -423,12 +423,12 @@ router.post('/execute', captureRaw, requireConnectorSig, validate({ body: Execut
     // Resolve through the org's own tier configuration rather than pinning
     // a model here: an EU-only organisation must not be silently routed to
     // a non-EU provider just because the request arrived from Nextcloud.
-    // 'standard' is the sensible default for summary/rewrite work — 'fast'
+    // 'thinking' is the sensible default for summary/rewrite work — 'fast'
     // is noticeably weaker at it, and these are background tasks. (Was
     // 'balanced', which is not a real tier and resolved to a literal,
     // unknown model id — so every text task 500'd.)
     const { resolveModelWithGlobalFallback } = require('../core/llm/modelResolver');
-    const modelId = await resolveModelWithGlobalFallback('tier:standard', {
+    const modelId = await resolveModelWithGlobalFallback('tier:thinking', {
         userOrgId: org.id,
         userId: user?.id || null,
     });

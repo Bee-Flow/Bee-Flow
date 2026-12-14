@@ -32,6 +32,9 @@ describe('tables and records', () => {
             records: [{ id: 1 }], nextCursor: 'c2', appVersion: 3,
         });
         expect(readRecordPage({ records: [] }).nextCursor).toBeNull();
+        // A model table's fixed decimals (`scales`) are for the web's grids and charts; the phone reads past them.
+        expect(readRecordPage({ records: [{ total: 5 }], nextCursor: null, scales: { total: 2 } })).toEqual({ records: [{ total: 5 }], nextCursor: null, appVersion: null });
+        expect(readTables({ tables: [{ id: 't2', key: 'm', name: 'M', fields: [{ id: 'f2', key: 'total', name: 'T', type: 'number', number: { scale: 2 } }] }] })[0]?.fields[0]?.type).toBe('number');
         expect(readOneRecord({ record: { id: 'r' } })).toEqual({ id: 'r' });
         expect(readOneRecord({})).toBeNull();
         expect(readRecordWrite({ success: true, id: 42, record: { id: 42 } })).toEqual({ id: '42', record: { id: 42 } });

@@ -15,10 +15,11 @@
  * both are read-side lenses that stay out of the cache key.
  */
 
+import { appliedNotes, contextFor, withContext, type ReportFilter } from '@/features/app-studio/mirror/reportClauses';
 import { tryEvaluate } from '@/shared/expr';
 
 import { dataCacheKey, resolveBindingFilters, resolveBindingParams, resolveBindingShape } from './dataKeys';
-import { measureAsOf, measureColumnInfo, measureFormat, measureValue } from './measureBinding';
+import { measureAsOf, measureColumnInfo, measureContextSkipped, measureFormat, measureValue } from './measureBinding';
 import type { MeasureColumnInfo } from './measureBinding';
 import { walkPath } from './paths';
 
@@ -52,10 +53,14 @@ export interface Resolved {
     errorCode: string | null;
     /** A measures binding: when its numbers were computed (ISO time), or null. */
     asOf?: string | null;
-    /** A measures binding: the format of the one number it reads (a share or a change reads as a percentage). */
+    /** A measures binding that reads one measure's number: that measure's `format`. */
     measureFormat?: Record<string, unknown>;
-    /** A measures binding: what the answer says about each of its columns, by key. */
+    /** A measures binding: what the answer says about each column. */
     measureColumns?: Readonly<Record<string, MeasureColumnInfo>>;
+    /** A measures binding: the filters of the screen the answer is not narrowed by, by name. */
+    contextSkipped?: string[];
+    /** A measures binding: what else the screen filters it by (a click on another chart, a drill-through), as "name: value". */
+    filteredBy?: string[];
 }
 
 const settled = (value: unknown, error: unknown = null): Resolved => ({ value, isLoading: false, error, errorCode: null });
@@ -124,16 +129,36 @@ function resolveData(binding: B, dataState: DataState, scope: Record<string, unk
     return entry;
 }
 
-/** A measures binding: filters and parameters first, then the value, the moment, the format and the columns out of the answer. */
+/** The filters of the screen this scope is on (`ui.filters.<screenId>`), or undefined. */
+function screenFilters(scope: Record<string, unknown> | undefined): Record<string, ReportFilter> | undefined {
+    const screen = scope?.screen as { id?: unknown } | undefined;
+    const ui = scope?.ui as { filters?: Record<string, Record<string, ReportFilter>> } | undefined;
+    return typeof screen?.id === 'string' ? ui?.filters?.[screen.id] : undefined;
+}
+
+/**
+ * The measures binding as the fetch layer sends it: the screen's filters added, then its formulas
+ * resolved. The phone draws no chart to click, so a filter it holds is one the bar of the screen set.
+ */
+export function effectiveMeasures(binding: B, scope: Record<string, unknown> | undefined): unknown {
+    const withContextAdded = binding.kind === 'measures' ? withContext(binding, contextFor(screenFilters(scope), null)) : binding;
+    return resolveBindingParams(resolveBindingFilters(withContextAdded, scope), scope);
+}
+
+/** A measures binding: the screen's filters, formulas, then the value and the moment out of the answer. */
 function resolveMeasures(binding: B, dataState: DataState, scope: Record<string, unknown> | undefined): Resolved {
-    const key = dataCacheKey(resolveBindingParams(resolveBindingFilters(binding, scope), scope));
+    const key = dataCacheKey(effectiveMeasures(binding, scope));
     if (!key) return settled(undefined);
     const entry = fromDataEntry((dataState || {})[key]);
-    const format = measureFormat(entry.value, binding);
+    const read = withContext(binding, contextFor(screenFilters(scope), null));
+    const format = measureFormat(entry.value, read);
     const columns = measureColumnInfo(entry.value);
+    const skipped = measureContextSkipped(entry.value);
+    const notes = appliedNotes(screenFilters(scope), null);
     return {
-        ...entry, value: measureValue(entry.value, binding, applyPick), asOf: measureAsOf(entry.value),
+        ...entry, value: measureValue(entry.value, read, applyPick), asOf: measureAsOf(entry.value),
         ...(format ? { measureFormat: format } : {}), ...(columns ? { measureColumns: columns } : {}),
+        ...(skipped.length ? { contextSkipped: skipped } : {}), ...(notes.length ? { filteredBy: notes } : {}),
     };
 }
 

@@ -3,7 +3,7 @@
 // checked: a refused request throws a RefusedError with the server's sentence.
 
 import { API_BASE, mutate } from './mutate';
-import { apiJson } from './typedRequest';
+import { apiJson, type ApiBody } from './typedRequest';
 
 type RunStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 
@@ -32,6 +32,24 @@ export interface DataRun {
     lagSeconds: number | null;
     /** What went wrong, as a sentence (server: appStudio/warehouse/runProblem.mts); null when nothing did. */
     problem?: RunProblem | null;
+    /** How a refresh of a model table ran and why (server: appStudio/warehouse/refreshParts.mts); null for a load. */
+    refreshMode?: RefreshMode | null;
+}
+
+/**
+ * How a refresh ran: in parts over the rows that changed, whole (with the reason), or one period
+ * rebuilt. `text` is the server's English; the screen says it by `mode` and `reason`.
+ */
+export interface RefreshMode {
+    mode: 'parts' | 'whole' | 'period' | string;
+    reason: string;
+    n?: number;
+    table?: string;
+    from?: string;
+    to?: string;
+    text: string;
+    /** The month parts of the table after the refresh, when it is stored per month. */
+    parts?: number;
 }
 
 /** A reason rows of a test load would be refused: `code` is translated (studio_warehouse.reject.<code>), `reason` is its English. */
@@ -59,6 +77,7 @@ export interface UsedByItem {
 }
 
 export interface SourceView {
+    groupSchedule?: { minutes: number; table: string };
     id: string;
     name: string;
     kind: string;
@@ -79,7 +98,35 @@ export interface SourceView {
     wasLive?: boolean;
     /** How the source writes the dates and numbers of a column, by column key. */
     formats?: Record<string, ValueFormat>;
+    /** How far behind its source the table is now, and the owner's goal for it (`none`: no goal). */
+    freshness?: Freshness;
+    /** A push source: the address of its inbox once it was made (never the secret). */
+    inboxPath?: string | null;
 }
+
+/** The lag of a raw table in seconds (null: not known yet) and the goal in minutes. */
+export interface Freshness {
+    lagSeconds: number | null;
+    targetMinutes: number | null;
+    state: 'none' | 'unknown' | 'fresh' | 'late';
+}
+
+/** A saved database connection of the owner: never a secret. */
+interface DatabaseConnection {
+    id: string;
+    label: string;
+    engine: 'postgres' | 'firebird';
+    server: string | null;
+    database: string | null;
+}
+
+/** Only the transient sign-in form carries these values. The saved response contains public metadata. */
+export type NewDatabaseConnection = ApiBody<'POST /api/studio-apps/{id}/warehouse/databases/connections'>;
+export interface DatabaseCheck { relations: number; limited: boolean }
+
+/** A table or view of a database, and a column of one. */
+export interface DatabaseRelation { schema: string | null; name: string; view: boolean }
+interface DatabaseColumn { name: string; type: string }
 
 type DateOrder = 'dmy' | 'mdy' | 'ymd';
 type DecimalSign = ',' | '.';
@@ -92,6 +139,8 @@ export interface SourceOrigin {
     integration: string | null;
     tool: string | null;
     file: string | null;
+    /** A database source: the table or view it reads. */
+    database?: string | null;
 }
 
 interface DeclarationView {
@@ -108,6 +157,8 @@ export interface WarehouseView {
     available: { ok: boolean; code: string | null; message: string | null };
     declaration: DeclarationView;
     engine: { ok: boolean; message: string | null };
+    /** The least seconds between two scheduled loads of a source (what the operator allows). */
+    minPollSeconds?: number;
     sources: SourceView[];
     tables: Array<{ id: string; key: string; name: string; rows: number | null; subjectFields: string[]; fields?: Array<{ key: string; name?: string; type: string }>; personalByName?: Record<string, string> }>;
 }
@@ -165,6 +216,8 @@ export interface IntegrationChoice {
 export interface SourceSettings {
     name?: string;
     everyMinutes?: number | null;
+    /** How many minutes behind its source the table may be; null: no goal. */
+    freshnessMinutes?: number | null;
     fields?: Array<{ key: string; type: string }>;
     formats?: Record<string, ValueFormat>;
     subjectFields?: string[];
@@ -184,7 +237,15 @@ export interface TrialResult {
     personalColumns?: PersonalProfile[];
 }
 
+export type FileUpdateInput = ApiBody<'POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/file'>;
+export interface FileReview {
+    saved: boolean; version: number; compatible: boolean; read: number; more: boolean;
+    accepted: number; rejected: number; duplicates: number; extra: number; missing: string[];
+    keys: string[]; reconciles: boolean;
+}
+
 export interface WarehouseApi {
+    updateFile(appId: string, sourceId: string, input: FileUpdateInput): Promise<FileReview>;
     overview(appId: string): Promise<WarehouseView>;
     runs(appId: string, sourceId: string | null): Promise<DataRun[]>;
     runNow(appId: string, sourceId: string): Promise<{ jobId: string; existing: boolean }>;
@@ -209,6 +270,15 @@ export interface WarehouseApi {
      * that was part of the published app needs the owner's reason (422 reason_required without one).
      */
     remove(appId: string, sourceId: string, reason?: string): Promise<{ removed: true; sourceId: string; tableId: string | null; cancelledRuns: number }>;
+    /** The owner's saved database connections (never a secret). */
+    databaseConnections(appId: string): Promise<{ connections: DatabaseConnection[] }>;
+    /** Connect a PostgreSQL database: its password is sealed in the owner's vault. */
+    testDatabaseConnection(appId: string, connection: NewDatabaseConnection): Promise<DatabaseCheck>;
+    saveDatabaseConnection(appId: string, connection: NewDatabaseConnection): Promise<DatabaseConnection>;
+    /** The tables and views a connection can read, or (with a relation) the columns of one. */
+    browseDatabase(appId: string, input: { engine: 'postgres' | 'firebird'; connection?: string; schema?: string; relation?: string }): Promise<{ relations?: DatabaseRelation[]; columns?: DatabaseColumn[] }>;
+    /** The address of a push source's inbox with a new secret, shown this once. */
+    makeInbox(appId: string, sourceId: string): Promise<{ path: string; secret: string }>;
     /** Erase a person's rows from a raw table by the value of its subject fields. */
     erase(appId: string, tableId: string, subject: string): Promise<{ keys: number; rows: number }>;
 }
@@ -238,6 +308,10 @@ export interface SourceLoad {
     paging?: { kind: 'offset' | 'page' | 'cursor' | 'link'; param: string; path?: string; pageSize?: number; limitParam?: string };
     deletes?: 'none' | 'reconcile';
     schedule?: { everyMinutes: number };
+    /** A push source: the column that says which copy of a row is newer. */
+    version?: { field: string; kind: 'number' | 'timestamp' | 'text' };
+    /** How many minutes behind its source the table may be. */
+    freshness?: { targetMinutes: number };
     formats?: Record<string, ValueFormat>;
 }
 
@@ -246,9 +320,12 @@ const appPath = (appId: string, tail: string) => `${API_BASE}/api/studio-apps/${
 const postJson = async <T>(url: string, body: unknown): Promise<T> =>
     (await mutate(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json() as Promise<T>;
 const getJson = async <T>(url: string): Promise<T> => (await mutate(url)).json() as Promise<T>;
+/** The address a pushed source is sent rows at, as a full web address (the server's own origin when the path is relative). */
+export const inboxUrl = (path: string): string => new URL(`${API_BASE}${path}`, window.location.origin).href;
 const sourceParams = (appId: string, sourceId: string) => ({ id: appId, sourceId });
 
 export const warehouseApi: WarehouseApi = {
+    updateFile: (appId, sourceId, body) => apiJson('POST /api/studio-apps/{id}/warehouse/sources/{sourceId}/file', { params: sourceParams(appId, sourceId), body }),
     overview: (appId) => apiJson('GET /api/studio-apps/{id}/warehouse', { params: { id: appId } }),
     runs: async (appId, sourceId) => (await apiJson<'GET /api/studio-apps/{id}/warehouse/runs', { runs: DataRun[] }>(
         'GET /api/studio-apps/{id}/warehouse/runs', { params: { id: appId }, query: { sourceId: sourceId ?? undefined, limit: 50 } },
@@ -273,6 +350,11 @@ export const warehouseApi: WarehouseApi = {
         );
         return { id: res.attachment.id };
     },
+    databaseConnections: (appId) => apiJson('GET /api/studio-apps/{id}/warehouse/databases/connections', { params: { id: appId } }),
+    testDatabaseConnection: (appId, body) => apiJson('POST /api/studio-apps/{id}/warehouse/databases/test', { params: { id: appId }, body }),
+    saveDatabaseConnection: (appId, body) => apiJson('POST /api/studio-apps/{id}/warehouse/databases/connections', { params: { id: appId }, body }),
+    browseDatabase: (appId, body) => apiJson('POST /api/studio-apps/{id}/warehouse/databases/browse', { params: { id: appId }, body }),
+    makeInbox: (appId, sourceId) => postJson(appPath(appId, `/sources/${encodeURIComponent(sourceId)}/inbox`), {}),
     remove: (appId, sourceId, reason) => postJson(appPath(appId, `/sources/${encodeURIComponent(sourceId)}/remove`), reason ? { reason } : {}),
     erase: (appId, tableId, subject) => apiJson('POST /api/studio-apps/{id}/warehouse/tables/{tableId}/erase', { params: { id: appId, tableId }, body: { subject } }),
 };

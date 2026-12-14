@@ -143,12 +143,36 @@ const FIXTURES = [
             'PUT /api/studio-apps/:id/code/file': { text: 'export {};\n', expectedVersion: 0 },
             'DELETE /api/studio-apps/:id/code/file': { expectedVersion: 1 },
             'POST /api/studio-apps/:id/code/build': {},
+            'POST /api/studio-apps/:id/code/check-step': { code: 'function main() { return 1; }', language: 'ts' },
             'POST /api/studio-apps/:id/code/errors': { errors: [{ component: 'Probe', buildId: null, kind: 'render' }] },
         },
         routes: [
             'GET /api/studio-apps/:id/code', 'GET /api/studio-apps/:id/code/file', 'GET /api/studio-apps/:id/code/artifacts/:digest', 'POST /api/studio-apps/:id/code/check-model',
             'PUT /api/studio-apps/:id/code/file', 'DELETE /api/studio-apps/:id/code/file', 'POST /api/studio-apps/:id/code/build',
-            'POST /api/studio-apps/:id/code/errors',
+            'POST /api/studio-apps/:id/code/check-step', 'POST /api/studio-apps/:id/code/errors',
+        ],
+    },
+    {
+        // The code libraries of an organisation (routes/studioApps/orgLibraries.mts): the library of org B is
+        // read from B's own organisation only, so a member of org A gets 404 on every route (or 403 where
+        // the change needs the right to manage apps), and the owner reads it.
+        kind: 'studioOrgLibrary',
+        mount: '/api/studio-apps',
+        router: () => require('../../routes/studioApps/orgLibraries.mts').makeLibrariesRouter(),
+        create: async ({ orgId, userId, index }) => {
+            const library = await require('../../stores/studioAppCode/index.mts').orgLibraryStore().create({ orgId, name: `matrix-${index}`, title: `Library ${index}`, userId });
+            if (!library) throw new Error('the matrix library name is taken');
+            return library.id;
+        },
+        params: { releaseHash: 'a'.repeat(64) },
+        bodies: {
+            'PUT /api/studio-apps/libraries/:libraryId': { files: [{ path: 'index.ts', text: 'export {};\n' }] },
+            'POST /api/studio-apps/libraries/:libraryId/releases': {},
+        },
+        routes: [
+            'GET /api/studio-apps/libraries/:libraryId', 'PUT /api/studio-apps/libraries/:libraryId', 'DELETE /api/studio-apps/libraries/:libraryId',
+            'GET /api/studio-apps/libraries/:libraryId/releases', 'POST /api/studio-apps/libraries/:libraryId/releases',
+            'GET /api/studio-apps/libraries/:libraryId/releases/:releaseHash',
         ],
     },
     {
@@ -180,6 +204,9 @@ const FIXTURES = [
             'POST /api/studio-apps/:id/tests': { kind: 'action', target: { actionId: 'a1' }, name: 'probe', spec: { expect: [] } },
             'PUT /api/studio-apps/:id/tests/:testId': { spec: { expect: [] } },
             'POST /api/studio-apps/:id/tests/:testId/confirm': { intent: 'probe' },
+            'POST /api/studio-apps/:id/tests/:testId/baseline/approve': { revision: 0 },
+            'PUT /api/studio-apps/:id/tests/data': { personas: [{ key: 'probe' }] },
+            'POST /api/studio-apps/:id/tests/data/propose': {},
         },
         routes: [
             'GET /api/studio-apps/:id/tests',
@@ -188,7 +215,13 @@ const FIXTURES = [
             'GET /api/studio-apps/:id/tests/:testId',
             'PUT /api/studio-apps/:id/tests/:testId',
             'POST /api/studio-apps/:id/tests/:testId/confirm',
+            'GET /api/studio-apps/:id/tests/:testId/baseline',
+            'POST /api/studio-apps/:id/tests/:testId/baseline/approve',
+            'DELETE /api/studio-apps/:id/tests/:testId/baseline/proposal',
             'DELETE /api/studio-apps/:id/tests/:testId',
+            'GET /api/studio-apps/:id/tests/data',
+            'PUT /api/studio-apps/:id/tests/data',
+            'POST /api/studio-apps/:id/tests/data/propose',
         ],
     },
     {

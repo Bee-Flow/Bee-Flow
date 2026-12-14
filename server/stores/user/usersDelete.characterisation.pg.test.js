@@ -167,6 +167,7 @@ async function accountRows(/** @type {string} */ id) {
     await configStore.setConfig(`learning_cert_lookup_hash-${id}`, { userId: id });
     await configStore.setConfig(`mcp_cred_frappe_FRAPPE_API_SECRET_user_${id}`, 'sealed');
     await configStore.setConfig(`cms_mcp_upload_ticket-${id}`, { userId: id });
+    await configStore.setConfig(`studio_report_delivery_optout:app-${id}`, { userIds: [id] });
     for (const [table, column] of USER_ROWS) await seed(table, { [column]: id, ...(table === 'message_feedback' ? { rating: 'up' } : {}) });
     await seed('connection_grants', { grantor_user_id: id, grantee_type: 'org', grantee_id: ORG, connection_id: (await q('SELECT id FROM integration_connections WHERE owner_user_id = $1', [id]))[0].id });
     await seed('project_shares', { id: `ps-${id}`, project_id: 'p-heir', shared_with_type: 'user', shared_with_id: id });
@@ -355,6 +356,7 @@ const FAULTS = [
     ['content (coverage map)', refuseDeletes('reminders')],
     ['datatables', refuseDeletes('datatable_grants')],
     ['notifications', refuseDeletes('notifications')],
+    ['studio report opt-outs', refuseConfigKey((id) => `studio_report_delivery_optout:app-${id}`)],
 ];
 
 for (const [index, [name, install]] of FAULTS.entries()) {

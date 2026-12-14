@@ -1,6 +1,8 @@
 /**
  * The reader of a source, by its kind: a REST address or an integration's tool page by page
- * (connectorReader, paging.mts), a file from the app's attachments row by row (fileSource.mts).
+ * (connectorReader, paging.mts), a file from the app's attachments row by row (fileSource.mts), a
+ * table or view of the owner's database (databaseSource.mts), the rows pushed to a source's inbox
+ * (inbox.mts).
  * A load run, an inspection and a trial run all read through here.
  */
 
@@ -39,7 +41,13 @@ export function connectorReader(connector: Obj, app: LoadApp, load: Obj, runConn
     };
 }
 
-export function sourceReader(connector: Obj, app: LoadApp, load: Obj): SourceReader {
+/** The reader of a source; `forLoad`: a load run, which reads a database only at the host the source was confirmed with. */
+export function sourceReader(connector: Obj, app: LoadApp, load: Obj, o: { forLoad?: boolean } = {}): SourceReader {
     if (connector.kind === 'file') return (nodeRequire('./fileSource.mts') as typeof import('./fileSource.mts')).fileSourceReader(connector, app);
+    if (connector.kind === 'database') {
+        const db = nodeRequire('./databaseSource.mts') as typeof import('./databaseSource.mts');
+        return db.databaseSourceReader(connector, app, load, db.realDatabaseDeps(), o);
+    }
+    if (connector.kind === 'push') return (nodeRequire('./inbox.mts') as typeof import('./inbox.mts')).inboxReader(connector, app, load);
     return connectorReader(connector, app, load);
 }

@@ -60,7 +60,6 @@ function tierLabelOf(t: TranslateFn, key: string, tiers?: ModelTierMap | null) {
     switch (key) {
         case 'auto': return t('tier.auto', TIER_META.auto.label);
         case 'fast': return t('tier.fast', TIER_META.fast.label);
-        case 'standard': return t('tier.standard', TIER_META.standard.label);
         case 'swarm': return t('tier.swarm', TIER_META.swarm.label);
         case 'thinking': return t('tier.thinking', TIER_META.thinking.label);
         case 'writer': return t('tier.writer', TIER_META.writer.label);

@@ -43,10 +43,10 @@ const SECTION_DEPS = {
  * zero, and a 1h breakpoint costs 2x on write — so a churning prefix is more
  * expensive than no caching at all. When in doubt, put it in `volatile`.
  *
- * @param {{ agent: import('./chatStream/turnState').AgentRow, tools: import('./chatStream/turnState').ToolDef[], userId: string, messageMetadata: import('./chatStream/turnState').MessageMetadata, memoryContext: string, isStrictKnowledge: boolean, forceDynamicSkills?: boolean }} opts
+ * @param {{ agent: import('./chatStream/turnState').AgentRow, tools: import('./chatStream/turnState').ToolDef[], userId: string, messageMetadata: import('./chatStream/turnState').MessageMetadata, memoryContext: string, isStrictKnowledge: boolean }} opts
  * @returns {Promise<{stable: string, volatile: string}>}
  */
-async function buildSystemPrompt({ agent, tools, userId, messageMetadata, memoryContext, isStrictKnowledge, forceDynamicSkills = false }) {
+async function buildSystemPrompt({ agent, tools, userId, messageMetadata, memoryContext, isStrictKnowledge }) {
     const defaultPrompt = tools.length > 0
         ? `You are a helpful AI assistant. You have access to the following tools to help accomplish tasks. Use them when appropriate.`
         : `You are a helpful AI assistant. Answer the user's questions to the best of your ability.`;
@@ -101,7 +101,7 @@ async function buildSystemPrompt({ agent, tools, userId, messageMetadata, memory
     volatilePrompt += notebook.volatile;
     volatilePrompt += await sidePanelSections(messageMetadata, userId, SECTION_DEPS);
 
-    systemPrompt += await injectSkills({ agent, tools, userId, messageMetadata, forceDynamicSkills });
+    systemPrompt += await injectSkills({ agent, tools, userId, messageMetadata });
 
     if (isStrictKnowledge) {
         const hasKbSearch = tools.some(t => t.function?.name === 'kb_search');
@@ -119,9 +119,9 @@ async function buildSystemPrompt({ agent, tools, userId, messageMetadata, memory
  * IN PLACE so the model sees activate_skill when any dynamic skills are in
  * play — safe because chatStream passes the same reference it later hands to
  * the LLM.
- * @param {{ agent: import('./chatStream/turnState').AgentRow, tools: import('./chatStream/turnState').ToolDef[], userId: string, messageMetadata: import('./chatStream/turnState').MessageMetadata, forceDynamicSkills: boolean }} opts
+ * @param {{ agent: import('./chatStream/turnState').AgentRow, tools: import('./chatStream/turnState').ToolDef[], userId: string, messageMetadata: import('./chatStream/turnState').MessageMetadata }} opts
  */
-async function injectSkills({ agent, tools, userId, messageMetadata, forceDynamicSkills }) {
+async function injectSkills({ agent, tools, userId, messageMetadata }) {
     const sessionSkillIds = Array.isArray(messageMetadata?.activeSkillIds) ? messageMetadata.activeSkillIds : [];
     const attachedSkillIds = Array.isArray(agent?.config?.attachedSkillIds) ? agent.config.attachedSkillIds : [];
     const skillInjection = await buildSkillInjection(/** @type {Parameters<typeof buildSkillInjection>[0]} */ ({
@@ -129,7 +129,6 @@ async function injectSkills({ agent, tools, userId, messageMetadata, forceDynami
         attachedSkillIds,
         orgId: messageMetadata?.orgId,
         userId,
-        forceDynamicSkills,
         // Attribution for the fire-and-forget skill_activations row the static
         // path writes ("Laatste keer" in the Skills overview, the per-agent
         // lastAt in Used-by). Without agentId a static skill can never show a

@@ -30,6 +30,8 @@
  *   GET    /:id/triggers                   — owner-only: the app's server triggers and their armed state
  *   PUT    /:id/triggers/:triggerId        — owner-only: switch an armed trigger off or on again
  *   GET    /:id/ai-capabilities            — owner-only: web search and browsing available to the app's AI
+ *   GET|POST /libraries, GET|PUT|DELETE /libraries/:libraryId, GET|POST …/releases, GET …/releases/:releaseHash
+ *                                          — the organisation's code libraries (routes/studioApps/orgLibraries.mts)
  *   GET    /:id/code, /:id/code/file       — owner-only: the code files and the pinned build (read-only)
  *   GET    /:id/code/artifacts/:digest     — owner or published audience: a build's bundle (immutable)
  *   GET    /:id/runtime                    — run-view payload (draft for owner, else published)
@@ -53,6 +55,8 @@ const router = express.Router();
 
 // GET /catalog, the template gallery and its export/import — before any /:id.
 router.use('/', require('./studioApps/templates'));
+// GET|POST /libraries, GET|PUT|DELETE /libraries/:libraryId, …/releases — the organisation's code libraries; before any /:id.
+router.use('/', require('./studioApps/orgLibraries.mts').makeLibrariesRouter());
 // GET /, /mine, /usage; POST /; GET|PUT /:id, /:id/ref, /:id/definition; DELETE /:id.
 router.use('/', require('./studioApps/crud'));
 // POST /import — an app archive (no POST /:id exists for it to collide with).

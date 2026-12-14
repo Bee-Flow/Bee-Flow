@@ -8,6 +8,7 @@ import { AppWindow, Globe, Mail, Workflow } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { TranslateFn, TranslateParams } from '@/hooks/useTranslation';
 import { missingRequiredParams as missingRequiredParamsJs } from '../ActionParamsForm';
+import { kindText } from '../../warehouse/sourcesModel';
 import type { SyncBlock } from '../sync/syncModel';
 import type { FileImportSetting } from './mailboxFileImport';
 import { looksRaw, mailboxFailureText } from './mailboxErrors';
@@ -169,7 +170,7 @@ export function newConnectorId(): string { return `conn_${randHex(6)}`; }
 
 /** The kind of a connector in plain words; a file source (made in the Sources tab, not here) is "File", never its code. */
 export function labelForKind(kind: string | undefined, t: TranslateFn): string | undefined {
-    if (kind === 'file') return t('studio_warehouse.wizard.kind.file', 'File');
+    if (kind && ['file', 'push', 'database'].includes(kind)) return kindText(kind, t);
     return kinds(t).find((k) => k.value === kind)?.tag || kind;
 }
 
@@ -212,10 +213,23 @@ export function connectorProblem(connector: Connector | null | undefined, action
     return null;
 }
 
+// Loaded data is managed in Sources. A picker for app actions must never delete one of these.
+export function loadsIntoApp(connector: Connector): boolean {
+    return !!connector.load && typeof connector.load === 'object' && !Array.isArray(connector.load);
+}
+
 export interface ConnectorGroup {
     appId: string;
     label: string;
     items: Connector[];
+}
+
+function connectorGroup(c: Connector, catalog: IntegrationCatalog, t: TranslateFn) {
+    if (loadsIntoApp(c)) return { appId: 'warehouse:loads', label: t('studio_workspace.sources', 'Sources') };
+    const app = c.kind === 'integration_tool' ? catalog.lookup(c.tool)?.app : null;
+    const appId = c.kind === 'integration_tool' ? c.integrationId || app?.id : null;
+    if (appId) return { appId, label: app?.label || appId };
+    return { appId: 'other', label: t('studio_apps_bi.connectors.group_other', 'Automations & web addresses') };
 }
 
 /**
@@ -226,10 +240,7 @@ export interface ConnectorGroup {
 export function groupConnectors(list: Connector[], catalog: IntegrationCatalog, t: TranslateFn): ConnectorGroup[] {
     const groups = new Map<string, ConnectorGroup>();
     for (const c of list) {
-        const appId = c.kind === 'integration_tool' ? (c.integrationId || catalog.lookup(c.tool)?.app?.id || 'other') : 'other';
-        const label = appId === 'other'
-            ? t('studio_apps_bi.connectors.group_other', 'Automations & web addresses')
-            : (catalog.lookup(c.tool)?.app?.label || c.integrationId || appId);
+        const { appId, label } = connectorGroup(c, catalog, t);
         if (!groups.has(appId)) groups.set(appId, { appId, label, items: [] });
         (groups.get(appId) as ConnectorGroup).items.push(c);
     }

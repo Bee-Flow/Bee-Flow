@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/ai`
 
-138 routes, 77 with a request schema. Back to the [endpoint reference](../reference.md).
+137 routes, 76 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `agent-search`
 
@@ -343,12 +343,12 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `fast` | object or null |  |  |
-| `standard` | object or null |  |  |
 | `swarm` | object or null |  |  |
 | `thinking` | object or null |  |  |
 | `writer` | object or null |  |  |
 | `pro` | object or null |  |  |
 | `smart` | any |  |  |
+| `standard` | any |  |  |
 
 ### `GET /ai/config/chat-models-eu`
 
@@ -365,12 +365,12 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `fast` | object or null |  |  |
-| `standard` | object or null |  |  |
 | `swarm` | object or null |  |  |
 | `thinking` | object or null |  |  |
 | `writer` | object or null |  |  |
 | `pro` | object or null |  |  |
 | `smart` | any |  |  |
+| `standard` | any |  |  |
 
 ### `GET /ai/config/claude-settings`
 
@@ -701,17 +701,6 @@ No request schema.
 | `name` | string |  | min length 1; max length 120 |
 | `isShared` | boolean |  | default `false` |
 | `dynamicActivation` | boolean |  | default `true` |
-
-### `POST /ai/direct/conversations/:id/session-skills/regenerate`
-
-**Access:** Signed-in user
-
-**Body**
-
-| Field | Type | Required | Notes |
-|-------|------|:--------:|-------|
-| `message` | string |  |  |
-| `timezone` | string |  |  |
 
 ### `GET /ai/direct/conversations/:id/workspace`
 

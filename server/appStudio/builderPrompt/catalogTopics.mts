@@ -15,6 +15,7 @@ import { createRequire } from 'node:module';
 import { TOPIC_PREFIX } from './catalogDiet.mts';
 import { DERIVED_FIELDS_TOPIC, DOCUMENTS_TOPIC, MAIL_APPS_TOPIC } from './promptTopics.mts';
 import { renderFreeformTopic } from './freeformTopic.mts';
+import { AI_ACTIONS_TOPIC } from './aiActionsTopic.mts';
 import { TESTING_TOPIC } from './testingTopic.mts';
 import { renderCodeTopic } from './codeTopic.mts';
 import { MEASURES_TOPIC } from './measuresTopic.mts';
@@ -31,6 +32,7 @@ const TOPICS: Readonly<Record<string, { holds: string; render: () => string }>> 
     formulas: { holds: 'every function signature, list forms, the regex subset, operators, what a domain error returns', render: () => sections().formulas },
     sizing: { holds: 'every style knob, exact widths and heights, the fixed sidebar, pct heights, hideBelow/hideAbove', render: () => `${sections().knobs}\n${sections().advancedSizing}` },
     sequences: { holds: 'step error handling (onError, retry), the transaction step, bulk writes by filter, upsertKey and replaceWhere', render: () => [...sections()._stepsLead, ...sections()._stepNotes].join('\n') },
+    ai_actions: { holds: 'classification and structured replies, knowledge search, documents, speech and human review', render: () => AI_ACTIONS_TOPIC },
     actions: { holds: 'every action kind, effects, modals, call_action in full', render: () => sections().actions },
     data_model: { holds: 'field types, keys, access modes, caps, changing a table that holds rows', render: () => `${sections().dataModel}\n${sections().dataModelChanges}` },
     mail_apps: { holds: 'an app around a mailbox: message_thread, attachments, the mailbox hook', render: () => MAIL_APPS_TOPIC },

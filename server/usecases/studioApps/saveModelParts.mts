@@ -227,6 +227,9 @@ async function attempt(deps: ModelDeps, app: App, saver: Saver, saves: PartSave[
     const revs = await deps.reconcile(app.id, modelPartHashes(model), isModelPart, null);
     const conflict = conflictAnswer(loaded, revs, saves);
     if (conflict) return conflict;
+    // A part of no object (the recipe of a table that is not there) is refused before it could wait for the owner.
+    const orphans = applyModelEditsChecked(loaded.model, saves.filter((s) => s.content !== null)).orphans;
+    if (orphans.length) return { status: 400, body: { error: `There is no such table for ${orphans.slice(0, 5).join(', ')}; save the table first, or with it.`, code: 'no_such_object' } };
     const { apply, hold, withdraw } = await sortSaves(deps, app, loaded, saver, saves);
     const stored = await storeSaves(deps, app, saver, loaded, apply);
     if (stored === null) return null;

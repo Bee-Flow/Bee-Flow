@@ -67,6 +67,9 @@ async function applySeedRecords(draftWrap, args) {
     // THE guard that protects the real table: on a readwrite link these rows
     // would land in Nextcloud; on a read link every row fails with a 403.
     if (isDatatableBacked(table)) return linkedTableRefusal(table, 'seed');
+    // Both insert and matchOn must leave source loads and model refreshes in charge of their rows.
+    const refusal = aiRowGate().layerRowsRefusal(table);
+    if (refusal) return refusal;
     if (!draftWrap.appId) {
         const created = await persistDraft(draftWrap);
         if (created.error) return created;
@@ -321,6 +324,8 @@ async function applyQueryData(draftWrap, args) {
             viewer: { id: readerOf(draftWrap), role: 'owner' },
             model: readModelOf(draftWrap),
         };
+        // A builder reads a model table under their own app role (appStudio/layerReadRole.mts; a raw table was refused above).
+        if (draftWrap.buildRole === 'builder' && layer) ctx.layerRole = await require('../rlsGateway').resolveViewerRole(app, readerOf(draftWrap), model, {});
         const read = cap > 0 && (!limit || limit > cap) ? cap : limit;
         const out = await dataReadRunner.runRecordList(ctx, table, { filters: filter, sort, orderBy, match, search, cursor, limit: read, ...(total ? { total: true } : {}), ...(expand ? { expand } : {}), ...(fields ? { fields } : {}) });
         const expanded = (expand || []).map((e) => expandAlias(/** @type {Record<string, unknown>} */ (e && typeof e === 'object' ? e : {}))).filter(Boolean);
@@ -380,7 +385,7 @@ module.exports = {
 
 /** @typedef {{ id: string, name?: string, kind?: string, params?: Array<{ key?: string }>, sync?: import('../connectorSync').SyncBlock }} DataConnector */
 
-/** @typedef {{ modelVersion?: number, connectors?: DataConnector[], tables?: DataTable[], roles?: Array<{ key: string, label: string }>, roleMapping?: { default?: string, byGroup?: Record<string, string> }, directory?: { orgMembers: boolean } }} DataModel */
+/** @typedef {{ modelVersion?: number, connectors?: DataConnector[], tables?: DataTable[], measures?: unknown[], roles?: Array<{ key: string, label: string }>, roleMapping?: { default?: string, byGroup?: Record<string, string> }, directory?: { orgMembers: boolean } }} DataModel */
 
 /** @typedef {{ id: string, props?: unknown, children?: RefNode[] }} RefNode */
 

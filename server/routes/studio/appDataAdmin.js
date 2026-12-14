@@ -21,6 +21,7 @@ const { definitionForViewer } = require('../../appStudio/codePolicy.mts');
 const { hiddenMeasuresByRole } = require('../../core/dataEngine/measures/measureAccess.mts');
 const { isMeasureDescriptor, measureDescriptorErrors } = require('../../appStudio/measureDataset.mts');
 const { canonicalMeasureSave } = require('../../appStudio/measureSave.mts');
+const { legacyVariantFold } = require('../../appStudio/measureVariantFold.mts');
 
 /**
  * A descriptor's parameters checked before it is stored: answered 422 here and
@@ -141,6 +142,9 @@ async function getSchema(req, res) {
             // Per role, the measures it may not see: the server's own rule (measureAccess.mts), so
             // the editor shows what the read does.
             ...(measures ? { hiddenMeasures: hiddenMeasuresByRole(meta.model) } : {}),
+            // The variants earlier versions saved as datasets, read as switches of their measure
+            // (appStudio/measureVariantFold.mts): nothing stored changes.
+            ...(measures ? { legacyVariants: legacyVariantFold(meta.model, await studioAppDataStore.listDatasets(app.id, app.userId)) } : {}),
             // Where the data is, and per field why its move to Postgres failed (appDataMove.mts).
             ...(await engineFieldsOf(app)),
         });

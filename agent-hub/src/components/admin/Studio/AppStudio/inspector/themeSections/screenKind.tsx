@@ -8,12 +8,22 @@ import type { ThemeSectionEntry, ThemeSectionProps } from '../themeSections';
 /**
  * screen.kind for the screen on the canvas: a page (the key absent) or a dashboard, which sits on
  * the recessed ground under soft or elevated surfaces. The definition had it, only templates set
- * it; choosing Page removes the key again.
+ * it; choosing Page removes the key again. A code screen only says that it is one.
  */
 function ScreenKindSection({ definition, onCommit, disabled, screenId }: ThemeSectionProps) {
     const { t } = useTranslation();
     const screen = (definition?.screens || []).find((s) => s.id === screenId) || null;
     if (!screen) return null;
+    // A code screen (definition version 5) is one code component that fills it: no layout to choose.
+    if (screen.kind === 'code') {
+        return (
+            <div data-testid="screen-kind-settings">
+                <SectionTitle>{t('studio_apps_sections.screen_kind.title', 'Screen layout')}</SectionTitle>
+                <p className="text-sm text-[var(--ui-text)]" data-screen-kind="code">{t('studio_code.screen_kind_code', 'Code screen')}</p>
+                <p className="text-xs text-[var(--ui-text-muted)]">{t('studio_code.screen_kind_code_hint', 'This whole screen is one code component. Change it with the assistant or in the code panel.')}</p>
+            </div>
+        );
+    }
     const value = screen.kind === 'dashboard' ? 'dashboard' : 'page';
     const commit = (next: string) => {
         if (next === value) return;

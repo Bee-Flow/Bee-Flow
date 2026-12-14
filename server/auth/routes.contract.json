@@ -513,6 +513,20 @@
         "manage_apps"
       ]
     },
+    "DELETE /api/studio-apps/:id/tests/:testId/baseline/proposal": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "DELETE /api/studio-apps/libraries/:libraryId": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "DELETE /api/studio-apps/templates/:templateId": {
       "gate": "permission",
       "anyOf": [
@@ -3177,6 +3191,14 @@
         "use_apps"
       ]
     },
+    "GET /api/studio-apps/:id/data/report-delivery/me": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
     "GET /api/studio-apps/:id/data/restore-points": {
       "gate": "permission",
       "anyOf": [
@@ -3387,6 +3409,20 @@
         "manage_apps"
       ]
     },
+    "GET /api/studio-apps/:id/tests/:testId/baseline": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/tests/data": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "GET /api/studio-apps/:id/triggers": {
       "gate": "permission",
       "anyOf": [
@@ -3416,6 +3452,13 @@
         "manage_apps"
       ]
     },
+    "GET /api/studio-apps/:id/warehouse/activity": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "GET /api/studio-apps/:id/warehouse/ai-values": {
       "gate": "permission",
       "anyOf": [
@@ -3430,7 +3473,42 @@
         "manage_apps"
       ]
     },
+    "GET /api/studio-apps/:id/warehouse/databases/connections": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/warehouse/graph": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "GET /api/studio-apps/:id/warehouse/integrations": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/warehouse/models": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/warehouse/models/:tableId/speed": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "GET /api/studio-apps/:id/warehouse/privacy": {
       "gate": "permission",
       "anyOf": [
         "all",
@@ -3452,6 +3530,38 @@
       ]
     },
     "GET /api/studio-apps/catalog": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/libraries": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/libraries/:libraryId": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/libraries/:libraryId/releases": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
+    "GET /api/studio-apps/libraries/:libraryId/releases/:releaseHash": {
       "gate": "permission",
       "anyOf": [
         "all",
@@ -3505,6 +3615,10 @@
         "manage_apps",
         "use_apps"
       ]
+    },
+    "GET /api/studio-code-admin/vendors": {
+      "gate": "platform",
+      "via": "superAdmin"
     },
     "GET /api/studio-documents": {
       "gate": "auth"
@@ -5117,9 +5231,6 @@
       "via": "superAdmin"
     },
     "POST /ai/direct/conversations/:id/session-skills/:skillId/import": {
-      "gate": "auth"
-    },
-    "POST /ai/direct/conversations/:id/session-skills/regenerate": {
       "gate": "auth"
     },
     "POST /ai/firebird/test": {
@@ -7086,6 +7197,13 @@
         "use_apps"
       ]
     },
+    "POST /api/studio-apps/:id/code/check-step": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "POST /api/studio-apps/:id/code/errors": {
       "gate": "permission",
       "anyOf": [
@@ -7194,6 +7312,14 @@
       "anyOf": [
         "all",
         "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/data/export-view": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
       ]
     },
     "POST /api/studio-apps/:id/data/field-changes/:changeId/cancel": {
@@ -7384,7 +7510,21 @@
         "manage_apps"
       ]
     },
+    "POST /api/studio-apps/:id/tests/:testId/baseline/approve": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "POST /api/studio-apps/:id/tests/:testId/confirm": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/tests/data/propose": {
       "gate": "permission",
       "anyOf": [
         "all",
@@ -7427,6 +7567,279 @@
       ]
     },
     "POST /api/studio-apps/:id/warehouse/ai-values": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/databases/browse": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/databases/connections": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/databases/test": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/key-map": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/key-map/preview": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/access": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/bridge": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/checks": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/compare": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/grain": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/held": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/history": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/link": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/link-check": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/make-model": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/picture": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/quarantine": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/rebuild": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/rebuild-preview": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/recipe": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/refresh": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/shape": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/speed": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/split": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/:tableId/split/preview": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/impact": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/models/preview": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/privacy/erasure": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/privacy/erasure/preview": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/privacy/marks": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/privacy/scan": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/privacy/view-as": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/query/column-check": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/query/column-suggest": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/query/measure": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/query/profile": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/sources/:sourceId/file": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/:id/warehouse/sources/:sourceId/inbox": {
       "gate": "permission",
       "anyOf": [
         "all",
@@ -7503,7 +7916,28 @@
         "manage_apps"
       ]
     },
+    "POST /api/studio-apps/builder/team/stream": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "POST /api/studio-apps/import": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/libraries": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "POST /api/studio-apps/libraries/:libraryId/releases": {
       "gate": "permission",
       "anyOf": [
         "all",
@@ -7637,6 +8071,10 @@
     "POST /api/studio-documents/sheets": {
       "gate": "middleware",
       "via": "requireSheets"
+    },
+    "POST /api/studio-warehouse/inbox/:inboxId": {
+      "gate": "open",
+      "reason": "the address of the inbox of a push source of an app's warehouse: another system sends events without a session, and the bearer secret of the address is the credential (only its sha-256 is stored, compared in constant time; an address nobody made is compared against a decoy). An unknown address, a wrong secret, an unconfirmed or paused source and a warehouse that is off are the same 404; named per-address and per-caller rate limits, a body limit, and the event is reduced to the raw table's own columns before it is stored; the address row, never the request, names the app and the source."
     },
     "POST /api/studio-warehouse/orgs/:orgId/declaration": {
       "gate": "scope",
@@ -8724,6 +9162,9 @@
       "gate": "platform",
       "via": "superAdmin"
     },
+    "PUT /api/languages/user/locale": {
+      "gate": "auth"
+    },
     "PUT /api/mcp-library/me/:id/credential": {
       "gate": "auth"
     },
@@ -8912,6 +9353,14 @@
         "use_apps"
       ]
     },
+    "PUT /api/studio-apps/:id/data/report-delivery/me": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps",
+        "use_apps"
+      ]
+    },
     "PUT /api/studio-apps/:id/datasets/:datasetId": {
       "gate": "permission",
       "anyOf": [
@@ -8963,12 +9412,30 @@
         "manage_apps"
       ]
     },
+    "PUT /api/studio-apps/:id/tests/data": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
     "PUT /api/studio-apps/:id/triggers/:triggerId": {
       "gate": "permission",
       "anyOf": [
         "all",
         "manage_apps"
       ]
+    },
+    "PUT /api/studio-apps/libraries/:libraryId": {
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "manage_apps"
+      ]
+    },
+    "PUT /api/studio-code-admin/vendors": {
+      "gate": "platform",
+      "via": "superAdmin"
     },
     "PUT /api/studio-documents/:id/sharing": {
       "gate": "auth"

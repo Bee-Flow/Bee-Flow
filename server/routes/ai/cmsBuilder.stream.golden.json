@@ -13,7 +13,7 @@
     "model_selected",
     {
      "modelId": "test-model-large",
-     "tier": "standard"
+     "tier": "thinking"
     }
    ],
    [
@@ -638,7 +638,7 @@
    {
     "siteId": "pj#1",
     "sessionId": "cms_<time>",
-    "tier": "standard",
+    "tier": "thinking",
     "iterations": 2,
     "toolCallCount": 4,
     "mutatingToolCalls": 2,
@@ -716,7 +716,7 @@
     ]
    },
    "updatedAt": "<time>",
-   "lastTier": "standard"
+   "lastTier": "thinking"
   },
   "pages": [
    "Home",
@@ -737,7 +737,7 @@
     "model_selected",
     {
      "modelId": "test-model-large",
-     "tier": "standard"
+     "tier": "thinking"
     }
    ],
    [
@@ -921,7 +921,7 @@
   "classifierRuns": [
    [
     "fast",
-    "standard"
+    "thinking"
    ]
   ],
   "observed": [],
@@ -929,7 +929,7 @@
    {
     "siteId": "pj#1",
     "sessionId": "cms_<time>",
-    "tier": "standard",
+    "tier": "thinking",
     "iterations": 2,
     "toolCallCount": 3,
     "mutatingToolCalls": 0,
@@ -990,7 +990,7 @@
    ],
    "lastValidation": null,
    "updatedAt": "<time>",
-   "lastTier": "standard"
+   "lastTier": "thinking"
   },
   "pages": [
    "Home"
@@ -1717,7 +1717,7 @@
   "classifierRuns": [
    [
     "fast",
-    "standard"
+    "thinking"
    ]
   ],
   "observed": [],
@@ -2017,7 +2017,7 @@
   "classifierRuns": [
    [
     "fast",
-    "standard"
+    "thinking"
    ]
   ],
   "observed": [],
@@ -3589,7 +3589,7 @@
   "classifierRuns": [
    [
     "fast",
-    "standard"
+    "thinking"
    ]
   ],
   "observed": [],
@@ -3823,7 +3823,7 @@
     "model_selected",
     {
      "modelId": "test-model-large",
-     "tier": "standard"
+     "tier": "thinking"
     }
    ],
    [
@@ -3884,7 +3884,7 @@
   "classifierRuns": [
    [
     "fast",
-    "standard"
+    "thinking"
    ]
   ],
   "observed": [],
@@ -3892,7 +3892,7 @@
    {
     "siteId": "pj#1",
     "sessionId": "cms_<time>",
-    "tier": "standard",
+    "tier": "thinking",
     "iterations": 0,
     "toolCallCount": 0,
     "mutatingToolCalls": 0,
@@ -3953,7 +3953,7 @@
    ],
    "lastValidation": null,
    "updatedAt": "<time>",
-   "lastTier": "standard"
+   "lastTier": "thinking"
   },
   "pages": [
    "Home"

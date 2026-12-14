@@ -14,10 +14,11 @@
  *   - Answers are sized for the builder (resultFit.mts) and worded for it; audit rows are named
  *     studio_app_builder_*.
  *
- * Access is the MCP rule, taken at call time: running (app_run_action, app_run_tests) is for the
- * app owner only, since a run uses the owner's mailbox, connectors and AI budget; saving a test
- * and reading the run log need edit access. Runs are logged in the app's run log like an MCP
- * test run.
+ * Access is the MCP rule, taken at call time: app_run_action is for the app owner only, since a run
+ * uses the owner's mailbox, connectors and AI budget; app_run_tests runs in the app's test twin,
+ * where nothing acts as the owner, so whoever may edit the app runs it (appTests/runTests.mts);
+ * saving a test and reading the run log need edit access. Runs are logged in the app's run log
+ * like an MCP test run.
  */
 
 import { createRequire } from 'node:module';
@@ -26,9 +27,11 @@ import type { App, RunDeps } from '../mcpRunAction.mts';
 import { defaultTestDeps, listTests, runTests, saveTest, upsertTest } from '../appTests/runTests.mts';
 import type { TestDeps } from '../appTests/runTests.mts';
 import { applyProposal, prepareProposal } from '../appTests/proposals.mts';
+import { approveBaseline, proposeBaseline } from '../appTests/baselineApproval.mts';
 import { getRun, listRuns } from '../mcpRunLog.mts';
 import type { RunLogDeps } from '../mcpRunLog.mts';
 import { fitToolResult } from './resultFit.mts';
+import { takeTurnRender } from '../screenRenderer.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -132,9 +135,51 @@ export async function builderSaveTest(draftWrap: unknown, args: unknown, deps: B
 export async function builderRunTests(draftWrap: unknown, args: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
     const target = draftTarget(draftWrap);
     if ('error' in target) return target;
-    const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'owner', 'app_run_tests');
+    // A run happens in the app's test twin, where nothing acts as the owner: an editor runs it (the
+    // runner refuses anyone but the owner on a server without a twin).
+    const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_run_tests');
     if (denied) return denied;
     return fitToolResult(await runTests(mcpArgs(args, String(target.appId), ['tier', 'only', 'actionIds', 'names']), String(target.userId), deps.tests));
+}
+
+/**
+ * app_propose_baseline in the builder: the screen test runs once and its drawing waits as a proposal
+ * (appTests/baselineApproval.mts); the loop holds it as a card a person answers.
+ */
+export async function builderProposeBaseline(draftWrap: unknown, args: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
+    const target = draftTarget(draftWrap);
+    if ('error' in target) return target;
+    const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_propose_baseline');
+    if (denied) return denied;
+    return fitToolResult(await proposeBaseline(mcpArgs(args, String(target.appId), ['testId']), String(target.userId), deps.tests));
+}
+
+/** The person answered the card of a proposed baseline with "apply": it becomes the baseline, as their approval. */
+export async function applyHeldBaseline(draftWrap: unknown, held: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
+    const target = draftTarget(draftWrap);
+    if ('error' in target) return target;
+    const h = held !== null && typeof held === 'object' ? held as Obj : {};
+    return approveBaseline(String(target.appId), String(h.testId ?? ''), String(target.userId), typeof h.revision === 'number' ? h.revision : undefined, deps.tests);
+}
+
+/** app_propose_test_data in the builder: edge rows and the frame of each table, from the data model alone. */
+export async function builderProposeTestData(draftWrap: unknown, args: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
+    const target = draftTarget(draftWrap);
+    if ('error' in target) return target;
+    const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_propose_test_data');
+    if (denied) return denied;
+    const { proposeTestDataTool } = nodeRequire('../appTests/testData.mts') as typeof import('../appTests/testData.mts');
+    return fitToolResult(await proposeTestDataTool(mcpArgs(args, String(target.appId), ['tables', 'rows']), String(target.userId), deps.tests));
+}
+
+/** app_upsert_test_data in the builder: the AI writes test data (rows per table, personas), never a row of the app. */
+export async function builderUpsertTestData(draftWrap: unknown, args: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
+    const target = draftTarget(draftWrap);
+    if ('error' in target) return target;
+    const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_upsert_test_data');
+    if (denied) return denied;
+    const { upsertTestDataTool } = nodeRequire('../appTests/testData.mts') as typeof import('../appTests/testData.mts');
+    return fitToolResult(await upsertTestDataTool(mcpArgs(args, String(target.appId), ['set', 'rows', 'personas']), String(target.userId), deps.tests));
 }
 
 export async function builderListTests(draftWrap: unknown, args: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
@@ -145,13 +190,43 @@ export async function builderListTests(draftWrap: unknown, args: unknown, deps: 
     return fitToolResult(await listTests(mcpArgs(args, String(target.appId), ['kind', 'status']), String(target.userId), deps.tests));
 }
 
+/** Report just the checks, never the rendered text, sample rows or mock responses. */
+function componentFeedback(result: Obj, id: string): Obj {
+    const test = Array.isArray(result.tests) ? result.tests[0] : null;
+    if (!isObject(test)) return { status: 'not_run', hint: 'Saved. Verification was unavailable. Check access, limits and the latest revision before retrying.' };
+    if (test.status === 'passed') return { status: 'passed' };
+    const failed = Array.isArray(test.failures) ? test.failures.filter(isObject).map(({ path, op }) => ({ path, op })) : [];
+    const retry = `app_run_tests {only:[${JSON.stringify(id)}]}`;
+    const hint = test.status === 'failed'
+        ? `Check the failed interaction or expectation. Repair the component with app_code_edit and rerun ${retry}. Keep the original checks.`
+        : `Saved without a passing result. Check renderer availability and build status, then retry ${retry}.`;
+    return { status: test.status, ...(test.code ? { code: test.code } : {}), failed, hint };
+}
+
+/** One isolated component test on save, within both the current turn and test runner budgets. */
+async function checkSavedComponent(saved: Obj, wrap: Obj, deps: TestDeps): Promise<Obj> {
+    const t = saved.test;
+    if (!isObject(t) || t.kind !== 'component' || typeof t.id !== 'string' || typeof t.revision !== 'number') return saved;
+    const spent = takeTurnRender(wrap);
+    if (spent) return { ...saved, verification: { status: 'not_run', hint: spent } };
+    try {
+        const result = await runTests({ appId: wrap.appId, tier: 'full', only: [t.id] }, String(wrap.userId), deps, { id: t.id, revision: t.revision });
+        const verification = componentFeedback(result, t.id);
+        return { ...saved, test: { ...t, status: verification.status }, verification };
+    } catch {
+        // A renderer or store failure after the write must not send the model into a second save.
+        return { ...saved, verification: { status: 'not_run', hint: 'Saved. Verification failed to finish. Retry with app_run_tests.' } };
+    }
+}
+
 /** app_upsert_test in the builder: written by the AI, so it adds to a saved test and never takes away. */
 export async function builderUpsertTest(draftWrap: unknown, args: unknown, deps: BuilderRunDeps = builderRunDeps()): Promise<Obj> {
     const target = draftTarget(draftWrap);
     if ('error' in target) return target;
     const denied = await refusal(deps.run, String(target.appId), String(target.userId), 'editor', 'app_upsert_test');
     if (denied) return denied;
-    return fitToolResult(await upsertTest(writeArgs(args, String(target.appId)), String(target.userId), deps.tests, 'ai'));
+    const saved = await upsertTest(writeArgs(args, String(target.appId)), String(target.userId), deps.tests, 'ai');
+    return fitToolResult(saved.ok && isObject(draftWrap) ? await checkSavedComponent(saved, draftWrap, deps.tests) : saved);
 }
 
 /**

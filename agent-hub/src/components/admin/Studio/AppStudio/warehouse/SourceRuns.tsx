@@ -20,10 +20,13 @@ export default function SourceRuns({ api, appId, source, heading = true }: { api
     const runs: DataRun[] = q.data ?? [];
     const title = t('studio_warehouse.runs.title', 'Loads of {name}', { name: source.name });
     return (
-        <section aria-label={title}>
+        <section className="studio-load-history" aria-label={title}>
             {heading ? <h3 className="mb-1 text-sm font-medium text-[var(--text-primary)]">{title}</h3> : null}
-            {!runs.length ? <p className={MUTED}>{t('studio_warehouse.runs.none', 'This source has not loaded yet.')}</p> : (
-                <table className="w-full text-xs text-[var(--text-secondary)]">
+            {q.error ? <p className={MUTED} role="alert">{t('studio_workspace.runsUnavailable', 'Load history is unavailable.')}</p> : null}
+            {q.isPending ? <p className={MUTED}>{t('studio_warehouse.loading', 'Loading the sources…')}</p> : null}
+            {!runs.length && !q.isPending && !q.error ? <p className={MUTED}>{t('studio_warehouse.runs.none', 'This source has not loaded yet.')}</p> : null}
+            {runs.length ? (
+                <div className="overflow-x-auto"><table className="w-full text-xs text-[var(--text-secondary)]">
                     <thead>
                         <tr className="text-[var(--text-tertiary)]">
                             <th className={CELL}>{t('studio_warehouse.runs.col.status', 'Status')}</th>
@@ -44,8 +47,8 @@ export default function SourceRuns({ api, appId, source, heading = true }: { api
                             </tr>
                         ))}
                     </tbody>
-                </table>
-            )}
+                </table></div>
+            ) : null}
         </section>
     );
 }

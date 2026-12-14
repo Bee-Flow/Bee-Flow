@@ -69,8 +69,7 @@ export function useCommandActions({
                 : t('studio_apps_effects.cmd_advanced_on', 'Turn Advanced mode on'),
             run: () => setAdvanced(!advanced),
         });
-        // The Logic view is an Advanced mode view: opening it from here turns the mode on first.
-        acts.push({ id: 'cmd-logic', group: app, label: t('app_studio.cmd.open_logic', 'Open Logic'), run: () => { setAdvanced(true); selectView('logic'); } });
+        acts.push({ id: 'cmd-logic', group: app, label: t('app_studio.cmd.open_logic', 'Open Logic'), run: () => selectView('logic') });
         acts.push({ id: 'cmd-runs', group: app, label: t('studio_apps_effects.run_history', 'Run history'), run: () => selectView('logic', { tab: 'runs' }) });
         acts.push({ id: 'cmd-roles', group: app, label: t('app_studio.cmd.open_roles', 'Open Roles & access'), run: () => selectView('roles') });
         acts.push({ id: 'cmd-versions', group: app, label: t('app_studio.header.version_history', 'Version history'), run: openVersions });

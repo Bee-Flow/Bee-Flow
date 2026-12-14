@@ -528,8 +528,7 @@ app.use('/api/webpages', requireModule('webpages'), requireCapability('webpages'
 const { requireAnyPermission } = require('./auth/permissions');
 const { requireManageApps, requireAppsUse, useBuildGrant } = require('./routes/studioApps/access');
 useBuildGrant(requireCapability('app_studio')); // building an app: the person's own App Studio grant
-// Both the published directory and Studio use this API. Each resource still checks its audience or owner.
-app.use('/api/studio-apps', requireAnyPermission('use_apps', 'manage_apps'));
+app.use('/api/studio-apps', requireAnyPermission('use_apps', 'manage_apps')); // both the published directory and Studio use this API; each resource still checks its audience or owner
 app.use('/api/studio-apps/builder', requireModule('apps'), requireCapability('app_studio'), requireManageApps, requireTraining('apps'), require('./routes/ai/appStudioBuilder'));
 // Usage aggregate (APPS-08): GET /usage-counts, read-only and org-scoped. Mounted BEFORE the CRUD
 // router for the same reason the builder router is: otherwise studioApps.js's GET /:id captures it.
@@ -537,8 +536,9 @@ app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./ro
 app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, requireTraining('apps'), require('./routes/studioApps'));
 app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppsRun'));
 app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppData'));
-app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppConnectors'), require('./routes/studioAppMailImport.mts').studioAppMailImportRouter, require('./routes/studioAppDerive.mts').studioAppDeriveRouter, require('./routes/studioWarehouse.mts').studioWarehouseRouter);
-app.use('/api/studio-warehouse', requireModule('apps'), require('./routes/studioWarehouseOrg.mts').studioWarehouseOrgRouter); // an organisation's warehouse declaration; requireAuth and requireOrgAdmin on each route
+app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppConnectors'), require('./routes/studioAppMailImport.mts').studioAppMailImportRouter, require('./routes/studioAppDerive.mts').studioAppDeriveRouter, require('./routes/studioWarehouse.mts').studioWarehouseRouter, require('./routes/studioWarehouseQuery.mts').studioWarehouseQueryRouter, require('./routes/studioWarehouseSplit.mts').studioWarehouseSplitRouter, require('./routes/studioWarehouseSpeed.mts').studioWarehouseSpeedRouter, require('./routes/studioWarehousePrivacy.mts').studioWarehousePrivacyRouter, require('./routes/studioWarehouseTime.mts').studioWarehouseTimeRouter, require('./routes/studioWarehouseActivity.mts').studioWarehouseActivityRouter, require('./routes/studioWarehouseRebuild.mts').studioWarehouseRebuildRouter);
+app.use('/api/studio-warehouse', requireModule('apps'), require('./routes/studioWarehouseOrg.mts').studioWarehouseOrgRouter, require('./routes/studioWarehouseInbox.mts').studioWarehouseInboxRouter); // an organisation's warehouse declaration (requireAuth and requireOrgAdmin on each route) and the inbox addresses of pushed sources (the secret of the address is the credential)
+app.use('/api/studio-code-admin', requireModule('apps'), require('./routes/studioCodeAdmin.mts').makeVendorAdminRouter()); // the instance administrator's switches of the fixed package of app code; requireSuperAdmin on each route
 app.use('/api/studio-apps', requireModule('apps'), requireAppsUse, require('./routes/studioAppFiles'), require('./routes/studioAppAssets.mts').studioAppAssetsRouter);
 // LARGE datasets (multi-GB genome files): multipart upload + status, on
 // /:id/large-datasets. Not /:id/datasets: that is studioAppData's BI datasets
@@ -664,7 +664,7 @@ app.use('/api/support-inbox', requireModule('support'), requireCapability('suppo
 app.use('/api/kb', requireTraining('knowledge'), require('./routes/knowledgeBases'));
 app.use('/api/search', require('./routes/globalSearch.mts').globalSearchRouter); // Ctrl+K search: GET / only, ahead of the service below
 if (process.env.SEARCH_ROUTER_ENABLED !== '0') app.use('/api/search', require('./routes/search')); // see routes/search.js header
-app.use('/api/languages', require('./routes/admin/languageRoutes'));
+app.use('/api/languages', require('./routes/admin/languageRoutes'), require('./routes/ownLanguage.mts').makeOwnLanguageRouter()); // then PUT /user/locale: the person's own language
 app.use('/api/icons', require('./routes/icons'));
 app.use('/api/branding', require('./routes/branding'));
 

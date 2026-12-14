@@ -6,6 +6,7 @@
  * validate against.
  */
 
+const { ALL_APP_DESIGN_PRESETS } = require('../../appStudio/appDesignPresets');
 const { z, worded, bodyOf, queryOf, closedObject, choice, wholeNumber, typeError } = require('../../core/http/schemaParts');
 
 // ── What the app-management routes accept ────────────────────────────
@@ -32,7 +33,8 @@ const CreateAppBody = bodyOf({
     icon: nullableText('icon', 200),
     accentColor: nullableText('accentColor', 64),
     templateId: nullableText('templateId', 200),
-}, 'Creating an app');
+    designPreset: choice(ALL_APP_DESIGN_PRESETS.map((preset) => preset.id), 'Choose one of the Studio design presets.').optional(),
+}, 'Creating an app').refine((body) => !body.templateId || !body.designPreset, { message: 'A template already includes its own design.' });
 const UpdateAppBody = bodyOf({
     name: appText('name must be a non-empty string', 500).optional(),
     description: nullableText('description', 10_000),

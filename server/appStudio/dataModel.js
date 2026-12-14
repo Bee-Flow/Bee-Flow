@@ -186,6 +186,12 @@ module.exports = {
     },
     // A save that adds or changes warehouse words (warehouse/saveGate.mts): the switch, the consent, the engine.
     warehouseSaveRefusal: (/** @type {Parameters<typeof import('./warehouse/saveGate.mts').warehouseSaveRefusal>[0]} */ ctx) => require('./warehouse/saveGate.mts').warehouseSaveRefusal(ctx),
+    // A new model table starts with the owner, whatever access it came with (warehouse/modelAccess.mts).
+    warehouseLockNew: (/** @type {unknown} */ previous, /** @type {Record<string, unknown>} */ next) => require('./warehouse/modelAccess.mts').lockNewModelAccess(previous, next),
+    // The host of every database source, from the owner's saved connection; a host a client sent is replaced (warehouse/databasePin.mts).
+    warehousePinHosts: (/** @type {string} */ ownerId, /** @type {Record<string, unknown>} */ next) => require('./warehouse/databasePin.mts').pinDatabaseHosts(ownerId, next),
+    // Before the plan of a save on Postgres: a table stored per month whose date the save retypes or removes goes back to plain (warehouse/monthSave.mts).
+    warehouseBeforePlan: (/** @type {unknown} */ previous, /** @type {unknown} */ next) => require('./warehouse/monthSave.mts').plainBeforePlan(previous, next),
     // After that save, in its transaction: the sources' schedules onto their rows (warehouse/sourceState.mts).
     warehouseAfterSave: (/** @type {Parameters<typeof import('./warehouse/saveGate.mts').warehouseAfterSave>[0]} */ ctx) => require('./warehouse/saveGate.mts').warehouseAfterSave(ctx),
     // The calendar's part of every save (dataModel/measureCalendarSave.mts), for the store's measure audit wrapper.

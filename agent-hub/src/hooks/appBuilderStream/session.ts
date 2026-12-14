@@ -2,6 +2,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { BuilderMessage, BuilderTodo, BuilderTurn, BuilderValidation } from '../builderStream';
 import { finalizeStreaming, openTurn } from '../builderStream';
 import type { AppBuilderSendOptions, BuilderToolDraft, ReviewQuestion, ReviewQuestionChange } from './types';
+import { restoreTeamRun, waitingPlanId } from './team';
 
 /** The saved-session snapshot GET /builder/session/:appId hands back. */
 interface RestoredSnapshot {
@@ -12,6 +13,8 @@ interface RestoredSnapshot {
     checkpoints?: unknown;
     todos?: unknown;
     reviewQuestions?: unknown;
+    /** The team plan that waits for the person's start (the server keeps it; here only its id matters). */
+    teamPlan?: unknown;
 }
 
 const isChange = (c: unknown): c is ReviewQuestionChange => !!c && typeof c === 'object'
@@ -43,12 +46,15 @@ export interface RestoreSetters {
     setReviewQuestions: Dispatch<SetStateAction<ReviewQuestion[] | null>>;
     setCheckpoints: Dispatch<SetStateAction<unknown[]>>;
     setTodos: Dispatch<SetStateAction<BuilderTodo[]>>;
+    setWaitingTeamPlan?: Dispatch<SetStateAction<string | null>>;
 }
 
 /** Rehydrate the transcript, plan, checkpoints and checklist from a saved snapshot. */
 export function applyBuilderSnapshot(snap: RestoredSnapshot, s: RestoreSetters): void {
     if (Array.isArray(snap.messages)) {
-        const restored: BuilderMessage[] = snap.messages.filter((m: unknown) => m && typeof m === 'object');
+        // A reply of a team run carries the run as it was kept: only a well-formed one is shown again.
+        const restored: BuilderMessage[] = snap.messages.filter((m: unknown) => m && typeof m === 'object')
+            .map((m) => (m.teamRun === undefined ? m : { ...m, teamRun: restoreTeamRun(m.teamRun) ?? undefined }));
         // A turn may have started while this request was in flight —
         // restore the history IN FRONT of it, never over it.
         s.setMessages((live) => (live.length ? [...restored, ...live] : restored));
@@ -64,6 +70,8 @@ export function applyBuilderSnapshot(snap: RestoredSnapshot, s: RestoreSetters):
     if (snap.pendingPlan && typeof snap.pendingPlan === 'object') {
         s.setPendingPlan(snap.pendingPlan);
     }
+    // A team plan that waited for a start still waits after a reload.
+    s.setWaitingTeamPlan?.(waitingPlanId(snap.teamPlan));
     const restoredQuestions = cleanReviewQuestions(snap.reviewQuestions);
     if (restoredQuestions) s.setReviewQuestions(restoredQuestions);
     if (Array.isArray(snap.checkpoints)) {

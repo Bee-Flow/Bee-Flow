@@ -93,8 +93,9 @@ const SCANS = Object.freeze({
         // uses the base in its PUBLISHED version still breaks if it goes.
         sql: `SELECT id, name AS title, user_id AS owner_id, updated_at AS last_at
                 FROM studio_apps
-               WHERE jsonb_path_exists(COALESCE(definition, '{}'::jsonb), '$.**.knowledgeBaseIds[*] ? (@ == $id)', jsonb_build_object('id', $1::text))
-                  OR jsonb_path_exists(COALESCE(published_definition, '{}'::jsonb), '$.**.knowledgeBaseIds[*] ? (@ == $id)', jsonb_build_object('id', $1::text))`,
+               WHERE twin_of IS NULL
+                 AND (jsonb_path_exists(COALESCE(definition, '{}'::jsonb), '$.**.knowledgeBaseIds[*] ? (@ == $id)', jsonb_build_object('id', $1::text))
+                  OR jsonb_path_exists(COALESCE(published_definition, '{}'::jsonb), '$.**.knowledgeBaseIds[*] ? (@ == $id)', jsonb_build_object('id', $1::text)))`,
         params: (kbId) => [kbId],
         role: 'answer_block',
     },

@@ -1,9 +1,10 @@
+import './reportFilters.css';
 import { Search } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
-import { useRuntime } from '../RuntimeContext';
+import { useFilterBar, type FilterField, type FilterValue } from './useFilterBar';
 import { EmptyText, INPUT_CLASS, inputStyle } from '../uiBits';
 import type { NodeProps } from './appNode.types';
+import { REPORT_CONTROL_TYPES, ReportControl } from './ReportFilterControls';
 
 /**
  * App Studio runtime — 'filter_bar'. Spec: server/appStudio/componentSpecs.js.
@@ -21,66 +22,32 @@ import type { NodeProps } from './appNode.types';
  * component's data cache key, so publishing per keystroke means one server
  * query per character. Discrete controls (select/toggle/date) can't storm and
  * publish at once — which also flushes any text still waiting.
+ *
+ * With `target: 'screen'` the bar is also the filter of a report: each control that names a `path`
+ * becomes a filter of the whole screen (`ui.filters.<screen>`, reportClauses.ts), which every number,
+ * chart and table of the screen that reads measures follows when it can. `vars.filters` is written
+ * either way, so a formula that reads it keeps working.
  */
 
-const noop = () => {};
-const PUBLISH_DEBOUNCE_MS = 300;
-
-interface FilterField {
-    name: string;
-    label?: string | null;
-    type?: string;
-    options?: { value?: string; label?: string; }[];
-}
-
-type FilterValues = Record<string, string | boolean>;
-
-export default function AppFilterBar({ node }: NodeProps<{ fields?: FilterField[]; }>) {
+export default function AppFilterBar({ node }: NodeProps<{ fields?: FilterField[]; target?: string; }>) {
     const { t } = useTranslation();
-    const runtime = useRuntime();
-    const setVar = typeof runtime.setVar === 'function' ? runtime.setVar : noop;
-    const disabled = runtime.mode === 'edit';
     const fields = (Array.isArray(node.props?.fields) ? node.props.fields : [])
         .filter((f: FilterField) => f && typeof f.name === 'string' && f.name);
-
-    const [values, setValues] = useState<FilterValues>({});
-    const timerRef = useRef<NodeJS.Timeout>(null);
-    const pendingRef = useRef<FilterValues>(null);
-    // Read at fire time: setVar's identity changes with the runtime value.
-    const setVarRef = useRef(setVar);
-    useEffect(() => { setVarRef.current = setVar; });
-    useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
-
-    if (fields.length === 0) return <EmptyText text={t('studio_apps_runtime.filter_bar.empty', 'No filters configured yet.')} />;
-
-    const publish = (next: FilterValues, immediate: boolean) => {
-        if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
-        if (immediate) { setVarRef.current('filters', next); return; }
-        pendingRef.current = next;
-        timerRef.current = setTimeout(() => {
-            timerRef.current = null;
-            setVarRef.current('filters', pendingRef.current);
-        }, PUBLISH_DEBOUNCE_MS);
-    };
-
-    const commit = (name: string, value: string | boolean, immediate: boolean = false) => {
-        const next = { ...values };
-        if (value === '' || value === null || value === undefined) delete next[name];
-        else next[name] = value;
-        setValues(next);
-        publish(next, immediate);
-    };
+    const { values, commit, disabled, clearAll, dirty, othersOf } = useFilterBar(node.id, fields, node.props?.target);
+    if (!fields.length) return <EmptyText text={t('studio_apps_runtime.filter_bar.empty', 'No filters configured yet.')} />;
 
     const size = node.style?.size || 'md';
     const ctlCls = `${INPUT_CLASS} ${size === 'sm' ? 'text-xs px-2 py-1' : ''}`;
 
     return (
-        <div className="flex flex-wrap items-end gap-3 bfa-filter_bar__root" data-app-filterbar="true">
+        <div className="flex flex-wrap items-end gap-3 bfa-filter_bar__root" data-app-filterbar="true" data-report-fields={fields.some((f) => f.path) || undefined}>
             {fields.map((field) => {
                 const { name, label = null, type = 'search', options = [] } = field;
                 const value = values[name] as string;
                 const id = `${node.id}-flt-${name}`;
-                const control = (() => {
+                const control = REPORT_CONTROL_TYPES.includes(type) ? (
+                    <ReportControl type={type} field={field} id={id} size={size} disabled={disabled} value={values[name]} others={othersOf(name)} onChange={(v) => commit(name, v as FilterValue, true)} />
+                ) : (() => {
                     switch (type) {
                         case 'select':
                             return (
@@ -151,7 +118,7 @@ export default function AppFilterBar({ node }: NodeProps<{ fields?: FilterField[
                 })();
 
                 return (
-                    <div key={name} className="flex flex-col gap-1 min-w-0 bfa-filter_bar__field" data-app-filter={name}>
+                    <div key={name} className="flex flex-col gap-1 min-w-0 bfa-filter_bar__field" data-app-filter={name} data-report-control={field.path ? type : undefined}>
                         {label && type !== 'toggle' ? (
                             <label htmlFor={id} className="text-xs font-medium text-[var(--text-secondary)] bfa-filter_bar__label">
                                 {label}
@@ -161,6 +128,11 @@ export default function AppFilterBar({ node }: NodeProps<{ fields?: FilterField[
                     </div>
                 );
             })}
+            {dirty ? (
+                <button type="button" className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-1.5 py-1.5 self-end bfa-filter_bar__clear" onClick={clearAll}>
+                    {t('studio_reports.filter.clear_all', 'Clear filters')}
+                </button>
+            ) : null}
         </div>
     );
 }

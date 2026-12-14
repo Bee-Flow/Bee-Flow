@@ -321,12 +321,6 @@ function buildUpdateMeta(t) {
         updateMeta.conversationSummary = t.conversationSummary || null;
         updateMeta.summaryUpTo = t.conversationSummaryUpTo || 0;
     }
-    if (t.isStandardTier && t.sessionSkills.length > 0) {
-        updateMeta.sessionSkills = t.sessionSkills;
-        updateMeta.activatedSessionSkillIds = t.activatedSessionSkillIds;
-        updateMeta.completedSessionSkillIds = t.completedSessionSkillIds;
-        updateMeta.sessionSkillsCompletions = t.sessionSkillsCompletions;
-    }
     // Progressive tool disclosure: remember which heavy integration groups
     // this conversation expanded so later turns send them eager.
     if (t.activatedToolGroups.size > 0) {

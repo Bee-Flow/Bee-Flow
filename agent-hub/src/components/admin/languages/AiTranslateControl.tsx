@@ -26,7 +26,7 @@ import { Button } from '@/ui/Button';
 import { Select } from '@/ui/fields';
 
 /** Orchestration modes and custom tiers: not one translating model. */
-const NOT_A_TRANSLATION_TIER = new Set(['auto', 'standard', 'swarm']);
+const NOT_A_TRANSLATION_TIER = new Set(['auto', 'swarm']);
 
 /** The configured tiers a translation can run on, in the canonical order. */
 function translationTierKeys(tiers: Record<string, unknown>): string[] {

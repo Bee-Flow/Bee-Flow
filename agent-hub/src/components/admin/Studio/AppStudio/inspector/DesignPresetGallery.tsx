@@ -1,3 +1,4 @@
+import DesignPreview from '../creation/DesignPreview';
 import { APP_DESIGN_PRESETS } from '../runtime/appDesignPresets';
 import { FONT_STACKS } from '../runtime/appDesign';
 import useTranslation from '@/hooks/useTranslation';
@@ -12,34 +13,8 @@ import { presetDescription } from './designPresetText';
  * reference, so editing a preset later can't silently restyle an app somebody
  * already shipped.
  *
- * Each card previews what it does rather than naming it: the accent colour, a
- * surface chip carrying that preset's corner radius and depth, 'Aa' in the
- * preset's actual typeface, and a glyph for tabs vs sidebar.
+ * The layout thumbnail shares its visual language with the AI brief.
  */
-
-const RADIUS_PX: Record<string, string> = { none: '0px', sm: '4px', md: '8px', lg: '12px', xl: '16px' };
-const SURFACE_SHADOW: Record<string, string> = {
-    hairline: 'none',
-    flat: 'none',
-    soft: '0 1px 2px rgba(15,20,30,0.10), 0 2px 6px rgba(15,20,30,0.08)',
-    elevated: '0 2px 6px rgba(15,20,30,0.12), 0 8px 20px rgba(15,20,30,0.10)',
-};
-
-function NavGlyph({ style }: { style: string | undefined }) {
-    // Tabs: a bar across the top. Sidebar: a rail down the left.
-    return (
-        <span
-            className="inline-flex h-4 w-5 overflow-hidden [border:1px_solid_var(--border-default)] [border-radius:3px]"
-            aria-hidden="true"
-        >
-            {style === 'sidebar' ? (
-                <span className="h-full w-1.5 bg-[var(--text-muted)]" />
-            ) : (
-                <span className="w-full h-1.5 bg-[var(--text-muted)]" />
-            )}
-        </span>
-    );
-}
 
 export type DesignPreset = (typeof APP_DESIGN_PRESETS)[number];
 
@@ -63,39 +38,13 @@ export default function DesignPresetGallery({ activePreset, onApply, disabled = 
                         disabled={disabled}
                         aria-pressed={isActive}
                         title={presetDescription(preset, t)}
-                        className="flex flex-col gap-1.5 border px-2.5 py-2 text-left transition-colors disabled:opacity-50"
-                        style={{
-                            borderColor: isActive ? 'var(--app-primary, #0F766E)' : 'var(--border-default)',
-                            background: isActive ? 'var(--bg-tertiary)' : 'var(--bg-card)',
-                            borderRadius: '8px',
-                        }}
+                        className="flex min-w-0 flex-col gap-1.5 border rounded-lg p-1.5 text-left transition-colors disabled:opacity-50 hover:bg-[var(--bg-tertiary)] aria-pressed:bg-[var(--bg-tertiary)] aria-pressed:border-[var(--text-primary)] border-[var(--border-default)]"
                     >
-                        <span className="flex items-center gap-1.5">
-                            <span
-                                className="h-4 w-4 shrink-0"
-                                style={{ background: preset.theme.primary, borderRadius: RADIUS_PX[preset.theme.radius] || '8px' }}
-                                aria-hidden="true"
-                            />
-                            <span
-                                className="h-4 w-6 shrink-0"
-                                style={{
-                                    background: 'var(--bg-secondary)',
-                                    borderRadius: RADIUS_PX[preset.theme.radius] || '8px',
-                                    boxShadow: SURFACE_SHADOW[preset.design.surface] || 'none',
-                                    border: preset.design.surface === 'hairline' ? '1px solid var(--border-default)' : 'none',
-                                }}
-                                aria-hidden="true"
-                            />
-                            <span
-                                className="text-xs shrink-0"
-                                style={{ fontFamily: FONT_STACKS[preset.design.font] || undefined, color: 'var(--text-secondary)' }}
-                                aria-hidden="true"
-                            >
-                                Aa
-                            </span>
-                            <NavGlyph style={preset.navStyle} />
+                        <DesignPreview preset={preset} />
+                        <span className="flex w-full items-center gap-1 text-xs text-[var(--text-primary)]">
+                            <span className="grow truncate font-medium">{preset.name}</span>
+                            <span className="shrink-0 text-[var(--text-secondary)]" style={{ fontFamily: FONT_STACKS[preset.design.font] ?? undefined }} aria-hidden>Aa</span>
                         </span>
-                        <span className="text-xs font-medium text-[var(--text-primary)]">{preset.name}</span>
                     </button>
                 );
             })}

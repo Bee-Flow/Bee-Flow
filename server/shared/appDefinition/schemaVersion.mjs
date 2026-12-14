@@ -35,8 +35,8 @@
  * ShapeMarks is `{ keys?, values?, items? }`: the marks of one item shape, `items` holding the
  * marks of a list nested in it. The families of `keys` / `values` are the objects a definition
  * is made of besides props and style (KEY_FAMILIES): a screen, a section, a section's style
- * (a knob newly allowed on sections), a node, the theme, the design, the nav, one nav group
- * and one declared variable.
+ * (a knob newly allowed on sections), a node, the theme, the design, the nav, one nav group,
+ * one declared variable and the pin on the app's code (`code`).
  * The `query` family has values only: `op`, `fn` and `bucket` of a filter clause, an aggregate
  * and a group, wherever a binding or a step field holds one.
  *
@@ -49,7 +49,7 @@ import { queryShapeSince } from './schemaVersionQuery.mjs';
 /** The version every definition written before `since` existed has. */
 export const SCHEMA_VERSION_BASE = 2;
 /** The newest version this build reads. A definition above it is refused, never normalised. */
-export const SCHEMA_VERSION_CURRENT = 4;
+export const SCHEMA_VERSION_CURRENT = 5;
 
 /**
  * @typedef {Record<string, number>} SinceMap
@@ -79,7 +79,7 @@ export const SCHEMA_VERSION_CURRENT = 4;
  */
 
 /** The objects of a definition whose keys and scalar values the `keys` / `values` groups mark. */
-export const KEY_FAMILIES = Object.freeze(['screen', 'section', 'sectionStyle', 'node', 'theme', 'design', 'nav', 'navGroup', 'variable']);
+export const KEY_FAMILIES = Object.freeze(['screen', 'section', 'sectionStyle', 'node', 'theme', 'design', 'nav', 'navGroup', 'variable', 'codePin']);
 /** The family of the query vocabulary: values only (`op`, `fn`, `bucket`). */
 export const QUERY_FAMILY = 'query';
 
@@ -350,5 +350,6 @@ export function requiredSchemaVersion(definition, index, tests) {
         for (const action of Object.values(definition.actions)) max = Math.max(max, actionSince(action, index, tests));
     }
     for (const variable of listOf(definition.variables)) max = Math.max(max, familySince(variable, 'variable', index));
+    max = Math.max(max, familySince(definition.code, 'codePin', index));
     return Math.max(max, lookSince(definition, index));
 }

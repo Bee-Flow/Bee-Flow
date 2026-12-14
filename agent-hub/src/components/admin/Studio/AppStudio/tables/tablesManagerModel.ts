@@ -31,6 +31,11 @@ export interface ModelTable {
     [key: string]: unknown;
 }
 
+// A load or a refresh owns these rows. Editing through the records API will fail.
+export function isWarehouseTable(table: ModelTable | null | undefined): boolean {
+    return table?.layer === 'raw' || table?.layer === 'model';
+}
+
 /** A connector on the model; `sync` names the table(s) it fills. */
 export type ModelConnector = Connector;
 

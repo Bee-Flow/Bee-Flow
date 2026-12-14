@@ -26,6 +26,8 @@ function applySetMeta(draftWrap, args) {
     if (!Object.keys(patch).length && args?.format === undefined) {
         return { error: 'Pass at least one of: name, description, icon or format.' };
     }
+    // The name and description the person chose stay, unless they ask for new ones (./cardMeta.mts).
+    const kept = keepPersonMeta(draftWrap, patch);
     let next = ops.updateMeta(draftWrap.def, patch);
     if (args.format !== undefined) {
         const updated = patchFormat(next, args.format);
@@ -38,7 +40,30 @@ function applySetMeta(draftWrap, args) {
     const result = adoptCanonical(draftWrap, next, {});
     result.meta = { ...draftWrap.def.meta };
     if (args.format !== undefined) result.format = draftWrap.def.format ?? null;
+    if (kept.length) {
+        result._hints = [...(result._hints || []), `The app's ${kept.join(' and ')} stayed as the person chose: change them only when the person asks for it. Do not call app_set_meta for them again this turn.`];
+    }
     return result;
+}
+
+/**
+ * Drops the name and description from a chat turn's patch while the app has a name of its own
+ * and the person did not ask for a new one; answers what was kept.
+ * @param {import('../../builderTools').BuilderDraft & { _personMessage?: string | null }} draftWrap
+ * @param {Record<string, string>} patch
+ * @returns {string[]}
+ */
+function keepPersonMeta(draftWrap, patch) {
+    const { metaWriteAllowed } = require('../cardMeta.mts');
+    const current = draftWrap.def?.meta || {};
+    if (metaWriteAllowed(current.name, draftWrap._personMessage)) return [];
+    /** @type {string[]} */
+    const kept = [];
+    for (const k of ['name', 'description']) {
+        if (k in patch && String(patch[k]).trim() !== String(current[k] ?? '').trim()) kept.push(k);
+        delete patch[k];
+    }
+    return kept;
 }
 
 function patchFormat(definition, raw) {

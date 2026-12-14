@@ -363,3 +363,29 @@ describe('RowRuleEditor — a rule per action, and the person\'s groups', () => 
         expect(saveTableAccess.mock.calls[0][1].rowFilters).toEqual({ member: 'record.org_id == viewer.organizationId' });
     });
 });
+
+describe('RowRuleEditor — opened from a cell of the access grid', () => {
+    it('switches to the table and role of the cell, and asks first when there is an unsaved change', async () => {
+        const user = userEvent.setup();
+        useAppRoles.mockReturnValue({
+            roles: [{ key: 'member', label: 'Member' }, { key: 'manager', label: 'Manager' }],
+            tables: [tasks(), tasks({}, { id: 't2', key: 'notes', name: 'Notes' })],
+            saveTableAccess,
+            savingAccess: false,
+        });
+        const { getByLabelText, getByText, rerender, findByText } = render(<RowRuleEditor appId="a1" />);
+        expect(getByLabelText('Table')).toHaveValue('t1');
+        rerender(<RowRuleEditor appId="a1" focus={{ tableId: 't2', roleKey: 'manager', n: 1 }} />);
+        expect(getByLabelText('Table')).toHaveValue('t2');
+        expect(getByLabelText('Role')).toHaveValue('manager');
+
+        await user.click(getByText('Add a condition'));
+        await user.selectOptions(getByLabelText('Compare with, condition 1'), 'viewer.id');
+        rerender(<RowRuleEditor appId="a1" focus={{ tableId: 't1', roleKey: 'member', n: 2 }} />);
+        expect(await findByText('Discard your unsaved changes?')).toBeInTheDocument();
+        expect(getByLabelText('Table')).toHaveValue('t2');
+        await user.click(getByText('Discard changes'));
+        expect(getByLabelText('Table')).toHaveValue('t1');
+        expect(getByLabelText('Role')).toHaveValue('member');
+    });
+});

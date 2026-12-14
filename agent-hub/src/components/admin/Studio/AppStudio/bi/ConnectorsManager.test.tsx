@@ -55,6 +55,7 @@ vi.mock('@/hooks/useAutomationApi', () => ({
 }));
 vi.mock('@/utils/helpers', () => ({ API_BASE: '', authFetch: vi.fn() }));
 
+import type { Connector } from './connectors/connectorModel';
 import ConnectorsManager, { connectorProblem } from './ConnectorsManager';
 import { authFetch } from '@/utils/helpers';
 import { asMock, partial, stub } from '@/test/mocks';
@@ -67,7 +68,7 @@ import { renderWithClient } from '@/test/render';
  * explicit "Test it", which runs the LAST SAVED connector server-side.
  */
 
-function renderMgr(connectors = [], props = {}) {
+function renderMgr(connectors: Connector[] = [], props = {}) {
     const onChange = vi.fn();
     const utils = renderWithClient(<ConnectorsManager connectors={connectors} onChange={onChange} {...props} />);
     const last = () => onChange.mock.calls.at(-1)?.[0];
@@ -144,7 +145,7 @@ describe('ConnectorsManager — adding one', () => {
         const { onChange, getByRole, queryByRole } = renderMgr(stub<Parameters<typeof renderMgr>[0]>(base));
         expect(queryByRole('radiogroup')).toBeNull();
 
-        await user.click(getByRole('button', { name: /automation or web address/i }));
+        await user.click(getByRole('button', { name: /new connector/i }));
         expect(getByRole('radiogroup', { name: /where should this get its data/i })).toBeTruthy();
 
         await user.click(getByRole('button', { name: /cancel/i }));
@@ -152,9 +153,32 @@ describe('ConnectorsManager — adding one', () => {
         expect(onChange).not.toHaveBeenCalled();
     });
 
-    it('renders a friendly empty state', () => {
-        const { getByText } = renderMgr([]);
-        expect(getByText(/No connectors yet/i)).toBeTruthy();
+    it('opens the connection choices from Add data and preserves existing sources on cancel', async () => {
+        const user = userEvent.setup();
+        const { getByRole, onChange } = renderMgr([{
+            id: 'conn_csv', name: 'Subscriptions', kind: 'file', load: { target: 'tbl_raw', strategy: 'full' },
+        }], { startAdding: true });
+        expect(getByRole('radio', { name: /mailbox/i })).toBeVisible();
+        await user.click(getByRole('button', { name: 'Cancel' }));
+        expect(getByRole('combobox', { name: 'Connector kind' })).toHaveDisplayValue('File');
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('identifies a loaded file and leaves testing and removal to Sources', () => {
+        const { getByRole, getByTestId, queryByRole } = renderMgr([{
+            id: 'conn_input', name: 'Monthly sales', kind: 'file', load: { target: 'tbl_in', strategy: 'full' },
+        }]);
+        const kind = getByRole('combobox', { name: 'Connector kind' });
+        expect(kind).toHaveDisplayValue('File');
+        expect(kind).toBeDisabled();
+        expect(getByTestId('connector-load')).toBeVisible();
+        expect(queryByRole('button', { name: /Delete Monthly sales|Test it/ })).toBeNull();
+    });
+
+    it('opens directly on the source choices without an empty connector list', () => {
+        const { getByRole, queryByText } = renderMgr([]);
+        expect(getByRole('radiogroup', { name: /where should this get its data/i })).toBeVisible();
+        expect(queryByText(/No connectors yet/i)).toBeNull();
     });
 });
 

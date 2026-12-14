@@ -5,6 +5,7 @@ import Toggle from '@/components/shared/Toggle';
 import { RepeatableList, inputCls } from '@/components/admin/product-website/fields';
 import { ConfigureDataButton } from '../../bi/QueryBuilder';
 import { registerInspector } from '../registry';
+import MatrixFields, { type MatrixProps } from './MatrixFields';
 import type { ReactNode } from 'react';
 import type { PanelProps } from '../appDefinition';
 
@@ -18,7 +19,7 @@ interface PivotValue extends PivotDim {
     format?: string;
 }
 
-interface PivotProps {
+interface PivotProps extends MatrixProps {
     source?: unknown;
     rows?: PivotDim[];
     columns?: PivotDim[];
@@ -116,8 +117,9 @@ export default function PivotInspector({ node, definition, onCommit, disabled = 
             </fieldset>
             <Toggle label={t('studio_apps_panels.pivot.show_totals', 'Show totals')} checked={props.showTotals !== false} onChange={(v) => patch({ showTotals: v })} disabled={disabled} size="sm" />
             <TextField label={t('studio_apps_panels.common.empty_text', 'Empty text')} value={props.emptyText} onChange={(v) => patch({ emptyText: v })} disabled={disabled} />
+            <MatrixFields props={props} patch={patch} disabled={disabled} />
         </div>
     );
 }
 
-registerInspector('pivot', PivotInspector, { props: ['source', 'rows', 'columns', 'values', 'showTotals', 'emptyText'], items: { rows: ['key', 'label'], columns: ['key', 'label'], values: ['key', 'agg', 'label', 'format'] } });
+registerInspector('pivot', PivotInspector, { props: ['source', 'rows', 'columns', 'values', 'showTotals', 'emptyText', 'matrixMeasures', 'matrixRows', 'matrixColumns', 'subtotals', 'exportable'], items: { rows: ['key', 'label'], columns: ['key', 'label'], values: ['key', 'agg', 'label', 'format'], matrixRows: ['path', 'date', 'level'], matrixColumns: ['path', 'date', 'level'] } });

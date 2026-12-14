@@ -24,6 +24,8 @@ export default {
     "studio_apps_templates_builtin.app_data_subject_requests.title": "Data subject requests",
     "studio_apps_templates_builtin.app_event_planner.description": "Plan team events on a month calendar and add new ones with a simple form. Events live in your own data table, coloured by category.",
     "studio_apps_templates_builtin.app_event_planner.title": "Event planner",
+    "studio_apps_templates_builtin.app_project_desk.title": "Project desk",
+    "studio_apps_templates_builtin.app_project_desk.description": "Plan jobs, manage capacity and estimate materials and labour. Includes a Dutch team workspace, example projects and an optional AI intake with human review.",
     "studio_apps_templates_builtin.app_field_service.description": "Plan jobs for your technicians: a board with cards you design yourself, overdue work marked in red, a step-by-step booking form, and a summary every weekday morning. Cost prices stay visible to planners only.",
     "studio_apps_templates_builtin.app_field_service.title": "Field service planner",
     "studio_apps_templates_builtin.app_inbound_orders.description": "Orders from your web shop or marketplace arrive through a signed webhook, are checked and tidied on the way in, and land on a pick list with the product, its pictures and the delivery log.",

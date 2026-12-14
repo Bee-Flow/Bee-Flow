@@ -117,7 +117,7 @@ function sanitizeEnabledIntegrations(list) {
  *                      skills (used by the onSkillsActivated callback)
  *   mergedIds        — the capped merged skill id list (diagnostics)
  */
-async function resolveSkillAppAllowlist(/** @type {{ attachedSkillIds?: string[], sessionSkillIds?: string[], agentSkillIds?: string[] | null, activatedSkillIds?: string[], orgId?: string | null, userId?: string | null, forceDynamicSkills?: boolean }} */ { attachedSkillIds = [], sessionSkillIds = [], agentSkillIds = null, activatedSkillIds = [], orgId, userId, forceDynamicSkills = false }) {
+async function resolveSkillAppAllowlist(/** @type {{ attachedSkillIds?: string[], sessionSkillIds?: string[], agentSkillIds?: string[] | null, activatedSkillIds?: string[], orgId?: string | null, userId?: string | null }} */ { attachedSkillIds = [], sessionSkillIds = [], agentSkillIds = null, activatedSkillIds = [], orgId, userId }) {
     const empty = { allowedApps: [], dynamicSkillApps: new Map(), mergedIds: [] };
     if (!orgId) return empty;
     const mergedIds = mergeSkillIds(attachedSkillIds, sessionSkillIds);
@@ -141,9 +141,8 @@ async function resolveSkillAppAllowlist(/** @type {{ attachedSkillIds?: string[]
         const apps = sanitizeEnabledIntegrations(s.enabledIntegrations);
         if (apps.length === 0) continue;
         // Same partition as buildSkillInjection: automation-linked skills are
-        // always dynamic; forceDynamicSkills (Flow tier) demotes everything.
-        const isDynamic = forceDynamicSkills || s.dynamicActivation || !!s.automationId;
-        if (!isDynamic || activatedSet.has(s.id)) {
+        // always dynamic.
+        if (!isDynamicSkill(s) || activatedSet.has(s.id)) {
             apps.forEach(a => allowed.add(a));
         } else {
             dynamicSkillApps.set(s.id, apps);
@@ -155,11 +154,10 @@ async function resolveSkillAppAllowlist(/** @type {{ attachedSkillIds?: string[]
 // ── Structured grants (S1 adapter for the A chain) ───────────────────
 
 /**
- * Same partition everywhere: an automation-linked skill is always dynamic;
- * forceDynamicSkills (Flow tier) demotes everything.
+ * Same partition everywhere: an automation-linked skill is always dynamic.
  */
-function isDynamicSkill(skill, forceDynamicSkills = false) {
-    return forceDynamicSkills || skill.dynamicActivation === true || !!skill.automationId;
+function isDynamicSkill(skill) {
+    return skill.dynamicActivation === true || !!skill.automationId;
 }
 
 /**
@@ -205,7 +203,7 @@ function emptyGrants() {
  *
  * Same inputs and same static/dynamic partition as resolveSkillAppAllowlist.
  */
-async function resolveSkillGrants({ attachedSkillIds = [], sessionSkillIds = [], agentSkillIds = null, activatedSkillIds = [], orgId, userId, forceDynamicSkills = false }) {
+async function resolveSkillGrants({ attachedSkillIds = [], sessionSkillIds = [], agentSkillIds = null, activatedSkillIds = [], orgId, userId }) {
     const empty = emptyGrants();
     if (!orgId) return empty;
     const mergedIds = mergeSkillIds(attachedSkillIds, sessionSkillIds);
@@ -229,7 +227,7 @@ async function resolveSkillGrants({ attachedSkillIds = [], sessionSkillIds = [],
     for (const s of skills) {
         const g = skillGrantsOf(s);
         if (g.automationIds.length === 0 && g.tableRefs.length === 0 && g.kbIds.length === 0) continue;
-        if (!isDynamicSkill(s, forceDynamicSkills) || activatedSet.has(s.id)) {
+        if (!isDynamicSkill(s) || activatedSet.has(s.id)) {
             g.automationIds.forEach(id => automationIds.add(id));
             g.tableRefs.forEach(r => { if (!tableRefs.has(r.id)) tableRefs.set(r.id, r); });
             g.kbIds.forEach(id => kbIds.add(id));
@@ -284,7 +282,7 @@ function recordSkillActivations(skillIds, { agentId = null, conversationId = nul
  * Resolve merged skill ids into prompt text + tool registration data.
  *
  * @param {{ sessionSkillIds: string[], attachedSkillIds: string[], orgId: string, userId: string,
- *   agentSkillIds?: string[] | null, agentId?: string, conversationId?: string, forceDynamicSkills?: boolean, preloadedSkills?: Array<NonNullable<ReturnType<typeof import('../../stores/skill/rows').mapRow>>> | null }} opts `sessionSkillIds`: user-toggled skills
+ *   agentSkillIds?: string[] | null, agentId?: string, conversationId?: string, preloadedSkills?: Array<NonNullable<ReturnType<typeof import('../../stores/skill/rows').mapRow>>> | null }} opts `sessionSkillIds`: user-toggled skills
  *   (activeSkillIds); `attachedSkillIds`: agent.config.attachedSkillIds; `agentSkillIds`: the ids an
  *   agent brings in (defaults to `attachedSkillIds`; an agent-only skill outside it is ignored); `agentId`: for the
  *   skill_activations row ("last used by"); `conversationId`: dedupes the static write to one per
@@ -297,7 +295,7 @@ function recordSkillActivations(skillIds, { agentId = null, conversationId = nul
  *   staticCount: number,
  * }>}
  */
-async function buildSkillInjection({ sessionSkillIds = [], attachedSkillIds = [], agentSkillIds = null, orgId, userId, forceDynamicSkills = false, agentId = null, conversationId = null, preloadedSkills = null }) {
+async function buildSkillInjection({ sessionSkillIds = [], attachedSkillIds = [], agentSkillIds = null, orgId, userId, agentId = null, conversationId = null, preloadedSkills = null }) {
     if (!orgId) return { systemPromptAddendum: '', tools: [], dynamicSkillIds: [], automationSkillIds: [], staticCount: 0 };
 
     const mergedIds = mergeSkillIds(attachedSkillIds, sessionSkillIds);
@@ -308,13 +306,10 @@ async function buildSkillInjection({ sessionSkillIds = [], attachedSkillIds = []
     const skills = await injectionSkills({ mergedIds, preloadedSkills, orgId, userId, agentIds: agentSkillIds ?? attachedSkillIds });
     if (!skills || skills.length === 0) return { systemPromptAddendum: '', tools: [], dynamicSkillIds: [], automationSkillIds: [], staticCount: 0 };
 
-    // Flow tier (forceDynamicSkills) treats every skill as dynamic so the
-    // model lazy-loads bodies via activate_skill instead of paying the static
-    // injection cost on every turn — matches how session skills work.
-    // Skills linked to an automation are also forced dynamic regardless of
-    // their per-row flag, since their "body" is the automation run output.
-    const staticSkills = skills.filter(s => !isDynamicSkill(s, forceDynamicSkills));
-    const dynamicSkills = skills.filter(s => isDynamicSkill(s, forceDynamicSkills));
+    // Skills linked to an automation are dynamic regardless of their per-row
+    // flag, since their "body" is the automation run output.
+    const staticSkills = skills.filter(s => !isDynamicSkill(s));
+    const dynamicSkills = skills.filter(s => isDynamicSkill(s));
 
     let addendum = '';
 

@@ -115,6 +115,8 @@ export interface FilterRowsEditorProps {
     allowFormula?: boolean;
     /** Offer "ignore upper/lower case" on an `is` row over a text column (reads only: bindings). */
     allowIgnoreCase?: boolean;
+    /** Offer only these operators (a measures source reads the closed list the measure compiler knows). */
+    onlyOps?: readonly string[];
     label?: string;
     disabled?: boolean;
 }

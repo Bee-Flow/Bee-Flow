@@ -148,7 +148,7 @@ export async function newDraft(spec: DraftSpec, deps: Pick<LoopDeps, 'tiersFor' 
         _availableToolNames: catalog.toolNames instanceof Set ? catalog.toolNames : null,
         _inspectedTools: new Set<string>(),
         // An AI step may only name a tier its owner has; an unreadable tier map threw above.
-        _allowedModelTiers: new Set(['auto', ...Object.keys(tiers).filter((k) => k !== 'swarm' && k !== 'standard')]),
+        _allowedModelTiers: new Set(['auto', ...Object.keys(tiers).filter((k) => k !== 'swarm')]),
     };
 }
 

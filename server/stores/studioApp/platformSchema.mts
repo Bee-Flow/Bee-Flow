@@ -12,6 +12,9 @@
  *                               waiting for the owner (./pendingChanges.mts)
  *   studio_app_builder_sessions a builder's own conversation with the AI builder, one per app and
  *                               builder (./builderSession.js); the owner's is on studio_apps
+ *   studio_app_team_runs        the lease of the one team run an app can have at a time: several
+ *                               AI agents building it under a coordinator (./teamRunLease.mts).
+ *                               It names no person.
  *
  * Every row goes with its app (the foreign keys). The people columns are nullable except the
  * builder's own user_id: account erasure removes a builder row and detaches the rest
@@ -63,5 +66,11 @@ export const PLATFORM_DDL: readonly string[] = Object.freeze([
         snapshot JSONB,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         PRIMARY KEY (app_id, user_id)
+    )`,
+    `CREATE TABLE IF NOT EXISTS studio_app_team_runs (
+        app_id TEXT PRIMARY KEY REFERENCES studio_apps(id) ON DELETE CASCADE,
+        run_id TEXT NOT NULL,
+        started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        heartbeat_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
 ]);

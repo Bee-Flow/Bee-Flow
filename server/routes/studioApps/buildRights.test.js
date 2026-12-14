@@ -52,17 +52,19 @@ after(() => org.close());
 
 test('the table: a builder reads and builds, the rest is the owner\'s; a route not in it is the owner\'s', () => {
     assert.equal(holds('owner', 'publish'), true);
-    for (const right of ['app', 'draft', 'data_model', 'rows', 'preview', 'app_use', 'tests', 'code', 'golive', 'ai_capabilities', 'screens', 'data_model_objects', 'tests_write', 'ai_builder']) {
+    for (const right of ['app', 'draft', 'data_model', 'rows', 'preview', 'app_use', 'tests', 'code', 'golive', 'ai_capabilities', 'screens', 'data_model_objects', 'tests_write', 'tests_run', 'ai_builder']) {
         assert.equal(holds('builder', right), true, right);
     }
     // The AI builder is a builder's too: what it changes waits for the owner like a builder's own (builderTurn.test.js).
-    for (const right of ['publish', 'roles', 'builders', 'code_write', 'sources', 'policy', 'decide_changes', 'tests_run', 'versions', 'run_log']) {
+    for (const right of ['publish', 'roles', 'builders', 'code_write', 'sources', 'policy', 'decide_changes', 'versions', 'run_log']) {
         assert.equal(holds('builder', right), false, right);
     }
     assert.equal(rightOfRoute('get', '/:id/tests'), 'tests');
     assert.equal(rightOfRoute('post', '/:id/tests/run'), 'tests_run');
     assert.equal(builderMayUse('PATCH', '/:id/publish'), false);
-    assert.equal(builderMayUse('POST', '/:id/tests/run'), false);
+    // The tests run in the app's test copy, where nothing acts as the owner.
+    assert.equal(builderMayUse('POST', '/:id/tests/run'), true);
+    assert.equal(rightOfRoute('put', '/:id/tests/data'), 'tests_write');
     assert.deepEqual(Object.keys(rightsOf('builder')).sort(), Object.keys(BUILD_RIGHTS).sort());
 });
 
@@ -82,13 +84,14 @@ test('a builder finds an app that is not published, opens it, and reads what bui
     }
 });
 
-test('a builder writes a test of the app; running it stays the owner\'s, since a run uses the owner\'s connectors', async () => {
-    const saved = await api.call('POST', url('/tests'), { user: BUILDER, body: { kind: 'action', target: { actionId: 'a_send' }, name: 'sends', spec: { expect: [{ path: 'sent.length', op: 'eq', value: 0 }] } } });
+test('a builder writes a test of the app and runs it in the test copy, where nothing acts as the owner', async () => {
+    const saved = await api.call('POST', url('/tests'), { user: BUILDER, body: { kind: 'action', target: { actionId: 'a_send' }, name: 'sends', spec: { expect: [{ path: 'sent.count', op: 'eq', value: 0 }] } } });
     assert.ok([200, 201].includes(saved.status), saved.text);
-    const run = await api.call('POST', url('/tests/run'), { user: BUILDER, body: {} });
-    assert.equal(run.status, 403, run.text);
-    assert.equal(run.body.code, 'owner_only');
-    assert.deepEqual(run.body.details?.msg, { key: 'studio_builders.owner_only' }, 'the sentence by key, as on every owner\'s route');
+    const run = await api.call('POST', url('/tests/run'), { user: BUILDER, body: { tier: 'full' } });
+    assert.equal(run.status, 200, run.text);
+    assert.equal(run.body.place, 'twin', 'it ran in the test copy of the app');
+    const data = await api.call('PUT', url('/tests/data'), { user: BUILDER, body: { tables: { tbl_deals: [{ title: 'A test deal' }] } } });
+    assert.equal(data.status, 200, data.text);
 });
 
 test('a builder reads the rows in the designer, but writes and deletes rows only as a person of the app', async () => {

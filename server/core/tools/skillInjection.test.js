@@ -86,12 +86,6 @@ const dynamicSkill = (id, apps = []) => ({ ...staticSkill(id, apps), dynamicActi
         r = await resolveSkillAppAllowlist({ sessionSkillIds: ['d1'], activatedSkillIds: ['d1'], orgId: 'o1', userId: 'u1' });
         assert.deepStrictEqual(r.allowedApps, ['fireflies'], 'activated dynamic skill apps allowed');
 
-        // forceDynamicSkills demotes static skills to activation-gated
-        mockSkills = [staticSkill('s1', ['gmail'])];
-        r = await resolveSkillAppAllowlist({ attachedSkillIds: ['s1'], orgId: 'o1', userId: 'u1', forceDynamicSkills: true });
-        assert.deepStrictEqual(r.allowedApps, [], 'forceDynamicSkills: static apps gated');
-        assert.deepStrictEqual(r.dynamicSkillApps.get('s1'), ['gmail']);
-
         // automationId forces dynamic regardless of the flag
         mockSkills = [{ ...staticSkill('a1', ['gmail']), automationId: 'auto-1' }];
         r = await resolveSkillAppAllowlist({ attachedSkillIds: ['a1'], orgId: 'o1', userId: 'u1' });

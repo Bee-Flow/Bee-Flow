@@ -5,33 +5,49 @@
  */
 import useTranslation from '@/hooks/useTranslation';
 import { Checkbox, Select, TextField } from '@/ui/fields';
-import { SegmentedControl } from '@/ui/SegmentedControl';
+import { useId } from 'react';
+import ManageConnections from './ManageConnections';
+import FilePicker from './FilePicker';
+import { chooseSource } from './sourceWizardModel';
+import { sourceChoices } from './ConnectionLibrary';
+import { refusalText } from './sourcesModel';
 import type { WarehouseApi } from '@/api/studioWarehouse';
 import Labeled from './Labeled';
-import type { PagingKind, SourceKind, WizardState } from './sourceWizardModel';
+import type { PagingKind, WizardState } from './sourceWizardModel';
+import { DatabaseFields, PushFields } from './SourceWizardDatabase';
 import { useWarehouseConnections, useWarehouseIntegrations } from './warehouseQueries';
 
 type T = ReturnType<typeof useTranslation>['t'];
 type Set = (fn: (s: WizardState) => WizardState) => void;
 
 const MUTED = 'text-xs text-[var(--text-tertiary)]';
-const FILE_ACCEPT = '.csv,.xlsx,.xls,.ods,.json';
+
 
 interface KindProps { api: WarehouseApi; appId: string; state: WizardState; set: Set; onFile: (f: File) => Promise<void>; busy: boolean; t: T }
 
 export default function KindStep({ api, appId, state: s, set, onFile, busy, t }: KindProps) {
-    const kinds = [
-        { id: 'rest' as const, label: t('studio_warehouse.wizard.kind.rest', 'Web address') },
-        { id: 'integration_tool' as const, label: t('studio_warehouse.wizard.kind.integration', 'Integration') },
-        { id: 'file' as const, label: t('studio_warehouse.wizard.kind.file', 'File') },
-    ];
+    const group = useId();
+    const choices = sourceChoices(t);
     return (
         <>
-            <SegmentedControl options={kinds} value={s.kind} label={t('studio_warehouse.wizard.kind.label', 'Kind of source')} onChange={(kind: SourceKind) => set((x) => ({ ...x, kind }))} />
+            <fieldset disabled={busy} className="studio-wizard-kinds">
+                <legend className="sr-only">{t('studio_warehouse.wizard.kind.label', 'Kind of source')}</legend>
+                {choices.map(({ id, title, icon: Icon }) => (
+                    <label key={id} data-selected={id === s.kind}>
+                        <input type="radio" name={group} value={id} aria-label={title} className="sr-only"
+                            checked={id === s.kind} onChange={() => set((x) => chooseSource(x, id))} />
+                        <Icon size={20} aria-hidden />
+                        <span>{title}</span>
+                    </label>
+                ))}
+            </fieldset>
+            <p className="text-sm text-[var(--text-secondary)]">{choices.find((c) => c.id === s.kind)?.note}</p>
             <Labeled label={t('studio_warehouse.wizard.name', 'Name')}>{(id) => <TextField id={id} value={s.name} onChange={(e) => { const name = e.target.value; set((x) => ({ ...x, name })); }} />}</Labeled>
             {s.kind === 'rest' ? <RestFields api={api} appId={appId} state={s} set={set} t={t} /> : null}
             {s.kind === 'integration_tool' ? <IntegrationFields api={api} appId={appId} state={s} set={set} t={t} /> : null}
             {s.kind === 'file' ? <FileFields state={s} set={set} onFile={onFile} busy={busy} t={t} /> : null}
+            {s.kind === 'database' ? <DatabaseFields api={api} appId={appId} state={s} set={set} t={t} /> : null}
+            {s.kind === 'push' ? <PushFields state={s} set={set} t={t} /> : null}
         </>
     );
 }
@@ -46,7 +62,8 @@ function IntegrationFields({ api, appId, state: s, set, t }: { api: WarehouseApi
         const rowsPath = chosen?.tools.find((x) => x.name === tool)?.rowsPath ?? '';
         set((x) => ({ ...x, integration: { ...x.integration, tool, rowsPath } }));
     };
-    if (q.isSuccess && !integrations.length) return <p className={MUTED} role="status">{t('studio_warehouse.wizard.no_integrations', 'You have no integration connected yet. Connect one in Settings → Integrations, then come back here.')}</p>;
+    if (q.isError) return <><ManageConnections query={q} /><p className={MUTED} role="alert">{refusalText(q.error, t)}</p></>;
+    if (q.isSuccess && !integrations.length) return <><ManageConnections query={q} /><p className={MUTED} role="status">{t('studio_warehouse.wizard.no_integrations', 'You have no integration connected yet. Connect one in Settings → Integrations, then come back here.')}</p></>;
     return (
         <>
             <Labeled label={t('studio_warehouse.wizard.integration', 'Integration')}>{(id) => (
@@ -55,6 +72,7 @@ function IntegrationFields({ api, appId, state: s, set, t }: { api: WarehouseApi
                     {integrations.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
                 </Select>
             )}</Labeled>
+            <ManageConnections query={q} />
             {chosen && !chosen.tools.length ? <p className={MUTED} role="status">{t('studio_warehouse.wizard.no_list_tool', '{name} has no action that lists rows, so it cannot be a source.', { name: chosen.label })}</p> : null}
             {chosen?.tools.length ? (
                 <Labeled label={t('studio_warehouse.wizard.tool', 'Action that lists the rows')}>{(id) => (
@@ -82,6 +100,8 @@ function RestFields({ api, appId, state: s, set, t }: { api: WarehouseApi; appId
                     {(conns.data?.connections ?? []).map((c) => <option key={c.provider} value={c.provider}>{c.provider}</option>)}
                 </Select>
             )}</Labeled>
+            <ManageConnections query={conns} named />
+            {conns.isError ? <p role="alert" className={MUTED}>{refusalText(conns.error, t)}</p> : null}
             <p className={MUTED}>{t('studio_warehouse.wizard.credentials_note', 'Passwords and keys stay in Settings → Connections; the source only names the connection.')}</p>
             <PagingFields state={s} set={set} t={t} />
         </>
@@ -124,9 +144,7 @@ function FileFields({ state: s, set, onFile, busy, t }: { state: WizardState; se
     const spreadsheet = s.file.format === 'xlsx' || s.file.format === 'xls' || s.file.format === 'ods';
     return (
         <>
-            <Labeled label={t('studio_warehouse.wizard.file', 'File (CSV, Excel, OpenDocument or JSON)')}>{(id) => (
-                <input id={id} type="file" accept={FILE_ACCEPT} disabled={busy} className="text-xs" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f); }} />
-            )}</Labeled>
+            <FilePicker busy={busy} onFile={onFile} />
             {s.file.fileName ? <p className={MUTED}>{t('studio_warehouse.wizard.file_stored', 'Uploaded: {name}', { name: s.file.fileName })}</p> : null}
             <Labeled label={t('studio_warehouse.wizard.skip_rows', 'Rows to skip above the table')}>{(id) => (
                 <TextField id={id} value={String(s.file.skipRows)} inputMode="numeric" onChange={(e) => { const n = Number(e.target.value); setFile({ skipRows: Number.isInteger(n) && n >= 0 ? Math.min(n, 1000) : 0 }); }} />

@@ -9,7 +9,6 @@ module.exports = {
     // tier cannot end up answering in two different words.
     'tier.auto': 'Auto',
     'tier.fast': 'Fast',
-    'tier.standard': 'Flow',
     'tier.swarm': 'Investigate',
     'tier.thinking': 'Think',
     'tier.writer': 'Write',

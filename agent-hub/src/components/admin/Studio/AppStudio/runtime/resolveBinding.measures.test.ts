@@ -86,3 +86,30 @@ describe('measureFormatOptions: a measure\'s format as the formatter reads it', 
         expect(measureFormatOptions(undefined)).toBeUndefined();
     });
 });
+
+describe('resolveBinding: a saved view that reads measures', () => {
+    const dataset: DataBinding = { kind: 'dataset', datasetId: 'ds_revenue' };
+    const asAnswer = (columns: unknown[], rows: Record<string, unknown>[]) => ({ status: 'success', result: { rows, columns, asOf: AS_OF, cached: false } });
+
+    it('is written like a measures binding: its columns, formats and the moment come with the rows', () => {
+        const columns = [{ key: 'month', kind: 'by', level: 'month' }, { key: 'revenue_change', kind: 'measure', name: 'Revenue', show: 'changePct' }];
+        const rows = [{ month: '2026-01', revenue_change: -0.4 }];
+        const r = resolveBinding(dataset, state(dataset, asAnswer(columns, rows)));
+        expect(r.value).toEqual(rows);
+        expect(r.asOf).toBe(AS_OF);
+        expect(r.measureColumns).toEqual({ month: { kind: 'by', level: 'month' }, revenue_change: { kind: 'measure', name: 'Revenue', show: 'changePct' } });
+    });
+
+    it('a pick reads one value out of its rows, with the measure\'s own format', () => {
+        const columns = [{ key: 'revenue', kind: 'measure', format: { style: 'currency', currency: 'EUR' } }];
+        const picked: DataBinding = { ...dataset, pick: { row: 'last', column: 'revenue' } };
+        const r = resolveBinding(picked, state(picked, asAnswer(columns, [{ revenue: 10 }, { revenue: 30 }])));
+        expect(r.value).toBe(30);
+        expect(r.measureFormat).toEqual({ style: 'currency', currency: 'EUR' });
+    });
+
+    it('any other dataset answer stays as it was', () => {
+        expect(resolveBinding(dataset, state(dataset, { status: 'success', result: [{ a: 1 }] })).value).toEqual([{ a: 1 }]);
+        expect(resolveBinding(dataset, state(dataset, { status: 'success', result: [{ a: 1 }] })).measureColumns).toBeUndefined();
+    });
+});

@@ -12,12 +12,11 @@ import { measuresOf } from '../core/dataEngine/measures/measureCalc.mts';
 import { ANY_HOPS, findTable, walkPath, type Model } from '../core/dataEngine/measures/measurePaths.mts';
 import type { MeasureColumn } from '../core/dataEngine/measures/measureCompiler.mts';
 import { OTHERS_COLUMN } from '../core/dataEngine/measures/topN.mts';
+import { measureEntryKey } from '../core/dataEngine/measures/measureEntry.mts';
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** The measure key an entry of `measures` reads. */
-const entryKey = (e: unknown): string | null => (typeof e === 'string' ? e : isObject(e) && typeof e.measure === 'string' ? e.measure : null);
 
 /** A path from `table` in the names of its fields ("Customer › Region"), or null when it does not walk. */
 function pathName(model: Model, tableRef: unknown, path: string): string | null {
@@ -33,7 +32,7 @@ function pathName(model: Model, tableRef: unknown, path: string): string | null 
 export function namedSplitColumns(model: unknown, query: unknown, columns: MeasureColumn[]): MeasureColumn[] {
     const q = isObject(query) ? query : {};
     const entries = (Array.isArray(q.by) ? q.by : []).filter(isObject);
-    const first = (Array.isArray(q.measures) ? q.measures : []).map(entryKey).find((k): k is string => !!k);
+    const first = (Array.isArray(q.measures) ? q.measures : []).map(measureEntryKey).find((k): k is string => !!k);
     const table = measuresOf(model).find((m) => m.key === first)?.table;
     if (!entries.length || table === undefined) return columns;
     let at = 0;

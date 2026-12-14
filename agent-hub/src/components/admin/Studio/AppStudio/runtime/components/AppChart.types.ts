@@ -39,6 +39,7 @@ export interface ChartProps {
     showGrid?: boolean;
     valueFormat?: string;
     xType?: string;
+    drill?: unknown;
     yMin?: number | string | null;
     yMax?: number | string | null;
     referenceLines?: ReferenceLineSpec[];

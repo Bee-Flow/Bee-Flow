@@ -25,6 +25,7 @@
  */
 
 import type { ComponentType } from 'react';
+import type { TranslateFn } from '@/hooks/useTranslation';
 import type { AppDefinition, AppNode } from '../inspector/appDefinition';
 import { APP_COMPONENT_TYPES } from '../runtime/componentRegistry';
 import { deepClone, findNode, insertNode, moveNode, newId, subtreeIds } from '../state/definitionOps';
@@ -81,6 +82,8 @@ export interface DragEndInputs {
     over?: DragEntry | null;
     definition?: AppDefinition | null;
     screenId?: string | null;
+    /** Says a new node's starting texts in the person's language (buildNode). */
+    t?: TranslateFn;
 }
 
 export interface ResolveDropInputs {
@@ -89,6 +92,7 @@ export interface ResolveDropInputs {
     active?: DragEntry | null;
     over?: DragEntry | null;
     screenId?: string | null;
+    t?: TranslateFn;
 }
 
 export function sectionDroppableId(sectionId: string): string {
@@ -119,18 +123,36 @@ function firstSectionOfScreen(definition: AppDefinition | null | undefined, scre
 }
 
 /**
+ * Starting texts a person reads on the canvas, said in their language. The catalog's defaults are
+ * English (the AI builder reads them); a node placed by hand starts with these instead.
+ */
+const SAID_DEFAULTS: Record<string, Record<string, [key: string, english: string]>> = {
+    button: { label: ['studio_canvas.default.button_label', 'Button'] },
+    input_checkbox: {
+        name: ['studio_canvas.default.checkbox_name', 'agree'],
+        label: ['studio_canvas.default.checkbox_label', 'Yes'],
+    },
+};
+
+/**
  * Build a fresh node for a component type from the registry defaults.
  * Containers get an empty children array (container-ness contract of
  * definitionOps). Returns null for unknown types, and for a NAMED_ONLY_TYPES type without a name.
+ * With `t`, the starting texts of SAID_DEFAULTS are in the person's language.
  */
-export function buildNode(type: string, component?: string): AppNode | null {
+export function buildNode(type: string, component?: string, t?: TranslateFn): AppNode | null {
     const entry = (APP_COMPONENT_TYPES as Record<string, ComponentEntry | undefined>)[type];
     if (!entry || (NAMED_ONLY_TYPES.has(type) && !component)) return null;
+    const props = deepClone(entry.defaultProps || {});
+    for (const [prop, [key, english]] of Object.entries((t && SAID_DEFAULTS[type]) || {})) {
+        const said = t?.(key, english);
+        if (typeof said === 'string' && said.trim()) props[prop] = said;
+    }
     const node: AppNode = {
         id: newId('component'),
         type,
         visible: true,
-        props: deepClone(entry.defaultProps || {}),
+        props,
         style: { ...(entry.defaultStyle || {}) },
     };
     if (entry.container) node.children = [];
@@ -177,7 +199,7 @@ function sectionExists(definition: AppDefinition | null | undefined, sectionId: 
  *   - node over 'section:x'      → append to that section
  *   - over itself / own subtree / own parent container → null
  */
-export function computeDragEnd({ active, over, definition, screenId }: DragEndInputs = {}): DragResult | null {
+export function computeDragEnd({ active, over, definition, screenId, t }: DragEndInputs = {}): DragResult | null {
     if (!active || !over || !definition || over.id == null) return null;
     const overId = over.id;
     const activeData = dragData(active);
@@ -188,7 +210,7 @@ export function computeDragEnd({ active, over, definition, screenId }: DragEndIn
 
     if (isPalette) {
         const target = paletteTarget(active, activeData);
-        const node = buildNode(target.type, target.component);
+        const node = buildNode(target.type, target.component, t);
         if (!node) return null;
         if (overScreenTabId) {
             // Dropping a palette component on a screen tab adds it to that
@@ -257,9 +279,9 @@ export function computeDragEnd({ active, over, definition, screenId }: DragEndIn
  * fresh computation is a no-op BUT the live draft diverged from the snapshot,
  * we keep that transient move as the committed result instead of reverting.
  */
-export function resolveDrop({ snapshot, liveDefinition, active, over, screenId }: ResolveDropInputs = {}): { def: AppDefinition; nodeId: string | null; op: DragResult['op'] } | null {
+export function resolveDrop({ snapshot, liveDefinition, active, over, screenId, t }: ResolveDropInputs = {}): { def: AppDefinition; nodeId: string | null; op: DragResult['op'] } | null {
     if (!snapshot) return null;
-    const res = computeDragEnd({ active, over, definition: snapshot, screenId });
+    const res = computeDragEnd({ active, over, definition: snapshot, screenId, t });
     if (res) {
         const { def, nodeId } = applyDragResult(snapshot, res);
         if (def === snapshot) return null;

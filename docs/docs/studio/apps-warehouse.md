@@ -13,6 +13,40 @@ Loading data at scale is off on a new server. The administrator of the server tu
 `STUDIO_WH_ENABLED=1` (see [Environment variables](../self-hosting/env.md)); it needs the app's
 data on Postgres (`STUDIO_APP_ENGINE=pg`, the default).
 
+## From a source to a dashboard
+
+For a sales report, start with two exports, one row per order and one row per customer.
+
+1. In **Data → Sources** add the exports separately. Use the order number as the key for
+   orders and the customer number as the key for customers. Confirm each source and load it.
+2. In **Transform**, start a model table from the orders. Open a column menu to sort the
+   preview or filter by condition. A list of values, where available, comes from the preview.
+   A filter you publish applies to all rows.
+3. Choose **Merge**, select customers and match on the customer number. Check how many
+   orders match. Keep unmatched orders if the total must include customers with missing details.
+   A duplicate customer number can multiply sales, so check the key before grouping.
+4. Keep the region from the customer table. Group by region and sum the order amount.
+   Select any step to see its result. A new step goes after the selected step. You can undo
+   and redo edits in this session. Publish the steps and check the refresh in **Activity**.
+5. Under **Tables**, open the model table's details and choose **Create dashboard**.
+   Select the total and the region, review the chart and choose **Add to app**. The components
+   read the model table under the viewer's access. Search in the grid filters that grid only.
+
+In **Tables**, show **Sources and loaded data** to trace the path from a source to a model.
+A relationship between two tables lets a screen use linked records. A merge combines columns
+in the result of a transformation. Editing the steps leaves the raw input intact.
+
+### Check the next refresh
+
+Open a model in **Transform** and select **Quality checks**. Publish or discard draft steps
+first. You can test for missing values, unique keys, a row count range, allowed values,
+a matching value in another table or a custom condition. Test a rule against the current
+data before saving. Saving a rule changes the checks on future refreshes.
+
+With a warning, the app can use the refreshed rows. A blocking failure keeps the last accepted
+rows available. Open **Activity** to review the held refresh before accepting or rejecting it.
+If someone else changed the model during your edit, review the latest version before saving.
+
 ## Raw tables
 
 A raw table holds what a source delivers, row by row, under the key the source gives each row.
@@ -30,7 +64,10 @@ file source) the row of the file it came from.
 
 ## The Sources tab
 
-Open **Data**, then **Sources**. The Connectors tab of the table designer links there too.
+Open **Data → Sources**. You can also use **Add data** under **Tables**. Choose a source
+when you want Bee Flow to keep a loaded table. Choose an app connector to call a mailbox,
+an integration, an automation or a web address from the app. A blank app table is suitable
+for rows people enter through a form.
 
 Per source you see its table, how it loads (everything, only what changed, or only new rows), its
 schedule and its state, and what you can do now:
@@ -53,7 +90,7 @@ with such a sentence too.
 
 ### Adding a source
 
-**Add source** opens a panel on the right in four steps, without the AI:
+**Add source** takes you through four steps. You can complete them without AI.
 
 1. **Where the rows come from**: a web address with one of your saved connections (the
    credentials stay in Settings → Connections) and how it answers in pages (see Pages below), an
@@ -139,6 +176,103 @@ are read and written a few thousand at a time; the file itself is read once and 
 load runs. A larger export (millions of rows) loads through a web service that answers in pages
 (see Pages above).
 
+For the next export, select the existing source and **Update source file**. Upload the
+replacement and review its columns, matching keys and any rejected or duplicate rows in
+the sample. The file must have the mapped columns and at least one usable row. Review any
+warning about missing rows being marked as deleted. **Use this file** saves the replacement
+for the next load. Confirm the source if needed and choose **Load now**. The table identity,
+column mapping and transformations stay in place.
+
+## A database as a source
+
+Open **Data → Sources** and add a **Database** source. Choose PostgreSQL or
+Firebird and select a saved connection or create one here. Give each database a
+recognisable name. Use an account with read access to the tables or views you need.
+
+**Test connection** makes a read-only check with the settings on screen. It does
+not save a connection or import any rows. Saving checks the connection too. A
+failed check leaves the form open so you can correct it. An existing Firebird
+connection from Settings can still be selected.
+
+You can search by schema and name and queue additional tables or views from the same
+connection. Check the columns, key and load settings separately for each. Adding one draft
+moves to the next table. Closing the wizard keeps drafts you already added. Confirm each
+source before loading.
+
+- **Read only, and never a query.** Bee Flow builds the statement itself from the table and
+  columns you chose: every name is quoted for the database, every value is bound, and the read runs
+  in a read-only transaction with a time-out (`STUDIO_WH_DB_STATEMENT_TIMEOUT_MS`) and a limit on
+  rows per page and bytes per read. A person or the AI cannot type SQL into a source.
+- **Only after you confirmed it.** Like every source it loads as you, with your connection, and only
+  once you confirmed it; changing the table, the columns or the connection takes the confirmation
+  away.
+- **Where it may connect.** The address of Bee Flow's own databases, Redis, the sidecars and the
+  object store is refused in every mode, link-local and cloud-metadata addresses too, and a private
+  network address is refused in the cloud unless the operator lists the host
+  (`STUDIO_WH_DB_ALLOWED_HOSTS`). The check resolves the name once and the connection goes to the
+  address it checked.
+- **One switch opens a door: `STUDIO_WH_DB_ALLOW_OWN_SERVER`.** It is off by default. Set to `1`, a
+  database source may read ANOTHER database on the same PostgreSQL server as Bee Flow's own
+  databases (a business database that shares the server). It does not open Bee Flow's own databases:
+  the core database and the databases of the apps stay refused. But it does mean that anyone who may
+  save a PostgreSQL connection in your installation can point a source at any other database on that
+  server with the credentials they give, so turn it on only when every such person is trusted with
+  that server, and prefer a separate server for the business database.
+- **The host is pinned.** A source remembers the host its saved connection pointed at when it was
+  set up. If the connection is later changed to point at another host, the source stops with a
+  message until it is set up again, and the pinned host is a line in the access check before the app
+  is published.
+- **Only what changed.** With a change column (a time or number that goes up with every change) and
+  the overlap you set, each load reads only the rows since the last one; the time zone of the source
+  is part of the cursor, and a time written without a zone is read in it.
+
+## Sent rows: a source that is pushed to
+
+A source of kind "Sent to you" (`kind: "push"`, strategy `push`) has no address to read: another
+system sends its rows. You paste one example row in the wizard; the columns of the table follow from
+it, and you choose the column that says which copy of a row is newer (the **version**). In the
+source's settings you make its address and a secret (shown once; only a fingerprint is stored). The
+other system posts JSON (one row, a list, or `{ "events": [...] }`) to the address with
+`Authorization: Bearer <secret>`.
+
+- Rows arrive in any order: a copy of a row replaces the one in the table only when its version is
+  higher, so the newest copy always wins.
+- A delivery takes only the columns of the raw table; anything else it holds is dropped before it
+  is stored. A delivery is accepted whole or refused whole.
+- A wrong secret, an unknown address, a source that is not confirmed or is paused, and a warehouse
+  that is off all answer the same 404. The limits are `STUDIO_WH_INBOX_*`.
+- The waiting rows are a copy of data: they are erased with a person like the raw table, and dropped
+  after `STUDIO_WH_INBOX_DAYS`.
+
+## Refresh a source
+
+In the source settings choose **Manual**, **Every 15 min**, **Hourly**,
+**Every 24 hours** or enter a custom interval in minutes. The organisation's
+minimum interval applies. Save your changes and confirm the source when requested.
+An interval is measured from the preceding load. Use **Load now** for an immediate
+refresh. Check the load history for the number of rows inserted or updated.
+
+For example, load sales and stock separately. In **Transform**, group stock by
+article before joining it to sales by article. This avoids repeating a sale for
+every warehouse location. Check the preview and totals, then publish the model.
+After a refresh compare the totals again, including a changed row and a new row.
+If a database read fails, correct access to the source before retrying.
+
+## How fresh a table is
+
+The Sources tab shows how far behind its source a table is ("4 min behind") and never calls a table
+that is loaded by polling live. The lag is now minus the newest change column value (read in the
+zone of the source), or, without a time column, now minus the start of the last complete load; a
+push source is behind by the age of its oldest waiting row. A schedule never loads more often than
+`STUDIO_WH_MIN_POLL_SECONDS` (60).
+
+Set a goal in the wizard or under **Settings**: how many minutes behind the table may be. You get one
+message in the app and one mail when the table falls behind it, and one when it is up to date again;
+both name only the table and how far behind it is. A table behind its goal also shows up in the watch
+after a version goes live.
+
+The `dataReady` trigger starts an action after a load changed rows of a table, once per load.
+
 ## Rows the source no longer has
 
 A full load with `deletes: "reconcile"` remembers every key it reads. When its last page is in,
@@ -176,6 +310,12 @@ of those fields, with **Erase a person** in the panel of its source or through
 of them, and the keys are remembered so that the next full load does not bring them back. Each
 erasure is in the audit list.
 
+A model table whose rows are the raw rows loses only the person's rows. One that groups, combines or
+looks at neighbouring rows (a group, a union, a previous value or running total) is emptied and
+filled again by its next refresh. A picture in time of the raw rows loses the person's rows of every
+period and keeps everyone else's; any other picture in time is emptied, and its past periods cannot
+be filled again. The preview of an erasure request says which of these happens to each table.
+
 ## Who a load runs as
 
 A load runs as the owner of the app, checked again every time it starts. When the app moves to
@@ -189,6 +329,23 @@ of an organisation. In an organisation with zero-knowledge encryption, loading s
 administrator of the organisation accepts that declaration on the Sources tab. The acceptance is
 in the audit list. When the wording of the declaration changes, an administrator accepts it again.
 A managed organisation sees the same declaration, with loading on.
+
+## New columns in the query editor
+
+A model table's recipe gets a new column in three ways; each ends as a `derive` step that you save with the others, and nothing is saved before you do.
+
+- **A formula you type.** The editor checks it a moment after the last key: the sentence of what is wrong with it, or how many rows it gives a value for, counted over the whole step.
+- **Results you give.** "Add a column by giving results": type the result you want for a few rows. The server searches the formulas of the recipe language (text, number and date functions) by code, checks the best ones on every row and shows how many of your rows each one gives and how many rows get a value. No AI model is involved and your typed values stay on the server.
+- **The assistant.** With `STUDIO_QUERY_AI_ENABLED` on, the builder chat can look at a table's steps (a few rows and the profile of the columns), check a column over the whole column and, once you confirm the card in the chat, save the steps. Columns that hold personal data reach the model as counts only, a step that filters or groups on one is refused, a formula over one is for you to write by hand, and every answer that sends rows is written to the audit list without a value. These tools are the owner's: a builder of the app, and a team run a builder started, get the owner-only answer, and over MCP only the owner's token reaches them (a save needs a confirmation card, which MCP cannot show).
+
+The formula language: `coalesce`, `abs`, `round`, `greatest`, `least`, the date parts (`year`, `quarter`, `month`, `day`, `week`, `weekday`, `hour`), `date_trunc`, `make_date`, and the text functions `split_part`, `strpos`, `left`, `right`, `lpad`, `initcap`, `lower`, `upper`, `trim`, `length` and `concat`.
+
+## History, pictures in time and pairs
+
+- **Steps over rows.** "Add a running total, a rank or a share" adds a column worked out over the rows around each row: a running total, a rank (rows that tie share their place), the previous value, or a share of the total, each per the columns you pick and in the order of one column. The rows stay as they are. A table with such a step is always refreshed whole.
+- **Keep history.** In the column panel of a table of things (one row per key), "Keep history" keeps what the column was and from when to when, next to the table, written by each refresh in the same transaction as the new rows (whole, in parts, a period, or held rows let through). A refresh that changes nothing writes nothing. Without a change date the history starts at the next refresh: what changed before is not known. With a date column that says when a row's values began, the first refresh fills the history from the rows. A measure with `asOf: "then"` splits by the value as it was on the row's date. An erase by key empties the history of the tables that read that raw table; it starts again at the next refresh. Switching history off for the last column removes the history kept so far, and removing the table removes it too.
+- **Pictures in time.** The Pictures panel of a model table makes a new table that keeps a picture of it every day, week or month (stock, open invoices). A refresh within a period takes that period's picture again; earlier periods stay as they were taken, and a period of it is never rebuilt. `STUDIO_WH_PICTURE_KEEP_PERIODS` keeps only the latest periods. A sum or count over the pictures takes the last period of each group, never the periods added up.
+- **Pairs.** A table with two links, one row per pair (a customer in a segment), can be marked in the Links panel as "one of these can be in several of those". A measure may then split by the other side. The rule: a row counts once in each group it reaches, so revenue per segment counts an order in every segment of its customer and the segments add up to more than the total; the total, and any one group, never count a row twice (a pair listed twice counts once). Splits across pairs are answered without variants, ranges, shares or last-value measures.
 
 ## A database of its own for app data
 

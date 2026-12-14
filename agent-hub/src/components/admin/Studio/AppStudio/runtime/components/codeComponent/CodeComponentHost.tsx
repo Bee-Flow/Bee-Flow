@@ -11,9 +11,10 @@ import { useRuntime } from '../../RuntimeContext';
 import { pinnedBuild, reportCodeError } from '../../code/codeErrorReport';
 import { reportDrawError } from '../../code/drawErrors';
 import { useCodeBroker } from '../../code/useCodeBroker';
+import { headlessCode, noteHeadlessDraw } from '../../code/headlessCode';
 import type { NodeProps } from '../appNode.types';
-import { isBoxed, useBlockScope, useBlockTheme, wiredEvents } from '../customBlock/blockHost';
-import { appFrameTheme, useFrameEvents } from '../reactBlock/AppReactBlock';
+import { isBoxed, useBlockScope, useBlockTheme } from '../customBlock/blockHost';
+import { appFrameTheme } from '../reactBlock/AppReactBlock';
 import { useFrameFontCss } from '../reactBlock/frameFonts';
 import { instanceModule, loadAppCodeRuntime, valuesWithDefaults } from './appCodeFrame';
 
@@ -82,7 +83,7 @@ function useDrawError(appId: string, name: string, compiled: string, values: unk
     useEffect(() => { reportDrawError(appId, name, drawError); }, [appId, name, drawError]);
     useEffect(() => () => reportDrawError(appId, name, null), [appId, name]);
     // Only a failed draw (not any other error of the frame) shows the notice; the next draw takes it back.
-    const onDraw = useCallback((outcome: { ok: true } | { ok: false; message: string }) => setDrawError(outcome.ok ? null : outcome.message), []);
+    const onDraw = useCallback((outcome: { ok: true } | { ok: false; message: string }) => { setDrawError(outcome.ok ? null : outcome.message); noteHeadlessDraw(outcome); }, []);
     return [drawError, onDraw];
 }
 
@@ -90,7 +91,7 @@ interface FrameProps { node: NodeProps<CodeComponentProps>['node']; appId: strin
 
 /** The sealed frame of one live instance: its runtime, its bundle, its props, theme, events and calls. */
 function CodeFrame({ node, appId, name, bundleRef, instance }: FrameProps) {
-    const { values, events } = instance;
+    const { values } = instance;
     const { t, locale } = useTranslation();
     const runtime = useRuntime();
     const editing = runtime.mode === 'edit';
@@ -104,10 +105,8 @@ function CodeFrame({ node, appId, name, bundleRef, instance }: FrameProps) {
     const onFrameLog = useCallback((line: { level: 'error' | 'warn' }) => { if (line.level === 'error') failed('render'); }, [failed]);
     const inputs = useMemo(() => valuesWithDefaults(runtime.appCodeComponents, name, values), [runtime.appCodeComponents, name, values]);
     const scope = useBlockScope({ inputs }, runtime);
-    const wired = useMemo(() => wiredEvents(events), [events]);
     const theme = useBlockTheme(hostRef, !!bundle.data);
     const fontCss = useFrameFontCss(useMemo(() => [theme.font, theme.fontHeading], [theme.font, theme.fontHeading]), useAssetTransport());
-    const onFrameEvent = useFrameEvents(wired, editing, runtime);
     const { onFrameCall, frameState } = useCodeBroker({ appId, name, props: instance, runtime });
     const compiled = useMemo(() => (bundle.data ? instanceModule(bundle.data, name) : ''), [bundle.data, name]);
     const boxed = isBoxed(node);
@@ -126,7 +125,8 @@ function CodeFrame({ node, appId, name, bundleRef, instance }: FrameProps) {
                     runtime={frameRuntime.data ?? null}
                     compiled={compiled}
                     css=""
-                    theme={appFrameTheme(theme, fontCss)}
+                    theme={appFrameTheme(theme)}
+                    fontCss={fontCss}
                     props={scope.values}
                     // The frame never shows a stack: a failed draw is the sentence above (`onFrameDraw`).
                     mode="public"
@@ -134,7 +134,6 @@ function CodeFrame({ node, appId, name, bundleRef, instance }: FrameProps) {
                     title={name}
                     lang={locale}
                     policy="sealed"
-                    onFrameEvent={onFrameEvent}
                     onFrameCall={onFrameCall}
                     onFrameLog={editing ? undefined : onFrameLog}
                     onFrameDraw={onFrameDraw}
@@ -150,7 +149,8 @@ function CodeFrame({ node, appId, name, bundleRef, instance }: FrameProps) {
 export default function CodeComponentHost({ node }: NodeProps<CodeComponentProps>) {
     const { t } = useTranslation();
     const runtime = useRuntime();
-    const appId = useDataContext().appId;
+    // The headless renderer has no data scope: a component drawn on its own names its app there.
+    const appId = useDataContext().appId || headlessCode()?.appId || '';
     const props = isObj(node.props) ? node.props : {};
     const name = typeof props.component === 'string' ? props.component : '';
     const editing = runtime.mode === 'edit';

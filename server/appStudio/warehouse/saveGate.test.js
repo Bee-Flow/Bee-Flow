@@ -61,7 +61,7 @@ test('after a save the sources\' schedules go onto their rows in the save\'s tra
     await warehouseAfterSave({ appId: 'app-1', previous: { tables: [PLAIN] }, next: { tables: [PLAIN] }, client: tx });
     assert.deepEqual(asked, []);
     await warehouseAfterSave({ appId: 'app-1', previous: { tables: [PLAIN] }, next: { tables: [PLAIN, RAW], connectors: [{ ...SOURCE, load: { ...SOURCE.load, schedule: { everyMinutes: 30 } } }] }, client: tx });
-    assert.deepEqual(asked, [['UPDATE studio_app_wh_sources s SET sched', ['app-1', JSON.stringify([{ id: 'conn_orders', m: 30 }])]]]);
+    assert.deepEqual(asked, [['UPDATE studio_app_wh_sources s SET sched', ['app-1', JSON.stringify([{ id: 'conn_orders', m: 30, f: null }])]]]);
 });
 
 test('a save that changes where a source reads or with which connection takes its confirmation away; a mapping change keeps it', async () => {
@@ -75,6 +75,20 @@ test('a save that changes where a source reads or with which connection takes it
     await warehouseAfterSave({ appId: 'app-1', previous: model(rest), next: model({ ...rest, url: 'https://elsewhere.example.test/x' }), client: tx });
     await warehouseAfterSave({ appId: 'app-1', previous: model(rest), next: model({ ...rest, auth: { ...rest.auth, credentialProvider: 'other' } }), client: tx });
     assert.deepEqual(resets(), [['conn_orders'], ['conn_orders']]);
+});
+
+test('a model read back with its keys in another order (as JSONB gives it) is no change: no warehouse work, no confirmation taken away', async () => {
+    const { rekey, jsonb } = require('../../testUtils/jsonKeyOrder.testkit');
+    const asked = [];
+    const tx = { query: async (sql, params) => { asked.push([sql.replace(/\s+/g, ' ').trim().slice(0, 40), params]); return { rows: [] }; } };
+    const db = { id: 'conn_db', kind: 'database', database: { engine: 'postgres', connection: '11111111-2222-3333-4444-555555555555', relation: 'orders', columns: ['id'], server: 'db.example.test' }, load: { target: RAW.id, strategy: 'incremental', key: ['id'], cursor: { field: 'changed', kind: 'timestamp' } } };
+    const modelTable = { id: 'tbl_mod001', key: 'orders_m', layer: 'model', recipe: { steps: [{ from: RAW.id }], refresh: 'after_load' }, fields: [] };
+    const model = { tables: [RAW, modelTable], connectors: [{ ...SOURCE, url: 'https://api.example.test/o', auth: { type: 'bearer', credentialProvider: 'example_crm' }, params: { page: 1, limit: 50 } }, db] };
+    const stored = rekey(model, jsonb);
+    assert.equal(addsWarehouseWork(stored, model), false);
+    await warehouseAfterSave({ appId: 'app-1', previous: stored, next: model, client: tx });
+    const resets = asked.filter(([sql]) => sql.startsWith('UPDATE studio_app_wh_sources SET confir'));
+    assert.deepEqual(resets, [], 'no confirmation is taken away');
 });
 
 test('a table keeps its layer', async () => {

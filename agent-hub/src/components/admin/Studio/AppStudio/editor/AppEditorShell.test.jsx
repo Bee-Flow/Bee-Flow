@@ -64,6 +64,9 @@ describe('AppEditorShell', () => {
         const user = userEvent.setup();
         render(<AppEditorShell app={app} onClose={vi.fn()} />);
 
+        // Let the inspector chunk mount before the synchronous accessibility queries walk the canvas.
+        expect(await screen.findByTestId('inspector-panel', {}, { timeout: 5000 })).toHaveAttribute('data-has-commit', 'true');
+
         // The editor header's own title (the edit canvas's app shell shows the name in its brand too).
         expect(within(screen.getByTestId('app-editor-header')).getByText('Kitchen sink')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
@@ -83,9 +86,6 @@ describe('AppEditorShell', () => {
         // 'New request' exists as a tab AND as a canvas button label.
         expect(screen.getAllByText('New request').length).toBeGreaterThanOrEqual(2);
         expect(screen.getByText('Team dashboard')).toBeInTheDocument();
-
-        // Mocked inspector received onCommit.
-        expect(screen.getByTestId('inspector-panel')).toHaveAttribute('data-has-commit', 'true');
 
         // Version history has no button of its own any more — it is one of the
         // three items in the ⋯ menu.
@@ -205,8 +205,7 @@ describe('AppEditorShell', () => {
 
     it('opens Data / Logic / Roles from the segments, and keeps ⋯ a pure menu', async () => {
         const user = userEvent.setup();
-        // Logic is a segment only in Advanced mode.
-        setAdvancedMode(true);
+        setAdvancedMode(false);
         render(<AppEditorShell app={app} onClose={vi.fn()} />);
 
         // Data, Logic and Roles are three of the five segments now — not tools
@@ -279,7 +278,8 @@ describe('AppEditorShell', () => {
 
         await user.click(screen.getByRole('button', { name: 'More' }));
         await user.click(screen.getByRole('menuitem', { name: 'Version history' }));
-        await user.click(await screen.findByRole('button', { name: 'Restore' }));
+        // The first open imports the history dialog, then loads the selected app's versions.
+        await user.click(await screen.findByRole('button', { name: 'Restore' }, { timeout: 5000 }));
         await user.click(await screen.findByRole('button', { name: 'Restore this version' }));
         // The header's screen pills (the edit canvas's app navigation names the screen too).
         await waitFor(() => expect(within(screen.getByTestId('editor-tool-row')).getByText('Restored dashboard')).toBeInTheDocument());
@@ -299,11 +299,25 @@ describe('AppEditorShell', () => {
         expect(screen.getByRole('menuitem', { name: /Command palette/ })).toHaveTextContent('Ctrl+K');
     });
 
+    it('an app request can be reopened from the empty page without losing the text or starting a build', async () => {
+        const user = userEvent.setup();
+        const text = 'Plan a delivery round';
+        render(<AppEditorShell app={{ ...app, definition: BLANK_APP }} startWithChat
+            chatSlot={<textarea data-app-ai-composer aria-label="Request" defaultValue={text} />} />);
+        await user.click(screen.getByRole('button', { name: 'Hide the AI builder' }));
+        await user.click(await screen.findByRole('button', { name: 'Go to your request' }));
+        await waitFor(() => expect(screen.getByLabelText('Request')).toHaveFocus());
+        expect(screen.getByLabelText('Request')).toHaveValue(text);
+        await user.click(screen.getByRole('button', { name: 'Add heading' }));
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Go to your request' })).toBeNull());
+    });
+
     it('a blank page explains the real UI and offers starter chips (Bug 10)', async () => {
         const user = userEvent.setup();
         render(<AppEditorShell app={{ ...app, definition: BLANK_APP }} onClose={vi.fn()} />);
 
         expect(await screen.findByText(/Drag a component from the strip above/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Go to your request' })).toBeNull();
         // Nothing in this UI is called "Add" — the old copy pointed at a ghost.
         expect(screen.queryByText(/pick one from Add/)).toBeNull();
 
@@ -701,6 +715,7 @@ describe('AppEditorShell — inspector column', () => {
         // …and back, from a rail that is still on screen.
         await user.click(screen.getByRole('button', { name: 'Show the inspector' }));
         expect(screen.getByRole('complementary', { name: 'Inspector' })).toBeInTheDocument();
+        expect(await screen.findByTestId('inspector-panel', {}, { timeout: 5000 })).toHaveAttribute('data-has-commit', 'true');
     });
 
     it('the inspector is resizable, and the panel owns its width exactly once', () => {

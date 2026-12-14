@@ -26,6 +26,7 @@
  * row type; a table the model does not have gives BfJson rows.
  */
 
+import { OPERATION_TYPES } from './operationTypes.mts';
 import { measuresInputType } from './measureEnvTypes.mts';
 
 type Json = Record<string, unknown>;
@@ -87,6 +88,10 @@ function rowInterface(table: Json): string {
         const access = isObject(field.access) ? field.access : null;
         const limited = Boolean(access && access.read !== undefined);
         lines.push(`    ${propKey(key)}${limited ? '?' : ''}: ${fieldType(field)} | null;`);
+    }
+    // The records endpoints return these server stamps. Mock rows and projections can omit them.
+    for (const key of ['created_at', 'updated_at']) {
+        if (!fields.some((field) => field.key === key)) lines.push(`    ${key}?: string | null;`);
     }
     return `interface ${rowTypeName(table)} {\n${lines.join('\n')}\n}`;
 }
@@ -161,6 +166,20 @@ export const FRAME_MODULE_TYPES = `declare module '@beeflow/app' {
      * its asOf. Rejects with a CallError.
      */
     export function query(name: string, params?: { [name: string]: string | number | boolean | null }): Promise<{ rows: Row[]; cursor?: string; total?: number; asOf?: string }>;
+    /** A declared query, refreshed on parameter changes. Pass null to pause. Declare a cursor parameter to page. */
+    export interface QueryState<T> {
+        rows: T[];
+        total?: number;
+        asOf?: string;
+        cursor?: string;
+        hasMore: boolean;
+        loading: boolean;
+        loadingMore: boolean;
+        error: CallError | null;
+        refresh: () => Promise<void>;
+        loadMore: () => Promise<void>;
+    }
+    export function useQuery<T extends object = Row>(name: string | null, params?: { [key: string]: string | number | boolean | null }, cursorParam?: string): QueryState<T>;
     /** The app variable this instance maps the name to, and a setter (only for a variable declared write: true). */
     export function useVariable(name: string): [Json, (next: Json) => void];
     /** Opens the screen this instance maps the target to, with plain parameters. */
@@ -174,7 +193,7 @@ declare module '@beeflow/ui' {
     export function Button(props: { children?: ReactNode; onClick?: () => void; variant?: 'primary' | 'ghost'; disabled?: boolean }): ReactElement;
     export function TextField(props: { label?: string; value: string; onChange: (value: string) => void; placeholder?: string }): ReactElement;
     export function SelectField(props: { label?: string; value: string; options: Array<{ value: string; label: string }>; onChange: (value: string) => void }): ReactElement;
-    export function CheckboxField(props: { label?: string; checked: boolean; onChange: (checked: boolean) => void }): ReactElement;
+    export function CheckboxField(props: { label?: string; checked: boolean; onChange: (checked: boolean) => void }): ReactElement;${OPERATION_TYPES}
 }
 `;
 
@@ -253,7 +272,7 @@ function componentTypes(name: string, decl: Json, dataModel: unknown, decls: Map
         const optional = d.type !== 'binding' && d.default === undefined && d.required !== true;
         lines.push(`    ${propKey(prop)}${optional ? '?' : ''}: ${propType(name, prop, d, dataModel, decls)};`);
     }
-    lines.push(`    emit: (event: ${name}EventName, value?: BfJson) => Promise<{ ok: boolean }>;`);
+    lines.push(`    emit: (event: ${name}EventName, value?: BfJson) => Promise<{ ok: boolean; result?: BfJson }>;`);
     return [
         `type ${name}EventName = ${nameUnion(namesOf(decl.events))};`,
         ...queryTypes(name, decl, dataModel, decls),

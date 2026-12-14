@@ -42,6 +42,20 @@ test('the schema is kept, cleaned, and the definition needs version 4', () => {
     assert.equal(canonCodePin({ tree: 'sha256:abc' }, push), undefined, 'a pin is a full sha256');
 });
 
+test('an event can describe what a person does without changing its wire or granting it a return value', () => {
+    const events = {
+        send: { label: '  Request a quote  ', description: 'Open the review', returns: true, extra: true },
+        select: { label: '   ', returns: 'true' },
+        save: { label: 'A'.repeat(100) },
+    };
+    const decl = canonCodeComponents({ Orders: { events } }, assert.fail).Orders;
+    assert.deepEqual(decl.events, {
+        send: { label: 'Request a quote', description: 'Open the review', returns: true },
+        select: {},
+        save: { label: 'A'.repeat(80) },
+    });
+});
+
 test('the owner places the component twice with different settings, and each keeps its own', () => {
     const def = timelineApp([
         { id: 'cmp_a0000001', values: { orders: ORDERS, title: 'Open', tone: 'calm' }, events: { approve: 'act_approve1' } },

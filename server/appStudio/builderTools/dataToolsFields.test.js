@@ -80,6 +80,15 @@ test('buildField keeps the old id and inherits what the spec leaves out', () => 
     assert.match(buildField({ key: 'kind', type: 'select' }, null, 'fields[1]', MODEL).error, /requires a non-empty options array/);
 });
 
+test('buildField keeps the stored options when the spec names the same options by their values', () => {
+    const stored = [{ value: 'in_use', label: 'In use' }, { value: 'retired', label: 'Retired', color: 'grey' }];
+    const old = { id: 'fld_1', key: 'status', name: 'Status', type: 'select', options: stored };
+    const same = buildField({ key: 'status', type: 'select', options: ['in_use', 'retired'] }, old, 'fields[0]', MODEL);
+    assert.deepEqual(same.field.options, stored);
+    const more = buildField({ key: 'status', type: 'select', options: ['in_use', 'lost'] }, old, 'fields[0]', MODEL);
+    assert.deepEqual(more.field.options, [stored[0], 'lost']);
+});
+
 test('buildField reads relation and computed specs', () => {
     const rel = buildField({ key: 'client', type: 'relation', relation: { tableId: 'tbl_a', displayFieldKey: 'name' } }, null, 'fields[0]', MODEL);
     assert.deepEqual(rel.field.relation, { table: 'tbl_a', displayField: 'name' });

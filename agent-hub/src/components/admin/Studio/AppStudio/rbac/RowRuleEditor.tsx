@@ -91,7 +91,10 @@ function checkRuleSet(set: RuleSet, table: RuleTable | null, t: TranslateFn) {
     });
 }
 
-export default function RowRuleEditor({ appId, onDirtyChange = null }: RowRuleEditorProps) {
+/** A switch of the table, the role, or both (a cell of the access grid). */
+type SwitchPatch = { tableId: string } | { roleKey: string } | { tableId: string; roleKey: string };
+
+export default function RowRuleEditor({ appId, onDirtyChange = null, focus = null }: RowRuleEditorProps) {
     const { t } = useTranslation();
     // Roles are the owner's to make: a builder is not told to make them.
     const makesRoles = useMayDo('roles');
@@ -104,7 +107,7 @@ export default function RowRuleEditor({ appId, onDirtyChange = null }: RowRuleEd
     // With a rule per action: the action whose rule is on screen.
     const [action, setAction] = useState<RuleAction>('read');
     const [saved, setSaved] = useState(() => ({ access: scopeToEntry('all'), rule: 'null' }));
-    const [pendingSwitch, setPendingSwitch] = useState<{ tableId: string; } | { roleKey: string; } | null>(null);
+    const [pendingSwitch, setPendingSwitch] = useState<SwitchPatch | null>(null);
 
     // Default the pickers once data is present (during render: no extra pass).
     if (!tableId && tables.length) setTableId(tables[0].id as string);
@@ -143,15 +146,17 @@ export default function RowRuleEditor({ appId, onDirtyChange = null }: RowRuleEd
 
     // Switching table or role re-seeds the editor, so an unsaved edit would be
     // thrown away without a trace — ask first.
-    const applySwitch = (patch: { tableId: string; } | { roleKey: string; } | null) => {
+    const applySwitch = (patch: SwitchPatch | null) => {
         if (!patch) return;
         if ('tableId' in patch) setTableId(patch.tableId);
         if ('roleKey' in patch) setRoleKey(patch.roleKey);
     };
-    const requestSwitch = (patch: { tableId: string; } | { roleKey: string; }) => {
+    const requestSwitch = (patch: SwitchPatch) => {
         if (dirty) setPendingSwitch(patch);
         else applySwitch(patch);
     };
+    // A cell of the access grid opens this tab on its table and role, asking first, as a switch by hand does.
+    useAdjustOnChange([focus?.n], () => { if (focus) requestSwitch({ tableId: focus.tableId, roleKey: focus.roleKey }); });
 
     const checks = useMemo(() => checkRuleSet(ruleSet, table, t), [ruleSet, table, t]);
     const validation = checks.find((c) => c.slot === slot)?.validation || { ok: true, error: null };

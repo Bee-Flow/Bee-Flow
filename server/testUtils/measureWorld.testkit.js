@@ -132,4 +132,16 @@ async function openMeasureWorld({ schema = null, model: given = null, rows: seed
     return { model, engine, run, insert, buildCalendar, compile: compileMeasureQuery, close: () => engine.close() };
 }
 
-module.exports = { measureModel, openMeasureWorld, insertSql, OWNER, MANAGER, MEMBER, ROWS };
+/**
+ * A measure world with the answer cache next to it on its own PGlite (`pg`, from usePglitePool()):
+ * the cache store over a studio_apps row 'app-1'. Returns { world, cache }.
+ */
+async function openCachedMeasureWorld(pg) {
+    const { makeMeasureCacheStore, MEASURE_CACHE_DDL } = require('../stores/studioAppData/measureCache.mts');
+    const world = await openMeasureWorld();
+    await pg.exec("CREATE TABLE studio_apps (id TEXT PRIMARY KEY); INSERT INTO studio_apps (id) VALUES ('app-1')");
+    for (const sql of MEASURE_CACHE_DDL) await pg.exec(sql);
+    return { world, cache: makeMeasureCacheStore({ query: (sql, params) => pg.query(sql, params) }) };
+}
+
+module.exports = { openCachedMeasureWorld, measureModel, openMeasureWorld, insertSql, OWNER, MANAGER, MEMBER, ROWS };

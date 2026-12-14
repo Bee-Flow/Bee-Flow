@@ -176,38 +176,34 @@ function applyRemoveAction(draftWrap, args) {
     return adoptCanonical(draftWrap, next, { removed: actionId });
 }
 
-function applyBindAction(draftWrap, args) {
-    const { nodeId, event } = args || {};
-    if (args?.actionIds !== undefined && (args.actionId !== undefined || !Array.isArray(args.actionIds))) {
-        return { error: 'Pass actionIds as a list, or pass actionId for a single action or to unwire.' };
+function bindCodeEvent(draftWrap, node, event, actionId) {
+    const name = node.props?.component;
+    const components = draftWrap.def.codeComponents || {};
+    const events = Object.hasOwn(components, name) && components[name]?.events;
+    if (!events || typeof event !== 'string' || !Object.hasOwn(events, event)) {
+        return { error: `Unknown event of ${name}. Use one of its declared events: ${Object.keys(events || {}).join(', ') || '(none)'}.` };
     }
-    if (args?.actionIds === undefined && args?.actionId === undefined) {
-        return { error: 'Pass actionId or actionIds. Use actionId: null to unwire.' };
-    }
-    const actionId = args?.actionIds ?? args?.actionId ?? null;
+    if (Array.isArray(actionId)) return { error: 'A code event runs one action. Put multiple steps in a sequence.' };
+    const next = structuredClone(draftWrap.def);
+    const target = ops.findNode(next, node.id).node;
+    const bindings = { ...target.props.events };
+    if (actionId === null) delete bindings[event];
+    target.props.events = actionId === null ? bindings : { ...bindings, [event]: actionId };
+    return adoptCanonical(draftWrap, next, { nodeId: node.id, event, actionId });
+}
+
+function bindNativeEvent(draftWrap, node, event, actionId) {
+    const nodeId = node.id;
     if (!EVENT_NAMES.includes(event)) {
         return { error: `event must be one of ${EVENT_NAMES.join(', ')} (got ${JSON.stringify(event)}).` };
     }
-    const found = ops.findNode(draftWrap.def, nodeId);
-    if (!found) {
-        return { error: `Unknown nodeId ${JSON.stringify(nodeId)}.`, _fixHint: 'Use a real cmp_… id from the draft state (a button for onClick, a form for onSubmit).' };
-    }
-    const spec = getSpec(found.node.type);
+    const spec = getSpec(node.type);
     if (!spec || !Array.isArray(spec.events) || !spec.events.includes(event)) {
         const carriers = COMPONENT_TYPES.filter((t) => (COMPONENT_SPECS[t].events || []).includes(event));
-        return { error: `${found.node.type} does not support ${event}. Components that do: ${carriers.join(', ')}.` };
+        return { error: `${node.type} does not support ${event}. Components that do: ${carriers.join(', ')}.` };
     }
     // Schema 3: a list of up to MAX_ACTIONS_PER_EVENT ids runs them in order (bindActionList.js).
-    if (Array.isArray(actionId)) return bindActionList(draftWrap, found.node, { nodeId, event, actionIds: actionId });
-    if (actionId !== null) {
-        if (typeof actionId !== 'string' || !ops.findAction(draftWrap.def, actionId)) {
-            const suggestion = pickClosestId(actionId, Object.keys(draftWrap.def.actions || {}));
-            return {
-                error: `Unknown actionId ${JSON.stringify(actionId)}.${suggestion ? ` Did you mean "${suggestion}"?` : ''}`,
-                _fixHint: 'Create the action with app_set_action first, then bind its returned id.',
-            };
-        }
-    }
+    if (Array.isArray(actionId)) return bindActionList(draftWrap, node, { nodeId, event, actionIds: actionId });
     let next;
     if (event === 'onClick' || event === 'onSubmit') {
         next = ops.setNodeEvent(draftWrap.def, nodeId, event, actionId);
@@ -215,7 +211,7 @@ function applyBindAction(draftWrap, args) {
         // onRowClick / onRowSelect / onCardMove — the pure op only covers the
         // two classic events; patch a deep copy the same way the logic fields
         // do (adoptCanonical rebuilds the canonical def right after anyway).
-        if ((found.node[event] ?? null) === actionId) {
+        if ((node[event] ?? null) === actionId) {
             next = draftWrap.def;
         } else {
             next = structuredClone(draftWrap.def);
@@ -225,6 +221,33 @@ function applyBindAction(draftWrap, args) {
         }
     }
     return adoptCanonical(draftWrap, next, { nodeId, event, actionId });
+}
+
+function applyBindAction(draftWrap, args) {
+    const { nodeId, event } = args || {};
+    if (args?.actionIds !== undefined && (args.actionId !== undefined || !Array.isArray(args.actionIds))) {
+        return { error: 'Pass actionIds as a list, or pass actionId for a single action or to unwire.' };
+    }
+    if (args?.actionIds === undefined && args?.actionId === undefined) {
+        return { error: 'Pass actionId or actionIds. Use actionId: null to unwire.' };
+    }
+    const actionId = args?.actionIds ?? args?.actionId ?? null;
+    const found = ops.findNode(draftWrap.def, nodeId);
+    if (!found) {
+        return { error: `Unknown nodeId ${JSON.stringify(nodeId)}.`, _fixHint: 'Use a real cmp_… id from the draft state (a button for onClick, a form for onSubmit).' };
+    }
+    if (actionId !== null && !Array.isArray(actionId)) {
+        if (typeof actionId !== 'string' || !ops.findAction(draftWrap.def, actionId)) {
+            const suggestion = pickClosestId(actionId, Object.keys(draftWrap.def.actions || {}));
+            return {
+                error: `Unknown actionId ${JSON.stringify(actionId)}.${suggestion ? ` Did you mean "${suggestion}"?` : ''}`,
+                _fixHint: 'Create the action with app_set_action first, then bind its returned id.',
+            };
+        }
+    }
+    return found.node.type === 'code_component'
+        ? bindCodeEvent(draftWrap, found.node, event, actionId)
+        : bindNativeEvent(draftWrap, found.node, event, actionId);
 }
 
 /** app_bind_action — single wiring, or a `bindings` batch. */

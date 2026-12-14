@@ -13,9 +13,15 @@
  *                    Never the rest of the row. Kept STUDIO_WH_REJECT_DAYS.
  *   _bf_suppressed   the hash of every erased key per table, and the keyed hash of every erased
  *                    person's value: a load skips those keys and those people.
+ *   _bf_inbox        the events pushed to a push source that no load run applied yet; dropped by
+ *                    the run that applied them (inboxCopy.mts).
+ *   _bf_inbox_count  how many events wait per push source, kept with the events (inboxCopy.mts).
+ *   _bf_erase_marks  one counter per raw table that every erase raises (erase.mts): a refresh that
+ *                    filled while an erase ran fills again.
  */
 
-import { assertRegisteredTable, type TxRun } from './erase.mts';
+import { ERASE_MARKS_DDL, assertRegisteredTable, type TxRun } from './erase.mts';
+import { INBOX_COUNT_DDL, INBOX_DDL, INBOX_INDEX } from './inboxCopy.mts';
 
 export const HIDDEN_TABLE_DDL: Readonly<Record<string, string>> = Object.freeze({
     _bf_load_state: `CREATE TABLE IF NOT EXISTS "_bf_load_state" (
@@ -43,6 +49,10 @@ export const HIDDEN_TABLE_DDL: Readonly<Record<string, string>> = Object.freeze(
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         PRIMARY KEY (table_id, key_hash)
     )`,
+    // The events a push source received and no load run applied yet (inboxCopy.mts, inbox.mts).
+    _bf_inbox: INBOX_DDL,
+    _bf_inbox_count: INBOX_COUNT_DDL,
+    _bf_erase_marks: ERASE_MARKS_DDL,
 });
 
 const INDEXES: readonly string[] = Object.freeze([
@@ -50,6 +60,7 @@ const INDEXES: readonly string[] = Object.freeze([
     'ALTER TABLE "_bf_rejects" ADD COLUMN IF NOT EXISTS subject_hashes JSONB',
     'CREATE INDEX IF NOT EXISTS "_bf_rejects_run" ON "_bf_rejects" (run)',
     'CREATE INDEX IF NOT EXISTS "_bf_rejects_key" ON "_bf_rejects" (table_id, row_key)',
+    INBOX_INDEX,
 ]);
 
 /** Create the hidden tables the load path writes (idempotent), inside the caller's app transaction. */

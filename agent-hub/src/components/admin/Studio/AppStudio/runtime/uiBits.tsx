@@ -280,6 +280,9 @@ export function ErrorText({ error, errorCode = null, onRetry = null, retryLabel 
     // A read past the database's time limit: say it was too slow, in the viewer's language,
     // instead of the server's English sentence under "could not be loaded".
     const timedOut = errorCode === 'query_timeout';
+    // A read this viewer may not make (a visitor on a public page, a role without read rights):
+    // one plain sentence, without the server's English word for the refusal.
+    const forbidden = errorCode === 'forbidden';
     return (
         <div
             className="flex h-full min-h-0 flex-col items-center justify-center gap-1.5 py-4 text-center"
@@ -291,9 +294,11 @@ export function ErrorText({ error, errorCode = null, onRetry = null, retryLabel 
                     ? t('studio_apps_runtime.ui.needs_connection', 'This needs a connection first.')
                     : timedOut
                         ? t('studio_apps_runtime.ui.query_timeout', 'This took too long to load. Narrow the search or the filters, or try again later.')
-                        : t('studio_apps_runtime.ui.could_not_load', 'This could not be loaded.')}
+                        : forbidden
+                            ? t('studio_apps_runtime.ui.not_allowed', 'You may not see what belongs here.')
+                            : t('studio_apps_runtime.ui.could_not_load', 'This could not be loaded.')}
             </span>
-            {error && !timedOut ? (
+            {error && !timedOut && !forbidden ? (
                 <span className="text-xs max-w-xs text-[var(--text-muted)]">{String(error)}</span>
             ) : null}
             {onRetry && !needsConnection ? (

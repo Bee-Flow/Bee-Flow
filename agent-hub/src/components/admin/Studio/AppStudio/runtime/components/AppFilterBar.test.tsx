@@ -1,14 +1,9 @@
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import AppFilterBar from './AppFilterBar';
-import { RuntimeProvider, buildScope, DEFAULT_RUNTIME } from '../RuntimeContext';
-import type { ReactElement, ComponentProps } from 'react';
+import { withRuntime } from './runtimeRender.testkit';
+import type { ComponentProps } from 'react';
 import { stub } from '@/test/mocks';
-
-function withRuntime(ui: ReactElement, overrides = {}) {
-    const value = { ...DEFAULT_RUNTIME, scope: buildScope({ now: '2026-01-01T00:00:00.000Z' }), ...overrides };
-    return render(<RuntimeProvider value={value}>{ui}</RuntimeProvider>);
-}
 
 function fbNode(fields: unknown[]) {
     return { id: 'cmp_fb', type: 'filter_bar', visible: true, props: { fields }, style: { span: 12 } };

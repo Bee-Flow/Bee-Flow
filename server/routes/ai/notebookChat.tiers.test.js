@@ -7,7 +7,8 @@
  * A member whose group may only use `fast` POSTed `modelTier: "pro"` and the
  * route indexed its tier map with it: the turn ran on Deep Thinking. Pinned:
  *
- *   - no tier, `fast` and `standard` run on the fast model, as before;
+ *   - no tier and `fast` run on the fast model, as before;
+ *   - the retired Flow tier (`standard`) is measured and run as `thinking`;
  *   - a tier the groups leave out is a JSON 403 `tier_not_permitted` before
  *     the stream opens, and no model is resolved;
  *   - a tier the groups allow runs on that tier's model;
@@ -60,12 +61,19 @@ async function turn({ modelTier, allowedTiers }) {
     return postJson(`${baseUrl()}/chat/notebook/stream`, body);
 }
 
-test('no tier, fast and standard run on the fast model, whatever the groups say', async () => {
-    for (const modelTier of [undefined, 'fast', 'standard']) {
+test('no tier and fast run on the fast model, whatever the groups say', async () => {
+    for (const modelTier of [undefined, 'fast']) {
         const res = await turn({ modelTier, allowedTiers: ['pro'] });
         assert.strictEqual(res.status, 200, res.body);
         assert.deepStrictEqual(fx.models, ['model-fast'], String(modelTier));
     }
+});
+
+test('the retired standard tier is measured as thinking: refused where thinking is', async () => {
+    const res = await turn({ modelTier: 'standard', allowedTiers: ['fast'] });
+    assert.strictEqual(res.status, 403, res.body);
+    assert.strictEqual(JSON.parse(res.body).code, 'tier_not_permitted');
+    assert.deepStrictEqual(fx.models, []);
 });
 
 test('a fast-only member naming pro is refused before any model is resolved', async () => {

@@ -105,6 +105,8 @@ export default function useStepReferences(definition: AppDefinition | null | und
             connector: connectorOptions(connectors),
             // http_request: only a REST connection gives a step its host.
             restConnector: connectorOptions(connectors.filter((c) => c.kind === 'rest')),
+            // send_view: the owner's mailbox sends the report.
+            mailboxConnector: connectorOptions(connectors.filter((c) => c.kind === 'mailbox')),
             document: documentOptions(documentQuery.data, t),
             // call_action: the other actions of this app (never the one being edited).
             action: actionRefOptions(definition?.actions, actionId),

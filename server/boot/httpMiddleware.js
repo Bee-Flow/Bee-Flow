@@ -209,7 +209,9 @@ function parsesOwnBody(req) {
     const path = String(req.originalUrl || req.url || '').split('?')[0].toLowerCase();
     return path.startsWith('/api/automation/events/') || path.startsWith('/api/automation/webhook/')
         // The webhook triggers of App Studio (routes/studioAppWebhook.mts): the bytes as sent, with their own limit.
-        || path.startsWith('/api/app-hooks/');
+        || path.startsWith('/api/app-hooks/')
+        // The inbox of a push source (routes/studioWarehouseInbox.mts): its own body limit.
+        || path.startsWith('/api/studio-warehouse/inbox/');
 }
 
 /**

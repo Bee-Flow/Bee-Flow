@@ -28,6 +28,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { canonLibraryPins } from './libraryPins.mts';
 
 type Obj = Record<string, unknown>;
 type Push = (code: string, path: string, message: string) => void;
@@ -220,6 +221,16 @@ const plainMember = (keys: string[]) => (v: unknown): Obj => {
     return out;
 };
 
+const eventSettings = plainMember(['returns']);
+
+/** Keep the app's own wording for Logic and the inspector. Only the event name is used for wiring. */
+function eventMember(v: unknown): Obj {
+    const out = eventSettings(v);
+    const label = isObject(v) && text(v.label, 80);
+    if (label) out.label = label;
+    return out;
+}
+
 /** A path inside the code tree: relative, `/`-separated, no `.` or `..` segment, no leading `/`. */
 export function isTreePath(p: unknown): p is string {
     if (typeof p !== 'string' || !p || p.length > 200 || p.startsWith('/') || p.includes('\\') || p.includes('\0')) return false;
@@ -246,7 +257,7 @@ function cleanComponent(name: string, raw: unknown, push: Push): Obj | undefined
     if (description) out.description = description;
     out.entry = entry;
     out.props = cleanMembers(raw.props, push, `${path}.props`, (v, p) => cleanProp(v, push, p));
-    out.events = cleanMembers(raw.events, push, `${path}.events`, plainMember(['returns']));
+    out.events = cleanMembers(raw.events, push, `${path}.events`, eventMember);
     const queries = cleanMembers(raw.queries, push, `${path}.queries`, (v, p) => cleanQuery(v, push, p));
     if (Object.keys(queries).length) out.queries = queries;
     out.vars = cleanMembers(raw.vars, push, `${path}.vars`, plainMember(['write']));
@@ -304,6 +315,10 @@ export function canonCodePin(value: unknown, push: Push): Obj | undefined {
     if (isHashRef(value.build)) out.build = value.build;
     if (isHashRef(value.schema)) out.schema = value.schema;
     if (isHashRef(value.bundle)) out.bundle = value.bundle;
+    if (value.libraries !== undefined) {
+        const libraries = canonLibraryPins(value.libraries, push);
+        if (libraries) out.libraries = libraries;
+    }
     return out;
 }
 

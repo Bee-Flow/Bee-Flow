@@ -1,7 +1,7 @@
 import { AlertTriangle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AutomationField, JsonObjectField, ParamsEditor, TextField } from './ConnectorFields';
-import { INPUT, LABEL, availableFieldsOf, chainSuggestionsOf, connectorProblem, kinds } from './connectorModel';
+import { INPUT, LABEL, availableFieldsOf, chainSuggestionsOf, connectorProblem, kinds, labelForKind, loadsIntoApp } from './connectorModel';
 import type { Connector, InspectResult, IntegrationCatalog } from './connectorModel';
 import { AppToolFields, RestFields } from './KindFields';
 import MailboxFields from './MailboxFields';
@@ -13,7 +13,7 @@ import MailboxTestPanel from './MailboxTestPanel';
 import useTranslation from '@/hooks/useTranslation';
 import Disclosure from '@/components/shared/Disclosure';
 import ConnectorSyncPanelJs from '../ConnectorSyncPanel';
-import ConnectorLoad, { loadsIntoApp } from '../../warehouse/ConnectorLoad';
+import ConnectorLoad from '../../warehouse/ConnectorLoad';
 import type { ModelTable } from '../../tables/tablesManagerModel';
 import type { OpenSplit } from '../../tables/derive/deriveModel';
 
@@ -94,10 +94,10 @@ function IdentityFields({ connector, set, disabled }: { connector: Connector; se
                     onChange={(e) => set(e.target.value === 'integration_tool'
                         ? { kind: e.target.value }
                         : { kind: e.target.value, chain: undefined })}
-                    disabled={disabled}
+                    disabled={disabled || loadsIntoApp(connector)}
                     aria-label={t('studio_apps_bi.connectors.connector_kind', 'Connector kind')}
                 >
-                    {kinds(t).map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+                    {loadsIntoApp(connector) ? <option value={connector.kind}>{labelForKind(connector.kind, t)}</option> : kinds(t).map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
                 </select>
             </label>
         </div>
@@ -165,13 +165,17 @@ function RowsDestination({ connector, tables, appId, patch, onCreateTable, disab
     );
 }
 
+function connectorStatus(connector: Connector, catalog: IntegrationCatalog, t: ReturnType<typeof useTranslation>['t']) {
+    const hit = connector.kind === 'integration_tool' && connector.tool ? catalog.lookup(connector.tool) : null;
+    const action = hit?.action || null;
+    return { action, problem: connectorProblem(connector, action, t), unavailable: hit?.app?.available === false };
+}
+
 export default function ConnectorEditor({ connector, onChange, disabled, appId, tables, onCreateTable, onCreateImportTable, onSplitColumn = null, saved, onSave, catalog, actions, onOpenSources }: ConnectorEditorProps) {
     const { t } = useTranslation();
     const { set, setOpt, patch } = connectorWriters(connector, onChange);
 
-    const hit = connector.kind === 'integration_tool' && connector.tool ? catalog.lookup(connector.tool) : null;
-    const action = hit?.action || null;
-    const problem = connectorProblem(connector, action, t);
+    const { action, problem, unavailable } = connectorStatus(connector, catalog, t);
 
     // What /inspect learned; the chain editor's fields and suggestions fall
     // back to the catalog until it has run.
@@ -182,13 +186,14 @@ export default function ConnectorEditor({ connector, onChange, disabled, appId, 
         [inspected, action, catalog, connector, t],
     );
 
+    const source = loadsIntoApp(connector);
     return (
         <div className="flex flex-col gap-3">
             {problem ? <ProblemNote problem={problem} /> : null}
             <IdentityFields connector={connector} set={set} disabled={disabled} />
 
             {connector.kind === 'integration_tool' ? (
-                <AppToolFields connector={connector} action={action} appUnavailable={hit?.app?.available === false} catalogFailed={catalog.failed}
+                <AppToolFields connector={connector} action={action} appUnavailable={unavailable} catalogFailed={catalog.failed}
                     availableFields={availableFields} suggestions={suggestions} patch={patch} setOpt={setOpt} disabled={disabled} />
             ) : null}
 
@@ -206,11 +211,11 @@ export default function ConnectorEditor({ connector, onChange, disabled, appId, 
             <RowsDestination connector={connector} tables={tables} appId={appId} patch={patch} onCreateTable={onCreateTable}
                 disabled={disabled} saved={saved} onSave={onSave} onOpenSources={onOpenSources} />
 
-            {connector.kind === 'mailbox'
+            {!source && (connector.kind === 'mailbox'
                 ? <MailboxTestPanel connector={connector} appId={appId} disabled={disabled} problem={problem} saved={saved} onSave={onSave} />
-                : <TestPanel connector={connector} appId={appId} disabled={disabled} problem={problem} />}
+                : <TestPanel connector={connector} appId={appId} disabled={disabled} problem={problem} />)}
 
-            <RawFields connector={connector} set={set} setOpt={setOpt} disabled={disabled} />
+            {!source && <RawFields connector={connector} set={set} setOpt={setOpt} disabled={disabled} />}
         </div>
     );
 }

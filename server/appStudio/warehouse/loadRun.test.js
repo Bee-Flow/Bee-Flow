@@ -125,6 +125,26 @@ test('erasing a person: an e-mail address whatever its capitals and spaces, any 
     assert.deepEqual((await wh.rows()).map((r) => r._bf_key), ['k1']);
 });
 
+test('an erase queues the refresh of the model tables that read the raw table, a manual one too; an erase that finds nobody queues nothing', async () => {
+    await wh.open();
+    assert.equal((await runLoadJob(wh.job('1'), wh.ctx(), wh.loadDeps(wh.pagedSource(1, 5)))).status, 'done');
+    const grouped = {
+        id: 'tbl_grp101', key: 'per_amount', name: 'Per amount', layer: 'model', access: { default: 'role', roles: {}, rowFilters: {} },
+        recipe: { steps: [{ from: wh.raw.id }, { group: { by: ['amount'], aggregates: { n: 'count()' } } }], refresh: 'manual' },
+        fields: [{ id: 'fg_amount', key: 'amount', type: 'number' }, { id: 'fg_n', key: 'n', type: 'number' }],
+    };
+    const model = { ...wh.model, tables: [...wh.model.tables, grouped] };
+    const queued = [];
+    const deps = {
+        getModel: async () => model, transaction: wh.transaction, afterErase: async () => {}, audit: async () => {},
+        queue: { enqueue: async (j) => { queued.push(j); return { jobId: '1', existing: false }; } },
+    };
+    await eraseFromTable(wh.app, wh.raw.id, { subject: 'nobody@example.test' }, wh.owner, deps);
+    assert.deepEqual(queued, [], 'nothing was erased, nothing to fill again');
+    await eraseFromTable(wh.app, wh.raw.id, { subject: 'p2@example.test' }, wh.owner, deps);
+    assert.deepEqual(queued.map((j) => [j.tableId, j.kind, j.trigger]), [[grouped.id, 'refresh', 'erase']]);
+});
+
 test('an erased person does not come back under another key, and their rejects go with them', async () => {
     await wh.open();
     assert.equal((await runLoadJob(wh.job('1'), wh.ctx(), wh.loadDeps(wh.pagedSource(1, 5)))).status, 'done');

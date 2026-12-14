@@ -11,7 +11,7 @@ const never = () => { throw new Error('a tier name is not resolved'); };
 test('a tier name is used as written; nothing is resolved, no note', () => {
     const pick = pickModelTier('fast', never);
     assert.deepStrictEqual(pick, { tier: 'fast', fromBinding: false, invalid: false });
-    assert.strictEqual(modelTierNote(pick, { tierName: 'standard', fellBack: true }), null, 'a written tier keeps its old behaviour');
+    assert.strictEqual(modelTierNote(pick, { tierName: 'fast', fellBack: true }), null, 'a written tier keeps its old behaviour');
 });
 
 test('no modelTier asks for the default tier', () => {
@@ -34,7 +34,7 @@ test('a formula that gives no tier name falls back to the default tier, with a n
     for (const value of [null, 42, '', 'two words', '1fast', { tier: 'fast' }, 'x'.repeat(61)]) {
         const pick = pickModelTier({ kind: 'formula', expr: 'x' }, () => value);
         assert.deepStrictEqual(pick, { tier: undefined, fromBinding: true, invalid: true }, JSON.stringify(value));
-        assert.match(modelTierNote(pick, { tierName: 'standard' }), /did not give a tier name, so the default tier was used/);
+        assert.match(modelTierNote(pick, { tierName: 'fast' }), /did not give a tier name, so the default tier was used/);
     }
 });
 
@@ -50,5 +50,5 @@ test('another binding kind or shape is not a tier', () => {
 
 test('a formula tier the workspace has not set up names both tiers in the note', () => {
     const pick = pickModelTier({ kind: 'formula', expr: 'x' }, () => 'turbo');
-    assert.strictEqual(modelTierNote(pick, { tierName: 'standard', fellBack: true }), 'The model tier "turbo" is not set up in this workspace; "standard" was used.');
+    assert.strictEqual(modelTierNote(pick, { tierName: 'fast', fellBack: true }), 'The model tier "turbo" is not set up in this workspace; "fast" was used.');
 });

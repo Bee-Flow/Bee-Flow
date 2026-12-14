@@ -63,3 +63,42 @@ export async function installSources(appId: string, items: SourceItem[], userId 
         warnings: ids.length ? [`${ids.length} source(s) arrived paused: they load nothing until the owner confirms them in the Sources tab, with the owner's own connection.`] : [],
     };
 }
+
+// ── Model tables ─────────────────────────────────────────────────────────────
+// Their recipes travel inside the data model; their rows do not (a template never seeds a table in
+// a layer). This part carries which model tables the app has, so the app that receives them says
+// what holds for them: they arrive EMPTY and readable by the new owner alone, whatever access they
+// had (the save gives every new model table the starting access, modelAccess.mts), and they fill
+// when their source has loaded (`refresh: "after_upstream"`) or the owner refreshes them.
+
+export type ModelItem = { tableId: string };
+const TABLE_ID_RE = /^tbl_[a-z0-9_]{1,40}$/;
+
+export async function captureModelTables(appId: string): Promise<ModelItem[]> {
+    const app = await (nodeRequire('../../stores/studioAppStore') as { getStudioApp: (id: string) => Promise<{ id: string; userId: string } | null> }).getStudioApp(appId);
+    if (!app) return [];
+    const meta = await (nodeRequire('../../stores/studioAppDataStore') as { getDataModel: (a: string, o: string) => Promise<{ model?: unknown } | null> }).getDataModel(app.id, app.userId);
+    const { modelTablesOf } = nodeRequire('./modelCopies.mts') as typeof import('./modelCopies.mts');
+    return modelTablesOf(meta?.model).map((t) => ({ tableId: String(t.id) })).filter((i) => TABLE_ID_RE.test(i.tableId));
+}
+
+export function sanitizeModelTables(raw: unknown): { items: ModelItem[]; warnings: string[] } {
+    const list = Array.isArray(raw) ? raw : [];
+    const items = list
+        .filter((i): i is { tableId: string } => !!i && typeof i === 'object' && typeof (i as { tableId?: unknown }).tableId === 'string' && TABLE_ID_RE.test((i as { tableId: string }).tableId))
+        .slice(0, MAX_ITEMS)
+        .map((i) => ({ tableId: i.tableId }));
+    const dropped = list.length - items.length;
+    return { items, warnings: dropped > 0 ? [`${dropped} model table(s) were not understood and are left out.`] : [] };
+}
+
+/** The model tables arrive empty and the owner's alone: said once, and written to the audit list. */
+export async function installModelTables(appId: string, items: ModelItem[], userId = 'system', given: Partial<InstallDeps> = {}): Promise<{ added: number; warnings: string[] }> {
+    const deps = { ...realInstallDeps(), ...given };
+    const ids = items.map((i) => i.tableId);
+    if (ids.length) await deps.audit('studio_wh_model_installed', { type: 'studio_app', id: appId, orgId: await deps.orgOf(appId) }, userId, { tableIds: ids });
+    return {
+        added: ids.length,
+        warnings: ids.length ? [`${ids.length} model table(s) arrived empty and readable by you alone: they fill when their source has loaded, and you give roles access in Data, Models.`] : [],
+    };
+}

@@ -646,7 +646,7 @@ async function captureSolution({
     const opts = { pipeline: !!pipeline, connSlots, slots: [], findings: [] };
     const automations = members.automations.map(a => captureAutomation(a, refs, warnings, opts));
     const apps = members.apps.map(a => captureApp(a, refs, warnings, opts, members.appDataModels?.get(a.id) || null));
-    await require('./appPartsCapture.mts').addAppParts(members.apps, apps, warnings, { tests: withTests === true }); // the tests only by choice
+    await require('./appPartsCapture.mts').addAppParts(members.apps, apps, warnings, { tests: withTests === true, keepGroups: opts.pipeline }); // the tests only by choice; persona groups only to the Solution's own stages
     for (const a of members.apps) {
         if (!members.unreadableDataModels?.has(a.id)) continue;
         warnings.push(`Could not read the data model of "${a.name}". Its tables are not included, so whoever installs it starts without them.`);

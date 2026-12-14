@@ -175,12 +175,16 @@ export type SettingsInput = {
     name?: string;
     /** Minutes between scheduled loads; null: only when the owner loads it. */
     everyMinutes?: number | null;
+    /** How many minutes behind its source the table may be (freshness.mts); null: no goal. */
+    freshnessMinutes?: number | null;
     /** The type of a column of the raw table, by its key. */
     fields?: Array<{ key: string; type: string }>;
     /** How the source writes the dates and numbers of a column (valueFormats.mts); an empty object drops them. */
     formats?: Record<string, { date?: string; decimal?: string }>;
     /** The columns the owner marks as personal: the raw table's subject fields. */
     subjectFields?: string[];
+    /** The columns the owner decided hold no personal data (the register stops proposing them). */
+    notPersonal?: string[];
 };
 
 /** The upsert arguments that change a saved source by the panel's settings, the rest as it was. */
@@ -190,13 +194,15 @@ function settingsArgs(source: Obj, table: Obj, s: SettingsInput): Obj {
     const load: Obj = { ...(source.load as Obj) };
     if (s.everyMinutes === null) delete load.schedule;
     else if (s.everyMinutes !== undefined) load.schedule = { everyMinutes: s.everyMinutes };
+    if (s.freshnessMinutes === null) delete load.freshness;
+    else if (s.freshnessMinutes !== undefined) load.freshness = { targetMinutes: s.freshnessMinutes };
     if (s.formats !== undefined && Object.keys(s.formats).length) load.formats = s.formats;
     else if (s.formats !== undefined) delete load.formats;
     const types = new Map((s.fields ?? []).map((f) => [f.key, f.type]));
     const fields = (Array.isArray(table.fields) ? table.fields as Obj[] : []).map((f) => ({ key: f.key, name: f.name, type: types.get(String(f.key)) ?? f.type }));
     return {
         sourceId: source.id, ...(s.name ? { name: s.name } : {}),
-        table: { key: table.key, name: table.name, fields, ...(s.subjectFields ? { subjectFields: s.subjectFields } : {}) },
+        table: { key: table.key, name: table.name, fields, ...(s.subjectFields ? { subjectFields: s.subjectFields } : {}), ...(s.notPersonal ? { notPersonal: s.notPersonal } : {}) },
         load,
     };
 }

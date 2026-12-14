@@ -247,7 +247,7 @@ function nameOrDefault(name, fallback) {
  * The rule is not here: `buildCompleteness` runs the App Studio validator over
  * the canonical definition, converts each record through core/findings, and
  * attaches the deep link — the identical path a Solution's "Te controleren"
- * takes. Only the apps half is handed over, so the other three producers idle.
+ * takes. Only the apps half is handed over, so the other three producers idle. Notes that only say "not verified until publication" (`*_unverified`) ask nothing of anyone and stay off the list and out of its count.
  *
  * `unavailable` comes back from it too, and it is the reason an app that could
  * not be validated is a GAP rather than an app with a clean bill.
@@ -266,7 +266,7 @@ function evaluateAppValidation(data = {}) {
         return { findings: [], gaps };
     }
     for (const label of asArray(result.unavailable)) miss(label === 'apps' ? 'apps:validator' : `apps:${label}`);
-    return { findings: [...asArray(result.findings), ...notMovedFindings(data.notMoved, miss)], gaps };
+    return { findings: [...asArray(result.findings).filter((f) => !String(f?.code).endsWith('_unverified')), ...notMovedFindings(data.notMoved, miss)], gaps };
 }
 
 /**

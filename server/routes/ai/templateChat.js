@@ -144,12 +144,12 @@ router.post('/chat/template/stream', requireAuth, validate({ body: TemplateTurnB
     const userOrgId = await resolveEffectiveOrgId(req, { userId });
 
     // Resolve model from tier config (EU-aware). Which tier:
-    // core/llm/resolveTurnModel — `standard` is read as `fast`, `auto` is left
+    // core/llm/resolveTurnModel — a retired tier reads as its replacement, `auto` is left
     // to the resolver (which answers it with fast), and a tier the person's
     // groups do not allow is refused.
     const turnTier = await resolveTurnTier({
         modelTier, message, tiers: null, userId, userOrgId,
-        surface: 'TemplateChat', standardIsFast: true, classifyAuto: false,
+        surface: 'TemplateChat', classifyAuto: false,
     });
     if (turnTier.refusal) return res.status(turnTier.refusal.status).json({ error: turnTier.refusal.error, code: turnTier.refusal.code });
     const resolvedTier = turnTier.tier;

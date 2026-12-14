@@ -20,6 +20,7 @@ import type { CodeStore, FileOrigin, WriteOutcome } from '../../stores/studioApp
 import { ENTRY } from '../../shared/appCode/build.mjs';
 import { buildAppCode, CHECK_FILE, ENV_FILE, pinOf, type BuildOutcome, type Diagnostic } from './buildWorker.mts';
 import { isObject, isTreePath } from './codeComponents.mts';
+import { LIBRARY_DIR, libraryPinsOf, resolveLibraries } from './orgLibraries.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -32,7 +33,7 @@ export const CODE_EXTENSIONS: readonly string[] = Object.freeze(['.ts', '.tsx'])
  * entry, the compiler config): no segment of a tree path may be one, or the tree's file would
  * stand in for the generated one.
  */
-export const RESERVED_NAMES: readonly string[] = Object.freeze([ENV_FILE, CHECK_FILE, ENTRY, 'tsconfig.json']);
+export const RESERVED_NAMES: readonly string[] = Object.freeze([ENV_FILE, CHECK_FILE, ENTRY, 'tsconfig.json', LIBRARY_DIR]);
 const DIAGNOSTICS_SHOWN = 20;
 
 export interface CodeCtx {
@@ -42,6 +43,7 @@ export interface CodeCtx {
     def: Obj;
     dataModel?: unknown;
     store?: CodeStore;
+    libraryStore?: import('../../stores/studioAppCode/orgLibraries.mts').OrgLibraryStore;
 }
 
 export interface BuildReport {
@@ -108,9 +110,11 @@ export function buildReport(out: BuildOutcome): BuildReport {
 /** Build the working tree against the definition, pin it in `ctx.def.code`, and prune the rest. */
 export async function buildAndPin(ctx: CodeCtx): Promise<BuildReport> {
     const store = storeOf(ctx);
-    const out = await buildAppCode({ appId: ctx.appId, orgId: ctx.orgId, def: ctx.def, dataModel: ctx.dataModel, userId: ctx.userId, store });
+    const out = await buildAppCode({ appId: ctx.appId, orgId: ctx.orgId, def: ctx.def, dataModel: ctx.dataModel, userId: ctx.userId, store, libraryStore: ctx.libraryStore });
     const pin = pinOf(out);
-    ctx.def.code = { ...(isObject(ctx.def.code) && typeof ctx.def.code.off === 'string' ? { off: ctx.def.code.off } : {}), ...pin };
+    const before = isObject(ctx.def.code) ? ctx.def.code : {};
+    // What a build does not decide stays: the reason code is off, and the library pins of the app.
+    ctx.def.code = { ...(typeof before.off === 'string' ? { off: before.off } : {}), ...(isObject(before.libraries) ? { libraries: before.libraries } : {}), ...pin };
     await pruneAppCode(ctx.appId, { builds: [pin.build], trees: [pin.tree] }, store).catch(() => null);
     return buildReport(out);
 }
@@ -140,10 +144,10 @@ export async function restorePinnedTree(appId: string, def: unknown, userId: str
 
 export interface CodePartFile { path: string; text: string }
 
-/** The tree the app's draft pins (else its working tree), as files. */
-export async function captureCodePart(appId: string, store: CodeStore = defaultCodeStore()): Promise<CodePartFile[]> {
-    const app = await (nodeRequire('../../stores/studioAppStore') as { getStudioApp: (id: string) => Promise<Obj | null> }).getStudioApp(appId);
-    const tree = pinnedTree(app?.definition);
+/** The tree the app's draft pins (else its working tree), as files. `def`: the draft when the caller holds it. */
+export async function captureCodePart(appId: string, store: CodeStore = defaultCodeStore(), def?: unknown): Promise<CodePartFile[]> {
+    const draft = def !== undefined ? def : (await (nodeRequire('../../stores/studioAppStore') as { getStudioApp: (id: string) => Promise<Obj | null> }).getStudioApp(appId))?.definition;
+    const tree = pinnedTree(draft);
     let texts = tree ? await store.treeTexts(appId, tree) : null;
     if (!texts) {
         texts = {};
@@ -217,10 +221,10 @@ async function realBuildGate(orgId: string | null, userId: string): Promise<stri
  * that differs from the carried pin (another toolchain, another data model) is pinned in the
  * stored definition; a red build is said, never fatal.
  */
-type InstallDeps = { store?: CodeStore; apps?: AppStoreLike; data?: DataStoreLike; gate?: BuildGate };
+type InstallDeps = { store?: CodeStore; apps?: AppStoreLike; data?: DataStoreLike; gate?: BuildGate; libraryStore?: import('../../stores/studioAppCode/orgLibraries.mts').OrgLibraryStore };
 
 /** The stores and the build gate an install uses: the real ones unless a test hands its own. */
-function installDeps(deps: InstallDeps): Required<InstallDeps> {
+function installDeps(deps: InstallDeps): Required<Omit<InstallDeps, 'libraryStore'>> {
     return {
         store: deps.store || defaultCodeStore(),
         apps: deps.apps || (nodeRequire('../../stores/studioAppStore') as AppStoreLike),
@@ -237,6 +241,10 @@ export async function installCodePart(appId: string, items: CodePartFile[], user
     const held = await gate(app.organizationId ?? null, userId);
     if (held) return { added: items.length, warnings: [`The code was installed but not built: ${held}`] };
     const def: Obj = { ...(app.definition || {}) };
+    // Pins on libraries that arrived with an import or a template name releases of the SENDER's organisation:
+    // only this organisation's own libraries are ever read, and a pin it does not have is said, with no build.
+    const missing = await missingLibraries(app.organizationId ?? null, def, given.libraryStore);
+    if (missing.length) return { added: items.length, warnings: [`The code was installed but not built: it uses the libraries ${missing.join(', ')}, and this organisation has no such release. Add the library here or remove it from the code, then build.`] };
     const dataModel = await modelOf(data, appId, app.userId);
     const report = await buildAndPin({ appId, orgId: app.organizationId ?? null, userId, def, dataModel, store });
     const warnings: string[] = [];
@@ -246,6 +254,14 @@ export async function installCodePart(appId: string, items: CodePartFile[], user
         if (!saved?.ok) warnings.push('The code was built again but its build could not be pinned in the app; save the app once to pin it.');
     }
     return { added: items.length, warnings };
+}
+
+/** The names of the pinned libraries this organisation has no such release of. */
+async function missingLibraries(orgId: string | null, def: Obj, libraryStore?: InstallDeps['libraryStore']): Promise<string[]> {
+    const pins = libraryPinsOf(def);
+    if (!Object.keys(pins).length) return [];
+    const { problems } = await resolveLibraries({ orgId, pins, store: libraryStore });
+    return problems.length ? Object.keys(pins).sort() : [];
 }
 
 async function modelOf(data: DataStoreLike, appId: string, ownerId: string): Promise<unknown> {

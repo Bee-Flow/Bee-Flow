@@ -19,11 +19,13 @@ import { isWorkModeShortcut, nextWorkMode } from '@/components/automation/Builde
 import { ComposerShell } from '@/components/shared/ComposerBox';
 import toast from '@/components/shared/Toast';
 import { APP_MODE_KEY_PREFIX, APP_WORK_MODES } from './appWorkModes';
+import type { ExtraTierOption } from '@/components/licensing/ModelTierSelector';
 import useComposerDraft from './useComposerDraft';
 import type { ComposerDraft } from './useComposerDraft';
 
 interface BuilderComposerProps {
     initialPrompt: string;
+    prepared?: boolean;
     busy: boolean;
     composerRef: RefObject<HTMLTextAreaElement | null>;
     /**
@@ -45,6 +47,8 @@ interface BuilderComposerProps {
     onAlwaysPlanLargeChange: (value: boolean) => void;
     /** A request "Change with AI" drafted for the box (never sent by itself). */
     draft?: ComposerDraft | null;
+    /** "Team" in the picker of the depths, where a team can build this app (./useTeamBuild.ts); null where it cannot. */
+    teamOption?: ExtraTierOption | null;
 }
 
 /** Screenshots staged until send, and the three ways they arrive. */
@@ -124,12 +128,13 @@ function AttachButton({ full, onPickFiles }: { full: boolean; onPickFiles: (e: C
     );
 }
 
-type ModeAndTierProps = Pick<BuilderComposerProps, 'busy' | 'modelTiers' | 'tier' | 'onTierChange' | 'forcedTier' | 'workMode' | 'onWorkModeChange' | 'alwaysPlanLarge' | 'onAlwaysPlanLargeChange'>;
+type ModeAndTierProps = Pick<BuilderComposerProps, 'busy' | 'modelTiers' | 'tier' | 'onTierChange' | 'forcedTier' | 'workMode' | 'onWorkModeChange' | 'alwaysPlanLarge' | 'onAlwaysPlanLargeChange' | 'teamOption'>;
 
 /** The toolbar's left half: the work mode (absent on a pinned-tier mount) and the model tier. */
-function ModeAndTier({ busy, modelTiers, tier, onTierChange, forcedTier, workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange }: ModeAndTierProps) {
+function ModeAndTier({ busy, modelTiers, tier, onTierChange, forcedTier, workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange, teamOption = null }: ModeAndTierProps) {
     const { t } = useTranslation();
-    const hasTiers = Object.keys(modelTiers || {}).length > 0;
+    // The picker of the depths also holds Team: it shows where either is on offer.
+    const hasTiers = Object.keys(modelTiers || {}).length > 0 || !!teamOption;
     // Wraps, so a narrow pane puts the tier on a line of its own: side by side, the fixed-width tier pill squeezed the
     // work mode's name to "Change it right…" ("Meteen aanp…" in Dutch).
     return (
@@ -158,6 +163,7 @@ function ModeAndTier({ busy, modelTiers, tier, onTierChange, forcedTier, workMod
                         onChange={forcedTier ? () => {} : onTierChange}
                         variant="input"
                         portal
+                        extraOption={forcedTier ? null : teamOption}
                     />
                 </span>
             )}
@@ -175,8 +181,8 @@ function useRefocusAfterTurn(busy: boolean, composerRef: RefObject<HTMLTextAreaE
 }
 
 export default function BuilderComposer({
-    initialPrompt, busy, composerRef, onSend, onStop, modelTiers, tier, onTierChange, forcedTier,
-    workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange, draft = null,
+    initialPrompt, prepared = false, busy, composerRef, onSend, onStop, modelTiers, tier, onTierChange, forcedTier,
+    workMode, onWorkModeChange, alwaysPlanLarge, onAlwaysPlanLargeChange, draft = null, teamOption = null,
 }: BuilderComposerProps) {
     const { t } = useTranslation();
     // initialPrompt (e.g. a "Remix with AI" prefill) seeds the composer once so
@@ -201,7 +207,7 @@ export default function BuilderComposer({
     }, [input, images, busy, onSend, setImages]);
 
     const onKeyDown = useCallback((e: KeyboardEvent<HTMLTextAreaElement>) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
+        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             handleSend();
         }
@@ -220,7 +226,12 @@ export default function BuilderComposer({
     return (
         <form
             className="shrink-0 p-3"
-            onSubmit={(e) => { e.preventDefault(); handleSend(); }}
+            onSubmit={(e) => {
+                e.preventDefault();
+                // Only the explicit Send control may submit. Picking a model must never spend a turn.
+                const trigger = (e.nativeEvent as SubmitEvent).submitter;
+                if (trigger?.hasAttribute('data-submit-turn')) void handleSend();
+            }}
             onKeyDownCapture={onShortcut}
         >
             <ComposerShell compact label={t('app_studio.builder.chat.composer_form', 'Assistant message box')} testId="app-builder-composer">
@@ -243,7 +254,7 @@ export default function BuilderComposer({
                         data-app-ai-composer=""
                         placeholder={busy ? t('app_studio.builder.chat.placeholder_busy', 'The AI is building…') : t('app_studio.builder.chat.placeholder', 'Describe a change, or paste a screenshot…')}
                         aria-label={t('app_studio.builder.chat.composer_aria', 'Message the AI builder')}
-                        className="max-h-[180px] w-full resize-none border-none bg-transparent py-1 text-[13.5px] leading-snug outline-none placeholder:text-[var(--text-muted)] disabled:opacity-60 [color:var(--text-primary)]!"
+                        className="min-h-10 max-h-[min(32dvh,260px)] w-full resize-y [field-sizing:content] border-none bg-transparent py-1 text-[13.5px] leading-snug outline-none placeholder:text-[var(--text-muted)] disabled:opacity-60 [color:var(--text-primary)]!"
                     />
                 </div>
 
@@ -252,7 +263,7 @@ export default function BuilderComposer({
                     <ModeAndTier
                         busy={busy} modelTiers={modelTiers} tier={tier} onTierChange={onTierChange} forcedTier={forcedTier}
                         workMode={workMode} onWorkModeChange={onWorkModeChange}
-                        alwaysPlanLarge={alwaysPlanLarge} onAlwaysPlanLargeChange={onAlwaysPlanLargeChange}
+                        alwaysPlanLarge={alwaysPlanLarge} onAlwaysPlanLargeChange={onAlwaysPlanLargeChange} teamOption={teamOption}
                     />
                     <div className="flex shrink-0 items-center gap-1">
                         {/* Attach: the discoverable twin of Ctrl+V. Hidden while a
@@ -271,9 +282,10 @@ export default function BuilderComposer({
                             >
                                 <Square size={16} fill="currentColor" aria-hidden="true" />
                             </button>
-                        ) : (
+                        ) : prepared ? null : (
                             <button
                                 type="submit"
+                                data-submit-turn=""
                                 disabled={nothingToSend}
                                 aria-label={t('app_studio.builder.chat.send', 'Send')}
                                 title={t('app_studio.builder.chat.send_title', 'Send (Enter)')}
@@ -284,6 +296,14 @@ export default function BuilderComposer({
                         )}
                     </div>
                 </div>
+                {prepared && !busy && (
+                    <div className="px-2 pb-2">
+                        <button type="submit" data-submit-turn="" disabled={nothingToSend}
+                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--text-primary)] px-3 py-2 text-[13px] font-medium text-[var(--bg-card)] active:scale-[.99] disabled:opacity-50">
+                            {t('studio_workspace.send_request', 'Send request')} <ArrowUp size={15} aria-hidden />
+                        </button>
+                    </div>
+                )}
             </ComposerShell>
         </form>
     );

@@ -66,7 +66,7 @@ test('(setup) the model on both engines and the job table', async () => {
     // The write path loads the user store, whose schema init runs on the same PGlite session as the
     // job table: settled here, so its transaction never interleaves with a job's queries.
     await require('../../stores/userStore').initDB();
-    await pg.exec(`CREATE TABLE studio_apps (id TEXT PRIMARY KEY); INSERT INTO studio_apps (id) VALUES ('${app.id}')`);
+    await pg.exec(`CREATE TABLE studio_apps (id TEXT PRIMARY KEY, twin_of TEXT); INSERT INTO studio_apps (id) VALUES ('${app.id}')`);
     for (const sql of TABLE_JOBS_DDL) await pg.exec(sql);
     jobs = makeTableJobStore({ query: (sql, params) => pg.query(sql, params) });
 });

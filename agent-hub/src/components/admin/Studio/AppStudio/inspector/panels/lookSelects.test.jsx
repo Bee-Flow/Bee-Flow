@@ -153,7 +153,7 @@ const withColumn = (type, column = { key: 'title', label: 'Title', format: 'text
  * still reachable, and the lockstep is about the OPTIONS, not the chrome.
  */
 function expandColumns(utils) {
-    for (const el of utils.container.querySelectorAll('[role="button"][aria-expanded="false"]')) {
+    for (const el of utils.queryAllByRole('button', { expanded: false })) {
         fireEvent.click(el);
     }
     return utils;

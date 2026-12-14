@@ -1,0 +1,171 @@
+/* Application chrome is scoped to the workspace style. Screen content keeps the author's theme. */
+.app-workspace:not(.app-portal-scope) {
+    --app-nav-w: 236px;
+    --app-nav-w-collapsed: 60px;
+    container: workspace / inline-size;
+}
+.app-workspace .app-nav-sidebar {
+    --bfw-nav: color-mix(in srgb, var(--app-primary) 9%, #0c192c);
+    --bfw-active: color-mix(in srgb, var(--app-primary) 54%, #274170);
+    --text-secondary: #c2cfe1;
+    --text-primary: #f7faff;
+    --border-subtle: #ffffff21;
+    --border-default: #ffffff1a;
+    --bg-card: var(--bfw-nav);
+    background-color: var(--bfw-nav);
+    color: #f7faff;
+}
+.app-workspace .app-nav-sidebar [data-app-brand] {
+    min-height: 65px;
+    gap: 11px;
+    padding-inline: 5px;
+    font-size: 15px;
+}
+.app-workspace .app-nav-sidebar[data-collapsed] [data-app-brand] {
+    padding: 0;
+    justify-content: center;
+}
+.app-workspace .app-nav-sidebar [data-app-brand] > span:first-child {
+    background: var(--app-primary);
+    color: var(--app-primary-contrast);
+    width: 31px;
+    height: 31px;
+    border-radius: 9px;
+}
+.app-workspace .app-nav-sidebar [data-app-brand] > .truncate { font-size: 16px; letter-spacing: -.025em; }
+.app-workspace .app-nav-sidebar[data-collapsed] [data-app-brand] > .truncate { display: none; }
+.app-workspace .app-nav-sidebar[data-collapsed] [data-app-brand] img { max-width: 32px; }
+.app-workspace .app-nav-sidebar nav { padding: 6px 11px 20px; }
+.app-workspace .app-nav-sidebar .app-nav-item {
+    min-height: 37px;
+    font-size: 13.5px;
+    border-radius: 7px;
+    gap: 11px;
+}
+.app-workspace .app-nav-sidebar .app-nav-item:focus-visible,
+.app-workspace .bfw-group:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.app-workspace .app-nav-sidebar .app-nav-item:hover { background-color: #ffffff14; }
+.app-workspace .app-nav-sidebar .app-nav-item[data-active] {
+    background: var(--bfw-active);
+    color: white;
+    box-shadow: inset 0 0 0 1px #ffffff18;
+    font-weight: 600;
+}
+.app-workspace .bfw-group {
+    color: #9fafc6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+    font-size: 10.5px;
+    letter-spacing: .085em;
+    text-transform: uppercase;
+    margin-top: 16px;
+    padding: 6px 10px 6px 12px;
+}
+.app-workspace .bfw-group:hover { color: white; }
+.app-workspace .bfw-group[aria-expanded=false] svg { transform: rotate(-90deg); }
+.bfw-bar, .bfw-search, .bfw-input, .bfw-path, .bfw-options button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.bfw-bar {
+    gap: 16px;
+    flex-shrink: 0;
+    min-height: 61px;
+    padding: 10px 24px;
+    background: var(--bg-card);
+    border-bottom: 1px solid var(--border-default);
+    color: var(--text-primary);
+}
+.bfw-mobile { display: none; min-width: 0; }
+.bfw-mobile button { max-width: 100%; }
+.bfw-bar svg, .bfw-picker svg { flex: none; }
+.bfw-path { min-width: 0; color: var(--text-secondary); font-size: 13px; }
+.bfw-path strong { color: var(--text-primary); font-size: 14px; font-weight: 620; }
+.bfw-path :is(strong, span), .bfw-bar .app-nav-item-label {
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+}
+.bfw-search {
+    border: 1px solid var(--border-default);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--bg-card) 94%, var(--text-secondary));
+    padding: 6px 10px;
+    min-height: 35px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-inline-start: auto;
+    width: min(24cqw, 360px);
+    min-width: 180px;
+    flex: none;
+}
+.bfw-search:hover { border-color: var(--app-primary); color: var(--text-primary); }
+.bfw-search kbd {
+    margin-inline-start: auto;
+    font-family: inherit;
+    font-size: 11px;
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    padding: 1px 5px;
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
+}
+.bfw-bar [data-app-nav-link] { padding: 8px 11px; font-size: 13px; max-width: 160px; }
+.bfw-bar [data-app-nav-link]:first-child {
+    background: var(--app-primary);
+    color: var(--app-primary-contrast);
+    box-shadow: var(--app-shadow-1);
+}
+.bfw-bar [data-app-nav-link]:first-child:hover { filter: brightness(.94); }
+.bfw-picker { background: var(--bg-card); color: var(--text-primary); font-size: 14px; }
+.bfw-input {
+    padding: 13px 15px;
+    border-block-end: 1px solid var(--border-default);
+    color: var(--text-secondary);
+}
+.bfw-input input {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    color: var(--text-primary);
+    background: transparent;
+    border: none;
+    outline: none;
+}
+.bfw-input:focus-within { box-shadow: inset 0 -2px var(--app-primary); }
+.bfw-input button { padding: 5px; }
+.bfw-options { padding: 7px; max-height: 55vh; overflow-y: auto; }
+.bfw-options button {
+    padding: 10px 12px;
+    width: 100%;
+    border-radius: 8px;
+    color: var(--text-primary);
+    text-align: start;
+}
+.bfw-options button:hover { background: var(--bg-secondary); }
+.bfw-options button[aria-selected=true] { background: var(--app-primary-soft); color: var(--app-primary-text); }
+.bfw-options button > span { flex: 1; font-weight: 570; min-width: 0; overflow-wrap: anywhere; }
+.bfw-options small { font-size: 12px; color: var(--text-secondary); display: block; font-weight: 400; }
+.bfw-options button > small { max-width: 33%; overflow-wrap: anywhere; }
+.bfw-picker p { padding: 14px 18px 22px; color: var(--text-secondary); }
+@container workspace (max-width: 1240px) {
+    .bfw-path span, .bfw-path svg { display: none; }
+    .bfw-bar [data-app-user-menu] button span:nth-child(2) { display: none; }
+    .bfw-bar { padding-inline: 15px; gap: 10px; }
+    .bfw-bar [data-app-nav-link] { max-width: 138px; }
+}
+@container workspace (max-width: 1040px) {
+    .bfw-search { min-width: 34px; width: auto; padding: 7px 9px; }
+    .bfw-search span, .bfw-search kbd { display: none; }
+}
+@container workspace (max-width: 740px) {
+    .bfw-bar { min-height: 54px; padding: 7px 11px; }
+    .bfw-mobile { display: block; }
+    .app-workspace:has(.bfw-bar) .app-nav-sidebar, .bfw-bar [data-app-nav-links], .bfw-path { display: none; }
+}
+@media (forced-colors: active) {
+    .app-workspace .app-nav-item[data-active], .bfw-options button[aria-selected=true] { outline: 2px solid Highlight; }
+}

@@ -293,6 +293,8 @@ module.exports = {
     savesDraftAfter,
     applyToolCall,
     persistDraft,
+    // The turn's unsaved calls applied again on a newer definition, for a save that is not persistDraft's (a team run's landing).
+    turnRebase,
     persistDataModel,
     // exposed for tests + the route (plan bounding is reused route-side)
     boundPlanArtifact,
@@ -323,7 +325,7 @@ module.exports = {
  *   dataModelVersion?: number, rowCounts?: Record<string, number|string>,
  *   datasetIds?: Array<{ id: string, name?: string, params?: string[] }>,
  *   linkedTables?: Awaited<ReturnType<typeof import('./linkedTables').describeLinkedTables>>,
- *   modelSupportsVision?: boolean, _screenshotsThisTurn?: number, _turnMessage?: string,
+ *   modelSupportsVision?: boolean, _screenshotsThisTurn?: number, _turnMessage?: string, _personMessage?: string|null, _cardWords?: object,
  *   _screenConstraint?: ReturnType<typeof import('../core/llm/screenConstraints').deriveScreenConstraints>,
  *   _ownedAutomations?: Map<string, { isActive: boolean }>, _documents?: Array<{ id: string, name?: string }>|null,
  *   _ownerDatatables?: Awaited<ReturnType<typeof import('./datatableSource').listOwnerDatatableIds>>,
@@ -333,7 +335,8 @@ module.exports = {
  *   buildRole?: 'owner'|'builder', actorId?: string, partSaves?: BuilderPartSaves,
  *   _heldForOwner?: Array<{ changeId: string, part: string, reasons: string[], reasonMsgs: unknown[] }>,
  * }} BuilderDraft
- *   `rowCounts`: keyed by TABLE ID; `_screenConstraint`: the person's screen-count rule for this turn.
+ *   `rowCounts`: keyed by TABLE ID; `_screenConstraint`: the person's screen-count rule for this turn;
+ *   `_personMessage`: the person's own words this chat turn (absent outside a chat turn, builderTools/cardMeta.mts).
  *   A turn a builder of the app runs (not its owner): `userId` is the owner (the stores read the
  *   owner's app, as the builder's hand routes do), `actorId` the builder, `buildRole` 'builder', and
  *   `partSaves` the writers that save part by part as that builder (builderTools/builderTurnRights.mts

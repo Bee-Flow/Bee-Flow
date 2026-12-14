@@ -11,6 +11,7 @@
     "scripts/*.mjs",
     "vite.config.js",
     "vite.runtime.config.js",
+    "src/appRuntimeHeadless.tsx",
     "src/marketing/reactBlock/runtime/entry.ts",
     "src/appCode/runtime/entry.ts",
     "src/components/shared/pdf/pdfEngine.stub.ts",

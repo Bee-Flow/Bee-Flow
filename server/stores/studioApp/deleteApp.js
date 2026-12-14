@@ -62,6 +62,22 @@ async function dropInAppDatabase(id) {
 }
 
 /**
+ * The test twin of app `id`, deleted the way an app is (its owner is 'twin:<id>'). A failure is
+ * logged: the twin's row still goes with the app, and only its schema would stay behind.
+ * @param {Parameters<typeof deleteStudioApp>[0]} io
+ * @param {string} id
+ */
+async function deleteTwinOf(io, id) {
+    try {
+        // Every one: before the unique index, two first runs at once could make two.
+        const twins = await io.db.getAll(`SELECT id FROM studio_apps WHERE twin_of = $1`, [id]);
+        for (const twin of twins || []) await deleteStudioApp(io, twin.id, `twin:${id}`);
+    } catch (e) {
+        log.error(`[StudioAppStore] delete ${id}: its test copy was not deleted: ${/** @type {Error} */ (e).message}`);
+    }
+}
+
+/**
  * Delete an app AND the data it holds.
  *
  * The Postgres rows were never the whole app: its records live in a per-app
@@ -81,6 +97,20 @@ async function dropInAppDatabase(id) {
  * delete the app database cannot take is refused with 503 (nothing deleted when
  * that is known up front, the row kept when the drop itself fails).
  */
+/**
+ * The app's report records in the config store (stores/studioReportState.mts): who opted out of its
+ * mailed reports, the state of its threshold triggers, when a report last went out. A failure is
+ * logged: the app is gone either way.
+ * @param {string} id
+ */
+async function forgetReports(id) {
+    try {
+        await dep('reportState')().forgetAppReports(id);
+    } catch (e) {
+        log.warn(`[StudioAppStore] delete ${id}: its report records were not removed: ${/** @type {Error} */ (e).message}`);
+    }
+}
+
 async function deleteStudioApp(io, id, ownerId, { managedWrite = null } = {}) {
     await io.ready();
     const r = await io.db.getOne(`SELECT * FROM studio_apps WHERE id = $1 AND user_id = $2`, [id, ownerId]);
@@ -88,6 +118,11 @@ async function deleteStudioApp(io, id, ownerId, { managedWrite = null } = {}) {
     // An app of a Solution stage is retired by a deploy, never deleted by hand.
     await guardOf(io).assertManagedWrite({ kind: 'app', projectId: r.project_id ?? null, changedKeys: ['delete'], managedWrite });
     await assertAppDatabaseReachable(r);
+
+    // 0. The app's test twin (appStudio/goLive/twin.mts) goes first, as an app of its own: its
+    //    schema, its files and its rows. The row would go with the app (twin_of ON DELETE CASCADE),
+    //    its schema would not.
+    await deleteTwinOf(io, id);
 
     // 1. The per-app database, through the engine facade (sqlite: local handle
     //    + RustFS blob + metadata; pg: DROP SCHEMA CASCADE).
@@ -170,6 +205,8 @@ async function deleteStudioApp(io, id, ownerId, { managedWrite = null } = {}) {
             log.warn(`[StudioAppStore] delete ${id}: cleanup of ${table} skipped: ${/** @type {Error} */ (e).message}`);
         }
     }
+    // 4. The app's report records in the config store.
+    await forgetReports(id);
     return mapAppRow(r);
 }
 

@@ -2,7 +2,7 @@
 // pill of a run, its rows and its duration, and what went wrong as a sentence. No request here
 // (warehouseQueries.ts fetches).
 
-import type { DataRun, RunProblem, SourceOrigin, SourceView, TrialReject } from '@/api/studioWarehouse';
+import type { DataRun, Freshness, RunProblem, SourceOrigin, SourceView, TrialReject } from '@/api/studioWarehouse';
 
 type T = (key: string, fallback: string, vars?: Record<string, string | number>) => string;
 type Pill = 'running' | 'waiting' | 'done' | 'failed' | 'paused' | 'draft';
@@ -27,7 +27,8 @@ export function sourceActions(s: SourceView): { confirm: boolean; resume: boolea
     return { confirm: s.block === 'unconfirmed', resume: s.block === 'paused', run: s.block === null, pause: s.block === null };
 }
 
-export function scheduleText(s: Pick<SourceView, 'everyMinutes'>, t: T): string {
+export function scheduleText(s: Pick<SourceView, 'everyMinutes'> & { kind?: string }, t: T): string {
+    if (s.kind === 'push') return t('studio_warehouse.schedule.push', 'Within seconds of being sent');
     return s.everyMinutes ? t('studio_warehouse.schedule.every', 'Every {n} min', { n: s.everyMinutes }) : t('studio_warehouse.schedule.manual', 'Only when you load it');
 }
 
@@ -36,6 +37,8 @@ export function kindText(kind: string, t: T): string {
     if (kind === 'rest') return t('studio_warehouse.wizard.kind.rest', 'Web address');
     if (kind === 'integration_tool') return t('studio_warehouse.wizard.kind.integration', 'Integration');
     if (kind === 'file') return t('studio_warehouse.wizard.kind.file', 'File');
+    if (kind === 'database') return t('studio_warehouse.wizard.kind.database', 'Database');
+    if (kind === 'push') return t('studio_warehouse.wizard.kind.push', 'Sent to you');
     return kind;
 }
 
@@ -85,11 +88,13 @@ export function originRows(o: SourceOrigin | undefined, t: T): Array<[string, st
         [t('studio_warehouse.panel.origin.integration', 'Integration'), o.integration],
         [t('studio_warehouse.panel.origin.tool', 'Action'), o.tool],
         [t('studio_warehouse.panel.origin.file', 'File'), o.file],
+        [t('studio_warehouse.panel.origin.database', 'Table or view'), o.database ?? null],
     ];
     return rows.filter((r): r is [string, string] => Boolean(r[1]));
 }
 
 export function strategyText(strategy: string, t: T): string {
+    if (strategy === 'push') return t('studio_warehouse.strategy.push', 'The other system sends the rows');
     if (strategy === 'incremental') return t('studio_warehouse.strategy.incremental', 'Only what changed');
     if (strategy === 'append') return t('studio_warehouse.strategy.append', 'Only add new rows');
     return t('studio_warehouse.strategy.full', 'Everything again');
@@ -105,7 +110,13 @@ const WORDS: Record<string, [string, string]> = {
 };
 
 /** The pill of a run: its colour and its word. */
+/** A load can complete while leaving out rows. Surface that distinction in both the list and the map. */
+export function hasRunWarning(run: DataRun | null): boolean {
+    return run?.status === 'done' && (run.errorCode === 'check_warned' || (run.kind === 'load' && (run.rejected > 0 || run.truncated)));
+}
+
 export function runPill(run: DataRun, t: T): { status: Pill; label: string } {
+    if (hasRunWarning(run)) return { status: 'waiting', label: t('studio_workspace.runWarning', 'With warnings') };
     const [key, english] = WORDS[run.status] || [`studio_warehouse.run.status.${run.status}`, run.status];
     return { status: PILLS[run.status] || 'draft', label: t(key, english) };
 }
@@ -141,11 +152,31 @@ export type Refusal = { text: string; details: string | null };
  * a source still in use), with the server's own text under Details; else "That did not work" with that text.
  */
 export function refusalOf(e: unknown, t: T): Refusal {
+    if ((e as { status?: number } | null)?.status === 429) return {
+        text: t('studio_workspace.warehouse_busy', 'Too many requests. Wait a minute and try again. Your choices are still here.'), details: null,
+    };
+    const code = (e as { body?: { code?: string } } | null)?.body?.code;
+    if (code === 'conflict' || code === 'review_outdated') return { text: t('studio_workspace.modelChanged', 'The data model changed. Review the current version and try again.'), details: null };
+    if (code === 'invalid_check') return { text: t('studio_workspace.checkInvalid', 'Check the columns, values and expression in this rule.'), details: null };
+    if (code === 'check_unavailable') return { text: t('studio_workspace.checkUnavailable', 'Check the rule or refresh the table before testing it.'), details: null };
     const problem = (e as { body?: { details?: { problem?: RunProblem } } } | null)?.body?.details?.problem;
+    const own = ownMessage(e);
+    if (problem && typeof problem.key === 'string') return { text: problemText(problem, t), details: own || null };
+    return { text: t('studio_warehouse.error', 'That did not work: {message}', { message: refusalReason(e, t) }), details: null };
+}
+
+/** The server's own message of a refused request, without a bare "HTTP 422". */
+function ownMessage(e: unknown): string {
     const raw = (e as { message?: unknown } | null)?.message;
-    const message = typeof raw === 'string' ? raw : '';
-    if (problem && typeof problem.key === 'string') return { text: problemText(problem, t), details: message || null };
-    return { text: t('studio_warehouse.error', 'That did not work: {message}', { message }), details: null };
+    return typeof raw === 'string' && raw.trim() !== '' && !raw.startsWith('HTTP ') ? raw : '';
+}
+
+/** Why a request was refused: the server's message and the reasons a refused save lists; never empty. */
+export function refusalReason(e: unknown, t: T): string {
+    const errors = (e as { body?: { details?: { errors?: unknown } } } | null)?.body?.details?.errors;
+    const reasons = (Array.isArray(errors) ? errors : []).filter((x): x is string => typeof x === 'string' && x.trim() !== '');
+    return [...new Set([ownMessage(e), ...reasons.slice(0, 3)].filter(Boolean))].join('; ')
+        || t('studio_warehouse.error_unknown', 'the server gave no reason');
 }
 
 /** The sentence of a refused request alone, for a toast. */
@@ -168,4 +199,26 @@ export function durationText(ms: number | null): string {
     const m = Math.floor(s / 60);
     if (m < 60) return `${m} min ${s % 60} s`;
     return `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+/**
+ * How far behind its source a table is, in words that never call a polled table live: "4 min behind", and against the
+ * goal "inside the goal of 5 min" or "behind the goal of 5 min". A push source is the only one that is nearly live.
+ * Null while nothing is known yet.
+ */
+export function freshnessText(f: Freshness | undefined, t: T): string | null {
+    if (!f || f.lagSeconds === null) return f && f.state === 'unknown' ? t('studio_warehouse.fresh.unknown', 'Not loaded yet') : null;
+    const behind = t('studio_warehouse.fresh.behind', '{n} min behind', { n: Math.max(1, Math.ceil(f.lagSeconds / 60)) });
+    if (f.state === 'fresh') return `${behind} · ${t('studio_warehouse.fresh.inside', 'inside the goal of {n} min', { n: f.targetMinutes ?? 0 })}`;
+    if (f.state === 'late') return `${behind} · ${t('studio_warehouse.fresh.late', 'behind the goal of {n} min', { n: f.targetMinutes ?? 0 })}`;
+    return behind;
+}
+
+/** A manually loaded file with no freshness goal is a snapshot, not an overdue job. */
+export function freshnessOfSource(s: SourceView, t: T): string | null {
+    if (s.kind !== 'file' || s.freshness?.targetMinutes) return freshnessText(s.freshness, t);
+    if (s.lastRun?.status !== 'done' || !s.lastRun.endedAt) return null;
+    const at = new Date(s.lastRun.endedAt);
+    if (!Number.isFinite(at.getTime())) return null;
+    return t('studio_workspace.fileSnapshot', 'Loaded {time}', { time: at.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) });
 }

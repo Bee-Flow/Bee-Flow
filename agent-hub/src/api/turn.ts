@@ -57,6 +57,22 @@ function requestBody(
     });
 }
 
+/**
+ * The body of a team run: the request and where it belongs, or the start of the plan that waits
+ * (its id only: the server runs the plan it kept). No images, no continuation.
+ */
+function teamRequestBody(deps: AppBuilderStreamDeps, message: string, options: AppBuilderSendOptions): string {
+    return JSON.stringify({
+        ...(options.teamStart ? { start: { planId: options.teamStart.planId } } : { message }),
+        // How to work keeps its meaning with a team: the modes that plan first wait for the person's OK.
+        workMode: options.workMode || undefined,
+        appId: deps.appId || undefined,
+        builderSessionId: deps.sessionIdRef.current || undefined,
+        modelTier: options.modelTier || 'auto',
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Amsterdam',
+    });
+}
+
 /** The user-facing text for a request that threw (a stop() abort says nothing). */
 function failureText(failure: Error): string {
     const looksLikeDrop = /network|fetch|terminated|timeout|aborted|closed/i.test(failure.message || '');
@@ -70,7 +86,7 @@ function failureText(failure: Error): string {
  * server text and no "Try again".
  */
 const STATUS_CODES: Record<number, string> = { 402: 'subscription_limit', 429: 'rate_limited' };
-const KNOWN_CODES = new Set(['subscription_limit', 'rate_limited', 'model_unavailable', 'transient_upstream']);
+const KNOWN_CODES = new Set(['subscription_limit', 'rate_limited', 'model_unavailable', 'transient_upstream', 'team_run_active', 'team_plan_gone', 'team_plan_stale', 'team_build_off']);
 
 /** The server's message and taxonomy code from a non-2xx response. */
 async function refusalOf(resp: Response): Promise<{ message: string; code?: string }> {
@@ -88,13 +104,25 @@ async function refusalOf(resp: Response): Promise<{ message: string; code?: stri
     return { message: message || `HTTP ${resp.status}`, code };
 }
 
+/**
+ * Whether this turn is a team's (several agents led by a coordinator): Team is chosen and there is
+ * something for it to do. "Just advise" builds nothing: it is the assistant's own turn, whoever
+ * was chosen to build.
+ */
+function isTeamTurn(options: AppBuilderSendOptions, message: string): boolean {
+    if (options.team !== true || options.workMode === 'discuss') return false;
+    return !!message || !!options.teamStart;
+}
+
 /** POST the turn and feed every SSE event to its handler; a dropped stream fails the turn. */
 async function streamResponse(ctx: AppBuilderEventCtx, ac: AbortController, message: string): Promise<void> {
     const { outcome, fail, options } = ctx;
-    const resp = await authFetch(`${API_BASE}/api/studio-apps/builder/stream`, {
+    // A team run is a turn of its own route; everything after the request is the same stream.
+    const team = isTeamTurn(options, message);
+    const resp = await authFetch(`${API_BASE}/api/studio-apps/builder/${team ? 'team/stream' : 'stream'}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: requestBody(ctx, message, options),
+        body: team ? teamRequestBody(ctx, message, options) : requestBody(ctx, message, options),
         signal: ac.signal,
     });
     if (!resp.ok || !resp.body) {

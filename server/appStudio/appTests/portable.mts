@@ -134,13 +134,32 @@ export function sanitizeTests(raw: unknown, definition: unknown): { tests: Porta
     return { tests: out, warnings };
 }
 
-/** The sanitized tests into the app `appId` (just created, or upgraded: a test of the same name is kept as it is). */
-export async function installTests(appId: string, list: PortableTest[], userId: string, store: TestStore = tests().defaultStore()): Promise<number> {
+/** The organisation of an app, for a kind's refusal. */
+async function orgOfApp(appId: string): Promise<string | null> {
+    const app = await (nodeRequire('../../stores/studioAppStore') as { getStudioApp: (id: string) => Promise<{ organizationId?: string | null } | null> }).getStudioApp(appId);
+    return app?.organizationId ?? null;
+}
+
+/**
+ * The sanitized tests into the app `appId` (just created, or upgraded: a test of the same name is kept
+ * as it is). A test of a kind the app's organisation may not write now (its switch is off) is left
+ * out, and `onRefused` hears the sentence once per kind.
+ */
+export async function installTests(appId: string, list: PortableTest[], userId: string, store: TestStore = tests().defaultStore(), opts: { orgOf?: (appId: string) => Promise<string | null>; onRefused?: (sentence: string) => void } = {}): Promise<number> {
     const rows: ImportedTest[] = [];
+    const refusals = new Map<string, string | null>();
     for (const t of list) {
         const kind = testKindOf(t.kind);
         const target = kind ? kind.readTarget({ target: t.target }) : null;
         if (!kind || !target || 'error' in target) continue;
+        if (kind.refusal) {
+            if (!refusals.has(kind.kind)) {
+                const sentence = await kind.refusal(await (opts.orgOf ?? orgOfApp)(appId));
+                refusals.set(kind.kind, sentence);
+                if (sentence) opts.onRefused?.(sentence);
+            }
+            if (refusals.get(kind.kind)) continue;
+        }
         rows.push({ ...t, targetKey: target.targetKey });
     }
     return store.importTests(appId, rows, userId);

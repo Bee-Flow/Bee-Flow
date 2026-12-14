@@ -40,8 +40,9 @@ const KNOWN_FORMATS = Object.freeze([...MACHINE_READABLE_FORMATS, 'txt', 'pdf', 
 /**
  * @param {string} table
  * @param {string} [col]
+ * @param {string} [also] a further condition, as SQL text of this file (never a value)
  */
-const orgCount = (table, col = 'organization_id') => `SELECT COUNT(*)::int AS c FROM ${table} WHERE ${col} = $1`;
+const orgCount = (table, col = 'organization_id', also = '') => `SELECT COUNT(*)::int AS c FROM ${table} WHERE ${col} = $1${also ? ` AND ${also}` : ''}`;
 // A project's organisation, '' read as the 'default' bucket (see
 // compliance/projects/projectData.js).
 const projectOrg = `COALESCE(NULLIF(p.organization_id, ''), 'default') = $1`;
@@ -88,7 +89,8 @@ const EXPORT_KINDS = Object.freeze([
         route: { method: 'GET', path: '/api/studio-apps/:id/data/export' },
         formats: ['json'], scope: 'per-item',
         mount: { prefix: '/api/studio-apps', module: 'routes/studioAppData' },
-        heldCountSql: orgCount('studio_apps'), heldScope: 'org', gapKey: null,
+        // The test copy of an app (twin_of set) is no app of the organisation: it is not counted.
+        heldCountSql: orgCount('studio_apps', 'organization_id', 'twin_of IS NULL'), heldScope: 'org', gapKey: null,
     },
     {
         // The app's DESIGN, as opposed to `studio_apps` above, which is the rows

@@ -113,11 +113,12 @@ test('the run reads the draft app, pinned to the version the builder holds', asy
     assert.match(stale.error, /version 4, not 3/);
 });
 
-test('only the owner runs; an unsaved app and a lost edit right are refused', async () => {
+test('only the owner runs an action; an editor runs the tests; an unsaved app and a lost edit right are refused', async () => {
     withActions({ act_1: EVERY_WRITE });
     const editor = await T.builderRunAction(draft({ userId: EDITOR }), { actionId: 'act_1' }, deps());
     assert.match(editor.error, /only the owner can use it/);
-    assert.match((await T.builderRunTests(draft({ userId: EDITOR }), {}, deps())).error, /only the owner/);
+    // The tests run in the app's test copy, where nothing acts as the owner: the builder lets an editor through.
+    assert.doesNotMatch(String((await T.builderRunTests(draft({ userId: EDITOR }), {}, deps())).error ?? ''), /runs the app as its owner/);
     assert.match((await T.builderRunAction(draft({ appId: null }), { actionId: 'act_1' }, deps())).error, /not saved yet/);
     assert.match((await T.builderListRuns(draft({ userId: 'usr_stranger' }), {}, deps())).error, /could not be read/);
     assert.deepEqual(calls.executed, []);

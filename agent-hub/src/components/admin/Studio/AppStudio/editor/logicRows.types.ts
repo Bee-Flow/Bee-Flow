@@ -30,6 +30,7 @@ export interface LogicRow {
     surface: string | null;
     surfaceLabel: string | null;
     actionId: string | null;
+    parentActionId?: string;
     actionKind: string | null;
     automationId: string | null;
     path: string;

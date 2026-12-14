@@ -9,7 +9,7 @@ import { partial, stub } from '@/test/mocks';
 
 /**
  * The composer's tier control. Two things it must get right that a menu never
- * had to: the ORDER of the depth ladder, and the fact that Flow / Swarm / Write
+ * had to: the ORDER of the depth ladder, and the fact that Investigate / Write
  * are not part of that ladder — sliding "Write" between "Think" and "Deep
  * Thinking" would assert a ranking that does not exist.
  *
@@ -206,7 +206,7 @@ describe('TierSlider', () => {
 
     it('a tier off the depth scale lights nothing', async () => {
         const user = userEvent.setup();
-        setup(stub<Parameters<typeof setup>[0]>({ ...DEPTH_TIERS, standard: { modelId: 'claude-sonnet-5' } }), 'standard');
+        setup(stub<Parameters<typeof setup>[0]>({ ...DEPTH_TIERS, writer: { modelId: 'claude-sonnet-5' } }), 'writer');
         expect(screen.getByTestId('tier-gauge')).toHaveAttribute('data-mode', 'off');
         await user.click(screen.getByTestId('tier-slider-trigger')); // still opens
         expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -273,41 +273,40 @@ describe('TierSlider', () => {
         expect(onChange).not.toHaveBeenCalled();
     });
 
-    it('puts Investigate on the ladder after Deep Thinking and keeps Flow off it', async () => {
+    it('puts Investigate on the ladder after Deep Thinking and keeps Write off it', async () => {
         const user = userEvent.setup();
         const { onChange } = setup(stub<Parameters<typeof setup>[0]>({
             ...DEPTH_TIERS,
-            standard: { modelId: 'claude-sonnet-5' },
+            writer: { modelId: 'claude-sonnet-5' },
             swarm: { modelId: 'claude-sonnet-5' },
         }));
         await openPanel(user);
 
         const stopIds = screen.getAllByTestId(/^tier-slider-stop-/).map(el => el.getAttribute('data-testid'));
-        expect(stopIds).not.toContain('tier-slider-stop-standard');
+        expect(stopIds).not.toContain('tier-slider-stop-writer');
         expect(stopIds[stopIds.length - 1]).toBe('tier-slider-stop-swarm');
         expect(screen.queryByTestId('tier-slider-other-swarm')).not.toBeInTheDocument();
         expect(screen.getByTestId('tier-slider-stop-swarm')).toHaveAttribute('aria-label', 'Investigate');
         expect(screen.getByTestId('tier-slider-labels')).toHaveTextContent(/Deep Thinking.*Investigate/);
 
-        const flow = screen.getByTestId('tier-slider-other-standard');
-        expect(flow).toHaveTextContent('Flow');
-        expect(within(flow).getByText('beta')).toBeInTheDocument();
+        const write = screen.getByTestId('tier-slider-other-writer');
+        expect(write).toHaveTextContent('Write');
 
-        await user.click(flow);
-        expect(onChange).toHaveBeenCalledWith('standard');
+        await user.click(write);
+        expect(onChange).toHaveBeenCalledWith('writer');
     });
 
     it('shows no ladder position when a non-depth tier is selected', async () => {
         const user = userEvent.setup();
-        setup(stub<Parameters<typeof setup>[0]>({ ...DEPTH_TIERS, standard: { modelId: 'claude-sonnet-5' } }), 'standard');
+        setup(stub<Parameters<typeof setup>[0]>({ ...DEPTH_TIERS, writer: { modelId: 'claude-sonnet-5' } }), 'writer');
 
         expect(screen.getByTestId('tier-slider-trigger'))
-            .toHaveAttribute('aria-label', 'Response depth: Flow');
+            .toHaveAttribute('aria-label', 'Response depth: Write');
         await openPanel(user);
 
         expect(screen.getByTestId('tier-slider-track'))
             .toHaveAttribute('aria-valuetext', 'Not on the depth scale');
-        expect(screen.getByTestId('tier-slider-other-standard')).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('tier-slider-other-writer')).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('carries the memory switch in the panel, not in the composer row', async () => {

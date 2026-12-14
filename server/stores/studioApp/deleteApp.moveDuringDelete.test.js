@@ -39,7 +39,9 @@ const APP = 'a1b2c3d4-0000-4000-8000-00000000aaaa';
 const schemaExists = async (name) => (await pg.query('SELECT 1 FROM pg_namespace WHERE nspname = $1', [name])).rows.length > 0;
 
 const invalidated = [];
+const forgottenReports = [];
 deps.install({
+    reportState: () => ({ forgetAppReports: async (appId) => { forgottenReports.push(appId); } }),
     // The move commits while the purge runs: the engine still saw the app on SQLite and refused.
     studioAppDbStore: () => ({
         reset: async (_ownerId, appId) => {
@@ -77,6 +79,7 @@ test('a move that commits during the delete leaves no app schema behind', async 
     assert.strictEqual((await pg.query('SELECT 1 FROM studio_apps WHERE id = $1', [APP])).rows.length, 0);
     assert.strictEqual(await schemaExists(`app_${APP}`), false, 'the schema the move created goes with the row');
     assert.ok(invalidated.includes(APP), 'what the engine cached about the app is dropped');
+    assert.deepEqual(forgottenReports, [APP], 'its report records go with it: opt-outs, threshold states, delivery marks');
 });
 
 test('an app that stays on SQLite has no schema to drop, and the delete still succeeds', async () => {

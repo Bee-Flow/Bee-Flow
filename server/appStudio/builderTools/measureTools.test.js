@@ -47,6 +47,18 @@ test('an upsert by key replaces the measure in place; one that does not fit is r
     assert.equal(calls.saved.length, 1);
 });
 
+test('an upsert takes the time switches of a measure, and refuses them without the calendar', async () => {
+    const { draft, calls, deps } = harness({ ...measureModel(), calendar: { timeZone: 'Europe/Amsterdam', fiscalYearStartMonth: 1, firstYear: 2024, lastYear: 2027 } });
+    const out = await applyUpsertMeasure(draft, { measure: { key: 'revenue', table: 'orders', agg: { fn: 'sum', field: 'amount' }, dateField: 'ordered_on', variants: ['lastYear', 'yearToDate'] } }, deps);
+    assert.equal(out.replaced, true, JSON.stringify(out));
+    assert.deepEqual(calls.saved[0].measures.find((m) => m.key === 'revenue').variants, ['lastYear', 'yearToDate']);
+    assert.deepEqual(validateDataModel(calls.saved[0]).errors, []);
+    const bare = harness();
+    const refused = await applyUpsertMeasure(bare.draft, { measure: { key: 'revenue', table: 'orders', agg: { fn: 'sum', field: 'amount' }, dateField: 'ordered_on', variants: ['lastYear'] } }, bare.deps);
+    assert.match(refused.errors.join('\n'), /set the app's calendar first/);
+    assert.equal(bare.calls.saved.length, 0);
+});
+
 test('a removal is refused while a calculation or a binding reads the measure, and saved with a rebase otherwise', async () => {
     const def = { screens: [{ id: 'scr_1', sections: [{ children: [{ id: 'n_stat', type: 'stat', props: { value: { kind: 'measures', measures: ['order_count'] } } }] }] }], actions: {} };
     const { draft, calls, deps } = harness(measureModel(), def);

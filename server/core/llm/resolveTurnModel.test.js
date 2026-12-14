@@ -8,7 +8,9 @@
  *
  *   - a turn that names no tier runs on `fast`, without asking the groups or
  *     the classifier — the path every chat had before, unchanged; so does one
- *     that names `fast`, and (where the surface reads it so) `standard`;
+ *     that names `fast`;
+ *   - a turn that names the retired Flow tier (`standard`, from an older
+ *     client) runs on `thinking`, measured under that name;
  *   - a turn that names a tier its groups leave out is refused with
  *     tierAccess's 403 `tier_not_permitted` (the leak: a fast-only member
  *     POSTing `modelTier: "pro"` ran on Deep Thinking);
@@ -38,7 +40,6 @@ const TIERS = {
     thinking: { modelId: 'mid' },
     writer: { modelId: 'writer' },
     pro: { modelId: 'big' },
-    standard: { modelId: 'flow' },
     swarm: { modelId: 'swarm' },
     'custom:legal': { modelId: 'legal', custom: true },
 };
@@ -85,11 +86,18 @@ test('no tier runs on fast, asking neither the groups nor the classifier (the pa
     assert.equal(classify.calls.length, 0, 'no classification');
 });
 
-test('`fast` is the default and never refused; `standard` reads as fast where the surface says so', async () => {
+test('`fast` is the default and never refused', async () => {
     inGroups(['pro']);
     assert.deepEqual(await turn({ modelTier: 'fast' }), { tier: 'fast' });
-    assert.deepEqual(await turn({ modelTier: 'standard', standardIsFast: true }), { tier: 'fast' });
     assert.equal(fx.userReads, 0);
+});
+
+test('the retired `standard` tier runs on thinking, and is measured as thinking', async () => {
+    assert.deepEqual(await turn({ modelTier: 'standard' }), { tier: 'thinking' });
+    inGroups(['fast', 'thinking']);
+    assert.deepEqual(await turn({ modelTier: 'standard' }), { tier: 'thinking' });
+    inGroups(['fast']);
+    assert.deepEqual(await turn({ modelTier: 'standard' }), { refusal: tierRefusal('thinking') });
 });
 
 test('a fast-only member naming `pro` is refused with the builders\' 403 (the leak)', async () => {
@@ -117,7 +125,7 @@ test('one group that allows the tier is enough; a group listing nothing allows e
 });
 
 test('a person in no group keeps every tier', async () => {
-    for (const modelTier of ['pro', 'thinking', 'writer', 'standard', 'custom:legal']) {
+    for (const modelTier of ['pro', 'thinking', 'writer', 'custom:legal']) {
         assert.deepEqual(await turn({ modelTier }), { tier: modelTier });
     }
 });
@@ -154,11 +162,8 @@ test('`auto` for an unrestricted person classifies over the same pool as before'
     assert.deepEqual(classify.calls[1].pool, Object.keys(TIERS).sort());
 });
 
-test('`auto`: a classifier failure lands on fast; `standard` from it reads as fast where the surface says so', async () => {
+test('`auto`: a classifier failure lands on fast', async () => {
     assert.deepEqual(await turn({ modelTier: 'auto', deps: { classifyWithLLM: classifierSpy(new Error('down')).fn } }), { tier: 'fast' });
-    const flow = classifierSpy({ tier: 'standard', method: 'classifier', reason: 'x' });
-    assert.deepEqual(await turn({ modelTier: 'auto', standardIsFast: true, deps: { classifyWithLLM: flow.fn } }), { tier: 'fast' });
-    assert.deepEqual(await turn({ modelTier: 'auto', deps: { classifyWithLLM: flow.fn } }), { tier: 'standard' });
 });
 
 test('a surface without the classifier (template chat) leaves `auto` as it is', async () => {

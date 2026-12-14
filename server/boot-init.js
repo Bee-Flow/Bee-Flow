@@ -221,15 +221,17 @@ async function runBootInit() {
 
         // ── 6. Model tier configuration ─────────────────────────────
         // Tiers are stored in configStore ('chat_model_tiers') as:
-        // { fast: { modelId }, standard: { modelId }, thinking: { modelId }, writer: { modelId }, pro: { modelId } }
+        // { fast: { modelId }, thinking: { modelId }, writer: { modelId }, pro: { modelId } }
+        // A `standard` row (the retired Flow tier) in the variable is not seeded;
+        // one already stored is kept as it is.
         if (chatModelTiersRaw) {
             await retry(async () => {
                 const incoming = JSON.parse(chatModelTiersRaw);
                 const existing = await configStore.getConfig('chat_model_tiers') || {};
                 /** @type {Record<string, { modelId?: string, label: string }>} */
                 const merged = {
+                    ...(existing.standard ? { standard: existing.standard } : {}),
                     fast:     { modelId: '', label: 'Fast',          ...(existing.fast     || {}), ...(incoming.fast     || {}) },
-                    standard: { modelId: '', label: 'Standard (Direct)', ...(existing.standard || {}), ...(incoming.standard || {}) },
                     thinking: { modelId: '', label: 'Thinking',      ...(existing.thinking || {}), ...(incoming.thinking || {}) },
                     writer:   { modelId: '', label: 'Writer',        ...(existing.writer   || {}), ...(incoming.writer   || {}) },
                     pro:      { modelId: '', label: 'Deep Thinking',  ...(existing.pro      || {}), ...(incoming.pro      || {}) },

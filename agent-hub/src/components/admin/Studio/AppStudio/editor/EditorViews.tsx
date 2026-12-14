@@ -1,22 +1,35 @@
-import { useState } from 'react';
+import { useDashboardEditor } from '../creation/DashboardModal';
+import { useCallback, useEffect, useState } from 'react';
+import { Braces, Cable, ChartNoAxesCombined, Table2, Workflow } from 'lucide-react';
+import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
+import type { DesignerTarget } from '../tables/TablesManager';
+import '../warehouse/workspace.css';
 import Tabs from '@/components/shared/Tabs';
 import AccessMatrix from '../rbac/AccessMatrix';
 import RolesManager from '../rbac/RolesManager';
 import RowRuleEditor from '../rbac/RowRuleEditor';
+import AccessPrivacyView from '../rbac/privacy/AccessPrivacyView';
+import { takeAccessAsk } from '../rbac/privacy/accessAsk';
 import BuildersTab from '../collab/BuildersTab';
 import useWaitingCount, { takeBuildersAsk } from '../collab/useWaitingCount';
 import { useMayDo } from '../collab/buildRights';
 import { listVariables } from '../state/definitionOps';
 import TablesManager from '../tables/TablesManager';
 import VariablesManager from '../variables/VariablesManager';
-import SourcesTab from '../warehouse/SourcesTab';
 import MeasuresView from '../measures/MeasuresView';
+import TablesTab from '../warehouse/overview/TablesTab';
+import type { TablesArea } from '../warehouse/overview/TablesTab';
+import { useWarehouse } from '../warehouse/warehouseQueries';
+import { warehouseApi } from '@/api/studioWarehouse';
+import type { WarehouseApi } from '@/api/studioWarehouse';
 import useTranslation from '@/hooks/useTranslation';
+import { useEditorChrome } from './EditorChromeContext';
 import { nOf } from '@/utils/plural';
 import type { Dispatch } from 'react';
 import type { AppDefinition } from '../inspector/appDefinition';
 import type { AppEditorAction } from '../state/appEditorState';
 import type { HeaderApp } from './header/headerModel';
+import { useAppPlace } from './appPlace';
 import type { RolesDirty } from './header/useHeaderView';
 
 // The Tests view (tests/TestsView) rides in the same chunk as Data and Roles: it opens from a segment too.
@@ -32,20 +45,13 @@ export { default as TestsView } from '../tests/TestsView';
  * (editor/LogicaTab.jsx) — it fetches, so it does not belong beside two views
  * that read nothing but the definition.
  *
- *   DataView   Tables | Sources | Models | Variables. Models (measures/MeasuresView)
- *              reads the data model, so like Sources it is mounted only while shown.
- *              Tables is TablesManager — it runs
- *              react-query (useAppTables), so it is mounted only while the
- *              view is open and the QueryClient stays optional for the rest of
- *              the editor chrome. Sources (warehouse/SourcesTab) lists the
- *              sources that load raw tables with every run of them; it reads,
- *              so it is mounted only while it is the shown subtab, and the
- *              Connectors tab of the table designer links to it. Variables is a SUBTAB here — a deviation
- *              from the artboard, which dropped it from the bar: the named
- *              values exist and formulas read them as vars.<name>. It stages
- *              nothing (every edit commits through definitionOps), so it
- *              needs no guard.
- *   RolesView  Roles | Screen access | Row rules. The panels stay MOUNTED and
+ *   DataView has a direct workspace for sources and one for transformations when the owner can
+ *   use the warehouse. It keeps the assistant's scope separate from the bookmarked workspace.
+ *   RolesView  Roles | Screen access | Row rules | Access and privacy (the owner's: the access grid
+ *              of every table against the roles, View as, the register of personal data and
+ *              erasure requests; rbac/privacy/AccessPrivacyView, mounted only while shown, as it
+ *              reads). A door from the Data area opens it (rbac/privacy/accessAsk), and a cell of
+ *              an app table opens Row rules on that table and role. The other panels stay MOUNTED and
  *              are toggled with `hidden`: RolesManager and RowRuleEditor hold
  *              their edits in local draft state that only their own Save
  *              persists, so unmounting a subtab would silently throw that work
@@ -62,93 +68,108 @@ interface DataViewProps {
     dispatch: Dispatch<AppEditorAction>;
     disabled?: boolean;
     onLeave?: () => void;
-    /** 'tables', 'sources', 'models' or 'variables'. */
+    /** 'tables', 'measures' or 'variables'; the former 'sources', 'models' and 'map' still land where they went. */
     initialTab?: string;
+    /** The warehouse api (tests hand in a fake). */
+    warehouse?: WarehouseApi;
+    /** Opens Access and privacy in the Roles area: the door on the Tables toolbar and a model table's Access tab. */
+    onOpenAccess?: () => void;
 }
 
-export function DataView({ app, definition, screenId, onCommit, dispatch, disabled = false, onLeave, initialTab = 'tables' }: DataViewProps) {
+type Start = { modelId: string } | 'sources' | 'transform' | 'list' | null;
+const sectionOf = (tab: string): Start => tab === 'map' ? 'list' : tab === 'sources' || tab === 'transform' ? tab : null;
+
+/** A link to "models" from an earlier version still opens Measures. */
+function useDataNavigation(initial: string, warehouseOn: boolean, pending: boolean) {
+    const [tab, select] = useState(initial === 'models' ? 'measures' : initial);
+    const [start, setStart] = useState<{ screen: Start; key: number }>({ screen: sectionOf(initial), key: 0 });
+    const [area, setArea] = useState<TablesArea>('tables');
+    const { reportDataTab } = useAppPlace();
+    const reportDataArea = useEditorChrome()?.reportDataArea;
+    const available = warehouseOn || pending;
+    const active = !available && sectionOf(tab) ? 'tables' : tab;
+    const focus = active === 'measures' ? 'models' : active === 'variables' ? active : area === 'transform' ? 'tables' : area;
+    useEffect(() => { reportDataTab(active); }, [active, reportDataTab]);
+    useEffect(() => {
+        reportDataArea?.(focus, active);
+        return () => reportDataArea?.(null);
+    }, [reportDataArea, focus, active]);
+    const go = (to: string, modelId?: string) => {
+        select(to);
+        setStart((cur) => ({ screen: modelId ? { modelId } : sectionOf(to), key: cur.key + 1 }));
+    };
+    const show = useCallback((next: TablesArea) => { setArea(next); select(next); }, []);
+    return { active, go, show, key: start.key, initial: available ? start.screen : null };
+}
+
+function DataNavigation({ active, go, warehouseOn, count }: { active: string; go: (to: string) => void; warehouseOn: boolean; count: number }) {
     const { t } = useTranslation();
-    const [tab, setTab] = useState(initialTab);
-    // The table designer opens with the view (it IS the Tables subtab), but
-    // closing it must not close the view — see the comment at its mount.
-    const [designerOpen, setDesignerOpen] = useState(initialTab === 'tables');
-    const variableCount = listVariables(definition).length;
-    // Emptying tables is the owner's (collab/buildRights.ts `data_manage`): a builder gets no such button.
-    const mayEmpty = useMayDo('data_manage');
     return (
-        <div className="flex min-h-0 flex-1 flex-col" data-editor-view="data">
-            <div className="border-b px-3 border-[var(--border-default)]">
-                <Tabs
-                    size="sm"
-                    value={tab}
-                    onChange={setTab}
-                    ariaLabel={t('app_studio.views.data_tabs_aria', 'Data')}
-                    items={[
-                        { id: 'tables', label: t('app_studio.views.tables', 'Tables') },
-                        { id: 'sources', label: t('studio_warehouse.tab', 'Sources') },
-                        { id: 'models', label: t('studio_measures.models', 'Models') },
-                        { id: 'variables', label: t('app_studio.views.variables', 'Variables'), badge: variableCount || null },
-                    ]}
-                />
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto">
-                <div hidden={tab !== 'tables'} className="p-4">
-                    <p className="mb-3 text-xs text-[var(--text-tertiary)]">
-                        {t('app_studio.views.tables_desc', 'The tables this app stores its rows in — fields, relationships and the rows themselves.')}
-                    </p>
-                    <button
-                        type="button"
-                        onClick={() => setDesignerOpen(true)}
-                        className="rounded-lg px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-90 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
-                    >
-                        {t('app_studio.views.open_table_designer', 'Open the table designer')}
-                    </button>
-                    {/* TablesManager is still its own MODAL (it runs react-query
-                        through useAppTables, so it is mounted only while this
-                        subtab is shown). `inline` asks it to drop that chrome
-                        and lay itself out in the view — it ignores the prop
-                        today and Track P3 lands it; until then, closing the
-                        designer leaves you IN the Data view rather than
-                        bouncing back to the canvas, so Variables stays
-                        reachable. */}
-                    {tab === 'tables' ? (
-                        <TablesManager
-                            inline
-                            open={designerOpen}
-                            onClose={() => setDesignerOpen(false)}
-                            appId={app?.id}
-                            isPublished={app.isPublished}
-                            appName={app?.name}
-                            canEmpty={!disabled && mayEmpty}
-                            definition={definition}
-                            screenId={screenId}
-                            onCommit={onCommit}
-                            dispatch={dispatch}
-                            onOpenSources={() => { setDesignerOpen(false); setTab('sources'); }}
-                        />
-                    ) : null}
-                </div>
-                <div hidden={tab !== 'sources'} className="p-4">
-                    {tab === 'sources' ? <SourcesTab appId={app?.id} disabled={disabled} /> : null}
-                </div>
-                <div hidden={tab !== 'models'} className="flex min-h-0 flex-1 flex-col">
-                    {tab === 'models' ? <MeasuresView appId={app?.id ?? null} definition={definition} disabled={disabled} /> : null}
-                </div>
-                <div hidden={tab !== 'variables'} className="p-4">
-                    <p className="mb-3 text-xs text-[var(--text-tertiary)]">
+        <Tabs value={active === 'map' ? 'tables' : active} onChange={go} ariaLabel={t('app_studio.views.data_tabs_aria', 'Data')}
+            className="studio-data-nav" items={[
+                { id: 'tables', label: t('app_studio.views.tables', 'Tables'), icon: <Table2 size={16} aria-hidden /> },
+                ...(warehouseOn ? [
+                    { id: 'sources', label: t('studio_workspace.sources', 'Sources'), icon: <Cable size={16} aria-hidden /> },
+                    { id: 'transform', label: t('studio_workspace.transform', 'Transform'), icon: <Workflow size={16} aria-hidden /> },
+                ] : []),
+                { id: 'measures', label: t('studio_table.map.measures_tab', 'Measures'), icon: <ChartNoAxesCombined size={16} aria-hidden /> },
+                { id: 'variables', label: t('app_studio.views.variables', 'Variables'), badge: count || null, icon: <Braces size={16} aria-hidden /> },
+            ]} />
+    );
+}
+
+export function DataView({ app, definition, screenId, onCommit, dispatch, disabled = false, onLeave, initialTab = 'tables', warehouse = warehouseApi, onOpenAccess }: DataViewProps) {
+    const { t } = useTranslation();
+    const mayOwn = useMayDo('sources');
+    const mayEmpty = useMayDo('data_manage');
+    const { client } = useOptionalQueryClient();
+    const q = useWarehouse(warehouse, mayOwn ? app.id : undefined);
+    const warehouseOn = mayOwn && !!q.data && q.data.available.code !== 'warehouse_off';
+    const nav = useDataNavigation(initialTab, warehouseOn, q.isLoading);
+    const dashboard = useDashboardEditor({
+        appId: app.id, definition, disabled,
+        onCreate: (def, id) => {
+            onCommit(def);
+            dispatch({ type: 'set_screen', screenId: id });
+            onLeave?.();
+        },
+    });
+    const [designer, setDesigner] = useState<{ tableId: string | null; target?: DesignerTarget } | null>(null);
+    const close = () => {
+        setDesigner(null);
+        // A row, field or connection may have changed, even without a new definition version.
+        for (const key of ['studio-warehouse-models', 'studio-warehouse', 'studio-app-tables', 'studio-app-schema', 'studio-app-data']) {
+            void client.invalidateQueries({ queryKey: [key, app.id] });
+        }
+    };
+    return (
+        <div className="studio-data flex min-h-0 min-w-0 flex-1 flex-col" data-editor-view="data">
+            <DataNavigation active={nav.active} go={nav.go} warehouseOn={warehouseOn} count={listVariables(definition).length} />
+            <div className="studio-data-page min-h-0 flex-1 overflow-y-auto">
+                {nav.active === 'measures' ? <MeasuresView onDashboard={dashboard.open} onTables={() => nav.go('tables')} appId={app.id} definition={definition} disabled={disabled} /> : null}
+                <div hidden={nav.active !== 'variables'} className="mx-auto max-w-5xl p-5">
+                    <p className="mb-3 text-sm text-[var(--text-secondary)]">
                         {t('app_studio.views.variables_desc', 'Named values your screens and actions share — formulas read them as vars.<name>.')}
                     </p>
-                    <VariablesManager
-                        definition={definition}
-                        onCommit={onCommit}
-                        disabled={disabled}
+                    <VariablesManager definition={definition} onCommit={onCommit} disabled={disabled}
                         onRevealNode={({ nodeId, screenId: target }) => {
                             if (target) dispatch({ type: 'set_screen', screenId: target });
                             if (nodeId) dispatch({ type: 'select_node', nodeId });
                             onLeave?.();
-                        }}
-                    />
+                        }} />
                 </div>
+                {nav.active !== 'measures' && nav.active !== 'variables' && !q.isLoading ? (
+                    <TablesTab key={nav.key} appId={app.id} disabled={disabled} warehouseOn={warehouseOn} initial={nav.initial} runsApi={warehouse}
+                        onEdit={onLeave} onDashboard={dashboard.open} onAreaChange={nav.show} onOpenDesigner={(tableId, target) => setDesigner({ tableId, target })} onOpenAccess={onOpenAccess} />
+                ) : null}
+                {dashboard.modal}
+                {designer ? (
+                    <TablesManager open focusTableId={designer.tableId} startAt={designer.target}
+                        onClose={close} appId={app.id} isPublished={app.isPublished} appName={app.name}
+                        canEmpty={!disabled && mayEmpty} definition={definition} screenId={screenId} onCommit={onCommit} dispatch={dispatch}
+                        onOpenModel={warehouseOn ? (tableId) => { close(); nav.go('transform', tableId); } : undefined}
+                        onGenerated={onLeave} onOpenSources={warehouseOn ? () => { close(); nav.go('sources'); } : undefined} />
+                ) : null}
             </div>
         </div>
     );
@@ -163,9 +184,13 @@ interface RolesViewProps {
 
 export function RolesView({ app, definition, onCommit, onDirtyChange }: RolesViewProps) {
     const { t } = useTranslation();
-    // A link to the app's builders (a notice that changes wait) opens the Builders tab.
-    const [tab, setTab] = useState(() => (takeBuildersAsk(app?.id) ? 'builders' : 'roles'));
+    // A link to the app's builders (a notice that changes wait) opens the Builders tab; a door to access, Access and privacy.
+    const [tab, setTab] = useState(() => (takeBuildersAsk(app?.id) ? 'builders' : takeAccessAsk(app?.id) ? 'privacy' : 'roles'));
     const waiting = useWaitingCount(app?.id);
+    // Access and privacy is the owner's, as the warehouse routes it reads (server: routes/studioWarehousePrivacy.mts).
+    const owner = useMayDo('sources');
+    const [ruleFocus, setRuleFocus] = useState<{ tableId: string; roleKey: string; n: number } | null>(null);
+    const openRule = (tableId: string, roleKey: string) => { setRuleFocus((f) => ({ tableId, roleKey, n: (f?.n ?? 0) + 1 })); setTab('rules'); };
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-editor-view="roles">
             <div className="border-b px-3 border-[var(--border-default)]">
@@ -179,6 +204,7 @@ export function RolesView({ app, definition, onCommit, onDirtyChange }: RolesVie
                         { id: 'access', label: t('app_studio.views.screen_access', 'Screen access') },
                         { id: 'rules', label: t('app_studio.views.row_rules', 'Row rules') },
                         { id: 'builders', label: t('studio_builders.title', 'Builders'), badge: waiting ? <span data-testid="builders-tab-badge" aria-label={nOf(t, 'studio_builders.waiting_badge', waiting, '{count} waiting for you', '{count} waiting for you')}>{waiting}</span> : null },
+                        ...(owner ? [{ id: 'privacy', label: t('studio_privacy.tab', 'Access and privacy') }] : []),
                     ]}
                 />
             </div>
@@ -200,10 +226,12 @@ export function RolesView({ app, definition, onCommit, onDirtyChange }: RolesVie
                 <div hidden={tab !== 'rules'}>
                     <RowRuleEditor
                         appId={app?.id}
+                        focus={ruleFocus}
                         onDirtyChange={(d) => onDirtyChange?.('rules', d)}
                     />
                 </div>
                 {tab === 'builders' && app?.id ? <BuildersTab appId={app.id} definition={definition} /> : null}
+                {tab === 'privacy' && owner && app?.id ? <AccessPrivacyView appId={app.id} appName={app.name ?? ''} onOpenAppRule={openRule} /> : null}
             </div>
         </div>
     );

@@ -35,6 +35,10 @@
  * the batch committed (so a transaction step that rolls back records nothing). The limits that
  * hold a burst back count deliveries, so rows: the pending cap of the app at the write, the
  * writer's burst and the per-app limits at the fire (recordDrain.mts).
+ *
+ * In a test (the app's test twin, ./wouldFire.mts) the same rows are read and the same rules
+ * decide, and what would fire is kept in the run as `wouldFire` (recordOutbox.mts recordChanges):
+ * never a delivery, never a skip note.
  */
 
 import { READ_CHUNK, hooksFor, noteHooks, outboxDeps, ownTable, recordChanges } from './recordOutbox.mts';

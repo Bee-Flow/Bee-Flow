@@ -45,8 +45,11 @@ const NO_DETAIL_RE = /\b(?:no|without|geen|zonder|never|nooit)\s+(?:a\s+|an\s+|e
 const DETAIL_WORD = '(?:details?\\s*-?\\s*(?:page|screen|view|pagina|scherm|weergave)|detailpagina|detailscherm|detailweergave|record\\s+(?:page|screen|view)|drill-?down)';
 const WANTS_DETAIL_RE = new RegExp(`\\b(?:with|met|and|en|plus|including|inclusief|also|ook)\\s+(?:a\\s+|an\\s+|een\\s+)?${DETAIL_WORD}`, 'i');
 const ASKS_DETAIL_RE = new RegExp(`\\b(?:add|create|make|include|want|need|give|voeg|maak|wil|graag|toevoegen)\\b[^.\\n;]{0,40}?\\b${DETAIL_WORD}`, 'i');
-// "two screens", "drie schermen", "3 pages" — an explicit count.
-const COUNT_RE = new RegExp(`\\b(one|single|1|een|één|two|2|twee|three|3|drie|four|4|vier|five|5|vijf)\\s+${SCREEN_WORD}\\b`, 'i');
+// "two screens", "drie schermen", "3 pages" — an explicit count. Not a bare
+// "een": in Dutch that is the article ("Een scherm om uren in te voeren en een
+// overzicht …" asks for a screen, not for exactly one); "één" is the number.
+// The start is a lookbehind, not \b: \b never stands before the "é" of "één".
+const COUNT_RE = new RegExp(`(?<![\\p{L}\\p{N}_])(one|single|1|één|two|2|twee|three|3|drie|four|4|vier|five|5|vijf)\\s+${SCREEN_WORD}\\b`, 'iu');
 
 /**
  * @param {...(string|null|undefined)} texts  the person's ask first, then the

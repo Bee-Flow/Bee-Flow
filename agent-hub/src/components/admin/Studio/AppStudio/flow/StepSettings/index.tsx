@@ -79,7 +79,9 @@ export default function StepSettings({ step, onChange, definition, node = null, 
 
     return (
         <div className="flex flex-col gap-3" data-step-settings={step.kind}>
-            <p className="text-xs text-[var(--text-secondary)]">{meta.blurb}</p>
+            <p className="text-xs text-[var(--text-secondary)]">{step.kind === 'code'
+                ? t('studio_logic.calc_intro', 'Describe the calculation, choose the input values and name the result for later steps.')
+                : meta.blurb}</p>
             {step.kind === 'fill_document' && <DocumentFillFields step={step} onChange={set} definition={definition} node={node} formFields={formFields} disabled={disabled}/>}
 
             {fields.map(([key, fs]) => (RECORD_TARGET_KINDS.has(step.kind) && (RECORD_TARGET_FIELDS.has(key) || (key === 'expectedUpdatedAt' && step.filter != null)) ? null

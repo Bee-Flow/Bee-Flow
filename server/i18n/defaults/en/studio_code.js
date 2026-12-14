@@ -113,4 +113,10 @@ module.exports = {
     "studio_code.wire_none_var": "No variable",
     "studio_code.wire_targets": "Screens it opens",
     "studio_code.wire_vars": "Variables it uses",
+    "studio_code.act_screen": "Made a code screen",
+    "studio_code.act_render": "Drew a code component",
+    "studio_code.act_export": "Exported the code",
+    "studio_code.act_import": "Imported the code",
+    "studio_code.screen_kind_code": "Code screen",
+    "studio_code.screen_kind_code_hint": "This whole screen is one code component. Change it with the assistant or in the code panel.",
 };

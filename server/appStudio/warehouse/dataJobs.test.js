@@ -57,7 +57,8 @@ const passDeps = {
 const pass = makeDataJobsPass(passDeps);
 
 before(async () => {
-    await pg.exec('CREATE TABLE studio_apps (id TEXT PRIMARY KEY, user_id TEXT, organization_id TEXT)');
+    // twin_of: the schedule leaves an app's test copy out (stores/studioApp/testFixtures.mts TWIN_COLUMNS).
+    await pg.exec('CREATE TABLE studio_apps (id TEXT PRIMARY KEY, user_id TEXT, organization_id TEXT, twin_of TEXT)');
     await pg.query('INSERT INTO studio_apps (id, user_id, organization_id) VALUES ($1, $2, $3)', ['app-1', 'owner-1', TEST_ORG_ID]);
     for (const sql of TABLE_JOBS_DDL) await pg.exec(sql);
 });
@@ -199,4 +200,37 @@ test('a run ends in the log: done, back in the queue after a wait, or failed wit
         const failed = await statusOf(broken.jobId);
         assert.deepEqual([failed.status, failed.errorCode, failed.error], ['failed', 'job_failed', 'The job failed.']);
     });
+});
+
+test('the poll floor holds however short a source asks: a source every minute loads once a minute at most, and the operator can raise or lift the floor', async () => {
+    await withSwitchCase(warehouseSwitch, ON, async () => {
+        const minute = { ...model, connectors: [{ ...model.connectors[0], load: { ...model.connectors[0].load, schedule: { everyMinutes: 1 } } }] };
+        const own = makeDataJobsPass({ ...passDeps, getModel: async () => minute });
+        await states.syncSchedules('app-1', minute);
+        const queuedAgo = async (seconds) => { await pg.query(`UPDATE studio_app_wh_sources SET last_queued_at = NOW() - ($1 || ' seconds')::interval`, [String(seconds)]); };
+        const saved = process.env.STUDIO_WH_MIN_POLL_SECONDS;
+        try {
+            delete process.env.STUDIO_WH_MIN_POLL_SECONDS;
+            await queuedAgo(30);
+            assert.equal((await own.sweep()).scheduled, 0, 'within a minute: not due');
+            await queuedAgo(65);
+            assert.equal((await own.sweep()).scheduled, 1, 'a minute has passed: due, so the table is never more than the interval plus the run behind');
+            process.env.STUDIO_WH_MIN_POLL_SECONDS = '300';
+            await queuedAgo(120);
+            assert.equal((await own.sweep()).scheduled, 0, 'the operator\'s floor of five minutes holds over a schedule of one');
+            process.env.STUDIO_WH_MIN_POLL_SECONDS = '0';
+            await queuedAgo(61);
+            assert.equal((await own.sweep()).scheduled, 1);
+        } finally {
+            if (saved === undefined) delete process.env.STUDIO_WH_MIN_POLL_SECONDS; else process.env.STUDIO_WH_MIN_POLL_SECONDS = saved;
+        }
+    });
+});
+
+test('every sweep asks for the freshness goals of the tables (they run at most once a minute themselves)', async () => {
+    let asked = 0;
+    const own = makeDataJobsPass({ ...passDeps, freshness: async () => { asked++; } });
+    await own.sweep();
+    await own.sweep();
+    assert.equal(asked, 2);
 });

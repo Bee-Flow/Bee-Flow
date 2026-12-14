@@ -6,7 +6,7 @@ import type { Msg } from '../tests/sayMsg';
 
 interface NamedTable { id?: string; key?: string; name?: string }
 /** The data model objects a part key can name: its tables, connections and measures (or just the tables). */
-export type NamedObjects = NamedTable[] | { tables?: unknown; connectors?: unknown; measures?: unknown };
+export type NamedObjects = NamedTable[] | { tables?: unknown; connectors?: unknown; measures?: unknown; roles?: unknown };
 
 /** The list of objects of one kind of the data model, from the model or a plain list of tables. */
 function listOf(objects: NamedObjects, kind: string): NamedTable[] {

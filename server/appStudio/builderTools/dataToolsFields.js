@@ -264,6 +264,23 @@ function applyLinkSpec(field, raw, old, at) {
 }
 
 /**
+ * The spec's options, where a plain value names an option the field already has as an object
+ * (`{ value, label, … }`): that option as stored, so its label and colour stay and an unchanged
+ * list is no change.
+ * @param {unknown[]} options
+ * @param {DataField|null} old
+ * @returns {unknown[]}
+ */
+function keepStoredOptions(options, old) {
+    const stored = new Map();
+    for (const o of (old && Array.isArray(old.options) ? old.options : [])) {
+        const value = o && typeof o === 'object' && !Array.isArray(o) ? /** @type {{ value?: unknown }} */ (o).value : undefined;
+        if (typeof value === 'string') stored.set(value, o);
+    }
+    return options.map((o) => (typeof o === 'string' && stored.has(o) ? stored.get(o) : o));
+}
+
+/**
  * A select field's options: the spec's, else the existing field's; none is an error.
  * @param {DataField} field  written in place
  * @param {CheckedFieldSpec} raw
@@ -272,7 +289,7 @@ function applyLinkSpec(field, raw, old, at) {
  * @returns {{ error: string } | null}
  */
 function applySelectOptions(field, raw, old, at) {
-    const options = Array.isArray(raw.options) ? raw.options
+    const options = Array.isArray(raw.options) ? keepStoredOptions(raw.options, old)
         : (old && Array.isArray(old.options) ? old.options : []);
     if (!options.length) return { error: `${at} (${raw.type}) requires a non-empty options array (strings or {value,label}).` };
     field.options = options;

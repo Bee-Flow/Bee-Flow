@@ -20,7 +20,7 @@ export interface CodeFileSummary { path: string; size: number; version: number; 
 export interface CodeDiagnostic { file: string; line: number; col: number; code: string; message: string }
 interface CodeBuildSummary { buildId: string; status: 'ok' | 'failed'; diagnostics: CodeDiagnostic[]; createdAt: string | null; artifact: string | null }
 /** The pin a draft takes for a build: what the build pins in `definition.code`. */
-export interface CodePin { tree: string; build: string; schema: string; bundle?: string }
+export interface CodePin { tree: string; build: string; schema: string; bundle?: string; libraries?: Record<string, string> }
 export interface CodeOverview {
     off: string | null; files: CodeFileSummary[]; components: string[]; build: CodeBuildSummary | null;
     /** The build was made for another data model or other component schemas than the app has now. */
@@ -69,8 +69,9 @@ export function deleteCodeFile(appId: string, path: string, expectedVersion: num
     return apiJson<'DELETE /api/studio-apps/{id}/code/file', { path: string; deleted: true }>('DELETE /api/studio-apps/{id}/code/file', { params: { id: appId }, query: { path }, body: { expectedVersion } });
 }
 
-export function buildCode(appId: string): Promise<CodeBuildOutcome> {
-    return apiJson<'POST /api/studio-apps/{id}/code/build', CodeBuildOutcome>('POST /api/studio-apps/{id}/code/build', { params: { id: appId } });
+/** Build the working tree. `libraries` is the draft's pins on the organisation's libraries when it has not saved them yet. */
+export function buildCode(appId: string, libraries?: Record<string, string>): Promise<CodeBuildOutcome> {
+    return apiJson<'POST /api/studio-apps/{id}/code/build', CodeBuildOutcome>('POST /api/studio-apps/{id}/code/build', { params: { id: appId }, ...(libraries ? { body: { libraries } } : {}) });
 }
 
 /** A failure of a code component on the app page, as a class (never a message or a value). */

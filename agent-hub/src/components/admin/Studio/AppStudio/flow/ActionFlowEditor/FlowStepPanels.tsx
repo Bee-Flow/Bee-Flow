@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
+import { SearchField } from '@/ui/fields';
 import { paletteGroups, stepMeta } from '../stepKinds';
 import type { StepNode } from '../stepGraph';
 import StepSettings from '../StepSettings';
@@ -55,7 +56,7 @@ export function SelectedStepPanel({
         <div className="flex flex-col gap-3">
             <header className="flex items-center gap-2">
                 <h3 className="flex-1 text-sm font-semibold text-[var(--text-primary)]">
-                    {stepMeta(selected.kind, t).label}
+                    {selected.kind === 'code' ? t('studio_logic.script', 'Calculation') : stepMeta(selected.kind, t).label}
                 </h3>
                 <IconButton
                     ariaLabel={t('studio_apps_edit.action_flow.move_earlier', 'Move this step earlier')}
@@ -111,6 +112,12 @@ export function PickOrAddStep({ t, disabled, onAdd }: { t: TranslateFn; disabled
 
 export function StepPalette({ onPick, onCancel }: StepPaletteProps) {
     const { t } = useTranslation();
+    const [query, search] = useState('');
+    const term = query.trim().toLowerCase();
+    const groups = paletteGroups(t).map((group) => ({
+        ...group,
+        kinds: group.kinds.filter(({ label, blurb }) => [group.label, label, blurb].join(' ').toLowerCase().includes(term)),
+    })).filter(({ kinds }) => kinds.length);
     return (
         <div className="flex flex-col gap-3">
             <header className="flex items-center gap-2">
@@ -123,7 +130,11 @@ export function StepPalette({ onPick, onCancel }: StepPaletteProps) {
                     {t('studio_apps_edit.action_flow.cancel', 'Cancel')}
                 </button>
             </header>
-            {paletteGroups(t).map(({ group, label: groupName, kinds }) => (
+            <SearchField value={query} onChange={search} label={t('studio_logic.find_step', 'Find an action')} />
+            {!groups.length && <p className="text-sm text-[var(--text-secondary)]">
+                {t('studio_logic.no_step', 'No actions match your search.')}
+            </p>}
+            {groups.map(({ group, label: groupName, kinds }) => (
                 <div key={group} className="flex flex-col gap-1">
                     <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">{groupName}</span>
                     {kinds.map(({ kind, label, blurb, icon: Icon }) => (

@@ -223,6 +223,8 @@ export const DISCUSS_READ_TOOLS: ReadonlySet<string> = new Set([
     'app_list_templates', 'app_dry_run', 'app_screenshot',
     // A test run changes nothing in the app either: it runs in a test world and only notes its outcome.
     'app_list_tests', 'app_run_tests',
+    // The Data area's reads and checks: a preview, a checked column proposal (saves nothing), a measure's figures, the runs.
+    'app_preview_recipe', 'app_propose_column', 'app_query_measures', 'app_list_data_runs',
 ]);
 
 /** The refusal for a tool call in `mode`, or null when the call may run. */

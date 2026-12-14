@@ -1,7 +1,7 @@
 /**
  * What the tier-set routes of routes/ai/config/modelTiers.js accept.
  *
- *   POST /config/chat-models, /config/chat-models-eu   { fast?, standard?, swarm?, thinking?, writer?, pro?, smart? }
+ *   POST /config/chat-models, /config/chat-models-eu   { fast?, swarm?, thinking?, writer?, pro?, smart?, standard? }
  *   POST /config/custom-chat-models                    { tiers }
  *   POST /config/org-custom-chat-models                { tiers, orgId? }
  *
@@ -23,17 +23,19 @@ const Tier = z.object({
     modelId: z.string({ error: typeError({ invalid: 'A tier\'s modelId is text.' }) }).optional(),
 }, { error: typeError({ invalid: TIER_TEXT }) }).passthrough().nullish();
 
-const STANDARD_TIERS = ['fast', 'standard', 'swarm', 'thinking', 'writer', 'pro'] as const;
+const STANDARD_TIERS = ['fast', 'swarm', 'thinking', 'writer', 'pro'] as const;
 
 /**
- * The six standard tiers. `smart` is a legacy alias some installations still
- * store (routes/orgAzureConfig.js keeps it); the screen reads the stored set and
- * sends it back whole, so it is taken here and, as before, not saved.
+ * The five standard tiers. `smart` is a legacy alias some installations still
+ * store (routes/orgAzureConfig.js keeps it), and `standard` the retired Flow
+ * tier; an older screen reads the stored set and sends it back whole, so both
+ * are taken here and not saved (the stored `standard` row stays as it is).
  * @param {string} subject
  */
 export const tierSetBody = (subject: string) => bodyOf({
     ...Object.fromEntries(STANDARD_TIERS.map((name) => [name, Tier])) as Record<typeof STANDARD_TIERS[number], typeof Tier>,
     smart: z.unknown().optional(),
+    standard: z.unknown().optional(),
 }, subject);
 
 const TIERS_TEXT = 'tiers is a list of custom tiers.';

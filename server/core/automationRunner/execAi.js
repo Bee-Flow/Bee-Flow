@@ -129,9 +129,8 @@ async function loadAiStepAgentContext(step, ctx) {
 
 /**
  * Entitlement gate (C27): tier existence is not entitlement. `auto` used
- * to classify onto the beta-gated Flow ('standard') tier for users who
- * never had it, and an explicit 'standard'/'swarm'/group-forbidden tier
- * ran the premium model unchecked. Fail-open on lookup errors — a broken
+ * to classify onto a beta-gated tier for users who never had it, and an
+ * explicit 'swarm'/group-forbidden tier ran the premium model unchecked. Fail-open on lookup errors — a broken
  * permission fetch must not down-tier every scheduled run.
  * Returns a Set of tier keys, or null for "no gate".
  */
@@ -149,12 +148,14 @@ async function loadPermittedTiers(step, ctx) {
  * Tier resolution mirrors direct chat (server/routes/ai/directChat.js):
  * load EU-aware tiers, merge user/org custom tiers, classify when the
  * step requested 'auto'. This way the AI step honours the org's tier
- * catalog (Swarm / custom tiers / Standard) the same way an interactive
- * direct chat turn would. Returns `{ resolvedTier, tier, aiStepOverride }`.
+ * catalog (Swarm / custom tiers) the same way an interactive direct chat
+ * turn would. A step stored on a retired tier (`standard`) runs on the tier
+ * that replaced it. Returns `{ resolvedTier, tier, aiStepOverride }`.
  */
 async function resolveAiStepTier(step, ctx) {
     const { getUserTierMap } = require('../llm/modelResolver');
-    const requestedTier = step.modelTier || 'auto';
+    const { readRetiredTier } = require('../entitlements/retiredTiers.mts');
+    const requestedTier = String(readRetiredTier(step.modelTier || 'auto'));
     // TEMPORARY, config-only (aiStepModel.js): with `ai_step_model` set, a
     // step on the default tier (auto/fast) runs on that model — on the local
     // box this keeps a dry run from evicting the builder's prompt cache.

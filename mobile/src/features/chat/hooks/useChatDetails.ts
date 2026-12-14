@@ -24,7 +24,6 @@ import {
     useMoveToProject,
     useShareToProject,
     usePatchConversation,
-    useRegenerateSessionSkills,
     useRemoveSessionSkill,
     useRenameLabel,
 } from './mutations';
@@ -86,7 +85,6 @@ export function useChatDetails(conversationId: string) {
     const labels = useLabelEditing(conversationId, appliedLabelIds, patch);
     const moveToProject = useMoveToProject(conversationId);
     const shareToProject = useShareToProject(conversationId);
-    const regenerate = useRegenerateSessionSkills(conversationId);
     const dropSkill = useRemoveSessionSkill(conversationId);
     const leave = useLeaveDeletedChat(conversationId);
     const destroy = useDeleteConversation(conversationId, { onDeleted: leave });
@@ -99,7 +97,6 @@ export function useChatDetails(conversationId: string) {
         labels.dropLabel.error ??
         moveToProject.error ??
         shareToProject.error ??
-        regenerate.error ??
         dropSkill.error ??
         destroy.error ??
         null;
@@ -122,7 +119,6 @@ export function useChatDetails(conversationId: string) {
         saveTitle,
         moveToProject,
         shareToProject,
-        regenerate,
         dropSkill,
         destroy,
     };

@@ -10,6 +10,7 @@
  */
 
 import { EN_ONLY, type Translate } from '../msg';
+import { triggerWhen } from './events';
 import { baseRow, type LogicRow } from './rows';
 
 type Row = Record<string, unknown> & {
@@ -19,18 +20,6 @@ type Row = Record<string, unknown> & {
     triggerType?: unknown;
     definition?: { trigger?: { kind?: unknown; filter?: { tableId?: unknown } }; steps?: unknown };
 };
-
-function triggerWhen(t: Translate, kind: unknown): string {
-    switch (kind) {
-        case 'schedule': return t('app_studio.logic.when_schedule', 'On a schedule');
-        case 'webhook': return t('app_studio.logic.when_webhook', 'When a webhook arrives');
-        case 'app_event': return t('app_studio.logic.when_app_event', 'When data in the app changes');
-        case 'app_trigger': return t('app_studio.logic.when_app_trigger', 'When this app calls it');
-        case 'agent_call': return t('app_studio.logic.when_agent_call', 'When an agent calls it');
-        case 'manual': return t('app_studio.logic.when_manual', 'When someone runs it by hand');
-        default: return t('app_studio.logic.when_other_trigger', 'When its own trigger fires');
-    }
-}
 
 const asSet = (value: unknown): Set<unknown> => (value instanceof Set ? value : new Set(Array.isArray(value) ? value : []));
 const triggerKindOf = (row: Row) => row?.definition?.trigger?.kind || row?.triggerType || 'manual';

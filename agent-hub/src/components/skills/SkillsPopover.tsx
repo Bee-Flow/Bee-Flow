@@ -6,7 +6,6 @@ import { useSkills, type SkillForm } from '../../hooks/useSkills';
 import useTranslation from '../../hooks/useTranslation';
 import { dialogIsOpen } from '../shared/dialogStack';
 import { toast } from '../shared/Toast';
-import useConfirm from '../shared/useConfirm';
 import type { SessionSkillView, SkillsPopoverProps } from './SkillsPopover.types';
 import { logger } from '../../utils/logger';
 import { RefusedError, errorBody } from '../../api/mutate';
@@ -31,7 +30,6 @@ export default function SkillsPopover({
     hideTrigger = false,
 }: SkillsPopoverProps) {
     const { skills, loading, refresh, create } = useSkills();
-    const { confirm, confirmDialog } = useConfirm();
     const { t } = useTranslation();
     const [openSelf, setOpenSelf] = useState(false);
     const controlled = openProp !== undefined;
@@ -48,7 +46,6 @@ export default function SkillsPopover({
     const [importingSkillId, setImportingSkillId] = useState<string | null>(null);
     const [importedSessionSkillIds, setImportedSessionSkillIds] = useState<string[]>([]);
     const [expandedSessionSkillId, setExpandedSessionSkillId] = useState<string | null | undefined>(null);
-    const [regenerating, setRegenerating] = useState(false);
     const [deletingSessionSkillId, setDeletingSessionSkillId] = useState<string | null>(null);
     const popoverRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
@@ -158,35 +155,6 @@ export default function SkillsPopover({
             toast.error((err as Error).message || 'Failed to create skill');
         } finally {
             setSaving(false);
-        }
-    };
-
-    const handleRegenerateSessionSkills = async () => {
-        if (!directConversationId || regenerating) return;
-        if (sessionSkills.length > 0) {
-            const ok = await confirm({
-                title: t('skills.regenerate_confirm', 'Replace the current Flow stages with a new set? Activated stages will reset.'),
-                confirmLabel: t('skills.regenerate', 'Regenerate'),
-            });
-            if (!ok) return;
-        }
-        setRegenerating(true);
-        try {
-            let res: Response;
-            try {
-                res = await apiRequest('POST /ai/direct/conversations/{id}/session-skills/regenerate', { params: { id: directConversationId }, body: {} });
-            } catch (apiErr) {
-                if (!(apiErr instanceof RefusedError)) throw apiErr;
-                const err = errorBody(apiErr) ?? {};
-                throw new Error(err.error || 'Failed to regenerate skills');
-            }
-            const data = await res.json();
-            if (Array.isArray(data.skills)) setSessionSkills(data.skills);
-            setExpandedSessionSkillId(null);
-        } catch (err) {
-            toast.error((err as Error).message || 'Failed to regenerate Flow stages');
-        } finally {
-            setRegenerating(false);
         }
     };
 
@@ -353,7 +321,8 @@ export default function SkillsPopover({
                             );
                         })}
 
-                        {directMode && (
+                        {/* The stages of a chat started on the retired Flow tier: shown while such a chat has them; nothing makes new ones. */}
+                        {directMode && directConversationId && sessionSkills.length > 0 && (
                             <div className="mt-2 border-t pt-2 border-[var(--border-subtle)]">
                                 <div className="flex items-center justify-between px-3 pb-1 gap-2">
                                     <div className="flex items-center gap-2 min-w-0">
@@ -375,30 +344,7 @@ export default function SkillsPopover({
                                             </span>
                                         )}
                                     </div>
-                                    {directConversationId && (
-                                        <button
-                                            onClick={handleRegenerateSessionSkills}
-                                            disabled={regenerating}
-                                            className="flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded hover:bg-[var(--bg-tertiary)] transition-colors disabled:opacity-60 flex-shrink-0 text-[var(--text-secondary)]"
-                                            title={t('skills.regenerate_title', 'Regenerate the Flow stages for this conversation')}
-                                        >
-                                            <RefreshCw size={10} className={regenerating ? 'animate-spin' : ''} />
-                                            {regenerating
-                                                ? t('skills.regenerating', 'Regenerating…')
-                                                : t('skills.regenerate', 'Regenerate')}
-                                        </button>
-                                    )}
                                 </div>
-                                {directConversationId && filteredSessionSkills.length === 0 && (
-                                    <div className="px-3 py-2 text-[11px] text-[var(--text-tertiary)]">
-                                        {t('skills.flow_none', 'No Flow stages yet for this direct chat.')}
-                                    </div>
-                                )}
-                                {!directConversationId && (
-                                    <div className="px-3 py-2 text-[11px] text-[var(--text-tertiary)]">
-                                        {t('skills.flow_send_first', 'Send the first message to generate Flow stages.')}
-                                    </div>
-                                )}
                                 {directConversationId && filteredSessionSkills.map(skill => {
                                     const importing = importingSkillId === skill.id;
                                     const imported = importedSessionSkillIds.includes(skill.id as string);
@@ -525,7 +471,6 @@ export default function SkillsPopover({
                     user={user}
                 />
             )}
-            {confirmDialog}
         </div>
     );
 }

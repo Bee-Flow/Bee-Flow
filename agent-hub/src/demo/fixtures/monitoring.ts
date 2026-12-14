@@ -485,10 +485,10 @@ export const ROUTES = {
     'GET /ai/config/tiers-for-user': () => ({
         tiers: {
             fast: { label: 'Fast', model: 'qwen3-8b (local)' },
-            standard: { label: 'Standard', model: 'claude-sonnet-5' },
-            thinking: { label: 'Deep Thinking', model: 'gpt-5' },
+            thinking: { label: 'Thinking', model: 'claude-sonnet-5' },
+            pro: { label: 'Deep Thinking', model: 'gpt-5' },
         },
-        default: 'standard',
+        default: 'thinking',
     }),
 
     // Empty rather than invented: fabricated thumbs-down comments would put

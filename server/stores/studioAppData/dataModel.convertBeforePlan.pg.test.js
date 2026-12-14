@@ -124,3 +124,69 @@ test('what the check of the live app keeps of a save runs after the commit, and 
         setModelSaveGate(null);
     }
 });
+
+// ── A table stored per month (appStudio/warehouse/monthSave.mts) ─────────────
+
+const SOLD = { id: 'fld_b00012', key: 'sold', name: 'Sold', type: 'date', required: false, unique: false };
+const WHAT = plain('fld_b00011', 'what');
+/** A raw table of sales and its model table, both with `fields` (the model table's ids differ). */
+const sales = (fields) => ({
+    modelVersion: 2,
+    tables: [
+        { id: 'tbl_b00001', key: 'sales_raw', name: 'Sales (raw)', layer: 'raw', access: { default: 'owner', roles: {}, rowFilters: {} }, fields: fields.map((f) => ({ ...f, id: f.id.replace('fld_b0001', 'fld_b0000') })) },
+        { id: 'tbl_b00002', key: 'sales', name: 'Sales', layer: 'model', access: { default: 'role', roles: {}, rowFilters: {} }, recipe: { steps: [{ from: 'tbl_b00001' }], refresh: 'manual' }, fields },
+    ],
+});
+
+/** In the schema of app `appId`, one transaction. */
+async function inApp(appId, fn) {
+    await db.query('BEGIN');
+    try {
+        await db.query(`SET LOCAL search_path = "app_${appId}", pg_temp`);
+        return await fn();
+    } finally {
+        await db.query('COMMIT');
+    }
+}
+const rowsIn = (appId, sql) => inApp(appId, async () => (await db.query(sql)).rows);
+const kindOfSales = async (appId) => (await rowsIn(appId, `SELECT relkind::text AS k FROM pg_class WHERE oid = to_regclass('sales')`))[0]?.k;
+
+/** App `appId` with its sales table stored per month (by `sold`) and three rows, as a refresh leaves it. */
+async function monthlySales(appId) {
+    const { toMonths } = require('../../appStudio/warehouse/monthParts.mts');
+    const { swapTableOf } = require('../../appStudio/warehouse/shadowSwap.mts');
+    const current = sales([WHAT, SOLD]);
+    // What the save asks of running jobs and syncs (tableBusy.mts): none run.
+    await pg.exec(`CREATE TABLE IF NOT EXISTS studio_app_table_jobs (app_id TEXT, table_id TEXT, status TEXT, heartbeat_at TIMESTAMPTZ);
+        CREATE TABLE IF NOT EXISTS studio_app_connector_sync (app_id TEXT, connector_id TEXT, table_key TEXT, status TEXT, started_at TIMESTAMPTZ);`);
+    await db.query('INSERT INTO studio_apps (id, user_id) VALUES ($1, $2)', [appId, OWNER]);
+    await engine.applyMigration(OWNER, appId, dataModel.migrationPlan({ tables: [] }, current, { dialect: 'pg' }));
+    await db.query('INSERT INTO studio_app_data_meta (app_id, owner_user_id, model, model_version) VALUES ($1, $2, $3::jsonb, 1)', [appId, OWNER, JSON.stringify(current)]);
+    await inApp(appId, async () => {
+        await db.query(`INSERT INTO sales (id, what, sold) VALUES ('s1', 'saddle', '2026-01-04'), ('s2', 'pedal', '2026-03-09'), ('s3', 'bell', NULL)`);
+        let n = 0;
+        const run = async (sql, params = []) => ({ ...(await db.query(sql.replace(/\?/g, () => `$${++n}`), params)), changes: n = 0 });
+        await toMonths(run, swapTableOf(current.tables[1]), 'sales', 'live', { key: 'sold', type: 'date' });
+        await db.query('CREATE INDEX "pk_tbl_b00002" ON sales ("id")');
+    });
+    assert.equal(await kindOfSales(appId), 'p', 'stored per month before the save');
+}
+
+test('a save that removes or retypes the date a table is stored per month by puts it back to plain, rows and indexes kept', async () => {
+    for (const [appId, fields, opts] of [['save2', [WHAT], {}], ['save3', [WHAT, { ...SOLD, type: 'datetime' }], {}]]) {
+        await monthlySales(appId);
+        const saved = await saveDataModel(appId, OWNER, sales(fields), { expectedVersion: 1, ...opts });
+        assert.equal(saved.ok, true, `${appId}: ${JSON.stringify(saved).slice(0, 300)}`);
+        assert.equal(await kindOfSales(appId), 'r', `${appId}: plain after the save`);
+        assert.deepEqual((await rowsIn(appId, 'SELECT id, what FROM sales ORDER BY id')).map((r) => `${r.id}:${r.what}`), ['s1:saddle', 's2:pedal', 's3:bell']);
+        assert.equal((await rowsIn(appId, `SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'pk_tbl_b00002'`)).length, 1, 'its indexes come along');
+    }
+});
+
+test('a save that only renames the date keeps the table stored per month', async () => {
+    await monthlySales('save4');
+    const saved = await saveDataModel('save4', OWNER, sales([WHAT, { ...SOLD, key: 'sold_on' }]), { expectedVersion: 1 });
+    assert.equal(saved.ok, true);
+    assert.equal(await kindOfSales('save4'), 'p');
+    assert.equal((await rowsIn('save4', 'SELECT count(*)::int AS n FROM sales WHERE sold_on IS NOT NULL'))[0].n, 2);
+});

@@ -141,6 +141,9 @@ test('a measure query on a masked path is refused, and so is a measure that aggr
     assert.equal(filtered.code, 'masked_column');
     assert.equal(reads, 0);
     assert.equal(measureQueryRefusal(draft.dataModel, { measures: ['order_total'], by: [{ path: 'member.city' }] }), null);
+    // The screen filters of a report (`context`) are held to the same rule; no assistant tool reaches measureValues or measureRows (they are batch reads of a running app).
+    assert.equal(measureQueryRefusal(draft.dataModel, { measures: ['order_total'], context: [{ path: 'member.email', op: 'eq', value: 'ann@example.test' }] }).code, 'masked_column');
+    assert.equal(measureQueryRefusal(draft.dataModel, { measures: ['order_total'], context: [{ path: 'member.city', op: 'eq', value: 'x' }] }), null);
     draft.dataModel.tables.push({ id: 'tbl_pat001', key: 'patients', name: 'Patients', subjectFields: ['born'], fields: [{ id: 'fld_pborn1', key: 'born', name: 'Born', type: 'date' }] });
     const persist = async () => { throw new Error('nothing is saved'); };
     const latest = await applyUpsertMeasure(draft, { measure: { key: 'latest_birth', table: 'tbl_pat001', agg: { fn: 'max', field: 'born' } } }, { persist, engine: async () => null });

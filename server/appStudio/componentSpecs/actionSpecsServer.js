@@ -41,7 +41,8 @@ const INPUT_MAPPING_DOC = 'Per automation input, where its value comes from: {ki
  */
 function extend(steps) {
     for (const spec of Object.values(steps)) {
-        if (spec.mutatesData) spec.fields = { ...spec.fields, guard: GUARD_FIELD };
+        // A kind that came after version 3 brings its guard with it: the word is as new as the kind.
+        if (spec.mutatesData) spec.fields = { ...spec.fields, guard: typeof spec.since === 'number' && spec.since > GUARD_FIELD.since ? { ...GUARD_FIELD, since: spec.since } : GUARD_FIELD };
     }
     // The mapping is a map of entries, not an enum: `values` names the kinds of an entry so the mark has
     // something to point at, and the base copy of the field keeps the two base kinds. The STEP only: a

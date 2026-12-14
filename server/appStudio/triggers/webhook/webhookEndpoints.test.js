@@ -161,10 +161,12 @@ test('the validator refuses a webhook trigger that skipped the canonicalizer wit
     assert.deepEqual(codes({ id: 'hook', kind: 'webhook', actionId: 'act_job1' }), ['triggers.webhook_invalid @ triggers[0].auth']);
 });
 
-test('a webhook run may not hold an http_request step, whatever the catalogue says about unattended runs', () => {
-    assert.deepEqual(webhook.refusedKinds, ['http_request']);
+test('a webhook run may not hold an http_request or a send_view step, whatever the catalogue says about unattended runs', () => {
+    // send_view: a report delivery may not run in a chain a call from outside started (same list as dataReady).
+    assert.deepEqual(webhook.refusedKinds, ['http_request', 'send_view']);
     assert.equal(runsUnattended('create_record', webhook.refusedKinds), true);
     assert.equal(runsUnattended('http_request', webhook.refusedKinds), false);
+    assert.equal(runsUnattended('send_view', webhook.refusedKinds), false);
     const action = { kind: 'sequence', steps: [{ kind: 'condition', expr: 'true', then: [{ kind: 'create_record', tableId: 't', values: {} }, { kind: 'http_request', connectorId: 'c' }] }] };
     const problems = unattendedActionProblems(action, 'act', { refusedKinds: webhook.refusedKinds });
     assert.deepEqual(problems.map((p) => [p.code, p.kind]), [['triggers.step_not_unattended', 'http_request']]);

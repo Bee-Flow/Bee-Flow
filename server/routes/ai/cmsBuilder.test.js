@@ -24,8 +24,8 @@ const state = {
     script: [],                // queue of (messages, options, onEvent) turn functions
     adapterCalls: [],          // captured messages per adapter.stream call
     classifyCalls: 0,          // how many times the tier classifier ran
-    permittedTiers: ['auto', 'fast', 'standard'],
-    tiers: { fast: { modelId: 'test-model-large' }, standard: { modelId: 'test-model-large' } },
+    permittedTiers: ['auto', 'fast', 'thinking'],
+    tiers: { fast: { modelId: 'test-model-large' }, thinking: { modelId: 'test-model-large' } },
     // The golden scenarios steer these; the defaults are what every other test runs on.
     adapterOptions: [],        // the full options of each adapter.stream call (tools by name)
     classify: null,            // { tier } → the classifier's pick; { throws } → it fails
@@ -744,7 +744,7 @@ const pageIdIn = (messages) => toolResultFor(messages, 'cms_create_page').pageId
 /** @type {Record<string, { body?: object, state?: object, session?: object, script?: Function[] | ((ids: { homePageId: string }) => Function[]), before?: () => () => void, disconnect?: boolean, locales?: boolean, user?: string | null, admin?: boolean, site?: boolean }>} */
 const GOLDEN_TURNS = {
     'build: page, blocks (one unknown type), header, then prose': {
-        body: { modelTier: 'standard', message: '  Build an about page  ', timezone: 'Europe/Amsterdam' },
+        body: { modelTier: 'thinking', message: '  Build an about page  ', timezone: 'Europe/Amsterdam' },
         script: [
             round(['thinking_start', { partId: 'a' }], ['thinking', { partId: 'a', text: 'plan' }], ['thinking_signature', { partId: 'a', signature: 'sig-a' }], ['thinking_stop', { partId: 'a' }],
                 ['thinking_start', { partId: 'b' }], ['thinking', { partId: 'b', text: 'unsigned' }], ['thinking_stop', { partId: 'b' }],
@@ -759,7 +759,7 @@ const GOLDEN_TURNS = {
         ],
     },
     'auto tier: the classifier picks, the tool fails, the model recovers': {
-        body: { message: 'Rename a page' }, state: { classify: { tier: 'standard' } },
+        body: { message: 'Rename a page' }, state: { classify: { tier: 'thinking' } },
         script: [
             round(tool('e1', 'cms_update_page_meta', { pageId: 'pg_missing', title: 'New' }), tool('e2', 'cms_not_a_tool', { a: 1 }), ['done', {}]),
             round(tool('e3', 'cms_get_page', 'a string for arguments'), done),
@@ -822,19 +822,19 @@ const GOLDEN_TURNS = {
         script: [round(['text', { text: 'ok' }], done)],
     },
     'an explicit tier whose permission lookup fails falls back to auto, and the classifier failing means fast': {
-        body: { modelTier: 'standard', message: 'x' }, state: { permittedThrows: true, classify: { throws: 'classifier down' } },
+        body: { modelTier: 'thinking', message: 'x' }, state: { permittedThrows: true, classify: { throws: 'classifier down' } },
         script: [round(['text', { text: 'ok' }], done)],
     },
     'a tier without a model runs on the installation model': {
-        body: { modelTier: 'fast', message: 'x' }, state: { tiers: { fast: {}, standard: { modelId: 'test-model-large' } }, globalModel: 'global-model-large' },
+        body: { modelTier: 'fast', message: 'x' }, state: { tiers: { fast: {}, thinking: { modelId: 'test-model-large' } }, globalModel: 'global-model-large' },
         script: [round(['text', { text: 'ok' }], done)],
     },
     'auto on a small model is lifted to a larger tier': {
-        body: { message: 'x' }, state: { tiers: { fast: { modelId: 'ministral-3b-latest' }, standard: { modelId: 'test-model-large', reasoningSummary: 'detailed' } } },
+        body: { message: 'x' }, state: { tiers: { fast: { modelId: 'ministral-3b-latest' }, thinking: { modelId: 'test-model-large', reasoningSummary: 'detailed' } } },
         script: [round(['text', { text: 'ok' }], done)],
     },
     'an explicit small model is kept': {
-        body: { modelTier: 'fast', message: 'x' }, state: { tiers: { fast: { modelId: 'ministral-3b-latest', reasoningSummary: null }, standard: { modelId: 'test-model-large' } } },
+        body: { modelTier: 'fast', message: 'x' }, state: { tiers: { fast: { modelId: 'ministral-3b-latest', reasoningSummary: null }, thinking: { modelId: 'test-model-large' } } },
         script: [round(tool('s1', 'cms_list_site', {}), done), round(['text', { text: 'ok' }], done)],
     },
     'no model anywhere': { body: { modelTier: 'fast', message: 'x' }, state: { tiers: {}, globalModel: '' } },

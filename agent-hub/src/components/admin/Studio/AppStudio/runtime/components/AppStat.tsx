@@ -8,6 +8,7 @@ import { hoverable } from '../hoverable';
 import { resolveBinding } from '../resolveBinding';
 import type { BindingInput } from '../resolveBinding.types';
 import { useRuntime } from '../RuntimeContext';
+import { useDrillOpen } from '../reportNavigation';
 import { roleTextColor, spaceSteps } from '../styleResolver';
 import { PRIMARY_TEXT, ROLE_COLORS } from '../styleResolver.constants';
 import { ErrorText, Skeleton, useStickyBinding } from '../uiBits';
@@ -111,6 +112,7 @@ interface StatProps {
     trend?: BindingInput;
     look?: string;
     formatOptions?: unknown;
+    drillTarget?: string | null;
 }
 
 export default function AppStat({ node }: NodeProps<StatProps>) {
@@ -133,7 +135,6 @@ export default function AppStat({ node }: NodeProps<StatProps>) {
     const deltaIsFraction = deltaResolved.measureFormat?.style === 'percent' && Number.isFinite(Number(deltaResolved.value));
     const deltaVal = deltaIsFraction ? Number(deltaResolved.value) * 100 : deltaResolved.value;
     const { value: trendVal } = resolveBinding(node.props?.trend, bag);
-    const size = node.style?.size || 'md';
     const look = node.props?.look;
     const lookStyle = STAT_LOOKS[look as string] || null; // 'plain' / unknown → identity
     // The tile's own formatOptions win; else a measure's own format (measureBinding.ts). A measure is
@@ -154,10 +155,14 @@ export default function AppStat({ node }: NodeProps<StatProps>) {
         ? (deltaGood ? ROLE_COLORS.success : ROLE_COLORS.danger)
         : chartColorAt(0);
 
+    // A tile of a report can open another screen with this screen's filters (spec: drillTarget).
+    const { open, target } = useDrillOpen(node.props?.drillTarget, !!resolved.asOf);
+
     return (
         <div
-            className={`app-stat flex items-start gap-2.5${lookStyle ? ` app-stat--${look}` : ''} bfa-stat__root`}
+            className={`app-stat flex items-start gap-2.5${lookStyle ? ` app-stat--${look}` : ''}${open ? ' cursor-pointer' : ''} bfa-stat__root`}
             style={lookStyle || undefined}
+            {...(open ? { role: 'link', tabIndex: 0, 'data-app-drill-target': target, onClick: open, onKeyDown: (event: { key: string }) => { if (event.key === 'Enter') open(); } } : {})}
         >
             {icon ? (
                 <span
@@ -175,7 +180,7 @@ export default function AppStat({ node }: NodeProps<StatProps>) {
                     : (
                         <div className="flex items-baseline gap-2 min-w-0">
                             <div
-                                className={`${VALUE_SIZES[size] || VALUE_SIZES.md} font-semibold leading-tight truncate bfa-stat__value`}
+                                className={`${VALUE_SIZES[node.style?.size || 'md'] || VALUE_SIZES.md} font-semibold leading-tight truncate bfa-stat__value`}
                                 {...hoverable(shown)}
                                 // gradient: the value carries the primary — over a
                                 // soft (≤16%) wash it stays readable in both themes.
@@ -207,7 +212,7 @@ export default function AppStat({ node }: NodeProps<StatProps>) {
                     </div>
                 ) : caption ? <div className="text-xs text-[var(--text-muted)] bfa-stat__caption">{caption}</div> : null}
                 <MeasureStatPeriod period={measure?.period ?? null} />
-                <MeasureAsOf asOf={resolved.asOf} />
+                <MeasureAsOf asOf={resolved.asOf} skipped={resolved.contextSkipped} filteredBy={resolved.filteredBy} />
                 {sparkData.length >= 2 ? (
                     <div className="mt-1.5 bfa-stat__trend" data-app-stat-trend="true">
                         <LineChart width={96} height={28} data={sparkData}>

@@ -1,3 +1,6 @@
+import { useMayDo } from '../../collab/buildRights';
+import { declared, acceptsAction } from '../../state/codeWiring';
+import { isObject as isObj } from '../../state/actionSteps';
 import { Code2 } from 'lucide-react';
 import { useState } from 'react';
 import Toggle from '@/components/shared/Toggle';
@@ -34,16 +37,7 @@ interface CodeComponentValue {
 }
 
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 const LABEL = 'text-xs font-medium text-[var(--text-secondary)]';
-
-/** The declarations of one part (`props`, `events`, `vars`, `targets`) of component `name`. */
-function declared(definition: unknown, name: string, part = 'props'): Array<[string, Obj]> {
-    const all = isObj(definition) && isObj(definition.codeComponents) ? definition.codeComponents : {};
-    const decl = Object.hasOwn(all, name) && isObj(all[name]) ? all[name] : null;
-    const list = decl && isObj(decl[part]) ? decl[part] : {};
-    return Object.entries(list).filter((entry): entry is [string, Obj] => isObj(entry[1]));
-}
 
 type Option = { value: string; label: string };
 
@@ -100,6 +94,8 @@ function Wiring({ node, definition, name, patch, disabled }: WiringProps) {
     const { t } = useTranslation();
     const props = (node.props || {}) as Obj;
     const options = wiringOptions(definition);
+    const canWire = useMayDo('code_write');
+    const resultHint = t('studio_logic.return_missing', 'This event needs an action with a declared result. Ask AI to set one up.');
     const parts = [
         { part: 'events' as const, title: t('studio_code.wire_events', 'Action per event'), none: t('studio_code.wire_none_action', 'No action') },
         { part: 'targets' as const, title: t('studio_code.wire_targets', 'Screens it opens'), none: t('studio_code.wire_none_screen', 'No screen') },
@@ -125,8 +121,11 @@ function Wiring({ node, definition, name, patch, disabled }: WiringProps) {
                                 label={labelOf(decl, key)}
                                 value={typeof current[key] === 'string' ? current[key] as string : ''}
                                 onChange={(v) => set(key, String(v))}
-                                options={[{ value: '', label: none }, ...options[part]]}
-                                disabled={disabled}
+                                options={[{ value: '', label: none }, ...options[part].map(option => ({
+                                    ...option, disabled: part === 'events' && !acceptsAction(definition.actions, decl, option.value),
+                                }))]}
+                                hint={part === 'events' && decl.returns === true && !current[key] ? resultHint : undefined}
+                                disabled={disabled || !canWire}
                             />
                         ))}
                     </div>

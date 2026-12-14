@@ -32,7 +32,10 @@ export function makeDataError({ status, message, retryAfter, code, provider }: D
     const err: DataError = new Error(message || 'Data request failed');
     if (Number.isFinite(status)) err.status = status;
     if (Number.isFinite(retryAfter) && (retryAfter as number) > 0) err.retryAfter = retryAfter;
+    // A refusal without a code of its own is `forbidden`, so the runtime says it in the viewer's
+    // language instead of showing the server's word for it.
     if (code) err.code = code;
+    else if (status === 403) err.code = 'forbidden';
     if (provider) err.provider = provider;
     return err;
 }

@@ -1,0 +1,116 @@
+.studio-action-editor {
+    --action-accent: var(--accent-primary-hover);
+    --action-tint: color-mix(in srgb, var(--action-accent) 9%, var(--bg-primary));
+    color: var(--text-primary);
+    width: 100%;
+    height: 100%;
+    min-height: 340px;
+    container: studio-action / inline-size;
+}
+.studio-action-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 42%, 560px);
+    height: 100%;
+    gap: 16px;
+}
+.studio-action-split > aside, .studio-action-outline {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 18px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+}
+.studio-action-outline { background: var(--bg-secondary); }
+.studio-action-branch ol { display: grid; gap: 8px; list-style: decimal; padding-inline-start: 24px; }
+.studio-action-branch li::marker { color: var(--text-tertiary); font: 600 12px/1.5 var(--font-sans, sans-serif); }
+.studio-action-branch ol > li { min-width: 0; }
+.studio-action-branch > p {
+    color: var(--text-tertiary);
+    font-size: 12px;
+    padding: 0 0 3px 4px;
+}
+.studio-action-branch .studio-action-branch {
+    margin: 4px 0 6px 15px;
+    border-inline-start: 2px solid var(--border-default);
+    padding-inline-start: 15px;
+}
+.studio-action-condition, .studio-action-step, .studio-action-select, .studio-action-empty button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.studio-action-condition {
+    color: var(--text-secondary);
+    padding-inline: 3px;
+    font-size: 12px;
+    min-height: 36px;
+}
+.studio-action-condition strong, .studio-action-select strong { font-weight: 600; overflow-wrap: anywhere; }
+.studio-action-step, .studio-action-empty button {
+    background: var(--bg-primary);
+    border: 1px solid var(--border-default);
+    border-radius: 10px;
+    gap: 0;
+    padding: 4px 7px;
+    font-size: 13px;
+}
+.studio-action-step:hover, .studio-action-empty button:hover { border-color: var(--action-accent); }
+.studio-action-step[data-current=true] {
+    border-color: var(--action-accent);
+    background-color: var(--action-tint);
+    box-shadow: inset 3px 0 0 var(--action-accent);
+}
+.studio-action-select {
+    flex: 1;
+    min-width: 0;
+    padding: 7px;
+    text-align: start;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    border-radius: 6px;
+}
+.studio-action-select strong { display: block; color: var(--text-primary); font-size: 14px; }
+.studio-action-select [data-step-missing-ref] { color: var(--error); }
+.studio-action-select [data-step-missing-ref] svg { display: inline; margin-inline-end: 4px; }
+.studio-action-symbol, .studio-action-tool, .studio-action-condition button {
+    display: inline-grid;
+    place-items: center;
+    color: var(--text-secondary);
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border-radius: 8px;
+}
+.studio-action-tool:hover, .studio-action-condition button:hover { color: var(--text-primary); background: var(--bg-tertiary); }
+.studio-action-symbol {
+    --symbol: var(--action-accent);
+    color: var(--symbol);
+    background: color-mix(in srgb, var(--symbol) 10%, var(--bg-primary));
+}
+.studio-action-symbol[data-group="AI"] { --symbol: light-dark(#7346b1, #ccafff); }
+.studio-action-symbol[data-group="Data"] { --symbol: light-dark(#08766c, #5eead4); }
+.studio-action-symbol[data-group="Flow"] { --symbol: light-dark(#996019, #fed7aa); }
+.studio-action-empty {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 12px;
+    min-height: 100%;
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+.studio-action-empty button { padding: 8px 14px; gap: 6px; color: var(--text-primary); }
+.studio-action-split :is(button, summary):focus-visible {
+    outline: 2px solid var(--action-accent);
+    outline-offset: 1px;
+}
+@container studio-action (max-width: 790px) {
+    .studio-action-split { grid-template-columns: 1fr; grid-template-rows: minmax(120px, 44%) minmax(0, 1fr); gap: 10px; }
+    .studio-action-split > aside, .studio-action-outline { padding: 9px; }
+    .studio-action-branch .studio-action-branch { margin-inline-start: 6px; padding-inline-start: 8px; }
+    .studio-action-step { padding-inline: 3px; }
+}

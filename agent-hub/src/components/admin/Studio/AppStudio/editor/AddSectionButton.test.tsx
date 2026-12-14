@@ -48,6 +48,16 @@ describe('the canvas when there is nothing on it yet', () => {
         expect(seen.screenId).toBe(screens[0].id);
     });
 
+    it('a code screen offers no section: its one code component fills it', () => {
+        const code = stub<AppScreen>({ id: 'scr_c', name: 'Planner', kind: 'code', sections: [{ id: 'sec_c', children: [] }] });
+        render(
+            <AppEditorProvider app={{ id: 'app-1', definition: stub<AppDefinition>({ screens: [code] }), version: 1 }}>
+                <AddSectionButton screen={code} definitionRef={{ current: null }} onCommit={vi.fn()} disabled={false} />
+            </AppEditorProvider>,
+        );
+        expect(screen.queryByRole('button', { name: 'Add section' })).toBeNull();
+    });
+
     it('a screen without sections says what goes there; one with sections does not', () => {
         const empty = stub<AppScreen>({ id: 'scr_a', name: 'Home', sections: [] });
         const { unmount } = render(

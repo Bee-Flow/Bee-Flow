@@ -57,7 +57,7 @@ export function percentCellText(value: unknown, format: string | undefined, perc
 }
 
 /** A level in the reader's words ("month", "fiscal quarter"). */
-function levelWord(level: string, t: TranslateFn): string {
+export function levelWord(level: string, t: TranslateFn): string {
     switch (level) {
         case 'day': return t('studio_measures.level_day', 'day');
         case 'week': return t('studio_measures.level_week', 'week');
@@ -83,14 +83,22 @@ export function measureColumnLabel(info: MeasureColumnInfo, t: TranslateFn): str
 export type MeasureColumns = Readonly<Record<string, MeasureColumnInfo>>;
 
 /** A column as a measure answer describes it: the level of its periods, whether it is a percentage, and its header. */
-export type MarkedColumn<C> = C & { periodLevel?: string; measurePercent?: boolean };
+export type MarkedColumn<C> = C & { periodLevel?: string; measurePercent?: boolean; measureFormat?: unknown };
+
+/** Leave any explicit presentation alone. An unformatted measure inherits its saved unit. */
+function inheritedDisplay(col: { format?: unknown; formatOptions?: unknown }, info: MeasureColumnInfo) {
+    if (info.kind !== 'measure' || info.show || col.format || col.formatOptions) return {};
+    const style = info.format?.style;
+    const format = style === 'currency' || style === 'percent' ? style : 'number';
+    return { format, measureFormat: info.format };
+}
 
 /**
  * The columns with what the answer says about them: `periodLevel` on a split, `measurePercent` on a
  * share or change in %, and a label of the answer's words where the column has none (or only its
  * key). The same list when the answer describes none of them.
  */
-export function withMeasureColumns<C extends { key?: string; label?: string }>(cols: C[], info: MeasureColumns | undefined, t: TranslateFn): Array<MarkedColumn<C>> {
+export function withMeasureColumns<C extends { key?: string; label?: string; format?: unknown; formatOptions?: unknown }>(cols: C[], info: MeasureColumns | undefined, t: TranslateFn): Array<MarkedColumn<C>> {
     if (!info || !cols.some((c) => typeof c.key === 'string' && info[c.key])) return cols;
     return cols.map((c) => {
         const own = typeof c.key === 'string' ? info[c.key] : undefined;
@@ -98,6 +106,7 @@ export function withMeasureColumns<C extends { key?: string; label?: string }>(c
         const label = !c.label || c.label === c.key ? measureColumnLabel(own, t) : null;
         return {
             ...c,
+            ...inheritedDisplay(c, own),
             ...(own.kind === 'by' && own.level ? { periodLevel: own.level } : {}),
             ...(own.show ? { measurePercent: true } : {}),
             ...(label ? { label } : {}),

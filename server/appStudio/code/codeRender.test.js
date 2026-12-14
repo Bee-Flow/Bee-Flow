@@ -1,0 +1,116 @@
+'use strict';
+/**
+ * One code component drawn on its own (./codeRender.mts, app_code_render): through the real render
+ * service (services/appStudioRender.js) with the browser replaced by a capture that reads the page
+ * it is handed. The page carries the component on a code screen with the given values, the build's
+ * bundle and the mocks of the fake broker, and nothing that reads the app's data; what the page
+ * reports back (its text, the calls) comes back to the caller.
+ *
+ * Run: cd server && NODE_ENV=test node --require ./testUtils/registerFeatures.js --test appStudio/code/codeRender.test.js
+ */
+
+const { test, after } = require('node:test');
+const assert = require('node:assert/strict');
+
+const { renderCodeComponent, renderDefinition, _setRenderer } = require('./codeRender.mts');
+const { renderAppScreenshot } = require('../../services/appStudioRender');
+const { schemaHash } = require('./codeComponents.mts');
+const { codeScreenNode } = require('./codeScreen.mts');
+const { timelineApp } = require('./code.testkit.mts');
+
+const sha = (c) => `sha256:${c.repeat(64)}`;
+const APP = { id: 'app_a', userId: 'u_owner', organizationId: null };
+const built = (def) => ({ ...def, code: { tree: sha('a'), build: sha('b'), bundle: sha('c'), schema: schemaHash(def.codeComponents) } });
+const store = (status = 'ok') => ({
+    getBuild: async (_app, id) => (id === sha('b') ? { buildId: id, status, artifacts: { bundle: sha('c') } } : null),
+    getBlob: async (_app, ref) => (ref === sha('c') ? Buffer.from('/* the bundle */') : null),
+});
+
+/** The payload of the page the capture was handed. */
+const payloadOf = (doc) => JSON.parse(doc.split('<script type="application/json" id="bf-payload">')[1].split('</script>')[0]);
+
+after(() => _setRenderer());
+
+test('the page draws the component on a code screen with the values and mocks given, its bundle in hand, and reads nothing of the app', async () => {
+    let page = null;
+    const deps = {
+        readBundle: async () => ({ js: 'export const mount = 1;', css: 'body{}' }),
+        capture: async ({ doc }) => { page = doc; return { png: Buffer.from('png'), code: { text: 'Open orders (1)', calls: [{ op: 'emit', name: 'approve' }], drawn: { ok: true } } }; },
+        dbQuery: async () => { throw new Error('no data is read'); },
+        runDataset: async () => { throw new Error('no data is read'); },
+        getDataset: async () => { throw new Error('no data is read'); },
+    };
+    _setRenderer((input) => renderAppScreenshot({ ...input, deps }));
+    const values = { title: 'Open orders', orders: [{ name: 'A', status: 'new', amount: 1 }] };
+    const mocks = { events: { approve: true } };
+    const out = await renderCodeComponent({ app: APP, def: built(timelineApp()), component: 'OrderTimeline', values, mocks }, store());
+    assert.equal(out.ok, true, out.reason);
+    assert.equal(out.text, 'Open orders (1)');
+    assert.deepEqual(out.calls, [{ op: 'emit', name: 'approve' }]);
+    const payload = payloadOf(page);
+    assert.deepEqual(payload.code, { appId: 'app_a', artifacts: { [sha('c')]: '/* the bundle */' }, component: 'OrderTimeline', mocks });
+    const screen = payload.definition.screens.find((s) => s.id === payload.screenId);
+    assert.equal(screen.kind, 'code');
+    assert.deepEqual(codeScreenNode(screen).props.values, { title: { kind: 'static', value: 'Open orders' }, orders: { kind: 'static', value: values.orders } });
+    assert.deepEqual(payload.dataState, {}, 'no binding of the app is read for the page');
+    assert.match(page, /Content-Security-Policy/, 'the page keeps the policy of every render page');
+});
+
+test('no green build, a stale build or an unknown component is said, and nothing is drawn', async () => {
+    let drawn = 0;
+    _setRenderer(async () => { drawn += 1; return { ok: true }; });
+    const def = built(timelineApp());
+    assert.equal((await renderCodeComponent({ app: APP, def, component: 'Nope' }, store())).code, 'unknown_component');
+    assert.match((await renderCodeComponent({ app: APP, def: timelineApp(), component: 'OrderTimeline' }, store())).reason, /no green build/);
+    assert.match((await renderCodeComponent({ app: APP, def: { ...def, code: { ...def.code, schema: sha('d') } }, component: 'OrderTimeline' }, store())).reason, /schemas changed/);
+    assert.match((await renderCodeComponent({ app: APP, def, component: 'OrderTimeline' }, store('failed'))).reason, /not green/);
+    assert.equal(drawn, 0);
+});
+
+test('the definition of the page keeps the app look and code, and only the one screen', () => {
+    const def = built(timelineApp([], { theme: { primary: '#123456' } }));
+    const { def: view, screenId } = renderDefinition(def, 'OrderTimeline', { title: 'x' });
+    assert.equal(view.screens.length, 1);
+    assert.equal(view.homeScreenId, screenId);
+    assert.deepEqual(view.code, def.code);
+    assert.equal(view.theme.primary, '#123456');
+    assert.deepEqual(view.actions, {}, 'no action of the app goes along');
+});
+
+test('no word from the page, or no draw signal from the frame, is no drawing: unavailable, never empty text', async () => {
+    const def = built(timelineApp());
+    const answer = (code) => _setRenderer(async () => ({ ok: true, png: Buffer.from('p'), dataUrl: 'd', width: 1, height: 1, ...(code ? { code } : {}) }));
+    answer(null);
+    assert.deepEqual(await renderCodeComponent({ app: APP, def, component: 'OrderTimeline' }, store()).then((o) => [o.ok, o.code]), [false, 'unavailable']);
+    answer({ text: '', calls: [], drawn: null });
+    assert.match((await renderCodeComponent({ app: APP, def, component: 'OrderTimeline' }, store())).reason, /did not finish drawing/);
+    answer({ text: '', calls: [], drawn: { ok: false, message: 'x is undefined' } });
+    const failed = await renderCodeComponent({ app: APP, def, component: 'OrderTimeline' }, store());
+    assert.equal(failed.ok, true);
+    assert.match(failed.errors[0], /could not be drawn: x is undefined/);
+});
+
+test('app_code_render spends the renders of the turn that app_screenshot spends', async () => {
+    const tools = require('./codeTools.mts');
+    const { _setOrgStore } = require('../featureSwitch.mts');
+    const { MAX_RENDERS_PER_TURN } = require('../screenRenderer.mts');
+    const { _setCodeStore } = require('../../stores/studioAppCode/index.mts');
+    process.env.STUDIO_APP_CODE_COMPONENTS_ENABLED = '1';
+    _setOrgStore({ read: async () => ({}), write: async () => {} });
+    _setCodeStore(store());
+    let drawn = 0;
+    _setRenderer(async () => { drawn += 1; return { ok: false, reason: 'no browser' }; });
+    try {
+        const wrap = { def: built(timelineApp()), appId: 'app_a', orgId: 'org_a', userId: 'u_owner', _screenshotsThisTurn: MAX_RENDERS_PER_TURN - 1 };
+        assert.match((await tools.renderComponent(wrap, { component: 'OrderTimeline', values: { title: 'x' } })).content, /^Not drawn/);
+        assert.equal(wrap._screenshotsThisTurn, MAX_RENDERS_PER_TURN);
+        assert.match((await tools.renderComponent(wrap, { component: 'OrderTimeline', values: { title: 'x' } })).content, /screenshots for this turn/);
+        assert.equal(drawn, 1);
+        _setRenderer(async () => ({
+            ok: true, png: Buffer.from('png'), dataUrl: 'image', width: 390, height: 844,
+            code: { drawn: { ok: true }, layout: { available: 366, content: 503 } },
+        }));
+        const mobile = await tools.renderComponent({ ...wrap, _screenshotsThisTurn: 0 }, { component: 'OrderTimeline', values: { title: 'x' }, viewport: 'mobile' });
+        assert.match(mobile.content, /503px of content in 366px/);
+    } finally { _setOrgStore(); _setCodeStore(null); delete process.env.STUDIO_APP_CODE_COMPONENTS_ENABLED; }
+});

@@ -47,3 +47,48 @@ describe('app code runtime (built bundle in jsdom)', () => {
         expect(posted.find((m) => m.type === 'bf-react-error')?.message).toContain('"lodash" is not available to a code component');
     });
 });
+
+it('renders all operational views inside the sealed frame from local modules', async () => {
+    const source = `
+        var jsx = require('react/jsx-runtime');
+        var ui = require('@beeflow/ui');
+        module.exports.Desk = function () {
+            return jsx.jsxs('div', { children: [
+                jsx.jsx(ui.WorkQueue, { items: [{ id: 'a', title: 'Inspect' }] }),
+                jsx.jsx(ui.ResourcePlanner, { resources: [{ id: 'r', name: 'Team' }], bookings: [] }),
+                jsx.jsx(ui.EstimateSheet, { lines: [{ id: 'm', title: 'Cable', unitCost: 1, quantity: 2 }] })
+            ] });
+        };`;
+    const { dom, posted } = runFrame({ runtime, compiled: instanceModule(source, 'Desk'), props: {} });
+    const doc = dom.window.document;
+    await until(() => doc.querySelectorAll('section.bfo').length === 3);
+    for (const label of ['Inspect', 'Team', 'Cable']) expect(doc.body.textContent).toContain(label);
+    expect(doc.querySelectorAll('#bf-operation-styles')).toHaveLength(1);
+    expect(posted.some(m => m.type === 'bf-react-error')).toBe(false);
+});
+
+it('sends a prop event through the instance broker and gives the component its declared result', async () => {
+    const source = `
+        var jsx = require('react/jsx-runtime');
+        var react = require('react');
+        var app = require('@beeflow/app');
+        module.exports.Review = function (props) {
+            var state = react.useState('Draft');
+            return jsx.jsx('button', { children: state[0], onClick: async function () {
+                if (props.emit !== app.emit) throw new Error('inconsistent event paths');
+                var answer = await props.emit('review', { id: 'a' });
+                if (answer.ok) state[1](answer.result.title);
+            } });
+        };`;
+    const { dom, posted } = runFrame({ runtime, compiled: instanceModule(source, 'Review'), props: {}, policy: 'sealed' });
+    const w = dom.window;
+    const send = (data: unknown) => w.dispatchEvent(new w.MessageEvent('message', { source: w, data }));
+    send({ type: 'bf-react-props', props: {} });
+    await until(() => !!w.document.querySelector('button'));
+    w.document.querySelector('button')!.click();
+    await until(() => posted.some(m => m.type === 'bf-call'));
+    expect(posted.filter(m => m.type === 'bf-call')).toMatchObject([{ id: 1, op: 'emit', name: 'review', args: { id: 'a' } }]);
+    send({ type: 'bf-reply', id: 1, ok: true, value: { ok: true, result: { title: 'Reviewed' } } });
+    await until(() => w.document.querySelector('button')?.textContent === 'Reviewed');
+    expect(posted.some(m => m.type === 'bf-react-event')).toBe(false);
+});

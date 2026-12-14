@@ -162,6 +162,7 @@ export function normaliseAttentionRow(row: RawAttentionRow | null | undefined): 
         severity,
         kind: text(row.kind),
         targetId: id === null || id === undefined ? null : String(id),
+        targetTitle: text(row.targetTitle),
         message: text(row.message),
         remediation: text(row.remediation),
         deepLink: text(row.deepLink),

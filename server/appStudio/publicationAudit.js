@@ -43,6 +43,10 @@ const PUBLICATION_ACTIONS = Object.freeze({
     REPUBLISHED: 'studio_app_republished',
     // App code (appStudio/code/): a file written or deleted by hand.
     CODE_FILE_CHANGED: 'studio_app_code_file_changed',
+    // The code libraries of an organisation (appStudio/code/orgLibraries.mts): made, changed, released, removed.
+    CODE_LIBRARY_CHANGED: 'studio_code_library_changed',
+    // The administrator of the installation turned a vendor library of the fixed package off or on.
+    CODE_VENDOR_CHANGED: 'studio_code_vendor_changed',
 });
 
 /** Codes and counts only: a key that is not a known count list is dropped, never a value of a row. */
@@ -170,8 +174,30 @@ async function auditCodeFile({ app, actorId, path, change, fileVersion = null, b
     });
 }
 
+/**
+ * A library of the organisation was created, saved, released or removed. The row holds the library's
+ * name, what happened and the release number, never a file.
+ * @param {{ orgId?: string | null, actorId?: string | null, name: string, change: 'created' | 'saved' | 'released' | 'removed', version?: number | null, files?: number | null }} opts
+ */
+async function auditLibrary({ orgId, actorId, name, change, version = null, files = null }) {
+    await record(PUBLICATION_ACTIONS.CODE_LIBRARY_CHANGED, {
+        app: { id: `library:${String(name).slice(0, 60)}`, organizationId: orgId ?? null }, actorId, organizationId: orgId ?? null,
+        details: { library: String(name).slice(0, 60), change, version, files },
+    });
+}
+
+/**
+ * A vendor library of the fixed package was turned off or on for the whole installation.
+ * @param {{ actorId?: string | null, name: string, off: boolean }} opts
+ */
+async function auditVendor({ actorId, name, off }) {
+    await record(PUBLICATION_ACTIONS.CODE_VENDOR_CHANGED, { app: { id: `vendor:${String(name).slice(0, 60)}` }, actorId, details: { vendor: String(name).slice(0, 60), off } });
+}
+
 module.exports = {
     PUBLICATION_ACTIONS,
+    auditLibrary,
+    auditVendor,
     audienceOf,
     auditPublishChange,
     auditPublicPage,

@@ -9,6 +9,7 @@
  * The outer document runs one script: this relay. It passes on exactly these kinds of message
  * and rebuilds each from its allowed fields, checking where every message came from:
  *   from its parent (the app page)   { type: 'bf-react-props', props }       -> the inner frame
+ *                                    { type: 'bf-react-fonts', css }         (host-generated font faces)
  *                                    { type: 'bf-react-result', id, ok }     (ok: a boolean, nothing else)
  *                                    { type: 'bf-reply', id, ok: true, value } | { type: 'bf-reply', id, ok: false, error: { code } }
  *                                      (a code component's call answered; code: a short word, else 'failed')
@@ -44,7 +45,7 @@ interface RelayFrame {
 
 type Message = {
     message?: unknown; type?: unknown; props?: unknown; height?: unknown; event?: unknown; value?: unknown; id?: unknown; ok?: unknown; level?: unknown; text?: unknown;
-    op?: unknown; name?: unknown; args?: unknown; error?: unknown; vars?: unknown; strings?: unknown;
+    css?: unknown; op?: unknown; name?: unknown; args?: unknown; error?: unknown; vars?: unknown; strings?: unknown;
 };
 
 export function installRelay(win: RelayWindow, frame: RelayFrame): void {
@@ -55,6 +56,8 @@ export function installRelay(win: RelayWindow, frame: RelayFrame): void {
     const CALL_OPS = ['emit', 'query', 'setVar', 'navigate'];
     const MAX_CALL_NAME = 64;
     const MAX_ERROR_CODE = 40;
+    // The host allows 192 KiB of font data. Leave room for base64 and the CSS descriptors.
+    const MAX_FONT_CSS = 384 * 1024;
     let logged = 0;
     let failures = 0;
     const isId = (id: unknown): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id >= 0;
@@ -101,8 +104,14 @@ export function installRelay(win: RelayWindow, frame: RelayFrame): void {
         if (data.id === undefined) return { type: 'bf-react-event', event: data.event, value: data.value };
         return isId(data.id) ? { type: 'bf-react-event', event: data.event, value: data.value, id: data.id } : null;
     };
+    const fonts = (css: unknown): Message | null => {
+        if (typeof css !== 'string' || css.length > MAX_FONT_CSS) return null;
+        if (css && !css.startsWith('@font-face{')) return null;
+        return { type: 'bf-react-fonts', css };
+    };
     /** What the app page may say to the inner frame, rebuilt the same way. */
     const incoming = (data: Message): Message | null => {
+        if (data.type === 'bf-react-fonts') return fonts(data.css);
         if (data.type === 'bf-react-props') return { type: 'bf-react-props', props: data.props };
         if (data.type === 'bf-react-result' && isId(data.id)) return { type: 'bf-react-result', id: data.id, ok: data.ok === true };
         if (data.type === 'bf-reply') return reply(data);

@@ -41,6 +41,9 @@ const log = require('../../../telemetry/log');
  *   roundTotals: ReturnType<typeof import('./turnLoop').emptyUsageTotals>,
  *   turnEffort: ReturnType<typeof import('../../../appStudio/builderModelProfiles').effortForIteration>,
  *   pendingVisionImages: string[],
+ *   closingNudged?: boolean,
+ *   componentReview?: import('./componentReview.mts').ComponentReview,
+ *   dataBudgetSaid?: boolean,
  * }} LoopState
  * @typedef {{
  *   res: import('express').Response,
@@ -69,7 +72,12 @@ const log = require('../../../telemetry/log');
  *   proseParts: string[],
  *   clientAbort: AbortController,
  *   locale?: string|null,
+ *   beforeCall?: (name: string, args: unknown) => Promise<Record<string, unknown>|null>,
+ *   applyCall?: typeof import('../../../appStudio/builderTools').applyToolCall,
+ *   dataView?: string|null,
  * }} BuildCtx
+ *   `beforeCall` / `applyCall`: set by a team run only (./team/agentGate.mts): its own tools and
+ *   refusals before the builder's gates, and the ownership check around the dispatcher.
  */
 
 // The least output a model round asks for; the builder tier's cap when that is
@@ -281,6 +289,12 @@ function settleToolLessRound(response, recoveredRound, thinkingForReplay, iter, 
         }
         sendError('model_empty_reply', 'The model stopped twice without calling a tool or saying anything — it wrote its next step as text instead of a call. Your draft is saved; send the message again, or switch the builder to another tier.');
         return 'stop';
+    }
+    // A closing that only announces work ("Ik bekijk eerst …") is no closing: one more round
+    // to do that work or to say plainly what was not done (./closingCheck.mts).
+    if (require('./closingCheck.mts').askForClosingOnce(ls, response.content, thinkingForReplay, messages)) {
+        log.info(`[AppStudioBuilder] round ${iter} closed on an announcement — asking for the work or a closing once`);
+        return 'retry';
     }
     return 'done';
 }

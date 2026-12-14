@@ -13,7 +13,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { canonicalizeDataModel } = require('../dataModel');
-const { applyQueryData } = require('../builderTools/dataTools');
+const { applyQueryData, applySeedRecords } = require('../builderTools/dataTools');
 const { applyUpdateRecords } = require('../builderTools/updateRecordsTool.mts');
 const { buildTableLookupTools } = require('../actionExecutor/aiTableLookup.mts');
 const { APP_DATA_TOOLS } = require('../builderPrompt/appDataFrame.mts');
@@ -42,6 +42,17 @@ function stubReads(t, rows) {
 }
 
 const person = (i) => ({ id: `r${i}`, ext_id: `k${i}`, email: `p${i}@example.test`, phone: `+31 6 1234 56${String(i).padStart(2, '0')}` });
+
+test('sample inserts and upserts never write a table filled by a load or a refresh', async () => {
+    for (const layer of ['raw', 'model']) {
+        const table = { ...model.tables[0], layer };
+        for (const matchOn of [undefined, ['ext_id']]) {
+            const args = { tableId: table.id, records: [{ ext_id: 'sample' }], matchOn };
+            const result = await applySeedRecords({ ...wrap, dataModel: { tables: [table] } }, args);
+            assert.ok(result.error.includes(`a ${layer} table`));
+        }
+    }
+});
 
 test('app_query_data answers a raw table masked: person columns as a profile, never their values', async (t) => {
     stubReads(t, [person(1), person(2)]);

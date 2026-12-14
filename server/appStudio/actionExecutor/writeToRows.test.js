@@ -50,7 +50,7 @@ stub('../../stores/studioAppDataStore', {
 
 const aiState = { rows: [] };
 stub('../aiRuntime', {
-    resolveOwnerModel: async () => ({ modelId: 'm', options: {}, supportsVision: false, tierName: 'standard' }),
+    resolveOwnerModel: async () => ({ modelId: 'm', options: {}, supportsVision: false, tierName: 'thinking' }),
     extractDocuments: async (_app, descriptors, opts) => { if (opts && opts.report) opts.report.read += descriptors.length; return [{ type: 'text', text: 'PO' }]; },
     groundWithKB: async () => ({ context: '', chunks: [] }),
     runStructured: async () => ({ structured: { rows: aiState.rows } }),

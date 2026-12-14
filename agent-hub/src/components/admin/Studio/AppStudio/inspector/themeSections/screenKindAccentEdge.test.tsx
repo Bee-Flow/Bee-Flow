@@ -36,6 +36,14 @@ describe('ThemePanel — screen kind', () => {
         await user.click(block2.getByRole('radio', { name: 'Page' }));
         expect(two.onCommit.mock.calls[0][0].screens[1].kind ?? null).toBeNull();
     });
+
+    it('says a code screen is one, and offers no layout that would take its kind away', () => {
+        const code = { ...DEF, schemaVersion: 5, screens: [...DEF.screens, { id: 'scr_3', name: 'Planner', kind: 'code', sections: [] }] };
+        const three = renderPanel('scr_3', code);
+        const block = within(three.getByTestId('screen-kind-settings'));
+        expect(block.getByText('Code screen')).toBeTruthy();
+        expect(block.queryByRole('radio')).toBeNull();
+    });
 });
 
 describe('ThemePanel — accent edge', () => {

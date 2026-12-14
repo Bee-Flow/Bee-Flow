@@ -8,6 +8,7 @@ export interface AttentionFinding {
     severity: string;
     kind: string | null;
     targetId: string | null;
+    targetTitle: string | null;
     message: string | null;
     remediation: string | null;
     deepLink: string | null;
@@ -20,6 +21,7 @@ export interface RawAttentionRow {
     severity: string;
     kind?: unknown;
     targetId?: unknown;
+    targetTitle?: unknown;
     message?: unknown;
     remediation?: unknown;
     deepLink?: unknown;

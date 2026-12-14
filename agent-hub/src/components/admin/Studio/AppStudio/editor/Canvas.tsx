@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useEditorChrome } from './EditorChromeContext';
 import { useScreenValues } from './ScreenValuesContext';
+import SurfaceUi from '../runtime/SurfaceUi';
 import AppDataScope from '../runtime/AppDataScope';
 import { BrowserRunProvider, useBrowserRunStore } from '../runtime/BrowserRunContext';
 import { mergeFormValues } from '../runtime/formValues';
@@ -38,7 +39,13 @@ import BackgroundRunTray from '../runtime/BackgroundRunTray';
 
 const EMPTY_ACTION_STATE = {};
 
-export default function Canvas({ app, onCommit, editActionState = EMPTY_ACTION_STATE }: CanvasProps) {
+export default function Canvas(props: CanvasProps) {
+    const { previewRole, previewUser } = useAppEditor();
+    const viewer = previewUser && typeof previewUser === 'object' && 'id' in previewUser ? previewUser.id : null;
+    return <SurfaceUi key={JSON.stringify([props.app?.id, previewRole, viewer])}><CanvasContent {...props} /></SurfaceUi>;
+}
+
+function CanvasContent({ app, onCommit, editActionState = EMPTY_ACTION_STATE }: CanvasProps) {
     const { definition, screenId, mode, previewUser, dispatch } = useAppEditor();
     // The shell's autosave flush — preview needs the server to be looking at
     // the same draft it is before it runs a step by ordinal.

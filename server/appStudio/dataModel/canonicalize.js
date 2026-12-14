@@ -11,7 +11,7 @@ const { isPlainObject } = require('./shared');
 const { hex6, newTableId, newFieldId, newConnectorId } = require('../../core/dataEngine/dataModel/ids');
 const { canonicalTableIndexes } = require('../../core/dataEngine/dataModel/indexRefs.mts');
 const { isDataModelNewer } = require('../../core/dataEngine/dataModel/modelVersion.mts');
-const { isRawTable, modelVersionNeeded } = require('../../core/dataEngine/dataModel/warehouseWords.mts');
+const { isRawTable, isModelTable, modelVersionNeeded } = require('../../core/dataEngine/dataModel/warehouseWords.mts');
 const { canonicalMeasures, canonicalCalendar, measuresModelVersion, indexMeasureFields } = require('./measureCanonical.mts');
 const {
     FIELD_TYPES,
@@ -133,6 +133,8 @@ function canonicalizeDataModel(model) {
             }
             field.required = boolish(field.required, false);
             field.unique = boolish(field.unique, false);
+            // Why a save indexed the field (measureCanonical.mts) goes with the index.
+            if (field.indexReason !== undefined && field.indexed !== true) delete field.indexReason;
             // An autonumber is server-assigned: always unique, never required (only this new type).
             if (field.type === 'autonumber' && (!field.unique || field.required)) {
                 field.unique = true; field.required = false;
@@ -265,6 +267,17 @@ function settleModelVersion(src, out, repairs) {
 function canonicalWarehouseTable(table, repairs) {
     if (table.layer === null) delete table.layer;
     if (table.subjectFields === null) delete table.subjectFields;
+    // A model table starts with the owner: only the roles its access names read it (`role`), and
+    // a default that would give every role its rows is narrowed to that (never widened).
+    if (isModelTable(table)) {
+        if (table.access.default !== 'role' && table.access.default !== 'none') {
+            repairs.push(`table "${table.key}" is a model table: only the roles its access names read it`);
+            table.access = { ...table.access, default: 'role' };
+        }
+        // A link from a model table holds no foreign key (dataModel/modelLinkValidate.mts).
+        table.fields = table.fields.map((f) => (f.type === 'relation' && isPlainObject(f.relation) && f.relation.fk !== false ? { ...f, relation: { ...f.relation, fk: false } } : f));
+        return;
+    }
     if (!isRawTable(table)) return;
     const a = table.access;
     const locked = a.default === 'owner' && Object.keys(a.roles).length === 0 && Object.keys(a.rowFilters).length === 0;

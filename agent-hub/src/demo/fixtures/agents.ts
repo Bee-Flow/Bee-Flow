@@ -168,7 +168,7 @@ const AGENTS = (): DemoAgent[] => ([
             nl: 'Beantwoordt vragen over onze eigen contracten en algemene voorwaarden, met bronvermelding.',
         }),
         avatar: '📄',
-        model: 'standard',
+        model: 'thinking',
         published: true,
         systemPrompt: pick({
             en: 'You answer questions about our contracts solely on the basis of the connected knowledge base. Always cite the clause you rely on. If the answer is not in the sources, say so explicitly instead of guessing.',

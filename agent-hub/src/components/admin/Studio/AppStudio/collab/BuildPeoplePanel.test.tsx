@@ -104,6 +104,14 @@ describe('BuildPeoplePanel', () => {
         expect(lines).toHaveTextContent('steps › Mail › to: “a@x.example” becomes “b@x.example" and confirm”');
     });
 
+    it('titles a change of the app settings by what it changes and says it in a sentence with the screen\'s name', async () => {
+        setUp('owner', [held({ part: 'app', current: { meta: { name: 'Assets' } }, content: { meta: { name: 'Assets' }, publicAccess: { entryScreenId: 'home', screenIds: ['home'] } } })]);
+        const card = await screen.findByTestId('held-change');
+        expect(card).toHaveTextContent('What visitors without an account can open');
+        expect(within(card).getByTestId('change-lines')).toHaveTextContent('Visitors without an account can open: “Home”.');
+        expect(card).not.toHaveTextContent('publicAccess');
+    });
+
     it('says a new part as new, and a removed part as removed', async () => {
         setUp('owner', [held({ current: null, content: { name: 'Pay', kind: 'run_automation', automationId: 'au_1' } }), held({ id: 'c2', current: { name: 'Old' }, content: null })]);
         const [added, removed] = await screen.findAllByTestId('change-lines');

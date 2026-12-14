@@ -22,6 +22,7 @@
  *   nav           a key of definition.nav
  *   navGroup      a key of one entry of definition.nav.groups
  *   variable      a key of one entry of definition.variables
+ *   codePin       a key of definition.code, the pin on the app's code
  *   binding       a key a record, records, aggregate or dataset binding newly takes
  *   queryShape    a form the value under a binding key newly takes (file <key>.<name>.js)
  *
@@ -62,6 +63,8 @@ const KEY_MARK_FAMILIES = Object.freeze({
     navGroup: Object.freeze(['id', 'label', 'icon', 'screens']),
     // One entry of definition.variables (cleaned by canonicalize/variables.js).
     variable: Object.freeze(['name', 'label', 'type', 'default', 'description']),
+    // The pin of an app on its code (definitionKeys/code.js): the keys of definition version 4.
+    codePin: Object.freeze(['tree', 'build', 'schema', 'bundle', 'off', 'limits']),
     // The base keys of a binding differ per kind, and a query shape is not a key: queryMarks.js holds both.
     binding: Object.freeze([]),
     queryShape: Object.freeze([]),

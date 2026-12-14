@@ -18,6 +18,8 @@
     "studio_apps_templates_builtin.app_data_subject_requests.title": "Verzoeken van betrokkenen",
     "studio_apps_templates_builtin.app_event_planner.description": "Plan teamevenementen op een maandkalender en voeg nieuwe toe met een eenvoudig formulier. De evenementen staan in je eigen gegevenstabel, gekleurd per categorie.",
     "studio_apps_templates_builtin.app_event_planner.title": "Evenementenplanner",
+    "studio_apps_templates_builtin.app_project_desk.title": "Projectdesk",
+    "studio_apps_templates_builtin.app_project_desk.description": "Plan werkbonnen, bewaak de bezetting en bereken materiaal en arbeid. Inclusief voorbeeldprojecten en een optionele AI-intake met controle vooraf.",
     "studio_apps_templates_builtin.app_field_service.description": "Plan klussen voor je monteurs: een bord met kaarten die je zelf ontwerpt, achterstallig werk in het rood, een boekingsformulier in stappen en elke werkdagochtend een overzicht. Kostprijzen blijven alleen zichtbaar voor planners.",
     "studio_apps_templates_builtin.app_field_service.title": "Planner voor buitendienst",
     "studio_apps_templates_builtin.app_inbound_orders.description": "Bestellingen uit je webwinkel of marktplaats komen binnen via een ondertekende webhook, worden onderweg gecontroleerd en opgeschoond, en landen op een picklijst met het product, de afbeeldingen ervan en het leverlogboek.",

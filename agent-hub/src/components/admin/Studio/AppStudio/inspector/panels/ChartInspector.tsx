@@ -13,6 +13,7 @@ import HexColourField from './HexColourField';
 import { registerInspector } from '../registry';
 import type { PanelProps } from '../appDefinition';
 import FormatOptionsFields from './FormatOptionsFields';
+import { ChartInteractionFields } from './InteractionFields';
 import { useFollowMeasureColumns } from '../../measures/MeasureColumnField';
 import { useEditorChrome } from '../../editor/EditorChromeContext';
 
@@ -93,6 +94,7 @@ interface ChartInspectorProps {
     xType?: string;
     series?: ChartSeries[];
     stacked?: boolean;
+    framed?: boolean;
     showLegend?: boolean;
     showGrid?: boolean;
     valueFormat?: string;
@@ -114,6 +116,10 @@ export default function ChartInspector({ node, definition, onCommit, disabled = 
     // Measures: the axis and the series follow the columns the measures read returns.
     const followSource = useFollowMeasureColumns(useEditorChrome()?.appId ?? null);
     const isPie = props.chartType === 'pie' || props.chartType === 'donut';
+    // A chart over measures is part of a report: what a click does, the drill levels, the screen it opens.
+    const isMeasures = (props.source as { kind?: string } | undefined)?.kind === 'measures';
+    const formats = isMeasures || props.valueFormat === 'auto'
+        ? [{ value: 'auto', label: t('studio_apps_panels.common.auto', 'Auto') }, ...VALUE_FORMATS] : VALUE_FORMATS;
 
     return (
         <div className="flex flex-col gap-4">
@@ -182,12 +188,13 @@ export default function ChartInspector({ node, definition, onCommit, disabled = 
             {!isPie ? (
                 <Toggle label={t('studio_apps_panels.chart.stacked', 'Stacked')} checked={!!props.stacked} onChange={(v) => patch({ stacked: v })} disabled={disabled} size="sm" />
             ) : null}
+            <Toggle label={t('studio_spec_props.framed', 'Show in a panel')} checked={props.framed === true} onChange={(framed) => patch({ framed })} disabled={disabled} size="sm" />
             <Toggle label={t('studio_apps_panels.chart.show_legend', 'Show legend')} checked={props.showLegend !== false} onChange={(v) => patch({ showLegend: v })} disabled={disabled} size="sm" />
             {!isPie ? (
                 <Toggle label={t('studio_apps_panels.chart.show_grid', 'Show grid')} checked={props.showGrid !== false} onChange={(v) => patch({ showGrid: v })} disabled={disabled} size="sm" />
             ) : null}
             <FormField label={t('studio_apps_panels.chart.value_format', 'Value format')}>
-                <SegmentedControl value={props.valueFormat ?? 'number'} onChange={(v) => patch({ valueFormat: v })} options={VALUE_FORMATS} size="sm" fullWidth disabled={disabled} ariaLabel={t('studio_apps_panels.chart.value_format', 'Value format')} />
+                <SegmentedControl value={props.valueFormat ?? 'number'} onChange={(v) => patch(v === 'auto' ? { valueFormat: v, formatOptions: null } : { valueFormat: v })} options={formats} size="sm" fullWidth disabled={disabled} ariaLabel={t('studio_apps_panels.chart.value_format', 'Value format')} />
             </FormField>
             <FormatOptionsFields kind={props.valueFormat ?? 'number'} value={props.formatOptions} onChange={(next) => patch({ formatOptions: next })} disabled={disabled} />
             <TextField
@@ -243,6 +250,7 @@ export default function ChartInspector({ node, definition, onCommit, disabled = 
                     </fieldset>
                 </>
             ) : null}
+            {isMeasures ? <ChartInteractionFields node={node} definition={definition} patch={patch} disabled={disabled} /> : null}
         </div>
     );
 }
@@ -267,4 +275,4 @@ function ColourRow({ value, onPick }: { value?: string; onPick: (colour: string 
     );
 }
 
-registerInspector('chart', ChartInspector, { props: ['chartType', 'source', 'title', 'xKey', 'xType', 'series', 'stacked', 'showLegend', 'showGrid', 'valueFormat', 'unitLabel', 'yMin', 'yMax', 'referenceBands', 'referenceLines', 'formatOptions'], items: { series: ['key', 'label', 'color'], referenceBands: ['from', 'to', 'label', 'color'], referenceLines: ['value', 'label', 'color'] } });
+registerInspector('chart', ChartInspector, { props: ['framed', 'chartType', 'source', 'title', 'xKey', 'xType', 'series', 'stacked', 'showLegend', 'showGrid', 'valueFormat', 'unitLabel', 'yMin', 'yMax', 'referenceBands', 'referenceLines', 'formatOptions', 'interactions', 'drill', 'drillTarget'], items: { series: ['key', 'label', 'color'], interactions: ['target', 'mode'], drill: ['date', 'level', 'path'], referenceBands: ['from', 'to', 'label', 'color'], referenceLines: ['value', 'label', 'color'] } });

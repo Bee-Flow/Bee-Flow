@@ -58,7 +58,7 @@ export type JudgeInput = {
     reasons: NameReason[];
     build?: BuildState;
     /** The round of this version: its verdict, and the names of the tests that failed in it. */
-    round?: { verdict: RoundVerdict; failing?: string[] } | null;
+    round?: { verdict: RoundVerdict; failing?: string[]; noRenderer?: boolean } | null;
     removedTests?: Array<{ id: string; name: string; revision?: number }>;
     liveReads?: LiveRead[];
     acks?: string[];
@@ -73,6 +73,8 @@ export type JudgeInput = {
     firstPublication?: { who: Msg[]; screens: number; actions: number; tables: number } | null;
     /** The data model changes a publication takes live (impact section dataModel): acknowledged under `block`. */
     modelChanges?: Array<{ id: string; text: string; msg?: Msg }>;
+    /** A public screen that reads a table visitors may not read (./publicReads.mts): never folded into a first publication's summary. */
+    publicReads?: GateLine[];
 };
 
 export type Judgement = {
@@ -163,7 +165,9 @@ function testLines(input: JudgeInput): GateLine[] {
     const out: GateLine[] = [];
     const v = input.round.verdict;
     if (RED.has(v)) out.push(redLine(v, input.round.failing ?? []));
-    if (PENDING.has(v)) out.push(said({ key: 'tests_pending', code: PENDING_KEY[v], need: 'wait' }, `studio_golive.${PENDING_KEY[v]}`));
+    // A round that cannot finish on this server (no renderer for component tests) says what is missing.
+    const pendingKey = v === 'infra' && input.round.noRenderer ? 'tests_infra_no_renderer' : PENDING_KEY[v];
+    if (PENDING.has(v)) out.push(said({ key: 'tests_pending', code: PENDING_KEY[v], need: 'wait' }, `studio_golive.${pendingKey}`));
     for (const t of input.removedTests ?? []) {
         out.push(said({ key: `test_removed:${t.id}`, code: 'test_removed', need: 'ack', subject: t.id }, 'studio_golive.test_removed', { name: t.name }));
     }
@@ -186,8 +190,12 @@ function modelLines(input: JudgeInput): GateLine[] {
     });
 }
 
+const pluralWord = (n: number): 'one' | 'many' => (n === 1 ? 'one' : 'many');
+
 function sentenceOf(outcome: Outcome, lines: GateLine[], n: number, action: 'publish' | 'save' = 'publish', round?: RoundVerdict): { text: string; msg: Msg } {
     const word = action === 'save' ? 'save' : 'publish';
+    // The sentence of one change and of several are two keys.
+    const number = pluralWord(n);
     switch (outcome) {
         case 'baseline': return say('studio_golive.sentence_baseline');
         case 'blocked': {
@@ -195,8 +203,8 @@ function sentenceOf(outcome: Outcome, lines: GateLine[], n: number, action: 'pub
             return say(`studio_golive.sentence_blocked_${word}`, { line: fix?.msg ?? fix?.text ?? '' });
         }
         case 'needs_reason': return say('studio_golive.sentence_needs_reason', { count: n });
-        case 'needs_second_person': return say(`studio_golive.sentence_second_person_${word}`, { count: n });
-        case 'needs_ack': return say(`studio_golive.sentence_needs_ack_${word}`, { count: n });
+        case 'needs_second_person': return say(`studio_golive.sentence_second_person_${word}_${number}`, { count: n });
+        case 'needs_ack': return say(`studio_golive.sentence_needs_ack_${word}_${number}`, { count: n });
         // What the round does now: none yet (publishing starts it), it runs, or it could not run.
         case 'wait': return say(round === 'running' ? 'studio_golive.sentence_wait_running' : 'studio_golive.sentence_wait_start');
         default: return say(`studio_golive.sentence_pass_${word}`);
@@ -224,7 +232,7 @@ export function judge(input: JudgeInput): Judgement {
     const contract = contractLines(input.contract);
     const lines = [
         ...buildLines(input.build), ...(input.firstPublication ? firstPublicationLines(contract, input.firstPublication) : contract),
-        ...nameLines(input.removed, input.reasons, book), ...modelLines(input),
+        ...(input.publicReads ?? []), ...nameLines(input.removed, input.reasons, book), ...modelLines(input),
         ...liveLines(input.liveReads ?? [], input.policy, book), ...testLines(input),
         ...(input.advice ?? []).map((l) => ({ ...l, need: 'info' as Need })),
     ];

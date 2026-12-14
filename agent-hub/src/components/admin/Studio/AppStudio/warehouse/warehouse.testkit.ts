@@ -1,7 +1,10 @@
 // The warehouse UI's tests: a run, a source, the overview, and a WarehouseApi whose members are
 // spies answering from these. Person values never come from the server, so the fakes hold none.
 import { vi } from 'vitest';
-import type { DataRun, IntegrationChoice, Inspection, PlanAnswer, PlanStep, SourceArgs, SourceSettings, SourceView, TrialResult, WarehouseApi, WarehouseView } from '@/api/studioWarehouse';
+import type { DataRun, IntegrationChoice, NewDatabaseConnection, Inspection, PlanAnswer, PlanStep, SourceArgs, SourceSettings, SourceView, TrialResult, WarehouseApi, WarehouseView } from '@/api/studioWarehouse';
+
+/** The id of the owner's saved database connection in the fakes. */
+export const DB_CONNECTION = '11111111-2222-3333-4444-555555555555';
 
 export const RUN = (over: Partial<DataRun> = {}): DataRun => ({
     jobId: '7', kind: 'load', lane: 'write', tableId: 'tbl_raw001', sourceId: 'conn_orders', status: 'done', trigger: 'manual', attempt: 1,
@@ -73,9 +76,20 @@ export function fakeApi(view: WarehouseView, runs: DataRun[] = [RUN(), RUN({ job
         setAiValues: vi.fn(async (_a: string, objectId: string, enabled: boolean) => ({ objectId, enabled })),
         // A generic method cannot be a vi.fn and keep its type: planSpy records, the method answers.
         plan: async (appId, step, source) => { planSpy(appId, step, source); return answers[step]; },
+        updateFile: vi.fn(async (_app: string, _source: string, input: import('@/api/studioWarehouse').FileUpdateInput): Promise<import('@/api/studioWarehouse').FileReview> => ({
+            saved: input.action === 'save', version: 3, compatible: true, read: 8, more: false, accepted: 8, rejected: 0,
+            duplicates: 0, extra: 0, missing: [], keys: ['ext_id'], reconciles: false,
+        })),
         uploadFile: vi.fn(async () => ({ id: 'att_001' })),
         remove: vi.fn(async (_a: string, sourceId: string, _reason?: string) => ({ removed: true as const, sourceId, tableId: 'tbl_raw001', cancelledRuns: 0 })),
         erase: vi.fn(async (_a: string, _table: string, _subject: string) => ({ keys: 1, rows: 2 })),
+        databaseConnections: vi.fn(async (_a: string) => ({ connections: [{ id: DB_CONNECTION, label: 'Orders database', engine: 'postgres' as const, server: 'db.example.com', database: 'orders' }] })),
+        testDatabaseConnection: vi.fn(async (_a: string, _c: NewDatabaseConnection) => ({ relations: 3, limited: false })),
+        saveDatabaseConnection: vi.fn(async (_a: string, c: NewDatabaseConnection) => ({ id: DB_CONNECTION, label: c.label || 'New', engine: c.engine ?? 'postgres' as const, server: c.host, database: c.database })),
+        browseDatabase: vi.fn(async (_a: string, i: { relation?: string }) => (i.relation
+            ? { columns: [{ name: 'OrderId', type: 'integer' }, { name: 'Email', type: 'text' }, { name: 'ChangedOn', type: 'timestamp' }] }
+            : { relations: [{ schema: 'public', name: 'orders', view: false }, { schema: 'public', name: 'open_orders', view: true }] })),
+        makeInbox: vi.fn(async (_a: string, _s: string) => ({ path: '/api/studio-warehouse-inbox/inb_0123456789abcdef', secret: 'bfi_fake' })),
     } satisfies WarehouseApi;
     // `answers` is what plan gives per step; a test replaces one to try another answer.
     return { ...api, planSpy, answers };

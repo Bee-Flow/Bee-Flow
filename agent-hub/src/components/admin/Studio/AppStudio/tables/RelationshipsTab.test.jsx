@@ -92,9 +92,23 @@ describe('RelationshipsTab', () => {
         const [next] = onChange.mock.calls[0];
         const added = next.find((t) => t.id === 'tbl_att').fields.at(-1);
         expect(added.type).toBe('relation');
-        expect(added.relation).toEqual({ table: 'tbl_msg' });
+        expect(added.relation).toEqual({ table: 'tbl_msg', displayField: 'subject' });
         // Messages — the ONE side — gains nothing.
         expect(next.find((t) => t.id === 'tbl_msg').fields).toHaveLength(1);
+    });
+
+    it('adds a relationship from the keyboard, explaining which table will receive a field', async () => {
+        const user = userEvent.setup();
+        const { onChange } = setup();
+        const add = screen.getByRole('button', { name: 'Add relationship' });
+        expect(add.disabled).toBe(true);
+        await user.selectOptions(screen.getByRole('combobox', { name: /child table/i }), 'tbl_att');
+        const parent = screen.getByRole('combobox', { name: /parent table/i });
+        expect(Array.from(parent.options).map((o) => o.value)).toEqual(['', 'tbl_msg']);
+        await user.selectOptions(parent, 'tbl_msg');
+        expect(screen.getByText(/Creates a link field in Attachments/)).toBeTruthy();
+        await user.click(add);
+        expect(onChange.mock.calls[0][0][1].fields.at(-1).relation).toEqual({ table: 'tbl_msg', displayField: 'subject' });
     });
 
     it('refuses a self-link and says why, without touching the model', async () => {
@@ -123,6 +137,10 @@ describe('RelationshipsTab', () => {
 
         await user.selectOptions(screen.getByLabelText('Related table'), 'tbl_thr');
         expect(onChange.mock.calls[1][0].find((t) => t.id === 'tbl_att').fields.at(-1).relation).toEqual({ table: 'tbl_thr' });
+
+        await user.selectOptions(screen.getByLabelText('Show this column for each record'), 'subject');
+        expect(onChange.mock.calls[2][0].find((t) => t.id === 'tbl_att').fields.at(-1).relation)
+            .toMatchObject({ table: 'tbl_msg', displayField: 'subject' });
     });
 
     it('removes a link nobody fills', async () => {

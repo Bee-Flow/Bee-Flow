@@ -137,27 +137,36 @@ test('every save is in the history, and the owner puts a version back: the resto
     assert.equal(details.fromVersion, first.version);
 });
 
-test('two builders change two recipes at the same time without loss; a step with code waits for the owner', async () => {
-    const recipe = (expr) => ({ steps: [{ kind: 'filter', expr }] });
+test('two builders change two recipes at the same time without loss; each waits for the owner, who decides what loaded raw data a recipe reads', async () => {
+    // The recipe language of model tables (core/dataEngine/recipeSteps/types.mts): every recipe starts from a raw table.
+    const recipe = (min) => ({ steps: [{ from: 'tbl_raw001' }, { filter: { filters: [{ field: 'amount', op: 'gt', value: min }] } }] });
     const [ro, rp] = ['model:recipe:tbl_orders', 'model:recipe:tbl_people'];
     const [one, two] = await Promise.all([
-        save(BUILDER, [{ part: ro, baseRevision: 0, content: recipe('amount > 0') }]),
-        save(BUILDER_TWO, [{ part: rp, baseRevision: 0, content: recipe('amount > 10') }]),
+        save(BUILDER, [{ part: ro, baseRevision: 0, content: recipe(0) }]),
+        save(BUILDER_TWO, [{ part: rp, baseRevision: 0, content: recipe(10) }]),
     ]);
     assert.equal(one.status, 200, one.text);
     assert.equal(two.status, 200, two.text);
+    for (const out of [one, two]) {
+        assert.deepEqual(out.body.saved, []);
+        assert.match(out.body.held[0].reasons[0], /reads loaded raw data/);
+    }
+    assert.notEqual(one.body.held[0].changeId, two.body.held[0].changeId, 'two changes, neither lost');
     const now = (await parts(OWNER)).body;
-    assert.deepEqual(now.model.tables.find((t) => t.id === 'tbl_orders').recipe, recipe('amount > 0'));
-    assert.deepEqual(now.model.tables.find((t) => t.id === 'tbl_people').recipe, recipe('amount > 10'));
-    assert.equal(now.parts[ro].by, BUILDER.id);
-    assert.equal(now.parts[rp].by, BUILDER_TWO.id);
+    assert.equal(now.model.tables.find((t) => t.id === 'tbl_orders').recipe, undefined, 'nothing is saved before the owner decides');
 
-    const code = await save(BUILDER, [{ part: ro, baseRevision: now.parts[ro].revision, content: { steps: [{ kind: 'code', code: 'return row' }] } }]);
+    const code = await save(BUILDER, [{ part: ro, baseRevision: 0, content: { steps: [{ from: 'tbl_raw001' }, { rowStep: { code: 'return row' } }] } }]);
     assert.equal(code.status, 200, code.text);
     assert.deepEqual(code.body.saved, []);
     assert.match(code.body.held[0].reasons[0], /step with code/);
-    const orphan = await save(BUILDER, [{ part: 'model:recipe:tbl_nothere1', baseRevision: 0, content: recipe('1 > 0') }]);
+    const orphan = await save(BUILDER, [{ part: 'model:recipe:tbl_nothere1', baseRevision: 0, content: recipe(1) }]);
     assert.equal(orphan.status, 400, orphan.text);
+    // The owner turns all three down: nothing of them waits for the tests that follow.
+    for (const out of [one, two, code]) {
+        const id = out.body.held[0].changeId;
+        const rejected = await api.call('POST', `/api/studio-apps/${appId}/pending-changes/${id}/reject`, { user: OWNER, body: { seen: await seenOf(id) } });
+        assert.ok([200, 404, 409].includes(rejected.status), rejected.text);
+    }
 });
 
 test('what the check of the live app would ask waits for the owner, who answers it where they confirm', async (t) => {

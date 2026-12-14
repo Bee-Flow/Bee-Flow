@@ -41,6 +41,8 @@ export function studioRouteProps(studioRoute: StudioRoute) {
         initialStudioAppId: onSection(studioRoute, 'apps', id),
         // studio/apps/<id>/data: the app opened on its data model (Studio Home's "Show me").
         initialStudioAppView: onSection(studioRoute, 'apps', sub),
+        // studio/apps/<id>/data/<subtab>: the Data subtab the person had open (a reload keeps it).
+        initialStudioAppTab: onSection(studioRoute, 'apps', () => studioRoute.subId || null),
         // Meeting Notes accepts a deep link too, so the sidebar's
         // "recently edited" rows can land on the transcript itself
         // and not just on the section.

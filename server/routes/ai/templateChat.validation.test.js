@@ -206,7 +206,7 @@ test('a tier the person\'s groups leave out is refused; auto and no tier still r
         assert.strictEqual((await post(COMPOSER)).statusCode, 200, 'auto');
         const { modelTier: _omit, ...noTier } = COMPOSER;
         assert.strictEqual((await post(noTier)).statusCode, 200, 'no tier');
-        assert.strictEqual((await post({ ...COMPOSER, modelTier: 'standard' })).statusCode, 200, 'standard reads as fast');
+        assert.strictEqual((await post({ ...COMPOSER, modelTier: 'standard' })).statusCode, 403, 'the retired standard tier is thinking, which the group leaves out');
     } finally {
         restore();
     }

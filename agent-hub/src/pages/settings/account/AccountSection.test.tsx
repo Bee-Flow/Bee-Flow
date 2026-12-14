@@ -2,6 +2,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeFakeApi } from '@/components/projects/workspace/workspaceTestApi';
+import { TranslationProvider } from '@/hooks/useTranslation';
 import { renderWithClient } from '@/test/render';
 import AccountSection from './AccountSection';
 
@@ -31,6 +32,19 @@ describe('AccountSection', () => {
         expect(screen.getByTestId('account-role')).toHaveTextContent('Member');
         expect(await screen.findByLabelText('Language')).toBeInTheDocument();
         expect(screen.getByText('Dates follow the language you choose.')).toBeInTheDocument();
+    });
+
+    it('a chosen language is kept on this device and saved on the account, so what the server writes to the person follows it', async () => {
+        const api = serve();
+        api.routes['PUT /api/languages/user/locale'] = (call: { body: unknown }) => call.body;
+        renderWithClient(<TranslationProvider><AccountSection user={MEMBER} /></TranslationProvider>);
+        const picker = await screen.findByLabelText('Language');
+        await screen.findByRole('option', { name: 'Nederlands' });
+        await userEvent.setup().selectOptions(picker, 'nl');
+        expect(localStorage.getItem('beeflow_locale')).toBe('nl');
+        await waitFor(() => expect(api.callsTo('PUT', '/api/languages/user/locale')).toHaveLength(1));
+        expect(api.callsTo('PUT', '/api/languages/user/locale')[0].body).toEqual({ locale: 'nl' });
+        localStorage.removeItem('beeflow_locale');
     });
 
     it('holds "Sign-in and security"', async () => {

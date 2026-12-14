@@ -6,6 +6,8 @@ import StudioScopeProvider from './logic/StudioScopeProvider';
 import MultiInspector from './MultiInspector';
 import { nodeLabel, nodeTypeLabel } from './nodeLabel';
 import { getInspectorForType, getPanelCoverage } from './registry';
+import AskAiButton from './AskAiButton';
+import useAskAi from './useAskAi';
 import MoreOptions from './panels/MoreOptions';
 import StyleSection, { findSectionById } from './StyleSection';
 import CssClassField from './CssClassField';
@@ -70,8 +72,12 @@ export interface EditorInspectorPanelProps {
  * card and the editor header use. It is a var() reference, never a hex — the
  * AppStudio.noPurple source scan enforces exactly that.
  */
+/** The types that draw numbers of a report: their panel carries the one "Edit" button that talks to the builder about this visual. */
+const VISUAL_TYPES = new Set(['chart', 'stat', 'table', 'data_grid', 'pivot']);
+
 function InspectorHeader({ node, tab, onTab, onDuplicate, onDelete, disabled }: InspectorHeaderProps) {
     const { t } = useTranslation();
+    const askAi = useAskAi();
     const entry = getComponentEntry(node.type);
     const TypeIcon = entry?.icon || null;
     const typeLabel = nodeTypeLabel(node, t);
@@ -102,6 +108,11 @@ function InspectorHeader({ node, tab, onTab, onDuplicate, onDelete, disabled }: 
                     keys rather than growing a second "Delete" in the same
                     namespace (I18N-CONVENTIES §1.3: an existing key is used,
                     not duplicated). */}
+                {VISUAL_TYPES.has(node.type) ? (
+                    <AskAiButton disabled={disabled} onClick={() => askAi(t('studio_reports.visual.ask', 'Change “{name}” on this screen: ', { name: title }), { kind: 'visual', nodeId: node.id })}>
+                        {t('studio_reports.visual.edit', 'Edit')}
+                    </AskAiButton>
+                ) : null}
                 <IconButton ariaLabel={t('app_studio.canvas.duplicate', 'Duplicate')} onClick={onDuplicate} disabled={disabled}>
                     <Copy />
                 </IconButton>

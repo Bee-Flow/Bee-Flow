@@ -1,31 +1,11 @@
 import { useDndMonitor } from '@dnd-kit/core';
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import AppFontLoader from '../runtime/AppFontLoader';
 import AppShell from '../runtime/AppShell';
 import { useAppEditor } from '../state/AppEditorContext';
 import type { PointerEventHandler, ReactNode, RefObject } from 'react';
 import type { AppDefinition } from '../inspector/appDefinition';
 import type { UserMenuViewer } from '../runtime/shell/UserMenu';
-
-/**
- * Below this canvas width a sidebar app starts with its navigation collapsed to icons: next to
- * the chat pane and the inspector the expanded rail would leave the screen being built a
- * strip, while the Preview (no inspector) has the room. The viewer's own choice is not touched.
- */
-const SIDEBAR_ROOM_PX = 880;
-
-/** Whether the element is narrower than `limit`, followed as it resizes. */
-function useNarrowerThan(ref: RefObject<HTMLElement | null>, limit: number) {
-    const [narrow, setNarrow] = useState(false);
-    useLayoutEffect(() => {
-        const el = ref.current;
-        if (!el || typeof ResizeObserver === 'undefined') return undefined;
-        const observer = new ResizeObserver(() => setNarrow(el.clientWidth > 0 && el.clientWidth < limit));
-        observer.observe(el);
-        return () => observer.disconnect();
-    }, [ref, limit]);
-    return narrow;
-}
 
 /** True from the moment a drag starts on the canvas until it ends. */
 function useDragging() {
@@ -64,8 +44,6 @@ export default function EditCanvasFrame({
     surfaceRef, definition, screenId, appId, previewRole, previewUser, onSurfacePointerDown, children,
 }: EditCanvasFrameProps) {
     const { dispatch } = useAppEditor();
-    const frameRef = useRef<HTMLDivElement>(null);
-    const narrow = useNarrowerThan(frameRef, SIDEBAR_ROOM_PX);
     const dragging = useDragging();
     const onNavigate = useCallback(
         (target: string) => dispatch({ type: 'set_screen', screenId: target }),
@@ -74,7 +52,7 @@ export default function EditCanvasFrame({
     return (
         // `isolate`: whatever the app stacks inside (a mega menu, a corner menu) stays under the
         // stream-lock shield and the build banner of the canvas.
-        <div ref={frameRef} className="h-full min-h-0 isolate" data-edit-canvas="true">
+        <div className="h-full min-h-0 isolate" data-edit-canvas="true">
             <AppFontLoader definition={definition} />
             <AppShell
                 definition={definition}
@@ -83,7 +61,7 @@ export default function EditCanvasFrame({
                 viewer={(previewUser as UserMenuViewer | null) || null}
                 appId={appId}
                 previewRole={previewRole}
-                sidebarCollapsed={narrow}
+                editorSidebar
             >
                 <div
                     ref={surfaceRef}

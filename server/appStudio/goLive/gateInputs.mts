@@ -12,7 +12,7 @@ import type { Impact, ImpactInput } from './impact.mts';
 import type { GateLine } from './judge.mts';
 import { namesOf, removedNames } from './removedNames.mts';
 import type { AppName } from './removedNames.mts';
-import { scanLines } from './scanWarning.mts';
+import { dataAdviceLines, scanLines } from './scanWarning.mts';
 import { codeTreeRefs } from '../code/goLiveInputs.mts'; // also registers what code adds to the contract and "What changes"
 import './reachInputs.mts'; // what else widens who reaches what, as contract inputs
 import type { CodeTrees } from '../code/goLiveInputs.mts';
@@ -30,8 +30,11 @@ export async function codeTreesOf(appId: string, beforeDef: unknown, def: unknow
 }
 
 /** The scan advice over the row counts (./scanWarning.mts); none without the reader. */
-export async function adviceOf(app: { id: string; userId: string }, beforeDef: unknown, def: unknown, model: unknown, deps: { rowCounts?: RowCountReader }): Promise<GateLine[]> {
-    return deps.rowCounts ? scanLines(beforeDef, def, model, await deps.rowCounts(app.id, app.userId)) : [];
+export async function adviceOf(app: { id: string; userId: string }, beforeDef: unknown, def: unknown, model: unknown, deps: { rowCounts?: RowCountReader; data?: { beforeModel: unknown; tests: ReadonlyArray<{ kind: string; target: Record<string, unknown> }> } }): Promise<GateLine[]> {
+    if (!deps.rowCounts) return [];
+    const rows = await deps.rowCounts(app.id, app.userId);
+    const { data } = deps;
+    return [...scanLines(beforeDef, def, model, rows), ...(data ? dataAdviceLines(data.beforeModel, model, rows, data.tests) : [])];
 }
 
 /**

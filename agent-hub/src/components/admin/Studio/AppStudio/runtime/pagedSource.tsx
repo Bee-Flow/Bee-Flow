@@ -1,3 +1,4 @@
+import { useUiQueryScope } from './uiState';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
@@ -15,7 +16,8 @@ import type { PageBody, PageWalk, PaginationMode } from './pagination';
 import { dataCacheKey, resolveBinding, resolveBindingFilters } from './resolveBinding';
 import type { BindingInput, DataBinding, ResolveResult } from './resolveBinding.types';
 import { useRuntime } from './RuntimeContext';
-import { qs, RATE_LIMIT_RETRY, recordLimit } from './useAppDataSource';
+import { qs, RATE_LIMIT_RETRY, recordLimit, recordReadOptions } from './useAppDataSource';
+import { rememberScales } from './fieldScales';
 
 /**
  * App Studio runtime — server paging of a record list (see ./pagination.ts).
@@ -67,9 +69,9 @@ export interface PagedSource {
  * The component with its page loaders and the pager bar beside it. Without
  * paging the element comes back as it is: the same tree, nothing around it.
  */
-export function withPager(paged: PagedSource, element: ReactElement): ReactElement {
+export function withPager(paged: PagedSource, element: ReactElement, label?: string): ReactElement {
     if (!paged.loaders) return element;
-    return <>{paged.loaders}{element}<PagerBar paging={paged.paging} /></>;
+    return <>{paged.loaders}{element}<PagerBar paging={paged.paging} label={label} /></>;
 }
 
 /** One page of a `records` read, through the batch where the server has it, else GET …/records. */
@@ -83,8 +85,7 @@ async function fetchRecordsPage(
         kind: 'records',
         tableId: binding.tableId,
         filters: binding.filter ?? undefined,
-        search: binding.search ?? undefined,
-        sort: binding.sort ?? undefined,
+        ...recordReadOptions(binding),
         limit,
         total: true,
         ...(cursor ? { cursor } : {}),
@@ -93,15 +94,17 @@ async function fetchRecordsPage(
         const body = unwrapReadResult(answer.result, undefined);
         if (body === undefined) return EMPTY_PAGE;
         reportAppVersion(id, answer.appVersion as string | number | null | undefined);
+        rememberScales(binding.tableId, body);
         return pageOf(body);
     }
-    const query = qs({ filter: binding.filter, search: binding.search, sort: binding.sort, limit, sample: sample ? 1 : undefined, cursor: cursor ?? undefined, total: 1 });
+    const query = qs({ filter: binding.filter, ...recordReadOptions(binding), limit, sample: sample ? 1 : undefined, cursor: cursor ?? undefined, total: 1 });
     const res = await studioAppFetch(`${apiUrl('GET /api/studio-apps/{id}/data/tables/{tableId}/records', { params: { id: appId, tableId: binding.tableId ?? '' } })}${query}`);
     if (res.status === 404) return EMPTY_PAGE;
     let body = null;
     try { body = await res.json(); } catch { body = null; }
     if (!res.ok) throw dataErrorFromResponse(res, body, 'Could not load records');
     reportAppVersion(id, body?.appVersion);
+    rememberScales(binding.tableId, body);
     return pageOf(body);
 }
 
@@ -117,8 +120,9 @@ interface PageLoaderProps {
 function PageLoader({ appId, binding, sourceKey, cursor, sample }: PageLoaderProps): null {
     const { setEntry, retainEntry, releaseEntry } = useDataContext();
     const pageKey = pageKeyOf(sourceKey, cursor);
+    const visit = useUiQueryScope();
     const query = useQuery<PageBody, DataError>({
-        queryKey: ['studio-app-data', appId, sample ? 'sample' : 'live', sourceKey, 'page', cursor ?? ''],
+        queryKey: ['studio-app-data', appId, sample ? 'sample' : 'live', sourceKey, 'page', cursor ?? '', ...visit],
         queryFn: () => fetchRecordsPage(appId, binding, { cursor, sample, pageKey }),
         staleTime: 30_000,
         refetchIntervalInBackground: false,

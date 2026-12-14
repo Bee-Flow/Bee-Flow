@@ -1,6 +1,6 @@
 // @typecheck strict
 /**
- * The Flow tier's per-stage model swap (./stageModelSwap.js) and the prompt
+ * The per-stage model swap of a step pipeline (./stageModelSwap.js) and the prompt
  * cache. A swap sends the whole conversation to another model, whose cache is
  * cold; once that prefix is large, moving DOWN to a cheaper stage tier costs
  * more (a full cache write) than staying on the warm model (a cache read), and
@@ -43,7 +43,7 @@ function turnFor(stageTier, usage, loaded = 'deep_thinking') {
     const sent = [];
     return /** @type {any} */ ({
         send: (/** @type {string} */ e, /** @type {unknown} */ d) => sent.push([e, d]), sent, userId: 'u1',
-        isStandardTier: true, resolvedTier: 'standard', activeStageTier: loaded,
+        resolvedTier: 'thinking', activeStageTier: loaded,
         sessionSkills: [{ id: 's1', name: 'Draft', tier: stageTier }], activatedSessionSkillIds: ['s1'], completedSessionSkillIds: [],
         activeStageModelStageId: null, modelId: MODELS[loaded], tiers: {}, streamUsage: usage,
     });

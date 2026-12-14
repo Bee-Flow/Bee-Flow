@@ -31,6 +31,16 @@ export type { Breakpoint, ParentGrid } from './styleResolver/layout';
 export { roleTextColor, roleFillContrast, resolveColor } from './styleResolver/text';
 export { resolveRadius, resolveBackground, resolveBorder } from './styleResolver/box';
 
+// The chart and grid share the panel surface with a card. Draw it on the grid
+// cell so both sides of a report line up even when the table is empty.
+function cellKnobs(node?: StyledNode | null): StyleKnobs {
+    const s = node?.style ?? {};
+    if (node?.type !== 'chart' && node?.type !== 'data_grid') return s;
+    const props = node.props;
+    return props && typeof props === 'object' && 'framed' in props && props.framed === true
+        ? { background: 'panel', padding: 3, ...s } : s;
+}
+
 /**
  * resolveNodeStyle(node) → { className, style } for the node's grid cell.
  * Only knobs actually present on node.style are emitted; components read
@@ -39,7 +49,7 @@ export { resolveRadius, resolveBackground, resolveBorder } from './styleResolver
  * `context` (the app's design) reaches the knob groups added later (styleKnobHandlers.ts).
  */
 export function resolveNodeStyle(node?: StyledNode | null, context?: StyleKnobContext): ResolvedNodeStyle {
-    const s: StyleKnobs = (node && node.style) || {};
+    const s = cellKnobs(node);
     const style: InlineStyle = {};
 
     // Placement first, and UNCONDITIONALLY: an explicit px/pct width sizes the

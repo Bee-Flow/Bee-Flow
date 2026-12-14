@@ -30,6 +30,8 @@ interface DataModelDeps {
     unconvertibleWhere: (conv: { from: string; to: string; safe: boolean }, col: string, newF: ConvField, dialect?: string) => string | null;
     /** core/dataEngine/storedComputedConvert.mts: the engine's `beforePlan` step for the model a schema holds. */
     convertBeforePlan?: (model: unknown) => (client: unknown) => Promise<unknown>;
+    /** appStudio/warehouse/monthSave.mts: a table stored per month whose date the save retypes or removes goes back to plain first. */
+    warehouseBeforePlan?: (previous: unknown, next: unknown) => (client: unknown) => Promise<unknown>;
 }
 interface DbStoreDeps {
     query: (ownerId: string, appId: string, sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>;
@@ -307,10 +309,15 @@ export type SaveRefusal =
 
 export type PlannedOutcome = { ok: true; probed: ProbeCount[] } | { ok: false; probed: ProbeCount[]; result: SaveRefusal };
 
-/** What the Postgres engine takes besides the plan: the save's transaction, and the conversion of the schema before it. */
-function pgOptions(client: unknown, current: unknown): Record<string, unknown> {
-    const convert = current === undefined ? undefined : deps.dataModel.convertBeforePlan;
-    return { client, ...(convert ? { beforePlan: convert(current) } : {}) };
+/**
+ * What the Postgres engine takes besides the plan: the save's transaction, and what runs before the plan in it:
+ * the conversion of the schema, then the tables stored per month that the save would break put back to plain.
+ */
+function pgOptions(client: unknown, current: unknown, next: unknown): Record<string, unknown> {
+    if (current === undefined) return { client };
+    const steps = [deps.dataModel.convertBeforePlan?.(current), next === undefined ? undefined : deps.dataModel.warehouseBeforePlan?.(current, next)]
+        .filter((s): s is (c: unknown) => Promise<unknown> => typeof s === 'function');
+    return { client, ...(steps.length ? { beforePlan: async (c: unknown) => { for (const step of steps) await step(c); } } : {}) };
 }
 
 /**
@@ -324,12 +331,13 @@ function pgOptions(client: unknown, current: unknown): Record<string, unknown> {
  * `current` is the model the app holds. On Postgres the engine first brings a
  * schema whose stored computed fields are still generated columns to the form
  * the plan is written for, once per schema and from that model
- * (core/dataEngine/storedComputedConvert.mts convertUnlessMarked).
+ * (core/dataEngine/storedComputedConvert.mts convertUnlessMarked); `next`, the model being saved, lets a
+ * table stored per month that the plan would break go back to plain first (appStudio/warehouse/monthSave.mts).
  */
 export async function applyPlanned(
     io: MigrationIo,
-    { ownerId, appId, client, planned, nextVersion, refuseUnsupported = false, current }:
-        { ownerId: string; appId: string; client: unknown; planned: PlanResult; nextVersion: number; refuseUnsupported?: boolean; current?: unknown },
+    { ownerId, appId, client, planned, nextVersion, refuseUnsupported = false, current, next }:
+        { ownerId: string; appId: string; client: unknown; planned: PlanResult; nextVersion: number; refuseUnsupported?: boolean; current?: unknown; next?: unknown },
 ): Promise<PlannedOutcome> {
     const unsupported = refuseUnsupported ? buildMigrationReport(planned).unsupported : [];
     if (unsupported.length) return { ok: false, probed: [], result: { ok: false, conversionUnsupported: true, conversions: unsupported } };
@@ -337,7 +345,7 @@ export async function applyPlanned(
         const res = await io.applyMigration(ownerId, appId, planned.statements, {
             targetVersion: nextVersion,
             ...(planned.probes.length ? { probes: planned.probes } : {}),
-            ...(io.isPg() ? pgOptions(client, current) : {}),
+            ...(io.isPg() ? pgOptions(client, current, next) : {}),
         });
         return { ok: true, probed: res && Array.isArray(res.probed) ? res.probed : [] };
     } catch (e) {

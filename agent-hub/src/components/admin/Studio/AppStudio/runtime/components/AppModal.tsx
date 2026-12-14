@@ -1,10 +1,10 @@
 import { X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import Modal from '@/components/shared/Modal';
 import AppPortalScope from '../AppPortalScope';
 import { useRuntime } from '../RuntimeContext';
-import { usePublishedUiState } from '../uiState';
+import { standaloneUi, usePublishedUiState } from '../uiState';
 import { initialModalOpen } from '../initialUi';
 import { gridClasses, gridColumnStyle, spaceSteps } from '../styleResolver';
 import type { ModalPlacement, ModalSize } from '@/components/shared/Modal';
@@ -17,15 +17,10 @@ import type { NodeProps } from './appNode.types';
  * Run mode  — a portaled overlay (shared <Modal>) opened either by the modal's
  *             built-in trigger button (triggerLabel) or by an `open_modal`
  *             action targeting this modal's id. Since the action runner drives
- *             opening out-of-band, this component registers an opener in a tiny
- *             module-level bus keyed by node id; openAppModal(id) flips it open.
+ *             opening out-of-band, the instance registers a setter in its surface.
  * Edit mode — an inline, labelled panel so the modal's content is visible and
  *             its children stay selectable/editable on the canvas.
  */
-
-// Module-level open bus: modalId → Set<setOpen>. Lets an open_modal action (or a
-// test) open a modal without threading state through RuntimeContext.
-type SetOpen = (open: boolean) => void;
 
 interface ModalNodeProps {
     title?: string | null;
@@ -34,36 +29,12 @@ interface ModalNodeProps {
     triggerLabel?: string | null;
 }
 
-const openers = new Map<string, Set<SetOpen>>();
-// Ids opened while NO instance was mounted (a modal living in an inactive tab,
-// or on a screen still rendering). The next instance to mount consumes the latch
-// and opens, so the action is deferred instead of silently dropped.
-const pendingOpen = new Set<string>();
-
-function subscribe(id: string | undefined, setOpen: SetOpen) {
-    if (!id) return () => {};
-    let set = openers.get(id);
-    if (!set) { set = new Set(); openers.set(id, set); }
-    set.add(setOpen);
-    if (set.size === 1 && pendingOpen.delete(id)) setOpen(true);
-    return () => {
-        set.delete(setOpen);
-        if (set.size === 0) openers.delete(id);
-    };
+export function openAppModal(id: string, ui = standaloneUi) {
+    ui.setUiState(id, 'open', true);
 }
 
-/** Open the modal with this id (called by the open_modal action wiring / tests). */
-export function openAppModal(id: string) {
-    // A repeater mounts one instance PER ROW under the same node id; opening
-    // them all stacks identical overlays, so only the first-mounted one opens.
-    const first = openers.get(id)?.values().next().value;
-    if (first) first(true);
-    else pendingOpen.add(id);
-}
-/** Close the modal with this id. */
-export function closeAppModal(id: string) {
-    pendingOpen.delete(id);
-    (openers.get(id) || []).forEach((setOpen) => setOpen(false));
+export function closeAppModal(id: string, ui = standaloneUi) {
+    ui.setUiState(id, 'open', false);
 }
 
 const MODAL_SIZE: Record<string, ModalSize> = { sm: 'sm', md: 'md', lg: 'lg' };
@@ -85,9 +56,7 @@ export default function AppModal({ node, children }: NodeProps<ModalNodeProps>) 
     const { title = null, size = 'md', placement = 'center', triggerLabel = null } = node.props || {};
     const [open, setOpen] = useState(() => mode === 'run' && initialModalOpen(initialUi, node.id));
 
-    useEffect(() => subscribe(node.id, setOpen), [node.id]);
-    // Readable as ui.modals.<id>.open (run mode); set_ui opens and closes through the bus above.
-    usePublishedUiState('open', node.id, open, null, mode === 'run');
+    usePublishedUiState('open', node.id, open, (next) => setOpen(next === true), mode === 'run');
 
     const gap = Number.isFinite(node.style?.gap) ? (node.style as NodeStyle).gap : 3;
     const grid = (

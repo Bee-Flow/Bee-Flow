@@ -9,6 +9,7 @@ import { errorBody, RefusedError } from '@/api/mutate';
 import { writeCodeFile, type CodeDiagnostic, type CodeFileSummary, type CodeOverview } from './appCodeApi';
 import { useDrawErrors } from '../runtime/code/drawErrors';
 import CodeFileEditor, { CODE_BTN as BTN, problemMessage, type PendingSave, type Reveal } from './CodeFileEditor';
+import CodeLibraries from './CodeLibraries';
 import { useAdoptCurrentBuild, useCodeBuildState, useRunCodeBuild, withBuildPin } from './useCodeBuildState';
 import { useMayDo } from '../collab/buildRights';
 import OwnerPart from '../collab/OwnerPart';
@@ -52,7 +53,7 @@ function Problems({ diagnostics, onJump }: { diagnostics: CodeDiagnostic[]; onJu
             <ul className="flex flex-col gap-0.5">
                 {diagnostics.map((d) => (
                     <li key={`${d.file}:${d.line}:${d.col}:${d.code}`}>
-                        {d.file ? (
+                        {d.file && !d.file.startsWith('@org/') ? (
                             <button
                                 type="button"
                                 onClick={() => onJump(d)}
@@ -60,7 +61,12 @@ function Problems({ diagnostics, onJump }: { diagnostics: CodeDiagnostic[]; onJu
                             >
                                 {t('studio_code.problem_at', '{file}, line {line}: {message}', { file: d.file, line: d.line, message: problemMessage(d, t) })}
                             </button>
-                        ) : <p className="px-1.5 py-0.5 text-[11px] text-[var(--text-primary)]">{problemMessage(d, t)}</p>}
+                        ) : (
+                            // A problem in a library file (@org/name/file.ts) has no file of this app to open: said, not linked.
+                            <p className="px-1.5 py-0.5 text-[11px] text-[var(--text-primary)]">
+                                {d.file ? t('studio_code.problem_at', '{file}, line {line}: {message}', { file: d.file, line: d.line, message: problemMessage(d, t) }) : problemMessage(d, t)}
+                            </p>
+                        )}
                     </li>
                 ))}
             </ul>
@@ -274,6 +280,7 @@ export default function CodeFilesView({ appId, focus = null }: { appId: string; 
                 : <OwnerPart text={t('studio_code.owner_only', 'Only the owner of the app changes and builds its code. You can read it here.')} />}
             <BuildState overview={data} building={building} onJump={jump} drawErrors={drawErrors} savedSince={savedSince} />
             {mayWrite ? <BuildButton appId={appId} overview={data} building={building} setBuilding={setBuilding} saveFirst={saveFirst} /> : null}
+            <CodeLibraries appId={appId} overview={data} mayWrite={mayWrite} />
             <FileList files={files} open={open} onPick={setPicked} newFile={mayWrite ? <NewFile appId={appId} onCreated={setPicked} /> : null} />
             {open ? (
                 <div className="flex min-h-[24rem] flex-1 flex-col">

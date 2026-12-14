@@ -8,6 +8,7 @@ import { apiJson } from '@/api/typedRequest';
 import { useOptionalQueryClient } from '@/api/queries/optionalQueryClient';
 import { goLivePreviewKey } from './goLiveApi';
 import type { Msg } from './sayMsg';
+import type { PersonaInfo, ScreenInfo } from './screenSpec';
 
 export type TestStatus = 'passed' | 'failed' | 'error' | 'infra' | 'not_run';
 export type Coverage = 'confirmed' | 'unconfirmed' | 'characterisation' | 'smoke';
@@ -58,12 +59,51 @@ export interface ActionInfo {
     formFields?: Array<{ name: string; label: string }>;
 }
 
-type ActionCoverage = { actions: { covered: number; total: number; uncovered: string[] } };
+interface CoverageCount { covered: number; total: number; uncovered: string[] }
+type ActionCoverage = { actions: CoverageCount; data?: { sources: CoverageCount; recipes: CoverageCount; measures: CoverageCount } };
+
+/** What the draft's record triggers say about each other (two on one change, one that writes its own table). */
+export interface TriggerFinding {
+    code: string;
+    triggers: string[];
+    key: string;
+    values: Record<string, string>;
+    text: string;
+}
+
+/** One code component a component test can draw: its name, its label and its props with their types. */
+export interface ComponentInfo {
+    events?: Array<{ name: string; label: string; returns: boolean }>;
+    name: string;
+    label: string;
+    props: Array<{ name: string; type: string; required: boolean; values?: unknown[]; label?: string; columns?: DataField[] }>;
+}
+
+/** A field of a table a data test gives or expects rows of. */
+export interface DataField { key: string; name: string; type: string }
+/** A source with a load: what a load test is about, with the raw table it fills (its fields are what a source row has). */
+export interface DataSource { id: string; name: string; table: string; fields: DataField[]; key: string[] }
+/** A model table with a recipe: the raw tables it reads (the rows a recipe test is given) and its own fields. */
+export interface DataRecipe { key: string; name: string; inputs: Array<{ key: string; name: string; fields: DataField[] }>; fields: DataField[] }
+/** A measure, and the table it reads with its fields. */
+export interface DataMeasure { key: string; name: string; table: string; tableName: string; fields: DataField[] }
+/** What a data test can be about (the sources and recipes are the owner's alone, so they come empty for another editor). */
+export interface DataInfo { sources: DataSource[]; recipes: DataRecipe[]; measures: DataMeasure[] }
+
+/** How the last refresh of a model table with checks ended: a line of its own beside the tests, never part of their result. */
+export interface TableCheck { table: string; name: string; checks: number; status: 'ok' | 'warned' | 'held' | 'never_run'; text: string | null; at: string | null }
 
 export interface TestsList {
     tests: TestSummary[];
+    checks?: TableCheck[];
+    data?: DataInfo;
     coverage: ActionCoverage;
     actions?: ActionInfo[];
+    triggerFindings?: TriggerFinding[];
+    components?: ComponentInfo[];
+    /** The screens a screen test can open (with the parts a journey names) and the personas it can look as. */
+    screens?: ScreenInfo[];
+    personas?: PersonaInfo[];
 }
 
 interface TestFailure {
@@ -98,8 +138,9 @@ interface TestsRun {
 }
 
 export interface TestWrite {
-    kind: 'action';
-    target: { actionId: string };
+    /** An action test names its action, a component test its code component. */
+    kind: 'action' | 'component' | 'screen' | 'load' | 'recipe' | 'measure';
+    target: { actionId?: string; component?: string; screenId?: string; source?: string; table?: string; measure?: string };
     name: string;
     spec: Record<string, unknown>;
     intent?: string | null;
@@ -122,6 +163,17 @@ export interface TestsApi {
     run(appId: string, only?: string[]): Promise<TestsRun>;
     confirm(appId: string, testId: string, intent: string): Promise<{ test: TestSummary }>;
     remove(appId: string, testId: string): Promise<{ removed: boolean }>;
+    baseline(appId: string, testId: string): Promise<BaselineView>;
+    approveBaseline(appId: string, testId: string, revision: number): Promise<{ revision: number }>;
+    dropBaselineProposal(appId: string, testId: string): Promise<{ dropped: boolean }>;
+}
+
+/** The look of a screen test's screen as text: the one a person approved, the new one that waits, and whether the platform alone changed it. */
+export interface BaselineView {
+    revision: number;
+    approved: { snapshot: string; at: string | null } | null;
+    proposed: { snapshot: string; at: string | null } | null;
+    platformOnly: boolean;
 }
 
 /**
@@ -140,11 +192,16 @@ export const testsApi: TestsApi = {
     run: (appId, only) => apiJson('POST /api/studio-apps/{id}/tests/run', { params: { id: appId }, body: runBody(only) }),
     confirm: (appId, testId, intent) => apiJson('POST /api/studio-apps/{id}/tests/{testId}/confirm', { params: { id: appId, testId }, body: { intent } }),
     remove: (appId, testId) => apiJson('DELETE /api/studio-apps/{id}/tests/{testId}', { params: { id: appId, testId } }),
+    baseline: (appId, testId) => apiJson('GET /api/studio-apps/{id}/tests/{testId}/baseline', { params: { id: appId, testId } }),
+    approveBaseline: (appId, testId, revision) => apiJson('POST /api/studio-apps/{id}/tests/{testId}/baseline/approve', { params: { id: appId, testId }, body: { revision } }),
+    dropBaselineProposal: (appId, testId) => apiJson('DELETE /api/studio-apps/{id}/tests/{testId}/baseline/proposal', { params: { id: appId, testId } }),
 };
 
 const testKeys = {
     list: (appId: string) => ['studio-app-tests', appId] as const,
     detail: (appId: string, testId: string) => ['studio-app-test', appId, testId] as const,
+    baseline: (appId: string, testId: string) => ['studio-app-test-baseline', appId, testId] as const,
+    baselines: (appId: string) => ['studio-app-test-baseline', appId] as const,
 };
 
 /** The tests of the app; idle without an app id or a QueryClientProvider. */
@@ -192,6 +249,8 @@ export function useRunTests(api: TestsApi, appId: string) {
         if (out.coverage) client.setQueryData<TestsList>(testKeys.list(appId), (old) => (old ? { ...old, coverage: out.coverage as ActionCoverage } : old));
         // A run of every test is the round the publish dialog shows: it reads the check afresh.
         void client.invalidateQueries({ queryKey: goLivePreviewKey(appId) });
+        // A screen test that drew a new look proposed it: the open test shows it at once.
+        void client.invalidateQueries({ queryKey: testKeys.baselines(appId) });
         return out;
     });
 }
@@ -215,4 +274,25 @@ export function useRemoveTest(api: TestsApi, appId: string) {
         client.removeQueries({ queryKey: testKeys.detail(appId, testId), exact: true });
         return out;
     });
+}
+
+/** The look of a screen test (idle for a test without a baseline). */
+export function useBaseline(api: TestsApi, appId: string, testId: string | null, wanted: boolean) {
+    const { client, attached } = useOptionalQueryClient();
+    return useQuery({
+        queryKey: testKeys.baseline(appId, testId ?? ''),
+        queryFn: () => api.baseline(appId, testId as string),
+        enabled: attached && !!appId && !!testId && wanted,
+        staleTime: 5_000,
+        retry: false,
+    }, client);
+}
+
+/** A person approves the new look (as the revision they looked at) or turns it down; the look is read again. */
+export function useBaselineAnswer(api: TestsApi, appId: string, testId: string) {
+    const { client } = useOptionalQueryClient();
+    const done = async () => { await client.invalidateQueries({ queryKey: testKeys.baseline(appId, testId) }); };
+    const approve = useMutation({ mutationFn: (revision: number) => api.approveBaseline(appId, testId, revision), onSuccess: done }, client);
+    const drop = useMutation({ mutationFn: () => api.dropBaselineProposal(appId, testId), onSuccess: done }, client);
+    return { approve, drop };
 }

@@ -27,6 +27,7 @@ const MAX_FEEDBACK = 800;  // what a person asks the designer to change
 const MAX_BRIEF = MAX_BRIEF_CHARS + MAX_DESIGN_BRIEF_CHARS + 600;
 const TABLE_MODES = new Set(['new', 'existing']);
 const { TIERS } = require('../../usecases/playbooks/tiers');
+const { readRetiredTier } = require('../../core/entitlements/retiredTiers.mts');
 const CLIENT_STATUSES = new Set(['running', 'awaiting', 'failed', 'done']);
 
 /**
@@ -84,7 +85,8 @@ const LOCALE_TEXT = 'locale is a language code, like "nl" or "en".';
 const localeCode = () => worded(LOCALE_TEXT).trim().regex(/^[A-Za-z]{2}([-_][A-Za-z0-9]{2,8})*$/, LOCALE_TEXT);
 
 const TIER_TEXT = `tier is one of: ${[...TIERS].join(', ')}.`;
-const tierName = () => worded(TIER_TEXT).trim().refine((v) => TIERS.has(v), TIER_TEXT);
+// A retired tier from an older client (`standard`, the Flow tier) is taken as the tier that replaced it.
+const tierName = () => worded(TIER_TEXT).trim().transform((v) => String(readRetiredTier(v))).refine((v) => TIERS.has(v), TIER_TEXT);
 
 // `tierName` says a tier is A tier. Whether it is one THIS person may use is
 // asked per request of their own list (phaseFlow.tierFor, over

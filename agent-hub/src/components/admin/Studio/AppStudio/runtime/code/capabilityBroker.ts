@@ -46,6 +46,8 @@ export interface BrokerPorts {
     readMeasures: (query: Obj) => Promise<MeasuresAnswer>;
     setVar: (name: string, value: unknown) => void;
     navigate: (screenId: string, params: Record<string, string | number>) => void;
+    /** The filters of the screen this instance is on, as measure query context (reportClauses.ts); empty when there are none. */
+    reportContext?: () => unknown[];
 }
 
 export interface BrokerInput {
@@ -87,7 +89,7 @@ const CALL_SCHEMAS: Readonly<Record<CallOp, Readonly<Record<string, FieldCheck>>
     navigate: { name: isName, args: optionalObj },
 });
 
-type Call = { id: number; op: CallOp; name: string; args: unknown };
+export type Call = { id: number; op: CallOp; name: string; args: unknown };
 
 const isId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 const isOp = (v: unknown): v is CallOp => typeof v === 'string' && Object.hasOwn(CALL_SCHEMAS, v);
@@ -99,7 +101,7 @@ function matchesSchema(data: Obj, schema: Readonly<Record<string, FieldCheck>>):
 }
 
 /** A `bf-call` message as a call, or null when it does not match its op's schema. */
-function parseCall(data: unknown): Call | null {
+export function parseCall(data: unknown): Call | null {
     if (!isObj(data) || data.type !== 'bf-call' || !isId(data.id) || !isOp(data.op)) return null;
     if (!matchesSchema(data, CALL_SCHEMAS[data.op])) return null;
     return { id: data.id, op: data.op, name: data.name as string, args: data.args ?? null };
@@ -161,9 +163,11 @@ async function emitCall({ decl, props, ports }: Scope, name: string, value: unkn
     return { ok: true, value: event.returns === true && run.ok ? { ok: true, result: run.result ?? null } : { ok: run.ok } };
 }
 
-async function measuresCall(ports: BrokerPorts, filled: Obj): Promise<Reply> {
+async function measuresCall({ props, ports }: Scope, filled: Obj): Promise<Reply> {
     const { kind: _kind, ...q } = filled;
-    const answer = await ports.readMeasures(q);
+    // Only an instance that asks for it follows the filters of the screen; the code itself can never set one.
+    const context = own(props, 'followFilters') === true && ports.reportContext ? ports.reportContext() : [];
+    const answer = await ports.readMeasures(context.length ? { ...q, context } : q);
     return { ok: true, value: { rows: answer.rows, ...(answer.asOf ? { asOf: answer.asOf } : {}) } };
 }
 
@@ -182,7 +186,7 @@ async function queryCall(scope: Scope, name: string, args: unknown): Promise<Rep
     const params = checkParams(declared.params, own(args, 'params') ?? args);
     if (!params) return fail('bad_call');
     const filled = fill(binding, params) as Obj;
-    if (binding.kind === 'measures') return measuresCall(scope.ports, filled);
+    if (binding.kind === 'measures') return measuresCall(scope, filled);
     if (binding.kind !== 'records') return fail('denied');
     return recordsCall(scope, filled, cursorOf(declared.params, params));
 }

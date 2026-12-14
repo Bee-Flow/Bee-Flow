@@ -1,6 +1,6 @@
 /**
  * The Tests tab routes (routes/studioApps/tests.mts): thin over appTests/runTests.mts. What
- * each route passes on, what a refusal becomes, and that only the owner runs the tests.
+ * each route passes on, what a refusal becomes, and that the module decides who runs the tests.
  *
  * Run: cd server && node --require ./testUtils/registerFeatures.js --test routes/studioApps/tests.test.js
  */
@@ -99,19 +99,29 @@ test('a new revision keeps the kind, target and name of the test it revises', as
     assert.equal((await api.call('PUT', '/api/studio-apps/app1/tests/t9', { body: { spec: {} } })).status, 404);
 });
 
-test('only the owner runs the tests: an editor gets 403, a stranger the 404 of an unknown app', async (t) => {
+test('the module decides who runs: the route passes every caller on and keeps the code of a refusal', async (t) => {
     const tests = fakeTests();
+    tests.runTests = async (args, userId) => {
+        tests.calls.push(['run', args, userId]);
+        if (userId === 'someone') return { error: 'App not found', status: 404 };
+        // A server without a test copy: a run acts as the owner, so only the owner runs.
+        if (userId === 'editor' && args.only) return { error: 'Only the owner runs the tests of this app on this server.', status: 403, code: 'owner_only' };
+        return { ok: true, summary: { passed: 0 } };
+    };
     const api = serveWith(tests);
     t.after(api.close);
     const owner = await api.call('POST', '/api/studio-apps/app1/tests/run', { body: { only: ['sends'] } });
     assert.equal(owner.status, 200, owner.text);
     assert.deepEqual(tests.calls[0], ['run', { appId: 'app1', only: ['sends'] }, 'owner']);
-    const editor = await api.call('POST', '/api/studio-apps/app1/tests/run', { body: {}, user: EDITOR });
+    // A builder runs the tests in the test copy, where nothing acts as the owner.
+    const builder = await api.call('POST', '/api/studio-apps/app1/tests/run', { body: {}, user: EDITOR });
+    assert.equal(builder.status, 200, builder.text);
+    const editor = await api.call('POST', '/api/studio-apps/app1/tests/run', { body: { only: ['sends'] }, user: EDITOR });
     assert.equal(editor.status, 403);
     assert.equal(editor.body.code, 'owner_only');
     const stranger = await api.call('POST', '/api/studio-apps/app1/tests/run', { body: {}, user: { ...h.USER, id: 'someone' } });
     assert.equal(stranger.status, 404);
-    assert.equal(tests.calls.length, 1);
+    assert.equal(stranger.body.code, 'not_found');
 });
 
 test('a run of every test goes through the check as its round; a run of some tests does not', async (t) => {

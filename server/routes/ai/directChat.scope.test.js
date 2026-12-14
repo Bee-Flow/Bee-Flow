@@ -88,7 +88,7 @@ const MOCKS = {
     // ── The turn's phases ────────────────────────────────────────────
     './directChat/turnSetup': {
         resolveTurnSetup: async () => ({
-            resolvedTier: 'standard', tier: 'standard', modelId: 'm1',
+            resolvedTier: 'thinking', tier: 'thinking', modelId: 'm1',
             config: { providerType: 'claude', providerName: 'Claude' },
             adapter: { stream: async () => { if (fx.streamError) throw fx.streamError; } },
             apiKey: 'k', apiUrl: 'u', userOrgForTiers: 'org-1', orgIdsForTiers: new Set(['org-1']),
@@ -117,10 +117,7 @@ const MOCKS = {
         },
     },
     './directChat/sessionSkillSetup': {
-        setupSessionSkills: async () => ({
-            sessionSkills: [], activatedSessionSkillIds: [], completedSessionSkillIds: [],
-            sessionSkillsCompletions: {}, isStandardTier: true,
-        }),
+        setupSessionSkills: async () => ({}),
     },
     '../../../usecases/ai/directChat/stageModelSwap': { swapModelForActiveStage: async () => {} },
     './directChat/attachmentIntake': {
@@ -223,7 +220,7 @@ async function runTurn() {
     fx.orgProblems.length = 0;
 
     const req = {
-        body: { message: 'hi', conversationId: 'c1', modelTier: 'standard' },
+        body: { message: 'hi', conversationId: 'c1', modelTier: 'thinking' },
         session: { user: { id: 'alice', organizationId: 'org-1' } },
     };
     const res = makeRes();

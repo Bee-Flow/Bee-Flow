@@ -15,6 +15,11 @@
  *      no ctx.db, ctx.secrets throws), the concurrency slot keyed by the organisation, and the
  *      sandbox's own clamp on every limit.
  *
+ * With `language: "ts"` the source is TypeScript: it is type-checked and compiled to JavaScript first
+ * (code/stepTypescript.mts) and the JavaScript goes through the same guard and the same isolate, with
+ * the same bridges (none) and limits; a type error stops the step with its TS code and line
+ * (code `code_type_error`).
+ *
  * The return value is the step's result (the walkers put it in vars.<resultVar>). It has no side
  * effect, so a dry run runs it for real. ctx.log lines come back as step notes on the owner's
  * own runs only (app_run_action, the owner's clicks, the mailbox hook).
@@ -29,6 +34,7 @@ import type { ReadData } from '../../runBindings.mts';
 import { MAX_INPUT_NAME, bridgeRefusal, isInputName } from '../../codeStepRules.mts';
 import type { CodeAnalysisLike } from '../../codeStepRules.mts';
 import { codeSandbox } from '../../codeSandboxDoor.mts';
+import { compileStepCode, diagnosticSentence, stepLanguageOf } from '../../code/stepTypescript.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -149,19 +155,22 @@ export async function runCodeStep(app: App, model: unknown, step: Obj, ctx: Obj,
     if (!sandbox.isAvailable()) return fail(UNAVAILABLE, 'code_unavailable');
     if (typeof step.code !== 'string' || !step.code.trim()) return fail('The code step has no code.', 'bad_input');
     if (step.code.length > LIMITS.MAX_CODE_STEP_CHARS) return fail(`The code is ${step.code.length} characters; the most a code step holds is ${LIMITS.MAX_CODE_STEP_CHARS}.`, 'bad_input');
+    const compiled = await compileStepCode({ language: stepLanguageOf(step), source: step.code });
+    if (!compiled.ok) return fail(`The TypeScript of this code step does not compile. ${compiled.diagnostics.slice(0, 5).map(diagnosticSentence).join(' ')}`, 'code_type_error');
     const resolved = await resolveInputs(app, model, step, ctx, deps);
     if ('ok' in resolved) return resolved;
     const cap = inputByteCap(deps.env);
     if (inputSize(resolved.inputs) > cap) return fail(`The inputs of this code step are larger than ${Math.round(cap / 1024)} KB. Read fewer rows (a filter or a limit on the binding) or only the columns the code needs.`, 'code_input_too_large');
     const { prepareCodeRun } = nodeRequire('../../../core/automationRunner/codeStepGuard.js') as { prepareCodeRun: (s: Obj, i: Obj) => Guard };
-    const guard = prepareCodeRun({ code: step.code }, resolved.inputs);
+    const source = compiled.js;
+    const guard = prepareCodeRun({ code: source }, resolved.inputs);
     if (guard.refusal) return fail(guard.refusal, 'code_refused');
     const bridges = bridgeRefusal(guard.analysis);
     if (bridges) return fail(bridges, 'code_refused');
     let out: RunResult;
     try {
         out = await sandbox.runCode({
-            code: step.code, inputs: guard.inputs, limits: limitsOf(step), bridges: {}, mode: 'live',
+            code: source, inputs: guard.inputs, limits: limitsOf(step), bridges: {}, mode: 'live',
             concurrencyKey: (typeof ctx.orgId === 'string' && ctx.orgId) || app.organizationId || `user:${app.userId}`,
         });
     } catch (e) {

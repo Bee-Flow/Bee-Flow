@@ -25,6 +25,7 @@ import { createRequire } from 'node:module';
 
 import { ensureHiddenTables } from './hiddenTables.mts';
 import { assertRawRows, assertWarehouseBytes } from './quota.mts';
+import { newerVersion } from './databaseSourceRules.mts';
 import { rowIdOf, subjectSuppressHash, suppressHash, valuesHash, type RawField, type Reject } from './rawRows.mts';
 import { TEXT_LIST, type TxRun } from './erase.mts';
 
@@ -51,6 +52,12 @@ export type ChunkOptions = {
     ensure?: boolean;
     /** Keys the source marked as deleted in this chunk (a tombstone field): their live rows are marked. */
     tombstones?: readonly string[];
+    /**
+     * A push source's rows come out of order: with the kind of its version ("number", "timestamp",
+     * "text"), a row is written only when its version is newer than the one the table has, and of
+     * two copies of a key in one chunk the newer one is the one written.
+     */
+    newer?: string;
 };
 export type ChunkResult = { inserted: number; updated: number; unchanged: number; suppressed: number; rejected: number; deleted: number };
 
@@ -89,7 +96,7 @@ const PG_TYPES: Readonly<Record<string, string>> = Object.freeze({ number: 'nume
 const pgTypeOf = (type: string): string => PG_TYPES[type] || 'text';
 
 /** The upsert of one chunk (step 3 in the header). */
-function upsertSql(table: GuardTable): string {
+function upsertSql(table: GuardTable, newer?: string): string {
     const cols = table.fields.map((f) => qi(f.key));
     const recordCols = ['id text', '_bf_key text', '_bf_hash text', '_bf_run bigint', '_bf_version text', '_bf_row bigint',
         ...table.fields.map((f) => `${qi(f.key)} ${pgTypeOf(f.type)}`)];
@@ -101,14 +108,24 @@ function upsertSql(table: GuardTable): string {
         SELECT r.id, NOW(), NOW(), ?, ?, r._bf_key, r._bf_hash, r._bf_run, r._bf_version, r._bf_row${cols.length ? ', ' + cols.map((c) => `r.${c}`).join(', ') : ''}
           FROM jsonb_to_recordset(?::jsonb) AS r(${recordCols.join(', ')})
         ON CONFLICT ("_bf_key") DO UPDATE SET ${sets.join(', ')}
-          WHERE ${t}."_bf_hash" IS DISTINCT FROM EXCLUDED."_bf_hash" OR ${t}."_bf_deleted_at" IS NOT NULL
+          WHERE (${t}."_bf_hash" IS DISTINCT FROM EXCLUDED."_bf_hash" OR ${t}."_bf_deleted_at" IS NOT NULL)${newer ? ` AND ${newerCondition(t, newer)}` : ''}
         RETURNING (xmax = 0) AS inserted`;
 }
 
-/** The rows of a chunk, one per key (the last one read wins), as the recordset takes them. */
-function chunkRecords(table: GuardTable, rows: readonly GuardRow[], run: string): Map<string, Obj> {
+/** A row is written over one that has a version only when its own is newer (the version is text; a number or a time compares as that). */
+function newerCondition(t: string, kind: string): string {
+    const cast = kind === 'number' ? '::numeric' : kind === 'timestamp' ? '::timestamptz' : ' COLLATE "C"';
+    return `(${t}."_bf_version" IS NULL OR (EXCLUDED."_bf_version" IS NOT NULL AND EXCLUDED."_bf_version"${cast} > ${t}."_bf_version"${cast}))`;
+}
+
+/** The rows of a chunk, one per key (the last one read wins; with `newer`, the one with the newest version), as the recordset takes them. */
+function chunkRecords(table: GuardTable, rows: readonly GuardRow[], run: string, newer?: string): Map<string, Obj> {
     const byKey = new Map<string, Obj>();
+    const wins = new Map<string, GuardRow>();
     for (const r of rows) {
+        const had = wins.get(r.key);
+        if (newer && had && newerVersion(had.version, r.version, newer) !== 'b') continue;
+        wins.set(r.key, r);
         byKey.set(r.key, {
             ...r.values, id: rowIdOf(table.id, r.key), _bf_key: r.key, _bf_hash: valuesHash(table.fields, r.values),
             _bf_run: Number(run), _bf_version: r.version ?? null, _bf_row: r.rowNumber ?? null,
@@ -202,7 +219,7 @@ async function writeCheckpoint(run: TxRun, runId: string, cp: Checkpoint): Promi
 export async function writeChunk(app: GuardApp, table: GuardTable, rows: readonly GuardRow[], o: ChunkOptions, deps: GuardDeps): Promise<ChunkResult> {
     await deps.assertBytes(app);
     const current = await deps.rowCount(app, table.key);
-    const records = chunkRecords(table, rows, o.run);
+    const records = chunkRecords(table, rows, o.run, o.newer);
     const result = await deps.transaction(app.userId, app.id, { kind: 'load' }, async (run) => {
         if (o.ensure) await ensureHiddenTables(run);
         const byKey = await suppressedOf(run, table.id, [...records.keys()]);
@@ -212,7 +229,7 @@ export async function writeChunk(app: GuardApp, table: GuardTable, rows: readonl
         for (const k of suppressed) records.delete(k);
         let inserted = 0; let updated = 0;
         if (records.size) {
-            const { rows: out } = await run(upsertSql(table), [app.userId, app.organizationId ?? null, JSON.stringify([...records.values()])]);
+            const { rows: out } = await run(upsertSql(table, o.newer), [app.userId, app.organizationId ?? null, JSON.stringify([...records.values()])]);
             inserted = out.filter((r) => r.inserted === true).length;
             updated = out.length - inserted;
             assertRawRows(current, inserted);

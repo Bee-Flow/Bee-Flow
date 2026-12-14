@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import FormField from '@/components/shared/FormField';
+import AiLookupTables from '@/components/admin/Studio/AppStudio/inspector/AiLookupTables';
 import { KbMultiSelect } from '@/components/admin/Studio/AppStudio/inspector/AiGenerateEditor';
 import { INPUT_CLS } from '@/components/admin/Studio/AppStudio/inspector/panels/kit';
 import { useApprovalDirectory } from '@/components/automation/Builder/flow/settings/approvalState';
@@ -12,8 +13,9 @@ const MAX_ITEMS = 50;
 const asList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x !== '') : []);
 
 /**
- * `stringList`: a list of ids or names. One type, three meanings, told apart by the field:
+ * `stringList`: a list of ids or names. One type, several meanings, told apart by the field:
  *
+ *   lookupTables                      the eligible app tables chosen by name
  *   knowledgeBaseIds                  the knowledge bases an AI step is grounded in: the bare AI
  *                                     action's picker (KbMultiSelect), by name
  *   approverUserIds / approverGroupIds a request_approval panel: people or groups from the
@@ -23,6 +25,7 @@ const asList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is 
  * An id the list no longer knows stays checked and named by its id, never silently dropped.
  */
 function StringListControl(props: StepFieldControlProps) {
+    if (props.fieldKey === 'lookupTables') return <AiLookupTables selected={asList(props.value)} onChange={props.onChange} disabled={props.disabled} />;
     if (props.fieldKey === 'knowledgeBaseIds') return <KnowledgeBases {...props} />;
     if (props.fieldKey === 'approverUserIds' || props.fieldKey === 'approverGroupIds') return <DirectoryList {...props} />;
     return <LinesList {...props} />;

@@ -23,6 +23,8 @@ export interface DataGridProps {
     rowActions?: GridAction[];
     bulkActions?: GridAction[];
     showViewOptions?: boolean;
+    /** Offers a download of what a grid on measures shows (CSV or a spreadsheet). */
+    exportable?: boolean;
     toolbarActions?: GridAction[];
     addRowLabel?: string;
     addRowActionId?: string;

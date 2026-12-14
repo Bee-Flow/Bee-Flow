@@ -96,7 +96,7 @@ async function setupTurn({ agentId, userId, userMessage, userAuth, onEvent, mess
     // tools, set_reminder/set_ai_task builtins, per-tool fixed params).
     // `tools` stays a live array: the agentic loop re-reads it every iteration
     // and onSkillsActivated pushes freshly-enabled integration tools into it.
-    let { tools, disableExternalTools, effectiveTier, isStandardTier, activatedSkillIds, skillApps, n8nOrgId, baseIntegrationToolNames, toolParamsMap, unattended, sandboxWithheld } = await underPhase(onEvent, 'loading_tools', () => assembleToolStack({ agent, agentId, userId, userAuth, messageMetadata }));
+    let { tools, disableExternalTools, effectiveTier, activatedSkillIds, skillApps, n8nOrgId, baseIntegrationToolNames, toolParamsMap, unattended, sandboxWithheld } = await underPhase(onEvent, 'loading_tools', () => assembleToolStack({ agent, agentId, userId, userAuth, messageMetadata }));
 
     // A test-set run (messageMetadata.testSandbox) needs to know WHICH tools
     // the sandbox took away, or a test expecting one reads as "the agent
@@ -185,7 +185,7 @@ async function setupTurn({ agentId, userId, userMessage, userAuth, onEvent, mess
 
     return {
         _isTestChat, agent, globalConfig, modelToUse, config,
-        tools, disableExternalTools, effectiveTier, isStandardTier, activatedSkillIds,
+        tools, disableExternalTools, effectiveTier, activatedSkillIds,
         skillApps, n8nOrgId, baseIntegrationToolNames, toolParamsMap, unattended, sandboxWithheld,
         isEphemeral, conversation, _sharedThread,
     };

@@ -1,16 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
+import SurfaceUi from './components/admin/Studio/AppStudio/runtime/SurfaceUi';
 import AppShell from './components/admin/Studio/AppStudio/runtime/AppShell';
 import { AssetTransportProvider } from './components/admin/Studio/AppStudio/runtime/assets/assetTransport';
 import type { InitialUi } from './components/admin/Studio/AppStudio/runtime/RuntimeContext';
 import type { AppDefinition } from './components/admin/Studio/AppStudio/inspector/appDefinition';
 import type { UserMenuViewer } from './components/admin/Studio/AppStudio/runtime/shell/UserMenu';
+import { headlessCode } from './components/admin/Studio/AppStudio/runtime/code/headlessCode';
 
 /**
  * Screenshot mode of the headless runtime (appRuntimeHeadless.tsx): what the server-side
  * render (server/services/appStudioRender.js, the builder's app_screenshot) adds around the
- * screen when it sends a `screenshot` object in the mount payload. Without that object the
- * headless entry renders exactly as before; the compat DOM gate mounts it that way.
+ * screen when it sends a `screenshot` object in the mount payload. Both rendering modes
+ * share the inert query providers, including the compatibility tests.
  *
  *   - a QueryClient, so a component that reads one (input_dataset's existing-datasets list)
  *     renders instead of crashing. Every component that fetches also needs the data scope's
@@ -19,6 +21,8 @@ import type { UserMenuViewer } from './components/admin/Studio/AppStudio/runtime
  *     service answers every request in-process.
  *   - the asset transport: `asset:<id>` resolves to a URL under the page origin that the
  *     render service answers from the app's own asset store (SCREENSHOT_ASSET_TOKEN).
+ *   - a code component drawn on its own (the payload's `code`): its bundle and the frame's runtime
+ *     sit in that client from the start, so nothing is fetched for them either.
  *   - `chrome`: the real AppShell (navigation, brand and logo, user menu) around the screen.
  *     Navigation does nothing: a screenshot never fires an action.
  */
@@ -47,12 +51,24 @@ interface FrameProps {
 const noop = () => {};
 
 function stillQueryClient() {
-    return new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false, staleTime: Infinity } } });
+    const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false, staleTime: Infinity } } });
+    // A code component drawn on its own: the frame's runtime and the build's bundle are handed in
+    // with the payload (runtime/code/headlessCode.ts), under the keys the component reads them by.
+    const code = headlessCode();
+    if (code) {
+        if (code.runtime !== null) client.setQueryData(['app-code-runtime'], code.runtime);
+        for (const [ref, text] of Object.entries(code.artifacts)) client.setQueryData(['app-code-artifact', code.appId, ref], text);
+    }
+    return client;
+}
+
+export function FrozenReads({ children }: { children: ReactNode }) {
+    const [client] = useState(stillQueryClient);
+    return <SurfaceUi><QueryClientProvider client={client}>{children}</QueryClientProvider></SurfaceUi>;
 }
 
 /** The providers of screenshot mode, and the shell when `chrome` is asked for. */
 export function ScreenshotFrame({ view, definition, screenId, viewer, previewRole = null, children }: FrameProps) {
-    const [client] = useState(stillQueryClient);
     const body = view.chrome ? (
         // A grid row stretches to the viewport and still grows with a tall screen, so the
         // shell's full-height layout has a definite box without clipping the capture.
@@ -63,9 +79,9 @@ export function ScreenshotFrame({ view, definition, screenId, viewer, previewRol
         </div>
     ) : children;
     return (
-        <QueryClientProvider client={client}>
+        <FrozenReads>
             <AssetTransportProvider publicToken={SCREENSHOT_ASSET_TOKEN}>{body}</AssetTransportProvider>
-        </QueryClientProvider>
+        </FrozenReads>
     );
 }
 

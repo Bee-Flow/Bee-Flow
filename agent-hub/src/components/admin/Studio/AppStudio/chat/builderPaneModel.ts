@@ -10,7 +10,7 @@ import type { AppDefinition } from '../inspector/appDefinition';
 import { findNode } from '../state/definitionOps';
 
 /** What a drafted request points at; each part of the editor that drafts one adds its kind. */
-type DraftKind = 'test' | 'measure' | 'codeFile' | 'source';
+type DraftKind = 'test' | 'measure' | 'codeFile' | 'source' | 'visual' | 'recipeStep';
 
 /** What the editor tells the builder about the request "Change with AI" drafted: where it points. */
 export interface DraftContext {
@@ -27,6 +27,10 @@ export interface DraftContext {
     filePath?: string;
     /** kind 'source': the source the request is about (its conn_ id). */
     sourceId?: string;
+    /** kind 'recipeStep': the model table, the step in it (from 0) and the kind of the step. */
+    tableId?: string;
+    stepIndex?: number;
+    stepKind?: string;
 }
 
 /**
@@ -46,6 +50,15 @@ export interface EditorChrome {
     askAi?: (text: string, context?: DraftContext) => void;
     /** The last drafted request; `n` counts them, so the same text twice still lands. */
     aiDraft?: { text: string; n: number; context?: DraftContext } | null;
+    /** The Data area reports its open tab (null when it closes); a turn sends it as `dataView`. */
+    reportDataArea?: (tab: string | null, visibleTab?: string) => void;
+    /** The tab the user sees, independent of which server tool set handles its turns. */
+    dataTab?: string | null;
+    /** The open tab of the Data area, or null outside it. */
+    dataArea?: () => string | null;
+    /** A published recipe step or source, kept separate from row values and unsaved form input. */
+    reportDataFocus?: (focus: DraftContext | null) => void;
+    dataFocus?: () => DraftContext | null;
 }
 
 /**
@@ -78,6 +91,9 @@ export const DATA_QUERY_KEY_FAMILIES = (appId: string): Array<[string, string]> 
     ['studio-app-schema', appId],
     ['studio-app-members', appId],
     ['studio-app-data', appId],
+    ['studio-warehouse', appId],
+    ['studio-warehouse-models', appId],
+    ['studio-measure-current', appId],
 ];
 
 /** The app's tests (tests/testsApi.ts), read again when an AI turn ends: it may have written or run them. */
@@ -109,6 +125,12 @@ const ERROR_COPY: Record<string, ErrorCopy> = {
     validation_failed: { key: 'app_studio.builder.chat.err_validation_failed', en: "The app had validation errors the AI couldn't clear. Review the issues below and try again.", canRetry: false },
     save_conflict: { key: 'app_studio.builder.chat.err_save_conflict', en: 'The app changed in another tab while the AI was building. Reopen it and try again.', canRetry: false },
     internal: { key: 'app_studio.builder.chat.err_internal', en: 'The AI builder ran into an unexpected problem. Your progress is saved.', canRetry: false },
+    // A team run (several agents on one app) is already building this app: one run per app at a time.
+    team_plan_gone: { key: 'studio_team.plan_gone', en: 'This plan no longer waits for a start. Ask for a new plan.', canRetry: false },
+    team_plan_stale: { key: 'studio_team.plan_stale', en: 'The app changed since this plan was made, so the plan no longer fits it. Ask for a new plan.', canRetry: false },
+    // Team builds were turned off for this app's organisation after the pane offered them.
+    team_build_off: { key: 'studio_team.off', en: 'Building with a team is turned off for this app.', canRetry: false },
+    team_run_active: { key: 'studio_team.busy', en: 'Several agents are already building this app. Wait until that run has ended.', canRetry: true },
 };
 
 /** Friendly copy + retry flag for a builder error `code`; falls back to `raw`. */

@@ -30,6 +30,7 @@ import {
     collectIds,
 } from '@shared/appDefinition/definitionOps.mjs';
 import { ID_RE } from '@shared/appDefinition/ids.mjs';
+import { mapComponentActions, remapEvents } from './componentEvents';
 import { mapStepBranches } from './stepBranches';
 import { withoutTriggerAction } from './triggerOps';
 import { slotActionIds, slotFromIds } from '@shared/appDefinition/clientTriggers.mjs';
@@ -624,8 +625,9 @@ function propsWithoutAction(props: Record<string, unknown> | null | undefined, a
 export function nodeWithoutAction(node: AppNode, actionId: string): AppNode {
     const events = NODE_EVENTS.filter((ev) => slotActionIds(node[ev]).includes(actionId));
     const props = propsWithoutAction(node.props, actionId);
-    if (!events.length && !props) return node;
-    const copy: AppNode = { ...node, ...(props ? { props } : {}) };
+    const mapped = mapComponentActions(props ? { ...node, props } : node, (id) => id === actionId ? null : id);
+    if (!events.length) return mapped;
+    const copy: AppNode = { ...mapped };
     for (const ev of events) {
         const rest = slotFromIds(slotActionIds(node[ev]).filter((id) => id !== actionId));
         if (rest === undefined) delete copy[ev]; else copy[ev] = rest;
@@ -633,7 +635,7 @@ export function nodeWithoutAction(node: AppNode, actionId: string): AppNode {
     return copy;
 }
 export function removeAction(def: AppDefinition, actionId: string | null) {
-    if (!def.actions || actionId === null || !(actionId in def.actions)) return def;
+    if (!def.actions || actionId === null || !Object.hasOwn(def.actions, actionId)) return def;
     const actions = { ...def.actions };
     delete actions[actionId];
     const out = mapAllNodes({ ...def, actions }, (node: AppNode) => nodeWithoutAction(node, actionId));
@@ -732,11 +734,9 @@ export function ensureIds(def: AppDefinition) {
     };
     if (actionMap.size) {
         next = mapAllNodes(next, (node: AppNode) => {
-            let copy = null as AppNode | null;
+            const remapped = remapEvents(node, NODE_EVENTS, actionMap);
+            let copy: AppNode | null = remapped === node ? null : remapped;
             const ensure = () => (copy = copy || { ...node });
-            for (const event of ['onClick', 'onSubmit']) {
-                if (actionMap.has(node[event])) ensure()[event] = actionMap.get(node[event]);
-            }
             // actionResult bindings live as direct prop values.
             for (const [key, value] of Object.entries(node.props || {}) as [string, ActionResultBinding | string | number | boolean | null | undefined][]) {
                 if (value && typeof value === 'object' && value.kind === 'actionResult'

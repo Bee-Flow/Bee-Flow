@@ -1,0 +1,6 @@
+{
+  "translations": {
+    "studio_validate.unknown_field": "Dit verwijst naar het veld “{field}”, maar de tabel “{table}” heeft dat veld niet. De velden van de tabel: {fields}."
+  },
+  "sameAsEnglish": []
+}

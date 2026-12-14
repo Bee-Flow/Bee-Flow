@@ -18,12 +18,20 @@
  *                                      size; never the text)
  *   DELETE /:id/code/file?path=<path>  delete it: { expectedVersion }, the same compare-and-set
  *   POST /:id/code/build               build the working tree against the stored draft; answers the
- *                                      report and the pin the editor saves into its draft
+ *                                      report and the pin the editor saves into its draft. { libraries? } is the
+ *                                      draft's pins on the organisation's libraries ({ name: release hash }) when the
+ *                                      editor has not saved them yet: only releases of the app's own organisation
+ *                                      build, and the pin answered carries them
  *   GET /:id/code/artifacts/:digest    a build's bundle, for the frame that draws the components
  *   POST /:id/code/check-model         before a data-model save: would the pinned code still type-check
  *                                      against { model }? Runs only when the model changes the code's
  *                                      types; stores nothing (buildWorker.mts trialTypecheck). One
  *                                      compiler run from the person's build budget (buildBudget.mts)
+ *   POST /:id/code/check-step          { code, language? }: the TypeScript of a code step of an action, checked by the
+ *                                      TypeScript 7 of the builds: { ok, diagnostics: [{ line, col, code, message }] }.
+ *                                      Not under the switch of code components (the step runs on the server); one
+ *                                      compiler run from the person's build budget; the owner's (writing code stays
+ *                                      with app management)
  *   POST /:id/code/errors              the app page reports failures of its code components:
  *                                      { errors: [{ component, buildId, kind }] }, classes only (no
  *                                      message, no value); counted for the watch after going live
@@ -48,6 +56,8 @@ import { buildReport, writeCodeFile } from '../../appStudio/code/codeTree.mts';
 import { codeBuildBudget } from '../../appStudio/code/buildBudget.mts';
 import { CODE_ERROR_KINDS, codeErrorCounter, reporterKey } from '../../appStudio/code/errorCounter.mts';
 import { codeComponentsRefusal } from '../../appStudio/codePolicy.mts';
+import { compileStepCode } from '../../appStudio/code/stepTypescript.mts';
+import { canonLibraryPins } from '../../appStudio/code/libraryPins.mts';
 import type { CodeStore } from '../../stores/studioAppCode/codeStore.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -68,6 +78,7 @@ const studioAppStore = nodeRequire('../../stores/studioAppStore.js') as {
 };
 const store = (): CodeStore => (nodeRequire('../../stores/studioAppCode/index.mts') as { codeStore: () => CodeStore }).codeStore();
 
+const { LIMITS } = nodeRequire('../../appStudio/componentSpecs/limits.js') as { LIMITS: { MAX_CODE_STEP_CHARS: number } };
 const APP_ID_TEXT = "The app id is the id in the app's address.";
 const PATH_TEXT = 'path is the path of a file in the code tree, such as components/OrderTimeline/index.tsx.';
 const SHA_TEXT = 'The artifact is named by the 64 hexadecimal characters of its sha256.';
@@ -86,7 +97,8 @@ const VERSION_TEXT = 'expectedVersion is the version of the file you edited (0 t
 const expectedVersion = z.number({ error: () => VERSION_TEXT }).int(VERSION_TEXT).min(0, VERSION_TEXT);
 const WriteBody = z.object({ text: z.string({ error: () => TEXT_TEXT }), expectedVersion }).strict();
 const DeleteBody = z.object({ expectedVersion: expectedVersion.min(1, VERSION_TEXT) }).strict();
-const NoBody = z.preprocess((v) => (v === undefined || v === null ? {} : v), z.object({}).strict());
+const LIBRARIES_TEXT = 'libraries is { <library name>: "sha256:<hash of a release>" }.';
+const BuildBody = z.preprocess((v) => (v === undefined || v === null ? {} : v), z.object({ libraries: z.record(z.string().max(60), z.string().max(80), { error: () => LIBRARIES_TEXT }).optional() }).strict());
 const ERRORS_TEXT = 'errors is a list of at most 20 { component, buildId, kind } entries.';
 const COMPONENT_TEXT = 'component is the name of a code component of the app.';
 const ErrorEntry = z.object({
@@ -95,6 +107,8 @@ const ErrorEntry = z.object({
     kind: z.enum(CODE_ERROR_KINDS),
 }).strict();
 const ErrorsBody = z.object({ errors: z.array(ErrorEntry, { error: () => ERRORS_TEXT }).min(1, ERRORS_TEXT).max(20, ERRORS_TEXT) }).strict();
+const CODE_TEXT = 'code is the source of the code step.';
+const CheckStepBody = z.object({ code: z.string({ error: () => CODE_TEXT }).min(1, CODE_TEXT).max(LIMITS.MAX_CODE_STEP_CHARS, `code is at most ${LIMITS.MAX_CODE_STEP_CHARS} characters.`), language: z.enum(['ts', 'js']).optional() }).strict();
 const { spendLimiter } = nodeRequire('../../utils/perUserRateLimit.js') as { spendLimiter: (o: { env: string; fallback: number; name: string }) => Handler };
 const errorReportLimiter = spendLimiter({ env: 'STUDIO_APP_CODE_ERROR_REPORTS_PER_MINUTE', fallback: 30, name: 'studio-app-code-errors' });
 
@@ -133,11 +147,12 @@ async function dataModelOf(app: StudioApp): Promise<unknown> {
  */
 async function freshness(app: StudioApp, build: BuildRow): Promise<{ stale: boolean; current: Obj | null }> {
     const def = app.definition || {};
-    const expected = expectedBuildId({ codeComponents: def.codeComponents, code: { tree: build.treeHash } }, await dataModelOf(app));
+    // The libraries are the ones the build was made with: moving a pin is the editor's own act and makes no build stale.
+    const expected = expectedBuildId({ codeComponents: def.codeComponents, code: { tree: build.treeHash, libraries: build.libraries } }, await dataModelOf(app));
     if (expected === null || expected === build.buildId) return { stale: false, current: null };
     const now = await store().getBuild(app.id, expected);
     if (!now) return { stale: true, current: null };
-    const pin: Obj = { tree: now.treeHash, build: now.buildId, schema: schemaHash(def.codeComponents) };
+    const pin: Obj = { tree: now.treeHash, build: now.buildId, schema: schemaHash(def.codeComponents), ...(Object.keys(now.libraries).length ? { libraries: now.libraries } : {}) };
     if (now.status === 'ok' && now.artifacts.bundle) pin.bundle = now.artifacts.bundle;
     return { stale: true, current: { ...summaryOf(now), pin } };
 }
@@ -289,9 +304,18 @@ async function deleteFile(req: Request, res: Response): Promise<void> {
 async function buildTree(req: Request, res: Response): Promise<void> {
     const app = await editableApp(req);
     const dataModel = await dataModelOf(app);
-    const outcome = await buildAppCode({ appId: app.id, orgId: app.organizationId ?? null, def: app.definition ?? {}, dataModel, userId: userIdOf(req), store: store() });
+    const asked = (req.body as { libraries?: Record<string, string> }).libraries;
+    let def: Obj = app.definition ?? {};
+    let libraries: Record<string, string> | undefined;
+    if (asked !== undefined) {
+        const problems: string[] = [];
+        libraries = canonLibraryPins(asked, (_code, _path, message) => problems.push(message));
+        if (problems.length) throw new HttpError(422, 'library_pin_invalid', problems[0]);
+        def = { ...def, code: { ...pinOf(def), ...(libraries ? { libraries } : { libraries: undefined }) } };
+    }
+    const outcome = await buildAppCode({ appId: app.id, orgId: app.organizationId ?? null, def, dataModel, userId: userIdOf(req), store: store() });
     res.set('Cache-Control', 'no-store');
-    res.json({ ...buildReport(outcome), pin: buildPin(outcome) });
+    res.json({ ...buildReport(outcome), pin: { ...buildPin(outcome), ...(libraries ? { libraries } : {}) } });
 }
 
 async function checkModel(req: Request, res: Response): Promise<void> {
@@ -302,7 +326,16 @@ async function checkModel(req: Request, res: Response): Promise<void> {
         return;
     }
     const body = req.body as { model: Obj };
-    res.json(await trialTypecheck({ appId: app.id, def: app.definition, dataModel: body.model, store: store() }));
+    res.json(await trialTypecheck({ appId: app.id, orgId: app.organizationId ?? null, def: app.definition, dataModel: body.model, store: store() }));
+}
+
+/** The TypeScript of a code step, checked: the same compile path the step takes when it runs. */
+async function checkStep(req: Request, res: Response): Promise<void> {
+    await ownedApp(req);
+    const body = req.body as { code: string; language?: 'ts' | 'js' };
+    const out = await compileStepCode({ language: body.language ?? 'ts', source: body.code });
+    res.set('Cache-Control', 'no-store');
+    res.json(out.ok ? { ok: true, diagnostics: [] } : { ok: false, diagnostics: out.diagnostics });
 }
 
 /** Per pinned build (the draft's, the published one's), the components the definition pinning it declares. */
@@ -346,6 +379,7 @@ codeRouter.get('/:id/code/file', requireAuth, validate({ params: AppParams, quer
 codeRouter.get('/:id/code/artifacts/:digest', requireAuth, validate({ params: ArtifactParams, query: NoQuery }), artifact);
 codeRouter.put('/:id/code/file', requireAuth, requireManageApps, validate({ params: AppParams, query: FileQuery, body: WriteBody }), writeFile);
 codeRouter.delete('/:id/code/file', requireAuth, requireManageApps, validate({ params: AppParams, query: FileQuery, body: DeleteBody }), deleteFile);
-codeRouter.post('/:id/code/build', requireAuth, requireManageApps, codeBuildBudget, validate({ params: AppParams, query: NoQuery, body: NoBody }), buildTree);
+codeRouter.post('/:id/code/build', requireAuth, requireManageApps, codeBuildBudget, validate({ params: AppParams, query: NoQuery, body: BuildBody }), buildTree);
 codeRouter.post('/:id/code/check-model', requireAuth, codeBuildBudget, validate({ params: AppParams, query: NoQuery, body: ModelBody }), checkModel);
+codeRouter.post('/:id/code/check-step', requireAuth, requireManageApps, codeBuildBudget, validate({ params: AppParams, query: NoQuery, body: CheckStepBody }), checkStep);
 codeRouter.post('/:id/code/errors', requireAuth, errorReportLimiter, validate({ params: AppParams, query: NoQuery, body: ErrorsBody }), reportErrors);

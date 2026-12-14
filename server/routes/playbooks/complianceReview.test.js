@@ -20,7 +20,7 @@ test('the review counts the app\'s public links from studio_app_public_pages', a
         runCompliancePhase: async () => ({ summary: 'ok', artifacts: { findings: [] } }),
     };
     const flow = {
-        phaseTier: async () => 'standard',
+        phaseTier: async () => 'thinking',
         savePhaseOutcome: async () => ({ ok: true, playbook: {} }),
     };
     const run = makeRunComplianceReview({ d, flow });

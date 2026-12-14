@@ -84,7 +84,7 @@ function assertAllowedHost(host) {
  */
 async function connectableCredentials(raw) {
     const creds = assertValidCredentials(raw);
-    const address = await assertReachableHost(creds.host);
+    const address = await assertReachableHost(creds.host, creds.port);
     return { ...creds, address };
 }
 

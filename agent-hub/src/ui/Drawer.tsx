@@ -26,14 +26,16 @@ interface DrawerProps {
     size?: 'default' | 'wide';
     /** On a phone (where it fills the screen) the close is a back arrow with this name ("Back to the chat"). */
     backLabel?: string;
+    /** false: the drawer works beside the page, not over it (no veil, the page stays usable); Modal `modal`. */
+    modal?: boolean;
 }
 
-export function Drawer({ open, onClose, title, children, footer, headerActions, size = 'default', backLabel }: DrawerProps) {
+export function Drawer({ open, onClose, title, children, footer, headerActions, size = 'default', backLabel, modal = true }: DrawerProps) {
     const { t } = useTranslation();
     const titleId = useId();
     const back = usePhone() && !!backLabel;
     return (
-        <Modal open={open} onClose={onClose} variant="bare" size="auto" placement="right" labelledBy={titleId} className={size === 'wide' ? 'max-w-[480px]' : 'max-w-[400px]'}>
+        <Modal open={open} onClose={onClose} variant="bare" size="auto" placement="right" modal={modal} labelledBy={titleId} className={size === 'wide' ? 'max-w-[480px]' : 'max-w-[400px]'}>
             <div data-side="right" className="flex h-full flex-col border-l border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] shadow-[var(--ui-shadow-float)]">
                 <header className={`flex h-[var(--ui-height-header)] shrink-0 items-center justify-between gap-2 border-b border-[var(--ui-border)] pr-2 ${back ? 'pl-2' : 'pl-4'}`}>
                     {back && <IconButton icon={ArrowLeft} label={backLabel as string} onClick={onClose} />}

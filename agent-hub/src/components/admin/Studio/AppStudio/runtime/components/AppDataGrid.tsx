@@ -3,6 +3,10 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import useDebouncedValue from '@/hooks/useDebouncedValue';
 import useTranslation from '@/hooks/useTranslation';
+import { scaledTableOf, scalesKey, withScale } from '../fieldScales';
+import { measureQuery } from '../measureBinding';
+import { effectiveMeasures } from '../resolveBinding';
+import type { DataBinding } from '../resolveBinding.types';
 import { usePagedSource, withPager } from '../pagedSource';
 import { useRuntime } from '../RuntimeContext';
 import { ErrorText, SkeletonLines, useStickyBinding } from '../uiBits';
@@ -21,6 +25,7 @@ import { rowKey, useGridEditQueue } from './grid/useGridEditQueue';
 import { useGridTableState } from './grid/useGridTableState';
 import { useRowSelectNotify } from './grid/useRowSelectNotify';
 import { useGridUiSelection } from './grid/useGridUiSelection';
+import ExportMenu from './ExportMenu';
 import type { GridRow } from './grid/gridTypes';
 import type { NodeProps } from './appNode.types';
 import type { DataGridProps } from './AppDataGrid.types';
@@ -53,7 +58,23 @@ export default function AppDataGrid({ node }: NodeProps<DataGridProps>) {
         if (fields.length) setServerFields(fields);
     };
     const search: GridSearch = { text, setText, onServer: !!serverFields };
-    return withPager(paged, <DataGridBody node={node} source={paged.result} search={search} />);
+    return (
+        <>
+            {props.exportable === true ? <GridExport node={node} /> : null}
+            {withPager(paged, <DataGridBody node={node} source={paged.result} search={search} />)}
+        </>
+    );
+}
+
+/** "Export" above a grid that reads measures: the file holds the rows of this grid's own read (the screen's filters included), as this viewer reads them. */
+function GridExport({ node }: Pick<NodeProps<DataGridProps>, 'node'>) {
+    const { t } = useTranslation();
+    const { mode, scope } = useRuntime();
+    const source = node.props?.source as DataBinding | undefined;
+    if (mode !== 'run' || !source || source.kind !== 'measures') return null;
+    const effective = effectiveMeasures(source, scope) as DataBinding | null | undefined;
+    if (!effective || effective.kind !== 'measures') return null;
+    return <div className="mb-1 flex justify-end"><ExportMenu nodeId={node.id} read={{ kind: 'measures', ...measureQuery(effective) }} name={t('studio_reports.export.file_name', 'Export')} /></div>;
 }
 
 /**
@@ -134,8 +155,12 @@ function DataGridBody({ node, source: resolved, search }: NodeProps<DataGridProp
     const cellPad = minimal ? (DENSITY_AIRY[density ?? ''] || DENSITY_AIRY.comfortable) : dens.cell;
     const divider = minimal || cards ? '' : ' border-b';
 
+    // A model table's number fields with fixed decimals write them that way (../fieldScales).
+    const scaledTable = scaledTableOf(props.source);
+    const scales = scalesKey(scaledTable);
+    const scaledDefs = useMemo(() => (scales ? colDefs.map((c) => withScale(c, scaledTable)) : colDefs), [colDefs, scaledTable, scales]);
     const { cols, columns } = useGridColumns({
-        colDefs, baseRows, isRun, onRowSelect: node.onRowSelect, runAction, now, clampLines, commitEdit, measureColumns: resolved.measureColumns, t,
+        colDefs: scaledDefs, baseRows, isRun, onRowSelect: node.onRowSelect, runAction, now, clampLines, commitEdit, measureColumns: resolved.measureColumns, t,
     });
 
     const table = useTable({

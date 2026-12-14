@@ -26,9 +26,9 @@ export const AI_AUTHORED_TYPES = new Set<string>();
  * an input for one is worse than rendering nothing: the builder fills it in,
  * the app ignores it, and there is no feedback anywhere. `refresh.actionId` is
  * the v2.0 field the runtime has always ignored (it reloads everything, or the
- * table/dataset named beside it).
+ * table/dataset named beside it). The language of a calculation is edited next to its source.
  */
-export const IGNORED_FIELDS = new Set(['refresh.actionId']);
+export const IGNORED_FIELDS = new Set(['refresh.actionId', 'code.language']);
 
 /**
  * Field names the product says differently than the schema does. `humanize`
@@ -49,6 +49,11 @@ export const FIELD_LABELS: Record<string, string[]> = {
     retry: ['studio_apps_edit.step_settings.field_retry', 'If it fails, try again'],
     onError: ['studio_apps_edit.step_settings.field_on_error', 'If it still fails'],
     failFast: ['studio_apps_flow_parallel.settings.fail_fast', 'Stop the other branches when one fails'],
+    inputs: ['studio_logic.script_inputs', 'Inputs'],
+    resultVar: ['studio_logic.script_output', 'Result'],
+    code: ['studio_logic.source', 'Source code'],
+    expr: ['studio_logic.condition', 'Expression'],
+    purpose: ['studio_logic.intent', 'Purpose'],
     timeoutMs: ['studio_apps_step_code.field.timeout_label', 'Time limit (ms)'],
     nodeId: ['studio_apps_ui_steps.fields.node', 'Component'],
     messageExpr: ['studio_apps_dynamic_text.field_message_expr', 'Message (formula)'],

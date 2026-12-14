@@ -167,6 +167,7 @@ jobs:
               - 'server/shared/blockTemplate/{index,parse,sanitize,serialize,vocabulary,render,frame,dom,interpolation}.mjs'
               # required by componentSpecs/objectShapes.js (the code component's shape)
               - 'server/appStudio/code/codeComponents.mts'
+              - 'server/appStudio/code/libraryPins.mts'
               # required by componentSpecs/limits.js (the app's size budgets), and what it requires
               - 'server/appStudio/appBudgets.mts'
               - 'server/utils/envNumber.mts'

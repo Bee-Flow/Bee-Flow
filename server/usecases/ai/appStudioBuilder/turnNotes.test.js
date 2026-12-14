@@ -74,6 +74,28 @@ test('the context of "Bewerken" on a measure names the measure and the tools tha
     assert.match(note, /app_upsert_measure/);
 });
 
+test('the context of "Bewerken" on a visual of a report names the visual and the props that change how it behaves', () => {
+    const context = sanitizeEditorContext({ kind: 'visual', nodeId: 'cmp_chart001', screenId: 'scr_sales001' });
+    assert.deepStrictEqual(context, { kind: 'visual', nodeId: 'cmp_chart001', screenId: 'scr_sales001' });
+    const note = renderEditorContextNote(context);
+    assert.match(note, /visual to change: cmp_chart001/);
+    assert.match(note, /app_update_component/);
+    assert.match(note, /interactions, drill and drillTarget/);
+});
+
+test('the context of "Bewerken" on a step of a model table names the table, the step and its kind', () => {
+    const context = sanitizeEditorContext({ kind: 'recipeStep', tableId: 'tbl_mod001', stepIndex: 2, stepKind: 'filter', ignored: 'x' });
+    assert.deepStrictEqual(context, { kind: 'recipeStep', tableId: 'tbl_mod001', stepIndex: 2, stepKind: 'filter' });
+    const note = renderEditorContextNote(context);
+    assert.match(note, /recipe step to change: step 3 \(filter\) of the model table tbl_mod001/);
+    assert.match(note, /app_get_data_model/);
+    // A column for this step goes to the card in the query editor of this table, so the call names the table and the step.
+    assert.match(note, /app_propose_column \{ tableId: "tbl_mod001", upTo: 2, name, expr \}/);
+    assert.match(note, /card in the query editor/);
+    assert.equal(sanitizeEditorContext({ kind: 'recipeStep', tableId: 'tbl_mod001', stepIndex: -1 })?.stepIndex, undefined);
+    assert.equal(sanitizeEditorContext({ kind: 'recipeStep', tableId: 'tbl_mod001', stepIndex: 1.5 })?.stepIndex, undefined);
+});
+
 test('the context of "Bewerken" on a code file names the file and the tools that change and build it', () => {
     const context = sanitizeEditorContext({ kind: 'codeFile', filePath: 'components/OrderTable/index.tsx' });
     assert.deepStrictEqual(context, { kind: 'codeFile', filePath: 'components/OrderTable/index.tsx' });

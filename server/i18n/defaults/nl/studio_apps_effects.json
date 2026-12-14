@@ -139,7 +139,8 @@
     "studio_apps_effects.phrase_wait_seconds": "wacht {count} seconden",
     "studio_apps_effects.phrase_wait_one_second": "wacht 1 seconde",
     "studio_apps_effects.phrase_wait_until": "wacht tot een bepaald moment",
-    "studio_apps_effects.phrase_while": "herhaalt stappen zolang een voorwaarde klopt"
+    "studio_apps_effects.phrase_while": "herhaalt stappen zolang een voorwaarde klopt",
+    "studio_apps_effects.phrase_send_view": "mailt een rapport naar genoemde mensen"
   },
   "sameAsEnglish": [
     "studio_apps_effects.join_head",

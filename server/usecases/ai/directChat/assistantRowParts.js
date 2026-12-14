@@ -7,24 +7,11 @@
 /** @typedef {ReturnType<typeof import('../../../routes/ai/directChat/turnState').createTurnState>} Turn */
 
 /**
- * Session-skill bootstrap header and the per-turn pipeline snapshot.
+ * The per-turn pipeline snapshot of the chat-local session skills.
  * @param {Record<string, unknown>} assistantSave
- * @param {Pick<Turn, 'bootstrappedSessionSkills' | 'sessionSkills' | 'activatedSessionSkillIds' | 'completedSessionSkillIds' | 'sessionSkillsCompletions'>} p
+ * @param {Pick<Turn, 'sessionSkills' | 'activatedSessionSkillIds' | 'completedSessionSkillIds' | 'sessionSkillsCompletions'>} p
  */
-function attachSessionSkills(assistantSave, { bootstrappedSessionSkills, sessionSkills, activatedSessionSkillIds, completedSessionSkillIds, sessionSkillsCompletions }) {
-    // Record the bootstrap so the UI can render a "Created N chat-local
-    // skills" header above this assistant reply when reloaded.
-    if (bootstrappedSessionSkills && Array.isArray(sessionSkills) && sessionSkills.length > 0) {
-        assistantSave.sessionSkillsBootstrap = {
-            state: 'done',
-            skills: sessionSkills.map(s => ({
-                id: s.id,
-                name: s.name,
-                description: s.description || '',
-                icon: s.icon || '🧩',
-            })),
-        };
-    }
+function attachSessionSkills(assistantSave, { sessionSkills, activatedSessionSkillIds, completedSessionSkillIds, sessionSkillsCompletions }) {
     // Per-turn pipeline snapshot: reloaded conversations replay the timeline
     // per assistant message instead of every old turn snapping to the final
     // activation state (chip states and the "✓ Step N — summary" rows).

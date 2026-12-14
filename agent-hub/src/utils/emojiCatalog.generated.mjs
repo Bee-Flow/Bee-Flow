@@ -94,7 +94,6 @@ const EMOJI_CATEGORIES = [
         entries: [
             { id: 'tier.auto',      label: 'Auto',            defaultEmoji: '🔀' },
             { id: 'tier.fast',      label: 'Fast',            defaultEmoji: '⚡' },
-            { id: 'tier.standard',  label: 'Flow (standard)', defaultEmoji: '🐝' },
             { id: 'tier.swarm',     label: 'Swarm',           defaultEmoji: '🐝🐝' },
             { id: 'tier.thinking',  label: 'Think',           defaultEmoji: '🧠' },
             { id: 'tier.writer',    label: 'Write',           defaultEmoji: '✍️' },

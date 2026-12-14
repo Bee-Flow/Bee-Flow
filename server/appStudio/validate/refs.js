@@ -189,7 +189,7 @@ function checkTableSource(tableId, path, ctx, label, { codePrefix = 'binding' } 
  * @param {string} label
  */
 function checkTableWritable(tableId, path, ctx, label, { codePrefix = 'binding' } = {}) {
-    if (!ctx.dataTableSources || typeof tableId !== 'string' || !tableId) return;
+    if (typeof tableId !== 'string' || !tableId || require('./layerTableChecks.mts').refusedModelWrite(ctx, pushDataRef, { tableId, path, label, codePrefix }) || !ctx.dataTableSources) return;
     const source = ctx.dataTableSources.get(tableId);
     if (source === undefined || source === null) return; // own storage: the app decides
     // A `source` that is not an object, or an unknown kind, has already been reported by
@@ -319,7 +319,7 @@ function checkFieldRef(tableId, fieldKey, path, ctx, label, { codePrefix = 'bind
     }
     const suggestion = pickClosestId(fieldKey, Array.from(fields));
     pushDataRef(ctx, {
-        code: `${codePrefix}.unknown_field`, severity: 'error', path,
+        code: `${codePrefix}.unknown_field`, severity: 'error', path, msg: require('./unknownFieldWords.mts').unknownFieldMsg(ctx, tableId, fieldKey, fields), // `msg`: what a person reads, by names
         message: `${label} references field ${JSON.stringify(fieldKey)} which is not on table ${JSON.stringify(tableId)}.`,
         hint: suggestion ? `Did you mean "${suggestion}"?` : `Fields on the table: ${Array.from(fields).join(', ') || '(none)'}${allowSystem ? `; system columns (${SYSTEM_COLUMNS.join(', ')}) also resolve` : ''}.`,
     });

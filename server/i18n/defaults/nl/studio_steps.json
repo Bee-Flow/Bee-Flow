@@ -1,0 +1,32 @@
+{
+  "translations": {
+    "studio_steps.choice.pivot": "Waarden omzetten in kolommen",
+    "studio_steps.fn.count": "Aantal",
+    "studio_steps.fn.first": "Eerste",
+    "studio_steps.fn.max": "Hoogste",
+    "studio_steps.fn.min": "Laagste",
+    "studio_steps.fn.sum": "Totaal",
+    "studio_steps.group.columns": "Kolommen",
+    "studio_steps.group.combine": "Combineren",
+    "studio_steps.group.over_rows": "Over rijen",
+    "studio_steps.group.reshape": "Hervormen",
+    "studio_steps.group.rows": "Rijen",
+    "studio_steps.model.hint": "Splits een deel af in een eigen tabel met de knop boven de rijen. Houd de geschiedenis van een kolom bij in haar paneel: klik op haar naam.",
+    "studio_steps.model.picture": "Een momentopname maken per dag, week of maand",
+    "studio_steps.pivot.add_value": "Deze waarde toevoegen",
+    "studio_steps.pivot.by": "Eén rij per",
+    "studio_steps.pivot.column": "Kolom waarvan de waarden kolommen worden",
+    "studio_steps.pivot.fn": "Hoe ze samen te nemen",
+    "studio_steps.pivot.found": "Gevonden in de voorbeeldrijen (hoogstens {n}).",
+    "studio_steps.pivot.hint": "Eén rij per gekozen kolom, en een kolom per gekozen waarde. Een waarde die niet gekozen is, valt weg. Een tabel met deze stap wordt in zijn geheel ververst.",
+    "studio_steps.pivot.name": "Naam van de kolom voor {value}",
+    "studio_steps.pivot.none_found": "De voorbeeldrijen tonen geen waarden van deze kolom. Typ er hieronder een.",
+    "studio_steps.pivot.typed": "Andere waarde",
+    "studio_steps.pivot.value": "Kolom met de waarden",
+    "studio_steps.pivot.values": "Waarden die kolommen worden",
+    "studio_steps.step.pivot": "Waarden van {column} omzetten in de kolommen {names}: {fn} van {value}, één rij per {by}"
+  },
+  "sameAsEnglish": [
+    "studio_steps.group.model"
+  ]
+}

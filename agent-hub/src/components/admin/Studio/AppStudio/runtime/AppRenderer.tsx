@@ -9,9 +9,10 @@ import './css/themeScope.css';
 import './app-tokens.css';
 import { appDesignProps } from './appDesign';
 import AppSection from './AppSection';
+import { actionResults } from './code/actionResult';
 import { APP_COMPONENT_TYPES } from './componentRegistry';
 import { FieldDisabledContext } from './formContext';
-import NodeErrorBoundary from './nodeError';
+import NodeErrorBoundary, { nodeSignature } from './nodeError';
 import { evalBoolFlag, evalVisibility } from './nodeVisibility';
 import { resolveBinding } from './resolveBinding';
 import { RuntimeProvider, ScopeProvider, DEFAULT_RUNTIME, buildScope, rowKey, useRuntime, type ExpressionScope, type RuntimeValue } from './RuntimeContext';
@@ -86,21 +87,6 @@ function UnknownType({ type }: UnknownTypeProps) {
             <span>{t('studio_apps_runtime.renderer.unknown_component', 'Unknown component: {type}', { type: String(type) })}</span>
         </div>
     );
-}
-
-/**
- * Cheap content signature for the error boundary: a node whose props/style
- * change gets a fresh signature so a boundary that previously caught a crash
- * resets and re-renders the corrected node. Children have their own boundaries,
- * so they don't need to factor in here. Uses the SOURCE node (not the
- * computed-props one) so the reset semantics match the authored definition.
- */
-function nodeSignature(node: AppNode) {
-    try {
-        return `${node.type} ${JSON.stringify(node.props)} ${JSON.stringify(node.style)}`;
-    } catch {
-        return String(node.id);
-    }
 }
 
 // ── Formula evaluation (never throws — tryEvaluate degrades) ────────────────
@@ -308,7 +294,7 @@ function RenderNode({ node, scope, NodeWrapper, mode }: RenderNodeProps) {
         return nodeScope === runtime.scope ? bare : <ScopeProvider scope={nodeScope}>{bare}</ScopeProvider>;
     }
 
-    const { className, style } = resolveNodeStyle(conditional.node, { design: runtime.appDesign });
+    const { className, style } = resolveNodeStyle(effectiveNode, { design: runtime.appDesign });
     const cellStyle = hidden ? { ...style, opacity: 0.4 } : style;
 
     const interactive = tileClickProps(node, mode, runtime.runAction, enabled.disabled);
@@ -350,6 +336,7 @@ export default function AppRenderer({
     screenParams,
     initialUi = null,
 }: AppRendererProps) {
+    const { t } = useTranslation();
     const screen = useMemo(() => {
         const screens = definition?.screens || [];
         return screens.find((s) => s.id === screenId)
@@ -392,6 +379,7 @@ export default function AppRenderer({
     const appFormat = definition?.format ?? null;
     const linkHosts = Array.isArray(definition?.allowedLinkHosts) ? (definition.allowedLinkHosts as string[]) : null;
     const [appCode, appCodeComponents] = [definition?.code ?? null, definition?.codeComponents ?? null]; // schema 4: code pin, declared components
+    const results = useMemo(() => appCodeComponents ? actionResults(definition?.actions) : undefined, [appCodeComponents, definition?.actions]);
     const runtimeValue = useMemo<RuntimeValue>(() => ({
         mode: mode === 'edit' ? 'edit' : 'run',
         selectedNodeId,
@@ -420,9 +408,9 @@ export default function AppRenderer({
         initialUi: initialUi && typeof initialUi === 'object' ? initialUi : null,
         appFormat,
         linkHosts,
-        appCode, appCodeComponents, navigate: typeof navigate === 'function' ? navigate : null,
+        appCode, appCodeComponents, actionResults: results, navigate: typeof navigate === 'function' ? navigate : null,
         scope: baseScope,
-    }), [mode, selectedNodeId, selectedNodeIds, onSelectNode, recentlyAddedIds, actionState, dataState, runAction, registerFormValue, currentUser, previewRole, setVar, appDesignContext, initialUi, appFormat, linkHosts, appCode, appCodeComponents, navigate, baseScope]);
+    }), [mode, selectedNodeId, selectedNodeIds, onSelectNode, recentlyAddedIds, actionState, dataState, runAction, registerFormValue, currentUser, previewRole, setVar, appDesignContext, initialUi, appFormat, linkHosts, appCode, appCodeComponents, results, navigate, baseScope]);
 
     // The item templates of list rows and kanban cards (./itemTemplate.tsx, schema 3) render
     // their nodes through this renderer, so they are ordinary cells with the per-row scope.
@@ -495,9 +483,7 @@ export default function AppRenderer({
                                 from their role), and to them nothing is being
                                 "previewed" — say what it means for them instead. */}
                             <span>
-                                {mode === 'edit'
-                                    ? 'This screen isn’t visible to the previewed role.'
-                                    : 'You don’t have access to this page. Ask whoever shared this app if you need it.'}
+                                {mode === 'edit' ? t('studio_apps_runtime.screen_hidden_preview', 'This screen isn’t visible to the previewed role.') : t('studio_apps_runtime.screen_hidden_live', 'You don’t have access to this page. Ask whoever shared this app if you need it.')}
                             </span>
                         </div>
                     ) : null}

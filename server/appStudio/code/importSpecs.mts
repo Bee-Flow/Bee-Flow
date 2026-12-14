@@ -117,5 +117,14 @@ export function importSpecifiers(text: string): Specifier[] {
 export function importRefusal(file: string, spec: string, modules: readonly string[]): string | null {
     if ((spec.startsWith('./') || spec.startsWith('../')) && joinTreePath(file, spec) !== null && !spec.includes('\\')) return null;
     if (modules.includes(spec)) return null;
+    if (libraryFileOf(spec, modules)) return null;
     return `"${spec}" cannot be imported: app code imports its own files with a relative path ('./Row') and these modules: ${modules.join(', ')}.`;
+}
+
+/** A file of a library the app pins (`@org/<name>/<file>`, `@org/<name>` itself is a module): no "." or ".." segment. */
+function libraryFileOf(spec: string, modules: readonly string[]): boolean {
+    if (!spec.startsWith('@org/')) return false;
+    const slash = spec.indexOf('/', '@org/'.length);
+    if (slash < 0 || !modules.includes(spec.slice(0, slash))) return false;
+    return spec.slice(slash + 1).split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..');
 }

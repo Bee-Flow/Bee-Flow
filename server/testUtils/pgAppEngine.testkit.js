@@ -21,7 +21,7 @@ function usePgAppEngine(test) {
         h.pg = newPglite();
         await h.pg.exec(`CREATE TABLE studio_apps (
             id TEXT PRIMARY KEY, user_id TEXT NOT NULL, engine TEXT NOT NULL DEFAULT 'sqlite',
-            db_sha256 TEXT DEFAULT '', db_size BIGINT DEFAULT 0, updated_at TIMESTAMPTZ DEFAULT NOW())`);
+            db_sha256 TEXT DEFAULT '', db_size BIGINT DEFAULT 0, updated_at TIMESTAMPTZ DEFAULT NOW(), twin_of TEXT)`);
         h.engine = createPgAppEngine({
             runQuery: h.rawQuery,
             getClient: async () => ({ query: h.rawQuery, release: () => {} }),

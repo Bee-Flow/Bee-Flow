@@ -95,11 +95,11 @@ router.post('/chat/webpage/stream', requireAuth, validate({ body: WebpageTurnBod
 
     let tiers = await getEUAwareTiers({ userOrgId: userOrgForTiers, userId });
 
-    // Which tier: core/llm/resolveTurnModel — `standard` is read as `fast`,
+    // Which tier: core/llm/resolveTurnModel — a retired tier reads as its replacement,
     // `auto` is classified, a tier the person's groups do not allow is refused.
     const turnTier = await resolveTurnTier({
         modelTier, message, tiers, userId, userOrgId: userOrgForTiers,
-        surface: 'WebpageChat', standardIsFast: true,
+        surface: 'WebpageChat',
     });
     if (turnTier.refusal) return res.status(turnTier.refusal.status).json({ error: turnTier.refusal.error, code: turnTier.refusal.code });
     const resolvedTier = turnTier.tier;

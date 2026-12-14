@@ -122,7 +122,7 @@ describe('when show_visual is offered', () => {
     test('the organisation setting is off by default: no row means not offered', async () => {
         require('./richVisualsSetting.mts').forgetRichVisuals();
         const offered = await visual.visualToolOffered({
-            a2uiUi: true, tier: 'standard', orgId: 'o1',
+            a2uiUi: true, tier: 'thinking', orgId: 'o1',
             orgAllows: (orgId) => require('./richVisualsSetting.mts').richVisualsEnabled(orgId, { getConfig: async () => null }),
         });
         assert.strictEqual(offered, false);

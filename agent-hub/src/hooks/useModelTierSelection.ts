@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useModelTiersQuery, type ModelTierConfig, type ModelTierMap } from '../api/queries/modelTiers';
 import scopedStorage from '../utils/scopedStorage';
+import { readRetiredTier } from '../utils/retiredTiers';
 
 export type { ModelTierConfig, ModelTierMap };
 
@@ -43,7 +44,8 @@ export default function useModelTierSelection(
     const [selectedTier, setSelectedTier] = useState<string>(
         () => {
             const previous = legacyStorageKey && scopedStorage.getItem(legacyStorageKey);
-            return scopedStorage.getItem(storageKey) || (previous && previous !== 'auto' ? previous : defaultTier);
+            // A remembered retired tier (`standard`, the Flow tier) is the tier that replaced it.
+            return readRetiredTier(scopedStorage.getItem(storageKey) || (previous && previous !== 'auto' ? previous : defaultTier));
         },
     );
 
@@ -53,7 +55,7 @@ export default function useModelTierSelection(
 
     const tierKeys = Object.keys(modelTiers);
     if (tierKeys.length > 0 && !tierKeys.includes(selectedTier)) {
-        setSelectedTier([defaultTier, 'auto'].find(tier => tierKeys.includes(tier)) ?? tierKeys[0]);
+        setSelectedTier([readRetiredTier(selectedTier), defaultTier, 'auto'].find(tier => tierKeys.includes(tier)) ?? tierKeys[0]);
     }
 
     return { modelTiers, selectedTier, setSelectedTier };

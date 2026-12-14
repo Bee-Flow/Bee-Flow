@@ -130,7 +130,8 @@ const KINDS = [
         objects: objectsSql(
             `o.id, o.name, o.user_id AS owner, o.created_at, o.is_published AS published,
              ${audience('o.is_published', 'o.shared_groups')} AS audience, o.published_at`,
-            'FROM studio_apps o LEFT JOIN users u ON u.id = o.user_id',
+            // A test twin of an app (studio_apps.twin_of) is no app anyone uses.
+            'FROM (SELECT * FROM studio_apps WHERE twin_of IS NULL) o LEFT JOIN users u ON u.id = o.user_id',
             inOrg('o.organization_id'),
         ),
         // An action run in the app, by the person who clicked (never a draft or dry run).

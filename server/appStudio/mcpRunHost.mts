@@ -41,6 +41,11 @@ export type RunReport = {
     background?: { lockKey: string | null; progressVar: string | null };
     /** The run log row of this run (app_get_run reads it). */
     runId?: string;
+    /**
+     * A step that writes rows reached the executor in a test twin: the twin is put back after the
+     * test. Counted by the run itself, so it holds when the report of the steps stopped at its cap.
+     */
+    wroteRows?: true;
 };
 export type RunOutcome = RunReport | { error: string; _fixHint?: string };
 
@@ -95,6 +100,15 @@ export type RunOnceOptions = {
      * recorded in `captured` and never run. Implies dryRun.
      */
     test?: boolean;
+    /**
+     * A saved test in the app's test twin (goLive/twin.mts): `target.app` is the twin, the steps
+     * that write rows run there (their `test` answer is `run`), as `viewer` (the twin's own owner,
+     * a persona or the anonymous visitor, never the app's owner), and every write names a person
+     * as its origin so the draft's record triggers count as `fired` (triggers/wouldFire.mts).
+     * Without it a test never writes: those steps are recorded as `wouldWrite`. In it they run, and
+     * are listed in `wouldWrite` all the same, so a check on what an action writes holds in both places.
+     */
+    twin?: { viewer: Obj };
 };
 
 /** What a saved test recorded instead of doing it: mails, writes (records and files) and other effects. */
@@ -109,31 +123,46 @@ export function emptyCapture(): Capture {
 
 export type Run = {
     target: RunTarget; deps: Deps; limits: RunLimits; opts: RunOnceOptions;
-    reports: StepReport[]; reportTruncated: boolean; charged: boolean; chargedHere: boolean;
+    reports: StepReport[]; reportTruncated: boolean; charged: boolean; chargedHere: boolean; wroteRows?: boolean;
     reads: number; mocked: number; current: string; deadline: number; w: WalkState;
     captured?: Capture;
 };
 
+/** Who a run acts as: the owner of the target, or in a test twin the test's own viewer. */
+function viewerOfRun(run: Run): { id: string; role: unknown; viewer: Obj } {
+    const { app } = run.target;
+    const twin = run.opts.twin;
+    if (twin) return { id: String(twin.viewer.id), role: twin.viewer.role ?? null, viewer: twin.viewer };
+    return { id: app.userId, role: 'owner', viewer: { id: app.userId, role: 'owner', organizationId: app.organizationId || null } };
+}
+
 function ctxFor(run: Run, w: WalkState): Obj {
     const { app, def } = run.target;
+    const who = viewerOfRun(run);
     return {
-        viewerId: app.userId, actionId: run.opts.actionId, viewerName: null, viewerEmail: null,
-        role: 'owner', orgId: app.organizationId || null, dryRun: run.opts.dryRun === true,
+        viewerId: who.id, actionId: run.opts.actionId, viewerName: null, viewerEmail: null,
+        role: who.role, orgId: app.organizationId || null, dryRun: run.opts.dryRun === true,
         formValues: w.form, vars: w.vars, params: w.params,
         ...(w.error ? { error: w.error } : {}),
-        // A mocked trigger root (scope.trigger); no writeSource, so a test's writes start no record trigger.
+        // A mocked trigger root (scope.trigger). Outside a twin no writeSource, so nothing a run writes
+        // starts a record trigger; in a twin a person writes, and the draft's triggers count as fired.
         ...(w.trigger ? { trigger: w.trigger } : {}),
+        ...(run.opts.twin ? { writeSource: { kind: 'user' } } : {}),
         variables: Array.isArray(def.variables) ? def.variables : null,
         aiWebSearch: webSearchOn(def),
         item: w.item, index: w.index, value: w.value,
-        viewer: { id: app.userId, role: 'owner', organizationId: app.organizationId || null },
+        viewer: who.viewer,
     };
 }
 
 function resolveFor(run: Run, binding: unknown, ctx: Obj, scope: unknown): Promise<unknown> {
     const { app, model } = run.target;
+    // In a test twin a data binding reads as the test's viewer (a persona and its role), as the
+    // code step does; outside a twin the owner runs, so the owner reads.
+    const who = run.opts.twin ? viewerOfRun(run) : null;
     return resolveRunBinding(binding, {
         app, model, ctx, scope, maxRows: MAX_LOOP_ITERATIONS,
+        ...(who ? { reader: { viewer: who.viewer, role: who.role === null || who.role === undefined ? null : String(who.role) } } : {}),
         readData: run.deps.readData, resolveBinding: run.deps.resolveBinding,
         where: run.current,
         onNote: (text) => { if (run.w.notes.size < 50) run.w.notes.add(text); },
@@ -212,6 +241,17 @@ function captureInto(list: CaptureList, item: Obj): void {
     if (list.items.length < MAX_CAPTURED) list.items.push(item);
 }
 
+/** What a write step writes, as `wouldWrite` lists it: its table, the values it sets, a transaction's steps. */
+async function writeItem(run: Run, step: Step, f: StepEvent, ctx: Obj): Promise<Obj> {
+    const kind = String(step.kind);
+    const children = kind === 'transaction' && Array.isArray(step.steps) ? step.steps : null;
+    return {
+        path: f.path, kind, tableId: short(step.tableId),
+        ...(RECORD_WRITES.includes(kind) ? await wouldWriteFor(run, step, ctx) : {}),
+        ...(children ? { steps: children.slice(0, 50).map((c) => ({ kind: isObject(c) ? short(c.kind, 40) : null, tableId: isObject(c) ? short(c.tableId) : null })) } : {}),
+    };
+}
+
 /** A `capture` step in a saved test: what it would send, write or start is recorded; it never runs. */
 async function captureStep(run: Run, step: Step, f: StepEvent, ctx: Obj): Promise<Decision> {
     const kind = String(step.kind);
@@ -221,13 +261,15 @@ async function captureStep(run: Run, step: Step, f: StepEvent, ctx: Obj): Promis
         captureInto(captured.sent, item);
         return { run: false, status: 'skipped', reason: 'test: recorded in sent, never sent', code: 'skip_test_send', result: { wouldSend: item } };
     }
+    if (kind === 'send_view') {
+        // A delivery of a report: recorded with the number of people it names, never sent and never read for anyone.
+        const named = Array.isArray(step.recipients) ? step.recipients.length : 0;
+        const item = { path: f.path, kind, recipients: named, ...(typeof step.screenId === 'string' ? { screenId: short(step.screenId, 80) } : {}), content: step.content === 'threshold' ? 'threshold' : 'screen' };
+        captureInto(captured.sent, item);
+        return { run: false, status: 'skipped', reason: 'test: recorded in sent, never sent', code: 'skip_test_send', result: { wouldSend: item } };
+    }
     if (RECORD_WRITES.includes(kind) || FILE_KINDS.includes(kind) || kind === 'transaction') {
-        const children = kind === 'transaction' && Array.isArray(step.steps) ? step.steps : null;
-        const item: Obj = {
-            path: f.path, kind, tableId: short(step.tableId),
-            ...(RECORD_WRITES.includes(kind) ? await wouldWriteFor(run, step, ctx) : {}),
-            ...(children ? { steps: children.slice(0, 50).map((c) => ({ kind: isObject(c) ? short(c.kind, 40) : null, tableId: isObject(c) ? short(c.tableId) : null })) } : {}),
-        };
+        const item = await writeItem(run, step, f, ctx);
         captureInto(captured.wouldWrite, item);
         return { run: false, status: 'skipped', reason: 'test: recorded in wouldWrite, nothing written', code: 'skip_test_write', result: { wouldWrite: item } };
     }
@@ -236,11 +278,16 @@ async function captureStep(run: Run, step: Step, f: StepEvent, ctx: Obj): Promis
     return { run: false, status: 'skipped', reason: `test: recorded in effects; ${kind} is never run by a test`, code: 'skip_test_effect', result: { effect: item } };
 }
 
+/** A step that writes rows of the app: it runs in a test twin only, and is recorded anywhere else. */
+export const writesRows = (kind: unknown): boolean => RECORD_WRITES.includes(String(kind)) || kind === 'transaction';
+
 /** The decision of a saved test: the step's `test` answer, never the dry-run rules. */
 async function decideTest(run: Run, step: Step, f: StepEvent, ctx: Obj): Promise<Decision> {
     const answer = testAnswerOf(step.kind);
     if (answer === 'skip') return decideStep(step, true, f.loop !== null);
-    if (answer === 'capture') return captureStep(run, step, f, ctx);
+    if (answer === 'capture' || (writesRows(step.kind) && !run.opts.twin)) return captureStep(run, step, f, ctx);
+    // In the twin a write runs, and is listed all the same: `wouldWrite` counts the writes of the run wherever it ran.
+    if (writesRows(step.kind)) captureInto((run.captured ??= emptyCapture()).wouldWrite, await writeItem(run, step, f, ctx));
     // run (the code sandbox) and mock (the walker asks mockFor first; executeFor refuses an unmocked one).
     if (step.writeTo === undefined) return { run: true, step };
     const { writeTo: _dropped, ...rest } = step;
@@ -266,10 +313,17 @@ async function executeFor(run: Run, step: Step, f: StepEvent, w: WalkState): Pro
     const { dryRun, userId } = run.opts;
     // A saved test runs only what its `test` answer lets it: an unmocked `mock` step never reaches the executor.
     if (run.opts.test && testAnswerOf(step.kind) !== 'run') return needsMock(f);
+    // And it writes rows in a test twin only, whatever decided before.
+    if (run.opts.test && writesRows(step.kind) && !run.opts.twin) {
+        return { ok: false, code: 'not_in_twin', retryable: false, error: `${f.path} (${f.kind}) writes rows: a test writes only in the test copy of the app.` };
+    }
     if (step.kind === 'send_email' && (dryRun || f.loop !== null || step.mode !== 'draft')) {
         return { ok: false, error: 'send_email is not allowed here', retryable: false };
     }
-    if (!run.charged) {
+    const twinWrite = Boolean(run.opts.twin) && writesRows(step.kind);
+    if (twinWrite) run.wroteRows = true;
+    // A write in the test twin costs nothing (no model, nothing outside): it takes no paid run.
+    if (!run.charged && !twinWrite) {
         if (!run.deps.takeBudget(userId, run.deps.now())) return rateLimitedStep(run, f);
         run.charged = true;
         run.chargedHere = true;

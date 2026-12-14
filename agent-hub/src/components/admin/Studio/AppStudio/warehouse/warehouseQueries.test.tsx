@@ -1,7 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderHookWithClient } from '@/test/render';
-import { useWarehouse, useWarehouseChange, useWarehouseRuns } from './warehouseQueries';
+import { useFinishedRuns, useWarehouse, useWarehouseChange, useWarehouseRuns } from './warehouseQueries';
 import { fakeApi, RUN, VIEW } from './warehouse.testkit';
 
 /**
@@ -22,6 +23,23 @@ describe('warehouse queries', () => {
         const reads = api.runs.mock.calls.length;
         await vi.advanceTimersByTimeAsync(15_000);
         expect(api.runs.mock.calls.length).toBe(reads);
+    });
+
+    it('invalidates the graph, previews and app data when the observed job ends without polling itself', async () => {
+        const { result, rerender } = renderHookWithClient((status: string) => {
+            useFinishedRuns('one', [{ id: 'm', lastRun: RUN({ status }) }], 'refresh');
+            return useQueryClient();
+        }, { initialProps: 'queued' });
+        const keys = [
+            ['studio-warehouse-models', 'one'], ['studio-warehouse-models', 'one', 'preview', 'm'],
+            ['studio-warehouse-models', 'one', 'graph'], ['studio-app-data', 'one'], ['studio-app-data', 'two'],
+        ];
+        for (const key of keys) result.current.setQueryData(key, {});
+        const invalid = () => keys.map((k) => result.current.getQueryState(k)?.isInvalidated);
+        rerender('running');
+        expect(invalid()).toEqual([false, false, false, false, false]);
+        rerender('done');
+        expect(invalid()).toEqual([false, true, true, true, false]);
     });
 
     it('a change refused because the source was removed in another window reads the list again', async () => {

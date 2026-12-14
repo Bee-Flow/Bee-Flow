@@ -241,7 +241,7 @@ const DATA_VOCABULARY_MARKS = Object.freeze({
         measures: Object.freeze({
             since: 4,
             modelVersion: 2,
-            shape: '[{ id: "msr_<hex>", key, name?, table, agg: { fn, field? | expr?, orderBy?, per? }, where?: [{ field | path, op, value }], dateField?, grain?, format?: { style, currency?, decimals? } } '
+            shape: '[{ id: "msr_<hex>", key, name?, table, agg: { fn, field? | expr?, orderBy?, per? }, where?: [{ field | path, op, value }], dateField?, grain?, format?: { style, currency?, decimals? }, variants?: ["lastYear" | "monthToDate" | "yearToDate" | "changeLastYearPct" | "last12Months"], versionOf? } '
                 + '| { id, key, name?, calc: "<expression over measure keys>", params?: [{ name, type: "number", default }], format? }]',
             description: 'A number defined once that every chart, stat and AI answer reads alike. '
                 + 'Revenue, open orders, a balance: one measure per idea, never a dataset per level of detail. '
@@ -250,7 +250,9 @@ const DATA_VOCABULARY_MARKS = Object.freeze({
                 + 'dateField is the date it is read over; grain the finest date level it may be split by. '
                 + 'A calculation (calc) combines measures, its params and numbers with + - * /, comparisons, CASE WHEN, coalesce, abs, round, greatest and least; a division by zero is empty. '
                 + 'A path (customer.region) follows single relations. A measure never reads a raw or linked table, and it is hidden from a role that may not read any field it reads. '
-                + 'Read them with a binding { kind: "measures", measures: [<key> | { measure, variant?, share?, ignore?, as? }, …], by?: [{ path } | { date, level }], filters?, range?, topN? }.',
+                + 'variants are time switches on the measure (they need the calendar and a dateField); each makes a figure read as the entry { measure, time: <switch> } ("Revenue, last year"). '
+                + 'versionOf names the measure this one is a version of (the same with an extra condition): it follows that measure\'s variants and holds none of its own. '
+                + 'Read them with a binding { kind: "measures", measures: [<key> | { measure, time } | { measure, variant?, share?, ignore?, as? }, …], by?: [{ path } | { date, level }], filters?, range?, topN? }.',
         }),
         calendar: Object.freeze({
             since: 4,

@@ -8,6 +8,8 @@
  */
 import type { Measure, MeasureModel } from './measuresModel';
 import { entryKey, measuresOf } from './measuresModel';
+import type { TimeVariant } from './timeVariantModel';
+import { legacyOf, ownSwitches } from './timeVariantModel';
 
 type Obj = Record<string, unknown>;
 const isObject = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -21,6 +23,7 @@ export type FilterOp = typeof FILTER_OPS[number];
 export interface FilterDraft { field: string; op: FilterOp; value: string }
 
 export interface MeasureDraft {
+    format?: Measure['format'];
     name: string;
     /** The table's key (or id, when the measure named it so). */
     table: string;
@@ -29,12 +32,27 @@ export interface MeasureDraft {
     /** The date field its numbers are split and compared over; '' for none. */
     dateField: string;
     filters: FilterDraft[];
+    /** Its time switches (timeVariantModel.ts); a version's follow its parent and are not here. */
+    variants: TimeVariant[];
+    /** For a new version of a measure: that measure's key. */
+    versionOf?: string;
 }
 
 interface Field { key?: string; name?: string; type?: string; computed?: { type?: string } }
-interface Table { id?: string; key?: string; name?: string; fields?: Field[] }
+interface Table { id?: string; key?: string; name?: string; fields?: Field[]; layer?: string; source?: unknown }
 
 const tablesOf = (model: MeasureModel | null | undefined): Table[] => (Array.isArray(model?.tables) ? model.tables as Table[] : []);
+
+/**
+ * Whether a measure may count `table` (the server's measurePaths.tableRefusal): never loaded raw
+ * data, which a model table shapes first, nor a table linked from elsewhere.
+ */
+const isMeasurable = (table: Table | undefined): boolean => !!table && table.layer !== 'raw' && (table.source === undefined || table.source === null);
+
+/** The tables the form offers for a measure: the ones it may count. */
+export function measurableTables(model: MeasureModel | null | undefined): Table[] {
+    return tablesOf(model).filter(isMeasurable);
+}
 
 /** The table a reference names, by its id or its key. */
 export function tableByRef(model: MeasureModel | null | undefined, ref: string): Table | undefined {
@@ -77,25 +95,43 @@ const isFieldClause = (c: unknown): c is { field: string; op: string; value?: un
     isObject(c) && typeof c.field === 'string' && typeof c.op === 'string' && (FILTER_OPS as readonly string[]).includes(c.op)
     && (c.value === undefined || ['string', 'number', 'boolean'].includes(typeof c.value));
 
-/** The draft of a new measure on the first table of the model. */
+/** The draft of a new measure on the first table of the model a measure may count. */
 function newDraft(model: MeasureModel | null | undefined): MeasureDraft {
-    const first = tablesOf(model)[0];
+    const first = measurableTables(model)[0];
     const table = first?.key || first?.id || '';
-    return { name: '', table, fn: 'sum', field: fieldsForFn(first, 'sum')[0]?.key ?? '', dateField: dateFieldsOfTable(first)[0]?.key ?? '', filters: [] };
+    return { name: '', table, fn: 'sum', field: fieldsForFn(first, 'sum')[0]?.key ?? '', dateField: dateFieldsOfTable(first)[0]?.key ?? '', filters: [], variants: [] };
 }
 
-/** The draft of a measure, or of a new one on the first table of the model. */
+/** The draft of a measure, or of a new one on the first table of the model a measure may count. */
 export function draftOf(m: Measure | null, model: MeasureModel | null | undefined): MeasureDraft {
     if (!m) return newDraft(model);
     const where = Array.isArray(m.where) ? m.where : [];
     return {
         name: m.name || '',
+        ...(m.format ? { format: m.format } : {}),
         table: m.table || '',
         fn: m.agg?.fn || 'count',
         field: m.agg?.field || '',
         dateField: m.dateField || '',
         filters: where.filter(isFieldClause).map((c) => ({ field: c.field, op: c.op as FilterOp, value: c.value === undefined ? '' : String(c.value) })),
+        variants: m.versionOf ? [] : ownSwitches(m, model),
     };
+}
+
+/**
+ * The draft of a new version of `parent`: the same rule, which the person narrows with one more
+ * condition; it follows the parent's switches.
+ */
+export function versionDraftOf(parent: Measure, model: MeasureModel | null | undefined): MeasureDraft {
+    const own = draftOf(parent, model);
+    return { ...own, name: '', variants: [], versionOf: parent.key };
+}
+
+/** The `variants` a measure saves with: written once it has switches, or had a list, or old datasets folded into it. */
+function variantsToSave(draft: MeasureDraft, before: Measure | null, model: MeasureModel | null | undefined): { variants?: TimeVariant[] } {
+    if (draft.versionOf || before?.versionOf) return {};
+    const had = Array.isArray(before?.variants) || (before ? !!legacyOf(model, before.key)?.datasets.length : false);
+    return draft.variants.length || had ? { variants: [...draft.variants] } : {};
 }
 
 /** The clauses of a measure's own `where` the form leaves as they are: a list of values, a field through a relation. */
@@ -140,12 +176,16 @@ export function whereOf(draft: MeasureDraft, model: MeasureModel | null | undefi
 }
 
 /** What the draft lacks before it saves, as keys of the plain sentences the form shows. */
-export function draftProblems(draft: MeasureDraft, model: MeasureModel | null | undefined): Array<'name' | 'table' | 'field' | 'filter'> {
-    const out: Array<'name' | 'table' | 'field' | 'filter'> = [];
+export function draftProblems(draft: MeasureDraft, model: MeasureModel | null | undefined): Array<'name' | 'table' | 'table_kind' | 'field' | 'filter' | 'date'> {
+    const out: Array<'name' | 'table' | 'table_kind' | 'field' | 'filter' | 'date'> = [];
     if (!draft.name.trim()) out.push('name');
-    if (!tableByRef(model, draft.table)) out.push('table');
+    const table = tableByRef(model, draft.table);
+    if (!table) out.push('table');
+    else if (!isMeasurable(table)) out.push('table_kind');
     else if (draft.fn !== 'count' && !draft.field) out.push('field');
     if (draft.filters.some((f) => !f.field || (needsValue(f.op) && f.value.trim() === ''))) out.push('filter');
+    // A time switch counts over a date: the panel asks which one.
+    if (draft.variants.length && !draft.dateField) out.push('date');
     return out;
 }
 
@@ -161,11 +201,15 @@ function aggOf(draft: MeasureDraft, before: Measure | null): NonNullable<Measure
 }
 
 export function measureFromDraft(draft: MeasureDraft, before: Measure | null, model: MeasureModel | null | undefined): Measure {
-    const { agg: _a, where: oldWhere, dateField: _d, name: _n, table: _t, ...rest } = before ?? ({ key: '' } as Measure);
+    const { agg: _a, format: _format, where: oldWhere, dateField: _d, name: _n, table: _t, variants: _v, ...rest } = before ?? ({ key: '' } as Measure);
     const agg = aggOf(draft, before);
     const other = Array.isArray(oldWhere) ? oldWhere.filter((c) => !isFieldClause(c)) : [];
     const where = [...whereOf(draft, model), ...other];
-    const out: Measure = { ...rest, key: before?.key ?? '', name: draft.name.trim(), table: draft.table, agg, ...(where.length ? { where } : {}), ...(draft.dateField ? { dateField: draft.dateField } : {}) };
+    const out: Measure = {
+        ...rest, key: before?.key ?? '', name: draft.name.trim(), table: draft.table, agg, ...(where.length ? { where } : {}), ...(draft.dateField ? { dateField: draft.dateField } : {}),
+        ...(draft.format ? { format: draft.format } : {}),
+        ...variantsToSave(draft, before, model), ...(!before && draft.versionOf ? { versionOf: draft.versionOf } : {}),
+    };
     if (!before) delete (out as Partial<Measure>).key;
     return out;
 }
@@ -227,7 +271,7 @@ export const screensUsingDataset = (definition: unknown, datasetId: string): str
 /** Whether a measures read rests on the calendar: a comparison, a running total, a range. */
 function readsCalendar(v: Obj): boolean {
     if (!readsMeasures(v)) return false;
-    return v.range !== undefined || v.measures.some((e) => isObject(e) && isObject(e.variant));
+    return v.range !== undefined || v.measures.some((e) => isObject(e) && (isObject(e.variant) || e.time !== undefined));
 }
 
 /** The screens that read numbers the calendar makes: a variant, or a saved variant among `variantDatasets`. */

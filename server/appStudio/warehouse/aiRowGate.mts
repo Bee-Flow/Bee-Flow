@@ -30,6 +30,12 @@ export function layerRowsRefusal(table: unknown): { error: string; _fixHint: str
     if (!isLayerTable(table)) return null;
     const t = table as Obj;
     const name = String(t.name || t.key || t.id);
+    if (t.layer === 'model') {
+        return {
+            error: `"${name}" is a model table: its refresh writes it, and its rows are not sent to the AI model this way.`,
+            _fixHint: 'Read it with app_query_data { tableId } (its personal columns come as a profile), or change its recipe. app_get_data_model shows the model table\'s fields.',
+        };
+    }
     return {
         error: `"${name}" is a raw table: its rows are loaded from a source and are not sent to the AI model this way.`,
         _fixHint: 'Read it with app_query_data { tableId } (its personal columns come as a profile), or use an app table. app_get_data_model shows the raw table\'s fields and row count.',

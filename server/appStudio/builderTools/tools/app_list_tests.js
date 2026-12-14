@@ -8,7 +8,7 @@ module.exports = {
     schema: {
         type: 'object',
         properties: {
-            kind: { type: 'string', enum: ['action'], description: 'Only tests of this kind.' },
+            kind: { type: 'string', enum: ['action', 'component', 'load', 'recipe', 'measure'], description: 'Only tests of this kind.' },
             status: { type: 'string', enum: ['passed', 'failed', 'error', 'infra', 'not_run'], description: 'Only tests with this last status.' },
         },
     },

@@ -65,7 +65,7 @@ async function settle(): Promise<void> {
 
 const PAYLOAD: SendTurnPayload = {
     message: 'Hello',
-    modelTier: 'standard',
+    modelTier: 'thinking',
     attachments: [],
     webSearchEnabled: false,
     memoryWriteEnabled: false,

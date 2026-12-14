@@ -373,3 +373,14 @@ describe('responsive visibility — hideBelow/hideAbove', () => {
         expect(mediaOf('app-hide-above-lg')).toContain('(min-width: 1280px)');
     });
 });
+
+describe('Framed chart and grid', () => {
+    it.each(['chart', 'data_grid'])('resolves a themed panel for %s when requested', (type) => {
+        const node = { type, style: { span: 5 }, props: { framed: true } };
+        const frame = resolveNodeStyle(node);
+        expect(frame.className).toContain('app-surface');
+        expect(frame.style).toMatchObject({ padding: spaceSteps(3), background: 'var(--bg-card)', borderRadius: 'var(--app-radius)' });
+        expect(resolveNodeStyle({ ...node, props: { framed: false } })).toEqual(resolveNodeStyle({ style: node.style }));
+        expect(resolveNodeStyle({ ...node, type: 'text' }).style.padding).toBeUndefined();
+    });
+});

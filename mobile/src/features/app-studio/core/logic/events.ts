@@ -7,6 +7,8 @@
  * which exist in both dictionaries. Pinned by logicRows.lockstep.test.ts.
  */
 
+import { slotActionIds } from '@/features/app-studio/mirror/definition/clientTriggers.mjs';
+import { operationEvent } from '@/features/app-studio/mirror/operationEvents';
 import { TYPE_EVENT_LISTS } from '@/features/app-studio/mirror/typeEventLists';
 
 import type { Translate } from '../msg';
@@ -15,8 +17,22 @@ import type { AppNode } from '../types';
 
 export { TYPE_EVENT_LISTS };
 
+export function triggerWhen(t: Translate, kind: unknown): string {
+    switch (kind) {
+        case 'schedule': return t('app_studio.logic.when_schedule', 'On a schedule');
+        case 'webhook': return t('app_studio.logic.when_webhook', 'When a webhook arrives');
+        case 'app_event': return t('app_studio.logic.when_app_event', 'When data in the app changes');
+        case 'app_trigger': return t('app_studio.logic.when_app_trigger', 'When this app calls it');
+        case 'agent_call': return t('app_studio.logic.when_agent_call', 'When an agent calls it');
+        case 'manual': return t('app_studio.logic.when_manual', 'When someone runs it by hand');
+        default: return t('app_studio.logic.when_other_trigger', 'When its own trigger fires');
+    }
+}
+
 /** An event slot, in the words a person reads it in. An unknown slot reads as its name. */
-export function eventText(t: Translate, event: string): string {
+export function eventText(t: Translate, event: string, type?: string): string {
+    const specific = operationEvent(t, type, event);
+    if (specific) return specific;
     switch (event) {
         case 'onClick': return t('app_studio.inspector.when_clicked', 'When clicked');
         case 'onSubmit': return t('app_studio.inspector.when_submitted', 'When submitted');
@@ -47,8 +63,7 @@ export function eventSlotsOf(node: AppNode | null | undefined): string[] {
     const slots = eventsForType(node?.type);
     for (const event of NODE_EVENTS) {
         if (slots.includes(event)) continue;
-        const wired = node?.[event];
-        if (typeof wired === 'string' && wired) slots.push(event);
+        if (slotActionIds(node?.[event]).length) slots.push(event);
     }
     return slots;
 }

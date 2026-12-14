@@ -53,7 +53,7 @@ async function resolveAndPrewarmShield({ agent, userId, messages, config }, d) {
     return dlpShield;
 }
 
-/** @typedef {{ agent: AgentRow, agentId: string, userId: string, userMessage: string, userAuth?: UserAuth, messageMetadata?: MessageMetadata, tools: ToolDef[], validProjectId: string | null, onEvent: OnEvent, conversation?: ConversationRow, isStandardTier: boolean }} BuildPromptWithMemoryArgs */
+/** @typedef {{ agent: AgentRow, agentId: string, userId: string, userMessage: string, userAuth?: UserAuth, messageMetadata?: MessageMetadata, tools: ToolDef[], validProjectId: string | null, onEvent: OnEvent, conversation?: ConversationRow }} BuildPromptWithMemoryArgs */
 /**
  * MEMORY INTEGRATION and the two system-prompt halves.
  *
@@ -68,14 +68,10 @@ async function resolveAndPrewarmShield({ agent, userId, messages, config }, d) {
  * becomes system[0], the block the Claude adapter puts the 1h cache_control
  * breakpoint on); `volatileSystemPrompt` carries everything that legitimately
  * changes per turn and is sent as a later, uncached system block. Anything
- * appended later must pick the right one. effectiveTier/isStandardTier are
- * computed above tool assembly (skill-app allowlist needs them);
- * buildSystemPrompt reuses the same values so attached skills are treated as
- * dynamic-on-demand on the Flow tier, mirroring how direct chat handles its
- * session skills.
+ * appended later must pick the right one.
  * @param {BuildPromptWithMemoryArgs} param0
  */
-async function buildPromptWithMemory({ agent, agentId, userId, userMessage, userAuth, messageMetadata, tools, validProjectId, onEvent, conversation, isStandardTier }, d) {
+async function buildPromptWithMemory({ agent, agentId, userId, userMessage, userAuth, messageMetadata, tools, validProjectId, onEvent, conversation }, d) {
     const memoryPolicy = await d.resolveMemoryPolicy({
         userId,
         orgId: messageMetadata?.userOrgId || userAuth?.userOrgId || agent.organization_id || null,
@@ -89,7 +85,7 @@ async function buildPromptWithMemory({ agent, agentId, userId, userMessage, user
 
     const isStrictKnowledge = agent.config?.strictKnowledge === true;
     const _promptHalves = await d.withPhase(onEvent, 'building_prompt', null, () =>
-        d.buildSystemPrompt({ agent, tools, userId, messageMetadata, memoryContext, isStrictKnowledge, forceDynamicSkills: isStandardTier })
+        d.buildSystemPrompt({ agent, tools, userId, messageMetadata, memoryContext, isStrictKnowledge })
     );
     return {
         memoryPolicy, memoryUsed: memoryUsedOut.items, isStrictKnowledge,

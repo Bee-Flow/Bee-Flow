@@ -4,7 +4,7 @@ import { decideTier, isDowngrade, promptPrefixTokens, stickyTier, type StickySet
 
 const ON: StickySettings = { sticky: true, downgradeIdleMs: 300_000, escalateMin: 0.6 };
 const NOW = 1_800_000_000_000;
-const POOL = ['fast', 'thinking', 'deep_thinking', 'writer', 'standard', 'vision'];
+const POOL = ['fast', 'thinking', 'deep_thinking', 'writer', 'vision'];
 
 function prev(tier: string, extra: Partial<PreviousTurnTier> = {}): PreviousTurnTier {
     return { tier, model: `m-${tier}`, at: NOW - 30_000, prefixTokens: 30_000, ...extra };

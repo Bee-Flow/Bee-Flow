@@ -29,6 +29,8 @@ const isAppWrite = (sql) => {
     if (s.includes("SET LANE = 'PUBLISHED' WHERE SUMMARY")) return false;
     // ...and stamps the newest of them with the live version number.
     if (s.startsWith('UPDATE STUDIO_APP_VERSIONS V SET PUBLISHED_VERSION = A.PUBLISHED_VERSION')) return false;
+    // ...and keeps one test copy per app before its unique index (stores/studioApp/testFixtures.mts TWIN_UNIQUE_DDL).
+    if (s.startsWith('DELETE FROM STUDIO_APPS D') && s.includes('D.TWIN_OF IS NOT NULL')) return false;
     return (s.startsWith('INSERT') || s.startsWith('UPDATE') || s.startsWith('DELETE')) && s.includes('STUDIO_APP');
 };
 
