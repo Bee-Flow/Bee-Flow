@@ -45,20 +45,25 @@ function aiActState(r: Readiness, check: AiActCheckResult | undefined): State {
     return r.aiAct.status === 'valid' ? 'ok' : r.aiAct.status === 'prohibited' ? 'failed' : 'todo';
 }
 
+function testResult(test: Readiness['lastTest'], t: T, version?: number | null): ReadinessItem {
+    if (!test) return { key: 'test', state: 'todo', label: t('automations.ready.test_none', 'Not tested yet') };
+    if (version != null && test.version !== version) {
+        return { key: 'test', state: 'todo', label: t('automation_canvas.test_current', 'Test v{version} before publishing', { version }) };
+    }
+    const ago = agoText(test.at, t);
+    const base = test.ok ? t('automations.ready.test_ok', 'Last test passed') : t('automations.ready.test_failed', 'Last test failed');
+    return { key: 'test', state: test.ok ? 'ok' : 'failed', label: ago ? `${base} · ${ago}` : base };
+}
+
 /** The checklist rows of GET /:id/readiness, in the order the rail and the go-live dialog show them. */
-export function readinessItems(r: Readiness, t: T, check?: AiActCheckResult): ReadinessItem[] {
+export function readinessItems(r: Readiness, t: T, check?: AiActCheckResult, version?: number | null): ReadinessItem[] {
     const out: ReadinessItem[] = [];
     out.push(r.stepsComplete.ok
         ? { key: 'steps', state: 'ok', label: t('automations.ready.steps_ok', 'All steps filled in') }
         : { key: 'steps', state: 'todo', label: r.stepsComplete.issues > 0
             ? t('automations.ready.steps_todo_n', '{n} steps still need something', { n: r.stepsComplete.issues })
             : t('automations.ready.steps_todo', 'Some steps still need something') });
-    if (!r.lastTest) out.push({ key: 'test', state: 'todo', label: t('automations.ready.test_none', 'Not tested yet') });
-    else {
-        const ago = agoText(r.lastTest.at, t);
-        const base = r.lastTest.ok ? t('automations.ready.test_ok', 'Last test passed') : t('automations.ready.test_failed', 'Last test failed');
-        out.push({ key: 'test', state: r.lastTest.ok ? 'ok' : 'failed', label: ago ? `${base} · ${ago}` : base });
-    }
+    out.push(testResult(r.lastTest, t, version));
     if (aiActVisible(r)) {
         const state = aiActState(r, check);
         out.push({

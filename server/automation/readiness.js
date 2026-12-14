@@ -28,13 +28,14 @@
 const { collectPinnedNodes } = require('./portability');
 
 /** Run statuses that are still going; a test that is still running has no verdict yet. */
-const UNFINISHED = new Set(['running', 'queued', 'pending', 'awaiting_approval', 'awaiting_input', 'paused']);
+const UNFINISHED = new Set(['running', 'queued', 'pending', 'awaiting_approval', 'awaiting_input', 'awaiting_form', 'awaiting_confirm', 'paused']);
 
 function isObject(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
 
 /** A run the builder started to try the automation: the Test button (isTest) or a dry run. */
 function isTestRun(run) {
-    return !!run && (run.isTest === true || run.mode === 'dry_run');
+    return !!run && (run.isTest === true || run.mode === 'dry_run')
+        && run.triggerKind !== 'manual_step' && run.profile?.origin !== 'builder_step' && !run.profile?.stopAfterStepId;
 }
 
 /** The newest finished test run, from a newest-first list. */
@@ -101,4 +102,4 @@ function computeReadiness({ automation, validation, runs = [], aiAct }) {
     };
 }
 
-module.exports = { computeReadiness, lastTestOf, stepsCompleteOf, isTestRun };
+module.exports = { unfinishedTestStatuses: Object.freeze([...UNFINISHED]), computeReadiness, lastTestOf, stepsCompleteOf, isTestRun };

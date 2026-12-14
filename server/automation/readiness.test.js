@@ -59,6 +59,15 @@ test('the AI Act check blocks only when required and not valid', () => {
     assert.strictEqual(valid.aiAct.expiresAt, '2027-01-01T00:00:00.000Z');
 });
 
+test('lastTest: a waiting form and a test of one step are not verdicts on the workflow', () => {
+    const row = { id: 'one', isTest: true, status: 'success' };
+    assert.equal(lastTestOf([
+        { ...row, status: 'awaiting_form' }, { ...row, status: 'awaiting_confirm' },
+        { ...row, profile: { stopAfterStepId: 'target' } },
+        { ...row, profile: { origin: 'builder_step' } }, { ...row, triggerKind: 'manual_step' },
+    ]), null);
+});
+
 test('lastTest: the newest finished Test or dry run, live runs and running tests skipped', () => {
     const runs = [
         { id: 'r5', isTest: true, status: 'running', startedAt: '2026-09-28T10:05:00Z' },

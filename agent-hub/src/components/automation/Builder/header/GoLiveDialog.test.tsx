@@ -92,6 +92,8 @@ describe('GoLiveDialog', () => {
     });
 
     it.each([
+        ['a successful test of another version', readiness({ ok: true, at: null, version: 4, status: 'success' }), 'The last successful test does not cover this version.'],
+        ['a successful test with an unknown version', readiness({ ok: true, at: null, status: 'success' }), 'The last successful test does not cover this version.'],
         ['a failed test', readiness({ ok: false, at: new Date().toISOString(), version: 4, status: 'error' }), 'The last test failed.'],
         ['no test at all', readiness(null), 'This automation has not been tested yet.'],
         ['checks that could not be read', null, 'The checks could not be loaded, so this version counts as not tested.'],

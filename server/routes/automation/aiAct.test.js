@@ -74,7 +74,7 @@ const router = makeAiActRouter({
     store: {
         getAutomation: async (id) => state.automations[id] || null,
         listSharesForAutomation: async (id) => state.shares[id] || [],
-        getRunsForAutomation: async (id) => state.runs[id] || [],
+        getLastTestForAutomation: async (id) => state.runs[id]?.[0] || null,
     },
     getUser: async (id) => state.users[id] || null,
     hasPermission: async () => false,

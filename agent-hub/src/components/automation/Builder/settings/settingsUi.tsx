@@ -11,6 +11,7 @@ export type SaveFn = (patch: Record<string, unknown>) => Promise<unknown> | unkn
 
 /** The builder's automation row, as far as the Settings page reads it. */
 export interface SettingsAutomation {
+    version?: number;
     id?: string;
     title?: string;
     description?: string | null;

@@ -8,7 +8,7 @@ const { initDB, run, getOne, getAll, pool } = require('./core');
 const { rowToRun, fromJsonb } = require('./rowMappers');
 const { buildRunUpdate } = require('./runUpdate');
 const { projectOrgRun } = require('./orgRunRow');
-const { JOURNEY_LATERAL, ORG_SCOPE_JOIN, buildRunFilterWhere } = require('./runsFilter');
+const { JOURNEY_LATERAL, JOURNEY_HEAD_ONLY, ORG_SCOPE_JOIN, buildRunFilterWhere } = require('./runsFilter');
 const { RUN_FACET_AUTOMATIONS_CAP, getRunFacetsForUser, getRunFacetsForAutomation, getRunFacetsForOrg, getRunCountForUserSince, getRecentRunStatusesForUser, getRunCountsForProjects } = require('./runsStats');
 const { recordRunStep, recordRunStepWith, getRunSteps, getRunsInChain, getRunStepsForChain, getLatestRunInChain, getRunStepsForRuns } = require('./runsSteps');
 const { bestEffort } = require('../../utils/bestEffort');
@@ -87,6 +87,36 @@ async function getRunsForAutomation(automationId, { limit = 50 } = {}) {
         [automationId, limit],
     );
     return rows.map(rowToRun);
+}
+
+/**
+ * The last finished whole-workflow test. Match readiness.isTestRun, use a
+ * journey's final status and never fetch trigger payloads or result data.
+ * A busy workflow can have thousands of scheduled runs since its last test.
+ * @param {string} automationId
+ * @param {readonly string[]} unfinished
+ */
+async function getLastTestForAutomation(automationId, unfinished) {
+    await initDB();
+    const row = await getOne(
+        `SELECT r.id, r.version, r.started_at, r.is_test, r.mode, j.status, j.finished_at
+           FROM automation_runs r ${JOURNEY_LATERAL}
+          WHERE r.automation_id = $1 AND ${JOURNEY_HEAD_ONLY}
+            AND (r.is_test OR r.mode = 'dry_run')
+            AND r.trigger_kind IS DISTINCT FROM 'manual_step'
+            AND (r.run_profile->>'origin') IS DISTINCT FROM 'builder_step'
+            AND (r.run_profile->>'stopAfterStepId') IS NULL
+            AND j.status <> ALL($2::text[])
+          ORDER BY r.started_at DESC NULLS LAST, r.id DESC
+          LIMIT 1`,
+        [automationId, unfinished],
+    );
+    if (!row) return null;
+    return {
+        id: row.id, version: row.version, status: row.status, isTest: row.is_test, mode: row.mode,
+        startedAt: row.started_at ? new Date(row.started_at).toISOString() : null,
+        finishedAt: row.finished_at ? new Date(row.finished_at).toISOString() : null,
+    };
 }
 
 // Map a run row (joined to its automation) to the FE shape used by the
@@ -339,7 +369,7 @@ async function saveRunTokenMap(runId, tokenMap) {
     return rowCount > 0;
 }
 
-module.exports = { createRun, createRunWith, getRun, getRunsForAutomation, getRecentRunsForUser, listRunsForUser, listRunsForOrg, listRunsForAutomation, getRunFacetsForUser, getRunFacetsForOrg, getRunFacetsForAutomation, getRunCountForUserSince, getRecentRunStatusesForUser, getRunCountsForProjects, touchRunHeartbeat, getActiveRunsForUser, updateRun, requestCancelRun, recordRunStep, recordRunStepWith, getRunSteps, getRunStepsForRuns, getRunsInChain, getRunStepsForChain, getLatestRunInChain, getRunTokenMap, saveRunTokenMap, encodeRunCursor, decodeRunCursor, buildRunFilterWhere, rowToOrgRunRow, RUN_FACET_AUTOMATIONS_CAP };
+module.exports = { getLastTestForAutomation, createRun, createRunWith, getRun, getRunsForAutomation, getRecentRunsForUser, listRunsForUser, listRunsForOrg, listRunsForAutomation, getRunFacetsForUser, getRunFacetsForOrg, getRunFacetsForAutomation, getRunCountForUserSince, getRecentRunStatusesForUser, getRunCountsForProjects, touchRunHeartbeat, getActiveRunsForUser, updateRun, requestCancelRun, recordRunStep, recordRunStepWith, getRunSteps, getRunStepsForRuns, getRunsInChain, getRunStepsForChain, getLatestRunInChain, getRunTokenMap, saveRunTokenMap, encodeRunCursor, decodeRunCursor, buildRunFilterWhere, rowToOrgRunRow, RUN_FACET_AUTOMATIONS_CAP };
 
 /**
  * @typedef {{ automationId: string, version?: number | null, userId: string, triggerKind: string, triggerPayload?: unknown,

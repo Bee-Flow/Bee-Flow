@@ -38,7 +38,7 @@ export default function ReadinessRail({ automation, onOpenSection, extrasClassNa
     // save refetches the checklist (readinessStamp).
     const stamp = readinessStamp(automation);
     const readiness = useReadiness(id, stamp);
-    const r = readiness.data;
+    const r = readiness.isError ? undefined : readiness.data;
     const showAiAct = !!id && aiActVisible(r);
     const check = useAiActCheck(showAiAct ? id : null, stamp);
 
@@ -53,7 +53,7 @@ export default function ReadinessRail({ automation, onOpenSection, extrasClassNa
             <div className="p-3.5 rounded-xl bg-[var(--bg-secondary)] flex flex-col gap-2">
                 <h3 className="font-semibold">{t('automations.ready.title', 'Ready to activate?')}</h3>
                 <RailStatus saved={!!id} loading={readiness.isLoading} failed={readiness.isError} />
-                {r && <ReadinessChecklist items={readinessItems(r, t, check.data)} onOpenSection={onOpenSection} />}
+                {r && <ReadinessChecklist items={readinessItems(r, t, check.data, automation?.version)} onOpenSection={onOpenSection} />}
             </div>
         </div>
     );

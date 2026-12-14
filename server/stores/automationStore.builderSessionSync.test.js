@@ -133,6 +133,31 @@ const { postgresSkipReason } = require('../testUtils/requirePostgres');
             { code: 'automation_changed' });
     });
 
+    await withRow(null, async ({ id, userId }) => {
+        const { unfinishedTestStatuses } = require('../automation/readiness');
+        const last = () => store.getLastTestForAutomation(id, unfinishedTestStatuses);
+        const start = async opts => (await store.createRun({ automationId: id, userId, triggerKind: 'dry_run', mode: 'dry_run', version: 1, ...opts })).id;
+        const status = (rid, state) => pool.query('UPDATE automation_runs SET status = $2, finished_at = NOW() WHERE id = $1', [rid, state]);
+        const root = await start({ triggerPayload: { mustStayPrivate: true } });
+        await status(root, 'awaiting_form');
+        assert.equal(await last(), null);
+        const child = await start({ rootRunId: root, parentRunId: root });
+        await status(root, 'success');
+        assert.equal(await last(), null, 'a successful handoff is not a successful test');
+        await status(child, 'error');
+        await status(await start({ mode: 'live', isTest: true, triggerKind: 'manual_step' }), 'success');
+        await status(await start({ runProfile: { stopAfterStepId: 's1' } }), 'success');
+        await pool.query(`INSERT INTO automation_runs
+            (id, automation_id, version, user_id, trigger_kind, mode, status, started_at)
+            SELECT gen_random_uuid(), $1, 1, $2, 'schedule', 'live', 'success', NOW() FROM generate_series(1,105)`, [id, userId]);
+        const result = await last();
+        assert.equal(result.id, root);
+        assert.equal(result.status, 'error');
+        assert.equal(result.version, 1);
+        assert.equal('triggerPayload' in result, false);
+        assert.equal('summary' in result, false);
+    });
+
     console.log('automationStore.builderSessionSync.test.js: all tests passed');
     process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

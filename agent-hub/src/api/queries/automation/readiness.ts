@@ -217,14 +217,14 @@ export function readinessStamp(a: { version?: unknown; updatedAt?: unknown; desc
     return `${String(a.version ?? '')}|${String(a.updatedAt ?? '')}|${described}`;
 }
 
-export function useReadiness(id: string | null | undefined, stamp = '') {
+export function useReadiness(id: string | null | undefined, stamp = '', { fresh = false } = {}) {
     return useQuery({
         queryKey: [...automationReadinessKeys.readiness(id || ''), stamp],
         queryFn: ({ signal }) => fetchReadiness(id as string, signal),
         enabled: !!id,
         staleTime: 15_000,
         retry: false,
-        placeholderData: (prev) => prev,
+        refetchOnMount: fresh ? 'always' : true,
     });
 }
 

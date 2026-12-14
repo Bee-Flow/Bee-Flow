@@ -57,11 +57,14 @@ export function putsNewVersionLive(live: LiveState, action: GoLiveKind): boolean
  * Checks that could not be read count as "not tested": the dialog cannot
  * vouch for a test it did not see.
  */
-function untestedReason(readiness: Readiness | undefined, failed: boolean, t: T, saved = true): string | null {
+function untestedReason(readiness: Readiness | undefined, failed: boolean, t: T, saved: boolean, version: number | null): string | null {
     if (!saved) return t('automations.golive.anyway_none', 'This automation has not been tested yet.');
     if (failed || !readiness) return t('automations.golive.anyway_unknown', 'The checks could not be loaded, so this version counts as not tested.');
     if (!readiness.lastTest) return t('automations.golive.anyway_none', 'This automation has not been tested yet.');
     if (!readiness.lastTest.ok) return t('automations.golive.anyway_failed', 'The last test failed.');
+    if (version == null || version !== readiness.lastTest.version) {
+        return t('automation_canvas.other_test', 'The last successful test does not cover this version.');
+    }
     return null;
 }
 
@@ -99,7 +102,7 @@ function ChecksSection({ automationId, stamp, readiness, failed, loading, workin
             <h3 className="font-semibold">{t('automations.golive.checks_title', 'Before it goes live')}</h3>
             {loading && <p className="text-[var(--text-tertiary)]">{t('automations.ready.loading', 'Checking…')}</p>}
             {failed && <p role="alert" className="text-[var(--error)]">{t('automations.golive.checks_failed', 'The checks could not be loaded.')}</p>}
-            {readiness && <ReadinessChecklist items={readinessItems(readiness, t, check.data)} />}
+            {readiness && <ReadinessChecklist items={readinessItems(readiness, t, check.data, workingVersion)} />}
             {tested != null && workingVersion != null && tested !== workingVersion && (
                 <p className="text-[var(--text-secondary)]" data-testid="golive-tested-on">
                     {t('automations.golive.tested_on', 'The last test ran on v{tested}, not on v{version}.', { tested, version: workingVersion })}
@@ -144,9 +147,9 @@ function useGoLiveState(automation: GoLiveRow | null, action: GoLiveKind) {
     const live = liveStateOf(id ? automation : { ...automation, neverLive: true });
     const stamp = readinessStamp(automation);
     const newVersion = putsNewVersionLive(live, action);
-    const readiness = useReadiness(newVersion ? id : null, stamp);
-    const loading = newVersion && !!id && readiness.isLoading;
-    const reason = newVersion && !loading ? untestedReason(readiness.data, readiness.isError, t, !!id) : null;
+    const readiness = useReadiness(newVersion ? id : null, stamp, { fresh: true });
+    const loading = newVersion && !!id && (readiness.isLoading || readiness.isFetching);
+    const reason = newVersion && !loading ? untestedReason(readiness.data, readiness.isError, t, !!id, live.workingVersion) : null;
     const words = goLiveWords(live, newVersion, t);
     const showChanges = action === 'publish' && live.liveVersion != null;
     return { live, id, stamp, newVersion, readiness, loading, reason, words, showChanges };
@@ -188,7 +191,7 @@ export default function GoLiveDialog({ automation, action, onCancel, onConfirm }
                 {id && showChanges && <ChangesSection automationId={id} stamp={stamp} live={live} />}
                 {id && newVersion && (
                     <ChecksSection
-                        automationId={id} stamp={stamp} readiness={readiness.data} failed={readiness.isError}
+                        automationId={id} stamp={stamp} readiness={readiness.isError || loading ? undefined : readiness.data} failed={readiness.isError}
                         loading={loading} workingVersion={live.workingVersion}
                     />
                 )}
