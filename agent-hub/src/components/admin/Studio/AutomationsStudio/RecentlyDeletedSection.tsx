@@ -47,8 +47,8 @@ export default function RecentlyDeletedSection({ onRestored }: { onRestored: (id
                         <div className="text-xs text-[var(--text-secondary)] px-2 py-1">{t('automations.library.loading', 'Loading…')}</div>
                     )}
                     {trash.isError && (
-                        <div role="alert" className="text-xs text-[var(--error-ink)] px-2 py-1">
-                            {t('automations.library.trashUnreadable', 'The trash could not be read.')}
+                        <div className="text-xs text-[var(--error-ink)] px-2 py-1">
+                            <span role="alert">{t('automations.library.trashUnreadable', 'The trash could not be read.')}</span>
                             <button type="button" className="block min-h-9 text-[var(--text-primary)] underline" disabled={trash.isFetching} onClick={() => { void trash.refetch(); }}>
                                 {t('automations.library.retry', 'Try again')}
                             </button>
