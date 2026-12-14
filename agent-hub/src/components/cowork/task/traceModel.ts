@@ -41,7 +41,7 @@ export function traceLabel(state: TraceState, t: TranslateFn): string {
         case 'live': return t('cowork_task.orb.active', 'In progress');
         case 'pending': return t('cowork_task.trace.pending', 'Pending');
         case 'waiting': return t('cowork_task.trace.waiting', 'Waiting');
-        case 'stopped': return t('cowork_home.status.stopped', 'Stopped');
+        case 'stopped': return t('cowork_task.status.stopped', 'Stopped');
         default: return t('cowork_task.trace.unknown', 'Unknown');
     }
 }
