@@ -71,6 +71,9 @@
 .studio-object-list > li > button:only-child:hover { background: var(--studio-tint); }
 .studio-object-list strong { font-weight: 600; font-size: 14px; }
 .studio-empty-line { color: var(--ui-text-muted); background: var(--ui-bg-subtle); padding: 16px; font-size: 13px; margin-top: 12px; }
+@container studio-data (max-width: 930px) {
+    .studio-home-header .studio-command > div:first-child { flex-basis: 100%; }
+}
 @container studio-data (max-width: 730px) {
     .studio-data-home, .studio-data-content { padding: 12px; gap: 12px; }
     .studio-data-nav { padding-inline: 6px; flex-wrap: wrap; }

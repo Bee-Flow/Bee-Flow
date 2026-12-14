@@ -67,6 +67,21 @@ describe('tablesMapModel', () => {
         expect(at.f.y).toBe(at.b.y);
     });
 
+    it('places a shared child next to a single-parent child without crossing the links', () => {
+        const input = mapFromAppTables(['customers', 'agents', 'sales', 'addresses'].map((id) => ({ id, key: id })));
+        input.lines.push(
+            { kind: 'links', from: 'sales', to: 'customers', field: 'customer' },
+            { kind: 'links', from: 'sales', to: 'agents', field: 'agent' },
+            { kind: 'links', from: 'addresses', to: 'customers', field: 'customer' },
+        );
+        for (const width of [550, 1200]) {
+            const { at } = placeCards(input, width);
+            expect(at.customers.x).toBeLessThan(at.agents.x);
+            expect(at.addresses.x).toBe(at.customers.x);
+            expect(at.sales.x).toBe(at.agents.x);
+        }
+    });
+
     it('wraps within the space left by the inspector and keeps unrelated tables out of the parent links', () => {
         const input = mapFromAppTables([
             ...TABLES.slice(1), { ...TABLES[0], fields: [] },

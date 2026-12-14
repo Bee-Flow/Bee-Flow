@@ -201,25 +201,29 @@ function levels(map: TablesMap, flow: boolean, perRow: number) {
         }
     }
     append(separate);
-    return levels;
+    return { rows: levels, parents };
+}
+
+/** Place siblings in the same order as their inputs to avoid crossed relationship lines.
+ * The stable sort preserves catalogue order when the inputs coincide or form a cycle. */
+function byInputs(ids: string[], parents: Map<string, string[]>, at: Record<string, Placed>, axis: keyof Placed) {
+    const center = (id: string) => {
+        const inputs = (parents.get(id) ?? []).filter((p) => at[p]);
+        return inputs.reduce((sum, p) => sum + at[p][axis], 0) / (inputs.length || 1);
+    };
+    return [...ids].sort((a, b) => center(a) - center(b));
 }
 
 /** Lay out each source → loaded data → model chain left to right with its inputs on the same row. */
-function placeFlow(columns: string[][], lines: CardLine[]) {
+function placeFlow(columns: string[][], parents: Map<string, string[]>) {
     const at: Record<string, Placed> = {};
     const tallest = Math.max(1, ...columns.map((col) => col.length));
     const gap = 62;
     const height = 2 * PAD + tallest * CARD.height + (tallest - 1) * gap;
     const width = 2 * PAD + columns.length * CARD.width + (columns.length - 1) * GAP_X;
-    const parents = new Map<string, string[]>();
-    for (const line of lines) if (line.kind !== 'links') parents.set(line.to, [...(parents.get(line.to) ?? []), line.from]);
-    const inputY = (id: string) => {
-        const inputs = parents.get(id) ?? [];
-        return inputs.reduce((sum, p) => sum + (at[p]?.y ?? 0), 0) / (inputs.length || 1);
-    };
     columns.forEach((column, i) => {
         const top = PAD + (tallest - column.length) * (CARD.height + gap) / 2;
-        [...column].sort((a, b) => inputY(a) - inputY(b)).forEach((id, row) => {
+        byInputs(column, parents, at, 'y').forEach((id, row) => {
             at[id] = { x: PAD + i * (CARD.width + GAP_X), y: top + row * (CARD.height + gap) };
         });
     });
@@ -230,8 +234,8 @@ function placeFlow(columns: string[][], lines: CardLine[]) {
 export function placeCards(map: TablesMap, available = Infinity) {
     const flow = map.lines.some((l) => l.kind !== 'links');
     const perRow = Math.max(1, Math.min(PER_ROW, Math.floor(available / ((CARD.width + 40) * READABLE_SCALE))));
-    const rows = levels(map, flow, perRow);
-    if (flow) return placeFlow(rows, map.lines);
+    const { rows, parents } = levels(map, flow, perRow);
+    if (flow) return placeFlow(rows, parents);
     const widest = Math.max(1, ...rows.map((r) => r.length));
     const compact = rows.length > 2 || widest * (CARD.width + GAP_X) * READABLE_SCALE > available;
     const pad = compact ? 20 : PAD;
@@ -241,7 +245,7 @@ export function placeCards(map: TablesMap, available = Infinity) {
     const at: Record<string, Placed> = {};
     rows.forEach((ids, r) => {
         const left = pad + (widest - ids.length) * xStep / 2;
-        ids.forEach((id, i) => { at[id] = { x: left + i * xStep, y: pad + r * (CARD.height + yGap) }; });
+        byInputs(ids, parents, at, 'x').forEach((id, i) => { at[id] = { x: left + i * xStep, y: pad + r * (CARD.height + yGap) }; });
     });
     return { at, width, height: pad * 2 + rows.length * CARD.height + Math.max(0, rows.length - 1) * yGap };
 }

@@ -1,3 +1,4 @@
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { canDisplay, dashboardFields } from '@shared/appDefinition/dashboard.mjs';
 import type { DashboardSource } from '../../creation/dashboardModel';
 import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Cable, ChartNoAxesCombined, Database, Link2, Monitor, Network, Rows3, Table2, Workflow, X } from 'lucide-react';
@@ -129,12 +130,25 @@ function ScreenActions({ card, actions, map }: Pick<DetailsProps, 'card' | 'acti
 export default function TableDetails({ map, card, actions, select, close }: DetailsProps) {
     const { t } = useTranslation();
     const Icon = KIND_ICON[card.kind];
+    const panel = useRef<HTMLElement>(null);
+    const onEscape = useEffectEvent(close);
+    useEffect(() => {
+        const el = panel.current;
+        // Scope Escape to the panel itself. A dialog opened from it handles its own keyboard.
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            e.stopPropagation();
+            onEscape();
+        };
+        el?.addEventListener('keydown', onKey);
+        return () => el?.removeEventListener('keydown', onKey);
+    }, []);
     return (
-        <aside className="studio-table-details" data-layer={card.kind} aria-label={t('studio_workspace.details', 'Table details')}>
+        <aside ref={panel} className="studio-table-details" data-layer={card.kind} aria-label={t('studio_workspace.details', 'Table details')}>
             <div className="flex items-start gap-2">
                 <span className="studio-data-glyph"><Icon size={18} aria-hidden /></span>
                 <div className="min-w-0 flex-1">
-                    <h3>{card.name}</h3>
+                    <h3 tabIndex={-1}>{card.name}</h3>
                     <p className="text-xs text-[var(--text-secondary)]">{kindText(card.kind, t)}</p>
                 </div>
                 <button className="studio-plain-icon" type="button" onClick={close} aria-label={t('studio_workspace.close_details', 'Hide details')}><X size={16} aria-hidden /></button>

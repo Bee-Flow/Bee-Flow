@@ -1,6 +1,6 @@
 import { kindText as sourceType, scheduleText, strategyText } from '../sourcesModel';
 import './modelCanvas.css';
-import { useId, useMemo, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Maximize, Minus, PanelRight, Plus } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn as T } from '@/hooks/useTranslation';
@@ -170,9 +170,22 @@ function Viewport({ shown, selected, select, p }: { shown: TablesMap; selected?:
 
 export default function TablesCanvas(p: CanvasProps) {
     const { t } = useTranslation();
-    const [selected, setSelected] = useState<string | null | undefined>();
+    const canvas = useRef<HTMLDivElement>(null);
+    const [selected, setSelected] = useState<{ id: string } | null>();
     const shown = useMemo(() => searchMap(p.map, p.search), [p.map, p.search]);
-    const card = selected === null ? undefined : shown.cards.find((c) => c.id === selected) ?? shown.cards[0];
+    const card = selected === null ? undefined : shown.cards.find((c) => c.id === selected?.id) ?? shown.cards[0];
+    // Only explicit navigation moves focus. Filtering the map must leave focus in the search field.
+    useLayoutEffect(() => {
+        if (selected) canvas.current?.querySelector<HTMLElement>('.studio-table-details h3')?.focus();
+    }, [selected]);
+    function select(id: string) {
+        if (!shown.cards.some((c) => c.id === id)) p.onReset();
+        setSelected({ id });
+    }
+    function close() {
+        canvas.current?.querySelector<HTMLButtonElement>('.studio-node-details[aria-pressed=true]')?.focus();
+        setSelected(null);
+    }
     if (!shown.cards.length) return (
         <div className="studio-no-match" role="status">
             {t('studio_workspace.no_match', 'No matching tables.')}
@@ -180,10 +193,9 @@ export default function TablesCanvas(p: CanvasProps) {
         </div>
     );
     return (
-        <div className="studio-model" data-details={selected === undefined ? 'auto' : card ? 'open' : 'closed'}>
-            <Viewport shown={shown} selected={card?.id} select={setSelected} p={p} />
-            {card ? <TableDetails map={p.map} card={card} actions={p} close={() => setSelected(null)}
-                select={(id) => { if (!shown.cards.some((c) => c.id === id)) p.onReset(); setSelected(id); }} /> : null}
+        <div ref={canvas} className="studio-model" data-details={selected === undefined ? 'auto' : card ? 'open' : 'closed'}>
+            <Viewport shown={shown} selected={card?.id} select={select} p={p} />
+            {card ? <TableDetails key={card.id} map={p.map} card={card} actions={p} close={close} select={select} /> : null}
         </div>
     );
 }

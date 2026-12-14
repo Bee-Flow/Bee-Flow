@@ -51,6 +51,30 @@ const card = (name: string) => screen.getAllByTestId('table-card').find((c) => w
 beforeEach(() => sessionStorage.clear());
 
 describe('TablesTab', () => {
+    it('lets the keyboard follow a relationship, return to that table and keep typing when search switches the preview', async () => {
+        const user = userEvent.setup();
+        setup();
+        await screen.findByTestId('tables-map');
+        const details = (name: string) => within(card(name)).getByRole('button', { name: 'Details for ' + name });
+        const panel = () => screen.getByRole('complementary', { name: 'Table details' });
+        details('Customers').focus();
+        await user.keyboard('{Enter}');
+        expect(within(panel()).getByRole('heading', { name: 'Customers' })).toHaveFocus();
+        await user.click(within(panel()).getByRole('button', { name: /Contacts/ }));
+        expect(within(panel()).getByRole('heading', { name: 'Contacts' })).toHaveFocus();
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('complementary', { name: 'Table details' })).toBeNull();
+        expect(details('Contacts')).toHaveFocus();
+        await user.keyboard('{Enter}');
+        const search = screen.getByLabelText('Find a table or field');
+        await user.type(search, 'Customers');
+        expect(search).toHaveFocus();
+        expect(within(panel()).getByRole('heading', { name: 'Customers' })).toBeInTheDocument();
+        await user.click(within(panel()).getByRole('button', { name: /Contacts/ }));
+        expect(search).toHaveValue('');
+        expect(within(panel()).getByRole('heading', { name: 'Contacts' })).toHaveFocus();
+    });
+
     it('shows every table as a card with its kind, status, rows and what one row is', async () => {
         const graph = GRAPH();
         graph.nodes.push({ id: 'tbl_mod002', key: 'per_city', name: 'Per city', kind: 'model', rows: 12 });
