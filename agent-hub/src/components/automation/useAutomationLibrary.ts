@@ -82,6 +82,7 @@ export interface UseAutomationLibraryOptions {
     }) => Promise<boolean>;
     builderAutomationId: string | null;
     openingBuilder: boolean;
+    listFlyoutOpen?: boolean;
     builderStepId: string | null;
     setBuilderAutomationId: (id: string | null) => void;
     setBuilderInitialTab: (tab: 'history' | null) => void;
@@ -104,7 +105,7 @@ const failureText = (e: unknown) => (e instanceof Error ? e.message : String(e))
  * the open one closes it.
  */
 export default function useAutomationLibrary({
-    confirm, builderAutomationId, openingBuilder, builderStepId,
+    confirm, builderAutomationId, openingBuilder, builderStepId, listFlyoutOpen,
     setBuilderAutomationId, setBuilderInitialTab, setBuilderStepId, setOpeningBuilder, setListFlyoutOpen,
 }: UseAutomationLibraryOptions): AutomationLibrary {
     const { t } = useTranslation();
@@ -148,7 +149,8 @@ export default function useAutomationLibrary({
         }
     }, [automationApi, fetchSteps, builderStepId, confirm, setBuilderStepId, t]);
 
-    const activeRunIds = useActiveRunIds(automationApi, fetchAutomations);
+    const libraryVisible = !!listFlyoutOpen || (!openingBuilder && builderAutomationId === null && builderStepId === null);
+    const activeRunIds = useActiveRunIds(automationApi, fetchAutomations, libraryVisible);
 
     // Per-row in-flight dedupe for the active/pause toggle. Without this,
     // a rapid double-click fires two PATCHes against the same automation

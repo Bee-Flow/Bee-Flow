@@ -50,7 +50,12 @@ function pollRuns(api: Api, automationId: string | null, emit: Emit, report: Rep
     let last: Map<string, string> | null = null;
     const tick = async () => {
         try {
-            const res = await api.listRecentRuns({ limit: 25, automationId: automationId || undefined }) as { runs?: PolledRun[] };
+            // Personal history is owner-scoped. A shared editor's test
+            // runs as the owner, so only the role-checked workflow history
+            // can tell its starter that the test has finished.
+            const res = await (automationId
+                ? api.listRuns(automationId, { limit: 25 })
+                : api.listRecentRuns({ limit: 25, automationId: undefined })) as { runs?: PolledRun[] };
             if (retired) return;
             const runs = res.runs || [];
             report('polling');
@@ -75,7 +80,14 @@ function pollRuns(api: Api, automationId: string | null, emit: Emit, report: Rep
     };
 }
 
-function subscribe(api: Api, id: string | null, emit: Emit, report: Report, resume: () => void) {
+// The library reconciles from /active already and never needs a second
+// polling loop downloading whole history pages on a network interruption.
+export function subscribeRunEvents(streamRuns: Api['streamRuns'], id: string | null, callbacks: {
+    emit: Emit;
+    report: Report;
+    resume: () => void;
+}, pollApi?: Api) {
+    const { emit, report, resume } = callbacks;
     let connection: AbortController | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let stopPolling: (() => void) | null = null;
@@ -98,7 +110,7 @@ function subscribe(api: Api, id: string | null, emit: Emit, report: Report, resu
             // Keep the five-second checks going until a probe actually opens.
             if (!stopPolling) {
                 report('polling');
-                stopPolling = pollRuns(api, id, emit, report, resume);
+                if (pollApi) stopPolling = pollRuns(pollApi, id, emit, report, resume);
             }
             timer = setTimeout(connect, 60_000);
             return;
@@ -126,7 +138,7 @@ function subscribe(api: Api, id: string | null, emit: Emit, report: Report, resu
             emit(type, data);
         };
         try {
-            await api.streamRuns({ automationId: id, signal: current.signal, onOpen, onEvent });
+            await streamRuns({ automationId: id, signal: current.signal, onOpen, onEvent });
         } catch (err) {
             if (connection !== current) return;
             logger.debug('Run updates interrupted', err);
@@ -162,7 +174,7 @@ export default function useRunStream({ enabled = true, automationId = null, onEv
     const emit = useEffectEvent((type: string, data: unknown) => { onEvent?.(type, data); });
     const resume = useEffectEvent(() => { onResume?.(); });
     useEffect(() => {
-        if (enabled) return subscribe(api, automationId, emit, setState, resume);
+        if (enabled) return subscribeRunEvents(api.streamRuns, automationId, { emit, report: setState, resume }, api);
     }, [enabled, automationId, api]);
     return { state };
 }

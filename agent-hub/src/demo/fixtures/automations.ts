@@ -802,7 +802,7 @@ export const ROUTES = {
     // empty states instead of an error.
     'GET /api/automation/_runs/stream': () => ({ runs: [] }),
     // Polled every few seconds for the "● now executing" dot.
-    'GET /api/automation/_runs/active': () => ({ runs: [] }),
+    'GET /api/automation/_runs/active': () => ({ active: [] }),
     // The AI builder's chat session for this automation. No prior
     // conversation in the demo, and the composer renders its empty state.
     'GET /api/automation/builder/session/:id': () => ({ snapshot: null }),

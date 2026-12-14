@@ -226,7 +226,7 @@ export default function AITasksDesigner({ initialTaskId = null, initialStepId = 
         listFlyoutOpen, setListFlyoutOpen, searchQuery, setSearchQuery, flyoutFilterRef, automationEditing, onPlus, onNewBlock,
     } = designer;
     const library = useAutomationLibrary({
-        confirm, builderAutomationId, openingBuilder, builderStepId,
+        confirm, builderAutomationId, openingBuilder, builderStepId, listFlyoutOpen,
         setBuilderAutomationId, setBuilderInitialTab, setBuilderStepId, setOpeningBuilder, setListFlyoutOpen,
     });
     const { automations, folders, moveToFolder } = library;
