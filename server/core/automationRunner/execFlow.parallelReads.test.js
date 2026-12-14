@@ -41,6 +41,18 @@ test('mail reads stay at five at a time', async () => {
     assert.strictEqual(seen.max, 5);
 });
 
+test('Nextcloud can read three accounts or messages together, but syncs, writes and askOnce stay serial', async () => {
+    for (const tool of ['nextcloud_mail_list_mailboxes', 'nextcloud_mail_read', 'nextcloud_mail_search', 'nextcloud_mail_send']) {
+        const { seen, leaf } = measuringLeaf();
+        const out = await execForEachStep(step(tool), {}, STATE, 'live', leaf);
+        assert.strictEqual(seen.max, tool === 'nextcloud_mail_list_mailboxes' || tool === 'nextcloud_mail_read' ? 3 : 1);
+        assert.deepStrictEqual(out.output.results.map(r => r.output.n), STATE.steps.a1.output.items);
+    }
+    const { seen, leaf } = measuringLeaf();
+    await execForEachStep({ ...step('nextcloud_mail_read'), askOnce: true }, {}, STATE, 'live', leaf);
+    assert.strictEqual(seen.max, 1);
+});
+
 test('a tool that may have side effects stays one at a time', async () => {
     const { seen, leaf } = measuringLeaf();
     await execForEachStep(step('gmail_send'), {}, STATE, 'live', leaf);

@@ -11,6 +11,7 @@
 
 import { planStepTypes } from '../core/cowork/plan/coworkStepList.mts';
 import type { Definition } from '../core/cowork/plan/planTypes.mts';
+import { mailReadRules } from './coworkPlannerPrompt.mts';
 
 /** What the model is told happened. */
 export type AmendFacts =
@@ -87,7 +88,7 @@ RULES - follow exactly:
 ${facts.kind === 'owner_request' ? '- Only add a recipient explicitly named by the owner.' : '- Do not make the plan send anything to other people that it did not send before.'}
 ${approvals ? '- A step that waits for a decision (approval) asks the owner: never name another approver.' : '- There is NO approval step on this workspace: never add one.'}
 - Do NOT add or change a trigger.
-- Use only actions from the catalog below. Never invent a tool name.
+${mailReadRules(catalog)}- Use only actions from the catalog below. Never invent a tool name.
 - After each change you get a PLAN REPORT. Fix every error in it. When the report has no errors, STOP and reply with one plain sentence: what you changed. Do not ask questions.
 
 WHAT HAPPENED (facts from Cowork; nothing a run read or wrote is shown to you)
