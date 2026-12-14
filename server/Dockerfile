@@ -1,7 +1,8 @@
-# Bee Flow Server — four stages.
+# Bee Flow Server
 #   deps     toolchain + `npm ci --omit=dev` (isolated-vm compiles from source here)
 #   dev      deps + devDependencies, root, nodemon — the target docker-compose.dev.yml builds
 #   geo      the DB-IP Lite City + ASN databases (IP location of outbound calls)
+#   buildx-build, tsc-build, runtime-deps  patched native tools for the published image
 #   runtime  slim, no toolchain, docker CLI, runs as `node` (uid 1000) — the published image
 #
 # No Chromium is baked in: browser work runs in a container the server launches
@@ -123,6 +124,29 @@ RUN git init -q . \
     && go mod tidy \
     && CGO_ENABLED=0 go build -mod=mod -trimpath -ldflags='-s -w -X github.com/docker/buildx/version.Version=v0.38.0 -X github.com/docker/buildx/version.Revision=0dbe87f36ed472fe36b6796c3f70b4210a731fc5' -o /out/docker-buildx ./cmd/buildx
 
+# TypeScript 7.0.2's npm binary embeds Go 1.26.4 and x/text 0.38.0.
+# Build its exact source revision with patched dependencies. Keep the npm
+# package's external declaration files (-tags=noembed) and executable path.
+FROM golang:1.27.3-alpine@sha256:d200d2dd76b03a99b52651fd1325aff7dcd35422c35c01bac56571b0507f3deb AS tsc-build
+RUN apk add --no-cache git
+WORKDIR /src
+RUN git init -q . \
+    && git remote add origin https://github.com/microsoft/typescript-go.git \
+    && git fetch --depth=1 origin 2bd066d87f5bafd315be9f40889d0a60b9e58e0b \
+    && git checkout -q FETCH_HEAD \
+    && go get golang.org/x/text@v0.45.0 \
+    && CGO_ENABLED=0 go build -tags=noembed -trimpath -ldflags='-s -w' -o /out/tsc ./cmd/tsgo
+
+# Replace before the final COPY so the original binary is absent from every
+# published layer. Fail the build if npm and the pinned source drift apart.
+FROM deps AS runtime-deps
+RUN --mount=type=bind,from=tsc-build,source=/out,target=/out \
+    set -eu; \
+    compiler="node_modules/@typescript/typescript-linux-$(node -p process.arch)/lib/tsc"; \
+    test -x "$compiler"; \
+    cp /out/tsc "$compiler"; \
+    test "$("$compiler" --version)" = "Version $(node -p "require('./node_modules/typescript/package.json').version")"
+
 # ── runtime ──────────────────────────────────────────────────────────────────
 FROM node:22.23.5-trixie-slim@sha256:68c76cfad89921b927eae28ba21407475e29d0ce450afcdbe70c1532db042b64 AS runtime
 
@@ -180,7 +204,7 @@ ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 # that runs on every restart. --chmod rather than the builder's own modes: a
 # local checkout can hold untracked files only their owner may read (a 0600
 # key file, for one), and owned by root those would be unreadable to `node`.
-COPY --from=deps --chmod=a+rX,go-w /app/node_modules ./node_modules
+COPY --from=runtime-deps --chmod=a+rX,go-w /app/node_modules ./node_modules
 
 # The IP location databases, read-only. /app/geo and NOT /app/data: that is the
 # volume mount point, and a mounted volume would hide anything baked in there.
