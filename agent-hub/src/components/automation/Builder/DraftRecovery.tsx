@@ -51,8 +51,8 @@ export default function DraftRecovery({ row, queue, failure, retry, reload, crea
     const conflict = (failure as { code?: string } | null)?.code === 'automation_changed';
     const unavailable = t('automation_canvas.recovery_unavailable', 'Your changes are still here. The server could not complete this action.');
 
-    async function loadSaved(id: string, pending: Record<string, unknown>) {
-        const agreed = await confirm({
+    async function loadSaved(id: string, pending: Record<string, unknown> | null) {
+        const agreed = !pending || await confirm({
             title: t('automation_canvas.discard_title', 'Discard your unsaved changes?'),
             description: t('automation_canvas.discard_body', 'This opens the latest saved version. Your local edits will be lost.'),
             confirmLabel: t('automation_canvas.discard_confirm', 'Discard and reload'),
@@ -62,7 +62,7 @@ export default function DraftRecovery({ row, queue, failure, retry, reload, crea
         if (!agreed) return true;
         const current = unwrapRow(await reload(id) as RowAnswer);
         if (current?.id !== id || !current?.definition || current.definitionRedacted) throw new Error(unavailable);
-        if (queue.pending === pending) { onReplace(current); return true; }
+        if (queue.pending === pending && (pending || !queue.dirty)) { onReplace(current); return true; }
         return false;
     }
 
@@ -80,11 +80,11 @@ export default function DraftRecovery({ row, queue, failure, retry, reload, crea
     async function recover(kind: 'reload' | 'copy') {
         if (!row?.id || busy) return;
         const pending = queue.pending;
-        if (!pending) return;
+        if (!pending && kind === 'copy') return;
         setBusy(true);
         setError('');
         try {
-            const done = kind === 'reload' ? await loadSaved(row.id, pending) : await saveCopy(row.id, pending);
+            const done = kind === 'reload' || !pending ? await loadSaved(row.id, pending) : await saveCopy(row.id, pending);
             if (done) return;
             setError(t('automation_canvas.recovery_new_edits', 'You made another change. This tab has stayed open to keep it.'));
         } catch (e) {
@@ -98,25 +98,36 @@ export default function DraftRecovery({ row, queue, failure, retry, reload, crea
         <div role="alert" className="shrink-0 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--warning)]/40 bg-[var(--warning)]/10 px-5 py-3 text-[13px]">
             <AlertTriangle size={18} aria-hidden="true" className="text-[var(--warning-ink)]" />
             <div className="flex-1 min-w-56">
-                <p className="font-semibold text-[var(--text-primary)]">
-                    {conflict ? t('automation_canvas.changed_elsewhere', 'This automation changed in another editor')
-                        : t('automation_canvas.save_problem', 'Your latest changes are not saved')}
-                </p>
-                <p className="text-[var(--text-secondary)]">
-                    {conflict ? t('automation_canvas.local_edits', 'Your edits are in this tab. The saved version has not been overwritten.')
-                        : t('automation_canvas.retry_edits', 'Keep this tab open. Check your connection or correct the highlighted fields, then save again.')}
-                </p>
+                <RecoveryIntro conflict={conflict} hasEdits={queue.dirty} />
                 {error && <p className="text-[var(--error-ink)]">{error}</p>}
             </div>
             {row?.id && <button className={SECONDARY} type="button" disabled={busy} onClick={() => recover('reload')}>
                 <RefreshCw size={14} />{t('automation_canvas.reload_saved', 'Load saved version')}
             </button>}
-            {conflict && onOpenCopy && <button className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--text-primary)] text-[var(--bg-primary)] px-3 py-1.5 font-semibold disabled:opacity-60" type="button" disabled={busy} onClick={() => recover('copy')}>
+            {conflict && queue.pending && onOpenCopy && <button className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--text-primary)] text-[var(--bg-primary)] px-3 py-1.5 font-semibold disabled:opacity-60" type="button" disabled={busy} onClick={() => recover('copy')}>
                 <Copy size={14} />{t('automation_canvas.recover_copy', 'Save as a separate draft')}
             </button>}
             {!conflict && <button className={SECONDARY} type="button" disabled={busy} onClick={retry}>
                 <RotateCcw size={14} />{t('automation_canvas.retry_save', 'Save again')}
             </button>}
         </div>
+    );
+}
+
+function RecoveryIntro({ conflict, hasEdits }: { conflict: boolean; hasEdits: boolean }) {
+    const { t } = useTranslation();
+    const guidance = hasEdits
+        ? t('automation_canvas.local_edits', 'Your edits are in this tab. The saved version has not been overwritten.')
+        : t('automation_canvas.review_latest', 'No action was started. Load the saved version and review the changes before trying again.');
+    return (
+        <>
+            <p className="font-semibold text-[var(--text-primary)]">
+                {conflict ? t('automation_canvas.changed_elsewhere', 'This automation changed in another editor')
+                    : t('automation_canvas.save_problem', 'Your latest changes are not saved')}
+            </p>
+            <p className="text-[var(--text-secondary)]">
+                {conflict ? guidance : t('automation_canvas.retry_edits', 'Keep this tab open. Check your connection or correct the highlighted fields, then save again.')}
+            </p>
+        </>
     );
 }

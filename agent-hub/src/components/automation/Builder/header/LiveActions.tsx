@@ -2,7 +2,15 @@ import { AlertTriangle, Check, Loader2, Pause, Power, Upload } from 'lucide-reac
 import useTranslation from '@/hooks/useTranslation';
 import type { LiveState } from './liveState';
 
-export type SavingState = 'idle' | 'saving' | 'saved' | 'error';
+export type SavingState = 'idle' | 'saving' | 'saved' | 'error' | 'stale';
+
+export function needsReview(state?: SavingState) {
+    return state === 'error' || state === 'stale';
+}
+
+export function blocksPublish(state?: SavingState) {
+    return state === 'saving' || needsReview(state);
+}
 
 /**
  * The autosave indicator. `settled` is what an idle or finished save reads
@@ -16,7 +24,7 @@ export type SavingState = 'idle' | 'saving' | 'saved' | 'error';
 export function SavingPill({ state, settled = false, readOnly = false }: { state: SavingState; settled?: boolean; readOnly?: boolean }) {
     const { t } = useTranslation();
     // A managed automation saves nothing, so it never claims to have.
-    if (readOnly) return null;
+    if (readOnly || state === 'stale') return null;
     const base = 'inline-flex items-center gap-[5px] text-[12px] whitespace-nowrap flex-shrink-0';
     const word = '@max-[1400px]/bar:sr-only';
     if (state === 'saving') {

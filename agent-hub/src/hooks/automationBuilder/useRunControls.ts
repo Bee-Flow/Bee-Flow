@@ -24,12 +24,14 @@ export interface SideEffectStep { stepId: string; type?: string | null; tool?: s
  */
 export type ExecuteStepResult =
     | { kind: 'needs_confirm'; steps: SideEffectStep[]; missingUpstream: string[] }
+    | { kind: 'changed'; error: unknown }
     | { kind: 'recovered' }
     | { kind: 'settled'; run: DryRun | null; steps: StepRows; stepRecord?: unknown }
     | { kind: 'stopped'; runId: string }
     | null;
 
 export interface ExecuteStepOptions {
+    expectedRevision?: string;
     mode?: 'only' | 'from' | 'upTo';
     triggerPayload?: unknown;
     /** The trigger the run enters through when it is not the primary one. */
@@ -39,9 +41,10 @@ export interface ExecuteStepOptions {
 }
 
 /** The POST body of an "Execute step": only what is set, so an untouched automation sends what it always did. */
-function executeBody({ mode = 'only', triggerPayload = null, triggerStepId = null, seedRunId = null, confirmSideEffects = false }: ExecuteStepOptions): PartialRunBody {
+function executeBody({ expectedRevision, mode = 'only', triggerPayload = null, triggerStepId = null, seedRunId = null, confirmSideEffects = false }: ExecuteStepOptions): PartialRunBody {
     return {
         mode,
+        ...(expectedRevision ? { expectedRevision } : {}),
         respond: 'created',
         // An explicit null would read as "deliberately empty" to a later reader;
         // the server treats absent and null alike.
@@ -61,6 +64,12 @@ const isDrop = (e: unknown) => {
 };
 
 /** The 409 that asks for a yes to earlier steps that send or write, as an Execute result. */
+function stepRefusal(e: unknown): ExecuteStepResult {
+    const code = errorCode(e);
+    if (code === 'automation_changed') return { kind: 'changed', error: e };
+    return code === 'side_effects_need_confirm' ? confirmNeeded(e) : null;
+}
+
 function confirmNeeded(e: unknown): ExecuteStepResult {
     const d: { steps?: unknown; missingUpstream?: unknown } = (e as AutomationApiError).refusal ?? {};
     return {
@@ -247,7 +256,8 @@ export default function useRunControls(
             done();
             return out;
         } catch (e) {
-            if (errorCode(e) === 'side_effects_need_confirm') { done(); return confirmNeeded(e); }
+            const refusal = stepRefusal(e);
+            if (refusal) { done(); return refusal; }
             // A dropped connection is not a failed step: the run may well
             // still finish on the server (the Nextcloud connector gives up
             // after 60 s without response headers).

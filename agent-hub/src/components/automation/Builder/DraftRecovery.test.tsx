@@ -5,13 +5,13 @@ import { BuilderConfirmProvider } from './BuilderConfirmContext';
 import DraftQueue from './draftQueue';
 import DraftRecovery from './DraftRecovery';
 
-function display({ changed = true, discard = true } = {}) {
+function display({ changed = true, discard = true, dirty = true } = {}) {
     const queue = new DraftQueue();
     const local = {
         trigger: { id: 'm', kind: 'manual', appRef: { appId: 'original' } },
         steps: [{ id: 'draft', type: 'set' }],
     };
-    queue.stage({ title: 'Local', definition: local });
+    if (dirty) queue.stage({ title: 'Local', definition: local });
     const create = vi.fn(async (_body: unknown) => ({ automation: { id: 'separate' } }));
     const reload = vi.fn(async () => ({ automation: { id: 'a', title: 'Remote', definition: { steps: [] } } }));
     const onReplace = vi.fn();
@@ -52,6 +52,15 @@ describe('leaving the editor after a failed save', () => {
 });
 
 describe('the draft recovery bar', () => {
+    it('refreshes a clean but stale editor without prompting to throw away non-existent edits', async () => {
+        const { user, queue, onReplace } = display({ dirty: false, discard: false });
+        expect(screen.getByText(/No action was started/)).toBeVisible();
+        expect(screen.queryByRole('button', { name: 'Save as a separate draft' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Load saved version' }));
+        expect(onReplace).toHaveBeenCalledOnce();
+        expect(queue.dirty).toBe(false);
+    });
+
     it('saves the local edits to a separate draft, leaving the app button on the original', async () => {
         const { user, queue, create, local, onOpenCopy, onReplace } = display();
         await user.click(screen.getByRole('button', { name: 'Save as a separate draft' }));

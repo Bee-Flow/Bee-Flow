@@ -57,6 +57,7 @@ export type RunRespond = 'created' | 'finished';
 
 /** POST /:id/run and /:id/dry-run. */
 export interface RunStartBody {
+    expectedRevision?: string;
     /** What the run enters with: a form's answers, the trigger's saved sample. */
     triggerPayload?: unknown;
     /** A trigger other than the primary one (definition.triggers[]). */
@@ -72,6 +73,7 @@ export interface RunStartBody {
 
 /** POST /:id/steps/:stepId/run ("Execute step"). */
 export interface PartialRunBody {
+    expectedRevision?: string;
     mode?: 'only' | 'from' | 'upTo';
     triggerPayload?: unknown;
     triggerStepId?: string | null;
@@ -84,6 +86,7 @@ export interface PartialRunBody {
 
 /** POST /:id/form-test: page one of a form, answered in the builder's overlay, through the form's own submission path. */
 export interface FormTestBody {
+    expectedRevision?: string;
     /** The answers, as a visitor's browser posts them (a file question carries its fileId). */
     values: Record<string, unknown>;
     /** A form trigger other than the primary one. */

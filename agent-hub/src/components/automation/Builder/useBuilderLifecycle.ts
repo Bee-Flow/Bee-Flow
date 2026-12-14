@@ -65,14 +65,14 @@ export default function useBuilderLifecycle({
     const doActivate = async () => {
         setBusy(true);
         try {
-            await flushDraft();
+            const latest = await flushDraft();
             const aid = await ensureAutomationCreated();
             if (!aid) { setError('Add a trigger and at least one step before activating.'); return; }
-            const r = await api.activate<{ automation?: AutomationRow }>(aid);
+            const r = await api.activate<{ automation?: AutomationRow }>(aid, latest?.draftRevision);
             setServerAutomation(r.automation);
             markPatternBuilt();
         }
-        catch (e: unknown) { noteManagedRefusal(e); if (!openAiActOnRefusal(e, 'activate')) setError((e as Error).message); }
+        catch (e: unknown) { if (!noteManagedRefusal(e) && !openAiActOnRefusal(e, 'activate')) setError((e as Error).message); }
         finally { aiActRetryRef.current = false; setBusy(false); }
     };
     // "Make vN live": the working copy becomes the live version. The version
@@ -84,11 +84,11 @@ export default function useBuilderLifecycle({
         setBusy(true);
         try {
             const latest = await flushDraft();
-            const r = await publishAutomation(aid, latest?.version ?? serverAutomation?.version ?? null);
+            const r = await publishAutomation(aid, latest?.version ?? serverAutomation?.version ?? null, latest?.draftRevision);
             if (r?.automation) setServerAutomation(r.automation);
             markPatternBuilt();
         }
-        catch (e: unknown) { noteManagedRefusal(e); if (!openAiActOnRefusal(e, 'publish')) setError((e as Error).message); }
+        catch (e: unknown) { if (!noteManagedRefusal(e) && !openAiActOnRefusal(e, 'publish')) setError((e as Error).message); }
         finally { aiActRetryRef.current = false; setBusy(false); }
     };
     // The AI Act answers are recorded: the same call again, once.

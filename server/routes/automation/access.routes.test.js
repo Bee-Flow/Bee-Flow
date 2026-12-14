@@ -199,6 +199,23 @@ test('the editor receives a draft revision, stale saves fail before writing, and
     assert.equal((await rename('invalid')).status, 400);
 });
 
+test('working-copy actions require the revision reviewed, after checking access', async () => {
+    const expectedRevision = '0'.repeat(64);
+    seen.executed.length = 0;
+    for (const path of ['run', 'steps/s1/run', 'dry-run', 'activate', 'publish']) {
+        const body = path === 'run' ? { test: true, expectedRevision } : { expectedRevision };
+        const req = as => call('POST', `/a1/${path}`, { as, body });
+        assert.equal((await req('vic')).status, 403, path);
+        const stale = await req('ed');
+        assert.equal(stale.status, 409, path + ' ' + JSON.stringify(stale.body));
+        assert.equal(stale.body.code, 'automation_changed', path);
+    }
+    assert.equal(seen.executed.length, 0);
+    const good = (await call('GET', '/a1', { as: 'ed' })).body.automation.draftRevision;
+    assert.equal((await call('POST', '/a1/run', { as: 'ed', body: { expectedRevision: good, test: true } })).status, 200);
+    assert.equal(seen.executed.length, 1);
+});
+
 test('PUT /:id: an editor may not move the automation into a folder', async () => {
     const res = await call('PUT', '/a1', { as: 'ed', body: { folderId: 'f1' } });
     assert.strictEqual(res.status, 403);

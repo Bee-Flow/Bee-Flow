@@ -160,6 +160,8 @@
     "automation_canvas.retry_edits": "Laat dit tabblad open. Controleer je verbinding of pas de gemarkeerde velden aan en sla opnieuw op.",
     "automation_canvas.retry_open": "Opnieuw proberen",
     "automation_canvas.retry_save": "Opnieuw opslaan",
+    "automation_canvas.review_draft": "Los eerst de waarschuwing over het concept op om een test uit te voeren.",
+    "automation_canvas.review_latest": "Er is niets gestart. Laad de opgeslagen versie en controleer de wijzigingen voordat je het opnieuw probeert.",
     "automation_canvas.row_id": "rijen nummeren",
     "automation_canvas.row_one": "1 rij",
     "automation_canvas.rule_auto": "{name} automatisch kleuren",

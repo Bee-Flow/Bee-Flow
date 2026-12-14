@@ -367,14 +367,15 @@ async function activateCore({ automation, actorId, session = null, organizationI
     // First-run confirmation gate removed — activation runs live immediately.
     const updates = { isActive: true, needsFirstRunConfirm: false, ...plan.columns };
 
+    const revision = deps.expectedRevision ? { expectedRevision: deps.expectedRevision } : {};
     let u;
     if (neverLive && (a.kind || 'automation') === 'automation' && typeof store.publishWorkingCopy === 'function') {
-        u = await store.publishWorkingCopy(a.id, { expectedVersion: a.version, columns: updates });
+        u = await store.publishWorkingCopy(a.id, { expectedVersion: a.version, ...revision, columns: updates });
         if (!u) return refuse(409, 'version_changed', 'The automation changed while it was being checked. Review it and activate again.');
     } else {
         // (A store without publishWorkingCopy, a handler test's double, keeps
         // the plain write.)
-        u = await store.updateAutomation(a.id, updates, actorId);
+        u = await store.updateAutomation(a.id, updates, actorId, revision);
     }
 
     // App-event triggers need their automation_event_subscriptions row before
@@ -406,7 +407,7 @@ async function activateCore({ automation, actorId, session = null, organizationI
  * inactive and compliance is woken (the same coalescing queue, so on-off-on-off
  * is one review).
  *
- * @returns {Promise<{ok: true, automation: { isActive: unknown; }}>}
+ * @returns {Promise<{ok: true, automation: Awaited<ReturnType<typeof import('../stores/automationStore').updateAutomation>>}>}
  * @param {DeactivateCoreArgs} param0
  */
 async function deactivateCore({ automation, actorId, deps = {} }) {

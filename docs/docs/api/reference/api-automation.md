@@ -76,7 +76,11 @@ No request schema.
 
 **Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
 
-**Body:** object (no other keys)
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 
 ### `GET /api/automation/:id/agent-bindings`
 
@@ -193,6 +197,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 | `triggerPayload` | any |  |  |
 | `triggerStepId` | string or null |  |  |
 | `respond` | one of `"created"`, `"finished"` |  |  |
@@ -292,6 +297,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 | `values` | object |  |  |
 | `triggerStepId` | string or null |  |  |
 | `mode` | one of `"dry"`, `"live"` |  | default `"dry"` |
@@ -389,6 +395,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 | `version` | integer |  | max 9007199254740991; > 0 |
 
 ### `GET /api/automation/:id/readiness`
@@ -411,6 +418,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 | `triggerPayload` | any |  |  |
 | `triggerStepId` | string or null |  |  |
 | `respond` | one of `"created"`, `"finished"` |  |  |
@@ -500,6 +508,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 | `triggerPayload` | any |  |  |
 | `triggerStepId` | string or null |  |  |
 | `respond` | one of `"created"`, `"finished"` |  |  |

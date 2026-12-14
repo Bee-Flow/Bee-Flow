@@ -4,18 +4,20 @@ const { HttpError } = require('../core/http/errors');
 
 /**
  * A version excludes layout edits. updated_at also changes on unrelated
- * writes (execution, chat and publication). Hash the mapped, saved draft
+ * writes (execution and chat). Hash the mapped, saved draft
  * instead, including its identity so an ownership change invalidates a tab.
+ * Include which version is live, since activating a paused automation
+ * restarts that version. A parallel publish must invalidate this decision.
  * Both inputs come from Postgres JSONB through the same row mapper, never
  * directly from the request body.
  * @typedef {{id: string, userId: string, organizationId?: string|null, projectId?: string|null,
- *     version: number, title: string, description?: string|null, definition: unknown}} Draft
+ *     version: number, liveVersion?: number|null, isActive?: boolean, title: string, description?: string|null, definition: unknown}} Draft
  * @param {Draft} draft
  */
 function draftRevision(draft) {
-    const { id, userId, organizationId, projectId, version, title, description, definition } = draft;
+    const { id, userId, organizationId, projectId, version, liveVersion, isActive, title, description, definition } = draft;
     return createHash('sha256')
-        .update(JSON.stringify([id, userId, organizationId, projectId, version, title, description, definition]))
+        .update(JSON.stringify([id, userId, organizationId, projectId, version, liveVersion, isActive, title, description, definition]))
         .digest('hex');
 }
 
@@ -25,7 +27,7 @@ function draftRevision(draft) {
  */
 function assertCurrentDraft(draft, expectedRevision) {
     if (expectedRevision != null && (!draft || draftRevision(draft) !== expectedRevision)) {
-        throw new HttpError(409, 'automation_changed', 'This draft has changed since you opened it. Your edits have not been saved.');
+        throw new HttpError(409, 'automation_changed', 'This automation has changed. Review the saved version before trying again.');
     }
 }
 

@@ -33,7 +33,7 @@ export interface UseBuilderRunsOptions {
     /** Follow a journey (or its continuation) by any of its run ids. */
     continueRun: Stream['continueRun'];
     setRunResult: Stream['setRunResult'];
-    flushDraft?: () => Promise<unknown>;
+    flushDraft?: () => Promise<{ draftRevision?: string } | null | undefined>;
     ensureAutomationCreated: (defForCreate?: FlowDefinition | null) => Promise<string | undefined>;
     noteManagedRefusal: (e: unknown) => boolean;
     /** The shell's own busy flag (a start request, a save, an activate). */
@@ -85,6 +85,7 @@ function confirmLive(confirm: Confirm, t: TranslateFn) {
  */
 async function sendFormTest(api: UseBuilderRunsOptions['api'], mode: FormRunMode, aid: string, body: RunStartBody, ask: { confirm: Confirm; t: TranslateFn; untilStepId?: string | null }): Promise<RunStartReply | null | 'declined'> {
     const form = {
+        ...(body.expectedRevision ? { expectedRevision: body.expectedRevision } : {}),
         values: (body.triggerPayload || {}) as Record<string, unknown>,
         ...(body.triggerStepId ? { triggerStepId: body.triggerStepId } : {}),
         mode,
@@ -98,6 +99,11 @@ async function sendFormTest(api: UseBuilderRunsOptions['api'], mode: FormRunMode
         aid, form, ask.confirm, ask.t,
     );
     return started.declined ? 'declined' : started.result;
+}
+
+async function reviewedBody(body: RunStartBody, flush: UseBuilderRunsOptions['flushDraft']) {
+    const saved = await flush?.();
+    return saved?.draftRevision ? { ...body, expectedRevision: saved.draftRevision } : body;
 }
 
 function confirmUpstream(confirm: Confirm, t: TranslateFn, names: string) {
@@ -193,12 +199,13 @@ export default function useBuilderRuns({
      * refusal (the overlay shows it); the header callers swallow it after setError.
      */
     const startRun = async (mode: FormRunMode, body: RunStartBody, viaForm: false | { untilStepId?: string | null } = false): Promise<FormRunStartResult> => {
+        if (startingRef.current) return { kind: 'declined' };
         startingRef.current = true;
         setBusy(true); setError(null);
         const clickedAt = Date.now();
         let aid: string | undefined;
         try {
-            if (flushDraft) await flushDraft();
+            body = await reviewedBody(body, flushDraft);
             aid = await ensureAutomationCreated();
             if (!aid) {
                 const message = t('automation_testing.start.needs_steps', 'Add a trigger and at least one step before running.');
@@ -210,7 +217,7 @@ export default function useBuilderRuns({
         } catch (e: unknown) {
             const recovered = aid && isDrop(e) ? await recoverStart(aid, clickedAt) : null;
             if (recovered) return recovered;
-            noteManagedRefusal(e);
+            if (noteManagedRefusal(e)) throw e;
             setError((mode === 'live' && runStartRefusal(t, e)) || (e as Error).message);
             throw e;
         } finally {
@@ -280,23 +287,33 @@ export default function useBuilderRuns({
      * with confirmSideEffects.
      */
     const runStep = async (stepId: string, opts: ExecuteRequest = {}): Promise<ExecuteStepResult> => {
+        if (blocked()) return null;
         const start = stepStart(effectiveDef, state, stepId, opts);
         if ('form' in start) {
             if (start.form) openSession(start.form);
             else toast.info(t('automation_testing.start.form_needs_question', 'Add at least one question to this form first.'));
             return null;
         }
+        startingRef.current = true;
         try {
-            if (flushDraft) await flushDraft();
+            const saved = await flushDraft?.();
+            const merged = saved?.draftRevision ? { ...start.input, expectedRevision: saved.draftRevision } : start.input;
+            const execute = async (confirmed: boolean) => {
+                const result = await executeStep(stepId, confirmed ? { ...merged, confirmSideEffects: true } : merged);
+                if (result?.kind !== 'changed') return result;
+                noteManagedRefusal(result.error);
+                return null;
+            };
+            const first = await execute(false);
+            if (first?.kind !== 'needs_confirm') return first;
+            if (!await confirmUpstream(confirm, t, sideEffectNames(effectiveDef, first.steps))) return first;
+            return await execute(true);
         } catch (error) {
-            setError((error as Error).message);
+            if (!noteManagedRefusal(error)) setError((error as Error).message);
             return null;
+        } finally {
+            startingRef.current = false;
         }
-        const merged = start.input;
-        const first = await executeStep(stepId, merged);
-        if (first?.kind !== 'needs_confirm') return first;
-        if (!await confirmUpstream(confirm, t, sideEffectNames(effectiveDef, first.steps))) return first;
-        return executeStep(stepId, { ...merged, confirmSideEffects: true });
     };
     const handleExecuteStep = (stepId: string, opts?: ExecuteRequest) => runStep(stepId, opts);
     const handleRetryFromStep = (stepId: string, opts: Omit<ExecuteRequest, 'mode'> = {}) => runStep(stepId, { ...opts, mode: 'from' });

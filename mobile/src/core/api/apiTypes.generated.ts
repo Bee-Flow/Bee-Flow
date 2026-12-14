@@ -1606,7 +1606,9 @@ export interface ApiOperations {
         triggerType?: string;
     }>;
     'DELETE /api/automation/{id}': Op<{ id: string | number }>;
-    'POST /api/automation/{id}/activate': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/automation/{id}/activate': Op<{ id: string | number }, UndeclaredQuery, {
+        expectedRevision?: string;
+    }>;
     'GET /api/automation/{id}/agent-bindings': Op<{ id: string | number }>;
     'PUT /api/automation/{id}/agent-bindings': Op<{ id: string | number }, UndeclaredQuery, {
         agentIds: Array<string>;
@@ -1641,6 +1643,7 @@ export interface ApiOperations {
     'POST /api/automation/{id}/diagnose-trigger': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/automation/{id}/dry-run': Op<{ id: string | number }, UndeclaredQuery, {
         answersFromRunId?: string;
+        expectedRevision?: string;
         pauses?: 'real';
         respond?: 'created' | 'finished';
         triggerPayload?: unknown;
@@ -1670,6 +1673,7 @@ export interface ApiOperations {
         triggerStepId?: string | null;
     }>;
     'POST /api/automation/{id}/form-test': Op<{ id: string | number }, UndeclaredQuery, {
+        expectedRevision?: string;
         mode?: 'dry' | 'live';
         respond?: 'created' | 'finished';
         triggerStepId?: string | null;
@@ -1699,11 +1703,13 @@ export interface ApiOperations {
     'GET /api/automation/{id}/notifications': Op<{ id: string | number }>;
     'GET /api/automation/{id}/principals': Op<{ id: string | number }>;
     'POST /api/automation/{id}/publish': Op<{ id: string | number }, UndeclaredQuery, {
+        expectedRevision?: string;
         version?: number;
     }>;
     'GET /api/automation/{id}/readiness': Op<{ id: string | number }>;
     'POST /api/automation/{id}/restore': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/automation/{id}/run': Op<{ id: string | number }, UndeclaredQuery, {
+        expectedRevision?: string;
         respond?: 'created' | 'finished';
         test?: boolean;
         triggerPayload?: unknown;
@@ -1747,6 +1753,7 @@ export interface ApiOperations {
     'POST /api/automation/{id}/steps/{stepId}/run': Op<{ id: string | number; stepId: string | number }, UndeclaredQuery, {
         allowLiveUpstream?: boolean;
         confirmSideEffects?: boolean;
+        expectedRevision?: string;
         mode?: 'only' | 'from' | 'upTo';
         respond?: 'created' | 'finished';
         seedRunId?: string | null;

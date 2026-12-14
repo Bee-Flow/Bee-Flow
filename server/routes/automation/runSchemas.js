@@ -1,6 +1,7 @@
 // @typecheck strict
 // The bodies and queries of the run endpoints (routes/automation/runs.js),
 // split out of it. Every schema is `.strict()`.
+const { ExpectedRevision } = require('./editorDraft');
 const { z, worded, orEmpty, typeError } = require('../../core/http/schemaParts');
 
 // ── What a caller may send ──────────────────────────────────────────
@@ -49,6 +50,7 @@ const RUN_SHAPE = {
     respond: Respond,
 };
 const RunBody = bodyOf({
+    expectedRevision: ExpectedRevision,
     ...RUN_SHAPE,
     // Handoff 5: the builder's Test button. A test run executes the WORKING
     // copy (unpublished changes included) and is marked is_test; without it a
@@ -59,6 +61,7 @@ const RunBody = bodyOf({
 const PAUSES_TEXT = 'pauses is "real".';
 const FROM_RUN_TEXT = 'answersFromRunId is the id of a run of this automation.';
 const DryRunBody = bodyOf({
+    expectedRevision: ExpectedRevision,
     ...RUN_SHAPE,
     // The web builder's Dry run: an approval or a form page pauses for the
     // author to answer, writes stay simulated (core/automationRunner/dryPause.mts).
@@ -73,6 +76,7 @@ const DryRunBody = bodyOf({
 const SEED_TEXT = 'seedRunId is the id of a run of this automation.';
 const PARTIAL_TEXT = 'mode is "only", "from" or "upTo".';
 const PartialRunBody = bodyOf({
+    expectedRevision: ExpectedRevision,
     ...RUN_SHAPE,
     // An enum, not a fall-back: `upto` for `upTo` would run ONLY that step
     // instead of everything leading to it, and answer 200 either way.

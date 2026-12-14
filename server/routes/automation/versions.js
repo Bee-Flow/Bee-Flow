@@ -33,7 +33,7 @@ const { connectionsChanged } = require('../../automation/ownerOnlyFields');
 const router = express.Router();
 const automationStore = require('../../stores/automationStore');
 // Handoff 5 sharing: `view` reads the history, `edit` restores a version.
-const { makeAutomationAccess, projectForViewer } = require('../../automation/access');
+const { makeAutomationAccess } = require('../../automation/access');
 const automationAccess = makeAutomationAccess({ store: automationStore });
 const { validateDefinition } = require('../../automation/validate');
 const { syncDatatableUsage } = require('../../automation/datatableUsageSync');
@@ -45,14 +45,15 @@ const { syncAppEventSubscription, hasAppEventTrigger, appEventFingerprint } = re
 const formAnswers = require('../../automation/formAnswers');
 const { validateApprovalAssignees } = require('../../automation/approvalService');
 const { editedPinRefusal } = require('../../automation/goLive');
-const { assertCurrentDraft, draftRevision } = require('../../automation/draftRevision');
+const { editorDraft, ExpectedRevision } = require('./editorDraft');
+const { draftRevision, assertCurrentDraft } = require('../../automation/draftRevision');
 const { validate } = require('../../core/http/validate');
 const { z } = require('../../utils/zod');
 const log = require('../../telemetry/log');
 
 const NoQuery = z.object({}).strict();
 const RestoreBody = z.preprocess(v => v ?? {}, z.object({
-    expectedRevision: z.string().regex(/^[a-f0-9]{64}$/, 'Use the draftRevision returned with this automation.').optional(),
+    expectedRevision: ExpectedRevision,
 }).strict());
 const readsNothing = validate({ query: NoQuery });
 
@@ -229,7 +230,7 @@ router.post('/:id/versions/:versionId/restore', validate({ body: RestoreBody, qu
             catch (e) { log.warn(`[automation restore] schedule re-sync failed for ${a.id}: ${/** @type {Error} */ (e).message}`); }
         }
     }
-    res.json({ automation: { ...projectForViewer(updated, access), draftRevision: draftRevision(updated) }, restoredFromVersion: version.version, ...(answers ? { answers } : {}) });
+    res.json({ automation: editorDraft(updated, access), restoredFromVersion: version.version, ...(answers ? { answers } : {}) });
 });
 
 

@@ -109,7 +109,7 @@ export default function useAutomationApi() {
         createAutomation: <T = unknown>(body: unknown) => send<T>('POST', '/', body),
         updateAutomation: (id: string, body: unknown) => send('PUT', `/${id}`, body),
         deleteAutomation: (id: string) => send('DELETE', `/${id}`),
-        activate: <T = unknown>(id: string) => send<T>('POST', `/${id}/activate`),
+        activate: <T = unknown>(id: string, expectedRevision?: string) => send<T>('POST', `/${id}/activate`, expectedRevision ? { expectedRevision } : undefined),
         deactivate: <T = unknown>(id: string) => send<T>('POST', `/${id}/deactivate`),
         // `body` is `{ triggerPayload }` — the data the run ENTERS with. Both
         // routes have always read it; nothing ever sent one, so an automation you

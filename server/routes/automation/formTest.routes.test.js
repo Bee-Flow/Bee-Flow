@@ -132,6 +132,16 @@ test('answers that need attention come back as fields; a trigger that is no form
     assert.strictEqual(w.runs.length, 0);
 });
 
+test('a stale form never starts a dry or a real test', async () => {
+    for (const mode of ['dry', 'live']) {
+        const res = await api.call('POST', '/api/automation/au1/form-test', {
+            body: { values: { email: 'editor@example.com' }, mode, expectedRevision: '0'.repeat(64) },
+        });
+        assert.equal(res.status, 409);
+        assert.equal(res.body.code, 'automation_changed');
+    }
+});
+
 test('without edit: 403 on the test and on the upload, before any file is parsed', async () => {
     const viewer = { id: 'viewer1', organizationId: 'org1' };
     const res = await api.call('POST', '/api/automation/au1/form-test', { user: viewer, body: { values: { email: 'a@b.nl' } } });

@@ -42,8 +42,9 @@ const { ownerOnlyRefusal } = require('../../automation/ownerOnlyFields');
 // Handoff 5, sharing and roles: one answer to "may this caller do that with
 // this automation" (automation/access.js). Owner first and free; org admins with
 // manage_automations and people/groups the automation is shared with after.
+const { editorDraft, ExpectedRevision } = require('./editorDraft');
 const { draftRevision, assertCurrentDraft } = require('../../automation/draftRevision');
-const { projectForViewer, groupsOf, roleSatisfies } = require('../../automation/access');
+const { projectForViewer, groupsOf } = require('../../automation/access');
 const trashHandlers = makeTrashHandlers({
     store: automationStore,
     access: automationAccess,
@@ -180,7 +181,7 @@ const CreateAutomationBody = z.preprocess((body) => {
 const FOLDER_TEXT = 'folderId is the id of a folder, or null to move it back to the top level.';
 const ICON_TEXT = 'icon is the name of an icon (letters, digits and dashes, at most 40 characters), or null for the default.';
 const UpdateAutomationBody = z.object({
-    expectedRevision: z.string().regex(/^[a-f0-9]{64}$/, 'Use the draftRevision returned with this automation.').optional(),
+    expectedRevision: ExpectedRevision,
     // The automation's own symbol (a lucide icon name). Null resets it.
     icon: worded(ICON_TEXT).trim().max(40, ICON_TEXT).regex(/^[A-Za-z][A-Za-z0-9-]*$/, ICON_TEXT).nullish(),
     title: worded(TITLE_TEXT).trim().min(1, TITLE_TEXT).optional(),
@@ -341,18 +342,6 @@ registerTemplateAndImportRoutes(router);
 
 // The caller's trash (handoff 5). A literal, so it sits above GET /:id.
 router.get('/_trash', (req, res) => trashHandlers.listTrash(req, res));
-
-// Revisions are for the editing surface. Avoid hashing entire libraries
-// and never derive a public token from a run-only reader's hidden steps.
-function editorDraft(automation, access) {
-    const row = projectForViewer(automation, access);
-    if (roleSatisfies(access.role, 'edit')) row.draftRevision = draftRevision(automation);
-    if (row.builderSession) {
-        const { clientSnapshot } = require('../../usecases/ai/automationBuilder/proposalPayload');
-        row.builderSession = clientSnapshot(row.builderSession);
-    }
-    return row;
-}
 
 router.get('/:id', async (req, res) => {
     const a = await automationStore.getAutomation(req.params.id);
@@ -680,12 +669,13 @@ router.post('/:id/restore', validate({ body: bodyOf({}, 'Restoring an automation
 // only with the questions it could not (automation/aiActCheck.gateRefusal).
 const aiActState = require('../../automation/aiActAuto').defaultAiActAuto().gateState;
 
-router.post('/:id/activate', validate({ body: bodyOf({}, 'Switching an automation on') }), (req, res) =>
+router.post('/:id/activate', validate({ body: bodyOf({ expectedRevision: ExpectedRevision }, 'Switching an automation on') }), (req, res) =>
     activateAutomation(req, res, { agentsFor, kbFindingsFor, wakeComplianceReview, access: automationAccess, aiActState }));
 
 // "Make vN live" (handoff 5): the working copy becomes the live version.
 // Body `{ version? }` — the version the person reviewed (409 if it moved on).
 const PublishBody = z.preprocess((v) => (v === undefined || v === null ? {} : v), z.object({
+    expectedRevision: ExpectedRevision,
     version: z.number({ error: typeError({ invalid: 'version is the version number you reviewed.' }) })
         .int('version is a whole number.').positive('version is a whole number.').optional(),
 }).strict());
@@ -707,7 +697,7 @@ router.post('/:id/deactivate', validate({ body: bodyOf({}, 'Switching an automat
         actorId: req.session.user.id,
         deps: { store: automationStore, revokeRemoteSubscriptions, wakeComplianceReview },
     });
-    res.json({ automation: projectForViewer(u, access) });
+    res.json({ automation: u && editorDraft(u, access) });
 });
 
 /**

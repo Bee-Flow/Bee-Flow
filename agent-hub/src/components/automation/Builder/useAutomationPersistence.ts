@@ -169,7 +169,7 @@ export default function useAutomationPersistence({
         return createInflightRef.current;
     }, [isStep, state.automationId, state.draft, serverAutomation, hydrate, apiCreateOne, adoptRow, unwrapRow, t]);
 
-    const { applyVisualDraft, forceSaveNow, savePatch, saveSafely, savingState, failure, pendingTitle, discardPending, queue } = useVisualSave({
+    const { noteActionRefusal, applyVisualDraft, forceSaveNow, savePatch, saveSafely, savingState, failure, pendingTitle, discardPending, queue } = useVisualSave({
         updateOne: apiUpdateOne, unwrapRow, ensureAutomationCreated, currentRow, adoptRow, setDraft, markServerConfirmed,
         adoptSaveValidation, adoptSaveRejection, noteManagedRefusal, readOnlyRef, isStep,
         unavailable: t('automation_canvas.save_unavailable', 'Unable to save this draft. Check your access and try again.'),
@@ -250,6 +250,6 @@ export default function useAutomationPersistence({
     return {
         savingState, ensureAutomationCreated, onSaveStep, draftHistory, onVisualEditRoot,
         onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation: savePatch,
-        saveSafely, failure, pendingTitle, queue,
+        saveSafely, failure, pendingTitle, queue, noteActionRefusal,
     };
 }

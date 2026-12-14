@@ -10,7 +10,7 @@ import { useAutomationCounts } from '@/api/queries/automation/meta';
 import { IconPicker as IconPickerJsx } from './flow/stepIcons';
 import type { OrgGroup } from '../../shared/VisibilityCapsule.types';
 import type { BuilderTab } from './useBuilderTabUrl';
-import LiveActions, { SavingPill, type SavingState } from './header/LiveActions';
+import LiveActions, { SavingPill, blocksPublish, needsReview, type SavingState } from './header/LiveActions';
 import LiveStatusPill from './header/LiveStatusPill';
 import AgentLiveHint from './header/AgentLiveHint';
 import { liveStateOf, type LiveRow } from './header/liveState';
@@ -262,11 +262,11 @@ export default function BuilderHeader(props: BuilderHeaderProps) {
                                     <Stethoscope size={15} />
                                 </button>
                             )}
-                            <TestRunMenu busy={busy} runBlocked={runBlocked} onDryRun={onDryRun} onRunLive={onRunLive} canRunLive={mayStartRun(automation)} triggers={triggers} primaryLabel={primaryTriggerLabel} />
+                            <TestRunMenu busy={busy} draftBlocked={needsReview(savingState)} runBlocked={runBlocked} onDryRun={onDryRun} onRunLive={onRunLive} canRunLive={mayStartRun(automation)} triggers={triggers} primaryLabel={primaryTriggerLabel} />
                             <LiveActions
                                 live={live}
                                 busy={busy}
-                                saving={savingState === 'saving' || savingState === 'error'}
+                                saving={blocksPublish(savingState)}
                                 canActivate={canActivate}
                                 versionsView={tab === 'versions'}
                                 onActivate={onActivate}

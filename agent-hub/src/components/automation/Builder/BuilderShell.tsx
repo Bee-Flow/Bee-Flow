@@ -210,7 +210,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     // shell wires them together and hands the result to BuilderShellLayout.
     const {
         savingState, ensureAutomationCreated, onSaveStep, draftHistory, onVisualEditRoot,
-        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation, saveSafely, queue, failure, pendingTitle,
+        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation, saveSafely, queue, failure, pendingTitle, noteActionRefusal,
     } = useAutomationPersistence({
         api, isStep, apiCreateOne, apiUpdateOne, unwrapRow, state, serverAutomation, setServerAutomation,
         hydrate, setDraft, markServerConfirmed, setValidation, noteManagedRefusal, readOnlyRef,
@@ -227,7 +227,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
         openFormOverlay, runBlocked, onRestartWithAnswers,
     } = useBuilderRuns({
         api, state, effectiveDef, executeStep, followRun, continueRun, setRunResult,
-        ensureAutomationCreated, flushDraft: forceSaveNow, noteManagedRefusal, busy, setBusy, setError, confirm, setTab,
+        ensureAutomationCreated, flushDraft: forceSaveNow, noteManagedRefusal: noteActionRefusal, busy, setBusy, setError, confirm, setTab,
     });
     const {
         aiActGate, setAiActGate, retryAfterAiAct, diagnoseAnchorRef, goLive, cancelGoLive, confirmGoLive,
@@ -236,7 +236,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
         onPublishStep, onSetStepSharing, onSetStepExpose, onSetStepIcon, onSetStepCategory,
     } = useBuilderLifecycle({
         api, state, serverAutomation, setServerAutomation, unwrapRow, ensureAutomationCreated,
-        markPatternBuilt, flushDraft: forceSaveNow, noteManagedRefusal, openSettingsAt, readOnlyRef, setBusy, setError, onPublished,
+        markPatternBuilt, flushDraft: forceSaveNow, noteManagedRefusal: noteActionRefusal, openSettingsAt, readOnlyRef, setBusy, setError, onPublished,
     });
 
     // Auto-name newly added steps (label + symbol) with the fast tier, debounced
@@ -303,7 +303,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
         effectiveDef, isStep, readOnly, viewOnly, managedPart, busy, tab, setTab, draftHistory, assistantOpen, askAssistant,
         onBack: afterSave(onBack, true), backLabel, onOpenList: afterSave(onOpenList), onExportJson: afterSave(onExportJson), onActivate, onDeactivate, onDryRun, onRunLive, runBlocked: runBlocked || savingState === 'error', onDiagnose, onRename, mode,
         orgGroups, onPublishStep, onSetStepSharing, onSetStepExpose, onSetStepIcon, onSetStepCategory, scope, onExitScope,
-        onDeleteLayer, diagnoseAnchorRef, savingState, onPublish, triggers: secondaryTriggers,
+        onDeleteLayer, diagnoseAnchorRef, savingState: savingState === 'error' && !queue.dirty ? 'stale' : savingState, onPublish, triggers: secondaryTriggers,
         breadcrumbSlot: breadcrumbSlot({ appRef, isStep, persistedAutomationId, readOnly: readOnly && !viewOnly, managedPart, managedNotDeployed }),
     });
 
@@ -326,7 +326,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
                 recovery: savingState === 'error' && <DraftRecovery
                     row={serverAutomation} queue={queue} failure={failure} retry={saveSafely} reload={apiGetOne} create={apiCreateOne}
                     onOpenCopy={isStep ? undefined : onRecoveredDraft}
-                    onReplace={row => { syncServerRow(row); closeNdv(); setTab('build'); }}
+                    onReplace={row => { syncServerRow(row); closeNdv(); closeFormTest(); handleDismissFatal(); setTab('build'); }}
                 />,
                 headerProps, diagnoseOpen, diagnoseResult, diagnoseLoading, diagnoseError, setDiagnoseOpen, diagnoseAnchorRef,
                 onSaveAutomation, settingsSection, workMode, setWorkMode, isStep, setServerAutomation, onDryRun, t,

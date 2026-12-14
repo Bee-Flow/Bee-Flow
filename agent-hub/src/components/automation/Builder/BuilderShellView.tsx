@@ -1,3 +1,4 @@
+import { blocksPublish } from './header/LiveActions';
 import type { ComponentType, ReactNode } from 'react';
 import type { Props as VersionsTabProps } from './versions/VersionsTab';
 import type { BuildTabProps } from './build/buildTabTypes';
@@ -68,7 +69,7 @@ export default function BuilderShellView({
                 />
             )}
             versions={tab === 'versions' && (
-                <VersionsTab automation={serverAutomation} readOnly={readOnly || layout.headerProps.savingState === 'saving' || layout.headerProps.savingState === 'error'} onRestored={syncServerRow} />
+                <VersionsTab automation={serverAutomation} readOnly={readOnly || blocksPublish(layout.headerProps.savingState)} onRestored={syncServerRow} />
             )}
             history={history}
         />

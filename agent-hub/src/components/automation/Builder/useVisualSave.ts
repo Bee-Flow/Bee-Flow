@@ -51,88 +51,110 @@ async function writePatch(o: Options, patch: Record<string, unknown>, queue: Dra
     }
 }
 
-/** The only writer used by the inspector, settings, canvas and undo. */
-export default function useVisualSave(options: Options) {
-    const latest = useRef(options);
-    useLayoutEffect(() => { latest.current = options; });
-    const [queue] = useState(() => new DraftQueue());
+function useSaveFeedback(latestRef: MutableRefObject<Options>) {
     const [savingState, setSavingState] = useState<SavingState>('idle');
     const [failure, setFailure] = useState<unknown>(null);
     const [pendingTitle, setPendingTitle] = useState<string>();
-    const failed = useRef<unknown>(null);
-    const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const settled = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const failedRef = useRef<unknown>(null);
+    const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const settledRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const clearFeedback = useCallback(() => {
+        cancelTimer(settledRef);
+        failedRef.current = null;
+        setPendingTitle(undefined);
+        setFailure(null);
+    }, []);
+
+    const showFailure = useCallback((error: unknown) => {
+        cancelTimer(debounceRef);
+        cancelTimer(settledRef);
+        failedRef.current = error;
+        setFailure(error);
+        setSavingState('error');
+    }, []);
+
+    // A publish or test can discover that another tab changed a clean
+    // draft. Preserve any edits made while its request was in flight.
+    const noteActionRefusal = useCallback((error: unknown) => {
+        if (!isConflict(error)) return latestRef.current.noteManagedRefusal(error);
+        showFailure(error);
+        return true;
+    }, [showFailure, latestRef]);
+
+    return { savingState, setSavingState, failure, failedRef, pendingTitle, setPendingTitle, debounceRef, settledRef,
+        showFailure, clearFeedback, noteActionRefusal };
+}
+
+/** The only writer used by the inspector, settings, canvas and undo. */
+export default function useVisualSave(options: Options) {
+    const latestRef = useRef(options);
+    useLayoutEffect(() => { latestRef.current = options; });
+    const [queue] = useState(() => new DraftQueue());
+    const { savingState, setSavingState, failure, failedRef, pendingTitle, setPendingTitle, debounceRef, settledRef,
+        showFailure, clearFeedback, noteActionRefusal } = useSaveFeedback(latestRef);
 
     const forceSaveNow = useCallback(async () => {
-        cancelTimer(debounce);
-        if (!queue.dirty) return latest.current.currentRow.current;
-        if (isConflict(failed.current)) throw failed.current;
+        cancelTimer(debounceRef);
+        if (isConflict(failedRef.current)) throw failedRef.current;
+        if (!queue.dirty) return latestRef.current.currentRow.current;
         setSavingState('saving');
         try {
-            await queue.flush(patch => writePatch(latest.current, patch, queue));
+            await queue.flush(patch => writePatch(latestRef.current, patch, queue));
             if (!queue.dirty) {
-                cancelTimer(debounce);
-                cancelTimer(settled);
-                failed.current = null;
-                setPendingTitle(undefined);
-                setFailure(null);
+                cancelTimer(debounceRef);
+                clearFeedback();
                 setSavingState('saved');
-                settled.current = setTimeout(() => setSavingState('idle'), 1500);
+                settledRef.current = setTimeout(() => setSavingState('idle'), 1500);
             }
-            return latest.current.currentRow.current;
+            return latestRef.current.currentRow.current;
         } catch (e) {
-            cancelTimer(debounce);
-            failed.current = e;
-            setFailure(e);
-            setSavingState('error');
-            latest.current.noteManagedRefusal(e);
-            latest.current.adoptSaveRejection(e);
+            showFailure(e);
+            latestRef.current.noteManagedRefusal(e);
+            latestRef.current.adoptSaveRejection(e);
             throw e;
         }
-    }, [queue]);
+    }, [queue, showFailure, clearFeedback, debounceRef, settledRef, failedRef, setSavingState]);
 
     // Keyboard, debounce and unmount have no caller to show a rejection.
     // The persistent recovery bar handles the error in these cases.
     const saveSafely = useCallback(() => { void forceSaveNow().catch(() => undefined); }, [forceSaveNow]);
 
     const stage = useCallback((patch: Record<string, unknown>) => {
-        cancelTimer(settled);
-        cancelTimer(debounce);
+        cancelTimer(settledRef);
+        cancelTimer(debounceRef);
         queue.stage(patch);
         if (typeof patch.title === 'string') setPendingTitle(patch.title);
-        if (isConflict(failed.current)) return;
+        if (isConflict(failedRef.current)) return;
         setSavingState('saving');
-        debounce.current = setTimeout(saveSafely, 500);
-    }, [queue, saveSafely]);
+        debounceRef.current = setTimeout(saveSafely, 500);
+    }, [queue, saveSafely, debounceRef, settledRef, failedRef, setSavingState, setPendingTitle]);
 
     const applyVisualDraft = useCallback((definition: FlowDefinition | null) => {
-        if (!definition || latest.current.readOnlyRef.current) return;
-        latest.current.setDraft(definition);
+        if (!definition || latestRef.current.readOnlyRef.current) return;
+        latestRef.current.setDraft(definition);
         stage({ definition });
     }, [stage]);
 
     const savePatch = useCallback(async (patch: Record<string, unknown>) => {
-        if (latest.current.readOnlyRef.current) throw new Error(latest.current.unavailable);
-        if (patch.definition) latest.current.setDraft(patch.definition as FlowDefinition);
+        if (latestRef.current.readOnlyRef.current) throw new Error(latestRef.current.unavailable);
+        if (patch.definition) latestRef.current.setDraft(patch.definition as FlowDefinition);
         stage(patch);
         await forceSaveNow();
     }, [stage, forceSaveNow]);
 
     const discardPending = useCallback(() => {
         if (!queue.discard()) return false;
-        cancelTimer(debounce);
-        cancelTimer(settled);
-        failed.current = null;
-        setPendingTitle(undefined);
-        setFailure(null);
+        cancelTimer(debounceRef);
+        clearFeedback();
         setSavingState('idle');
         return true;
-    }, [queue]);
+    }, [queue, clearFeedback, debounceRef, setSavingState]);
 
     useEffect(() => () => {
-        cancelTimer(settled);
-        if (debounce.current !== null) saveSafely();
-    }, [saveSafely]);
+        cancelTimer(settledRef);
+        if (debounceRef.current !== null) saveSafely();
+    }, [saveSafely, debounceRef, settledRef]);
 
-    return { applyVisualDraft, forceSaveNow, savePatch, saveSafely, savingState, failure, pendingTitle, discardPending, queue };
+    return { noteActionRefusal, applyVisualDraft, forceSaveNow, savePatch, saveSafely, savingState, failure, pendingTitle, discardPending, queue };
 }

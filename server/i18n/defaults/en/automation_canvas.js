@@ -161,6 +161,8 @@ module.exports = {
     "automation_canvas.retry_edits": "Keep this tab open. Check your connection or correct the highlighted fields, then save again.",
     "automation_canvas.retry_open": "Try again",
     "automation_canvas.retry_save": "Save again",
+    "automation_canvas.review_draft": "Resolve the draft warning before running a test.",
+    "automation_canvas.review_latest": "No action was started. Load the saved version and review the changes before trying again.",
     "automation_canvas.row_id": "number rows",
     "automation_canvas.row_one": "1 row",
     "automation_canvas.rule_auto": "Colour {name} automatically",

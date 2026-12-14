@@ -10,6 +10,7 @@ const holidays = require('../../automation/holidays');
 require('../../automation/triggerBus');
 const { perUserRateLimit } = require('../../utils/perUserRateLimit');
 const { validate } = require('../../core/http/validate');
+const { assertCurrentDraft } = require('../../automation/draftRevision');
 const { HttpError } = require('../../core/http/errors');
 const { entryDefinitionOf, resolveTriggerStepId } = require('../../usecases/automation/runEntry');
 const { resolveRunPolicy } = require('../../core/automationRunner/runPolicy');
@@ -46,6 +47,7 @@ router.post('/:id/run', runTriggerLimiter, validate({ body: RunBody }), async (r
     // startedByUserId.
     const access = await automationAccess.guard(req, res, a, isTest ? 'edit' : 'start');
     if (!access) return;
+    if (isTest) assertCurrentDraft(stored, req.body.expectedRevision);
     refuseUnpublished(stored, access, isTest);
     const ownerId = a.userId || userId;
     // The first time somebody other than the owner runs an automation that uses
@@ -127,6 +129,7 @@ router.post('/:id/dry-run', runTriggerLimiter, validate({ body: DryRunBody }), a
     if (!a) return res.status(404).json({ error: 'Not found' });
     // A dry run previews the WORKING copy: an editor's tool, like a Test.
     if (!await automationAccess.guard(req, res, a, 'edit')) return;
+    assertCurrentDraft(a, req.body.expectedRevision);
     const runner = require('../../core/automationRunner');
     const entered = resolveTriggerStepId(await entryDefinitionOf(a), req.body.triggerStepId);
     if (entered.error) return res.status(400).json({ error: entered.error });
@@ -168,6 +171,7 @@ router.post('/:id/steps/:stepId/run', runTriggerLimiter, validate({ body: Partia
     if (!a) return res.status(404).json({ error: 'Not found' });
     // Executing one step is an editor's tool, not a way to start the automation.
     if (!await automationAccess.guard(req, res, a, 'edit')) return;
+    assertCurrentDraft(a, req.body.expectedRevision);
     const runner = require('../../core/automationRunner');
     const entered = resolveTriggerStepId(await entryDefinitionOf(a), req.body.triggerStepId);
     if (entered.error) return res.status(400).json({ error: entered.error });

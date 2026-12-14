@@ -4,7 +4,7 @@
  */
 
 const crypto = require('crypto');
-const { assertCurrentDraft } = require('../../automation/draftRevision');
+const { lockDraft } = require('./draftLock');
 const { keepConnectionsPolicy } = require('./connectionsPolicy');
 const { buildAutomationUpdate } = require('./automationUpdate');
 const { initDB, run, getOne, getAll, pool, withTransaction } = require('./core');
@@ -532,16 +532,7 @@ async function updateAutomation(id, updates, savedByUserId, opts = {}) {
 async function updateAutomationWith(client, id, updates, savedByUserId, {
     goLive = false, versionMeta = null, forceVersion = false, managedWrite = null, managedParts = null, allowConnectionsChange = false, expectedRevision = null,
 } = {}) {
-    // Serialize the read, revision check, policy and actual write. Check
-    // under the lock even when the route has already compared its snapshot.
-    const { rows } = await client.query(
-        `SELECT id, user_id, organization_id, project_id, title, description,
-                version, definition_json, live_version, deleted_at
-           FROM automations WHERE id = $1 FOR UPDATE`, [id]);
-    const locked = rows[0];
-    if (expectedRevision != null) {
-        assertCurrentDraft(locked?.deleted_at ? null : rowToAutomation(locked), expectedRevision);
-    }
+    const locked = await lockDraft(client, id, expectedRevision);
     updates = keepConnectionsPolicy(locked, updates, allowConnectionsChange);
     const { write, definitionJson, buildFor, built: initial } = buildAutomationUpdate(updates);
     if (!initial) return false;

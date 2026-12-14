@@ -31,6 +31,18 @@ describe('one writer for the entire draft', () => {
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
 
+    it('protects edits made after a test discovers a stale but previously clean tab', async () => {
+        const { result, updateOne } = mount();
+        const error = { code: 'automation_changed' };
+        act(() => { result.current.noteActionRefusal(error); });
+        expect(result.current.savingState).toBe('error');
+        await expect(result.current.forceSaveNow()).rejects.toBe(error);
+        act(() => result.current.applyVisualDraft(graph(2)));
+        await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+        expect(updateOne).not.toHaveBeenCalled();
+        expect(result.current.queue.pending?.definition).toEqual(graph(2));
+    });
+
     it('does not let the earlier drag overwrite an inspector save, including on unmount', async () => {
         const { result, updateOne, unmount } = mount();
         act(() => result.current.applyVisualDraft(graph(42)));

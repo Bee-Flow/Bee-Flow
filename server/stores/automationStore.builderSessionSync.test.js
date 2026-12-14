@@ -116,6 +116,23 @@ const { postgresSkipReason } = require('../testUtils/requirePostgres');
             { code: 'automation_changed' });
     });
 
+    await withRow(null, async ({ id, userId }) => {
+        const before = await store.getAutomation(id);
+        const { version: expectedVersion } = before;
+        const expectedRevision = draftRevision(before);
+        const results = await Promise.allSettled(Array.from({ length: 5 }, () =>
+            store.publishWorkingCopy(id, { expectedVersion, expectedRevision, columns: { isActive: true } })));
+        assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+        for (const r of results) if (r.status === 'rejected') assert.equal(r.reason.code, 'automation_changed');
+        const live = await store.getAutomation(id);
+        assert.equal(live.isActive, true);
+        assert.equal(live.liveVersion, expectedVersion);
+        const saved = await store.updateAutomation(id, { title: 'Reviewed' }, userId, { expectedRevision: draftRevision(live) });
+        assert.equal(saved.version, expectedVersion);
+        await assert.rejects(store.publishWorkingCopy(id, { expectedVersion, expectedRevision: draftRevision(live) }),
+            { code: 'automation_changed' });
+    });
+
     console.log('automationStore.builderSessionSync.test.js: all tests passed');
     process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -31,6 +31,7 @@
  * system. The default instance is bound to the pool.
  */
 
+const { lockDraft } = require('./draftLock');
 const { PERSON_FACING_SQL } = require('./personFacing.mts');
 
 const TRASH_RETENTION_DAYS = 30;
@@ -149,13 +150,14 @@ function makeLifecycleStore(db, { ready = async () => {}, managedParts = null } 
      * `managedWrite` (its capability), on the commit transaction's client.
      *
      * @param {string} id
-     * @param {{ expectedVersion?: number, columns?: {
+     * @param {{ expectedVersion?: number, expectedRevision?: string, columns?: {
      *   triggerType?: string, scheduleCron?: string|null, scheduleTz?: string, nextRunAt?: string|null,
      *   runTimeoutMs?: number|null, isActive?: boolean, isDraft?: boolean, needsFirstRunConfirm?: boolean,
      * }, managedWrite?: { deploymentId?: string }|null }} [opts]
      */
-    async function publishWorkingCopy(id, { expectedVersion, columns = {}, managedWrite = null } = {}) {
+    async function publishWorkingCopy(id, { expectedVersion, expectedRevision, columns = {}, managedWrite = null } = {}) {
         await ready();
+        if (expectedRevision != null) await lockDraft(db, id, expectedRevision);
         const moved = Object.keys(columns).filter((k) => columns[k] !== undefined);
         await assertManaged(id, ['liveDefinition', ...moved], managedWrite);
         const set = [
@@ -312,11 +314,20 @@ function makeLifecycleStore(db, { ready = async () => {}, managedParts = null } 
 }
 
 // The instance the app uses: the pool, behind the store's schema init.
-const { initDB, pool } = require('./core');
+const { initDB, pool, withTransaction } = require('./core');
 const defaultStore = makeLifecycleStore(
     { query: (sql, params) => pool.query(sql, params) },
     { ready: initDB },
 );
+
+// The default instance uses a pool. Keep the revision check, stage guard,
+// publication and returned row on one connection until commit. Deployment
+// callers already use makeLifecycleStore with their own transaction client.
+/** @type {typeof defaultStore.publishWorkingCopy} */
+async function publishWorkingCopy(id, opts) {
+    await initDB();
+    return withTransaction(client => makeLifecycleStore(client).publishWorkingCopy(id, opts));
+}
 
 module.exports = {
     TRASH_RETENTION_DAYS,
@@ -327,7 +338,7 @@ module.exports = {
     stripLiveFollowingFields,
     makeStageLookup,
     makeLifecycleStore,
-    publishWorkingCopy: defaultStore.publishWorkingCopy,
+    publishWorkingCopy,
     countPendingChanges: defaultStore.countPendingChanges,
     trashAutomation: defaultStore.trashAutomation,
     restoreAutomation: defaultStore.restoreAutomation,

@@ -32,6 +32,8 @@
 'use strict';
 
 const express = require('express');
+const { ExpectedRevision } = require('./editorDraft');
+const { assertCurrentDraft } = require('../../automation/draftRevision');
 const { HttpError } = require('../../core/http/errors');
 const { validate } = require('../../core/http/validate');
 const { z, worded, typeError } = require('../../core/http/schemaParts');
@@ -47,6 +49,7 @@ const { envCap } = require('../../automation/mcpRunReadCaps');
 const TRIGGER_TEXT = 'triggerStepId is the id of a trigger on this automation.';
 const UNTIL_TEXT = 'untilStepId is the id of a step after this form.';
 const FormTestBody = z.object({
+    expectedRevision: ExpectedRevision,
     // The answers to page one, as the overlay collected them: the same shape a
     // visitor's browser posts (a file question carries its fileId).
     values: z.record(z.string(), z.unknown(), { error: typeError({ invalid: 'values is an object of answers.' }) }).optional(),
@@ -140,6 +143,7 @@ function makeFormTestRouter(overrides = {}) {
     router.post('/:id/form-test', limiter, validate({ body: FormTestBody }), async (req, res) => {
         const a = await guarded(req, res, 'edit');
         if (!a) return undefined;
+        assertCurrentDraft(a, req.body.expectedRevision);
         const mode = req.body.mode;
         const found = await builderForm(a, req.body.triggerStepId, mode);
         const untilStepId = untilStepOf(found.automation.definition, found.trigger?.id, req.body.untilStepId);
