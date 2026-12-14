@@ -102,6 +102,20 @@ describe('NodeDetailView — paging through the flow', () => {
         expect((screen.getByLabelText('Next step') as HTMLInputElement).disabled).toBe(true);
     });
 
+    it('leaves Escape and Alt+arrow to a dialog over the step editor', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        const p = lineProps('b', { onClose });
+        render(<>
+            <NodeDetailView {...omitted<ComponentProps<typeof NodeDetailView>>()} {...p} />
+            <div role="dialog" aria-modal="true" aria-label="Add a step"><input aria-label="Search steps" /></div>
+        </>);
+        await user.click(screen.getByLabelText('Search steps'));
+        await user.keyboard('{Alt>}{ArrowRight}{/Alt}{Escape}');
+        expect(p.onNavigate).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
     it('answers Alt+arrow but leaves the bare arrows to the fields', async () => {
         const p = lineProps('b');
         await act(async () => { render(<NodeDetailView {...omitted<ComponentProps<typeof NodeDetailView>>()} {...p} />); });

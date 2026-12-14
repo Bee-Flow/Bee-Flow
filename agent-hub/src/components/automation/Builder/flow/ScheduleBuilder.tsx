@@ -50,7 +50,7 @@ export function ScheduleFields({ value, onChange, preview }: FieldsProps) {
         <div className="@container/schedule space-y-3">
             <div className="grid items-end gap-3 @[340px]/schedule:grid-cols-2">
                 <Field label={t('automations.settings.frequency', 'How often')}>
-                    <select className={inputClass()} value={mode} onChange={(e) => selectMode(e.target.value)}>
+                    <select data-editor-entry className={inputClass()} value={mode} onChange={(e) => selectMode(e.target.value)}>
                         {!mode && <option value="" disabled>{t('automations.schedule.choose', 'Choose when to run')}</option>}
                         <option value="minute">{t('automations.schedule_builder.every_n_minutes', 'Every N minutes')}</option>
                         <option value="hourly">{t('automations.schedule_builder.hourly', 'Hourly')}</option>

@@ -199,7 +199,7 @@ export default function ToolInputForm({
             <button
                 type="button"
                 onClick={(e) => upstreamPicker.openPicker(e.currentTarget)}
-                className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--border-default)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]"
             >
                 <Workflow size={12} /> {t('automations.tool_input_form.add_field_from_a_previous_step', 'Add field from a previous step')}
             </button>
@@ -350,11 +350,12 @@ export default function ToolInputForm({
             ))}
             {renderPendingRows()}
             {allowExtraFields && (
-                <div className="flex items-center gap-3 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
                     <button
                         type="button"
+                        data-editor-entry={entries.length === 0 && keepEmptyFields ? true : undefined}
                         onClick={addField}
-                        className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] px-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]"
                     >
                         <Plus size={12} /> {t('automations.tool_input_form.add_field', 'Add field')}
                     </button>

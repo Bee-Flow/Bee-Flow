@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { addedStepViewport } from './addedStepViewport';
+import { addedStepViewport, initialPairViewport } from './addedStepViewport';
 
 const view = { x: 300, y: 210, zoom: 1 };
 const pane = { width: 850, height: 580 };
 const step = { x: 320, y: 0, width: 240, height: 72 };
 
 describe('addedStepViewport', () => {
+    it('keeps the first pair and their connection visible with both sidebars open', () => {
+        const pair = { ...step, x: -320, width: 560 };
+        const view = initialPairViewport({ width: 605, height: 760 }, pair);
+        expect(view?.zoom).toBeGreaterThan(0.95);
+        expect(view && view.x + pair.x * view.zoom).toBeCloseTo(28);
+        expect(initialPairViewport({ width: 300, height: 300 }, pair)).toBeNull();
+    });
     it('centres the first action and its trigger as soon as both have been measured', () => {
         const pair = { ...step, x: 0, width: 560 };
         expect(addedStepViewport(view, pane, step, pair)).toEqual({ x: 145, y: 254, zoom: 1 });

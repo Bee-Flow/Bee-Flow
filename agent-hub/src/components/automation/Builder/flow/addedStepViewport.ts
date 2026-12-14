@@ -35,3 +35,16 @@ export function addedStepViewport(view: Viewport, pane: Pane, step: Rect, firstP
         zoom,
     };
 }
+
+/** In a short workflow keep the start and its connection in view while
+ * editing the first action. On very small panes the selected step wins. */
+export function initialPairViewport(pane: Pane, pair: Rect): Viewport | null {
+    if (!pair.width || !pair.height) return null;
+    const zoom = Math.min(1, (pane.width - 56) / pair.width, (pane.height - 128) / pair.height);
+    if (zoom < 0.68) return null;
+    return {
+        x: pane.width / 2 - (pair.x + pair.width / 2) * zoom,
+        y: pane.height / 2 - (pair.y + pair.height / 2) * zoom,
+        zoom,
+    };
+}

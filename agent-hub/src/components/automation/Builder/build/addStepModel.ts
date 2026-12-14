@@ -2,7 +2,7 @@
 // step lands, how it is spliced into a connection, and the messages it raises.
 // Split out of BuildTab without a change in behaviour.
 import { applyAddNode as applyAddNodeJs } from '../applyAddNode';
-import { COL_PITCH } from '../flow/buildChoreography';
+import { CARD_W, COL_PITCH, ROW_PITCH } from '../flow/buildChoreography.constants';
 import { branchFromHandle, spliceStepIntoEdge } from '../flow/branchEdges';
 import { placeNewStep as placeNewStepTs } from '../flow/placeStep';
 import { isRouteStep, routePorts } from '../flow/routeModel';
@@ -74,7 +74,7 @@ export function autoMapToastMessage(count: number, forEachEnabled: boolean): str
 }
 
 function nodesOf(def: FlowDefinition): Array<FlowStep | null | undefined> {
-    return [def.trigger, ...(def.steps || [])];
+    return [def.trigger, ...(def.triggers || []), ...(def.steps || [])];
 }
 
 /** The node `id` in the graph (trigger or step), if any. */
@@ -85,7 +85,20 @@ export function findNode(def: FlowDefinition, id: string | null): FlowStep | nul
 
 function positionOf(node: FlowStep | null | undefined): Position | null {
     const p = node?.position as Position | undefined;
-    return p && typeof p === 'object' ? p : null;
+    return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;
+}
+
+export function startPosition(base: FlowDefinition, secondary: boolean): Position | null {
+    const existing = positionOf(base.trigger);
+    if (!existing || !secondary) return existing;
+    // Reserve a free row below the other entries in this column. An
+    // additional trigger must never cover the existing start.
+    let y = existing.y;
+    for (const node of nodesOf(base)) {
+        const pos = positionOf(node);
+        if (pos && Math.abs(pos.x - existing.x) < CARD_W) y = Math.max(y, pos.y);
+    }
+    return { x: existing.x, y: y + ROW_PITCH };
 }
 
 /**

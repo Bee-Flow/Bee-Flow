@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import {
-    addAndPlace, addNode, autoMapToastMessage, defaultAddPosition, findNode, lastStepId, LOOP_BODY_REFUSALS, wiringFor,
+    addAndPlace, addNode, autoMapToastMessage, defaultAddPosition, findNode, lastStepId, LOOP_BODY_REFUSALS, startPosition, wiringFor,
 } from './addStepModel';
 import type { AddStepOptions, AddStepPayload, Position, Wiring } from './addStepModel';
 import { toast } from '@/components/shared/Toast';
@@ -9,7 +9,7 @@ import { createLayerInDefinition, getScopedGraph, setScopedGraph } from '../flow
 import { flowToScopePosition as flowToScopePositionJs, parseInlineId, prefixAddedStep } from '../flow/inlineFlowlets';
 import { normalizeDefinitionShape, emptyGraph } from '../flow/normalizeDefinition';
 import { followAfterAdd } from '../flow/routeFollowNotes';
-import { defaultTriggerLabel } from '../flow/triggerLabels';
+import { triggerName } from '../flow/triggerLabels';
 import type { FlowDefinition, FlowStep } from '../flow/types';
 import { applyAutoMapToStep as applyAutoMapToStepJs } from '../mapping/autoMapInputs';
 import type { DiagramHandle } from './jsComponents';
@@ -46,27 +46,60 @@ export interface UseAddStepOptions {
     confirmAction: (opts: ConfirmOptions) => Promise<boolean>;
     t: TranslateFn;
     diagramRef: RefObject<DiagramHandle | null>;
+    configureStep?: (id: string) => void;
+    locked?: boolean;
 }
 
-/**
- * Picking a trigger that can only be the ONE primary trigger replaces the one
- * there. That is a destructive answer to a search, so it asks first (BFSF-325).
- */
-function replacesPrimaryTrigger(payload: AddStepPayload, baseDef: FlowDefinition): boolean {
-    return payload.kind === 'trigger' && !payload.asSecondaryTrigger && !payload.__confirmedReplace && !!baseDef.trigger
-        && (baseDef.trigger.kind || 'manual') !== payload.triggerKind;
-}
-
-/** The confirm shown before a primary trigger is replaced. */
-function replaceTriggerQuestion(baseDef: FlowDefinition, payload: AddStepPayload): ConfirmOptions {
-    const from = defaultTriggerLabel(baseDef.trigger?.kind || 'manual');
-    const to = defaultTriggerLabel(payload.triggerKind || 'manual');
+function replaceTriggerQuestion(from: FlowStep, payload: AddStepPayload, t: TranslateFn): ConfirmOptions {
     return {
-        title: `Replace the ${from} trigger with ${to}?`,
-        description: 'An automation can only have one trigger of these kinds, so the current one and its settings are replaced.',
-        confirmLabel: 'Replace',
+        title: t('automation_canvas.replace_trigger_title', 'Replace {from} with {to}?', {
+            from: triggerName(from, t), to: triggerName({ kind: payload.triggerKind || 'manual' }, t),
+        }),
+        description: t('automation_canvas.replace_trigger_body', 'This replaces the start settings. The steps and connections stay in place.'),
+        confirmLabel: t('automation_canvas.replace_trigger', 'Replace start'),
         destructive: true,
     };
+}
+
+type Insert = (payload: AddStepPayload, options: AddStepOptions) => void;
+interface CurrentInsert { add: Insert; trigger?: FlowStep | null; scope: string | null }
+
+/** A confirm dialog can outlive a save. Keep newer work and replace only the agreed start. */
+function useTriggerChoice({ confirmAction, configureStep, t }: UseAddStepOptions, latest: RefObject<CurrentInsert | null>) {
+    const choose = useCallback((payload: AddStepPayload, opts: AddStepOptions, base: FlowDefinition) => {
+        const start = base.trigger;
+        if (!start || payload.kind !== 'trigger' || payload.asSecondaryTrigger || payload.__confirmedReplace) return false;
+        if ((start.kind || 'manual') === (payload.triggerKind || 'manual')) {
+            // Clicking the same start a second time used to wipe a working form or schedule.
+            configureStep?.(start.id);
+            return true;
+        }
+        const scope = latest.current?.scope;
+        void confirmAction(replaceTriggerQuestion(start, payload, t)).then(ok => {
+            const now = latest.current;
+            if (!ok || !now || now.scope !== scope || now.trigger?.id !== start.id || now.trigger.kind !== start.kind) return;
+            now.add({ ...payload, __confirmedReplace: true }, opts);
+        });
+        return true;
+    }, [confirmAction, configureStep, t, latest]);
+    return choose;
+}
+
+function addedTrigger(next: FlowDefinition, base: FlowDefinition) {
+    return next.triggers?.find(s => !base.triggers?.some(t => t.id === s.id));
+}
+
+function startEditing({ payload, finalDef, baseDef, sourceId, addedId }: {
+    payload: AddStepPayload; finalDef: FlowDefinition; baseDef: FlowDefinition;
+    sourceId: string | null; addedId: string | null;
+}, diagram: DiagramHandle | null, configureStep: UseAddStepOptions['configureStep']) {
+    if (sourceId && addedId) configureStep?.(addedId);
+    if (payload.kind !== 'trigger') return;
+    const start = payload.asSecondaryTrigger ? addedTrigger(finalDef, baseDef) : finalDef.trigger;
+    if (!start) return;
+    if (start.kind && ['schedule', 'form', 'app_trigger', 'agent_call'].includes(start.kind)) configureStep?.(start.id);
+    else if (!baseDef.trigger) diagram?.revealAddedStep?.(start.id, 'add');
+    else diagram?.revealAddedStep?.(start.id);
 }
 
 /**
@@ -123,9 +156,11 @@ function finishPlacement(
 export default function useAddStep(o: UseAddStepOptions) {
     const {
         flatDef, inlineSidecar, inlineShift, rootDef, scopeKey, setScopeKey, onVisualEditFlat, onVisualEditRoot,
-        autoMapEnabled, catalog, realOutputById, recordUsage, confirmAction, t, diagramRef,
+        autoMapEnabled, catalog, realOutputById, recordUsage, configureStep, locked, t, diagramRef,
     } = o;
     const tr: Translate = t;
+    const latest = useRef<CurrentInsert | null>(null);
+    const choose = useTriggerChoice(o, latest);
     // Step ids added while the catalog was still loading, auto-mapped once it lands.
     const pendingAutoMapRef = useRef<string[]>([]);
 
@@ -182,24 +217,19 @@ export default function useAddStep(o: UseAddStepOptions) {
         }
         // Record usage for the smart Add-step recommender before the add proceeds.
         recordUsage(payload, w.sourceId ? findNode(baseDef, w.sourceId) : null);
+        if (!position && payload.kind === 'trigger') position = startPosition(baseDef, !!payload.asSecondaryTrigger);
         return position || defaultAddPosition(baseDef, w.sourceId, payload.kind, () => diagramRef.current?.getCenter?.());
     }, [flatDef, inlineSidecar, inlineShift, recordUsage, diagramRef]);
 
     const addStepAt = useCallback(function addStep(payload: AddStepPayload | null, opts: AddStepOptions = {}) {
-        if (!payload) return;
+        if (!payload || locked) return;
         // Fresh automations have no draft yet: seed a minimal skeleton. Shape-
         // normalise, don't just null-check: a poisoned `{}` definition is truthy
         // and applyAddNode's trigger branch would then emit a graph with no
         // steps/edges (BFSF-318).
         const baseDef = (normalizeDefinitionShape(flatDef) as FlowDefinition | null) || (emptyGraph() as FlowDefinition);
 
-        // The in-app dialog is a promise and this function is synchronous, so
-        // a confirmed replace re-enters with the answer.
-        if (replacesPrimaryTrigger(payload, baseDef)) {
-            confirmAction(replaceTriggerQuestion(baseDef, payload))
-                .then((ok) => { if (ok) addStep({ ...payload, __confirmedReplace: true }, opts); });
-            return;
-        }
+        if (choose(payload, opts, baseDef)) return;
 
         const w = wiringFor(payload, opts, id => parseInlineId(id).prefix);
         const position = resolvePosition(payload, opts, baseDef, w);
@@ -219,9 +249,15 @@ export default function useAddStep(o: UseAddStepOptions) {
         const mapped = mapAndFollow(placement.next, w.sourceId, placement.addedId, w.scopePrefix);
         const finalDef = finishPlacement(mapped, placement, w, opts, diagramRef.current);
         onVisualEditFlat?.(finalDef);
-    // addStep calls itself (by its own name) after the replace-trigger confirm
-    // resolves; that is the same function on both passes, not a dependency.
-    }, [flatDef, rootDef, scopeKey, setScopeKey, onVisualEditFlat, onVisualEditRoot, confirmAction, resolvePosition, mapAndFollow, diagramRef]);
+        if (!opts.position && !w.scopePrefix) {
+            startEditing({ payload, finalDef, baseDef, sourceId: w.sourceId, addedId: placement.addedId }, diagramRef.current, configureStep);
+        }
+    }, [flatDef, rootDef, scopeKey, setScopeKey, onVisualEditFlat, onVisualEditRoot, choose, resolvePosition, mapAndFollow, diagramRef, configureStep, locked]);
+
+    useLayoutEffect(() => {
+        latest.current = { add: addStepAt, trigger: flatDef?.trigger, scope: scopeKey };
+        return () => { latest.current = null; };
+    }, [latest, addStepAt, flatDef, scopeKey]);
 
     usePendingAutoMapDrain({ pendingAutoMapRef, flatDef, realOutputById, catalog, onVisualEditFlat, t: tr });
 

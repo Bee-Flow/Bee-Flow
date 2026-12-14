@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { runPhase } from './runs/runPhase';
 import { lazyWithI18n } from '@/utils/lazyWithReload';
 import { buildStepLabelMap } from './flow/displayHelpers';
@@ -145,6 +145,21 @@ export default function NodeDetailView({
     // rings red from runStep.errorInfo.settingKey. False when nothing is
     // ringed, so the card explains in words instead.
     const settingsRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        // Wait for the insert menu to hand back focus. A drawer is not a
+        // modal: do not take the cursor from chat, the ribbon or another field.
+        const frame = requestAnimationFrame(() => {
+            const settings = settingsRef.current;
+            const doc = settings?.ownerDocument;
+            const active = doc?.activeElement;
+            if (!settings || !doc || doc.querySelector('[aria-modal=true]')) return;
+            if (active !== doc.body && !active?.closest('[data-step-open],[data-add-after],.react-flow__node')) return;
+            const initial = settings.querySelector<HTMLElement>('[data-editor-entry]:enabled')
+                ?? settings.closest<HTMLElement>('[role=dialog]');
+            initial?.focus({ preventScroll: true });
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [step?.id]);
     const onFixError = useCallback(() => {
         return focusProblemSetting(settingsRef.current);
     }, []);
@@ -210,6 +225,7 @@ export default function NodeDetailView({
         <div
             data-surface="default"
             role="dialog"
+            tabIndex={-1}
             aria-label={t('automations.ndv.edit_step', 'Edit {name}', { name: title })}
             data-testid="ndv-drawer"
             data-density={quick ? 'quick' : 'full'}

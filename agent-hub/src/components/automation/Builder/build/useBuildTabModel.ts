@@ -183,6 +183,7 @@ export default function useBuildTabModel(p: BuildTabProps) {
 
     const addStepAt = useAddStep({
         flatDef, inlineSidecar, inlineShift, rootDef, scopeKey, setScopeKey, onVisualEditFlat, onVisualEditRoot,
+        configureStep: p.openNdv, locked: !!p.readOnly || !!state.running,
         autoMapEnabled, catalog, realOutputById, recordUsage: smart.recordUsage, confirmAction, t, diagramRef,
     });
     const surfaces = useAddSurfaces({

@@ -330,7 +330,10 @@ function StepDrawer({ p, m }: { p: BuildTabProps; m: BuildTabModel }) {
                 onNavigate={(id) => p.openNdv(id, ndvDensity)}
                 onExpandOnCanvas={m.flowlets.expandOnCanvas}
                 onAddAfterStep={locked ? null : m.surfaces.onAddAfterStep}
-                onClose={p.closeNdv}
+                onClose={() => {
+                    p.closeNdv();
+                    m.diagramRef.current?.returnToStep?.(ndvStep.id);
+                }}
             />
         </AssistantFieldProvider>
     );
