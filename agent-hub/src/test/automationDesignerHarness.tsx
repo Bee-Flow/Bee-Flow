@@ -34,6 +34,10 @@ export function installRouter(authFetch: AuthFetchMock) {
     scenario.steps = () => res(200, { steps: [BLOCK] });
     const routes: RouteRow[] = [
         ['GET', (u) => /^\/api\/automation\/?$/.test(u), () => scenario.list()],
+        ['GET', exactly('/api/automation/a1'), () => res(200, { automation: { ...INVOICES, version: 1, liveVersion: 1, draftRevision: 'reviewed1' } })],
+        ['GET', exactly('/api/automation/a2'), () => res(200, { automation: { ...REPORT, version: 4, liveVersion: 2, pendingChanges: 2, draftRevision: 'reviewed2' } })],
+        ['POST', exactly('/api/automation/a1/deactivate'), () => res(200, { automation: { ...INVOICES, isActive: false } })],
+        ['POST', exactly('/api/automation/a2/activate'), () => res(200, { automation: { ...REPORT, isActive: true } })],
         ['GET', exactly('/api/automation/folders'), () => res(200, { folders: [] })],
         ['GET', (u) => /^\/api\/step\/?$/.test(u), () => scenario.steps()],
         ['GET', exactly('/api/automation/_runs/active'), () => res(200, { active: [{ automationId: 'a2' }] })],

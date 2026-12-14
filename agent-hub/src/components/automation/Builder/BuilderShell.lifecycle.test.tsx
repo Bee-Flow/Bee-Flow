@@ -65,7 +65,7 @@ function server(url: string, opts: RequestInit = {}) {
     if (url === '/api/automation/a1/activate') {
         const next = activateAnswers.shift() || { status: 200, body: null };
         if (next.status !== 200) return Promise.resolve(json(next.body, { ok: false, status: next.status }));
-        row = { ...row, isActive: true, isDraft: false };
+        row = { ...row, isActive: true, isDraft: false, draftRevision: 'activated-revision' };
         return Promise.resolve(json({ automation: { ...row } }));
     }
     if (url === '/api/automation/a1/publish') {
@@ -134,6 +134,8 @@ describe('BuilderShell lifecycle (characterisation)', () => {
 
         await act(async () => { await header.onDeactivate(); });
         await waitFor(() => expect(header.isActive).toBe(false));
+        const pauseRequest = fetchMock.mock.calls.find(([url]) => String(url) === '/api/automation/a1/deactivate');
+        expect(pauseRequest?.[1]?.body).toBe(JSON.stringify({ expectedRevision: 'activated-revision' }));
         expect(posts().filter(u => u.endsWith('/activate') || u.endsWith('/deactivate')))
             .toEqual(['/api/automation/a1/activate', '/api/automation/a1/deactivate']);
     });

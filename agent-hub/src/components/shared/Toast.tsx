@@ -243,8 +243,7 @@ export function Toaster({ capture = false }: ToasterProps = {}) {
                         {(item.count || 1) > 1 && (
                             <span
                                 title={t('common.toast_repeat_times', 'This happened {count} times', { count: item.count })}
-                                className="shrink-0 self-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums"
-                                style={{ background: s.bg, color: s.color }}
+                                className="shrink-0 self-center rounded-full bg-[var(--bg-tertiary)] px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--text-primary)]"
                             >
                                 ×{item.count}
                             </span>

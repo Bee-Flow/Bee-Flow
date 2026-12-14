@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AutomationFlyout, AutomationListSection, type LibraryProps } from './AutomationListPanes';
+import GoLiveDialog from './Builder/header/GoLiveDialog';
 import BuilderShell from './Builder/BuilderShell';
 import { patternOriginOf } from './Builder/usePatternOrigin';
 import { buildMessageFromPattern } from './patternMessage';
@@ -361,6 +362,15 @@ export default function AITasksDesigner({ initialTaskId = null, initialStepId = 
                 onConfirm={library.confirmDeleteAutomation}
                 onCancel={() => library.setPendingDeleteAutomation(null)}
             />
+            {automationsAllowed && library.activation && (
+                <GoLiveDialog
+                    action="activate"
+                    automation={library.activation}
+                    onCancel={library.cancelActivation}
+                    onConfirm={library.confirmActivation}
+                    onEdit={library.editActivation}
+                />
+            )}
             {library.fileFeedback && <FileFeedbackDialog feedback={library.fileFeedback} onClose={() => library.setFileFeedback(null)} />}
             {confirmDialog}
             {windmill.dialog}

@@ -119,10 +119,11 @@ export default function useBuilderLifecycle({
         try {
             const aid = state.automationId || serverAutomation?.id;
             if (!aid) return;
-            const r = await api.deactivate<{ automation?: AutomationRow }>(aid);
+            const latest = await flushDraft();
+            const r = await api.deactivate<{ automation?: AutomationRow }>(aid, latest?.draftRevision);
             setServerAutomation(r.automation);
         }
-        catch (e: unknown) { noteManagedRefusal(e); setError((e as Error).message); }
+        catch (e: unknown) { if (!noteManagedRefusal(e)) setError((e as Error).message); }
         finally { setBusy(false); }
     };
 

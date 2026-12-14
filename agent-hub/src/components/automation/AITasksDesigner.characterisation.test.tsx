@@ -154,7 +154,13 @@ describe('AITasksDesigner — row actions', () => {
         await waitFor(() => expect(sent('POST', '/api/automation/a1/deactivate')).toHaveLength(1));
         await waitFor(() => expect(sent('GET', '/api/automation/').length).toBeGreaterThanOrEqual(2));
         await openMenu(user, 'Weekly report');
-        expect(await screen.findByText('Activate')).toBeInTheDocument();
+        await user.click(await screen.findByText('Activate'));
+        expect(await screen.findByTestId('golive-what')).toHaveTextContent('back on with v2');
+        expect(screen.getByTestId('golive-what')).toHaveTextContent('v4 stay in the working copy');
+        expect(sent('POST', '/api/automation/a1/deactivate')[0][1]?.body).toBe(JSON.stringify({ expectedRevision: 'reviewed1' }));
+        expect(sent('POST', '/api/automation/a2/activate')).toHaveLength(0);
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(sent('POST', '/api/automation/a2/activate')).toHaveLength(0);
     });
 
     it('a slow, older list read does not overwrite a newer one', async () => {
@@ -176,6 +182,8 @@ describe('AITasksDesigner — row actions', () => {
         stage = 'fresh';
         await openMenu(user, 'Weekly report');
         await user.click(await screen.findByText('Activate'));
+        await user.click(await screen.findByTestId('golive-confirm'));
+        expect(sent('POST', '/api/automation/a2/activate')[0][1]?.body).toBe(JSON.stringify({ expectedRevision: 'reviewed2' }));
         expect(await screen.findByText('Fresh list')).toBeInTheDocument();
         releaseStale();
         await new Promise((resolve) => { setTimeout(resolve, 50); });
@@ -200,15 +208,31 @@ describe('AITasksDesigner — row actions', () => {
         expect(sent('DELETE', '/api/automation/a1')).toHaveLength(1);
     });
 
+    it('opens the editor from a review without activating and refuses a changed state', async () => {
+        const user = userEvent.setup();
+        const routed = authFetch.getMockImplementation();
+        const info = vi.spyOn(toast, 'info').mockImplementation(() => 0);
+        authFetch.mockImplementation(async (url, init) => url === '/api/automation/a1'
+            ? res(200, { automation: { ...INVOICES, isActive: false, draftRevision: 'other' } }) : routed!(url, init));
+        mountDesigner();
+        await openMenu(user, 'Invoice sync');
+        await user.click(await screen.findByText('Pause'));
+        await waitFor(() => expect(info).toHaveBeenCalled());
+        expect(sent('POST', '/api/automation/a1/deactivate')).toHaveLength(0);
+        await openMenu(user, 'Weekly report');
+        await user.click(await screen.findByText('Activate'));
+        await user.click(await screen.findByRole('button', { name: 'Open editor' }));
+        expect(await screen.findByTestId('builder')).toHaveAttribute('data-id', 'a2');
+        expect(sent('POST', '/api/automation/a2/activate')).toHaveLength(0);
+    });
+
     it('a failed toggle toasts the reason', async () => {
         const user = userEvent.setup();
         const error = vi.spyOn(toast, 'error').mockImplementation(() => 0);
         vi.spyOn(console, 'warn').mockImplementation(() => {});
-        authFetch.mockImplementation(async (url, init) => {
-            if (init?.method === 'POST') return res(500, { error: 'engine is down' });
-            if (/^\/api\/automation\/?$/.test(url)) return scenario.list();
-            return res(200, url.includes('/step') ? { steps: [] } : {});
-        });
+        const routed = authFetch.getMockImplementation();
+        authFetch.mockImplementation(async (url, init) => init?.method === 'POST'
+            ? res(500, { error: 'engine is down' }) : routed!(url, init));
         mountDesigner();
         await openMenu(user, 'Invoice sync');
         await user.click(await screen.findByText('Pause'));

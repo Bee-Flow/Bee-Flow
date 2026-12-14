@@ -185,7 +185,7 @@ export default function useRunControls(
             // sees two equal arrays.
             for (const ns of steps) {
                 const prev = byId.get(ns.stepId) ?? null;
-                byId.set(ns.stepId, stepRowUnchanged(prev, ns) ? prev : ns);
+                byId.set(ns.stepId, prev && stepRowUnchanged(prev, ns) ? prev : ns);
             }
             const merged = Array.from(byId.values());
             const prevList = s.steps || [];

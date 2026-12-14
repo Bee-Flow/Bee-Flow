@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { studioCountsKeys, type StudioCountsPayload } from '@/api/queries/studioCounts';
 import type { AutomationListRow } from './useAutomationLibrary';
-import { errorMessage } from '@/utils/caughtError';
+import { errorMessage, errorStatus } from '@/utils/caughtError';
 
 const sources = { automations: 'fetchAutomations', folders: 'fetchFolders', steps: 'fetchSteps' };
 
@@ -31,6 +31,9 @@ export function useLibraryRows<T extends { id: string }>(
         } catch (error) {
             if (request !== sequence.current) return;
             console.warn(`[AITasksDesigner] ${sources[kind]} failed:`, errorMessage(error));
+            // A temporary outage can show the last list. An explicit loss of
+            // access must also remove private names from the quick switcher.
+            if ([401, 403, 404].includes(errorStatus(error) || 0)) setRows([]);
             setState('error');
         }
     }, [kind, read]);

@@ -653,6 +653,12 @@ function runEnvelope(automationId: string, stepIds: string[]) {
 }
 
 const find = <T extends { id: string }>(list: T[], id: string): T | null => list.find((x: T) => x.id === id) || null;
+// Demo rows live in one in-memory workspace. Make library reviews use the
+// same version/activation check as the real API across overlapping clicks.
+const demoRevision = (a: DemoAutomation) => [a.id, a.version, a.liveVersion, a.isActive, a.updatedAt].join('/');
+const demoChanged = () => new Response(JSON.stringify({ code: 'automation_changed', error: 'This automation has changed.' }),
+    { status: 409, headers: { 'Content-Type': 'application/json' } });
+
 const notFound = () => new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
 
 export const ROUTES = {
@@ -702,7 +708,10 @@ export const ROUTES = {
 
     // ── Automations ──
     'GET /api/automation': ({ state }: Ctx) => ({ automations: state.automations }),
-    'GET /api/automation/:id': ({ state, params }: Ctx) => find(state.automations, params.id) || notFound(),
+    'GET /api/automation/:id': ({ state, params }: Ctx) => {
+        const a = find(state.automations, params.id);
+        return a ? { ...a, draftRevision: demoRevision(a) } : notFound();
+    },
     'POST /api/automation': ({ state, body }: Ctx) => {
         const created = automationRow({
             id: `auto_demo_${state.automations.length + 1}`,
@@ -720,25 +729,27 @@ export const ROUTES = {
     'PUT /api/automation/:id': ({ state, params, body }: Ctx) => {
         const a = find(state.automations, params.id);
         if (!a) return notFound();
-        const { version: _v, liveVersion: _l, pendingChanges: _p, ...changes } = body || {};
+        const { version: _v, liveVersion: _l, pendingChanges: _p, expectedRevision: _revision, ...changes } = body || {};
         const previous = a.definition;
         Object.assign(a, changes, { updatedAt: demoDate().toISOString() });
         recordSave(state, a, previous);
-        return { success: true, automation: a, warnings: [] };
+        return { success: true, automation: { ...a, draftRevision: demoRevision(a) }, warnings: [] };
     },
     // Never live: the working copy goes live and on. Live: just switched on.
-    'POST /api/automation/:id/activate': ({ state, params }: Ctx) => {
+    'POST /api/automation/:id/activate': ({ state, params, body }: Ctx) => {
         const a = find(state.automations, params.id);
         if (!a) return notFound();
+        if (body?.expectedRevision && body.expectedRevision !== demoRevision(a)) return demoChanged();
         if (a.liveVersion == null) Object.assign(a, { liveVersion: a.version, liveAt: demoDate().toISOString(), neverLive: false, isDraft: false, pendingChanges: 0 });
         a.isActive = true;
-        return { success: true, automation: a, warnings: [] };
+        return { success: true, automation: { ...a, draftRevision: demoRevision(a) }, warnings: [] };
     },
-    'POST /api/automation/:id/deactivate': ({ state, params }: Ctx) => {
+    'POST /api/automation/:id/deactivate': ({ state, params, body }: Ctx) => {
         const a = find(state.automations, params.id);
         if (!a) return notFound();
+        if (body?.expectedRevision && body.expectedRevision !== demoRevision(a)) return demoChanged();
         a.isActive = false;
-        return { success: true, automation: a };
+        return { success: true, automation: { ...a, draftRevision: demoRevision(a) } };
     },
     'POST /api/automation/:id/run': ({ state, params, body }: Ctx) => {
         const a = find(state.automations, params.id);

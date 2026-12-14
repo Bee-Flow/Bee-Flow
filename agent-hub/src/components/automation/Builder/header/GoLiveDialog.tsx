@@ -13,13 +13,14 @@ import { liveStateOf, type LiveRow, type LiveState } from './liveState';
 export type GoLiveKind = 'publish' | 'activate';
 
 /** The automation row as the shell holds it: the live columns plus what keys the readiness cache. */
-export type GoLiveRow = LiveRow & { id?: string | null; updatedAt?: unknown; description?: unknown };
+export type GoLiveRow = LiveRow & { id?: string | null; title?: string; updatedAt?: unknown; description?: unknown };
 
 export interface GoLiveDialogProps extends ReadinessActions {
     automation: GoLiveRow | null;
     action: GoLiveKind;
     onCancel: () => void;
     onConfirm: () => void;
+    onEdit?: () => void;
 }
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -156,6 +157,21 @@ function useGoLiveState(automation: GoLiveRow | null, action: GoLiveKind) {
     return { live, id, stamp, newVersion, readiness, loading, incomplete, reason, words, showChanges };
 }
 
+function LiveSummary({ automation, action, live }: Pick<GoLiveDialogProps, 'automation' | 'action'> & { live: LiveState }) {
+    const { t } = useTranslation();
+    return (
+        <div className="space-y-1.5 text-sm">
+            {automation?.title && <p className="break-words font-semibold">{automation.title}</p>}
+            <p data-testid="golive-what">{goLiveSentence(live, action, t)}</p>
+            {(action === 'activate' || live.canPause) && (
+                <p className="text-xs text-[var(--text-secondary)]">
+                    {t('automation_library.real_effects', 'New runs can send messages and change data in connected apps.')}
+                </p>
+            )}
+        </div>
+    );
+}
+
 /**
  * The question in front of "Make vN live" and "Activate": what happens, what
  * changes against the live version, and how ready it is. When the last test
@@ -163,7 +179,7 @@ function useGoLiveState(automation: GoLiveRow | null, action: GoLiveKind) {
  * explicit "anyway". The server decides nothing on a test result
  * (automation/goLive.js); this dialog only makes the choice a deliberate one.
  */
-export default function GoLiveDialog({ automation, action, onCancel, onConfirm, onReview, onOpenSection }: GoLiveDialogProps) {
+export default function GoLiveDialog({ automation, action, onCancel, onConfirm, onEdit, onReview, onOpenSection }: GoLiveDialogProps) {
     const { t } = useTranslation();
     const cancelRef = useRef<HTMLButtonElement | null>(null);
     const [anyway, setAnyway] = useState(false);
@@ -179,7 +195,12 @@ export default function GoLiveDialog({ automation, action, onCancel, onConfirm, 
             initialFocus={cancelRef}
             title={words.title}
             footer={(
-                <div className="flex items-center justify-end gap-2">
+                <div className="flex w-full flex-wrap items-center justify-end gap-2">
+                    {onEdit && (
+                        <button type="button" onClick={onEdit} className={`${SECONDARY_BTN} mr-auto`}>
+                            {t('automation_library.open_editor', 'Open editor')}
+                        </button>
+                    )}
                     <button ref={cancelRef} type="button" onClick={onCancel} className={SECONDARY_BTN}>{t('common.cancel', 'Cancel')}</button>
                     <button type="button" onClick={onConfirm} disabled={loading || incomplete || (!!reason && !anyway)} className={PRIMARY_BTN} data-testid="golive-confirm">
                         {words.confirm}
@@ -188,7 +209,7 @@ export default function GoLiveDialog({ automation, action, onCancel, onConfirm, 
             )}
         >
             <div className="flex flex-col gap-4 text-xs text-[var(--text-primary)]">
-                <p className="text-sm" data-testid="golive-what">{goLiveSentence(live, action, t)}</p>
+                <LiveSummary automation={automation} action={action} live={live} />
                 {id && showChanges && <ChangesSection automationId={id} stamp={stamp} live={live} />}
                 {id && newVersion && (
                     <ChecksSection
