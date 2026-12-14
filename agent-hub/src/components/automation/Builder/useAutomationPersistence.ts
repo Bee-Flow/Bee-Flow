@@ -114,13 +114,13 @@ export default function useAutomationPersistence({
      *        the inspector was showing a step inside an expanded flowlet
      *        (see BuildTab's onSaveStepFlat / flow/inlineFlowlets.js)
      */
-    const onSaveStep = async (nextGraph: FlowDefinition, layerPatches: Record<string, FlowDefinition> | null = null) => {
+    const onSaveStep = async (nextGraph: FlowDefinition, layerPatches: Record<string, FlowDefinition> | null = null, targetScope = scopeKey) => {
         // A definition write: refused here, before the draft or the server see it.
         if (readOnlyRef.current) throw Object.assign(new Error(t('managed_part.save_refused', 'This part is managed by a Solution stage. Change it in Dev and deploy.')), { status: 409, code: 'managed_part' });
         // The inspector edits the SCOPED graph — wrap it back into the
         // whole document before persisting so the server always receives
         // a complete definition.
-        let whole = setScopedGraph(effectiveDef, scopeKey, nextGraph);
+        let whole = setScopedGraph(effectiveDef, targetScope, nextGraph);
         if (layerPatches && Object.keys(layerPatches).length) {
             whole = { ...whole, layers: { ...(whole.layers || {}), ...layerPatches } };
         }

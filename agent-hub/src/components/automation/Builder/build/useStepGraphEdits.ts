@@ -1,6 +1,7 @@
 import { followSuccessors } from '@shared/expr/routeFollow.mjs';
 import { useCallback } from 'react';
 import { toast } from '@/components/shared/Toast';
+import useCurrentStepPatch from './useCurrentStepPatch';
 import { withFreshNestedIds } from '../flow/freshNestedIds';
 import { decomposeInlineGraph as decomposeInlineGraphJs, parseInlineId, prefixAddedStep } from '../flow/inlineFlowlets';
 import { applyDeleteNodes as applyDeleteNodesJs, applyDuplicateNode } from '../flow/nodeOps';
@@ -22,12 +23,13 @@ const decomposeInlineGraph = decomposeInlineGraphJs as (flatGraph: FlowDefinitio
 
 export interface UseStepGraphEditsOptions {
     rootDef: FlowDefinition | null;
+    scopeKey: string | null;
     flatDef: FlowDefinition | null;
     running: boolean;
-    inlineSidecar: Map<string, object>;
+    inlineSidecar: Map<string, { kind?: string; layerKey?: string | null }>;
     onVisualEditRoot?: ((def: FlowDefinition) => void) | null;
     onVisualEditFlat?: ((def: FlowDefinition) => void) | null;
-    onSaveStep: (graph: FlowDefinition, layerPatches?: Record<string, FlowDefinition>) => unknown;
+    onSaveStep: (graph: FlowDefinition, layerPatches?: Record<string, FlowDefinition>, targetScope?: string | null) => unknown;
     t: TranslateFn;
 }
 
@@ -37,7 +39,7 @@ export interface UseStepGraphEditsOptions {
  * them itself. Split out of BuildTab without a change in behaviour.
  */
 export default function useStepGraphEdits({
-    rootDef, flatDef, running, inlineSidecar, onVisualEditRoot, onVisualEditFlat, onSaveStep, t,
+    rootDef, scopeKey, flatDef, running, inlineSidecar, onVisualEditRoot, onVisualEditFlat, onSaveStep, t,
 }: UseStepGraphEditsOptions) {
     /**
      * Rename one form question's binding name across the WHOLE automation.
@@ -127,5 +129,6 @@ export default function useStepGraphEdits({
         return onSaveStep(graph, layerPatches);
     }, [inlineSidecar, onSaveStep]);
 
-    return { onRenameBinding, onInsertStepBefore, onFollowRoute, onDeleteStep, onDuplicateStep, onSaveStepFlat };
+    const onPatchStep = useCurrentStepPatch({ rootDef, scopeKey, inlineSidecar, onSaveStep });
+    return { onPatchStep, onRenameBinding, onInsertStepBefore, onFollowRoute, onDeleteStep, onDuplicateStep, onSaveStepFlat };
 }

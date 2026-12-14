@@ -190,7 +190,7 @@ export default function useBuildTabModel(p: BuildTabProps) {
         onRequestAddAfter: ctx.onRequestAddAfter, catalog, paletteLayers, flatDef, ndvStepId: p.ndvStepId,
     });
     const edits = useStepGraphEdits({
-        rootDef, flatDef, running: !!state.running, inlineSidecar, onVisualEditRoot, onVisualEditFlat, onSaveStep: p.onSaveStep, t,
+        rootDef, scopeKey, flatDef, running: !!state.running, inlineSidecar, onVisualEditRoot, onVisualEditFlat, onSaveStep: p.onSaveStep, t,
     });
     const drawer = useStepDrawer(p, flowlets, ctx.palette.open, ctx.closePalette);
     const { highlightedStepId, onFocusStep } = useStepFocus(diagramRef, drawer.onNodeClickWrapped, p.ndvStepId, p.ndvDensity || 'full');

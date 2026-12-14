@@ -52,7 +52,7 @@ const QUICK_H_STACKED = 'clamp(420px, 55vh, 680px)';
 const PausedApprovalBar = lazyWithI18n(() => import('./approvals/PausedApprovalBar')); // lazy: only needed while a run waits here
 
 export default function NodeDetailView({
-    step, runStep, runSteps = [], definition, rootDefinition = null, blocksCatalog = [], onSaveStep,
+    step, runStep, runSteps = [], definition, rootDefinition = null, blocksCatalog = [], onSaveStep, onPatchStep,
     // The run the canvas follows, and the way to hand it a run to follow (the approval bar).
     followedRun = null, onFollowRun = null,
     // (base, from, to) => number|undefined. The shell's edit (BuildTab.onRenameBinding).
@@ -114,7 +114,7 @@ export default function NodeDetailView({
     // Which side columns fit, and how wide, by the drawer's OWN width (ndv/ndvLayout.ts).
     const { drawerRef, layout, onSide, sideProps, showOutputForTest, quickStacked } = useNdvLayout({ panels, quick, goFull });
     const { position, canNavigate, goPrev, goNext } = useNdvNavigation({ definition, step, onNavigate, onClose });
-    const { saving, saveError, saveStatus, lastSavedAt, persistStepPatch, retrySave } = useStepPatchSave({ definition, step, onSaveStep, t });
+    const { saving, saveError, saveStatus, lastSavedAt, persistStepPatch, retrySave } = useStepPatchSave({ definition, step, onSaveStep, onPatchStep, t });
 
     // "Test this form" on the trigger = the shell's Execute path, which opens the form over the canvas.
     const onTestForm = useMemo(

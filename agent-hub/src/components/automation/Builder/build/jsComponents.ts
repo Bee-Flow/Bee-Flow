@@ -1,3 +1,4 @@
+import type { SaveStepPatch } from '../ndv/useStepPatchSave';
 import type { ComponentType, ReactNode, RefAttributes } from 'react';
 import type { AssistantField } from '../useBuilderShellState';
 import type { AddStepPayload, AddStepOptions, Position } from './addStepModel';
@@ -113,6 +114,7 @@ export const NodeDetailView = NodeDetailViewJs as unknown as ComponentType<{
     rootDefinition?: FlowDefinition | null;
     automation?: unknown;
     blocksCatalog?: unknown[];
+    onPatchStep?: SaveStepPatch;
     onSaveStep: (def: FlowDefinition) => unknown;
     onRenameBinding?: unknown;
     onInsertStepBefore?: unknown;

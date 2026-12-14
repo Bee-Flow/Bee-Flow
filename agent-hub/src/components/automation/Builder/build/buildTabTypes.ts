@@ -145,7 +145,7 @@ export interface BuildTabProps {
     closeNdv: () => void;
     stepById: (id: string | undefined) => FlowStep | null;
     runStepById: (id: string) => RunStepRow | null;
-    onSaveStep: (graph: FlowDefinition, layerPatches?: Record<string, FlowDefinition>) => unknown;
+    onSaveStep: (graph: FlowDefinition, layerPatches?: Record<string, FlowDefinition>, targetScope?: string | null) => unknown;
     onVisualEdit?: Fn<[def: FlowDefinition]>;
     onExecuteStep: (...args: never[]) => unknown;
     onRetryFromStep: (...args: never[]) => unknown;

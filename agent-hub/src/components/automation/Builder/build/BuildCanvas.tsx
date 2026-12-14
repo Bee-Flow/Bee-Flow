@@ -312,6 +312,7 @@ function StepDrawer({ p, m }: { p: BuildTabProps; m: BuildTabModel }) {
                 automation={p.automation}
                 blocksCatalog={(m.catalog as { steps?: unknown[] } | null)?.steps || []}
                 onSaveStep={edits.onSaveStepFlat}
+                onPatchStep={edits.onPatchStep}
                 onRenameBinding={edits.onRenameBinding}
                 onInsertStepBefore={edits.onInsertStepBefore}
                 onFollowRoute={locked ? null : edits.onFollowRoute}
