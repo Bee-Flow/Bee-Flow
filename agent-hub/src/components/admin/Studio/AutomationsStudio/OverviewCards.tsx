@@ -136,7 +136,7 @@ export function Card({ automation: a, props, liveRunning, compact = false, hideL
     const subtitle = next ? t('studio_misc.overview.next_at', 'Next {when}', { when: next }) : trigger;
     const ownDescription = a.description?.trim();
     const description = !compact && (ownDescription || stepSummaryOf(a, t));
-    const updated = cardStatusOf(a, liveRunning).outcome === null ? a.updatedAt || a.createdAt : null;
+    const updated = actions.role !== 'run' && cardStatusOf(a, liveRunning).outcome === null ? a.updatedAt || a.createdAt : null;
     const age = updated ? format.relative(updated) : '';
     const title = titleOf(a, t);
     const failing = !liveRunning && isFailing(a);

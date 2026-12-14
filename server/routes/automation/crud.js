@@ -44,7 +44,7 @@ const { ownerOnlyRefusal } = require('../../automation/ownerOnlyFields');
 // manage_automations and people/groups the automation is shared with after.
 const { editorDraft, ExpectedRevision } = require('./editorDraft');
 const { draftRevision, assertCurrentDraft } = require('../../automation/draftRevision');
-const { projectForViewer, shareAudience } = require('../../automation/access');
+const { projectForViewer, roleSatisfies, shareAudience } = require('../../automation/access');
 const trashHandlers = makeTrashHandlers({
     store: automationStore,
     access: automationAccess,
@@ -206,7 +206,8 @@ async function sharedWithCaller(req) {
         const audience = await shareAudience(userId);
         if (!audience) return [];
         const rows = await automationStore.listAutomationsSharedWithUser(userId, audience);
-        return (rows || []).map(r => projectForViewer(r, { role: r.myRole, via: 'share', ...(r.runShare ? { runShare: true } : {}) }));
+        return (rows || []).filter(r => roleSatisfies(r.myRole, 'run'))
+            .map(r => projectForViewer(r, { role: r.myRole, via: 'share', ...(r.runShare ? { runShare: true } : {}) }));
     } catch (e) {
         log.warn('[automation list] shared automations unavailable:', /** @type {Error} */ (e).message);
         return [];

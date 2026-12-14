@@ -99,6 +99,10 @@ before(async () => {
             version INTEGER NOT NULL,
             user_id TEXT NOT NULL,
             trigger_kind TEXT NOT NULL,
+            mode TEXT DEFAULT 'live',
+            started_at TIMESTAMPTZ,
+            root_run_id TEXT,
+            run_profile JSONB,
             status TEXT NOT NULL DEFAULT 'queued',
             finished_at TIMESTAMPTZ,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

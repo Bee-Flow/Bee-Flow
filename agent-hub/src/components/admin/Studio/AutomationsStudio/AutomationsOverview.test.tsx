@@ -107,6 +107,28 @@ describe('AutomationsOverview', () => {
         expect(rowTitles()).toHaveLength(3);
     });
 
+    it('keeps draft test versions and outcomes distinct from published activity and run-only history', async () => {
+        const user = userEvent.setup();
+        const draftTest = { id: 'r1', mode: 'dry_run', version: 3, status: 'error', startedAt: '2026-06-01T12:30Z' };
+        const flows = [
+            { id: 'a', title: 'Tax', isDraft: true, draftTest },
+            { id: 'b', title: 'Intake', isDraft: true, draftTest: { ...draftTest, mode: 'live', version: 5, status: 'success', startedAt: '2026-07-29T12:00Z' } },
+            { id: 'c', title: 'Active', liveVersion: 2, isActive: true, lastStatus: 'success', lastRunAt: '2026-06-17T12:01Z', draftTest },
+            { id: 'd', title: 'Shared', myRole: 'run', lastStatus: 'error', lastRunAt: '2026-08-01T10:20Z', draftTest },
+        ];
+        const open = vi.fn();
+        render(<AutomationsOverview automations={flows} rowProps={automation => ({ automation, onOpenRuns: open })} />);
+        expect(screen.getByText('Live test · v5')).toBeVisible();
+        expect(screen.getByText('My runs')).toBeVisible();
+        expect(screen.getByTestId('automations-overview-state-failing')).toHaveTextContent('Failing1');
+        await user.click(screen.getByRole('button', { name: 'Last run' }));
+        expect(rowTitles()).toEqual(['b', 'c', 'a', 'd']);
+        await user.click(screen.getByTestId('automations-overview-state-failing'));
+        expect(rowTitles()).toEqual(['a']);
+        await user.click(screen.getByText('Dry run · v3'));
+        expect(open).toHaveBeenCalledOnce();
+    });
+
     it('moves up and down in the same column without opening the automation', async () => {
         const user = userEvent.setup();
         const actions = { onOpenRuns: vi.fn(), onSelect: vi.fn(), onCopyId: vi.fn() };

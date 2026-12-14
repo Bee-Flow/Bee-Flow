@@ -37,6 +37,13 @@ export interface AutomationRecord {
     pendingChanges?: number;
     myRole?: string | null;
     lastStatus?: string | null;
+    draftTest?: {
+        id: string;
+        version: number;
+        mode: string;
+        status: string;
+        startedAt: string;
+    } | null;
     lastRunAt?: DateLike;
     nextRunAt?: string | null;
     updatedAt?: DateLike;

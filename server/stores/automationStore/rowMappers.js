@@ -55,6 +55,7 @@ function rowToAutomation(r) {
         nextRunAt: r.next_run_at ? new Date(r.next_run_at).toISOString() : null,
         lastRunAt: r.last_run_at ? new Date(r.last_run_at).toISOString() : null,
         lastStatus: r.last_status,
+        ...(r.draft_test ? { draftTest: r.draft_test } : {}),
         // Lock + retry columns added by automation-locking-and-session-2026-05.
         runningInstanceId: r.running_instance_id ?? null,
         runningStartedAt: r.running_started_at ? new Date(r.running_started_at).toISOString() : null,

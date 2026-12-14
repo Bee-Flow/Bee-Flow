@@ -5,7 +5,7 @@ import BuilderShell from './Builder/BuilderShell';
 import { patternOriginOf } from './Builder/usePatternOrigin';
 import { buildMessageFromPattern } from './patternMessage';
 import useAutomationLibrary from './useAutomationLibrary';
-import useAutomationRouting from './useAutomationRouting';
+import useAutomationRouting, { historyRun } from './useAutomationRouting';
 import useDescribedBrief from './useDescribedBrief';
 import { useDesignerList } from './useDesignerList';
 import { createFromTemplate, useDesignerState, type DesignerState, useQuickSwitcher, useStudioChromeSync } from './useDesignerShell';
@@ -30,7 +30,7 @@ import type { AppRef } from '../admin/Studio/AppStudio/inspector/appDefinition';
 import { RepeatingSuggestion } from '../../api/queries/automation/repeating';
 
 /** URL ?view= word → builder tab id. The id stays 'history' (BFSF-343); only the URL and the labels say "runs". */
-const viewToTab = (view: string | null): BuilderTab | null => (view === 'runs' ? 'history' : (view === 'settings' || view === 'versions' ? view : null));
+const viewToTab = (view: string | null): BuilderTab | null => (view === 'runs' ? 'history' : (view === 'settings' || view === 'versions' || view === 'build' ? view : null));
 
 /**
  * Right pane: the start screen, the Automations builder, or a Step builder. */
@@ -66,7 +66,7 @@ function DesignerRightPane({
     const onNewBlock = automationsAllowed ? d.onNewBlock : null;
     const stepBuilderOpen = d.builderStepId !== null && automationsAllowed;
     const builderOpen = (d.builderAutomationId !== null || d.openingBuilder) && automationsAllowed;
-    const initialTab = d.builderInitialTab ?? viewToTab(initialBuilderView);
+    const initialTab = viewToTab(initialBuilderView) ?? d.builderInitialTab;
     if (stepBuilderOpen) {
         return (
             <BuilderShell
@@ -103,7 +103,7 @@ function DesignerRightPane({
                 key={d.builderAutomationId || `new:${d.newBuilderNonce}`}
                 automationId={d.builderAutomationId || null}
                 initialTab={initialTab}
-                initialRunId={initialRunId}
+                initialRunId={historyRun(library.automations, d.builderAutomationId, d.builderInitialTab, initialRunId, initialBuilderView)}
                 initialRunStepId={initialRunStepId}
                 initialAppRef={activeAppRef}
                 onBuilderStateChange={routing.pushBuilderState}

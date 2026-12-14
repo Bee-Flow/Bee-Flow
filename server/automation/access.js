@@ -268,8 +268,19 @@ function projectForViewer(automation, access) {
     const via = access?.via || null;
     const out = { ...automation, myRole: role, accessVia: via, canStart: mayStartRun(access) };
     delete out.runShare;
-    if (via !== 'owner') out.builderSession = null;
-    if (role === 'run') {
+    if (via !== 'owner') {
+        out.builderSession = null;
+        delete out.createdFromChatId;
+    }
+    if (!roleSatisfies(role, 'view')) {
+        // Run-only access includes a person's own history, never the most
+        // recent test, lock or outcome belonging to another participant.
+        delete out.draftTest;
+        delete out.lastRunAt;
+        delete out.lastStatus;
+        delete out.runningInstanceId;
+        delete out.runningStartedAt;
+        delete out.attempts;
         const def = require('../core/automationRunner/definitionForRun')
             .definitionForRun(automation, { mode: 'live' }).definition || {};
         out.definition = {

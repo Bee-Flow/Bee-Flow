@@ -5,7 +5,7 @@ import { allowedActions, buildAutomationMenuItems } from './automationMenuItems'
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import { automationStatusParts } from './automationStatus';
 import { cardStatusOf } from './cardStatus';
-import { statusLabelOf, triggerTextOf, type AutomationRecord } from './overviewModel';
+import { draftTestOf, libraryRunTimeOf, libraryStatusOf, statusLabelOf, triggerTextOf, type AutomationRecord } from './overviewModel';
 import { TONE_CLASSES, toneLabelOf, triggerGlyphKeyOf, triggerToneOf } from './triggerTone';
 import { TRIGGER_ICONS } from '@/components/automation/Builder/flow/triggerIcons';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
@@ -121,7 +121,7 @@ function OutcomeBit({ automation, liveRunning, when }: { automation: AutomationR
             </span>
         );
     }
-    const tok = outcome === 'running' ? STATUS_TOKENS.running : tokenFor(automation.lastStatus);
+    const tok = outcome === 'running' ? STATUS_TOKENS.running : tokenFor(libraryStatusOf(automation));
     const Icon = tok.icon;
     const badge = outcome === 'running' ? 'bg-[var(--type-ai)]/10 text-[var(--info-ink)]' : tok.badge;
     return (
@@ -137,6 +137,31 @@ function OutcomeBit({ automation, liveRunning, when }: { automation: AutomationR
     );
 }
 
+/** Tests never count as production activity. A failed or paused test
+ * keeps its mode and version visible alongside the recorded outcome. */
+function HistoryDetail({ automation, liveRunning, when }: { automation: AutomationRecord; liveRunning: boolean; when: string }) {
+    const { t } = useTranslation();
+    const test = liveRunning ? null : draftTestOf(automation);
+    if (test) {
+        const kind = test.mode === 'dry_run'
+            ? t('automation_library.simulated', 'Dry run')
+            : t('automation_library.live_test', 'Live test');
+        return (
+            <span className="inline-flex flex-col items-start text-xs gap-0.5 min-w-0">
+                <span className="font-medium text-[var(--text-primary)]">{kind} · v{test.version}</span>
+                <OutcomeBit automation={automation} liveRunning={false} when={when} />
+            </span>
+        );
+    }
+    if (!liveRunning && automation.myRole === 'run') {
+        return <span className="text-xs">{t('runs.scope_mine', 'My runs')}</span>;
+    }
+    if (cardStatusOf(automation, liveRunning).outcome === null) {
+        return <span className="text-xs">{t('automation_library.no_live_runs', 'No live runs')}</span>;
+    }
+    return <OutcomeBit automation={automation} liveRunning={liveRunning} when={when} />;
+}
+
 /** A scheduled date must never stand in for the time of a past run. */
 export function RunHistory({ automation, liveRunning, onOpenRuns, showEmpty = false }: {
     showEmpty?: boolean;
@@ -147,11 +172,10 @@ export function RunHistory({ automation, liveRunning, onOpenRuns, showEmpty = fa
     const { t } = useTranslation();
     const format = useLocaleFormat();
     const { outcome } = cardStatusOf(automation, liveRunning);
-    if (!outcome && !showEmpty) return null;
-    const when = outcome && outcome !== 'running' && outcome !== 'never' ? format.relative(automation.lastRunAt) : '';
-    const status = outcome
-        ? <OutcomeBit automation={automation} liveRunning={liveRunning} when={when} />
-        : <span className="text-xs">{t('automation_library.no_live_runs', 'No live runs')}</span>;
+    if (!outcome && !showEmpty && automation.myRole !== 'run') return null;
+    const time = libraryRunTimeOf(automation);
+    const when = outcome && outcome !== 'running' && outcome !== 'never' ? format.relative(time) : '';
+    const status = <HistoryDetail automation={automation} liveRunning={liveRunning} when={when} />;
     if (!onOpenRuns || (!showEmpty && outcome === 'never')) return status;
     const label = t('automation_library.view_runs', 'View runs for {title}', { title: titleOf(automation, t) });
     return (
@@ -159,7 +183,7 @@ export function RunHistory({ automation, liveRunning, onOpenRuns, showEmpty = fa
             type="button"
             data-overview-action="runs"
             onClick={onOpenRuns}
-            title={when ? `${label} · ${format.dateTime(automation.lastRunAt)}` : label}
+            title={when ? `${label} · ${format.dateTime(time)}` : label}
             className="relative -mx-1.5 px-1.5 flex min-h-9 min-w-0 items-center gap-0.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
         >
             <span className="sr-only">{label} </span>

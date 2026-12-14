@@ -196,16 +196,34 @@ export function stepSummaryOf(a: AutomationRecord | null, t: TranslateFn | null,
 }
 
 /** The server spells a failed run both ways. */
+/** The only draft activity the library requests is the last whole test.
+ * Keep this separate from live fields, even in older cached rows. */
+export function draftTestOf(a: AutomationRecord | null | undefined) {
+    if (!a?.draftTest || a.myRole === 'run' || a.lastRunAt || !isNeverLive(a)) return null;
+    return a.draftTest;
+}
+
+export function libraryStatusOf(a: AutomationRecord | null | undefined) {
+    if (a?.myRole === 'run') return null;
+    return draftTestOf(a)?.status || a?.lastStatus;
+}
+
+export function libraryRunTimeOf(a: AutomationRecord) {
+    if (a.myRole === 'run') return null;
+    return draftTestOf(a)?.startedAt || a.lastRunAt;
+}
+
 export function isFailing(a: AutomationRecord | null | undefined) {
-    return a?.lastStatus === 'error' || a?.lastStatus === 'failed';
+    const status = libraryStatusOf(a);
+    return status === 'error' || status === 'failed';
 }
 
 function isRunning(a: AutomationRecord | null | undefined, activeRunIds: RunIdSet | null | undefined) {
-    return a?.lastStatus === 'running' || !!activeRunIds?.has?.(a?.id);
+    return libraryStatusOf(a) === 'running' || !!activeRunIds?.has?.(a?.id);
 }
 
 function isWaiting(a: AutomationRecord | null | undefined) {
-    const status = tokenFor(a?.lastStatus);
+    const status = tokenFor(libraryStatusOf(a));
     return status === STATUS_TOKENS.awaiting_approval || status === STATUS_TOKENS.awaiting_form;
 }
 
@@ -318,7 +336,7 @@ export function sortRows(rows: AutomationRecord[], sort: string = 'updated', rev
     const out = rows.slice();
     switch (sort) {
         case 'name': out.sort(reverse ? (a, b) => byName(b, a) : byName); break;
-        case 'lastRun': out.sort(dates(a => a.lastRunAt, reverse)); break;
+        case 'lastRun': out.sort(dates(libraryRunTimeOf, reverse)); break;
         case 'nextRun': out.sort(dates(a => a.nextRunAt, !reverse)); break;
         case 'status':
             out.sort((a, b) => {

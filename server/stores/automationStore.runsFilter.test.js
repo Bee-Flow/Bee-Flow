@@ -87,6 +87,36 @@ test('a library row omits the private editor session, leaving the editor intact'
     assert.strictEqual(detail?.pendingChanges, row.pendingChanges);
 });
 
+test('the draft library shows the latest whole test and only its final status, version, time, mode and link', async () => {
+    const find = async () => (await store.getAutomationsForUser('u1', { library: true })).find(a => a?.id === 'draft');
+    await pg.exec(`
+        INSERT INTO automations (id, user_id, title, definition_json) VALUES ('draft', 'u1', 'Draft', '{}');
+        INSERT INTO automation_runs (id, automation_id, user_id, version, trigger_kind, mode, status, started_at, root_run_id, is_test, run_profile) VALUES
+          ('draft1', 'draft', 'u1', 1, 'manual', 'live', 'error', '2026-06-26T09:00Z', NULL, true, NULL),
+          ('draft2', 'draft', 'u1', 2, 'form', 'dry_run', 'success', '2026-06-26T10:00Z', 'draft2', false, NULL),
+          ('draft3', 'draft', 'u1', 2, 'form', 'dry_run', 'awaiting_form', '2026-06-26T11:00Z', 'draft2', false, NULL),
+          ('draft4', 'draft', 'u1', 3, 'manual_step', 'live', 'error', '2026-06-26T12:00Z', NULL, true, NULL),
+          ('draft5', 'draft', 'u1', 3, 'manual', 'dry_run', 'success', '2026-06-26T13:00Z', NULL, true, '{"stopAfterStepId":"a"}'),
+          ('draft6', 'draft', 'u2', 3, 'manual', 'live', 'success', '2026-06-26T14:00Z', NULL, true, NULL);
+        UPDATE automation_runs SET summary = 'private', trigger_payload = '{"value":42}' WHERE id = 'draft2';
+    `);
+    try {
+        const row = await find();
+        assert.ok(row);
+        const test = row.draftTest;
+        assert.deepStrictEqual({ ...test, startedAt: new Date(test.startedAt).toISOString() },
+            { id: 'draft2', version: 2, mode: 'dry_run', status: 'awaiting_form', startedAt: '2026-06-26T10:00:00.000Z' });
+        assert.equal(row.lastStatus, null, 'a test must not become a live run');
+        assert.ok(!('draftTest' in (await store.getAutomation('draft') || {})));
+        await pg.exec("UPDATE automation_runs SET status = 'error' WHERE id = 'draft3'");
+        assert.equal((await find())?.draftTest.status, 'error');
+        await pg.exec("UPDATE automations SET live_version = 3 WHERE id = 'draft'");
+        assert.ok(!('draftTest' in ((await find()) || {})));
+    } finally {
+        await pg.exec("DELETE FROM automations WHERE id = 'draft'");
+    }
+});
+
 test('run cursor round-trips (started_at, id)', () => {
     const row = { started_at: '2026-06-27T10:00:00.000Z', id: 'run-123' };
     const cur = encodeRunCursor(row);

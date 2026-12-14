@@ -156,6 +156,10 @@ const { postgresSkipReason } = require('../testUtils/requirePostgres');
         assert.equal(result.version, 1);
         assert.equal('triggerPayload' in result, false);
         assert.equal('summary' in result, false);
+        const rows = await store.getAutomationsForUser(userId, { library: true });
+        const latest = rows.find(a => a.id === id).draftTest;
+        assert.deepEqual(latest, { id: root, status: 'error', mode: 'dry_run', version: 1, startedAt: latest.startedAt });
+        assert.equal(new Date(latest.startedAt).getTime(), new Date(result.startedAt).getTime());
     });
 
     console.log('automationStore.builderSessionSync.test.js: all tests passed');

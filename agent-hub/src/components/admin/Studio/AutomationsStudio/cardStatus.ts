@@ -12,7 +12,7 @@
  * news.
  */
 import { automation as lifecycleOf } from '@/components/shared/statusOf';
-import { isFailing, triggerOf, triggerLabelOf, triggerTextOf, type AutomationRecord } from './overviewModel';
+import { draftTestOf, isFailing, libraryStatusOf, triggerOf, triggerLabelOf, triggerTextOf, type AutomationRecord } from './overviewModel';
 import { automationStatusParts, type StatusPart } from './automationStatus';
 import { toneLabelOf, triggerToneOf } from './triggerTone';
 import { describeCron } from '@/components/automation/Builder/flow/scheduleBuilderUtils';
@@ -29,11 +29,12 @@ export interface CardStatus {
 
 export function cardStatusOf(a: AutomationRecord | null | undefined, liveRunning = false): CardStatus {
     const lifecycle = lifecycleOf(a) as Lifecycle;
+    const status = libraryStatusOf(a);
     let outcome: Outcome | null;
-    if (liveRunning || a?.lastStatus === 'running') outcome = 'running';
+    if (liveRunning || status === 'running') outcome = 'running';
     else if (isFailing(a)) outcome = 'failed';
-    else if (!a?.lastStatus) outcome = lifecycle === 'draft' ? null : 'never';
-    else if (a.lastStatus === 'success') outcome = 'ok';
+    else if (!status) outcome = lifecycle === 'draft' || a?.myRole === 'run' ? null : 'never';
+    else if (status === 'success') outcome = 'ok';
     else outcome = 'other';
     return { lifecycle, outcome };
 }
@@ -81,7 +82,7 @@ export function rowMetaParts(a: AutomationRecord, t: TranslateFn): RowMetaPart[]
     const parts: RowMetaPart[] = automationStatusParts(a, t).map(p => (
         p.tone === 'draft' ? { tone: p.tone, text: t('studio_misc.overview.status_draft', 'Draft') } : p
     ));
-    if (isFailing(a)) parts.push({ tone: 'failed', text: t('studio_misc.overview.last_run_failed', 'Last run failed') });
+    if (isFailing(a)) parts.push({ tone: 'failed', text: draftTestOf(a) ? t('automation_library.test_failed', 'Last test failed') : t('studio_misc.overview.last_run_failed', 'Last run failed') });
     else parts.push({ tone: 'trigger', text: triggerShortOf(a, t) });
     return parts;
 }

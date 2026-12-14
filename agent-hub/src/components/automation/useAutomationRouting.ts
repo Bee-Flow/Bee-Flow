@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import type { BuilderUrlState } from './Builder/useBuilderTabUrl';
 import type { AutomationListRow } from './useAutomationLibrary';
+import { draftTestOf } from '../admin/Studio/AutomationsStudio/overviewModel';
 import { buildStudioSearch } from '../admin/Studio/studioRoutes';
+
+/** Only seed an explicit library action, never a history update, route
+ * change or run picked by the person. The URL takes over once adopted. */
+export function historyRun(rows: AutomationListRow[], id: string | null, tab: string | null, requested: string | null = null, view: string | null = null) {
+    if (view || requested || !id || tab !== 'history') return requested;
+    return draftTestOf(rows.find(row => row.id === id))?.id ?? null;
+}
 
 const blockKey = (id: string | null) => id ? `steps/${id}` : null;
 const automationKey = (id: string | null, scope: string | null) => id && scope ? `${id}/${scope}` : id;
@@ -73,7 +81,9 @@ export default function useAutomationRouting({
         if (key && previous?.startsWith(`${key}/`)) return;
         lastRouteRef.current = key;
         lastQueryRef.current = null;
-        const query = builderInitialTab === 'history' ? buildStudioSearch({ view: 'runs' }) : '';
+        const query = builderInitialTab === 'history'
+            ? buildStudioSearch({ view: 'runs', runId: historyRun(automations, selectedAutomationId, builderInitialTab) })
+            : '';
         onNavigate(key ? `studio/automations/${key}${query}` : 'studio/automations');
     });
     useEffect(() => { publishSelection(); }, [embedded, selectedAutomationId, builderStepId]);

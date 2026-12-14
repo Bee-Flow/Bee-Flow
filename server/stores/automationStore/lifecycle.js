@@ -31,6 +31,7 @@
  * system. The default instance is bound to the pool.
  */
 
+const { DRAFT_TEST } = require('./runsFilter');
 const { lockDraft } = require('./draftLock');
 const { PERSON_FACING_SQL } = require('./personFacing.mts');
 
@@ -61,6 +62,7 @@ function librarySelect({ shared = false } = {}) {
             a.created_from_chat_id, a.cowork_schedule_id, a.created_at, a.updated_at,
             a.live_version, a.live_at, a.deleted_at, a.deleted_by,
             ${shared ? 'a.live_definition_json,' : ''}
+            ${DRAFT_TEST} AS draft_test,
             ${PENDING_CHANGES_SQL} AS pending_changes FROM automations a`;
 }
 

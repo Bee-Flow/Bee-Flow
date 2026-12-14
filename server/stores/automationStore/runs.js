@@ -10,7 +10,7 @@ const { initDB, run, getOne, getAll, pool } = require('./core');
 const { rowToRun, fromJsonb } = require('./rowMappers');
 const { buildRunUpdate } = require('./runUpdate');
 const { projectOrgRun } = require('./orgRunRow');
-const { JOURNEY_LATERAL, JOURNEY_HEAD_ONLY, ORG_SCOPE_JOIN, buildRunFilterWhere } = require('./runsFilter');
+const { WORKFLOW_TEST_HEAD, JOURNEY_LATERAL, ORG_SCOPE_JOIN, buildRunFilterWhere } = require('./runsFilter');
 const { RUN_FACET_AUTOMATIONS_CAP, getRunFacetsForUser, getRunFacetsForAutomation, getRunFacetsForOrg, getRunCountForUserSince, getRecentRunStatusesForUser, getRunCountsForProjects } = require('./runsStats');
 const { getRunAncestry, recordRunStep, recordRunStepWith, getRunSteps, getRunsInChain, getRunStepsForChain, getLatestRunInChain, getRunStepsForRuns } = require('./runsSteps');
 const { PERSON_FACING_SQL } = require('./personFacing.mts');
@@ -111,11 +111,7 @@ async function getLastTestForAutomation(automationId, unfinished) {
     const row = await getOne(
         `SELECT r.id, r.version, r.started_at, r.is_test, r.mode, j.status, j.finished_at
            FROM automation_runs r ${JOURNEY_LATERAL}
-          WHERE r.automation_id = $1 AND ${JOURNEY_HEAD_ONLY}
-            AND (r.is_test OR r.mode = 'dry_run')
-            AND r.trigger_kind IS DISTINCT FROM 'manual_step'
-            AND (r.run_profile->>'origin') IS DISTINCT FROM 'builder_step'
-            AND (r.run_profile->>'stopAfterStepId') IS NULL
+          WHERE r.automation_id = $1 AND ${WORKFLOW_TEST_HEAD}
             AND j.status <> ALL($2::text[])
           ORDER BY r.started_at DESC NULLS LAST, r.id DESC
           LIMIT 1`,

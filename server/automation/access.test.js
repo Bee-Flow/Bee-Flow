@@ -166,6 +166,23 @@ test('projectForViewer: myRole, no builder chat for others, triggers only for ru
     assert.deepStrictEqual(A.definition.steps, [{ id: 's1' }], 'the stored row is not touched');
 });
 
+test('run-only projection withholds other users’ activity and the source chat', () => {
+    const row = { ...A, createdFromChatId: 'private', lastStatus: 'error', lastRunAt: 'recent',
+        runningInstanceId: 'worker', runningStartedAt: 'now', attempts: 2, draftTest: { id: 'run', status: 'error' } };
+    for (const role of ['run', null, 'unexpected']) {
+        const restricted = projectForViewer(row, { role, via: 'share' });
+        for (const field of ['lastStatus', 'lastRunAt', 'runningInstanceId', 'runningStartedAt', 'attempts', 'draftTest', 'createdFromChatId']) {
+            assert.equal(field in restricted, false, field);
+        }
+        assert.equal(restricted.definitionRedacted, true);
+    }
+    const view = projectForViewer(row, { role: 'view', via: 'share' });
+    assert.equal(view.lastStatus, 'error');
+    assert.equal(view.draftTest.id, 'run');
+    assert.equal('createdFromChatId' in view, false);
+    assert.equal(projectForViewer(row, { role: 'owner', via: 'owner' }).createdFromChatId, 'private');
+});
+
 test('projectForViewer: canStart is the mayStartRun answer, a view share beside a run share included', () => {
     assert.strictEqual(projectForViewer(A, { role: 'owner', via: 'owner' }).canStart, true);
     assert.strictEqual(projectForViewer(A, { role: 'owner', via: 'admin' }).canStart, true);
