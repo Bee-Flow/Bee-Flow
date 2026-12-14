@@ -19,6 +19,7 @@
 // Both functions are async but never reject.
 
 import { APP_BUILD_SHA } from './appVersion';
+import { redactAutomationLinks } from '../shared/telemetry/automationLinks.mts';
 import { logger } from './logger';
 
 declare global {
@@ -84,10 +85,11 @@ export function redactSecrets(input: string): string;
 export function redactSecrets<T>(input: T): T;
 export function redactSecrets(input: unknown): unknown {
     if (typeof input !== 'string' || input.length === 0) return input;
-    return input
+    const clean = input
         .replace(JWT_RE, '[REDACTED_JWT]')
         .replace(BEARER_RE, 'Bearer [REDACTED]')
         .replace(KV_RE, (_: string, k: string, sep: string) => `${k}${sep}[REDACTED]`);
+    return redactAutomationLinks(clean);
 }
 
 // ── Payload construction ──────────────────────────────────────────────
@@ -95,7 +97,7 @@ export function redactSecrets(input: unknown): unknown {
 function buildPayload(label: string, error?: ErrorLike | null, info?: ErrorInfo | null): ErrorPayload {
     const diag = (typeof window !== 'undefined' && window.__APP_DIAGNOSTICS__) || {};
     return {
-        label,
+        label: redactSecrets(label),
         message: redactSecrets(String(error?.message || error || '')),
         stack: redactSecrets(String(error?.stack || '')),
         componentStack: redactSecrets(String(info?.componentStack || '')),

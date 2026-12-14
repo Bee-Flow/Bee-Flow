@@ -14,6 +14,20 @@ describe('scrubRumEvent: click names', () => {
     // Inside the app; on the public site without consent every event is dropped.
     beforeEach(() => { window.history.replaceState(null, '', '/chat'); });
 
+    it('redacts the current view, referring page and failed form request on telemetry events', () => {
+        const key = 'a'.repeat(48);
+        const view = { name: `/app/forms/${key}`, url: `https://example.test/app/forms/${key}?s=${key}`, referrer: `/f/${key}` };
+        const url = `/api/automation/form/${key}/s/${key}/file/${key}`;
+        const event = {
+            type: 'error', view, http: { url }, resource: { url },
+            message: url, error: { stack: url, handling_stack: url, resource: { url } },
+        };
+        expect(scrubRumEvent(event)).toBe(true);
+        expect(JSON.stringify(event)).not.toContain(key);
+        expect(event.view.url).toBe('https://example.test/app/forms/:token?s=:token');
+        expect(event.error.resource.url).toBe('/api/automation/form/:token/s/:token/file/:token');
+    });
+
     it('masks a name taken from the element text', () => {
         const event = click('Contract renewal with Jansen', 'text_content');
         expect(scrubRumEvent(event)).toBe(true);

@@ -3,6 +3,16 @@ import { describe, it, expect } from 'vitest';
 import { redactSecrets } from './clientErrorReporter';
 
 describe('redactSecrets', () => {
+    it('keeps form credentials out of a stack, a sign-in return address and webhook paths', () => {
+        const key = 'b'.repeat(48);
+        const page = `/app/forms/${key}?s=${key}`;
+        const message = `GET ${page}\nnext=${encodeURIComponent(page)}\nPOST /api/automation/webhook/${key.slice(0, 24)}`;
+        expect(redactSecrets(message)).toBe(
+            'GET /app/forms/:token?s=:token\nnext=%2Fapp%2Fforms%2F:token%3Fs%3D:token\nPOST /api/automation/webhook/:token',
+        );
+        expect(redactSecrets(`/api/automation/${key}/runs`)).toBe(`/api/automation/${key}/runs`);
+    });
+
     it('returns input unchanged when no secret-like substring is present', () => {
         expect(redactSecrets('normal error message')).toBe('normal error message');
     });

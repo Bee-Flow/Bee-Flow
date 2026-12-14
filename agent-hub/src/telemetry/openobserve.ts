@@ -55,8 +55,10 @@ declare global {
 /** The slice of an RUM event the redaction hook reads and rewrites. */
 interface ScrubbableRumEvent {
     type?: string;
-    error?: { message?: string; stack?: string };
-    view?: { url?: string };
+    message?: string;
+    error?: { message?: string; stack?: string; handling_stack?: string; resource?: { url?: string } };
+    view?: { name?: string; url?: string; referrer?: string; performance?: { lcp?: { resource_url?: string } } };
+    http?: { url?: string };
     resource?: { url?: string };
     action?: { target?: { name?: string }; [k: string]: unknown };
     _o2?: { action?: { name_source?: string }; [k: string]: unknown };
@@ -194,21 +196,40 @@ function maskActionName(event: ScrubbableRumEvent) {
     if (target && event._o2?.action?.name_source !== 'custom_attribute') target.name = MASKED_ACTION_NAME;
 }
 
-export function scrubRumEvent(event: ScrubbableRumEvent) {
-    if (consentWithheld()) return false;
-    try {
-        if (event?.error?.message) event.error.message = redactSecrets(event.error.message);
-        if (event?.error?.stack)   event.error.stack   = redactSecrets(event.error.stack);
-        if (event?.view?.url)      event.view.url      = redactSecrets(event.view.url);
-        if (event?.resource?.url)  event.resource.url  = redactSecrets(event.resource.url);
-        maskActionName(event);
-    } catch (err) { logger.debug('never break telemetry', err); }
-    return true;
+// The RUM and browser log SDKs attach the current view to *every* event.
+// An error may also include the failed request as a separate URL.
+function scrubTransportFields(event: ScrubbableRumEvent) {
+    const { view, resource, http, error } = event;
+    if (resource?.url) resource.url = redactSecrets(resource.url);
+    if (http?.url) http.url = redactSecrets(http.url);
+    if (error?.resource?.url) error.resource.url = redactSecrets(error.resource.url);
+    if (!view) return;
+    if (view.url) view.url = redactSecrets(view.url);
+    if (view.name) view.name = redactSecrets(view.name);
+    if (view.referrer) view.referrer = redactSecrets(view.referrer);
+    const lcp = view.performance?.lcp;
+    if (lcp?.resource_url) lcp.resource_url = redactSecrets(lcp.resource_url);
 }
-function scrubLog(log: { message?: string }) {
-    if (consentWithheld()) return false;
-    try { if (log?.message) log.message = redactSecrets(log.message); } catch (err) { logger.debug('noop', err); }
-    return true;
+
+function scrubDiagnostic(event: ScrubbableRumEvent) {
+    if (event.message) event.message = redactSecrets(event.message);
+    const { error } = event;
+    if (error?.message) error.message = redactSecrets(error.message);
+    if (error?.stack) error.stack = redactSecrets(error.stack);
+    if (error?.handling_stack) error.handling_stack = redactSecrets(error.handling_stack);
+}
+
+export function scrubRumEvent(event: ScrubbableRumEvent) {
+    try {
+        // The SDK always emits view events, even when beforeSend returns
+        // false. Scrub their URLs before deciding whether to send.
+        scrubTransportFields(event);
+        scrubDiagnostic(event);
+        maskActionName(event);
+    } catch {
+        return false;
+    }
+    return !consentWithheld();
 }
 
 export async function initOpenObserve() {
@@ -265,7 +286,7 @@ export async function initOpenObserve() {
             forwardErrorsToLogs: true,             // window.onerror / unhandledrejection → logs
             forwardConsoleLogs: ['error', 'warn'], // NOT 'log'/'info' (chat text could leak)
             forwardReports: [],                    // no CSP/deprecation report forwarding
-            beforeSend: scrubLog,
+            beforeSend: scrubRumEvent,
         });
 
         // Session replay stays OFF while sampleRate is 0. Only starts recording

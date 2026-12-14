@@ -65,6 +65,22 @@ describe('reportWebVitals consent gating', () => {
         expect(sendBeacon).toHaveBeenCalledTimes(1);
     });
 
+    it('masks the form path before sending a metric, including on page unload', async () => {
+        const secret = 'b'.repeat(48);
+        window.history.replaceState(null, '', `/app/forms/${secret}?s=${secret}`);
+        fireMetric();
+        const body = sendBeacon.mock.calls[0][1];
+        if (!(body instanceof Blob)) throw new Error('Missing metric');
+        const text = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = reject;
+            reader.readAsText(body);
+        });
+        expect(text).not.toContain(secret);
+        expect(JSON.parse(text).url).toBe('/app/forms/:token');
+    });
+
     it('leaves in-app product telemetry ungated', () => {
         window.history.replaceState(null, '', '/app/agents');
         fireMetric();                                                     // no consent stored at all

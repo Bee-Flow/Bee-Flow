@@ -29,6 +29,12 @@
     ],
     "entries": [
         {
+            "source": "server/shared/telemetry",
+            "target": "agent-hub/src/shared/telemetry",
+            "transform": "none",
+            "why": "Strip form, session and webhook credentials from browser telemetry and from reports received from older clients."
+        },
+        {
             "source": "server/shared/expr",
             "target": "agent-hub/src/shared/expr",
             "transform": "none",
