@@ -1,4 +1,7 @@
-import useTranslation from '@/hooks/useTranslation';
+import { useState } from 'react';
+import { Ban, Bot, ChevronDown, ChevronUp, Clock, Database, Flag, GitBranch, Pencil, Play, Plus, Puzzle, Repeat2, Waypoints } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { typeGroupOf } from '../flow/nodeTypeColors';
 import { nodeDefaultLabel } from '../flow/nodeDefs';
 
@@ -11,31 +14,25 @@ interface Props {
     definition: Record<string, unknown> | null | undefined;
     added: string[];
     changed: string[];
+    selected?: string;
+    onFilter?: (step: string) => void;
 }
 
-/** Family → inset type stripe; static strings so Tailwind sees every class. */
-const STRIPE: Record<string, string> = {
-    trigger: 'shadow-[inset_3px_0_0_var(--type-trigger)]',
-    ai: 'shadow-[inset_3px_0_0_var(--type-ai)]',
-    app: 'shadow-[inset_3px_0_0_var(--type-app)]',
-    branch: 'shadow-[inset_3px_0_0_var(--type-branch)]',
-    loop: 'shadow-[inset_3px_0_0_var(--type-loop)]',
-    data: 'shadow-[inset_3px_0_0_var(--type-data)]',
-    pause: 'shadow-[inset_3px_0_0_var(--type-pause)]',
-    guard: 'shadow-[inset_3px_0_0_var(--type-guard)]',
-    end: 'shadow-[inset_3px_0_0_var(--type-end)]',
+const ICONS: Record<string, LucideIcon> = {
+    trigger: Play, ai: Bot, app: Puzzle, branch: GitBranch, loop: Repeat2,
+    data: Database, pause: Clock, guard: Ban, end: Flag,
 };
 
 interface MiniCard { id: string; label: string; family: string; mark: 'new' | 'changed' | null; start?: boolean }
 
-function stepCardLabel(s: Step, type: string, id: string): string {
+function stepCardLabel(s: Step, type: string, id: string, t: TranslateFn): string {
     if (typeof s.label === 'string' && s.label.trim()) return s.label;
     if (typeof s.name === 'string' && s.name.trim()) return s.name;
-    return nodeDefaultLabel(type) || type || id;
+    return nodeDefaultLabel(type, t) || type || id;
 }
 
 /** The version's steps in order, the start first. */
-function miniCards(definition: Props['definition'], added: string[], changed: string[]): MiniCard[] {
+function miniCards(definition: Props['definition'], added: string[], changed: string[], t: TranslateFn): MiniCard[] {
     const addedSet = new Set(added);
     const changedSet = new Set(changed);
     const markOf = (id: string): MiniCard['mark'] => (addedSet.has(id) ? 'new' : changedSet.has(id) ? 'changed' : null);
@@ -54,51 +51,68 @@ function miniCards(definition: Props['definition'], added: string[], changed: st
         if (!s || typeof s.id !== 'string') continue;
         const type = typeof s.type === 'string' ? s.type : '';
         if (type === 'note') continue; // a sticky note is not a step
-        cards.push({ id: s.id, label: stepCardLabel(s, type, s.id), family: typeGroupOf(type) ?? '', mark: markOf(s.id) });
+        cards.push({ id: s.id, label: stepCardLabel(s, type, s.id, t), family: typeGroupOf(type) ?? '', mark: markOf(s.id) });
     }
     return cards;
 }
 
-/**
- * A 150px strip of the version's steps: changed steps ringed in warning, new
- * ones in success, the rest dimmed, so the eye lands on what differs.
- *
- * The steps wrap onto a second row rather than scroll sideways, so every
- * change stays in view. Under 900px of its own width the cards are a little
- * narrower and closer together; the strip grows only when a row is full.
- */
-export default function VersionMiniCanvas({ definition, added, changed }: Props) {
+function StepTile({ card, selected, onFilter }: { card: MiniCard; selected: boolean; onFilter?: Props['onFilter'] }) {
     const { t } = useTranslation();
-    const cards = miniCards(definition, added, changed);
-    const anyMark = cards.some((c) => c.mark);
+    const label = card.start && !card.label ? t('automations.versions.start', 'Start') : card.label;
+    const Icon = ICONS[card.family] || Waypoints;
+    const added = card.mark === 'new';
+    const Marker = added ? Plus : Pencil;
+    const change = added ? t('automations.versions.badge.new', 'new') : t('automations.versions.badge.changed', 'changed');
+    const base = 'w-full h-full min-h-[50px] flex items-center gap-2 text-left px-2.5 py-1.5 border rounded-lg leading-4 text-[12px]';
+    const inner = (
+        <>
+            <Icon size={15} aria-hidden="true" className="shrink-0" />
+            <span className="line-clamp-2 wrap-anywhere">{label}</span>
+            {card.mark && <span className={`ml-auto flex shrink-0 size-5 items-center justify-center rounded-full ${added
+                ? 'text-[var(--success-ink)] bg-[var(--success)]/15' : 'text-[var(--warning-ink)] bg-[var(--warning)]/15'}`}>
+                <Marker size={12} aria-hidden="true" /><span className="sr-only">{change}</span>
+            </span>}
+        </>
+    );
+    if (!card.mark || !onFilter) return (
+        <span title={label} className={`${base} border-[var(--border-default)] text-[var(--text-secondary)] bg-[var(--bg-card)]`}>{inner}</span>
+    );
     return (
-        <div
-            data-testid="version-mini-canvas"
-            className="@container/minicanvas shrink-0 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] bg-[radial-gradient(var(--border-default)_1px,transparent_1px)] bg-[length:14px_14px]"
-        >
-            <ol className="min-h-[148px] flex flex-wrap items-center content-center justify-center gap-x-4 gap-y-5 px-5 py-6 text-[12px] @[900px]/minicanvas:gap-x-7 @[900px]/minicanvas:px-6">
-                {cards.map((c) => (
-                    <li
-                        key={c.id}
-                        data-mark={c.mark ?? undefined}
-                        className={`relative w-[124px] @[900px]/minicanvas:w-[150px] h-12 shrink-0 rounded-[10px] bg-[var(--bg-card)] flex items-center px-3 ${STRIPE[c.family] ?? ''} ${
-                            c.mark === 'changed' ? 'border-2 border-[var(--warning)] font-semibold'
-                                : c.mark === 'new' ? 'border-2 border-[var(--success)] font-semibold'
-                                    : `border border-[var(--border-default)] ${anyMark ? 'opacity-55' : ''}`}`}
-                    >
-                        <span className="truncate text-[var(--text-primary)]" title={c.label || undefined}>
-                            {c.start && !c.label ? t('automations.versions.start', 'Start') : c.label}
-                        </span>
-                        {c.mark && (
-                            <span className={`absolute -top-[9px] right-2 px-1.5 rounded-full text-white text-[10px] font-bold ${
-                                c.mark === 'new' ? 'bg-[var(--success)]' : 'bg-[var(--warning)]'}`}
-                            >
-                                {c.mark === 'new' ? t('automations.versions.badge.new', 'new') : t('automations.versions.badge.changed', 'changed')}
-                            </span>
-                        )}
+        <button type="button" aria-pressed={selected} title={t('automation_canvas.version_step', 'Show changes to {step}', { step: label })}
+            onClick={() => onFilter(card.id)}
+            className={`${base} font-medium text-[var(--text-primary)] hover:border-[var(--accent-primary)] ${selected
+                ? 'border-[var(--accent-primary)] ring-1 ring-[var(--accent-primary)]'
+                : added ? 'border-[var(--success)]/45 bg-[var(--success)]/5' : 'border-[var(--warning)]/45 bg-[var(--warning)]/5'}`}>
+            {inner}
+        </button>
+    );
+}
+
+/** A step index, not connectors inferred from array order. The full graph opens on demand. */
+export default function VersionMiniCanvas({ definition, added, changed, selected, onFilter }: Props) {
+    const { t } = useTranslation();
+    const [expanded, setExpanded] = useState(false);
+    const cards = miniCards(definition, added, changed, t);
+    if (!cards.length) return null;
+    const shown = expanded ? cards : cards.slice(0, 8);
+    const Toggle = expanded ? ChevronUp : ChevronDown;
+    return (
+        <div data-testid="version-mini-canvas" className="@container/minicanvas">
+            <ol className="grid gap-2 grid-cols-2 @[620px]/minicanvas:grid-cols-3 @[820px]/minicanvas:grid-cols-4"
+                aria-label={t('automation_canvas.version_index', 'Steps in this version')}>
+                {shown.map(card => (
+                    <li key={card.id} data-mark={card.mark ?? undefined}>
+                        <StepTile card={card} selected={selected === card.id} onFilter={onFilter} />
                     </li>
                 ))}
             </ol>
+            {cards.length > 8 && (
+                <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+                    className="inline-flex items-center gap-1 mt-2 py-1 text-[var(--text-secondary)] text-xs font-medium hover:underline">
+                    <Toggle size={14} />{expanded ? t('automation_canvas.version_less_steps', 'Show fewer steps')
+                        : t('automation_canvas.version_all_steps', 'Show all {count} steps', { count: cards.length })}
+                </button>
+            )}
         </div>
     );
 }

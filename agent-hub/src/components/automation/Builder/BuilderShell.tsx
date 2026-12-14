@@ -316,6 +316,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
 
     return (
         <BuilderShellView
+            onConflict={noteActionRefusal}
             BuildTab={BuildTab}
             VersionsTab={VersionsTab}
             layout={{

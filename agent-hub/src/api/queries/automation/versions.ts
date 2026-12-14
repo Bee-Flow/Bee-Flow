@@ -162,9 +162,10 @@ const base = (automationId: string) => `/api/automation/${encodeURIComponent(aut
 
 export function useVersionsQuery(automationId: string | null | undefined, ctx: VersionContext) {
     return useQuery({
-        queryKey: versionKeys.list(automationId ?? ''),
+        queryKey: [...versionKeys.list(automationId ?? ''), 'history', ctx.currentVersion, ctx.liveVersion],
         queryFn: ({ signal }) => apiClient.get<unknown>(base(automationId!), { signal }),
         enabled: !!automationId,
+        staleTime: 0,
         select: (body) => parseVersions(body, ctx),
         retry: false,
     });
@@ -179,7 +180,7 @@ export function useVersionDefinitionQuery(automationId: string | null | undefine
             return asObj(asObj(body?.version)?.definition) ?? {};
         },
         enabled: !!automationId && !!versionId,
-        staleTime: Infinity, // a stored version never changes
+        staleTime: 0, // a layout-only save updates the working version without changing its id
         retry: false,
     });
 }

@@ -2148,6 +2148,7 @@ export default {
     "automations.versions.setting.prompt": "Instruction",
     "automations.versions.setting.provider": "App",
     "automations.versions.setting.recipient": "Recipient",
+    "automations.versions.setting.query": "Search query",
     "automations.versions.setting.retentionDays": "Keep runs",
     "automations.versions.setting.retry": "If a step fails",
     "automations.versions.setting.runPolicy": "Run settings",

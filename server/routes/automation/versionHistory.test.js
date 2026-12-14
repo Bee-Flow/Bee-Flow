@@ -21,7 +21,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const express = require('express');
-const { makeVersionHistoryHandlers } = require('./versionHistory');
+const { makeVersionHistoryHandlers, defaultResolveNames } = require('./versionHistory');
 const { serve } = require('../../testUtils/routeHarness');
 const { accessByRole } = require('./testing/accessByRole');
 
@@ -183,4 +183,24 @@ test('run-only and strangers cannot read the history', async () => {
     assert.strictEqual((await call('GET', '/a1/versions', undefined, 'runner')).status, 403);
     assert.strictEqual((await call('GET', '/a1/versions/2/fielddiff/live', undefined, 'nobody')).status, 403);
     assert.strictEqual((await call('GET', '/zz/versions')).status, 404);
+});
+
+test('version comparison only resolves agents the current viewer may use', async () => {
+    const agent = ['own', 'finance', 'other-group', 'draft', 'other-org', 'unavailable'];
+    const getForRuntime = async id => {
+        if (id === 'unavailable') throw new Error('unavailable');
+        return {
+            name: 'Name ' + id, owner_id: id === 'own' ? 'viewer' : 'owner',
+            organization_id: id === 'other-org' ? 'org-b' : 'org-a',
+            shared_groups: [id === 'other-group' ? 'support' : 'finance'],
+            is_published: id !== 'draft', published_version: id === 'draft' ? 0 : 1,
+        };
+    };
+    const getUser = async () => ({ organizationId: 'org-a', groups: '["finance"]', status: 'active' });
+    const ok = await defaultResolveNames({ agent, viewerId: 'viewer' }, { getUser, getForRuntime });
+    assert.deepStrictEqual({ ...ok.agent }, { own: 'Name own', finance: 'Name finance' });
+    const inactive = await defaultResolveNames({ agent, viewerId: 'viewer' }, {
+        getUser: async () => ({ ...await getUser(), status: 'suspended' }), getForRuntime,
+    });
+    assert.deepStrictEqual(Object.keys(inactive.agent), []);
 });

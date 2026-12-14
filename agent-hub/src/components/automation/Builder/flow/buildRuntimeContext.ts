@@ -126,6 +126,7 @@ export function buildRuntimeContext({
         }
     }
     return {
+        canAttachTools: editable && !structuralEditsBlocked,
         typeGroupById,
         stepTypeById,
         stepNumberById,

@@ -8,7 +8,7 @@ import {
 import VersionList from './VersionList';
 import VersionCompare from './VersionCompare';
 import VersionOpenDialog from './VersionOpenDialog';
-import { describeVersion } from './versionText';
+import { versionTitle, visibleVersions } from './versionText';
 
 interface AutomationLike {
     id?: string | null;
@@ -22,6 +22,7 @@ export interface Props {
     automation: AutomationLike | null | undefined;
     readOnly?: boolean;
     /** Called with the updated automation row after a restore. */
+    onConflict?: (error: unknown) => void;
     onRestored?: (automation: Record<string, unknown> | null) => void;
 }
 
@@ -36,7 +37,7 @@ function pickSelected(rows: VersionRow[], selectedId: string | null): VersionRow
 }
 
 /** The restore question, then the restore; resets the selection on success. */
-function useRestoreFlow(automation: AutomationLike | null | undefined, onRestored: Props['onRestored'], onDone: () => void) {
+function useRestoreFlow({ automation, onRestored, onConflict }: Props, onDone: () => void) {
     const { t } = useTranslation();
     const confirmAction = useBuilderConfirm();
     const restore = useRestoreVersionMutation(automation?.id ?? '', automation?.draftRevision);
@@ -52,7 +53,11 @@ function useRestoreFlow(automation: AutomationLike | null | undefined, onRestore
             destructive: true,
         });
         if (!ok) return;
-        const updated = await restore.mutateAsync(target.id).catch(() => undefined);
+        const updated = await restore.mutateAsync(target.id).catch((error: unknown) => {
+            const problem = (error as { body?: { code?: string } } | null)?.body;
+            if (problem?.code === 'automation_changed') onConflict?.(problem);
+            return undefined;
+        });
         if (updated === undefined) return;
         onDone();
         onRestored?.(updated);
@@ -60,12 +65,27 @@ function useRestoreFlow(automation: AutomationLike | null | undefined, onRestore
     return { run, restore };
 }
 
+function RestoreHint({ error }: { error: Error | null }) {
+    const { t } = useTranslation();
+    if (!error) return null;
+    return (
+        <div role="alert" className="mx-6 mt-4 text-[13px] text-[var(--error-ink)]">
+            {error.message || t('automations.versions.restoreFailed', 'The version could not be restored.')}
+        </div>
+    );
+}
+
 function ListPane({ query, ...listProps }: {
-    query: { isError: boolean; isLoading: boolean };
+    query: { isError: boolean; isLoading: boolean; refetch: () => Promise<unknown> };
 } & React.ComponentProps<typeof VersionList>) {
     const { t } = useTranslation();
     if (query.isError) {
-        return <div role="alert" className="p-4 text-[12px] text-[var(--error)]">{t('automations.versions.listFailed', 'The versions could not be loaded.')}</div>;
+        return <div role="alert" className="p-4 text-[13px] text-[var(--error-ink)]">
+            <p>{t('automations.versions.listFailed', 'The versions could not be loaded.')}</p>
+            <button type="button" className="mt-2 font-semibold underline underline-offset-2" onClick={() => query.refetch()}>
+                {t('automation_canvas.retry_open', 'Try again')}
+            </button>
+        </div>;
     }
     if (query.isLoading) return <div className="p-4 text-[12px] text-[var(--text-tertiary)]">{t('common.loading', 'Loading…')}</div>;
     return <VersionList {...listProps} />;
@@ -77,14 +97,16 @@ function ListPane({ query, ...listProps }: {
  * changed compared with another, per setting. The columns stack when the
  * tab itself is narrow (its own container, not the viewport).
  */
-export default function VersionsTab({ automation, onRestored, readOnly }: Props) {
+export default function VersionsTab(props: Props) {
+    const { automation, readOnly } = props;
     const { t } = useTranslation();
     const automationId = automation?.id ?? null;
     const versions = useVersionsQuery(automationId, versionContext(automation));
     const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [filter, setFilter] = useState('');
     const [milestones, setMilestones] = useState(false);
     const [openRow, setOpenRow] = useState<VersionRow | null>(null);
-    const { run: onRestore, restore } = useRestoreFlow(automation, onRestored, () => setSelectedId(null));
+    const { run: onRestore, restore } = useRestoreFlow(props, () => { setSelectedId(null); setFilter(''); });
 
     if (!automationId) {
         return (
@@ -94,16 +116,20 @@ export default function VersionsTab({ automation, onRestored, readOnly }: Props)
         );
     }
 
-    const rows = versions.data ?? [];
-    const selected = pickSelected(rows, selectedId);
+    const rows = versions.isError ? [] : versions.data ?? [];
+    const visible = visibleVersions(rows, filter, milestones, t);
+    const selected = pickSelected(visible, selectedId);
 
     return (
         <div className="@container/versions h-full min-h-0">
-            <div className="h-full min-h-0 grid grid-cols-1 grid-rows-[minmax(0,40%)_minmax(0,1fr)] @[900px]/versions:grid-rows-1 @[900px]/versions:grid-cols-[480px_minmax(0,1fr)]">
+            <div className="h-full min-h-0 grid grid-cols-1 grid-rows-[minmax(0,40%)_minmax(0,1fr)] @[900px]/versions:grid-rows-1 @[900px]/versions:grid-cols-[clamp(312px,26cqi,420px)_minmax(0,1fr)]">
                 <div className="min-h-0 flex flex-col border-b @[900px]/versions:border-b-0 @[900px]/versions:border-r border-[var(--border-default)]">
                     <ListPane
                         query={versions}
-                        rows={rows}
+                        rows={visible}
+                        liveVersion={rows.find(row => row.isLive)?.version}
+                        filter={filter}
+                        onFilter={setFilter}
                         selectedId={selected?.id ?? null}
                         onSelect={(r) => setSelectedId(r.id)}
                         milestones={milestones}
@@ -111,11 +137,7 @@ export default function VersionsTab({ automation, onRestored, readOnly }: Props)
                     />
                 </div>
                 <div className="min-h-0 min-w-0 flex flex-col bg-[var(--bg-primary)]">
-                    {restore.isError && (
-                        <div role="alert" className="mx-7 mt-4 text-[12px] text-[var(--error)]">
-                            {restore.error?.message || t('automations.versions.restoreFailed', 'The version could not be restored.')}
-                        </div>
-                    )}
+                    <RestoreHint error={restore.error} />
                     {selected ? (
                         <VersionCompare
                             key={selected.id}
@@ -130,12 +152,13 @@ export default function VersionsTab({ automation, onRestored, readOnly }: Props)
                     ) : null}
                 </div>
             </div>
-            {openRow && (
+            {openRow && !versions.isError && (
                 <VersionOpenDialog
                     automationId={automationId}
                     versionId={openRow.id}
                     version={openRow.version}
-                    title={openRow.name ?? describeVersion(openRow, t)}
+                    readOnly={readOnly || openRow.isEditing}
+                    title={versionTitle(openRow, t)}
                     onClose={() => setOpenRow(null)}
                 />
             )}
