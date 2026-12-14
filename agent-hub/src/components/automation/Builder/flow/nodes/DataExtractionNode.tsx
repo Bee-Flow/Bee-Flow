@@ -33,7 +33,7 @@ export default function DataExtractionNode({ id, data }: StepNodeProps) {
             typeLabel={nodeTypeLabel('data_extraction', t)}
             help={nodeHelp('data_extraction', t)}
             name={step.label || nodeDefaultLabel('data_extraction', t)}
-            sub={dataExtractionSummary(step)}
+            sub={dataExtractionSummary(step, { t })}
             badges={badges}
             runStep={runStep}
             issues={issues}

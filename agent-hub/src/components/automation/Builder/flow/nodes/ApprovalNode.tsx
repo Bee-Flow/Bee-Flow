@@ -27,7 +27,7 @@ import type { StepNodeProps } from './nodeProps';
 export default function ApprovalNode({ id, data }: StepNodeProps) {
     const { t } = useTranslation();
     const { step, runStep, issues, onAddAfter } = data;
-    const deadline = approvalDeadline(step);
+    const deadline = approvalDeadline(step, { t });
     // The labels travel as DATA into StepNodeBase, which prints them beside
     // the ports.
     const sourceHandles = [
@@ -37,9 +37,9 @@ export default function ApprovalNode({ id, data }: StepNodeProps) {
     ];
 
     const badges = (
-        <NodeChip title={deadline === 'No deadline'
-            ? 'This approval waits as long as it needs to.'
-            : `Closed as expired if nobody decides within ${deadline.toLowerCase()}.`}>
+        <NodeChip title={deadline === t('automation_canvas.never', 'No deadline')
+            ? t('automation_canvas.approve_wait', 'This approval waits as long as it needs to.')
+            : t('automation_canvas.approve_deadline', 'Closed as expired if nobody decides within {time}.', { time: deadline.toLowerCase() })}>
             <Clock size={10} />
         </NodeChip>
     );
@@ -47,10 +47,10 @@ export default function ApprovalNode({ id, data }: StepNodeProps) {
     return (
         <StepNodeBase
             icon={<ShieldCheck size={14} />}
-            typeLabel={nodeTypeLabel('approval')}
-            help={nodeHelp('approval')}
-            name={step.label || nodeDefaultLabel('approval')}
-            sub={approvalSummary(step)}
+            typeLabel={nodeTypeLabel('approval', t)}
+            help={nodeHelp('approval', t)}
+            name={step.label || nodeDefaultLabel('approval', t)}
+            sub={approvalSummary(step, { t })}
             badges={badges}
             runStep={runStep}
             issues={issues}

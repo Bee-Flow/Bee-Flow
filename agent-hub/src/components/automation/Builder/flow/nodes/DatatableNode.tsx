@@ -40,10 +40,10 @@ export default function DatatableNode({ id, data }: DatatableNodeProps) {
     return (
         <StepNodeBase
             icon={<Icon size={14} />}
-            typeLabel={nodeTypeLabel('datatable')}
-            help={nodeHelp('datatable')}
-            name={step.label || nodeDefaultLabel('datatable')}
-            sub={datatableSummary(step, { tableNameById })}
+            typeLabel={nodeTypeLabel('datatable', t)}
+            help={nodeHelp('datatable', t)}
+            name={step.label || nodeDefaultLabel('datatable', t)}
+            sub={datatableSummary(step, { tableNameById, t })}
             subTitle={table?.pending ? t('automations.assistant.table_new_label', '{name} (new)', { name: table.name }) : (table?.name || step.datatableId)}
             badges={badges}
             runStep={runStep}

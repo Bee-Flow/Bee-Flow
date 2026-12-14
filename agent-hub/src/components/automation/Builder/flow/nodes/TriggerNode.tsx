@@ -171,7 +171,7 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
             // generic "TRIGGER" is true of every one of the eight kinds and so
             // tells the reader nothing; this card is the one place where what
             // starts the automation is a thing in another product surface.
-            typeLabel={kind === 'app_trigger' ? t('automations.trigger.app_button', 'Button in an app') : nodeTypeLabel('trigger')}
+            typeLabel={kind === 'app_trigger' ? t('automations.trigger.app_button', 'Button in an app') : nodeTypeLabel('trigger', t)}
             help={kindLabel}
             // An unnamed trigger is called by its kind: triggerTypeLabel already
             // reads "Manual trigger", so appending the word gave "Manual trigger

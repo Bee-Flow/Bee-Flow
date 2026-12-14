@@ -2,10 +2,9 @@ import { Split } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { listPathLabel } from '../../mapping/listPathLabel';
 import { describeRuleExpr } from '../displayHelpers';
-import { nodeHelp, nodeTypeLabel } from '../nodeDefs';
+import { nodeDefaultLabel, nodeHelp, nodeTypeLabel } from '../nodeDefs';
 import { useNodeRuntime } from '../NodeRuntimeContext';
 import { readRoute } from '../routeModel';
-import { ROUTE_STEP_NAME } from '../stepDisplayName';
 import StepNodeBase from './StepNodeBase';
 import type { NodeStep, StepNodeProps, SwitchCase, TFn } from './nodeProps';
 import type { NodeRuntime } from './StepNodeBase.types';
@@ -67,9 +66,9 @@ export default function SwitchNode({ id, data }: StepNodeProps) {
     return (
         <StepNodeBase
             icon={<Split size={14} />}
-            typeLabel={nodeTypeLabel('switch')}
-            help={nodeHelp('switch')}
-            name={step.label || ROUTE_STEP_NAME}
+            typeLabel={nodeTypeLabel('switch', t)}
+            help={nodeHelp('switch', t)}
+            name={step.label || nodeDefaultLabel('condition', t)}
             sub={sub}
             subDetail={detail}
             subTitle={title}

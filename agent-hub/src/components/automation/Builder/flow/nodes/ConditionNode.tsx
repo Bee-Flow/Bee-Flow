@@ -1,8 +1,7 @@
 import { Split } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { describeRuleExpr } from '../displayHelpers';
-import { nodeHelp, nodeTypeLabel } from '../nodeDefs';
-import { ROUTE_STEP_NAME } from '../stepDisplayName';
+import { nodeDefaultLabel, nodeHelp, nodeTypeLabel } from '../nodeDefs';
 import StepNodeBase from './StepNodeBase';
 import type { StepNodeProps } from './nodeProps';
 
@@ -24,9 +23,9 @@ export default function ConditionNode({ id, data }: StepNodeProps) {
     return (
         <StepNodeBase
             icon={<Split size={14} />}
-            typeLabel={nodeTypeLabel('condition')}
-            help={nodeHelp('condition')}
-            name={step.label || ROUTE_STEP_NAME}
+            typeLabel={nodeTypeLabel('condition', t)}
+            help={nodeHelp('condition', t)}
+            name={step.label || nodeDefaultLabel('condition', t)}
             sub={sub}
             subTitle={rule || undefined}
             runStep={runStep}

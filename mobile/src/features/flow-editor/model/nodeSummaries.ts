@@ -201,7 +201,7 @@ export function approvalDeadline(step: Step | null | undefined): string {
     const approval = step?.approval as { expiresInHours?: unknown } | undefined;
     const h = Number(approval?.expiresInHours ?? step?.expiresInHours ?? 168);
     if (!Number.isFinite(h) || h <= 0) return 'No deadline';
-    if (h < 24) return `${h} hour${h === 1 ? '' : 's'}`;
-    const days = Math.round(h / 24);
+    if (h % 24) return `${h} hour${h === 1 ? '' : 's'}`;
+    const days = h / 24;
     return `${days} day${days === 1 ? '' : 's'}`;
 }

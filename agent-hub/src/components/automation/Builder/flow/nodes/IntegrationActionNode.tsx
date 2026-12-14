@@ -59,8 +59,8 @@ export default function IntegrationActionNode({ id, data }: StepNodeProps) {
     return (
         <StepNodeBase
             icon={<IntegrationLogo integrationId={integrationOf(step)} tool={tool} size={16} fallback={<Wrench size={14} />} />}
-            typeLabel={nodeTypeLabel('integration_action')}
-            help={nodeHelp('integration_action')}
+            typeLabel={nodeTypeLabel('integration_action', t)}
+            help={nodeHelp('integration_action', t)}
             name={step.label || friendlyTool}
             sub={step.label && step.label !== friendlyTool ? friendlyTool : undefined}
             subTitle={tool}

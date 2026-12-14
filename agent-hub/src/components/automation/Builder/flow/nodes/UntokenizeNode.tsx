@@ -22,11 +22,11 @@ export default function UntokenizeNode({ id, data }: StepNodeProps) {
     const source = (humanizeExpression as HumanizeExpression)(step.sourceRef || '', stepLabelById);
     const out = runStep?.output;
     const outcome = out
-        ? (out.unresolved ? `${out.restored} back · ${out.unresolved} unresolved` : `${out.restored || 0} put back`)
+        ? (out.unresolved ? t('automation_canvas.unresolved', '{n} back · {m} unresolved', { n: out.restored || 0, m: out.unresolved }) : t('automation_canvas.restored', '{n} put back', { n: out.restored || 0 }))
         : null;
     const sub = source
         ? [source, outcome].filter(Boolean).join(' · ')
-        : { muted: 'nothing to restore yet' };
+        : { muted: t('automation_canvas.no_restore', 'nothing to restore yet') };
 
     const badges = out?.unresolved ? (
         <NodeChip tone="warn" title={`${out.unresolved} placeholder${out.unresolved === 1 ? '' : 's'} this run cannot account for${out.unresolvedTokens?.length ? `: ${out.unresolvedTokens.slice(0, 3).join(', ')}` : ''}`}>
@@ -37,9 +37,9 @@ export default function UntokenizeNode({ id, data }: StepNodeProps) {
     return (
         <StepNodeBase
             icon={<Eye size={14} />}
-            typeLabel={nodeTypeLabel('untokenize')}
-            help={nodeHelp('untokenize')}
-            name={step.label || nodeDefaultLabel('untokenize')}
+            typeLabel={nodeTypeLabel('untokenize', t)}
+            help={nodeHelp('untokenize', t)}
+            name={step.label || nodeDefaultLabel('untokenize', t)}
             sub={sub}
             subTitle={step.sourceRef || undefined}
             badges={badges}

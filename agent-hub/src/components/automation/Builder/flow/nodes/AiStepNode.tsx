@@ -36,7 +36,7 @@ export default function AiStepNode({ id, data }: AiStepNodeProps) {
     const toolState = toolStateOf(step);
     const ports = aiStepPortCounts(step);
     const agentName = ports.agentId ? (agentNameById?.[ports.agentId] || null) : null;
-    const card = aiStepCardText(step, { t, agentName, typeLabel: nodeTypeLabel('ai_step') });
+    const card = aiStepCardText(step, { t, agentName, typeLabel: nodeTypeLabel('ai_step', t) });
     const variant = card.variant;
     const Icon = VARIANT_ICON[variant];
 
@@ -56,8 +56,8 @@ export default function AiStepNode({ id, data }: AiStepNodeProps) {
         <StepNodeBase
             icon={<Icon size={14} />}
             typeLabel={card.typeLabel}
-            help={nodeHelp('ai_step')}
-            name={step.label || 'AI step'}
+            help={nodeHelp('ai_step', t)}
+            name={step.label || nodeTypeLabel('ai_step', t)}
             sub={card.sub}
             subTitle={card.subTitle}
             badges={badges}

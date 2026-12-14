@@ -10,9 +10,10 @@ export default function CodeNode({ id, data }: StepNodeProps) {
     const code = step.code || '';
     const lineCount = code ? code.split('\n').length : 0;
     const hashShort = (step.codeHash || '').slice(0, 8);
+    const lines = lineCount === 1 ? t('automation_canvas.one_line', '1 line') : t('automation_canvas.lines', '{count} lines', { count: lineCount });
     const sub = lineCount === 0
-        ? { muted: 'no code yet' }
-        : `${lineCount} line${lineCount === 1 ? '' : 's'}${hashShort ? ` · ${hashShort}` : ''}`;
+        ? { muted: t('automation_canvas.no_code', 'no code yet') }
+        : hashShort ? `${lines} · ${hashShort}` : lines;
 
     const badges = (
         <>
@@ -26,9 +27,9 @@ export default function CodeNode({ id, data }: StepNodeProps) {
     return (
         <StepNodeBase
             icon={<Code2 size={14} />}
-            typeLabel={nodeTypeLabel('code')}
-            help={nodeHelp('code')}
-            name={step.label || 'Code step'}
+            typeLabel={nodeTypeLabel('code', t)}
+            help={nodeHelp('code', t)}
+            name={step.label || t('automation_canvas.code_name', 'Code step')}
             sub={sub}
             subTitle={hashShort ? `sha256:${hashShort}` : undefined}
             badges={badges}

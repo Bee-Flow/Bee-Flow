@@ -1,3 +1,4 @@
+import { useTranslation } from '@/hooks/useTranslation';
 import { FileSignature } from 'lucide-react';
 import StepNodeBase from './StepNodeBase';
 import { nodeDefaultLabel, nodeHelp, nodeTypeLabel } from '../nodeDefs';
@@ -11,14 +12,15 @@ import type { StepNodeProps } from './nodeProps';
  * reason a reader looks at a card.
  */
 export default function FillDocumentNode({ id, data }: StepNodeProps) {
+    const { t } = useTranslation();
     const { step, runStep, issues, onAddAfter } = data;
     return (
         <StepNodeBase
             icon={<FileSignature size={14} />}
-            typeLabel={nodeTypeLabel('fill_document')}
-            help={nodeHelp('fill_document')}
-            name={step.label || nodeDefaultLabel('fill_document')}
-            sub={fillDocumentSummary(step)}
+            typeLabel={nodeTypeLabel('fill_document', t)}
+            help={nodeHelp('fill_document', t)}
+            name={step.label || nodeDefaultLabel('fill_document', t)}
+            sub={fillDocumentSummary(step, { t })}
             runStep={runStep}
             issues={issues}
             nodeId={id}
