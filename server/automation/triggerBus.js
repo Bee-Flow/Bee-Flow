@@ -127,7 +127,9 @@ async function markPollFailure(sub, reason) {
 }
 
 async function pollSubscription(sub, session, handler) {
-    if (!session) return markPollFailure(sub, 'no credentials');
+    if (!session || (session._source === 'app-password' && sub.provider !== 'nextcloud')) {
+        return markPollFailure(sub, 'no credentials');
+    }
     const allowed = sub.coworkScheduleId
         ? await require('../core/cowork/mailAccess.mts').mayPollCoworkMail(sub, session)
         : await _deps.mayReadSource(sub, session);
@@ -234,9 +236,11 @@ async function loadSession(userId) {
     // so every NC poller stays dark for the primary hosting model. getUser
     // returns raw columns, so the uid is `nc_uid` (snake_case).
     let connectorFields = null;
+    let passwordIdentity = null;
     try {
         const userStore = _deps.userStore();
         const u = await userStore.getUser(userId).catch((e) => fallback('automation/triggerBus:loadSession', e, null));
+        passwordIdentity = require('../core/integrations/nextcloudAppIdentity.mts').nextcloudAppIdentity(userId, u);
         if (u && u.provider === 'nextcloud_connector') {
             connectorFields = {
                 connectorOrgId: u.organizationId || null,
@@ -275,6 +279,14 @@ async function loadSession(userId) {
         return { ...connectorFields, automationProviders: {}, _source: 'connector' };
     }
 
+    // A legacy OAuth session can still have credentials for other providers.
+    // Respect the same opt-out as scheduled runs, even for a warm browser.
+    if (require('../utils/automationAuthLegacy').automationAuthLegacy() === '0') return passwordIdentity;
+    return await legacySession(userId) || passwordIdentity;
+}
+
+/** @param {string} userId */
+async function legacySession(userId) {
     // 2) user_sessions fallback. Same shape as req.session for the chat path:
     //    { user: { id, ... }, accessToken, refreshToken, oauthProvider, ... }
     //    (connector-bound users already returned above at step 1.5.)
