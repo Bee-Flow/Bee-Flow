@@ -75,9 +75,9 @@ function RowValue({ setting }: { setting: ServerSetting }) {
     );
 }
 
-type RowsProps = { items: Item[]; common: boolean; edit: (item: Item) => void };
+type RowsProps = { items: Item[]; edit: (item: Item) => void };
 
-function Row({ item, common, edit }: Omit<RowsProps, 'items'> & { item: Item }) {
+function Row({ item, edit }: Omit<RowsProps, 'items'> & { item: Item }) {
     const { t } = useTranslation();
     if (!item.setting) return (
         <li className="px-4 py-2">
@@ -91,9 +91,7 @@ function Row({ item, common, edit }: Omit<RowsProps, 'items'> & { item: Item }) 
                 className={cx('flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-[var(--ui-bg-hover)] sm:px-4', FOCUS_RING_INSET)}>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className={cx('font-medium [overflow-wrap:anywhere]', TEXT_MD)}>{item.title}</span>
-                    {common && item.detail
-                        ? <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{item.detail}</span>
-                        : <span className={cx('break-all font-mono text-[var(--ui-text-muted)]', TEXT_XS)}>{item.name}</span>}
+                    {item.detail && <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{item.detail}</span>}
                 </span>
                 <RowValue setting={item.setting} />
                 <ChevronRight className="size-4 shrink-0 text-[var(--ui-text-subtle)]" aria-hidden="true" />
@@ -103,7 +101,32 @@ function Row({ item, common, edit }: Omit<RowsProps, 'items'> & { item: Item }) 
     );
 }
 
-export function SettingRows({ items, common, edit }: RowsProps) {
+export function TopicPicker({ items, select }: { items: Item[]; select: (group: string) => void }) {
+    const { t, resolvedLocale } = useTranslation();
+    const groups = sections(items).map(([id]) => ({ id, label: t('server_settings.group.' + id, id) }));
+    groups.sort((a, b) => a.label.localeCompare(b.label, resolvedLocale));
+    return (
+        <div className="@container">
+            <h2 className={cx('mb-2.5 font-semibold', TEXT_MD)}>{t('server_settings.pick_topic')}</h2>
+            <div className="grid gap-x-6 @[36rem]:grid-cols-2">
+                {groups.map(({ id, label }) => {
+                    const Icon = icons[id] ?? Server;
+                    return (
+                        <button key={id} type="button" onClick={() => select(id)}
+                            className={cx('flex items-center gap-3 border-b border-[var(--ui-border)] px-2 py-3 text-left hover:bg-[var(--ui-bg-hover)]',
+                                TEXT_MD, FOCUS_RING_INSET)}>
+                            <Icon aria-hidden="true" className="size-4 shrink-0 text-[var(--ui-text-muted)]" />
+                            <span className="flex-1">{label}</span>
+                            <ChevronRight className="size-4 text-[var(--ui-text-subtle)]" aria-hidden="true" />
+                        </button>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+export function SettingRows({ items, edit }: RowsProps) {
     const { t } = useTranslation();
     return sections(items).map(([group, rows]) => {
         const Icon = icons[group] ?? Settings2;
@@ -115,7 +138,7 @@ export function SettingRows({ items, common, edit }: RowsProps) {
                 </h2>
                 {!rows[0].setting && <ReferenceIntro group={group} />}
                 <ul className="m-0 list-none divide-y divide-[var(--ui-border)] overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-0">
-                    {rows.map(item => <Row key={item.name} item={item} common={common} edit={edit} />)}
+                    {rows.map(item => <Row key={item.name} item={item} edit={edit} />)}
                 </ul>
             </section>
         );

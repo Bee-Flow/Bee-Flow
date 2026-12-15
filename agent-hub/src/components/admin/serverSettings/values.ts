@@ -38,10 +38,10 @@ export function currentValue(s: ServerSetting) {
 }
 
 export function formatValue(s: ServerSetting, value: number | null, t: TranslateFn, locale: string) {
-    if (value === null) return t('server_settings.check_env');
+    if (value === null) return t('server_settings.check_installation');
     if (s.kind === 'choice') {
         const option = s.options?.[value];
-        return option ? t('server_settings.option.' + option, option) : t('server_settings.check_env');
+        return option ? t('server_settings.option.' + option, option) : t('server_settings.check_installation');
     }
     if (s.kind === 'switch') return t(value ? 'server_settings.on' : 'server_settings.off');
     if (value === 0 && s.zero) {
@@ -77,6 +77,6 @@ export function parseInput(text: string, unit: Unit, setting: ServerSetting): nu
 
 export function valueSource(s: ServerSetting, t: TranslateFn) {
     if (s.active !== null) return t('server_settings.source.dashboard');
-    if (s.environment !== null || s.invalidEnvironment) return t('server_settings.source.env');
+    if (s.environment !== null || s.invalidEnvironment) return t('server_settings.source.installation');
     return t('server_settings.source.default');
 }

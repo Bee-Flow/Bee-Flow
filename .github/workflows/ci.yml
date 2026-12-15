@@ -171,6 +171,7 @@ jobs:
               # required by componentSpecs/limits.js (the app's size budgets), and what it requires
               - 'server/appStudio/appBudgets.mts'
               - 'server/utils/envNumber.mts'
+              - 'server/config/serverSettings/{current,spec}.mts'
               # read as text by src/features/app-studio/core/runtime/stepIndex.lockstep.test.ts (the server's step walk)
               - 'server/appStudio/actionSequence.js'
               # read as text by src/features/apps/model/compatCorpus.test.ts (the stored apps the phone plans)

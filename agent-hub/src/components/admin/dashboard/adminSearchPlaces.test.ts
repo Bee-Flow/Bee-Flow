@@ -50,11 +50,11 @@ describe('adminSearchPlaces', () => {
         expect(adminSearchPlaces(SIDES, t).some(p => p.id === 'admin-tab:people')).toBe(false);
     });
 
-    it('finds the server settings by environment vocabulary only when the page is available', () => {
+    it('finds the server settings by everyday and environment vocabulary only when the page is available', () => {
         const page = { id: 'server-settings', label: 'Server settings', icon: Package, group: 'platform' as const,
             side: 'instance' as const, tabs: [{ id: 'server-settings', label: 'Server settings', icon: Package }] };
         const places = adminSearchPlaces([{ id: 'instance', groups: [{ id: 'platform', label: 'Platform', pages: [page] }] }], t);
-        for (const word of ['env', 'omgevingsvariabelen', 'limieten']) {
+        for (const word of ['env', 'omgevingsvariabelen', 'limieten', 'paper size', 'bestandsgrootte', 'chatgebruik']) {
             expect(matchPlaces(places, word).map(p => p.page)).toEqual(['admin/server-settings']);
             expect(matchPlaces(adminSearchPlaces(SIDES, t), word)).toHaveLength(0);
         }

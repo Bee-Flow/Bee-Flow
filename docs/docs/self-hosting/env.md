@@ -4,8 +4,9 @@ title: Environment variables
 
 # Environment variables
 
-Platform administrators can change feature defaults, numeric limits,
-timeouts and retention periods under **Admin → Server settings**. The
+Platform administrators can open **Admin → Server → Server settings**.
+Use **General** for everyday choices and **Advanced** to find individual
+settings by topic, purpose or variable name. The
 [server settings reference](./server-settings.md) lists the defaults, allowed
 ranges and which changes require a restart. A saved dashboard value wins over
 the environment. Reset it to use the deployment value again.

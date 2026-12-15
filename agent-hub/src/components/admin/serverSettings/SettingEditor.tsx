@@ -77,7 +77,7 @@ function Sources({ setting: s }: { setting: ServerSetting }) {
     if (s.active !== null || s.environment !== null || s.invalidEnvironment) {
         entries.push([t('server_settings.source.default'), display(s.defaultValue)]);
     }
-    if (s.active !== null && s.environment !== null) entries.push([t('server_settings.source.env'), display(s.environment)]);
+    if (s.active !== null && s.environment !== null) entries.push([t('server_settings.source.installation'), display(s.environment)]);
     if (s.pending) entries.push([t('server_settings.waiting'), display(s.override ?? inherited(s))]);
     return (
         <div className="space-y-1.5 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2">
@@ -87,7 +87,6 @@ function Sources({ setting: s }: { setting: ServerSetting }) {
                     <span className="font-medium tabular-nums">{value}</span>
                 </div>
             ))}
-            {s.environmentName !== s.name && <code className={cx('break-all', TEXT_SM)}>{s.environmentName}</code>}
         </div>
     );
 }
@@ -105,7 +104,7 @@ function SavePreview({ setting, next, refreshSeconds, reset }: {
 }) {
     const { t, resolvedLocale } = useTranslation();
     const pending = setting.restart && (reset ? null : next) !== setting.active;
-    const value = next === null ? t('server_settings.inherit_env') : formatValue(setting, next, t, resolvedLocale);
+    const value = next === null ? t('server_settings.installation_value') : formatValue(setting, next, t, resolvedLocale);
     const retention = setting.name.includes('_RETENTION_') || setting.name.endsWith('RESTORE_POINT_DAYS')
         || setting.name.endsWith('_TTL_HOURS') || setting.name.endsWith('_TTL_DAYS');
     const cancelling = setting.pending && setting.restart && !pending;
@@ -126,8 +125,8 @@ function ValueEntry({ setting, entry, change, disabled, restoring, next }: {
 }) {
     const { t, resolvedLocale } = useTranslation();
     if (restoring) {
-        if (setting.invalidEnvironment) return <Banner message={t('server_settings.reset_unknown')} />;
-        const label = setting.environment !== null ? 'server_settings.reset_env' : 'server_settings.reset_default';
+        if (setting.invalidEnvironment) return <Banner message={t('server_settings.reset_unreadable')} />;
+        const label = setting.environment !== null ? 'server_settings.reset_installation' : 'server_settings.reset_default';
         return <Banner message={t(label, { value: formatValue(setting, next, t, resolvedLocale) })} />;
     }
     if (setting.kind === 'choice' || (setting.kind === 'switch' && setting.invalidEnvironment && setting.override === null)) return (
@@ -194,9 +193,8 @@ export function SettingEditor({ setting: s, revision, detail, refreshSeconds, cl
             onClose={() => { if (!busy) close(); }}
             primary={{ label: t(restoring ? 'server_settings.confirm_reset' : 'server_settings.save'), onClick: submit, busy, disabled }}>
             <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); submit(); }}>
-                <VariableName name={s.name} />
                 <Sources setting={s} />
-                {s.invalidEnvironment && <Banner tone="warning" message={t('server_settings.invalid_env')} />}
+                {s.invalidEnvironment && <Banner tone="warning" message={t('server_settings.invalid_installation')} />}
                 {refreshStatus === 'review' && !failed && <Banner message={t('server_settings.review')} />}
                 <ValueEntry setting={s} entry={entry} change={setEntry} disabled={busy} restoring={restoring} next={next} />
                 {s.override !== null && (
@@ -207,8 +205,13 @@ export function SettingEditor({ setting: s, revision, detail, refreshSeconds, cl
                 )}
                 {changed ? <SavePreview setting={s} next={next} refreshSeconds={refreshSeconds} reset={restoring} />
                     : <p className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
-                        {t(s.restart ? 'server_settings.restart_hint' : 'server_settings.live_hint')}
+                        {t(s.restart ? 'server_settings.restart_hint' : 'server_settings.next_use')}
                     </p>}
+                <details className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>
+                    <summary className="w-fit cursor-pointer">{t('server_settings.technical')}</summary>
+                    <VariableName name={s.name} />
+                    {s.environmentName !== s.name && <VariableName name={s.environmentName} />}
+                </details>
                 {failed && <SaveProblem conflict={conflict} retry={refresh} reloadFailed={refreshStatus === 'failed'} />}
             </form>
         </Dialog>

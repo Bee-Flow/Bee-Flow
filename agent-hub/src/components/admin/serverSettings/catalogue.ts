@@ -1,15 +1,8 @@
 import type { ServerSetting, ServerSettings } from '@/api/queries/serverSettings';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { basicIdByField } from './basicChoices';
 
-export type Filter = 'common' | 'all' | 'editable' | 'custom' | 'pending' | 'reference';
-
-const common = [
-    'ENABLE_MEETING_NOTES', 'ENABLE_TEMPLATES', 'DOCUMENT_PAGE_SIZE',
-    'CHAT_DRAFT_FILE_MAX_BYTES', 'CHAT_DRAFT_FILE_TTL_HOURS', 'DIRECT_CHAT_RPM', 'IMAGE_GEN_RPM',
-    'DOCUMENTS_FILE_MAX_MB', 'DRIVE_OPEN_MAX_MB', 'OFFICE_PREVIEW_TTL_DAYS',
-    'WEB_SEARCH_IMAGES_PER_SEARCH', 'WEB_SEARCH_FETCH_TIMEOUT_MS', 'WEB_SEARCH_SITE_ICONS',
-    'AUTOMATION_FOREACH_MAX_CONCURRENCY', 'AUTOMATION_RUN_RETENTION_DAYS',
-];
+export type Filter = 'all' | 'saved' | 'pending' | 'installation';
 
 export interface Item {
     group: string;
@@ -29,7 +22,9 @@ export function catalogue(data: ServerSettings, t: TranslateFn) {
         const title = t('server_settings.var.' + name, name);
         const detail = setting ? t('server_settings.help.' + name, '') : '';
         const topic = t('server_settings.group.' + group, group);
-        const search = normalise([name, title, detail, topic, setting?.environmentName, setting?.options?.join(' ')].join(' '));
+        const basic = basicIdByField.get(name);
+        const label = basic ? t('server_settings.basic.name.' + basic) : '';
+        const search = normalise([name, title, detail, topic, label, setting?.environmentName, setting?.options?.join(' ')].join(' '));
         items.push({ group, name, title, detail, search, setting });
     }
     for (const setting of data.settings) add(setting.name, setting.group, setting);
@@ -39,17 +34,13 @@ export function catalogue(data: ServerSettings, t: TranslateFn) {
     return items;
 }
 
-const customised = (item: Item) => item.setting?.override != null;
+const savedHere = (item: Item) => item.setting?.override != null;
 const pending = (item: Item) => !!item.setting?.pending;
 
 export function filterCounts(items: Item[]) {
     return {
-        all: items.length,
-        editable: items.filter(i => i.setting).length,
-        common: items.filter(i => common.includes(i.name)).length,
-        custom: items.filter(customised).length,
+        saved: items.filter(savedHere).length,
         pending: items.filter(pending).length,
-        reference: items.filter(i => !i.setting).length,
     };
 }
 
@@ -58,14 +49,13 @@ export function matching(items: Item[], filter: Filter, topic: string, query: st
     const words = needle.split(' ').filter(Boolean);
     const result = items.filter(item => {
         if (topic && topic !== item.group) return false;
-        if (filter === 'common' && !common.includes(item.name)) return false;
-        if (filter === 'reference' && item.setting) return false;
-        if (filter === 'editable' && !item.setting) return false;
-        if (filter === 'custom' && !customised(item)) return false;
+        // Keep installation names out of the editor. A search can still find a pasted key.
+        if (filter === 'all' && !item.setting && (!needle || topic)) return false;
+        if (filter === 'installation' && item.setting) return false;
+        if (filter === 'saved' && !savedHere(item)) return false;
         if (filter === 'pending' && !pending(item)) return false;
         return words.every(word => item.search.includes(word));
     });
-    if (filter === 'common') result.sort((a, b) => common.indexOf(a.name) - common.indexOf(b.name));
     // Place a pasted variable before longer keys that contain the same words.
     if (needle) {
         const exact = result.findIndex(item => normalise(item.name) === needle);

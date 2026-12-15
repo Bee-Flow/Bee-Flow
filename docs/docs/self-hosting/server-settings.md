@@ -6,7 +6,13 @@ title: Server settings
 
 # Server settings
 
-Platform administrators can open **Admin → Server settings** and search by name or purpose. Changes affect every organisation on the server. Review the changes before saving, particularly when shortening a retention period. Deleted records cannot be restored by resetting a setting.
+Platform administrators can open **Admin → Server → Server settings**. Changes affect every organisation on the server.
+
+**General** has six controls for meeting notes, document templates, paper size, file size limits, chat usage and web search results. The limits below a choice update as you select it. Expand the change summary to compare individual values and check which ones need a restart. Save to apply the selected changes together or cancel to discard them.
+
+A **Custom** label means that the saved values differ from the available choices. They stay in place until you change that control. Use the sliders beside a group to adjust its limits individually.
+
+In **Advanced**, choose a topic or search by purpose or variable name. Open a setting and expand **Technical details** to see its variable name. **Installation** lists names managed outside this page. Review changes carefully when shortening a retention period. Deleted records cannot be restored by resetting a setting.
 
 A saved dashboard value takes precedence over the [environment](./env.md). Reset removes that override and uses the environment again, or the built-in default if unset. Bee Flow stores these changes in the configuration database. The deployment files stay untouched.
 
