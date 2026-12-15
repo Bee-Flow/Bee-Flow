@@ -27,8 +27,10 @@
 
 const { fallback } = require('../utils/bestEffort');
 
+const { missedStep, simulatedSkip } = require('./stepSkips.mts');
+
 const OUTCOME_CODES = Object.freeze([
-    'success', 'stopped_at', 'waiting_approval', 'waiting_form', 'waiting_confirm', 'cancelled',
+    'success', 'partial', 'stopped_at', 'waiting_approval', 'waiting_form', 'waiting_confirm', 'cancelled',
 ]);
 
 /** Step types that never answer "what did this run do". */
@@ -37,6 +39,7 @@ const QUIET_TYPES = new Set(['wait', 'note', 'sticky', 'sticky_note', 'comment',
 /** A step row that finished and produced something a person can read. */
 const DONE_STATUSES = new Set(['success', 'pinned']);
 
+const NODE_DATA = new Set(['pinnedOutput', 'inputs', 'sample', 'vars']);
 const MAX_TEXT = 80;
 const MAX_WHERE = 120;
 const MAX_FIELDS = 2;
@@ -86,7 +89,7 @@ function indexDefinition(definition) {
         for (const [k, v] of Object.entries(node)) {
             // Values that are data, not nodes: skip them so a pinned sample
             // shaped like a step cannot pose as one.
-            if (k === 'pinnedOutput' || k === 'inputs' || k === 'sample' || k === 'vars') continue;
+            if (NODE_DATA.has(k)) continue;
             if (v && typeof v === 'object') walk(v, depth + 1);
         }
     };
@@ -175,6 +178,10 @@ function describeOutput(output) {
     if (looksLikeFile(output)) return { kind: 'file', name: fileNameOf(output) };
     if (isPlainObject(output.file) && looksLikeFile(output.file)) return { kind: 'file', name: fileNameOf(output.file) };
 
+    return describeRecord(output);
+}
+
+function describeRecord(output) {
     const arrays = Object.entries(output).filter(([, v]) => Array.isArray(v));
     const listEntry = LIST_KEYS.map(k => [k, output[k]]).find(([, v]) => Array.isArray(v))
         || (arrays.length === 1 ? arrays[0] : null);
@@ -273,12 +280,17 @@ function reasonFor(err = {}, where = null) {
     if (isPlainObject(info) && typeof info.code === 'string' && clip(info.title)) {
         return { reasonCode: info.code, reason: lowerFirst(stripDot(clip(info.title, 120))) };
     }
+    return classifiedReason(err, where);
+}
+
+/** @param {string|null} where */
+function classifiedReason(err, where) {
     /** @type {string | null} */
     let code = null;
-    if (err.ncCode && NC_REASON[err.ncCode]) code = NC_REASON[err.ncCode];
+    if (err.ncCode && Object.hasOwn(NC_REASON, err.ncCode)) code = NC_REASON[err.ncCode];
     // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- a fixed, anchored phrase: linear
     if (!code && /^run hard timeout$/i.test(String(err.message || '').trim())) code = 'run_timeout';
-    if (!code && err.errorClass && CLASS_REASON[err.errorClass]) code = CLASS_REASON[err.errorClass];
+    if (!code && err.errorClass && Object.hasOwn(CLASS_REASON, err.errorClass)) code = CLASS_REASON[err.errorClass];
     if (!code) code = 'unexpected';
     let reason = REASONS[code];
     if (where && code === 'no_access') reason = `no access to ${where}`;
@@ -332,7 +344,8 @@ const outcome = (code, params, text) => ({ code, params, text });
 function buildRunOutcome(input = {}) {
     const status = String(input.status || '');
     const index = indexDefinition(input.definition);
-    const rows = finalRows(input.steps).filter(r => r && !r.parentStepId && !index.triggerIds.has(r.stepId));
+    const latest = finalRows(input.steps);
+    const rows = latest.filter(r => r && !r.parentStepId && !index.triggerIds.has(r.stepId));
 
     if (status === 'awaiting_approval') {
         const stepId = input.awaitingStepId || null;
@@ -355,31 +368,52 @@ function buildRunOutcome(input = {}) {
         }
         return outcome('cancelled', { reasonCode: 'cancelled' }, 'Stopped before it finished');
     }
-    if (status === 'error') {
-        // The step that failed: the last top-level row still in 'error' (an
-        // on_error branch flips a handled one to 'handled_error'). A failure
-        // with no failed row (a timeout between steps, a blocked trigger
-        // payload) names no step.
-        const failed = [...rows].reverse().find(r => r.status === 'error') || null;
-        const stepId = failed ? String(failed.stepId).split('/').pop() : null;
-        const step = failed ? stepLabel(index, failed.stepId, failed.stepType) : null;
-        const where = failed ? whereOf(failed) : null;
-        const err = input.error || {};
-        const { reasonCode, reason } = reasonFor({
-            ...err,
-            errorClass: err.errorClass || failed?.errorClass || null,
-            errorInfo: failed?.errorInfo || null,
-        }, where);
-        const params = { step, stepId, reasonCode, reason, where };
-        return outcome('stopped_at', params, step ? `Stopped at "${step}": ${reason}` : `Stopped: ${reason}`);
-    }
+    if (status === 'error') return stoppedOutcome(rows, index, input.error);
+    return finishedOutcome(latest, rows, index, Number(input.handledErrorCount) || 0);
+}
 
-    // success (and anything else that finished without failing).
-    const handled = Number(input.handledErrorCount) || 0;
+function stoppedOutcome(rows, index, error) {
+    // The step that failed: the last top-level row still in 'error' (an
+    // on_error branch flips a handled one to 'handled_error'). A failure
+    // with no failed row (a timeout between steps, a blocked trigger
+    // payload) names no step.
+    const failed = [...rows].reverse().find(r => r.status === 'error') || null;
+    const stepId = failed ? String(failed.stepId).split('/').pop() : null;
+    const step = failed ? stepLabel(index, failed.stepId, failed.stepType) : null;
+    const where = failed ? whereOf(failed) : null;
+    const err = error || {};
+    const { reasonCode, reason } = reasonFor({
+        ...err,
+        errorClass: err.errorClass || failed?.errorClass || null,
+        errorInfo: failed?.errorInfo || null,
+    }, where);
+    const params = { step, stepId, reasonCode, reason, where };
+    return outcome('stopped_at', params, step ? `Stopped at "${step}": ${reason}` : `Stopped: ${reason}`);
+}
+
+/** @param {number} handled */
+function finishedOutcome(latest, rows, index, handled) {
     /**
      * @param {string} text
      */
     const withHandled = (text) => (handled > 0 ? `${text} (${handled} step error${handled === 1 ? '' : 's'} handled)` : text);
+    const missed = latest.filter(missedStep);
+    if (missed.length) {
+        const actual = missed.find(r => !simulatedSkip(r.skippedReason));
+        const first = actual || missed[0];
+        const step = stepLabel(index, first.stepId, first.stepType);
+        const params = {
+            step, stepId: String(first.stepId).split('/').pop(), reasonCode: first.skippedReason,
+            kind: actual ? 'skipped' : 'simulated', count: missed.length, ...(handled ? { handled } : {}),
+        };
+        const text = missed.length === 1 ? `Skipped "${step}"` : `${missed.length} steps skipped, including "${step}"`;
+        return outcome('partial', params, withHandled(text));
+    }
+    return describeFinished(rows, index, handled, withHandled);
+}
+
+/** @param {number} handled */
+function describeFinished(rows, index, handled, withHandled) {
     const meaningful = rows.filter(r => DONE_STATUSES.has(r.status) && !QUIET_TYPES.has(r.stepType));
     let chosen = null;
     let shape = null;
@@ -425,25 +459,43 @@ function approvalSeats(approval, ownerId) {
     return ownerId ? [{ userId: ownerId }] : [];
 }
 
+async function includeEarlierMisses(input, deps, steps) {
+    // A resume records no rows for replayed steps. Carry forward earlier
+    // misses from this journey, but never read another leg's data or
+    // resurrect an old attempt of the step that just ran successfully.
+    if (input.status === 'success' && input.rootRunId && input.rootRunId !== input.runId && deps.getJourneyStepStatuses) {
+        try {
+            const map = await deps.getJourneyStepStatuses([input.rootRunId]);
+            const here = new Set(steps.map(s => s.stepId));
+            const earlier = finalRows(map.get(input.rootRunId)).filter(s => !here.has(s.stepId) && missedStep(s));
+            steps = [...earlier, ...steps];
+        } catch (err) { fallback('automation/runOutcome:earlierSteps', err); }
+    }
+    return steps;
+}
+
 /**
  * The runner's entry point. Never throws.
  *
  * @param {{
- *   runId: string, status: string, definition?: object|null,
+ *   runId: string, rootRunId?: string|null, status: string, definition?: object|null,
  *   error?: object|null, awaitingStepId?: string|null, approval?: object|null,
  *   ownerId?: string|null, cancelReason?: string|null, handledErrorCount?: number,
  * }} input
  * @param {{
- *   getRunSteps?: (runId: string) => Promise<Array<object>>,
+ *   getRunSteps?: (runId: string) => Promise<Array<{stepId?: string}>>,
+ *   getJourneyStepStatuses?: (rootIds: string[]) => Promise<Map<string, Array<{ stepId: string }>>>,
  *   nameOfUser?: (id: string) => Promise<string|null>,
  *   nameOfGroup?: (id: string) => Promise<string|null>,
  * }} deps
  */
 async function resolveRunOutcome(input, deps = {}) {
+    /** @type {Array<{stepId?: string}>} */
     let steps = [];
     try {
         if (typeof deps.getRunSteps === 'function' && input.runId) steps = await deps.getRunSteps(input.runId) || [];
     } catch (_) { steps = []; }
+    steps = await includeEarlierMisses(input, deps, steps);
     /** @type {string[]} */
     let waitingOn = [];
     if (input.status === 'awaiting_approval') {
@@ -487,11 +539,12 @@ function outcomeForOrgRow(o) {
 /**
  * The production lookups for resolveRunOutcome. Lazy: the user store is only
  * loaded when a paused approval needs a name.
- * @param {{ getRunSteps?: Function }} automationStore
+ * @param {{ getRunSteps?: Function, getJourneyStepStatuses?: Function }} automationStore
  */
 function storeOutcomeDeps(automationStore) {
     const displayName = (u) => (u ? (u.displayName || u.username || null) : null);
     return {
+        getJourneyStepStatuses: automationStore?.getJourneyStepStatuses,
         getRunSteps: typeof automationStore?.getRunSteps === 'function'
             ? (id) => automationStore.getRunSteps(id) : undefined,
         nameOfUser: async (id) => displayName(await require('../stores/userStore').getUser(id)),

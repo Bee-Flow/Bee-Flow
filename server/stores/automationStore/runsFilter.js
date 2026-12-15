@@ -42,9 +42,12 @@ const WORKFLOW_TEST_HEAD = `${JOURNEY_HEAD_ONLY}
 // The head provides the start, version and kind. Only after that one indexed
 // lookup do we need the journey tail. No payload, summary or step data. The
 // activation checklist independently considers only FINISHED tests.
+function reportedStatusSql(alias) {
+    return `CASE WHEN ${alias}.status = 'success' AND ${alias}.outcome_json->>'code' = 'partial' THEN 'partial' ELSE ${alias}.status END`;
+}
 const DRAFT_TEST = `CASE WHEN a.live_version IS NULL AND a.last_run_at IS NULL THEN (
     SELECT jsonb_build_object('id', r.id, 'mode', r.mode, 'version', r.version, 'startedAt', r.started_at,
-           'status', (SELECT l.status ${JOURNEY_TAIL}))
+           'status', (SELECT ${reportedStatusSql('l')} ${JOURNEY_TAIL}))
       FROM (
         SELECT r.id, r.root_run_id, r.automation_id, r.user_id, r.mode, r.version, r.started_at
           FROM automation_runs r
@@ -181,4 +184,4 @@ function buildRunFilterWhere(scope, filters = {}, startIdx = 1) {
     return { clause: clauses.join(' AND '), params, nextIdx: i, joinUsers };
 }
 
-module.exports = { DRAFT_TEST, WORKFLOW_TEST_HEAD, JOURNEY_LATERAL, JOURNEY_HEAD_ONLY, ORG_SCOPE_JOIN, buildRunFilterWhere };
+module.exports = { reportedStatusSql, DRAFT_TEST, WORKFLOW_TEST_HEAD, JOURNEY_LATERAL, JOURNEY_HEAD_ONLY, ORG_SCOPE_JOIN, buildRunFilterWhere };

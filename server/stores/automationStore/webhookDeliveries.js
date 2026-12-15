@@ -19,7 +19,7 @@ const crypto = require('crypto');
 const { initDB, run, getAll } = require('./core');
 const { automationWebhookLimits } = require('./webhookPolicy.mts');
 
-const { JOURNEY_LATERAL } = require('./runsFilter');
+const { JOURNEY_LATERAL, reportedStatusSql } = require('./runsFilter');
 
 /** @typedef {import('../../usecases/automation/webhookReceive.mts').DeliveryStatus} WebhookDeliveryStatus */
 /** @typedef {{ id: string, status: string, bodyBytes: number, bodyHash: string | null, receivedAt: string | null, runId: string | null, runStatus: string | null }} WebhookDelivery */
@@ -64,7 +64,7 @@ async function recentWebhookDeliveries(webhookIds, perWebhook) {
     await initDB();
     const rows = await getAll(
         `SELECT newest.id, newest.webhook_id, newest.status, newest.body_bytes, newest.body_sha256,
-                newest.received_at, r.id AS run_id, j.status AS run_status
+                newest.received_at, r.id AS run_id, ${reportedStatusSql('j')} AS run_status
            FROM automation_webhooks w
            CROSS JOIN LATERAL (
                SELECT d.* FROM automation_webhook_deliveries d WHERE d.webhook_id = w.id

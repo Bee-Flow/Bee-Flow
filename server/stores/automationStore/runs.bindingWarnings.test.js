@@ -58,6 +58,8 @@ before(async () => {
     // identity_user_id (which connection an integration step used) is written on every row.
     await pg.exec('CREATE TABLE automations (id TEXT PRIMARY KEY); CREATE TABLE automation_runs (id TEXT PRIMARY KEY)');
     await callerMigration.up({ exec: (sql) => pg.exec(sql) });
+    const skips = require('../../migrations/automation-run-step-skip-2026-12');
+    for (let i = 0; i < 2; ++i) await skips.up({ exec: (sql) => pg.exec(sql) });
     // verdict (an AI step's own verdict on its work) is written on every row too.
     await require('../../migrations/automation-run-step-verdict-2026-11').up({ exec: (sql) => pg.exec(sql) });
 });
@@ -118,4 +120,18 @@ test('a run-emitted Talk room token stays readable in a container step, other to
     assert.equal(row.output.items[0].token, 'room1abc');
     assert.equal(row.output.items[1].token, '«redacted:key»');
     assert.equal(row.output.api_key, '«redacted:key»');
+});
+
+test('save a stable skip code separately, never arbitrary text and never on a later success', async () => {
+    const skipped = { stepId: 'list', status: 'skipped', skippedReason: 'arrayref_unresolved' };
+    await record(skipped);
+    const item = await stepRow('list');
+    assert.equal(item.skippedReason, skipped.skippedReason);
+    assert.equal(item.output, null);
+    await record({ ...skipped, status: 'success' });
+    assert.equal((await stepRow('list')).skippedReason, null);
+    await record({ ...skipped, skippedReason: 'a private field' });
+    assert.equal((await stepRow('list')).skippedReason, null);
+    await record({ ...skipped, skippedReason: 'a private detail', stepType: 'kb_query_log' });
+    assert.equal((await stepRow('list')).skippedReason, 'kb_query_log_unavailable');
 });

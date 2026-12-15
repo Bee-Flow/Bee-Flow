@@ -42,11 +42,12 @@ function isTestRun(run) {
 function lastTestOf(runs) {
     for (const r of Array.isArray(runs) ? runs : []) {
         if (!isTestRun(r) || UNFINISHED.has(r.status)) continue;
+        const status = r.status === 'success' && r.outcome?.code === 'partial' ? 'partial' : r.status;
         return {
-            ok: r.status === 'success',
+            ok: status === 'success',
             at: r.finishedAt || r.startedAt || null,
             runId: r.id,
-            status: r.status,
+            status,
             version: r.version ?? null,
         };
     }

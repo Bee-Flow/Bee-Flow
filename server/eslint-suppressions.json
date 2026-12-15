@@ -1911,11 +1911,6 @@
       "count": 3
     }
   },
-  "automation/runOutcome.js": {
-    "complexity": {
-      "count": 4
-    }
-  },
   "automation/shapeCache.js": {
     "complexity": {
       "count": 2

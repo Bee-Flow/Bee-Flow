@@ -23,6 +23,7 @@
  * failure degrades to "less detail on the row", never to a failed list.
  */
 
+const { missedStep } = require('./stepSkips.mts');
 const { finalRows } = require('./runOutcome');
 const { redactRunRowForViewer } = require('../auth/callerRunVisibility');
 
@@ -70,6 +71,7 @@ function progressBars(statuses, total) {
         const group = statuses.slice(start, end);
         return group.find(s => s === 'error' || s === 'failed')
             || group.find(s => WAITING.has(s) || s === 'running')
+            || group.find(s => s === 'partial')
             || group.find(s => s === 'handled_error')
             || statuses[end - 1] || 'pending';
     });
@@ -84,7 +86,7 @@ function stepProgress(definition, stepRows, status) {
     const triggerIds = triggerIdsOf(definition);
     const recorded = finalRows(stepRows)
         .filter(r => r && !r.parentStepId && !triggerIds.has(r.stepId) && !NOT_A_STEP.has(r.stepType));
-    const statuses = recorded.map(r => String(r.status || 'pending'));
+    const statuses = recorded.map(r => missedStep(r) ? 'partial' : String(r.status || 'pending'));
     const stepsDone = statuses.filter(s => DONE.has(s)).length;
     const planned = definition ? countedSteps(definition, triggerIds).length : 0;
     // A finished run counts the steps it took: the branch it did not take is

@@ -192,6 +192,7 @@ function rowToRunStep(r) {
         // call_layer ('cl1/out' → parent 'cl1'). Run-history UIs nest on it;
         // replay-state builders skip rows that carry it.
         parentStepId: r.parent_step_id ?? null,
+        skippedReason: r.skipped_reason ?? null,
         stepType: r.step_type,
         attempts: r.attempts,
         status: r.status,

@@ -181,12 +181,18 @@ async function finalizeRun(deps, {
     // the resume endpoint can validate and continue.
     const approvalToken = isApprovalPause ? crypto.randomBytes(24).toString('hex') : null;
 
+    const terminal = terminalPatch({ firstRunNeedsConfirm, runStatus, finishedAt, startedAt, runErrorMsg, runErrorObj, runErrorClass, summary, handledErrorCount, approvalToken });
+
+    // Commit a successful terminal status and the evaluation together. A
+    // poll between two writes must not give the draft a false green light.
+    const patch = {
+        ...terminal,
+        ...(terminal.status === 'success' ? { outcome: await successfulOutcome(deps, run, automation, handledErrorCount) } : {}),
+    };
     // Persist the token vault before the run row goes terminal. This is the
     // hand-off point: an approval pause resumes in another process, and a
     // retry-from-step seeds its vault from this run — both need the map on disk.
     await tokenVault.flush();
-    const patch = terminalPatch({ firstRunNeedsConfirm, runStatus, finishedAt, startedAt, runErrorMsg, runErrorObj, runErrorClass, summary, handledErrorCount, approvalToken });
-
     let approvalRow = null;
     let pausedWritten = true;
     if (!firstRunNeedsConfirm && isApprovalPause) {
@@ -224,7 +230,7 @@ async function finalizeRun(deps, {
     // can say whom it waits on; before onRunFinished and the lifecycle event,
     // so whoever reacts to those reads a complete row.
     const paused = runStatus === 'awaiting_approval' || runStatus === 'awaiting_form';
-    await writeRunOutcome(deps, {
+    if (finalStatus !== 'success') await writeRunOutcome(deps, {
         runId: run.id,
         status: finalStatus,
         definition: automation.definition,
@@ -247,7 +253,8 @@ async function finalizeRun(deps, {
     // to ask. Best-effort by the same contract: bookkeeping never takes a
     // run down.
     // Refreshes triggered by the completion event should see the new status.
-    await releaseMarker(deps, { automation, claim, runStatus: finalStatus, finishedAt });
+    const reported = patch.outcome?.code === 'partial' ? 'partial' : finalStatus;
+    await releaseMarker(deps, { automation, claim, runStatus: reported, finishedAt });
 
     if (typeof onRunFinished === 'function') {
         try { await onRunFinished(run, { status: finalStatus }); } catch (e) {
@@ -260,7 +267,7 @@ async function finalizeRun(deps, {
         emitLifecycle('run.finished', { status: finalStatus, durationMs: Date.now() - startedAt, handledErrorCount });
     }
 
-    await notifyRunEnd(deps, { automation, run, firstRunNeedsConfirm, runStatus, runErrorObj, summary, userSafeError, triggerKind, effectiveMode, testRun, approvalRow, resumed: !!ctx?.resumedFromStepId });
+    await notifyRunEnd(deps, { automation, run, firstRunNeedsConfirm, runStatus: reported, runErrorObj, summary, userSafeError, triggerKind, effectiveMode, testRun, approvalRow, resumed: !!ctx?.resumedFromStepId });
 
     return withLastOutput(await automationStore.getRun(run.id), runResult?.lastOutput ?? null);
 }
@@ -282,6 +289,19 @@ async function formJourneyPaused({ automation, run, ctx, runStatus, runErrorObj 
         });
     } catch (e) {
         log.warn(`[AutomationRunner] form journey bookkeeping failed for run ${run.id}: ${/** @type {Error} */ (e).message}`);
+    }
+}
+
+async function successfulOutcome(deps, run, automation, handledErrorCount) {
+    try {
+        const { resolveRunOutcome, storeOutcomeDeps } = deps.loadRunOutcome();
+        return await resolveRunOutcome({
+            runId: run.id, rootRunId: run.rootRunId, status: 'success', definition: automation.definition,
+            ownerId: automation.userId, handledErrorCount,
+        }, storeOutcomeDeps(deps.automationStore));
+    } catch (e) {
+        log.warn(`[AutomationRunner] could not prepare the outcome of run ${run.id}: ${/** @type {Error} */ (e).message}`);
+        return null;
     }
 }
 

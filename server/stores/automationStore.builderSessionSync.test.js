@@ -160,6 +160,10 @@ const { postgresSkipReason } = require('../testUtils/requirePostgres');
         const latest = rows.find(a => a.id === id).draftTest;
         assert.deepEqual(latest, { id: root, status: 'error', mode: 'dry_run', version: 1, startedAt: latest.startedAt });
         assert.equal(new Date(latest.startedAt).getTime(), new Date(result.startedAt).getTime());
+        await store.updateRun(child, { status: 'success', outcome: { code: 'partial', params: { step: 'private' } } });
+        assert.equal((await last()).status, 'partial');
+        const reviewed = (await store.getAutomationsForUser(userId, { library: true })).find(a => a.id === id).draftTest;
+        assert.deepEqual(reviewed, { ...latest, status: 'partial' });
     });
 
     console.log('automationStore.builderSessionSync.test.js: all tests passed');

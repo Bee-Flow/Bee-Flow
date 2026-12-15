@@ -125,6 +125,23 @@ async function notifyApprovalPause(deps, end) {
     await notifyApprovalNeeded(deps, end);
 }
 
+// Operational warning via the configured error channels. Recipients can
+// include a room or colleagues, so never copy step labels or payloads.
+function partialNotice(automation) {
+    return {
+        title: `"${automation.title}" skipped one or more steps`,
+        message: 'The run reached the end, but some actions did not run. Check the run history.',
+        words: {
+            title: { id: 'automation_notice.partial_title', vars: { title: automation.title } },
+            message: { id: 'automation_notice.partial_message' },
+        },
+    };
+}
+
+function isLiveDelivery(end) {
+    return end.effectiveMode === 'live' && !end.testRun && end.triggerKind !== 'dry_run';
+}
+
 /**
  * Notifications — error path uses the sanitized message so we never leak
  * upstream API payloads or bearer tokens echoed in error bodies. Each event
@@ -135,7 +152,7 @@ async function notifyApprovalPause(deps, end) {
 async function notifyRunEnd(deps, end) {
     const { notifyRunEvent } = deps;
     const { ApprovalRequiredError } = deps.engine;
-    const { automation, run, firstRunNeedsConfirm, runStatus, runErrorObj, summary, userSafeError, triggerKind, effectiveMode, testRun } = end;
+    const { automation, run, firstRunNeedsConfirm, runStatus, runErrorObj, summary, userSafeError, testRun } = end;
     // The owner is told that a run by somebody else ended, never what it held:
     // a run on its starter's own connections keeps its data to the starter.
     const hidden = run?.connectionsMode === 'caller';
@@ -148,12 +165,16 @@ async function notifyRunEnd(deps, end) {
                 runId: run.id,
                 code: 'automation.notify.first_run_confirm',
             });
-        } else if (runStatus === 'success' && triggerKind !== 'dry_run' && effectiveMode === 'live' && !testRun) {
+        } else if (runStatus === 'success' && isLiveDelivery(end)) {
             // A test run is watched by whoever started it: no notification.
             await notifyRunEvent(automation, 'onSuccess', {
                 title: `🤖 ${automation.title}`,
                 message: hidden ? '' : summary,
                 runId: run.id,
+            });
+        } else if (runStatus === 'partial' && isLiveDelivery(end)) {
+            await notifyRunEvent(automation, 'onError', {
+                ...partialNotice(automation), code: 'automation.notify.partial', runId: run.id,
             });
         } else if (runStatus === 'error' && !testRun) {
             await notifyRunEvent(automation, 'onError', {
@@ -178,7 +199,7 @@ async function notifyRunEnd(deps, end) {
 function starterToTell({ automation, run, firstRunNeedsConfirm, runStatus, effectiveMode, testRun, resumed = false }) {
     const starter = run?.startedByUserId || null;
     if (!starter || starter === automation.userId || firstRunNeedsConfirm || testRun || effectiveMode !== 'live') return null;
-    return runStatus === 'error' || (runStatus === 'success' && resumed) ? starter : null;
+    return runStatus === 'partial' || runStatus === 'error' || (runStatus === 'success' && resumed) ? starter : null;
 }
 
 /**
@@ -195,6 +216,10 @@ async function notifyStarter(deps, end) {
     const failed = runStatus === 'error';
     const create = deps.createBell || ((n) => require('../../stores/notificationStore').createNotification(n));
     try {
+        if (runStatus === 'partial') {
+            await create({ userId: starter, category: 'heads_up', ...partialNotice(automation) });
+            return;
+        }
         await create({
             userId: starter,
             category: failed ? 'heads_up' : 'ai_task',

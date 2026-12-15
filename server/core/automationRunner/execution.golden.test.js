@@ -195,9 +195,8 @@ test('a live run: created, marked, started, stepped, finalised, released, notifi
         'recordRunStep:s1:success:1',
         'emit:step.finished',
         'getRun',
-        'updateRun:success:durationMs,error,finishedAt,status,summary',
         'resolveRunOutcome:success',
-        'updateRun:-:outcome',
+        'updateRun:success:durationMs,error,finishedAt,outcome,status,summary',
         'releaseAutomation:lastRunAt,lastStatus=success',
         'emit:run.finished',
         'notify:onSuccess:🤖 Golden',
@@ -216,9 +215,8 @@ test('a dry run never touches the marker, the event stream or the notifications'
         'getRun',
         'recordRunStep:s1:success:1',
         'getRun',
-        'updateRun:success:durationMs,error,finishedAt,status,summary',
         'resolveRunOutcome:success',
-        'updateRun:-:outcome',
+        'updateRun:success:durationMs,error,finishedAt,outcome,status,summary',
         'getRun',
     ]);
 });

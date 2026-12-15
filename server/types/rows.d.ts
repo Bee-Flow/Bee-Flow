@@ -648,6 +648,7 @@ declare namespace DbRow {
         parent_step_id: string | null;
         pii_summary: Json | null;
         run_id: string;
+        skipped_reason: string | null;
         started_at: Date | null;
         status: string;
         step_id: string;

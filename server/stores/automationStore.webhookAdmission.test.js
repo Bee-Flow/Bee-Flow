@@ -67,6 +67,8 @@ test('24 competing deliveries on both nonce formats start one run and the log fo
     const child = await store.createRun({ automationId, userId, version: 1, triggerKind: 'form', parentRunId: run.id, rootRunId: run.id });
     await store.updateRun(child.id, { status: 'error' });
     assert.equal((await read()).runStatus, 'error');
+    await store.updateRun(child.id, { status: 'success', outcome: { code: 'partial' } });
+    assert.equal((await read()).runStatus, 'partial');
     await pool.query('DELETE FROM automation_runs WHERE id = ANY($1::text[])', [[child.id, run.id]]);
     assert.equal((await read()).runId, null);
 });

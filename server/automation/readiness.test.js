@@ -82,3 +82,10 @@ test('lastTest: the newest finished Test or dry run, live runs and running tests
     assert.deepStrictEqual(lastTestOf(runs.slice(3)), { ok: true, at: '2026-09-28T10:02:00Z', runId: 'r2', status: 'success', version: null });
     assert.strictEqual(lastTestOf([runs[1]]), null);
 });
+
+test('a run that reached the end with missing inputs is not a passed test', () => {
+    const last = lastTestOf([{ id: 'r', status: 'success', mode: 'dry_run', outcome: { code: 'partial' } }]);
+    assert.ok(last);
+    assert.equal(last.ok, false);
+    assert.equal(last.status, 'partial');
+});

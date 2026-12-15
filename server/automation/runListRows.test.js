@@ -197,3 +197,11 @@ test('progress includes late errors and waits in large runs without unbounded st
     assert.equal(paused.stepStatuses.at(-1), 'awaiting_form');
     assert.equal(paused.stepsDone, 496);
 });
+
+test('a missing source does not count as a finished step, but an intentional skip does', () => {
+    const parts = stepProgress(DEF, [
+        st('s1', 'skipped', { skippedReason: 'disabled' }),
+        st('s2', 'skipped', { skippedReason: 'arrayref_unresolved' }),
+    ], 'success');
+    assert.deepEqual(parts, { stepsDone: 1, stepsTotal: 2, stepStatuses: ['skipped', 'partial'] });
+});
