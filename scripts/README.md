@@ -20,6 +20,11 @@ one row per script, is generated at the end: [Every script](#every-script).
 | `setup-local-db.sh` | One-time local PostgreSQL setup for Bee Flow without Docker |
 | `learn-media-fetch.mjs` | Install a Learning Center video pack (a `.tar.gz` from `LEARN_MEDIA_PACK_URL` or a local path) into `LEARN_MEDIA_DIR`, verifying every file's sha256 against the pack's manifest before swapping it in (`npm run learn-media:fetch`) |
 
+## Automations rollout checks
+
+[Run the isolated account load test and Nextcloud provider checks](automation-benchmark/README.md)
+to verify editor conflicts, access, execution events, polling and recovery.
+
 ## CI / hygiene
 
 | Script | Purpose |
