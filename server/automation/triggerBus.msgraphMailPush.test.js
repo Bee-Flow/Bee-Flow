@@ -26,6 +26,7 @@ const automationStore = require('../stores/automationStore'); // the testkit's s
 
 const store = {
     ...automationStore,
+    commitEventBatch: require('../testUtils/observedPoll.mts').observePoll(triggerBus.dispatchToSubscription),
     getPollingSubscriptions: async () => SUBS,
     incrementSubscriptionFailures: async () => ({ consecutiveFailures: 1, errorNotifiedAt: null }),
     resetSubscriptionFailures: async () => {},

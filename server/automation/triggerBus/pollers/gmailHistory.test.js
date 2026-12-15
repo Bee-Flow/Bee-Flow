@@ -51,6 +51,7 @@ let SUBS = [];
 let GMAIL = null;
 const dispatched = [];
 const fakeAutomationStore = {
+    commitEventBatch: require('../../../testUtils/observedPoll.mts').observePoll((_sub, ev) => dispatched.push(ev.payload)),
     getPollingSubscriptions: async () => SUBS,
     updateSubscription: async (id, updates) => {
         const row = SUBS.find(s => s.id === id);
@@ -76,7 +77,6 @@ _setDepsForTests({
     }),
     googleClient: () => ({ createGoogleApiClient: async () => GMAIL }),
     gmailTools: () => ({ extractAttachments: () => [] }),
-    dispatchToSubscription: () => (sub, ev) => { dispatched.push(ev.payload); },
 });
 test.after(() => _setDepsForTests());
 

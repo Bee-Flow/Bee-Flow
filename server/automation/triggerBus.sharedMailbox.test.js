@@ -28,6 +28,7 @@ const calls = { /** @type {any[]} */ updates: [], /** @type {string[]} */ increm
 triggerBus._setDepsForTests({
     mayReadSource: async () => true,
     automationStore: {
+        commitEventBatch: require('../testUtils/observedPoll.mts').observePoll((sub, ev) => dispatched.push({ sub: sub.id, ev })),
         getPollingSubscriptions: async () => SUBS,
         updateSubscription: async (/** @type {string} */ id, /** @type {any} */ updates) => { calls.updates.push({ id, updates }); return true; },
         incrementSubscriptionFailures: async (/** @type {string} */ id) => { calls.increments.push(id); return { consecutiveFailures: 1, errorNotifiedAt: null }; },
@@ -42,7 +43,6 @@ triggerBus._setDepsForTests({
         }),
         getProviderAuth: async () => null,
     }),
-    dispatchToSubscription: () => (/** @type {any} */ sub, /** @type {any} */ ev) => { dispatched.push({ sub: sub.id, ev }); return []; },
 });
 test.after(() => triggerBus._setDepsForTests());
 

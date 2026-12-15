@@ -155,3 +155,54 @@ test('retention expires even leased work, retaining new payloads during concurre
     const [fresh] = await store.claimEventDeliveries(1);
     assert.equal(store.openEventDelivery(fresh).id, 2);
 });
+
+test('a real polling pass stages its cursor, commits only matching mail and wakes only after commit', { skip: !enabled }, async t => {
+    const bus = require('../automation/triggerBus');
+    const s = await stream(t, { provider: 'gmail', lastCursor: '10',
+        filter: { subjectContains: 'invoice', none: [{ from: 'blocked' }] } });
+    const messages = [
+        { from: 'blocked', subject: 'invoice' },
+        { from: 'allowed', subject: 'note' },
+        { from: 'allowed', subject: 'Invoice 17' },
+    ];
+    let fail = true, wakeups = 0;
+    const provider = { users: {
+        history: { list: async () => ({ data: { historyId: '13', history: messages.map((_, n) => ({
+            id: String(n + 11), messagesAdded: [{ message: { id: String(n) } }],
+        })) } }) },
+        messages: { get: async ({ id }) => ({ data: { payload: {
+            headers: Object.entries(messages[id]).map(([name, value]) => ({ name, value })),
+        } } }) },
+    } };
+    bus._setDepsForTests({
+        automationStore: {
+            ...store,
+            getPollingSubscriptions: async () => [await store.getSubscription(s.id)],
+            // PostgreSQL text rejects a NUL. This fails at the actual SQL boundary.
+            commitEventBatch: (source, next, events) => store.commitEventBatch(source, fail ? '\0' : next, events),
+        },
+        mayReadSource: async () => true,
+        userStore: () => ({ getUser: async () => ({ provider: 'local' }) }),
+        automationAuth: () => ({ buildUserAuth: async () => ({ accessToken: 'inert' }) }),
+        googleClient: () => ({ createGoogleApiClient: async () => provider }),
+        gmailTools: () => ({ extractAttachments: () => [] }),
+        wakeWorker: () => { wakeups++; },
+    });
+    t.after(() => bus._setDepsForTests());
+    await bus.runPollingPass();
+    const failed = await store.getSubscription(s.id);
+    assert.equal(failed.lastCursor, '10');
+    assert.equal(failed.consecutiveFailures, 1);
+    assert.equal((await rows(s)).length, 0);
+    assert.equal(wakeups, 0);
+    fail = false;
+    await bus.runPollingPass();
+    const saved = await store.getSubscription(s.id);
+    assert.equal(saved.lastCursor, '13');
+    assert.equal(saved.consecutiveFailures, 0);
+    assert.equal(wakeups, 1);
+    assert.equal((await rows(s)).length, 1);
+    const [work] = await store.claimEventDeliveries(5);
+    assert.equal(store.openEventDelivery(work).subject, 'Invoice 17');
+    assert.equal(store.openEventDelivery(work).messageId, '2');
+});

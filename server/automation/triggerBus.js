@@ -29,6 +29,8 @@ const { applyDslFilter } = require('./triggers/dslFilters');
 // §WS5 — matchers + dispatch live in ./triggerBus/{filters,dispatch}.js.
 const { matchGmailMailFilter, matchGmailLabelFilter, matchCalendarChangedFilter, matchCalendarUpcomingFilter, matchDriveFileNewFilter, matchNextcloudFileFilter, matchNextcloudShareFilter, matchNextcloudShareGenericFilter, matchNextcloudActivityFilter, matchNextcloudNotificationFilter, matchNextcloudCommentFilter, matchNextcloudTagFilter, matchSupportTicketResolvedFilter, matchNextcloudCalendarFilter, matchNextcloudCalendarUpcomingFilter, matchNextcloudDeckCardFilter, matchNextcloudDeckCardMovedFilter, matchNextcloudTalkMessageFilter, matchNextcloudTaskFilter, matchNextcloudUserStatusFilter } = require('./triggerBus/filters');
 const { dispatchEvent, dispatchToSubscription, dispatchSupportEvent } = require('./triggerBus/dispatch');
+const { stagePoll } = require('./triggerBus/pollBatch.mts');
+const { matchingEvents } = require('./triggerBus/eventMatch');
 const { makePassCtx } = require('./triggerSources/pollDiff');
 const log = require('../telemetry/log');
 const { createGmailPollers } = require('./triggerBus/pollers/gmail');
@@ -45,7 +47,7 @@ const { mapWithConcurrency } = require('../utils/concurrencyUtil');
 const { envInt } = require('../utils/envNumber.mts');
 
 // Test seam (_setDepsForTests): the credential lookups, the Google client
-// factory and the per-subscription dispatcher the polling pass goes through,
+// factory and the activation of the queue after a durable write,
 // so a test drives runPollingPass against fakes without touching the module
 // cache. Modules stay lazily required, as they were inline.
 const DEFAULT_DEPS = {
@@ -53,7 +55,7 @@ const DEFAULT_DEPS = {
     automationAuth: () => require('../auth/automationAuth'),
     googleClient: () => integrationClient('google'),
     gmailTools: () => integrationClient('gmail'),
-    dispatchToSubscription: () => dispatchToSubscription,
+    wakeWorker: () => require('./triggerBus/eventWorker').wake(),
     mayReadSource: require('./triggerBus/sourceAccess.mts').mayReadSource,
 };
 let _deps = { ...DEFAULT_DEPS };
@@ -130,15 +132,23 @@ async function pollSubscription(sub, session, handler) {
         ? await require('../core/cowork/mailAccess.mts').mayPollCoworkMail(sub, session)
         : await _deps.mayReadSource(sub, session);
     if (!allowed) return markPollFailure(sub, 'integration no longer available');
-    const events = await handler(sub, session);
-    // Each subscription discovers events since its own cursor. Only deliver
-    // to that subscription, never to all siblings on the same event.
-    for (const payload of events) {
-        _deps.dispatchToSubscription()(sub, { provider: sub.provider, event: sub.eventType, payload });
+    if (sub.coworkScheduleId) {
+        for (const payload of await handler(sub, session)) {
+            dispatchToSubscription(sub, { provider: sub.provider, event: sub.eventType, payload });
+        }
+        await automationStore.updateSubscription(sub.id, { lastPolledAt: new Date().toISOString() });
+        return automationStore.resetSubscriptionFailures(sub.id);
     }
-    if (events.length) log.info(`[TriggerBus] sub ${sub.id} (${sub.provider}.${sub.eventType}) → ${events.length} event(s)`);
-    await automationStore.updateSubscription(sub.id, { lastPolledAt: new Date().toISOString() });
-    await automationStore.resetSubscriptionFailures(sub.id);
+    const staged = stagePoll(sub, id => automationStore.getSubscription(id));
+    const poll = pollersFor({ ...ctx, store: () => staged.store })[sub.provider][sub.eventType];
+    await persistPoll(sub, staged, await poll(sub, session));
+}
+
+// The CAS on the original cursor also covers a push arriving mid-poll.
+// A losing observation is discarded in full. The next pass rereads it.
+async function persistPoll(sub, staged, events) {
+    const committed = await automationStore.commitEventBatch(sub, staged.cursor(), matchingEvents(sub, events));
+    if (committed?.queued) void _deps.wakeWorker();
 }
 
 // Ceiling on external calls per pass regardless of how many subscriptions are
@@ -170,9 +180,10 @@ async function runDeclaredSource(sub, passCtx) {
 
     if (!await _deps.mayReadSource(sub, null)) return markPollFailure(sub, 'integration no longer available');
     const { runPollDiff, BudgetExhausted } = require('./triggerSources/pollDiff');
+    const staged = stagePoll(sub, id => automationStore.getSubscription(id));
     let outcome;
     try {
-        outcome = await runPollDiff(sub, eventDef, passCtx);
+        outcome = await runPollDiff(sub, eventDef, passCtx, { automationStore: staged.store });
     } catch (e) {
         if (e instanceof BudgetExhausted) {
             // A busy pass is not a broken subscription — never escalate it, or
@@ -183,17 +194,10 @@ async function runDeclaredSource(sub, passCtx) {
         throw e;
     }
 
-    for (const ev of outcome.events) {
-        _deps.dispatchToSubscription()(sub, { provider: sub.provider, event: sub.eventType, payload: ev });
-    }
-    if (outcome.events.length) {
-        log.info(`[TriggerBus] sub ${sub.id} (${sub.provider}.${sub.eventType}) → ${outcome.events.length} event(s)`);
-    }
+    if (!outcome.skipped) return persistPoll(sub, staged, outcome.events);
     await stamp();
     if (outcome.skipped === 'no_capability') {
         await escalateSubscriptionFailure(sub, POLL_FAILURE_THRESHOLD, 'integration no longer available');
-    } else if (!outcome.skipped) {
-        await automationStore.resetSubscriptionFailures(sub.id);
     }
 }
 
@@ -322,13 +326,16 @@ function escalateSubscriptionFailure(sub, threshold, errorMsg) {
     return escalateWithCtx(ctx, sub, threshold, errorMsg);
 }
 
-const POLLERS = {
-    gmail: createGmailPollers(ctx),
-    'google-calendar': createGoogleCalendarPollers(ctx),
-    'google-drive': createGoogleDrivePollers(ctx),
-    nextcloud: createNextcloudPollers(ctx),
-    msgraph: { ...require('./triggerBus/pollers/msGraphMail.mts').createMsGraphPollers(ctx), ...require('./triggerBus/pollers/msGraphDrive.mts').createMsGraphDrivePollers(ctx) }, // mail.new (shared mailbox, no push); OneDrive file.* from the delta feed
-};
+function pollersFor(context) {
+    return {
+        gmail: createGmailPollers(context),
+        'google-calendar': createGoogleCalendarPollers(context),
+        'google-drive': createGoogleDrivePollers(context),
+        nextcloud: createNextcloudPollers(context),
+        msgraph: { ...require('./triggerBus/pollers/msGraphMail.mts').createMsGraphPollers(context), ...require('./triggerBus/pollers/msGraphDrive.mts').createMsGraphDrivePollers(context) }, // mail.new (shared mailbox, no push); OneDrive file.* from the delta feed
+    };
+}
+const POLLERS = pollersFor(ctx);
 
 function renewExpiringSubscriptions() {
     return renewWithCtx(ctx);
@@ -349,7 +356,7 @@ function fetchLatestNextcloudMatch(userId, event, filter) {
 /**
  * Test seam: replace any of `automationStore` (the module), `userStore`,
  * `automationAuth`, `googleClient` (getters returning the module) and
- * `dispatchToSubscription` (a getter returning the function). No argument
+ * `wakeWorker` (the event recovery worker). No argument
  * restores the real ones.
  * @param {any} [over]
  */

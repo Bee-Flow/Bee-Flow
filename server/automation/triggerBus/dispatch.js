@@ -1,15 +1,11 @@
-/** @typedef {import('../../core/automationModel/dslFilters').TriggerPayload} TriggerPayload */
-/** @typedef {import('../../core/automationModel/dslFilters').DslFilter} DslFilter */
 // @typecheck
 /**
  * Event dispatch fan-out (§WS5, extracted verbatim from triggerBus.js).
  */
 
 const automationStore = require('../../stores/automationStore');
-const { applyDslFilter } = require('../triggers/dslFilters');
-const { pickMatcher, tagFilterNeedsNames } = require('./filters');
-const { matchableFilter } = require('./matchableFilter.mts');
-const { normaliseNextcloudPayload } = require('./ncPayload.mts');
+const { tagFilterNeedsNames } = require('./filters');
+const { matcherFor, canonicalPayload } = require('./eventMatch');
 const log = require('../../telemetry/log');
 const { fallback } = require('../../utils/bestEffort');
 
@@ -100,7 +96,7 @@ function _setDepsForTests(over = null) {
 // blocks the caller (an ingest HTTP handler, or the global polling tick
 // working through every other tenant's due subscriptions).
 function runMatchedSubscription(sub, matcher, provider, event, payload) {
-    const ok = matcher(payload, matchableFilter(provider, sub));
+    const ok = matcher(sub, payload);
     if (!ok) {
         // Don't log the raw subject/sender — that's user PII (email subjects,
         // ticket bodies, actor names) landing in plaintext server logs on every
@@ -164,13 +160,8 @@ function runMatchedSubscription(sub, matcher, provider, event, payload) {
  * A and B again.
  */
 function dispatchToSubscription(sub, { provider, event, payload = {} }) {
-    const baseMatcher = pickMatcher(provider, event);
-    /**
-     * @param {TriggerPayload} p
-     * @param {DslFilter | null} f
-     */
-    const matcher = (p, f) => applyDslFilter(p, f, baseMatcher);
-    const canonical = provider === 'nextcloud' ? normaliseNextcloudPayload(event, payload) : payload;
+    const matcher = matcherFor(provider, event);
+    const canonical = canonicalPayload(provider, event, payload);
     const result = runMatchedSubscription(sub, matcher, provider, event, canonical);
     return result ? [result] : [];
 }
@@ -194,7 +185,7 @@ function dispatchToSubscription(sub, { provider, event, payload = {} }) {
  *   actorUserId?: string | null, ncVisibility?: import('./ncVisibility.mts').NcVisibility | null }} args
  */
 async function dispatchEvent({ provider, event, payload: rawPayload = {}, userId = null, orgId = null, actorUserId = null, ncVisibility = null }) {
-    const payload = provider === 'nextcloud' ? normaliseNextcloudPayload(event, rawPayload) : rawPayload;
+    const payload = canonicalPayload(provider, event, rawPayload);
     // Security: never fan a user-scoped provider's event out to all tenants when
     // the subscriber is unknown. Drop it instead (fail closed).
     if (!userId && isUserScoped(provider)) {
@@ -245,15 +236,7 @@ async function dispatchEvent({ provider, event, payload: rawPayload = {}, userId
 
     const subs = await automationStore.getSubscriptionsForProvider(provider, event);
     const runs = [];
-    const baseMatcher = pickMatcher(provider, event);
-    // Wrap baseMatcher with the rich-filter DSL so any/none/expr/age work
-    // for every matcher consistently (Phase 1.4). The DSL is no-op when
-    // the filter has no DSL keys, so existing flows are unchanged.
-    /**
-     * @param {TriggerPayload} p
-     * @param {DslFilter | null} f
-     */
-    const matcher = (p, f) => applyDslFilter(p, f, baseMatcher);
+    const matcher = matcherFor(provider, event);
     // userId identifies the exact subscriber — filter to just that user.
     // Otherwise an event that names an org reaches that org's subscribers
     // only, whether or not its provider declares itself org-scoped.
@@ -367,12 +350,7 @@ async function dispatchOrgScopedEvent(provider, event, payload = {}, orgId = nul
     // dispatchToSubscription do. Without it any/none/expr/age filters were
     // silently ignored on this path, so an automation fired on events its
     // author had explicitly excluded.
-    const baseMatcher = pickMatcher(provider, event);
-    /**
-     * @param {TriggerPayload} p
-     * @param {DslFilter | null} f
-     */
-    const matcher = (p, f) => applyDslFilter(p, f, baseMatcher);
+    const matcher = matcherFor(provider, event);
     for (const sub of subs) {
         const subOrg = await lookupOrg(sub.userId);
         if (subOrg !== orgId) continue;

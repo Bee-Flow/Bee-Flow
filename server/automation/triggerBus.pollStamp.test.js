@@ -49,6 +49,7 @@ function selectDue() {
 }
 
 mock(path.join(SERVER, 'stores/automationStore'), {
+    commitEventBatch: require('../testUtils/observedPoll.mts').observePoll(),
     getPollingSubscriptions: async () => selectDue(),
     updateSubscription: async (id, updates) => {
         calls.updates.push({ id, updates });
