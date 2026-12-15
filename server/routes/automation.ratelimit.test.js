@@ -117,21 +117,30 @@ function dispatch({ method = 'POST', url, ip = '203.0.113.1', query = {} }) {
         assert.ok(!names.slice(0, 1).includes('jsonParser'), `${path} limiter precedes body parsing`);
     }
 
-    // 1b. The hosted form surface (`kind: 'form'`) is public too, so every one
-    //     of its endpoints must sit behind BOTH limiter buckets before it does
-    //     any work — an anonymous URL is the easiest thing on the server to
-    //     flood. The upload route's second bucket is the per-token+IP one.
-    for (const [method, path] of [
-        ['get', '/form/:token'], ['post', '/form/:token'], ['post', '/form/:token/upload'],
-        // Multi-page: the poll is deliberately chatty, so its own bucket is
-        // wide — but it is still an anonymous endpoint behind two buckets.
-        ['get', '/form/:token/s/:sid'], ['post', '/form/:token/s/:sid'],
+    // The poll chooses a budget by sign-in state. Check actual middleware
+    // identities, including order, across every public form endpoint.
+    const { visitorLimiter: visitor, tokenLimiter: token, uploadLimiter: upload,
+        pickLimiter: pick, pollLimiter: poll, sessionLimiter: session,
+        exportLimiter: render } = require('./automation/formPublic/limits');
+    for (const [method, path, ...guards] of [
+        ['get', '/form/:token', visitor, token],
+        ['post', '/form/:token', visitor, token],
+        ['post', '/form/:token/upload', visitor, upload],
+        ['post', '/form/:token/pick', visitor, pick],
+        ['get', '/form/:token/s/:sid', poll, session],
+        ['post', '/form/:token/s/:sid', visitor, session],
+        ['get', '/form/:token/s/:sid/file/:fileId', visitor, session],
+        ['post', '/form/:token/s/:sid/file/:fileId/notebook', visitor, session],
+        ['post', '/form/:token/s/:sid/notebook', visitor, session],
+        ['get', '/form/:token/s/:sid/export/:format', visitor, session, render],
+        ['post', '/form/:token/s/:sid/webpage', visitor, session],
     ]) {
         const layer = findRouteLayer(router.stack, method, path);
         assert.ok(layer, `${method.toUpperCase()} ${path} route registered`);
-        const names = layer.route.stack.map(l => l.name);
-        assert.strictEqual(names[0], 'rateLimitMiddleware', `${path} stack[0] is a limiter (got ${names[0]})`);
-        assert.strictEqual(names[1], 'rateLimitMiddleware', `${path} stack[1] is a limiter (got ${names[1]})`);
+        guards.forEach((guard, i) => {
+            assert.equal(typeof guard, 'function');
+            assert.strictEqual(layer.route.stack[i].handle, guard, `${method} ${path} limiter ${i}`);
+        });
     }
 
     // 2. Per-slug limit (3/min): distinct IPs so the IP limiter can't fire.

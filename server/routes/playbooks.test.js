@@ -12,37 +12,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
-const Module = require('module');
-
-// ── module seams ─────────────────────────────────────────────────────────────
-// The router is routes/playbooks/index.js, so these are the specifiers AS
-// WRITTEN INSIDE IT (two levels down) and the parent guard names that file —
-// both stop matching silently if either moves again.
-const MOCKS = {
-    '../../auth/permissions': {
-        requireAuth: (req, res, next) => (req.session && req.session.isAuthenticated ? next() : res.status(401).json({ error: 'Not authenticated' })),
-        requirePermission: (perm) => (req, res, next) => {
-            const perms = String(req.headers['x-test-perms'] || '').split(',').filter(Boolean);
-            return perms.includes('all') || perms.includes(perm) ? next() : res.status(403).json({ error: `Permission ${perm} required` });
-        },
-        Permissions: { MANAGE_APPS: 'manage_apps', MANAGE_DATATABLES: 'manage_datatables' },
-    },
-    '../../utils/perUserRateLimit': { perUserRateLimit: () => (req, res, next) => next() },
-};
-const MOCK_IDS = {};
-for (const [request, exportsObj] of Object.entries(MOCKS)) {
-    const id = `mock:${request}`;
-    MOCK_IDS[request] = id;
-    require.cache[id] = { id, filename: id, loaded: true, exports: exportsObj };
-}
-const originalResolve = Module._resolveFilename;
-Module._resolveFilename = function (request, parent, ...rest) {
-    if (parent && /routes[\\/]playbooks[\\/]index\.js$/.test(parent.filename || '') && Object.prototype.hasOwnProperty.call(MOCK_IDS, request)) return MOCK_IDS[request];
-    return originalResolve.call(this, request, parent, ...rest);
-};
-
 const express = require('express');
+const permissions = require('../auth/permissions');
+const { terminalErrorHandler } = require('../core/http/terminalErrorHandler');
+
+// Replace only the gates captured at router load, keeping the author check.
+test.mock.method(permissions, 'requireAuth', (req, res, next) =>
+    req.session?.isAuthenticated ? next() : res.status(401).json({ error: 'Not authenticated' }));
+test.mock.method(permissions, 'requirePermission', perm => (req, res, next) => {
+    const perms = String(req.headers['x-test-perms'] || '').split(',').filter(Boolean);
+    return perms.includes('all') || perms.includes(perm) ? next() : res.status(403).json({ error: `Permission ${perm} required` });
+});
+test.mock.method(require('../utils/perUserRateLimit'), 'perUserRateLimit', () => (req, res, next) => next());
 const { createPlaybooksRouter } = require('./playbooks');
+test.mock.restoreAll();
 const recipes = require('../playbooks/recipes');
 const lifecycle = require('../playbooks/lifecycle');
 const { tierAccessOf } = require('../core/entitlements/tierAccess');
@@ -201,12 +184,18 @@ test.before(async () => {
         next();
     });
     app.use('/api/playbooks', createPlaybooksRouter(deps));
+    app.use(terminalErrorHandler);
     server = http.createServer(app);
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     baseUrl = `http://127.0.0.1:${server.address().port}/api/playbooks`;
 });
 test.after(async () => { await new Promise((r) => server.close(r)); });
-test.beforeEach(() => resetState());
+test.beforeEach(t => {
+    resetState();
+    t.mock.method(permissions, 'resolveFreshAccountPermissions', async id => ({
+        orgId: 'orgA', holds: right => id !== 'reader' && right === 'use_automations',
+    }));
+});
 
 async function api(method, path, { user = 'u1', perms = 'manage_apps', body } = {}) {
     const headers = {};
@@ -227,6 +216,13 @@ const phase = (pb, key) => lifecycle.phaseByKey(pb.phases, key);
 const statuses = (pb) => pb.phases.map((p) => `${p.key}:${p.status}`).join(' ');
 
 // ── tests ────────────────────────────────────────────────────────────────────
+
+test('managing apps alone cannot create a playbook that builds an automation', async () => {
+    const response = await api('POST', '/', { user: 'reader', body: { recipeId: 'invoice_tracker' } });
+    assert.equal(response.status, 403);
+    assert.equal(state.rows.size, 0);
+    assert.equal((await api('GET', '/', { user: 'reader' })).status, 200);
+});
 
 test('recipes offers nothing built-in — a playbook is described — while the modules still resolve for the ones on file', async () => {
     const r = await api('GET', '/recipes');
