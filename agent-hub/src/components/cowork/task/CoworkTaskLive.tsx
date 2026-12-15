@@ -7,7 +7,6 @@
 import type { ReactNode } from 'react';
 import CoworkActivity, { setupActivity } from '../CoworkActivity';
 import { briefLine } from '../coworkOverviewModel';
-import { inRunOrder } from './coworkTaskModel';
 import { META } from './taskUi';
 import CoworkTestProgress from './CoworkTestProgress';
 import { plainStepTitle } from '../coworkOverviewModel';
@@ -19,14 +18,17 @@ import type { LiveKind } from './taskMoment';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
 /** A run that follows the steps shows them from its trace; any other run is one line. */
-function RunLive({ coworkId, run, runOrder, action, t }: { coworkId: string; run: CoworkRun; runOrder?: string[]; action?: ReactNode; t: TranslateFn }) {
+function RunLive({ coworkId, run, action, t }: { coworkId: string; run: CoworkRun; action?: ReactNode; t: TranslateFn }) {
     const trace = useCoworkRunTrace(coworkId, run.id).data;
-    const steps = trace?.recorded ? inRunOrder(trace.steps, runOrder) : [];
+    // The recorded plan supplies the order. The editable draft may already have changed.
+    const steps = trace?.recorded && trace.runId === run.id ? trace.steps : [];
     if (run.status !== 'running') return <div data-testid="cowork-task-live"><CoworkActivity captionAbove captionAction={action} tone="rest" work={{ flow: steps, action: 'rest' }}
         message={t('cowork_task.run.reason_done', 'Every step finished as planned.')} /></div>;
     const active = steps.findLast((step) => step.status === 'running');
     const at = active && t('cowork_task.live.step', 'I’m at step {number} of {total}: {title}', { number: steps.indexOf(active) + 1, total: steps.length, title: plainStepTitle(active, t) });
-    return <div data-testid="cowork-task-live"><CoworkActivity captionAbove captionAction={action} title={t('cowork_task.live.running', 'Running now')}
+    const completed = steps.filter(s => s.status === 'success').length;
+    const progress = steps.length > 0 && <progress className="cowork-live-progress" aria-label={t('cowork_task.trace.completed', 'Completed steps')} value={completed} max={steps.length} />;
+    return <div data-testid="cowork-task-live"><CoworkActivity captionAbove captionAction={<>{progress}{action}</>} title={t('cowork_task.live.running', 'Running now')}
         work={{ action: 'executing', apps: [active?.app], stepType: active?.type, flow: steps, focus: active ? steps.indexOf(active) : undefined }} tone={active?.kind === 'ai' ? 'thinking' : 'executing'} testId="cowork-task-progress"
         message={at ?? t('cowork_task.live.working', 'Working on it')} /></div>;
 }
@@ -73,6 +75,6 @@ export default function CoworkTaskLive({ action, startingTest, startingMessage, 
     if (wait) return <CoworkActivity captionAbove captionAction={action} tone="rest" testId="cowork-task-live" message={wait} />;
     if (kind === 'making' || kind === 'changing') return <StepsLive kind={kind} making={making} job={job} prompt={prompt} action={action} t={t} />;
     if (kind === 'testing' || startingTest) return <CoworkTestProgress state={tryState?.done ? null : tryState} runOrder={runOrder} action={action} t={t} />;
-    if (liveRun) return <RunLive coworkId={coworkId} run={liveRun} runOrder={runOrder} action={action} t={t} />;
+    if (liveRun) return <RunLive coworkId={coworkId} run={liveRun} action={action} t={t} />;
     return <CoworkActivity captionAbove captionAction={action} tone="executing" message={startingMessage ?? t('cowork_task.live.working', 'Working on it')} />;
 }

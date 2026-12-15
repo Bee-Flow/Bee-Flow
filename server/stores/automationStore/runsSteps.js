@@ -1,5 +1,5 @@
 // @typecheck
-const { JOURNEY_RUN_IDS, latestLegSteps } = require('./journeyScope.mts');
+const { JOURNEY_RUN_IDS, journeyTimelineSteps } = require('./journeyScope.mts');
 const { initDB, run, getOne, getAll } = require('./core');
 const { rowToRun, rowToRunStep } = require('./rowMappers');
 const { redactorFor, persistedInputOf, stripNulDeep } = require('./persistedInput.mts');
@@ -156,7 +156,7 @@ async function getRunStepsForChain(runId) {
           ORDER BY r.started_at ASC NULLS FIRST, r.id ASC, s.started_at NULLS LAST, s.step_id, s.attempts`,
         [runId],
     );
-    return latestLegSteps(rows).map(rowToRunStep);
+    return journeyTimelineSteps(rows).map(rowToRunStep);
 }
 
 /**

@@ -87,6 +87,22 @@ it('stop asks the server once', async () => {
     expect(calls.filter((c) => c.url.endsWith('/api/cowork/w1/stop'))).toHaveLength(1);
 });
 
+it('clears the optimistic status even if the request was refused and refreshing fails', async () => {
+    const { result } = open();
+    await waitFor(() => expect(result.current.item.data).toBeTruthy());
+    stubRecordingFetch(({ method }) => method === 'POST' ? jsonResponse({ success: false }) : jsonResponse({}, 503));
+    await act(async () => { await expect(result.current.act.runNow.mutateAsync()).rejects.toThrow(); });
+    await waitFor(() => expect(result.current.item.data?.lastStatus).toBe('success'));
+});
+
+it('does not close a task after a refused delete', async () => {
+    const onRemoved = vi.fn();
+    const { result } = renderHookWithClient(() => useCoworkItemActions('w1', { onRemoved }));
+    stubRecordingFetch(() => jsonResponse({ success: false }));
+    await act(async () => { await expect(result.current.remove.mutateAsync()).rejects.toThrow(); });
+    expect(onRemoved).not.toHaveBeenCalled();
+});
+
 it('a one-off whose time comes while the page is open is read again then, not up to half a minute later', async () => {
     item = { ...ITEM, runCount: 0, lastRunAt: null, lastStatus: null, isActive: true, nextRunAt: new Date(Date.now() + 10_000).toISOString() };
     const { result } = open();

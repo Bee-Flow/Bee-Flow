@@ -122,15 +122,26 @@ export function useCoworkItemActions(id: string, { onRemoved }: { onRemoved?: ()
     const settle = () => client.invalidateQueries({ queryKey: ['cowork'] });
     const params = { id };
     return {
-        runNow: useMutation<unknown, Error, void>({
-            mutationFn: () => apiJson('POST /api/cowork/{id}/run-now', { params, body: {} }),
+        runNow: useMutation<unknown, Error, void, CoworkItem | null | undefined>({
+            mutationFn: async () => {
+                const result = await apiJson<'POST /api/cowork/{id}/run-now', { success?: boolean }>('POST /api/cowork/{id}/run-now', { params, body: {} });
+                if (result?.success !== true) throw new Error();
+                return result;
+            },
             // Running from the press on: the run shows up in the item a moment later, and a refusal puts it back.
             onMutate: () => {
                 const item = client.getQueryData<CoworkItem | null>(coworkItemKey(id));
                 client.setQueryData<StartedMark>(startedKey(id), { at: Date.now(), runCount: item?.runCount ?? 0 });
                 if (item) client.setQueryData<CoworkItem | null>(coworkItemKey(id), (now) => (now ? { ...now, lastStatus: 'running' } : now));
+                return item;
             },
-            onError: () => client.removeQueries({ queryKey: startedKey(id) }),
+            onError: (_error, _variables, before) => {
+                client.removeQueries({ queryKey: startedKey(id) });
+                // A failed refresh must not leave the optimistic flag stuck. Preserve a newer run or edit.
+                if (before) client.setQueryData<CoworkItem | null>(coworkItemKey(id), now =>
+                    now?.lastStatus === 'running' && now.runCount === before.runCount && now.lastRunAt === before.lastRunAt
+                        ? { ...now, lastStatus: before.lastStatus } : now);
+            },
             onSettled: settle,
         }),
         /** Pause or resume. Refused ('cowork_time_passed') when there is nothing to resume: it ran, or its time passed. */
@@ -143,7 +154,11 @@ export function useCoworkItemActions(id: string, { onRemoved }: { onRemoved?: ()
             onSettled: () => { client.removeQueries({ queryKey: startedKey(id) }); return settle(); },
         }),
         remove: useMutation<unknown, Error, void>({
-            mutationFn: () => apiJson('DELETE /api/cowork/{id}', { params }),
+            mutationFn: async () => {
+                const result = await apiJson<'DELETE /api/cowork/{id}', { success?: boolean }>('DELETE /api/cowork/{id}', { params });
+                if (result?.success !== true) throw new Error();
+                return result;
+            },
             onSuccess: () => { onRemoved?.(); return settle(); },
         }),
         change: useMutation<unknown, Error, CoworkItemChange>({ mutationFn: body => changeItem(id, body), onSettled: settle }),

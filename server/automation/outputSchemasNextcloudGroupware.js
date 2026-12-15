@@ -210,8 +210,8 @@ const OUTPUT_SCHEMAS_NEXTCLOUD_GROUPWARE = {
 
     // ── Mail ──────────────────────────────────────────────────────
     nextcloud_mail_list_accounts: {
-        shape: { count: 'integer', accounts: 'array of { id, email, displayName, provisioned }' },
-        sample: { count: 1, accounts: [{ id: 1, email: 'alice@example.com', displayName: 'Alice', provisioned: false }] },
+        shape: { count: 'integer', accounts: 'array of { id, email, displayName, provisioned, oauthNeedsReauth }' },
+        sample: { count: 1, accounts: [{ id: 1, email: 'alice@example.com', displayName: 'Alice', provisioned: false, oauthNeedsReauth: false }] },
     },
     nextcloud_mail_list_mailboxes: {
         shape: { count: 'integer', mailboxes: 'array of { id, name, displayName, unreadMessages, specialRole }' },

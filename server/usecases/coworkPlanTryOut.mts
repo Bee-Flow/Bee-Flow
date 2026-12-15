@@ -17,7 +17,7 @@ import type { Definition, ToolLookups } from '../core/cowork/plan/planTypes.mts'
 import type { SourceRow } from '../core/cowork/plan/planSource.mts';
 import type { RecordingDeps } from '../core/cowork/replay/recordingOf.mts';
 import type { CoworkPlanTries, PlanTryRecord, TryStatus } from '../stores/coworkPlanTries.mts';
-import { withIsolatedScripts } from '../core/cowork/plan/planRunCopy.mts';
+import { tryCopyOf } from '../core/cowork/plan/planRunCopy.mts';
 import { recordedStepsOf } from '../core/cowork/replay/recordingOf.mts';
 import { planFingerprint } from '../core/cowork/plan/planPermissions.mts';
 import { factsOfTry, failingFacts, trySummaryOf, type TryFact, type TrySummary } from '../core/cowork/plan/planTryFacts.mts';
@@ -65,6 +65,7 @@ export function factSentence(f: TryFact): string {
     switch (f.kind) {
         case 'step_failed': {
             const from = f.reads[0];
+            if (f.errorClass === 'ai_failed') return `The AI could not complete '${f.step}'.`;
             if (f.errorClass === 'datetime_unresolved_input' && from) return `'${f.step}' could not read a date from ${fromWhere(from.from)}.`;
             return from ? `'${f.step}' did not work with what it got from ${fromWhere(from.from)}.` : `'${f.step}' did not work.`;
         }
@@ -93,7 +94,7 @@ export function verdictOf(definition: Definition, steps: Parameters<typeof facts
 
 /** Run `definition` of the item's plan automation once in test mode, wait for it, and judge it. */
 export async function tryDefinition({ item, automation, definition, onDryRunStep, onRunCreated }: { item: Item; automation: SourceRow; definition: Definition; onDryRunStep?: (id: string) => void; onRunCreated?: (tryId: string) => void }, deps: TryOutDeps = tryOutDeps()): Promise<TryVerdict> {
-    const row = await deps.executeAutomation({ ...automation, definition: withIsolatedScripts(definition) }, {
+    const row = await deps.executeAutomation({ ...automation, definition: tryCopyOf(definition) }, {
         triggerKind: 'dry_run', mode: 'dry_run', startedByUserId: item.userId, origin: 'api',
         // Nobody answers a pause in a try-out: an approval is answered with a marked, made-up answer.
         pausesRequested: false, onDryRunStep,

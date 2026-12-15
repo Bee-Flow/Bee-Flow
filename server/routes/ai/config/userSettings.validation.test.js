@@ -150,6 +150,19 @@ test('the Cowork view is stored per person; a view outside the list is refused',
     assert.deepStrictEqual(touched, []);
 });
 
+test('personal orb size is independent of the view and can return to the organisation default', async () => {
+    for (const coworkOrb of ['auto', 'large', 'compact', 'off', 'inherit']) {
+        touched.length = 0;
+        const res = await post({ coworkOrb });
+        assert.strictEqual(res.statusCode, 200);
+        assert.strictEqual(written('cowork_orb_user_u1').value, coworkOrb);
+        assert.strictEqual(written('cowork_view_user_u1'), undefined);
+    }
+    touched.length = 0;
+    assert.strictEqual((await post({ coworkView: 'advanced', coworkOrb: 'bad' })).statusCode, 400);
+    assert.deepStrictEqual(touched, []);
+});
+
 test('the last chat opened is stored per person; another kind of chat is refused', async () => {
     const res = await post({ lastUsedChat: { mode: 'agent', agentId: 'ag-1' } });
     assert.strictEqual(res.statusCode, 200);

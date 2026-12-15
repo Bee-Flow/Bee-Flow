@@ -6,7 +6,7 @@
  */
 import { useId } from 'react';
 import type { ReactNode } from 'react';
-import { Check, ChevronDown, ChevronUp, ShieldCheck } from 'lucide-react';
+import { ArrowRightLeft, Check, ChevronDown, ChevronUp, FileDown, FileText, History, PencilLine, Send, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { Expand, TINT, useReveal } from '../coworkMotion';
 import { ALERT, BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD as SURFACE, CARD_INSET, FIELD_WIDE, FOCUS_INSET, LINK_BUTTON, LINK_INLINE } from '../coworkUi';
 import { errorMessage } from '@/utils/caughtError';
@@ -59,7 +59,10 @@ export function Chevron({ open }: { open: boolean }) {
     return <Icon aria-hidden="true" size={16} className="flex-shrink-0 text-[var(--text-tertiary)]" />;
 }
 
-const ROW_HEAD = `w-full min-h-11! px-4 flex items-center gap-3 text-left hover:bg-[var(--item-hover-bg)] ${TINT} ${FOCUS_INSET}`;
+const ROW_HEAD = `cowork-fold w-full min-h-11! px-4 py-3 flex items-center gap-3 text-left hover:bg-[var(--item-hover-bg)] ${TINT} ${FOCUS_INSET}`;
+const ROW_ICONS: Partial<Record<string, LucideIcon>> = {
+    share: Users, pass: Send, template: FileDown, give: ArrowRightLeft, change: PencilLine, changes: History, proof: ShieldCheck, drafts: FileText,
+};
 
 interface FoldRowProps {
     id: string;
@@ -75,6 +78,7 @@ interface FoldRowProps {
 export function FoldRow({ id, label, value, open, onToggle, danger = false, children }: FoldRowProps) {
     const bodyId = useId();
     const ref = useReveal<HTMLDivElement>(open);
+    const Icon = ROW_ICONS[id];
     return (
         <div ref={ref} className="scroll-my-4" data-testid={`cowork-task-row-${id}`}>
             <button
@@ -85,6 +89,7 @@ export function FoldRow({ id, label, value, open, onToggle, danger = false, chil
                 onClick={() => onToggle(open ? null : id)}
                 className={`${ROW_HEAD} border-t border-[var(--border-subtle)]`}
             >
+                {Icon && <Icon aria-hidden="true" size={16} className="shrink-0 text-[var(--ui-text-muted)]" />}
                 <span className={`flex-1 min-w-0 text-[14px] leading-5 font-medium ${danger ? 'text-[var(--error-ink)]' : 'text-[var(--text-primary)]'}`}>{label}</span>
                 {value && <span className="min-w-0 max-w-[55%] truncate text-right text-[13px] leading-5 text-[var(--text-tertiary)]">{value}</span>}
                 <Chevron open={open} />

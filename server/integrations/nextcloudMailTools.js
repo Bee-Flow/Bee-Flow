@@ -13,7 +13,7 @@
  *   GET  /api/accounts                                  — list mail accounts
  *   GET  /api/accounts/{id}/test                        — test connectivity
  *   GET  /api/messages?mailboxId&filter&limit&view      — search the message cache (no mailbox lock)
- *   POST /api/mailboxes/{id}/sync                       — full sync, only for a mailbox not cached yet
+ *   POST /api/mailboxes/{id}/sync                       — refresh newest mail or initialise a mailbox
  *                                                          (see ./nextcloudMailSearch.mts)
  *   GET  /api/messages/{id}/body                        — message body + headers
  *   GET  /api/messages/{id}/attachment/{attId}          — download attachment bytes
@@ -27,10 +27,10 @@
  */
 
 const ncClient = require('./nextcloudClient');
-const { fetchMailSearch, messagesOf } = require('./nextcloudMailSearch.mts');
+const { fetchMailSearch, messagesOf, messagePage } = require('./nextcloudMailSearch.mts');
 const { pollMessagePage } = require('./nextcloudMailChanges.mts');
 const {
-    mailError, normaliseRole, mailBodyText, MAX_BODY_BYTES, readJsonSafe, api, baseHeaders, trimBody,
+    mailError, normaliseRole, isMailId, hasMessageId, hasMessageBody, mailBodyText, MAX_BODY_BYTES, readJsonSafe, api, baseHeaders, trimBody,
 } = require('./nextcloudMailShapes');
 const { readMailAttachment, sendMail, ATTACHMENTS_PARAMETER } = require('./nextcloudMailActions');
 
@@ -40,7 +40,7 @@ const NEXTCLOUD_MAIL_TOOLS = [
         type: 'function',
         function: {
             name: 'nextcloud_mail_list_accounts',
-            description: 'List the mail accounts the user has configured in Nextcloud Mail. Always call this first — every other Mail tool needs an accountId or a mailboxId, both of which come from here. Returns id, email, displayName.',
+            description: 'List configured Nextcloud Mail accounts. Use each requested account id with list_mailboxes. provisioned only means centrally managed. A manually configured account (provisioned=false) is valid too. Only oauthNeedsReauth=true signals an OAuth sign-in is needed.',
             parameters: { type: 'object', properties: {} }
         }
     },
@@ -62,7 +62,7 @@ const NEXTCLOUD_MAIL_TOOLS = [
         type: 'function',
         function: {
             name: 'nextcloud_mail_search',
-            description: 'Search messages in a mailbox by free-text query (subject, sender, body, attachment names). Returns id (use it as messageId in the other Mail tools), messageIdHeader (the RFC Message-ID, informational only), from, subject, dateInt (unix seconds), preview, hasAttachments, flags. Use the inbox mailboxId from list_mailboxes for the most common case.',
+            description: 'Search messages in a mailbox. For the single latest received email, use limit=1 per inbox and omit query (read and unread), then compare dateInt (Unix seconds) across the requested inboxes. Only filter unread if requested. Returns id (use as messageId), messageIdHeader (RFC header only), from, subject, dateInt, preview, hasAttachments, flags.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -213,15 +213,18 @@ async function listAccounts(_args, { baseUrl, fetch: ncFetch, authError }) {
     const res = await ncFetch(api(baseUrl, '/accounts'), { headers: baseHeaders });
     if (!res.ok) return mailError(res, authError, 'account list');
     const data = await readJsonSafe(res);
-    if (!Array.isArray(data)) return { error: 'Invalid Nextcloud Mail account list' };
-    const accounts = data;
+    if (!Array.isArray(data) || data.some(a => a?.error || !isMailId(a?.accountId ?? a?.id))) {
+        return { error: 'Unexpected Mail account list response. Could not check the configured accounts.' };
+    }
     return {
-        count: accounts.length,
-        accounts: accounts.map(a => ({
+        count: data.length,
+        accounts: data.map(a => ({
             id: a.accountId ?? a.id,
             email: a.emailAddress || a.email || null,
             displayName: a.name || a.displayName || a.emailAddress || null,
-            provisioned: !!a.provisioned,
+            // Provisioning describes who set up the account, never whether it works.
+            provisioned: a.provisioningId != null || a.provisioned === true,
+            oauthNeedsReauth: a.oauthNeedsReauth === true,
         })),
     };
 }
@@ -233,7 +236,9 @@ async function listMailboxes(args, { baseUrl, fetch: ncFetch, authError }) {
     if (!res.ok) return mailError(res, authError, 'mailbox list');
     const data = await readJsonSafe(res);
     const mailboxes = Array.isArray(data) ? data : data?.mailboxes;
-    if (!Array.isArray(mailboxes)) return { error: 'Invalid Nextcloud Mail mailbox list' };
+    if (data?.error || !Array.isArray(mailboxes) || mailboxes.some(m => m?.error || !isMailId(m?.databaseId ?? m?.id))) {
+        return { error: 'Unexpected Mail mailbox list response. Could not check the folders.' };
+    }
     return {
         count: mailboxes.length,
         mailboxes: mailboxes.map(m => ({
@@ -259,11 +264,13 @@ async function searchMail(args, { baseUrl, fetch: ncFetch, authError, pollAfterI
         }
         throw e;
     }
+    if (res.status === 202) return { error: 'Mail is still syncing this mailbox. Wait a moment and retry the search.' };
     if (!res.ok) return mailError(/** @type {Response} */ (/** @type {unknown} */ (res)), authError, 'search');
-    if (res.status === 202) return { error: 'Nextcloud Mail synchronization is still in progress.' };
     const rows = messagesOf(res.body);
-    if (!rows) return { error: 'Invalid Nextcloud Mail search response' };
-    const selected = pollAfterId === undefined ? rows.slice(0, limit)
+    if (!rows || !rows.every(hasMessageId)) {
+        return { error: 'Unexpected Mail search response. Could not check the messages.' };
+    }
+    const selected = pollAfterId === undefined ? messagePage(rows, query, limit)
         : await pollMessagePage({ mailboxId: args.mailboxId, afterId: pollAfterId, limit, rows, body: res.body }, { baseUrl, fetch: ncFetch });
     const messages = selected.map(summariseMessage);
     return { mailboxId: args.mailboxId, count: messages.length, messages };
@@ -296,7 +303,7 @@ async function readMail(args, { baseUrl, fetch: ncFetch, authError }) {
     });
     if (!res.ok) return mailError(res, authError, 'read');
     const m = await readJsonSafe(res);
-    if (!m || typeof m !== 'object') return { error: 'Unexpected Mail response' };
+    if (!hasMessageBody(m)) return { error: 'Unexpected Mail response' };
     return readAnswer(m, args.messageId);
 }
 

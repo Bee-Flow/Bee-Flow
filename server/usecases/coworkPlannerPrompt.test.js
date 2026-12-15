@@ -13,6 +13,20 @@ const assert = require('node:assert');
 const { PLANNER_TOOL_NAMES, plannerTools, plannerMayAdd, plannerRefusal, plannerSystemPrompt, planReport } = require('./coworkPlannerPrompt.mts');
 const { planStepTypes } = require('../core/cowork/plan/coworkStepList.mts');
 const { TOOL_SCHEMAS } = require('../automation/builderTools');
+const { amendSystemPrompt } = require('./coworkPlanAmendPrompt.mts');
+
+test('both planning and repair distinguish manual Nextcloud accounts from a failed inbox check', () => {
+    for (const prompt of [plannerSystemPrompt, amendSystemPrompt]) {
+        const parts = { title: 'Digest', brief: 'My mail', plan: {}, facts: { kind: 'owner_request' }, datatables: '' };
+        const mail = prompt({ ...parts, catalog: 'nextcloud_mail_search' });
+        assert.match(mail, /provisioned=false/);
+        assert.match(mail, /unreadMessages is zero/);
+        assert.match(mail, /limit=1 per inbox/);
+        assert.match(mail, /results\[\]\.output/);
+        assert.match(mail, /Unix seconds/);
+        assert.doesNotMatch(prompt({ ...parts, catalog: 'calendar_list' }), /provisioned=false/);
+    }
+});
 
 const enumOf = (schema) => schema.function.parameters.properties.steps.items.properties.type.enum;
 const addSteps = (schemas) => schemas.find((t) => t.function.name === 'builder_add_steps');

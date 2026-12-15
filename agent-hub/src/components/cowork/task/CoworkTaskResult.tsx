@@ -50,7 +50,7 @@ function endedWords(run: ReadRun, t: TranslateFn): { words: string; done: boolea
     if (runStatus(run) === 'needs') return { words: run.ofOther ? t('cowork_task.result.waits_owner', 'Waits · {when}', { when }) : t('cowork_task.result.waits', 'Waits for you · {when}', { when }), done: false };
     if (runFailed(run)) return { words: t('cowork_task.result.failed', 'Failed · {when}', { when }), done: false };
     if (endedByOwner(run.status)) return { words: t('cowork_task.result.stopped', 'Stopped · {when}', { when }), done: false };
-    if (run.producedOutput === false) return { words: t('cowork_task.result.nothing', 'Nothing to do · {when}', { when }), done: false };
+    if (runStatus(run) === 'nothing') return { words: t('cowork_task.result.nothing', 'Nothing to do · {when}', { when }), done: false };
     return { words: t('cowork_task.result.done', 'Done · {when}', { when }), done: true };
 }
 
@@ -93,15 +93,15 @@ export default function CoworkTaskResult({ item, latest, locale = 'en', owned = 
     const next = nextWords(item, t, locale);
     const markdown = runMarkdown(latest);
     return (
-        <section className={CARD} data-testid="cowork-task-result">
+        <section className={`cowork-task-result ${CARD}`} data-testid="cowork-task-result">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <div className={`${CARD_HEAD} ${ended.done ? 'text-[var(--success-ink)]' : ''}`}>
                     {ended.done && <Check aria-hidden="true" className="w-4 h-4" />}{ended.words}
                 </div>
-                {next && <span className={META}>{next}</span>}
+                {next && <span className={`cowork-result-next ${META}`}>{next}</span>}
             </div>
             {owned && <ResultActions markdown={markdown} onRuns={onRuns} t={t} />}
-            <div key={latest.id} className={`${SWAP} min-w-0 break-words`} data-testid="cowork-task-result-text">
+            <div key={latest.id} className={`cowork-result-text ${SWAP} min-w-0 break-words`} data-testid="cowork-task-result-text">
                 {markdown ? <MarkdownRenderer content={markdown} /> : <p className="whitespace-pre-wrap">{runLine(latest, t, markdown)}</p>}
             </div>
         </section>

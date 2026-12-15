@@ -23,3 +23,24 @@ export function latestLegSteps<T extends { run_id: string; step_id: string }>(ro
     }
     return [...byStep.values()].flat();
 }
+
+/**
+ * The timeline retains distinct failed attempts for diagnosis. A pending
+ * question is superseded by its answer, including any prior attempts on
+ * that pause. For a repeated attempt number the last row wins, in its
+ * original chronological position. The status summary only uses the
+ * latest leg (above).
+ */
+export function journeyTimelineSteps<T extends { run_id: string; step_id: string; attempts: number; status: string }>(rows: T[]): T[] {
+    const history = new Map<string, { paused?: string; attempts: Map<number, T> }>();
+    for (const row of rows) {
+        let step = history.get(row.step_id);
+        if (!step || (step.paused && step.paused !== row.run_id)) {
+            step = { attempts: new Map() };
+            history.set(row.step_id, step);
+        }
+        step.attempts.set(row.attempts, row);
+        if (row.status?.startsWith('awaiting_')) step.paused = row.run_id;
+    }
+    return rows.filter(row => history.get(row.step_id)?.attempts.get(row.attempts) === row);
+}

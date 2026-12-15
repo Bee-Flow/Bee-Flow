@@ -4,19 +4,20 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 import { isMaking, isRunning, isTesting } from '@/api/coworkState';
-import { useCoworkPlanQuery, useCoworkPlanTry, useCoworkPlanTryResult } from '@/api/queries/coworkPlan';
+import { useCoworkPlanQuery, useCoworkPlanTry, useCoworkPlanTryResult, useCoworkRunTrace } from '@/api/queries/coworkPlan';
 import { useCoworkRunsQuery } from '@/api/queries/coworkReads';
 import useCoworkPlanMaker from '@/hooks/useCoworkPlanMaker';
 import { dueFirstRun } from '@/utils/coworkTaskState';
 import type { CoworkItem, CoworkRun } from '@/api/cowork.types';
 import type { PlanState, PlanTryState } from '@/api/coworkPlan.types';
-import { BLOCKS, type NeedCardData } from '../coworkNeedsModel';
+import { aboutLastRun, BLOCKS, type NeedCardData } from '../coworkNeedsModel';
 import { taskStatus, type TaskWork } from '../coworkTaskStatus';
 import { useStopping } from '../stopping';
 import useCoworkNeedCards from '../useCoworkNeedCards';
 import type { HeldBy } from './CoworkTaskHeader';
-import { latestRunOf, liveRunOf, taskModeOf } from './coworkTaskModel';
-import { aboutLastRun, stepsNotMade, type LiveKind, type MomentFacts } from './taskMoment';
+import { latestRunOf, liveRunOf, runFailed, taskModeOf } from './coworkTaskModel';
+import { stepsNotMade, type LiveKind, type MomentFacts } from './taskMoment';
+import { problemStepId } from './traceModel';
 import { useOnce } from './useOnce';
 
 /**
@@ -127,6 +128,23 @@ function jobOf({ maker }: StepsWork, item: CoworkItem, plan: PlanState | undefin
 /** The steps wait for their owner: a first yes, or to be made again. */
 const stepsWait = (plan: PlanState | undefined): boolean => firstApproval(plan) || (!!plan?.draft && plan.stale === true);
 
+/** The runs response can arrive before the item refresh. Keep status and available actions in sync. */
+function currentStatus(kind: LiveKind | null, going: ReturnType<typeof taskStatus>) {
+    return kind === 'stopping' || kind === 'running' ? kind : going;
+}
+
+/** A changed plan can reuse the same step ids. Only mark the version that actually ran. */
+function useTrace(id: string, plan: PlanState | undefined, live: CoworkRun | null, latest: CoworkRun | null) {
+    const failed = latest?.planId && runFailed(latest) ? latest : null;
+    const run = live ?? failed;
+    const trace = useCoworkRunTrace(id, run?.planId ? run.id : '').data;
+    return trace?.recorded && trace.runId === run?.id && plan?.upToDate && trace.planVersion === plan.approved?.version ? trace : undefined;
+}
+
+function lastProblem(live: LiveKind | null, test: PlanTryState | null | undefined, latest: CoworkRun | null, trace: ReturnType<typeof useTrace>) {
+    return !live && !test && trace ? problemStepId(latest, trace.steps) : undefined;
+}
+
 /** Everything the opened task reads, and what follows from it. */
 export default function useTaskFacts(item: CoworkItem) {
     const planQuery = useCoworkPlanQuery(item.id);
@@ -136,11 +154,12 @@ export default function useTaskFacts(item: CoworkItem) {
     const runs = runHistory.data?.runs;
     const latest = latestRunOf(runs);
     const liveRun = liveRunOf(runs);
+    const trace = useTrace(item.id, plan, liveRun, latest);
     const work = useStepsWork(item, plan, latest);
     const { starting, testing } = testOf(work, plan);
     const { job, changing, making } = jobOf(work, item, plan);
     const cards = useCardsOf(item, plan?.draft?.fingerprint);
-    const going = taskStatus(item, cards, { work: workOf({ making, changing, testing }, work, plan), waits: stepsWait(plan) });
+    const going = taskStatus(item, cards, { work: workOf({ making, changing, testing }, work, plan), waits: stepsWait(plan), outcome: latest?.outcome?.kind });
     const now = liveKind({ making, changing, testing, running: going === 'running' || !!liveRun, starting: going === 'starting' });
     const stopping = useStopping(item) && now !== null && now !== 'starting';
     const kind = stopping ? 'stopping' : now;
@@ -152,8 +171,8 @@ export default function useTaskFacts(item: CoworkItem) {
         mode: taskModeOf(item, plan),
         blocked: holding(cards).length > 0, firstRun: (kind === 'running' || kind === 'starting') && dueFirstRun(item),
         heldBy: heldByOf({ item, live: kind, cards, plan, planFailed }),
-        status: stopping ? 'stopping' as const : going,
-        lastTest,
+        status: currentStatus(kind, going),
+        lastTest, trace, problem: lastProblem(kind, work.here.tryState, latest, trace),
     };
 }
 

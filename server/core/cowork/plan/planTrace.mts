@@ -18,9 +18,12 @@
 import type { Definition, Effect, StepKind, ToolLookups } from './planTypes.mts';
 import { planViewOf } from './planView.mts';
 import { stepsOf } from './planWalk.mts';
+import { verdictOf } from '../../automationRunner/aiStepVerdict.mts';
+import { mailReadCounts, type MailReadCounts } from './mailReadCounts.mts';
 
 /** One recorded attempt of a step (stores/automationStore rowToRunStep, the fields read here). */
 export interface RunStepRow {
+    runId?: string;
     stepId: string;
     attempts?: number;
     status?: string;
@@ -28,6 +31,7 @@ export interface RunStepRow {
     finishedAt?: string | null;
     input?: unknown;
     output?: unknown;
+    verdict?: unknown;
     error?: string | null;
 }
 
@@ -47,6 +51,7 @@ export interface TraceStep {
     /** 0 at the top level, 1 inside a loop: such a step runs once per item and goes by its loop's status. */
     depth: number;
     durationMs: number | null;
+    mail?: MailReadCounts;
     /** A try-out held this step back: it would change or send something. Never true in a real run. */
     held: boolean;
     error: string | null;
@@ -108,7 +113,8 @@ export function lastAttempts(rows: RunStepRow[]): Map<string, RunStepRow> {
     const last = new Map<string, RunStepRow>();
     for (const row of rows) {
         const seen = last.get(row.stepId);
-        if (!seen || (row.attempts ?? 0) >= (seen.attempts ?? 0)) last.set(row.stepId, row);
+        // A resumed run starts counting attempts at one again. Rows arrive oldest leg first.
+        if (!seen || row.runId !== seen.runId || (row.attempts ?? 0) >= (seen.attempts ?? 0)) last.set(row.stepId, row);
     }
     return last;
 }
@@ -128,15 +134,20 @@ export function traceSteps(definition: Definition | null | undefined, rows: RunS
     const statusOf = (id: string): string => {
         for (let at: string | null | undefined = id; at; at = parentOf.get(at)) {
             const row = last.get(at);
+            if (row?.status === 'success' && verdictOf(row.verdict)?.outcome === 'failed') return 'failed';
             if (row) return row.status ?? 'pending';
         }
         return facts.done ? 'not_reached' : 'pending';
     };
-    return planViewOf(definition, lookups).steps.map((step): TraceStep => {
+    const view = planViewOf(definition, lookups);
+    const order = new Map(view.runOrder.map((id, index) => [id, index]));
+    return view.steps.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity)).map((step): TraceStep => {
         const row = last.get(step.id);
         const acts = step.effect !== 'reads';
+        const mail = !acts && row?.status === 'success' ? mailReadCounts(step.tool, row.output) : undefined;
         return {
             id: step.id, type: step.type, title: step.title, kind: step.kind, effect: step.effect,
+            ...(mail ? { mail } : {}),
             ...(step.app ? { app: step.app } : {}),
             ...(step.type === 'code' ? { description: step.description, scriptNumber: step.scriptNumber, inputNames: step.inputNames } : {}),
             status: statusOf(step.id),

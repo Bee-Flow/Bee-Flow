@@ -90,6 +90,10 @@ export const BLOCKS: Readonly<Record<NeedCardKind, 'failed' | 'needs'>> = {
     change: 'needs', check: 'needs', first_test: 'needs', setup: 'needs', send: 'needs', review: 'needs', hand_off: 'needs', invitation: 'needs',
 };
 
+/** A run problem opens the run report. Other failures belong to setup, the plan or a connection. */
+export const RUN_PROBLEMS: ReadonlySet<NeedProblem> = new Set<NeedProblem>(['incomplete', 'ai_failed', 'reads', 'step', 'timeout', 'failed']);
+export const aboutLastRun = (need: Pick<NeedCardData, 'kind' | 'problem'>): boolean => need.kind === 'fix' && !!need.problem && RUN_PROBLEMS.has(need.problem);
+
 /** The problem a failed run's cause is, on its card. */
 const PROBLEM_OF: Readonly<Record<CoworkFailureCause, NeedProblem>> = {
     permission: 'permission', sign_in: 'signed_out', reads: 'reads', nothing_found: 'incomplete', ai_failed: 'ai_failed',

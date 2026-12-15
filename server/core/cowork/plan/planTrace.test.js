@@ -11,7 +11,45 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 
 const { previewOf, runIsOver, traceSteps } = require('./planTrace.mts');
-const { fakeLookups, supplierRadar } = require('./plan.testkit');
+const { fakeLookups, supplierRadar, planOf } = require('./plan.testkit');
+
+test('a resumed run uses the last leg and shows the sequence that ran, including a failed verdict', () => {
+    const plan = supplierRadar();
+    plan.steps.reverse();
+    const rows = [
+        { runId: 'original', stepId: 'mail', attempts: 2, status: 'error' },
+        { runId: 'resumed', stepId: 'mail', attempts: 1, status: 'success' },
+        { runId: 'resumed', stepId: 'reply', status: 'success', verdict: { outcome: 'failed' } },
+        { runId: 'resumed', stepId: 'digest', status: 'success' },
+    ];
+    const trace = traceSteps(plan, rows, { done: true, simulated: false }, fakeLookups());
+    assert.deepStrictEqual(trace.map((s) => s.id), supplierRadar().steps.map((s) => s.id));
+    assert.deepStrictEqual([trace[0].status, trace[4].status, trace.at(-1).status], ['success', 'failed', 'success']);
+});
+
+test('a trace counts actual mail results per folder, separately from unsuccessful and unattempted reads', () => {
+    const tool = 'nextcloud_mail_search';
+    const plan = planOf([{ id: 'check', type: 'integration_action', tool }]);
+    const lookups = fakeLookups({ [tool]: ['nextcloud-mail', 'reads'] });
+    const counts = (output) => traceSteps(plan, [{ stepId: 'check', status: 'success', output }], { done: true, simulated: false }, lookups)[0].mail;
+    const empty = { kind: 'messages', count: 0, checked: 1, failed: 0, skipped: 0, reauth: 0 };
+    assert.deepStrictEqual(counts({ messages: [] }), empty);
+    assert.deepStrictEqual(counts({ iterations: 0, results: [] }), { ...empty, checked: 0 });
+    const results = [
+        { status: 'success', output: { messages: [{ subject: 'private' }, { subject: 'other' }] } },
+        { status: 'error', output: null, error: 'private' },
+        { status: 'success', output: { messages: [] } },
+    ];
+    assert.deepStrictEqual(counts({ iterations: 3, results, truncated: true, skippedItems: 2 }),
+        { ...empty, count: 2, checked: 2, failed: 1, skipped: 2 });
+    for (const cut of [
+        null, {}, { iterations: 4, results }, { __truncated__: true }, { _dryRunSynthesised: true, messages: [] },
+        { iterations: 1, results: [{ status: 'skipped', output: { messages: [] } }] },
+        { iterations: 3, results, truncated: true }, { iterations: 3, results, failed: 0 },
+    ]) {
+        assert.strictEqual(counts(cut), undefined);
+    }
+});
 
 test('history gets the integration and documented script purpose from the executed plan', () => {
     const plan = supplierRadar();

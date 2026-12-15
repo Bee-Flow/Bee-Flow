@@ -12,7 +12,7 @@ const assert = require('node:assert');
 
 const { startTry, tryStateOf } = require('./coworkPlanTry.mts');
 const { planFingerprint } = require('../core/cowork/plan/planPermissions.mts');
-const { fakeLookups, planOf, supplierRadar } = require('../core/cowork/plan/plan.testkit');
+const { fakeLookups, planOf, supplierRadar, withVerdicts } = require('../core/cowork/plan/plan.testkit');
 
 const ITEM = { id: 's1', userId: 'u1', planAutomationId: 'auto-1' };
 
@@ -42,7 +42,7 @@ test('a try-out is a dry run of the plan as it is now, started as its owner, and
     const started = await startTry({ item: ITEM }, deps);
     assert.deepStrictEqual(started, { tryId: 'try-1', fingerprint: planFingerprint(supplierRadar()) });
     const { automation, opts } = seen.executed[0];
-    assert.deepStrictEqual(automation.definition, supplierRadar());
+    assert.deepStrictEqual(automation.definition, withVerdicts(supplierRadar()));
     assert.deepStrictEqual([opts.triggerKind, opts.mode, opts.startedByUserId, opts.pausesRequested], ['dry_run', 'dry_run', 'u1', false]);
 });
 
@@ -59,6 +59,24 @@ test('a run that fails after its id was handed out fails nobody: its own row say
     const { deps } = world();
     deps.executeAutomation = async (a, opts) => { opts.onRunCreated({ id: 'try-8' }); throw new Error('Outlook did not answer.'); };
     assert.strictEqual((await startTry({ item: ITEM }, deps)).tryId, 'try-8');
+});
+
+test('a technical success cannot pass a try-out when its AI could not finish the work', async () => {
+    const run = { id: 'try-1', automationId: 'auto-1', mode: 'dry_run', status: 'success' };
+    const attempt = async (outcome) => {
+        const steps = [
+            { stepId: 'reply', status: 'success', verdict: { outcome, reason: 'sensitive correspondence' } },
+            { stepId: 'digest', status: 'success' },
+        ];
+        const { deps } = world({ steps, run });
+        const saved = [];
+        deps.tries = { closePlanTry: async (_itemId, _tryId, result) => { saved.push(result); } };
+        const state = await tryStateOf({ item: ITEM, tryId: 'try-1' }, deps);
+        assert.doesNotMatch(JSON.stringify({ state, saved }), /sensitive correspondence/);
+        return [state.status, state.steps.find((s) => s.id === 'reply').status, state.steps.at(-1).status, saved[0].status, state.problems];
+    };
+    assert.deepStrictEqual(await attempt('failed'), ['error', 'failed', 'success', 'failed', ["The AI could not complete 'Write a reply for each overdue order'."]]);
+    assert.deepStrictEqual(await attempt('nothing_to_do'), ['success', 'success', 'success', 'passed', []]);
 });
 
 test('a run that never started is an error the caller sees', async () => {

@@ -5,6 +5,7 @@
  * (the wording itself) goes back to the box with "Change my request", or is simply told to Bee.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { CalendarClock, ClipboardList, FlaskConical, Play, RotateCw, Users, type LucideIcon } from 'lucide-react';
 import { useDeliveryReview } from './useDeliveryReview';
 import { closesOnEscape } from './closesOnEscape';
 import { MailSource, mailOutcome } from './MailSource';
@@ -45,9 +46,9 @@ export interface CoworkReadbackProps {
 const LABEL = 'text-[13px] leading-5 text-[var(--text-secondary)] sm:pt-1';
 const VALUE = 'm-0 mb-3 min-w-0 text-[14px] leading-5 text-[var(--text-primary)] sm:mb-0 sm:pt-1';
 
-function Row({ label, children, testId }: { label: string; children: ReactNode; testId?: string }) {
+function Row({ icon: Icon, label, children, testId }: { icon: LucideIcon; label: string; children: ReactNode; testId?: string }) {
     return <>
-        <dt className={LABEL}>{label}</dt>
+        <dt className={LABEL}><Icon aria-hidden="true" size={16} />{label}</dt>
         <dd className={VALUE} data-testid={testId}>{children}</dd>
     </>;
 }
@@ -100,7 +101,7 @@ function ResultRow({ view, steps, onChoose, canAsk, t }: Pick<CoworkReadbackProp
     useEffect(() => { if (changing) fields.current?.querySelector<HTMLElement>('input, button')?.focus(); }, [changing]);
     const done = () => { setChanging(false); focusBack(); };
     const close = () => { onChoose({ addressDraft: '' }); done(); };
-    return <Row label={label} testId="cowork-readback-result"><div ref={row}>
+    return <Row icon={Users} label={label} testId="cowork-readback-result"><div ref={row}>
         {changing ? <div ref={fields} onKeyDownCapture={closesOnEscape(close)}>
             <SendsToRow view={view} onChoose={onChoose} t={t} steps={steps} />
             <button type="button" className={LINK_BUTTON} disabled={!!view.addressDraft?.trim()} onClick={done}>{t('assignments.review.done', 'Done')}</button>
@@ -161,12 +162,13 @@ function StartRow({ fixed, mail, immediate, busy, error, waits, start, onReword,
     const hint = useId();
     const label = fixed ? t('cowork_home.confirm.set_up', 'Set up and test')
         : immediate ? t('cowork_guide.run_now', 'Run now') : t('assignments.turn_on', 'Turn on');
-    return <div className="mt-4 grid justify-items-center gap-2 text-center">
+    const Icon = error ? RotateCw : fixed ? FlaskConical : Play;
+    return <div className="cowork-readback-start">
         {error && <p role="alert" className={ALERT}>{error}</p>}
         <p id={hint} className={`m-0 max-w-[34rem] text-pretty ${META}`}>{waits ?? nextWords(fixed, mail, t)}</p>
         <div className="flex flex-wrap items-center justify-center gap-2">
             <button type="button" className={BUTTON_PRIMARY} disabled={busy || !start} aria-describedby={hint} onClick={() => start?.()} data-testid="cowork-readback-start">
-                {error ? t('cowork_task.retry', 'Try again') : label}
+                <Icon size={16} aria-hidden="true" />{error ? t('cowork_task.retry', 'Try again') : label}
             </button>
             <button type="button" className={BUTTON_SECONDARY} onClick={onReword}>{t('cowork_home_flow.readback.reword', 'Change my request')}</button>
         </div>
@@ -212,13 +214,13 @@ function ReadbackCard({ view, when, onKeep, ...props }: CoworkReadbackProps & { 
         onStart(startPayload(confirmView(draft, { ...choices, ...change, showFirst: delivery.reviewed.showFirst }, sentence, catalogue), fixed));
     };
     const whenLabel = t('cowork_home.confirm.when', 'When');
-    return <div className={`${CARD} mx-auto w-full max-w-[38rem] px-4 py-4 text-left sm:px-5`} data-tour="cowork-options">
-        <dl className="m-0 grid grid-cols-1 items-start gap-x-4 gap-y-1 sm:grid-cols-[96px_minmax(0,1fr)] sm:gap-y-3">
-            <Row label={t('cowork_home_flow.readback.job', 'What I do')} testId="cowork-readback-job">
+    return <div className={`${CARD} cowork-readback mx-auto w-full text-left`} data-tour="cowork-options">
+        <dl>
+            <Row icon={ClipboardList} label={t('cowork_home_flow.readback.job', 'What I do')} testId="cowork-readback-job">
                 <strong className="block font-semibold break-words">{view.title}</strong>
                 {view.payload.prompt !== view.title && <span className="block max-h-40 overflow-auto whitespace-pre-wrap break-words">{view.payload.prompt}</span>}
             </Row>
-            <Row label={whenLabel} testId="cowork-readback-when">
+            <Row icon={CalendarClock} label={whenLabel} testId="cowork-readback-when">
                 {when.open ? <WhenFields draft={draft} when={when} input={input} onKeep={onKeep} t={t} />
                     : <Said label={whenLabel} t={t} onChange={when.clock ? () => when.setChanging(true) : undefined}>{whenWords(view.payload, t, locale)}</Said>}
                 <MailSource view={view} onChoose={onChoose} />

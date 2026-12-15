@@ -29,7 +29,7 @@ export default function CoworkTeamworkPanel({ open, panel }: CoworkSheetPanelPro
     const canSwitch = guided || !!request;
     const expanded = expandedFor === initial;
     const action = canSwitch && <PanelButton look="inline" onClick={() => setExpandedFor(expanded ? null : initial)}>
-        {expanded ? t('cowork_task.orb.back', 'Back to the orb') : t('cowork_overview.advanced', 'Advanced')}
+        {expanded ? t('cowork_task.trace.back', 'Back to overview') : t('cowork_overview.advanced', 'Advanced')}
     </PanelButton>;
     if (canSwitch && !expanded) return <GuidedTeamwork initial={initial} onOpenTask={onOpenTask} action={action} />;
     return (

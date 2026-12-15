@@ -152,11 +152,11 @@ export function useCoworkPlanTryResult(coworkId: string, tryId: string | null): 
 /** How often the steps of a run that is still going are read again. */
 const TRACE_POLL_MS = 2500;
 
-/** The steps of one run that followed a plan; read again while the run is still going. */
-export function useCoworkRunTrace(coworkId: string, runId: string) {
+/** A closed history row can use a cached explanation without fetching every run. */
+export function useCoworkRunTrace(coworkId: string, runId: string, active = true) {
     return useQuery<PlanRunTrace, Error>({
         queryKey: ['cowork', 'run-trace', coworkId, runId],
-        enabled: !!runId,
+        enabled: !!runId && active,
         queryFn: () => getCoworkRunTrace(coworkId, runId),
         refetchInterval: (query) => (query.state.data && !query.state.data.done ? TRACE_POLL_MS : false),
         staleTime: 30_000,

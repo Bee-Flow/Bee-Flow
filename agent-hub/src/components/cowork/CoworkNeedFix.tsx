@@ -11,7 +11,7 @@
 import { Fragment } from 'react';
 import { NeedFrame, useNeedAct, type NeedKindProps, type TaskFocus } from './CoworkNeedFrame';
 import { AiChosen, useAiChoice } from './CoworkNeedSetup';
-import type { NeedCardData, NeedProblem, NeedWords } from './coworkNeedsModel';
+import { aboutLastRun, RUN_PROBLEMS, type NeedCardData, type NeedProblem, type NeedWords } from './coworkNeedsModel';
 import type { CoworkRunCode } from '@/api/coworkNeedsYou';
 import { PILL_PRIMARY, PILL_QUIET } from './coworkUi';
 import { settingsPathForTab } from '@/authedApp/settingsRoutes';
@@ -125,9 +125,6 @@ function focusOf(move: FixMove, problem: NeedProblem): TaskFocus {
     return move === 'check' && !RUN_PROBLEMS.has(problem) ? 'steps' : 'result';
 }
 
-/** The problem is about the last run: what happened in it is what to see. */
-const RUN_PROBLEMS: ReadonlySet<NeedProblem> = new Set<NeedProblem>(['incomplete', 'ai_failed', 'reads', 'step', 'timeout', 'failed']);
-
 /** The sentence of a problem, with the step and the app it can name. */
 export function fixTitle(problem: NeedProblem, words: NeedWords | undefined, t: TranslateFn, code?: CoworkRunCode | null): string {
     const coded = code ? CODES[code] : undefined;
@@ -140,10 +137,10 @@ export function fixTitle(problem: NeedProblem, words: NeedWords | undefined, t: 
 
 /** The buttons of a card: its primary action, the way out, and for a failed run to put it aside. Never to run what only an event starts. */
 function movesOf(plan: Plan, way: 'ai' | 'plain', need: NeedCardData): FixMove[] {
-    const ofRun = RUN_PROBLEMS.has(need.problem ?? 'blocked');
+    const ofRun = aboutLastRun(need);
     const moves: FixMove[] = [plan.primary, plan.secondary[way]];
-    // A run that failed is tried again first, here as on its own page; what happened in it is the other way.
-    if (ofRun && moves.includes('run')) moves.sort((a, b) => Number(b === 'run') - Number(a === 'run'));
+    // Let an owner inspect an AI verdict before repeating the same steps.
+    if (ofRun && need.problem !== 'ai_failed' && moves.includes('run')) moves.sort((a, b) => Number(b === 'run') - Number(a === 'run'));
     const can = moves.filter((move) => move !== 'run' || need.canRun !== false);
     if (need.runId && ofRun) can.push('aside');
     return can.length > 0 ? can : ['see'];
@@ -163,6 +160,7 @@ export function FixCard(props: NeedKindProps) {
     const go = (move: FixMove) => {
         if (move === 'fix_wiring') act.mutate({ run: () => fixCoworkPlanWiring(id), done: t('cowork_home.done.fixed', 'Fixed. Cowork is testing the steps once; nothing is sent.') });
         else if (move === 'ai') ai.choose();
+        else if (move === 'run' && props.onRun) props.onRun();
         else if (move === 'run') act.mutate({ run: () => runCoworkNow(id), done: solo ? t('cowork_task.talk.running', 'It is running. The result appears here when it is done.') : t('cowork_home.done.running', 'Running. The result lands in your notifications.') });
         else if (move === 'aside') act.mutate({ run: () => resolveCoworkReview(id, need.runId ?? '', { action: 'dismiss' }), done: t('cowork_task.fix.aside_done', 'Fine, I put it aside.') });
         else onOpenTask(id, focusOf(move, problem));

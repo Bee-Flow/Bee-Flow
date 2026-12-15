@@ -29,6 +29,21 @@ function fakeFetch(handler) {
     return { calls, fetch };
 }
 
+test('an incremental poll keeps its boundary through a busy sync and accepts an empty delta', async () => {
+    let busy = true;
+    const { calls, fetch } = fakeFetch(() => {
+        if (busy) { busy = false; return json(202, {}); }
+        return json(200, { newMessages: [] });
+    });
+    const result = await fetchMailSearch({ mailboxId: 3, pollAfterId: 45, limit: 75 },
+        { baseUrl: BASE, fetch }, { wait: noWait });
+    assert.deepStrictEqual(calls.map(c => c.method), ['POST', 'POST']);
+    for (const call of calls) assert.deepStrictEqual(JSON.parse(String(call.body)), {
+        ids: [45], lastMessageTimestamp: null, init: false, sortOrder: 'newest', view: 'singleton',
+    });
+    assert.deepStrictEqual(result.body, { newMessages: [] });
+});
+
 test('the tool searches the message cache with the filter, not the locking /sync endpoint', async () => {
     const { out, calls } = await run(executeNextcloudMailTool, 'nextcloud_mail_search', { mailboxId: 85, query: 'Azure AD', limit: 10 },
         async () => json(200, [{ databaseId: 9, subject: 'Azure AD sign-in' }]));
@@ -47,16 +62,90 @@ test('no query (the newest messages, as the mail trigger asks) syncs first, so n
     const { calls, fetch } = fakeFetch(() => json(200, { newMessages: [{ databaseId: 2 }] }));
     const res = await fetchMailSearch({ mailboxId: 1, limit: 25 }, { baseUrl: BASE, fetch }, { wait: noWait });
     assert.deepStrictEqual(calls.map(c => [c.method, new URL(c.url).pathname]), [['POST', '/index.php/apps/mail/api/mailboxes/1/sync']]);
-    assert.deepStrictEqual(JSON.parse(String(calls[0].body)), { ids: [], lastMessageTimestamp: null, init: false, sortOrder: 'newest', view: 'singleton' });
+    assert.deepStrictEqual(JSON.parse(String(calls[0].body)), { ids: [], lastMessageTimestamp: null, init: true, sortOrder: 'newest' });
     assert.strictEqual(res.status, 200);
 });
 
-test('the newest-messages sync is retried too when the mailbox is locked', async () => {
+test('a request for the latest message takes one regular sync when Mail can return its first page', async () => {
+    const { calls, fetch } = fakeFetch(() => json(200, { newMessages: [{ databaseId: 55 }] }));
+    const res = await fetchMailSearch({ mailboxId: 5, limit: 1 }, { baseUrl: BASE, fetch }, { wait: noWait });
+    assert.strictEqual(calls.length, 1);
+    assert.deepStrictEqual(JSON.parse(String(calls[0].body)), { ids: [], lastMessageTimestamp: null, init: false, sortOrder: 'newest' });
+    assert.deepStrictEqual(res.body, { newMessages: [{ databaseId: 55 }] });
+});
+
+test('a cold inbox still returns the latest message when the Mail UI shows oldest first', async () => {
+    const latest = { databaseId: 55, dateInt: 1770000300 };
+    const replies = [json(428, []), json(200, { newMessages: [] }), json(200, { newMessages: [latest] })];
+    const { calls, fetch } = fakeFetch(url => url.endsWith('/sync') ? replies.shift() : json(200, [{ databaseId: 1 }]));
+    const res = await fetchMailSearch({ mailboxId: 5, limit: 1 }, { baseUrl: BASE, fetch }, { wait: noWait });
+    assert.deepStrictEqual(calls.map(c => JSON.parse(String(c.body)).init), [false, true, false]);
+    assert.equal(JSON.parse(String(calls[2].body)).sortOrder, 'newest');
+    assert.deepStrictEqual(res.body, { newMessages: [latest] });
+});
+
+test('a sync that only populates the cache reads the actual messages once, including mail already seen', async () => {
+    const messages = [{ databaseId: 55, dateInt: 1770000300, flags: { seen: true } }, { databaseId: 9, dateInt: 1770000200, flags: { seen: false } }];
+    const { out, calls } = await run(executeNextcloudMailTool, 'nextcloud_mail_search', { mailboxId: 85, limit: 1 },
+        async (/** @type {string} */ url) => json(200, url.endsWith('/sync') ? { newMessages: [], changedMessages: [] } : messages));
+    assert.deepStrictEqual(calls.map(c => c.method), ['POST', 'GET']);
+    const url = new URL(calls[1].url);
+    assert.strictEqual(url.pathname, '/index.php/apps/mail/api/messages');
+    assert.deepStrictEqual(Object.fromEntries(url.searchParams), { mailboxId: '85', limit: '1', view: 'singleton' });
+    assert.strictEqual(out.count, 1);
+    assert.strictEqual(out.messages[0].id, 55);
+    assert.strictEqual(out.messages[0].flags.seen, true);
+});
+
+test('the most recent message can be in a later batch and already read', async () => {
+    const newMessages = [
+        { databaseId: 7, dateInt: 1770000100, flags: { seen: false } },
+        { databaseId: 9, dateInt: 1770000000, flags: { seen: false } },
+        { databaseId: 42, dateInt: 1770000900, flags: { seen: true } },
+        { databaseId: 44, dateInt: 1770000200, flags: { seen: false } },
+    ];
+    const { out, calls } = await run(executeNextcloudMailTool, 'nextcloud_mail_search', { mailboxId: 85, limit: 1 },
+        async () => json(200, { newMessages }));
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(out.count, 1);
+    assert.strictEqual(out.messages[0].id, 42);
+});
+
+test('the newest-messages sync is retried too when the mailbox is locked, then an empty page is confirmed', async () => {
     let n = 0;
-    const { calls, fetch } = fakeFetch(() => (++n < 2 ? json(409, LOCKED) : json(200, { newMessages: [] })));
+    const { calls, fetch } = fakeFetch(url => (++n < 2 ? json(409, LOCKED) : json(200, url.endsWith('/sync') ? { newMessages: [] } : [])));
     const res = await fetchMailSearch({ mailboxId: 1, limit: 25 }, { baseUrl: BASE, fetch }, { delays: [1], wait: noWait });
     assert.strictEqual(res.status, 200);
-    assert.strictEqual(calls.length, 2);
+    assert.deepStrictEqual(calls.map(c => c.method), ['POST', 'POST', 'GET']);
+    assert.deepStrictEqual(res.body, []);
+});
+
+test('a search keeps its filter and limit when an uncached mailbox needs an initial sync and a new read', async () => {
+    for (const status of [400, 428]) {
+        const replies = [json(status, NOT_CACHED), json(200, { newMessages: [] }), json(200, [{ databaseId: 3 }])];
+        const { calls, fetch } = fakeFetch(() => replies.shift());
+        const res = await fetchMailSearch({ mailboxId: 5, query: 'is:unread', limit: 8 }, { baseUrl: BASE, fetch }, { wait: noWait });
+        assert.deepStrictEqual(calls.map(c => c.method), ['GET', 'POST', 'GET']);
+        assert.strictEqual(calls[0].url, calls[2].url);
+        assert.strictEqual(new URL(calls[2].url).searchParams.get('filter'), 'is:unread');
+        assert.deepStrictEqual(res.body, [{ databaseId: 3 }]);
+    }
+});
+
+test('an unfinished sync is retried within the budget and never treated as an empty inbox', async () => {
+    const { calls, fetch } = fakeFetch(() => json(202, []));
+    const res = await fetchMailSearch({ mailboxId: 5, limit: 8 }, { baseUrl: BASE, fetch }, { delays: [1, 2], wait: noWait });
+    assert.deepStrictEqual(calls.map(c => c.method), ['POST', 'POST', 'POST']);
+    assert.strictEqual(res.status, 202);
+});
+
+test('a failed sync never reads stale mail, and a failed page read never becomes a clean empty result', async () => {
+    for (const syncFails of [true, false]) {
+        const { calls, fetch } = fakeFetch(url => !syncFails && url.endsWith('/sync') ? json(200, { newMessages: [] }) : json(403, {}));
+        const res = await fetchMailSearch({ mailboxId: 5, limit: 8 }, { baseUrl: BASE, fetch }, { wait: noWait });
+        assert.strictEqual(res.status, 403);
+        assert.strictEqual(calls.length, syncFails ? 1 : 2);
+    }
 });
 
 test('a mailbox locked by a running sync is retried after a wait, then answers', async () => {

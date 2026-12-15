@@ -10,10 +10,11 @@
  *   - For fixed steps: "Test, sends nothing" (reads real data, changes and sends nothing) and "Compare with last
  *     month" (no app at all, ./CoworkTaskReplay.tsx).
  */
-import { keptVerdict, plainProblem, stoppedAt, testFailed } from './tryVerdict';
+import { keptVerdict, plainProblem, stoppedAt, testFailed, testStopped } from './tryVerdict';
+import { mailSummary } from './traceModel';
 import CoworkTestProgress from './CoworkTestProgress';
 import CoworkTaskFlow from './CoworkTaskFlow';
-import { Check, TriangleAlert } from 'lucide-react';
+import { Check, CircleStop, FlaskConical, History, TriangleAlert } from 'lucide-react';
 import { triedLines } from '../coworkWiringModel';
 import { isTesting } from '@/api/coworkState';
 import { canTry } from '../coworkPlanModel';
@@ -50,7 +51,7 @@ function leadOf(mode: TaskMode, agentName: string | null, t: TranslateFn): strin
     return t('cowork_task.steps.lead_ai', 'Bee works out the steps on every run. This is what it did last time.');
 }
 
-interface Tested { line: string; ok: boolean; technical: string | null; why?: string }
+interface Tested { line: string; ok: boolean | null; technical: string | null; why?: string }
 
 /** Where a test stopped, in a line that says the same right after it and any time later. */
 const stoppedLine = (test: PlanTryState | null, t: TranslateFn): string => {
@@ -60,15 +61,18 @@ const stoppedLine = (test: PlanTryState | null, t: TranslateFn): string => {
         : t('cowork_task.steps.test_failed', 'The test stopped at a step. Nothing was changed or sent.');
 };
 
+function recentTest(tryState: PlanTryState, plan: PlanState | undefined, t: TranslateFn): Tested {
+    if (testStopped(tryState)) return { line: t('cowork_task.talk.stopped_test', 'Stopped the test. Nothing was changed or sent.'), ok: null, technical: null };
+    const kept = keptVerdict(plan, tryState);
+    return testFailed(plan, tryState)
+        ? { line: stoppedLine(tryState, t), ok: false, why: plainProblem(kept), technical: tryState.error ?? kept?.problems[0] ?? tryState.problems?.[0] ?? null }
+        : { line: t('cowork_task.steps.test_passed', 'Tested just now on your real data. Nothing was changed or sent.'), ok: true, technical: null };
+}
+
 /** How it was tested: the test just made (`here`, while nothing newer happened), else the last one the steps know of. */
 function testedOf({ mode, plan, tryOut, here: tryState = null, lastTest = null, t }: Pick<CoworkTaskStepsProps, 'mode' | 'plan' | 'tryOut' | 'here' | 'lastTest' | 't'>): Tested | null {
     if (mode !== 'steps' || tryOut.error) return null;
-    if (tryState?.done) {
-        // The verdict is the server's once the plan is read again (./tryVerdict.ts).
-        return testFailed(plan, tryState)
-            ? { line: stoppedLine(tryState, t), ok: false, why: plainProblem(keptVerdict(plan)), technical: tryState.error ?? keptVerdict(plan)?.problems[0] ?? null }
-            : { line: t('cowork_task.steps.test_passed', 'Tested just now on your real data. Nothing was changed or sent.'), ok: true, technical: null };
-    }
+    if (tryState?.done) return recentTest(tryState, plan, t);
     return lastTestOf(plan?.tried, !!plan?.upToDate, lastTest, t);
 }
 
@@ -93,15 +97,18 @@ function lastTestOf(tried: PlanState['tried'], approved: boolean, test: PlanTryS
     return { line: t('cowork_task.steps.not_tested', 'Not tested yet: the steps cannot run as they are.'), ok: false, technical };
 }
 
-function TestedLine({ tested, t }: { tested: Tested; t: TranslateFn }) {
-    // A check only for a test that passed: a test that stopped is no tick.
-    const Mark = tested.ok ? Check : TriangleAlert;
+function TestedLine({ tested, test, t }: { tested: Tested; test?: PlanTryState | null; t: TranslateFn }) {
+    const Mark = tested.ok === null ? CircleStop : tested.ok ? Check : TriangleAlert;
+    const reads = test?.done ? test.steps.filter(s => s.status === 'success' && s.mail) : [];
     return (
-        <div className="flex flex-col gap-1" data-testid="cowork-task-tested">
-            <p className={`flex items-start gap-2 text-[14px] ${tested.ok ? 'text-[var(--success-ink)]' : 'text-[var(--warning-ink)]'}`}>
+        <div className="cowork-test-result flex flex-col gap-1" data-testid="cowork-task-tested" data-ok={tested.ok}>
+            <p role="status" className="flex items-start gap-2 text-[14px]">
                 <Mark aria-hidden="true" size={16} className="mt-0.5 flex-shrink-0" /><span>{tested.line}</span>
             </p>
             {tested.why && <p className="m-0 pl-6 text-[14px] text-[var(--text-primary)]" data-testid="cowork-task-tested-why">{tested.why}</p>}
+            {!!reads.length && <ul aria-label={t('cowork_task.trace.mail_checks', 'Mail checks in the test')}>
+                {reads.map(s => <li key={s.id}>{mailSummary(s.mail!, t)}</li>)}
+            </ul>}
             <TechnicalDetails text={tested.technical} t={t} />
         </div>
     );
@@ -125,6 +132,7 @@ interface CoworkTaskStepsProps {
     here?: PlanTryState | null;
     /** The last test of exactly these steps, where it can still be read. */
     lastTest?: PlanTryState | null;
+    problem?: string;
     /** How many runs there are: without one there is nothing to compare with. */
     runs?: number;
     /** Something is on the go: no new test now. */
@@ -142,11 +150,11 @@ function TestAndCompare({ coworkId, plan, tryOut, live, runs = 1, titleOf, reque
     const comparing = start.isPending || (!!started && !state?.done && !error);
     // Without a run there is nothing to compare with.
     const comparable = requested ? requested === 'compare' : runs > 0;
-    const test = <button type="button" className={BTN_QUIET} disabled={live || tryOut.starting || !canTry(plan)} onClick={tryOut.onStart}>{t('cowork_task.steps.test', 'Test, sends nothing')}</button>;
-    const compare = <button type="button" className={BTN_QUIET} disabled={comparing} onClick={() => start.mutate()}>{t('cowork_task.steps.compare', 'Compare with last month')}</button>;
+    const test = <button type="button" className={BTN_QUIET} disabled={live || tryOut.starting || !canTry(plan)} onClick={tryOut.onStart}><FlaskConical aria-hidden="true" size={16} />{t('cowork_task.steps.test', 'Test, sends nothing')}</button>;
+    const compare = <button type="button" className={BTN_QUIET} disabled={comparing} onClick={() => start.mutate()}><History aria-hidden="true" size={16} />{t('cowork_task.steps.compare', 'Compare with last month')}</button>;
     return (
         <div className="flex flex-col gap-2">
-            <div className={ROW_ACTIONS}>
+            <div className={`cowork-test-actions ${ROW_ACTIONS}`}>
                 {requested !== 'compare' && test}
                 {comparable && compare}
             </div>
@@ -174,7 +182,7 @@ function TestRunning({ tryOut, plan, t }: Pick<CoworkTaskStepsProps, 'tryOut' | 
 
 /** What the test that was just made held back: what it would have changed or sent. */
 function HeldBack({ here, t }: Pick<CoworkTaskStepsProps, 'here' | 't'>) {
-    return here?.done ? <CoworkEffectPreview effects={here.steps.filter((s) => s.held && s.status !== 'not_reached')} t={t} /> : null;
+    return here?.done && !testStopped(here) ? <CoworkEffectPreview effects={here.steps.filter((s) => s.held && s.status !== 'not_reached')} t={t} /> : null;
 }
 
 function RequestedOperation(props: CoworkTaskStepsProps) {
@@ -185,7 +193,7 @@ function RequestedOperation(props: CoworkTaskStepsProps) {
     const tested = requested === 'test' ? testedOf({ ...props, mode: 'steps' }) : null;
     const steps = planSteps(plan, t);
     return <div className="grid gap-3">
-        {tested && <TestedLine tested={tested} t={t}/>}
+        {tested && <TestedLine tested={tested} test={props.lastTest} t={t}/>}
         {requested === 'test' && <HeldBack here={here} t={t} />}
         <TestAndCompare requested={requested} plan={plan} coworkId={coworkId} live={live} tryOut={tryOut} titleOf={id => steps.find(step => id === step.id)?.title ?? null} t={t}/>
     </div>;
@@ -205,13 +213,13 @@ function TaskStepsOverview(props: CoworkTaskStepsProps) {
     const titleOf = (id: string) => steps.find((s) => s.id === id)?.title ?? null;
     return (
         <div className="flex flex-col gap-3" data-testid="cowork-task-steps">
-            {!controlsOnly && <><p className={META}>{leadOf(mode, agentName, t)}</p>
-            {steps.length ? <CoworkTaskFlow steps={steps} t={t} /> : <p className={META}>{t('cowork_task.steps.none_yet', 'It has not run yet. After its first run you see here what it did.')}</p>}</>}
-            <NotebookRepair plan={plan} live={live} onRebuild={onRebuild} t={t} />
-            {tested && <TestedLine tested={tested} t={t} />}
-            <HeldBack here={here} t={t} />
-            <MayList may={may} t={t} />
             {fixed && !readOnly && <TestAndCompare coworkId={coworkId} plan={plan} tryOut={tryOut} live={live} runs={runs} titleOf={titleOf} t={t} />}
+            {tested && <TestedLine tested={tested} test={props.lastTest} t={t} />}
+            <HeldBack here={here} t={t} />
+            {!controlsOnly && <><p className={META}>{leadOf(mode, agentName, t)}</p>
+            {steps.length ? <CoworkTaskFlow steps={steps} t={t} problem={props.problem} /> : <p className={META}>{t('cowork_task.steps.none_yet', 'It has not run yet. After its first run you see here what it did.')}</p>}</>}
+            <NotebookRepair plan={plan} live={live} onRebuild={onRebuild} t={t} />
+            <MayList may={may} t={t} />
         </div>
     );
 }

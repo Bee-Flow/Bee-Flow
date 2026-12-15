@@ -7,6 +7,8 @@ import { fixCoworkPlanWiring } from '@/api/coworkPlanApi';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { MomentDoes } from './MomentActions';
+import { mailAdvice } from './mailAdvice';
+import { aboutLastRun } from '../coworkNeedsModel';
 import { isSetting, type OrbView } from './CoworkTaskOrb';
 import { taskMoment, type LiveKind, type MomentFacts, type TaskMoment } from './taskMoment';
 import type { TaskActions } from './useTaskActions';
@@ -52,18 +54,28 @@ function useWiringFix(id: string, say: (line: string) => void, t: TranslateFn) {
 function openPlain(nav: Nav, view: OrbView): void {
     if (isSetting(view)) return nav.openSetting(view);
     if (view === 'steps') return nav.openTab('steps');
+    if (view === 'result') return nav.setView('result');
     if (view === 'budget') return nav.openSetting('uses');
-    return nav.openTab(view === 'history' || view === 'result' ? 'runs' : 'overview');
+    return nav.openTab(view === 'history' ? 'runs' : 'overview');
+}
+
+/** Only use evidence from this plan, and only for an action about the run that produced it. */
+function explainRun(moment: TaskMoment, facts: Facts, t: TranslateFn): TaskMoment {
+    if (moment.kind !== 'fix' && moment.kind !== 'failed') return moment;
+    if (moment.kind === 'fix' && !facts.cards.some(c => aboutLastRun(c) && c.runId === facts.latest?.id)) return moment;
+    const advice = mailAdvice(facts.latest, facts.trace, t);
+    if (!advice || !moment.more.some(a => a.do === 'ask')) return moment;
+    const about = [advice.title, advice.evidence, advice.detail].filter(Boolean).join('. ');
+    return { ...moment, message: advice.title, about, evidence: advice.evidence };
 }
 
 export function useMoment(page: Page): { moment: TaskMoment; does: MomentDoes } {
     const { item, facts, nav, chat, actions, withBee, rebuild } = page;
     const { t, locale } = useTranslation();
     const wiring = useWiringFix(item.id, chat.say, t);
-    const moment = taskMoment(factsOf(page, t, locale));
+    const moment = explainRun(taskMoment(factsOf(page, t, locale)), facts, t);
     const askToFix = () => {
         chat.suggest(t('cowork_task.talk.fix_this', 'Fix this: {what}', { what: moment.about ?? moment.message }));
-        document.querySelector<HTMLTextAreaElement>('.cowork-conversation textarea')?.focus();
     };
     const does: MomentDoes = {
         open: (view) => { if (withBee) nav.setView(view); else openPlain(nav, view); },

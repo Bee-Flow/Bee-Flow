@@ -141,3 +141,16 @@ test('the facet counts are taken from the journey status too', async () => {
     assert.strictEqual(facets.status.awaiting_form, 1, 'chips that counted head statuses would disagree with the rows they filter');
     assert.ok(!facets.status.success, 'neither the head nor the middle leg counts as a finished run');
 });
+
+test('a resumed step stays last even when it reuses an attempt number from an earlier leg', async () => {
+    await journey({ status: 'success' });
+    await pg.query(`INSERT INTO automation_run_steps (run_id, step_id, step_type, attempts, status, started_at) VALUES
+        ('head', 'check', 'ai', 1, 'error', '2026-08-18T14:37:51Z'),
+        ('head', 'check', 'ai', 2, 'error', '2026-08-18T14:37:52Z'),
+        ('leg3', 'check', 'ai', 1, 'success', '2026-08-18T14:40:01Z')`);
+    const steps = await store.getRunStepsForChain('head');
+    assert.deepStrictEqual(steps.map(s => [s.runId, s.attempts, s.status]), [
+        ['head', 2, 'error'],
+        ['leg3', 1, 'success'],
+    ]);
+});

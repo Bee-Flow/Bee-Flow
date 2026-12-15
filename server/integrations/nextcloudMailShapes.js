@@ -1,5 +1,5 @@
 // @typecheck strict
-/** Error text, role and body helpers for the Nextcloud Mail tools. */
+/** Response shapes, error text and body helpers for the Nextcloud Mail tools. */
 
 const MAX_RAW_BODY = 400 * 1024; // the tool trims to 200 KB of text; never strip more than twice that
 
@@ -24,14 +24,36 @@ async function mailError(res, authError, what) {
     return nextcloudHttpError(res, { authError, what: `mail ${what}`, app: 'Mail' });
 }
 
+/** A database id, never an IMAP name or an RFC Message-ID header. @param {unknown} value */
+function isMailId(value) {
+    if (typeof value === 'string' && /^\d+$/.test(value)) value = Number(value);
+    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+/** @param {unknown} m */
+function hasMessageId(m) {
+    if (!m || typeof m !== 'object' || ('error' in m && m.error)) return false;
+    return isMailId(('databaseId' in m ? m.databaseId : null) ?? ('id' in m ? m.id : null));
+}
+
+/** An attachment-only mail is valid. An error envelope or a sign-in page is not. @param {unknown} m */
+function hasMessageBody(m) {
+    if (!m || typeof m !== 'object' || 'error' in m) return false;
+    return ('body' in m && typeof m.body === 'string') || ('bodyPlain' in m && typeof m.bodyPlain === 'string')
+        || ('attachments' in m && Array.isArray(m.attachments));
+}
+
 /**
- * Mail reports the special-use role as a string, an array, or an empty array.
- * @param {{ specialRole?: string | string[], specialUse?: string | string[] }} m
+ * Mail can return 0 or [] when the server does not advertise a special-use role.
+ * INBOX is the case-insensitive reserved IMAP name, unlike translated display names.
+ * @param {{ name?: string, specialRole?: string | string[] | 0, specialUse?: string | string[] }} m
  */
 function normaliseRole(m) {
-    const raw = m.specialRole ?? m.specialUse;
-    const first = Array.isArray(raw) ? raw[0] : raw;
-    return typeof first === 'string' && first ? first.replace(/^\\/, '').toLowerCase() : null;
+    for (const raw of [m.specialRole, m.specialUse]) {
+        const role = Array.isArray(raw) ? raw[0] : raw;
+        if (typeof role === 'string' && role) return role.replace(/^\\/, '').toLowerCase();
+    }
+    return /^inbox$/i.test(m.name ?? '') ? 'inbox' : null;
 }
 
 /**
@@ -83,4 +105,6 @@ function trimBody(text) {
     return text.slice(0, MAX_BODY_BYTES) + '\n\n... [truncated — body too large]';
 }
 
-module.exports = { mailError, normaliseRole, mailBodyText, MAX_BODY_BYTES, readJsonSafe, api, baseHeaders, trimBody };
+module.exports = {
+    mailError, normaliseRole, isMailId, hasMessageId, hasMessageBody, mailBodyText, MAX_BODY_BYTES, readJsonSafe, api, baseHeaders, trimBody,
+};

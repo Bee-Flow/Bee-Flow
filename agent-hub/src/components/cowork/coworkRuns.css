@@ -1,0 +1,215 @@
+/* A single report for a failed run and a compact, expandable history for earlier ones. */
+.cowork-run-report {
+    display: grid;
+    gap: 1.25rem;
+    align-items: start;
+    color: var(--ui-text);
+    font-size: var(--ui-text-md);
+    line-height: 1.5;
+}
+.cowork-run-summary, .cowork-trace, .cowork-run-list:not(:empty) {
+    background: var(--ui-bg-surface);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-lg);
+    box-shadow: var(--cw-shadow);
+}
+.cowork-run-summary {
+    display: grid;
+    gap: 1.125rem;
+    padding: clamp(1rem, 2cqw, 1.5rem);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.cowork-run-report[data-plan="false"] { max-width: 44rem; margin-inline: auto; }
+.cowork-run-stamp, .cowork-run-stamp > span, .cowork-run-diagnosis h3 { display: flex; align-items: center; gap: .45rem; }
+.cowork-run-stamp {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    font-size: var(--ui-text-sm);
+    color: var(--ui-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+.cowork-run-jump {
+    font-weight: 500;
+    color: var(--ui-text);
+    text-decoration: underline;
+    text-decoration-color: var(--ui-border-strong);
+    text-underline-offset: .22em;
+    min-height: 1.75rem;
+}
+.cowork-run-jump:hover { text-decoration-color: currentColor; }
+.cowork-run-diagnosis { display: grid; gap: .6rem; }
+.cowork-run-diagnosis h3 { margin: 0; align-items: flex-start; font-size: var(--ui-text-lg); font-weight: 600; line-height: 1.4; color: var(--ui-danger); }
+.cowork-run-diagnosis svg { margin-top: .125rem; flex: none; }
+.cowork-run-diagnosis p { margin: 0; line-height: 1.6; white-space: pre-wrap; }
+.cowork-run-original { color: var(--ui-text-muted); font-size: var(--ui-text-sm); }
+.cowork-run-original summary { cursor: pointer; font-weight: 500; padding-block: .25rem; }
+.cowork-run-original p { margin: 0; padding: .65rem .85rem; border-inline-start: 2px solid var(--ui-border-strong); white-space: pre-wrap; }
+.cowork-run-summary .cowork-run-review { justify-self: start; gap: .45rem; }
+.cowork-run-summary .cowork-moment-actions { justify-content: flex-start; }
+.cowork-run-summary > .cowork-technical { padding-top: .65rem; border-top: 1px solid var(--ui-border); }
+.cowork-run-summary > .cowork-technical button { color: var(--ui-text-muted); }
+.cowork-trace { min-width: 0; container: trace / inline-size; }
+.cowork-trace-head {
+    display: flex;
+    align-items: center;
+    gap: .625rem;
+    padding: .8rem 1.125rem;
+    border-bottom: 1px solid var(--ui-border);
+}
+.cowork-trace-head h3 { margin: 0; font-size: var(--ui-text-md); font-weight: 600; }
+.cowork-trace-head > span {
+    display: inline-flex;
+    min-width: 1.375rem;
+    height: 1.375rem;
+    padding-inline: .35rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 100px;
+    background: var(--ui-bg-subtle);
+    color: var(--ui-text-muted);
+    font-size: var(--ui-text-xs);
+    font-weight: 550;
+}
+.cowork-trace > p, .cowork-trace-error { margin: 0; padding: 1.125rem; }
+.cowork-trace-list, .cowork-run-list { list-style: none; padding: 0; margin: 0; }
+.cowork-trace-list { padding: .35rem; }
+.cowork-trace-step {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr) max-content 3.75rem;
+    align-items: center;
+    column-gap: .8rem;
+    padding: .425rem .75rem;
+    border-radius: var(--ui-radius-md);
+    font-size: var(--ui-text-md);
+    line-height: 1.4;
+    position: relative;
+}
+.cowork-trace-step:focus { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.cowork-trace-step[data-nested] { margin-inline-start: 1rem; }
+.cowork-trace-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    color: var(--ui-text-muted);
+    background: var(--ui-bg-subtle);
+    border: 1px solid var(--ui-border);
+}
+.cowork-trace-step:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 1.75rem;
+    top: 50%;
+    height: 100%;
+    border-inline-start: 1px solid var(--ui-border);
+}
+.cowork-trace-label { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.cowork-trace-label small { display: block; font-size: var(--ui-text-sm); line-height: 1.45; color: var(--ui-text-subtle); margin-top: .125rem; font-weight: 400; }
+.cowork-trace-state, .cowork-trace-time { color: var(--ui-text-subtle); font-size: var(--ui-text-xs); }
+.cowork-trace-state { display: inline-flex; gap: .3rem; align-items: center; font-weight: 500; }
+.cowork-trace-state svg { flex: none; }
+.cowork-trace-time { font-variant-numeric: tabular-nums; justify-self: end; }
+.cowork-trace-step[data-state="done"] .cowork-trace-state { color: var(--success-ink); }
+.cowork-trace-step:is([data-state="failed"], [data-state="incomplete"]) { background: var(--ui-danger-soft); }
+.cowork-trace-step:is([data-state="failed"], [data-state="incomplete"]) :is(.cowork-trace-state, .cowork-trace-icon) { color: var(--ui-danger); font-weight: 600; }
+.cowork-trace-step:is([data-state="failed"], [data-state="incomplete"]) .cowork-trace-icon { background: var(--ui-bg-surface); border-color: color-mix(in srgb, var(--ui-danger) 24%, transparent); }
+.cowork-trace-step[data-state="partial"] { background: var(--ui-warning-soft); }
+.cowork-trace-step[data-state="partial"] .cowork-trace-state { color: var(--warning-ink); }
+.cowork-trace-step[data-state="live"] { background: var(--ui-info-soft); }
+.cowork-trace-step[data-state="live"] .cowork-trace-state { color: var(--ui-info); }
+.cowork-trace-step:is([data-state="missed"], [data-state="skipped"]) .cowork-trace-label { color: var(--ui-text-muted); }
+
+.cowork-runs { display: grid; min-width: 0; gap: .85rem; container: runs / inline-size; }
+.cowork-runs > span { font-size: var(--ui-text-lg); font-weight: 600; color: var(--ui-text); }
+.cowork-run-entry + .cowork-run-entry { border-top: 1px solid var(--ui-border); }
+.cowork-run-entry { min-width: 0; }
+.cowork-run-button {
+    display: grid;
+    width: 100%;
+    min-height: 3.5rem;
+    grid-template-columns: 8.5rem minmax(6.75rem, auto) minmax(0, 1fr) 1rem;
+    align-items: center;
+    gap: .35rem 1rem;
+    padding: .9rem 1rem;
+    border-radius: var(--ui-radius-md);
+    text-align: start;
+    font-size: var(--ui-text-md);
+    line-height: 1.45;
+}
+.cowork-run-button:hover, .cowork-run-button[aria-expanded="true"] { background: var(--ui-bg-hover); }
+.cowork-run-when, .cowork-run-chevron { color: var(--ui-text-muted); }
+.cowork-run-when { font-variant-numeric: tabular-nums; font-size: var(--ui-text-sm); }
+.cowork-run-badge {
+    display: inline-flex;
+    width: fit-content;
+    gap: .4rem;
+    align-items: center;
+    padding: .2rem .55rem;
+    border-radius: 1rem;
+    font-size: var(--ui-text-xs);
+    font-weight: 550;
+    background: var(--ui-bg-subtle);
+    color: var(--ui-text-muted);
+}
+.cowork-run-badge::before { content: ""; width: .375rem; height: .375rem; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.cowork-run-badge[data-status="done"] { background: var(--ui-success-soft); color: var(--success-ink); }
+.cowork-run-badge[data-status="failed"] { background: var(--ui-danger-soft); color: var(--ui-danger); }
+.cowork-run-badge[data-status="needs"] { background: var(--ui-warning-soft); color: var(--warning-ink); }
+.cowork-run-line { min-width: 0; overflow-wrap: anywhere; }
+.cowork-run-line[data-whole="false"] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cowork-run-body { padding: 1rem; overflow-wrap: anywhere; }
+
+@container (min-width: 55rem) {
+    .cowork-run-report[data-plan="true"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.72fr); }
+    .cowork-run-summary .cowork-moment-actions { display: grid; grid-template-columns: 1fr; }
+    .cowork-run-summary .cowork-moment-actions button { justify-content: center; }
+}
+/* Leave the last step above the dock on a laptop. Let long labels and reports grow naturally. */
+@container cowork (min-width: 55rem) and (max-height: 53.99rem) {
+    .cowork-assignment .cowork-task-guided[data-view="result"] { gap: .75rem; }
+    .cowork-assignment [data-view="result"] .cowork-task-anchor > .cowork-orb { width: 2.75rem; }
+    .cowork-assignment [data-view="result"] .cowork-detail-heading { margin-bottom: .625rem; }
+    .cowork-run-summary { gap: .875rem; padding: 1rem; }
+    .cowork-run-report .cowork-trace-head { padding-block: .625rem; }
+    .cowork-run-report .cowork-trace-step { padding-block: .3125rem; }
+    .cowork-run-report .cowork-trace-label small { margin-top: 0; }
+}
+@container cowork (min-width: 55rem) and (max-height: 46.99rem) {
+    .cowork-assignment .cowork-task-guided[data-view="result"] { gap: .5rem; }
+    .cowork-assignment [data-view="result"] .cowork-task-anchor { padding-block: .125rem; }
+    .cowork-run-summary { gap: .75rem; }
+    .cowork-run-report .cowork-trace-head { padding-block: .5rem; }
+    .cowork-run-report .cowork-trace-step { padding-block: .25rem; }
+    .cowork-run-report .cowork-trace-label small { line-height: 1.35; }
+}
+@container runs (max-width: 40rem) {
+    .cowork-run-button { grid-template-columns: minmax(0, 1fr) auto 1rem; column-gap: .65rem; }
+    .cowork-run-line { grid-column: 1 / -1; grid-row: 2; }
+    .cowork-run-chevron { grid-row: 1; grid-column: 3; }
+    .cowork-run-body { padding: .65rem; }
+}
+@container trace (min-width: 32.01rem) and (max-width: 38rem) {
+    .cowork-run-report .cowork-trace-step { padding-block: .25rem; }
+    .cowork-trace-step {
+        grid-template-columns: 2rem minmax(0, 1fr) max-content 3.125rem;
+        column-gap: .5rem;
+        padding-inline: .5rem;
+    }
+    .cowork-trace-step:not(:last-child)::before { inset-inline-start: 1.5rem; }
+}
+@container trace (max-width: 32rem) {
+    .cowork-trace-step { grid-template-columns: 2rem minmax(0, 1fr) max-content; column-gap: .6rem; row-gap: .3rem; padding: .65rem .5rem; }
+    .cowork-trace-icon { grid-row: 1 / 3; }
+    .cowork-trace-step:not(:last-child)::before { inset-inline-start: 1.5rem; }
+    .cowork-trace-label { grid-column: 2 / -1; }
+    .cowork-trace-state { grid-column: 2; }
+    .cowork-trace-time { grid-column: 3; }
+}
+@container cowork (max-width: 35.99rem) {
+    .cowork-run-report { gap: .875rem; }
+    .cowork-run-summary { gap: .875rem; }
+    .cowork-run-summary .cowork-moment-actions > :is(button, a) { flex: auto; justify-content: center; }
+}

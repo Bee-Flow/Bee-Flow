@@ -93,6 +93,9 @@ export interface World {
     planWaits?: Promise<void>;
     /** How the steps of its run went. */
     trace?: unknown;
+    failTrace?: () => boolean;
+    startRun?: () => { success: boolean } | Promise<{ success: boolean }>;
+    stopRun?: () => { stopped: boolean; what?: string };
     /** Open it again in the same visit: what was typed and said before is still there. */
     sameVisit?: boolean;
     /** The signed-in person, as the shell provides it (none: no session in context). */
@@ -132,13 +135,21 @@ function otherRead(world: World): Record<string, unknown> {
 }
 
 function testResponse(world: World, path: string, method: string, body: unknown) {
-    if (method === 'POST' && path === TASK + '/conversation' && world.conversation) {
+    if (method === 'POST') return writeResponse(world, path, body);
+    if (path.endsWith('/trace') && world.failTrace?.()) return jsonResponse({}, 503);
+    if (world.testProgress && path === TASK + '/plan/try/try-1') return jsonResponse(world.testProgress());
+    return null;
+}
+
+function writeResponse(world: World, path: string, body: unknown) {
+    if (path === TASK + '/conversation' && world.conversation) {
         const reply = world.conversation(body);
         return reply instanceof Response ? reply : jsonResponse(reply);
     }
-    if (method === 'POST' && path.startsWith(TASK + '/proposals/') && world.decide) return world.decide();
-    if (method === 'POST' && path.startsWith(TASK + '/plan/')) return planWriteResponse(world, path);
-    if (world.testProgress && path === TASK + '/plan/try/try-1') return jsonResponse(world.testProgress());
+    if (path.startsWith(TASK + '/proposals/') && world.decide) return world.decide();
+    if (path.startsWith(TASK + '/plan/')) return planWriteResponse(world, path);
+    if (path === TASK + '/run-now') return Promise.resolve(world.startRun?.() ?? { success: true }).then(answer => jsonResponse(answer));
+    if (path === TASK + '/stop') return jsonResponse(world.stopRun?.() ?? { stopped: true });
     return null;
 }
 

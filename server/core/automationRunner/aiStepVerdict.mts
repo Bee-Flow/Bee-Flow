@@ -38,7 +38,7 @@ export interface Contract {
 
 const VERDICT_SCHEMA = Object.freeze({
     type: 'object',
-    description: 'Your own verdict on this step, last. outcome: "done" when you did what the task asks; "nothing_to_do" when you checked and there was genuinely nothing this time (for example no meetings in the period); "failed" when you could not do what the task asks (the data you needed was missing or empty where it should not be, the input made no sense, or a tool errored). reason: at most one short sentence.',
+    description: 'Give your verdict last, based only on the supplied data. Use "done" when you fulfilled the task, "nothing_to_do" for a completed check with no matches (such as no mail or meetings in the period), "failed" if required input is missing, invalid or a required source could not be checked. Never infer an account is disconnected from an empty result or provisioned=false (manual setup). Give at most one short sentence in the task language. Do not guess a cause.',
     properties: {
         outcome: { type: 'string', enum: [...OUTCOMES] },
         reason: { type: 'string', description: 'At most one short sentence.' },

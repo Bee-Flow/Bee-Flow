@@ -59,6 +59,9 @@ describe('coworkTaskModel', () => {
 
     it('puts a run in the one status vocabulary', () => {
         const run = (over: Partial<CoworkRun>) => runStatus({ status: 'success', ...over });
+        const outcome = { kind: 'nothing_to_do', stepId: null, sourceStepId: null };
+        expect(run({ outcome, producedOutput: true })).toBe('nothing');
+        expect(run({ status: 'error', outcome })).toBe('failed');
         expect([run({}), run({ producedOutput: false }), run({ status: 'error' }), run({ status: 'running' }), run({ status: 'waiting' })]).toEqual(['done', 'nothing', 'failed', 'running', 'needs']);
         expect(run({ review: { reason: 'Check this', question: null, summary: null, resolution: null, resolvedBy: null, resolvedAt: null } })).toBe('needs');
     });
