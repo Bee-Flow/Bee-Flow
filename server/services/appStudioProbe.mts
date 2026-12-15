@@ -22,6 +22,7 @@
 /* global window, document */
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { playFileStep, type FileStep, type FilePage } from './appStudioProbeFiles.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -34,7 +35,7 @@ declare global {
     }
 }
 
-export type ProbeStep = { click: string } | { fill: string; value: string } | { waitFor: { node?: string; text?: string } };
+export type ProbeStep = FileStep | { click: string } | { fill: string; value: string } | { waitFor: { node?: string; text?: string } };
 /** Report only the declared test label. Browser diagnostics can contain content from the page. */
 export type InteractionFailure = { index: number; target: string };
 export type ProbeNode = { id: string; type: string; text: string };
@@ -141,7 +142,7 @@ type Page = {
     evaluate<T>(fn: (arg: never) => T, arg?: unknown): Promise<T>;
     locator(selector: string): { first(): { count(): Promise<number>; click(o?: Obj): Promise<void>; fill(v: string, o?: Obj): Promise<void>; selectOption(v: string, o?: Obj): Promise<unknown>; evaluate<T>(fn: (el: Element) => T): Promise<T>; waitFor(o: Obj): Promise<void> } };
     setDefaultTimeout(ms: number): void;
-};
+} & FilePage;
 
 const failure = (index: number, step: ProbeStep, key: string, values: Record<string, string | number>, reason: string): StepFailure => ({ index, step, key, values, reason });
 
@@ -154,6 +155,17 @@ async function awaitDrawn(page: Page, ms: number): Promise<string | null> {
     } catch {
         const loading = await page.evaluate(() => window.__bfProbe?.loading() ?? 'the page did not start').catch(() => 'the page did not answer');
         return loading || 'the page did not report that it was drawn';
+    }
+}
+
+async function tryFiles(page: Page, step: FileStep, index: number): Promise<StepFailure | null> {
+    const node = 'pickFiles' in step ? step.pickFiles : step.download;
+    try {
+        await playFileStep(page, step, STEP_WAIT_MS);
+        return null;
+    } catch {
+        const why = 'Check the file picker, queue, accepted types and expected ZIP name.';
+        return failure(index, step, 'studio_tests.screen_step_failed', { n: index + 1, node, why }, why);
     }
 }
 
@@ -171,6 +183,7 @@ async function runStep(page: Page, step: ProbeStep, index: number): Promise<Step
         }
         return null;
     }
+    if ('pickFiles' in step || 'download' in step) return tryFiles(page, step, index);
     const id = 'click' in step ? step.click : step.fill;
     const target = page.locator(`[data-node-id="${id}"]`).first();
     try {

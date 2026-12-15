@@ -40,6 +40,8 @@ type TextPair = [string, string];
 interface StepFieldDress {
     label?: TextPair;
     hint?: TextPair;
+    /** Optional translation prefix for this field’s enum options. */
+    valueLabelKey?: string;
     /** The reference list a picker field offers instead of its default one (a key of useStepReferences' options). */
     options?: string;
 }

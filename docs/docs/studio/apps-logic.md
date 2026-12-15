@@ -33,7 +33,7 @@ For small labels or markings, turn on **Include photo close-ups** (`photoDetails
 **Ask the AI** or **Read a document**. Choose a model that can read images and set **Read
 documents as** to **Auto** or **Images**. The option is off by default. It can increase image
 token costs. It uses the same model request. Saving an app with this field requires
-app schema version 6.
+app schema version 7.
 
 The model sees the complete photos first. It then gets four overlapping views of the first
 eligible photo, labelled by attachment number and corner. The views show the same subject.

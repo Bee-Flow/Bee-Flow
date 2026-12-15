@@ -6,6 +6,12 @@
  */
 
 export default {
+    "studio_apps_effects.phrase_batch_process": "manages the local file queue",
+    "studio_apps_effects.phrase_pdf_ocr": "reads text from PDF pages",
+    "studio_apps_effects.phrase_pdf_detect_regions": "finds regions in a PDF",
+    "studio_apps_effects.phrase_pdf_redact_regions": "applies or exports PDF redactions",
+    "studio_apps_effects.phrase_zip_files": "creates a ZIP file",
+    "studio_apps_effects.phrase_download_files": "downloads the selected files",
     "studio_apps_effects.nothing_yet": "Nothing happens yet",
     "studio_apps_effects.describe_placeholder": "Describe what should happen…",
     "studio_apps_effects.change_with_ai": "Change with AI",

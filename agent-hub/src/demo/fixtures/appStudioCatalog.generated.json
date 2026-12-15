@@ -6,7 +6,8 @@
         3,
         4,
         5,
-        6
+        6,
+        7
     ],
     "limits": {
         "MAX_SCREENS": 300,
@@ -3128,17 +3129,17 @@
                     },
                     "photoDetails": {
                         "type": "boolean",
-                        "since": 6,
+                        "since": 7,
                         "description": "Four close-ups of the first large photo. Vision in auto or images mode. Off by default. May cost more."
                     },
                     "publicWebQueries": {
                         "type": "binding",
-                        "since": 6,
+                        "since": 7,
                         "description": "Select public queries. With webSearch and sourceReport, bind up to six public strings. Only these queries may leave the app."
                     },
                     "sourceReport": {
                         "type": "boolean",
-                        "since": 6,
+                        "since": 7,
                         "description": "Measure source coverage. Return {value, sourceReport} with file, context and web receipts."
                     },
                     "modelTier": {
@@ -3224,22 +3225,22 @@
                     },
                     "photoDetails": {
                         "type": "boolean",
-                        "since": 6,
+                        "since": 7,
                         "description": "Four close-ups of the first large photo. Vision in auto or images mode. Off by default. May cost more."
                     },
                     "publicWebQueries": {
                         "type": "binding",
-                        "since": 6,
+                        "since": 7,
                         "description": "Select public queries. With webSearch and sourceReport, bind up to six public strings. Only these queries may leave the app."
                     },
                     "sourceReport": {
                         "type": "boolean",
-                        "since": 6,
+                        "since": 7,
                         "description": "Measure source coverage. Return {value, sourceReport} with file, context and web receipts."
                     },
                     "sourceBatches": {
                         "type": "boolean",
-                        "since": 6,
+                        "since": 7,
                         "description": "Plan input batches. Group attachments and promptContext rows without a model call."
                     },
                     "output": {
@@ -3488,7 +3489,7 @@
                     },
                     "recoverable": {
                         "type": "boolean",
-                        "since": 6,
+                        "since": 7,
                         "description": "Resume a locked background run. Use a unique lockKey per operation. An uncertain step needs review."
                     },
                     "onSuccess": {
@@ -3560,17 +3561,22 @@
             "transaction",
             "await_approval",
             "back",
+            "batch_process",
             "break",
             "code",
             "continue",
             "copy_to_clipboard",
             "detect_anomalies",
+            "download_files",
             "focus",
             "forecast",
             "generate_document",
             "http_request",
             "optimize",
             "parallel",
+            "pdf_detect_regions",
+            "pdf_ocr",
+            "pdf_redact_regions",
             "predict",
             "raise_error",
             "return",
@@ -3581,7 +3587,8 @@
             "set_ui",
             "try",
             "wait",
-            "while"
+            "while",
+            "zip_files"
         ],
         "stepSpecs": {
             "navigate": {
@@ -4038,17 +4045,17 @@
                     },
                     "photoDetails": {
                         "type": "boolean",
-                        "since": 6,
+                        "since": 7,
                         "description": "Four close-ups of the first large photo. Vision in auto or images mode. Off by default. May cost more."
                     },
                     "publicWebQueries": {
                         "type": "binding",
-                        "since": 6,
+                        "since": 7,
                         "description": "Select public queries. With webSearch and sourceReport, bind up to six public strings. Only these queries may leave the app."
                     },
                     "sourceReport": {
                         "type": "boolean",
-                        "since": 6,
+                        "since": 7,
                         "description": "Measure source coverage. Return {value, sourceReport} with file, context and web receipts."
                     },
                     "modelTier": {
@@ -4149,22 +4156,22 @@
                     },
                     "photoDetails": {
                         "type": "boolean",
-                        "since": 6,
+                        "since": 7,
                         "description": "Four close-ups of the first large photo. Vision in auto or images mode. Off by default. May cost more."
                     },
                     "publicWebQueries": {
                         "type": "binding",
-                        "since": 6,
+                        "since": 7,
                         "description": "Select public queries. With webSearch and sourceReport, bind up to six public strings. Only these queries may leave the app."
                     },
                     "sourceReport": {
                         "type": "boolean",
-                        "since": 6,
+                        "since": 7,
                         "description": "Measure source coverage. Return {value, sourceReport} with file, context and web receipts."
                     },
                     "sourceBatches": {
                         "type": "boolean",
-                        "since": 6,
+                        "since": 7,
                         "description": "Plan input batches. Group attachments and promptContext rows without a model call."
                     },
                     "output": {
@@ -5137,6 +5144,76 @@
                 "since": 3,
                 "retrySafe": true
             },
+            "batch_process": {
+                "mutatesData": false,
+                "fields": {
+                    "workspace": {
+                        "type": "string",
+                        "maxLen": 60,
+                        "default": "files",
+                        "description": "Shared queue name for this app visit. Start with a letter and use letters, digits or underscores."
+                    },
+                    "operation": {
+                        "type": "enum",
+                        "values": [
+                            "review",
+                            "ocr",
+                            "cancel",
+                            "retry",
+                            "resume",
+                            "select",
+                            "clear"
+                        ],
+                        "default": "review"
+                    },
+                    "index": {
+                        "type": "binding",
+                        "description": "Zero-based queue position for select."
+                    },
+                    "language": {
+                        "type": "enum",
+                        "values": [
+                            "eng",
+                            "nld",
+                            "deu",
+                            "fra",
+                            "nld+eng"
+                        ],
+                        "default": "eng",
+                        "description": "Locally installed OCR language."
+                    },
+                    "scanMode": {
+                        "type": "enum",
+                        "values": [
+                            "auto",
+                            "always",
+                            "never"
+                        ],
+                        "default": "auto",
+                        "description": "Auto reads scans. Always also checks image content on text pages. Choose never to disable OCR."
+                    },
+                    "contacts": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Suggest common contact details such as e-mail addresses, websites and phone numbers."
+                    },
+                    "terms": {
+                        "type": "binding",
+                        "description": "Literal words or phrases, as a list or separated by commas or newlines. No regular expressions."
+                    },
+                    "regions": {
+                        "type": "binding",
+                        "description": "A reusable list of {x,y,width,height,page?,anchor?}. Fractions of the displayed page from its top left. Omit page for all pages. An optional literal anchor must occur on the page."
+                    },
+                    "resultVar": {
+                        "type": "string",
+                        "maxLen": 60,
+                        "description": "Optional app variable for counts or a local handle. File bytes stay in the browser."
+                    }
+                },
+                "since": 7,
+                "retrySafe": false
+            },
             "break": {
                 "mutatesData": false,
                 "fields": {},
@@ -5269,6 +5346,41 @@
                 },
                 "since": 6,
                 "retrySafe": true
+            },
+            "download_files": {
+                "mutatesData": false,
+                "fields": {
+                    "workspace": {
+                        "type": "string",
+                        "maxLen": 60,
+                        "default": "files",
+                        "description": "Shared queue name for this app visit. Start with a letter and use letters, digits or underscores."
+                    },
+                    "source": {
+                        "type": "binding",
+                        "description": "Optional list of Studio file descriptors. Without a source, use this browser workspace."
+                    },
+                    "fileName": {
+                        "type": "binding",
+                        "description": "Suggested ZIP name. Directories and unsafe characters are removed."
+                    },
+                    "include": {
+                        "type": "enum",
+                        "values": [
+                            "approved",
+                            "originals"
+                        ],
+                        "default": "approved",
+                        "description": "Only reviewed, approved PDF copies by default. Choose originals explicitly to package local files of any type."
+                    },
+                    "resultVar": {
+                        "type": "string",
+                        "maxLen": 60,
+                        "description": "Optional app variable for counts or a local handle. File bytes stay in the browser."
+                    }
+                },
+                "since": 7,
+                "retrySafe": false
             },
             "focus": {
                 "mutatesData": false,
@@ -5637,6 +5749,126 @@
                 "since": 3,
                 "retrySafe": true
             },
+            "pdf_detect_regions": {
+                "mutatesData": false,
+                "fields": {
+                    "workspace": {
+                        "type": "string",
+                        "maxLen": 60,
+                        "default": "files",
+                        "description": "Shared queue name for this app visit. Start with a letter and use letters, digits or underscores."
+                    },
+                    "language": {
+                        "type": "enum",
+                        "values": [
+                            "eng",
+                            "nld",
+                            "deu",
+                            "fra",
+                            "nld+eng"
+                        ],
+                        "default": "eng",
+                        "description": "Locally installed OCR language."
+                    },
+                    "scanMode": {
+                        "type": "enum",
+                        "values": [
+                            "auto",
+                            "always",
+                            "never"
+                        ],
+                        "default": "auto",
+                        "description": "Auto reads scans. Always also checks image content on text pages. Choose never to disable OCR."
+                    },
+                    "contacts": {
+                        "type": "boolean",
+                        "default": true,
+                        "description": "Suggest common contact details such as e-mail addresses, websites and phone numbers."
+                    },
+                    "terms": {
+                        "type": "binding",
+                        "description": "Literal words or phrases, as a list or separated by commas or newlines. No regular expressions."
+                    },
+                    "regions": {
+                        "type": "binding",
+                        "description": "A reusable list of {x,y,width,height,page?,anchor?}. Fractions of the displayed page from its top left. Omit page for all pages. An optional literal anchor must occur on the page."
+                    },
+                    "resultVar": {
+                        "type": "string",
+                        "maxLen": 60,
+                        "description": "Optional app variable for counts or a local handle. File bytes stay in the browser."
+                    }
+                },
+                "since": 7,
+                "retrySafe": false
+            },
+            "pdf_ocr": {
+                "mutatesData": false,
+                "fields": {
+                    "workspace": {
+                        "type": "string",
+                        "maxLen": 60,
+                        "default": "files",
+                        "description": "Shared queue name for this app visit. Start with a letter and use letters, digits or underscores."
+                    },
+                    "language": {
+                        "type": "enum",
+                        "values": [
+                            "eng",
+                            "nld",
+                            "deu",
+                            "fra",
+                            "nld+eng"
+                        ],
+                        "default": "eng",
+                        "description": "Locally installed OCR language."
+                    },
+                    "scanMode": {
+                        "type": "enum",
+                        "values": [
+                            "auto",
+                            "always",
+                            "never"
+                        ],
+                        "default": "auto",
+                        "description": "Auto reads scans. Always also checks image content on text pages. Choose never to disable OCR."
+                    },
+                    "shareText": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Ask the person before returning the selected document text and coordinates to resultVar. Off keeps text private to the editor."
+                    },
+                    "resultVar": {
+                        "type": "string",
+                        "maxLen": 60,
+                        "description": "Optional app variable for counts or a local handle. File bytes stay in the browser."
+                    }
+                },
+                "since": 7,
+                "retrySafe": false
+            },
+            "pdf_redact_regions": {
+                "mutatesData": false,
+                "fields": {
+                    "workspace": {
+                        "type": "string",
+                        "maxLen": 60,
+                        "default": "files",
+                        "description": "Shared queue name for this app visit. Start with a letter and use letters, digits or underscores."
+                    },
+                    "regions": {
+                        "type": "binding",
+                        "description": "Additional {x,y,width,height,page?,anchor?} templates to review before export. Omit to build an approved copy."
+                    },
+                    "resultVar": {
+                        "type": "string",
+                        "maxLen": 60,
+                        "description": "Optional app variable for counts or a local handle. File bytes stay in the browser."
+                    }
+                },
+                "since": 7,
+                "retrySafe": false
+            },
             "predict": {
                 "mutatesData": true,
                 "fields": {
@@ -5960,6 +6192,41 @@
                 },
                 "since": 3,
                 "retrySafe": true
+            },
+            "zip_files": {
+                "mutatesData": false,
+                "fields": {
+                    "workspace": {
+                        "type": "string",
+                        "maxLen": 60,
+                        "default": "files",
+                        "description": "Shared queue name for this app visit. Start with a letter and use letters, digits or underscores."
+                    },
+                    "source": {
+                        "type": "binding",
+                        "description": "Optional list of Studio file descriptors. Without a source, use this browser workspace."
+                    },
+                    "fileName": {
+                        "type": "binding",
+                        "description": "Suggested ZIP name. Directories and unsafe characters are removed."
+                    },
+                    "include": {
+                        "type": "enum",
+                        "values": [
+                            "approved",
+                            "originals"
+                        ],
+                        "default": "approved",
+                        "description": "Only reviewed, approved PDF copies by default. Choose originals explicitly to package local files of any type."
+                    },
+                    "resultVar": {
+                        "type": "string",
+                        "maxLen": 60,
+                        "description": "Optional app variable for counts or a local handle. File bytes stay in the browser."
+                    }
+                },
+                "since": 7,
+                "retrySafe": false
             }
         },
         "clientStepKinds": [
@@ -5978,11 +6245,16 @@
             "switch",
             "call_action",
             "back",
+            "batch_process",
             "break",
             "continue",
             "copy_to_clipboard",
+            "download_files",
             "focus",
             "parallel",
+            "pdf_detect_regions",
+            "pdf_ocr",
+            "pdf_redact_regions",
             "raise_error",
             "return",
             "scroll_to",
@@ -5990,7 +6262,8 @@
             "set_ui",
             "try",
             "wait",
-            "while"
+            "while",
+            "zip_files"
         ],
         "dataMutatingStepKinds": [
             "run_automation",

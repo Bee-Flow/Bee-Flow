@@ -1,5 +1,11 @@
 {
   "translations": {
+    "studio_apps_effects.phrase_batch_process": "beheert de lokale bestandswachtrij",
+    "studio_apps_effects.phrase_pdf_ocr": "leest tekst van PDF-pagina’s",
+    "studio_apps_effects.phrase_pdf_detect_regions": "zoekt gebieden in een PDF",
+    "studio_apps_effects.phrase_pdf_redact_regions": "past wisvlakken toe of exporteert de kopie",
+    "studio_apps_effects.phrase_zip_files": "maakt een ZIP-bestand",
+    "studio_apps_effects.phrase_download_files": "downloadt de geselecteerde bestanden",
     "studio_apps_effects.nothing_yet": "Er gebeurt nog niets",
     "studio_apps_effects.describe_placeholder": "Beschrijf wat er moet gebeuren…",
     "studio_apps_effects.change_with_ai": "Aanpassen met AI",

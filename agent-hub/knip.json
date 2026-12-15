@@ -24,7 +24,8 @@
   ],
   "project": [
     "src/**/*.{js,jsx,ts,tsx,mjs}",
-    "scripts/**/*.mjs"
+    "scripts/**/*.mjs",
+    "vite.localDocuments.mjs"
   ],
   "vite": false,
   "vitest": false,

@@ -140,6 +140,28 @@ is drawn (a part still shows a loading state) is not a pass: the test says what 
 When an action a click starts stops, the result says which step of the steps it was, which part of the
 screen was clicked and which step of the action stopped.
 
+### Test a file collection
+
+For a [local file collection](./apps-local-files.md), add **Choose test files** to a screen journey.
+Choose a local file picker set to **Collect only** and enter up to 25 comma-separated names ending in
+`.txt`, `.csv`, `.json` or `.pdf`. Set the picker to accept these types. The test generates sample contents
+in memory. Paths, URLs and real files are excluded.
+
+Add **Check ZIP download** for a file queue on the same workspace with **Original files** enabled.
+The isolated browser confirms this local operation, checks the suggested file name and successful
+download, and discards the ZIP. Add an expectation for the file names in the queue. This is the
+corresponding journey for a screen test in `app_upsert_test`.
+
+```json
+[
+  { "pickFiles": "cmp_pick", "files": ["one.txt", "two.csv"] },
+  { "download": "cmp_list", "name": "documents.zip" }
+]
+```
+
+These steps are available on native screens. Test PDF rendering, OCR and the content of redacted
+copies in the web app. The isolated screen renderer does not run the PDF or OCR workers.
+
 ### The look of a screen
 
 With **Compare the page with a look a person approved** the page is written down as text (every element,

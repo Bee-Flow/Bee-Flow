@@ -21,6 +21,11 @@ export const EXTENSION_STEP_KINDS = Object.freeze({
         "retrySafe": true,
         "server": false
     },
+    "batch_process": {
+        "childSlots": [],
+        "retrySafe": false,
+        "server": false
+    },
     "break": {
         "childSlots": [],
         "retrySafe": true,
@@ -45,6 +50,11 @@ export const EXTENSION_STEP_KINDS = Object.freeze({
         "childSlots": [],
         "retrySafe": true,
         "server": true
+    },
+    "download_files": {
+        "childSlots": [],
+        "retrySafe": false,
+        "server": false
     },
     "focus": {
         "childSlots": [],
@@ -79,6 +89,21 @@ export const EXTENSION_STEP_KINDS = Object.freeze({
             }
         ],
         "retrySafe": true,
+        "server": false
+    },
+    "pdf_detect_regions": {
+        "childSlots": [],
+        "retrySafe": false,
+        "server": false
+    },
+    "pdf_ocr": {
+        "childSlots": [],
+        "retrySafe": false,
+        "server": false
+    },
+    "pdf_redact_regions": {
+        "childSlots": [],
+        "retrySafe": false,
         "server": false
     },
     "predict": {
@@ -148,6 +173,11 @@ export const EXTENSION_STEP_KINDS = Object.freeze({
             }
         ],
         "retrySafe": true,
+        "server": false
+    },
+    "zip_files": {
+        "childSlots": [],
+        "retrySafe": false,
         "server": false
     }
 });

@@ -5,9 +5,9 @@
  * install already reads (it would read the word's definitions and drop what it does not know).
  *
  * The words are every entry of the since index (schemaSince.mts) with its version: component
- * types, props, enum values, keys, binding kinds and step kinds. Versions 3 through 5
- * have shipped, pinned by their counts and sorted hashes. The release v2026.12.14
- * reads version 5. Add new words to the version 6 list until that version ships.
+ * types, props, enum values, keys, binding kinds and step kinds. Versions 3 through 6
+ * have shipped, pinned by their counts and sorted hashes. The release v2026.12.15
+ * reads version 6. Add new words to the version 7 list until that version ships.
  *
  * Run: cd server && node --require ./testUtils/registerFeatures.js --test appStudio/schemaWords.freeze.test.js
  */
@@ -42,10 +42,11 @@ const RELEASED = Object.freeze({
     3: { count: 239, sha256: 'aba3e88e488516f424c7692b1a081a9bf0c8df469768cc99f7c0f8b252b9c3de' },
     4: { count: 12, sha256: '857748c78c83978b4faf5ab2789de6747879df4c09f8988aa7845992a4038b1e' },
     5: { count: 32, sha256: 'ca98af5e1e7a4099fcf3dd51ff3e5aa97737f107af6164a42706a4c74531978a' },
+    6: { count: 9, sha256: '2ce5f5913105c8012f95854233d92c04f1ccfb5244e57f72552472fca9b6d68e' },
 });
 
 /** The version being built: every word, in full. A new definition word of this release is added here. */
-const VERSION_6 = Object.freeze([
+const VERSION_7 = Object.freeze([
     'actionFields.ai_extract.photoDetails',
     'actionFields.ai_extract.publicWebQueries',
     'actionFields.ai_extract.sourceReport',
@@ -54,7 +55,9 @@ const VERSION_6 = Object.freeze([
     'actionFields.ai_generate.sourceBatches',
     'actionFields.ai_generate.sourceReport',
     'actionFields.sequence.recoverable',
-    'componentTypes.analysis_result',
+    'componentTypes.file_batch_queue',
+    'componentTypes.file_dropzone',
+    'componentTypes.pdf_redaction_editor',
     'stepFields.ai_extract.photoDetails',
     'stepFields.ai_extract.publicWebQueries',
     'stepFields.ai_extract.sourceReport',
@@ -62,18 +65,16 @@ const VERSION_6 = Object.freeze([
     'stepFields.ai_generate.publicWebQueries',
     'stepFields.ai_generate.sourceBatches',
     'stepFields.ai_generate.sourceReport',
-    'stepFields.detect_anomalies.guard',
-    'stepFields.forecast.guard',
-    'stepFields.optimize.guard',
-    'stepFields.predict.guard',
-    'stepKinds.detect_anomalies',
-    'stepKinds.forecast',
-    'stepKinds.optimize',
-    'stepKinds.predict',
+    'stepKinds.batch_process',
+    'stepKinds.download_files',
+    'stepKinds.pdf_detect_regions',
+    'stepKinds.pdf_ocr',
+    'stepKinds.pdf_redact_regions',
+    'stepKinds.zip_files',
 ]);
 
 test('the newest version this server reads is the one being built', () => {
-    assert.equal(SCHEMA_VERSION_CURRENT, 6);
+    assert.equal(SCHEMA_VERSION_CURRENT, 7);
 });
 
 test('a released version keeps its words', () => {
@@ -85,8 +86,8 @@ test('a released version keeps its words', () => {
     }
 });
 
-test('the words of version 6 are exactly the listed ones', () => {
-    assert.deepEqual(wordsByVersion().get(6) || [], [...VERSION_6].sort());
+test('the words of version 7 are exactly the listed ones', () => {
+    assert.deepEqual(wordsByVersion().get(7) || [], [...VERSION_7].sort());
 });
 
 test('no word claims a version this server does not read', () => {

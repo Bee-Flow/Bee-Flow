@@ -18,6 +18,7 @@ const {
     FORMULA_SCOPE_ROOTS,
     COMPONENT_SPECS, COMPONENT_TYPES,
 } = require('../componentSpecs');
+const { validWorkspace } = require('../../shared/appDefinition/localFiles.mjs');
 const { valueTypeOf, isCleanValue, isAssetRef } = require('../componentSpecs/valueTypes');
 const { isObject, pickClosestId } = require('./shared');
 const { validateFormula } = require('./formulas');
@@ -36,11 +37,7 @@ const { isColorOrRoleValue } = require('../componentSpecs/colorValue');
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-// ---------------------------------------------------------------------------
-// Per-prop value checks driven by COMPONENT_SPECS
-// ---------------------------------------------------------------------------
-
-/**
+/** Per-prop value checks driven by COMPONENT_SPECS.
  * @param {string} key
  * @param {string} path
  */
@@ -58,6 +55,7 @@ function validatePropValue(key, fs, value, path, ctx) {
         case 'markdown':
         case 'icon': {
             if (typeof value !== 'string') { pushE({ code: 'prop.type', severity: 'error', path, message: `\`${key}\` must be a string (got ${typeof value}).`, hint: 'Pass a plain string.' }); return; }
+            if (key === 'workspace' && value && !validWorkspace(value)) pushE({ code: 'prop.type', severity: 'error', path, message: 'Invalid workspace name.', hint: 'Start with a letter, then use letters, digits or underscores.' });
             const maxLen = fs.maxLen || LIMITS.MAX_STRING;
             if (value.length > maxLen) pushE({ code: 'prop.too_long', severity: 'error', path, message: `\`${key}\` is ${value.length} chars — the maximum is ${maxLen}.`, hint: 'Shorten the text.' });
             if (fs.required && !value) pushE({ code: 'prop.required', severity: 'error', path, message: `\`${key}\` must be a non-empty string.`, hint: 'Provide a value.' });

@@ -9,6 +9,7 @@
 
 'use strict';
 
+const { validWorkspace } = require('../../shared/appDefinition/localFiles.mjs');
 const { LIMITS, FORMULA_SCOPE_ROOTS } = require('../componentSpecs');
 const { pickClosestId } = require('../../utils/closestId.mts');
 const { isObject } = require('./shared');
@@ -91,6 +92,7 @@ function checkReferenceField(a) {
 function checkString(a) {
     const { field, fs, value } = a;
     if (typeof value !== 'string') { invalid(a, `\`${field}\` must be a string.`, 'Pass a plain string.'); return; }
+    if (field === 'workspace' && value && !validWorkspace(value)) invalid(a, 'Invalid workspace name.', 'Start with a letter, then use letters, digits or underscores.');
     if (fs.maxLen && value.length > fs.maxLen) invalid(a, `\`${field}\` is ${value.length} chars — the maximum is ${fs.maxLen}.`, 'Shorten it.');
     if (fs.type === 'url') {
         let ok = false; try { ok = new URL(value).protocol === 'https:'; } catch { ok = false; }

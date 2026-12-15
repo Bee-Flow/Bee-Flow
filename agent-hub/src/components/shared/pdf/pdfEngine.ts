@@ -10,7 +10,7 @@ import type { PdfDocHandle, PdfPageHandle, RenderJob } from './pdfTypes';
 type PdfJs = typeof import('pdfjs-dist');
 let engine: Promise<PdfJs> | null = null;
 
-function loadEngine(): Promise<PdfJs> {
+export function loadEngine(): Promise<PdfJs> {
     if (!engine) {
         engine = (async () => {
             const [pdfjs, worker] = await Promise.all([

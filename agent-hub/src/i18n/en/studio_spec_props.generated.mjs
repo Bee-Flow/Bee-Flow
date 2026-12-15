@@ -6,6 +6,20 @@
  */
 
 export default {
+    "studio_spec_props.workspace": "File queue name",
+    "studio_spec_props.maxFiles": "Maximum files",
+    "studio_spec_props.maxFileMB": "Maximum MB per file",
+    "studio_spec_props.allowFolder": "Allow folders",
+    "studio_spec_props.process": "After selection",
+    "studio_spec_props.language": "Recognition language",
+    "studio_spec_props.scanMode": "Text recognition",
+    "studio_spec_props.contacts": "Detect contact details",
+    "studio_spec_props.terms": "Search terms",
+    "studio_spec_props.regions": "Region templates",
+    "studio_spec_props.allowRemove": "Allow removal",
+    "studio_spec_props.downloadMode": "ZIP contents",
+    "studio_spec_props.allowTemplates": "Reuse manual regions",
+    "studio_spec_props.showText": "Show recognized text",
     "studio_spec_props.quantityKey": "Quantity",
     "studio_spec_props.unitCostKey": "Unit cost",
     "studio_spec_props.unitKey": "Unit",

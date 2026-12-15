@@ -14,6 +14,8 @@ import type { JourneyStep, ScreenNodeInfo, StepKind } from './screenSpec';
 const STEP_WORDS: Array<[StepKind, string, string]> = [
     ['click', 'studio_tests.step_click', 'Click'],
     ['fill', 'studio_tests.step_fill', 'Type into'],
+    ['pickFiles', 'studio_files.test_pick', 'Choose test files'],
+    ['download', 'studio_files.test_download', 'Check ZIP download'],
     ['waitNode', 'studio_tests.step_wait_node', 'Wait for'],
     ['waitText', 'studio_tests.step_wait_text', 'Wait for the text'],
 ];
@@ -86,11 +88,16 @@ export default function JourneyEditor({ steps, nodes, disabled, onChange }: Prop
                                     wrapperClassName="min-w-[9.5rem]" aria-label={t('studio_tests.step_kind', 'What the step does')} value={s.kind} disabled={disabled}
                                     onChange={(e) => set(i, { kind: e.target.value as StepKind, value: '' })}
                                 >
-                                    {STEP_WORDS.map(([kind, key, english]) => <option key={kind} value={kind}>{t(key, english)}</option>)}
+                                    {STEP_WORDS.filter(([kind]) => nodes || (kind !== 'pickFiles' && kind !== 'download')).map(([kind, key, english]) => <option key={kind} value={kind}>{t(key, english)}</option>)}
                                 </Select>
                                 <div className="min-w-0 flex-1">
                                     <Target step={s} nodes={nodes} labels={labels} disabled={disabled} patch={p => set(i, p)} />
                                 </div>
+                                {(s.kind === 'pickFiles' || s.kind === 'download') && <div className="min-w-0 flex-1">
+                                    <TextField aria-label={t('studio_files.test_names', 'Test file names')} maxLength={2000}
+                                        placeholder={s.kind === 'pickFiles' ? 'one.txt, two.csv' : 'documents.zip'}
+                                        value={s.value} disabled={disabled} onChange={(e) => set(i, { value: e.target.value })} />
+                                </div>}
                                 {s.kind === 'fill' && <div className="min-w-0 flex-1">
                                     <TextField aria-label={t('studio_tests.step_value', 'What is typed')} maxLength={500} value={s.value} disabled={disabled} onChange={(e) => set(i, { value: e.target.value })} />
                                 </div>}

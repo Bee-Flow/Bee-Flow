@@ -7,6 +7,7 @@ import { defineConfig, loadEnv } from 'vite'
 import { appCodeRuntime } from './vite.appCodeRuntime.mjs'
 import { cmsReactRuntime } from './vite.cmsReactRuntime.mjs'
 import { shareEnglishLessons } from './vite.englishCatalogue.mjs'
+import { localDocuments } from './vite.localDocuments.mjs'
 import { lucideEntryTest } from './vite.lucideChunks.mjs'
 
 // Loaded only for a CI shard, so `vite build` and local test runs never import vitest/node.
@@ -175,6 +176,7 @@ export default defineConfig(({ mode }) => {
         plugins: [
             react(),
             monacoSelfHost(),
+            localDocuments(),
             shareEnglishLessons(),
             devRuntimeConfigStub(),
             // `virtual:cms-react-runtime`: the self-hosted React of the CMS's
