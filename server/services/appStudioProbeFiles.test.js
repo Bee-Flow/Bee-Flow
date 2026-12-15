@@ -60,7 +60,9 @@ test('fixtures are generated in memory and a mismatched download fails and is di
     await playFileStep(page, pick, 200);
     assert.deepEqual(files.map(f => f.name), pick.files);
     assert.ok(files.every(f => Buffer.isBuffer(f.buffer) && f.buffer.length > 0));
-    assert.equal(files[2].buffer.subarray(0, 5).toString(), '%PDF-');
+    const pdf = await require('pdf-lib').PDFDocument.load(files[2].buffer, { updateMetadata: false });
+    assert.equal(pdf.getPageCount(), 1);
+    assert.deepEqual(pdf.getPage(0).getSize(), { width: 200, height: 200 });
     await assert.rejects(playFileStep(page, download, 200), /expected ZIP/);
     assert.equal(deleted, true);
 });

@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { validFixture } from '../shared/appDefinition/localFiles.mjs';
 
 /** Screen tests only. A file selection contains bare fixture names. There is
@@ -18,10 +19,19 @@ export interface FilePage {
     waitForEvent(name: 'download', o: { timeout: number }): Promise<Download>;
 }
 
+// The frontend also typechecks the journey contract with only its own
+// dependencies installed. Load the server PDF writer only for a PDF fixture.
+const nodeRequire = createRequire(import.meta.url);
+interface SamplePdf {
+    addPage(size: [number, number]): { drawText(text: string): void };
+    save(): Promise<Uint8Array>;
+}
+type PdfWriter = { PDFDocument: { create(options: { updateMetadata: boolean }): Promise<SamplePdf> } };
+
 async function fixture(name: string): Promise<Fixture> {
     if (!validFixture(name)) throw new Error('Invalid fixture name');
     if (/\.pdf$/i.test(name)) {
-        const { PDFDocument } = await import('pdf-lib');
+        const { PDFDocument } = nodeRequire('pdf-lib') as PdfWriter;
         const doc = await PDFDocument.create({ updateMetadata: false });
         doc.addPage([200, 200]).drawText('Sample');
         return { name, mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) };
