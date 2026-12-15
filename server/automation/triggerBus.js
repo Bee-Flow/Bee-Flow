@@ -204,37 +204,15 @@ async function runDeclaredSource(sub, passCtx) {
 }
 
 /**
- * Resolve the session-shaped credentials a polling handler needs.
- *
- * Source order:
- *   1. automationAuth vault (`automation_credentials` table) — long-lived,
- *      auto-refreshing tokens. Works for users who connected after the
- *      vault feature shipped.
- *   2. user_sessions row — same store the chat path uses via `req.session`.
- *      This is the canonical source for users who connected before the
- *      vault existed; their tokens never landed in automation_credentials.
- *
- * Both paths return the same shape: `{ accessToken, refreshToken,
- *   oauthProvider, automationProviders, _source }`. The `_source` tag lets
- * the diagnose endpoint show the user where their credentials came from
- * ("vault" / "session") so they understand whether the Integrations page
- * needs a re-connect.
- *
- * Note: the user_sessions fallback is not gated by a flag — when a user has working chat-side Gmail tokens
- * but an empty vault, we should ALWAYS use them rather than silently
- * failing the trigger. The trade-off: when their browser session expires,
- * the poller goes dark until they sign in again. Opportunistic vault
- * migration is a separate, future cleanup.
+ * Prefer vault tokens, retaining the Nextcloud connector binding for hybrid
+ * accounts. Connector-only accounts can poll through the ExApp without OAuth.
+ * Otherwise try the active browser session when legacy auth is enabled, then
+ * fall back to a Nextcloud app-password identity. Diagnostics use _source to
+ * distinguish these paths without inspecting credentials.
  * @param {string} userId
+ * @returns {Promise<import('./triggerBus/escalation').TriggerSession | null>}
  */
 async function loadSession(userId) {
-    // Connector-bound users authenticate to NC via the ExApp reverse proxy
-    // (HMAC-signed, no bearer token). Resolve their instance binding up front
-    // so it can be merged into whichever credential path wins below. Without
-    // it, nextcloudClient.resolveAuth has nothing to route through AND the
-    // polling pass skips them entirely (loadSession → null → "no credentials"),
-    // so every NC poller stays dark for the primary hosting model. getUser
-    // returns raw columns, so the uid is `nc_uid` (snake_case).
     let connectorFields = null;
     let passwordIdentity = null;
     try {
@@ -250,7 +228,6 @@ async function loadSession(userId) {
         }
     } catch (err) { fallback('automation/triggerBus:loadSession#2', err); /* non-fatal — fall through to token paths */ }
 
-    // 1) Vault first.
     try {
         const automationAuth = _deps.automationAuth();
         const built = await automationAuth.buildUserAuth(userId, {
@@ -272,9 +249,6 @@ async function loadSession(userId) {
         log.warn(`[TriggerBus] vault session lookup failed for user ${userId}: ${/** @type {Error} */ (err).message}`);
     }
 
-    // 1.5) Connector-bound users have no bearer token — return the connector
-    // identity directly so resolveAuth routes through /nc/* and the polling
-    // pass actually runs their NC triggers.
     if (connectorFields) {
         return { ...connectorFields, automationProviders: {}, _source: 'connector' };
     }
@@ -287,9 +261,6 @@ async function loadSession(userId) {
 
 /** @param {string} userId */
 async function legacySession(userId) {
-    // 2) user_sessions fallback. Same shape as req.session for the chat path:
-    //    { user: { id, ... }, accessToken, refreshToken, oauthProvider, ... }
-    //    (connector-bound users already returned above at step 1.5.)
     const { pool } = require('../db');
     try {
         const { rows } = await pool.query(

@@ -124,7 +124,9 @@ test('reject fails the run, marks its paused step row rejected and emits run.fai
 test('approve with respond "created" answers 202 with the continuation\'s id at once', { timeout: 10_000 }, async () => {
     // A loaded host can spend longer than a timer threshold before it
     // reaches the continuation. Prove the order by holding it open.
-    const gate = Promise.withResolvers();
+    /** @type {() => void} */
+    let release;
+    const gate = new Promise(resolve => { release = () => resolve(undefined); });
     try {
         await withPatched(async () => {
             const { code, body } = await decide({ approval: APPROVAL, run: { ...RUN }, deciderId: 'owner', decision: 'approve', source: 'builder', respond: 'created' });
@@ -135,9 +137,9 @@ test('approve with respond "created" answers 202 with the continuation\'s id at 
             const parent = calls.updateRun.filter((c) => c.id === 'leg2').at(-1);
             assert.strictEqual(parent.u.status, 'success');
             assert.match(parent.u.summary, /leg3/);
-        }, gate.promise);
+        }, gate);
     } finally {
-        gate.resolve(undefined);
+        release();
     }
 });
 

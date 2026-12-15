@@ -378,24 +378,9 @@ export default defineConfig(({ mode }) => {
             // Allow reading the repo-root shared/ dir (the isomorphic
             // expression engine) from the agent-hub dev server.
             fs: { allow: ['..'] },
-            proxy: {
-                '/agents': {
-                    target: `http://127.0.0.1:${SERVER_PORT}`,
-                    changeOrigin: true
-                },
-                '/auth': {
-                    target: `http://127.0.0.1:${SERVER_PORT}`,
-                    changeOrigin: true
-                },
-                '/ai': {
-                    target: `http://127.0.0.1:${SERVER_PORT}`,
-                    changeOrigin: true
-                },
-                '/api': {
-                    target: `http://127.0.0.1:${SERVER_PORT}`,
-                    changeOrigin: true
-                }
-            }
+            proxy: Object.fromEntries(['/agents', '/auth', '/ai', '/api'].map(prefix => [
+                prefix, { target: `http://127.0.0.1:${SERVER_PORT}`, changeOrigin: true },
+            ])),
         }
     }
 })

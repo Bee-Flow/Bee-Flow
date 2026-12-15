@@ -17,18 +17,20 @@ afterEach(() => {
 });
 
 /** @param {import('node:test').TestContext} t */
-function withoutLogin(t) {
+function identityFixture(t) {
     process.env.AUTOMATION_AUTH_LEGACY = '0';
     const member = { id: 'offline', provider: 'local', organizationId: 'one', role: 'user', status: 'active', appPassword: { encrypted: 'fixture' } };
     const account = t.mock.method(userStore, 'getUser', async () => member);
     const vault = t.mock.method(auth, 'buildUserAuth', async () => null);
-    const legacy = t.mock.method(pool, 'query', async () => ({ rows: [] }));
+    // A warm login is available even when legacy auth must ignore it.
+    const sess = { accessToken: 'fixture', oauthProvider: 'microsoft' };
+    const legacy = t.mock.method(pool, 'query', async () => ({ rows: [{ sess }] }));
     t.mock.method(integrations, 'resolveEnabledIntegrations', async () => ['nextcloud-notifications']);
     return { member, account, vault, legacy };
 }
 
 test('an app password permits a headless Nextcloud identity without copying encrypted credentials or borrowing a login', async t => {
-    const { member, legacy } = withoutLogin(t);
+    const { member, legacy } = identityFixture(t);
     const poll = await loadSession(member.id);
     assert.equal(poll?._source, 'app-password');
     assert.equal(poll?.user?.id, member.id);
@@ -46,7 +48,7 @@ test('an app password permits a headless Nextcloud identity without copying encr
 });
 
 test('revocation, suspension and missing accounts do not create a password session', async t => {
-    const { member, account, legacy } = withoutLogin(t);
+    const { member, account, legacy } = identityFixture(t);
     for (const row of [{ ...member, appPassword: null }, { ...member, status: 'suspended' }, null]) {
         account.mock.mockImplementation(async () => row);
         assert.equal(await loadSession(member.id), null);
@@ -56,17 +58,22 @@ test('revocation, suspension and missing accounts do not create a password sessi
 });
 
 test('connector and OAuth retain priority and app credentials do not overwrite a legacy provider session', async t => {
-    const { member, account, vault, legacy } = withoutLogin(t);
+    const { member, account, vault, legacy } = identityFixture(t);
+    process.env.AUTOMATION_AUTH_LEGACY = '1';
     account.mock.mockImplementation(async () => ({ ...member, provider: 'nextcloud_connector', nc_uid: 'nc-1' }));
     assert.equal((await loadSession(member.id))?._source, 'connector');
     assert.equal((await resolveUserSession(member.id))?.connectorNcUid, 'nc-1');
-    vault.mock.mockImplementation(async () => ({ accessToken: 'fixture', oauthProvider: 'google' }));
-    assert.equal((await loadSession(member.id))?._source, 'vault');
+    vault.mock.mockImplementation(async () => ({
+        userId: member.id, accessToken: 'fixture', oauthProvider: 'google',
+        refreshToken: null, expiresAt: null, oauthScope: null, automationProviders: {},
+    }));
+    const hybrid = await loadSession(member.id);
+    assert.equal(hybrid?._source, 'vault');
+    assert.equal(hybrid?.connectorNcUid, 'nc-1');
     assert.equal((await resolveUserSession(member.id))?.oauthProvider, 'google');
+    assert.equal(legacy.mock.callCount(), 0);
     account.mock.mockImplementation(async () => member);
     vault.mock.mockImplementation(async () => null);
-    process.env.AUTOMATION_AUTH_LEGACY = '1';
-    legacy.mock.mockImplementation(async () => ({ rows: [{ sess: { accessToken: 'fixture', oauthProvider: 'microsoft' } }] }));
     assert.equal((await loadSession(member.id))?._source, 'session');
     assert.equal((await resolveUserSession(member.id))?.oauthProvider, 'microsoft');
 });
