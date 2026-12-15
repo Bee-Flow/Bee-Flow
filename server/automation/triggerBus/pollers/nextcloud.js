@@ -70,32 +70,65 @@ async function upcomingCalendars(filter, listCalendars) {
 const _ncActivityCache = new Map();
 const NC_ACTIVITY_CACHE_TTL_MS = 5_000;
 
-async function fetchActivityRows(ctx, userId, session) {
-    const tools = ctx.nextcloudActivityTools();
-    const { guardedNcCall } = ctx.ncScopeGuard();
-    const result = await guardedNcCall('nextcloud_activity_list', { filter: 'all', limit: 200 }, { userId, session },
-        () => tools.executeNextcloudActivityTool('nextcloud_activity_list', { filter: 'all', limit: 200 }, userId, session));
-    if (result?.error || !Array.isArray(result?.activities)) throw new Error('Activity feed unavailable');
-    return result.activities.slice().sort((a, b) => (a.id || 0) - (b.id || 0));
+// Activity IDs are offsets, not times. An invalid page must leave the
+// position alone or the next poll might skip a row with a broken id.
+function numericId(value, minimum) {
+    const n = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+    if (!Number.isSafeInteger(n) || n < minimum) throw new Error('Invalid Nextcloud feed position');
+    return n;
 }
 
-async function _ncFetchActivityRows(ctx, userId, session) {
+function cursorPosition(sub) {
+    return sub.lastCursor == null || sub.lastCursor === '' ? null : numericId(sub.lastCursor, 0);
+}
+
+function orderedRows(rows) {
+    const unique = new Map();
+    for (const row of rows) unique.set(numericId(row?.id, 1), row);
+    return [...unique.values()].sort((a, b) => a.id - b.id);
+}
+
+async function fetchActivityPage(ctx, args, userId, session) {
+    const result = await ctx.nextcloudActivityTools().executeNextcloudActivityTool('nextcloud_activity_list', args, userId, session);
+    if (result?.error || !Array.isArray(result?.activities)) throw new Error('Activity feed unavailable');
+    return { ...result, activities: orderedRows(result.activities) };
+}
+
+async function readActivityPage(ctx, args, userId, session) {
     const cached = _ncActivityCache.get(userId);
-    const binding = JSON.stringify([session?.connectorOrgId, session?.connectorNcUid, session?.nextcloudUid,
-        session?.automationProviders?.nextcloud?.nextcloudUid]);
+    const binding = JSON.stringify([args.since, session?.connectorOrgId, session?.connectorNcUid, session?.nextcloudUid,
+        session?.organizationId, session?.user?.organizationId, session?.oauthProvider, session?.automationProviders?.nextcloud?.nextcloudUid]);
     if (cached?.binding === binding && cached.expires > Date.now()) return cached.read;
-    const current = { binding, read: fetchActivityRows(ctx, userId, session), expires: Infinity };
+    const current = { binding, read: fetchActivityPage(ctx, args, userId, session), expires: Infinity };
     _ncActivityCache.set(userId, current);
     function forget() {
         if (_ncActivityCache.get(userId) === current) _ncActivityCache.delete(userId);
     }
     try {
-        const rows = await current.read;
+        const page = await current.read;
         current.expires = Date.now() + NC_ACTIVITY_CACHE_TTL_MS;
         setTimeout(forget, NC_ACTIVITY_CACHE_TTL_MS).unref();
-        return rows;
-    } catch {
+        return page;
+    } catch (error) {
         forget();
+        throw error;
+    }
+}
+
+// A first poll or manual preview asks for the latest page. After activation,
+// ask for ONE page strictly after our position, even when that position is
+// zero. Activity's default direction would silently skip the oldest overflow.
+// Share remote reads only; every subscription goes through the current guard.
+/** @param {number | null} [since] */
+async function _ncFetchActivityRows(ctx, userId, session, since = null) {
+    const args = { filter: 'all', limit: 200, ...(since == null ? {} : { since, sort: 'asc' }) };
+    try {
+        const { guardedNcCall } = ctx.ncScopeGuard();
+        const result = await guardedNcCall('nextcloud_activity_list', args, { userId, session },
+            () => readActivityPage(ctx, args, userId, session));
+        if (result?.error || !Array.isArray(result?.activities)) throw new Error('Activity feed unavailable');
+        return result.activities;
+    } catch {
         warnActivityRead(userId, 'activity fetch');
         throw new Error('Activity feed unavailable');
     }
@@ -141,14 +174,13 @@ function _ncNormaliseActivity(row, session) {
  *  with a different `predicate` to pick which rows to emit. `resolve` may
  *  settle flags on the new rows before the predicate reads them. */
 async function _ncPollChannel(ctx, { sub, session, predicate, resolve = null }) {
-    const rows = await _ncFetchActivityRows(ctx, sub.userId, session);
-    const cursorId = sub.lastCursor ? Number(sub.lastCursor) : 0;
-    const fresh = rows.filter(r => Number(r.id || 0) > cursorId);
+    const cursorId = cursorPosition(sub);
+    const rows = await _ncFetchActivityRows(ctx, sub.userId, session, cursorId);
 
     // Bootstrap: first poll only anchors the cursor; we don't deliver
     // historic rows the moment the user activates the trigger (mirrors
     // the Gmail bootstrap convention).
-    if (!sub.lastCursor) {
+    if (cursorId == null) {
         // A confirmed empty feed is a valid position, so the first new file
         // after activation is delivered. Failed reads throw before this point.
         const maxId = rows.length ? rows[rows.length - 1].id : 0;
@@ -157,6 +189,7 @@ async function _ncPollChannel(ctx, { sub, session, predicate, resolve = null }) 
         return [];
     }
 
+    const fresh = rows.filter(r => Number(r.id) > cursorId);
     const payloads = fresh.map((row) => _ncNormaliseActivity(row, session));
     if (resolve) await resolve(payloads);
     const events = payloads.filter((p) => predicate(p));
@@ -190,14 +223,13 @@ function createNextcloudPollers(ctx) {
         'notification.new': async (sub, session) => {
             const tools = ctx.nextcloudNotificationsTools();
             const { guardedNcCall } = ctx.ncScopeGuard();
-            const result = await guardedNcCall('nextcloud_notifications_list', { limit: 100 }, { userId: sub.userId, session },
-                () => tools.executeNextcloudNotificationsTool('nextcloud_notifications_list', { limit: 100 }, sub.userId, session));
+            const cursorId = cursorPosition(sub);
+            const args = { limit: 100, ...(cursorId == null ? {} : { afterId: cursorId }) };
+            const result = await guardedNcCall('nextcloud_notifications_list', args, { userId: sub.userId, session },
+                () => tools.executeNextcloudNotificationsTool('nextcloud_notifications_list', args, sub.userId, session));
             if (result?.error || !Array.isArray(result?.notifications)) throw new Error('Notifications unavailable');
-            const items = result.notifications.slice();
-            items.sort((a, b) => (a.id || 0) - (b.id || 0));
-            const cursorId = sub.lastCursor ? Number(sub.lastCursor) : 0;
-
-            if (!sub.lastCursor) {
+            const items = orderedRows(result.notifications);
+            if (cursorId == null) {
                 const maxId = items.length ? items[items.length - 1].id : 0;
                 if (maxId == null) throw new Error('Missing notification id');
                 await ctx.store().updateSubscription(sub.id, { lastCursor: String(maxId) });

@@ -22,6 +22,7 @@ const NEXTCLOUD_NOTIFICATIONS_TOOLS = [
             parameters: {
                 type: 'object',
                 properties: {
+                    afterId: { type: 'integer', minimum: 0, description: 'If set, return pending notifications after this ID, oldest first.' },
                     limit: { type: 'integer', description: 'Max notifications (default 50, max 200).' }
                 }
             }
@@ -70,6 +71,27 @@ const NEXTCLOUD_NOTIFICATIONS_TOOLS = [
 const SHORT_MESSAGE_MAX = 255;
 const LONG_MESSAGE_MAX = 4000;
 
+/**
+ * The OCS endpoint supplies the entire pending list. During catch-up the
+ * limit must be applied to unseen rows, in order, before advancing the ID.
+ * Leave ordinary tool calls in the order supplied by the server.
+ * @param {NcNotification[]} items
+ * @param {number | undefined} after
+ * @param {number} limit
+ */
+function notificationPage(items, after, limit) {
+    if (after == null) return items.slice(0, limit);
+    if (!Number.isSafeInteger(after) || after < 0) return null;
+    const fresh = [];
+    for (const item of items) {
+        const raw = item?.notification_id;
+        const id = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+        if (!Number.isSafeInteger(id) || id <= 0) return null;
+        if (id > after) fresh.push(item);
+    }
+    return fresh.sort((a, b) => a.notification_id - b.notification_id).slice(0, limit);
+}
+
 async function readJsonSafe(res) {
     const text = await res.text().catch(() => '');
     try { return JSON.parse(text); } catch { return text; }
@@ -107,10 +129,16 @@ async function executeNextcloudNotificationsTool(toolName, args, userId, session
             const res = await ncFetch(`${api}?format=json`, {
                 headers: { 'Accept': 'application/json', 'OCS-APIRequest': 'true' },
             });
+            // EndpointController returns 204 when no app has a notifier.
+            if (res.status === 204) return { count: 0, notifications: [] };
             if (!res.ok) return nextcloudHttpError(res, { authError, what: 'notification list', app: 'Notifications' });
             const data = await readJsonSafe(res);
-            const items = Array.isArray(data?.ocs?.data) ? data.ocs.data : [];
-            const mapped = items.slice(0, limit).map(n => ({
+            if (data?.ocs?.meta?.status === 'failure' || !Array.isArray(data?.ocs?.data)) {
+                return { error: 'Invalid Nextcloud notifications response' };
+            }
+            const page = notificationPage(data.ocs.data, args.afterId, limit);
+            if (!page) return { error: 'Invalid Nextcloud notification ID' };
+            const mapped = page.map(n => ({
                 id: n.notification_id,
                 app: n.app,
                 user: n.user,

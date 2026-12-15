@@ -21,7 +21,8 @@ const NEXTCLOUD_ACTIVITY_TOOLS = [
                 type: 'object',
                 properties: {
                     filter: { type: 'string', description: 'Filter type: "all" (default), "self" (only your actions), "by" (others\' actions on your data).' },
-                    since: { type: 'integer', description: 'Optional unix timestamp — only return activity newer than this.' },
+                    since: { type: 'integer', minimum: 0, description: 'Last activity ID seen. With ascending sort, return newer activities. With descending sort, return older ones.' },
+                    sort: { type: 'string', enum: ['asc', 'desc'], description: 'Which page to request. asc selects the oldest matching entries first, desc the newest (default). The page can still arrive newest first.' },
                     limit: { type: 'integer', description: 'Max events (default 50, max 200).' },
                     type: { type: 'string', description: 'Optional activity type filter (e.g. "files", "shared", "comments"); matches the activity type or the object type. It is applied after the limit, so it can return fewer than limit items.' }
                 }
@@ -158,12 +159,16 @@ async function executeNextcloudActivityTool(toolName, args, userId, session) {
             params.set('format', 'json');
             params.set('limit', String(limit));
             if (args.since) params.set('since', String(args.since));
+            if (args.sort === 'asc') params.set('sort', 'asc');
             const url = `${activityApi(baseUrl)}/${encodeURIComponent(filter)}?${params.toString()}`;
             const res = await ncFetch(url, { headers });
             if (isEmptyAnswer(res)) return { count: 0, activities: [] };
             if (!res.ok) return nextcloudHttpError(res, { authError, what: `activity fetch for filter "${filter}"`, app: 'Activity' });
             const data = await readJsonSafe(res);
-            let items = Array.isArray(data?.ocs?.data) ? data.ocs.data : [];
+            if (data?.ocs?.meta?.status === 'failure' || !Array.isArray(data?.ocs?.data)) {
+                return { error: 'Invalid Nextcloud activity response' };
+            }
+            let items = data.ocs.data;
             // The v2 API has no `type` parameter and "by" also lists the user's own
             // actions, so both are applied here.
             if (filter === 'by' && ctx.uid) items = items.filter(a => a.user !== ctx.uid);
