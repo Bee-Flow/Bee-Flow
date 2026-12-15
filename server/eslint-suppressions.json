@@ -2020,14 +2020,6 @@
   "automation/triggerBus/pollers/googleCalendar.js": {
     "complexity": {
       "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "automation/triggerBus/pollers/googleDrive.js": {
-    "complexity": {
-      "count": 1
     }
   },
   "automation/triggerBus/pollers/msGraphMail.mts": {

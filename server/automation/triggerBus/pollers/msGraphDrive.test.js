@@ -167,3 +167,23 @@ test('file.new keeps firing when the Graph subscription was refused (no external
     const events = await pollers['file.new'](refused, {});
     assert.deepStrictEqual(events.map((e) => [e.resourceData.id, e.subscriptionId]), [['n', null]]);
 });
+
+test('an item on two delta pages is delivered once with the latest state, and a final tombstone suppresses it', async () => {
+    const pages = {
+        [link('A')]: { value: [file('keep', 1000), file('gone', 1000)], '@odata.nextLink': link('B') },
+        [link('B')]: { value: [file('keep', 1000, { name: 'renamed.pdf' }), { id: 'gone', deleted: {} }], '@odata.deltaLink': link('C') },
+    };
+    for (const kind of ['file.new', 'file.changed']) {
+        const { pollers } = harness({ pages });
+        const events = await pollers[kind]({ id: 'd', userId: 'u', lastCursor: cursorOf(link('A'), 60_000) }, {});
+        assert.deepEqual(events.map(e => e.name), ['renamed.pdf']);
+    }
+});
+
+test('a partial, invalid or cyclic OneDrive continuation leaves the previous cursor intact', async () => {
+    for (const next of [{}, { '@odata.nextLink': link('A') }, { '@odata.deltaLink': link('A') }, { '@odata.nextLink': 'broken' }]) {
+        const { pollers, updates } = harness({ pages: { [link('A')]: { value: [file('keep', 1000)], ...next } } });
+        await assert.rejects(pollers['file.changed']({ id: 'd', userId: 'u', lastCursor: cursorOf(link('A'), 60_000) }, {}));
+        assert.deepEqual(updates, []);
+    }
+});

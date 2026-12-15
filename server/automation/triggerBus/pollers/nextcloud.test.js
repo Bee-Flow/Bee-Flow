@@ -437,3 +437,42 @@ test('coalesced activity reads never cross a changed Nextcloud binding', async (
     assert.deepStrictEqual((await first).map(r => r.id), [5]);
     assert.deepStrictEqual((await second).map(r => r.id), [7]);
 });
+
+test('upcoming: cancelled occurrences, repeated responses and a large lead window produce no extra runs', async () => {
+    const dtstart = inMinutes(10);
+    const list = Array.from({ length: 240 }, (_, i) => ({ uid: 'meeting' + i, dtstart }));
+    const { ctx, updates } = calCtx({ byCal: {
+        work: [...list, { uid: 'cancelled', dtstart, status: 'CANCELLED' }],
+        shared: [list[0], { uid: 'meeting0', dtstart: inMinutes(13) }],
+    } });
+    const sub = { id: 'large', userId: 'u', filter: { calendars: ['work', 'shared'] } };
+    const poll = createNextcloudPollers(ctx)['calendar.event.upcoming'];
+    const events = await poll(sub, {});
+    assert.equal(events.length, 241);
+    assert.ok(events.every(e => e.uid !== 'cancelled'));
+    assert.deepEqual(await poll({ ...sub, lastCursor: updates.at(-1).lastCursor }, {}), []);
+});
+
+test('upcoming: a bounded pass rotates among all calendars and does not replay the first page', async () => {
+    const old = process.env.AUTOMATION_NC_UPCOMING_MAX_CALENDARS;
+    process.env.AUTOMATION_NC_UPCOMING_MAX_CALENDARS = '2';
+    try {
+        const slugs = ['a', 'b', 'c', 'd', 'e'];
+        const { ctx, asked, updates } = calCtx({
+            list: slugs.map(slug => ({ slug })),
+            byCal: Object.fromEntries(slugs.map(uid => [uid, [{ uid, dtstart: inMinutes(10) }]])),
+        });
+        const poll = createNextcloudPollers(ctx)['calendar.event.upcoming'];
+        const seen = [];
+        for (let n = 0; n < 4; n++) {
+            const before = asked.length;
+            const out = await poll({ id: 'rotate', userId: 'u', lastCursor: updates.at(-1)?.lastCursor }, {});
+            seen.push(...out.map(e => e.uid));
+            assert.ok(asked.length - before <= 2);
+        }
+        assert.deepEqual(seen, slugs);
+    } finally {
+        if (old === undefined) delete process.env.AUTOMATION_NC_UPCOMING_MAX_CALENDARS;
+        else process.env.AUTOMATION_NC_UPCOMING_MAX_CALENDARS = old;
+    }
+});

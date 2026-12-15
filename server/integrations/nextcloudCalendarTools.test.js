@@ -146,7 +146,7 @@ const multistatus = (ics) => `<?xml version="1.0"?>
     <d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
 </d:multistatus>`;
 
-async function report(tool, args, ics) {
+async function report(tool, args, ics, options = {}) {
     const bodies = [];
     const orig = ncClient.resolveAuth;
     ncClient.resolveAuth = async () => ({
@@ -157,7 +157,7 @@ async function report(tool, args, ics) {
         },
     });
     try {
-        return { out: await executeNextcloudCalendarTool(tool, args, 'u1', {}), bodies };
+        return { out: await executeNextcloudCalendarTool(tool, args, 'u1', {}, options), bodies };
     } finally {
         ncClient.resolveAuth = orig;
     }
@@ -193,4 +193,22 @@ test('the dispatcher: an unknown name, missing arguments and get_event', async (
     assert.deepEqual((await run('nextcloud_calendar_search_events', {})).out, { error: 'query is required' });
     const got = (await run('nextcloud_calendar_get_event', { calendar: 'personal', uid: 'ev1@nc.test' })).out;
     assert.deepEqual([got.summary, got.etag, got.calendar], ['Weekly sync', '"e"', 'personal']);
+});
+
+test('list_events preserves cancellation status for the upcoming trigger', async () => {
+    const { out } = await report('nextcloud_calendar_list_events', {},
+        EXPANDED.replace('BEGIN:VEVENT', 'BEGIN:VEVENT\r\nSTATUS:CANCELLED'));
+    assert.equal(out.events[0].status, 'CANCELLED');
+    assert.notEqual(out.events[1].status, 'CANCELLED');
+});
+
+test('only internal upcoming reads bypass the normal tool limit and exclude cancellations', async () => {
+    const calendar = EXPANDED.replace('BEGIN:VEVENT', 'BEGIN:VEVENT\r\nSTATUS:CANCELLED');
+    const tool = 'nextcloud_calendar_list_events';
+    const ordinary = await report(tool, { limit: 1, upcoming: true }, calendar);
+    assert.deepEqual(ordinary.out.events.map(e => e.status), ['CANCELLED']);
+    const active = await report(tool, { limit: 1 }, calendar, { upcoming: true });
+    assert.deepEqual(active.out.events.map(e => e.dtstart), ['2026-11-05T14:00:00.000Z']);
+    const both = await report(tool, { limit: 1 }, EXPANDED, { upcoming: true });
+    assert.equal(both.out.events.length, 2);
 });

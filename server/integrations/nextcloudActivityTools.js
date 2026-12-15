@@ -159,6 +159,7 @@ async function incomingShares(userId, session) {
 /**
  * @param {string} toolName
  * @param {string} userId
+ * @param {import('./nextcloudToolFamily').NcToolExtras & { expandFiles?: boolean }} [options]
  */
 async function executeNextcloudActivityTool(toolName, args, userId, session, { expandFiles = false } = {}) {
     const ctx = await ncClient.resolveAuth(session, userId);

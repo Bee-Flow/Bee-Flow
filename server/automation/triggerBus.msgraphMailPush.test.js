@@ -89,7 +89,7 @@ test('a due inbox still finds missed mail during a live Graph subscription and k
     await triggerBus.runPollingPass();
     await tick();
     assert.deepStrictEqual(dispatchedRuns, ['auto-orgA']);
-    assert.ok(subscriptionUpdates.some(u => u.patch.lastCursor && JSON.parse(u.patch.lastCursor).ids[0] === 'M1'));
+    assert.ok(subscriptionUpdates.some(u => typeof u.patch.lastCursor === 'string' && JSON.parse(u.patch.lastCursor).ids[0] === 'M1'));
     await triggerBus.runPollingPass();
     await tick();
     assert.deepStrictEqual(dispatchedRuns, ['auto-orgA']);

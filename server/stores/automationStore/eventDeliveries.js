@@ -20,16 +20,30 @@ function address(route) {
         route.provider, route.eventType, route.triggerStepId ?? null]);
 }
 
-/** Use only a provider's stable identity for *new mail*. Changes to the
- * same calendar item, file or label can be legitimate repeated events.
+/** @param {Payload} payload */
+function graphResourceId(payload) {
+    const resource = payload.resourceData;
+    return resource && typeof resource === 'object' && 'id' in resource ? resource.id : null;
+}
+
+/** Only first arrivals have a stable, one-shot provider identity.
+ * File edits, calendar changes and label events must remain repeatable.
  * Neither subjects, addresses nor raw provider ids go into the receipt.
  * @param {Source} source
  * @param {Payload} payload
  */
-function mailReceipt(source, payload) {
+function arrivalReceipt(source, payload) {
+    const graphId = graphResourceId(payload);
+    if (source.eventType === 'file.new') {
+        // The bounded Drive cursors are a hot cache. A bulk import can
+        // evict a file there while a subsequent edit still looks new.
+        const fileId = source.provider === 'msgraph' ? graphId
+            : source.provider === 'google-drive' ? payload.fileId : null;
+        if (typeof fileId !== 'string' || !fileId) return null;
+        const identity = JSON.stringify([source.id, source.provider, 'file.new', fileId]);
+        return createHash('sha256').update(identity).digest('hex');
+    }
     if (source.eventType !== 'mail.new') return null;
-    const resource = payload.resourceData;
-    const graphId = resource && typeof resource === 'object' && 'id' in resource ? resource.id : null;
     const id = source.provider === 'msgraph' ? graphId : payload.messageId;
     if (typeof id !== 'number' && typeof id !== 'string') return null;
     if (!String(id) || !['gmail', 'nextcloud', 'msgraph'].includes(source.provider)) return null;
@@ -44,7 +58,7 @@ function sealBatch(source, events) {
     const seen = new Set();
     const sealed = [], keys = [];
     for (const payload of events) {
-        const key = mailReceipt(source, payload);
+        const key = arrivalReceipt(source, payload);
         if (key && seen.has(key)) continue;
         if (key) seen.add(key);
         keys.push(key);
@@ -56,7 +70,7 @@ function sealBatch(source, events) {
 /**
  * Store ONLY matched events and advance their source together. A competing
  * poll, a new filter or a transfer invalidates the entire observation.
- * Out-of-order pushes never move the poll cursor. For mail, one receipt
+ * Out-of-order pushes never move the poll cursor. For arrivals, one receipt
  * is shared by both producers and committed with the matching payload.
  * One poll batch at a time per subscription also bounds queue growth.
  * No provider connection is held during this single database statement.

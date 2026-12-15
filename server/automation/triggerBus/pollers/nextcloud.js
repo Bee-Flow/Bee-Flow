@@ -13,6 +13,7 @@
  */
 
 const log = require('../../../telemetry/log');
+const { UpcomingWindow } = require('./upcoming.mts');
 const { fallback } = require('../../../utils/bestEffort');
 const { normaliseFilePayload, normaliseCalendarPayload } = require('../ncPayload.mts');
 const { classifyActivity, confirmReceivedShares, warnActivityRead } = require('./nextcloudActivityKind.mts');
@@ -61,8 +62,7 @@ async function upcomingCalendars(filter, listCalendars) {
         ? result.calendars.map((c) => c && c.slug).filter((s) => typeof s === 'string' && s)
         : [];
     if (!slugs.length) return ['personal'];
-    const cap = upcomingMaxCalendars();
-    return cap > 0 ? slugs.slice(0, cap) : slugs;
+    return [...new Set(slugs)];
 }
 
 // File, share and activity subscriptions on the same account can share one
@@ -257,7 +257,7 @@ function createNextcloudPollers(ctx) {
          * calendar.event.upcoming — fire N minutes before a Nextcloud calendar
          * event starts. NC has no real-time push class for "starting soon", so
          * this is poll-derived (mirrors the google-calendar event.upcoming
-         * handler above). Cursor JSON: { firedIds:[…last 200] }, keyed
+         * handler above). The rolling window is keyed by
          * `uid|dtstart` so recurring-event instances dedupe independently.
          * Emits the shape matchNextcloudCalendarUpcomingFilter expects
          * (startsAt / summary / calendarId / calendarUri / attendees).
@@ -273,78 +273,58 @@ function createNextcloudPollers(ctx) {
             const leadMinutes = upcomingLeadMinutes(filter.leadMinutes);
             const includeAllDay = filter.includeAllDay === true;
             const { guardedNcCall } = ctx.ncScopeGuard();
-            const calendars = await upcomingCalendars(filter, (args) => guardedNcCall('nextcloud_calendar_list', args, { userId: sub.userId, session },
+            const all = await upcomingCalendars(filter, (args) => guardedNcCall('nextcloud_calendar_list', args, { userId: sub.userId, session },
                 () => tools.executeNextcloudCalendarTool('nextcloud_calendar_list', args, sub.userId, session)));
 
-            const now = Date.now();
-            const SAFETY_MIN = 5; // widen the window so a slow tick doesn't miss the boundary
-            /** @type {{ calendar: string, ev: any }[]} */
-            const items = [];
+            const window = new UpcomingWindow(sub.lastCursor, leadMinutes);
+            const calendars = window.calendars(all, upcomingMaxCalendars());
+            const events = [];
             let failures = 0;
             for (const calendar of calendars) {
-                const evArgs = {
-                    calendar,
-                    start: new Date(now).toISOString(),
-                    end: new Date(now + (leadMinutes + SAFETY_MIN) * 60_000).toISOString(),
-                    limit: 50,
-                };
+                const evArgs = { calendar, start: window.start, end: window.end };
                 const result = await guardedNcCall('nextcloud_calendar_list_events', evArgs, { userId: sub.userId, session },
-                    () => tools.executeNextcloudCalendarTool('nextcloud_calendar_list_events', evArgs, sub.userId, session));
+                    () => tools.executeNextcloudCalendarTool('nextcloud_calendar_list_events', evArgs, sub.userId, session, { upcoming: true }));
                 if (result?.error || !Array.isArray(result?.events)) {
                     failures += 1;
                     log.warn(`[TriggerBus] nextcloud calendar upcoming fetch failed for sub ${sub.id}`);
                     continue;
                 }
-                for (const ev of (Array.isArray(result?.events) ? result.events : [])) items.push({ calendar, ev });
+                const items = result.events;
+                if (items.length > 500) items.sort((a, b) => Date.parse(a.dtstart) - Date.parse(b.dtstart));
+                for (const ev of items) {
+                    if (!includeAllDay && ev.allDay) continue;
+                    const startsAt = ev.dtstart;
+                    const id = ev.uid || ev.href;
+                    if (!id) continue;
+                    // A shared appointment in two calendars still fires only once.
+                    const minutesUntilStart = window.claim(`${id}|${startsAt}`, startsAt, ev.status);
+                    if (minutesUntilStart === null) continue;
+                    events.push(normaliseCalendarPayload({
+                        uid: ev.uid || null,
+                        summary: ev.summary || '',
+                        description: ev.description || null,
+                        startsAt,
+                        endsAt: ev.dtend || null,
+                        location: ev.location || null,
+                        calendar,
+                        calendarId: calendar,
+                        calendarUri: calendar,
+                        // attendees come back as {cn,email} objects; flatten to
+                        // strings so matchNextcloudCalendarFilter's attendeeContains works.
+                        attendees: (ev.attendees || []).map(a => (a && (a.email || a.cn)) || a).filter(Boolean),
+                        organizer: ev.organizer || null,
+                        allDay: !!ev.allDay,
+                        minutesUntilStart,
+                    }));
+                    if (window.full) break;
+                }
+                if (window.full) break;
             }
-            // Every calendar failed: leave the cursor alone (nothing was read).
-            if (calendars.length > 0 && failures === calendars.length) throw new Error('Calendars unavailable');
-
-            let cursor = { firedIds: [] };
-            try { if (sub.lastCursor) cursor = JSON.parse(sub.lastCursor) || cursor; } catch (err) { fallback('automation/triggerBus/pollers/nextcloud:calendar.event.upcoming', err); /* ignore */ }
-            const fired = new Set(Array.isArray(cursor.firedIds) ? cursor.firedIds : []);
-
-            const events = [];
-            /** @type {string[]} */
-            const newlyFired = [];
-            for (const { calendar, ev } of items) {
-                const startsAt = ev.dtstart || null;
-                const startMs = startsAt ? Date.parse(startsAt) : NaN;
-                if (!Number.isFinite(startMs)) continue;
-                if (!includeAllDay && ev.allDay) continue; // skip all-day unless asked
-                const key = `${ev.uid || ev.href || ''}|${startsAt}`;
-                // The same event can sit in two calendars (a shared one): fire once.
-                if (fired.has(key) || newlyFired.includes(key)) continue;
-                const minutesUntilStart = Math.round((startMs - now) / 60_000);
-                if (minutesUntilStart > leadMinutes) continue;  // not yet within window
-                if (minutesUntilStart < -SAFETY_MIN) continue;  // already started > safety ago
-                events.push(normaliseCalendarPayload({
-                    uid: ev.uid || null,
-                    summary: ev.summary || '',
-                    description: ev.description || null,
-                    startsAt,
-                    endsAt: ev.dtend || null,
-                    location: ev.location || null,
-                    calendar,
-                    calendarId: calendar,
-                    calendarUri: calendar,
-                    // attendees come back as {cn,email} objects; flatten to
-                    // strings so matchNextcloudCalendarFilter's attendeeContains works.
-                    attendees: (ev.attendees || []).map(a => (a && (a.email || a.cn)) || a).filter(Boolean),
-                    organizer: ev.organizer || null,
-                    allDay: !!ev.allDay,
-                    minutesUntilStart,
-                }));
-                newlyFired.push(key);
-            }
-
-            if (newlyFired.length > 0) {
-                const all = [...fired, ...newlyFired].slice(-200);
-                await ctx.store().updateSubscription(sub.id, { lastCursor: JSON.stringify({ firedIds: all }) });
-            } else if (!sub.lastCursor) {
-                // Anchor an empty cursor so we stop hitting the bootstrap branch.
-                await ctx.store().updateSubscription(sub.id, { lastCursor: JSON.stringify({ firedIds: [] }) });
-            }
+            // Leave the position alone on a complete outage. With a rotating
+            // subset, don't let an inaccessible group hide every later calendar.
+            if (calendars.length === all.length && failures === calendars.length) throw new Error('Calendars unavailable');
+            const lastCursor = window.cursor();
+            if (lastCursor !== sub.lastCursor) await ctx.store().updateSubscription(sub.id, { lastCursor });
             return events;
         },
     };

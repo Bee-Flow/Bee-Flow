@@ -148,34 +148,50 @@ export function isNewFile(item: DriveItem & { id: string }, anchorMs: number, fi
     return created;
 }
 
-/**
- * One tick's read: the pages after the cursor, the events they fire and the
- * cursor to store. Pure apart from the Graph call it is handed.
- */
+// Graph may return an item more than once. Its last occurrence has the
+// final state, including a tombstone that cancels an earlier file row.
+async function deltaItems(fetch: (link: string) => Promise<DeltaPage | null | undefined>, initial: string) {
+    const latest = new Map<string, DriveItem>();
+    const seen = new Set<string>();
+    let link = initial;
+    for (let page = 0; page < DELTA_PAGES_PER_TICK; page++) {
+        seen.add(link);
+        const data = await fetch(link);
+        if (!Array.isArray(data?.value)) throw new Error('Incomplete OneDrive page');
+        for (const item of data.value) {
+            if (item && typeof item.id === 'string' && item.id) latest.set(item.id, item);
+        }
+        const next = data['@odata.nextLink'];
+        if (next != null) {
+            if (!isGraphLink(next) || seen.has(next)) throw new Error('Invalid OneDrive continuation');
+            link = next;
+            continue;
+        }
+        const delta = data['@odata.deltaLink'];
+        if (!isGraphLink(delta) || (latest.size && seen.has(delta))) throw new Error('Missing or repeated OneDrive delta');
+        link = delta;
+        break;
+    }
+    return { link, latest };
+}
+
+/** One bounded read from the stored position and the events to stage with the new cursor. */
 export async function pollDelta(fetch: (link: string) => Promise<DeltaPage | null | undefined>, kind: 'file.new' | 'file.changed', cursor: DriveCursor, subscriptionId: string | null, nowMs: number) {
     const anchorMs = Date.parse(cursor.a);
     const fired = { ...cursor.fired };
     const events = [];
-    let link = cursor.l;
-    for (let page = 0; page < DELTA_PAGES_PER_TICK; page++) {
-        const data = await fetch(link);
-        for (const raw of data?.value || []) {
-            const item = liveFile(raw);
-            if (!item) continue;
-            if (kind === 'file.changed') {
-                events.push(driveEvent(item, 'updated', subscriptionId));
-                continue;
-            }
-            const created = isNewFile(item, anchorMs, fired, nowMs);
-            if (created === null) continue;
-            fired[item.id] = created;
-            events.push(driveEvent(item, 'created', subscriptionId));
+    const { link, latest } = await deltaItems(fetch, cursor.l);
+    for (const raw of latest.values()) {
+        const item = liveFile(raw);
+        if (!item) continue;
+        if (kind === 'file.changed') {
+            events.push(driveEvent(item, 'updated', subscriptionId));
+            continue;
         }
-        const next = data?.['@odata.nextLink'];
-        const delta = data?.['@odata.deltaLink'];
-        if (isGraphLink(next)) { link = next; continue; }
-        if (isGraphLink(delta)) link = delta;
-        break;
+        const created = isNewFile(item, anchorMs, fired, nowMs);
+        if (created === null) continue;
+        fired[item.id] = created;
+        events.push(driveEvent(item, 'created', subscriptionId));
     }
     return { events, cursor: { l: link, a: cursor.a, fired } };
 }

@@ -23,7 +23,10 @@ test('file.new bootstrap anchors at the start page token and delivers nothing', 
     const { ctx, updates } = driveCtx({ changes: { getStartPageToken: async () => ({ data: { startPageToken: '77' } }) } });
     const out = await createGoogleDrivePollers(ctx)['file.new']({ id: 'd1', lastCursor: null }, {});
     assert.deepStrictEqual(out, []);
-    assert.deepStrictEqual(updates, [{ id: 'd1', lastCursor: '77' }]);
+    assert.deepStrictEqual(updates.map(u => u.id), ['d1']);
+    const anchored = JSON.parse(updates[0].lastCursor);
+    assert.equal(anchored.p, '77');
+    assert.ok(anchored.a > 0 && anchored.a <= Date.now());
 });
 
 test('file.new emits recently created files only and advances the page token', async () => {
@@ -73,4 +76,33 @@ test('file.new forgets a fired file once its 24 h window has closed, so the curs
     const { ctx, updates } = driveCtx({ changes: { list: async () => ({ data: { changes: [], newStartPageToken: '9' } }) } });
     await createGoogleDrivePollers(ctx)['file.new']({ id: 'd5', lastCursor: JSON.stringify({ p: '8', fired: { 'f-old': longAgo } }) }, {});
     assert.deepStrictEqual(updates, [{ id: 'd5', lastCursor: '9' }]);
+});
+
+test('drain short Drive pages without treating a pre-activation file or a repeated change as new', async () => {
+    const changes = new Map();
+    const asked = [];
+    const { ctx, updates } = driveCtx({ changes: {
+        getStartPageToken: async () => ({ data: { startPageToken: 'start' } }),
+        list: async ({ pageToken }) => { asked.push(pageToken); return { data: changes.get(pageToken) }; },
+    } });
+    const poll = createGoogleDrivePollers(ctx)['file.new'];
+    const tick = () => poll({ id: 'd', lastCursor: updates.at(-1)?.lastCursor }, {});
+    await tick();
+    const now = new Date().toISOString();
+    const row = (id, createdTime = now) => ({ time: now, file: { id, createdTime } });
+    changes.set('start', { changes: [row('earlier', new Date(Date.now() - 5000).toISOString()), row('a')], nextPageToken: 'more' });
+    changes.set('more', { changes: [row('a'), row('b')], newStartPageToken: 'next' });
+    assert.deepEqual((await tick()).map(e => e.fileId), ['a', 'b']);
+    assert.deepEqual(asked, ['start', 'more']);
+    assert.equal(JSON.parse(updates.at(-1).lastCursor).p, 'next');
+});
+
+test('partial or repeated Drive pages never deliver changes with an invalid next position', async () => {
+    for (const page of [{}, { nextPageToken: 'a' }, { newStartPageToken: 'a' }]) {
+        const now = new Date().toISOString();
+        const data = { changes: [{ time: now, file: { id: 'new', createdTime: now } }], ...page };
+        const { ctx, updates } = driveCtx({ changes: { list: async () => ({ data }) } });
+        await assert.rejects(createGoogleDrivePollers(ctx)['file.new']({ id: 'd', lastCursor: 'a' }, {}));
+        assert.deepEqual(updates, []);
+    }
 });

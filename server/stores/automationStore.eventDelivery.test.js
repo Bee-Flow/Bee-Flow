@@ -303,3 +303,18 @@ test('a live Outlook inbox fills a missed push without repeating delivered mail'
     assert.deepEqual(await store.commitEventBatch(s, null, [notification], 'push'), { queued: 0 });
     assert.equal((await runs(s)).length, 2);
 });
+
+test('Drive edits after a bulk import cannot become new files again after cursor eviction', { skip: !enabled }, async t => {
+    for (const provider of ['google-drive', 'msgraph']) {
+        const s = await stream(t, { provider, eventType: 'file.new', filter: null });
+        const payload = id => provider === 'google-drive' ? { fileId: id } : { resourceData: { id } };
+        const files = Array.from({ length: 505 }, (_, n) => payload('document-' + n));
+        assert.deepEqual(await store.commitEventBatch(s, 'bulk', files), { queued: files.length });
+        await db.query('DELETE FROM automation_event_deliveries WHERE subscription_id=$1', [s.id]);
+        const edited = { ...files[0], name: 'renamed' };
+        const fresh = payload('new');
+        const next = await store.commitEventBatch({ ...s, lastCursor: 'bulk' }, 'edit', [edited, fresh, fresh]);
+        assert.deepEqual(next, { queued: 1 });
+        assert.equal((await rows(s)).length, 1);
+    }
+});

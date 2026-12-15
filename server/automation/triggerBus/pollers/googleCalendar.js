@@ -11,7 +11,39 @@
  */
 
 const log = require('../../../telemetry/log');
-const { fallback } = require('../../../utils/bestEffort');
+const { UpcomingWindow } = require('./upcoming.mts');
+
+// A short page can still have a continuation. Finish the chain before
+// staging any cursor, and never follow a broken provider loop forever.
+async function* calendarPages(cal, params) {
+    const tokens = new Set();
+    let pageToken;
+    for (let index = 0; index < 32; index++) {
+        const { data } = await cal.events.list({ ...params, pageToken });
+        if (!data || (data.items != null && !Array.isArray(data.items))) throw new Error('Invalid Calendar page');
+        yield data;
+        pageToken = data.nextPageToken;
+        if (pageToken == null || pageToken === '') return;
+        if (typeof pageToken !== 'string' || tokens.has(pageToken)) throw new Error('Invalid Calendar continuation');
+        tokens.add(pageToken);
+    }
+    throw new Error('Calendar pagination limit reached');
+}
+
+function eventPayload(ev, calendarId) {
+    return {
+        eventId: ev.id,
+        summary: ev.summary || '',
+        description: ev.description || null,
+        start: ev.start || null,
+        end: ev.end || null,
+        status: ev.status || null,
+        calendarId,
+        organizer: ev.organizer || null,
+        attendees: ev.attendees || [],
+        htmlLink: ev.htmlLink || null,
+    };
+}
 
 /** @param {Pick<import('./gmail').PollerCtx, 'store' | 'googleClient'>} ctx */
 function createGoogleCalendarPollers(ctx) {
@@ -24,51 +56,26 @@ function createGoogleCalendarPollers(ctx) {
             // returns 410 Gone — same recoverable shape as Gmail's 404.
             // Drop the cursor and let the next tick re-bootstrap.
             try {
-                // `nextSyncToken` only appears on the LAST page of a sync;
-                // intermediate pages return `nextPageToken` instead.
-                // Paginate until we actually reach the sync token —
-                // otherwise the cursor never persists and every poll
-                // repeats the same (unbounded) full sync forever.
-                let pageToken;
+                const calendarId = sub.filter?.calendarId || 'primary';
                 let syncToken = null;
                 const items = [];
-                do {
-                    const res = await cal.events.list({
-                        calendarId: 'primary',
-                        syncToken: sub.lastCursor || undefined,
-                        pageToken,
-                        maxResults: 2500,
-                    });
-                    // On bootstrap (no prior cursor), this is a mass full
-                    // sync of everything on the calendar — none of it is
-                    // an actual "change" the automation should fire on.
-                    // Just anchor the cursor; don't dispatch.
-                    if (!isBootstrap) items.push(...(res.data.items || []));
-                    pageToken = res.data.nextPageToken || undefined;
-                    if (res.data.nextSyncToken) syncToken = res.data.nextSyncToken;
-                } while (pageToken);
-
-                if (!syncToken) throw new Error('Missing Calendar sync token');
+                for await (const data of calendarPages(cal, {
+                    calendarId, syncToken: sub.lastCursor || undefined, maxResults: 2500,
+                })) {
+                    if (!isBootstrap) items.push(...(data.items || []));
+                    // Only the last page can anchor a complete sync.
+                    syncToken = data.nextSyncToken;
+                }
+                if (!syncToken || typeof syncToken !== 'string') throw new Error('Missing Calendar sync token');
                 await ctx.store().updateSubscription(sub.id, { lastCursor: syncToken });
                 if (isBootstrap) {
                     log.info(`[TriggerBus] calendar bootstrap sub ${sub.id} anchored`);
                     return [];
                 }
-                return items.map(ev => ({
-                    eventId: ev.id,
-                    summary: ev.summary || '',
-                    description: ev.description || null,
-                    start: ev.start || null,
-                    end: ev.end || null,
-                    status: ev.status || null,
-                    calendarId: 'primary',
-                    organizer: ev.organizer || null,
-                    attendees: ev.attendees || [],
-                    htmlLink: ev.htmlLink || null,
-                }));
+                return items.map(ev => eventPayload(ev, calendarId));
             } catch (err) {
                 const code = err?.code || err?.response?.status;
-                if (code === 410 || /sync token/i.test(/** @type {Error} */ (err)?.message || '')) {
+                if (code === 410) {
                     log.warn(`[TriggerBus] calendar syncToken stale for sub ${sub.id} — clearing.`);
                     await ctx.store().updateSubscription(sub.id, { lastCursor: null });
                     // Bootstrap on the next tick — return [] so we don't
@@ -81,7 +88,6 @@ function createGoogleCalendarPollers(ctx) {
 
         /**
          * event.upcoming — fire N minutes before the start of an event.
-         * Cursor JSON: { firedIds:[…last 200] }.
          */
         'event.upcoming': async (sub, session) => {
             const { createGoogleApiClient } = ctx.googleClient();
@@ -92,67 +98,27 @@ function createGoogleCalendarPollers(ctx) {
             const calendarId = filter.calendarId || 'primary';
             const includeAllDay = filter.includeAllDay === true;
 
-            const now = Date.now();
-            // Query a slightly wider window than leadMinutes so a slow
-            // tick doesn't miss the boundary.
-            const SAFETY_MIN = 5;
-            const timeMin = new Date(now).toISOString();
-            const timeMax = new Date(now + (leadMinutes + SAFETY_MIN) * 60_000).toISOString();
-
-            const res = await cal.events.list({
-                calendarId,
-                timeMin, timeMax,
-                singleEvents: true,
-                orderBy: 'startTime',
-                maxResults: 50,
-            });
-
-            let cursor = { firedIds: [] };
-            try { if (sub.lastCursor) cursor = JSON.parse(sub.lastCursor) || cursor; } catch (err) { fallback('automation/triggerBus/pollers/googleCalendar:event.upcoming', err); /* ignore */ }
-            const fired = new Set(Array.isArray(cursor.firedIds) ? cursor.firedIds : []);
-
+            const window = new UpcomingWindow(sub.lastCursor, leadMinutes, 5);
             const events = [];
-            const newlyFired = [];
-            for (const ev of (res.data.items || [])) {
-                if (!ev.id || fired.has(ev.id)) continue;
-                if (!includeAllDay && !ev.start?.dateTime) continue; // skip all-day unless asked
-                // An all-day event has only `start.date` (YYYY-MM-DD). It was
-                // read as "no start" here, so "include all-day events" never
-                // let one through. Read like the Nextcloud poller reads its
-                // all-day dtstart: the start of that date.
-                const startRaw = ev.start?.dateTime || ev.start?.date;
-                const startMs = startRaw ? Date.parse(startRaw) : NaN;
-                if (!Number.isFinite(startMs)) continue;
-                const minutesUntilStart = Math.round((startMs - now) / 60_000);
-                if (minutesUntilStart > leadMinutes) continue; // not yet within window
-                if (minutesUntilStart < -SAFETY_MIN) continue; // already started > safety ago
-                events.push({
-                    eventId: ev.id,
-                    summary: ev.summary || '',
-                    description: ev.description || null,
-                    start: ev.start, end: ev.end,
-                    status: ev.status || null,
-                    calendarId,
-                    organizer: ev.organizer || null,
-                    attendees: ev.attendees || [],
-                    htmlLink: ev.htmlLink || null,
-                    minutesUntilStart,
-                });
-                newlyFired.push(ev.id);
+            for await (const data of calendarPages(cal, {
+                calendarId,
+                timeMin: window.start, timeMax: window.end,
+                singleEvents: true, orderBy: 'startTime', maxResults: 250,
+            })) {
+                for (const ev of (data.items || [])) {
+                    if (!includeAllDay && !ev.start?.dateTime) continue;
+                    const start = ev.start?.dateTime || ev.start?.date;
+                    const minutesUntilStart = window.claim(ev.id, start, ev.status);
+                    if (minutesUntilStart === null) continue;
+                    events.push({ ...eventPayload(ev, calendarId), minutesUntilStart });
+                    if (window.full) break;
+                }
+                // A later tick resumes from the still-live window. This
+                // cursor records individual ids, not a high-water mark.
+                if (window.full) break;
             }
-
-            if (newlyFired.length > 0) {
-                const all = [...fired, ...newlyFired].slice(-200);
-                await ctx.store().updateSubscription(sub.id, {
-                    lastCursor: JSON.stringify({ firedIds: all }),
-                });
-            } else if (!sub.lastCursor) {
-                // Initialise an empty cursor so we don't keep hitting
-                // the bootstrap branch.
-                await ctx.store().updateSubscription(sub.id, {
-                    lastCursor: JSON.stringify({ firedIds: [] }),
-                });
-            }
+            const lastCursor = window.cursor();
+            if (lastCursor !== sub.lastCursor) await ctx.store().updateSubscription(sub.id, { lastCursor });
             return events;
         },
     };

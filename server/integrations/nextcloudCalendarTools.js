@@ -213,6 +213,7 @@ function eventFromIcal(vevent) {
     try { xMeeting = vevent.getFirstPropertyValue('x-mailclient-online-meeting'); } catch (err) { fallback('integrations/nextcloudCalendarTools:eventFromIcal', err); /* no x-prop */ }
     return {
         uid: ev.uid || null,
+        status: vevent.getFirstPropertyValue('status') || null,
         summary: ev.summary || null,
         description: ev.description || null,
         location: ev.location || null,
@@ -334,7 +335,7 @@ function readOnlyError(calendar) {
 
 /**
  * @typedef {{ calendar?: string, uid?: string, summary?: string, description?: string, location?: string, start?: string, end?: string, allDay?: boolean, attendees?: string[], query?: string, limit?: number }} CalendarArgs
- * @typedef {Awaited<ReturnType<typeof ncClient.resolveAuth>> & { calRoot: string }} CalendarCtx
+ * @typedef {Awaited<ReturnType<typeof ncClient.resolveAuth>> & { calRoot: string, upcoming?: boolean }} CalendarCtx
  * @typedef {(args: CalendarArgs, c: CalendarCtx) => Promise<Record<string, any>>} CalendarHandler
  */
 
@@ -369,7 +370,7 @@ async function listCalendars(_args, c) {
 /** @type {CalendarHandler} */
 async function listEvents(args, c) {
     const calendar = args.calendar || 'personal';
-    const limit = Math.min(Math.max(args.limit || 100, 1), 500);
+    const limit = c.upcoming ? 5000 : Math.min(Math.max(args.limit || 100, 1), 500);
     const start = args.start ? toICalUtcStamp(args.start) : toICalUtcStamp(new Date().toISOString());
     const end = args.end
         ? toICalUtcStamp(args.end)
@@ -379,13 +380,25 @@ async function listEvents(args, c) {
     if (res.status === 401) return { error: c.authError };
     if (res.status === 404) return { error: `Calendar not found: ${calendar}` };
     if (!res.ok) return { error: `Nextcloud calendar query failed (${res.status})` };
-    const xml = await res.text();
-    const items = parseMultiStatus(xml);
+    return collectEvents(await res.text(), calendar, limit, c.upcoming);
+}
+
+/**
+ * @param {string} xml
+ * @param {string} calendar
+ * @param {number} limit
+ * @param {boolean} [upcoming]
+ */
+function collectEvents(xml, calendar, limit, upcoming) {
     const events = [];
-    for (const item of items) {
+    for (const item of parseMultiStatus(xml)) {
         const parsed = parseICal(item.calendarData);
-        for (const ev of parsed) events.push({ ...ev, etag: item.etag, href: item.href, calendar });
-        if (events.length >= limit) break;
+        for (const ev of parsed) {
+            if (upcoming && String(ev.status).toUpperCase() === 'CANCELLED') continue;
+            if (upcoming && events.length >= limit) return { error: 'Upcoming calendar window too large' };
+            events.push({ ...ev, etag: item.etag, href: item.href, calendar });
+        }
+        if (!upcoming && events.length >= limit) break;
     }
     return { calendar, count: events.length, events: events.slice(0, limit) };
 }
@@ -563,12 +576,13 @@ const HANDLERS = {
  * @param {CalendarArgs} args
  * @param {string} userId
  * @param {Partial<Express.Session>} session
+ * @param {import('./nextcloudToolFamily').NcToolExtras & { upcoming?: boolean }} [options] Internal poller read, never taken from tool arguments.
  */
-async function executeNextcloudCalendarTool(toolName, args, userId, session) {
+async function executeNextcloudCalendarTool(toolName, args, userId, session, options = {}) {
     const ctx = await ncClient.resolveAuth(session, userId);
     const handler = Object.hasOwn(HANDLERS, toolName) ? HANDLERS[toolName] : null;
     if (!handler) return { error: `Unknown Nextcloud calendar tool: ${toolName}` };
-    return handler(args, { ...ctx, calRoot: calendarsRoot(ctx.baseUrl, ctx.uid) });
+    return handler(args, { ...ctx, upcoming: options.upcoming, calRoot: calendarsRoot(ctx.baseUrl, ctx.uid) });
 }
 
 /** @param {unknown} toolName */
