@@ -49,7 +49,7 @@ export interface NodeRunStep {
 }
 
 /** An app-event trigger's filter: the same stored object the filter forms edit. */
-export type AppEventFilter = TriggerFilterValues;
+type AppEventFilter = TriggerFilterValues;
 
 export interface AppEventConfig {
     provider?: string;

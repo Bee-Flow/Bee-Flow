@@ -5,7 +5,7 @@ import type { NodeStep, TFn } from './nodes/nodeProps';
 /** Pure callers can describe a draft without a mounted language provider. */
 export const english: TFn = (_key, fallback, params) => fallback.replace(/\{(\w+)\}/g, (token, key) => String(params?.[key] ?? token));
 
-export function durationLabel(n: number, unit: string, t: TFn) {
+function durationLabel(n: number, unit: string, t: TFn) {
     switch (unit) {
         case 'seconds': return n === 1 ? t('automation_canvas.second', '{n} second', { n }) : t('automation_canvas.seconds', '{n} seconds', { n });
         case 'minutes': return n === 1 ? t('automation_canvas.minute', '{n} minute', { n }) : t('automation_canvas.minutes', '{n} minutes', { n });

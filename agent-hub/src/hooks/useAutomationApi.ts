@@ -8,7 +8,7 @@ import { logger } from '../utils/logger';
 import { type AutomationApiError, type AutomationListFilter, type RunQuery, type FacetQuery, type ApprovalQuery, type RunStreamOptions, type SseEventHandler, type RunStartBody, type PartialRunBody, type RunFormBody, type RunRespond, type FormTestBody } from './useAutomationApi.types2';
 import { errorBody, safeText, buildRunQuery, buildAutomationListQuery, buildFacetQuery } from './useAutomationApi.helpers';
 import { apiFetch } from '@/api/typedRequest';
-export { errorBody, safeText } from './useAutomationApi.helpers';
+export { errorBody } from './useAutomationApi.helpers';
 export { type AutomationApiError, type AutomationListFilter, type RunQuery, type FacetQuery, type ApprovalQuery, type RunStreamOptions, type SseEventHandler, type RunStartBody, type PartialRunBody, type RunFormBody, type RunRespond, type RunStartReply, type FormTestBody } from './useAutomationApi.types2';
 /**
  * REST helpers for the automation builder. Thin wrapper over authFetch so

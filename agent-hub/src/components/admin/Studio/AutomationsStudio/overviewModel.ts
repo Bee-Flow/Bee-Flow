@@ -229,7 +229,7 @@ function isWaiting(a: AutomationRecord | null | undefined) {
     return status === STATUS_TOKENS.awaiting_approval || status === STATUS_TOKENS.awaiting_form;
 }
 
-export function hasUnpublishedChanges(a: AutomationRecord | null) {
+function hasUnpublishedChanges(a: AutomationRecord | null) {
     return !!a && !isNeverLive(a) && Number(a.pendingChanges) > 0;
 }
 

@@ -30,7 +30,7 @@ export function agoText(iso: string | null, t: T, now = Date.now()): string {
     return t('automations.ready.ago_days', '{n} days ago', { n: Math.floor(hours / 24) });
 }
 
-export type ReviewTarget = { kind: 'step'; path: string | null } | { kind: 'run'; id: string };
+type ReviewTarget = { kind: 'step'; path: string | null } | { kind: 'run'; id: string };
 export interface ReadinessActions {
     onOpenSection?: (section: string) => void;
     onReview?: (target: ReviewTarget) => void;

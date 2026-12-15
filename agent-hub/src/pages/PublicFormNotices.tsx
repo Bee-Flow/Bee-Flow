@@ -35,7 +35,7 @@ interface FormNotLiveViewProps {
     automationId: string | null;
 }
 
-export function FormNotLiveView({ automationId }: FormNotLiveViewProps) {
+function FormNotLiveView({ automationId }: FormNotLiveViewProps) {
     const { t } = useTranslation();
     return (
         <div className="text-center py-24" data-testid="form-not-live">
@@ -58,7 +58,7 @@ interface FormWaitingDecisionViewProps {
     onCheckAgain: () => void;
 }
 
-export function FormWaitingDecisionView({ notify, onCheckAgain }: FormWaitingDecisionViewProps) {
+function FormWaitingDecisionView({ notify, onCheckAgain }: FormWaitingDecisionViewProps) {
     const { t } = useTranslation();
     const [copied, setCopied] = useState(false);
     // The address this page is on carries the session (?s=): it is the way back.

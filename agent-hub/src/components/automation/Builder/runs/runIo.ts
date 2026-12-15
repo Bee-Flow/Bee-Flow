@@ -10,7 +10,7 @@ import { nounFor } from './runOutcome';
 import { stepPayload } from '../flow/stepPayload';
 import { humanizeExpression as humanizeExpressionJs, humanizeTemplate, humanizeToolName } from '../flow/displayHelpers';
 
-export type IoKind = 'number' | 'list' | 'record' | 'text' | 'flag' | 'empty';
+type IoKind = 'number' | 'list' | 'record' | 'text' | 'flag' | 'empty';
 
 export interface IoField {
     key: string;

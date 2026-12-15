@@ -141,7 +141,7 @@ const isSeconds = (v: unknown): v is number => typeof v === 'number' && Number.i
  * an absent typicalSeconds keeps the last known one: the server leaves it out
  * on a hiccup, and the length of the wait has not changed because of that.
  */
-export function workingPatch(payload: SessionPayload | null | undefined): Partial<PageState> | null {
+function workingPatch(payload: SessionPayload | null | undefined): Partial<PageState> | null {
     if (!payload) return null;
     const patch: Partial<PageState> = {};
     if (payload.progress?.length) {
@@ -250,7 +250,7 @@ export function writeSessionToUrl(sid: string | null): void {
     } catch (err) { logger.debug('a browser without history API still works, just not on reload', err); }
 }
 
-export function randomNonce(): string {
+function randomNonce(): string {
     if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
         return `${Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('')}`;
     }
