@@ -183,6 +183,7 @@ describe('ExecutionView — loading one run', () => {
         // runTitle of a seed with no startedAt.
         expect(screen.getByText('Run r1')).toBeTruthy();
         expect(screen.queryByText('Loading the run…')).toBeNull();
+        await waitFor(() => expect(apiMock.getRun).toHaveBeenCalled());
         await act(async () => { release(RUN); });
     });
 
@@ -191,6 +192,7 @@ describe('ExecutionView — loading one run', () => {
         apiMock.getRun = vi.fn(() => new Promise((res) => { release = res; }));
         view({ run: { id: 'someone-else', automationId: 'a1' } });
         expect(screen.getByText('Loading the run…')).toBeTruthy();
+        await waitFor(() => expect(apiMock.getRun).toHaveBeenCalled());
         await act(async () => { release(RUN); });
     });
 
@@ -239,26 +241,30 @@ describe('ExecutionView — when a request fails', () => {
         expect(onBack).toHaveBeenCalledTimes(1);
     });
 
-    it('keeps showing the STALE seed row when the refetch fails, and says nothing (wrat)', async () => {
-        // loadError only reaches the screen when there is no run at all, so a
-        // deep-linked row that fails to refresh silently keeps whatever the
-        // list happened to know.
+    it('labels stale data and prevents decisions if a refresh fails', async () => {
         apiMock.getRun.mockRejectedValue(new Error('boom'));
         view({ run: { id: 'r1', automationId: 'a1', status: 'running' } });
-        await waitFor(() => expect(apiMock.getRun).toHaveBeenCalled());
-        expect(screen.queryByText("We couldn't load this run.")).toBeNull();
+        expect((await screen.findByRole('alert')).textContent).toMatch(/status may have changed/);
         expect(screen.getByText('Run r1')).toBeTruthy();
-        expect(screen.queryByRole('alert')).toBeNull();
-        expect(document.querySelector('[data-testid="run-status-badge"]').textContent).toBe('Running');
+        expect(screen.queryByRole('button', { name: /Stop it/ })).toBeNull();
     });
 
-    it('a failed STEPS request reads exactly like a run that recorded no steps (wrat)', async () => {
-        apiMock.getRunSteps.mockRejectedValue(new Error('nope'));
+    it.each(['getRun', 'getRunSteps'])('clears private results when %s refuses access', async key => {
+        apiMock[key].mockRejectedValue(Object.assign(new Error('no access'), { status: 403 }));
+        view({ run: { ...RUN, status: 'running' } });
+        await screen.findByText("We couldn't load this run.");
+        expect(screen.queryByTestId('canvas')).toBeNull();
+        expect(screen.queryByTestId('timeline')).toBeNull();
+        expect(streamOpts.current.enabled).toBe(false);
+    });
+
+    it('explains a failed steps request and retries without leaving the run', async () => {
+        apiMock.getRunSteps.mockRejectedValueOnce(new Error('nope'));
         await loaded();
-        expect(screen.getByTestId('timeline').getAttribute('data-count')).toBe('0');
-        expect(screen.getByTestId('canvas').getAttribute('data-has-definition')).toBe('false');
-        expect(screen.queryByText("We couldn't load this run.")).toBeNull();
-        expect(screen.queryByRole('alert')).toBeNull();
+        expect((await screen.findByRole('alert')).textContent).toMatch(/timeline may be incomplete/);
+        await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+        await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+        expect(screen.getByTestId('timeline').getAttribute('data-count')).toBe('2');
     });
 
     it('keeps the last good steps when a later steps fetch fails', async () => {
@@ -315,10 +321,23 @@ describe('ExecutionView — live updates', () => {
         expect(apiMock.getRunSteps).toHaveBeenCalledTimes(1);
     });
 
-    it('accepts an event with NO runId as if it were this run (wrat)', async () => {
+    it('only accepts an event for this journey and watches a waiting child', async () => {
+        apiMock.getRun.mockResolvedValue({ ...RUN, journeyRunId: 'child', status: 'awaiting_form' });
         await loaded();
-        await act(async () => { await streamOpts.current.onEvent('run.finished', { status: 'success' }); });
-        await waitFor(() => expect(apiMock.getRun).toHaveBeenCalledTimes(2));
+        expect(streamOpts.current.enabled).toBe(true);
+        await act(async () => { streamOpts.current.onEvent('run.finished', { status: 'success' }); });
+        expect(apiMock.getRun).toHaveBeenCalledTimes(1);
+        await act(async () => { streamOpts.current.onEvent('run.finished', { runId: 'child' }); });
+        expect(apiMock.getRun).toHaveBeenCalledTimes(2);
+    });
+
+    it('a delayed response cannot put the run back into running after it finished', async () => {
+        let deliver;
+        apiMock.getRun.mockReturnValueOnce(new Promise(resolve => { deliver = resolve; }));
+        view({ run: { ...RUN, status: 'running' } });
+        await act(async () => { streamOpts.current.onEvent('run.finished', { runId: RUN.id }); });
+        await act(async () => { deliver({ ...RUN, status: 'running' }); });
+        expect(screen.getByTestId('timeline').getAttribute('data-run-status')).toBe('success');
     });
 
     it('reloads the run AND the steps on run.failed', async () => {
@@ -350,23 +369,23 @@ describe('ExecutionView — refetch timing', () => {
         expect(apiMock.getRunSteps).toHaveBeenCalledTimes(2);
     });
 
-    it('polls the steps every 1.5s while the run is running', async () => {
-        apiMock.getRun.mockResolvedValue({ ...RUN, status: 'running' });
+    it.each(['running', 'queued'])('uses a sparse safety check for a live %s stream', async status => {
+        apiMock.getRun.mockResolvedValue({ ...RUN, status });
         view();
         await settle();
+        await settle(11_999);
         expect(apiMock.getRunSteps).toHaveBeenCalledTimes(1);
-        await settle(1500 + 750);
+        await settle(751);
         expect(apiMock.getRunSteps).toHaveBeenCalledTimes(2);
-        await settle(1500 + 750);
-        expect(apiMock.getRunSteps).toHaveBeenCalledTimes(3);
     });
 
-    it('polls for a queued run too', async () => {
-        apiMock.getRun.mockResolvedValue({ ...RUN, status: 'queued' });
+    it('refreshes the vote state without downloading all outputs while waiting', async () => {
+        apiMock.getRun.mockResolvedValue({ ...RUN, status: 'awaiting_approval' });
         view();
         await settle();
-        await settle(2250);
-        expect(apiMock.getRunSteps).toHaveBeenCalledTimes(2);
+        await settle(20_000);
+        expect(apiMock.getRun).toHaveBeenCalledTimes(2);
+        expect(apiMock.getRunSteps).toHaveBeenCalledTimes(1);
     });
 
     it('does not poll a finished run, nor an inactive panel', async () => {
@@ -392,37 +411,38 @@ describe('ExecutionView — retry, cancel and the run-level confirm', () => {
         apiMock.getRun.mockResolvedValue({ ...RUN, status: 'error' });
         apiMock.retryRun.mockResolvedValue({ run: { id: 'child-1' } });
         await loaded({ onOpenAnotherRun });
-        fireEvent.click(screen.getByRole('button', { name: /Run it again/ }));
+        await userEvent.click(screen.getByRole('button', { name: /Run it again/ }));
+        await userEvent.click(await screen.findByRole('button', { name: 'Run from the start' }));
         await waitFor(() => expect(onOpenAnotherRun).toHaveBeenCalledWith('child-1'));
         expect(apiMock.retryRun).toHaveBeenCalledWith('a1', 'r1');
     });
 
-    it('falls back to an inline notice when the retry answers without a child run', async () => {
+    it('opens the run id in an immediate 202 reply for both retry and confirm', async () => {
+        for (const [status, call, label] of [['error', 'retryRun', /Run it again/], ['awaiting_confirm', 'approveRun', /Approve/]]) {
+            cleanup();
+            apiMock.getRun.mockResolvedValue({ ...RUN, status });
+            apiMock[call].mockResolvedValue({ pending: true, runId: 'new-id' });
+            const onOpenAnotherRun = vi.fn();
+            await loaded({ onOpenAnotherRun });
+            await userEvent.click(screen.getByRole('button', { name: label }));
+            if (call === 'retryRun') await userEvent.click(await screen.findByRole('button', { name: 'Run from the start' }));
+            await waitFor(() => expect(onOpenAnotherRun).toHaveBeenCalledWith('new-id'));
+        }
+    });
+
+    it('points to history if an older server returns no id', async () => {
         apiMock.getRun.mockResolvedValue({ ...RUN, status: 'error' });
-        apiMock.retryRun.mockResolvedValue({});
         await loaded({ onOpenAnotherRun: vi.fn() });
-        fireEvent.click(screen.getByRole('button', { name: /Run it again/ }));
-        await screen.findByText("Started — it's running now");
+        await userEvent.click(screen.getByRole('button', { name: /Run it again/ }));
+        await userEvent.click(await screen.findByRole('button', { name: 'Run from the start' }));
+        await screen.findByText('Check the run history for the new run.');
         await waitFor(() => expect(apiMock.getRun).toHaveBeenCalledTimes(2));
     });
 
-    it('leaves that notice on screen forever, even after the run reloads (wrat)', async () => {
-        apiMock.getRun.mockResolvedValue({ ...RUN, status: 'error' });
-        apiMock.retryRun.mockResolvedValue({});
-        await loaded({ onOpenAnotherRun: vi.fn() });
-        fireEvent.click(screen.getByRole('button', { name: /Run it again/ }));
-        await screen.findByText("Started — it's running now");
-        await act(async () => { await streamOpts.current.onEvent('run.finished', { runId: 'r1' }); });
-        await waitFor(() => expect(apiMock.getRun).toHaveBeenCalledTimes(3));
-        expect(screen.getByText("Started — it's running now")).toBeTruthy();
-    });
-
-    it('retries with an UNDEFINED automation id when the run carries none (wrat)', async () => {
+    it('does not offer a retry for an unavailable automation', async () => {
         apiMock.getRun.mockResolvedValue({ id: 'r1', status: 'error', startedAt: RUN.startedAt });
-        apiMock.retryRun.mockResolvedValue({ run: { id: 'child-1' } });
-        await loaded({ onOpenAnotherRun: vi.fn() });
-        fireEvent.click(screen.getByRole('button', { name: /Run it again/ }));
-        await waitFor(() => expect(apiMock.retryRun).toHaveBeenCalledWith(undefined, 'r1'));
+        await loaded();
+        expect(screen.queryByRole('button', { name: /Run it again/ })).toBeNull();
     });
 
     it('cancels the run and reloads it', async () => {
@@ -551,16 +571,16 @@ describe('ExecutionView — the awaiting-approval panel', () => {
         expect(onOpenAnotherRun).not.toHaveBeenCalled();
     });
 
-    it('swallows a failed re-read after an approval instead of navigating anywhere', async () => {
+    it('reports a failed re-read after an approval without guessing a destination', async () => {
         const onOpenAnotherRun = vi.fn();
         apiMock.getRun
-            .mockResolvedValueOnce({ ...awaiting, journeyRunId: 'child-9' })
             .mockResolvedValueOnce({ ...awaiting, journeyRunId: 'child-9' })
             .mockRejectedValueOnce(new Error('gone'));
         apiMock.getRunSteps.mockResolvedValue(pausedSteps);
         await loaded({ onOpenAnotherRun });
         fireEvent.click(screen.getByRole('button', { name: 'resolve approve' }));
-        await waitFor(() => expect(apiMock.getRun).toHaveBeenCalledTimes(3));
+        expect((await screen.findByRole('alert')).textContent).toMatch(/status may have changed/);
+        expect(apiMock.getRun).toHaveBeenCalledTimes(2);
         expect(onOpenAnotherRun).not.toHaveBeenCalled();
     });
 });

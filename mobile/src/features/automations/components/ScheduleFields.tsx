@@ -35,7 +35,7 @@ function TimeSteppers({ schedule, update }: { schedule: SimpleSchedule; update: 
         <View style={styles.times}>
             {schedule.kind !== 'hourly' ? (
                 <Stepper
-                    label={t('mobile.automations.schedule.hour', 'Hour')}
+                    label={t('automations.schedule.hour', 'Hour')}
                     value={pad(schedule.hour)}
                     onDecrement={() => update((s) => ({ ...s, hour: (s.hour + 23) % 24 }))}
                     onIncrement={() => update((s) => ({ ...s, hour: (s.hour + 1) % 24 }))}
@@ -46,7 +46,7 @@ function TimeSteppers({ schedule, update }: { schedule: SimpleSchedule; update: 
                 label={
                     schedule.kind === 'hourly'
                         ? t('mobile.automations.schedule.minutes_past', 'Minutes past the hour')
-                        : t('mobile.automations.schedule.minute', 'Minute')
+                        : t('automations.schedule.minute', 'Minute')
                 }
                 value={pad(schedule.minute)}
                 onDecrement={() => update((s) => ({ ...s, minute: (s.minute + 55) % 60 }))}

@@ -108,7 +108,7 @@ export function buildLayout(def: DiagramDefinition, { runByStep, issuesByStep, o
         // Copy: runDagre hands back its cached Map, and the note/inline
         // positions below would otherwise be written into the shared LRU entry.
         // Rows, not one long line (builder redesign): the viewport-free row
-        // layout in arrange.js — dagre for the ranking, then rows of five.
+        // layout in arrange.js — dagre for the ranking, then balanced rows.
         positionById = new Map(rowLayoutPositions(rankedSteps as LayoutStepArg[], topEdges, { dims, heightById: toolLayoutHeights(rankedSteps, dims.height) }));
     }
     for (const s of topSteps) {
@@ -367,13 +367,8 @@ export function buildLayout(def: DiagramDefinition, { runByStep, issuesByStep, o
 }
 
 /**
- * Returns a copy of `def` with `position: {x, y}` populated on every
- * step + trigger via dagre. Cheap to call repeatedly — used by the
- * editable canvas to backfill missing positions on first edit so users
- * don't snap a single node and have everything else fly to (0,0).
- *
- * On a FLAT graph (expanded flowlets folded in) the inline steps are skipped:
- * their coordinates belong to another graph and dagre must not mix the two.
+ * Seed missing positions with the canvas row layout. Preserve dragged nodes
+ * and leave embedded steps in their own flowlet's coordinate system.
  */
 export function seedPositions(def: DiagramDefinition, dims: { width: number; height: number; } = { width: 240, height: 96 }) {
     if (!def || !def.trigger) return def;
@@ -385,10 +380,11 @@ export function seedPositions(def: DiagramDefinition, dims: { width: number; hei
     // by step grows into rows — each new node lands where the wrapped layout
     // of the whole graph puts it, while nodes that already have a position
     // keep it (the apply() below never overwrites one).
+    const ranked = allSteps.filter(step => step.type !== 'note');
     const positionById = rowLayoutPositions(
-        allSteps as LayoutStepArg[],
+        ranked as LayoutStepArg[],
         ((def.edges || []) as KnownEdge[]).filter((e) => !isInlineId(e.from) && !isInlineId(e.to)),
-        { dims, heightById: toolLayoutHeights(allSteps, dims.height) },
+        { dims, heightById: toolLayoutHeights(ranked, dims.height) },
     );
     const apply = (s: LayoutDiagramStep) => isFinitePos(s.position) ? s : { ...s, position: positionById.get(s.id) || { x: 0, y: 0 } };
     return {

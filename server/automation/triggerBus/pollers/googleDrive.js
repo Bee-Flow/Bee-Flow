@@ -1,129 +1,124 @@
 // @typecheck
-/**
- * Google Drive poller (file.new via changes.list), extracted verbatim from
- * ../../triggerBus.js.
- *
- * `ctx` is the object triggerBus.js builds: `store()` returns the current
- * automationStore (swappable through triggerBus._setDepsForTests), the other
- * getters return the client / integration modules, required lazily as they
- * were inline. Everything that sits in the server's import cycle comes in
- * through it, so this module stays a leaf.
- */
+'use strict';
 
 const log = require('../../../telemetry/log');
-const { fallback } = require('../../../utils/bestEffort');
 
 const NEW_WINDOW_MS = 24 * 60 * 60_000;
+const MAX_PAGES = 5;
+// A small hot cache avoids encrypting and submitting routine edits. The
+// transaction recording first arrivals covers edits after cache eviction.
 const MAX_FIRED = 200;
 
 /**
- * The cursor is the Drive page token, or JSON `{ p, fired }` once files have
- * fired: `fired` maps a file id to its createdTime (ms). A file counts as new
- * for 24 h after its creation, and every edit in that window is another
- * change row, so the ids that fired are kept until that window has closed.
+ * Before the creation anchor was added, the position was either a page
+ * token or {p, fired}. Keep both readable until the next bootstrap.
  * @param {string} raw
- * @returns {{ pageToken: string, fired: Record<string, number> }}
+ * @returns {{ pageToken: string, anchor: number, fired: Record<string, number> }}
  */
 function parseCursor(raw) {
-    if (raw.startsWith('{')) {
-        let c = null;
-        // Not ours when it does not parse: read as a page token below.
-        try { c = JSON.parse(raw); } catch (err) { c = fallback('automation/triggerBus/pollers/googleDrive:parseCursor', err, null); }
-        if (c && typeof c.p === 'string') return { pageToken: c.p, fired: { ...(c.fired || {}) } };
-    }
-    return { pageToken: raw, fired: {} };
+    if (!raw.startsWith('{')) return { pageToken: raw, anchor: 0, fired: {} };
+    const cursor = JSON.parse(raw);
+    if (typeof cursor?.p !== 'string' || !cursor.p) throw new Error('Invalid Drive cursor');
+    const anchor = Number.isSafeInteger(cursor.a) && cursor.a > 0 ? cursor.a : 0;
+    return { pageToken: cursor.p, anchor, fired: { ...(cursor.fired || {}) } };
 }
 
-/**
- * @param {string} pageToken
- * @param {Record<string, number>} fired
- * @param {number} nowMs
- */
-function formatCursor(pageToken, fired, nowMs) {
-    // A file created longer ago than the window cannot count as new again.
-    const live = Object.entries(fired).filter(([, created]) => nowMs - created <= NEW_WINDOW_MS + 60 * 60_000);
+/** @param {ReturnType<typeof parseCursor>} cursor */
+function formatCursor({ pageToken, fired, anchor }) {
+    const keepAfter = Date.now() - NEW_WINDOW_MS - 60 * 60_000;
+    const live = Object.entries(fired).filter(([, created]) => created >= keepAfter);
     live.sort((a, b) => b[1] - a[1]);
-    if (live.length === 0) return pageToken;
-    return JSON.stringify({ p: pageToken, fired: Object.fromEntries(live.slice(0, MAX_FIRED)) });
+    if (!live.length && !anchor) return pageToken;
+    return JSON.stringify({ p: pageToken, a: anchor || undefined, fired: Object.fromEntries(live.slice(0, MAX_FIRED)) });
+}
+
+function fileEvent(id, file) {
+    return {
+        fileId: id,
+        name: file.name || '',
+        mimeType: file.mimeType || '',
+        parents: file.parents || [],
+        createdTime: file.createdTime,
+        owners: file.owners || [],
+        webViewLink: file.webViewLink || null,
+    };
+}
+
+function collectPage(data, latest) {
+    if (!data || (data.changes != null && !Array.isArray(data.changes))) throw new Error('Incomplete Drive page');
+    for (const change of data.changes || []) {
+        const id = change.file?.id || change.fileId;
+        if (typeof id === 'string' && id) latest.set(id, change);
+    }
+}
+
+async function driveChanges(drive, initial) {
+    const seen = new Set();
+    const latest = new Map();
+    let pageToken = initial;
+    for (let page = 0; page < MAX_PAGES; page++) {
+        seen.add(pageToken);
+        const { data } = await drive.changes.list({
+            pageToken,
+            includeRemoved: false,
+            spaces: 'drive',
+            fields: 'changes(time,removed,fileId,file(id,name,mimeType,parents,createdTime,modifiedTime,owners(emailAddress,me),webViewLink,trashed)),newStartPageToken,nextPageToken',
+            pageSize: 100,
+        });
+        collectPage(data, latest);
+        pageToken = data.nextPageToken || data.newStartPageToken;
+        if (typeof pageToken !== 'string' || !pageToken) throw new Error('Missing Drive continuation');
+        if (seen.has(pageToken) && (latest.size || data.nextPageToken)) throw new Error('Repeated Drive continuation');
+        if (!data.nextPageToken) break;
+    }
+    return { pageToken, latest };
+}
+
+/** @param {ReturnType<typeof parseCursor>} cursor */
+function newFiles(cursor, changes) {
+    const events = [];
+    for (const [id, change] of changes) {
+        const f = change.file;
+        if (!f || change.removed || f.trashed || Object.hasOwn(cursor.fired, id)) continue;
+        const created = Date.parse(f.createdTime || '');
+        const changed = Date.parse(change.time || '') || Date.now();
+        if (!Number.isFinite(created) || created < cursor.anchor || changed - created > NEW_WINDOW_MS) continue;
+        cursor.fired[id] = created;
+        events.push(fileEvent(id, f));
+    }
+    return events;
 }
 
 /** @param {Pick<import('./gmail').PollerCtx, 'store' | 'googleClient'>} ctx */
 function createGoogleDrivePollers(ctx) {
     return {
-        /**
-         * file.new — fires when a file is created in the user's Drive.
-         * Bootstraps with `getStartPageToken`; subsequent ticks use
-         * `changes.list({pageToken})` and emit creates only, once per file.
-         */
         'file.new': async (sub, session) => {
             const { createGoogleApiClient } = ctx.googleClient();
             const drive = await createGoogleApiClient(session, { api: 'drive', version: 'v3' });
-
-            const isStaleCursor = (err) => {
-                const code = err?.code || err?.response?.status;
-                const msg = String(err?.message || '').toLowerCase();
-                return code === 404 || msg.includes('invalid_grant') || msg.includes('start page token');
-            };
-
             if (!sub.lastCursor) {
-                try {
-                    const r = await drive.changes.getStartPageToken();
-                    if (r.data?.startPageToken) {
-                        await ctx.store().updateSubscription(sub.id, { lastCursor: String(r.data.startPageToken) });
-                        log.info(`[TriggerBus] drive bootstrap sub ${sub.id} anchored at pageToken=${r.data.startPageToken}`);
-                    }
-                } catch (e) {
-                    log.warn('[TriggerBus] drive bootstrap error:', /** @type {Error} */ (e).message);
-                }
+                const anchor = Date.now();
+                const { data } = await drive.changes.getStartPageToken();
+                if (!data?.startPageToken) throw new Error('Missing Drive page token');
+                const lastCursor = formatCursor({ pageToken: String(data.startPageToken), anchor, fired: {} });
+                await ctx.store().updateSubscription(sub.id, { lastCursor });
                 return [];
             }
-
-            const { pageToken, fired } = parseCursor(String(sub.lastCursor));
+            const cursor = parseCursor(String(sub.lastCursor));
+            let batch;
             try {
-                const r = await drive.changes.list({
-                    pageToken,
-                    includeRemoved: false,
-                    spaces: 'drive',
-                    fields: 'changes(time,removed,fileId,file(id,name,mimeType,parents,createdTime,modifiedTime,owners(emailAddress,me),webViewLink,trashed)),newStartPageToken,nextPageToken',
-                    pageSize: 100,
-                });
-                const events = [];
-                for (const ch of (r.data.changes || [])) {
-                    const f = ch.file;
-                    if (!f || ch.removed || f.trashed) continue;
-                    // Treat as "new" when createdTime is recent (within the
-                    // last 24h relative to the change time). Modifications
-                    // of older files have createdTime predating the change
-                    // and are skipped.
-                    const created = Date.parse(f.createdTime || '') || 0;
-                    const changeT = Date.parse(ch.time || '') || Date.now();
-                    if (changeT - created > NEW_WINDOW_MS) continue;
-                    // A change to a file that already fired is an edit, not a new file.
-                    if (Object.hasOwn(fired, f.id)) continue;
-                    fired[f.id] = created;
-                    events.push({
-                        fileId: f.id,
-                        name: f.name || '',
-                        mimeType: f.mimeType || '',
-                        parents: f.parents || [],
-                        createdTime: f.createdTime || null,
-                        owners: f.owners || [],
-                        webViewLink: f.webViewLink || null,
-                    });
-                }
-                const next = r.data.newStartPageToken || r.data.nextPageToken;
-                const cursor = formatCursor(String(next || pageToken), fired, Date.now());
-                if (cursor !== sub.lastCursor) await ctx.store().updateSubscription(sub.id, { lastCursor: cursor });
-                return events;
+                batch = await driveChanges(drive, cursor.pageToken);
             } catch (err) {
-                if (isStaleCursor(err)) {
-                    log.warn(`[TriggerBus] drive cursor ${sub.lastCursor} stale for sub ${sub.id} — clearing.`);
-                    await ctx.store().updateSubscription(sub.id, { lastCursor: null });
-                    return [];
-                }
-                log.warn('[TriggerBus] drive poll error:', /** @type {Error} */ (err).message);
+                const code = err?.code || err?.response?.status;
+                if (code !== 404 && code !== 410) throw err;
+                log.warn(`[TriggerBus] drive cursor stale for sub ${sub.id} — clearing.`);
+                await ctx.store().updateSubscription(sub.id, { lastCursor: null });
                 return [];
             }
+            cursor.pageToken = batch.pageToken;
+            const events = newFiles(cursor, batch.latest);
+            const lastCursor = formatCursor(cursor);
+            if (lastCursor !== sub.lastCursor) await ctx.store().updateSubscription(sub.id, { lastCursor });
+            return events;
         },
     };
 }

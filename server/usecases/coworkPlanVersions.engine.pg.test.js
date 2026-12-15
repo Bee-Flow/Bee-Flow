@@ -11,13 +11,13 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { pg, store } = require('../core/cowork/coworkEngine.testkit').coworkOnEngine();
+const USER = 'u-versions';
+const { pg, store } = require('../core/cowork/coworkEngine.testkit').coworkOnEngine(USER);
 const automationStore = require('../stores/automationStore');
 const { attachPlan, approvePlan, planStateOf } = require('./coworkPlan.mts');
 const { approveDefinition, restoreVersion } = require('./coworkPlanVersions.mts');
 const { instructionsWith } = require('./coworkChangeWords.mts');
 
-const USER = 'u-versions';
 const definition = (/** @type {string} */ body) => ({
     schemaVersion: 1,
     trigger: { id: 'trg', type: 'trigger', kind: 'manual', output: {} },

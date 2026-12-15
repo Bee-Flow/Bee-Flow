@@ -2,9 +2,8 @@ import { Split } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { listPathLabel } from '../../mapping/listPathLabel';
 import { describeRuleExpr } from '../displayHelpers';
-import { nodeHelp, nodeTypeLabel } from '../nodeDefs';
+import { nodeDefaultLabel, nodeHelp, nodeTypeLabel } from '../nodeDefs';
 import { useNodeRuntime } from '../NodeRuntimeContext';
-import { ROUTE_STEP_NAME } from '../stepDisplayName';
 import StepNodeBase from './StepNodeBase';
 import type { NodeStep, StepNodeProps, TFn } from './nodeProps';
 import type { NodeRuntime } from './StepNodeBase.types';
@@ -37,9 +36,9 @@ export default function FilterNode({ id, data }: StepNodeProps) {
     return (
         <StepNodeBase
             icon={<Split size={14} />}
-            typeLabel={nodeTypeLabel('filter')}
-            help={nodeHelp('filter')}
-            name={step.label || ROUTE_STEP_NAME}
+            typeLabel={nodeTypeLabel('filter', t)}
+            help={nodeHelp('filter', t)}
+            name={step.label || nodeDefaultLabel('condition', t)}
             sub={sub}
             subDetail={detail}
             subTitle={title}

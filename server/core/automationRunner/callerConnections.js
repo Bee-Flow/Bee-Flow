@@ -22,6 +22,7 @@
  */
 
 const log = require('../../telemetry/log');
+const { releaseMarker } = require('./runFinalizeEffects');
 const { writeRunOutcome, withLastOutput } = require('./runFinalize');
 const { PERSONAL_PROVIDERS, collectRequirements } = require('./callerRequirements');
 const LABELS = Object.freeze({ google: 'Google', microsoft: 'Microsoft', nextcloud: 'Nextcloud', withings: 'Withings' });
@@ -208,7 +209,7 @@ async function assertNoticeAcknowledged(deps, automation, callerUserId) {
  *
  * @returns {Promise<any>} the failed run row
  */
-async function failRunBeforeSteps(deps, { error, run, heartbeatTimer, startedAt, automation, ownsMarker, emitLifecycle }) {
+async function failRunBeforeSteps(deps, { error, run, heartbeatTimer, startedAt, automation, claim, emitLifecycle }) {
     const { automationStore, clearRunCancellation } = deps;
     clearRunCancellation(run.id);
     if (heartbeatTimer) clearInterval(heartbeatTimer);
@@ -223,13 +224,7 @@ async function failRunBeforeSteps(deps, { error, run, heartbeatTimer, startedAt,
         runId: run.id, status: 'error', definition: automation.definition,
         error: { message: error.message, errorClass },
     });
-    if (ownsMarker) {
-        await automationStore.updateAutomation(automation.id, {
-            lastStatus: 'error', lastRunAt: new Date().toISOString(),
-        }, automation.userId).catch((e) => log.warn(`[AutomationRunner] could not stamp automation ${automation.id}: ${e.message}`));
-        await automationStore.releaseAutomation(automation.id)
-            .catch((e) => log.warn(`[AutomationRunner] could not release automation ${automation.id}: ${e.message}`));
-    }
+    await releaseMarker(deps, { automation, claim, runStatus: 'error', finishedAt: new Date().toISOString() });
     emitLifecycle('run.failed', { status: 'error', errorClass, error: error.message, durationMs: Date.now() - startedAt });
     const row = withLastOutput(await automationStore.getRun(run.id).catch(() => ({ ...run, status: 'error' })), null);
     // In memory only, like lastOutput: the app the starter has to connect, so an

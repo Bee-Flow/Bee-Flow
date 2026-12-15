@@ -27,33 +27,24 @@ const {
     panelProgress, canDecide, canView,
 } = require('./approvalRulebook');
 const { outcome, recordDeploymentOutcome, userDisplayName, deciderName, finalizeDecision } = require('./approvalDecision');
-const { castStageVote, castPanelVote, nextStageRemindAt } = require('./approvalVotes');
+const { castVote, nextStageRemindAt } = require('./approvalVotes');
 const { fallback, bestEffort } = require('../utils/bestEffort');
 const { hasRunnerPort, runnerPort } = require('../core/automationRunner/featurePorts');
 
 /**
- * Lazy backfill: a run paused before the approvals table existed (or whose
- * row failed to write) still needs a row the moment anything touches it.
- * The rendered prompt is recoverable from the awaiting step row's recorded
- * output; the rich extras are not — a backfilled row is plain by nature.
+ * Only old runs which predate profiles and have no approval record may
+ * get a plain legacy row. A current runner is still composing its routed
+ * snapshot just after it writes awaiting_approval. Backfilling then could
+ * replace a panel with an owner-only decision. A committed decision must
+ * never be re-opened during the handoff to the continuation either.
  */
-async function ensureApprovalForRun(run, automation) {
-    // NOT licence-gated, deliberately — and gating it would break the drain.
-    //
-    // This never originates work: the first line returns null unless the run
-    // is ALREADY parked at an approval step, which only happens after
-    // execApproval's Enterprise check passed (or on a row that predates it).
-    // All it does is materialise the record for a pause that already
-    // happened. Its three callers are the gated list route and the two
-    // deliberately-ungated approve-step paths — and those approve-step paths
-    // call it to MATERIALISE THE ROW THEY THEN DECIDE. A capability check here
-    // would therefore make an unlicensed org unable to finish a run it paused
-    // while licensed: exactly the stranding the asymmetric gate exists to
-    // prevent. The gate belongs at the mint sites (engine execApproval,
-    // appStudio requestApprovalStep), not here.
-    if (!run?.awaitingStepId) return null;
-    const existing = await automationStore.getApprovalForRunStep(run.id, run.awaitingStepId, { pendingOnly: true });
-    if (existing) return existing;
+async function ensureApprovalForRun(run, automation = null) {
+    if (!run?.awaitingStepId || run.status !== 'awaiting_approval') return null;
+    const existing = await automationStore.getApprovalForRunStep(run.id, run.awaitingStepId);
+    if (existing) return existing.status === 'pending' ? existing : null;
+    if (run.profile || run.runProfile) return null;
+    automation ||= await automationStore.getAutomation(run.automationId);
+    if (!automation || automation.userId !== run.userId) return null;
     let prompt = '';
     try {
         const steps = await automationStore.getRunSteps(run.id);
@@ -126,7 +117,7 @@ async function featureLetsDecide(approval, deciderId) {
  * caller via canDecide); `run` is the actionable leg (resolveActionableRun).
  * Returns {code, body} ready for res.status(code).json(body).
  */
-async function decide({ approval, run, deciderId, decision, reason = null, answers = null, source = 'studio', respond = null }) {
+async function decide({ approval, run, deciderId, decision, reason = null, answers = null, source = 'studio', respond = /** @type {'created' | 'finished' | null} */ (null) }) {
     if (!approval) return outcome(404, { error: 'Approval not found' });
     if (approval.status !== 'pending') {
         return outcome(409, { error: `This approval was already ${approval.status}.`, status: approval.status });
@@ -160,20 +151,7 @@ async function decide({ approval, run, deciderId, decision, reason = null, answe
     // carry its reason — "why did this never go out?" is asked weeks later by
     // someone who was not in the room.
     //
-    // NOT on source 'builder'. That is the legacy owner-scoped
-    // POST /runs/:runId/approve-step (routes/automation/webhooksAndRunOps.js),
-    // which has accepted reason-less rejections since it shipped, and the
-    // clients calling it are BROWSERS THAT ARE ALREADY RUNNING. Two of the
-    // three Reject controls in the already-released SPA send no reason at
-    // all — ExecutionsTable's ⋯ menu and ExecutionView both call
-    // approveStep(id, 'reject') with no third argument, and ApprovalActionBar
-    // sends undefined when its optional box is empty. Enforcing this on that
-    // endpoint 400s every one of them until the user happens to hard-reload,
-    // which is a breaking API change wearing the clothes of a validation fix.
-    //
-    // So the rule holds where the contract is new — 'studio', the Approvals
-    // panel, whose UI has always required the field — and the legacy endpoint
-    // keeps the contract it shipped with. ('nextcloud' only ever approves.)
+    // Older builders could reject without a reason. Keep that API contract.
     const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
     if (decision === 'reject' && !trimmedReason && source !== 'builder') {
         return outcome(400, { error: 'A reason is required to reject.', field: 'reason' });
@@ -195,6 +173,10 @@ async function decide({ approval, run, deciderId, decision, reason = null, answe
     // (recorded on the row, delivered via the on_decided hook, the
     // approval.decided event, or the deployment it guards).
     const runless = isRunless(approval);
+    if (!runless && run && ((approval.runId && approval.runId !== run.id)
+        || (run.awaitingStepId && approval.stepId && approval.stepId !== run.awaitingStepId))) {
+        return outcome(409, { code: 'approval_changed', error: 'The run moved on to a different approval.' });
+    }
     if (!runless && (!run || run.status !== 'awaiting_approval' || !run.awaitingStepId)) {
         // The run moved on without us (cancelled, decided elsewhere pre-table,
         // deleted). Close the row so the list stops advertising a decision
@@ -211,17 +193,9 @@ async function decide({ approval, run, deciderId, decision, reason = null, answe
     // The guards above (pending, deadline, reject-needs-reason, answers
     // against the snapshot, run still waiting) apply to every vote; what
     // changes is that the row only flips when the RULE says so.
-    if (hasStages(approval)) {
-        return castStageVote({ approval, run, deciderId, decision, trimmedReason, coercedAnswers, source });
-    }
-    if (Array.isArray(approval.approvers) && approval.approvers.length) {
-        return castPanelVote({ approval, run, deciderId, decision, trimmedReason, coercedAnswers, source });
-    }
-
-    // `respond: 'created'` answers as soon as the continuation exists
-    // (core/automationRunner/startCapped.mts). A panel or staged vote that
-    // resolves the row answers when the continuation ends, up to the cap.
-    return finalizeDecision({ approval, run, deciderId, decision, trimmedReason, coercedAnswers, source, respond });
+    const call = { approval, run, deciderId, decision, trimmedReason, coercedAnswers, source, respond };
+    if (hasStages(approval) || hasPanel(approval)) return castVote(call);
+    return finalizeDecision(call);
 }
 
 /**
@@ -240,33 +214,22 @@ async function withdraw({ approval, deciderId, reason = null, source = 'studio' 
     const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
     const decidedByName = await deciderName(deciderId);
 
-    // Same conditional write as a decision — a withdraw racing an approve
-    // loses cleanly (409) instead of cancelling a decided row.
-    const cancelled = await automationStore.decideApproval(approval.id, {
-        status: 'cancelled',
+    const result = await automationStore.withdrawApproval(approval, {
         decidedBy: deciderId,
         decidedByName,
         reason: trimmedReason || 'Withdrawn before a decision was made.',
-    });
-    if (!cancelled) {
+        comment: trimmedReason || null,
+    }, source, WITHDRAWN_SUMMARY);
+    if (!result) {
         const fresh = await automationStore.getApproval(approval.id);
-        return outcome(409, { error: `This approval was already ${fresh?.status || 'decided'}.`, status: fresh?.status });
+        return outcome(409, { error: 'The approval or its run has already changed.', status: fresh?.status });
     }
-    await automationStore.appendApprovalAudit({
-        approvalId: approval.id, runId: approval.runId, stepId: approval.stepId,
-        decidedBy: deciderId, decision: 'cancelled',
-        comment: trimmedReason || null, source,
-    }).catch((e) => bestEffort('automation/approvalService:withdraw', e));
+    const { cancelled, closedRun } = result;
+    if (closedRun) require('../core/runEventBus').emitRunClosed(closedRun, { status: 'cancelled', summary: WITHDRAWN_SUMMARY });
     require('./approvalEvents').dispatchApprovalDecided(cancelled);
     await require('./approvalHooks').runOnDecidedHook(cancelled);
     // A withdrawn deployment gate cancels the deployment it guarded.
     await recordDeploymentOutcome(cancelled);
-
-    // Close the paused run — it is the withdrawn question's mechanism.
-    if (approval.runId) {
-        const run = await automationStore.getRun(approval.runId).catch((e) => fallback('automation/approvalService:withdraw#2', e, null));
-        if (run && run.status === 'awaiting_approval' && run.awaitingStepId === approval.stepId) await closeWithdrawnRun(run, approval.stepId);
-    }
 
     // Tell the people who were asked (and the owner, when an admin withdrew).
     // A test approval was only ever the tester's: nobody else hears of it.
@@ -288,7 +251,7 @@ async function withdraw({ approval, deciderId, reason = null, source = 'studio' 
         log.warn(`[approvalService] withdraw notify failed: ${/** @type {Error} */ (e).message}`);
     }
 
-    return outcome(200, { accepted: true, approval: cancelled });
+    return { ...outcome(200, { accepted: true, approval: cancelled }), closedRun };
 }
 
 /**
@@ -316,25 +279,6 @@ async function withdrawRecipients(cancelled, deciderId) {
 }
 
 const WITHDRAWN_SUMMARY = 'Approval withdrawn — the run was closed without a decision.';
-
-/**
- * The run a withdrawn approval paused: cancelled, its paused step row too (it
- * would otherwise go on saying "Waiting for your approval" on a closed run),
- * and the stream hears it (run-watch F10).
- */
-async function closeWithdrawnRun(run, stepId) {
-    const closed = await automationStore.updateRun(run.id, {
-        status: 'cancelled',
-        summary: WITHDRAWN_SUMMARY,
-        finishedAt: new Date().toISOString(),
-        awaitingStepId: null,
-        approvalToken: null,
-    }).then(() => true, (e) => { bestEffort('automation/approvalService:withdraw#3', e); return false; });
-    if (!closed) return;
-    await Promise.resolve().then(() => automationStore.closeAwaitingStepRow(run.id, stepId, 'awaiting_approval', 'cancelled'))
-        .catch((e) => bestEffort('automation/approvalService:closeWithdrawnRun', e));
-    require('../core/runEventBus').emitRunClosed(run, { status: 'cancelled', summary: WITHDRAWN_SUMMARY });
-}
 
 /**
  * Save-time org check for every approval assignee in a definition. validate.js

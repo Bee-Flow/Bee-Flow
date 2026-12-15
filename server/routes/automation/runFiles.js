@@ -122,7 +122,7 @@ async function readCapped(stream, maxBytes) {
  * @param {any}   [overrides.store]         automationStore surface (getRun, getRunsInChain, getAutomation, list/getGeneratedFile...)
  * @param {{ streamFile: (key: string) => Promise<{ stream: import('stream').Readable, contentLength?: number }> }} [overrides.storage]  storageStore surface
  * @param {(id: string) => Promise<any>} [overrides.getUser]  user row
- * @param {(userId: string, permission: string, session?: any) => Promise<boolean>} [overrides.hasPermission]
+ * @param {(userId: string, permission: string, organizationId: string) => Promise<boolean>} [overrides.hasPermissionInOrg]
  * @param {typeof import('../../core/documents/pdfToImages').renderPdfPagesToImages} [overrides.renderPdfPages]
  */
 function makeRunFilesRouter(overrides = {}) {
@@ -134,7 +134,7 @@ function makeRunFilesRouter(overrides = {}) {
     const access = makeAutomationAccess({
         store: overrides.store,
         ...(overrides.getUser ? { getUser: overrides.getUser } : {}),
-        ...(overrides.hasPermission ? { hasPermission: overrides.hasPermission } : {}),
+        ...(overrides.hasPermissionInOrg ? { hasPermissionInOrg: overrides.hasPermissionInOrg } : {}),
     });
 
     // The run, plus the journey legs the caller may read (automation/journeyReader.js).

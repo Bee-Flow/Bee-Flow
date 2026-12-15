@@ -31,7 +31,7 @@ import type { Binding, NodeStep, StepNodeBaseProps } from './StepNodeBase.types'
  *   - one badge slot: the run status when there is one, otherwise whatever
  *     the type has to say (an AI step's tier, a form page's wait).
  *
- * Status ALWAYS beats type: the border and a 4px ring carry the run status,
+ * The border carries run status. A ring draws attention where needed,
  * a running card also gets a pulsing 3px outline, selection paints a 2px ink
  * border. All of it comes from one function, `cardChrome`, so the card, the
  * minimap and the legend cannot disagree.
@@ -193,7 +193,7 @@ export default function StepNodeBase({
             />
             <Handle type="target" position={Position.Left} className={handleClass} style={{ left: -6 }} />
             <SourcePorts branchHandles={branchHandles} handleClass={handleClass} far={far} familyColor={familyColor} sourceConnectable={sourceConnectable} />
-            {bottomPort && nodeId && (
+            {(bottomPort || portsRow) && nodeId && (
                 <ToolPort bottomPort={bottomPort} nodeId={nodeId} far={far} familyColor={familyColor} portsRow={portsRow} />
             )}
             <StepActionToolbar
@@ -261,7 +261,7 @@ export function NodeChip({ children, tone = 'neutral', title }: { children?: Rea
                 ? { background: 'color-mix(in srgb, var(--error) 16%, transparent)', color: 'var(--error)' }
                 : { background: 'var(--bg-tertiary)', color: 'var(--text-secondary)' };
     return (
-        <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold leading-4 px-1.5 rounded-md whitespace-nowrap" style={style} title={title}>
+        <span className="inline-flex min-w-0 items-center gap-0.5 text-[10px] font-semibold leading-4 px-1.5 rounded-md whitespace-nowrap" style={style} title={title}>
             {children}
         </span>
     );

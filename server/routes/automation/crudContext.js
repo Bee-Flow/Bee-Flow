@@ -27,13 +27,14 @@ const liveSideEffects = require('../../automation/liveSideEffects');
 
 /**
  * Knowledge-base findings for a definition, at a stage, for this request: the
- * organisation is the caller's (orgOf). Fail-open — see
+ * live access follows the automation's organisation. For drafts see
  * automation/liveSideEffects.kbFindingsFor.
  * @param {string} userId
  * @param {string} stage
+ * @param {string | null} [orgId]
  */
-async function kbFindingsFor(definition, /** @type {import('express').Request} */ req, userId, stage) {
-    return liveSideEffects.kbFindingsFor(definition, { orgId: async () => await orgOf(req), userId, stage });
+async function kbFindingsFor(definition, /** @type {import('express').Request} */ req, userId, stage, orgId) {
+    return liveSideEffects.kbFindingsFor(definition, { orgId: orgId === undefined ? async () => await orgOf(req) : orgId, userId, stage });
 }
 
 /**

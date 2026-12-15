@@ -1,3 +1,4 @@
+import { useTranslation } from '@/hooks/useTranslation';
 import { OctagonX } from 'lucide-react';
 import { nodeDefaultLabel, nodeHelp, nodeTypeLabel } from '../nodeDefs';
 import StepNodeBase from './StepNodeBase';
@@ -5,6 +6,7 @@ import { humanizeTemplate } from '../displayHelpers';
 import type { StepNodeProps } from './nodeProps';
 
 export default function StopErrorNode({ id, data }: StepNodeProps) {
+    const { t } = useTranslation();
     const { step, runStep, issues, stepLabelById } = data;
     // NOTHING ever runs after a Stop-and-Error — it halts the run by design.
     // The node therefore offers no "+ add next step" and no draggable source
@@ -19,10 +21,10 @@ export default function StopErrorNode({ id, data }: StepNodeProps) {
     return (
         <StepNodeBase
             icon={<OctagonX size={14} />}
-            typeLabel={nodeTypeLabel('stop_error')}
-            help={nodeHelp('stop_error')}
-            name={step.label || nodeDefaultLabel('stop_error')}
-            sub={humanizeTemplate(step.message, stepLabelById) || { muted: 'no message' }}
+            typeLabel={nodeTypeLabel('stop_error', t)}
+            help={nodeHelp('stop_error', t)}
+            name={step.label || nodeDefaultLabel('stop_error', t)}
+            sub={humanizeTemplate(step.message, stepLabelById) || { muted: t('automation_canvas.no_message', 'no message') }}
             subTitle={step.message || undefined}
             tone="error"
             runStep={runStep}

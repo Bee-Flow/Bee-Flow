@@ -14,6 +14,7 @@
 
 const express = require('express');
 const router = express.Router();
+router.use(require('../../auth/permissions').requireAuth, require('../../automation/builderAccess').requireAutomationAuthor);
 
 const { isTransientChatError, applyBuilderTierFloor } = require('../../usecases/ai/builderShared');
 const layerSummary = require('./automationBuilder/layerSummary');

@@ -24,6 +24,14 @@ const { GUI_DEFAULTS } = require('../i18n/defaults/en');
 const PREFIX = 'automations.builder.';
 const MIGRATIONS_DIR = __dirname;
 
+// New translations live in per-namespace JSON files. Read the keys the
+// namespace migration actually seeds, including them in both checks below.
+function namespaceBuilderKeys() {
+    const { NL_TRANSLATIONS: entries } = require('./add-nl-namespace-files');
+    return new Map(Object.keys(entries).filter(k => k.startsWith(PREFIX))
+        .map(k => [k, 'add-nl-namespace-files.js']));
+}
+
 /**
  * Every `automations.builder.*` key any Dutch catalogue seeds, mapped to the file
  * that seeds it. Read from the SOURCE rather than by requiring each module: a
@@ -31,7 +39,7 @@ const MIGRATIONS_DIR = __dirname;
  * with no keys, and this test would go green on an empty union.
  */
 function dutchBuilderKeys() {
-    const found = new Map();
+    const found = namespaceBuilderKeys();
     const files = fs.readdirSync(MIGRATIONS_DIR)
         .filter(f => /^add-nl-.*\.js$/.test(f) && !f.endsWith('.test.js'));
     assert.ok(files.length > 5, 'no add-nl-* catalogues found — the scan is looking in the wrong place');
@@ -69,7 +77,7 @@ test('no key is seeded twice by two catalogues', () => {
     // Two migrations racing to fill the same key makes the wording depend on
     // boot order — the failure the redesign catalogue avoided by hand for
     // automations.kind.choice. Here it is an assertion.
-    const seen = new Map();
+    const seen = namespaceBuilderKeys();
     for (const f of fs.readdirSync(MIGRATIONS_DIR).filter(x => /^add-nl-.*\.js$/.test(x) && !x.endsWith('.test.js'))) {
         const src = fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8');
         for (const m of src.matchAll(/^\s*'(automations\.builder\.[A-Za-z0-9_.]+)':/gm)) {

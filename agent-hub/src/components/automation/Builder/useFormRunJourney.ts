@@ -76,7 +76,7 @@ export default function useFormRunJourney(o: FormRunJourneyOptions) {
     };
 
     /** Page one starts the run (through the shell); a later page continues the one that is paused. */
-    const submit = async ({ website_url: _honeypot, ...answers }: Record<string, unknown>, mode: FormRunMode) => {
+    const submit = async (answers: Record<string, unknown>, mode: FormRunMode) => {
         if (s.page.stepId) { continued(await continueRunForm(runId, s.page.stepId, answers), true); return; }
         const out = await o.onStartRun(answers, { mode });
         if (out.kind === 'declined') return;
@@ -101,7 +101,7 @@ export default function useFormRunJourney(o: FormRunJourneyOptions) {
         typed: () => { typedRef.current = true; },
         back: () => setPrompt(null),
         decide: async (decision: string, reason?: string, answers?: unknown) => {
-            continued(await decideRunApproval(runId, decision, reason, answers), false);
+            continued(await decideRunApproval(runId, decision, reason, answers, s.approval), false);
         },
         withdraw: async () => { await discardRun(runId); follower.follow(runId); },
         discardAndClose: async () => { await discardRun(runId); follower.stop(); o.onClose({}); },

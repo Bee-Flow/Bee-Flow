@@ -1,11 +1,12 @@
 // Trigger + form-page step editors, extracted verbatim from SettingsForm.jsx
 // (same §WS5 decomposition as formPrimitives/triggerFilters). Rendered by the
 // SettingsForm dispatch; state stays in the parent's draft via `set`.
+import { offersAppStart } from '@/api/queries/automation/triggerCatalog';
 import TriggerWebhookPanel from '../../webhooks/TriggerWebhookPanel';
 import AccordionSection from '../AccordionSection';
 import ScheduleBuilder from '../ScheduleBuilder';
 import { CAN_BE_SECONDARY } from '../stepPalette';
-import { defaultTriggerLabel, isGeneratedTriggerLabel } from '../triggerLabels';
+import { defaultTriggerLabel, isGeneratedTriggerLabel, triggerName } from '../triggerLabels';
 import AgentBindingsSection from './agentBindings/AgentBindingsSection';
 import FieldDesigner from './fieldDesigner';
 import FormPageEditor from './FormPageEditor';
@@ -30,16 +31,12 @@ function TriggerFields({ draft, set, setNested, errorSections = new Set(), catal
         );
     }
     const hasKindForm = kind === 'agent_call' || kind === 'schedule' || kind === 'app_event' || kind === 'app_trigger' || kind === 'webhook' || kind === 'form';
-    const kindTitle = kind === 'agent_call' ? 'Agent tool'
-        : kind === 'schedule' ? 'Schedule'
-        : kind === 'app_trigger' ? 'App inputs'
-        : kind === 'webhook' ? 'Endpoint'
-        : kind === 'form' ? 'Form'
-        : 'Event';
+    const kindTitle = kind === 'app_trigger' ? t('automations.trigger_editors.app_inputs', 'App inputs') : triggerName({ kind }, t);
     return (
         <>
-            <FormRow label={t('automations.trigger_editors.trigger_kind', 'Trigger kind')} hint={isSecondaryTrigger ? 'Additional triggers can be webhooks, app events or schedules — manual, form, agent and app triggers can only be the primary trigger.' : undefined}>
+            <FormRow label={t('automations.trigger_editors.trigger_kind', 'Trigger kind')} hint={isSecondaryTrigger ? t('automations.trigger_editors.additional', 'Additional triggers can be webhooks, app events or schedules.') : undefined}>
                 <select
+                    aria-label={t('automations.trigger_editors.trigger_kind', 'Trigger kind')}
                     value={kind}
                     onChange={(e) => {
                         const next = e.target.value;
@@ -63,7 +60,9 @@ function TriggerFields({ draft, set, setNested, errorSections = new Set(), catal
                     {!isSecondaryTrigger && <option value="form">{t('automations.trigger_editors.form_a_public_page_people_fill', 'Form — a public page people fill in')}</option>}
                     <option value="schedule">{t('automations.trigger_editors.schedule_runs_on_a_timer', 'Schedule — runs on a timer')}</option>
                     <option value="webhook">{t('automations.trigger_editors.webhook_inbound_https_post', 'Webhook — inbound HTTPS POST')}</option>
-                    <option value="app_event">{t('automations.trigger_editors.app_event_e_g_new_gmail', 'App event — e.g. new Gmail email')}</option>
+                    {(kind === 'app_event' || offersAppStart(catalog)) && (
+                        <option value="app_event">{t('automation_library.app_event', 'App event')}</option>
+                    )}
                     {!isSecondaryTrigger && <option value="agent_call">{t('automations.trigger_editors.agent_callable_from_chat', 'Agent — callable from chat')}</option>}
                     {!isSecondaryTrigger && <option value="app_trigger">{t('automations.trigger_editors.studio_app_called_by_an_app', 'Studio App — called by an app action')}</option>}
                     {isSecondaryTrigger && !CAN_BE_SECONDARY.has(kind) && (
@@ -80,9 +79,11 @@ function TriggerFields({ draft, set, setNested, errorSections = new Set(), catal
                         <ScheduleBuilder
                             cron={draft.scheduleCron || ''}
                             tz={draft.scheduleTz || 'Europe/Amsterdam'}
-                            onChange={({ cron, tz }: { cron: string; tz: string }) => {
+                            skipHolidays={draft.scheduleSkipHolidays}
+                            onChange={({ cron, tz, skipHolidays }) => {
                                 set('scheduleCron', cron);
                                 set('scheduleTz', tz);
+                                if (skipHolidays !== !!draft.scheduleSkipHolidays) set('scheduleSkipHolidays', skipHolidays);
                             }}
                         />
                     )}
@@ -271,7 +272,7 @@ function FormPageFields({ draft, set, stepId, onFocusField, previewSample, error
                 <button
                     type="button"
                     onClick={() => set('form', isEnding ? defaultFormEndingDeclaration() : defaultFormPageDeclaration())}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--accent)] text-white hover:opacity-90"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90"
                 >
                     {t('automations.trigger_editors.create_the_page', 'Create the page')}
                 </button>

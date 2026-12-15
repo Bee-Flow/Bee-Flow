@@ -8,8 +8,7 @@
  * card, seconds on a slow relay — and writing the next next_run_at leaves the
  * row due AND free for that whole stretch, so the next tick of any instance
  * claims the same slot again: one schedule slot, two runs. The secondary
- * schedules are advanced before the release
- * (runFinalizeEffects.advanceSecondarySchedule), and so is the primary.
+ * schedules and the primary slot now advance in the release itself.
  *
  * Run: cd server && node --test core/automationRunner/runFinalize.scheduleOrder.test.js
  */
@@ -24,7 +23,7 @@ const { storeStub } = installRunnerStoreStubs();
 let ops = [];
 Object.assign(storeStub, {
     advanceSchedule: async (id, patch) => { ops.push({ op: 'advanceSchedule', id, patch }); },
-    releaseAutomation: async (id) => { ops.push({ op: 'releaseAutomation', id }); },
+    releaseAutomation: async (id, token, patch) => { ops.push({ op: 'releaseAutomation', id, token, patch }); },
     updateAutomation: async (id, patch) => { ops.push({ op: 'updateAutomation', id, patch }); return true; },
     touchAutomationRunning: async () => true,
     getRunTokenMap: async () => ({}),
@@ -36,6 +35,7 @@ after(() => { setImmediate(() => process.exit(process.exitCode || 0)); });
 
 const AUTOMATION = {
     id: 'a1', version: 1, title: 'nightly report', userId: 'u1', organizationId: null, isActive: true,
+    runningInstanceId: 'schedule-1', nextRunAt: '2026-09-03T07:00:00.000Z',
     triggerType: 'schedule', scheduleCron: '0 7 * * *', scheduleTz: 'UTC',
     definition: {
         trigger: { id: 'trig', type: 'trigger', kind: 'schedule' },
@@ -44,31 +44,29 @@ const AUTOMATION = {
     },
 };
 
-const indexOf = (pred) => ops.findIndex(pred);
-
-test('the primary schedule is advanced before the marker is released', async () => {
+test('the primary schedule moves in the same write as status and release', async () => {
     ops = [];
     await executeAutomation({ ...AUTOMATION }, { triggerKind: 'schedule', markerClaimed: true, triggerPayload: { now: new Date().toISOString() } });
 
-    const advanced = indexOf(o => o.op === 'updateAutomation' && o.patch && o.patch.nextRunAt);
-    const statusWritten = indexOf(o => o.op === 'updateAutomation' && o.patch && o.patch.lastStatus && o.patch.lastStatus !== 'running');
-    const released = indexOf(o => o.op === 'releaseAutomation');
-    assert.ok(advanced > -1, 'the run never advanced next_run_at');
-    assert.ok(released > -1, 'the run never released its marker');
-    assert.ok(new Date(ops[advanced].patch.nextRunAt).getTime() > Date.now(), 'the new slot must lie in the future');
-    assert.ok(advanced < statusWritten && advanced < released,
-        'the row was free (last_status off "running") while next_run_at was still in the past — the next tick claims the same slot again');
+    assert.strictEqual(ops.length, 1);
+    const [{ op, token, patch }] = ops;
+    assert.strictEqual(op, 'releaseAutomation');
+    assert.strictEqual(token, 'schedule-1');
+    assert.strictEqual(patch.lastStatus, 'success');
+    assert.strictEqual(patch.slot.scheduledFor, AUTOMATION.nextRunAt);
+    assert.ok(new Date(patch.slot.nextRunAt).getTime() > Date.now());
 });
 
 test('a run through a secondary schedule still leaves the primary slot alone', async () => {
     ops = [];
     await executeAutomation({ ...AUTOMATION }, {
-        triggerKind: 'schedule', rootStepId: null, triggerPayload: { now: new Date().toISOString() },
+        triggerKind: 'schedule', markerClaimed: true, rootStepId: null, triggerPayload: { now: new Date().toISOString() },
         schedule: { id: 'sch_1', cron: '0 9 * * *', tz: 'UTC', scheduledFor: '2026-09-03T09:00:00.000Z' },
     });
-    assert.ok(!ops.some(o => o.op === 'updateAutomation' && o.patch && 'nextRunAt' in o.patch), 'the primary next_run_at moved for a secondary schedule run');
-    const advanced = indexOf(o => o.op === 'advanceSchedule' && o.id === 'sch_1');
-    assert.ok(advanced > -1 && advanced < indexOf(o => o.op === 'releaseAutomation'), 'the secondary schedule advances before the release');
+    assert.strictEqual(ops.length, 1);
+    assert.strictEqual(ops[0].op, 'releaseAutomation');
+    assert.strictEqual(ops[0].patch.slot.id, 'sch_1');
+    assert.strictEqual(ops[0].patch.slot.scheduledFor, '2026-09-03T09:00:00.000Z');
 });
 
 // Only the run that CONSUMED the primary slot moves it. The advance is
@@ -77,7 +75,7 @@ test('a run through a secondary schedule still leaves the primary slot alone', a
 // from claiming the 09:00 slot (the automation is running), and when it
 // finished it used to write next_run_at = tomorrow 09:00 — today's scheduled
 // run never happened.
-const movedPrimary = () => ops.some(o => o.op === 'updateAutomation' && o.patch && 'nextRunAt' in o.patch);
+const movedPrimary = () => ops.some(o => o.patch?.slot || o.patch?.nextRunAt);
 
 test('a webhook run of an automation with a primary schedule leaves the schedule slot alone', async () => {
     ops = [];

@@ -38,13 +38,14 @@ const USERS = {
     ed: { id: 'ed', organizationId: 'org1', groups: [] },
     vic: { id: 'vic', organizationId: 'org1', groups: ['g-fin'] },
     ron: { id: 'ron', organizationId: 'org1', groups: [] },
-    adm: { id: 'adm', organizationId: 'org1', groups: [] },
+    adm: { id: 'adm', orgRole: 'org_admin', organizationId: 'org1', groups: [] },
     stranger: { id: 'stranger', organizationId: 'org1', groups: [] },
     outsider: { id: 'outsider', organizationId: 'org2', groups: [] },
 };
 const A1 = {
     id: 'a1', userId: 'owner', organizationId: 'org1', title: 'Invoices', kind: 'automation',
     definition: { trigger: { kind: 'manual', id: 't' }, steps: [{ id: 's1', type: 'note' }] },
+    liveDefinition: { trigger: { kind: 'manual', id: 't' }, steps: [{ id: 'live', type: 'note' }] },
     builderSession: { turns: 2 }, version: 3, liveVersion: 2, isActive: true, updatedAt: '2026-09-01T00:00:00.000Z',
 };
 const SHARES = [
@@ -66,6 +67,11 @@ let api;
 
 before(() => {
     swap(automationStore, 'getAutomation', async (id) => (id === 'a1' ? JSON.parse(JSON.stringify(A1)) : null));
+    swap(automationStore, 'updateAutomation', async (id, patch, userId, options) => {
+        assert.match(options.expectedRevision, /^[a-f0-9]{64}$/);
+        assert.equal(id, A1.id);
+        return { ...A1, ...patch };
+    });
     swap(automationStore, 'listSharesForAutomation', async (id) => (id === 'a1' ? SHARES : []));
     swap(automationStore, 'getAutomationsForUser', async (userId) => (userId === 'owner' ? [JSON.parse(JSON.stringify(A1))] : []));
     swap(automationStore, 'listAutomationsSharedWithUser', async (userId, opts) => {
@@ -80,8 +86,15 @@ before(() => {
     swap(automationStore, 'listVersions', async () => []);
     swap(automationStore, 'getWebhooksForAutomation', async () => []);
     swap(userStore, 'getUser', async (id) => USERS[id] || null);
-    swap(permissions, 'hasPermission', async (id, perm) => perm === 'manage_automations' && id === 'adm');
+    // Both users manage something. Only one holds the grant in this organisation.
+    swap(permissions, 'hasPermission', async (id) => id === 'adm' || id === 'stranger');
+    swap(permissions, 'resolveFreshAccountPermissions', require('../../testUtils/automationAuthor.testkit').resolveFreshAccountPermissions);
+    swap(permissions, 'hasPermissionInOrg', async (id, perm, org) =>
+        perm === 'manage_automations' && org === (id === 'adm' ? 'org1' : 'org2'));
     swap(automationStore, 'getRunSteps', async () => []);
+    swap(automationStore, 'getRunsInChain', async id => [RUNS[id]]);
+    swap(automationStore, 'getRunStepsForChain', async id => [{ runId: id, stepId: 's1', status: 'success' }]);
+    swap(automationStore, 'getVersionDefinition', async () => A1.definition);
     // The runner itself is not what this file is about: record what was started.
     swap(require('../../core/automationRunner'), 'executeAutomation', async (a, opts) => {
         seen.executed.push({ id: a.id, opts });
@@ -171,6 +184,41 @@ test('canStart: the automation, its run list and a single run all say who may st
     assert.strictEqual((await call('GET', '/runs/run-ron', { as: 'ron' })).body.run.canStart, true);
     const list = await call('GET', '/', { as: 'vic' });
     assert.strictEqual(list.body.automations[0].canStart, false, 'the shared list says so too');
+});
+
+test('the editor receives a draft revision, stale saves fail before writing, and other readers see no token', async () => {
+    const revision = async as => (await call('GET', '/a1', { as })).body.automation.draftRevision;
+    const token = await revision('owner');
+    assert.match(token, /^[a-f0-9]{64}$/);
+    assert.equal(await revision('ed'), token);
+    assert.equal(await revision('vic'), undefined);
+    assert.equal(await revision('ron'), undefined);
+    const rename = expectedRevision => call('PUT', '/a1', { as: 'ed', body: { title: 'Edited title', expectedRevision } });
+    const good = await rename(token);
+    assert.equal(good.status, 200);
+    assert.notEqual(good.body.automation.draftRevision, token);
+    assert.equal((await rename(undefined)).status, 200);
+    const stale = await rename('0'.repeat(64));
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.code, 'automation_changed');
+    assert.equal((await rename('invalid')).status, 400);
+});
+
+test('working-copy actions require the revision reviewed, after checking access', async () => {
+    const expectedRevision = '0'.repeat(64);
+    seen.executed.length = 0;
+    for (const path of ['run', 'steps/s1/run', 'dry-run', 'activate', 'publish']) {
+        const body = path === 'run' ? { test: true, expectedRevision } : { expectedRevision };
+        const req = as => call('POST', `/a1/${path}`, { as, body });
+        assert.equal((await req('vic')).status, 403, path);
+        const stale = await req('ed');
+        assert.equal(stale.status, 409, path + ' ' + JSON.stringify(stale.body));
+        assert.equal(stale.body.code, 'automation_changed', path);
+    }
+    assert.equal(seen.executed.length, 0);
+    const good = (await call('GET', '/a1', { as: 'ed' })).body.automation.draftRevision;
+    assert.equal((await call('POST', '/a1/run', { as: 'ed', body: { expectedRevision: good, test: true } })).status, 200);
+    assert.equal(seen.executed.length, 1);
 });
 
 test('PUT /:id: an editor may not move the automation into a folder', async () => {
@@ -297,4 +345,54 @@ test('diagnosing a trigger takes no fields: one sent is refused by name before t
     const res = await call('POST', '/a1/diagnose-trigger', { as: 'owner', body: { provider: 'gmail' } });
     assert.strictEqual(res.status, 400, JSON.stringify(res.body));
     assert.match(res.body.error, /Diagnosing a trigger does not take "provider"/);
+});
+
+test('Nextcloud diagnosis uses the owner’s app password identity, never an unrelated OAuth token', async t => {
+    const appEvent = { provider: 'nextcloud', event: 'notification.new' };
+    const definition = { trigger: { kind: 'app_event', appEvent } };
+    t.mock.method(automationStore, 'getAutomation', async () => ({ ...A1, definition }));
+    t.mock.method(automationStore, 'getSubscriptionsForAutomation', async () => [{ id: 's1', mode: 'poll', provider: appEvent.provider, eventType: appEvent.event }]);
+    t.mock.method(require('../../core/entitlements/entitlements'), 'hasCapability', async () => true);
+    t.mock.method(require('../../core/integrations/integrationTools'), 'resolveRuntimeAppGate', async () => ({
+        isAppOn: id => id === 'nextcloud-notifications', effectiveIntegrations: new Set(['nextcloud-notifications']),
+    }));
+    const { nextcloudAppIdentity } = require('../../core/integrations/nextcloudAppIdentity.mts');
+    const load = t.mock.method(require('../../automation/triggerBus'), 'loadSession', async id =>
+        nextcloudAppIdentity(id, { ...USERS.owner, appPassword: { encrypted: 'fixture' } }));
+    const diagnose = () => call('POST', '/a1/diagnose-trigger', { as: 'ed' });
+    const { body } = await diagnose();
+    assert.strictEqual(body.ok, true, JSON.stringify(body));
+    assert.deepStrictEqual(body.checks.find(c => c.name === 'auth_mode').detail, { source: 'app-password' });
+    load.mock.mockImplementation(async () => ({ accessToken: 'fixture', oauthProvider: 'google', _source: 'vault' }));
+    t.mock.method(userStore, 'getAppPassword', async () => null);
+    assert.strictEqual((await diagnose()).body.ok, false);
+});
+
+test('run controls distinguish reading, stopping an own run and promoting a first run', async () => {
+    for (const [as, id, canAct, canConfirm, canOpenEditor] of [
+        ['vic', 'run-owner', false, false, true],
+        ['ed', 'run-owner', true, true, true],
+        ['ron', 'run-ron', true, false, false],
+    ]) {
+        const { run } = (await call('GET', '/runs/' + id, { as })).body;
+        assert.deepStrictEqual([run.canAct, run.canConfirm, run.canOpenEditor, run.canEdit], [canAct, canConfirm, canOpenEditor, as === 'ed']);
+    }
+});
+
+test('a run share sees their own results without the definition through history', async () => {
+    const own = await call('GET', '/runs/run-ron/steps', { as: 'ron' });
+    assert.strictEqual(own.status, 200);
+    assert.strictEqual(own.body.steps.length, 1);
+    assert.strictEqual(own.body.definition, null);
+    const viewer = await call('GET', '/runs/run-ron/steps', { as: 'vic' });
+    assert.deepStrictEqual(viewer.body.definition, A1.definition);
+});
+
+test('a live retry cannot start a draft that has no published version for a run-only user', async t => {
+    t.mock.method(automationStore, 'getAutomation', async () => ({ ...A1, liveVersion: null }));
+    seen.executed.length = 0;
+    const res = await call('POST', '/a1/runs/run-ron/retry', { as: 'ron', body: {} });
+    assert.strictEqual(res.status, 409);
+    assert.strictEqual(res.body.code, 'not_published');
+    assert.strictEqual(seen.executed.length, 0);
 });

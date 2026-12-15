@@ -68,6 +68,8 @@ function FillBody({ fill, onDirtyChange }: { fill: FormFill; onDirtyChange: (dir
             return <FormWaiting progress={state.progress} note={state.progressNote} />;
         case 'done':
             return <FormEnding form={state.ending} actions={actions} onSaveToNotebook={state.fileSessionId ? actions.saveToNotebook : undefined} />;
+        case 'offline':
+            return <FillMessage status="offline" onRetry={fill.retryLoad} />;
         case 'slow':
             return <FillMessage status="slow" onRetry={fill.checkAgain} />;
         default:
@@ -75,17 +77,21 @@ function FillBody({ fill, onDirtyChange }: { fill: FormFill; onDirtyChange: (dir
     }
 }
 
-export function FillFormScreen({ token, resume = null }: FillFormScreenProps) {
+export function FillFormScreen(props: FillFormScreenProps) {
+    return <FillJourney key={props.token} {...props} />;
+}
+
+function FillJourney({ token, resume = null }: FillFormScreenProps) {
     const t = useTranslation();
     const styles = useThemedStyles(makeStyles);
     const router = useRouter();
     const fill = useFormFill(token, resume);
     const [answered, setAnswered] = useState(false);
     useConfirmLeave(answered && fill.state.status === 'form');
-    const { sessionId } = fill.state;
+    const { sessionId, status } = fill.state;
     useEffect(() => {
-        router.setParams({ s: sessionId ?? undefined });
-    }, [router, sessionId]);
+        if (status !== 'loading' && status !== 'offline') router.setParams({ s: sessionId ?? undefined });
+    }, [router, sessionId, status]);
     const title = fill.state.form?.title || fill.state.ending?.title || t('sidebar.forms', 'Forms');
     return (
         <Screen edges={['top', 'bottom']} avoidKeyboard>

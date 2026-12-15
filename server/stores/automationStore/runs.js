@@ -3,15 +3,16 @@
  * runs.js — automationStore aggregate (§WS5, extracted verbatim).
  */
 
-const crypto = require('crypto');
+const { createRunWith } = require('./runInsert');
 const { initDB, run, getOne, getAll, pool } = require('./core');
 const { rowToRun, fromJsonb } = require('./rowMappers');
-const { buildUpdate } = require('../lib/sqlBuilder');
+const { buildRunUpdate } = require('./runUpdate');
 const { projectOrgRun } = require('./orgRunRow');
-const { JOURNEY_LATERAL, ORG_SCOPE_JOIN, buildRunFilterWhere } = require('./runsFilter');
+const { reportedStatusSql, WORKFLOW_TEST_HEAD, JOURNEY_LATERAL, ORG_SCOPE_JOIN, buildRunFilterWhere } = require('./runsFilter');
 const { RUN_FACET_AUTOMATIONS_CAP, getRunFacetsForUser, getRunFacetsForAutomation, getRunFacetsForOrg, getRunCountForUserSince, getRecentRunStatusesForUser, getRunCountsForProjects } = require('./runsStats');
-const { recordRunStep, recordRunStepWith, getRunSteps, getRunsInChain, getRunStepsForChain, getLatestRunInChain, getRunStepsForRuns } = require('./runsSteps');
-const { bestEffort } = require('../../utils/bestEffort');
+const { getRunAncestry, recordRunStep, recordRunStepWith, getRunSteps, getRunsInChain, getRunStepsForChain, getLatestRunInChain, getRunStepsForRuns } = require('./runsSteps');
+const { PERSON_FACING_SQL } = require('./personFacing.mts');
+const { encodeRunCursor, decodeRunCursor } = require('./runCursor.mts');
 
 // ── Runs ───────────────────────────────────────────────
 
@@ -24,35 +25,8 @@ const { bestEffort } = require('../../utils/bestEffort');
  */
 async function createRun(args) {
     await initDB();
+    if (args.handoff || args.formLease || args.eventLease || args.webhookAdmission) return require('./runHandoff').startGuardedRun(args, createRunWith);
     return getRun(await createRunWith(run, args));
-}
-
-/**
- * The INSERT of createRun through the given `run(sql, params)`, returning the
- * new id (a store test drives it against an in-process Postgres).
- * @param {(sql: string, params: unknown[]) => Promise<unknown>} runSql
- * @param {CreateRunArgs} args
- */
-async function createRunWith(runSql, { automationId, version, userId, triggerKind, triggerPayload = null, mode = 'live', parentRunId = null, rootRunId = null, rootStepId = null, isTest = false, startedByUserId = null, callerAgentId = null, callerConversationId = null, connectionsMode = null, runProfile = null }) {
-    const id = crypto.randomUUID();
-    // `rootStepId` — the trigger node this run entered through (NULL = the
-    // primary trigger). Persisted so a resume after a pause re-enters the SAME
-    // entry point; see automation-multi-trigger-2026-09.
-    // `isTest` / `startedByUserId` / `callerAgent*` — handoff 5
-    // (automation-handoff5-2026-09): a Test-button run of the working copy,
-    // who pressed the button, and which agent conversation started the run.
-    // `runProfile` — the run's profile (core/automationModel/runProfile.mts),
-    // decided once when the run starts; a resume reads it back (profileOfRun).
-    await runSql(
-        `INSERT INTO automation_runs (id, automation_id, version, user_id, trigger_kind, trigger_payload, mode, status, started_at, parent_run_id, root_run_id, root_step_id,
-                                      is_test, started_by_user_id, caller_agent_id, caller_conversation_id, connections_mode, run_profile)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,'queued',NOW(),$8,COALESCE($9,$1),$10,$11,$12,$13,$14,$15,$16)`,
-        [id, automationId, version, userId, triggerKind, triggerPayload ? JSON.stringify(triggerPayload) : null, mode, parentRunId, rootRunId, rootStepId || null,
-            !!isTest, startedByUserId || null, callerAgentId || null, callerConversationId || null,
-            connectionsMode === 'caller' ? 'caller' : null,
-            runProfile && typeof runProfile === 'object' ? JSON.stringify(runProfile) : null],
-    );
-    return id;
 }
 
 /**
@@ -88,6 +62,32 @@ async function getRunsForAutomation(automationId, { limit = 50 } = {}) {
     return rows.map(rowToRun);
 }
 
+/**
+ * The last finished whole-workflow test. Match readiness.isTestRun, use a
+ * journey's final status and never fetch trigger payloads or result data.
+ * A busy workflow can have thousands of scheduled runs since its last test.
+ * @param {string} automationId
+ * @param {readonly string[]} unfinished
+ */
+async function getLastTestForAutomation(automationId, unfinished) {
+    await initDB();
+    const row = await getOne(
+        `SELECT r.id, r.version, r.started_at, r.is_test, r.mode, ${reportedStatusSql('j')} AS status, j.finished_at
+           FROM automation_runs r ${JOURNEY_LATERAL}
+          WHERE r.automation_id = $1 AND ${WORKFLOW_TEST_HEAD}
+            AND j.status <> ALL($2::text[])
+          ORDER BY r.started_at DESC NULLS LAST, r.id DESC
+          LIMIT 1`,
+        [automationId, unfinished],
+    );
+    if (!row) return null;
+    return {
+        id: row.id, version: row.version, status: row.status, isTest: row.is_test, mode: row.mode,
+        startedAt: row.started_at ? new Date(row.started_at).toISOString() : null,
+        finishedAt: row.finished_at ? new Date(row.finished_at).toISOString() : null,
+    };
+}
+
 // Map a run row (joined to its automation) to the FE shape used by the
 // executions table: the base run + the automation's title/kind/icon/trigger so
 // the table can show a Name column and badge Steps vs Automations.
@@ -115,6 +115,9 @@ function rowToRunWithAutomation(r) {
         ...base,
         journeyRunId: r.journey_run_id,
         status: r.journey_status || base.status,
+        awaitingStepId: r.journey_awaiting_step_id ?? null,
+        awaitingStepExpiresAt: r.journey_awaiting_step_expires_at ? new Date(r.journey_awaiting_step_expires_at).toISOString() : null,
+        cancelRequested: !!r.journey_cancel_requested,
         finishedAt: r.journey_finished_at ? new Date(r.journey_finished_at).toISOString() : null,
         durationMs: r.journey_duration_ms != null ? Number(r.journey_duration_ms) : null,
         summary: r.journey_summary ?? null,
@@ -131,44 +134,9 @@ function rowToOrgRunRow(r, viewerUserId = null) {
     return projectOrgRun(rowToRunWithAutomation(r), viewerUserId);
 }
 
-// Encode/decode an opaque keyset cursor — (started_at, id) of the last row on
-// the page. Base64url JSON keeps it tamper-evident-ish and URL-safe; a bad
-// cursor decodes to null so the caller falls back to page 1 (never a 500).
-function encodeRunCursor(row) {
-    if (!row || !row.started_at) return null;
-    // Prefer the FULL-microsecond-precision string the query selects as
-    // `started_at_cursor`. node-postgres parses timestamptz into a JS Date
-    // (millisecond precision), so encoding from `row.started_at` alone drops
-    // the µs — and then the keyset `(started_at,id) < (cursor)` comparison
-    // skips rows that share a millisecond but differ in microseconds. With the
-    // full-precision string the boundary is exact.
-    const s = row.started_at_cursor || new Date(row.started_at).toISOString();
-    const payload = { s, i: row.id };
-    return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-}
-function decodeRunCursor(cursor) {
-    if (!cursor || typeof cursor !== 'string') return null;
-    try {
-        const o = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-        if (o && o.s && o.i) return { startedAt: o.s, id: o.i };
-    } catch (err) { bestEffort('stores/automationStore/runs:decodeRunCursor', err); /* fall through */ }
-    return null;
-}
-
 /**
- * Cross-automation / scoped run list, newest-first, with keyset (cursor)
- * pagination + server-side filters. Powers the n8n-style executions table for
- * the global view, a single automation, and a single Step (the Step's runs are
- * just automation_runs with automation_id = the block id).
- *
- * `scope` is buildRunFilterWhere's — `{ user: { userId } }` or
- * `{ org: { orgId } }`, and nothing else gets a row back.
- *
- * Returns { runs, nextCursor }. JOINs automations for title/kind/icon/trigger.
- *
- * `project` is the row mapper, and it is a PARAMETER because the two scopes
- * hand back different fields on purpose — see rowToOrgRunRow.
- *
+ * Keyset list of journey heads. Organisation and personal history have
+ * different projections (rowToOrgRunRow and rowToRunWithAutomation).
  * @param {{ user?: { userId?: string | null }, org?: { orgId?: string | null }, automation?: { automationId?: string | null } }} scope  buildRunFilterWhere's scope
  * @param {any} [filters]
  * @param {(row: any) => any} [project]
@@ -183,14 +151,19 @@ async function listRunsScoped(scope, filters = {}, project = rowToRunWithAutomat
 
     // Keyset: rows strictly older than the cursor in (started_at DESC, id DESC).
     const cur = decodeRunCursor(filters.cursor);
-    if (cur) {
-        clause += ` AND (r.started_at, r.id) < ($${idx}, $${idx + 1})`;
+    if (cur && cur.startedAt === null) {
+        clause += ` AND r.started_at IS NULL AND r.id < $${idx}`;
+        params.push(cur.id);
+        idx++;
+    } else if (cur) {
+        // A tuple comparison alone never reaches rows without a timestamp.
+        clause += ` AND ((r.started_at, r.id) < ($${idx}, $${idx + 1}) OR r.started_at IS NULL)`;
         params.push(cur.startedAt, cur.id);
         idx += 2;
     }
 
     const rows = await getAll(
-        `SELECT r.*, a.title AS automation_title, a.kind AS automation_kind,
+        `SELECT r.*, (a.user_id = r.user_id) AS still_owned, a.title AS automation_title, a.kind AS automation_kind,
                 a.icon AS automation_icon, a.trigger_type AS automation_trigger_type, (a.cowork_schedule_id IS NOT NULL) AS automation_cowork_owned,
                 -- The ADDITIONAL trigger a multi-trigger run entered through, by
                 -- its node label (falling back to its event or kind). NULL for
@@ -208,14 +181,17 @@ async function listRunsScoped(scope, filters = {}, project = rowToRunWithAutomat
                 -- The journey's outcome, which is the LAST leg's, not the head's.
                 j.id AS journey_run_id, j.status AS journey_status,
                 j.finished_at AS journey_finished_at, j.summary AS journey_summary,
+                j.awaiting_step_id AS journey_awaiting_step_id, j.awaiting_step_expires_at AS journey_awaiting_step_expires_at,
+                j.cancel_requested AS journey_cancel_requested,
                 j.error AS journey_error, j.error_class AS journey_error_class,
                 j.handled_error_count AS journey_handled_error_count,
                 j.outcome_json AS journey_outcome_json,
-                -- Wall clock from the first submission to the last leg's finish.
-                -- NULL while the journey is still going, so the table shows its
-                -- "…" rather than the head leg's own few milliseconds.
-                CASE WHEN j.finished_at IS NULL OR r.started_at IS NULL THEN NULL
-                     ELSE GREATEST(0, ROUND(EXTRACT(EPOCH FROM (j.finished_at - r.started_at)) * 1000))
+                -- A single run has its own measured duration, like GET /runs/:id.
+                -- For a journey include all legs and waits, at JS Date precision.
+                CASE WHEN j.id = r.id THEN r.duration_ms
+                     WHEN j.finished_at IS NULL OR r.started_at IS NULL THEN NULL
+                     ELSE GREATEST(0, EXTRACT(EPOCH FROM (date_trunc('milliseconds', j.finished_at)
+                          - date_trunc('milliseconds', r.started_at))) * 1000)
                 END AS journey_duration_ms
            FROM automation_runs r
            JOIN automations a ON a.id = r.automation_id${where.joinUsers ? ORG_SCOPE_JOIN : ''}${JOURNEY_LATERAL}
@@ -236,7 +212,14 @@ async function listRunsScoped(scope, filters = {}, project = rowToRunWithAutomat
 
 /** The unchanged user-scoped list — every pre-existing caller's entry point. */
 async function listRunsForUser(userId, filters = {}) {
-    return listRunsScoped({ user: { userId } }, filters);
+    // Here, and only here, r.user_id is the authenticated list owner. The
+    // existing join proves ownership without reloading each definition.
+    // A transfer needs the current share decision, even for a historic run.
+    return listRunsScoped({ user: { userId } }, filters, (row) => {
+        const run = rowToRunWithAutomation(row);
+        if (row.still_owned === true) run.canStart = true;
+        return run;
+    });
 }
 
 /**
@@ -289,20 +272,30 @@ async function touchRunHeartbeat(runId) {
 }
 
 /**
- * Active (running / paused-on-a-human) runs for a user. Powers the
- * "● Running" dot in the automation list sidebar and the concurrent-run
- * guard. Joins to automations so the caller can match by automationId
- * without a second round-trip.
+ * Current activity in the caller's library. A shared automation contributes
+ * only the caller's own runs, while a direct or group share still exists.
+ * @param {string} userId
+ * @param {{orgId?: string | null, groupIds?: string[]}} [audience]
  */
-async function getActiveRunsForUser(userId) {
+async function getActiveRunsForUser(userId, { orgId = null, groupIds = [] } = {}) {
     await initDB();
     const rows = await getAll(
         `SELECT r.id, r.automation_id, r.status, r.started_at, r.trigger_kind
            FROM automation_runs r
-          WHERE r.user_id = $1
+           JOIN automations a ON a.id = r.automation_id AND a.user_id = r.user_id
+           LEFT JOIN users o ON o.id = a.user_id AND a.organization_id IS NULL
+          WHERE (r.user_id = $1 OR (r.started_by_user_id = $1
+                AND COALESCE(a.organization_id, o."organizationId") = $2
+                AND EXISTS (
+                    SELECT 1 FROM automation_shares s
+                     WHERE s.automation_id = r.automation_id AND s.role IN ('run', 'view', 'edit')
+                       AND ((s.principal_type = 'user' AND s.principal_id = $1)
+                         OR (s.principal_type = 'group' AND s.principal_id = ANY($3::text[])))
+                )))
             AND r.status IN ('queued', 'running', 'awaiting_approval', 'awaiting_form')
+            AND a.deleted_at IS NULL AND ${PERSON_FACING_SQL}
           ORDER BY r.started_at DESC NULLS LAST`,
-        [userId],
+        [userId, orgId, groupIds],
     );
     return rows.map(r => ({
         runId: r.id,
@@ -313,39 +306,9 @@ async function getActiveRunsForUser(userId) {
     }));
 }
 
-const RUN_COLUMNS = {
-    status: 'status', startedAt: 'started_at', finishedAt: 'finished_at',
-    durationMs: 'duration_ms', error: 'error', summary: 'summary',
-    // Phase 2 approval flow
-    awaitingStepId: 'awaiting_step_id',
-    approvalToken: 'approval_token',
-    // §27a — optional deadline on the awaiting_approval state.
-    awaitingStepExpiresAt: 'awaiting_step_expires_at',
-    // §25 — typed error class so the activity dashboard can filter
-    // by error category without parsing the free-text message.
-    errorClass: 'error_class',
-    // §WS4 — count of step failures absorbed by on_error branches.
-    handledErrorCount: 'handled_error_count',
-    // FRM-08 — the signed-in person who submitted a form (the public form
-    // route writes it the moment the run exists).
-    submittedByUserId: 'submitted_by_user_id',
-    // Handoff 5: the structured one-sentence outcome ({ code, params, text }).
-    // Serialised here, so a caller passes the object.
-    outcome: 'outcome_json',
-};
-
-async function updateRun(id, updates) {
+async function updateRun(id, updates, expected = {}) {
     await initDB();
-    const write = (updates && updates.outcome !== undefined)
-        ? { ...updates, outcome: updates.outcome == null ? null : JSON.stringify(updates.outcome) }
-        : updates;
-    const built = buildUpdate({
-        table: 'automation_runs',
-        updates: write,
-        columnMap: RUN_COLUMNS,
-        where: [{ col: 'id', value: id }],
-        quoteCols: true,
-    });
+    const built = buildRunUpdate(id, updates, expected);
     if (!built) return false;
     const { rowCount } = await run(built.sql, built.params);
     return rowCount > 0;
@@ -381,13 +344,16 @@ async function saveRunTokenMap(runId, tokenMap) {
     return rowCount > 0;
 }
 
-module.exports = { createRun, createRunWith, getRun, getRunsForAutomation, getRecentRunsForUser, listRunsForUser, listRunsForOrg, listRunsForAutomation, getRunFacetsForUser, getRunFacetsForOrg, getRunFacetsForAutomation, getRunCountForUserSince, getRecentRunStatusesForUser, getRunCountsForProjects, touchRunHeartbeat, getActiveRunsForUser, updateRun, requestCancelRun, recordRunStep, recordRunStepWith, getRunSteps, getRunStepsForRuns, getRunsInChain, getRunStepsForChain, getLatestRunInChain, getRunTokenMap, saveRunTokenMap, encodeRunCursor, decodeRunCursor, buildRunFilterWhere, rowToOrgRunRow, RUN_FACET_AUTOMATIONS_CAP };
+module.exports = { getRunAncestry, getLastTestForAutomation, createRun, createRunWith, getRun, getRunsForAutomation, getRecentRunsForUser, listRunsForUser, listRunsForOrg, listRunsForAutomation, getRunFacetsForUser, getRunFacetsForOrg, getRunFacetsForAutomation, getRunCountForUserSince, getRecentRunStatusesForUser, getRunCountsForProjects, touchRunHeartbeat, getActiveRunsForUser, updateRun, requestCancelRun, recordRunStep, recordRunStepWith, getRunSteps, getRunStepsForRuns, getRunsInChain, getRunStepsForChain, getLatestRunInChain, getRunTokenMap, saveRunTokenMap, encodeRunCursor, decodeRunCursor, buildRunFilterWhere, rowToOrgRunRow, RUN_FACET_AUTOMATIONS_CAP };
 
 /**
  * @typedef {{ automationId: string, version?: number | null, userId: string, triggerKind: string, triggerPayload?: unknown,
  *   mode?: string, parentRunId?: string | null, rootRunId?: string | null, rootStepId?: string | null, isTest?: boolean,
- *   startedByUserId?: string | null, callerAgentId?: string | null, callerConversationId?: string | null,
- *   connectionsMode?: string | null, runProfile?: Record<string, unknown> | null }} CreateRunArgs
+ *   startRequestId?: string | null, startedByUserId?: string | null, callerAgentId?: string | null, callerConversationId?: string | null,
+ *   webhookAdmission?: import('../../usecases/automation/webhookReceive.mts').WebhookAdmission | null,
+ *   eventLease?: (import('./eventDeliveries').EventLease & {marker: string | null}) | null,
+ *   formLease?: import('./queuedForm.mts').FormLease | null,
+ *   handoff?: import('./runHandoff').Handoff | null, connectionsMode?: string | null, runProfile?: Record<string, unknown> | null }} CreateRunArgs
  * @typedef {{ user?: { userId: string }, org?: { orgId: string }, automation?: { automationId: string } }} RunScope
  * @typedef {{ status?: string | string[], triggerKind?: string | string[], mode?: string | string[],
  * automationId?: string, kind?: string, sinceTs?: string | null, untilTs?: string | null,

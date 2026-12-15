@@ -1,10 +1,11 @@
 // The words the step drawer puts in its header and column headers (round 4,
 // artboards 4a/4b/4c). Pure and React-free, so every sentence has a test of
 // its own and the header component only arranges them.
+import { statusLabel, tokenFor } from '@/components/shared/statusTokens';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { actionDisplayLabel } from '../flow/displayHelpers';
 import { nodeDesc, nodeTypeLabel, stepFamily } from '../flow/nodeDefs';
-import { defaultTriggerLabel, triggerTypeLabel } from '../flow/triggerLabels';
+import { defaultTriggerLabel, triggerName, triggerTypeLabel } from '../flow/triggerLabels';
 import type { DataSummary, FlowStep } from '../flow/types';
 
 type Catalog = { apps?: Array<{ label?: string; actions?: Array<{ name: string; label?: string; description?: string }> }>; [key: string]: unknown } | null;
@@ -12,7 +13,7 @@ type Catalog = { apps?: Array<{ label?: string; actions?: Array<{ name: string; 
 /** The raw node-type label ("Schedule trigger", "Remove duplicates"). */
 function stepTypeLabel(step: FlowStep | null, t: TranslateFn | null = null): string {
     if (!step) return '';
-    if (step.type === 'trigger') return (triggerTypeLabel as (s: FlowStep) => string)(step);
+    if (step.type === 'trigger') return triggerTypeLabel(step, t);
     return (nodeTypeLabel as (type: unknown, t: unknown) => string)(step.type, t) || String(step.type || '').replace(/_/g, ' ');
 }
 
@@ -20,8 +21,9 @@ function stepTypeLabel(step: FlowStep | null, t: TranslateFn | null = null): str
  * What the header calls this node: the user's own name first, then the
  * catalog's name for the action, never a bare tool id or `trg` (BFSF-333).
  */
-export function headerTitle(step: FlowStep | null, catalog: Catalog): string {
+export function headerTitle(step: FlowStep | null, catalog: Catalog, t?: TranslateFn): string {
     if (!step) return '';
+    if (step.type === 'trigger' && t) return triggerName(step, t);
     if (step.label) return String(step.label);
     if (step.type === 'trigger') return (defaultTriggerLabel as (k: string) => string)(String(step.kind || 'manual'));
     if (step.tool) return (actionDisplayLabel as (tool: unknown, c: unknown) => string)(step.tool, catalog);
@@ -91,10 +93,10 @@ export function lastRunPill(
 
 /** Tailwind classes per pill tone. The tint is the tone colour at 10%. */
 export const PILL_CLASS: Record<PillTone, string> = {
-    error: 'bg-[color-mix(in_srgb,var(--error)_10%,transparent)] text-[var(--error)]',
-    success: 'bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-[var(--success)]',
+    error: 'bg-[color-mix(in_srgb,var(--error)_10%,transparent)] text-[var(--error-ink)]',
+    success: 'bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-[var(--success-ink)]',
     running: 'bg-[color-mix(in_srgb,var(--type-ai)_12%,transparent)] text-[var(--type-ai)]',
-    warning: 'bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] text-[var(--warning)]',
+    warning: 'bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] text-[var(--warning-ink)]',
     muted: 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)]',
     pinned: 'bg-[color-mix(in_srgb,var(--pinned)_12%,transparent)] text-[var(--pinned)]',
 };
@@ -148,6 +150,7 @@ export function continuesSummary(
     const status = String(runStep?.status || '');
     if (status === 'error' || status === 'failed') return t('automations.ndv.col_out_stopped', 'Nothing, the step stopped');
     if (!outSummary?.label) {
+        if (status) return outputState(status, t);
         return isTrigger
             ? t('automations.ndv.col_out_trigger_none', 'What the start passes on')
             : t('automations.ndv.col_out_not_run', 'Not run yet, this is what it will give');
@@ -189,4 +192,10 @@ export function incomingSummary(
     }
     const parts = [nearest.label, headline || inSummary?.label || null].filter(Boolean);
     return parts.join(' · ');
+}
+
+/** A recorded step can fail, be skipped or complete without returning data. */
+export function outputState(status: string, t: TranslateFn) {
+    if (status === 'success' || status === 'completed') return t('automation_library.no_step_output', 'No output');
+    return statusLabel(t, tokenFor(status));
 }

@@ -12,6 +12,7 @@ interface TestRunMenuProps {
     busy?: boolean;
     /** A run is starting or going, or the form overlay is open: nothing new starts until it is over (RUN-12). */
     runBlocked?: boolean;
+    draftBlocked?: boolean;
     onDryRun?: ((from: string | null) => void) | null;
     onRunLive?: ((from: string | null) => void) | null;
     /** false when the server says this caller may not start a run: "Run live" stays, disabled, with the reason. */
@@ -31,7 +32,7 @@ const ITEM = 'w-full text-left px-3 py-2 text-[13px] hover:bg-[var(--bg-tertiary
  * handlers get the chosen trigger id (null = the primary), so the shell sends
  * that trigger's own sample. While a run is going both wait (`runBlocked`).
  */
-export default function TestRunMenu({ busy = false, runBlocked = false, onDryRun, onRunLive, canRunLive = true, triggers = [], primaryLabel = 'Primary trigger' }: TestRunMenuProps) {
+export default function TestRunMenu({ busy = false, draftBlocked, runBlocked = false, onDryRun, onRunLive, canRunLive = true, triggers = [], primaryLabel = 'Primary trigger' }: TestRunMenuProps) {
     const { t } = useTranslation();
     const { open, setOpen, anchorRef, close } = useHeaderMenu();
     const [fromId, setFromId] = useState<string | null>(null);
@@ -40,9 +41,9 @@ export default function TestRunMenu({ busy = false, runBlocked = false, onDryRun
     const fromLabel = from ? triggers.find(tr => tr.id === from)?.label ?? null : null;
     const hasMenu = typeof onRunLive === 'function' || triggers.length > 0;
 
-    const disabled = busy || runBlocked;
+    const disabled = busy || runBlocked || draftBlocked === true;
     useAdjustOnChange([disabled, hasMenu], close);
-    const testTitle = runBlocked
+    const testTitle = draftBlocked ? t('automation_canvas.review_draft', 'Resolve the draft warning before running a test.') : runBlocked
         ? t('automation_testing.header.run_blocked', 'A run is going. Wait for it, or stop it first.')
         : fromLabel
             ? t('automation_testing.header.dry_run_from_title', 'Dry run from "{label}": nothing is sent', { label: fromLabel })

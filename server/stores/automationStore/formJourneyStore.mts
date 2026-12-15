@@ -22,6 +22,8 @@
  * PGlite.
  */
 
+import { JOURNEY_RUN_IDS } from './journeyScope.mts';
+
 export interface Queryable {
     query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null; affectedRows?: number }>;
 }
@@ -34,9 +36,6 @@ export interface JourneySession {
     isTest: boolean;
     expiresAt: string | null;
 }
-
-const JOURNEY_RUN_IDS = `SELECT l.id FROM automation_runs l
-          WHERE COALESCE(l.root_run_id, l.id) = (SELECT COALESCE(root_run_id, id) FROM automation_runs WHERE id = $1)`;
 
 const changed = (r: { rowCount?: number | null; affectedRows?: number }): number => r.rowCount ?? r.affectedRows ?? 0;
 

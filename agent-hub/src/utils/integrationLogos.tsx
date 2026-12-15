@@ -180,22 +180,17 @@ const MsContactsLogo = (p: LogoProps) => (
 
 // ── Nextcloud ─────────────────────────────────────────────────
 //
-// Official Nextcloud avatar (the three interlocked rings). All
-// sub-apps share the same brand mark — differentiation lives in the
-// node label next to it. We host-link to the GitHub avatar so we
-// always show the canonical artwork rather than a hand-drawn proxy.
-
-const NEXTCLOUD_LOGO_SRC = 'https://avatars.githubusercontent.com/u/19211038?s=200&v=4';
-
-const NextcloudLogo = ({ size = 18, className }: LogoProps) => (
-    <img
-        src={NEXTCLOUD_LOGO_SRC}
-        alt="Nextcloud"
-        width={size}
-        height={size}
-        className={className}
-        style={{ width: size, height: size, display: 'block', objectFit: 'contain' }}
-    />
+// The mark also appears in the automation editor on private networks.
+// Rendering the rings locally keeps the user's IP and page visits on site.
+const NextcloudLogo = (p: LogoProps) => (
+    <Wrap {...p} viewBox="0 0 24 24">
+        <title>Nextcloud</title>
+        <g fill="none" stroke="#0082C9" strokeWidth="1.8">
+            <circle cx="3.45" cy="12" r="2.5" />
+            <circle cx="12" cy="12" r="4.5" />
+            <circle cx="20.55" cy="12" r="2.5" />
+        </g>
+    </Wrap>
 );
 
 // ── Third-Party / AI ──────────────────────────────────────────
@@ -507,7 +502,7 @@ const INTEGRATION_LOGOS: Record<string, LogoComponent> = {
     onedrive: OneDriveLogo,
     ms_contacts: MsContactsLogo,
 
-    // Nextcloud (official mark — every sub-app uses the same avatar; the node label names the Nextcloud surface)
+    // Nextcloud (official mark — every sub-app uses the same mark; the node label names the Nextcloud surface)
     nextcloud: NextcloudLogo,
     nextcloud_calendar: NextcloudLogo,
     nextcloud_contacts: NextcloudLogo,

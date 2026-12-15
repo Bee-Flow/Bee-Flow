@@ -13,6 +13,8 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { pgliteDb } = require('../../testUtils/pgliteDb');
 const { createRunWith } = require('./runs');
+const { runStartId } = require('../../shared/automation/runStartId.mts');
+const { randomUUID } = require('node:crypto');
 const { rowToRun } = require('./rowMappers');
 const { profileFor, profileOfRun } = require('../../core/automationModel/runProfile.mts');
 const migration = require('../../migrations/automation-run-profile-2026-11');
@@ -58,4 +60,21 @@ test('a row without a profile reads back null and derives the legacy one', async
     assert.equal(derived.kind, 'production');
     assert.equal(derived.holdsMarker, true);
     assert.deepEqual(derived.approverSeat, { kind: 'configured' });
+});
+
+test('one correlated start creates one run across concurrent submissions and survives other starts', async () => {
+    const startRequestId = randomUUID();
+    const args = {
+        automationId: 'a1', version: 2, userId: 'owner', triggerKind: 'manual', startedByUserId: 'starter', startRequestId,
+    };
+    const id = runStartId('a1', 'starter', startRequestId);
+    const results = await Promise.allSettled([createRunWith(run, args), createRunWith(run, args)]);
+    assert.deepEqual(results.filter(x => x.status === 'fulfilled'), [{ status: 'fulfilled', value: id }]);
+    assert.equal(results.find(x => x.status === 'rejected')?.reason.code, 'run_start_exists');
+    assert.equal((await read(id))?.startedByUserId, 'starter');
+    assert.equal(runStartId('a1', 'starter', startRequestId.toUpperCase()), id);
+    assert.notEqual(await createRunWith(run, { ...args, startedByUserId: 'other' }), id);
+    assert.notEqual(await createRunWith(run, { ...args, automationId: 'a2' }), id);
+    assert.notEqual(await createRunWith(run, { ...args, startRequestId: randomUUID() }), id);
+    assert.notEqual(await createRunWith(run, { ...args, startedByUserId: null }), id);
 });

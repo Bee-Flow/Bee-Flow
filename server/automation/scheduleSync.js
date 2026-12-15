@@ -51,22 +51,18 @@ function scheduleFingerprint(def) {
 async function syncSchedules(automationId, def, { rearm = false } = {}, deps = {}) {
     const automationStore = deps.automationStore || require('../stores/automationStore');
     const cron = deps.cron || require('./cron');
-    const { isDutchHoliday } = require('./holidays');
     // A store build without the aggregate (older image, stubbed test) keeps
     // the old behaviour rather than throwing on every save.
     if (typeof automationStore.upsertSchedule !== 'function') return { synced: [], removed: false };
 
-    const wanted = secondarySchedules(def);
+    return replaceSecondarySchedules(automationStore, automationId, planSecondarySchedules(automationId, def, rearm, cron));
+}
+
+async function replaceSecondarySchedules(automationStore, automationId, wanted) {
     const synced = [];
-    for (const s of wanted) {
-        let next = null;
-        try {
-            next = s.skipHolidays
-                ? cron.nextRunAt(s.cron, s.tz, Date.now(), { skipDate: (y, m, d) => isDutchHoliday(y, m, d) })
-                : cron.nextRunAt(s.cron, s.tz, Date.now());
-        } catch (_) { next = null; }
-        await automationStore.upsertSchedule({ automationId, triggerStepId: s.id, cron: s.cron, tz: s.tz, nextRunAt: next, rearm });
-        synced.push(s.id);
+    for (const row of wanted) {
+        await automationStore.upsertSchedule(row);
+        synced.push(row.triggerStepId);
     }
     if (typeof automationStore.deleteSchedulesExcept === 'function') {
         await automationStore.deleteSchedulesExcept(automationId, synced);
@@ -74,4 +70,31 @@ async function syncSchedules(automationId, def, { rearm = false } = {}, deps = {
     return { synced, removed: true };
 }
 
-module.exports = { syncSchedules, scheduleFingerprint, secondarySchedules };
+/**
+ * @param {string} automationId
+ * @param {import('../core/automationModel/automationGraph').AutomationDefinition} def
+ * @param {boolean} rearm
+ * @param {{nextRunAt: (cron: string, tz?: string, from?: number, opts?: {skipDate: (year: number, month: number, day: number) => boolean}) => Date|string|number|null}} [cron]
+ * @param {import('../core/automationModel/automationGraph').AutomationDefinition|null} [previousLive]
+ */
+function planSecondarySchedules(automationId, def, rearm, cron = require('./cron'), previousLive = null) {
+    const { isDutchHoliday } = require('./holidays');
+    const wanted = secondarySchedules(def);
+    // A change of the holiday policy alone invalidates the next slot
+    // even when the cron and timezone stayed the same.
+    const policies = new Map(secondarySchedules(previousLive).map(t => [t.id, t.skipHolidays]));
+    const planned = [];
+    for (const s of wanted) {
+        let next = null;
+        try {
+            next = s.skipHolidays
+                ? cron.nextRunAt(s.cron, s.tz, Date.now(), { skipDate: (y, m, d) => isDutchHoliday(y, m, d) })
+                : cron.nextRunAt(s.cron, s.tz, Date.now());
+        } catch (_) { next = null; }
+        const changed = policies.has(s.id) && policies.get(s.id) !== s.skipHolidays;
+        planned.push({ automationId, triggerStepId: s.id, cron: s.cron, tz: s.tz, nextRunAt: next, rearm: rearm || changed });
+    }
+    return planned;
+}
+
+module.exports = { planSecondarySchedules, replaceSecondarySchedules, syncSchedules, scheduleFingerprint, secondarySchedules };

@@ -4,10 +4,9 @@
  * A Nextcloud Mail message id is the row id of Mail's message table, so it
  * only grows. The cursor remembers, per mailbox, the highest id this
  * subscription has been handed (`{ "boxes": { "<mailboxId>": <messageId> } }`
- * in `lastCursor`). The connector's push writes it for every message it
- * delivers, the poller reads it and writes it too, so a message the push
- * already delivered is not read again by the poller (which runs when no push
- * came for a while, or always on an older connector), and the other way round.
+ * in `lastCursor`). Only a complete poll may advance this position. Push
+ * delivery is unordered. A short-lived database receipt keeps the same
+ * message from being handed out again by a later push or poll.
  *
  * At most MAX_BOXES mailboxes are kept: those with the most recent messages
  * (ids grow, so the lowest last id is the mailbox that was quiet longest).
@@ -32,7 +31,8 @@ export function parseMailCursor(lastCursor: unknown): MailCursor {
     const src = raw && typeof raw === 'object' && 'boxes' in raw ? (raw as { boxes: unknown }).boxes : null;
     if (src && typeof src === 'object') {
         for (const [box, last] of Object.entries(src as Record<string, unknown>)) {
-            const id = idNumber(last);
+            // Zero marks an observed, empty mailbox. It is never a message id.
+            const id = last === 0 ? 0 : idNumber(last);
             if (idNumber(box) !== null && id !== null) boxes[box] = id;
         }
     }
@@ -54,9 +54,17 @@ export function alreadyHandedOut(lastCursor: unknown, mailboxId: unknown, messag
 
 /** The cursor with this mailbox at `messageId` (never lowered), as `lastCursor` text. */
 export function advanceMailCursor(lastCursor: unknown, mailboxId: unknown, messageId: unknown): string {
+    return writeCursor(lastCursor, mailboxId, idNumber(messageId));
+}
+
+/** Only a successful poll may mark an empty mailbox as observed. */
+export function observeEmptyMailbox(lastCursor: unknown, mailboxId: number): string {
+    return writeCursor(lastCursor, mailboxId, 0);
+}
+
+function writeCursor(lastCursor: unknown, mailboxId: unknown, id: number | null): string {
     const cursor = parseMailCursor(lastCursor);
     const box = idNumber(mailboxId);
-    const id = idNumber(messageId);
     if (box !== null && id !== null) {
         const key = String(box);
         cursor.boxes[key] = Math.max(cursor.boxes[key] ?? 0, id);

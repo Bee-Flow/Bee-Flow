@@ -50,7 +50,7 @@ function defaultDeps() {
             .resolveAdminOrgIds({ session: { user: { id: userId } } }),
         hasFeature: (userId, feature, session) => require('../core/entitlements/betaFeatures').userHasBetaFeature(userId, feature, session),
         listInboxes: (/** @type {string} */ orgId) => require('../stores/supportInboxStore').listInboxes(orgId),
-        publicBaseUrl: () => require('./triggerBus').getPublicBaseUrl(),
+        publicBaseUrl: () => require('./publicUrl').getPublicBaseUrl(),
         availableMcpServerIds: (names, userId) => require('../core/integrations/integrationTools').availableMcpServerIds(names, userId),
         stepStore: () => require('../stores/automationStore'),
         resolveIntegration: (/** @type {string} */ tool) => require('../core/integrations/integrationToolMap').resolveIntegration(tool),
@@ -249,17 +249,18 @@ function blockCatalogOf(picker) {
  * Throws only for what no check can absorb; every individual check is
  * fail-closed on its own.
  *
- * @param {{ userId: string, session: object|null, apps: Array, userToolNames: Set<string>, userToolDefs: Array, orgId: string|null }} p
+ * @param {{ userId: string, session: object|null, apps: Array, userToolNames: Set<string>, userToolDefs: Array, orgId: string|null, requested?: Set<string> }} p
  *   apps: the catalog's apps (`id`, `label`, `available`); userToolDefs: the resolved tool definitions (auto-derived providers)
  */
-async function buildAppEventProvidersFor({ userId, session, apps, userToolNames, userToolDefs, orgId }, { deps = null } = {}) {
+async function buildAppEventProvidersFor({ userId, session, apps, userToolNames, userToolDefs, orgId, requested }, { deps = null } = {}) {
     const d = depsOf(deps);
     const { buildAppEventProviders } = require('./builderTools/triggerProviders');
     const availableAppIds = new Set((apps || []).filter(a => a && a.available).map(a => a.id));
 
+    const includes = id => !requested || requested.has(id);
     let supportOk = false;
     try {
-        if (await d.hasFeature(userId, 'support_inbox', session)) {
+        if (includes('support') && await d.hasFeature(userId, 'support_inbox', session)) {
             const inboxes = await d.listInboxes(orgId);
             supportOk = Array.isArray(inboxes) && inboxes.length > 0;
         }
@@ -269,7 +270,7 @@ async function buildAppEventProvidersFor({ userId, session, apps, userToolNames,
     // provider declares `availability: {kind:'check', check:'meeting_notes'}`.
     let meetingNotesOk = false;
     try {
-        meetingNotesOk = await d.hasFeature(userId, 'meeting_notes', session) === true;
+        meetingNotesOk = includes('meeting-notes') && await d.hasFeature(userId, 'meeting_notes', session) === true;
     } catch (err) { fallback('automation/builderPickerCatalog:buildAppEventProvidersFor#2', err); /* fail closed */ }
 
     // msgraph is webhook-only: without a public base URL it can never fire.

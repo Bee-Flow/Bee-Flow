@@ -19,6 +19,7 @@ export interface UseBuilderLifecycleOptions {
     serverAutomation: ReturnType<typeof useBuilderHydration>['serverAutomation'];
     setServerAutomation: ReturnType<typeof useBuilderHydration>['setServerAutomation'];
     unwrapRow: typeof unwrapRow;
+    flushDraft: () => Promise<AutomationRow | null | undefined>;
     ensureAutomationCreated: (defForCreate?: FlowDefinition | null) => Promise<string | undefined>;
     markPatternBuilt: () => void;
     noteManagedRefusal: (e: unknown) => boolean;
@@ -29,6 +30,34 @@ export interface UseBuilderLifecycleOptions {
     onPublished?: ((automationId: string) => void) | null;
 }
 
+interface Review { action: GoLiveKind; automation?: AutomationRow | null }
+
+// The readiness query must run against the just-saved row. A background
+// refresh while the dialog is open must not silently change what was approved.
+function useLiveReview({ flushDraft, serverAutomation, readOnlyRef, setBusy, setError, noteManagedRefusal }:
+    Pick<UseBuilderLifecycleOptions, 'flushDraft' | 'serverAutomation' | 'readOnlyRef' | 'setBusy' | 'setError' | 'noteManagedRefusal'>) {
+    const [goLive, setGoLive] = useState<Review | null>(null);
+    const preparing = useRef(false);
+    const prepare = async (action: GoLiveKind) => {
+        if (preparing.current || (action === 'publish' && (!serverAutomation?.id || readOnlyRef.current))) return;
+        preparing.current = true;
+        setBusy(true);
+        try {
+            const saved = await flushDraft();
+            setGoLive({ action, automation: saved ?? serverAutomation });
+        } catch (e) {
+            if (!noteManagedRefusal(e)) setError((e as Error).message);
+        } finally {
+            preparing.current = false;
+            setBusy(false);
+        }
+    };
+    return {
+        goLive, cancelGoLive: () => setGoLive(null),
+        onActivate: () => prepare('activate'), onPublish: () => prepare('publish'),
+    };
+}
+
 /**
  * The automation's life outside the canvas: Activate / Make live / Pause with
  * a confirmation (GoLiveDialog) and the AI Act gate in front of going live, the trigger health check, and a
@@ -37,7 +66,7 @@ export interface UseBuilderLifecycleOptions {
  */
 export default function useBuilderLifecycle({
     api, state, serverAutomation, setServerAutomation, unwrapRow, ensureAutomationCreated,
-    markPatternBuilt, noteManagedRefusal, openSettingsAt, readOnlyRef, setBusy, setError, onPublished,
+    markPatternBuilt, flushDraft, noteManagedRefusal, openSettingsAt, readOnlyRef, setBusy, setError, onPublished,
 }: UseBuilderLifecycleOptions) {
     // The AI Act gate on Activate / Make live. Bee checks the automation itself
     // and the server refuses only with the questions it could not answer:
@@ -61,34 +90,35 @@ export default function useBuilderLifecycle({
     // this element instead of floating in a fixed top-right corner.
     const diagnoseAnchorRef = useRef<HTMLButtonElement | null>(null);
 
-    const doActivate = async () => {
+    const doActivate = async (approved?: AutomationRow | null) => {
         setBusy(true);
         try {
+            const latest = await flushDraft();
             const aid = await ensureAutomationCreated();
             if (!aid) { setError('Add a trigger and at least one step before activating.'); return; }
-            const r = await api.activate<{ automation?: AutomationRow }>(aid);
+            const r = await api.activate<{ automation?: AutomationRow }>(aid, approved?.draftRevision ?? latest?.draftRevision);
             setServerAutomation(r.automation);
             markPatternBuilt();
         }
-        catch (e: unknown) { noteManagedRefusal(e); if (!openAiActOnRefusal(e, 'activate')) setError((e as Error).message); }
-        aiActRetryRef.current = false;
-        setBusy(false);
+        catch (e: unknown) { if (!noteManagedRefusal(e) && !openAiActOnRefusal(e, 'activate')) setError((e as Error).message); }
+        finally { aiActRetryRef.current = false; setBusy(false); }
     };
     // "Make vN live": the working copy becomes the live version. The version
     // the person saw travels along; the server refuses (409) if it moved on.
-    const doPublish = async () => {
+    const doPublish = async (approved?: AutomationRow | null) => {
         const aid = serverAutomation?.id;
         // A stage's deploy is the only way a managed automation gets a new live version.
         if (!aid || readOnlyRef.current) return;
         setBusy(true);
         try {
-            const r = await publishAutomation(aid, (serverAutomation?.version as number | null | undefined) ?? null);
+            const latest = await flushDraft();
+            const reviewed = approved ?? latest ?? serverAutomation;
+            const r = await publishAutomation(aid, reviewed?.version ?? null, reviewed?.draftRevision);
             if (r?.automation) setServerAutomation(r.automation);
             markPatternBuilt();
         }
-        catch (e: unknown) { noteManagedRefusal(e); if (!openAiActOnRefusal(e, 'publish')) setError((e as Error).message); }
-        aiActRetryRef.current = false;
-        setBusy(false);
+        catch (e: unknown) { if (!noteManagedRefusal(e) && !openAiActOnRefusal(e, 'publish')) setError((e as Error).message); }
+        finally { aiActRetryRef.current = false; setBusy(false); }
     };
     // The AI Act answers are recorded: the same call again, once.
     const retryAfterAiAct = () => {
@@ -100,29 +130,25 @@ export default function useBuilderLifecycle({
     // Activate and Make live ask first (GoLiveDialog): what goes live, what
     // changes, and how ready it is. Confirming runs the call; the AI Act retry
     // above goes straight to the call, so nobody is asked twice.
-    const [goLive, setGoLive] = useState<{ action: GoLiveKind } | null>(null);
-    const onActivate = () => setGoLive({ action: 'activate' });
-    const onPublish = () => {
-        // A stage's deploy is the only way a managed automation gets a new live version.
-        if (serverAutomation?.id && !readOnlyRef.current) setGoLive({ action: 'publish' });
-    };
-    const cancelGoLive = () => setGoLive(null);
+    const { goLive, onActivate, onPublish, cancelGoLive } = useLiveReview({
+        flushDraft, serverAutomation, readOnlyRef, setBusy, setError, noteManagedRefusal,
+    });
     const confirmGoLive = () => {
-        const action = goLive?.action;
-        setGoLive(null);
-        if (action === 'publish') return doPublish();
-        return action === 'activate' ? doActivate() : undefined;
+        if (!goLive) return;
+        cancelGoLive();
+        return goLive.action === 'publish' ? doPublish(goLive.automation) : doActivate(goLive.automation);
     };
     const onDeactivate = async () => {
         setBusy(true);
         try {
             const aid = state.automationId || serverAutomation?.id;
             if (!aid) return;
-            const r = await api.deactivate<{ automation?: AutomationRow }>(aid);
+            const latest = await flushDraft();
+            const r = await api.deactivate<{ automation?: AutomationRow }>(aid, latest?.draftRevision);
             setServerAutomation(r.automation);
         }
-        catch (e: unknown) { noteManagedRefusal(e); setError((e as Error).message); }
-        setBusy(false);
+        catch (e: unknown) { if (!noteManagedRefusal(e)) setError((e as Error).message); }
+        finally { setBusy(false); }
     };
 
     // Trigger health-check panel state. Only shown when the user opens it,
@@ -151,6 +177,7 @@ export default function useBuilderLifecycle({
     const onPublishStep = async () => {
         setBusy(true); setError(null);
         try {
+            await flushDraft();
             const aid = await ensureAutomationCreated();
             if (!aid) { setError('Add an input and a return before publishing.'); return; }
             const r = await api.publishStep<RowAnswer>(aid);
@@ -158,7 +185,7 @@ export default function useBuilderLifecycle({
             onPublished?.(aid);
             toast.success('Step published — automations and chats using it pick up the change.');
         } catch (e: unknown) { setError((e as Error).message); }
-        setBusy(false);
+        finally { setBusy(false); }
     };
     const onSetStepSharing = async (sharing: unknown) => {
         const aid = await ensureAutomationCreated();

@@ -21,7 +21,8 @@ const NEXTCLOUD_ACTIVITY_TOOLS = [
                 type: 'object',
                 properties: {
                     filter: { type: 'string', description: 'Filter type: "all" (default), "self" (only your actions), "by" (others\' actions on your data).' },
-                    since: { type: 'integer', description: 'Optional unix timestamp — only return activity newer than this.' },
+                    since: { type: 'integer', minimum: 0, description: 'Last activity ID seen. With ascending sort, return newer activities. With descending sort, return older ones.' },
+                    sort: { type: 'string', enum: ['asc', 'desc'], description: 'Which page to request. asc selects the oldest matching entries first, desc the newest (default). The page can still arrive newest first.' },
                     limit: { type: 'integer', description: 'Max events (default 50, max 200).' },
                     type: { type: 'string', description: 'Optional activity type filter (e.g. "files", "shared", "comments"); matches the activity type or the object type. It is applied after the limit, so it can return fewer than limit items.' }
                 }
@@ -109,6 +110,23 @@ function mapActivity(a) {
 }
 
 /**
+ * Nextcloud groups neighbouring events into a single row with an id-to-path
+ * map. The subject, message and link describe the group, so never copy them
+ * onto a per-file delivery. Keep the activity id for the polling position.
+ */
+function activityFiles(entry) {
+    const row = mapActivity(entry);
+    if (entry.object_type !== 'files' || !entry.objects || typeof entry.objects !== 'object') return [row];
+    const files = Object.entries(entry.objects);
+    if (files.length < 2) return [row];
+    return files.map(([id, path]) => {
+        if (!/^[1-9]\d*$/.test(id) || typeof path !== 'string' || !path) throw new Error('Invalid Nextcloud file group');
+        const objectId = Number.isSafeInteger(Number(id)) ? Number(id) : id;
+        return { ...row, objectId, objectName: path, subject: path, message: '', link: null };
+    });
+}
+
+/**
  * What is shared with this user right now (Sharing API, incoming shares): per
  * share its path in the user's files, the ids of the file or folder, and when
  * the share was made (unix seconds). The activity triggers use it to tell a
@@ -141,8 +159,10 @@ async function incomingShares(userId, session) {
 /**
  * @param {string} toolName
  * @param {string} userId
+ * @param {import('./nextcloudToolFamily').NcToolExtras & { expandFiles?: boolean }} [options]
  */
-async function executeNextcloudActivityTool(toolName, args, userId, session) {
+async function executeNextcloudActivityTool(toolName, args, userId, session, options = {}) {
+    const { expandFiles = false } = options;
     const ctx = await ncClient.resolveAuth(session, userId);
     const { baseUrl, fetch: ncFetch, authError } = ctx;
     const headers = { 'Accept': 'application/json', 'OCS-APIRequest': 'true' };
@@ -158,12 +178,16 @@ async function executeNextcloudActivityTool(toolName, args, userId, session) {
             params.set('format', 'json');
             params.set('limit', String(limit));
             if (args.since) params.set('since', String(args.since));
+            if (args.sort === 'asc') params.set('sort', 'asc');
             const url = `${activityApi(baseUrl)}/${encodeURIComponent(filter)}?${params.toString()}`;
             const res = await ncFetch(url, { headers });
             if (isEmptyAnswer(res)) return { count: 0, activities: [] };
             if (!res.ok) return nextcloudHttpError(res, { authError, what: `activity fetch for filter "${filter}"`, app: 'Activity' });
             const data = await readJsonSafe(res);
-            let items = Array.isArray(data?.ocs?.data) ? data.ocs.data : [];
+            if (data?.ocs?.meta?.status === 'failure' || !Array.isArray(data?.ocs?.data)) {
+                return { error: 'Invalid Nextcloud activity response' };
+            }
+            let items = data.ocs.data;
             // The v2 API has no `type` parameter and "by" also lists the user's own
             // actions, so both are applied here.
             if (filter === 'by' && ctx.uid) items = items.filter(a => a.user !== ctx.uid);
@@ -172,7 +196,8 @@ async function executeNextcloudActivityTool(toolName, args, userId, session) {
                 items = items.filter(a => String(a.type || '').toLowerCase().includes(wanted)
                     || String(a.object_type || '').toLowerCase() === wanted);
             }
-            return { count: items.length, activities: items.map(mapActivity) };
+            const activities = expandFiles ? items.flatMap(activityFiles) : items.map(mapActivity);
+            return { count: activities.length, activities };
         }
 
         case 'nextcloud_activity_list_for_file': {

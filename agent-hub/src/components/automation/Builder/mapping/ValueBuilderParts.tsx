@@ -33,7 +33,7 @@ export const EXAMPLE_MAX = 240;
 export function ExampleLine({ value }: { value: string }) {
     const { t } = useTranslation();
     return (
-        <div className="text-[10px] text-[var(--text-tertiary)] flex items-start gap-1.5 min-w-0" data-testid="value-example">
+        <div className="text-xs text-[var(--text-secondary)] flex items-start gap-1.5 min-w-0" data-testid="value-example">
             <Eye size={11} className="shrink-0 mt-px" />
             <span className="shrink-0">{t('automations.builder.how_it_looks', "Here's how it looks:")}</span>
             <span className="text-[var(--text-secondary)] min-w-0 break-words line-clamp-2" title={value}>{value}</span>
@@ -66,7 +66,7 @@ export function TextPart({ text, placeholder, onChange, onFocus, onRemove = null
                     type="button"
                     onClick={onRemove}
                     aria-label={t('automations.builder.remove_text', 'Remove this text')}
-                    className="shrink-0 p-1 rounded text-[var(--text-tertiary)] hover:text-red-500 hover:bg-[var(--bg-secondary)]"
+                    className="inline-flex items-center justify-center size-7 shrink-0 rounded-md text-[var(--text-secondary)] hover:text-red-600 hover:bg-[var(--bg-secondary)]"
                 >
                     <X size={12} />
                 </button>
@@ -130,7 +130,7 @@ export function DataPart({ path, stepLabelById, stepTypeById = null, onChange, o
                 {...(onChange ? { type: 'button', onClick: onChange } : {})}
                 title={onChange ? t('automations.builder.change_word', 'change') : (jsonPath ? `parseJson(${path}, "${jsonPath}")` : path)}
                 style={{ '--pill-tint': tint } as React.CSSProperties}
-                className={`inline-flex items-center gap-1 min-w-0 rounded-md px-2.5 py-1.5 text-[11px] border ${onChange ? `cursor-pointer hover:brightness-95 ${FOCUS_RING}` : ''} ${
+                className={`inline-flex items-center gap-1 min-w-0 rounded-md px-2.5 py-1.5 text-xs border ${onChange ? `cursor-pointer hover:brightness-95 ${FOCUS_RING}` : ''} ${
                     missing
                         ? 'border-dashed border-[var(--border-default)] bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]'
                         : PILL_TINT_CLASS
@@ -138,12 +138,12 @@ export function DataPart({ path, stepLabelById, stepTypeById = null, onChange, o
             >
                 <Icon size={11} className="shrink-0 opacity-70" />
                 <span className="font-medium truncate">{name}</span>
-                {suffix && <span className="opacity-70 truncate">▸ {suffix}</span>}
+                {suffix && <span className="truncate">▸ {suffix}</span>}
                 {suffixText && (
-                    <span className="opacity-70 truncate">{suffixText}</span>
+                    <span className="truncate">{suffixText}</span>
                 )}
                 {jsonPath != null && (
-                    <span className="opacity-70 truncate">
+                    <span className="truncate">
                         {t('automations.builder.from_the_json', '· from the JSON')}{jsonPath ? `: ${jsonPath}` : ''}
                     </span>
                 )}
@@ -152,7 +152,7 @@ export function DataPart({ path, stepLabelById, stepTypeById = null, onChange, o
                 type="button"
                 onClick={onRemove}
                 aria-label={t('automations.builder.remove_value', 'Remove this value')}
-                className="shrink-0 p-1 rounded text-[var(--text-tertiary)] hover:text-red-500 hover:bg-[var(--bg-secondary)]"
+                className="inline-flex items-center justify-center size-7 shrink-0 rounded-md text-[var(--text-secondary)] hover:text-red-600 hover:bg-[var(--bg-secondary)]"
             >
                 <X size={12} />
             </button>
@@ -177,7 +177,7 @@ export function FormulaChips({ text, stepLabelById, stepTypeById = null }: { tex
     return (
         <div className="text-[11px] leading-[1.6] break-words text-[var(--text-primary)]">
             {nodes.map((n, i) => {
-                if (n.text != null) return <span key={i} className="font-mono opacity-70">{n.text}</span>;
+                if (n.text != null) return <span key={i} className="font-mono text-[var(--text-secondary)]">{n.text}</span>;
                 const { name, suffix, source: refSource } = describeDataPath(n.path, stepLabelById);
                 // The SOURCE STEP's family colour, exactly like every other
                 // reference pill (DataPart above, RefTokenInput). `--accent`
@@ -193,7 +193,7 @@ export function FormulaChips({ text, stepLabelById, stepTypeById = null }: { tex
                         className={`inline-flex items-center gap-1 align-middle mx-0.5 rounded px-1.5 py-0.5 border ${PILL_TINT_CLASS}`}
                     >
                         <span className="font-medium">{name}</span>
-                        {suffix && <span className="opacity-70">▸ {suffix}</span>}
+                        {suffix && <span>▸ {suffix}</span>}
                     </span>
                 );
             })}

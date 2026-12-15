@@ -28,28 +28,40 @@
 const { collectPinnedNodes } = require('./portability');
 
 /** Run statuses that are still going; a test that is still running has no verdict yet. */
-const UNFINISHED = new Set(['running', 'queued', 'pending', 'awaiting_approval', 'awaiting_input', 'paused']);
+const UNFINISHED = new Set(['running', 'queued', 'pending', 'awaiting_approval', 'awaiting_input', 'awaiting_form', 'awaiting_confirm', 'paused']);
 
 function isObject(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
 
 /** A run the builder started to try the automation: the Test button (isTest) or a dry run. */
 function isTestRun(run) {
-    return !!run && (run.isTest === true || run.mode === 'dry_run');
+    return !!run && (run.isTest === true || run.mode === 'dry_run')
+        && run.triggerKind !== 'manual_step' && run.profile?.origin !== 'builder_step' && !run.profile?.stopAfterStepId;
 }
 
 /** The newest finished test run, from a newest-first list. */
 function lastTestOf(runs) {
     for (const r of Array.isArray(runs) ? runs : []) {
         if (!isTestRun(r) || UNFINISHED.has(r.status)) continue;
+        const status = r.status === 'success' && r.outcome?.code === 'partial' ? 'partial' : r.status;
         return {
-            ok: r.status === 'success',
+            ok: status === 'success',
             at: r.finishedAt || r.startedAt || null,
             runId: r.id,
-            status: r.status,
+            status,
             version: r.version ?? null,
         };
     }
     return null;
+}
+
+/** Pin issues use the same path notation as the validator so Studio
+ * can take the user to the right step, including inside a flowlet.
+ * @param {{id?: string | null, layerKey?: string | null, kind?: string}} pin */
+function pinPath(pin) {
+    if (!pin.id) return null;
+    const graph = pin.layerKey ? `layers.${pin.layerKey}.` : '';
+    const collection = pin.kind === 'trigger' ? 'triggers' : 'steps';
+    return `${graph}${collection}[${pin.id}].pinnedOutput`;
 }
 
 /**
@@ -65,7 +77,7 @@ function stepsCompleteOf(definition, validation) {
     const first = errors[0]
         ? { code: errors[0].code, path: errors[0].path ?? null, message: errors[0].message }
         : edited[0]
-            ? { code: 'pin.edited_sample_blocks_activation', path: null, message: `Step "${edited[0].id || '(no id)'}" serves sample data you wrote by hand instead of running.` }
+            ? { code: 'pin.edited_sample_blocks_activation', path: pinPath(edited[0]), message: `Step "${edited[0].id || '(no id)'}" serves sample data you wrote by hand instead of running.` }
             : null;
     return { ok: issues === 0, issues, firstIssue: first };
 }
@@ -101,4 +113,4 @@ function computeReadiness({ automation, validation, runs = [], aiAct }) {
     };
 }
 
-module.exports = { computeReadiness, lastTestOf, stepsCompleteOf, isTestRun };
+module.exports = { unfinishedTestStatuses: Object.freeze([...UNFINISHED]), computeReadiness, lastTestOf, stepsCompleteOf, isTestRun };

@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useLayoutEffect } from 'react';
+import { deepEqual } from '@/utils/deepEqual';
 import type { MutableRefObject } from 'react';
 import { setScopedGraph } from './flow/flowletScope';
 import { normalizeDefinitionShape } from './flow/normalizeDefinition';
 import useAutomationDraftHistory from './flow/useAutomationDraftHistory';
 import useVisualSave from './useVisualSave';
-import type { SavingState } from './header/LiveActions';
 import type { unwrapRow } from './unwrapRow';
 import type useAutomationApi from '@/hooks/useAutomationApi';
 import type useAutomationBuilderStream from '@/hooks/useAutomationBuilderStream';
@@ -24,17 +24,6 @@ export function makeBlockSkeleton() {
         steps: [{ id: 'out', type: 'layer_output', fields: {} }],
         edges: [],
     };
-}
-
-/**
- * Cheap structural-equality check between two automation definitions.
- * Used by the beforeunload guard to detect unsaved changes without
- * tripping over JSON.stringify's key-ordering instability.
- */
-function deepEqualDef(a: unknown, b: unknown) {
-    if (a === b) return true;
-    if (!a || !b) return false;
-    try { return JSON.stringify(a) === JSON.stringify(b); } catch { return false; }
 }
 
 export interface UseAutomationPersistenceOptions {
@@ -66,42 +55,15 @@ export interface UseAutomationPersistenceOptions {
  * BuilderShell without a change in behaviour.
  */
 export default function useAutomationPersistence({
-    api, isStep, apiCreateOne, apiUpdateOne, unwrapRow, state, serverAutomation, setServerAutomation,
+    isStep, apiCreateOne, apiUpdateOne, unwrapRow, state, serverAutomation, setServerAutomation,
     hydrate, setDraft, markServerConfirmed, setValidation, noteManagedRefusal, readOnlyRef,
     effectiveDef, scopeKey, setScopeKey, t,
 }: UseAutomationPersistenceOptions) {
-    // Inline-rename saving state. Three transitions:
-    //   idle → saving → saved → idle (after 1.5s)
-    //   idle → saving → error
-    const [savingState, setSavingState] = useState<SavingState>('idle');
-    const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    // Unsaved-changes guard. The builder persists every mutation to the
-    // server so the only "unsaved" window is between the local SSE-driven
-    // draft update and the server's snapshot persistence at end-of-turn.
-    // We block accidental tab-close while the SSE turn is mid-flight or
-    // the local draft diverges from the last server snapshot.
-    useEffect(() => {
-        const handler = (e: BeforeUnloadEvent) => {
-            // Block if a chat turn is mid-flight or the local draft hasn't
-            // been confirmed by the server yet. We prefer `state.lastServerDraft`
-            // (set by markServerConfirmed after each PUT) over the HTTP-side
-            // serverAutomation.definition because the HTTP path can lag the
-            // SSE path during a save round-trip.
-            const baseline = state.lastServerDraft || serverAutomation?.definition || null;
-            // A null local draft means the user hasn't made any local edits yet
-            // — that's NOT unsaved work, so don't warn (deepEqualDef(null,
-            // baseline) would otherwise report a false "unsaved changes" on a
-            // freshly-opened automation the user only viewed).
-            if (!state.running && (state.draft == null || deepEqualDef(state.draft, baseline))) return;
-            e.preventDefault();
-            // Modern browsers ignore the custom string but require setting returnValue.
-            e.returnValue = '';
-            return '';
-        };
-        window.addEventListener('beforeunload', handler);
-        return () => window.removeEventListener('beforeunload', handler);
-    }, [state.running, state.draft, state.lastServerDraft, serverAutomation]);
+    const currentRow = useRef(serverAutomation);
+    const adoptRow = useCallback((row: AutomationRow) => {
+        currentRow.current = row;
+        setServerAutomation(row);
+    }, [setServerAutomation]);
 
     /**
      * Adopt a definition the server has just persisted for a WHOLE-DOCUMENT
@@ -152,13 +114,13 @@ export default function useAutomationPersistence({
      *        the inspector was showing a step inside an expanded flowlet
      *        (see BuildTab's onSaveStepFlat / flow/inlineFlowlets.js)
      */
-    const onSaveStep = async (nextGraph: FlowDefinition, layerPatches: Record<string, FlowDefinition> | null = null) => {
+    const onSaveStep = async (nextGraph: FlowDefinition, layerPatches: Record<string, FlowDefinition> | null = null, targetScope = scopeKey) => {
         // A definition write: refused here, before the draft or the server see it.
         if (readOnlyRef.current) throw Object.assign(new Error(t('managed_part.save_refused', 'This part is managed by a Solution stage. Change it in Dev and deploy.')), { status: 409, code: 'managed_part' });
         // The inspector edits the SCOPED graph — wrap it back into the
         // whole document before persisting so the server always receives
         // a complete definition.
-        let whole = setScopedGraph(effectiveDef, scopeKey, nextGraph);
+        let whole = setScopedGraph(effectiveDef, targetScope, nextGraph);
         if (layerPatches && Object.keys(layerPatches).length) {
             whole = { ...whole, layers: { ...(whole.layers || {}), ...layerPatches } };
         }
@@ -168,31 +130,10 @@ export default function useAutomationPersistence({
         // stack — a Redo afterwards popped a `future` snapshot captured BEFORE
         // it and silently reverted the inspector's work.
         //
-        // `commit` applies through applyVisualDraft, which also schedules its
-        // own debounced PUT. We persist below — awaited, so the caller can
-        // surface a save error — so that second write is suppressed instead
-        // of duplicated. `commit` runs `apply` synchronously,
-        // so the flag can't leak past this call.
-        suppressVisualPersistRef.current = true;
-        try { draftHistory.commit(nextDef); }
-        finally { suppressVisualPersistRef.current = false; }
-        // Lazy-create when the user clicked Save in the inspector before
-        // any other persist round-trip happened (e.g. they only added
-        // nodes via the palette, then opened the inspector to set inputs
-        // / mappings, then hit Save). The visual-edit debounce may not
-        // have fired yet, so we must create here too.
-        const aid = await ensureAutomationCreated(nextDef);
-        if (!aid) throw new Error('Could not create automation. Refresh and try again.');
-        let r;
-        try { r = await apiUpdateOne(aid, { definition: nextDef }); }
-        catch (e: unknown) { noteManagedRefusal(e); adoptSaveRejection(e); throw e; }
-        adoptSaveValidation(r);
-        const persisted = unwrapRow(r as RowAnswer);
-        setServerAutomation(persisted);
-        // Sync the SSE-hook's draft + baseline with what the server now
-        // holds. Without this, a later SSE `draft` event would see a
-        // local/baseline mismatch and surface a phantom conflict.
-        adoptPersistedDefinition(persisted?.definition || nextDef);
+        draftHistory.commit(nextDef);
+        // Replace any earlier debounced graph and wait for this inspector
+        // change, even if a previous PUT is still returning.
+        await savePatch({ definition: nextDef });
     };
 
     /**
@@ -204,10 +145,12 @@ export default function useAutomationPersistence({
      */
     const createInflightRef = useRef<Promise<string | undefined> | null>(null);
     const ensureAutomationCreated = useCallback(async (defForCreate?: FlowDefinition | null) => {
-        const existing = state.automationId || serverAutomation?.id;
+        const existing = state.automationId || currentRow.current?.id || serverAutomation?.id;
         if (existing) return existing;
         if (createInflightRef.current) return createInflightRef.current;
         const body = {
+            // The builder recognises this sentinel and proposes a name on first use.
+            // Translate it at display time, just as we do generated trigger labels.
             title: serverAutomation?.title || (isStep ? 'Untitled Step' : 'Untitled automation'),
             definition: normalizeDefinitionShape(
                 defForCreate || state.draft || serverAutomation?.definition || (isStep ? makeBlockSkeleton() : null),
@@ -217,21 +160,50 @@ export default function useAutomationPersistence({
             try {
                 const r = await apiCreateOne(body);
                 const created = unwrapRow(r as RowAnswer);
-                setServerAutomation(created);
-                hydrate({ automationId: (created as AutomationRow).id });
-                return (created as AutomationRow).id;
+                if (!created?.id) throw new Error(t('automation_canvas.create_failed', 'The draft could not be created.'));
+                adoptRow(created);
+                hydrate({ automationId: created.id });
+                return created.id;
             } finally {
                 createInflightRef.current = null;
             }
         })();
         return createInflightRef.current;
-    }, [api, state.automationId, state.draft, serverAutomation, hydrate]);
+    }, [isStep, state.automationId, state.draft, serverAutomation, hydrate, apiCreateOne, adoptRow, unwrapRow, t]);
 
-    const { suppressVisualPersistRef, applyVisualDraft, forceSaveNow } = useVisualSave({
-        updateOne: apiUpdateOne, unwrapRow, ensureAutomationCreated, setServerAutomation, setDraft, markServerConfirmed,
-        adoptSaveValidation, adoptSaveRejection, noteManagedRefusal, setSavingState, savedTimer,
-        readOnlyRef, effectiveDef,
+    const { noteActionRefusal, applyVisualDraft, forceSaveNow: flushWrites, savePatch, savingState, failure, pendingTitle, discardPending, queue } = useVisualSave({
+        updateOne: apiUpdateOne, unwrapRow, ensureAutomationCreated, currentRow, adoptRow, setDraft, markServerConfirmed,
+        adoptSaveValidation, adoptSaveRejection, noteManagedRefusal, readOnlyRef, isStep,
+        unavailable: t('automation_canvas.save_unavailable', 'Unable to save this draft. Check your access and try again.'),
     });
+
+    // Only external actions include the form. Its own write uses the base
+    // queue directly, avoiding a flush waiting for itself.
+    const forceSaveNow = useCallback(() => queue.beforeAction(flushWrites), [queue, flushWrites]);
+    const saveSafely = useCallback(() => { void forceSaveNow().catch(() => undefined); }, [forceSaveNow]);
+
+    useLayoutEffect(() => {
+        if (!serverAutomation?.id || queue.hasChanges) return;
+        const old = currentRow.current;
+        // A refresh after a run may be newer than the graph the user sees.
+        // Never take a revision alone: that would silently overwrite a
+        // concurrent change on the next edit. A saved AI turn may update both.
+        if (old?.id !== serverAutomation.id || !old.draftRevision ||
+            (serverAutomation.draftRevision && deepEqual(serverAutomation.definition, effectiveDef))) {
+            currentRow.current = serverAutomation;
+        }
+    }, [serverAutomation, queue, effectiveDef]);
+
+    useEffect(() => {
+        const handler = (e: BeforeUnloadEvent) => {
+            const baseline = state.lastServerDraft || serverAutomation?.definition || null;
+            if (!queue.hasChanges && !state.running && (state.draft == null || deepEqual(state.draft, baseline))) return;
+            e.preventDefault();
+            e.returnValue = '';
+        };
+        window.addEventListener('beforeunload', handler);
+        return () => window.removeEventListener('beforeunload', handler);
+    }, [state.running, state.draft, state.lastServerDraft, serverAutomation, queue]);
 
     const draftHistory = useAutomationDraftHistory({
         currentDraft: effectiveDef,
@@ -266,13 +238,14 @@ export default function useAutomationPersistence({
      */
     const syncServerRow = useCallback((a: AutomationRow | null | undefined) => {
         if (!a) return;
-        setServerAutomation(a);
+        if (!discardPending()) return;
+        adoptRow(a);
         adoptPersistedDefinition(a.definition);
         draftHistory.reset();
         // A wholesale replacement may have removed the flowlet we were
         // looking at — exit to root rather than risk a dead scope.
         setScopeKey(null);
-    }, [adoptPersistedDefinition, draftHistory, setScopeKey, setServerAutomation]);
+    }, [adoptPersistedDefinition, draftHistory, setScopeKey, adoptRow, discardPending]);
 
     /**
      * Save automation-level fields (title / description / definition).
@@ -281,44 +254,9 @@ export default function useAutomationPersistence({
      *   - SettingsTab apply
      * Drives the saving pill state machine.
      */
-    const onSaveAutomation = async (patch: Record<string, unknown>) => {
-        const aid = await ensureAutomationCreated();
-        if (!aid) throw new Error('Could not create automation. Refresh and try again.');
-        if (savedTimer.current) { clearTimeout(savedTimer.current); savedTimer.current = null; }
-        setSavingState('saving');
-        try {
-            const r = await apiUpdateOne(aid, patch);
-            if (patch?.definition) adoptSaveValidation(r);
-            const persisted = unwrapRow(r as RowAnswer);
-            setServerAutomation(persisted);
-            if (persisted?.definition) {
-                if (patch?.definition) {
-                    // The patch REWROTE the definition (SettingsTab apply). The
-                    // local draft has to move with it, or the next canvas edit
-                    // is committed on top of the pre-Settings draft and PUTs
-                    // the just-saved notificationSettings away again —
-                    // silently, with no error anywhere.
-                    adoptPersistedDefinition(persisted.definition);
-                } else {
-                    // Title/description-only PATCH (inline rename). Confirm the
-                    // baseline but do NOT touch the draft: a visual edit whose
-                    // debounced save hasn't fired yet is newer than the row we
-                    // just read back, and adopting it would revert the canvas.
-                    markServerConfirmed(persisted.definition);
-                }
-            }
-            setSavingState('saved');
-            savedTimer.current = setTimeout(() => setSavingState('idle'), 1500);
-        } catch (e: unknown) {
-            noteManagedRefusal(e);
-            if (patch?.definition) adoptSaveRejection(e);
-            setSavingState('error');
-            throw e;
-        }
-    };
-
     return {
         savingState, ensureAutomationCreated, onSaveStep, draftHistory, onVisualEditRoot,
-        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation,
+        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation: savePatch,
+        saveSafely, failure, pendingTitle, queue, noteActionRefusal,
     };
 }

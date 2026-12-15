@@ -47,3 +47,38 @@ describe('useBuilderRuns — ▶ Execute that would run earlier steps for real',
         expect(h.deps.executeStep).toHaveBeenLastCalledWith('s2', { mode: 'from', confirmSideEffects: true });
     });
 });
+
+describe('only run the working copy that the editor reviewed', () => {
+    const flushDraft = async () => ({ draftRevision: 'reviewed' });
+
+    it('binds dry and real actions to the last saved revision', async () => {
+        const h = renderBuilderRuns(runDefinition(), { flushDraft });
+        h.deps.api.dryRun.mockResolvedValue({ runId: 'dry' });
+        h.deps.api.run.mockResolvedValue({ runId: 'live' });
+        h.deps.api.formTest.mockResolvedValue({ runId: 'form' });
+        await act(async () => { await h.result.current.onDryRun('hook'); });
+        expect(h.deps.api.dryRun).toHaveBeenCalledWith('a1', expect.objectContaining({ expectedRevision: 'reviewed' }));
+        await act(async () => { await h.result.current.onRunLive('hook'); });
+        expect(h.deps.api.run).toHaveBeenCalledWith('a1', expect.objectContaining({ test: true, expectedRevision: 'reviewed' }));
+        await act(async () => { await h.result.current.onFormTestRun({ name: 'A' }, { mode: 'dry' }); });
+        expect(h.deps.api.formTest).toHaveBeenCalledWith('a1', expect.objectContaining({ expectedRevision: 'reviewed' }));
+    });
+
+    it('ignores a second step click and keeps the same revision through confirmation', async () => {
+        const h = renderBuilderRuns(runDefinition(), { flushDraft });
+        h.deps.executeStep.mockResolvedValueOnce(NEEDS);
+        await act(async () => { await Promise.all([h.result.current.handleExecuteStep('s2'), h.result.current.handleExecuteStep('s2')]); });
+        expect(h.deps.executeStep).toHaveBeenCalledTimes(2);
+        expect(h.deps.executeStep).toHaveBeenNthCalledWith(1, 's2', { expectedRevision: 'reviewed' });
+        expect(h.deps.executeStep).toHaveBeenNthCalledWith(2, 's2', { expectedRevision: 'reviewed', confirmSideEffects: true });
+    });
+
+    it('reports the conflict to the recovery bar without rerunning the step', async () => {
+        const h = renderBuilderRuns(runDefinition(), { flushDraft });
+        const error = { code: 'automation_changed' };
+        h.deps.executeStep.mockResolvedValueOnce({ kind: 'changed', error });
+        await act(async () => { await h.result.current.handleExecuteStep('s2'); });
+        expect(h.deps.noteManagedRefusal).toHaveBeenCalledWith(error);
+        expect(h.deps.executeStep).toHaveBeenCalledTimes(1);
+    });
+});

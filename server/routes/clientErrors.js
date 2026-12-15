@@ -38,6 +38,7 @@ const rateLimit = /** @type {typeof import('express-rate-limit').rateLimit} */ (
 
 const { currentClient } = require('../telemetry/requestClient');
 const log = require('../telemetry/log');
+const { redactAutomationLinks } = require('../shared/telemetry/automationLinks.mts');
 
 const router = express.Router();
 
@@ -58,7 +59,8 @@ const reportLimiter = rateLimit({
  */
 function truncate(s, max) {
     if (typeof s !== 'string') return '';
-    return s.length > max ? s.slice(0, max) + '…[truncated]' : s;
+    const clean = redactAutomationLinks(s);
+    return clean.length > max ? clean.slice(0, max) + '…[truncated]' : clean;
 }
 
 /**

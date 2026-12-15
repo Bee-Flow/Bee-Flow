@@ -83,9 +83,10 @@ test('the CORS dispatcher is ONE layer; the Stripe raw parser precedes the JSON 
 
     const parsers = recordingApp();
     httpMiddleware.applyBodyParsers(parsers);
-    assert.equal(parsers.calls.length, 2);
+    assert.equal(parsers.calls.length, 3);
     assert.equal(parsers.calls[0][1], '/api/stripe/webhook', 'the webhook verifies a signature over the RAW body');
-    assert.equal(typeof parsers.calls[1][1], 'function', 'then the global JSON parser, pathless');
+    assert.equal(parsers.calls[1][1], '/api/automation/form', 'the hosted form limit precedes the global parser');
+    assert.equal(typeof parsers.calls[2][1], 'function', 'then the global JSON parser, pathless');
 });
 
 test('the JSON parser keeps the exact raw bytes on req.rawBody for a signed (connector HMAC) request and parses the body', async () => {
@@ -114,6 +115,7 @@ test('automation webhook/event paths are left to their route parser: its size li
     const express = require('express');
     const app = express();
     httpMiddleware.applyBodyParsers(app);
+    app.post('/api/automation/form/intake', (req, res) => res.json(req.body));
     const routeJson = express.json({ limit: '1kb', verify: (req, _res, buf) => { req.rawBody = buf; } });
     app.post('/api/automation/events/github', routeJson, (req, res) => res.json({ isBuffer: Buffer.isBuffer(req.rawBody), raw: String(req.rawBody) }));
     app.use((err, _req, res, _next) => res.status(err.status || 500).json({ type: err.type }));
@@ -124,6 +126,12 @@ test('automation webhook/event paths are left to their route parser: its size li
         const sent = '{"a":  1}';
         const small = await (await fetch(`${base}/api/automation/events/github`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: sent })).json();
         assert.deepEqual(small, { isBuffer: true, raw: sent }, 'the route parser captured the exact bytes');
+        const headers = { 'content-type': 'application/json', 'content-encoding': 'gzip' };
+        const postForm = (data) => fetch(`${base}/api/automation/form/intake`, {
+            method: 'POST', headers, body: require('node:zlib').gzipSync(data),
+        });
+        assert.deepEqual(await (await postForm(sent)).json(), { a: 1 });
+        assert.equal((await postForm(JSON.stringify({ pad: 'x'.repeat(256 * 1024) }))).status, 413);
         const big = JSON.stringify({ pad: 'x'.repeat(4096) });
         for (const path of ['/api/automation/events/github', '/API/Automation/Events/github']) {
             const res = await fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: big });

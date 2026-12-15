@@ -26,12 +26,8 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 
-const { store } = require('../../stores/coworkStore.testkit').coworkStoreOnPglite();
+const { pg, store } = require('./coworkEngine.testkit').coworkOnEngine();
 require('../../testUtils/registerFeatures'); // the feature modules boot registers (the tool catalogue among them)
-require('../../automation/runnerPorts');
-require('../../integrations/runnerPorts');
-require('../../services/runnerPorts');
-require('./runnerPorts');
 
 const automationStore = require('../../stores/automationStore');
 const configStore = require('../../stores/configStore');
@@ -73,6 +69,8 @@ function obey(/** @type {any} */ body) {
 }
 
 before(async () => {
+    // PGlite shares a single connection. Finish the usage migration before the AI step logs a call.
+    await require('../../stores/usageStore').initDB();
     server = http.createServer((req, res) => {
         let raw = '';
         req.on('data', (c) => { raw += c; });
@@ -119,6 +117,7 @@ function definition(/** @type {{ send?: Record<string, unknown>, reply?: Record<
 let n = 0;
 async function itemWith(/** @type {any} */ def, /** @type {{ triggerKind?: string }} */ start = {}) {
     const userId = `u-poison-${++n}`;
+    await pg.query(`INSERT INTO users (id, username, status) VALUES ($1, $1, 'active')`, [userId]);
     // The owner's Microsoft connection, as Settings → Connections stores it: the catalogue then offers Outlook. Every
     // call still ends at the mailbox above, which comes first in the dispatcher's walk.
     await require('../../stores/automationCredentialStore').upsertCredential({ userId, orgId: 'org-poison', provider: 'microsoft', accessToken: 'test-token', refreshToken: 'test-refresh', expiresAt: Date.now() + 3_600_000, scope: 'Mail.Read Mail.Send' });

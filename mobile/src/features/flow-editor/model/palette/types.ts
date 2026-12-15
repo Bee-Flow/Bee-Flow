@@ -23,6 +23,7 @@ export interface PaletteItem {
 
 /** The subset of GET /api/automation/catalog the picker reads. */
 export interface PaletteCatalog {
+    triggers?: readonly unknown[];
     apps?: {
         id: string;
         label?: string;

@@ -1,6 +1,6 @@
 /**
  * A plan from approval to its history, on the REAL automation engine and the real stores (PGlite behind db.js):
- * nothing is mocked and nothing is handed in. What the unit tests prove with a fake runner is proven here against
+ * the fixture grants Automations. What the unit tests prove with a fake runner is proven here against
  * the runner itself:
  *
  *   - a run executes the plan AS APPROVED, not the automation's definition of the moment;
@@ -20,7 +20,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 
-const { pg, store } = require('./coworkEngine.testkit').coworkOnEngine();
+const USER = 'u-plan-engine';
+const { pg, store } = require('./coworkEngine.testkit').coworkOnEngine(USER);
 
 const automationStore = require('../../stores/automationStore');
 const { executeTask } = require('../aiTaskRunner');
@@ -28,8 +29,6 @@ const { attachPlan, approvePlan, planStateOf } = require('../../usecases/coworkP
 const { runTraceOf } = require('../../usecases/coworkRunTrace.mts');
 const { startTry, tryStateOf } = require('../../usecases/coworkPlanTry.mts');
 
-
-const USER = 'u-plan-engine';
 
 const literal = (value) => ({ kind: 'literal', value });
 
@@ -60,6 +59,7 @@ function definition(label = 'three orders', { ask = false, send = false, tellBod
 }
 
 async function itemWithPlan(over = {}, userId = USER) {
+    await pg.query(`INSERT INTO users (id, username, status) VALUES ($1, $1, 'active') ON CONFLICT (id) DO NOTHING`, [userId]);
     const automation = await automationStore.createAutomation({ userId, title: 'Supplier radar', definition: definition('three orders', over), triggerType: 'manual' });
     const schedule = await store.createSchedule({ userId, title: 'Supplier radar', prompt: 'Tell me what is overdue.', repeatInterval: 'daily', nextRunAt: new Date(Date.now() + 86_400_000).toISOString() });
     const item = await store.getSchedule(schedule.id);

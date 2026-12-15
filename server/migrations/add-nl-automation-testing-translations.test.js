@@ -15,7 +15,7 @@ const { GUI_DEFAULTS } = require('../i18n/defaults/en');
 // The parts of automation_testing.* this catalogue owns: trying a whole
 // automation from the builder. The code-step test cases (case., assertions.,
 // panel., ...) are in add-nl-automation-testing-cases-translations, whose test
-// checks that the two together cover the whole namespace.
+// checks coverage together with the per-namespace migration.
 const OWNED_PREFIXES = ['header.', 'run_live.', 'execute_confirm.', 'run_phase.', 'start.', 'toast.', 'overlay.', 'assistant_images.']
     .map((p) => `automation_testing.${p}`);
 // The run bar keys of the same round (automations.canvas.* is otherwise
@@ -27,19 +27,23 @@ const CANVAS_RUN_BAR = [
     'result.not_sent', 'result.not_written', 'result.not_carried_out',
 ].map((k) => `automations.canvas.${k}`).concat('automations.card.badge_simulated');
 
+const { NL_TRANSLATIONS: namespaces } = require('./add-nl-namespace-files');
+const allRunning = { ...NL_TRANSLATIONS, ...Object.fromEntries(Object.entries(namespaces)
+    .filter(([key]) => OWNED_PREFIXES.some(prefix => key.startsWith(prefix)))) };
+
 test('every English key under the owned prefixes has Dutch, and every Dutch key an English one', () => {
     const english = [
         ...Object.keys(GUI_DEFAULTS).filter((k) => OWNED_PREFIXES.some((p) => k.startsWith(p))),
         ...CANVAS_RUN_BAR,
     ];
     assert.ok(english.length > CANVAS_RUN_BAR.length, 'the owned automation_testing keys are gone');
-    assert.deepStrictEqual(english.filter((k) => !(k in NL_TRANSLATIONS)), []);
-    assert.deepStrictEqual(Object.keys(NL_TRANSLATIONS).filter((k) => !(k in GUI_DEFAULTS)), []);
+    assert.deepStrictEqual(english.filter((k) => !(k in allRunning)), []);
+    assert.deepStrictEqual(Object.keys(allRunning).filter((k) => !(k in GUI_DEFAULTS)), []);
 });
 
 test('a dry run is a proefrun, and the reader is je, never u', () => {
     assert.match(NL_TRANSLATIONS['automation_testing.header.dry_run'], /^Proefrun/);
-    for (const [k, v] of Object.entries(NL_TRANSLATIONS)) {
+    for (const [k, v] of Object.entries(allRunning)) {
         assert.ok(!/\b(u|uw)\b/.test(v.replace(/\{[^}]*\}/g, '')), `${k} addresses the reader as u/uw`);
     }
 });

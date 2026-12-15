@@ -73,9 +73,10 @@ const { postgresSkipReason } = require('../testUtils/requirePostgres');
         const again = await store.claimDueSchedules('w-C', 10);
         assert.ok(!again.some(c => c.automation.id === id), 'a running automation is not claimed again');
 
-        await store.advanceSchedule(row.id, { nextRunAt: future, lastRunAt: new Date(), lastStatus: 'success' });
-        await store.releaseAutomation(id);
-        await pool.query(`UPDATE automations SET last_status = NULL WHERE id = $1`, [id]);
+        await store.releaseAutomation(id, mine[0].automation.runningInstanceId, {
+            lastRunAt: new Date().toISOString(), lastStatus: 'success',
+            slot: { id: row.id, scheduledFor: mine[0].schedule.nextRunAt, cron: row.cron, tz: row.tz, nextRunAt: future.toISOString() },
+        });
         const next = await store.claimDueSchedules('w-D', 10);
         const nextMine = next.filter(c => c.automation.id === id);
         assert.strictEqual(nextMine.length, 1);

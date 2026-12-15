@@ -77,6 +77,22 @@ describe('ReadinessRail', () => {
         expect(onOpenSection).toHaveBeenCalledWith('general');
     });
 
+    it('uses the server journey id and distinguishes an older successful test', async () => {
+        state.readiness = { ...base, lastTest: { ...base.lastTest, version: 3, runId: 'last-test' } };
+        const onReview = vi.fn();
+        render(withQueryClient(<ReadinessRail automation={{ ...automation, version: 4 }} onReview={onReview} />));
+        const test = await screen.findByRole('button', { name: /Test v4 before publishing.*View test for v3/ });
+        expect(screen.getByTestId('ready-test')).toHaveAttribute('data-state', 'todo');
+        await userEvent.setup().click(test);
+        expect(onReview).toHaveBeenCalledWith({ kind: 'run', id: 'last-test' });
+    });
+
+    it('provides no dead-end link for a test with no run id', async () => {
+        render(withQueryClient(<ReadinessRail automation={automation} onReview={vi.fn()} />));
+        expect(await screen.findByText(/Last test passed/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Last test passed/ })).toBeNull();
+    });
+
     it('says the time in words', () => {
         const now = Date.parse('2026-09-28T12:00:00Z');
         const t = (_k: string, f?: unknown, p?: Record<string, unknown>) => String(f).replace('{n}', String(p?.n));

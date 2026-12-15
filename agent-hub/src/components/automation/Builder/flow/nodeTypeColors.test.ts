@@ -144,11 +144,12 @@ describe('nodeTypeColors — status beats type', () => {
     });
 
     for (const s of RUN_STATUSES.filter(s => STATUS_VAR[s])) {
-        it(`${s}: the border and ring carry the status colour, the bar keeps the family colour`, () => {
+        it(`${s}: the border carries status and the accent keeps the family colour`, () => {
             const { style } = cardChrome({ group: 'ai', status: s });
             expect(style.border).toContain(STATUS_VAR[s]);
             expect(style.boxShadow).toContain('inset 4px 0 0 var(--type-ai)');
-            expect(style.boxShadow).toContain(`0 0 0 4px color-mix(in srgb, ${STATUS_VAR[s]} 22%, transparent)`);
+            if (s === 'success') expect(style.boxShadow).not.toContain('0 0 0 4px');
+            else expect(style.boxShadow).toContain(`0 0 0 4px color-mix(in srgb, ${STATUS_VAR[s]} 22%, transparent)`);
         });
     }
 
@@ -189,7 +190,7 @@ describe('nodeTypeColors — status beats type', () => {
 
     it('a loop card is dashed in its own colour until a status paints it solid', () => {
         expect(cardChrome({ group: 'loop', type: 'loop' }).style.border).toBe('1.5px dashed var(--type-loop)');
-        expect(cardChrome({ group: 'loop', type: 'loop', status: 'success' }).style.border).toBe('1.5px solid var(--success)');
+        expect(cardChrome({ group: 'loop', type: 'loop', status: 'success' }).style.border).toBe('1px solid color-mix(in srgb, var(--success) 38%, var(--border-default))');
     });
 
     it('an error end card (Stop with an error) paints its bar and tile red, not ink', () => {

@@ -228,7 +228,7 @@ describe('PublicFormRenderer — what counts as an answer', () => {
 describe('PublicFormRenderer — sending it', () => {
     const one = [{ name: 'name', type: 'text', label: 'Your name' }];
 
-    it('sends every declared key plus the empty honeypot', async () => {
+    it('sends every declared key, keeping the empty honeypot separate', async () => {
         const user = userEvent.setup();
         const { onSubmit } = renderForm([
             ...one,
@@ -241,8 +241,9 @@ describe('PublicFormRenderer — sending it', () => {
 
         await waitFor(() => expect(onSubmit).toHaveBeenCalled());
         expect(onSubmit.mock.calls[0][0]).toEqual({
-            name: 'Jane', agree: false, proof: null, website_url: '',
+            name: 'Jane', agree: false, proof: null,
         });
+        expect(onSubmit.mock.calls[0][1]).toBe('');
     });
 
     it('disables the button while the submission is in flight, so a double click sends once', async () => {
@@ -298,7 +299,7 @@ describe('PublicFormRenderer — sending it', () => {
         const { onSubmit } = renderForm([]);
         expect(screen.getByText('Get in touch')).toBeTruthy();
         await userEvent.click(send());
-        await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ website_url: '' }));
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({}, ''));
     });
 
     it('keeps the page\'s display fields on the thank-you card, with nothing behind them', async () => {

@@ -282,7 +282,9 @@ export default function CanvasSouthBar({
     // building" and "building for two minutes" are different facts.
     // A waiting run's clock stands still (flow/runPause bannerElapsedEnd).
     const parked = isParked(runFocus);
-    const ticking = (!!runFocus?.startedAt && runFocus.state !== 'error' && !parked) || (building && !!buildCue?.startedAt);
+    const runningClock = runFocus?.state === 'running' && !parked && !runIdentity?.replaying
+        && !!(runIdentity?.startedAt || runFocus.startedAt);
+    const ticking = runningClock || (building && !!buildCue?.startedAt);
     const [now, setNow] = useState(() => Date.now());
     useEffect(() => {
         if (!ticking) return undefined;

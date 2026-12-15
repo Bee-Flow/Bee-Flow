@@ -5,8 +5,9 @@ import { allowedActions, buildAutomationMenuItems } from './automationMenuItems'
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import { automationStatusParts } from './automationStatus';
 import { cardStatusOf } from './cardStatus';
-import { statusLabelOf, triggerTextOf, type AutomationRecord } from './overviewModel';
+import { draftTestOf, libraryRunTimeOf, libraryStatusOf, statusLabelOf, triggerTextOf, type AutomationRecord } from './overviewModel';
 import { TONE_CLASSES, toneLabelOf, triggerGlyphKeyOf, triggerToneOf } from './triggerTone';
+import { displayAutomationTitle } from '@/components/automation/libraryText';
 import { TRIGGER_ICONS } from '@/components/automation/Builder/flow/triggerIcons';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { STATUS_TOKENS, statusLabel, tokenFor } from '@/components/shared/statusTokens';
@@ -19,7 +20,7 @@ import type { Point } from '../map/studioMap.types';
  * and a board tile describe an automation in one vocabulary.
  */
 
-export const titleOf = (a: AutomationRecord, t: TranslateFn) => a.title || t('studio_misc.overview.untitled_automation', 'Untitled automation');
+export const titleOf = (a: AutomationRecord, t: TranslateFn) => displayAutomationTitle(a.title, t);
 
 const TILE_SIZE = {
     sm: { box: 'h-5 w-5 rounded-md', icon: 12 },
@@ -59,6 +60,7 @@ export function TriggerTile({ automation, size = 'md' }: { automation: Automatio
 export function StateMark({ state, size = 14 }: { state: string; size?: number }) {
     if (state === 'live') return <span aria-hidden="true" className="mx-0.5 h-2 w-2 rounded-full bg-[var(--success)]" />;
     if (state === 'paused') return <Pause aria-hidden="true" size={size} />;
+    if (state === 'pending') return <FilePenLine aria-hidden="true" size={size} className="text-[var(--warning-ink)]" />;
     if (state === 'draft') return <PencilLine aria-hidden="true" size={size} />;
     if (state === 'waiting') return <Clock3 aria-hidden="true" size={size} className="text-[var(--warning-ink)]" />;
     if (state === 'failing') return <CircleAlert aria-hidden="true" size={size} className="text-[var(--error-ink)]" />;
@@ -120,11 +122,12 @@ function OutcomeBit({ automation, liveRunning, when }: { automation: AutomationR
             </span>
         );
     }
-    const tok = outcome === 'running' ? STATUS_TOKENS.running : tokenFor(automation.lastStatus);
+    const tok = outcome === 'running' ? STATUS_TOKENS.running : tokenFor(libraryStatusOf(automation));
     const Icon = tok.icon;
+    const badge = outcome === 'running' ? 'bg-[var(--type-ai)]/10 text-[var(--info-ink)]' : tok.badge;
     return (
         <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0" data-testid="overview-outcome" data-outcome={outcome}>
-            <span className={`inline-flex items-center gap-1 min-w-0 max-w-full text-xs px-1.5 py-0.5 rounded-md font-semibold ${tok.badge}`}>
+            <span className={`inline-flex items-center gap-1 min-w-0 max-w-full text-xs px-1.5 py-0.5 rounded-md font-semibold ${badge}`}>
                 <Icon className={`shrink-0 w-3 h-3 ${outcome === 'running' || tok.spin ? 'animate-spin' : ''}`} aria-hidden="true" />
                 <span className="text-left leading-4 [overflow-wrap:anywhere]">{statusLabel(t, tok)}</span>
             </span>
@@ -135,8 +138,34 @@ function OutcomeBit({ automation, liveRunning, when }: { automation: AutomationR
     );
 }
 
+/** Tests never count as production activity. A failed or paused test
+ * keeps its mode and version visible alongside the recorded outcome. */
+function HistoryDetail({ automation, liveRunning, when }: { automation: AutomationRecord; liveRunning: boolean; when: string }) {
+    const { t } = useTranslation();
+    const test = liveRunning ? null : draftTestOf(automation);
+    if (test) {
+        const kind = test.mode === 'dry_run'
+            ? t('automation_library.simulated', 'Dry run')
+            : t('automation_library.live_test', 'Live test');
+        return (
+            <span className="inline-flex flex-col items-start text-xs gap-0.5 min-w-0">
+                <span className="font-medium text-[var(--text-primary)]">{kind} · v{test.version}</span>
+                <OutcomeBit automation={automation} liveRunning={false} when={when} />
+            </span>
+        );
+    }
+    if (!liveRunning && automation.myRole === 'run') {
+        return <span className="text-xs">{t('runs.scope_mine', 'My runs')}</span>;
+    }
+    if (cardStatusOf(automation, liveRunning).outcome === null) {
+        return <span className="text-xs">{t('automation_library.no_live_runs', 'No live runs')}</span>;
+    }
+    return <OutcomeBit automation={automation} liveRunning={liveRunning} when={when} />;
+}
+
 /** A scheduled date must never stand in for the time of a past run. */
-export function RunHistory({ automation, liveRunning, onOpenRuns }: {
+export function RunHistory({ automation, liveRunning, onOpenRuns, showEmpty = false }: {
+    showEmpty?: boolean;
     automation: AutomationRecord;
     liveRunning: boolean;
     onOpenRuns?: () => unknown;
@@ -144,17 +173,18 @@ export function RunHistory({ automation, liveRunning, onOpenRuns }: {
     const { t } = useTranslation();
     const format = useLocaleFormat();
     const { outcome } = cardStatusOf(automation, liveRunning);
-    if (!outcome) return null;
-    const when = outcome !== 'running' && outcome !== 'never' ? format.relative(automation.lastRunAt) : '';
-    const status = <OutcomeBit automation={automation} liveRunning={liveRunning} when={when} />;
-    if (!onOpenRuns || outcome === 'never') return status;
+    if (!outcome && !showEmpty && automation.myRole !== 'run') return null;
+    const time = libraryRunTimeOf(automation);
+    const when = outcome && outcome !== 'running' && outcome !== 'never' ? format.relative(time) : '';
+    const status = <HistoryDetail automation={automation} liveRunning={liveRunning} when={when} />;
+    if (!onOpenRuns || (!showEmpty && outcome === 'never')) return status;
     const label = t('automation_library.view_runs', 'View runs for {title}', { title: titleOf(automation, t) });
     return (
         <button
             type="button"
             data-overview-action="runs"
             onClick={onOpenRuns}
-            title={when ? `${label} · ${format.dateTime(automation.lastRunAt)}` : label}
+            title={when ? `${label} · ${format.dateTime(time)}` : label}
             className="relative -mx-1.5 px-1.5 flex min-h-9 min-w-0 items-center gap-0.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
         >
             <span className="sr-only">{label} </span>
@@ -172,16 +202,18 @@ export function useRowMenu(props: AutomationRowProps | null | undefined, isAutom
     const close = useCallback(() => setPos(null), []);
     const actions = allowedActions(props, isAutomation);
     const label = t('studio_misc.overview.more_options', 'More options');
-    const items = buildAutomationMenuItems({ isAutomation, isActive: !!props?.automation.isActive, ...actions, t });
+    // Only the open menu needs its icons, labels and item handlers.
+    const hasMenu = Object.values(actions).some(action => typeof action === 'function');
+    const items = pos ? buildAutomationMenuItems({ isAutomation, isActive: !!props?.automation.isActive, ...actions, t }) : [];
     const onContextMenu = (e: React.MouseEvent) => {
-        if (!items.length) return;
+        if (!hasMenu) return;
         e.preventDefault();
         setPos(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : 'anchor');
     };
     const menu = pos && (
         <ContextMenu position={pos} anchorRef={anchorRef} items={items} onClose={close} label={label} />
     );
-    const kebab = items.length > 0 && (
+    const kebab = hasMenu && (
         <button
             ref={anchorRef}
             type="button"

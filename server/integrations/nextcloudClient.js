@@ -7,10 +7,11 @@
  * the session is in OAuth mode; the Basic-auth (app-password) path bypasses this module entirely.
  */
 
+const { timingSafeEqual } = require('node:crypto');
 const { loadConfig } = require('../auth/permissions');
 const configStore = require('../stores/configStore');
 const { assertAllowedNextcloudHost, isMetadataHost, nextcloudFetch, nextcloudOAuthUrl } = require('./nextcloudTarget');
-const { resolveBasicUid } = require('./nextcloudBasicUid');
+const { resolveBasicUid, resolveBearerUid } = require('./nextcloudUid');
 const { signedConnectorHeaders, connectorWireUrl } = require('../auth/connector/ncSigning');
 const log = require('../telemetry/log');
 const { DOWNLOAD_TOO_LARGE, refuseDeclaredOversize, writeBodyToFile } = require('./nextcloudDownload');
@@ -183,68 +184,23 @@ async function _doRefreshAccessToken(session) {
     return tokenData.access_token;
 }
 
-/**
- * Process-level uid cache, keyed by Bee Flow user id.
- *
- * The `automationProviders.nextcloud` credential slot is rebuilt in memory on
- * every automation fire and its `persist` is a no-op, so a uid written back there
- * is discarded — meaning every unattended fire paid an extra OCS round-trip to
- * `/cloud/user` before it could touch WebDAV. A Nextcloud uid does not change
- * for a given Bee Flow user, so caching it here is safe; the TTL only bounds
- * the damage if an account is genuinely re-pointed at a different instance.
- */
-const _uidCache = new Map(); // userId -> { uid, expiresAt }
-const UID_CACHE_TTL_MS = 60 * 60 * 1000;
-
-function cachedUid(userId) {
-    if (!userId) return null;
-    const hit = _uidCache.get(userId);
-    if (!hit) return null;
-    if (hit.expiresAt <= Date.now()) { _uidCache.delete(userId); return null; }
-    return hit.uid;
-}
-
-function rememberUid(userId, uid) {
-    if (!userId || !uid) return;
-    // Bounded: a runaway tenant cannot grow this without limit.
-    if (_uidCache.size > 5000) _uidCache.clear();
-    _uidCache.set(userId, { uid, expiresAt: Date.now() + UID_CACHE_TTL_MS });
-}
-
-/**
- * Resolve the WebDAV uid for the current OAuth session. Uses the cached uid
- * on the credential slot if present (set by the OAuth callback), then the
- * process cache, and only then falls back to a one-shot OCS lookup.
- */
+// An automation rebuilds its provider slots on each fire. The shared
+// lookup is tied to this account, host and credential, not to one slot.
 async function resolveUid(session, baseUrl) {
     const creds = getNextcloudCredsRef(session);
     if (creds?.uid) return creds.uid;
-    const userId = session?.user?.id || null;
-    const cached = cachedUid(userId);
-    if (cached) {
-        creds.uid = cached;
-        return cached;
-    }
     if (!creds?.accessToken) throw new Error('No Nextcloud access token available');
-
-    const res = await nextcloudFetch(`${baseUrl}/ocs/v2.php/cloud/user?format=json`, {
-        method: 'GET',
-        headers: {
-            'Authorization': `Bearer ${creds.accessToken}`,
-            'OCS-APIRequest': 'true',
-            'Accept': 'application/json',
-        },
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-        throw new Error(`Failed to resolve Nextcloud uid (${res.status})`);
+    const token = creds.accessToken;
+    const uid = await resolveBearerUid(session?.user?.id, baseUrl, token, REQUEST_TIMEOUT_MS);
+    const original = Buffer.from(token);
+    const current = Buffer.from(creds.accessToken || '');
+    if (original.length !== current.length || !timingSafeEqual(original, current)) {
+        throw new Error('Nextcloud account changed during uid lookup');
     }
-    const body = /** @type {{ ocs?: { data?: { id?: string } } }} */ (await res.json());
-    const uid = body?.ocs?.data?.id;
-    if (!uid) throw new Error('Nextcloud uid not present in OCS response');
-    creds.uid = uid;
-    creds.persist();
-    rememberUid(userId, uid);
+    if (creds.uid !== uid) {
+        creds.uid = uid;
+        creds.persist();
+    }
     return uid;
 }
 

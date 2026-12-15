@@ -3,6 +3,7 @@
  * The runner's periodic ticks and the boot/drain lifecycle that mounts them
  * (extracted verbatim from automationRunner.js).
  *
+ *   - 5s: recover waiting app events on this pod.
  *   - 60s: schedule trigger pickup (next_run_at <= NOW()), Talk auto-record.
  *   - 30s: app-event subscription renewal + polling.
  *   - 120s: Google Meet auto-import discovery + ingest.
@@ -23,12 +24,15 @@ const { runnerPort } = require('../featurePorts');
 const { processGmeetAutoImport } = require('./gmeetImportTick');
 const { ACTIVE_RUNS } = require('../cancellation');
 const {
-    RUNNER_INTERVAL_MS, POLLING_INTERVAL_MS, REAPER_INTERVAL_MS, RETENTION_INTERVAL_MS,
+    RUNNER_INTERVAL_MS, POLLING_INTERVAL_MS, REAPER_INTERVAL_MS, RETENTION_INTERVAL_MS, MAX_CONCURRENT,
 } = require('../shared');
 // Stable per-process token identifying which runner instance claimed a row.
 const { INSTANCE_ID } = require('../engine');
 const { executeAutomation } = require('../execution');
-const { runClaimedInBatches } = require('./claimedBatches');
+const { randomUUID } = require('node:crypto');
+const { makeSchedulePool } = require('./claimedBatches');
+const { releaseMarker } = require('../runFinalizeEffects');
+const { notifyRunEvent } = require('../runNotifications');
 const { reapStuckAutomations } = require('./reapers');
 const log = require('../../../telemetry/log');
 
@@ -40,22 +44,10 @@ const log = require('../../../telemetry/log');
  * bearer credential is held to): a routine keeps acting with its owner's
  * standing, so a suspended or removed owner's routines stop with them. Then
  * the organisation's entitlement, as before. A lookup failure is a refusal.
- * `seen` keeps one log line per owner per tick.
  * @param {{ userId: string, organizationId?: string | null }} a
- * @param {Set<string>} seen
  */
-async function ownerMayRun(a, seen) {
-    const { isActiveAccount } = require('../../../auth/accountStatusGate');
-    const { hasCapability } = require('../../entitlements/entitlements');
-    const owner = await require('../../../stores/userStore').getUser(a.userId);
-    if (!isActiveAccount(owner)) {
-        if (!seen.has(a.userId)) {
-            seen.add(a.userId);
-            log.info(`[AutomationRunner] Schedules of owner ${a.userId} do not run: the account is ${owner ? owner.status : 'gone'}`);
-        }
-        return false;
-    }
-    return hasCapability('automations', { userId: a.userId, orgId: a.organizationId });
+async function ownerMayRun(a) {
+    return await require('../ownerGate.mts').ownerRefusal(a) === null;
 }
 
 /** Does this claimed row's LIVE schedule (primary, or one extra trigger) skip holidays? */
@@ -65,68 +57,94 @@ function skipsHolidays(a, triggerStepId) {
 }
 
 /**
- * ADDITIONAL schedule triggers (`automation_schedules`, 2026-09). Runs inside
- * the same 60s tick as the primary pass — NOT as a ninth interval, so the boot
- * kickoff/interval accounting stays what ticks.test.js pins — and dispatches
- * each claimed row from its OWN trigger node (`rootStepId`) with the schedule
- * in hand, so the runner advances that row rather than the primary's columns.
- * Capability-checked: an older store build without the aggregate just skips.
+ * A fresh token per acquisition prevents a late completion on this same
+ * process from releasing a successor. Only rows with an available slot
+ * are claimed. Both queries use SKIP LOCKED across processes.
  */
-async function processDueSchedules() {
-    if (stopping) return;
-    if (typeof automationStore.claimDueSchedules !== 'function') return;
-    let due;
-    try { due = await automationStore.claimDueSchedules(INSTANCE_ID, 20); }
-    catch (e) { log.error('[AutomationRunner] processDueSchedules claim error:', e.message); return; }
-    if (!due || due.length === 0) return;
-
-    const allowed = [];
-    const seen = new Set();
-    for (const { automation: a, schedule: s } of due) {
-        let ok = false;
-        try { ok = await ownerMayRun(a, seen); }
-        catch (_) { ok = false; }
-        if (ok) {
-            // schedule.skipHolidays: a slot on a public holiday is not run;
-            // the schedule moves on to its next working slot.
-            const skip = holidaySkipFor(a, { triggerStepId: s.triggerStepId, cron: s.cron, tz: s.tz, scheduledFor: s.nextRunAt });
-            if (!skip) { allowed.push({ a, s }); continue; }
-            log.info(`[AutomationRunner] Skipping ${a.id} (schedule ${s.triggerStepId}) on ${skip.holiday.date} (${skip.holiday.key}): the schedule skips public holidays`);
-            await automationStore.releaseAutomation(a.id).catch((e) => bestEffort('core/automationRunner/scheduler/ticks:processDueSchedules', e));
-            await automationStore.updateAutomation(a.id, { lastStatus: 'pending' }, a.userId).catch((e) => bestEffort('core/automationRunner/scheduler/ticks:processDueSchedules#2', e));
-            await automationStore.advanceSchedule(s.id, { nextRunAt: skip.nextRunAt, lastStatus: 'skipped' }).catch((e) => bestEffort('core/automationRunner/scheduler/ticks:processDueSchedules#3', e));
-            continue;
-        }
-        // Same release-and-advance as the primary pass: a row left in the past
-        // would re-qualify every tick and starve other due work.
-        log.info(`[AutomationRunner] Skipping ${a.id} (schedule ${s.triggerStepId}) — owner ${a.userId} no longer has automations`);
-        await automationStore.releaseAutomation(a.id).catch((e) => bestEffort('core/automationRunner/scheduler/ticks:processDueSchedules#4', e));
-        await automationStore.updateAutomation(a.id, { lastStatus: 'pending' }, a.userId).catch((e) => bestEffort('core/automationRunner/scheduler/ticks:processDueSchedules#5', e));
-        let nextRunAt = null;
-        try { nextRunAt = holidays.nextScheduledRunAt(s.cron, s.tz, Date.now(), { skipHolidays: skipsHolidays(a, s.triggerStepId) }); } catch (_) { nextRunAt = null; }
-        await automationStore.advanceSchedule(s.id, { nextRunAt, lastStatus: 'skipped' }).catch((e) => bestEffort('core/automationRunner/scheduler/ticks:processDueSchedules#6', e));
+async function claimSchedules(secondary, free, deferred) {
+    const token = `${INSTANCE_ID}:${randomUUID()}`;
+    if (secondary) {
+        if (typeof automationStore.claimDueSchedules !== 'function') return [];
+        return await automationStore.claimDueSchedules(token, free, deferred) || [];
     }
-    await runClaimedInBatches(allowed, ({ a }) => a.id, (batch) => {
-        const now = new Date().toISOString();
-        return batch.map(({ a, s }) => executeAutomation(a, {
-            triggerKind: 'schedule',
-            rootStepId: s.triggerStepId,
-            triggerPayload: { now },
-            schedule: { id: s.id, cron: s.cron, tz: s.tz, scheduledFor: s.nextRunAt },
-            // claimDueSchedules flipped the automations row to running for us.
-            markerClaimed: true,
-        }));
+    const rows = await automationStore.claimDueAutomations(token, free, deferred);
+    return rows.map(automation => ({ automation, schedule: null }));
+}
+
+function scheduleSlot(a, s) {
+    if (s) return { id: s.id, cron: s.cron, tz: s.tz, scheduledFor: s.nextRunAt };
+    return { cron: a.scheduleCron, tz: a.scheduleTz, scheduledFor: a.nextRunAt };
+}
+
+async function skipSlot(a, slot, skip, triggerStepId) {
+    let nextRunAt = null;
+    if (skip) {
+        nextRunAt = skip.nextRunAt;
+        log.info(`[AutomationRunner] Skipping ${a.id} on ${skip.holiday.date} (${skip.holiday.key})`);
+    } else {
+        log.info(`[AutomationRunner] Skipping ${a.id} — owner may no longer run it`);
+        try {
+            nextRunAt = holidays.nextScheduledRunAt(slot.cron, slot.tz, Date.now(), { skipHolidays: skipsHolidays(a, triggerStepId) });
+        } catch (e) { bestEffort('core/automationRunner/scheduler/ticks:skip', e); }
+    }
+    await automationStore.releaseAutomation(a.id, a.runningInstanceId, {
+        lastStatus: 'pending', slot: { ...slot, nextRunAt, skipped: true },
     });
 }
 
-async function processDueAutomations() {
-    // Don't claim new scheduled work once a drain has begun — a tick racing
-    // the SIGTERM would start a run we're about to abandon.
+/** Run or skip a single slot. The running marker and its slot move together. */
+async function dispatchSchedule({ automation: a, schedule: s }, defer) {
+    const token = a.runningInstanceId;
+    const slot = scheduleSlot(a, s);
+    const triggerStepId = s?.triggerStepId || null;
+    let allowed;
+    try {
+        allowed = !stopping && await ownerMayRun(a);
+    } catch (e) {
+        // No reliable answer. Leave the slot due for a later tick. The
+        // claim query defers this row so a failing lookup cannot spin.
+        defer(a.id);
+        await automationStore.releaseAutomation(a.id, token, { lastStatus: 'pending' });
+        throw e;
+    }
+    if (stopping) {
+        await automationStore.releaseAutomation(a.id, token, { lastStatus: 'pending' });
+        return;
+    }
+    const skip = allowed && holidaySkipFor(a, { ...slot, triggerStepId });
+    if (!allowed || skip) return skipSlot(a, slot, skip, triggerStepId);
+    try {
+        await executeAutomation(a, {
+            triggerKind: 'schedule', triggerPayload: { now: new Date().toISOString() },
+            ...(s ? { rootStepId: triggerStepId, schedule: slot } : {}),
+            markerClaimed: true,
+        });
+    } catch (e) {
+        // Execution rechecks the owner after selecting the published copy.
+        // An unavailable check at that point must also leave this slot due.
+        if (e?.code === 'automation_owner_unavailable') {
+            defer(a.id);
+            await automationStore.releaseAutomation(a.id, token, { lastStatus: 'pending' });
+            throw e;
+        }
+        // Before a run row exists the regular cleanup cannot help. This
+        // fenced write is a no-op if the runner has already retired it.
+        await releaseMarker({ automationStore, notifyRunEvent }, {
+            automation: a, claim: { token, scheduled: true, schedule: s ? slot : null, rootStepId: triggerStepId },
+            runStatus: 'error', finishedAt: new Date().toISOString(),
+        });
+        throw e;
+    }
+}
+
+const schedulePool = makeSchedulePool({
+    concurrency: MAX_CONCURRENT, isStopping, claim: claimSchedules, execute: dispatchSchedule,
+    report: (e) => log.error('[AutomationRunner] Schedule dispatch failed:', e instanceof Error ? e.message : String(e)),
+});
+
+async function processDueAutomations({ waitForRuns = true } = {}) {
     if (stopping) return;
-    await processDuePrimarySchedules();
-    await processDueSchedules().catch(e => log.error('[AutomationRunner] processDueSchedules error:', e.message));
-    // Automation-evolution canaries: judge the ones that have seen enough runs.
-    // Lazy-required and fully caught so a store hiccup never touches scheduling.
+    await schedulePool.fill({ waitForRuns });
     try {
         await runnerPort('evolution').evaluateCanaries();
     } catch (e) {
@@ -134,86 +152,11 @@ async function processDueAutomations() {
     }
 }
 
-async function processDuePrimarySchedules() {
-    try {
-        // Atomic claim with `FOR UPDATE SKIP LOCKED`: each row is owned by
-        // exactly one runner instance, even when multiple workers share a
-        // DB. Replaces the old read-then-mark pattern that allowed double
-        // execution if a runner crashed between read and mark.
-        const due = await automationStore.claimDueAutomations(INSTANCE_ID, 20);
-        if (due.length === 0) return;
-
-        // Filter by the owner's standing and per-org beta access. If an org
-        // loses the 'automations' beta, their automations stop firing on
-        // schedule (but stay in the DB so re-enabling restores them
-        // instantly); the same for an owner whose account is not active.
-        // Skipped rows are released so the schedule advances on the next
-        // tick.
-        const allowed = [];
-        const seen = new Set();
-        for (const a of due) {
-            try {
-                // Resolve against the automation's OWN org (not the owner's
-                // primary org) via the unified resolver, so scheduled firing
-                // agrees with the requireCapability('automations') route gate.
-                const ok = await ownerMayRun(a, seen);
-                const skip = ok && a.triggerType === 'schedule' && a.scheduleCron
-                    ? holidaySkipFor(a, { cron: a.scheduleCron, tz: a.scheduleTz, scheduledFor: a.nextRunAt })
-                    : null;
-                if (ok && skip) {
-                    // schedule.skipHolidays: a slot on a public holiday is not
-                    // run. Release and advance, exactly like the entitlement
-                    // skip below, so the row cannot re-qualify every tick.
-                    log.info(`[AutomationRunner] Skipping ${a.id} on ${skip.holiday.date} (${skip.holiday.key}): the schedule skips public holidays`);
-                    await automationStore.releaseAutomation(a.id);
-                    await automationStore.updateAutomation(a.id, { lastStatus: 'pending', nextRunAt: skip.nextRunAt }, a.userId).catch((e) => bestEffort('core/automationRunner/scheduler/ticks:processDuePrimarySchedules', e));
-                } else if (ok) allowed.push(a);
-                else {
-                    log.info(`[AutomationRunner] Skipping ${a.id} — owner ${a.userId} no longer has automations beta`);
-                    await automationStore.releaseAutomation(a.id);
-                    // Advance next_run_at to the NEXT scheduled time — not just
-                    // release. Leaving next_run_at in the past means the row
-                    // re-qualifies for claimDueAutomations every tick, burning
-                    // a claim slot (batch of 20) and starving other orgs' due
-                    // automations behind it until the beta is restored.
-                    let nextRunAt = null;
-                    if (a.triggerType === 'schedule' && a.scheduleCron) {
-                        try { nextRunAt = holidays.nextScheduledRunAt(a.scheduleCron, a.scheduleTz, Date.now(), { skipHolidays: skipsHolidays(a, null) }); } catch (_) { nextRunAt = null; }
-                    }
-                    await automationStore.updateAutomation(a.id, { lastStatus: 'pending', nextRunAt }, a.userId).catch((e) => bestEffort('core/automationRunner/scheduler/ticks:processDuePrimarySchedules#2', e));
-                }
-            } catch (_) {
-                // On lookup failure, release rather than fire incorrectly —
-                // and move last_status OFF 'running' in the same breath.
-                // markRunning gates on last_status, so releasing the marker
-                // alone leaves the row refusing every future run, with
-                // running_started_at NULL so the reaper's stale-marker clause
-                // could never find it either. Silent, permanent, and only
-                // fixable by hand.
-                await automationStore.releaseAutomation(a.id).catch((e) => bestEffort('core/automationRunner/scheduler/ticks:processDuePrimarySchedules#3', e));
-                await automationStore.updateAutomation(a.id, { lastStatus: 'pending' }, a.userId).catch((e) => bestEffort('core/automationRunner/scheduler/ticks:processDuePrimarySchedules#4', e));
-            }
-        }
-        if (allowed.length === 0) return;
-
-        await runClaimedInBatches(allowed, (a) => a.id, (batch) => {
-            // `{ now }` is the one field the builder catalog advertises for a
-            // schedule trigger (`__schedule.now`); without it the promise of
-            // `trigger.output.now` is not kept and it resolves undefined.
-            const now = new Date().toISOString();
-            return batch.map(a => executeAutomation(a, { triggerKind: 'schedule', triggerPayload: { now }, markerClaimed: true }));
-        });
-    } catch (e) {
-        log.error('[AutomationRunner] processDueAutomations error:', e.message);
-    }
-}
-
-// The lock-guarded background passes the ticks mount.
 const {
     processPollingAndRenewals,
     processRunRetention,
-    processDatatableRetention,
-    processQueuedFormWork,
+    processPrivacyRetention,
+    processQueuedFormWork, recoverEvents,
     processNotificationDigest,
     NOTIFICATION_DIGEST_INTERVAL_MS,
 } = require('./passes');
@@ -288,24 +231,27 @@ async function start() {
     // its own `inFlight` flag, so a separately-wrapped kickoff would happily
     // run on top of the interval it is supposed to be serialised with.
     started = true;
-    const dueTick = nonOverlapping(moduleGatedTick('automation', processDueAutomations, 'processDueAutomations'), 'processDueAutomations');
+    const dueTick = nonOverlapping(moduleGatedTick('automation', () => processDueAutomations({ waitForRuns: false }), 'processDueAutomations'), 'processDueAutomations');
     const pollingTick = nonOverlapping(moduleGatedTick('automation', processPollingAndRenewals, 'processPollingAndRenewals'), 'processPollingAndRenewals');
     const reapTick = nonOverlapping(moduleGatedTick('automation', reapStuckAutomations, 'reapStuckAutomations'), 'reapStuckAutomations');
     // The meeting-notes passes (Talk, Google Meet, Teams, the transcription
     // reaper) start from their own boot phase: core/meetingNotes/backgroundTicks.mts.
     const retentionTick = nonOverlapping(moduleGatedTick('automation', processRunRetention, 'processRunRetention'), 'processRunRetention');
-    const datatableRetentionTick = nonOverlapping(processDatatableRetention, 'processDatatableRetention');
+    const privacyRetentionTick = nonOverlapping(processPrivacyRetention, 'processPrivacyRetention');
     const digestTick = nonOverlapping(moduleGatedTick('automation', processNotificationDigest, 'processNotificationDigest'), 'processNotificationDigest');
-    const formQueueTick = nonOverlapping(moduleGatedTick('automation', processQueuedFormWork, 'processQueuedFormWork'), 'processQueuedFormWork');
+    const queueTick = nonOverlapping(moduleGatedTick('automation', processQueuedFormWork, 'processQueuedFormWork'), 'processQueuedFormWork');
+    const eventTick = nonOverlapping(moduleGatedTick('automation', recoverEvents, 'recoverEvents'), 'recoverEvents');
+    const recoveryMs = require('../../../utils/envNumber.mts').envInt('AUTOMATION_EVENT_RECOVERY_MS', 5_000, { min: 1_000, max: 60_000 });
     _tickHandles.push(setInterval(dueTick, RUNNER_INTERVAL_MS).unref());
     _tickHandles.push(setInterval(pollingTick, POLLING_INTERVAL_MS).unref());
     _tickHandles.push(setInterval(reapTick, REAPER_INTERVAL_MS).unref());
     // §WS3.1 — run-history retention. Hourly is plenty (it batch-drains a
     // platform-wide age window); the job no-ops when retention is disabled.
     _tickHandles.push(setInterval(retentionTick, RETENTION_INTERVAL_MS).unref());
-    _tickHandles.push(setInterval(datatableRetentionTick, RETENTION_INTERVAL_MS).unref());
+    _tickHandles.push(setInterval(privacyRetentionTick, RETENTION_INTERVAL_MS).unref());
     _tickHandles.push(setInterval(digestTick, NOTIFICATION_DIGEST_INTERVAL_MS).unref());
-    _tickHandles.push(setInterval(formQueueTick, REAPER_INTERVAL_MS).unref());
+    _tickHandles.push(setInterval(queueTick, REAPER_INTERVAL_MS).unref());
+    _tickHandles.push(setInterval(eventTick, recoveryMs).unref());
     // Boot kickoffs. The first interval fire is a whole period away, and for
     // retention that period is an HOUR — longer than plenty of pods live, so
     // this timeout is the only retention pass a short-lived replica ever runs.
@@ -319,7 +265,7 @@ async function start() {
     // Their handles go into _tickHandles too, so a SIGTERM inside the first
     // minute cancels the pending sweep instead of racing it. stop() needs no
     // special case for them: Node's clearInterval IS clearTimeout.
-    for (const [fn, delay] of /** @type {Array<[() => any, number]>} */ ([[dueTick, 10_000], [reapTick, 15_000], [formQueueTick, 20_000], [retentionTick, 60_000], [datatableRetentionTick, 90_000]])) {
+    for (const [fn, delay] of /** @type {Array<[() => any, number]>} */ ([[dueTick, 10_000], [reapTick, 15_000], [queueTick, 20_000], [retentionTick, 60_000], [privacyRetentionTick, 90_000]])) {
         const t = setTimeout(fn, delay);
         t.unref?.();
         _tickHandles.push(t);
@@ -348,13 +294,22 @@ async function stop({ timeoutMs = 25_000 } = {}) {
     } catch (e) {
         log.warn('[AutomationRunner] form-queue hand-back failed:', e.message);
     }
+    let pendingEvents = () => 0;
+    try {
+        const queue = runnerPort('eventQueue');
+        await queue.stop();
+        pendingEvents = queue.active;
+    } catch { log.warn('[AutomationRunner] event lease release failed'); }
     const deadline = Date.now() + Math.max(0, timeoutMs);
-    while (ACTIVE_RUNS.size > 0 && Date.now() < deadline) {
-        log.info(`[AutomationRunner] draining — ${ACTIVE_RUNS.size} run(s) still in flight…`);
+    // A scheduled run may still be checking its owner or writing its
+    // terminal status, outside ACTIVE_RUNS. It counts until that finishes.
+    const outstanding = () => Math.max(ACTIVE_RUNS.size, schedulePool.active, pendingEvents());
+    while (outstanding() > 0 && Date.now() < deadline) {
+        log.info(`[AutomationRunner] draining — ${outstanding()} run(s) still in flight…`);
         await new Promise(r => setTimeout(r, 500));
     }
-    if (ACTIVE_RUNS.size > 0) {
-        log.warn(`[AutomationRunner] drain timeout — ${ACTIVE_RUNS.size} run(s) still running; the stale-run reaper will recover them.`);
+    if (outstanding() > 0) {
+        log.warn(`[AutomationRunner] drain timeout — ${outstanding()} run(s) still running; the stale-run reaper will recover them.`);
     } else {
         log.info('[AutomationRunner] drained cleanly (no in-flight runs).');
     }
@@ -364,7 +319,7 @@ async function stop({ timeoutMs = 25_000 } = {}) {
         await require('../../integrations/integrationLogging').flushEgressLogs();
     } catch (err) { bestEffort('core/automationRunner/scheduler/ticks:stop#2', err); /* best-effort */ }
     started = false;
-    return ACTIVE_RUNS.size;
+    return outstanding();
 }
 
 // New runs must not start once a drain has begun — otherwise a poll/dispatch

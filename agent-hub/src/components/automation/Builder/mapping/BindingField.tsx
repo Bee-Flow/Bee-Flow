@@ -66,7 +66,6 @@ export default function BindingField({
     const seed = inputFromBinding(value);
     const [mode, setMode] = useState(seed.mode);
     const [text, setText] = useState(seed.text);
-    const [focused, setFocused] = useState(false);
     const [helpOpen, setHelpOpen] = useState(false);
     const inputRef = useRef<RefTokenInputHandle>(null);
     const { t } = useTranslation();
@@ -247,21 +246,8 @@ export default function BindingField({
         });
     };
 
-    // The deferred blur below, kept so a refocus or an unmount can cancel it:
-    // a timer that outlives the field sets state on nothing (and, in a test,
-    // after the DOM is gone — "window is not defined").
-    const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    useEffect(() => () => clearTimeout(blurTimer.current), []);
-    const onFocus = () => { clearTimeout(blurTimer.current); setFocused(true); broadcast(); };
-    const onBlurDelayed = () => {
-        // Don't drop the focused-field handle immediately — clicks on the
-        // VariableTree blur the input first. Parent's own click handlers
-        // will null it out when needed. Defer the focused flag flip so
-        // VariableTree click-to-insert still lands (preview is cosmetic).
-        clearTimeout(blurTimer.current);
-        blurTimer.current = setTimeout(() => setFocused(false), 150);
-    };
-
+    // Keep the insert handle after blur. Clicking a field in the variable
+    // browser moves focus there before the binding can be inserted.
     // Drag-drop a path from the VariableTree onto the field. Alt held during
     // the drop bypasses the list chooser, mirroring Alt-click.
     const onDragOver = onBindingDragOver;
@@ -328,8 +314,7 @@ export default function BindingField({
                         rows={3}
                         onChange={(next: string) => emit(next, mode)}
                         onInput={onEditorInput}
-                        onFocus={onFocus}
-                        onBlur={onBlurDelayed}
+                        onFocus={broadcast}
                         onDragOver={onDragOver}
                         onDrop={onDrop}
                         placeholder={placeholder}
@@ -427,11 +412,11 @@ export default function BindingField({
                 cluster (its three controls are a test contract). */}
             {(() => {
                 const shape = previewBindingShape(binding, effectivePreviewSample);
-                const showLine = preview != null && (focused || binding.kind !== 'literal');
+                const showLine = preview != null && (binding.kind !== 'literal' || shape?.isList);
                 return (
                     <>
                         {showLine && (
-                            <div className="text-[10px] text-[var(--text-tertiary)] flex items-center gap-1.5 min-w-0">
+                            <div className="text-xs text-[var(--text-secondary)] flex items-center gap-1.5 min-w-0">
                                 <Eye size={11} className="shrink-0" />
                                 <span>{t('automations.builder.how_it_looks', "Here's how it looks:")}</span>
                                 <span className="font-mono text-[var(--text-secondary)] truncate">{preview}</span>

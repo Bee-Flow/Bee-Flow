@@ -99,7 +99,7 @@ before(() => {
         store: fakeStore,
         storage: fakeStorage,
         getUser: async (id) => USERS[id] || null,
-        hasPermission: async () => false,
+        hasPermissionInOrg: async () => false,
         renderPdfPages: async (buf, opts) => {
             renders.push(opts);
             const total = 3;

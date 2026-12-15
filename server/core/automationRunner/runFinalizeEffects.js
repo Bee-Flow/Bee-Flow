@@ -12,69 +12,60 @@
 
 'use strict';
 
+const { triggerWait } = require('./triggerWait.mts');
 const holidays = require('../scheduling/holidays');
 const { automationRunPath, automationRunStepPath } = require('../../utils/appPaths');
 const log = require('../../telemetry/log');
 const { bestEffort } = require('../../utils/bestEffort');
 const { profileOfRun } = require('../automationModel/runProfile.mts');
 
-/**
- * A run entered through a SECONDARY schedule advances ITS OWN row
- * (automation_schedules), never the primary's columns — and does so BEFORE
- * the marker is released, so the row cannot be re-claimed in the gap. A cron
- * with no future match clears that one schedule and says so; the
- * automation's other entry points keep working.
- */
-async function advanceSecondarySchedule(deps, { automation, schedule, rootStepId, runStatus, finishedAt }) {
-    const { automationStore, notifyRunEvent } = deps;
-    if (!schedule?.id || typeof automationStore.advanceSchedule !== 'function') return;
-    /** @type {string | null} */
-    let next = null;
-    // schedule.skipHolidays (handoff 5) is read from the definition this run executed.
-    try { next = holidays.nextScheduledRunAt(schedule.cron, schedule.tz || 'Europe/Amsterdam', Date.now(), { skipHolidays: holidays.scheduleSkipsHolidays(automation.definition, rootStepId) }); } catch (_) { next = null; }
-    await automationStore.advanceSchedule(schedule.id, { nextRunAt: next, lastRunAt: finishedAt, lastStatus: runStatus });
-    if (next) return;
-    log.warn(`[AutomationRunner] Cron "${schedule.cron}" (${schedule.tz}) for ${automation.id} (trigger ${rootStepId || '?'}) has no future run — that schedule is now idle.`);
+/** A manual start, retry or resume must never consume a due schedule. */
+function nextSlot(automation, claim) {
+    if (!claim.scheduled) return null;
+    const { schedule, rootStepId } = claim;
+    const cron = schedule ? schedule.cron : automation.scheduleCron;
+    const tz = schedule ? schedule.tz : automation.scheduleTz;
+    const scheduledFor = schedule ? schedule.scheduledFor : automation.nextRunAt;
+    let nextRunAt = null;
     try {
-        await notifyRunEvent(automation, 'onError', {
-            code: 'automation.notify.schedule_idle',
-            title: `⏸️ A schedule went idle: ${automation.title}`,
-            message: `The extra schedule "${schedule.cron}" has no upcoming run time, so it will not fire again. Edit that trigger and save to re-arm it. The automation's other triggers are unaffected.`,
+        nextRunAt = holidays.nextScheduledRunAt(cron, tz || 'Europe/Amsterdam', Date.now(), {
+            skipHolidays: holidays.scheduleSkipsHolidays(automation.definition, schedule ? rootStepId : null),
         });
-    } catch (err) { bestEffort('core/automationRunner/runFinalizeEffects:advanceSecondarySchedule', err); /* notification failure is non-fatal */ }
+    } catch (e) {
+        log.warn(`[AutomationRunner] Schedule of ${automation.id} could not advance: ${/** @type {Error} */ (e).message}`);
+    }
+    return {
+        ...(schedule ? { id: schedule.id } : {}),
+        scheduledFor, cron, tz, nextRunAt, disable: !schedule && !nextRunAt,
+    };
 }
 
 /**
- * Release the running marker + update the automation's last-run state — but
- * ONLY for runs that own the marker (live runs). §WS2.4: a dry-run is a
- * preview that never marked the row running, so it must not release (which
- * would clear a concurrent live run's marker) nor overwrite lastStatus/
- * lastRunAt with preview results. Without releasing, a live row stays
- * `running` forever on a crash — the reaper still catches that; releasing
- * here is the fast path.
- *
- * The same goes for every run whose profile does not hold the marker (a test
- * or partial run, RM-12): claimRunMarker never gives it the marker, and should
- * one still arrive here its result is not the automation's last status.
+ * Every exit after acquisition uses the same atomic write, including a
+ * refused trigger or a failed setup. A reaped run cannot overwrite a later
+ * run. A paused or republished schedule cannot be moved by an old run.
  */
-async function releaseMarker(deps, { automation, firstRunNeedsConfirm, runStatus, finishedAt, schedule, rootStepId, profile = null }) {
-    const { automationStore } = deps;
+async function releaseMarker(deps, { automation, claim, runStatus, finishedAt }) {
+    if (!claim) return;
+    const slot = nextSlot(automation, claim);
     try {
-        if (profile && profile.holdsMarker === false) {
-            await automationStore.releaseAutomation(automation.id);
-            return;
-        }
-        await automationStore.updateAutomation(automation.id, {
-            lastStatus: firstRunNeedsConfirm ? 'awaiting_confirm' : runStatus,
-            lastRunAt: finishedAt,
-        }, automation.userId);
-        await advanceSecondarySchedule(deps, { automation, schedule, rootStepId, runStatus, finishedAt });
-        await automationStore.releaseAutomation(automation.id);
-        if (runStatus === 'success') {
-            await automationStore.resetAttempts(automation.id);
-        }
+        const applied = await deps.automationStore.releaseAutomation(automation.id, claim.token, {
+            lastStatus: runStatus, lastRunAt: finishedAt, slot,
+        });
+        triggerWait.released(automation.id);
+        if (!slot || slot.nextRunAt || applied === false) return;
+        log.warn(`[AutomationRunner] Schedule of ${automation.id} has no future run`);
+        await deps.notifyRunEvent(automation, 'onError', slot.id ? {
+            code: 'automation.notify.schedule_idle',
+            title: `⏸️ A schedule went idle: ${automation.title}`,
+            message: `The extra schedule "${slot.cron}" has no upcoming run time. Edit that trigger and save to re-arm it. Other triggers still work.`,
+        } : {
+            code: 'automation.notify.schedule_disabled',
+            title: `⏸️ Schedule disabled: ${automation.title}`,
+            message: `The schedule "${slot.cron}" has no upcoming run time, so the automation was paused. Edit the schedule and re-activate it.`,
+        });
     } catch (e) {
-        log.warn(`[AutomationRunner] release/update failed for ${automation.id}: ${/** @type {Error} */ (e).message}`);
+        log.warn(`[AutomationRunner] Could not finish the claim for ${automation.id}: ${/** @type {Error} */ (e).message}`);
     }
 }
 
@@ -134,6 +125,23 @@ async function notifyApprovalPause(deps, end) {
     await notifyApprovalNeeded(deps, end);
 }
 
+// Operational warning via the configured error channels. Recipients can
+// include a room or colleagues, so never copy step labels or payloads.
+function partialNotice(automation) {
+    return {
+        title: `"${automation.title}" skipped one or more steps`,
+        message: 'The run reached the end, but some actions did not run. Check the run history.',
+        words: {
+            title: { id: 'automation_notice.partial_title', vars: { title: automation.title } },
+            message: { id: 'automation_notice.partial_message' },
+        },
+    };
+}
+
+function isLiveDelivery(end) {
+    return end.effectiveMode === 'live' && !end.testRun && end.triggerKind !== 'dry_run';
+}
+
 /**
  * Notifications — error path uses the sanitized message so we never leak
  * upstream API payloads or bearer tokens echoed in error bodies. Each event
@@ -144,7 +152,7 @@ async function notifyApprovalPause(deps, end) {
 async function notifyRunEnd(deps, end) {
     const { notifyRunEvent } = deps;
     const { ApprovalRequiredError } = deps.engine;
-    const { automation, run, firstRunNeedsConfirm, runStatus, runErrorObj, summary, userSafeError, triggerKind, effectiveMode, testRun } = end;
+    const { automation, run, firstRunNeedsConfirm, runStatus, runErrorObj, summary, userSafeError, testRun } = end;
     // The owner is told that a run by somebody else ended, never what it held:
     // a run on its starter's own connections keeps its data to the starter.
     const hidden = run?.connectionsMode === 'caller';
@@ -157,12 +165,16 @@ async function notifyRunEnd(deps, end) {
                 runId: run.id,
                 code: 'automation.notify.first_run_confirm',
             });
-        } else if (runStatus === 'success' && triggerKind !== 'dry_run' && effectiveMode === 'live' && !testRun) {
+        } else if (runStatus === 'success' && isLiveDelivery(end)) {
             // A test run is watched by whoever started it: no notification.
             await notifyRunEvent(automation, 'onSuccess', {
                 title: `🤖 ${automation.title}`,
                 message: hidden ? '' : summary,
                 runId: run.id,
+            });
+        } else if (runStatus === 'partial' && isLiveDelivery(end)) {
+            await notifyRunEvent(automation, 'onError', {
+                ...partialNotice(automation), code: 'automation.notify.partial', runId: run.id,
             });
         } else if (runStatus === 'error' && !testRun) {
             await notifyRunEvent(automation, 'onError', {
@@ -187,7 +199,7 @@ async function notifyRunEnd(deps, end) {
 function starterToTell({ automation, run, firstRunNeedsConfirm, runStatus, effectiveMode, testRun, resumed = false }) {
     const starter = run?.startedByUserId || null;
     if (!starter || starter === automation.userId || firstRunNeedsConfirm || testRun || effectiveMode !== 'live') return null;
-    return runStatus === 'error' || (runStatus === 'success' && resumed) ? starter : null;
+    return runStatus === 'partial' || runStatus === 'error' || (runStatus === 'success' && resumed) ? starter : null;
 }
 
 /**
@@ -204,6 +216,10 @@ async function notifyStarter(deps, end) {
     const failed = runStatus === 'error';
     const create = deps.createBell || ((n) => require('../../stores/notificationStore').createNotification(n));
     try {
+        if (runStatus === 'partial') {
+            await create({ userId: starter, category: 'heads_up', ...partialNotice(automation) });
+            return;
+        }
         await create({
             userId: starter,
             category: failed ? 'heads_up' : 'ai_task',
@@ -218,59 +234,4 @@ async function notifyStarter(deps, end) {
     } catch (err) { bestEffort('core/automationRunner/runFinalizeEffects:notifyStarter', err); }
 }
 
-/**
- * Schedule advancement (unless this was a manual run or first-run confirm).
- * Only the PRIMARY schedule lives on the automation row; a run that came in
- * through a secondary schedule (`schedule` set, advanced by releaseMarker)
- * must not move the primary's next_run_at.
- */
-async function advancePrimarySchedule(deps, { automation, firstRunNeedsConfirm, schedule, triggerKind, scheduleClaimed = false }) {
-    const { automationStore, notifyRunEvent } = deps;
-    // Only the run that CONSUMED the primary slot moves it: the one the
-    // scheduler claimed (`scheduleClaimed`). The advance is "the next match
-    // after now", so for any other run of this automation (a webhook or event
-    // on an extra trigger, a retry or a resume of an earlier scheduled run) it
-    // is at best a no-op and at worst skips a slot that is due but could not be
-    // claimed yet, because that very run kept the automation busy.
-    if (automation.triggerType !== 'schedule'
-        || !scheduleClaimed
-        || firstRunNeedsConfirm
-        || schedule
-        || triggerKind === 'manual'
-        || triggerKind === 'dry_run'
-        || !automation.scheduleCron) return;
-    try {
-        const next = holidays.nextScheduledRunAt(automation.scheduleCron, automation.scheduleTz, Date.now(), { skipHolidays: holidays.scheduleSkipsHolidays(automation.definition, null) });
-        if (next) {
-            await automationStore.updateAutomation(automation.id, { nextRunAt: next }, automation.userId);
-            return;
-        }
-        // cron.nextRunAt returned null → this cron has no reachable
-        // future match (e.g. "31 2 *" — Feb 31). Leaving next_run_at
-        // at its stale past value would re-qualify the row for
-        // claimDueAutomations EVERY tick — an infinite ~60s refire
-        // loop. Clear next_run_at (so it can't be re-claimed) and
-        // deactivate the schedule, then tell the user why.
-        log.warn(`[AutomationRunner] Cron "${automation.scheduleCron}" (${automation.scheduleTz}) for ${automation.id} has no future run — disabling schedule.`);
-        await automationStore.updateAutomation(automation.id, { nextRunAt: null, isActive: false }, automation.userId);
-        try {
-            await notifyRunEvent(automation, 'onError', {
-                code: 'automation.notify.schedule_disabled',
-                title: `⏸️ Schedule disabled: ${automation.title}`,
-                message: `The schedule "${automation.scheduleCron}" has no upcoming run time, so the automation was paused. Edit the schedule and re-activate it.`,
-            });
-        } catch (err) { bestEffort('core/automationRunner/runFinalizeEffects:advancePrimarySchedule', err); /* notification failure is non-fatal */ }
-    } catch (e) {
-        log.warn(`[AutomationRunner] Cron advance failed for ${automation.id}: ${/** @type {Error} */ (e).message}`);
-    }
-}
-
-module.exports = { releaseMarker, notifyRunEnd, advancePrimarySchedule, advanceSecondarySchedule };
-
-/**
- * @typedef {import('./runSetup').RunAutomation} RunAutomation
- * @typedef {import('./runSetup').RunRow} RunRow
- * @typedef {import('./runSetup').RunDeps} RunDeps
- * @typedef {{ id?: string, cron?: string, tz?: string } | null} ScheduleRow  the secondary schedule a run entered through
- * @typedef {Awaited<ReturnType<typeof import('./approvalLifecycle').createApprovalOnPause>>} ApprovalRow
- */
+module.exports = { releaseMarker, notifyRunEnd };

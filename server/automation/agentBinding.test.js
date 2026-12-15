@@ -100,7 +100,7 @@ function makeDeps() {
         access: makeAutomationAccess({
             store: { listSharesForAutomation: async () => SHARES },
             getUser: async (id) => USERS[id] || null,
-            hasPermission: async (userId, perm) => (PERMISSIONS[userId] || []).includes(perm),
+            hasPermissionInOrg: async (userId, perm) => (PERMISSIONS[userId] || []).includes(perm),
         }),
         agentAccess,
     };

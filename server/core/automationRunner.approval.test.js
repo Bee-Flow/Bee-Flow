@@ -47,6 +47,7 @@ function makeRun({ automationId, version, userId, triggerKind, triggerPayload, m
 const storeStub = {
     initDB: async () => {},
     createRun: async (args) => makeRun(args),
+    createApproval: require('../testUtils/memoryRunStore').createMemoryApproval,
     getRun: async (id) => runs.get(id) || null,
     updateRun: async (id, updates) => {
         updateRunCalls.push({ id, updates: { ...updates } });
@@ -73,7 +74,7 @@ function stub(modPath, exportsObj) {
 }
 
 stub('../stores/automationStore', storeStub);
-stub('../stores/userStore', { getUser: async () => null, getOrganization: async () => null });
+stub('../stores/userStore', { getUser: async (id) => ({ id, status: 'active' }), getOrganization: async () => null });
 stub('../stores/configStore', { getConfig: async () => null, setConfig: async () => {} });
 stub('../stores/notificationStore', { createNotification: async () => {} });
 

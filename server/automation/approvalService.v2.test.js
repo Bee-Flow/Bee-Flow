@@ -27,6 +27,16 @@ async function withPatched(overrides, fn) {
     const rec = { decided: [], audits: [], runUpdates: [], events: [] };
     const saved = {};
     const patch = {
+        withdrawApproval: async (approval, decision, source) => {
+            const cancelled = await patch.decideApproval(approval.id, { ...decision, status: 'cancelled' });
+            if (!cancelled) return null;
+            rec.audits.push({ decision: 'cancelled', source });
+            const run = overrides.run;
+            const closedRun = run?.status === 'awaiting_approval' && run.awaitingStepId === approval.stepId
+                ? { ...run, status: 'cancelled', awaitingStepId: null } : null;
+            if (closedRun) rec.runUpdates.push(closedRun);
+            return { cancelled, closedRun };
+        },
         decideApproval: async (id, patch_) => {
             rec.decided.push({ id, ...patch_ });
             return overrides.decideResult !== undefined ? overrides.decideResult

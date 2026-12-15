@@ -58,7 +58,6 @@ const heartbeat = require('./runHeartbeat');
 const { disabledPassThroughBranch, makeStepDispatcher } = require('./stepDispatch');
 const { raceRunDag } = require('./runDeadline');
 const { finalizeRun } = require('./runFinalize');
-const { advancePrimarySchedule, advanceSecondarySchedule } = require('./runFinalizeEffects');
 
 /**
  * What the run modules get instead of requiring it themselves. The lazy
@@ -146,37 +145,14 @@ function resolveTriggerPayload({ trigger = null, triggerPayload = null, triggerK
     return cloneRunValue(pin) ?? pin;
 }
 
-/**
- * Every trigger kind runs only for an owner whose account is active and
- * entitled to automations (ownerGate.mts); refused before a run row exists.
- * @param {{ id?: string, userId: string, organizationId?: string | null }} automation
- * @param {string} triggerKind
- */
-async function assertOwnerMayRun(automation, triggerKind) {
-    const reason = await require('./ownerGate.mts').ownerRefusal(automation);
-    if (!reason) return;
-    log.info(`[AutomationRunner] ${triggerKind} run of automation ${automation.id} refused: owner ${automation.userId} is ${reason}`);
-    throw new HttpError(409, 'automation_owner_inactive', 'The owner of this automation can no longer run it.');
-}
-
-/**
- * Move the schedule a scheduler-claimed run consumed to its next slot, for a
- * run that ends before finalizeRun (which does this for every other run).
- */
-async function advanceClaimedSlot(deps, { automation, schedule, rootStepId, triggerKind }) {
-    if (schedule) {
-        await advanceSecondarySchedule(deps, { automation, schedule, rootStepId, runStatus: 'error', finishedAt: new Date().toISOString() });
-        return;
-    }
-    await advancePrimarySchedule(deps, { automation, firstRunNeedsConfirm: false, schedule: null, triggerKind, scheduleClaimed: true });
-}
+const { assertOwnerMayRun } = require('./assertOwnerMayRun');
 
 /** See runHeartbeat.acquireRunMarker (exported for the scheduler and tests). */
 function acquireRunMarker(automationId, triggerKind, opts) {
     return heartbeat.acquireRunMarker(RUN_DEPS, automationId, triggerKind, opts);
 }
 
-async function executeAutomation(automation, /** @type {ExecuteOptions} */ { triggerKind = 'manual', triggerPayload = null, triggerHeaders = null, mode = 'live', confirmFirstRun: _confirmFirstRun = false, parentRunId = null, rootRunId = null, onRunCreated = null, onRunFinished = null, onDryRunStep, replayState = null, replayGaps = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, loopVars = null, stepRecord = null, schedule = null, isTest = false, startedByUserId = null, callerAgentId = null, callerConversationId = null, lockedConnectionsMode = null, harness = null, partial = null, origin = null, pausesRequested = false, profileOverride = null, markerClaimed = false } = {}) {
+async function executeAutomation(automation, /** @type {ExecuteOptions} */ { triggerKind = 'manual', triggerPayload = null, triggerHeaders = null, mode = 'live', handoff = null, formLease = null, eventLease = null, webhookAdmission = null, parentRunId = null, rootRunId = null, onRunCreated = null, onRunFinished = null, onDryRunStep, replayState = null, replayGaps = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, loopVars = null, stepRecord = null, schedule = null, isTest = false, startRequestId = null, startedByUserId = null, callerAgentId = null, callerConversationId = null, lockedConnectionsMode = null, harness = null, partial = null, origin = null, pausesRequested = false, profileOverride = null, markerClaimed = false } = {}) {
     const startedAt = Date.now();
     // ── Live or working copy (handoff 5) ── decided once, here, for every
     // caller (runSetup.selectRunCopy). From this line on `automation` is the
@@ -214,7 +190,19 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     // TRIGGER_PIN_KINDS for why the gate is the trigger kind and not
     // `builderRun`.
     const enteredTrigger = resolveEnteredTrigger(automation.definition, rootStepId);
+    if (triggerKind === 'app_event' && !await runnerPort('triggerBus').acceptsDelivery({
+        userId: automation.userId, organizationId: runOrgId, session,
+        trigger: enteredTrigger, rootStepId, payload: triggerPayload,
+    })) {
+        throw new HttpError(409, 'automation_event_unavailable', 'The automation owner can no longer use this event.');
+    }
     triggerPayload = resolveTriggerPayload({ trigger: enteredTrigger, triggerPayload, triggerKind, mode: effectiveMode });
+
+    // A serial event reserves its running slot in the transaction accepting
+    // the event. A competing trigger cannot make an admitted event time out
+    // waiting for its slot. Explicitly parallel runs use the ordinary path.
+    const eventMarker = eventLease && runPolicy.concurrency !== 'parallel'
+        ? `${engine.INSTANCE_ID}:event:${eventLease.claimId}:${eventLease.id}` : null;
 
     // Create a run row (queued → running).
     const run = await automationStore.createRun({
@@ -231,12 +219,18 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
         rootStepId: enteredTrigger?.id ?? null,
         // The Runs filter reads is_test: every run that is not production.
         isTest: testRun || profile.kind !== 'production',
+        startRequestId,
         startedByUserId,
         callerAgentId,
         callerConversationId,
         connectionsMode: callerUserId ? 'caller' : null,
         runProfile: profile,
+        ...(handoff ? { handoff } : {}),
+        ...(formLease ? { formLease } : {}),
+        ...(eventLease ? { eventLease: { ...eventLease, marker: eventMarker } } : {}),
+        ...(webhookAdmission ? { webhookAdmission } : {}),
     });
+    if (!run) throw new HttpError(409, 'run_changed', 'This wait has ended or the automation changed. Reload the run.');
 
     // The run row EXISTS now — which is a different moment from "this call
     // returned", and the only moment a caller can act on while the run is still
@@ -266,26 +260,39 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     // partial or dry run runs alongside a live one and never owns it (RM-12).
     // The scheduler's tick claimed this row (and its due slot) for this run.
     const scheduleClaimed = markerClaimed && triggerKind === 'schedule';
-    const claim = await heartbeat.claimRunMarker(RUN_DEPS, { automation, run, runPolicy, triggerKind, effectiveMode, isResume, startedAt, emitLifecycle, holdsMarker: profile.holdsMarker, markerClaimed: scheduleClaimed });
-    if (claim.skipped) return claim.row;
-    const ownsMarker = claim.ownsMarker;
-
-    await automationStore.updateRun(run.id, { status: 'running', startedAt: new Date().toISOString() });
-    emitLifecycle('run.started', {
-        triggerKind, mode: effectiveMode, title: automation.title || null,
-        kind: automation.kind || 'automation', version: automation.version,
-    });
-    const touchRunMarker = heartbeat.makeRunMarkerToucher(RUN_DEPS, { ownsMarker, automation });
-    const heartbeatTimer = heartbeat.startHeartbeat(RUN_DEPS, { effectiveMode, emitLifecycle, run, touchRunMarker });
-
-    // Everything from here to the DAG race runs with the heartbeat ticking and
-    // (for a live run) the marker held. An exception in this stretch must not
-    // leave both behind: the heartbeat keeps the marker fresh, so the reaper
-    // never frees the automation and every later trigger is skipped as
-    // "already running" until a restart. Fail the run the way the other
-    // before-step-1 refusals do, then let the caller see the error.
+    // A fresh run id separates successive acquisitions on this process.
+    // The scheduler already stamped its own unique claim in the database.
+    const token = scheduleClaimed ? automation.runningInstanceId : eventMarker || `${engine.INSTANCE_ID}:${run.id}`;
+    let ownership;
+    try {
+        ownership = await heartbeat.claimRunMarker(RUN_DEPS, {
+            automation, run, runPolicy, triggerKind, effectiveMode, isResume, startedAt, emitLifecycle,
+            holdsMarker: profile.holdsMarker, markerClaimed: scheduleClaimed || !!eventMarker, token, signal: cancelSignal,
+        });
+    } catch (e) {
+        log.error(`[AutomationRunner] Could not acquire run claim for ${automation.id}: ${/** @type {Error} */ (e).message}`);
+        return failRunBeforeSteps(RUN_DEPS, {
+            error: { message: 'Could not reserve this automation. No steps ran. Please try again.', errorClass: 'run_claim_failed' },
+            run, heartbeatTimer: null, startedAt, automation, claim: null, emitLifecycle,
+        });
+    }
+    if (ownership.skipped) return ownership.row;
+    const claim = ownership.ownsMarker ? { token, scheduled: scheduleClaimed, schedule, rootStepId } : null;
+    const touchRunMarker = heartbeat.makeRunMarkerToucher(RUN_DEPS, { claim, automation, cancelController });
+    let heartbeatTimer = null;
     let runState, tokenVault, ctx;
     try {
+        const entry = await heartbeat.beginRun(RUN_DEPS, {
+            automation, run, triggerKind, effectiveMode, startedAt, emitLifecycle, claim, signal: cancelSignal,
+        });
+        if (!entry.started) return entry.row;
+        // A suspended account must not start work after a long queue wait.
+        if (Date.now() - startedAt >= 1000) await assertOwnerMayRun(automation, triggerKind);
+        emitLifecycle('run.started', {
+            triggerKind, mode: effectiveMode, title: automation.title || null,
+            kind: automation.kind || 'automation', version: automation.version,
+        });
+        heartbeatTimer = heartbeat.startHeartbeat(RUN_DEPS, { effectiveMode, emitLifecycle, run, touchRunMarker });
         runState = await buildRunState(RUN_DEPS, { enteredTrigger, triggerKind, triggerPayload, triggerHeaders, schedule, startedAt, replayState, automation, loopVars });
         tokenVault = await createRunVault(RUN_DEPS, { parentRunId, run, runOrgId, automation, effectiveMode });
         const identity = await resolveRunIdentity(RUN_DEPS, automation);
@@ -297,7 +304,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
         // runPolicy.connections = 'caller': the starter's own connections, or no run.
         const callerGate = await applyCallerOnly(RUN_DEPS, {
             callerUserId, missingStarter, automation, runOrgId, effectiveMode, locked: !!lockedConnectionsMode,
-            failCtx: { run, heartbeatTimer, startedAt, automation, ownsMarker, emitLifecycle },
+            failCtx: { run, heartbeatTimer, startedAt, automation, claim, emitLifecycle },
         });
         if (callerGate.failedRow) return callerGate.failedRow;
         if (callerGate.identity) {
@@ -316,19 +323,16 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
         ctx.testHarness = harnessFor(effectiveMode, harness);
 
         await recordResumeBoundary(RUN_DEPS, { skipUntilStepId, replayState, effectiveMode, automation, run, runState });
-        const shield = await guardTriggerPayload(RUN_DEPS, { triggerPayload, triggerKind, ctx, runState, effectiveMode, run, heartbeatTimer, startedAt, automation, ownsMarker, emitLifecycle });
-        if (shield.blocked) return shield.row;
+        await guardTriggerPayload(RUN_DEPS, { triggerPayload, triggerKind, ctx, runState, effectiveMode });
     } catch (e) {
-        const error = /** @type {Error & { errorClass?: string }} */ (e);
-        log.error(`[AutomationRunner] run ${run.id} of automation ${automation.id} failed during setup: ${error.message}`);
-        // A claimed slot is spent by this failure, as it is by a run that
-        // fails in a step: left due, the tick would claim it again every
-        // minute. Moved before the marker goes, like everywhere else.
-        if (scheduleClaimed) await advanceClaimedSlot(RUN_DEPS, { automation, schedule, rootStepId, triggerKind }).catch((err) => log.warn(`[AutomationRunner] could not advance the schedule of ${automation.id} after a setup failure: ${err.message}`));
-        await failRunBeforeSteps(RUN_DEPS, {
-            error: { message: error.message || String(e), errorClass: error.errorClass || 'run_setup_failed' },
-            run, heartbeatTimer, startedAt, automation, ownsMarker, emitLifecycle,
-        }).catch((err) => log.warn(`[AutomationRunner] could not clean up run ${run.id} after a setup failure: ${err.message}`));
+        const error = /** @type {Error & { errorClass?: string, guardrailBlocked?: boolean }} */ (e);
+        const blocked = error.guardrailBlocked === true;
+        if (!blocked) log.error(`[AutomationRunner] run ${run.id} of automation ${automation.id} failed during setup: ${error.message}`);
+        const failed = await failRunBeforeSteps(RUN_DEPS, {
+            error: { message: error.message || String(e), errorClass: blocked ? 'guardrail_blocked' : error.errorClass || 'run_setup_failed' },
+            run, heartbeatTimer, startedAt, automation, claim, emitLifecycle,
+        });
+        if (blocked) return failed;
         throw e;
     }
 
@@ -341,8 +345,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
 
     return finalizeRun(RUN_DEPS, {
         automation, run, ctx, runState, tokenVault, startedAt, firstRunNeedsConfirm, outcome,
-        ownsMarker, schedule, rootStepId, triggerKind, effectiveMode, testRun, profile,
-        onRunFinished, emitLifecycle, scheduleClaimed,
+        claim, triggerKind, effectiveMode, testRun, onRunFinished, emitLifecycle,
     });
 }
 
@@ -355,6 +358,10 @@ module.exports = { runOrgFor, isManagedAutomation, disabledPassThroughBranch, re
  *   triggerHeaders?: Record<string, string> | null,
  *   mode?: string,
  *   confirmFirstRun?: boolean,
+ *   webhookAdmission?: import('../../usecases/automation/webhookReceive.mts').WebhookAdmission | null,
+ *   eventLease?: import('../../stores/automationStore/eventDeliveries').EventLease | null,
+ *   formLease?: import('../../stores/automationStore/queuedForm.mts').FormLease | null,
+ *   handoff?: import('../../stores/automationStore/runHandoff').Handoff | null,
  *   parentRunId?: string | null,
  *   rootRunId?: string | null,
  *   onRunCreated?: ((run: Record<string, any>) => unknown) | null,
@@ -372,6 +379,7 @@ module.exports = { runOrgFor, isManagedAutomation, disabledPassThroughBranch, re
  *   schedule?: Record<string, any> | null,
  *   isTest?: boolean,
  *   startedByUserId?: string | null,
+ *   startRequestId?: string | null,
  *   callerAgentId?: string | null,
  *   callerConversationId?: string | null,
  *   lockedConnectionsMode?: string | null,

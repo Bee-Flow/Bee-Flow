@@ -38,6 +38,7 @@ router.post('/:id/diagnose-trigger', validate({ body: bodyOf({}, 'Diagnosing a t
     // The caller's session only stands in when the caller is the owner.
     const userId = a.userId || sessionUser(req).id;
     const ownSession = userId === sessionUser(req).id ? req.session : null;
+    const { mayReadSource } = require('../../automation/triggerBus/sourceAccess.mts');
 
     const trig = a.definition?.trigger;
     const provider = trig?.appEvent?.provider;
@@ -52,43 +53,31 @@ router.post('/:id/diagnose-trigger', validate({ body: bodyOf({}, 'Diagnosing a t
         /** @type {Array<{ name: string, status: string, message: string, detail?: Record<string, unknown> }>} */
         const checks = [];
         const finish = (/** @type {boolean} */ ok) => res.json({ ok, kind: `nextcloud.${event}`, checks });
-        const ncAppIdForEvent = (/** @type {string} */ ev) => {
-            if (!ev) return 'nextcloud';
-            if (ev.startsWith('calendar.')) return 'nextcloud-calendar';
-            if (ev.startsWith('deck.')) return 'nextcloud-deck';
-            if (ev.startsWith('talk.')) return 'nextcloud-talk';
-            if (ev.startsWith('task.')) return 'nextcloud-tasks';
-            if (ev === 'notification.new') return 'nextcloud-notifications';
-            if (ev === 'activity.new') return 'nextcloud-activity';
-            if (ev.startsWith('user.status')) return 'nextcloud-status';
-            return 'nextcloud';
-        };
-
-        // 1) Integration enabled for this user/org
+        const { appsForEvent } = require('../../automation/triggerSources/eventGrants.mts');
+        const appId = appsForEvent('nextcloud', event || '')?.[0];
         try {
-            const apps = await require('../../core/integrations/integrationTools').getUserPermittedApps({
-                userId, session: ownSession,
-                isAdmin: !!ownSession && (!!ownSession.isAdmin || ownSession.user?.role === 'admin'),
-            });
-            const appId = ncAppIdForEvent(event);
-            checks.push(apps.has(appId)
-                ? { name: 'integration_enabled', status: 'ok', message: `${appId} is enabled.` }
-                : { name: 'integration_enabled', status: 'error', message: `${appId} is not enabled for your account.`, detail: { remediation: 'Ask your org admin to enable this Nextcloud app.' } });
-        } catch (e) {
-            checks.push({ name: 'integration_enabled', status: 'warn', message: `Could not resolve permitted apps: ${/** @type {Error} */ (e).message}` });
+            if (!appId || !await mayReadSource({ userId, organizationId: a.organizationId, provider, eventType: event }, ownSession)) {
+                checks.push({ name: 'integration_enabled', status: 'error', message: 'This Nextcloud event is unavailable to the owner.' });
+                return finish(false);
+            }
+            checks.push({ name: 'integration_enabled', status: 'ok', message: `${appId} is enabled.` });
+        } catch {
+            checks.push({ name: 'integration_enabled', status: 'error', message: 'Could not verify access. Please try again.' });
+            return finish(false);
         }
 
         // 2) Auth mode (observational — reports how NC tools authenticate)
-        /** @type {Record<string, any>|null} */
+        const ncClient = require('../../integrations/nextcloudClient');
         let session = null;
         try { session = await require('../../automation/triggerBus').loadSession(userId); } catch { session = null; }
-        const isConnector = !!(session && (session._source === 'connector' || session.connectorOrgId || session.user?.provider === 'nextcloud_connector'));
-        if (isConnector) {
-            checks.push({ name: 'auth_mode', status: 'ok', message: 'Connector identity present — NC tools route via the Bee Flow ExApp proxy.', detail: { source: /** @type {NonNullable<typeof session>} */ (session)._source || 'connector' } }); // isConnector holds only with a session
-        } else if (session && require('../../integrations/nextcloudClient').isNextcloudOAuthSession(session)) {
+        if (session && (session._source === 'connector' || ncClient.isConnectorSession(session))) {
+            checks.push({ name: 'auth_mode', status: 'ok', message: 'Connector identity present — NC tools route via the Bee Flow ExApp proxy.', detail: { source: session._source || 'connector' } });
+        } else if (session && ncClient.isNextcloudOAuthSession(session)) {
             checks.push({ name: 'auth_mode', status: 'ok', message: 'Nextcloud OAuth session found (bearer token).', detail: { source: session._source || 'oauth' } });
-        } else if (session?.accessToken) {
-            checks.push({ name: 'auth_mode', status: 'ok', message: 'Nextcloud session found.', detail: { source: session._source || 'session' } });
+        } else if (session?._source === 'app-password') {
+            checks.push({ name: 'auth_mode', status: 'ok', message: 'A Nextcloud app password is configured for offline runs.', detail: { source: session._source } });
+        } else if (session && await ncClient.isConnected(session, userId)) {
+            checks.push({ name: 'auth_mode', status: 'ok', message: 'A separate Nextcloud connection is configured for offline runs.' });
         } else {
             checks.push({ name: 'auth_mode', status: 'error', message: 'No Nextcloud credentials found for scheduled/offline runs.', detail: { remediation: 'Connect Nextcloud in Settings → Connections.' } });
         }
@@ -120,11 +109,11 @@ router.post('/:id/diagnose-trigger', validate({ body: bodyOf({}, 'Diagnosing a t
         }
 
         // 5) Recent-match probe — only meaningful for poller-backed events
-        if (pollerBacked) {
+        if (pollerBacked && require('../../automation/triggerBus/latestMatch').supportsActivitySample(event)) {
             try {
                 const match = await require('../../automation/triggerBus').fetchLatestNextcloudMatch(userId, event, trig.appEvent.filter || null);
                 checks.push(match
-                    ? { name: 'recent_match', status: 'ok', message: 'Found a recent matching item — the trigger has data to fire on.', detail: match }
+                    ? { name: 'recent_match', status: 'ok', message: 'Found a recent matching item — the trigger has data to fire on.' }
                     : { name: 'recent_match', status: 'warn', message: 'No recent matching activity — the trigger fires when a match arrives.' });
             } catch (e) {
                 const { classifyNextcloudError } = require('../../utils/nextcloudErrorClassifier');
@@ -201,6 +190,17 @@ router.post('/:id/diagnose-trigger', validate({ body: bodyOf({}, 'Diagnosing a t
         detail: { source: session._source, hasAccessToken: true, hasRefreshToken: !!session.refreshToken, oauthProvider: session.oauthProvider || null },
     });
 
+    // A valid token can outlive permission to use the inbox.
+    try {
+        if (!await mayReadSource({ userId, organizationId: a.organizationId, provider, eventType: event }, ownSession)) {
+            checks.push({ name: 'integration_enabled', status: 'error', message: 'Gmail is unavailable to the owner.' });
+            return finish(false);
+        }
+    } catch {
+        checks.push({ name: 'integration_enabled', status: 'error', message: 'Could not verify access. Please try again.' });
+        return finish(false);
+    }
+
     // 3) Live Gmail history call (or bootstrap)
     try {
         const { createGoogleApiClient } = require('../../integrations/googleClient');
@@ -257,8 +257,7 @@ router.post('/:id/diagnose-trigger', validate({ body: bodyOf({}, 'Diagnosing a t
             checks.push({
                 name: 'recent_match',
                 status: 'ok',
-                message: `Most recent matching email: "${latest.subject}" from ${latest.from}.`,
-                detail: { subject: latest.subject, from: latest.from, date: latest.date, labelIds: latest.labelIds },
+                message: 'Found a recent matching email.',
             });
         }
     } catch (e) {

@@ -1,83 +1,93 @@
-import { useState } from 'react';
-import { Webhook, Copy, Check, Eye, EyeOff, Plus } from 'lucide-react';
+import { useContext, useState } from 'react';
+import { Webhook, Copy, Check, Eye, EyeOff, Plus, RefreshCw } from 'lucide-react';
 import useWebhooks, { webhookUrl, maskSecret, isHeaderToken } from './webhooks/useWebhooks';
-import type { WebhookAuthMode } from './webhooks/useWebhooks';
+import type { WebhookAuthMode, Webhook as WebhookRowData, AutomationLike } from './webhooks/useWebhooks';
 import WebhookDeliveries from './webhooks/WebhookDeliveries';
 import WebhookAuthModeChoice from './webhooks/WebhookAuthModeChoice';
-import type { WebhookDelivery } from './webhooks/WebhookDeliveries';
+import WebhookSample from './webhooks/WebhookSample';
+import { WebhookActions } from './webhooks/webhookContext';
 import useTranslation from '@/hooks/useTranslation';
 
-/** One webhook row as the server lists it. */
-interface WebhookRowData {
-    id: string;
-    name?: string;
-    url?: string;
-    lastSeenAt?: string | number | null;
-    previousValidUntil?: string | null;
-    authMode?: WebhookAuthMode;
-    deliveries?: WebhookDelivery[];
+type PanelProps = { automation?: AutomationLike | null; triggerStepId?: string | null };
+type RowProps = { row: WebhookRowData; ctl: ReturnType<typeof useWebhooks> };
+
+export default function WebhookPanel({ automation, triggerStepId = null }: PanelProps) {
+    const actions = useContext(WebhookActions);
+    if (!automation?.id || actions?.canEdit === false) return null;
+    return <AddressManager key={JSON.stringify([automation.id, triggerStepId])} automation={automation} triggerStepId={triggerStepId} />;
 }
 
-interface PanelProps {
-    automation?: { id?: string | null; [key: string]: unknown } | null;
+function addressName({ definition }: AutomationLike, row: WebhookRowData) {
+    const starts = [definition?.trigger, ...(definition?.triggers ?? [])];
+    const target = row.triggerStepId ? starts.find(item => item?.id === row.triggerStepId) : definition?.trigger;
+    return target?.label || row.triggerStepId || undefined;
 }
 
-interface RowProps {
-    row: WebhookRowData;
-    ctl: ReturnType<typeof useWebhooks>;
-}
-
-/**
- * Manage signed inbound webhook URLs for one automation — the full manager,
- * rendered in Settings › Advanced (handoff 5, artboard 5e-7). Lists every
- * webhook attached to the automation regardless of which trigger node it is
- * scoped to.
- *
- * The compact per-trigger-node view lives in
- * `webhooks/TriggerWebhookPanel.jsx`; both share all their behaviour via
- * `webhooks/useWebhooks.js`, which also documents the HMAC signing contract.
- * A new webhook is signed unless the author picks a header token for a caller
- * that cannot sign (WebhookAuthModeChoice says why that is weaker).
- */
-export default function WebhookPanel({ automation }: PanelProps) {
+function AddressManager({ automation, triggerStepId }: { automation: AutomationLike; triggerStepId: string | null }) {
     const { t } = useTranslation();
-    const wh = useWebhooks(automation);
-    const [authMode, setAuthMode] = useState<WebhookAuthMode>('hmac');
-
-    if (!automation?.id) return null;
+    const ctl = useWebhooks(automation, triggerStepId);
+    const hasRows = ctl.webhooks.length > 0;
+    const allowCreate = !ctl.loadFailed && (hasRows || !ctl.loading);
 
     return (
-        <div className="flex flex-col gap-2.5 text-[12px]">
-            <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-semibold text-[var(--text-primary)]">{t('automations.settings.webhooks', 'Webhooks')}</span>
-                <span className="text-[var(--text-tertiary)]">{t('automations.settings.webhooks_hint', 'let another system start this automation')}</span>
-                <button
-                    type="button"
-                    onClick={() => wh.create(authMode)}
-                    disabled={wh.creating}
-                    className="ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[12px] font-medium border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-60"
-                >
-                    <Plus size={12} /> {wh.creating ? t('automations.settings.webhook_creating', 'Creating…') : t('automations.settings.webhook_create', 'Create webhook')}
+        <div className="flex min-w-0 flex-col gap-2.5 text-xs text-[var(--text-secondary)]">
+            <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[var(--text-primary)]">
+                    {triggerStepId ? t('automation_webhook_log.endpoint', 'Webhook URL') : t('automations.settings.webhooks', 'Webhooks')}
+                </span>
+                <button type="button" disabled={ctl.loading || (ctl.disabled && !ctl.loadFailed)}
+                    onClick={ctl.reload} className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 font-medium hover:bg-[var(--bg-tertiary)] disabled:opacity-60">
+                    <RefreshCw size={13} aria-hidden className={ctl.loading ? 'motion-safe:animate-spin' : ''} />
+                    {t('automation_webhook_log.refresh', 'Refresh')}
                 </button>
             </div>
-            <WebhookAuthModeChoice value={authMode} onChange={setAuthMode} disabled={wh.creating} />
-            {wh.errorMsg && <div role="alert" className="text-[var(--error)]">{wh.errorMsg}</div>}
-            {wh.loading && wh.webhooks.length === 0 ? (
-                <div className="text-[var(--text-tertiary)]">{t('common.loading', 'Loading…')}</div>
-            ) : wh.webhooks.length === 0 ? (
-                <div className="text-[var(--text-tertiary)]">{t('automations.settings.webhooks_none', 'No webhooks yet.')}</div>
-            ) : (
-                <ul className="flex flex-col gap-2">
-                    {wh.webhooks.map((row: WebhookRowData) => (
-                        <WebhookRow key={row.id} row={row} ctl={wh} />
-                    ))}
+            {ctl.errorMsg && <p role="alert" className="text-[var(--error)]">{ctl.errorMsg}</p>}
+            {ctl.loadFailed && !ctl.errorMsg && <p role="alert">{t('automation_webhook_log.load_failed', 'Could not refresh webhooks. Check the list again before making changes.')}</p>}
+            {!hasRows && ctl.loading && <p role="status">{t('common.loading', 'Loading…')}</p>}
+            {hasRows && (
+                <ul className="flex min-w-0 flex-col gap-3">
+                    {ctl.webhooks.map(row => {
+                        const name = row.name || (triggerStepId ? undefined : addressName(automation, row));
+                        return <WebhookRow key={row.id} row={{ ...row, name }} ctl={ctl} />;
+                    })}
                 </ul>
             )}
+            {allowCreate && <NewAddress ctl={ctl} scoped={!!triggerStepId} />}
+            <span role="status" className="sr-only">{ctl.copied ? t('automations.settings.webhook_copied', 'Copied') : ''}</span>
         </div>
     );
 }
 
-const ROW_ACTION = 'px-2 py-0.5 rounded-md text-[12px] font-medium hover:bg-[var(--bg-tertiary)] disabled:opacity-40 disabled:cursor-not-allowed';
+function NewAddress({ ctl, scoped }: { ctl: RowProps['ctl']; scoped: boolean }) {
+    const { t } = useTranslation();
+    const [mode, setMode] = useState<WebhookAuthMode>('hmac');
+    return (
+        <div className="flex flex-col gap-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-secondary)] p-3">
+            <p>{scoped
+                ? t('automation_webhook_log.connect', 'Send a JSON request to start this branch after publication. Copy the secret when you create the URL.')
+                : t('automation_webhook_log.primary', 'New URLs here use the main trigger. To target a different branch, create its URL on that webhook trigger.')}</p>
+            <WebhookAuthModeChoice value={mode} onChange={setMode} disabled={ctl.disabled} />
+            <button type="button" onClick={() => ctl.create(mode)} disabled={ctl.disabled}
+                className="inline-flex min-h-9 items-center justify-center gap-1.5 self-start rounded-lg bg-[var(--accent-primary)] px-3 font-semibold text-[var(--accent-primary-fg)] hover:opacity-90 disabled:opacity-60">
+                <Plus size={14} aria-hidden />{ctl.creating ? t('automations.settings.webhook_creating', 'Creating…') : t('automations.settings.webhook_create', 'Create webhook')}
+            </button>
+        </div>
+    );
+}
+
+function AddressState({ state }: Pick<WebhookRowData, 'state'>) {
+    const { t } = useTranslation();
+    if (!state) return null;
+    if (state === 'active') return <span className="inline-flex items-center gap-1.5">
+        <span className="size-1.5 rounded-full bg-[var(--success)]" />{t('automation_webhook_log.active', 'Listening')}
+    </span>;
+    return <p className="rounded-lg bg-[var(--bg-secondary)] p-2">
+        {state === 'paused' ? t('automation_webhook_log.paused', 'Activate the automation to receive requests.')
+            : t('automation_webhook_log.unpublished', 'Publish this trigger and activate the automation to receive requests.')}
+    </p>;
+}
+
+const ROW_ACTION = 'min-h-8 px-2 py-1 rounded-md text-[12px] font-medium hover:bg-[var(--bg-tertiary)] disabled:opacity-40 disabled:cursor-not-allowed';
 
 /**
  * One webhook as a card: status line, the URL with Copy, then Copy as cURL ·
@@ -88,41 +98,42 @@ const ROW_ACTION = 'px-2 py-0.5 rounded-md text-[12px] font-medium hover:bg-[var
 export function WebhookRow({ row, ctl }: RowProps) {
     const { t } = useTranslation();
     const url = webhookUrl(row);
-    const secret = (ctl.revealedSecrets as Record<string, string>)[row.id];
+    const secret = ctl.revealedSecrets[row.id];
     const hasSecret = !!secret;
-    const revealed = (ctl.visibleSecretIds as Record<string, boolean>)[row.id];
+    const revealed = ctl.visibleSecretIds[row.id];
     const headerToken = isHeaderToken(row);
 
     return (
-        <li className="rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] p-3 flex flex-col gap-2 text-[12px]">
+        <li className="min-w-0 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] p-3 flex flex-col gap-2 text-[12px]">
             <div className="flex items-center gap-2 flex-wrap">
                 <Webhook size={14} className="text-[var(--type-trigger)]" />
-                <span className="font-semibold text-[var(--text-primary)]">{row.name || t('automations.settings.webhook', 'Webhook')}</span>
+                <span className="min-w-0 break-words font-semibold text-[var(--text-primary)]">{row.name || t('automations.settings.webhook', 'Webhook')}</span>
                 {headerToken && (
-                    <span data-testid="webhook-header-token-badge" title={t('automation_webhook_log.auth.badge_title', 'Callers send a token in the Authorization header instead of signing')} className="px-1.5 rounded-full text-[11px] bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-[var(--warning)]">
+                    <span data-testid="webhook-header-token-badge" title={t('automation_webhook_log.auth.badge_title', 'Callers send a token in the Authorization header instead of signing')} className="px-1.5 rounded-full text-[11px] bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-[var(--text-primary)]">
                         {t('automation_webhook_log.auth.badge', 'Header token')}
                     </span>
                 )}
                 {hasSecret && (
-                    <span className="px-1.5 rounded-full text-[11px] bg-[color-mix(in_srgb,var(--success)_14%,transparent)] text-[var(--success)]">
+                    <span className="px-1.5 rounded-full text-[11px] bg-[color-mix(in_srgb,var(--success)_14%,transparent)] text-[var(--text-primary)]">
                         {t('automations.settings.webhook_new', 'new · copy now')}
                     </span>
                 )}
-                <span className="ml-auto text-[var(--text-tertiary)]">
+                <span className="ml-auto text-[var(--text-secondary)]">
                     {row.lastSeenAt
                         ? t('automations.settings.webhook_last_used', 'last used {when}', { when: new Date(row.lastSeenAt).toLocaleString() })
                         : t('automations.settings.webhook_never_used', 'never used')}
                 </span>
             </div>
+            <AddressState state={row.state} />
             <div className="flex items-center gap-2">
-                <code className="flex-1 min-w-0 truncate px-2 py-1.5 rounded-md bg-[var(--bg-secondary)] font-mono text-[11px] text-[var(--text-primary)]" title={url}>
+                <code dir="ltr" className="flex-1 min-w-0 break-all select-all px-2 py-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-secondary)] font-mono text-xs text-[var(--text-primary)]" title={url}>
                     {url}
                 </code>
                 <button
                     type="button"
                     onClick={() => ctl.copyUrl(row)}
                     aria-label={t('automations.settings.webhook_copy_url', 'Copy webhook URL')}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--border-default)] hover:bg-[var(--bg-tertiary)] text-[var(--text-primary)]"
+                    className="inline-flex min-h-8 items-center gap-1 px-2 py-1 rounded-md border border-[var(--border-default)] hover:bg-[var(--bg-tertiary)] text-[var(--text-primary)]"
                 >
                     {ctl.copied === row.id ? <Check size={12} /> : <Copy size={12} />}
                     {t('automations.settings.webhook_copy', 'Copy')}
@@ -138,20 +149,21 @@ export function WebhookRow({ row, ctl }: RowProps) {
                 >
                     {ctl.copied === `curl-${row.id}` ? t('automations.settings.webhook_copied', 'Copied') : t('automations.settings.webhook_copy_curl', 'Copy as cURL')}
                 </button>
-                <button type="button" onClick={() => ctl.rotate(row)} className={ROW_ACTION}>
+                <button type="button" disabled={ctl.disabled} onClick={() => ctl.rotate(row)} className={ROW_ACTION}>
                     {t('automations.settings.webhook_renew', 'Renew secret')}
                 </button>
-                <button type="button" onClick={() => ctl.remove(row)} className={`${ROW_ACTION} text-[var(--error)]`}>
+                <button type="button" disabled={ctl.disabled} onClick={() => ctl.remove(row)} className={`${ROW_ACTION} text-[var(--error)]`}>
                     {t('automations.settings.webhook_revoke', 'Revoke')}
                 </button>
             </div>
             {row.previousValidUntil && (
-                <div className="text-[var(--text-tertiary)]" data-testid="webhook-previous-secret">
+                <div className="text-[var(--text-secondary)]" data-testid="webhook-previous-secret">
                     {t('automation_webhook_log.previous_secret_until', 'The previous secret is accepted until {when}.', { when: new Date(row.previousValidUntil).toLocaleString() })}
                 </div>
             )}
-            {row.deliveries && <WebhookDeliveries deliveries={row.deliveries} />}
             {secret && <WebhookSecretBox rowId={row.id} secret={secret} revealed={!!revealed} headerToken={headerToken} ctl={ctl} />}
+            <WebhookSample id={row.id} disabled={ctl.disabled} />
+            {row.deliveries && <WebhookDeliveries deliveries={row.deliveries} />}
         </li>
     );
 }
@@ -164,16 +176,16 @@ function WebhookSecretBox({ rowId, secret, revealed, headerToken, ctl }: { rowId
         // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret -- an i18n key that names the secret, not a secret
         : t('automations.settings.webhook_secret_once', 'You only see the secret now. Requests without a valid signature are refused.');
     return (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1.5 rounded-lg border border-[var(--border-default)] p-2.5">
             <div className="flex items-center gap-2">
-                <code className="flex-1 min-w-0 truncate px-2 py-1 rounded-md bg-[var(--bg-secondary)] font-mono text-[11px] text-[var(--text-primary)]">
-                    {revealed ? secret : maskSecret(secret)}
+                <code dir="ltr" className="flex-1 min-w-0 break-all select-all px-2 py-1 rounded-md bg-[var(--bg-secondary)] font-mono text-[11px] text-[var(--text-primary)]">
+                    {revealed ? secret : maskSecret(secret).slice(-16)}
                 </code>
                 <button
                     type="button"
                     onClick={() => ctl.toggleReveal(rowId)}
                     aria-label={/* nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret -- an i18n key / label that names the secret, not a secret */ revealed ? t('automations.settings.webhook_hide_secret', 'Hide secret') : t('automations.settings.webhook_show_secret', 'Show secret')}
-                    className="p-1 rounded hover:bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]"
+                    className="p-2 rounded hover:bg-[var(--bg-tertiary)] text-[var(--text-secondary)]"
                 >
                     {revealed ? <EyeOff size={14} /> : <Eye size={14} />}
                 </button>
@@ -181,12 +193,12 @@ function WebhookSecretBox({ rowId, secret, revealed, headerToken, ctl }: { rowId
                     type="button"
                     onClick={() => ctl.copySecret(rowId, secret)}
                     aria-label={/* nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_secret -- an i18n key / label that names the secret, not a secret */ t('automations.settings.webhook_copy_secret', 'Copy secret')}
-                    className="p-1 rounded hover:bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]"
+                    className="p-2 rounded hover:bg-[var(--bg-tertiary)] text-[var(--text-secondary)]"
                 >
                     {ctl.copied === `secret-${rowId}` ? <Check size={14} /> : <Copy size={14} />}
                 </button>
             </div>
-            <div className="text-[var(--text-tertiary)]">
+            <div className="text-[var(--text-secondary)]">
                 {onceText}
             </div>
         </div>

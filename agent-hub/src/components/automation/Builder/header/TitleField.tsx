@@ -66,7 +66,11 @@ export default function TitleField({ title, scope = null, onRename, onExitScope,
                     <span className="text-[14px] text-[var(--text-tertiary)] flex-shrink-0">/</span>
                 </>
             )}
-            {editing ? (
+            {!onRename ? (
+                <span title={displayTitle || untitled} className="text-sm font-semibold text-[var(--text-primary)] truncate min-w-0">
+                    {displayTitle || untitled}
+                </span>
+            ) : editing ? (
                 <input
                     ref={inputRef}
                     value={draft}

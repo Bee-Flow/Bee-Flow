@@ -55,6 +55,7 @@ async function withPatched(fn) {
     const rec = { resume: /** @type {any[]} */ ([]), bells: /** @type {any[]} */ ([]), dispatched: /** @type {any[]} */ ([]) };
     /** @type {Array<[Record<string, any>, string, any]>} */
     const patches = [
+        [automationStore, 'withdrawApproval', async () => ({ cancelled: { ...TEST_APPROVAL, status: 'cancelled' }, closedRun: { ...RUN, status: 'cancelled' } })],
         [automationStore, 'decideApproval', async (/** @type {string} */ _id, /** @type {any} */ p) => ({ ...TEST_APPROVAL, ...p })],
         [automationStore, 'appendApprovalAudit', async () => {}],
         [automationStore, 'getApproval', async () => TEST_APPROVAL],
@@ -136,4 +137,16 @@ test('a test announcement keeps only the tester and the owner, and says Test onc
     assert.deepEqual(out.recipientIds, ['tester', 'owner']);
     assert.equal(out.title, 'Test: already marked');
     assert.equal(testAnnouncement(TEST_APPROVAL, [], 'Approval expired').title, 'Test: Approval expired');
+});
+
+test('a past organisation and a different paused step no longer admit a decision', async () => {
+    const former = { ...viewer('tester'), orgId: 'other' };
+    assert.equal(canDecide(TEST_APPROVAL, former), false);
+    assert.equal(require('./approvalRulebook').canView(TEST_APPROVAL, former), false);
+    await withPatched(async (rec) => {
+        const run = { ...RUN, awaitingStepId: 'ap_2' };
+        const { code } = await decide({ approval: TEST_APPROVAL, run, deciderId: 'tester', decision: 'approve', source: 'studio' });
+        assert.equal(code, 409);
+        assert.equal(rec.resume.length, 0);
+    });
 });

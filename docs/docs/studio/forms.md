@@ -4,38 +4,22 @@ title: Forms
 
 # Forms
 
-A form is **the front of an automation**: whoever fills it in starts it. Studio → Forms is
-the *directory* of every form published in the organisation — which ones are actually
-live, whether anything is coming in, and which automation is behind each one.
+Submitting a form starts an automation. In **Studio → Forms** you can see which forms are live, review responses you can access, and open the workflow that handles each submission.
 
-URL: `/app/studio/forms`. A form opens on its own **Form page** at
-`/app/studio/forms/<automation id>[/<tab>]` — addressed by the id of the *automation* behind
-it, never by the form's public URL token. That token is the form's whole credential, and
-a route carrying it would write it into the address bar, the history and every
-screenshot of this screen. For the same reason Forms is absent from Studio's "recently
-edited" panel and from Studio search.
+The Community edition includes forms. For the Studio editor your organisation must enable Automations and grant both **Use Forms** and **Use Automations**. The list at `/app/forms` is for people filling in a form. You need **Use Forms** to browse it. The form's audience decides who can actually submit it. Reading the responses requires a separate grant on the answers table.
 
-**Tier:** Community. The section is gated on `automations`, exactly like Automations
-and Datatables, because it is the same server mount (`/api/automation`, and
-`GET /forms` carries no extra gate). `automations` is part of the free Community core.
+The Studio address `/app/studio/forms/<automation id>[/<tab>]` uses the workflow ID. The link a visitor receives contains a separate token. Keep that token out of Studio navigation, history, screenshots, and search results.
 
-## A directory, not an editor
-
-This is the deviation worth knowing before anything else: **a form is not an object of
-its own in this product.**
+## How a form connects to a workflow
 
 - What a visitor fills in is declared on an automation's **trigger**
   (`trigger.kind === 'form'`).
 - The pages after page one are **`form_page` steps** in that same automation.
 - The public **address** is a row the server mints whenever such a trigger is saved.
 
-Three places, one automation. The Form page is a *view* on that automation, not a second
-document: its Questions tab edits the trigger's form declaration and saves it through
-the ordinary automation save (one validation pipeline, one version history), and **Open
-the automation** is always one click away for what the page does not do — the pages after
-page one, and the steps.
+The **Questions** tab saves the first page through the workflow's normal validation and version history. Select a later page by name to open its step in the automation. **Open the automation** takes you to the full graph.
 
-**New form** asks one thing before anything exists: *what happens with the answers?*
+Choose what should happen to the answers when you select **New form**.
 
 - **Collect answers in a table** (the default, recommended) creates the automation with
   `trigger.form.collect: true`. The server creates an answers table on that same save
@@ -120,10 +104,9 @@ Four tabs for the owner — **Questions · Share · Answers · Settings** — an
 form inline, shows the same three-valued status pill as the directory, copies the link
 (or opens it in a new tab) and, for the owner, opens the automation.
 
-- **Questions** is the same field editor the automation builder uses, with a sticky
-  Save/Discard bar and, above it, **Build it with AI** (below). Leaving with unsaved
-  changes asks first — on a tab switch and on the browser's own leave. A multi-page
-  form says how many more pages there are and sends you to the automation to edit them.
+- **Questions** uses the same editor as the automation builder. Save or discard your changes before switching tabs, opening a step or leaving the page. If you continue typing while the save is in progress, the new edits remain in your draft.
+- If someone changes the workflow at the same time, compare the saved version with your changes. **Combine changes** keeps edits to different settings. When both people altered the same settings, **Keep my changes** uses your values for those settings. The question list, including its order, is kept together. Review the resulting draft and select **Save**. Choosing **Discard my changes and reload** replaces your local edits with the latest saved form.
+- Publishing checks the saved version you reviewed. Save outstanding edits before publishing. A change made elsewhere while the editor is open requires a fresh review.
 - **Share** creates or rotates the link, sets *who can fill it in* (people and groups
   of the organisation, or the whole organisation — see *The address*), and, when the
   form collects, wraps the answers table's sharing card: *sharing the table is sharing
@@ -131,8 +114,8 @@ form inline, shows the same three-valued status pill as the directory, copies th
   who may read the answers. The same tab makes a [test link](#the-test-link).
 - **Settings** holds the *Live* toggle (it runs the automation's full validation and shows
   the reason when it refuses), the *Collect answers in a table* toggle, a link to the
-  table's data-and-retention settings, and the danger zone. Deleting the form deletes
-  the automation; the answers table stays.
+  table's data-and-retention settings, and the danger zone. Deleting the form also deletes
+  the automation. The answers table stays.
 
 ## The test link
 

@@ -13,7 +13,7 @@ import { shortAppLabel, uiDescription } from './appLabels';
 import { codeItemFor, gated, localised, NOT_INSIDE_A_LAYER } from './gating';
 import {
     additionalTriggerItems, AI_ITEMS, COLLECTION_ITEMS, CREATE_LAYER_ITEM, DATA_ITEMS, FLOW_CONTROL_ITEMS,
-    INTEGRATION_ITEMS, LAYER_OUTPUT_ITEM, PEOPLE_ITEMS, TRIGGERS,
+    INTEGRATION_ITEMS, LAYER_OUTPUT_ITEM, PEOPLE_ITEMS, triggersFor,
 } from './items';
 import { isStepIcon } from './stepIcons';
 import type { PaletteApp, PaletteBlock, PaletteCatalog, PaletteGroup, PaletteItem, PaletteLayer, PaletteScope, PaletteSection } from './types';
@@ -191,12 +191,12 @@ export function scopeBlocks({ catalog = null, isBlockRoot = false }: PaletteScop
  */
 export function buildStepGroups(scope: PaletteScope = {}): PaletteGroup[] {
     const { t } = scope;
-    if (scope.mode === 'trigger') return [{ key: 'triggers', title: groupTitle('triggers', t), items: TRIGGERS.map((it) => localised(it, t)) }];
+    if (scope.mode === 'trigger') return [{ key: 'triggers', title: groupTitle('triggers', t), items: triggersFor(scope.catalog).map((it) => localised(it, t)) }];
     const flowlets = flowletItems(scope);
     const blocks = scopeBlocks(scope);
     const offerTriggers = !scope.inLayer && !scope.isBlockRoot;
     const groups: PaletteGroup[] = [
-        ...(offerTriggers ? [{ key: 'triggers', title: groupTitle('triggers', t), items: additionalTriggerItems().map((it) => localised(it, t)) }] : []),
+        ...(offerTriggers ? [{ key: 'triggers', title: groupTitle('triggers', t), items: additionalTriggerItems(scope.catalog).map((it) => localised(it, t)) }] : []),
         { key: 'ai', title: groupTitle('ai', t), items: AI_ITEMS.map((it) => localised(it, t)) },
         { key: 'action', title: groupTitle('action', t), kind: 'apps', categories: orderedAppCategories(scope.catalog) },
         { key: 'flow', title: groupTitle('flow', t), kind: 'sections', sections: flowSections(scope) },

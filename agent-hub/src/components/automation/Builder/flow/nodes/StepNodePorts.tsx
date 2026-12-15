@@ -6,12 +6,15 @@ import type { BottomPort, SourceHandleSpec } from './StepNodeBase.types';
 /**
  * A branch port label. The node's family colour by default (a condition's
  * `match`/`otherwise`, a guard's `personal data`/`clean`), `--error` for an
- * on-error port, and a quiet italic for the catch-all `default`.
+ * on-error port, with a neutral tint for the catch-all `default`.
  */
 function branchToneStyle(tone: string, familyColor: string): React.CSSProperties {
-    if (tone === 'error') return { background: 'var(--bg-card)', color: 'var(--error)', border: '1.5px solid var(--error)' };
-    if (tone === 'default') return { background: 'var(--bg-card)', color: 'var(--text-tertiary)', border: '1px solid var(--border-default)', fontStyle: 'italic' };
-    return { background: 'var(--bg-card)', color: familyColor, border: `1.5px solid ${familyColor}` };
+    const tint = tone === 'error' ? 'var(--error-ink)' : tone === 'default' ? 'var(--text-secondary)' : familyColor;
+    return {
+        background: `color-mix(in srgb, ${tint} 7%, var(--bg-card))`,
+        color: `color-mix(in srgb, ${tint} 78%, var(--text-primary))`,
+        border: `1px solid color-mix(in srgb, ${tint} 38%, var(--border-default))`,
+    };
 }
 
 interface SourcePortsProps {
@@ -49,8 +52,8 @@ export function SourcePorts({ branchHandles, handleClass, far, familyColor, sour
                         />
                         {!far && (
                             <span
-                                className="absolute pointer-events-none -translate-y-1/2 max-w-[120px] truncate text-[10px] font-bold leading-3 px-2 py-0.5 rounded-full"
-                                style={{ left: 'calc(100% - 24px)', top, ...branchToneStyle(h.tone, familyColor) }}
+                                className="absolute pointer-events-none -right-5 -translate-y-1/2 max-w-[72px] truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-[13px]"
+                                style={{ top, ...branchToneStyle(h.tone, familyColor) }}
                                 title={h.label}
                             >
                                 {h.label}
@@ -64,7 +67,7 @@ export function SourcePorts({ branchHandles, handleClass, far, familyColor, sour
 }
 
 interface ToolPortProps {
-    bottomPort: BottomPort;
+    bottomPort: BottomPort | null;
     nodeId: string;
     far: boolean;
     familyColor: string;
@@ -78,43 +81,43 @@ interface ToolPortProps {
  * elements, and this IS the target.
  */
 export function ToolPort({ bottomPort, nodeId, far, familyColor, portsRow }: ToolPortProps) {
+    // A read-only canvas still has links to its agent, skills and knowledge.
+    // Only the tool handle and its drop target depend on bottomPort.
+    const chip = bottomPort && (
+        <span
+            data-tool-port={nodeId}
+            title={bottomPort.hint || undefined}
+            className={`${portsRow ? 'relative shrink-0' : 'absolute left-1/2 -translate-x-1/2 z-10'} inline-flex items-center gap-1 px-2 text-[10px] font-semibold whitespace-nowrap leading-4`}
+            style={{
+                bottom: portsRow ? undefined : -17,
+                borderRadius: '0 0 8px 8px',
+                border: `1px solid ${bottomPort.active ? 'var(--text-primary)' : familyColor}`,
+                borderTop: 0,
+                background: bottomPort.active ? 'var(--bg-tertiary)' : 'var(--bg-card)',
+                color: bottomPort.active ? 'var(--text-primary)' : familyColor,
+            }}
+        >
+            {bottomPort.label}
+        </span>
+    );
     return (
         <>
-            <Handle
-                type="source"
-                id={bottomPort.handleId}
-                position={Position.Bottom}
-                isConnectable={false}
-                className="!w-2.5 !h-2.5 !rounded-full !border-2 !bg-[var(--bg-primary)] !border-[var(--text-tertiary)] !opacity-70"
-                style={{ bottom: -5 }}
-            />
-            {!far && (() => {
-                const toolChip = (
-                    <span
-                        data-tool-port={nodeId}
-                        title={bottomPort.hint || undefined}
-                        className={`${portsRow ? 'relative' : 'absolute left-1/2 -translate-x-1/2 z-10'} inline-flex items-center gap-1 px-2 text-[10px] font-semibold whitespace-nowrap leading-4`}
-                        style={{
-                            bottom: portsRow ? undefined : -17,
-                            borderRadius: '0 0 8px 8px',
-                            border: `1px solid ${bottomPort.active ? 'var(--text-primary)' : familyColor}`,
-                            borderTop: 0,
-                            background: bottomPort.active ? 'var(--bg-tertiary)' : 'var(--bg-card)',
-                            color: bottomPort.active ? 'var(--text-primary)' : familyColor,
-                        }}
-                    >
-                        {bottomPort.label}
-                    </span>
-                );
-                // With a ports row (an AI step's agent / skill /
-                // knowledge), the tool port is the row's last chip.
-                return portsRow ? (
-                    <div className="absolute left-1/2 -translate-x-1/2 bottom-[-17px] z-10 flex items-start gap-1" data-testid="node-ports-row">
-                        {portsRow}
-                        {toolChip}
-                    </div>
-                ) : toolChip;
-            })()}
+            {bottomPort && (
+                <Handle
+                    type="source"
+                    id={bottomPort.handleId}
+                    position={Position.Bottom}
+                    isConnectable={false}
+                    className="!w-2.5 !h-2.5 !rounded-full !border-2 !bg-[var(--bg-primary)] !border-[var(--text-tertiary)] !opacity-70"
+                    style={{ bottom: -5 }}
+                />
+            )}
+            {!far && (portsRow ? (
+                <div className="absolute left-1/2 -translate-x-1/2 bottom-[-17px] z-10 flex w-max max-w-full items-start gap-1" data-testid="node-ports-row">
+                    {portsRow}
+                    {chip}
+                </div>
+            ) : chip)}
         </>
     );
 }

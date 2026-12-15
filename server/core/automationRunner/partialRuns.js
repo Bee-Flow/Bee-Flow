@@ -24,7 +24,6 @@ const { buildLinearEdges } = require('./engine');
 const { seedReplayState } = require('./replaySeeding');
 const { planPartialExecution, seedOptions, emptyPlan, executePartial: runSeeded } = require('./partialRunPlan');
 const execution = require('./execution');
-const { resolveTriggerPayload } = execution;
 const { automationForRun } = require('./definitionForRun');
 const { runTriggerOnly } = require('./partialTriggerRun');
 // How a root partial run enters: which trigger, and with which payload (RM-8).
@@ -99,6 +98,21 @@ function findStepInLoopBody(def, stepId) {
     return { chain, prefix: `${parts.slice(0, -1).join('/')}/`, localId, body: steps };
 }
 
+/**
+ * All partial executions honour the same pins. False, zero and empty
+ * strings are legitimate outputs. A pin supersedes the old run version.
+ * @param {DefStep[]} steps
+ * @param {Record<string, unknown>} replayState
+ * @param {Record<string, unknown>} staleFrom
+ */
+function applyPinnedOutputs(steps, replayState, staleFrom) {
+    for (const step of steps) {
+        if (step?.pinnedOutput == null) continue;
+        replayState[step.id] = { output: step.pinnedOutput, status: 'success' };
+        delete staleFrom[step.id];
+    }
+}
+
 /** Cheap heuristic: does anything in these steps bind a `loop.<var>` value? */
 function _referencesLoopVar(steps) {
     try { return /\bloop\.[A-Za-z_]/.test(JSON.stringify(steps || [])); }
@@ -129,7 +143,7 @@ function _referencesLoopVar(steps) {
  * user clicked, and so the root partial-run seeding keeps ignoring it (it filters
  * out rows that carry a parent).
  */
-async function runPartialInLoopBody(automation, { chain, prefix, localId, body }, { mode = 'only', triggerKind = 'manual', triggerPayload = null, startedByUserId = null, seed = seedOptions(), onRunCreated = null } = {}) {
+async function runPartialInLoopBody(automation, { chain, prefix, localId, body }, { mode = 'only', triggerKind = 'manual', triggerPayload = null, startedByUserId = null, seed = seedOptions(), onRunCreated = null, startRequestId = null } = {}) {
     const def = automation.definition || {};
     const rootStepIds = new Set((def.steps || []).map(s => s?.id).filter(Boolean));
     const bodyStepIds = new Set(body.map(s => s?.id).filter(Boolean));
@@ -151,12 +165,7 @@ async function runPartialInLoopBody(automation, { chain, prefix, localId, body }
         { viewerUserId: startedByUserId, seedRunId: seed.seedRunId },
     );
     // Pins win over history — on the steps around the loop and inside the body.
-    for (const s of [...(def.steps || []), ...body]) {
-        if (s?.pinnedOutput !== undefined && s?.pinnedOutput !== null) {
-            replayState[s.id] = { output: s.pinnedOutput, status: 'success' };
-            delete staleFrom[s.id];
-        }
-    }
+    applyPinnedOutputs([...(def.steps || []), ...body], replayState, staleFrom);
 
     // The trigger payload of the most recent real run, so a body step that binds
     // `trigger.output.*` resolves to something real rather than to undefined.
@@ -166,7 +175,7 @@ async function runPartialInLoopBody(automation, { chain, prefix, localId, body }
     // trigger, exactly as a root-level builder run does. A body step that binds
     // `trigger.output.*` is the same step whether you run it from inside the
     // loop or from the canvas root, so it must see the same payload either way.
-    if (payload == null) payload = resolveTriggerPayload({ trigger: def.trigger, triggerKind, mode: 'live' });
+    if (payload == null) payload = execution.resolveTriggerPayload({ trigger: def.trigger, triggerKind, mode: 'live' });
     const runVars = await runVarsFor(automation);
 
     // ── rebuild the iteration ──
@@ -220,7 +229,7 @@ async function runPartialInLoopBody(automation, { chain, prefix, localId, body }
         stepRecord: { prefix, parentStepId: prefix.slice(0, -1), suppress: false },
         // Profile scope; no stop bound (a resume has no synthetic definition).
         partial: { mode, targetStepId: localId, scope: /** @type {'loop'} */ ('loop') },
-        onRunCreated,
+        onRunCreated, startRequestId,
     };
     if (mode === 'only') {
         opts.onlyStepId = localId;
@@ -268,7 +277,7 @@ async function runPartialInLoopBody(automation, { chain, prefix, localId, body }
  * own bare ids, so the inspector finds the target step record by its id.
  * @param {string} stepId
  */
-async function runPartialInLayer(automation, { layerKey, layer }, stepId, { mode = 'only', triggerKind = 'manual', triggerPayload = null, recordPrefix = '', startedByUserId = null, seed = seedOptions(), onRunCreated = null } = {}) {
+async function runPartialInLayer(automation, { layerKey, layer }, stepId, { mode = 'only', triggerKind = 'manual', triggerPayload = null, recordPrefix = '', startedByUserId = null, seed = seedOptions(), onRunCreated = null, startRequestId = null } = {}) {
     const def = automation.definition || {};
     const isLayerTrigger = layer.trigger?.id === stepId;
     const layerStepIds = new Set((layer.steps || []).map(s => s?.id).filter(Boolean));
@@ -319,7 +328,7 @@ async function runPartialInLayer(automation, { layerKey, layer }, stepId, { mode
     // supplied anything — so it is resolved through the same gate. Applied
     // before the input-only branch below so both it and the full layer run see
     // the sample; a real caller's input, replayed above, still wins.
-    layerInput = resolveTriggerPayload({ trigger: layer.trigger, triggerPayload: layerInput, triggerKind, mode: 'live' });
+    layerInput = execution.resolveTriggerPayload({ trigger: layer.trigger, triggerPayload: layerInput, triggerKind, mode: 'live' });
 
     // Trigger-only run on the flowlet input: synthesize a run whose single
     // recorded step IS the input (its payload is its output), mirroring the
@@ -335,6 +344,7 @@ async function runPartialInLayer(automation, { layerKey, layer }, stepId, { mode
             triggerKind,
             triggerPayload: layerInput || {},
             mode: 'live',
+            startedByUserId, startRequestId, isTest: true,
             parentRunId,
         });
         const output = layerInput || {};
@@ -368,12 +378,7 @@ async function runPartialInLayer(automation, { layerKey, layer }, stepId, { mode
     }
 
     // Pinned outputs on the layer's steps override historical replay.
-    for (const s of (layer.steps || [])) {
-        if (s?.pinnedOutput !== undefined && s?.pinnedOutput !== null) {
-            replayState[s.id] = { output: s.pinnedOutput, status: 'success' };
-            delete staleFrom[s.id];
-        }
-    }
+    applyPinnedOutputs(layer.steps || [], replayState, staleFrom);
 
     // The layer becomes the top-level definition; keep nested flowlets
     // resolvable and document-level vars visible.
@@ -402,7 +407,7 @@ async function runPartialInLayer(automation, { layerKey, layer }, stepId, { mode
         stepRecord: recordPrefix ? { prefix: recordPrefix, parentStepId: recordPrefix.slice(0, -1), suppress: false } : null,
         // Profile scope; no stop bound (a resume has no synthetic definition).
         partial: { mode, targetStepId: stepId, scope: /** @type {'layer'} */ ('layer') },
-        onRunCreated,
+        onRunCreated, startRequestId,
     };
     // "From the flowlet input" → run the whole layer downstream of its trigger.
     if (isLayerTrigger && mode === 'from') {
@@ -482,7 +487,7 @@ async function forPartialRun(automation, triggerKind) {
 /**
  * @param {string} stepId
  */
-async function runPartial(automation, stepId, { mode = 'only', triggerKind = 'manual', triggerPayload = null, rootStepId = null, startedByUserId = null, seedRunId = null, allowLiveUpstream = false, confirmSideEffects = false, planOnly = false, onRunCreated = null } = {}) {
+async function runPartial(automation, stepId, { mode = 'only', triggerKind = 'manual', triggerPayload = null, rootStepId = null, startedByUserId = null, seedRunId = null, allowLiveUpstream = false, confirmSideEffects = false, planOnly = false, onRunCreated = null, startRequestId = null } = {}) {
     if (!stepId) throw new Error('runPartial: stepId is required');
     const seed = seedOptions({ seedRunId, allowLiveUpstream, confirmSideEffects, planOnly }, mode);
     automation = await forPartialRun(automation, triggerKind);
@@ -506,7 +511,7 @@ async function runPartial(automation, stepId, { mode = 'only', triggerKind = 'ma
         // '<loopId>/<stepId>', and they are not nodes of the root DAG.
         const inLoop = findStepInLoopBody(def, stepId);
         if (inLoop) {
-            return runPartialInLoopBody(automation, inLoop, { mode, triggerKind, triggerPayload, startedByUserId, seed, onRunCreated });
+            return runPartialInLoopBody(automation, inLoop, { mode, triggerKind, triggerPayload, startedByUserId, seed, onRunCreated, startRequestId });
         }
         // The step may live inside a flowlet/layer — those aren't nodes of the
         // root DAG either, so run the layer's own sub-graph with this step as
@@ -524,7 +529,7 @@ async function runPartial(automation, stepId, { mode = 'only', triggerKind = 'ma
             recordPrefix = stepId.slice(0, stepId.lastIndexOf('/') + 1);
         }
         if (inLayer) {
-            return runPartialInLayer(automation, inLayer, layerTargetId, { mode, triggerKind, triggerPayload, recordPrefix, startedByUserId, seed, onRunCreated });
+            return runPartialInLayer(automation, inLayer, layerTargetId, { mode, triggerKind, triggerPayload, recordPrefix, startedByUserId, seed, onRunCreated, startRequestId });
         }
         // The id comes from the caller (the canvas, a builder tool): a 404 they can read, not a 500.
         throw new HttpError(404, 'step_not_found', 'Step not found in this automation.');
@@ -536,11 +541,11 @@ async function runPartial(automation, stepId, { mode = 'only', triggerKind = 'ma
     // dispatchStep, so pinning is how you keep one from re-running.
     if (mode === 'upTo') {
         // `partial`: the profile keeps the bound across a pause on the way (RM-1).
-        const opts = { triggerKind, triggerPayload, mode: 'live', rootStepId: root, startedByUserId, partial: { mode: /** @type {'upTo'} */ ('upTo'), targetStepId: stepId, scope: /** @type {'root'} */ ('root') }, onRunCreated };
+        const opts = { triggerKind, triggerPayload, mode: 'live', rootStepId: root, startedByUserId, partial: { mode: /** @type {'upTo'} */ ('upTo'), targetStepId: stepId, scope: /** @type {'root'} */ ('root') }, onRunCreated, startRequestId };
         // Stopping "after the trigger" is the whole flow's first step and has
         // no meaning as a partial run; treat it as the trigger-only case.
         if (!isTrigger) opts.untilStepId = stepId;
-        else return runPartial(automation, stepId, { mode: 'only', triggerKind, triggerPayload, startedByUserId, ...seed });
+        else return runPartial(automation, stepId, { mode: 'only', triggerKind, triggerPayload, startedByUserId, startRequestId, ...seed });
         return executeAutomation(automation, opts);
     }
 
@@ -550,7 +555,7 @@ async function runPartial(automation, stepId, { mode = 'only', triggerKind = 'ma
     if (isTrigger && mode === 'only') {
         // Nothing executes downstream, so there is nothing to seed or confirm.
         if (seed.planOnly) return { rerunPlan: emptyPlan(seed) };
-        return runTriggerOnly({ automation, triggerId, triggerNode, triggerPayload, triggerKind, startedByUserId });
+        return runTriggerOnly({ automation, triggerId, triggerNode, triggerPayload, triggerKind, startedByUserId, startRequestId });
     }
 
     // Seed replay from RECENT prior LIVE runs' persisted step rows — the most
@@ -570,12 +575,7 @@ async function runPartial(automation, stepId, { mode = 'only', triggerKind = 'ma
         { viewerUserId: startedByUserId, seedRunId: seed.seedRunId },
     );
     // Pinned outputs override historical replay so the user's "Pin" wins.
-    for (const s of steps) {
-        if (s.pinnedOutput !== undefined && s.pinnedOutput !== null) {
-            replayState[s.id] = { output: s.pinnedOutput, status: 'success' };
-            delete staleFrom[s.id];
-        }
-    }
+    applyPinnedOutputs(steps, replayState, staleFrom);
 
     const replayed = replayedTriggerPayload({ triggerPayload, seedRunId: seed.seedRunId, runsWindow, enteredTrigger: enteredTriggerOf(def, root) });
     const opts = {
@@ -590,7 +590,7 @@ async function runPartial(automation, stepId, { mode = 'only', triggerKind = 'ma
         startedByUserId,
         // Profile scope: 'only' keeps its target as the stop bound across a pause (RM-1, F3).
         partial: { mode: /** @type {PartialMode} */ (mode), targetStepId: isTrigger ? null : stepId, scope: /** @type {'root'} */ ('root') },
-        onRunCreated,
+        onRunCreated, startRequestId,
     };
     // "From trigger" → run the whole automation downstream of the trigger.
     // Treating it as a normal run (no fromStepId/onlyStepId) is the cleanest

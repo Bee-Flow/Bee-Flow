@@ -70,7 +70,7 @@ function Advanced({ editor, listMode, ops }: { editor: StepEditorProps; listMode
                 testID="set-works-on"
             />
             {listMode && ops.length > 0 ? <Note>{t('automations.set_editors.switching_to_the_whole_run_also', 'Switching to “The whole run” also removes the table tools.')}</Note> : null}
-            {listMode && draft.arrayRef ? <Source editor={editor} hint={t('mobile.flow.set.source_hint', 'Detected from the step above. The fields are computed for each row of this list.')} /> : null}
+            {listMode && draft.arrayRef ? <Source editor={editor} hint={t('automation_canvas.list_hint', 'This step calculates the fields for each row in the list.')} /> : null}
             {!listMode ? <SpecFields editor={editor} fields={[FOR_EACH]} /> : null}
             {listMode && step.forEach ? <Warn>{t('automations.set_editors.list_mode_replaces_run_once_per', 'List mode replaces “Run once per item” — saving removes the old per-item setting.')}</Warn> : null}
         </Band>
@@ -94,12 +94,12 @@ export function SetEditor(editor: StepEditorProps) {
         );
     return (
         <>
-            {listMode && !draft.arrayRef ? <Source editor={editor} hint={t('mobile.flow.set.no_source', 'This step has no list to work through yet — pick the step whose results it should edit.')} /> : null}
+            {listMode && !draft.arrayRef ? <Source editor={editor} hint={t('automation_canvas.pick_source', 'Choose a list from a previous step to edit its rows.')} /> : null}
             <Band editor={editor} sectionKey="fields" title={listMode ? t('mobile.flow.set.fields_each_row', 'Fields added to each row') : t('automations.mapping.fields', 'Fields')} defaultOpen>
                 <Note>
                     {listMode
-                        ? t('mobile.flow.set.fields_each_row_hint', 'Every row keeps its own data. The fields below are worked out for each row — reuse a name to overwrite that column.')
-                        : t('mobile.flow.set.fields_hint', 'One record, built field by field.')}
+                        ? t('automation_canvas.row_fields_hint', 'Each row keeps its data. Reuse a column name to replace its value.')
+                        : t('automation_canvas.single_fields_hint', 'Build one record by adding fields.')}
                 </Note>
                 {scoped(<RowsEditor value={recordOf(draft.fields)} onChange={(next) => set('fields', next)} keepEmpty disabled={ctx.disabled} testID="set-fields" />)}
                 <JsonExtract

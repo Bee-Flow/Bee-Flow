@@ -18,7 +18,7 @@
 
 'use strict';
 
-const { test, before, after } = require('node:test');
+const { test, before, after, mock } = require('node:test');
 const assert = require('node:assert');
 const { usePglitePool } = require('../../testUtils/pglitePool');
 
@@ -48,6 +48,14 @@ const RUN_TWO = '018f6a2e-0000-7000-8000-00000000000b';
 const STEP_JOB = '018f6a2e-0000-7000-8000-0000000000c1';
 
 before(async () => {
+    // Run the comparison as an active, entitled importer in the destination organisation.
+    await require('../../stores/userStore').initDB();
+    await pg.query(`INSERT INTO users (id, username, status, "organizationId") VALUES ($1, $1, 'active', $2)`, [ctx.userId, ctx.organizationId]);
+    const entitlements = require('../../core/entitlements/entitlements');
+    const original = entitlements.hasCapability;
+    mock.method(entitlements, 'hasCapability', (cap, owner) => cap === 'automations'
+        ? Promise.resolve(owner.userId === ctx.userId && owner.orgId === ctx.organizationId)
+        : original(cap, owner));
     await automationStore.initDB();
     // The runner's ports (code sandbox, output schemas, …), as boot registers them.
     require('../../automation/runnerPorts');

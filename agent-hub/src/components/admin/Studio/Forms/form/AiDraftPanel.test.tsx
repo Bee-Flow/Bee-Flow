@@ -1,4 +1,5 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AiDraftPanel, { isBlankForm } from './AiDraftPanel';
@@ -41,9 +42,8 @@ describe('<AiDraftPanel>', () => {
         await user.click(screen.getByTestId('form-ai-run'));
         await waitFor(() => expect(onApply).toHaveBeenCalledWith(DRAFT.form));
         expect(api.draftForm).toHaveBeenCalledWith({ mode: 'create', brief: 'A vacation request form', current: BLANK });
-        expect((await screen.findByTestId('form-ai-done')).textContent).toContain('2 questions drafted');
-        // the parent adopts the draft; the next ask is a change
         rerender(<AiDraftPanel form={DRAFT.form} onApply={onApply} />);
+        expect((await screen.findByTestId('form-ai-done')).textContent).toContain('2 questions drafted');
         expect(screen.getByRole('button', { name: /Change the questions/ })).toBeTruthy();
     });
 
@@ -51,6 +51,11 @@ describe('<AiDraftPanel>', () => {
         const user = userEvent.setup();
         const onApply = vi.fn();
         render(<AiDraftPanel form={FILLED} onApply={onApply} />);
+        const toggle = screen.getByRole('button', { name: 'Build it with AI' });
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.getByTestId('form-ai-text')).not.toBeVisible();
+        await user.click(toggle);
+        expect(screen.getByTestId('form-ai-text')).toBeVisible();
         expect(screen.getByRole('radio', { name: 'Change the current questions' }).getAttribute('aria-checked')).toBe('true');
         await user.clear(screen.getByTestId('form-ai-text'));
         await user.type(screen.getByTestId('form-ai-text'), 'add a phone number');
@@ -62,6 +67,7 @@ describe('<AiDraftPanel>', () => {
     it('"Start over" on a filled form sends a brief instead', async () => {
         const user = userEvent.setup();
         render(<AiDraftPanel form={FILLED} onApply={vi.fn()} />);
+        await user.click(screen.getByRole('button', { name: 'Build it with AI' }));
         await user.click(screen.getByRole('radio', { name: 'Start over from a description' }));
         await user.clear(screen.getByTestId('form-ai-text'));
         await user.type(screen.getByTestId('form-ai-text'), 'something new');
@@ -72,10 +78,13 @@ describe('<AiDraftPanel>', () => {
     it('Undo puts back exactly what the editor held before the draft', async () => {
         const user = userEvent.setup();
         const onApply = vi.fn();
-        render(<AiDraftPanel form={FILLED} onApply={onApply} />);
+        const { rerender } = render(<AiDraftPanel form={FILLED} onApply={onApply} />);
+        await user.click(screen.getByRole('button', { name: 'Build it with AI' }));
         await user.clear(screen.getByTestId('form-ai-text'));
         await user.type(screen.getByTestId('form-ai-text'), 'shorter');
         await user.click(screen.getByTestId('form-ai-run'));
+        await waitFor(() => expect(onApply).toHaveBeenCalledWith(DRAFT.form));
+        rerender(<AiDraftPanel form={DRAFT.form} onApply={onApply} />);
         await screen.findByTestId('form-ai-done');
         await user.click(screen.getByTestId('form-ai-undo'));
         expect(onApply).toHaveBeenLastCalledWith(FILLED);
@@ -100,6 +109,45 @@ describe('<AiDraftPanel>', () => {
             expect((await screen.findByRole('alert')).textContent).toMatch(re);
             expect((screen.getByTestId('form-ai-text') as HTMLInputElement).value).toBe('a brief');
         }
+    });
+
+    it('keeps a manual change made while the model is drafting and lets the author retry', async () => {
+        const user = userEvent.setup();
+        const onApply = vi.fn();
+        let finish!: () => void;
+        api.draftForm.mockImplementationOnce(() => new Promise(resolve => {
+            finish = () => resolve({ draft: DRAFT });
+        }));
+        const { rerender } = render(<AiDraftPanel form={BLANK} onApply={onApply} />);
+        await user.type(screen.getByTestId('form-ai-text'), 'Holiday form');
+        await user.click(screen.getByTestId('form-ai-run'));
+        const latest = { ...FILLED, title: 'Manual correction' };
+        rerender(<AiDraftPanel form={latest} onApply={onApply} />);
+        await act(async () => { finish(); });
+        expect(onApply).not.toHaveBeenCalled();
+        expect(screen.getByRole('alert').textContent).toMatch(/changed/i);
+        expect(screen.getByTestId('form-ai-text')).toHaveValue('Holiday form');
+        await user.click(screen.getByTestId('form-ai-run'));
+        expect(api.draftForm).toHaveBeenLastCalledWith(expect.objectContaining({ current: latest }));
+        expect(onApply).toHaveBeenCalledTimes(1);
+    });
+
+    it('never offers a stale undo after new manual changes', async () => {
+        const onApply = vi.fn();
+        const { rerender } = render(<AiDraftPanel form={BLANK} onApply={onApply} seed="A holiday form" />);
+        await waitFor(() => expect(onApply).toHaveBeenCalled());
+        rerender(<AiDraftPanel form={DRAFT.form} onApply={onApply} />);
+        expect(screen.getByTestId('form-ai-undo')).toBeEnabled();
+        rerender(<AiDraftPanel form={{ ...DRAFT.form, title: 'Manual revision' }} onApply={onApply} />);
+        expect(screen.queryByTestId('form-ai-undo')).toBeNull();
+        expect(screen.queryByTestId('form-ai-done')).toBeNull();
+    });
+
+    it('applies a parked request once under Strict Mode', async () => {
+        const onApply = vi.fn();
+        render(<StrictMode><AiDraftPanel form={BLANK} onApply={onApply} seed="A holiday form" /></StrictMode>);
+        await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
+        expect(api.draftForm).toHaveBeenCalledTimes(1);
     });
 
     it('a parked brief runs once by itself', async () => {

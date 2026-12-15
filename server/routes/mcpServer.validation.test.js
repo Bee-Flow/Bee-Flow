@@ -52,6 +52,7 @@ const MOCKS = {
     '../auth/permissions': { hasPermission: async (userId, permission) => userId === 'u1' && permission === 'manage_apps' },
     '../appStudio/mcpBuilder': builder('studio'),
     '../automation/mcpBuilder': builder('automations'),
+    '../automation/builderAccess': { canBuildAutomations: async userId => userId === 'u1' },
     '../core/entitlements/entitlements': { hasCapability: async () => true },
     '../core/entitlements/betaFeatures': { userHasBetaFeature: async () => true },
     '../stores/userStore': { getUser: async () => ({ organizationId: 'org1' }) },

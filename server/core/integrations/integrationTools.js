@@ -115,6 +115,11 @@ async function getIntegrationTools({ userId, session, isAdmin, agentConfig, agen
     const { userOrgId, resolvedUserGroupIds, entSnapshot, effectiveIntegrations, isAppOn } =
         await resolveRuntimeAppGate({ userId, session, isAdmin, extraEnabledApps, enabledAppsOverride });
 
+    // A background automation can read and write on someone's behalf long
+    // after it was authored. Never use the legacy, less restrictive fallback
+    // when the current organisation or group grants cannot be established.
+    if (automationStep && !effectiveIntegrations) throw new Error('Automation permissions are temporarily unavailable.');
+
     const _isToolGranted = perActionGrantFilter(agentConfig);
     const addTools = (toolArray) => {
         for (const tool of toolArray) {

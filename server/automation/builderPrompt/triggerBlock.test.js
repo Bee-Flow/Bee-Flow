@@ -181,7 +181,9 @@ test('the corrections the full prose got wrong stay corrected', () => {
 
 // Every provider a fully connected user can have.
 const ALL_PROVIDERS = buildAppEventProviders({
-    availableAppIds: new Set(['gmail', 'google-calendar', 'google-drive', 'google-sheets', 'google-slides', 'google-contacts', 'google-keep', 'nextcloud', 'outlook', 'msgraph', 'tuya']),
+    availableAppIds: new Set(['gmail', 'google-calendar', 'google-drive', 'google-sheets', 'google-slides', 'google-contacts', 'google-keep',
+        'nextcloud', 'nextcloud-activity', 'nextcloud-notifications', 'nextcloud-calendar', 'nextcloud-forms',
+        'nextcloud-tables', 'nextcloud-talk', 'nextcloud-mail', 'nextcloud-deck', 'outlook', 'ms-calendar', 'onedrive', 'tuya']),
     checks: { support: true, approvals: true, meeting_notes: true },
     publicBaseUrl: true,
 });
@@ -270,6 +272,20 @@ test('per-user lines, full band: the corrections stay corrected', () => {
     assert.ok(!/summaryContains/.test(cal.split(' → ')[0]), 'calendar push carries no summary to filter on');
     assert.match(detailFor(FULL, 'meeting-notes', 'meeting.processed'), /EVERY FINISHED MEETING/);
     assert.match(detailFor(FULL, 'gmail', 'mail.new'), /replyToMessageId: trigger\.output\.messageId/);
+});
+
+test('a partial Nextcloud grant keeps sibling events and tools out of the delivery advice', () => {
+    const only = (/** @type {string} */ app) => renderAppEventProviderLines(
+        buildAppEventProviders({ availableAppIds: new Set([app]), publicBaseUrl: true }));
+    const calendar = only('nextcloud-calendar');
+    assert.match(calendar, /calendar\.event\.upcoming/);
+    assert.doesNotMatch(calendar, /nextcloud_list_shares|file\.new|share\.created|mail\.new|Talk events/);
+    const files = only('nextcloud');
+    assert.match(files, /file\.new/);
+    assert.doesNotMatch(files, /calendar\.event|Talk events|mail\.new/);
+    const talk = only('nextcloud-talk');
+    assert.match(talk, /Talk events come from the Bee Flow bot/);
+    assert.doesNotMatch(talk, /file\.changed|nextcloud_list_shares|calendar\.event/);
 });
 
 test('per-user lines: only THIS user\'s providers, the per-provider cap, and no guessing for an unknown event', () => {

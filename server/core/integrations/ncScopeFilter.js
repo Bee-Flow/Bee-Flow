@@ -1,8 +1,7 @@
 /** @typedef {import('../entitlements/betaFeatures').SessionLike} SessionLike */
 // @typecheck
-const { RESOURCE_KINDS, resolveNcScope, normalizeFolderPath } = require('./ncScope');
-const { resolveScopeOrg } = require('./ncScopeOrg');
-const { integrationIdForTool, CROSS_FAMILY_TOOLS, integrationForProvider, FAMILY_POLICIES, RESULT_ID_FIELDS, RESULT_CONTAINER_KEYS, SETTINGS_HINT, NAVIGATION_TOOLS } = require('./ncScopePolicies');
+const { RESOURCE_KINDS, normalizeFolderPath } = require('./ncScope');
+const { CROSS_FAMILY_TOOLS, integrationForProvider, FAMILY_POLICIES, RESULT_ID_FIELDS, RESULT_CONTAINER_KEYS, SETTINGS_HINT, NAVIGATION_TOOLS } = require('./ncScopePolicies');
 
 function pathAllowed(selectedSet, rawPath) {
     const p = normalizeFolderPath(rawPath);
@@ -29,53 +28,11 @@ function idAllowed(selectedSet, value) {
     return selectedSet.has(String(value).trim());
 }
 
-// In-process scope cache: getIntegrationTools + every tool call in the same
-// turn would otherwise re-read two config rows per call. 15s is short enough
-// that a settings change lands within one conversational beat.
-const _scopeCache = new Map();
-
-const SCOPE_CACHE_TTL_MS = 15_000;
-
-function _scopeKey({ userId, orgId, agentId }) {
-    return `${orgId || ''}|${userId || ''}|${agentId || ''}`;
-}
-
-/**
- * The mail memo is keyed by the SELECTION it was learned under, not just by
- * who learned it.
- *
- * Without the fingerprint the memo outlives the grant: unticking a mail
- * account leaves every mailbox and message id it taught still vouching for
- * itself, so the account-level tools correctly start refusing while READING
- * its messages keeps working — the failure hides behind its own half-fix. And
- * the only thing that cleared it, invalidateScopeCache, empties an in-process
- * Map: production runs two replicas, so the pod that did not serve the
- * settings write never heard about it.
- *
- * Appending the fingerprint makes a changed selection miss the old memo on
- * EVERY replica, within the 15s scope-cache TTL and with no cross-process
- * signalling. It can only ever make the key more specific — a memo can stop
- * matching, never start — so the worst case is one extra round trip, which is
- * the trade this memo already documents.
- */
-function _mailMemoKey(ids, entry) {
-    const sel = entry && entry.mode === 'selected'
-        ? [...(entry.selected || [])].sort().join(',')
-        : (entry && entry.mode) || 'all';
-    return `${_scopeKey(ids)}|${sel}`;
-}
-
-/** @typedef {{ userId: string | null | undefined, orgId: string | null, agentId: string | null }} _effectiveScopeArgs */
-/**
- * @param {_effectiveScopeArgs} param0
- */
-async function _effectiveScope({ userId, orgId, agentId }) {
-    const key = _scopeKey({ userId, orgId, agentId });
-    const hit = _scopeCache.get(key);
-    if (hit && Date.now() - hit.at < SCOPE_CACHE_TTL_MS) return hit.scope;
-    const scope = await resolveNcScope({ orgId, userId, agentId });
-    _scopeCache.set(key, { at: Date.now(), scope });
-    return scope;
+// Tie learned mailbox ids to the exact current selection, even across
+// replicas. Preserve boundaries when ids contain commas or separators.
+function _mailMemoKey({ orgId, userId, agentId }, entry) {
+    const selection = entry?.mode === 'selected' ? [...(entry.selected || [])].sort() : entry?.mode || 'all';
+    return JSON.stringify([orgId || '', String(userId || ''), agentId || '', selection]);
 }
 
 // ── What we have already vouched for (Mail) ────────────────────────────────
@@ -89,12 +46,16 @@ const _mailMemo = new Map();
 const MAIL_MEMO_TTL_MS = 30 * 60_000;
 
 const MAIL_MEMO_MAX = 2000;
+const MAX_MEMO_SCOPES = 1024;
 
 function _memoFor(key) {
     const hit = _mailMemo.get(key);
     if (hit && Date.now() - hit.at < MAIL_MEMO_TTL_MS) return hit;
     // Keyed by the SAME words MAIL_ARG_POLICIES uses, so the two cannot drift.
     const fresh = { at: Date.now(), mailbox: new Set(), message: new Set() };
+    _mailMemo.delete(key);
+    // Oldest first. Bound both entries per selection and retained selections.
+    while (_mailMemo.size >= MAX_MEMO_SCOPES) _mailMemo.delete(_mailMemo.keys().next().value);
     _mailMemo.set(key, fresh);
     return fresh;
 }
@@ -120,22 +81,33 @@ function _filterArray(arr, predicate) {
     return Array.isArray(arr) ? arr.filter(predicate) : arr;
 }
 
+// File events can also be returned by the Activity app. In a restricted
+// view even a visible file's title or link may name its old folder, another
+// file in a grouped upload, or a private share. Keep only scoped fields.
+function filterActivityFiles(entry, result) {
+    if (!entry || entry.mode === 'all' || !Array.isArray(result.activities)) return result;
+    const activities = [];
+    for (const item of result.activities) {
+        if (item?.objectType !== 'files' && !/^(file_|files$|share|remote_share)/i.test(String(item?.type))) {
+            activities.push(item);
+            continue;
+        }
+        if (entry.mode !== 'selected' || !pathAllowed(entry.selected || new Set(), item.objectName)) continue;
+        const { id, type, actor, objectType, objectId, objectName, datetime, richKeys } = item;
+        activities.push({ id, type, actor, objectType, objectId, objectName, datetime, richKeys,
+            subject: objectName, message: '', link: null });
+    }
+    return { ...result, activities, count: activities.length };
+}
+
 /**
  * Trim a 'filter'-policy tool result to the allowed resources. Anything the
  * filter cannot positively identify is REMOVED (fail-closed). Non-filter
  * tools and mode!=selected return the result untouched.
  */
-async function filterResult({ toolName, result, userId, orgId = null, agentId = null, session = null }) {
-    const integrationId = integrationIdForTool(toolName);
-    if (!integrationId || !result || typeof result !== 'object' || result.error) return result;
-
-    let scope;
-    try {
-        orgId = await resolveScopeOrg({ orgId, session, userId });
-        scope = await _effectiveScope({ userId, orgId, agentId });
-    } catch (_) {
-        return { error: 'Nextcloud access settings are temporarily unavailable — the result was withheld.', nc_scope_denied: true };
-    }
+function filterScopedResult({ toolName, result, userId, orgId, agentId, integrationId, scope }) {
+    if (!result || typeof result !== 'object' || result.error) return result;
+    if (integrationId === 'nextcloud-activity') return filterActivityFiles(scope.nextcloud, result);
     // Cross-family tools are filtered by the provider that produced each row,
     // and BEFORE the single-family early-return below — their rows are not
     // governed by the family the tool name happens to sort into, so a Files
@@ -333,4 +305,4 @@ function _filterContainers(result, keep) {
     return out;
 }
 
-module.exports = { pathAllowed, pathIsAncestorOfAllowed, idAllowed, _scopeCache, _mailMemoKey, _effectiveScope, _mailMemo, MAIL_MEMO_TTL_MS, filterResult };
+module.exports = { pathAllowed, pathIsAncestorOfAllowed, idAllowed, _mailMemoKey, _mailMemo, MAIL_MEMO_TTL_MS, filterScopedResult };

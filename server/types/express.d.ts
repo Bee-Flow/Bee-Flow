@@ -55,7 +55,7 @@ declare global {
             notebook?: { id: string; userId?: string; role?: string; projectId?: string | null; [key: string]: unknown };
             notebookRole?: string;
             /** Set by the shares preflight (routes/automation/sharing.js): what the PUT may change. */
-            automationShares?: { a: Record<string, any>; acc: Record<string, any>; orgId: string | null; wanted: Array<{ principalType: 'group' | 'user'; principalId: string; role: 'edit' | 'run' | 'view' }>; widens: boolean };
+            automationShares?: { a: Record<string, any>; acc: Record<string, any>; orgId: string | null; wanted: Array<{ principalType: 'group' | 'user'; principalId: string; role: 'edit' | 'run' | 'view' }>; widens: boolean; revision: string };
             /** Set by the `:id` loader (routes/orgIntegrations/builder.js): the custom integration row. */
             customIntegration?: NonNullable<Awaited<ReturnType<typeof import('../stores/orgCustomIntegrationStore').getById>>>;
             /** Set by requireRole (auth/projectAccess.js): the project it loaded. */

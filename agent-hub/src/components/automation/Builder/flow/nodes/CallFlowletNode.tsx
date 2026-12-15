@@ -65,8 +65,8 @@ export default function CallFlowletNode({ id, data }: CallFlowletNodeProps) {
     return (
         <StepNodeBase
             icon={<Layers size={14} />}
-            typeLabel={nodeTypeLabel('call_layer')}
-            help={nodeHelp('call_layer')}
+            typeLabel={nodeTypeLabel('call_layer', t)}
+            help={nodeHelp('call_layer', t)}
             name={step.label || step.layerKey || 'Flowlet'}
             sub={sub}
             subTitle={summary || undefined}

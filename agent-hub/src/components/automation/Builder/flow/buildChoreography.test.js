@@ -199,12 +199,12 @@ describe('nextSlotFor', () => {
 
     it('wraps from column 5 to the first column of the next row', () => {
         const rowTop = ROW_PITCH; // frontier on row 2
-        expect(nextSlotFor({ x: 4 * 320, y: rowTop, width: 240, height: 96 })).toEqual({ x: 0, y: rowTop + 366 });
-        expect(nextSlotFor({ x: 4 * 320, y: 0 })).toEqual({ x: 0, y: 366 });
+        expect(nextSlotFor({ x: 4 * 320, y: rowTop, width: 240, height: 96 })).toEqual({ x: 0, y: rowTop + ROW_PITCH });
+        expect(nextSlotFor({ x: 4 * 320, y: 0 })).toEqual({ x: 0, y: ROW_PITCH });
     });
 
     it('reads a rect a fraction off the grid as its nearest column', () => {
-        expect(nextSlotFor({ x: 1279.6, y: 0 })).toEqual({ x: 0, y: 366 });
+        expect(nextSlotFor({ x: 1279.6, y: 0 })).toEqual({ x: 0, y: ROW_PITCH });
         expect(nextSlotFor({ x: 960.4, y: 0 })).toEqual({ x: 1280.4, y: 0 });
     });
 
@@ -268,10 +268,10 @@ describe('shotFor', () => {
         expect(Math.abs(shot.zoom - 0.82)).toBeLessThan(0.01);
     });
 
-    it('wide: 21 cards over 5 rows → ≈ 0.44 (far LOD)', () => {
+    it('wide: 21 cards over 5 rows keep names visible at the middle detail level', () => {
         const shot = shotFor({ kind: 'wide', rects: gridOf(21, 72), ghostRect: null, viewport: VIEW });
-        expect(Math.abs(shot.zoom - 0.44)).toBeLessThan(0.01);
-        expect(shot.zoom).toBeLessThan(0.45);
+        expect(Math.abs(shot.zoom - 0.55)).toBeLessThan(0.01);
+        expect(shot.zoom).toBeGreaterThanOrEqual(0.45);
     });
 
     it('wide: 2–3 cards clamp to maxZoom 1 and centre the frame', () => {

@@ -16,14 +16,17 @@ function whoHas(shares: Share[], role: ShareRole, t: T): string | null {
     const names = shares.filter(s => s.role === role).map(s => (s.principalType === 'group'
         ? t('automations.sharing.everyone_in', 'everyone in {name}', { name: s.name })
         : s.name));
+    if (names.length > 3) return t('automation_library.access_more', '{names} and {count} more', {
+        names: names.slice(0, 2).join(', '), count: names.length - 2,
+    });
     return names.length ? names.join(', ') : null;
 }
 
 function Pill({ label, value }: { label: string; value: string }) {
     return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-[5px] rounded-full border border-[var(--border-default)] bg-[var(--bg-card)]">
-            <b className="font-semibold">{label}</b>
-            <span className="text-[var(--text-secondary)]">{value}</span>
+        <span className="inline-flex max-w-full items-center gap-1.5 px-2.5 py-[5px] rounded-full border border-[var(--border-default)] bg-[var(--bg-card)]">
+            <b className="shrink-0 font-semibold">{label}</b>
+            <span className="truncate text-[var(--text-secondary)]" title={value}>{value}</span>
         </span>
     );
 }
@@ -32,10 +35,12 @@ function RolePills({ list, onChange, canChange }: { list: Share[]; onChange?: ()
     const { t } = useTranslation();
     const onlyOwner = t('automations.sharing.only_owner', 'only the owner');
     const viewers = whoHas(list, 'view', t);
+    const editors = whoHas(list, 'edit', t);
+    const starters = whoHas(list, 'run', t);
     return (
         <>
-            <Pill label={t('automations.sharing.role_edit', 'Can edit')} value={whoHas(list, 'edit', t) || onlyOwner} />
-            <Pill label={t('automations.sharing.role_run', 'Can start')} value={whoHas(list, 'run', t) || onlyOwner} />
+            <Pill label={t('automations.sharing.role_edit', 'Can edit')} value={editors || onlyOwner} />
+            {(starters || !editors) && <Pill label={t('automations.sharing.role_run', 'Can start')} value={starters || onlyOwner} />}
             {viewers && <Pill label={t('automations.sharing.role_view', 'Can view')} value={viewers} />}
             {onChange && (
                 <button
@@ -108,6 +113,35 @@ function useCallerDefault(automation: SettingsAutomation | null, youOwn: boolean
     }, [wanted, setConnections, automation?.id]);
 }
 
+function AccessPlanHint({ existing }: { existing: number }) {
+    const { t } = useTranslation();
+    return (
+        <p className="flex items-center gap-1.5 text-[var(--text-tertiary)]" data-testid="sharing-locked">
+            <Lock className="w-3 h-3" aria-hidden />
+            {existing
+                ? t('automations.sharing.locked_hint_existing', 'Sharing with more colleagues is available on a higher plan. The people who already have access keep it, and you can still remove them.')
+                : t('automations.sharing.locked_hint', 'Sharing an automation with colleagues is available on a higher plan. Until then only you can see, start and edit it.')}
+        </p>
+    );
+}
+
+function AccessUnavailable({ shares }: { shares: ReturnType<typeof useAutomationShares> }) {
+    const { t } = useTranslation();
+    return (
+        <div className="flex flex-col gap-2 text-[13px]" data-testid="sharing-section">
+            <SectionHeading>{t('automations.sharing.title', 'Who can do what')}</SectionHeading>
+            {shares.isError ? (
+                <div role="alert" className="text-[var(--error-ink)]">
+                    {t('automation_library.shares_error', 'Could not load the access list. Try again before changing permissions.')}
+                    <button type="button" onClick={() => void shares.refetch()} className="ml-2 underline">
+                        {t('automation_library.retry_load', 'Try again')}
+                    </button>
+                </div>
+            ) : <span role="status">{t('automations.people.loading', 'Loading people…')}</span>}
+        </div>
+    );
+}
+
 /**
  * Settings › Who can do what (artboard 5b): who owns the automation, who may edit
  * and who may start it, as pills; "Change" opens the sharing dialog (5e-5).
@@ -134,6 +168,7 @@ export default function SharingSection({ automation, onSave, onAutomationChange 
     // away is never gated: they stay visible and removable.
     const existing = shares.data?.shares || [];
     const showList = !locked || existing.length > 0;
+    if (id && (shares.isError || !shares.data)) return <AccessUnavailable shares={shares} />;
 
     return (
         <div className="flex flex-col gap-2.5 text-xs" data-testid="sharing-section">
@@ -144,15 +179,8 @@ export default function SharingSection({ automation, onSave, onAutomationChange 
             </div>
             {showList && <ConnectionsNote callerMode={callerMode} />}
             {saveError && <p role="alert" className="text-[var(--error)]">{saveError}</p>}
-            {locked && (
-                <p className="flex items-center gap-1.5 text-[var(--text-tertiary)]" data-testid="sharing-locked">
-                    <Lock className="w-3 h-3" aria-hidden />
-                    {existing.length
-                        ? t('automations.sharing.locked_hint_existing', 'Sharing with more colleagues is available on a higher plan. The people who already have access keep it, and you can still remove them.')
-                        : t('automations.sharing.locked_hint', 'Sharing an automation with colleagues is available on a higher plan. Until then only you can see, start and edit it.')}
-                </p>
-            )}
-            {id && showList && (
+            {locked && <AccessPlanHint existing={existing.length} />}
+            {id && showList && open && (
                 <SharingDialog
                     open={open}
                     onClose={() => setOpen(false)}

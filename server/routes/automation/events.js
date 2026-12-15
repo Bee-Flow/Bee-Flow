@@ -14,6 +14,7 @@ const express = require('express');
 const { checkWebhookSignature, checkHeaderToken, tokenFromHeaders, sameSignature } = require('../../usecases/automation/webhookSignature');
 const { scopeOfGithubDelivery } = require('../../usecases/automation/githubWebhookScope');
 const { NOT_ACCEPTED, verifyDeliverySignature, startSignedDelivery } = require('../../usecases/automation/webhookReceive.mts');
+const { startCapped } = require('../../core/automationRunner/startCapped.mts');
 const log = require('../../telemetry/log');
 const { HttpError } = require('../../core/http/errors');
 const router = express.Router();
@@ -52,13 +53,21 @@ const eventsLimiter = limiterUnlessZero({
     keyFn: (/** @type {import('express').Request} */ req) => `evt:${req.ip || 'unknown'}`,
 });
 
+/** @param {string} key */
+function metadataHeader(key) {
+    if (key === 'user-agent' || key === 'content-type') return true;
+    if (!/^x-[a-z0-9_-]+$/.test(key)) return false;
+    if (key === 'x-idempotency-key') return true;
+    const compact = key.replace(/[-_]/g, '');
+    return !/auth|bearer|cookie|credential|forwarded|key|nonce|passw|realip|secret|session|signature|token|^xbeeflow/.test(compact);
+}
+
 /**
  * Allowlisted, size-capped copy of an inbound webhook's request headers,
  * exposed to the run as `trigger.headers.<name>` (A14).
  *
- * - Allowlist: content-type, user-agent, and x-* EXCEPT the BeeFlow auth
- *   headers (signature, nonce and header token must never leak into run state
- *   or run history; Authorization is not on the list at all).
+ * - Keep content-type, user-agent and custom x- metadata, stripping common
+ *   authentication and forwarding headers before run state or history.
  * - Keys are normalised to lowercase snake_case (`content-type` →
  *   `content_type`): bind.js's dotted-path grammar rejects `-`, so the
  *   canonical binding is `trigger.headers.content_type`.
@@ -73,10 +82,9 @@ function pickWebhookHeaders(req) {
     let total = 0;
     for (const [rawKey, rawVal] of Object.entries(req.headers || {})) {
         const key = String(rawKey).toLowerCase();
-        if (key === 'x-beeflow-signature' || key === 'x-beeflow-nonce' || key === 'x-beeflow-token') continue;
-        if (key !== 'content-type' && key !== 'user-agent' && !key.startsWith('x-')) continue;
+        if (!metadataHeader(key)) continue;
         const val = Array.isArray(rawVal) ? rawVal.join(', ') : String(rawVal ?? '');
-        total += key.length + val.length;
+        total += Buffer.byteLength(JSON.stringify([key, val])) + 1;
         if (total > MAX_TOTAL) break;
         out[key.replace(/-/g, '_')] = val;
     }
@@ -96,8 +104,15 @@ const webhookDeps = {
     store: automationStore,
     check: checkWebhookSignature,
     checkToken: checkHeaderToken,
-    liveHasTrigger: (automation, stepId) => require('../../core/automationRunner/definitionForRun').liveHasTrigger(automation, stepId),
-    execute: (automation, options) => require('../../core/automationRunner').executeAutomation(automation, options),
+    liveHasTrigger: (automation, stepId) => require('../../core/automationRunner/definitionForRun').liveHasTrigger(automation, stepId, 'webhook'),
+    execute: async (automation, options) => {
+        const result = await startCapped(
+            onRunCreated => require('../../core/automationRunner').executeAutomation(automation, { ...options, onRunCreated }),
+            { respond: 'created', label: 'automation/webhook' },
+        );
+        if (result.kind === 'pending') return result.runId;
+        return 'id' in result.run && typeof result.run.id === 'string' ? result.run.id : '';
+    },
     logDelivery: (d) => automationStore.logWebhookDelivery(d),
     rejectLogPerMinute: () => automationWebhookLimits().rejectLogPerMinute,
     log,
@@ -266,7 +281,7 @@ router.post('/events/nextcloud', eventsLimiter, captureRawNc, async (req, res) =
     // Stamp last_push_at on every nextcloud subscription this user
     // owns for this event so the polling-fallback detector knows the
     // push pipeline is healthy.
-    if (user?.id) {
+    if (user?.id && event !== 'mail.new') {
         try {
             const subs = await automationStore.getSubscriptionsForUserAndEvent(user.id, 'nextcloud', event);
             for (const sub of subs) {
@@ -284,8 +299,10 @@ router.post('/events/msgraph', eventsLimiter, express.json({ limit: '128kb' }), 
         res.set('Content-Type', 'text/plain');
         return res.status(200).send(String(req.query.validationToken));
     }
-    const notifications = req.body?.value || [];
+    const notifications = Array.isArray(req.body?.value) ? req.body.value : [];
+    let retry = false;
     for (const n of notifications) {
+        if (!n || typeof n.subscriptionId !== 'string' || !n.subscriptionId) continue;
         // Validate clientState. Each notification carries the value the
         // subscription was created with; we look up the matching row and
         // reject mismatches so a leaked notificationUrl can't be used to
@@ -295,24 +312,15 @@ router.post('/events/msgraph', eventsLimiter, express.json({ limit: '128kb' }), 
         // keyed by externalRef which only the provisioning step has), so
         // we fan out per-notification.
         try {
-            const sub = n.subscriptionId
-                ? await automationStore.getSubscriptionByExternalRef('msgraph', n.subscriptionId).catch((e) => fallback('routes/automation/events:anon#5', e, null))
-                : null;
-            // Constant-time, and a clientState that is not text never matches.
-            if (sub && sub.clientState && !(typeof n.clientState === 'string' && sameSignature(n.clientState, sub.clientState))) {
+            const sub = await automationStore.getSubscriptionByExternalRef('msgraph', n.subscriptionId);
+            // Graph sends one notification per remote subscription. Neither
+            // a missing row nor an unverified legacy subscription can deliver.
+            if (!sub?.userId || !sub.eventType || !sub.clientState) continue;
+            if (typeof n.clientState !== 'string' || !sameSignature(n.clientState, sub.clientState)) {
                 log.warn(`[automation/events/msgraph] clientState mismatch for sub ${sub.id} — dropping`);
                 continue;
             }
-            // The event name subscriptions are stored/matched under is the
-            // friendly `sub.eventType` (e.g. 'mail.new') set at provisioning
-            // time via MSGRAPH_RESOURCE_MAP — NOT derivable from the
-            // notification's own `resource` field, whose canonical path
-            // shape (e.g. "Users/{id}/Messages/{id}") doesn't match the
-            // subscription-time resource string. Without a resolved `sub`
-            // there is no subscription to match against anyway (dropped
-            // below by the user-scoped fail-closed check), so fall back to
-            // a diagnostic-only label.
-            if (sub?.eventType === 'file.new' || sub?.eventType === 'file.changed') {
+            if (sub.eventType === 'file.new' || sub.eventType === 'file.changed') {
                 // A drive notification only says "something in the drive
                 // changed" (Graph sends `updated` for a drive root) and names no
                 // file; which files are new or changed is read from the delta
@@ -321,16 +329,14 @@ router.post('/events/msgraph', eventsLimiter, express.json({ limit: '128kb' }), 
                 await automationStore.updateSubscription(sub.id, { lastPolledAt: null })
                     .catch((e) => bestEffort('routes/automation/events:msgraphDriveDue', e));
             } else {
-                await triggerBus.dispatchEvent({
-                    provider: 'msgraph',
-                    event: sub?.eventType || 'change',
-                    // Graph subscriptions exist for the OWN mailbox only (a shared
-                    // one is polled), so a pushed new mail is always "me". Set here,
-                    // never taken from the body: the mail.new matcher keeps an own-
-                    // inbox push away from an automation that watches a shared one.
-                    payload: sub?.eventType === 'mail.new' ? { ...n, mailbox: 'me' } : n,
-                    userId: sub?.userId,
-                });
+                // This delivery belongs to exactly one subscription. Broad
+                // fan-out would fire N inbox triggers N times each. Authentication
+                // material never belongs in trigger samples, runs or step output.
+                const payload = { ...n };
+                delete payload.clientState;
+                delete payload.validationTokens;
+                if (sub.eventType === 'mail.new') payload.mailbox = 'me';
+                await triggerBus.dispatchToSubscription(sub, { provider: 'msgraph', event: sub.eventType, payload });
             }
             // A OneDrive drive subscription (a `file.*` automation trigger of
             // this user) is also the only push a spreadsheet mirror in that
@@ -351,11 +357,13 @@ router.post('/events/msgraph', eventsLimiter, express.json({ limit: '128kb' }), 
                     }
                 });
             }
-        } catch (perItemErr) {
-            log.warn('[automation/events/msgraph] dispatch item error:', /** @type {Error} */ (perItemErr).message);
+        } catch {
+            // Graph retries on 5xx. Already accepted new mail has a receipt.
+            log.warn('[automation/events/msgraph] could not persist notification');
+            retry = true;
         }
     }
-    return res.status(202).end();
+    return res.status(retry ? 503 : 202).end();
 });
 
 // GitHub webhook — signature in X-Hub-Signature-256.

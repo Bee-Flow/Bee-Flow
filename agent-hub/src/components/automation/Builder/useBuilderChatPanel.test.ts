@@ -70,3 +70,38 @@ describe('useBuilderChatPanel — is the assistant open?', () => {
         expect(scopedStorage.getItem(KEY)).toBeNull();
     });
 });
+
+describe('The welcome and the step inspector on a laptop', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        setCurrentUser('u1');
+        vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+        vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    });
+    afterEach(() => { vi.unstubAllGlobals(); setCurrentUser(null); });
+
+    const editing = { emptyDraft: false, editingStep: true, hasMessages: false };
+    it('makes space for manual editing for this draft and lets the user reopen the panel', () => {
+        const ui = mount({ emptyDraft: true, hasMessages: false });
+        expect(ui.result.current.assistantOpen).toBe(true);
+        ui.rerender(editing);
+        expect(ui.result.current.assistantOpen).toBe(false);
+        ui.rerender({ ...editing, editingStep: false });
+        expect(ui.result.current.assistantOpen).toBe(false);
+        expect(scopedStorage.getItem(KEY)).toBeNull();
+        act(() => ui.result.current.setAssistantOpen(true));
+        ui.rerender(editing);
+        expect(ui.result.current.assistantOpen).toBe(true);
+        expect(mount(editing).result.current.assistantOpen).toBe(true);
+    });
+    it('does not hide typed input, an active conversation or a hosted assistant', () => {
+        const ui = mount({ emptyDraft: true, hasMessages: false });
+        act(() => ui.result.current.setChatInput('My draft'));
+        ui.rerender(editing);
+        expect(ui.result.current.assistantOpen).toBe(true);
+        const chat = mount({ emptyDraft: true });
+        chat.rerender({ ...editing, hasMessages: true });
+        expect(chat.result.current.assistantOpen).toBe(true);
+        expect(mount({ ...editing, forceAssistantOpen: true }).result.current.assistantOpen).toBe(true);
+    });
+});

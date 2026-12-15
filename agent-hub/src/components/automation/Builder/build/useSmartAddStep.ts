@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { stepOutputIsArray } from '../flow/ribbon/fitsAfter';
+import { useTranslation } from '@/hooks/useTranslation';
 import { itemForKey } from '../flow/stepPalette';
 import type { FlowDefinition } from '../flow/types';
 import { recordStep, readUsage, readTransitions, topFrequentKeys, scoreSuggestions } from '../flow/stepUsage';
@@ -17,6 +18,7 @@ export interface UseSmartAddStepOptions {
  * the positioned add menu. Split out of BuildTab without a change in behaviour.
  */
 export default function useSmartAddStep({ palette, scopedDef, catalog, paletteLayers }: UseSmartAddStepOptions) {
+    const { t } = useTranslation();
     // ── Smart Add-step: per-user frequency + context-aware suggestions ────────
     // `usageTick` bumps after each add so the memos below re-read scopedStorage.
     const [usageTick, setUsageTick] = useState(0);
@@ -27,10 +29,10 @@ export default function useSmartAddStep({ palette, scopedDef, catalog, paletteLa
     // The user's recency-weighted favourites, resolved to render-ready items.
     const frequentItems = useMemo(
         () => topFrequentKeys(readUsage(), 8)
-            .map(k => itemForKey(k, { catalog, layers: paletteLayers }))
+            .map(k => itemForKey(k, { catalog, layers: paletteLayers, t }))
             .filter(Boolean),
         // usageTick invalidates readUsage(), which reads scopedStorage
-        [catalog, paletteLayers, usageTick],
+        [catalog, paletteLayers, usageTick, t],
     );
     // Context "Suggested next" for the edge-drop / node-"+" popover (it knows
     // the source step). Empty unless the popover is open.
@@ -48,13 +50,10 @@ export default function useSmartAddStep({ palette, scopedDef, catalog, paletteLa
         });
         const seen = new Set();
         return ranked
-            .map(s => {
-                const it = itemForKey(s.key, { catalog, layers: paletteLayers });
-                return it ? { ...it, context: s.reason } : null;
-            })
+            .map(s => itemForKey(s.key, { catalog, layers: paletteLayers, t }))
             .filter(it => it && !seen.has(it.key) && seen.add(it.key));
     // usageTick invalidates readUsage()/readTransitions(), which read scopedStorage
-    }, [palette.open, palette.edgeSource, scopedDef, catalog, paletteLayers, usageTick]);
+    }, [palette.open, palette.edgeSource, scopedDef, catalog, paletteLayers, usageTick, t]);
 
     return { usageTick, recordUsage, frequentItems, suggestedItems };
 }

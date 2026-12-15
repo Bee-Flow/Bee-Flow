@@ -63,7 +63,7 @@ before(() => {
     api = serve('/', makeAgentBindingsRouter({
         store,
         getUser: async (id) => USERS[id] || null,
-        hasPermission: async () => false,
+        hasPermissionInOrg: async () => false,
         userStore: { getUser: async (id) => USERS[id] || null },
         agentStore: {
             getForRuntime: async (id) => (AGENTS[id] ? { ...AGENTS[id] } : null),

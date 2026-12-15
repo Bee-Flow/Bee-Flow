@@ -16,7 +16,11 @@ const { installResolveStub } = require('../../testUtils/stubRequire');
 const lookups = [];
 const restore = installResolveStub({
     '../integrations/integrationTools': {
-        async getIntegrationTools(opts) { lookups.push(opts); return { tools: [{ function: { name: 'gmail_search' } }] }; },
+        async getIntegrationTools(opts) {
+            lookups.push(opts);
+            const names = opts.userId === CALLER ? ['gmail_search', 'gmail_send'] : ['gmail_search'];
+            return { tools: names.map(name => ({ function: { name } })) };
+        },
     },
 });
 after(() => restore());
@@ -127,7 +131,7 @@ const FLOW = { steps: [{ type: 'integration_action', tool: 'gmail_search' }] };
 const automation = { id: 'a1', userId: OWNER, definition: FLOW };
 const gate = (deps, extra = {}) => applyCallerOnly(deps, {
     callerUserId: CALLER, automation, runOrgId: ORG, effectiveMode: 'live',
-    failCtx: { run: { id: 'r1' }, heartbeatTimer: null, startedAt: Date.now(), automation, ownsMarker: true, emitLifecycle: () => {} },
+    failCtx: { run: { id: 'r1' }, heartbeatTimer: null, startedAt: Date.now(), automation, claim: { token: 'lease' }, emitLifecycle: () => {} },
     ...extra,
 });
 const failedWith = (deps) => deps.calls.updateRun[0]?.patch.errorClass;
@@ -306,7 +310,8 @@ test('the permission gate runs on the intersection: a tool only the caller may u
     lookups.length = 0;
     const deps = { integrationTools: () => require('../integrations/integrationTools') };
     const ctx = ownerCtx({ callerOnly });
-    await assertStepToolPermitted({ id: 's1', tool: 'gmail_search' }, ctx, false, deps);
+    await assertStepToolPermitted({ id: 's1', tool: 'gmail_search' }, ctx, deps);
+    await assert.rejects(assertStepToolPermitted({ id: 's2', tool: 'gmail_send' }, ctx, deps), { stepErrorCode: 'tool_not_permitted' });
     assert.deepStrictEqual(lookups.map(l => l.userId).sort(), [CALLER, OWNER].sort());
     assert.ok(lookups.every(l => l.connectionPolicy === null));
 });

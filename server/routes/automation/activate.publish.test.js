@@ -52,7 +52,7 @@ function harness(a, { publishResult } = {}) {
         store,
         agentsFor: async () => null,
         kbFindingsFor: async () => [],
-        permittedApps: async () => new Set(),
+        getIntegrationTools: async () => ({ tools: [] }),
         wakeComplianceReview: (x, reason) => calls.woke.push(reason),
         ensureFormPages: async (id) => calls.forms.push(id),
         syncAppEventSubscription: async (id, userId, def) => calls.subs.push(def),

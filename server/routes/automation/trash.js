@@ -33,8 +33,7 @@ function purgeAtOf(deletedAt) {
 
 /**
  * @param {{
- *   store: { getAutomation: Function, trashAutomation: Function, restoreAutomation: Function,
- *            listTrash: Function, deleteSubscriptionsForAutomation: Function },
+ *   store: typeof import('../../stores/automationStore'),
  *   revokeRemoteSubscriptions: (automationId: string, userId: string) => Promise<void>,
  *   wakeComplianceReview?: (a: object, reason: string) => void,
  *   managedParts?: typeof import('../../stores/managedPartsDefault'),
@@ -58,7 +57,7 @@ function makeTrashHandlers(deps) {
         return null;
     };
 
-    async function trash(/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) {
+    async function trash(/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) {
         const userId = req.session.user.id;
         const a = await store.getAutomation(req.params.id);
         // Automations only. A reusable Step (kind 'block') lives in the same
@@ -74,12 +73,16 @@ function makeTrashHandlers(deps) {
         await managedParts().assertManagedWrite({
             kind: 'automation', projectId: a.projectId, changedKeys: ['deletedAt'], liveVersion: a.liveVersion,
         });
-        // Remote (MS Graph, Gmail watch) subscriptions first, then the local
-        // rows — the same order as deactivate, for the same reason. With the
-        // owner's connection: the subscription was made on their account.
-        await revokeRemoteSubscriptions(a.id, a.userId || userId);
-        await store.deleteSubscriptionsForAutomation(a.id);
-        const trashed = await store.trashAutomation(a.id, userId);
+        const owner = a.userId || userId;
+        const { commitLive } = require('../../automation/commitLive');
+        const { draftRevision } = require('../../shared/automation/draftRevision');
+        const { automation: trashed, registered } = await commitLive(store,
+            { id: a.id, owner, action: 'pause', expectedRevision: draftRevision(a) },
+            db => db.trashAutomation(a.id, userId));
+        if (trashed && !registered) {
+            await revokeRemoteSubscriptions(a.id, owner);
+            await store.deleteSubscriptionsForAutomation(a.id);
+        }
         if (!trashed) return res.status(404).json({ error: 'Not found' });
         // An automation that was running is not any more: same posture change as
         // a deactivation.
@@ -94,7 +97,7 @@ function makeTrashHandlers(deps) {
         res.json({ automations: rows, retentionDays: TRASH_RETENTION_DAYS });
     }
 
-    async function restore(/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) {
+    async function restore(/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) {
         const a = await store.getAutomation(req.params.id, { includeDeleted: true });
         if (!a || !a.deletedAt) return res.status(404).json({ error: 'Not found', code: 'not_in_trash' });
         const access = await ownerOnly(req, res, a);

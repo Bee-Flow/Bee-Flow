@@ -163,22 +163,17 @@ async function buildCeiling({ mode, tier, orgTier: _orgTier, orgId, orgIds, user
     await registry.refreshModuleCapabilityFilter();
     const caps = registry.listCapabilities();
 
-    // Super-admin (global/platform admin) bypasses per-org licensing for all
-    // FEATURE capabilities — every core feature and every beta — mirroring the
-    // licence middleware's tier:'full' bypass and getUserBetaFeatures' "admins
-    // get all betas". Without this a cloud admin whose org plan omits a beta
-    // (e.g. webpages) hits feature_locked even though the frontend shows it.
-    // INTEGRATIONS are deliberately NOT force-granted: MCP servers stay opt-in
-    // per plan even for admins (anti-leak — a newly installed server must be
-    // added to a plan before anyone, admin included, can use it), so the
-    // integration ceiling below still governs them.
+    // Platform admins bypass core and beta limits. Integrations still need
+    // an explicit plan grant, including newly installed MCP servers.
+    // Reuse each organisation's grants only during this ceiling calculation.
+    const planGrants = new Map();
 
     // CORE — admin: all; else tier feature OR plan-additive grant (plan.allowed_features).
     for (const c of caps) {
         if (c.kind !== KIND.CORE) continue;
         if (superAdmin) { ceil.core.add(c.id); continue; }
         if (tiers.tierHasFeature(tier, c.licenseFeature)) { ceil.core.add(c.id); continue; }
-        if (orgIds.length && await license.orgGrantsFeature(orgIds, c.licenseFeature)) ceil.core.add(c.id);
+        if (orgIds.length && await license.orgGrantsFeature(orgIds, c.licenseFeature, planGrants)) ceil.core.add(c.id);
     }
 
     // BETA — admin: every beta; else allow-list per mode, then compound AND.
@@ -285,7 +280,7 @@ async function buildCeiling({ mode, tier, orgTier: _orgTier, orgId, orgIds, user
             if (c._customSource === 'mcp_library') {
                 if (mcpLicensed === null) {
                     mcpLicensed = tiers.tierHasFeature(tier, 'mcp_marketplace')
-                        || ((orgIds || []).length > 0 && await license.orgGrantsFeature(orgIds, 'mcp_marketplace').catch(() => false));
+                        || ((orgIds || []).length > 0 && await license.orgGrantsFeature(orgIds, 'mcp_marketplace', planGrants).catch(() => false));
                 }
                 if (mcpLicensed) ceil.integration.add(c.id);
             } else if (builderBeta) {
@@ -525,7 +520,7 @@ async function resolveEntitlements(/** @type {import('./entitlementTypes').Entit
     if (!orgId && !isSuperAdmin(session, null)) {
         try {
             const u = (session?.user?.id === userId && session.user.organizationId)
-                ? session.user : await userStore().getUser(userId);
+                ? session.user : await userStore().getUser(userId, { accessOnly: true });
             orgId = u?.organizationId || null;
         } catch (err) { fallback('core/entitlements/entitlements:resolveEntitlements', err); /* genuine consumer / lookup failure → stay null */ }
     }
@@ -582,8 +577,8 @@ async function resolveEntitlements(/** @type {import('./entitlementTypes').Entit
         if (orgId) {
             try {
                 const user = session?.user?.id === userId && Array.isArray(session.user.groups)
-                    ? session.user : await userStore().getUser(userId);
-                allGroups = await userStore().getAllGroups();
+                    ? session.user : await userStore().getUser(userId, { accessOnly: true });
+                allGroups = await userStore().getAllGroups({ accessIds: parseGroupIds(user) });
                 groupGrant = buildGroupGrant({ orgId, user, ceiling: orgAvailable, allGroups });
             } catch (_) {
                 groupGrant = emptyKindSets();

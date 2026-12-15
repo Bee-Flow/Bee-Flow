@@ -15,12 +15,12 @@ const assert = require('node:assert');
 
 const { coworkOnEngine, triedOut } = require('./coworkEngine.testkit');
 
-const { pg, store } = coworkOnEngine();
+const OWNER = 'u-routine';
+const { pg, store } = coworkOnEngine(OWNER);
 const automationStore = require('../../stores/automationStore');
 const { attachPlan } = require('../../usecases/coworkPlan.mts');
 const { compareTry } = require('../../usecases/coworkRoutine.mts');
 
-const OWNER = 'u-routine';
 const ITEMS = [
     'EU publishes the timetable for the next AI Act duties',
     'Two new open models for document reading',

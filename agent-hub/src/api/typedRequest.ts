@@ -14,7 +14,7 @@
 // declares (`const rows: Row[] = await apiJson(...)`), unknown otherwise.
 
 import type { ApiOperationKey, ApiOperations, NoParams } from './apiTypes.generated';
-import type { AuthFetchOptions } from '../utils/helpers';
+import { hostedFormTransport, type AuthFetchOptions } from '../utils/helpers';
 // Through mutate.ts, which re-exports API_BASE and authFetch: a test that swaps either
 // module (utils/helpers or api/mutate) reaches the typed calls as it reached the hand-written ones.
 import { API_BASE, authFetch, mutate } from './mutate';
@@ -112,6 +112,14 @@ export function apiRequest<K extends ApiOperationKey>(key: K, ...args: OptionsAr
 /** The unchecked request (authFetch): the Response whatever its status; the caller reads `res.ok`. */
 export function apiFetch<K extends ApiOperationKey>(key: K, ...args: OptionsArg<K>): Promise<Response> {
     return send(authFetch, key, args);
+}
+
+type FormEndpoint = Extract<ApiOperationKey, `GET /api/automation/form/${string}` | `POST /api/automation/form/${string}`>;
+
+/** Signed hosted forms read their own errors, including a 401. They can be
+ * opened before login and must never trigger a document reload. */
+export function formRequest<K extends FormEndpoint>(key: K, ...args: OptionsArg<K>): Promise<Response> {
+    return send(hostedFormTransport, key, args);
 }
 
 /** The checked request's parsed JSON body, as the type the caller declares. */

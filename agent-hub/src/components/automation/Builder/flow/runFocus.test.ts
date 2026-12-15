@@ -56,8 +56,8 @@ describe('computeRunFocus — reconciling a finished run against the live graph'
         // "7/6" — done counted a deleted node's row, total counted live nodes.
         const runSteps = [...rowsForWholeFlow, { stepId: 'act_8de46880', status: 'success' }];
         const focus = computeRunFocus({ runSteps, runInFlight: true, definition });
-        expect(focus!.total).toBe(6);
-        expect(focus!.done).toBe(6);
+        expect(focus!.total).toBe(5);
+        expect(focus!.done).toBe(5);
         expect(focus!.done).toBeLessThanOrEqual(focus!.total);
     });
 
@@ -92,7 +92,7 @@ describe('computeRunFocus — reconciling a finished run against the live graph'
             { stepId: 'act_2', status: 'error' },
         ];
         const focus = computeRunFocus({ runSteps, runInFlight: false, definition });
-        expect(focus).toMatchObject({ stepId: 'act_2', label: 'Filter', state: 'error', done: 2, total: 6 });
+        expect(focus).toMatchObject({ stepId: 'act_2', label: 'Filter', state: 'error', done: 1, total: 5 });
     });
 
     it('prefers the running step over an earlier failure, and counts pinned/skipped as done', () => {
@@ -103,7 +103,7 @@ describe('computeRunFocus — reconciling a finished run against the live graph'
             { stepId: 'act_3', status: 'running' },
         ];
         const focus = computeRunFocus({ runSteps, runInFlight: true, definition });
-        expect(focus).toMatchObject({ stepId: 'act_3', label: 'Summarise', state: 'running', done: 2 });
+        expect(focus).toMatchObject({ stepId: 'act_3', label: 'Summarise', state: 'running', done: 1 });
     });
 
     it('falls back to the tool name when a step carries no label', () => {
@@ -114,7 +114,28 @@ describe('computeRunFocus — reconciling a finished run against the live graph'
 
     it('shows a bare Running banner while a run is in flight but has no rows yet', () => {
         const focus = computeRunFocus({ runSteps: [], runInFlight: true, definition });
-        expect(focus).toMatchObject({ stepId: null, label: '', done: 0, total: 6, state: 'running' });
+        expect(focus).toMatchObject({ stepId: null, label: '', done: 0, total: 5, state: 'running' });
+    });
+
+    it('counts final attempts only, including handled errors, without triggers, notes or nested rows', () => {
+        const def = { ...definition, steps: [...definition.steps, { id: 'info', type: 'note' }], triggers: [{ id: 'second' }] };
+        const runSteps = [
+            { stepId: 'second', status: 'success' }, { stepId: 'info', status: 'success' },
+            { stepId: 'act_1', status: 'handled_error', attempts: 2 }, { stepId: 'act_1', status: 'error', attempts: 1 },
+            { stepId: 'act_2', status: 'pinned' }, { stepId: 'act_2', status: 'pinned' },
+            { stepId: 'act_3', status: 'error', parentStepId: 'for_each' }, { stepId: 'act_4', status: 'error' },
+        ];
+        expect(computeRunFocus({ definition: def, runSteps })).toMatchObject({ done: 2, total: 5, stepId: 'act_4' });
+        expect(computeRunFocus({ definition: def, runSteps: [{ stepId: 'second', status: 'error' }] }))
+            .toMatchObject({ stepId: 'second', label: '', done: 0, total: 5 });
+    });
+
+    it('does not call a successful, cancelled or still-running run a failure because of a stale row', () => {
+        const runSteps = [{ stepId: 'act_1', status: 'error' }];
+        for (const phase of ['done', 'cancelled'] as const) {
+            expect(computeRunFocus({ definition, runSteps, phase })).toBeNull();
+        }
+        expect(computeRunFocus({ definition, runSteps, runInFlight: true })).toMatchObject({ state: 'running', stepId: null });
     });
 
     it('shows nothing at rest, and survives missing inputs', () => {
@@ -200,7 +221,7 @@ describe('a run parked on a form, and how long it has been going', () => {
         it('is a notice of its own: no step, no clock, nothing waiting', () => {
             const focus = computeRunFocus({ definition: DEF, runSteps: settled, dryFinished: true });
             expect(focus).toMatchObject({ state: 'dry_done', stepId: null, label: '', startedAt: null, awaitingForm: false, awaitingApproval: false });
-            expect(focus!.done).toBe(3);
+            expect(focus!.done).toBe(2);
         });
 
         it('says nothing for a finished run that was not a dry run', () => {
@@ -219,4 +240,14 @@ describe('a run parked on a form, and how long it has been going', () => {
             expect(computeRunFocus({ definition: DEF, runSteps: settled, runInFlight: true, dryFinished: true })!.state).toBe('running');
         });
     });
+});
+
+it('centres a completed dry run on the missing input and excludes a disabled action from warnings', () => {
+    const definition = { steps: [{ id: 'one', label: 'Select' }, { id: 'two', label: 'Review' }] };
+    const one = { stepId: 'one', status: 'skipped', skippedReason: 'arrayref_unresolved' };
+    const two = { stepId: 'two', status: 'skipped', skippedReason: 'disabled' };
+    const base = { phase: 'done' as const, dryFinished: true, definition };
+    expect(computeRunFocus({ ...base, runSteps: [one, two] })).toMatchObject({ state: 'partial', stepId: 'one', done: 1, total: 2 });
+    expect(computeRunFocus({ ...base, runSteps: [two] })).toMatchObject({ state: 'dry_done' });
+    expect(computeRunFocus({ ...base, runSteps: [two], incomplete: true })).toMatchObject({ state: 'partial', stepId: null });
 });

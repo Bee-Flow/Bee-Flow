@@ -156,10 +156,11 @@ export function seedPositions<T extends Graph | null | undefined>(def: T, dims: 
     const additional = Array.isArray(def.triggers) ? def.triggers : [];
     const all = [def.trigger, ...additional, ...(def.steps || [])].filter((s) => s && !isInlineId(s.id));
     if (all.every((s) => isFinitePos(s.position))) return def;
+    const ranked = all.filter(step => step.type !== 'note');
     const positionById = rowLayoutPositions(
-        all,
+        ranked,
         (def.edges || []).filter((e) => !isInlineId(e.from) && !isInlineId(e.to)),
-        { dims, heightById: toolLayoutHeights(all, dims.height) },
+        { dims, heightById: toolLayoutHeights(ranked, dims.height) },
     );
     const apply = <N extends AnyNode>(s: N): N =>
         isFinitePos(s.position) ? s : { ...s, position: positionById.get(s.id) || { x: 0, y: 0 } };

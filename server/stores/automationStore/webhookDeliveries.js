@@ -19,22 +19,24 @@ const crypto = require('crypto');
 const { initDB, run, getAll } = require('./core');
 const { automationWebhookLimits } = require('./webhookPolicy.mts');
 
-/** @typedef {'accepted' | 'bad_signature' | 'bad_token' | 'stale_timestamp' | 'replay' | 'inactive' | 'trigger_not_live'} WebhookDeliveryStatus */
-/** @typedef {{ id: string, status: string, bodyBytes: number, bodyHash: string | null, receivedAt: string | null }} WebhookDelivery */
+const { JOURNEY_LATERAL, reportedStatusSql } = require('./runsFilter');
+
+/** @typedef {import('../../usecases/automation/webhookReceive.mts').DeliveryStatus} WebhookDeliveryStatus */
+/** @typedef {{ id: string, status: string, bodyBytes: number, bodyHash: string | null, receivedAt: string | null, runId: string | null, runStatus: string | null }} WebhookDelivery */
 
 /** @param {unknown} v  a timestamp column */
 const iso = (v) => (v instanceof Date ? v.toISOString() : (typeof v === 'string' ? v : null));
 
 /**
- * @param {{ webhookId: string, status: WebhookDeliveryStatus, bodyBytes: number, bodySha256?: string | null }} d
+ * @param {{ webhookId: string, status: WebhookDeliveryStatus, bodyBytes: number, bodySha256?: string | null, runId?: string }} d
  * @param {{ keep?: number }} [options]  deliveries kept per webhook (0 = no ceiling)
  */
 async function logWebhookDelivery(d, { keep = automationWebhookLimits().deliveryLogMax } = {}) {
     await initDB();
     const id = `awd_${crypto.randomBytes(16).toString('hex')}`;
     await run(
-        `INSERT INTO automation_webhook_deliveries (id, webhook_id, status, body_bytes, body_sha256) VALUES ($1, $2, $3, $4, $5)`,
-        [id, d.webhookId, d.status, Math.max(0, Math.floor(d.bodyBytes) || 0), d.bodySha256 ?? null],
+        `INSERT INTO automation_webhook_deliveries (id, webhook_id, status, body_bytes, body_sha256, run_id) VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, d.webhookId, d.status, Math.max(0, Math.floor(d.bodyBytes) || 0), d.bodySha256 ?? null, d.status === 'accepted' ? d.runId ?? null : null],
     );
     if (keep > 0) {
         await run(
@@ -61,16 +63,23 @@ async function recentWebhookDeliveries(webhookIds, perWebhook) {
     if (webhookIds.length === 0) return out;
     await initDB();
     const rows = await getAll(
-        `SELECT id, webhook_id, status, body_bytes, body_sha256, received_at FROM (
-             SELECT d.*, ROW_NUMBER() OVER (PARTITION BY webhook_id ORDER BY received_at DESC, id DESC) AS nth
-               FROM automation_webhook_deliveries d WHERE webhook_id = ANY($1::text[])
-         ) newest WHERE nth <= $2 ORDER BY received_at DESC, id DESC`,
+        `SELECT newest.id, newest.webhook_id, newest.status, newest.body_bytes, newest.body_sha256,
+                newest.received_at, r.id AS run_id, ${reportedStatusSql('j')} AS run_status
+           FROM automation_webhooks w
+           CROSS JOIN LATERAL (
+               SELECT d.* FROM automation_webhook_deliveries d WHERE d.webhook_id = w.id
+                ORDER BY d.received_at DESC, d.id DESC LIMIT $2
+           ) newest
+           LEFT JOIN automation_runs r ON r.id = newest.run_id AND r.automation_id = w.automation_id
+           ${JOURNEY_LATERAL}
+          WHERE w.id = ANY($1::text[]) ORDER BY newest.received_at DESC, newest.id DESC`,
         [webhookIds, Math.max(1, Math.floor(perWebhook))],
     );
     for (const r of rows) {
         out[r.webhook_id]?.push({
             id: r.id, status: r.status, bodyBytes: Number(r.body_bytes ?? 0),
             bodyHash: typeof r.body_sha256 === 'string' ? r.body_sha256 : null, receivedAt: iso(r.received_at),
+            runId: r.run_id ?? null, runStatus: r.run_status ?? null,
         });
     }
     return out;

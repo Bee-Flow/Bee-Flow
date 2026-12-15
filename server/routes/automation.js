@@ -100,6 +100,9 @@ router.use(requireActiveOrgForMutations());
 // the /approvals literal must be registered ahead of it (the same rule that
 // keeps /templates above /:id inside runs.js).
 router.use(require('./automation/approvals'));
+// The authoring role is independent of rights on a particular workflow.
+// Hosted forms, approval decisions and published starts have their own grants.
+router.use(require('../automation/builderAccess').requireAuthorForAutomationWrites);
 router.use(require('./automation/catalog'));
 // The code editor's analyze and "Try it" (routes/automation/codeTools.js).
 // BEFORE crud: `/code/...` has a literal first segment that /:id would swallow.

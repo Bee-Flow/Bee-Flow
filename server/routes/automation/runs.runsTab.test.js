@@ -28,6 +28,7 @@ const runner = require('../../core/automationRunner');
 
 const A1 = {
     id: 'a1', userId: 'owner', organizationId: 'org1', title: 'Invoices', version: 5, liveVersion: 3,
+    liveDefinition: { trigger: { id: 't', kind: 'manual' }, steps: [] },
     definition: { trigger: { id: 't', kind: 'manual' }, steps: [{ id: 's1', type: 'integration_action' }, { id: 's2', type: 'notification' }] },
 };
 const RUNS = {
@@ -62,7 +63,8 @@ before(() => {
     swap(automationStore, 'getRunSteps', async () => []);
     swap(userStore, 'getUser', async (id) => ({ id, organizationId: 'org1', groups: [] }));
     swap(userStore, 'getUserAvatarsByIds', async (ids) => ids.map(id => ({ id, displayName: id === 'owner' ? 'Olga' : id })));
-    swap(permissions, 'hasPermission', async () => false);
+    swap(permissions, 'resolveFreshAccountPermissions', require('../../testUtils/automationAuthor.testkit').resolveFreshAccountPermissions);
+    swap(permissions, 'hasPermissionInOrg', async () => false);
     swap(runner, 'executeAutomation', async (a, opts) => {
         seen.executed.push(opts);
         const created = { id: 'new-run' };
@@ -114,7 +116,7 @@ test('GET /:id/runs: a bad tests value or an over-long q is a 400', async () => 
 });
 
 test('GET /_runs/org: startedBy is refused (the org log carries no identity)', async () => {
-    const undo = swap(permissions, 'hasPermission', async () => true);
+    const undo = swap(permissions, 'hasPermissionInOrg', async () => true);
     try {
         const res = await call('GET', '/_runs/org?startedBy=someone');
         assert.strictEqual(res.status, 400);
@@ -146,6 +148,48 @@ test('retry: a preview is run again as a preview', async () => {
     assert.strictEqual(seen.executed[0].isTest, true);
 });
 
+async function retryWith(fields) {
+    const id = 'recorded';
+    RUNS[id] = { ...RUNS.done, ...fields, id };
+    seen.executed.length = 0;
+    try {
+        return await call('POST', `/a1/runs/${id}/retry`);
+    } finally { delete RUNS[id]; }
+}
+
+test('retry: never turn a step run or a controlled scenario into a full run', async () => {
+    for (const fields of [
+        { triggerKind: 'manual_step' },
+        { profile: { v: 1, kind: 'test', origin: 'builder_step' } },
+        { profile: { v: 1, kind: 'test', stopAfterStepId: 's1' } },
+        { profile: { v: 1, kind: 'dry', pauses: 'harness' } },
+    ]) {
+        const res = await retryWith(fields);
+        assert.strictEqual(res.status, 409);
+        assert.strictEqual(res.body.code, 'run_requires_context');
+        assert.equal(seen.executed.length, 0);
+    }
+});
+
+test('retry: preserve interactive simulation, historical preview signals and real test runs', async () => {
+    for (const fields of [
+        { triggerKind: 'dry_run' },
+        { profile: { v: 1, kind: 'dry', pauses: 'real' } },
+        { profile: { v: 1, kind: 'test', effects: 'simulated' } },
+        { mode: 'dry_run', profile: { v: 1, kind: 'production' } },
+    ]) {
+        assert.equal((await retryWith(fields)).status, 200);
+        const opts = seen.executed[0];
+        assert.equal(opts.mode, 'dry_run');
+        assert.equal(opts.isTest, true);
+        if (fields.profile?.pauses === 'real') assert.equal(opts.pausesRequested, true);
+    }
+    assert.equal((await retryWith({ profile: { v: 1, kind: 'test' }, triggerPayload: false })).status, 200);
+    assert.equal(seen.executed[0].mode, 'live');
+    assert.equal(seen.executed[0].isTest, true);
+    assert.equal(seen.executed[0].triggerPayload, false);
+});
+
 test('retry: a journey still waiting on someone is refused with 409 run_not_finished', async () => {
     seen.executed.length = 0;
     const res = await call('POST', '/a1/runs/waiting/retry');
@@ -153,4 +197,20 @@ test('retry: a journey still waiting on someone is refused with 409 run_not_fini
     assert.strictEqual(res.body.code, 'run_not_finished');
     assert.deepStrictEqual(res.body.details, { status: 'awaiting_form' });
     assert.strictEqual(seen.executed.length, 0);
+});
+
+test('retry: created replies as soon as the new row exists', async () => {
+    const res = await call('POST', '/a1/runs/done/retry', { body: { respond: 'created' } });
+    assert.strictEqual(res.status, 202);
+    assert.ok(res.body.accepted && res.body.pending);
+    assert.strictEqual(res.body.runId, 'new-run');
+});
+
+test('retry: an explicit start refusal cannot appear as a successful submission', async t => {
+    const { HttpError } = require('../../core/http/errors');
+    t.mock.method(runner, 'executeAutomation', async () => { throw new HttpError(403, 'owner_inactive', 'Inactive'); });
+    const res = await call('POST', '/a1/runs/done/retry');
+    assert.strictEqual(res.status, 403);
+    assert.strictEqual(res.body.code, 'owner_inactive');
+    assert.ok(!res.body.accepted);
 });

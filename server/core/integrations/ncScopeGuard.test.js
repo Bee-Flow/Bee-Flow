@@ -28,6 +28,10 @@ function inject(rel, exports) {
 }
 let configFail = false;
 inject('../../stores/configStore.js', {
+    getConfigsByKeys: async keys => {
+        if (configFail) throw new Error('db down');
+        return Object.fromEntries(keys.filter(k => store.has(k)).map(k => [k, store.get(k)]));
+    },
     getConfig: async (k) => {
         if (configFail) throw new Error('db down');
         return store.get(k) ?? null;
@@ -745,15 +749,13 @@ test('a mail id learned under one selection does not vouch under another — wit
     // cleared it emptied an in-process Map, and production runs two replicas,
     // so the pod that did not serve the settings write never heard.
     //
-    // This test therefore rewrites the stored doc DIRECTLY and only clears the
-    // 15s scope cache — the state the OTHER replica is in. If the fingerprint
-    // is doing the work, the stale id is refused anyway.
+    // Rewrite the stored doc directly as another replica would. The original
+    // mailbox is still in memory, but no longer covered by the selection.
     setUserScope({ 'nextcloud-mail': { mode: 'selected', selected: ['7'] } });
     await guard.filterResult({ toolName: 'nextcloud_mail_list_mailboxes', result: { mailboxes: [{ id: 31 }] }, userId: USER });
     assert.equal(await guard.checkToolCall({ toolName: 'nextcloud_mail_search', toolArgs: { mailboxId: 31 }, userId: USER }), null);
 
     store.set(`user_nc_scope_${USER}`, { v: 1, integrations: { 'nextcloud-mail': { mode: 'selected', selected: ['8'] } } });
-    guard.invalidateScopeCache(); // only what the 15s TTL would have done anyway
 
     assert.ok((await guard.checkToolCall({ toolName: 'nextcloud_mail_search', toolArgs: { mailboxId: 31 }, userId: USER }))?.nc_scope_denied,
         'the mailbox of a revoked account must stop vouching on every replica');

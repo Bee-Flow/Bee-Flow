@@ -16,6 +16,7 @@
  * server/core/aiAct/annexIii.js numbers them.
  */
 
+import { sampleLabel } from './automationsLanguage';
 import { daysAgo } from './common';
 import { rowOf, type DemoRun } from './automationsRuns';
 import { CASEY } from './automationsPeople';
@@ -61,12 +62,12 @@ const valid = (source: string, outcome: string, days: number, by: string, findin
 export function seedAiAct(): Record<string, AiActRecord> {
     return {
         auto_demo_spend_report: valid('auto', 'minimal', 12, 'demo-user', [
-            usesAi([['extract_lines', 'Extract billing line items', 'ai_step'], ['write_summary', 'Write the summary', 'summarize']]),
+            usesAi([['extract_lines', 'Extract billing line items', 'ai_step'], ['write_summary', sampleLabel('Write the summary'), 'summarize']]),
             INTERNAL, NOT_SENSITIVE, NOT_PROHIBITED,
         ]),
         auto_demo_intake: {
             status: 'missing', source: null, outcome: null, attestedAt: null, attestedBy: null, expiresAt: null,
-            findings: [usesAi([['classify', 'Classify the document', 'ai_step']]), INTERNAL, NOT_PROHIBITED],
+            findings: [usesAi([['classify', sampleLabel('Classify the document'), 'ai_step']]), INTERNAL, NOT_PROHIBITED],
             questions: [{
                 id: 'sensitiveUse', confidence: 'unknown', suggested: null,
                 evidence: [
@@ -77,10 +78,10 @@ export function seedAiAct(): Record<string, AiActRecord> {
             }],
         },
         auto_demo_digest: valid('auto', 'minimal', 30, 'usr_demo_abrooks', [
-            usesAi([['gather', 'Gather open actions', 'ai_step']]), INTERNAL, NOT_SENSITIVE, NOT_PROHIBITED,
+            usesAi([['gather', sampleLabel('Gather open actions'), 'ai_step']]), INTERNAL, NOT_SENSITIVE, NOT_PROHIBITED,
         ]),
         auto_demo_supplier: valid('manual', 'transparency', 40, CASEY.id, [
-            usesAi([['draft_welcome', 'Draft the welcome email', 'ai_step']]),
+            usesAi([['draft_welcome', sampleLabel('Draft the welcome email'), 'ai_step']]),
             { id: 'externalOutput', answer: 'yes', confidence: 'certain', by: 'person', evidence: [ev('ai_act.external.email', '"Email the supplier" sends an e-mail that can reach people outside the organisation.', { label: 'Email the supplier' })] },
             NOT_SENSITIVE, NOT_PROHIBITED,
         ]),
@@ -176,7 +177,7 @@ function suggestionOf(r: AiActRecord) {
 
 // A step with a setting still empty: only the draft has one.
 const INCOMPLETE: Record<string, Obj> = {
-    auto_demo_vat: { ok: false, issues: 1, firstIssue: { code: 'step.missing_input', path: 'steps.0.to', message: '"Email the accountant" needs a recipient.' } },
+    auto_demo_vat: { ok: false, issues: 1, firstIssue: { code: 'step.missing_input', path: 'steps[remind].to', message: '"Remind me" needs a recipient.' } },
 };
 
 function readinessOf(state: AiState, id: string) {

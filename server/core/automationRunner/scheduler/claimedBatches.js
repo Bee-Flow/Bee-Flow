@@ -1,63 +1,93 @@
 // @typecheck strict
 /**
- * Running the rows one scheduler tick claimed, a few at a time, without
- * losing track of the ones that wait (used by ./ticks.js for the primary and
- * the additional schedules).
+ * Keep the backlog in Postgres. Claiming ahead would make a waiting row
+ * look like a running automation, and the stale-row reaper could take it
+ * back before a worker even started it. A long Wait consumes just one slot.
  */
 
 'use strict';
 
-const automationStore = require('../../../stores/automationStore');
-const { MAX_CONCURRENT } = require('../shared');
-const { INSTANCE_ID } = require('../engine');
-const log = require('../../../telemetry/log');
-const { bestEffort } = require('../../../utils/bestEffort');
-
 /**
- * Of the claimed rows still WAITING for their batch: refresh the running marker
- * of each, and drop the ones another instance took over.
- *
- * A claim stamps running_started_at once. Only a row that is actually running
- * has a heartbeat to keep that fresh; a row waiting behind earlier batches has
- * nothing, so once those batches outlast the reaper's stale window the reaper
- * resets it, another instance claims and runs it, and this instance would run
- * it too. touchAutomationRunning is scoped to this instance and returns false
- * for exactly such a row. An infra error (or a store build without the refresh)
- * keeps the row: dropping claimed work on a DB hiccup would be worse.
+ * Share capacity between primary and additional schedules, across ticks.
+ * Only one refill may be active. A full query means there may be more work
+ * of that kind. Alternate sources so a burst cannot starve the other kind.
  * @template T
- * @param {T[]} waiting
- * @param {(item: T) => string} idOf
- * @returns {Promise<T[]>}
+ * @param {{
+ *   concurrency: number,
+ *   isStopping: () => boolean,
+ *   claim: (secondary: boolean, free: number, deferred: string[]) => Promise<T[]>,
+ *   execute: (item: T, defer: (id: string) => void) => Promise<void>,
+ *   report: (error: unknown) => void,
+ *   budget?: number,
+ * }} opts
  */
-async function stillClaimed(waiting, idOf) {
-    if (typeof automationStore.touchAutomationRunning !== 'function') return waiting;
-    const kept = [];
-    for (const item of waiting) {
-        let ours = true;
-        try { ours = (await automationStore.touchAutomationRunning(idOf(item), INSTANCE_ID)) !== false; }
-        catch (e) { bestEffort('core/automationRunner/scheduler/ticks:stillClaimed', e); }
-        if (ours) kept.push(item);
-        else log.warn(`[AutomationRunner] ${idOf(item)} lost its claim while waiting for a batch — not running it here`);
+function makeSchedulePool({ concurrency, isStopping, claim, execute, report, budget = 1000 }) {
+    /** @type {Set<Promise<void>>} */
+    const running = new Set();
+    /** @type {(() => void) | null} */
+    let wake = null;
+    /** @type {Promise<void> | null} */
+    let filling = null;
+    let claiming = false;
+
+    /**
+     * @param {T} item
+     * @param {Set<string>} deferred
+     */
+    function start(item, deferred) {
+        const job = Promise.resolve().then(() => execute(item, id => deferred.add(id))).catch(report).finally(() => {
+            running.delete(job);
+            wake?.();
+            wake = null;
+        });
+        running.add(job);
     }
-    return kept;
+
+    async function refill() {
+        const sources = [false, true];
+        /** @type {Set<string>} */
+        const deferred = new Set();
+        let remaining = budget;
+        const deadline = Date.now() + 45_000;
+        while (Date.now() < deadline && sources.length && remaining > 0 && !isStopping()) {
+            if (running.size >= concurrency) {
+                // One waiter, even if a single job outlives thousands of
+                // others. Repeated Promise.race would retain callbacks on it.
+                await new Promise(resolve => {
+                    const timer = setTimeout(() => { wake = null; resolve(undefined); }, Math.max(1, deadline - Date.now()));
+                    timer.unref();
+                    wake = () => { clearTimeout(timer); resolve(undefined); };
+                });
+                continue;
+            }
+            const free = Math.min(concurrency - running.size, remaining);
+            const secondary = sources.shift() === true;
+            let batch;
+            try {
+                claiming = true;
+                batch = await claim(secondary, free, [...deferred]);
+            } catch (e) {
+                report(e);
+                continue;
+            } finally {
+                claiming = false;
+            }
+            if (batch.length === free) sources.push(secondary);
+            remaining -= batch.length;
+            for (const item of batch) start(item, deferred);
+        }
+    }
+
+    return {
+        get active() { return running.size + Number(claiming); },
+        async fill({ waitForRuns = true } = {}) {
+            filling ??= refill().finally(() => { filling = null; });
+            await filling;
+            // A one-shot pass waits for completion. The repeating clock may
+            // claim work for the remaining slots on the next tick.
+            if (waitForRuns) await Promise.all(running);
+        },
+    };
 }
 
-/**
- * Run claimed rows MAX_CONCURRENT at a time. Before every batch after the
- * first, the rows still waiting are re-checked and kept alive (stillClaimed).
- * @template T
- * @param {T[]} claimed
- * @param {(item: T) => string} idOf
- * @param {(batch: T[]) => Promise<unknown>[]} startBatch
- */
-async function runClaimedInBatches(claimed, idOf, startBatch) {
-    let waiting = claimed;
-    for (let first = true; waiting.length > 0; first = false) {
-        if (!first) waiting = await stillClaimed(waiting, idOf);
-        const batch = waiting.slice(0, MAX_CONCURRENT);
-        waiting = waiting.slice(MAX_CONCURRENT);
-        if (batch.length) await Promise.allSettled(startBatch(batch));
-    }
-}
-
-module.exports = { runClaimedInBatches, stillClaimed };
+module.exports = { makeSchedulePool };

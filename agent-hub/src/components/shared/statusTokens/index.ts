@@ -226,6 +226,16 @@ export const STATUS_TOKENS: Record<StatusKey, StatusToken> = {
         labelKey: 'run_status.nothing_to_do',
         labelEn: 'Nothing to do',
     },
+    partial: {
+        solid: 'text-[var(--warning-ink)]',
+        subtle: 'bg-[color-mix(in_srgb,var(--warning)_10%,transparent)]',
+        badge: 'bg-[color-mix(in_srgb,var(--warning)_15%,transparent)] text-[var(--warning-ink)]',
+        cssVar: 'var(--warning)',
+        icon: AlertTriangle,
+        spin: false,
+        labelKey: 'run_status.partial',
+        labelEn: 'Incomplete',
+    },
     handled_error: {
         solid: 'text-[var(--warning-ink)]',
         subtle: 'bg-[color-mix(in_srgb,var(--warning)_10%,transparent)]',

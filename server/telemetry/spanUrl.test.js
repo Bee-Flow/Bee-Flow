@@ -23,3 +23,8 @@ test('a started span\'s URL attributes are rewritten in place', () => {
     scrubSpanUrls(span);
     assert.deepEqual(attributes, { 'http.target': '/s/:token', 'url.full': 'https://h.example/s/:token', 'http.method': 'GET' });
 });
+
+test('opaque form and webhook tokens are scrubbed even if they have no digits', () => {
+    assert.equal(scrubPath(`/api/automation/form/${'d'.repeat(48)}/s/${'c'.repeat(48)}`), '/api/automation/form/:token/s/:token');
+    assert.equal(scrubPath(`/api/automation/webhook/${'a'.repeat(24)}`), '/api/automation/webhook/:token');
+});

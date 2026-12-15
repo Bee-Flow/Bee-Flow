@@ -96,6 +96,8 @@ test('the gate: open checklist, then the dry run of this version, then live for 
     // A dry run that failed marks nothing; one of the saved version that passed does.
     await noteDryRun(a, { status: 'error', mode: 'dry_run', version: a.version });
     assert.strictEqual((await automationStore.getImportForAutomation(automationId)).dryRunOkAt, null);
+    await noteDryRun(a, { status: 'success', mode: 'dry_run', version: a.version, outcome: { code: 'partial', params: { kind: 'skipped' } } });
+    assert.strictEqual((await automationStore.getImportForAutomation(automationId)).dryRunOkAt, null);
 
     // Every item acknowledged: the dry run is what is left.
     row = await automationStore.acknowledgeImportItems(automationId, row.report.aiChecklist.map((i) => i.wmId));

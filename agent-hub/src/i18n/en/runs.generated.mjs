@@ -224,4 +224,8 @@ export default {
     "runs.rerun.error_confirm": "This re-run sends or writes outside Bee Flow, so it needs your confirmation. Try again and confirm.",
     "runs.timeline.binding_misses_one": "1 mapping found nothing",
     "runs.timeline.binding_misses_many": "{n} mappings found nothing",
+    "runs.tab.dry_chip": "Dry run",
+    "runs.tab.live_chip": "Live test",
+    "runs.tab.dry_detail": "dry run, no live actions",
+    "runs.tab.live_detail": "test with live actions",
 };

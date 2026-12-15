@@ -1,0 +1,7 @@
+{
+  "translations": {
+    "automation_testing.start.trigger_removed": "Die start is verwijderd. Kies opnieuw hoe de automatisering moet starten.",
+    "automation_testing.start.unconfirmed": "Het is onduidelijk of de uitvoering is gestart. Controleer de geschiedenis voordat je het opnieuw probeert."
+  },
+  "sameAsEnglish": []
+}

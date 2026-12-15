@@ -98,20 +98,20 @@ export default function GeneralActions({ automation, onAutomationChange }: {
 
     return (
         <div className="flex flex-col gap-2 pt-1">
-            <div className="text-[12px] font-semibold text-[var(--text-secondary)]">{t('automations.settings.actions', 'Actions')}</div>
+            <div className="text-[13px] font-semibold text-[var(--text-secondary)]">{t('automations.settings.actions', 'Actions')}</div>
             <ul className="rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)] divide-y divide-[var(--border-default)]">
                 {actions.filter((a) => allowed[a.key]).map((a) => (
-                    <li key={a.key} className="flex items-center gap-3 px-3.5 py-2.5 text-[12px]">
-                        <a.icon size={14} className={a.danger ? 'text-[var(--error)] shrink-0' : 'text-[var(--text-secondary)] shrink-0'} />
+                    <li key={a.key} className="flex items-center gap-3 px-3.5 py-2.5 text-[13px]">
+                        <a.icon size={16} className={a.danger ? 'text-[var(--error-ink)] shrink-0' : 'text-[var(--text-secondary)] shrink-0'} />
                         <div className="flex-1 min-w-0">
                             <div className="font-semibold text-[var(--text-primary)]">{a.title}</div>
-                            <div className="text-[var(--text-tertiary)]">{a.hint}</div>
+                            <div className="text-[var(--text-secondary)] text-xs">{a.hint}</div>
                         </div>
                         <button
                             type="button"
                             onClick={a.onClick}
                             disabled={busy !== null}
-                            className={a.danger ? `${SECONDARY_BTN} text-[var(--error)]` : SECONDARY_BTN}
+                            className={a.danger ? `${SECONDARY_BTN} text-[var(--error-ink)]` : SECONDARY_BTN}
                         >
                             {a.button}
                         </button>
@@ -119,7 +119,7 @@ export default function GeneralActions({ automation, onAutomationChange }: {
                 ))}
             </ul>
             {notice && (
-                <div role={notice.tone === 'error' ? 'alert' : 'status'} className={`flex items-center gap-2 text-[12px] ${notice.tone === 'error' ? 'text-[var(--error)]' : 'text-[var(--text-secondary)]'}`}>
+                <div role={notice.tone === 'error' ? 'alert' : 'status'} className={`flex items-center gap-2 text-[13px] ${notice.tone === 'error' ? 'text-[var(--error-ink)]' : 'text-[var(--text-secondary)]'}`}>
                     <span>{notice.text}</span>
                     {notice.copyId && (
                         <a className={LINK_BTN} href={`/app/studio/automations/${encodeURIComponent(notice.copyId)}`}>

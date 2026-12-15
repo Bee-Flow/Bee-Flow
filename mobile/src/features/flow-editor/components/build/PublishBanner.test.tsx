@@ -128,7 +128,7 @@ describe('PublishBanner', () => {
         await fireEvent.press(await screen.findByTestId('publish-live'));
         expect(await screen.findByText('Make v5 live?')).toBeTruthy();
         expect(screen.getByTestId('golive-what').props.children).toBe('v3 is live. This makes v5 live.');
-        expect(await screen.findByText('Last test failed')).toBeTruthy();
+        expect(await screen.findByText('Test v5 before publishing')).toBeTruthy();
         expect(screen.getByTestId('golive-tested-on').props.children).toBe('The last test ran on v4, not on v5.');
         expect(screen.getByText('The last test failed.')).toBeTruthy();
         await fireEvent.press(screen.getByTestId('golive-confirm'));

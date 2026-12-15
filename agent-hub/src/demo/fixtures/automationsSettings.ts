@@ -202,7 +202,13 @@ export const SETTINGS_ROUTES = {
         webhooks: state.webhooks.filter(w => w.automationId === params.id).map(w => ({ ...w, url: hookUrl(w.id) })),
     }),
     'POST /api/automation/:id/webhook': ({ state, params, body }: Ctx) => {
-        const hook = { id: `wh_demo_${state.webhooks.length + 1}`, automationId: params.id, allowMethods: ['POST'], lastSeenAt: null, createdAt: demoDate().toISOString(), triggerStepId: body?.triggerStepId || null };
+        let n = state.webhooks.length + 1;
+        while (state.webhooks.some(w => w.id === `wh_demo_${n}`)) n++;
+        const hook = {
+            id: `wh_demo_${n}`, automationId: params.id, allowMethods: ['POST'], lastSeenAt: null,
+            createdAt: demoDate().toISOString(), triggerStepId: body?.triggerStepId || null,
+            authMode: body?.authMode === 'header_token' ? 'header_token' : 'hmac', deliveries: [],
+        };
         state.webhooks.push(hook);
         return { webhook: { ...hook, url: hookUrl(hook.id), secret: SHOWN_ONCE } };
     },

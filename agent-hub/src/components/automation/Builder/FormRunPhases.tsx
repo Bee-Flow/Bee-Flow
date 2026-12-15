@@ -18,7 +18,7 @@ export function phaseLabel(t: TranslateFn, phase: RunPhaseName): string {
     return t(labelKey, label);
 }
 
-const PRIMARY_BUTTON = 'px-3 py-1.5 rounded-md text-xs font-medium bg-[var(--accent)] text-white hover:opacity-90';
+const PRIMARY_BUTTON = 'px-3 py-1.5 rounded-md text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90';
 const SECONDARY_BUTTON = 'px-3 py-1.5 rounded-md text-xs font-medium border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]';
 
 /** DRY RUN or LIVE TEST: what the answers do. A production run wears no chip. */

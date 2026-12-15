@@ -37,5 +37,8 @@ export type TextControl = HTMLInputElement | HTMLTextAreaElement;
 export interface RunRow {
     stepId?: string;
     status?: string;
+    skippedReason?: string | null;
+    dataHidden?: boolean;
+    output?: unknown;
     [key: string]: unknown;
 }

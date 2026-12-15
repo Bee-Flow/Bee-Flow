@@ -85,7 +85,7 @@ module.exports = { POLL_FAILURE_THRESHOLD, RENEW_FAILURE_THRESHOLD, FAILURE_NOTI
  * @property {string | null} [refreshToken]
  * @property {string | null} [oauthProvider]
  * @property {Record<string, Record<string, unknown>>} [automationProviders]
- * @property {string} [_source]  'vault' | 'connector' | 'session'
+ * @property {string} [_source]  'vault' | 'connector' | 'session' | 'app-password'
  * @property {string | null} [connectorOrgId]
  * @property {string | null} [connectorNcUid]
  * @property {{ id: string, provider: string, organizationId: string | null, ncUid: string | null }} [user]

@@ -4,7 +4,9 @@
 const { z, typeError } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
 // When to answer a request that continues a run: see runSchemas.js.
-const { Respond } = require('./runSchemas');
+const { Respond, StartRequestId } = require('./runSchemas');
+const { ExpectedRevision } = require('../../usecases/automation/editorDraft');
+const { bodyOf: namedBody } = require('../../core/http/schemaParts');
 
 // ── What a caller may send ──────────────────────────────────────────
 //
@@ -34,9 +36,18 @@ const AUTH_MODE_TEXT = 'authMode is "hmac" (the caller signs; the default) or "h
  * 'header_token' is for callers that cannot sign.
  */
 const WebhookCreateBody = bodyOf({
+    expectedRevision: ExpectedRevision,
     triggerStepId: worded(STEP_ID_TEXT).trim().min(1, STEP_ID_TEXT).nullish(),
     authMode: z.enum(['hmac', 'header_token'], { error: () => AUTH_MODE_TEXT }).optional(),
 });
+
+const WebhookTestBody = namedBody({
+    expectedRevision: ExpectedRevision,
+    startRequestId: StartRequestId.optional(),
+    respond: Respond,
+    pauses: z.literal('real').optional(),
+    triggerPayload: z.union([z.record(z.string(), z.unknown()), z.array(z.unknown())]).optional(),
+}, 'Testing a webhook');
 
 const DECISION_TEXT = 'decision is "approve" or "reject".';
 /**
@@ -54,6 +65,9 @@ const Decision = z.preprocess((v) => {
 const Reason = worded('reason must be text.').trim().max(2000, 'A reason is at most 2000 characters.').optional();
 
 const ApproveStepBody = bodyOf({
+    expectedApprovalId: z.string().min(1).max(200).optional(),
+    expectedStepId: z.string().min(1).max(512).optional(),
+    expectedStage: z.string().max(200).nullish(),
     decision: Decision,
     reason: Reason,
     // The answers belong to the form the approval asked for, and the form
@@ -63,7 +77,11 @@ const ApproveStepBody = bodyOf({
 });
 
 const ApproveRunBody = bodyOf({ decision: Decision, reason: Reason });
-const CancelRunBody = bodyOf({ reason: Reason });
+const CancelRunBody = bodyOf({
+    reason: Reason,
+    expectedLegId: z.string().min(1).max(200).optional(),
+    expectedStepId: z.string().min(1).max(512).optional(),
+});
 
 const SOURCE_TEXT = 'source is the id of a pick source.';
 const FormPickBody = bodyOf({
@@ -94,5 +112,5 @@ const RunFormBody = bodyOf({
 });
 
 module.exports = {
-    TriggerStepBody, WebhookCreateBody, ApproveStepBody, ApproveRunBody, CancelRunBody, FormPickBody, AgentInvokeBody, FullOutputQuery, RunFormBody,
+    TriggerStepBody, WebhookCreateBody, WebhookTestBody, ApproveStepBody, ApproveRunBody, CancelRunBody, FormPickBody, AgentInvokeBody, FullOutputQuery, RunFormBody,
 };

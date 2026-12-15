@@ -21,7 +21,8 @@
 const { test, before } = require('node:test');
 const assert = require('node:assert');
 
-const { pg, store } = require('../core/cowork/coworkEngine.testkit').coworkOnEngine();
+const OWNER = 'u-draft-wiring';
+const { pg, store } = require('../core/cowork/coworkEngine.testkit').coworkOnEngine(OWNER);
 const world = require('../core/cowork/firefliesWorld.testkit').firefliesWorld();
 
 const automationStore = require('../stores/automationStore');
@@ -32,7 +33,6 @@ const { permissionsOf, planFingerprint } = require('../core/cowork/plan/planPerm
 const { toolLookups } = require('../core/cowork/plan/planLookups.mts');
 const { HttpError } = require('../core/http/errors');
 
-const OWNER = 'u-draft-wiring';
 const ref = (path) => ({ kind: 'ref', path });
 
 before(async () => { await automationStore.initDB(); });

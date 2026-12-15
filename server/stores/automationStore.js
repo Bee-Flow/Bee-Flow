@@ -38,6 +38,8 @@ module.exports = {
     // The migration report of an imported automation and its activation-gate facts.
     ...require('./automationStore/imports'),
     ...require('./automationStore/subscriptions'),
+    ...require('./automationStore/eventDeliveries'),
+    ...require('./automationStore/liveRegistration'),
     // Additional schedule triggers (automation_schedules, 2026-09).
     ...require('./automationStore/schedules'),
     // Handoff 5: publish (working copy → live), the trash, per-automation run
@@ -51,6 +53,7 @@ module.exports = {
     purgeTrashedAutomation: require('./automationStore/lifecycle').purgeTrashedAutomation,
     deleteRunsPastAutomationRetention: require('./automationStore/lifecycle').deleteRunsPastAutomationRetention,
     // Handoff 5, sharing and roles (automation/access.js decides what a role allows).
+    automationGroups: require('./automationStore/shares').automationGroups,
     listSharesForAutomation: require('./automationStore/shares').listSharesForAutomation,
     replaceSharesForAutomation: require('./automationStore/shares').replaceSharesForAutomation,
     listAutomationsSharedWithUser: require('./automationStore/shares').listAutomationsSharedWithUser,

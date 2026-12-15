@@ -79,6 +79,24 @@ describe('DiagramPane — an AI step wears its tools', () => {
         expect(screen.getByText('Send email')).toBeTruthy();
     });
 
+    it('hides the invitation to change a read-only version', () => {
+        const { container } = renderCanvas(defWith(), { editable: false });
+        expect(container.textContent).not.toMatch(/Drop an app here/);
+        expect(container.querySelector('[data-tool-port]')).toBeNull();
+    });
+
+    it('does not label an explicit empty allowlist as access to every tool', () => {
+        const { container } = renderCanvas(defWith({ tools: [], allowTools: true }));
+        expect(container.querySelector('[data-tool-port]')?.textContent).toMatch(/Drop an app here/);
+        expect(screen.queryByTitle('Can use all permitted tools')).toBeNull();
+    });
+
+    it('shows a legacy all-permitted grant in a read-only version', () => {
+        const { container } = renderCanvas(defWith({ allowTools: true }), { editable: false });
+        expect(container.querySelector('[data-tool-port]')?.textContent).toContain('tools · all');
+        expect(screen.getByTitle('Can use all permitted tools')).toBeTruthy();
+    });
+
     it('offers the port as a findable drop target even with no tools yet', () => {
         const { container } = renderCanvas(defWith());
         const port = container.querySelector('[data-tool-port]');

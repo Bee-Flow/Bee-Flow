@@ -108,13 +108,15 @@ describe('BuilderShell — the trigger sample rides along with every run', () =>
         // Every start asks for the run id at once (respond 'created'); the
         // header's dry run pauses for real at forms and approvals (D1).
         await act(async () => { await header.onDryRun(); });
-        expect(bodyOf('/api/automation/a1/dry-run')).toEqual({ triggerPayload: ANSWERS, pauses: 'real', respond: 'created' });
+        expect(bodyOf('/api/automation/a1/dry-run')).toEqual({ triggerPayload: ANSWERS, pauses: 'real', respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
 
         await act(async () => { await header.onRunLive(); });
-        expect(bodyOf('/api/automation/a1/run')).toEqual({ triggerPayload: ANSWERS, test: true, respond: 'created' });
+        expect(bodyOf('/api/automation/a1/run')).toEqual({ triggerPayload: ANSWERS, test: true, respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
 
         await act(async () => { await buildTab.onExecuteStep('s1'); });
-        expect(bodyOf('/api/automation/a1/steps/s1/run')).toEqual({ mode: 'only', triggerPayload: ANSWERS, respond: 'created' });
+        expect(bodyOf('/api/automation/a1/steps/s1/run')).toEqual({ mode: 'only', triggerPayload: ANSWERS, respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+        const attempts = posts.map(p => JSON.parse(p.body).startRequestId).filter(Boolean);
+        expect(new Set(attempts).size).toBe(3);
     });
 
     it('starts from a secondary trigger with THAT trigger\'s own sample and its id', async () => {
@@ -136,19 +138,19 @@ describe('BuilderShell — the trigger sample rides along with every run', () =>
         expect(header.primaryTriggerLabel).toBe('Form');
 
         await act(async () => { await header.onDryRun('trig_b'); });
-        expect(bodyOf('/api/automation/a1/dry-run')).toEqual({ triggerPayload: B_PIN, triggerStepId: 'trig_b', pauses: 'real', respond: 'created' });
+        expect(bodyOf('/api/automation/a1/dry-run')).toEqual({ triggerPayload: B_PIN, triggerStepId: 'trig_b', pauses: 'real', respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
 
         await act(async () => { await header.onRunLive('trig_b'); });
-        expect(bodyOf('/api/automation/a1/run')).toEqual({ triggerPayload: B_PIN, triggerStepId: 'trig_b', test: true, respond: 'created' });
+        expect(bodyOf('/api/automation/a1/run')).toEqual({ triggerPayload: B_PIN, triggerStepId: 'trig_b', test: true, respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
 
         // Null (the menu's primary choice), nothing (the hotkey) and a click
         // event (the bare Dry-run button) all mean the primary trigger.
         posts = [];
         await act(async () => { await header.onDryRun(null); });
-        expect(bodyOf('/api/automation/a1/dry-run')).toEqual({ triggerPayload: ANSWERS, pauses: 'real', respond: 'created' });
+        expect(bodyOf('/api/automation/a1/dry-run')).toEqual({ triggerPayload: ANSWERS, pauses: 'real', respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
         posts = [];
         await act(async () => { await header.onDryRun({ type: 'click' }); });
-        expect(bodyOf('/api/automation/a1/dry-run')).toEqual({ triggerPayload: ANSWERS, pauses: 'real', respond: 'created' });
+        expect(bodyOf('/api/automation/a1/dry-run')).toEqual({ triggerPayload: ANSWERS, pauses: 'real', respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     });
 
     it('sends nothing extra when the trigger has no saved sample', async () => {
@@ -158,10 +160,10 @@ describe('BuilderShell — the trigger sample rides along with every run', () =>
         await mount({ ...defWithPin(undefined), trigger: { id: 'trg', type: 'trigger', kind: 'manual', label: 'Manually' } });
 
         await act(async () => { await header.onDryRun(); });
-        expect(bodyOf('/api/automation/a1/dry-run')).toEqual({ pauses: 'real', respond: 'created' });
+        expect(bodyOf('/api/automation/a1/dry-run')).toEqual({ pauses: 'real', respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
 
         await act(async () => { await buildTab.onExecuteStep('s1'); });
-        expect(bodyOf('/api/automation/a1/steps/s1/run')).toEqual({ mode: 'only', respond: 'created' });
+        expect(bodyOf('/api/automation/a1/steps/s1/run')).toEqual({ mode: 'only', respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     });
 
     it('lets the caller override it — the form preview submits what was typed', async () => {
@@ -172,6 +174,6 @@ describe('BuilderShell — the trigger sample rides along with every run', () =>
         const typed = { name: 'Grace', email: 'grace@example.com' };
 
         await act(async () => { await buildTab.onExecuteStep('trg', { mode: 'only', triggerPayload: typed }); });
-        expect(bodyOf('/api/automation/a1/steps/trg/run')).toEqual({ mode: 'only', triggerPayload: typed, respond: 'created' });
+        expect(bodyOf('/api/automation/a1/steps/trg/run')).toEqual({ mode: 'only', triggerPayload: typed, respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     });
 });

@@ -12,7 +12,9 @@
 'use strict';
 
 const crypto = require('crypto');
-const { AUTOMATION_SELECT, makeStageLookup } = require('./lifecycle');
+const { AUTOMATION_SELECT, librarySelect, makeStageLookup } = require('./lifecycle');
+const { checkShareRevision } = require('../../shared/automation/shareRevision.mts');
+const { HttpError } = require('../../shared/httpErrors');
 const { PERSON_FACING_SQL } = require('./personFacing.mts');
 
 const ROLE_RANK_SQL = `CASE s.role WHEN 'edit' THEN 3 WHEN 'view' THEN 2 WHEN 'run' THEN 1 ELSE 0 END`;
@@ -46,29 +48,61 @@ function makeSharesStore(db, { ready = async () => {}, managedParts = null } = {
     const guard = () => managedParts || require('../managedPartsDefault');
     const stageOf = makeStageLookup();
 
-    /** Every share of one automation, oldest first. */
-    /** @param {string} automationId */
-    async function listSharesForAutomation(automationId) {
-        await ready();
-        const r = await db.query(
-            `SELECT * FROM automation_shares WHERE automation_id = $1 ORDER BY created_at ASC, id ASC`,
-            [automationId],
+    /**
+     * Omit viewer only for a full sharing list or revision comparison.
+     * A role lookup needs just this person's direct and group grants.
+     * @param {Pick<typeof db, 'query'>} q
+     * @param {string} automationId
+     * @param {{userId: string, groupIds: string[]}} [viewer]
+     */
+    async function readShares(q, automationId, viewer) {
+        const scope = viewer ? `AND ((principal_type = 'user' AND principal_id = $2)
+                    OR (principal_type = 'group' AND principal_id = ANY($3::text[])))` : '';
+        const r = await q.query(
+            `SELECT * FROM automation_shares WHERE automation_id = $1 ${scope} ORDER BY created_at ASC, id ASC`,
+            viewer ? [automationId, viewer.userId, viewer.groupIds] : [automationId],
         );
-        return r.rows.map(rowToShare);
+        return r.rows.map(rowToShare).filter(s => s !== null);
     }
 
     /**
-     * Replace the whole share list of one automation in one transaction. The
-     * route has validated every principal; this writes what it is given.
-     * A share that stays the same keeps its row (and its created_at/by).
-     *
+     * @param {string} automationId
+     * @param {{userId: string, groupIds: string[]}} [viewer]
+     */
+    async function listSharesForAutomation(automationId, viewer) {
+        await ready();
+        return readShares(db, automationId, viewer);
+    }
+
+    /**
+     * The parent row is always there, even when the current access list
+     * is empty. Lock it before comparing grants or replacing an entire list.
+     * @param {Pick<typeof db, 'query'>} q
+     * @param {string} automationId
+     * @param {string} [expected]
+     */
+    async function lockShares(q, automationId, expected) {
+        const { rows } = await q.query(
+            `SELECT id, user_id, organization_id FROM automations WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [automationId]);
+        const a = rows[0];
+        if (!a) throw new HttpError(404, 'not_found', 'Automation not found.');
+        if (expected !== undefined) {
+            checkShareRevision({ id: a.id, userId: a.user_id, organizationId: a.organization_id }, await readShares(q, automationId), expected);
+        }
+    }
+
+    /**
+     * Replace the whole list under the lock. Insert the additions in one
+     * round trip, preserving the IDs and timestamps of existing grants.
      * @param {string} automationId
      * @param {Array<{ principalType: 'user'|'group', principalId: string, role: 'run'|'view'|'edit' }>} shares
      * @param {string|null} byUserId
+     * @param {string} [expectedRevision]
      */
-    async function replaceSharesForAutomation(automationId, shares, byUserId = null) {
+    async function replaceSharesForAutomation(automationId, shares, byUserId = null, expectedRevision) {
         await ready();
-        await db.tx(async (q) => {
+        return db.tx(async (q) => {
+            await lockShares(q, automationId, expectedRevision);
             const keep = shares.map(s => `${s.principalType}:${s.principalId}`);
             await q.query(
                 `DELETE FROM automation_shares
@@ -76,19 +110,33 @@ function makeSharesStore(db, { ready = async () => {}, managedParts = null } = {
                     AND NOT ((principal_type || ':' || principal_id) = ANY($2::text[]))`,
                 [automationId, keep],
             );
-            for (const s of shares) {
+            if (shares.length) {
                 await q.query(
-                    // clock_timestamp(), not the column default NOW(): NOW() is
-                    // the transaction's start, so every row of one save would
-                    // share it and "oldest first" would fall back to random ids.
                     `INSERT INTO automation_shares (id, automation_id, principal_type, principal_id, role, created_by, created_at)
-                     VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp())
-                     ON CONFLICT (automation_id, principal_type, principal_id) DO UPDATE SET role = EXCLUDED.role`,
-                    [crypto.randomUUID(), automationId, s.principalType, s.principalId, s.role, byUserId],
+                     SELECT s->>'id', $1, s->>'principalType', s->>'principalId', s->>'role', $2,
+                            statement_timestamp() + n * interval '1 microsecond'
+                       FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY AS additions(s, n)
+                     ON CONFLICT (automation_id, principal_type, principal_id) DO UPDATE SET role = EXCLUDED.role
+                         WHERE automation_shares.role IS DISTINCT FROM EXCLUDED.role`,
+                    [automationId, byUserId, JSON.stringify(shares.map(s => ({ ...s, id: crypto.randomUUID() })))],
                 );
             }
+            return readShares(q, automationId);
         });
-        return listSharesForAutomation(automationId);
+    }
+
+    /** Group labels for this tenant only, without fetching anyone's permissions.
+     * @param {string} orgId
+     * @param {string[] | null} [ids]
+     * @returns {Promise<Array<{id: string, name: string, organizationId: string}>>}
+     */
+    async function automationGroups(orgId, ids = null) {
+        if (!orgId || ids?.length === 0) return [];
+        await ready();
+        const { rows } = await db.query(
+            `SELECT id, name, "organizationId" FROM groups WHERE "organizationId" = $1
+                AND ($2::text[] IS NULL OR id = ANY($2)) ORDER BY LOWER(name), id`, [orgId, ids]);
+        return rows;
     }
 
     /**
@@ -106,7 +154,7 @@ function makeSharesStore(db, { ready = async () => {}, managedParts = null } = {
         const r = await db.query(
             `SELECT base.*, sr.rank AS share_rank, sr.has_run AS share_has_run,
                     COALESCE(NULLIF(o."displayName", ''), o.username) AS owner_name
-               FROM (${AUTOMATION_SELECT}
+               FROM (${librarySelect({ shared: true })}
                       WHERE a.deleted_at IS NULL
                         AND COALESCE(a.kind, 'automation') = 'automation'
                         AND ${PERSON_FACING_SQL}
@@ -178,11 +226,12 @@ function makeSharesStore(db, { ready = async () => {}, managedParts = null } = {
      * (ownership is on no allow-list, and no capability is passed).
      *
      * @param {string} automationId
-     * @param {{ fromUserId: string, toUserId: string, byUserId?: string|null }} who
+     * @param {{ fromUserId: string, toUserId: string, byUserId?: string|null, expectedSharesRevision?: string }} who
      */
-    async function transferAutomationOwner(automationId, { fromUserId, toUserId, byUserId = null }) {
+    async function transferAutomationOwner(automationId, { fromUserId, toUserId, byUserId = null, expectedSharesRevision }) {
         await ready();
         const moved = await db.tx(async (q) => {
+            if (expectedSharesRevision) await lockShares(q, automationId, expectedSharesRevision);
             const cur = await stageOf(q, automationId, { forUpdate: true });
             if (cur) {
                 await guard().assertManagedWrite({
@@ -216,6 +265,7 @@ function makeSharesStore(db, { ready = async () => {}, managedParts = null } = {
 
     return {
         listSharesForAutomation,
+        automationGroups,
         replaceSharesForAutomation,
         listAutomationsSharedWithUser,
         countGroupMembers,
@@ -238,6 +288,7 @@ const defaultStore = makeSharesStore({
 module.exports = {
     makeSharesStore,
     rowToShare,
+    automationGroups: defaultStore.automationGroups,
     listSharesForAutomation: defaultStore.listSharesForAutomation,
     replaceSharesForAutomation: defaultStore.replaceSharesForAutomation,
     listAutomationsSharedWithUser: defaultStore.listAutomationsSharedWithUser,

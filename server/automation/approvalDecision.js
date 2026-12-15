@@ -60,10 +60,9 @@ async function deciderName(userId) {
  * travels into the resume decision object and the response, so downstream
  * steps can read steps.<id>.output.votes.
  */
-async function finalizeDecision(/** @type {{ approval: any, run: any, deciderId: any, decision: any, trimmedReason: any, coercedAnswers: any, source: any, votes?: unknown[] | null, respond?: 'created' | 'finished' | null }} */ { approval, run, deciderId, decision, trimmedReason, coercedAnswers, source, votes = null, respond = null }) {
-    const runless = isRunless(approval);
+async function finalizeDecision(/** @type {DecisionCall} */ call) {
+    const { approval, run, deciderId, decision, trimmedReason, coercedAnswers, source } = call;
     const decidedByName = await deciderName(deciderId);
-    const decidedAt = new Date().toISOString();
 
     // THE decision write — conditional on pending, so of two concurrent
     // deciders exactly one proceeds; the loser 409s and never resumes.
@@ -83,6 +82,20 @@ async function finalizeDecision(/** @type {{ approval: any, run: any, deciderId:
         decidedBy: deciderId, decision: decision === 'approve' ? 'approved' : 'rejected',
         comment: trimmedReason || null, source,
     }).catch((e) => bestEffort('automation/approvalDecision:finalizeDecision', e));
+    return finishCommittedDecision(decided, call);
+}
+
+/**
+ * External effects always start after the decision has committed. A panel
+ * already wrote its decision and audit under the same lock as its last vote.
+ * @param {Approval} decided
+ * @param {DecisionCall} call
+ */
+async function finishCommittedDecision(decided, call) {
+    const { approval, run, deciderId, decision, trimmedReason = '', coercedAnswers, votes = null, respond = null } = call;
+    const decidedByName = decided.decidedByName;
+    const decidedAt = new Date().toISOString();
+    const runless = isRunless(approval);
     // The general-purpose reaction channel — automations subscribed to
     // approval.decided fire whatever the source. Fire-and-forget: fan-out
     // must never delay or fail the decision the caller just made.
@@ -102,8 +115,8 @@ async function finalizeDecision(/** @type {{ approval: any, run: any, deciderId:
     if (deciderId !== approval.ownerId) {
         const { notifyApproval, automationForApproval } = require('./approvalNotify');
         await notifyApproval({
-            approval: decided || approval,
-            automation: await automationForApproval(approval),
+            approval: decided,
+            automation: await automationForApproval(decided),
             recipientIds: [approval.ownerId],
             category: 'heads_up',
             title: decision === 'approve'
@@ -138,7 +151,7 @@ async function finalizeDecision(/** @type {{ approval: any, run: any, deciderId:
  * automationToResume: the version it started on) has an 'on_rejected' edge
  * out of the approval step. Any failure to read it answers false: the reject
  * then ends the run, as it always did.
- * @param {{ automationId: string, version?: number | null } | null | undefined} run  the paused run row
+ * @param {{ automationId?: string, version?: number | null } | null | undefined} run  the paused run row
  * @param {string | null | undefined} stepId
  * @returns {Promise<boolean>}
  */
@@ -146,7 +159,7 @@ async function rejectHasBranch(run, stepId) {
     if (!run?.automationId || !stepId) return false;
     try {
         const { automationToResume } = require('../core/automationRunner/resume');
-        const automation = await automationToResume(run);
+        const automation = await automationToResume({ ...run, automationId: run.automationId });
         const edges = Array.isArray(automation?.definition?.edges) ? automation.definition.edges : [];
         return edges.some((/** @type {{ from?: string, label?: string } | null} */ e) => e && e.from === stepId && e.label === ON_REJECTED_LABEL);
     } catch (e) {
@@ -271,7 +284,7 @@ async function resumeFailed({ approval, run, decision, decidedAt, refusal = null
     return outcome(500, { error: `${error} Check its run history.`, code: 'resume_failed', decision, approval });
 }
 
-module.exports = { outcome, recordDeploymentOutcome, userDisplayName, deciderName, finalizeDecision };
+module.exports = { outcome, recordDeploymentOutcome, userDisplayName, deciderName, finalizeDecision, finishCommittedDecision };
 
 /** @typedef {import('./approvalRulebook').Approval} Approval */
 
@@ -279,7 +292,7 @@ module.exports = { outcome, recordDeploymentOutcome, userDisplayName, deciderNam
 
 /**
  * @typedef DecisionCall  what decide hands to the vote and decision writers
- * @property {Approval} approval
+ * @property {Pick<Approval, 'id' | 'stepId' | 'ownerId' | 'source' | 'runId'> & Partial<Approval>} approval
  * @property {Record<string, any>|null} run  the run row the approval pauses (null for a run-less approval)
  * @property {string} deciderId
  * @property {string} decision  'approve' | 'reject'
@@ -287,4 +300,5 @@ module.exports = { outcome, recordDeploymentOutcome, userDisplayName, deciderNam
  * @property {Record<string, unknown>|null} [coercedAnswers]
  * @property {string} source
  * @property {ApprovalVote[]|null} [votes]
+ * @property {'created'|'finished'|null} [respond]
  */

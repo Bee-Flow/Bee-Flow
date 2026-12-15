@@ -39,7 +39,7 @@ describe('ApprovalActionBar — what the decision did', () => {
     it('a vote: the approval still waits, and the canvas reads the run again', async () => {
         serve(decideWith({ accepted: true, decision: 'vote_recorded', progress: { rule: 'all' } }));
         const onFollowRun = vi.fn();
-        render(<ApprovalActionBar runId="r1" onFollowRun={onFollowRun} />);
+        render(<ApprovalActionBar runId="r1" canDecide onFollowRun={onFollowRun} />);
         await approve();
         await waitFor(() => expect(onFollowRun).toHaveBeenCalledWith('r1'));
         expect(lastToast()).toEqual({ kind: 'success', message: 'Your vote is in — waiting for the other approvers.' });
@@ -50,7 +50,7 @@ describe('ApprovalActionBar — what the decision did', () => {
             accepted: true, decision: 'vote_recorded', stage: 's2',
             progress: { kind: 'stages', position: { index: 2, total: 2 }, stages: [{ key: 's1', name: 'Team' }, { key: 's2', name: 'Finance' }] },
         }));
-        render(<ApprovalActionBar runId="r1" onFollowRun={vi.fn()} />);
+        render(<ApprovalActionBar runId="r1" canDecide onFollowRun={vi.fn()} />);
         await approve();
         await waitFor(() => expect(lastToast()?.message).toBe('This stage is done — it has moved on to Finance (stage 2 of 2).'));
     });
@@ -59,7 +59,7 @@ describe('ApprovalActionBar — what the decision did', () => {
         const s = serve(decideWith({ accepted: true, pending: true, runId: 'child-1', message: 'Resume started' }, 202));
         const onFollowRun = vi.fn();
         const onResolved = vi.fn();
-        render(<ApprovalActionBar runId="r1" onFollowRun={onFollowRun} onResolved={onResolved} />);
+        render(<ApprovalActionBar runId="r1" canDecide onFollowRun={onFollowRun} onResolved={onResolved} />);
         await approve();
         await waitFor(() => expect(onFollowRun).toHaveBeenCalledWith('r1'));
         expect(onResolved).toHaveBeenCalledWith('approve');
@@ -69,7 +69,7 @@ describe('ApprovalActionBar — what the decision did', () => {
 
     it('a surface that does not follow the run (Studio\'s run view) waits for the answer and says "continuing"', async () => {
         const s = serve(decideWith({ accepted: true, decision: 'approve', run: { id: 'child-1', status: 'success' } }));
-        render(<ApprovalActionBar runId="r1" />);
+        render(<ApprovalActionBar runId="r1" canDecide />);
         await approve();
         await waitFor(() => expect(lastToast()?.message).toBe('Approved — the run is continuing.'));
         expect((s.calls[0].body as { respond?: string }).respond).toBeUndefined();
@@ -78,7 +78,7 @@ describe('ApprovalActionBar — what the decision did', () => {
     it('a reject that ended the run', async () => {
         serve(decideWith({ accepted: true, decision: 'reject', run: { id: 'r1', status: 'error', errorClass: 'ApprovalRejected' } }));
         const onFollowRun = vi.fn();
-        render(<ApprovalActionBar runId="r1" onFollowRun={onFollowRun} />);
+        render(<ApprovalActionBar runId="r1" canDecide onFollowRun={onFollowRun} />);
         await reject();
         await waitFor(() => expect(lastToast()?.message).toBe('Rejected — the run has stopped.'));
         expect(onFollowRun).toHaveBeenCalledWith('r1');
@@ -86,7 +86,7 @@ describe('ApprovalActionBar — what the decision did', () => {
 
     it('a reject that continued on the rejected branch', async () => {
         serve(decideWith({ accepted: true, pending: true, runId: 'child-2', decision: 'reject' }, 202));
-        render(<ApprovalActionBar runId="r1" onFollowRun={vi.fn()} />);
+        render(<ApprovalActionBar runId="r1" canDecide onFollowRun={vi.fn()} />);
         await reject();
         await waitFor(() => expect(lastToast()?.message).toBe('Rejected — following the run on the rejected branch.'));
     });
@@ -94,7 +94,7 @@ describe('ApprovalActionBar — what the decision did', () => {
     it('a decision the run moved past (409): says so, and the canvas catches up', async () => {
         serve(decideWith({ error: 'Run is in success state, not awaiting_approval' }, 409));
         const onFollowRun = vi.fn();
-        render(<ApprovalActionBar runId="r1" onFollowRun={onFollowRun} />);
+        render(<ApprovalActionBar runId="r1" canDecide onFollowRun={onFollowRun} />);
         await approve();
         await waitFor(() => expect(lastToast()).toEqual({ kind: 'error', message: 'This approval was already decided.' }));
         expect(onFollowRun).toHaveBeenCalledWith('r1');
@@ -103,7 +103,7 @@ describe('ApprovalActionBar — what the decision did', () => {
 
 describe('ApprovalActionBar — whose decision it is', () => {
     it('a test approval: the tester decides for every approver', () => {
-        render(<ApprovalActionBar runId="r1" isTest />);
+        render(<ApprovalActionBar runId="r1" canDecide isTest />);
         expect(screen.getByTestId('approval-action-bar-title').textContent).toBe('Waiting for your decision (test)');
         expect(screen.getByText('Test decision: you decide for every approver.')).toBeTruthy();
     });
@@ -111,7 +111,7 @@ describe('ApprovalActionBar — whose decision it is', () => {
     it('somebody else\'s stage: who it waits on, no Approve, and a Withdraw that closes the run', async () => {
         const s = serve((url) => (url.endsWith('/runs/r1/cancel') ? json({ accepted: true, run: { id: 'r1', status: 'cancelled' } }, 202) : null));
         const onFollowRun = vi.fn();
-        render(<ApprovalActionBar runId="r1" canDecide={false} waitingOn={{ stageName: 'Finance', seatCount: 2 }} onFollowRun={onFollowRun} />);
+        render(<ApprovalActionBar runId="r1" canDecide={false} canWithdraw waitingOn={{ stageName: 'Finance', seatCount: 2 }} onFollowRun={onFollowRun} />);
         expect(screen.getByTestId('approval-action-bar-title').textContent).toBe('Waiting for Finance (2)');
         expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
         await userEvent.click(screen.getByTestId('approval-action-bar-withdraw'));

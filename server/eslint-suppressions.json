@@ -1302,7 +1302,7 @@
   },
   "automation/approvalReactionIngest.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "automation/approvalRemind.js": {
@@ -1317,15 +1317,12 @@
   },
   "automation/approvalService.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "automation/approvalVotes.js": {
     "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 2
+      "count": 1
     }
   },
   "automation/builderCatalog.js": {
@@ -1761,11 +1758,6 @@
       "count": 1
     }
   },
-  "automation/formSubmission.mts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "automation/formTriggerContract.js": {
     "complexity": {
       "count": 4
@@ -1919,11 +1911,6 @@
       "count": 3
     }
   },
-  "automation/runOutcome.js": {
-    "complexity": {
-      "count": 4
-    }
-  },
   "automation/shapeCache.js": {
     "complexity": {
       "count": 2
@@ -2002,11 +1989,6 @@
       "count": 1
     }
   },
-  "automation/triggerBus/dispatch.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "automation/triggerBus/filters.js": {
     "complexity": {
       "count": 5
@@ -2038,14 +2020,6 @@
   "automation/triggerBus/pollers/googleCalendar.js": {
     "complexity": {
       "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "automation/triggerBus/pollers/googleDrive.js": {
-    "complexity": {
-      "count": 1
     }
   },
   "automation/triggerBus/pollers/msGraphMail.mts": {
@@ -3450,19 +3424,6 @@
       "count": 1
     }
   },
-  "core/automationRunner/scheduler/reapers.js": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "core/automationRunner/scheduler/ticks.js": {
-    "max-depth": {
-      "count": 2
-    }
-  },
   "core/automationRunner/sessionResolution.js": {
     "complexity": {
       "count": 1
@@ -4475,7 +4436,7 @@
   },
   "core/integrations/ncScope.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "core/integrations/ncScopeFilter.js": {
@@ -4488,9 +4449,6 @@
   },
   "core/integrations/ncScopeGuard.js": {
     "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -5299,9 +5257,6 @@
     }
   },
   "core/scheduling/cron.js": {
-    "complexity": {
-      "count": 1
-    },
     "max-params": {
       "count": 2
     }
@@ -7119,17 +7074,7 @@
       "count": 2
     }
   },
-  "routes/automation/formPublic/page.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "routes/automation/formPublic/session.js": {
-    "complexity": {
-      "count": 2
-    }
-  },
-  "routes/automation/formPublic/submit.js": {
     "complexity": {
       "count": 2
     }
@@ -7159,7 +7104,7 @@
   },
   "routes/automation/sharing.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     },
     "max-lines-per-function": {
       "count": 1
@@ -7190,7 +7135,7 @@
   },
   "routes/automation/webhooksAndRunOps.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "routes/clientErrors.js": {
@@ -8459,7 +8404,7 @@
   },
   "stores/automationStore/approvals.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "stores/automationStore/automations.js": {
@@ -8509,7 +8454,7 @@
   },
   "stores/automationStore/runs.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "stores/automationStore/runsFilter.js": {

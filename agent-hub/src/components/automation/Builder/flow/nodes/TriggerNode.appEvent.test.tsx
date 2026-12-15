@@ -41,6 +41,12 @@ const appEventTrigger = (appEvent: unknown) => ({
 beforeEach(cleanup);
 
 describe('TriggerNode — app event readability', () => {
+    it('uses both lines on automatically named cards so the connected app stays visible', () => {
+        renderTrigger({ ...appEventTrigger({ provider: 'approvals', event: 'approval.requested' }), label: 'App event' });
+        expect(screen.getByText('Approval requested')).toBeInTheDocument();
+        expect(screen.getByText('Approvals')).toBeInTheDocument();
+    });
+
     it('names the event instead of printing its id', () => {
         const { container } = renderTrigger(appEventTrigger({ provider: 'gmail', event: 'mail.new' }));
         expect(screen.getByText('New email (Gmail)')).toBeTruthy();
@@ -60,14 +66,43 @@ describe('TriggerNode — app event readability', () => {
         expect(container.querySelector('[title="acme-crm.deal.won"]')).toBeTruthy();
     });
 
-    it('still shows the filter chips next to the event name', () => {
-        renderTrigger(appEventTrigger({
+    it('shows a compact summary without putting mail addresses or subjects on the canvas', () => {
+        const { container } = renderTrigger(appEventTrigger({
             provider: 'gmail',
             event: 'mail.new',
             filter: { from: 'boss@example.com', hasAttachment: true },
         }));
         expect(screen.getByText('New email (Gmail)')).toBeTruthy();
-        expect(screen.getByText('from: boss@example.com')).toBeTruthy();
-        expect(screen.getByText('has attachment')).toBeTruthy();
+        expect(screen.getByText('2 filters')).toBeInTheDocument();
+        expect(screen.getByTitle('Sender · Has attachment')).toBeInTheDocument();
+        expect(container.innerHTML).not.toContain('boss@example.com');
+    });
+
+    it('keeps a single filter readable without exposing the content of a Nextcloud folder', () => {
+        const { container } = renderTrigger(appEventTrigger({
+            provider: 'nextcloud', event: 'file.new', filter: { inFolder: '/Legal/contracts', nameContains: ' ', excludeOwnUploads: false },
+        }));
+        expect(screen.getByText('Folder')).toBeInTheDocument();
+        expect(container.innerHTML).not.toContain('contracts');
+    });
+
+    it('includes negative attachment filters for Nextcloud Mail', () => {
+        renderTrigger(appEventTrigger({ provider: 'nextcloud', event: 'mail.new', filter: { hasAttachment: false } }));
+        expect(screen.getByText('No attachment')).toBeInTheDocument();
+    });
+
+    it('keeps unknown connector fields and their values out of the tooltip too', () => {
+        const { container } = renderTrigger(appEventTrigger({
+            provider: 'acme-crm', event: 'deal.won', filter: { dealContact: 'contract-17', tags: [], extra: null },
+        }));
+        expect(screen.getByText('Filter')).toBeInTheDocument();
+        expect(container.innerHTML).not.toMatch(/dealContact|contract-17/);
+    });
+
+    it('preserves colleagues as a distinct delivery choice without counting it as a filter', () => {
+        renderTrigger(appEventTrigger({
+            provider: 'nextcloud', event: 'file.changed', filter: { includeColleagues: true },
+        }));
+        expect(screen.getByText('Colleagues')).toBeInTheDocument();
     });
 });

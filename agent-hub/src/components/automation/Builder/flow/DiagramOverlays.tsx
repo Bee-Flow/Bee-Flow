@@ -13,7 +13,8 @@ import FlowSummaryChip from './FlowSummaryChip';
 import LineColorPanel from './LineColorPanel';
 import { miniMapColor } from './nodeTypeColors';
 import type { EdgeColorMode } from './useEdgeColorMode';
-import type { DiagramDefinition, StepId } from './diagramPaneTypes';
+import type { StepIssues } from './nodes/nodeProps';
+import type { DiagramDefinition, RunByStep, StepId } from './diagramPaneTypes';
 import type { RunIdentity } from './useFailedRunBanner';
 
 // The overlay pieces are untyped .jsx components; their props pass through
@@ -51,6 +52,8 @@ export interface DiagramOverlaysProps {
     // north-west
     editingStepId: StepId | null;
     stepNumberById: Map<StepId, number | string>;
+    runByStep: RunByStep;
+    issuesByStep: Map<StepId, StepIssues>;
     fatalError: any;
     validation: any;
     aborted: any;
@@ -76,6 +79,10 @@ export interface DiagramOverlaysProps {
 export default function DiagramOverlays(p: DiagramOverlaysProps) {
     const { t } = useTranslation();
     const { definition, allowEdgeEdits, handleArrange, shortCanvas, editingStepId } = p;
+    const position = editingStepId ? {
+        n: p.stepNumberById.get(editingStepId) ?? '?',
+        total: [...p.stepNumberById.values()].filter(v => typeof v === 'number').length,
+    } : undefined;
     const AnyZoomStack = CanvasZoomStack;
     const AnySouthBar = CanvasSouthBar;
     const AnyPill = FloatingValidationPill;
@@ -151,17 +158,21 @@ export default function DiagramOverlays(p: DiagramOverlaysProps) {
             {/* North-west zone: what the canvas holds, and what is wrong with
                 it. The validation chip used to float bottom-right, on top of
                 the minimap. */}
-            <Panel position="top-left">
-                <div className="flex items-center gap-1.5">
+            <Panel position="top-left" className="max-w-[calc(100cqw-17rem)] @max-[42rem]/canvas:max-w-[calc(100cqw-9rem)]">
+                <div className="flex max-w-full flex-wrap items-center gap-1.5 @max-[58rem]/canvas:flex-col @max-[58rem]/canvas:items-start">
                     {editingStepId ? (!shortCanvas && (
-                        <div className="px-2.5 py-[5px] rounded-lg bg-[var(--bg-card)] border border-[var(--border-default)] text-[12px] text-[var(--text-secondary)] shadow-sm whitespace-nowrap" data-testid="editing-chip">
-                            {t('automations.canvas.editing_chip', 'Step {n} of {total} · Esc closes · Alt+←/→ previous/next', {
-                                n: p.stepNumberById.get(editingStepId) ?? '?',
-                                total: [...p.stepNumberById.values()].filter(v => typeof v === 'number').length,
-                            })}
+                        <div className="max-w-full truncate px-2.5 py-[5px] rounded-lg bg-[var(--bg-card)] border border-[var(--border-default)] text-[12px] text-[var(--text-secondary)] shadow-sm whitespace-nowrap" data-testid="editing-chip">
+                            <span className="@max-[42rem]/canvas:hidden">
+                                {t('automations.canvas.editing_chip', 'Step {n} of {total} · Esc closes · Alt+←/→ previous/next', position)}
+                            </span>
+                            <span className="@[42rem]/canvas:hidden">
+                                {t('automation_canvas.editing_compact', 'Step {n} of {total} · Esc closes', position)}
+                            </span>
                         </div>
                     )) : (
-                        <FlowSummaryChip definition={definition} />
+                        <FlowSummaryChip definition={definition} finder={p.interactive && p.onFocusStep && !p.structuralEditsBlocked ? {
+                            stepNumberById: p.stepNumberById, runByStep: p.runByStep, issuesByStep: p.issuesByStep, onFocusStep: p.onFocusStep,
+                        } : null} />
                     )}
                     <AnyPill
                         fatalError={p.fatalError}
@@ -180,7 +191,7 @@ export default function DiagramOverlays(p: DiagramOverlaysProps) {
             {/* North-east zone: the "Lines" lens (where there are lines) and
                 the legend behind the help button. */}
             {!shortCanvas && (
-                <Panel position="top-right" className="@max-[37rem]/canvas:top-10!">
+                <Panel position="top-right">
                     <div className="flex flex-col items-end gap-1.5">
                         <div className="flex items-start gap-1.5">
                             {(definition.edges || []).length > 0 && (
@@ -200,7 +211,8 @@ export default function DiagramOverlays(p: DiagramOverlaysProps) {
                 </Panel>
             )}
             {!shortCanvas && <MiniMap
-                className="@max-[64rem]/canvas:hidden!"
+                className="overflow-hidden border border-[var(--border-default)] shadow-sm @max-[64rem]/canvas:hidden!"
+                bgColor="var(--bg-card)"
                 pannable
                 zoomable
                 // South-east zone: 160×96 (design 1a).
@@ -210,7 +222,7 @@ export default function DiagramOverlays(p: DiagramOverlaysProps) {
                 nodeColor={(n: Node) => ((n.type === 'row_label' || n.type === 'ai_tool' || n.type === 'ghost_step')
                     ? 'transparent'
                     : miniMapColor(p.typeGroupById.get(n.id) || null, (n.data as any)?.runStep?.status || null))}
-                maskColor="rgba(0,0,0,0.04)"
+                maskColor="color-mix(in srgb, var(--text-primary) 8%, transparent)"
             />}
         </>
     );

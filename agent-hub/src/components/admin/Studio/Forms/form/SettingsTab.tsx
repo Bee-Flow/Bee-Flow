@@ -17,6 +17,7 @@ const LINK_BTN = 'inline-flex items-center gap-1.5 text-xs underline-offset-2 ho
  */
 interface SettingsTabProps {
     detail: FormDetail;
+    managed: boolean;
     save: (patch: FormDraft) => Promise<void>;
     onNavigate?: ((path: string) => void) | null;
     user?: unknown;
@@ -24,7 +25,7 @@ interface SettingsTabProps {
     onBack?: () => void;
 }
 
-export default function SettingsTab({ detail, save, reload, onNavigate, onBack }: SettingsTabProps) {
+export default function SettingsTab({ detail, managed, save, reload, onNavigate, onBack }: SettingsTabProps) {
     const { t } = useTranslation();
     const api = useAutomationApi();
     const { confirm, confirmDialog } = useConfirm();
@@ -39,7 +40,8 @@ export default function SettingsTab({ detail, save, reload, onNavigate, onBack }
         setLiveBusy(true);
         setLiveError(null);
         try {
-            if (next) await api.activate(detail.automationId); else await api.deactivate(detail.automationId);
+            if (next) await api.activate(detail.automationId, detail.draftRevision);
+            else await api.deactivate(detail.automationId, detail.draftRevision);
             await reload();
         } catch (e) {
             setLiveError((e as Error)?.message || t('forms.settings.live_failed', 'Could not switch the form on.'));
@@ -76,7 +78,7 @@ export default function SettingsTab({ detail, save, reload, onNavigate, onBack }
                 <Toggle
                     checked={!!detail?.isActive}
                     onChange={setLive}
-                    disabled={liveBusy}
+                    disabled={liveBusy || collectBusy || (managed && !detail.isActive && detail.liveVersion == null)}
                     label={t('forms.settings.live_toggle', 'Form is live')}
                     description={detail?.isActive
                         ? t('forms.status.live_hint', 'Colleagues in your organisation can fill this in after signing in.')
@@ -98,14 +100,14 @@ export default function SettingsTab({ detail, save, reload, onNavigate, onBack }
                 <Toggle
                     checked={collecting}
                     onChange={setCollect}
-                    disabled={collectBusy}
+                    disabled={liveBusy || collectBusy || managed}
                     label={t('forms.settings.collect_toggle', 'Collect answers in a table')}
                     description={collecting
                         ? t('forms.settings.collect_on', 'On — every submission becomes a row in the answers table.')
                         : t('forms.settings.collect_off_blurb', 'Switch on to create a table with one column per question. Earlier submissions are not imported; collecting starts with the next one.')}
                     id="form-collect"
                 />
-                {collecting && answers && !answers.datatableId && (
+                {!managed && collecting && answers && !answers.datatableId && (
                     <p className="text-xs mt-2 text-[var(--warning-ink)]" data-testid="form-collect-pending">
                         {answers.error?.message || t('forms.settings.collect_pending', 'The table is not there yet — save the form once more, or try again.')}{' '}
                         <button type="button" className="underline" onClick={async () => { try { await api.provisionAnswersTable(detail.automationId); await reload(); } catch (e) { setCollectError((e as Error)?.message || ''); } }}>
@@ -132,14 +134,16 @@ export default function SettingsTab({ detail, save, reload, onNavigate, onBack }
                 </DashCard>
             )}
 
-            <DangerZone
-                entityName={detail?.title || ''}
-                kindLabel={t('forms.settings.kind_word', 'form')}
-                openLabel={t('forms.settings.delete_open', 'Delete this form')}
-                requireName
-                notice={t('forms.settings.delete_notice', 'Deleting the form deletes the automation behind it. The answers table is not deleted — remove it under Datatables if the answers are no longer needed.')}
-                onDelete={async () => { await api.deleteAutomation(detail.automationId); if (onBack) onBack(); }}
-            />
+            {!managed && (
+                <DangerZone
+                    entityName={detail?.title || ''}
+                    kindLabel={t('forms.settings.kind_word', 'form')}
+                    openLabel={t('forms.settings.delete_open', 'Delete this form')}
+                    requireName
+                    notice={t('forms.settings.delete_notice', 'Deleting the form deletes the automation behind it. The answers table is not deleted — remove it under Datatables if the answers are no longer needed.')}
+                    onDelete={async () => { await api.deleteAutomation(detail.automationId); if (onBack) onBack(); }}
+                />
+            )}
             {confirmDialog}
         </div>
     );

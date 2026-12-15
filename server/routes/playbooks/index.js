@@ -67,6 +67,7 @@ function createPlaybooksRouter(deps = null) {
     const d = deps || makeDefaultDeps();
     const router = express.Router();
     router.use(requireAuth);
+    router.use(require('../../automation/builderAccess').requireBuilderForWrites);
     router.use(perUserRateLimit({ windowMs: 60_000, max: 60, name: 'playbooks' }));
     const runLimiter = perUserRateLimit({ windowMs: 60_000, max: 10, name: 'playbooks-run' });
     const requireManageApps = requirePermission(Permissions.MANAGE_APPS);

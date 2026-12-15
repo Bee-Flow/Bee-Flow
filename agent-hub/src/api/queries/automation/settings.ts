@@ -7,6 +7,7 @@
 // `authFetch` rather than `apiClient`, like the other automation reads: the
 // callers render a failure as a sentence, and the tests mock `authFetch`.
 
+import { eventProviders, selectableSources } from './triggerCatalog';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { API_BASE, authFetch } from '@/utils/helpers';
 import { logger } from '@/utils/logger';
@@ -16,7 +17,7 @@ const enc = encodeURIComponent;
 
 const automationSettingsKeys = {
     folders: ['automation', 'folders'] as const,
-    catalog: ['automation', 'catalog'] as const,
+    catalog: ['automation', 'catalog', 'start-dialog'] as const,
     schedulePreview: (cron: string, tz: string, skipHolidays: boolean) =>
         ['automation', 'schedule-preview', cron, tz, skipHolidays] as const,
 };
@@ -43,11 +44,12 @@ async function failure(res: Response, fallback: string): Promise<SettingsRequest
     return new SettingsRequestError(message, res.status, code);
 }
 
-async function postJson(path: string, body: unknown, fallback: string): Promise<unknown> {
+async function postJson(path: string, body: unknown, fallback: string, signal?: AbortSignal): Promise<unknown> {
     const res = await authFetch(`${BASE}${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body ?? {}),
+        signal,
     });
     if (!res.ok) throw await failure(res, fallback);
     return res.json().catch(() => null);
@@ -140,45 +142,63 @@ export async function downloadAutomationExport(id: string, title: string): Promi
 
 // ── Schedule preview ───────────────────────────────────────────────────────
 
-export interface SchedulePreview { valid: boolean; next: string[]; error: string | null }
+export interface SchedulePreview {
+    valid: boolean;
+    next: string[];
+    skipped: string[];
+    timezoneError: boolean;
+}
 
 function parseSchedulePreview(body: unknown): SchedulePreview {
     const raw = obj(body);
-    const next = Array.isArray(raw.next) ? raw.next.filter((s): s is string => typeof s === 'string') : [];
-    return { valid: raw.valid !== false, next, error: text(raw.error) };
+    const dates = Array.isArray(raw.next) ? raw.next : [];
+    const next = dates.filter((s): s is string => typeof s === 'string' && Number.isFinite(Date.parse(s)));
+    if (typeof raw.valid !== 'boolean' || (raw.valid && (!Array.isArray(raw.next) || next.length !== dates.length))) {
+        throw new Error('Incomplete schedule preview');
+    }
+    const skipped = Array.isArray(raw.skipped)
+        ? raw.skipped.map((r) => obj(r).date).filter((s): s is string => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s))
+        : [];
+    return { valid: raw.valid, next, skipped, timezoneError: raw.reason === 'timezone' };
 }
 
-async function fetchSchedulePreview(cron: string, tz: string, skipHolidays: boolean): Promise<SchedulePreview> {
-    // `skipHolidays` only travels when set: the preview body is strict, so a
-    // server without the holiday calendar keeps answering the plain case.
-    const body: Record<string, unknown> = { cron, tz, count: 3 };
-    if (skipHolidays) body.skipHolidays = true;
-    return parseSchedulePreview(await postJson('/_schedule/preview', body, 'Could not preview this schedule.'));
+async function fetchSchedulePreview(cron: string, tz: string, skipHolidays: boolean, signal: AbortSignal): Promise<SchedulePreview> {
+    const body = { cron, tz, count: 3, ...(skipHolidays && { skipHolidays }) };
+    return parseSchedulePreview(await postJson('/_schedule/preview', body, 'Could not preview this schedule.', signal));
 }
 
 export function useSchedulePreviewQuery(cron: string, tz: string, skipHolidays: boolean, { enabled = true } = {}) {
     return useQuery<SchedulePreview, Error>({
         queryKey: automationSettingsKeys.schedulePreview(cron, tz, skipHolidays),
-        queryFn: () => fetchSchedulePreview(cron, tz, skipHolidays),
+        queryFn: ({ signal }) => fetchSchedulePreview(cron, tz, skipHolidays, signal),
         enabled: enabled && !!cron,
-        staleTime: 60_000,
+        retry: false,
+        staleTime: 15_000,
+        // Keep the next times current while the editor remains open.
+        refetchInterval: (query) => {
+            const first = query.state.data?.next[0];
+            if (!first || query.state.error) return false;
+            return Math.max(30_000, Math.min(86_400_000, Date.parse(first) - Date.now() + 1000));
+        },
     });
 }
 
-// ── App-event catalog (which e-mail app can start an automation) ──────────────
+// ── Start choices derived from the user's live app and event grants ───────────
 
-export interface TriggerProvider { id: string; label: string; events: string[] }
+export interface TriggerProvider {
+    id: string;
+    label: string;
+    events: string[];
+    eventLabels: Record<string, string>;
+}
 
 function parseTriggerProviders(body: unknown): TriggerProvider[] {
-    const triggers = Array.isArray(obj(body).triggers) ? obj(body).triggers as unknown[] : [];
-    const appEvent = triggers.map(obj).find((t) => t.kind === 'app_event');
-    const providers = Array.isArray(appEvent?.providers) ? appEvent.providers as unknown[] : [];
-    return providers.map((p) => {
-        if (typeof p === 'string') return { id: p, label: p, events: [] };
-        const row = obj(p);
-        const events = Array.isArray(row.events) ? row.events.map((e) => text(obj(e).id)).filter((e): e is string => !!e) : [];
-        return { id: text(row.id) || '', label: text(row.label) || text(row.id) || '', events };
-    }).filter((p) => p.id);
+    const sources = eventProviders(body);
+    if (!sources) throw new Error('Incomplete trigger catalog');
+    return selectableSources(sources).map(({ id, label, events }) => ({
+        id, label, events: events.map(event => event.id),
+        eventLabels: Object.fromEntries(events.map(event => [event.id, event.label])),
+    }));
 }
 
 export function useTriggerProvidersQuery({ enabled = true }: { enabled?: boolean } = {}) {
@@ -190,6 +210,8 @@ export function useTriggerProvidersQuery({ enabled = true }: { enabled?: boolean
             return parseTriggerProviders(await res.json());
         },
         enabled,
-        staleTime: 5 * 60_000,
+        staleTime: 0,
+        gcTime: 0,
+        retry: false,
     });
 }

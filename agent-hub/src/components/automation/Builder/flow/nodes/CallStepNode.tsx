@@ -5,7 +5,7 @@ import { humanizeFieldKey } from '../displayHelpers';
 import StepNodeBase from './StepNodeBase';
 import { useNodeRuntime } from '../NodeRuntimeContext';
 import { STEP_NODE_DEFAULT } from '../stepMeta';
-import { useTranslation } from '@/hooks/useTranslation';
+import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import type { StepNodeProps } from './nodeProps';
 import type { NodeRuntime } from './StepNodeBase.types';
 
@@ -21,7 +21,7 @@ export default function CallStepNode({ id, data }: StepNodeProps) {
     const { onOpenBlock, blockSummaries } = useNodeRuntime() as NodeRuntime;
     const inputs = step.inputs && typeof step.inputs === 'object' ? Object.keys(step.inputs) : [];
     const summary = step.blockId ? (blockSummaries?.[step.blockId] || '') : '';
-    const { sub, subTitle } = describeCall(summary, inputs);
+    const { sub, subTitle } = describeCall(summary, inputs, t);
 
     const badges = (onOpenBlock && step.blockId) ? (
         <button
@@ -39,8 +39,8 @@ export default function CallStepNode({ id, data }: StepNodeProps) {
     return (
         <StepNodeBase
             icon={<Box size={14} />}
-            typeLabel={nodeTypeLabel('call_block')}
-            help={nodeHelp('call_block')}
+            typeLabel={nodeTypeLabel('call_block', t)}
+            help={nodeHelp('call_block', t)}
             name={step.label || STEP_NODE_DEFAULT}
             sub={sub}
             subTitle={subTitle}
@@ -77,14 +77,14 @@ export default function CallStepNode({ id, data }: StepNodeProps) {
  * into two strings is four branches on its own, and inlined it pushed
  * CallStepNode past the complexity ceiling eslint holds every node file to.
  */
-function describeCall(summary: string, inputs: string[]) {
-    const count = (n: number) => `${n} input${n === 1 ? '' : 's'}`;
+function describeCall(summary: string, inputs: string[], t: TranslateFn) {
+    const count = (n: number) => n === 1 ? t('automation_canvas.input_one', '1 input') : t('automation_canvas.input_many', '{n} inputs', { n });
     const inputsText = inputs.length === 0
         ? null
         : `${count(inputs.length)}: ${inputs.slice(0, 4).map(humanizeFieldKey).join(', ')}${inputs.length > 4 ? '…' : ''}`;
     const rawInputsText = inputs.length === 0 ? null : `${count(inputs.length)}: ${inputs.join(', ')}`;
     const sub = summary
         ? (inputsText ? `${summary} · ${inputsText}` : summary)
-        : (inputsText || { muted: 'no inputs mapped' });
+        : (inputsText || { muted: t('automation_canvas.no_inputs', 'no inputs mapped') });
     return { sub, subTitle: [summary, rawInputsText].filter(Boolean).join(' · ') || undefined };
 }

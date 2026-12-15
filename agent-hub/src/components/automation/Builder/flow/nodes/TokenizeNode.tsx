@@ -1,3 +1,4 @@
+import { useTranslation } from '@/hooks/useTranslation';
 import { VenetianMask } from 'lucide-react';
 import { nodeDefaultLabel, nodeHelp, nodeTypeLabel } from '../nodeDefs';
 import StepNodeBase from './StepNodeBase';
@@ -12,22 +13,23 @@ import type { HumanizeExpression, StepNodeProps } from './nodeProps';
  * run uses them again.
  */
 export default function TokenizeNode({ id, data }: StepNodeProps) {
+    const { t } = useTranslation();
     const { step, runStep, issues, onAddAfter, stepLabelById } = data;
     const source = (humanizeExpression as HumanizeExpression)(step.sourceRef || '', stepLabelById);
     const hidden = runStep?.output?.count;
     const outcome = Number.isInteger(hidden)
-        ? (hidden === 0 ? 'nothing found' : `${hidden} value${hidden === 1 ? '' : 's'} hidden`)
+        ? (hidden === 0 ? t('automation_canvas.nothing_found', 'nothing found') : hidden === 1 ? t('automation_canvas.one_hidden', '1 value hidden') : t('automation_canvas.hidden', '{n} values hidden', { n: hidden }))
         : null;
     const sub = source
         ? [source, outcome].filter(Boolean).join(' · ')
-        : { muted: 'nothing to hide yet' };
+        : { muted: t('automation_canvas.no_hide', 'nothing to hide yet') };
 
     return (
         <StepNodeBase
             icon={<VenetianMask size={14} />}
-            typeLabel={nodeTypeLabel('tokenize')}
-            help={nodeHelp('tokenize')}
-            name={step.label || nodeDefaultLabel('tokenize')}
+            typeLabel={nodeTypeLabel('tokenize', t)}
+            help={nodeHelp('tokenize', t)}
+            name={step.label || nodeDefaultLabel('tokenize', t)}
             sub={sub}
             subTitle={step.sourceRef || undefined}
             runStep={runStep}

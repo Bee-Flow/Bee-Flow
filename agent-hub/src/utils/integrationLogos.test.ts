@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { getIntegrationLogo } from './integrationLogos';
 import { NEXTCLOUD_INTEGRATION_IDS } from '../config/integrationCatalog';
 
@@ -26,6 +28,16 @@ describe('getIntegrationLogo', () => {
     it('has a logo for every Nextcloud integration in the catalog', () => {
         const missing = [...NEXTCLOUD_INTEGRATION_IDS].filter(id => !getIntegrationLogo(id));
         expect(missing).toEqual([]);
+    });
+
+    it('renders the provider mark without a remote image request', () => {
+        const Logo = getIntegrationLogo('nextcloud');
+        if (!Logo) throw new Error('Missing Nextcloud mark');
+        const markup = renderToStaticMarkup(createElement(Logo, { size: 19 }));
+        expect(markup).toContain('<svg');
+        expect(markup).toContain('width="19"');
+        expect(markup).not.toContain('<img');
+        expect(markup).not.toContain('href=');
     });
 
     it('gives every Nextcloud sub-app the same official mark', () => {

@@ -5,12 +5,9 @@
  *   a test link            POST /form/:token on a test row    (same route, found.test)
  *   the builder's overlay  POST /api/automation/:id/form-test (routes/automation/formTest.js)
  *
- * acceptSubmission does what a real submission always did, in the same order:
- * type and check the answers against the trigger's fields (coerceSubmission),
- * claim every uploaded file (once, for this page only) and read its text, read
- * every picked app record AS THE FILLER, bump the page's counter, refuse a
- * caller who has not confirmed the "your own connections" notice, write the
- * answers-table row, stamp the trigger headers and open the visitor session.
+ * Validate the fields, caller notice, picks and uploads before writing the
+ * answers row or opening a session. A hosted form claims its files and
+ * increments its submission counter in the queue transaction.
  * So a binding to trigger.headers.*, a pick's .text, a typed number or a file's
  * text resolves the same in a test as in production.
  *
@@ -25,7 +22,7 @@
  * The caller-notice gate applies to all three: a tester meets what a real
  * submitter meets (critic gap 7). Test answers stay in the run row only.
  *
- * queueSubmission hands the work to the per-automation form queue and answers
+ * The hosted route hands the work to the per-automation form queue and answers
  * 202 { accepted, sessionId } (the visitor page polls the session);
  * startSubmission starts the same run at once, for a caller that follows it by
  * id (the builder, through startCapped).
@@ -84,7 +81,7 @@ export interface SubmitWork {
 /** Refused (400, the fields that need attention) or accepted (the session and the work to run). */
 export type Accepted =
     | { ok: false; status: 400; body: { error: string; fields: unknown[] }; session?: undefined; work?: undefined }
-    | { ok: true; session: Row; work: SubmitWork; status?: undefined; body?: undefined };
+    | { ok: true; session: Row & { id: string }; uploadIds: string[]; work: SubmitWork; status?: undefined; body?: undefined };
 
 /** The dependencies, injectable for a test; the defaults are the real modules. */
 export interface SubmissionDeps {
@@ -95,7 +92,6 @@ export interface SubmissionDeps {
     assertFormStartAllowed: (args: { automation: Row; submitterId: string | null; store: Row }) => Promise<void>;
     collectEnabled: (definition: Row) => boolean;
     recordSubmission: (args: { automation: Row; definition: Row; values: Row; submitterId: string | null }) => Promise<{ rowId: string; datatableId: string } | null>;
-    bestEffort: (where: string, e: unknown) => void;
     now: () => Date;
 }
 
@@ -109,7 +105,6 @@ function defaultDeps(): SubmissionDeps {
         assertFormStartAllowed: nodeRequire('./formCallerNotice').assertFormStartAllowed,
         collectEnabled: nodeRequire('./formAnswers/derive').collectEnabled,
         recordSubmission: (args) => nodeRequire('./formAnswers').write.recordSubmission(args),
-        bestEffort: nodeRequire('../utils/bestEffort').bestEffort,
         now: () => new Date(),
     };
 }
@@ -132,6 +127,24 @@ export function submissionErrors(found: Pick<FoundForm, 'definition'>, body: Row
     return deps.coerceSubmission(deps.formTriggerFields(found.definition), body).errors;
 }
 
+/** Page one, later pages and the builder use the same file checks. */
+export async function describeUploads(
+    token: string, files: { field: string; fileId: string }[], values: Row,
+    scope: { visitorId: string | null; sessionId?: string; immediate?: boolean },
+    deps: Pick<SubmissionDeps, 'store' | 'describeClaimedUpload'> = defaultDeps(),
+) {
+    if (!files.length) return [];
+    const records: (Row | null)[] = await deps.store.prepareFormUploads(token, files, scope);
+    const problems = files.flatMap(({ field }, i) => records[i] ? [] : [{
+        field, message: 'That file is no longer available — please attach it again.',
+    }]);
+    if (problems.length) return problems;
+    for (const [i, record] of records.entries()) {
+        if (record) values[files[i].field] = await deps.describeClaimedUpload(record);
+    }
+    return [];
+}
+
 /**
  * Page one's answers, accepted (or refused with the fields that need
  * attention). Throws the caller-notice refusal (409) like the route always did.
@@ -143,27 +156,14 @@ export async function acceptSubmission(found: FoundForm, body: Row, caller: Subm
     const { values, files, picks, errors } = deps.coerceSubmission(fields, body);
     if (errors.length) return refused(errors);
 
-    // Claim every referenced upload, atomically, so a replayed submission
-    // cannot re-attach the same file, and a file uploaded through another
-    // form cannot be attached to this one. The descriptor carries the file's
-    // TEXT as well as its receipt; never throws.
-    for (const { field, fileId } of files) {
-        const claimed = await store.claimFormUpload(fileId, found.token);
-        if (!claimed) return refused([{ field, message: 'That file is no longer available — please attach it again.' }]);
-        values[field] = await deps.describeClaimedUpload(claimed);
-    }
-
-    // Records picked from an app the FILLER can reach.
-    await caller.readPicks(picks, values);
-
-    // The page's counter counts real submissions only.
-    if (production) await store.touchFormPage(found.token).catch((e: unknown) => deps.bestEffort('automation/formSubmission:touch', e));
-
     const submitterId = caller.userId || null;
     const publicForm = production && caller.publicForm === true;
-    // A public form is a system start; only a members-only form (and every
-    // test) has its submitter as the starter, who must have seen the notice.
     await deps.assertFormStartAllowed({ automation: found.automation, submitterId: publicForm ? null : submitterId, store });
+    await caller.readPicks(picks, values);
+    const problems = await describeUploads(found.token, files, values, {
+        visitorId: submitterId, immediate: profile.origin === 'builder',
+    }, deps);
+    if (problems.length) return refused(problems);
 
     // The answers TABLE gets its row first, before the run is even queued, so
     // the owner sees the submission whatever the run does. Never for a test.
@@ -186,7 +186,7 @@ export async function acceptSubmission(found: FoundForm, body: Row, caller: Subm
     // the browser learns whether the run paused for another page, finished
     // with a summary, or failed. Stored BEFORE the run starts.
     const session = await store.createFormSession(found.token, found.automation.id, {
-        rootStepId: found.page.triggerStepId || null, triggerHeaders, isTest: !production,
+        rootStepId: found.page.triggerStepId || null, triggerHeaders, visitorId: submitterId, isTest: !production,
     });
 
     const work: SubmitWork = {
@@ -197,7 +197,7 @@ export async function acceptSubmission(found: FoundForm, body: Row, caller: Subm
         ...(production ? {} : { isTest: true as const, origin: profile.origin }),
         ...(profile.kind === 'dry' ? { mode: 'dry_run' as const } : {}),
     };
-    return { ok: true, session, work };
+    return { ok: true, session, work, uploadIds: files.map(file => file.fileId) };
 }
 
 /**
@@ -212,21 +212,13 @@ export function stoppingAfter<A extends { work: SubmitWork }>(accepted: A, until
 }
 
 /**
- * Persist the accepted work on its session, answer 202 { accepted, sessionId },
- * then run it through the per-automation form queue (automation/formQueue.js).
- */
-export async function queueSubmission(found: FoundForm, accepted: { session: Row; work: SubmitWork }, res: unknown, formQueue: Row = nodeRequire('./formQueue')): Promise<void> {
-    await formQueue.accept({ automation: found.automation, session: accepted.session, work: accepted.work }, res, { sessionId: accepted.session.id });
-}
-
-/**
  * Start the accepted work now (no queue: a test run holds no running marker,
  * so it cannot lose a race to another submission). The same run options as
  * the queue's (formQueueWork.js submitThunk); `onRunCreated` hears of the run
  * the moment its row exists (startCapped).
  */
-export function startSubmission(found: FoundForm, accepted: { session: Row; work: SubmitWork }, onRunCreated: ((run: Row) => void) | null = null, formWork: Row = defaultFormWork()): Promise<Row | null> {
-    return formWork.submitThunk(found.automation, accepted.session, accepted.work, { onRunCreated })();
+export function startSubmission(found: FoundForm, accepted: { session: Row; work: SubmitWork; startRequestId?: string }, onRunCreated: ((run: Row) => void) | null = null, formWork: Row = defaultFormWork()): Promise<Row | null> {
+    return formWork.submitThunk(found.automation, accepted.session, accepted.work, { onRunCreated, startRequestId: accepted.startRequestId })();
 }
 
 function defaultFormWork(): Row {

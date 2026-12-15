@@ -14,8 +14,8 @@ export type NavigateToPage = (page: string, options?: { replace?: boolean }) => 
 export function useNavigateToPage({ isMobile, isConsumerAccount }: { isMobile: boolean; isConsumerAccount: boolean }): NavigateToPage {
     const ctxRef = useRef({ isMobile, isConsumerAccount });
     useEffect(() => { ctxRef.current = { isMobile, isConsumerAccount }; }, [isMobile, isConsumerAccount]);
-    return useCallback<NavigateToPage>((page, options = {}) => whenMayNavigate(() => {
+    return useCallback<NavigateToPage>((page, options = {}) => {
         const { path, state, replace } = resolveNavigationTarget(page, options, { ...ctxRef.current, currentPathname: getLocation().pathname });
-        navigate(path, { replace, state });
-    }), []);
+        whenMayNavigate(() => navigate(path, { replace, state }), path);
+    }, []);
 }

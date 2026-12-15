@@ -20,6 +20,7 @@ const FormRunOverlay = lazyWithI18n(() => import('@/components/automation/Builde
  */
 interface ExecutionFormAttachProps {
     run: ExecutionRun | null;
+    hasDecisionPanel?: boolean;
     /** The run view reads the run and its steps again. */
     onChanged: () => void;
 }
@@ -31,11 +32,11 @@ function kindOf(run: ExecutionRun): FormRunKind {
     return isTest ? 'live' : 'production';
 }
 
-export default function ExecutionFormAttach({ run, onChanged }: ExecutionFormAttachProps) {
+export default function ExecutionFormAttach({ run, hasDecisionPanel, onChanged }: ExecutionFormAttachProps) {
     const { t } = useTranslation();
     const [attachedTo, setAttachedTo] = useState<{ runId: string; automationId: string | null; runKind: FormRunKind } | null>(null);
     const status = run?.status;
-    const canAnswer = status === 'awaiting_form' || status === 'awaiting_approval';
+    const canAnswer = offersResponse(run, hasDecisionPanel);
 
     const open = () => {
         if (!run?.id) return;
@@ -78,4 +79,10 @@ export default function ExecutionFormAttach({ run, onChanged }: ExecutionFormAtt
             )}
         </>
     );
+}
+
+function offersResponse(run: ExecutionRun | null, hasDecisionPanel = false) {
+    if (!run || run.dataHidden) return false;
+    if (run.status === 'awaiting_form') return run.canAct !== false;
+    return run.status === 'awaiting_approval' && !hasDecisionPanel && run.canDecide !== false && run.pendingApproval !== null;
 }

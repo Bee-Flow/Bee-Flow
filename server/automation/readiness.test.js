@@ -45,6 +45,9 @@ test('a hand-written pinned sample is an issue, like at activation', () => {
     assert.strictEqual(s.ok, false);
     assert.strictEqual(s.issues, 1);
     assert.strictEqual(s.firstIssue?.code, 'pin.edited_sample_blocks_activation');
+    assert.strictEqual(s.firstIssue?.path, 'steps[s1].pinnedOutput');
+    const nested = stepsCompleteOf({ ...OK_DEF, layers: { enrich: def } }, { ok: true, errors: [] });
+    assert.strictEqual(nested.firstIssue?.path, 'layers.enrich.steps[s1].pinnedOutput');
     const captured = { ...OK_DEF, steps: [{ ...OK_DEF.steps[0], pinnedOutput: { x: 1 }, pinnedSource: 'captured' }] };
     assert.strictEqual(stepsCompleteOf(captured, { ok: true, errors: [] }).ok, true);
 });
@@ -59,6 +62,15 @@ test('the AI Act check blocks only when required and not valid', () => {
     assert.strictEqual(valid.aiAct.expiresAt, '2027-01-01T00:00:00.000Z');
 });
 
+test('lastTest: a waiting form and a test of one step are not verdicts on the workflow', () => {
+    const row = { id: 'one', isTest: true, status: 'success' };
+    assert.equal(lastTestOf([
+        { ...row, status: 'awaiting_form' }, { ...row, status: 'awaiting_confirm' },
+        { ...row, profile: { stopAfterStepId: 'target' } },
+        { ...row, profile: { origin: 'builder_step' } }, { ...row, triggerKind: 'manual_step' },
+    ]), null);
+});
+
 test('lastTest: the newest finished Test or dry run, live runs and running tests skipped', () => {
     const runs = [
         { id: 'r5', isTest: true, status: 'running', startedAt: '2026-09-28T10:05:00Z' },
@@ -69,4 +81,11 @@ test('lastTest: the newest finished Test or dry run, live runs and running tests
     assert.deepStrictEqual(lastTestOf(runs), { ok: false, at: '2026-09-28T10:03:00Z', runId: 'r3', status: 'error', version: 7 });
     assert.deepStrictEqual(lastTestOf(runs.slice(3)), { ok: true, at: '2026-09-28T10:02:00Z', runId: 'r2', status: 'success', version: null });
     assert.strictEqual(lastTestOf([runs[1]]), null);
+});
+
+test('a run that reached the end with missing inputs is not a passed test', () => {
+    const last = lastTestOf([{ id: 'r', status: 'success', mode: 'dry_run', outcome: { code: 'partial' } }]);
+    assert.ok(last);
+    assert.equal(last.ok, false);
+    assert.equal(last.status, 'partial');
 });

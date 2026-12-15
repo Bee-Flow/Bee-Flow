@@ -4,6 +4,7 @@ import { StateMark } from '../OverviewBits';
 import { Card } from '../OverviewCards';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { BoardViewProps } from '../AutomationsOverview.types';
+import { CardBatch } from './OverviewPages';
 import { COLUMN } from './AutomationsOverview.helpers';
 
 function LaneMark({ groupBy, id }: { groupBy: string; id: string }) {
@@ -12,7 +13,7 @@ function LaneMark({ groupBy, id }: { groupBy: string; id: string }) {
     return <Icon size={16} aria-hidden="true" className="shrink-0 text-[var(--type-trigger)]" />;
 }
 
-export function BoardView({ lanes, groupBy, rowProps, activeRunIds }: BoardViewProps) {
+export function BoardView({ lanes, groupBy, rowProps, activeRunIds, batches }: BoardViewProps) {
     const { t } = useTranslation();
     // In a status board the lane already says Live / Paused / Draft; a chip
     // repeating it on every tile is noise.
@@ -32,7 +33,7 @@ export function BoardView({ lanes, groupBy, rowProps, activeRunIds }: BoardViewP
                 >
                     <header className="flex items-center gap-2 px-4 py-3 text-[var(--text-primary)]">
                         <LaneMark groupBy={groupBy} id={lane.id} />
-                        <h3 className="truncate m-0 text-sm font-semibold" title={lane.label}>{lane.label}</h3>
+                        <h2 className="truncate m-0 text-sm font-semibold" title={lane.label}>{lane.label}</h2>
                         <span className="rounded-full bg-[var(--bg-card)] border border-[var(--border-default)] min-w-6 px-1.5 leading-5 text-center text-xs tabular-nums text-[var(--text-secondary)]">
                             {lane.rows.length}
                         </span>
@@ -40,7 +41,11 @@ export function BoardView({ lanes, groupBy, rowProps, activeRunIds }: BoardViewP
                     <div data-lane-scroll={lane.id} className="flex-1 min-h-0 overflow-y-auto px-2.5 pb-2.5 space-y-2.5">
                         {lane.rows.length === 0
                             ? <p className="rounded-xl border border-dashed border-[var(--border-default)] text-[13px] text-[var(--text-secondary)] px-2 py-6 m-0 text-center">{t('studio_misc.overview.nothing_here', 'Nothing here')}</p>
-                            : lane.rows.map(a => <Card key={a.id} automation={a} props={rowProps?.(a)} liveRunning={!!activeRunIds?.has?.(a.id)} compact hideLifecycle={hideLifecycle} />)}
+                            : (
+                                <CardBatch batches={batches} section={`board:${groupBy}:${lane.id}`} rows={lane.rows}>
+                                    {visible => visible.map(a => <Card key={a.id} automation={a} props={rowProps?.(a)} liveRunning={!!activeRunIds?.has?.(a.id)} compact hideLifecycle={hideLifecycle} />)}
+                                </CardBatch>
+                            )}
                     </div>
                 </section>
             ))}

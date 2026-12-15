@@ -11,7 +11,7 @@
 const log = require('../../telemetry/log');
 const automationStore = require('../../stores/automationStore');
 const { TOOL_REGISTRY, loadTools } = require('../../automation/toolRegistry');
-const { isSideEffect, effectOf } = require('../../automation/sideEffectMap');
+const { isSideEffect, effectOf, isMemoisable } = require('../../automation/sideEffectMap');
 const { getOutputSchema, producesList, iterableFieldsOf } = require('../../automation/outputSchemas');
 const { resolveIntegration } = require('../../core/integrations/integrationToolMap');
 const { fallback } = require('../../utils/bestEffort');
@@ -33,8 +33,8 @@ function actionLabel(name, appLabels) {
 
 /**
  * The integration tools this user's strict gate exposes, as names and as
- * definitions. Best effort: present everything, mark `available: true` if
- * integrationTools.js would expose it.
+ * definitions. Keep app labels for connection hints and return only the actions
+ * provisioned by integrationTools.js on the current account.
  * @returns {Promise<{ userToolNames: Set<string>, userToolDefs: any[] }>}
  * @param {string} userId
  */
@@ -90,7 +90,9 @@ function buildApps({ userToolNames, webpagesAvailable }) {
         const tools = loadTools(entry);
         const actions = tools.map(t => {
             const name = t?.function?.name;
-            if (!name) return null;
+            // A connected app can grant only a subset of its actions. Match
+            // the concrete tool before loading schemas or advertising it.
+            if (!name || !userToolNames.has(name)) return null;
             // Resolve the integration that owns this tool so the visual
             // builder can render the brand logo on each action chip /
             // node. Falls back to the app id when no prefix matches.
@@ -115,6 +117,9 @@ function buildApps({ userToolNames, webpagesAvailable }) {
                 producesList: producesList(name),
                 listField: iterableFieldsOf(name)[0] || null,
                 sideEffect: isSideEffect(name),
+                // Use the runner's predicate. Some reads, including Nextcloud,
+                // always need a fresh decision about access.
+                askOnceable: isMemoisable(name),
                 // The three-way split the agent tool picker labels and
                 // defaults its confirmation on: 'reads' | 'writes' |
                 // 'sends'. `sideEffect` stays exactly what it was (the
@@ -133,9 +138,7 @@ function buildApps({ userToolNames, webpagesAvailable }) {
         // webpage even without the beta toggle — see getIntegrationTools).
         // ORing keeps the design-time palette flag in lockstep with what
         // the running automation will actually receive.
-        const available = entry.app === 'webpages'
-            ? (webpagesAvailable || actions.some(a => userToolNames.has(a.name)))
-            : actions.some(a => userToolNames.has(a.name));
+        const available = actions.length > 0 || (entry.app === 'webpages' && webpagesAvailable);
         return { id: entry.app, label: entry.label, available, actions };
     });
 }

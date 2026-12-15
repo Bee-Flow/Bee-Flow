@@ -22,7 +22,7 @@ function tableRouterDeps(overrides = {}) {
     const access = makeAutomationAccess({
         store: overrides.store,
         ...(overrides.getUser ? { getUser: overrides.getUser } : {}),
-        ...(overrides.hasPermission ? { hasPermission: overrides.hasPermission } : {}),
+        ...(overrides.hasPermissionInOrg ? { hasPermissionInOrg: overrides.hasPermissionInOrg } : {}),
     });
     const journey = makeJourneyReader({ store, access, what: 'see its tables' });
     return { store, tables, limitsNow, access, journey };

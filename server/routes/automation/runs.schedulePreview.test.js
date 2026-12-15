@@ -10,7 +10,7 @@
  * every other request in the process — health checks included — stalled.
  *
  * Guards here:
- *   - the route carries the SAME runTriggerLimiter as /:id/run & friends
+ *   - previews and real starts each have a per-user limiter
  *   - `count` is capped at 5
  *   - the preview is fast (fails loudly if the O(minutes) scan returns)
  *   - consecutive previews are one minute apart, not two
@@ -109,12 +109,17 @@ async function preview(body) {
     return res;
 }
 
-test('the preview route is behind the same limiter as the run routes', () => {
-    assert.strictEqual(limiters.length, 1, 'runs.js builds exactly one run-trigger limiter');
+test('previews and real starts have separate per-user budgets across replicas', () => {
     const runRoute = findRoute(runsRouter, 'post', '/:id/run');
-    const guardOf = (route) => route.stack.some(l => l.handle === limiters[0]);
-    assert.ok(guardOf(runRoute), 'sanity: /:id/run is limited');
-    assert.ok(guardOf(previewRoute), '/_schedule/preview must be rate limited too');
+    const names = (route) => limiters.filter(mw => route.stack.some(l => l.handle === mw)).map(mw => mw.__opts.name);
+    assert.deepStrictEqual(names(runRoute), ['automation-run-trigger']);
+    assert.deepStrictEqual(names(previewRoute), ['automation-schedule-preview']);
+});
+
+test('a partially invalid schedule is rejected rather than previewed at a different time', async () => {
+    const res = await preview({ cron: '30,61 7 * * *', tz: 'UTC' });
+    assert.strictEqual(res.body.valid, false);
+    assert.match(res.body.error, /0-59/);
 });
 
 test('count is capped at 5 (was 20)', async () => {

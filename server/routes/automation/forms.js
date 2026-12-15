@@ -14,11 +14,12 @@ const { syncDatatableUsage } = require('../../automation/datatableUsageSync');
 const { audienceAdmits, needsGroups, publicAudience } = require('../../auth/formAudience');
 const { AudienceBody, readAudienceBody } = require('./formAudienceBody');
 const { roleSatisfies } = require('../../automation/access');
-const { orgOf, automationAccess } = require('./crudContext');
+const { orgOf, automationAccess, managedOf } = require('./crudContext');
 const { registerFormTestLinkRoutes, editorFormFacts } = require('./formTestLink');
 const { StyleAssistBody } = require('./formStyleAssistBody.mts');
 const { DraftBody } = require('./formDraftBody.mts');
-const { requirePermission } = require('../../auth/permissions');
+const { tagGate } = require('../../auth/gateMeta');
+const { HttpError } = require('../../core/http/errors');
 
 /**
  * The role leg of the Forms directory: "Use Forms" on the organisation's Roles
@@ -27,7 +28,28 @@ const { requirePermission } = require('../../auth/permissions');
  * (audience, answers table, test link) are part of building the automation,
  * and the public form itself (formPublic.js) is anonymous by design.
  */
-const canBrowseForms = requirePermission('use_forms');
+const canBrowseForms = tagGate(
+    /** @type {import('express').RequestHandler} */
+    (async (req, res, next) => {
+        const id = req.session?.user?.id;
+        if (!id) return res.status(401).json({ error: 'Not authenticated' });
+        try {
+            const { resolveFreshAccountPermissions } = require('../../auth/permissions');
+            const [actor, principal] = await Promise.all([resolveFreshAccountPermissions(id), resolveDatatablePrincipal(req)]);
+            if (principal.identityError) throw new Error('Form identity unavailable');
+            if (!actor || actor.orgId !== principal.orgId || !actor.holds('use_forms')) {
+                return res.status(403).json({ error: "Permission 'use_forms' required" });
+            }
+            // Browsing forms and building their workflows are separate rights.
+            res.locals.formAuthor = !actor.orgId || actor.holds('use_automations');
+        } catch (err) {
+            log.error('[automation forms] cannot resolve permissions', err);
+            throw new HttpError(503, 'auth_unavailable', 'Could not check your permissions. Try again shortly.');
+        }
+        return next();
+    }),
+    { axis: 'rbac', anyOf: ['use_forms', 'all'] },
+);
 
 /**
  * `row → may this caller fill it in`, for a batch of page rows: the
@@ -100,6 +122,31 @@ function answersFor(row, trigger, answersByAutomation) {
     };
 }
 
+// The directory and answers table have separate grants. A directory
+// reader must use the visitor endpoint, with its audience and live checks,
+// for questions. Later pages may only be presented as a run reaches them.
+async function editingFields(row, def, trigger) {
+    const { normalizeFields } = require('../../automation/formTriggerContract');
+    const formAnswers = require('../../automation/formAnswers');
+    return {
+        definition: def,
+        automationTitle: row.title || '',
+        managed: await managedOf({ id: row.automationId, projectId: row.projectId }),
+        ...await editorFormFacts(row),
+        questions: {
+            title: trigger.form?.title || '',
+            description: trigger.form?.description || '',
+            submitLabel: trigger.form?.submitLabel || '',
+            successMessage: trigger.form?.successMessage || '',
+            collect: trigger.form?.collect === true,
+            fields: normalizeFields(trigger.form),
+            theme: trigger.form?.theme || null,
+            style: trigger.form?.style || null,
+        },
+        pages: formAnswers.inputPagesOf(def).map(p => ({ stepId: p.stepId, label: p.label, mode: 'input', fields: normalizeFields(p.form) })),
+    };
+}
+
 /**
  * @param {Router} router
  */
@@ -136,6 +183,7 @@ function registerFormRoutes(router) {
             if (!held || row.submissions > held.submissions) byForm.set(key, row);
         }
         const forms = [];
+        const canBuild = res.locals.formAuthor === true;
         const answersByAutomation = await answersInfoFor([...byForm.values()].map(r => r.automationId), req);
         const admits = await admitsFor([...byForm.values()], req);
         for (const row of byForm.values()) {
@@ -165,6 +213,7 @@ function registerFormRoutes(router) {
                 // Whether this caller can open the automation behind the form:
                 // the automation endpoints are still per-user.
                 mine,
+                canManage: mine && canBuild,
                 // Whether this caller may FILL IT IN — the visitor gate's own
                 // rule (auth/formAudience), so /app/forms lists exactly
                 // the forms that open. The list of who else may is the
@@ -173,10 +222,11 @@ function registerFormRoutes(router) {
                 audience: publicAudience(row, { owner: mine }),
                 // The answers table and THIS caller's grade on it — what
                 // decides whether the Answers dashboard is theirs to open.
-                answers: answersFor(row, trigger, answersByAutomation),
+                // The workflow's answers table is defined by its main form.
+                answers: row.triggerStepId ? null : answersFor(row, trigger, answersByAutomation),
             });
         }
-        res.json({ forms });
+        res.json({ forms, canBuild });
     });
 
     // "Build it with AI": draft or revise a form's questions from a brief.
@@ -218,28 +268,25 @@ function registerFormRoutes(router) {
      * automation. Registered before `/:id` like GET /forms.
      */
     router.get('/forms/:automationId', canBrowseForms, async (req, res) => {
-        const rows = await automationStore.listFormPagesForOrg(await orgOf(req), req.session.user.id);
-        const mine = rows.filter(r => r.automationId === req.params.automationId);
+        const rows = await automationStore.listFormPagesForOrg(await orgOf(req), req.session.user.id, req.params.automationId);
+        const mine = rows.filter(r => r.automationId === req.params.automationId && !r.triggerStepId);
         if (!mine.length) return res.status(404).json({ error: 'Not found' });
         // the primary trigger's page, busiest first, like the directory
-        const row = mine.filter(r => !r.triggerStepId).sort((a, b) => (b.submissions || 0) - (a.submissions || 0))[0] || mine[0];
+        const row = mine.sort((a, b) => (b.submissions || 0) - (a.submissions || 0))[0];
         const isOwner = row.userId === req.session.user.id;
         // Who may edit the questions (handoff 5): the owner, an org admin, or a
         // colleague with an `edit` share. Only they get the definition.
         const formAccess = isOwner ? { role: 'owner', via: 'owner' } : await automationAccess.roleFor(
-            { id: row.automationId, userId: row.userId, organizationId: /** @type {{ organizationId?: string }} */ (row).organizationId || null },
+            { id: row.automationId, userId: row.userId, organizationId: row.organizationId || null },
             req.session.user.id, { session: req.session });
-        const mayEdit = roleSatisfies(formAccess.role, 'edit');
-        // An editor edits the WORKING copy (saved back through PUT /:id); anyone
-        // else reads the questions visitors are served, the live copy when there
-        // is one (handoff 5), like the directory above.
+        const mayEdit = res.locals.formAuthor === true && roleSatisfies(formAccess.role, 'edit');
+        // Editors work on the draft. Other readers get the same heading
+        // and status as the directory, without the editor's question data.
         const def = (mayEdit ? row.definition : (row.liveDefinition || row.definition)) || {};
         const trigger = def.trigger;
         if (trigger?.kind !== 'form') return res.status(404).json({ error: 'Not found' });
         const answersByAutomation = await answersInfoFor([row.automationId], req);
         const admits = await admitsFor([row], req);
-        const { normalizeFields } = require('../../automation/formTriggerContract');
-        const formAnswers = require('../../automation/formAnswers');
         const form = {
             id: row.id,
             url: `/f/${row.id}`,
@@ -254,24 +301,12 @@ function registerFormRoutes(router) {
             lastSeenAt: row.lastSeenAt,
             createdAt: row.createdAt,
             mine: isOwner,
+            canManage: isOwner && mayEdit,
             canOpen: admits(row),
             audience: publicAudience(row, { owner: isOwner }),
-            questions: {
-                title: trigger.form?.title || '',
-                description: trigger.form?.description || '',
-                submitLabel: trigger.form?.submitLabel || '',
-                successMessage: trigger.form?.successMessage || '',
-                collect: trigger.form?.collect === true,
-                fields: normalizeFields(trigger.form),
-                theme: trigger.form?.theme || null,
-                style: trigger.form?.style || null,
-            },
-            pages: formAnswers.inputPagesOf(def).map(p => ({ stepId: p.stepId, label: p.label, mode: 'input', fields: normalizeFields(p.form) })),
             answers: answersFor(row, trigger, answersByAutomation),
             myRole: formAccess.role,
-            // An editor also learns what is not live yet (studio F11: pendingChanges,
-            // liveVersion, version for Publish) and the form's test link.
-            ...(mayEdit ? { definition: def, automationTitle: row.title || '', ...(await editorFormFacts(row.automationId)) } : {}),
+            ...(mayEdit ? await editingFields(row, def, trigger) : {}),
         };
         res.json({ form });
     });

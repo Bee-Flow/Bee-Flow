@@ -36,16 +36,30 @@ const NameBody = closedObject({
     name: z.string({ error: typeError({ invalid: NAME_TEXT, required: NAME_TEXT }) }).trim().max(MAX_NAME, NAME_TEXT).nullable(),
 }, 'Naming a version');
 
-/** Agent ids → names, best-effort, for a diff that changed an agent. */
-async function defaultResolveNames({ agent = [] }) {
-    const out = { agent: {} };
-    if (!agent.length) return out;
-    let getAgent = null;
-    try { getAgent = require('../../stores/agentStore').getAgent; } catch { return out; }
-    for (const id of agent.slice(0, 20)) {
+/**
+ * History can refer to an agent that was unshared, unpublished or belongs
+ * to somebody else. Resolve names with today's viewer and runtime rules.
+ * A missing permission leaves the original reference in the comparison.
+ * @param {{ agent: string[], viewerId?: string }} lookup
+ * @param {{ getUser?: Function, getForRuntime?: Function }} [deps]
+ */
+async function defaultResolveNames({ agent, viewerId }, deps = {}) {
+    const out = { agent: Object.create(null) };
+    if (!viewerId || !agent.length) return out;
+    const getUser = deps.getUser || require('../../stores/userStore').getUser;
+    const getForRuntime = deps.getForRuntime || require('../../stores/agentStore').getForRuntime;
+    const { isActiveAccount } = require('../../auth/accountStatusGate');
+    const { groupsOf } = require('../../automation/access');
+    const { mayAutomationUseAgent } = require('../../core/automationModel/agentCatalog');
+    const viewer = await getUser(viewerId);
+    if (!isActiveAccount(viewer)) return out;
+    const identity = { userId: viewerId, orgId: viewer.organizationId || null, groups: groupsOf(viewer) };
+    for (const id of new Set(agent.slice(0, 20))) {
         try {
-            const a = await getAgent(id);
-            if (a && typeof a.name === 'string' && a.name.trim()) out.agent[id] = a.name.trim();
+            const a = await getForRuntime(id);
+            if (!mayAutomationUseAgent(a, identity)) continue;
+            if (a.organization_id && a.organization_id !== identity.orgId) continue;
+            if (typeof a.name === 'string' && a.name.trim()) out.agent[id] = a.name.trim();
         } catch (err) { telemetryLog.debug('a name is a nicety; the id stays', err); }
     }
     return out;
@@ -71,7 +85,7 @@ function agentIdsOf(def) {
  *   store: { getAutomation: Function, listVersions: Function, getVersion: Function,
  *            getVersionByNumber: Function, renameVersion: Function, countRunsByVersion: Function },
  *   access: { guard: (req, res, a, need) => Promise<object|null> },
- *   resolveNames?: (ids: { agent: string[] }) => Promise<{ agent?: Record<string, string> }>,
+ *   resolveNames?: (ids: { agent: string[], viewerId?: string }) => Promise<{ agent?: Record<string, string> }>,
  *   log?: { warn: Function },
  * }} deps
  */
@@ -179,7 +193,7 @@ function makeVersionHistoryHandlers(deps) {
         let changes = fieldDiff(base.definition, target.definition, { fullText: true });
         if (changes.some((c) => c.path === 'agentId')) {
             try {
-                const names = await resolveNames({ agent: [...new Set([...agentIdsOf(base.definition), ...agentIdsOf(target.definition)])] });
+                const names = await resolveNames({ viewerId: req.session.user.id, agent: [...new Set([...agentIdsOf(base.definition), ...agentIdsOf(target.definition)])] });
                 changes = fieldDiff(base.definition, target.definition, { names, fullText: true });
             } catch (e) { log.warn(`[automation versions] agent names for ${a.id}: ${/** @type {Error} */ (e).message}`); }
         }

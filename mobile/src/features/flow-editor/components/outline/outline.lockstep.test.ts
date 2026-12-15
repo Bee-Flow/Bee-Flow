@@ -129,7 +129,7 @@ describe('the lane words', () => {
         expect(read('nodes/ConditionNode.tsx')).toMatch(
             /\{ id: 'then', label: t\('condition_node\.port\.match', 'Match'\)[^}]*\},\s*\{ id: 'else', label: t\('condition_node\.otherwise\.label', 'Otherwise'\)/,
         );
-        expect(read('nodes/GuardNode.tsx')).toMatch(/\{ id: 'then', label: 'personal data'[^}]*\},\s*\{ id: 'else', label: 'clean'/);
+        expect(read('nodes/GuardNode.tsx')).toMatch(/\{ id: 'then', label: t\('automation_canvas\.personal_data', 'personal data'\), tone: 'else' \},\s*\{ id: 'else', label: t\('automation_canvas\.clean', 'clean'\), tone: 'then' \}/);
         expect(read('nodes/SwitchNode.tsx')).toMatch(/\{ id: 'case:default', label: t\('condition_node\.otherwise\.label', 'Otherwise'\)/);
         expect(read('nodes/LoopNode.tsx')).toMatch(/t\('automations\.canvas\.loop_port_on_error', 'On error'\)/);
     });

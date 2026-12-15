@@ -105,7 +105,7 @@ stub('../stores/automationStore', storeStub);
 // resolveUserSession() reads these; all are tolerant of nulls/throws. Stub so
 // the session resolves to null without hitting the DB pool.
 stub('../stores/userStore', {
-    getUser: async () => null,
+    getUser: async (id) => ({ id, status: 'active' }),
     getOrganization: async () => null,
 });
 stub('../stores/configStore', {
@@ -121,6 +121,7 @@ process.env.AUTOMATION_AUTH_LEGACY = '0';
 // Block the boot tick / setIntervals.
 process.env.NODE_ENV = 'test';
 
+require('./entitlements/entitlements').hasCapability = async () => true;
 const runner = require('./automationRunner');
 
 // Requiring the runner pulls in app modules (stores / pricing service) that

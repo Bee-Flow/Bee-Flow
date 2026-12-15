@@ -5,7 +5,6 @@ import {
     useFieldDiffQuery, useNameVersionMutation, useVersionDefinitionQuery, type VersionRow,
 } from '@/api/queries/automation/versions';
 import VersionChanges from './VersionChanges';
-import VersionMiniCanvas from './VersionMiniCanvas';
 import VersionNameForm from './VersionNameForm';
 import { describeVersion } from './versionText';
 
@@ -14,6 +13,7 @@ interface Props {
     rows: VersionRow[];
     selected: VersionRow;
     restoring: boolean;
+    readOnly?: boolean;
     onRestore: (target: VersionRow) => void;
     onOpen: (row: VersionRow) => void;
 }
@@ -25,7 +25,7 @@ interface Props {
 function defaultCompareTarget(rows: VersionRow[], selected: VersionRow): VersionRow | null {
     const live = rows.find((r) => r.isLive);
     if (live && live.id !== selected.id) return live;
-    return rows.find((r) => r.version < selected.version) ?? null;
+    return rows.find((r) => r.version < selected.version) ?? rows.filter(r => r.version > selected.version).at(-1) ?? null;
 }
 
 /**
@@ -36,7 +36,7 @@ function restoreTarget(selected: VersionRow, compare: VersionRow | null): Versio
     return selected.isEditing ? compare : selected;
 }
 
-const OUTLINE_BTN = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] disabled:opacity-60';
+const OUTLINE_BTN = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] disabled:opacity-60';
 
 function CompareSelect({ id, others, value, onChange }: {
     id: string; others: VersionRow[]; value: string | null; onChange: (id: string | null) => void;
@@ -53,7 +53,7 @@ function CompareSelect({ id, others, value, onChange }: {
                 id={id}
                 value={value ?? ''}
                 onChange={(e) => onChange(e.target.value || null)}
-                className="px-2.5 py-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+                className="px-2.5 py-2 text-[13px] rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)]"
             >
                 {others.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -65,8 +65,34 @@ function CompareSelect({ id, others, value, onChange }: {
     );
 }
 
+function VersionActions({ selected, restoring, readOnly, onOpen, onRestore, target, naming, setNaming }: Omit<Props, 'rows' | 'automationId'> & {
+    target: VersionRow | null;
+    naming: boolean;
+    setNaming: (open: boolean) => void;
+}) {
+    const { t } = useTranslation();
+    return (
+        <div className="ml-auto flex flex-wrap gap-2">
+            {!readOnly && <button type="button" className={OUTLINE_BTN} onClick={() => setNaming(!naming)} aria-expanded={naming}>
+                <Flag size={14} />
+                {selected.name ? t('automations.versions.rename', 'Rename') : t('automations.versions.nameIt', 'Name it')}
+            </button>}
+            <button type="button" className={OUTLINE_BTN} onClick={() => onOpen(selected)}>
+                <Eye size={14} />
+                {t('automations.versions.openReadOnly', 'Open (read-only)')}
+            </button>
+            {!readOnly && target && !target.isEditing && (
+                <button type="button" className={OUTLINE_BTN} disabled={restoring} onClick={() => onRestore(target)}>
+                    <History size={14} />
+                    {t('automations.versions.restoreTo', 'Restore to v{version}', { version: target.version })}
+                </button>
+            )}
+        </div>
+    );
+}
+
 /** The right column: what this version changed, as a strip and a per-setting table. */
-export default function VersionCompare({ automationId, rows, selected, restoring, onRestore, onOpen }: Props) {
+export default function VersionCompare({ automationId, rows, selected, restoring, readOnly, onRestore, onOpen }: Props) {
     const { t } = useTranslation();
     const selectId = useId();
     const [compareId, setCompareId] = useState<string | null>(() => defaultCompareTarget(rows, selected)?.id ?? null);
@@ -83,35 +109,20 @@ export default function VersionCompare({ automationId, rows, selected, restoring
     return (
         // The pane scrolls; its content stops at 1600px so on an ultrawide the
         // step names stay within reach of their values.
-        <div className="min-w-0 min-h-0 overflow-y-auto custom-scrollbar px-7 py-5 text-[12px]">
-            <div className="w-full max-w-[1600px] flex flex-col gap-4">
+        <div className="min-w-0 min-h-0 overflow-y-auto custom-scrollbar px-5 py-5 @[1200px]/versions:px-7 text-[13px]">
+            <div className="w-full mx-auto max-w-[1520px] flex flex-col gap-5">
                 {/* The heading gets its own line (a long change summary wraps
                     instead of shoving the controls around); the comparison
                     and the next moves share the line below and wrap together. */}
-                <div className="flex flex-col gap-2">
-                    <h2 className="text-[15px] font-semibold text-[var(--text-primary)] line-clamp-2 wrap-anywhere" title={heading}>{heading}</h2>
+                <div className="flex flex-col gap-3">
+                    <h2 className="text-lg leading-6 font-semibold text-[var(--text-primary)] line-clamp-2 wrap-anywhere" title={heading}>{heading}</h2>
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
                         <CompareSelect id={selectId} others={rows.filter((r) => r.id !== selected.id)} value={compareId} onChange={setCompareId} />
-                        <div className="ml-auto flex flex-wrap gap-1.5">
-                            <button type="button" className={OUTLINE_BTN} onClick={() => setNaming((n) => !n)} aria-expanded={naming}>
-                                <Flag size={12} />
-                                {selected.name ? t('automations.versions.rename', 'Rename') : t('automations.versions.nameIt', 'Name it')}
-                            </button>
-                            <button type="button" className={OUTLINE_BTN} onClick={() => onOpen(selected)}>
-                                <Eye size={12} />
-                                {t('automations.versions.openReadOnly', 'Open (read-only)')}
-                            </button>
-                            {target && !target.isEditing && (
-                                <button type="button" className={OUTLINE_BTN} disabled={restoring} onClick={() => onRestore(target)}>
-                                    <History size={12} />
-                                    {t('automations.versions.restoreTo', 'Restore to v{version}', { version: target.version })}
-                                </button>
-                            )}
-                        </div>
+                        <VersionActions {...{ selected, restoring, readOnly, onOpen, onRestore, target, naming, setNaming }} />
                     </div>
                 </div>
 
-                {naming && (
+                {!readOnly && naming && (
                     <VersionNameForm
                         initial={selected.name ?? ''}
                         busy={nameMut.isPending}
@@ -121,13 +132,7 @@ export default function VersionCompare({ automationId, rows, selected, restoring
                     />
                 )}
 
-                <VersionMiniCanvas
-                    definition={def.data}
-                    added={diff.data?.stepIds.added ?? []}
-                    changed={diff.data?.stepIds.changed ?? []}
-                />
-
-                <VersionChanges selected={selected} compare={compare} diff={diff} />
+                <VersionChanges key={compare?.id ?? 'first'} selected={selected} compare={compare} diff={diff} definition={def} />
             </div>
         </div>
     );

@@ -2,36 +2,22 @@
 /**
  * approvals.js — durable approval decision records.
  *
- * The run is the MECHANISM of an approval (awaiting_step_id, the token, the
- * resume); the row here is the PRODUCT and the AUDIT. It outlives the run
- * (run_id ON DELETE SET NULL, automation_id has no FK), carries the rendered
- * snapshot of what the approver saw at pause time, and is the only table an
- * approvals list ever queries — run scoping stays exactly as user-private as
- * it always was.
- *
- * Two invariants:
- *
- *   • ONE pending row per (run_id, step_id) — enforced by a partial unique
- *     index, which is what lets the pause path and the lazy backfill race
- *     safely (both INSERT ... ON CONFLICT DO NOTHING).
- *   • A decision happens exactly once: decideApproval is a conditional
- *     UPDATE ... WHERE status='pending' RETURNING * — the loser of a race
- *     gets zero rows back, never a second resume.
- *
- * Visibility scoping lives in the WHERE builders here, not in routes: the
- * viewer object carries what the route has already proven about the caller
- * (their id, their group ids, whether they are an org admin of `orgId`), and
- * the SQL only ever narrows.
+ * A unique index allows one pending approval per (run, step).
+ * The runner commits the pause, routing snapshot and initial audit together.
+ * Legacy backfills and runless sources can still insert a standalone row.
+ * withApprovalBallot locks that row until votes and the decision are durable.
  */
 
 const crypto = require('crypto');
-const { run, getOne, getAll } = require('./core');
-const { fromJsonb } = require('./rowMappers');
+const { run, getOne, getAll, withTransaction } = require('./core');
+const { buildRunUpdate } = require('./runUpdate');
+const { fromJsonb, rowToRun } = require('./rowMappers');
+const { makePauseRowStore } = require('./pauseRowStore.mts');
 const { buildUpdate } = require('../lib/sqlBuilder');
 // Node strips the types of a .mts file on load, and require() takes an ES module.
 const { sandboxFields, sandboxParams, makeApprovalSweeps } = require('./approvalSandbox.mts');
 
-const APPROVAL_STATUSES = ['pending', 'approved', 'rejected', 'expired', 'cancelled'];
+const { APPROVAL_STATUSES, buildApprovalWhere, encodeApprovalCursor, decodeApprovalCursor } = require('./approvalFilters.mts');
 
 function rowToApproval(r) {
     if (!r) return null;
@@ -130,12 +116,11 @@ async function createApproval({
     deploymentId = null,
     // The sandbox seat of a test or dry run (approvalSandbox.mts).
     isTest = false, sandboxUserId = null, configuredRouting = null,
-}) {
+}, pause = null) {
     const id = newApprovalId();
     const hasStages = Array.isArray(stages) && stages.length > 0;
     const hasPanel = hasStages || (Array.isArray(approvers) && approvers.length > 0);
-    await run(
-        `INSERT INTO automation_approvals
+    const sql = `INSERT INTO automation_approvals
             (id, organization_id, automation_id, automation_title, project_id, project_title,
              run_id, root_run_id, step_id,
              owner_id, assignee_user_id, assignee_group_id, status, prompt, details_md,
@@ -150,8 +135,8 @@ async function createApproval({
                  $26,$27,$28,$29,$30,$31,
                  $32,$33, CASE WHEN $32::jsonb IS NULL THEN NULL ELSE NOW() END, $36,
                  $37,$38,$39)
-         ON CONFLICT (run_id, step_id) WHERE status = 'pending' DO NOTHING`,
-        [id, organizationId, automationId, automationTitle, runId, rootRunId, stepId,
+         ON CONFLICT (run_id, step_id) WHERE status = 'pending' DO NOTHING`;
+    const params = [id, organizationId, automationId, automationTitle, runId, rootRunId, stepId,
          ownerId, assigneeUserId, assigneeGroupId, prompt, detailsMd,
          fields ? JSON.stringify(fields) : null,
          attachments ? JSON.stringify(attachments) : null,
@@ -169,13 +154,25 @@ async function createApproval({
          finalApproverUserId, finalApproverGroupId,
          hasStages ? JSON.stringify(stages) : null,
          hasStages && stageParticipants ? JSON.stringify(stageParticipants) : null,
-         // $34/$35 — appended, like the stage columns above, so that adding a
-         // column never shifts an existing placeholder index.
          projectId, projectTitle,
-         // $36 — appended for the same reason.
-         // $37-$39 — the sandbox seat; NULL on every production row.
-         deploymentId, ...sandboxParams({ isTest, sandboxUserId, configuredRouting })],
-    );
+         deploymentId, ...sandboxParams({ isTest, sandboxUserId, configuredRouting })];
+    if (pause) {
+        if (!runId || !stepId || pause.status !== 'awaiting_approval' || pause.awaitingStepId !== stepId) {
+            throw new Error('Approval does not match the waiting step.');
+        }
+        const update = buildRunUpdate(runId, pause, { status: 'running', notCancelled: true });
+        if (!update) throw new Error('Missing approval pause.');
+        return withTransaction(async client => {
+            const changed = await client.query(update.sql, update.params);
+            if (!changed.rowCount) return null;
+            const { rows } = await client.query(sql + ' RETURNING *', params);
+            if (!rows[0]) throw new Error('A pending approval already exists.');
+            await appendApprovalAudit({ approvalId: id, runId, stepId, decision: 'requested', source: isTest ? 'test' : 'runner' },
+                (statement, values) => client.query(statement, values));
+            return rowToApproval(rows[0]);
+        });
+    }
+    await run(sql, params);
     // On conflict the insert wrote nothing — hand back whichever row won.
     // App-sourced rows (run_id NULL) can never conflict: NULLs are distinct
     // in the pending-unique index, so the insert always lands.
@@ -196,95 +193,6 @@ async function getApprovalForRunStep(runId, stepId, { pendingOnly = false } = {}
         [runId, stepId],
     );
     return rowToApproval(r);
-}
-
-/**
- * The scope WHERE. `viewer` is what the route proved about the caller:
- *   { userId, groupIds: [] }              — the 'mine' scope: rows they own,
- *                                           are assigned, or can decide via a group
- *   { orgId }                             — the 'org' scope: the route has
- *                                           already established org-admin rights
- * Exactly one of the two shapes is passed; both present is a caller bug.
- */
-function buildApprovalWhere({ viewer = null, org = null, status = [], cursor = null,
-    appId = null, automationId = null, projectId = null, q = null }, params) {
-    const conds = [];
-    const add = (sql, v) => { params.push(v); conds.push(sql.replace('$$', `$${params.length}`)); };
-
-    if (org && org.orgId) {
-        add('organization_id = $$', org.orgId);
-    } else if (viewer && viewer.userId) {
-        const groupIds = Array.isArray(viewer.groupIds) ? viewer.groupIds.filter(Boolean) : [];
-        params.push(viewer.userId);
-        const uIdx = params.length;
-        // requested_by: someone who ASKED (an app's request_approval) may watch
-        // their own request — they authored its contents. View only; decide
-        // rights stay with canDecide. The escalation clause mirrors canDecide:
-        // the escalation target joins the decider set only once escalated_at
-        // is stamped — before that the row is not theirs to see.
-        if (groupIds.length) {
-            params.push(groupIds);
-            const gIdx = params.length;
-            conds.push(`(owner_id = $${uIdx} OR assignee_user_id = $${uIdx} OR requested_by = $${uIdx} OR assignee_group_id = ANY($${gIdx})`
-                + ` OR (escalated_at IS NOT NULL AND (escalate_to_user_id = $${uIdx} OR escalate_to_group_id = ANY($${gIdx})))`
-                + ` OR final_approver_user_id = $${uIdx} OR final_approver_group_id = ANY($${gIdx})`
-                + ` OR (approvers IS NOT NULL AND EXISTS (SELECT 1 FROM jsonb_array_elements(approvers) seat`
-                + ` WHERE seat->>'userId' = $${uIdx} OR seat->>'groupId' = ANY($${gIdx})))`
-                // The stage chain's flat participant index — ONE indexable
-                // scan (GIN). Nesting stages × seats here would be correct and
-                // unservable by any index, which is why the index exists.
-                + ` OR (stage_participants IS NOT NULL AND EXISTS (`
-                + ` SELECT 1 FROM jsonb_array_elements(stage_participants) seat`
-                + ` WHERE seat->>'userId' = $${uIdx} OR seat->>'groupId' = ANY($${gIdx}))))`);
-        } else {
-            conds.push(`(owner_id = $${uIdx} OR assignee_user_id = $${uIdx} OR requested_by = $${uIdx}`
-                + ` OR (escalated_at IS NOT NULL AND escalate_to_user_id = $${uIdx})`
-                + ` OR final_approver_user_id = $${uIdx}`
-                + ` OR (approvers IS NOT NULL AND EXISTS (SELECT 1 FROM jsonb_array_elements(approvers) seat`
-                + ` WHERE seat->>'userId' = $${uIdx}))`
-                + ` OR (stage_participants IS NOT NULL AND EXISTS (`
-                + ` SELECT 1 FROM jsonb_array_elements(stage_participants) seat`
-                + ` WHERE seat->>'userId' = $${uIdx})))`);
-        }
-    } else {
-        // Fail CLOSED: a filter that scopes to nobody returns nothing rather
-        // than everything.
-        conds.push('FALSE');
-    }
-
-    const statuses = (Array.isArray(status) ? status : [status]).filter(s => APPROVAL_STATUSES.includes(s));
-    if (statuses.length) { params.push(statuses); conds.push(`status = ANY($${params.length})`); }
-
-    // Narrowing filters — always intersected with the scope above, so a
-    // filter can only ever shrink what the viewer may already see.
-    if (appId) add('studio_app_id = $$', String(appId));
-    if (automationId) add('automation_id = $$', String(automationId));
-    if (projectId) add('project_id = $$', String(projectId));
-    if (q && String(q).trim()) {
-        params.push(`%${String(q).trim().replace(/[%_\\]/g, '\\$&')}%`);
-        conds.push(`(prompt ILIKE $${params.length} OR automation_title ILIKE $${params.length})`);
-    }
-
-    if (cursor && cursor.createdAt && cursor.id) {
-        params.push(cursor.createdAt); const cIdx = params.length;
-        params.push(cursor.id);
-        // The cursor row's own created_at is read back: the cursor carries a JS
-        // Date (milliseconds) and the column microseconds, and comparing with
-        // the rounded value skips the rows that share its millisecond. The
-        // carried value only stands in when that row is gone.
-        conds.push(`(created_at, id) < (COALESCE((SELECT c.created_at FROM automation_approvals c WHERE c.id = $${params.length}), $${cIdx}::timestamptz), $${params.length})`);
-    }
-    return conds.join(' AND ');
-}
-
-function encodeApprovalCursor(row) {
-    return Buffer.from(JSON.stringify({ c: row.createdAt, i: row.id }), 'utf8').toString('base64url');
-}
-function decodeApprovalCursor(s) {
-    try {
-        const { c, i } = JSON.parse(Buffer.from(String(s), 'base64url').toString('utf8'));
-        return (c && i) ? { createdAt: c, id: i } : null;
-    } catch { return null; }
 }
 
 async function listApprovals({ viewer = null, org = null, status = [], cursor = null, limit = 50,
@@ -330,16 +238,45 @@ function rowToVote(r) {
 }
 
 /**
+ * Serialize only the voters on this approval. A fresh SELECT after acquiring
+ * the lock sees votes committed by the previous holder (READ COMMITTED).
+ * No notifications, remote calls or run continuations while holding it.
+ * A late vote cannot follow a stage change or revive a closed approval.
+ */
+async function withApprovalBallot(id, stage, cast) {
+    return withTransaction(async client => {
+        const one = async (sql, params) => (await client.query(sql, params)).rows[0] || null;
+        const row = await one(
+            `SELECT * FROM automation_approvals
+              WHERE id = $1 AND status = 'pending' AND stage IS NOT DISTINCT FROM $2
+                AND (expires_at IS NULL OR expires_at > clock_timestamp())
+              FOR UPDATE`,
+            [id, stage ?? null],
+        );
+        if (!row) return null;
+        const { rows } = await client.query(VOTES_SQL, [id]);
+        return cast({
+            approval: rowToApproval(row),
+            votes: rows.map(rowToVote),
+            castApprovalVote: data => castApprovalVote({ ...data, approvalId: id }, one),
+            advanceApprovalStage: options => advanceApprovalStage(id, options, one),
+            decideApproval: options => decideApproval(id, options, one),
+            appendApprovalAudit: event => appendApprovalAudit({ ...event, approvalId: id }, one),
+        });
+    });
+}
+
+/**
  * Record one vote. The two partial-unique indexes are the race guards: a
  * second vote for the same SEAT (two group members racing) or the same
  * PERSON returns null — the caller 409s, nothing double-counts. Evidence,
  * not verdict: the approval row's status is untouched here.
  */
-async function castApprovalVote({ approvalId, stage = 'panel', seatIndex = null, voterId, voterName = null, decision, reason = null, answers = null }) {
-    const r = await getOne(
+async function castApprovalVote({ approvalId, stage = 'panel', seatIndex = null, voterId, voterName = null, decision, reason = null, answers = null }, one) {
+    const r = await one(
         `INSERT INTO automation_approval_votes
-            (id, approval_id, stage, seat_index, voter_id, voter_name, decision, reason, answers)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+            (id, approval_id, stage, seat_index, voter_id, voter_name, decision, reason, answers, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp())
          ON CONFLICT DO NOTHING
          RETURNING *`,
         ['vote_' + crypto.randomBytes(12).toString('hex'), approvalId, stage, seatIndex,
@@ -348,11 +285,10 @@ async function castApprovalVote({ approvalId, stage = 'panel', seatIndex = null,
     return rowToVote(r);
 }
 
+const VOTES_SQL = `SELECT * FROM automation_approval_votes WHERE approval_id = $1 ORDER BY created_at ASC, id ASC`;
+
 async function getApprovalVotes(approvalId) {
-    const rows = await getAll(
-        `SELECT * FROM automation_approval_votes WHERE approval_id = $1 ORDER BY created_at ASC, id ASC`,
-        [approvalId],
-    );
+    const rows = await getAll(VOTES_SQL, [approvalId]);
     return rows.map(rowToVote);
 }
 
@@ -370,7 +306,7 @@ const STAGE_COLUMNS = {
  * pending, so of two votes that each complete the quorum exactly one
  * advances the stage (and sends the final approver exactly one bell).
  */
-async function advanceApprovalStage(id, { from = 'panel', to = 'final', remindAt = undefined, mirror = null } = {}) {
+async function advanceApprovalStage(id, { from = 'panel', to = 'final', remindAt = undefined, mirror = null }, one) {
     // stage_entered_at restarts the per-stage clock: the people asked in
     // stage 3 get their full window from the moment stage 3 begins, not from
     // when the whole request was raised. `remindAt` is re-armed (and its
@@ -406,7 +342,7 @@ async function advanceApprovalStage(id, { from = 'panel', to = 'final', remindAt
         where: [{ col: 'id', value: id }, { col: 'stage', value: from }, { col: 'status', value: 'pending' }],
         returning: '*',
     });
-    const r = await getOne(built.sql, built.params);
+    const r = await one(built.sql, built.params);
     return rowToApproval(r);
 }
 
@@ -415,11 +351,11 @@ async function advanceApprovalStage(id, { from = 'panel', to = 'final', remindAt
  * concurrent deciders exactly one gets the row back; the other gets null and
  * must 409, never resume.
  */
-async function decideApproval(id, { status, decidedBy, decidedByName = null, reason = null, answers = null }) {
+async function decideApproval(id, { status, decidedBy, decidedByName = null, reason = null, answers = null }, one = getOne) {
     if (!['approved', 'rejected', 'expired', 'cancelled'].includes(status)) {
         throw new Error(`decideApproval: invalid status "${status}"`);
     }
-    const r = await getOne(
+    const r = await one(
         `UPDATE automation_approvals
             SET status = $2, decided_by = $3, decided_by_name = $4, decision_reason = $5,
                 answers = $6, decided_at = NOW(), updated_at = NOW()
@@ -429,6 +365,34 @@ async function decideApproval(id, { status, decidedBy, decidedByName = null, rea
          answers ? JSON.stringify(answers) : null],
     );
     return rowToApproval(r);
+}
+
+/**
+ * One durable withdrawal. Hold the run lock before the approval lock, in
+ * the same order as createApproval. An inbox can close an orphaned request,
+ * but the builder must never claim it stopped a run that already moved on.
+ */
+async function withdrawApproval(approval, decision, source, summary) {
+    const { id, runId, stepId } = approval;
+    return withTransaction(async client => {
+        const one = async (sql, params) => (await client.query(sql, params)).rows[0] || null;
+        const waiting = runId && await one(
+            `SELECT id FROM automation_runs WHERE id = $1 AND status = 'awaiting_approval'
+                AND awaiting_step_id = $2 FOR UPDATE`, [runId, stepId]);
+        if (!waiting && source === 'builder') return null;
+        const cancelled = await decideApproval(id, { ...decision, status: 'cancelled' }, one);
+        if (!cancelled) return null;
+        if (cancelled.runId !== (runId ?? null) || cancelled.stepId !== (stepId ?? null)) {
+            throw new Error('The approval no longer belongs to this wait.');
+        }
+        await appendApprovalAudit({
+            approvalId: id, runId, stepId, decidedBy: decision.decidedBy, decision: 'cancelled',
+            comment: decision.comment, source,
+        }, one);
+        const closed = waiting && await makePauseRowStore(client).cancelWait(runId, stepId, 'awaiting_approval', summary);
+        if (waiting && !closed) throw new Error('The waiting run changed during withdrawal.');
+        return { cancelled, closedRun: rowToRun(closed) };
+    });
 }
 
 /** Reaper: flip the pending rows for runs whose approval deadline passed. */
@@ -503,9 +467,14 @@ async function cancelOrphanedPendingApprovals() {
     return rows.map((r) => /** @type {NonNullable<ReturnType<typeof rowToApproval>>} */ (rowToApproval(r))); // a selected row maps, never to null
 }
 
-/** Append-only event log (requested/approved/rejected/expired/cancelled). */
-async function appendApprovalAudit(/** @type {{ approvalId: string, runId?: string | null, stepId?: string | null, decidedBy?: string | null, decision: string, comment?: string | null, source?: string | null }} */ { approvalId, runId = null, stepId = null, decidedBy = null, decision, comment = null, source = null }) {
-    await run(
+/**
+ * Append-only event log (requested/approved/rejected/expired/cancelled).
+ * @param {{ approvalId: string, runId?: string | null, stepId?: string | null, decidedBy?: string | null, decision: string, comment?: string | null, source?: string | null }} event
+ * @param {(sql: string, params: unknown[]) => Promise<unknown>} [write]
+ */
+async function appendApprovalAudit(event, write = run) {
+    const { approvalId, runId = null, stepId = null, decidedBy = null, decision, comment = null, source = null } = event;
+    await write(
         `INSERT INTO automation_approval_audit (id, approval_id, run_id, step_id, decided_by, decision, comment, source)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
         [crypto.randomUUID(), approvalId, runId, stepId, decidedBy, decision, comment, source],
@@ -548,9 +517,9 @@ module.exports = {
     listApprovals,
     getApprovalFacets,
     decideApproval,
-    castApprovalVote,
+    withdrawApproval,
+    withApprovalBallot,
     getApprovalVotes,
-    advanceApprovalStage,
     countPendingApprovalsForApp,
     markDueApprovalReminders,
     markDueApprovalEscalations,
@@ -651,22 +620,6 @@ module.exports = {
  * @property {unknown} [stageParticipants]
  * @property {string | null} [stageKey]
  * @property {string | null} [deploymentId]
- */
-
-/** @typedef {{ userId?: string, groupIds?: string[] }} ApprovalViewer */
-
-/** @typedef {{ createdAt: string | Date, id: string }} ApprovalCursor */
-
-/**
- * @typedef ApprovalFilters
- * @property {ApprovalViewer | null} [viewer]
- * @property {{ orgId?: string } | null} [org]
- * @property {string | string[]} [status]
- * @property {ApprovalCursor | null} [cursor]
- * @property {string | null} [appId]
- * @property {string | null} [automationId]
- * @property {string | null} [projectId]
- * @property {string | null} [q]
  */
 
 /**

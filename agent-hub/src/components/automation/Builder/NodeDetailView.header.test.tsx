@@ -1,6 +1,6 @@
-import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
+import { screen, fireEvent, cleanup, act } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { GMAIL_CATALOG as CATALOG, ndvProps, scheduledStepProps as props } from './ndv/ndvTestProps';
+import { GMAIL_CATALOG as CATALOG, ndvProps, renderInQueryClient as render, scheduledStepProps as props } from './ndv/ndvTestProps';
 import { omitted, malformed } from '@/test/mocks';
 import type { ComponentProps } from 'react';
 import userEvent from '@testing-library/user-event';
@@ -100,6 +100,20 @@ describe('NodeDetailView — paging through the flow', () => {
         cleanup();
         await act(async () => { render(<NodeDetailView {...omitted<ComponentProps<typeof NodeDetailView>>()} {...lineProps('c')} />); });
         expect((screen.getByLabelText('Next step') as HTMLInputElement).disabled).toBe(true);
+    });
+
+    it('leaves Escape and Alt+arrow to a dialog over the step editor', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        const p = lineProps('b', { onClose });
+        render(<>
+            <NodeDetailView {...omitted<ComponentProps<typeof NodeDetailView>>()} {...p} />
+            <div role="dialog" aria-modal="true" aria-label="Add a step"><input aria-label="Search steps" /></div>
+        </>);
+        await user.click(screen.getByLabelText('Search steps'));
+        await user.keyboard('{Alt>}{ArrowRight}{/Alt}{Escape}');
+        expect(p.onNavigate).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
     });
 
     it('answers Alt+arrow but leaves the bare arrows to the fields', async () => {

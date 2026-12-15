@@ -17,6 +17,7 @@
 
 /** code → English template. `{name}` is the automation, `{count}` a number. */
 const MESSAGE_TEXT = Object.freeze({
+    'automation.notify.partial': '{name} skipped one or more steps',
     'automation.notify.run_failed': '{name} stopped with an error',
     'automation.notify.run_succeeded': '{name} finished',
     'automation.notify.approval_needed': '{name} needs an approval',

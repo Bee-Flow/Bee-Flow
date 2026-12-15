@@ -189,6 +189,15 @@ describe('NodeDetailView', () => {
             expect(onDensityChange).toHaveBeenCalledWith('full');
         });
 
+        it.each([
+            ['error', /failed/i], ['failed', /failed/i], ['skipped', /skipped/i], ['success', /no output/i],
+        ])('describes a %s row with no output in the footer', (status, expected) => {
+            render(<NodeDetailView {...quickProps({ runStep: { status } })} />);
+            const footer = screen.getByTestId('ndv-footer-inout');
+            expect(footer.textContent).toMatch(expected);
+            expect(footer.textContent).not.toContain('not run yet');
+        });
+
         it('says what the step produced — or that it has not run', () => {
             cleanup();
             render(<NodeDetailView {...quickProps()} />);

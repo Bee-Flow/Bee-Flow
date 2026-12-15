@@ -47,7 +47,7 @@ export function ExternalDraftBanner({ onAccept, onDismiss }: {
                 </button>
                 <button
                     onClick={onAccept || undefined}
-                    className="px-2 py-1 text-xs rounded bg-[var(--accent)] text-white hover:opacity-90"
+                    className="px-2 py-1 text-xs rounded bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90"
                 >
                     {t('automations.build_tab.accept_chat_changes', 'Accept chat changes')}
                 </button>

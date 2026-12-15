@@ -23,7 +23,8 @@
  * failure degrades to "less detail on the row", never to a failed list.
  */
 
-const { indexDefinition, finalRows } = require('./runOutcome');
+const { missedStep } = require('../shared/automation/stepSkips.mts');
+const { finalRows } = require('./runOutcome');
 const { redactRunRowForViewer } = require('../auth/callerRunVisibility');
 
 const STEP_BARS_MAX = 60;
@@ -43,11 +44,37 @@ const HOW_BY_KIND = Object.freeze({
 });
 const MAIL_PROVIDERS = new Set(['gmail', 'outlook', 'msgraph', 'microsoft', 'imap', 'soverin', 'email', 'mail']);
 
+// Progress only needs top-level ids. Walking every setting, field and
+// nested flow twice per history row is unnecessary.
+function triggerIdsOf(definition) {
+    const other = Array.isArray(definition?.triggers) ? definition.triggers : [];
+    return new Set([definition?.trigger?.id, ...other.map(t => t?.id)].filter(Boolean));
+}
+
 /** Top-level steps of a definition a person would count (not triggers or notes). */
-function countedSteps(definition) {
+function countedSteps(definition, triggerIds = triggerIdsOf(definition)) {
     const steps = Array.isArray(definition?.steps) ? definition.steps : [];
-    const { triggerIds } = indexDefinition(definition);
     return steps.filter(s => s && s.id && !triggerIds.has(s.id) && !NOT_A_STEP.has(s.type));
+}
+
+// Summarise the entire plan. A simple slice hides the only failed step
+// when e.g. step 65 of 70 fails. Keep the payload bounded for large pages.
+function progressBars(statuses, total) {
+    if (total <= STEP_BARS_MAX) {
+        const bars = statuses.slice();
+        while (bars.length < total) bars.push('pending');
+        return bars;
+    }
+    return Array.from({ length: STEP_BARS_MAX }, (_, i) => {
+        const start = Math.floor(i * total / STEP_BARS_MAX);
+        const end = Math.floor((i + 1) * total / STEP_BARS_MAX);
+        const group = statuses.slice(start, end);
+        return group.find(s => s === 'error' || s === 'failed')
+            || group.find(s => WAITING.has(s) || s === 'running')
+            || group.find(s => s === 'partial')
+            || group.find(s => s === 'handled_error')
+            || statuses[end - 1] || 'pending';
+    });
 }
 
 /**
@@ -56,21 +83,19 @@ function countedSteps(definition) {
  * @param {string} status            the journey's effective status
  */
 function stepProgress(definition, stepRows, status) {
-    const { triggerIds } = indexDefinition(definition);
+    const triggerIds = triggerIdsOf(definition);
     const recorded = finalRows(stepRows)
         .filter(r => r && !r.parentStepId && !triggerIds.has(r.stepId) && !NOT_A_STEP.has(r.stepType));
-    const statuses = recorded.map(r => String(r.status || 'pending'));
+    const statuses = recorded.map(r => missedStep(r) ? 'partial' : String(r.status || 'pending'));
     const stepsDone = statuses.filter(s => DONE.has(s)).length;
-    const planned = definition ? countedSteps(definition).length : 0;
+    const planned = definition ? countedSteps(definition, triggerIds).length : 0;
     // A finished run counts the steps it took: the branch it did not take is
     // not "2 of 3". Anything still going (or stopped) counts the plan, so a
     // failure at step 3 of 4 reads that way.
     const stepsTotal = status === 'success'
         ? (recorded.length || planned)
         : Math.max(recorded.length, planned);
-    const bars = statuses.slice(0, STEP_BARS_MAX);
-    while (bars.length < Math.min(stepsTotal, STEP_BARS_MAX)) bars.push('pending');
-    return { stepsTotal, stepsDone, stepStatuses: bars };
+    return { stepsTotal, stepsDone, stepStatuses: progressBars(statuses, stepsTotal) };
 }
 
 /** The trigger node a run entered through. */
@@ -153,10 +178,11 @@ function makeRunRowDecorator(deps = {}) {
         /** @type {Map<string, boolean>} */
         const startable = new Map();
         if (typeof canStart !== 'boolean' && canStartFor) {
-            const ids = [...new Set(list.map(r => r.automationId).filter(Boolean))];
+            const ids = [...new Set(list.filter(r => typeof r.canStart !== 'boolean').map(r => r.automationId).filter(Boolean))];
             await Promise.all(ids.map(async (id) => {
                 const ok = await safe(() => canStartFor(id), null);
-                if (typeof ok === 'boolean') startable.set(id, ok);
+                // Older clients treat a missing flag as permission to start.
+                startable.set(id, ok === true);
             }));
         }
 
@@ -174,7 +200,7 @@ function makeRunRowDecorator(deps = {}) {
                 version: row.version ?? null,
                 outcome: row.outcome ?? null,
             };
-            const mayStart = typeof canStart === 'boolean' ? canStart : startable.get(row.automationId);
+            const mayStart = typeof canStart === 'boolean' ? canStart : (row.canStart ?? startable.get(row.automationId));
             if (typeof mayStart === 'boolean') out.canStart = mayStart;
             if (withApprovals && WAITING.has(row.status)) {
                 out.approvalId = approvals.get(row.journeyRunId || row.id) || null;

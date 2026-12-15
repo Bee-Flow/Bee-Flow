@@ -210,6 +210,8 @@ describe('the skip matrix', () => {
         knowledge_write_no_kb: 'no_work',
         knowledge_write_too_long: 'no_work',
         knowledge_write_refused: 'no_work',
+        kb_query_log_no_kb: 'no_work',
+        kb_query_log_unavailable: 'no_work',
         no_service_email: 'no_work',
         no_owner_email: 'no_work',
         not_sent: 'no_work',

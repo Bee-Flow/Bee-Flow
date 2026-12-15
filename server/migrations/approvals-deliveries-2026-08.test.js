@@ -3,15 +3,13 @@
  * The delivery-ledger migration, run on a real Postgres (PGlite behind db.js's
  * pool, testUtils/pglitePool.js) over a minimal automation_approvals table.
  *
- * Held here because the automation store replays every migration on every
- * boot and core.js only LOGS failures — a non-idempotent statement would fail
- * silently forever after the first boot, leaving the table half-built and
- * every reaction unroutable with no error anyone reads.
+ * The store retries a failed required migration. Every replay must leave
+ * the same tenant-specific routing guarantees in place.
  *
  * The three things that must hold:
  *   (a) every statement survives a replay, also over a table an earlier
  *       revision of the file created;
- *   (b) the (roomToken, messageId) index is UNIQUE — it is the routing key,
+ *   (b) the (organization_id, roomToken, messageId) index is UNIQUE — it is the routing key,
  *       so two approvals must never be able to claim one Talk message — and
  *       PARTIAL, because a bot-posted card whose id could not be recovered
  *       (POST /bot/{token}/message answers 201 with an empty body) still gets
@@ -23,8 +21,6 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
-const path = require('path');
 const { usePglitePool } = require('../testUtils/pglitePool');
 const { insertRow } = require('../testUtils/pgliteSeed');
 
@@ -46,7 +42,7 @@ test('every statement survives being replayed on the next boot', async () => {
     await migration.up();
     await migration.up();
     const { rows } = await pg.query("SELECT indexname FROM pg_indexes WHERE tablename = 'automation_approval_deliveries' ORDER BY 1");
-    assert.deepEqual(rows.map(r => r.indexname), ['automation_approval_deliveries_pkey', 'idx_appr_deliv_approval', 'uq_appr_deliv_talk_msg']);
+    assert.deepEqual(rows.map(r => r.indexname), ['automation_approval_deliveries_pkey', 'idx_appr_deliv_approval', 'uq_appr_deliv_talk_org_msg']);
 });
 
 test('a table from an earlier revision gets the columns it lacks', async () => {
@@ -56,7 +52,7 @@ test('a table from an earlier revision gets the columns it lacks', async () => {
     await migration.up();
     const row = await delivery({});
     assert.equal(row.status, 'sent');
-    for (const col of ['stage', 'organization_id', 'user_id', 'nc_uid', 'error']) assert.ok(col in row, `missing column ${col}`);
+    for (const col of ['stage', 'organization_id', 'user_id', 'nc_uid', 'error', 'last_polled_at', 'nudged_at']) assert.ok(col in row, `missing column ${col}`);
 });
 
 test('the ledger carries what routing and auditing each need', async () => {
@@ -88,6 +84,22 @@ test('the routing key is unique AND partial', async () => {
     await delivery({ channel: 'nc_notification', external_ref: { roomToken: 'r1', messageId: '7' } });
 });
 
+test('upgrade preserves existing cards and permits the same external id on another installation', async () => {
+    await migration.up();
+    const ref = { roomToken: 'r1', messageId: '5' };
+    await delivery({ organization_id: 'a', external_ref: ref });
+    await pg.exec(`DROP INDEX uq_appr_deliv_talk_org_msg;
+        CREATE UNIQUE INDEX uq_appr_deliv_talk_msg ON automation_approval_deliveries
+           ((external_ref->>'roomToken'), (external_ref->>'messageId'))
+         WHERE channel = 'nc_talk' AND external_ref->>'messageId' IS NOT NULL`);
+    await migration.up();
+    await delivery({ organization_id: 'b', external_ref: ref });
+    await migration.up();
+    await assert.rejects(delivery({ organization_id: 'a', external_ref: ref }), /duplicate key|unique/);
+    const all = await pg.query('SELECT organization_id FROM automation_approval_deliveries ORDER BY 1');
+    assert.deepEqual(all.rows.map(r => r.organization_id), ['a', 'b']);
+});
+
 test('the per-approval lookup is indexed — "did the card land?" is a support question', async () => {
     await migration.up();
     const { rows } = await pg.query("SELECT indexdef FROM pg_indexes WHERE indexname = 'idx_appr_deliv_approval'");
@@ -106,9 +118,8 @@ test('the migration is registered, and after the table it extends', () => {
     // The invariant actually worth pinning is the one the old name described:
     // an unregistered file never runs, and a migration must not sort ABOVE the
     // table it alters, because the array is applied in order on every boot.
-    const core = fs.readFileSync(path.join(__dirname, '..', 'stores', 'automationStore', 'core.js'), 'utf8');
-    const list = core.slice(core.indexOf('const MIGRATIONS = ['), core.indexOf('];', core.indexOf('const MIGRATIONS = [')));
-    const names = [...list.matchAll(/'([a-z0-9-]+)'/g)].map(m => m[1]);
+    const { MIGRATIONS: names } = require('../stores/automationStore/core');
+    assert.equal(names.filter(name => name === 'approvals-deliveries-2026-08').length, 1);
     const self = names.indexOf('approvals-deliveries-2026-08');
     assert.notEqual(self, -1, 'approvals-deliveries-2026-08 is not listed in MIGRATIONS — it would never run');
     const base = names.indexOf('automation-approvals-2026-08');

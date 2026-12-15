@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import IntegrationLogo from './nodes/IntegrationLogo';
-import { buildStepGroups, buildSearchResults, gated } from './stepPalette';
+import { NOT_INSIDE_A_LAYER, buildStepGroups, buildSearchResults, gated } from './stepPalette';
 import { stepDragProps } from './stepDrag';
 import type { AddFn, AddStepMenuProps, RecoGroup } from './AddStepMenu.types';
 import type { SearchCandidate } from './stepPalette.types';
@@ -113,6 +113,10 @@ function recommendations(scope: NonNullable<AddStepMenuProps['scope']>, t: Trans
     const seen = new Set<string>();
     const take = (items?: SearchCandidate[] | null) => (Array.isArray(items) ? items : [])
         .filter((r) => {
+            const kind = r.payload.kind;
+            if (scope.inLayer && NOT_INSIDE_A_LAYER.has(kind)) return false;
+            if (kind === 'trigger' && (scope.mode === 'insert' || scope.inLayer || scope.isBlockRoot)) return false;
+            if (kind === 'call_block' && scope.isBlockRoot) return false;
             const id = recoIdentity(r);
             if (seen.has(id)) return false;
             seen.add(id);
@@ -162,7 +166,11 @@ function SearchResultRow({ result, q, onAdd, id, active, onHover }: {
     active?: boolean;
     onHover?: () => void;
 }) {
+    const { t } = useTranslation();
     const Icon = result.Icon;
+    const context = result.payload.sideEffect === true
+        ? t('automation_library.writes', 'Makes changes')
+        : result.context === result.secondary ? null : result.context;
     // Same rule as SimpleRow: a result the graph can't accept is findable and
     // explains itself rather than not being a result at all.
     const disabled = !!result.disabled;
@@ -177,7 +185,7 @@ function SearchResultRow({ result, q, onAdd, id, active, onHover }: {
             onMouseEnter={onHover}
             aria-disabled={disabled || undefined}
             tabIndex={id ? -1 : 0}
-            title={disabled ? result.disabledReason : undefined}
+            title={disabled ? result.disabledReason : result.label}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); add(); } }}
             className={`group flex items-center gap-3 px-3 py-2 select-none focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] ${active ? 'bg-[var(--bg-tertiary)] ring-1 ring-inset ring-[var(--border-default)]' : ''} ${
                 disabled
@@ -192,9 +200,9 @@ function SearchResultRow({ result, q, onAdd, id, active, onHover }: {
                 <div className="text-sm text-[var(--text-primary)] truncate">{highlightMatch(result.label, q)}</div>
                 {disabled
                     ? <div className="text-xs text-[var(--text-tertiary)] italic line-clamp-2">{result.disabledReason}</div>
-                    : result.secondary && <div className="text-xs text-[var(--text-tertiary)] truncate">{result.secondary}</div>}
+                    : result.secondary && <div className="text-xs text-[var(--text-secondary)] line-clamp-2">{result.secondary}</div>}
             </div>
-            {result.context && <span className="shrink-0 text-xs uppercase tracking-wide text-[var(--text-tertiary)]">{result.context}</span>}
+            {context && <span className="shrink-0 max-w-[32%] text-xs font-medium text-[var(--text-secondary)] text-right [overflow-wrap:anywhere]">{context}</span>}
         </div>
     );
 }

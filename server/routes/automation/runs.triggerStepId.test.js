@@ -25,6 +25,7 @@ const { mockModule: mock } = require('../../testUtils/moduleMock');
 let AUTOMATIONS = {};
 const calls = { execute: [], partial: [], gmailLookups: [] };
 
+mock(path.join(SERVER, 'auth/permissions'), require('../../testUtils/automationAuthor.testkit'));
 mock(path.join(SERVER, 'stores/automationStore'), {
     getAutomation: async (id) => AUTOMATIONS[id] || null,
     getRunSteps: async () => [],

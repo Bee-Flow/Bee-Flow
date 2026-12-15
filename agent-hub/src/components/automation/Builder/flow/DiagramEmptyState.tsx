@@ -1,12 +1,12 @@
 import { ArrowUpRight, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatElapsed } from './runFocus';
-import { TRIGGERS } from './stepPalette';
+import { type TRIGGERS, triggersFor } from './stepPalette';
 import useTranslation from '@/hooks/useTranslation';
 import { exampleBriefs } from '../chat/exampleBriefs';
 
 /** A new automation has two entry points. When the assistant is already
- * docked, only the seven manual choices belong on the canvas. */
+ * docked, only the available manual choices belong on the canvas. */
 function triggerCopy(t: ReturnType<typeof useTranslation>['t']): Record<string, [string, string, string]> {
     return {
         manual: [
@@ -88,6 +88,7 @@ function BuildingLine({ caption, startedAt }: { caption?: string | null; started
 }
 
 interface DiagramEmptyStateProps {
+    catalog?: unknown;
     onRequestOpenPalette?: (() => void) | null;
     onAddTrigger?: ((payload: (typeof TRIGGERS)[number]['payload']) => void) | null;
     onOpenAssistant?: (() => void) | null;
@@ -101,19 +102,20 @@ interface DiagramEmptyStateProps {
 type TriggerPick = ((payload: (typeof TRIGGERS)[number]['payload']) => void) | null;
 
 /** Every trigger as a card; dimmed and inert while the assistant is choosing. */
-function TriggerGrid({ pick, building }: { pick: NonNullable<TriggerPick>; building: boolean }) {
+function TriggerGrid({ pick, building, catalog }: { catalog?: unknown; pick: NonNullable<TriggerPick>; building: boolean }) {
     const { t } = useTranslation();
     const copy = triggerCopy(t);
+    const entries = triggersFor(catalog);
     return (
         <div
             className="grid grid-cols-1 @[28rem]/start:grid-cols-2 @[48rem]/start:grid-cols-12 gap-3 aria-disabled:opacity-60"
             data-testid="empty-trigger-grid"
             aria-disabled={building || undefined}
         >
-            {TRIGGERS.map((tr, index) => {
+            {entries.map((tr, index) => {
                 const Icon = tr.icon;
                 const [name, hint, tone] = copy[tr.id] || [tr.label, tr.desc, 'bg-[var(--bg-tertiary)] text-[var(--type-trigger)]'];
-                const span = index < 3 ? '@[48rem]/start:col-span-4' : '@[48rem]/start:col-span-3';
+                const span = entries.length === 6 || index < 3 ? '@[48rem]/start:col-span-4' : '@[48rem]/start:col-span-3';
                 return (
                     <button
                         key={tr.id}
@@ -187,13 +189,13 @@ function AskFirst({ onSendBrief, onOpenAssistant, building }: { onSendBrief: ((t
 }
 
 /** The trigger cards: second, under "or start from how it begins", when the assistant leads. */
-function TriggerSection({ pick, building, labelled }: { pick: TriggerPick; building: boolean; labelled: boolean }) {
+function TriggerSection({ pick, building, labelled, catalog }: { catalog?: unknown; pick: TriggerPick; building: boolean; labelled: boolean }) {
     const { t } = useTranslation();
     if (!pick) return <div className="text-[13px] text-[var(--text-tertiary)]">{t('automations.canvas.empty_static', 'Start with a trigger.')}</div>;
     return (
         <>
             {labelled && <div className="mt-2 flex items-center gap-4 text-[13px] font-medium text-[var(--text-secondary)] after:flex-1 after:border-t after:border-[var(--border-default)]">{t('automations.canvas.empty_or_start', 'or start from how it begins')}</div>}
-            <TriggerGrid pick={pick} building={building} />
+            <TriggerGrid catalog={catalog} pick={pick} building={building} />
         </>
     );
 }
@@ -216,7 +218,7 @@ function StartHeader({ withSub }: { withSub: boolean }) {
 }
 
 export default function DiagramEmptyState({
-    onRequestOpenPalette = null, onAddTrigger = null, onOpenAssistant = null, onSendBrief = null,
+    catalog, onRequestOpenPalette = null, onAddTrigger = null, onOpenAssistant = null, onSendBrief = null,
     building = false, caption = null, startedAt = null,
 }: DiagramEmptyStateProps) {
     const pick: TriggerPick = onAddTrigger || (onRequestOpenPalette ? () => onRequestOpenPalette() : null);
@@ -230,7 +232,7 @@ export default function DiagramEmptyState({
                     <StartHeader withSub={!!pick} />
                 )}
                 {building && <BuildingLine caption={caption} startedAt={startedAt} />}
-                <TriggerSection pick={pick} building={building} labelled={askFirst} />
+                <TriggerSection catalog={catalog} pick={pick} building={building} labelled={askFirst} />
             </div>
         </div>
     );

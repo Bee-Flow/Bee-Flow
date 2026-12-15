@@ -186,10 +186,11 @@ export default function StudioRail({
     }, []);
 
     return (
-        <div
+        <aside
             // The Chat menu's box exactly (width, edge): switching Chat | Studio moves nothing.
             className="h-full w-[260px] max-w-[75vw] flex flex-col flex-shrink-0 border-r border-[var(--ui-border)] bg-[var(--ui-bg-app)]"
             data-testid="studio-rail"
+            aria-label={t('studio.sidebar_link', 'Studio')}
             data-surface="subtle"
             data-static
         >
@@ -265,6 +266,6 @@ export default function StudioRail({
                 ))}
             </nav>
             {footer}
-        </div>
+        </aside>
     );
 }

@@ -25,7 +25,7 @@ import { useRun, useRunSteps } from '../hooks/queries';
 import { useRunDecision } from '../hooks/useRunDecision';
 import { useRunStream } from '../hooks/useRunStream';
 import { mayStartRun } from '../model/runAccess';
-import { isLiveStatus, isMovingRun, statusLabel, statusToken } from '../model/status';
+import { isLiveStatus, isMovingRun, runStatusOf, statusLabel, statusToken } from '../model/status';
 import { absoluteTime, runElapsedMs } from '../model/time';
 import type { AutomationRun } from '../model/types';
 
@@ -117,7 +117,7 @@ export function RunDetailScreen({ automationId, runId }: { automationId: string;
             header={(current) =>
                 current ? (
                     <ScreenHeader
-                        title={statusLabel(t, statusToken(current.status))}
+                        title={statusLabel(t, statusToken(runStatusOf(current)))}
                         subtitle={current.startedAt ? absoluteTime(current.startedAt) : undefined}
                         onBack={() => leaveRun(router, automationId)}
                     />
@@ -131,7 +131,7 @@ export function RunDetailScreen({ automationId, runId }: { automationId: string;
             {(current) => (
                 <>
                     <View style={styles.top}>
-                        <RunOutcome run={current} failed={statusToken(current.status).tone === 'error'} />
+                        <RunOutcome run={current} failed={statusToken(runStatusOf(current)).tone === 'error'} />
                         <RunFacts run={current} elapsed={elapsed} />
                         <RunActions
                             pause={runPause(current, t)}

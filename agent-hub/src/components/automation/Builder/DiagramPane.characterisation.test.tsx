@@ -142,7 +142,8 @@ describe('DiagramPane — characterisation', () => {
         expect(typeof c.y).toBe('number');
         expect(() => ref.current!.focusStep('a')).not.toThrow();
         expect(() => ref.current!.revealAddedStep('b')).not.toThrow();
-        expect(Object.keys(ref.current!).sort()).toEqual(['focusStep', 'getCenter', 'revealAddedStep']);
+        expect(() => ref.current!.returnToStep('a')).not.toThrow();
+        expect(Object.keys(ref.current!).sort()).toEqual(['focusStep', 'getCenter', 'returnToStep', 'revealAddedStep']);
     });
 
     it('a delete while structural edits are blocked emits nothing', async () => {

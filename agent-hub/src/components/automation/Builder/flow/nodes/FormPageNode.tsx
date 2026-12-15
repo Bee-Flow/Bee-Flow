@@ -1,15 +1,9 @@
+import { formWaitDefault, formWaitDuration } from '../timeSummary';
+import { useTranslation } from '@/hooks/useTranslation';
 import { ClipboardList, CheckCircle2, Clock } from 'lucide-react';
 import { nodeHelp, nodeTypeLabel } from '../nodeDefs';
 import StepNodeBase, { NodeChip } from './StepNodeBase';
 import type { StepNodeProps } from './nodeProps';
-
-/** 900 → "15 min", 3600 → "1 hour", 604800 → "7 days". */
-function humanWait(seconds: number | string | undefined): string {
-    const s = Number(seconds) || 3600;
-    if (s < 3600) return `${Math.round(s / 60)} min`;
-    if (s < 86400) return `${Math.round(s / 3600)} hour${s >= 7200 ? 's' : ''}`;
-    return `${Math.round(s / 86400)} day${s >= 172800 ? 's' : ''}`;
-}
 
 /**
  * A further page of the automation's public form, shown on the SAME /f/<token>
@@ -21,14 +15,17 @@ function humanWait(seconds: number | string | undefined): string {
  *   ending — the closing page (typically a summary). It does not pause.
  */
 export default function FormPageNode({ id, data }: StepNodeProps) {
+    const { t } = useTranslation();
     const { step, runStep, issues, onAddAfter } = data;
     const isEnding = step.mode === 'ending';
     const fields = Array.isArray(step.form?.fields) ? step.form.fields : [];
-    const title = step.form?.title || (isEnding ? 'All done' : 'Form page');
-    const sub = isEnding ? title : `${title} · ${fields.length} question${fields.length === 1 ? '' : 's'}`;
+    const title = step.form?.title || (isEnding ? t('automation_canvas.form_ending', 'All done') : t('automation_canvas.form_page', 'Form page'));
+    const sub = isEnding ? title : `${title} · ${fields.length === 1 ? t('automation_canvas.one_question', '1 question') : t('automation_canvas.questions', '{n} questions', { n: fields.length })}`;
 
     const badges = isEnding ? null : (
-        <NodeChip title={`The automation waits up to ${humanWait(step.waitSeconds)} for the visitor to answer.`}>
+        <NodeChip title={Number(step.waitSeconds) > 0
+            ? t('automation_canvas.form_wait', 'The automation waits up to {time} for the visitor to answer.', { time: formWaitDuration(Number(step.waitSeconds), t) })
+            : formWaitDefault(t)}>
             <Clock size={10} />
         </NodeChip>
     );
@@ -36,9 +33,9 @@ export default function FormPageNode({ id, data }: StepNodeProps) {
     return (
         <StepNodeBase
             icon={isEnding ? <CheckCircle2 size={14} /> : <ClipboardList size={14} />}
-            typeLabel={nodeTypeLabel('form_page')}
-            help={nodeHelp('form_page')}
-            name={step.label || (isEnding ? 'Closing page' : 'Ask for more info')}
+            typeLabel={nodeTypeLabel('form_page', t)}
+            help={nodeHelp('form_page', t)}
+            name={step.label || (isEnding ? t('automation_canvas.form_closing', 'Closing page') : t('automation_canvas.form_next', 'Ask for more info'))}
             sub={sub}
             badges={badges}
             runStep={runStep}

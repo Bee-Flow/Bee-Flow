@@ -17,25 +17,27 @@ const { buildUpdate } = require('../lib/sqlBuilder');
  * @param {{ automationId?: string | null, coworkScheduleId?: string | null, userId: string, provider: string, eventType: string, mode?: string,
  * externalRef?: string | null, expiresAt?: Date | string | null, lastCursor?: string | null,
  * filter?: Record<string, unknown> | null, clientState?: string | null, triggerStepId?: string | null }} opts
+ * @param {Pick<import('pg').PoolClient, 'query'>} [client]
  */
-async function createSubscription({ automationId = null, coworkScheduleId = null, userId, provider, eventType, mode = 'webhook', externalRef = null, expiresAt = null, lastCursor = null, filter = null, clientState = null, triggerStepId = null }) {
-    await initDB();
+async function createSubscription({ automationId = null, coworkScheduleId = null, userId, provider, eventType, mode = 'webhook', externalRef = null, expiresAt = null, lastCursor = null, filter = null, clientState = null, triggerStepId = null }, client) {
+    if (!client) await initDB();
     const id = crypto.randomUUID();
-    await run(
+    const { rows } = await (client || pool).query(
         `INSERT INTO automation_event_subscriptions
             (id, automation_id, cowork_schedule_id, user_id, provider, event_type, mode, external_ref, expires_at, last_cursor, filter_json, client_state, trigger_step_id)
-         VALUES ($1,$2,$13,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+         VALUES ($1,$2,$13,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
         [id, automationId, userId, provider, eventType, mode, externalRef, expiresAt, lastCursor, filter ? JSON.stringify(filter) : null, clientState, triggerStepId, coworkScheduleId],
     );
-    return getSubscription(id);
+    return rowToSubscription(rows[0]);
 }
 
-/** @param {DbRow.AutomationEventSubscriptions | null} r */
+/** @param {(DbRow.AutomationEventSubscriptions & { source_org_id?: string | null }) | null} r */
 function rowToSubscription(r) {
     if (!r) return null;
     return {
         id: r.id, automationId: r.automation_id, coworkScheduleId: r.cowork_schedule_id ?? null, userId: r.user_id,
         provider: r.provider, eventType: r.event_type, mode: r.mode,
+        ...(r.source_org_id ? { organizationId: r.source_org_id } : {}),
         externalRef: r.external_ref, expiresAt: r.expires_at,
         lastCursor: r.last_cursor, lastPolledAt: r.last_polled_at,
         filter: typeof r.filter_json === 'string' ? safeParse(r.filter_json, null) : r.filter_json,
@@ -75,7 +77,7 @@ async function getSubscriptionByExternalRef(provider, externalRef) {
     await initDB();
     if (!externalRef) return null;
     const r = await getOne(
-        'SELECT * FROM automation_event_subscriptions WHERE provider = $1 AND external_ref = $2 LIMIT 1',
+        `${CURRENT_SOURCES} AND s.provider = $1 AND s.external_ref = $2 LIMIT 1`,
         [provider, externalRef],
     );
     return rowToSubscription(r);
@@ -84,13 +86,11 @@ async function getSubscriptionByExternalRef(provider, externalRef) {
 /**
  * @param {string} provider
  * @param {string} eventType
+ * @param {{userId?: string | null, orgId?: string | null}} [scope]
  */
-async function getSubscriptionsForProvider(provider, eventType) {
+async function getSubscriptionsForProvider(provider, eventType, { userId = null, orgId = null } = {}) {
     await initDB();
-    const rows = await getAll(
-        'SELECT * FROM automation_event_subscriptions WHERE provider = $1 AND event_type = $2',
-        [provider, eventType],
-    );
+    const rows = await getAll(PROVIDER_SUBSCRIPTIONS_SQL, [provider, eventType, userId, orgId]);
     return rows.map(rowToSubscription);
 }
 
@@ -116,11 +116,19 @@ async function getSubscriptionsForUserAndEvent(userId, provider, eventType) {
     return rows.map(rowToSubscription);
 }
 
-/** @param {string} automationId */
-async function getSubscriptionsForAutomation(automationId) {
-    await initDB();
-    const rows = await getAll(
-        'SELECT * FROM automation_event_subscriptions WHERE automation_id = $1',
+/**
+ * @param {string} automationId
+ * @param {Pick<import('pg').PoolClient, 'query'>} [client]
+ */
+async function getSubscriptionsForAutomation(automationId, client) {
+    if (!client) await initDB();
+    // An update can also come through a direct integration sync (no prior
+    // definition write). Lock its parent first, even when the set is empty.
+    if (client) await client.query('SELECT id FROM automations WHERE id = $1 FOR UPDATE', [automationId]);
+    const { rows } = await (client || pool).query(
+        `SELECT s.*, a.organization_id AS source_org_id FROM automation_event_subscriptions s
+         LEFT JOIN automations a ON a.id = s.automation_id WHERE s.automation_id = $1
+         ${client ? 'FOR UPDATE OF s' : ''}`,
         [automationId],
     );
     return rows.map(rowToSubscription);
@@ -147,10 +155,14 @@ async function deleteSubscriptionsForCoworkSchedule(scheduleId) {
  * (and /delete) so the poller stops firing for paused / removed
  * automations the moment the user toggles them off.
  * @param {string} automationId
+ * @param {string[]} [keep] unchanged subscriptions that still own work
+ * @param {Pick<import('pg').PoolClient, 'query'>} [client] return the detached rows for post-commit cleanup
  */
-async function deleteSubscriptionsForAutomation(automationId) {
-    await initDB();
-    await run('DELETE FROM automation_event_subscriptions WHERE automation_id = $1', [automationId]);
+async function deleteSubscriptionsForAutomation(automationId, keep = [], client) {
+    if (!client) await initDB();
+    const { rows } = await (client || pool).query(
+        `DELETE FROM automation_event_subscriptions WHERE automation_id = $1 AND id <> ALL($2::text[]) RETURNING *`, [automationId, keep]);
+    return rows.map(rowToSubscription).filter(s => s !== null);
 }
 
 /**
@@ -164,49 +176,68 @@ async function deleteSubscriptionsForAutomation(automationId) {
  *  2. mode='webhook'  → poll as crash-recovery when last_push_at is stale
  *                       (push pipeline may be down — connector crashed,
  *                        AppAPI events_listener silently dropped, etc.).
- *     Healthy webhook subs are skipped entirely; this only kicks in
- *     after `webhookStaleMs` of silence.
+ *     Nextcloud Mail and Outlook automations also reconcile at that
+ *     interval after a successful push. A newer push may hide a gap.
+ *     Per-source receipts suppress overlapping deliveries.
  * A subscription that keeps failing (an expired sign-in until its owner
  * reconnects) is due at the longer interval $4: every tick it would only ask
  * the provider again with credentials that were just refused and log the same
  * refusal. Its first success resets the counter and with it the interval.
  * Oldest-considered first: declaration-driven sources apply their own
  * per-event minimum interval and get skipped mid-tick, so without a
- * deterministic order an unlucky row could sit behind the same 50 rows
+ * deterministic order an unlucky row could sit behind the same rows
  * every tick and never be reached.
  */
-const POLL_DUE_SQL = `(last_polled_at IS NULL OR last_polled_at < NOW() - (
-                      GREATEST($1::bigint, CASE WHEN consecutive_failures >= $3::int THEN $4::bigint ELSE 0 END) * INTERVAL '1 millisecond'))`;
-const POLLING_SUBSCRIPTIONS_SQL = `SELECT * FROM automation_event_subscriptions
-         WHERE (
-                  mode = 'polling'
-                  AND ${POLL_DUE_SQL}
-              )
-            OR (
-                  mode = 'webhook'
-                  AND (last_push_at IS NULL OR last_push_at < NOW() - ($2::bigint * INTERVAL '1 millisecond'))
-                  AND ${POLL_DUE_SQL}
-              )
-         ORDER BY last_polled_at ASC NULLS FIRST
-         LIMIT 50`;
+// Cowork schedules have their own permission gate. An automation must still
+// be live, in the same account and outside the bin before any provider read.
+const CURRENT_SOURCES = `SELECT s.*, a.organization_id AS source_org_id
+         FROM automation_event_subscriptions s
+         LEFT JOIN automations a ON a.id = s.automation_id
+         WHERE (s.cowork_schedule_id IS NOT NULL OR
+             (a.user_id = s.user_id AND a.is_active AND NOT a.is_draft AND a.deleted_at IS NULL))`;
+
+// Resolve the actual owner's current organisation in the same snapshot
+// as the subscription. A moved account must not receive an old tenant's
+// event, and an unrelated tenant's watchers never leave the database.
+const PROVIDER_SUBSCRIPTIONS_SQL = `${CURRENT_SOURCES}
+          AND s.provider = $1 AND s.event_type = $2
+          AND ($3::text IS NULL OR s.user_id = $3)
+          AND ($4::text IS NULL OR (
+              (a.organization_id IS NULL OR a.organization_id = $4)
+              AND EXISTS (SELECT 1 FROM users u WHERE u.id = s.user_id AND u."organizationId" = $4)
+          ))`;
+
+const POLLING_SUBSCRIPTIONS_SQL = `${CURRENT_SOURCES}
+          AND (s.mode = 'polling' OR (
+              s.mode = 'webhook'
+              AND (s.last_push_at IS NULL OR s.last_push_at < NOW() - ($2::bigint * INTERVAL '1 millisecond')
+                   OR ((s.provider = 'nextcloud' OR (s.provider = 'msgraph' AND s.automation_id IS NOT NULL))
+                       AND s.event_type = 'mail.new'
+                       AND (s.last_polled_at IS NULL OR s.last_polled_at < NOW() - ($2::bigint * INTERVAL '1 millisecond'))))
+          ))
+          AND (s.last_polled_at IS NULL OR s.last_polled_at < NOW() - (
+              GREATEST($1::bigint, CASE WHEN s.consecutive_failures >= $3::int THEN $4::bigint ELSE 0 END) * INTERVAL '1 millisecond'))
+          AND NOT ((s.provider || ':' || s.event_type) = ANY($6::text[]))
+          AND NOT EXISTS (SELECT 1 FROM automation_event_deliveries d WHERE d.subscription_id = s.id)
+         ORDER BY s.last_polled_at ASC NULLS FIRST, s.id
+         LIMIT $5::int`;
 
 /**
- * @param {{ olderThanMs?: number, webhookStaleMs?: number, failureThreshold?: number, failingPollIntervalMs?: number }} [opts]
- *   `failureThreshold` / `failingPollIntervalMs`: from that many consecutive failures on, a subscription is polled at that interval
+ * @param {{ olderThanMs?: number, webhookStaleMs?: number, failureThreshold?: number, failingPollIntervalMs?: number, limit?: number, pushOnly?: string[] }} [opts]
  */
-async function getPollingSubscriptions({ olderThanMs = 60_000, webhookStaleMs = 15 * 60_000, failureThreshold = 5, failingPollIntervalMs = 15 * 60_000 } = {}) {
+async function getPollingSubscriptions({ olderThanMs = 60_000, webhookStaleMs = 15 * 60_000, failureThreshold = 5, failingPollIntervalMs = 15 * 60_000, limit = 250, pushOnly = [] } = {}) {
     await initDB();
-    const rows = await getAll(POLLING_SUBSCRIPTIONS_SQL, [olderThanMs, webhookStaleMs, failureThreshold, failingPollIntervalMs]);
+    const rows = await getAll(POLLING_SUBSCRIPTIONS_SQL, [olderThanMs, webhookStaleMs, failureThreshold, failingPollIntervalMs, limit, pushOnly]);
     return rows.map(rowToSubscription);
 }
 
 async function getExpiringSubscriptions({ withinMs = 5 * 60_000 } = {}) {
     await initDB();
     const rows = await getAll(
-        `SELECT * FROM automation_event_subscriptions
-         WHERE mode = 'webhook'
-           AND expires_at IS NOT NULL
-           AND expires_at < NOW() + ($1 * INTERVAL '1 millisecond')`,
+        `${CURRENT_SOURCES}
+           AND s.mode = 'webhook'
+           AND s.expires_at IS NOT NULL
+           AND s.expires_at < NOW() + ($1 * INTERVAL '1 millisecond')`,
         [withinMs],
     );
     return rows.map(rowToSubscription);
@@ -285,4 +316,4 @@ async function deleteSubscription(id) {
     return rowCount > 0;
 }
 
-module.exports = { createSubscription, getSubscription, getSubscriptionByExternalRef, getSubscriptionsForProvider, getSubscriptionsForUserAndEvent, getSubscriptionsForAutomation, deleteSubscriptionsForAutomation, getSubscriptionsForCoworkSchedule, deleteSubscriptionsForCoworkSchedule, getPollingSubscriptions, POLLING_SUBSCRIPTIONS_SQL, getExpiringSubscriptions, updateSubscription, incrementSubscriptionFailures, resetSubscriptionFailures, deleteSubscription };
+module.exports = { createSubscription, getSubscription, getSubscriptionByExternalRef, getSubscriptionsForProvider, getSubscriptionsForUserAndEvent, getSubscriptionsForAutomation, deleteSubscriptionsForAutomation, getSubscriptionsForCoworkSchedule, deleteSubscriptionsForCoworkSchedule, getPollingSubscriptions, POLLING_SUBSCRIPTIONS_SQL, PROVIDER_SUBSCRIPTIONS_SQL, getExpiringSubscriptions, updateSubscription, incrementSubscriptionFailures, resetSubscriptionFailures, deleteSubscription };

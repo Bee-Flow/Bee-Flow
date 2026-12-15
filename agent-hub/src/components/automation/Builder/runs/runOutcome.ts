@@ -7,14 +7,20 @@
  */
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { RunRowData } from '@/api/queries/automation/runs';
+import { runPhase } from './runPhase';
 
-export type RunTone = 'success' | 'error' | 'waiting' | 'running' | 'neutral';
+export type RunTone = 'partial' | 'success' | 'error' | 'waiting' | 'running' | 'neutral';
 
 const WAITING = new Set(['awaiting_approval', 'awaiting_confirm', 'awaiting_form']);
 
-/** Which of the five looks a run gets: icon, colour, row actions. */
+export function runStatusOf(run: Pick<RunRowData, 'status' | 'outcome'>) {
+    return run.status === 'success' && run.outcome?.code === 'partial' ? 'partial' : run.status;
+}
+
+/** Which of the looks a run gets: icon, colour, row actions. */
 export function runTone(run: RunRowData): RunTone {
-    const s = String(run.status || '').toLowerCase();
+    const s = String(runStatusOf(run) || '').toLowerCase();
+    if (s === 'partial') return 'partial';
     if (s === 'error' || s === 'failed') return 'error';
     if (WAITING.has(s)) return 'waiting';
     if (s === 'running' || s === 'queued') return 'running';
@@ -70,11 +76,26 @@ function stopReason(t: TranslateFn, run: RunRowData): string {
     const reason = param(run, 'reason');
     const where = param(run, 'where');
     const english = code ? genericReason(code, where) : null;
-    // Anything else is the failing step's own error title: shown as sent.
-    if (!english || (reason && reason !== english)) return oneLine(reason) || oneLine(run.error);
+    if (!english || (reason && reason !== english)) return stepReason(t, code, reason) || oneLine(run.error);
     if (where && code === 'no_access') return t('runs.reason.no_access_to', 'no access to {where}', { where });
     if (where && code === 'not_found') return t('runs.reason.not_found_at', '{where} was not found', { where });
     return t(`runs.reason.${code}`, english);
+}
+
+// The outcome predates titleKey. Translate only known classifier wording,
+// preserving custom explanations supplied by a step or its author.
+function stepReason(t: TranslateFn, code: string, reason: string): string {
+    if (code === 'validation' && reason === 'a setting has a value this step cannot use') {
+        return t('automation_canvas.bad_setting', 'a setting has a value this step cannot use');
+    }
+    if (code === 'auth_expired') {
+        const match = /^the (.+) sign-in has expired$/i.exec(reason);
+        if (match) return t('automation_canvas.expired_service', 'the {service} sign-in has expired', { service: match[1] });
+    }
+    if (code === 'guardrail_blocked' && reason.toLowerCase() === 'the privacy shield stopped this step') {
+        return t('automation_canvas.privacy_stop', 'the privacy shield stopped this step');
+    }
+    return oneLine(reason);
 }
 
 // The list nouns the server names in English (plural); others read as sent.
@@ -84,8 +105,11 @@ const NOUNS: Record<string, [string, string]> = {
     items: ['item', 'items'],
 };
 
-function nounFor(t: TranslateFn, noun: string, count: number): string {
-    const pair = NOUNS[noun];
+export function nounFor(t: TranslateFn, noun: string, count: number): string {
+    if (noun === 'vendors') return count === 1 ? t('automation_canvas.vendor_one', 'vendor') : t('automation_canvas.vendor_many', 'vendors');
+    if (noun === 'values') return count === 1 ? t('automation_canvas.value_one', 'value') : t('automation_canvas.value_many', 'values');
+    if (noun === 'results') return count === 1 ? t('automation_canvas.result_one', 'result') : t('automation_canvas.result_many', 'results');
+    const pair = Object.hasOwn(NOUNS, noun) ? NOUNS[noun] : null;
     if (!pair) return noun;
     return count === 1 ? t(`runs.noun.${pair[0]}`, pair[0]) : t(`runs.noun.${pair[1]}`, pair[1]);
 }
@@ -111,17 +135,38 @@ function resultOf(run: RunRowData): string {
 }
 
 /** What a successful run produced. */
+function fallbackSummary(t: TranslateFn, run: RunRowData) {
+    // Old summaries can be the generated definition in Markdown. It
+    // describes the plan, and contains raw IDs rather than run results.
+    const text = oneLine(run.summary);
+    if (run.stepStatuses?.length && run.stepStatuses.every(s => s === 'skipped')) {
+        return t('automation_canvas.incomplete_older', 'No actions ran');
+    }
+    if (text && !/^\*\*(?:Trigger|Steps|Triggers)\b/i.test(text)) return text;
+    return t('runs.sentence.finished', 'Finished');
+}
+
+function incomplete(t: TranslateFn, run: RunRowData) {
+    const step = param(run, 'step');
+    const count = Number(param(run, 'count'));
+    if (!step) return t('automation_canvas.incomplete_run', 'Some steps were skipped');
+    return count > 1
+        ? t('automation_canvas.incomplete_many', '{count} steps skipped, including “{step}”', { count, step })
+        : t('automation_canvas.incomplete_step', 'Skipped “{step}”', { step });
+}
+
 function successCore(t: TranslateFn, run: RunRowData): string {
     if (param(run, 'kind') === 'list') return listSentence(t, run);
     const step = param(run, 'step');
     const result = resultOf(run);
     if (result) return step ? t('runs.sentence.step_result', '{step}: {result}', { step, result }) : result;
     if (step) return t('runs.sentence.finished_with', 'Finished with "{step}"', { step });
-    return oneLine(run.summary) || t('runs.sentence.finished', 'Finished');
+    return fallbackSummary(t, run);
 }
 
 /** One phrasing per outcome code; params come from the server. */
 const BY_CODE: Record<string, Sentence> = {
+    partial: incomplete,
     success: (t, run) => {
         const core = successCore(t, run);
         const handled = Number(run.outcome?.params?.handled) || 0;
@@ -151,10 +196,11 @@ const BY_CODE: Record<string, Sentence> = {
 
 /** Rows without an outcome: phrase the status instead. */
 const BY_TONE: Record<RunTone, Sentence> = {
+    partial: incomplete,
     error: (t, run) => (oneLine(run.error)
         ? t('runs.sentence.failed_because', 'Stopped: {cause}', { cause: oneLine(run.error) })
         : t('runs.sentence.stopped', 'Stopped before it finished')),
-    success: (t, run) => oneLine(run.summary) || t('runs.sentence.finished', 'Finished'),
+    success: (t, run) => fallbackSummary(t, run),
     running: (t) => t('runs.sentence.running', 'Still running'),
     waiting: (t, run) => {
         if (run.status === 'awaiting_form') return t('runs.sentence.waiting_form', 'Waiting for the next form page to be filled in');
@@ -163,13 +209,13 @@ const BY_TONE: Record<RunTone, Sentence> = {
     },
     neutral: (t, run) => (String(run.status) === 'cancelled'
         ? t('runs.sentence.cancelled', 'Stopped before it finished')
-        : oneLine(run.summary) || t('runs.sentence.finished', 'Finished')),
+        : fallbackSummary(t, run)),
 };
 
 /** The one sentence that says what a run did. */
 export function runSentence(t: TranslateFn, run: RunRowData): string {
     const code = run.outcome?.code;
-    const byCode = code ? BY_CODE[code] : undefined;
+    const byCode = code && Object.hasOwn(BY_CODE, code) ? BY_CODE[code] : undefined;
     if (byCode) return byCode(t, run);
     // A code this build does not know: the server's own sentence.
     const text = oneLine(run.outcome?.text);
@@ -185,6 +231,7 @@ const LEGACY_HOW: Record<string, string> = {
 
 /** Map the legacy triggerKind onto the handoff-5 howStarted vocabulary. */
 function howStartedOf(run: RunRowData): string {
+    if (run.triggerKind === 'webhook' && run.mode === 'dry_run') return 'webhook_sample';
     if (run.howStarted) return run.howStarted;
     return LEGACY_HOW[String(run.triggerKind || '').toLowerCase()] || 'manual';
 }
@@ -198,6 +245,7 @@ const HOW: Record<string, HowWords> = {
     email: { key: 'runs.how.email', en: 'email received', keyBy: 'runs.how.email_by', enBy: 'email from {who}' },
     app: { key: 'runs.how.app', en: 'an app event' },
     webhook: { key: 'runs.how.webhook', en: 'called by another system' },
+    webhook_sample: { key: 'automation_webhook_log.started', en: 'with a webhook sample', keyBy: 'automation_webhook_log.started_by', enBy: 'with a webhook sample by {who}' },
     agent: { key: 'runs.how.agent', en: 'asked from chat', keyBy: 'runs.how.agent_by', enBy: 'asked from chat by {who}' },
     app_button: { key: 'runs.how.app_button', en: 'app button', keyBy: 'runs.how.app_button_by', enBy: 'app button by {who}' },
     manual: { key: 'runs.how.manual', en: 'manually', keyBy: 'runs.how.manual_by', enBy: 'manually by {who}' },
@@ -240,6 +288,7 @@ export function stepBars(run: RunRowData): string[] {
     const tone = runTone(run);
     return Array.from({ length: total }, (_, i) => {
         if (i < done) return 'success';
+        if (i === done && tone === 'partial') return 'partial';
         if (i === done && tone === 'error') return 'error';
         if (i === done && tone === 'waiting') return 'waiting';
         if (i === done && tone === 'running') return 'running';
@@ -314,6 +363,19 @@ export function clockTime(iso: string | null | undefined, locale?: string, secon
     });
 }
 
+export function testLabel(t: TranslateFn, run: RunRowData, compact = false) {
+    const { isDry, isTest } = runPhase(run);
+    if (!isTest) return '';
+    if (isDry) return compact
+        ? t('runs.tab.dry_chip', 'Dry run')
+        : t('runs.tab.dry_detail', 'dry run, no live actions');
+    if (run.profile?.kind === 'test' || run.mode === 'live') return compact
+        ? t('runs.tab.live_chip', 'Live test')
+        : t('runs.tab.live_detail', 'test with live actions');
+    // Older rows can be marked as a test without recording its mode.
+    return compact ? t('runs.tab.test_chip', 'test') : t('runs.tab.test_run', 'test run');
+}
+
 /** "Today 10:55 · 8.9 s · manually by admin · version 5 · test run". */
 export function runMeta(t: TranslateFn, run: RunRowData, locale?: string, now: Date = new Date()): string {
     const when = run.startedAt ? new Date(run.startedAt) : null;
@@ -328,6 +390,6 @@ export function runMeta(t: TranslateFn, run: RunRowData, locale?: string, now: D
         formatSeconds(t, run.durationMs),
         howStartedText(t, run),
         run.version != null ? t('runs.tab.version_n', 'version {n}', { n: run.version }) : '',
-        run.isTest || run.mode === 'dry_run' ? t('runs.tab.test_run', 'test run') : '',
+        testLabel(t, run),
     ].filter(Boolean).join(' · ');
 }

@@ -93,13 +93,18 @@ const warnedAt = new Map<string, number>();
  * Warn that a read for the activity triggers failed, at most once per interval
  * per user: the poller asks again on every tick.
  */
-export function warnActivityRead(userId: string, what: string, reason: unknown): void {
+export function warnActivityRead(userId: string, what: string): void {
     const every = activityWarnIntervalMs();
     const last = warnedAt.get(userId);
     const now = Date.now();
     if (every > 0 && last !== undefined && now - last < every) return;
-    warnedAt.set(userId, now);
-    log.warn(`[TriggerBus] nextcloud ${what} failed for user ${userId}: ${String(reason)}`);
+    if (every > 0) {
+        warnedAt.set(userId, now);
+        setTimeout(() => {
+            if (warnedAt.get(userId) === now) warnedAt.delete(userId);
+        }, every).unref();
+    }
+    log.warn(`[TriggerBus] nextcloud ${what} failed for user ${userId}`);
 }
 
 // A file moved, renamed, copied or restored, in the subject text (EN + NL). Read
@@ -190,8 +195,8 @@ function newestShareTimes(answer: unknown): Map<string, number> | null {
  *
  * The read is the Files family's share listing and runs under the user's and
  * the organisation's access settings (ncScopeGuard): shares outside them are
- * not listed, and when the listing is not allowed at all, or fails, those rows
- * stay unrecognised.
+ * not listed or the listing is not allowed, those rows stay unrecognised.
+ * A failed read leaves the cursor in place so the next pass can retry.
  *
  * @param payloads  the new rows of this tick, oldest first
  */
@@ -210,16 +215,16 @@ export async function confirmReceivedShares(
     try {
         answer = await ctx.ncScopeGuard().guardedNcCall('nextcloud_list_shares', { shared_with_me: true }, { userId, session },
             () => ctx.nextcloudActivityTools().incomingShares(userId, session));
-    } catch (e) {
-        warnActivityRead(userId, 'incoming share list', (e as Error).message);
-        return;
+    } catch {
+        warnActivityRead(userId, 'incoming share list');
+        throw new Error('Incoming share list unavailable');
     }
     // The access settings do not allow the listing: a setting, not a failure.
     if (isRecord(answer) && answer.nc_scope_denied) return;
     const times = newestShareTimes(answer);
     if (!times) {
-        warnActivityRead(userId, 'incoming share list', isRecord(answer) && answer.error ? answer.error : 'no answer');
-        return;
+        warnActivityRead(userId, 'incoming share list');
+        throw new Error('Incoming share list unavailable');
     }
     const margin = shareConfirmMarginMs();
     for (const [fileId, p] of open) {

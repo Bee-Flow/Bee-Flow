@@ -123,10 +123,6 @@ actionExecutor.executeDataStep = async (app, model, step, ctx) => {
     return stepResult;
 };
 
-// Real module (dependency-free) — the route listens on it for the run id a
-// 202 must carry, so the runner stub emits on it like the real runner does.
-const runEventBus = require('../core/runEventBus');
-
 const router = require('./studioAppsRun');
 
 // ── Dispatch harness ────────────────────────────────────────────────────────
@@ -672,46 +668,54 @@ test('a run that beats the sync-wait cap leaves no guard timer armed', async () 
     assert.strictEqual(armedTimers(), before, 'the guard timer is cleared once the run wins the race');
 });
 
-test('sync-wait timeout answers 202 pending; no started run is known → runId null', async () => {
-    runnerImpl = () => new Promise(() => {}); // never resolves, never emits
+test('a refused or missing run never answers with an unpollable 202', async () => {
     const app = makeApp({ actionsPub: { act1: RUN_ACTION } });
-    const r = await dispatch({ url: `/${app.id}/actions/act1/run`, orgIds: [ORG], body: {} });
-    assert.strictEqual(r.statusCode, 202);
-    assert.deepStrictEqual(r.body, { runId: null, status: 'pending' });
+    const request = { url: `/${app.id}/actions/act1/run`, orgIds: [ORG], body: { wait: false } };
+    runnerImpl = async () => { throw new Error('start unavailable'); };
+    await assert.rejects(dispatch(request), /start unavailable/);
+    runnerImpl = async () => null;
+    await assert.rejects(dispatch(request), /did not start/);
 });
 
-test('sync-wait timeout answers 202 with the REAL run id, and that id polls', async () => {
-    const app = makeApp({ actionsPub: { act1: RUN_ACTION } });
-    runsById.set('run-live', {
-        id: 'run-live', userId: OWNER, status: 'running', output: null, error: null,
+function actionRun(app, id, extra = {}) {
+    return {
+        id, userId: OWNER, status: 'running', triggerKind: 'studio_app',
+        automationId: RUN_ACTION.automationId, startedByUserId: 'viewer-1',
         triggerPayload: { _studioAppId: app.id, _viewerUserId: 'viewer-1', _actionId: 'act1' },
-    });
-    // The runner emits run.started as soon as the row exists — long before
-    // executeAutomation resolves.
-    runnerImpl = (automation) => new Promise(() => {
-        runEventBus.emitRunEvent('run.started', { runId: 'run-live', automationId: automation.id, userId: OWNER });
-    });
+        ...extra,
+    };
+}
+
+test('sync-wait timeout answers 202 with the real run id, and only its starter can poll it', async () => {
+    const app = makeApp({ actionsPub: { act1: RUN_ACTION } });
+    const run = actionRun(app, 'run-live');
+    runsById.set(run.id, run);
+    runnerImpl = (_, opts) => new Promise(() => opts.onRunCreated(run));
     const r = await dispatch({ url: `/${app.id}/actions/act1/run`, orgIds: [ORG], body: {} });
     assert.strictEqual(r.statusCode, 202);
     assert.deepStrictEqual(r.body, { runId: 'run-live', status: 'pending' });
 
-    const poll = await dispatch({ method: 'GET', url: `/${app.id}/actions/runs/run-live`, orgIds: [ORG] });
-    assert.strictEqual(poll.statusCode, 200, 'the 202 id is pollable');
-    assert.strictEqual(poll.body.status, 'running');
+    const poll = { method: 'GET', url: `/${app.id}/actions/runs/run-live`, orgIds: [ORG] };
+    assert.strictEqual((await dispatch(poll)).body.status, 'running');
+    assert.strictEqual((await dispatch({ ...poll, user: 'viewer-2' })).statusCode, 403);
+    app.publishedDefinition = defWithActions({});
+    assert.strictEqual((await dispatch(poll)).statusCode, 403, 'the role grant must still exist');
 });
 
-test('a concurrent run of the same automation by ANOTHER viewer is never handed over', async () => {
+test('two clicks by the same viewer get the right ids even when creation finishes in reverse order', async () => {
     const app = makeApp({ actionsPub: { act1: RUN_ACTION } });
-    runsById.set('run-theirs', {
-        id: 'run-theirs', userId: OWNER, status: 'running', output: null, error: null,
-        triggerPayload: { _studioAppId: app.id, _viewerUserId: 'someone-else', _actionId: 'act1' },
+    const starts = new Map();
+    runnerImpl = (_, { onRunCreated, triggerPayload }) => new Promise(() => {
+        starts.set(triggerPayload.inputs.key, onRunCreated);
+        if (starts.size === 2) setImmediate(() => {
+            for (const key of ['b', 'a']) starts.get(key)(actionRun(app, `run-${key}`));
+        });
     });
-    runnerImpl = (automation) => new Promise(() => {
-        runEventBus.emitRunEvent('run.started', { runId: 'run-theirs', automationId: automation.id, userId: OWNER });
-    });
-    const r = await dispatch({ url: `/${app.id}/actions/act1/run`, orgIds: [ORG], body: {} });
-    assert.strictEqual(r.statusCode, 202);
-    assert.strictEqual(r.body.runId, null, 'audit keys must match this viewer + app + action');
+    const replies = await Promise.all(['a', 'b'].map(key => dispatch({
+        url: `/${app.id}/actions/act1/run`, orgIds: [ORG],
+        body: { wait: false, formValues: { key } },
+    })));
+    assert.deepStrictEqual(replies.map(r => [r.statusCode, r.body.runId]), [[202, 'run-a'], [202, 'run-b']]);
 });
 
 test('markRunning concurrency skip is surfaced as status:"skipped"', async () => {
@@ -755,7 +759,7 @@ test('usage is logged under the OWNER with source studio_app_action', async () =
 
 test('poll: run belonging to the app owner is returned without steps', async () => {
     const app = makeApp({ actionsPub: { act1: RUN_ACTION } });
-    runsById.set('run-1', { id: 'run-1', userId: OWNER, status: 'success', output: { n: 1 }, error: null, steps: ['SECRET'], triggerPayload: { _studioAppId: app.id } });
+    runsById.set('run-1', actionRun(app, 'run-1', { status: 'success', output: { n: 1 }, error: null, steps: ['SECRET'] }));
     const r = await dispatch({ method: 'GET', url: `/${app.id}/actions/runs/run-1`, orgIds: [ORG] });
     assert.strictEqual(r.statusCode, 200);
     assert.deepStrictEqual(r.body, { runId: 'run-1', status: 'success', output: { n: 1 }, error: null });
@@ -763,19 +767,27 @@ test('poll: run belonging to the app owner is returned without steps', async () 
 
 test('poll: a foreign run (not the app owner\'s) answers 403', async () => {
     const app = makeApp({ actionsPub: { act1: RUN_ACTION } });
-    runsById.set('run-2', { id: 'run-2', userId: 'someone-else', status: 'success', output: null, error: null, triggerPayload: { _studioAppId: app.id } });
+    runsById.set('run-2', actionRun(app, 'run-2', { userId: 'someone-else' }));
     const r = await dispatch({ method: 'GET', url: `/${app.id}/actions/runs/run-2`, orgIds: [ORG] });
     assert.strictEqual(r.statusCode, 403);
 });
 
 test('poll: an owner run started by a DIFFERENT app answers 403', async () => {
     const app = makeApp({ actionsPub: { act1: RUN_ACTION } });
-    runsById.set('run-x', { id: 'run-x', userId: OWNER, status: 'success', output: { n: 9 }, error: null, triggerPayload: { _studioAppId: 'some-other-app' } });
+    runsById.set('run-x', actionRun({ id: 'some-other-app' }, 'run-x'));
     const r = await dispatch({ method: 'GET', url: `/${app.id}/actions/runs/run-x`, orgIds: [ORG] });
     assert.strictEqual(r.statusCode, 403);
-    runsById.set('run-c', { id: 'run-c', userId: OWNER, status: 'success', output: { n: 5 }, error: null, connectionsMode: 'caller', startedByUserId: 'viewer-1', triggerPayload: { _studioAppId: app.id } });
+    runsById.set('run-c', actionRun(app, 'run-c', { status: 'success', output: { n: 5 }, error: null, connectionsMode: 'caller' }));
     assert.strictEqual((await dispatch({ method: 'GET', url: `/${app.id}/actions/runs/run-c`, orgIds: [ORG], user: 'viewer-2' })).statusCode, 403, 'a caller-mode run: not for another viewer');
     assert.strictEqual((await dispatch({ method: 'GET', url: `/${app.id}/actions/runs/run-c`, orgIds: [ORG], user: 'viewer-1' })).body.output.n, 5);
+});
+
+test('poll: payload fields cannot turn a manual run or someone else’s click into this viewer’s result', async () => {
+    const app = makeApp({ actionsPub: { act1: RUN_ACTION } });
+    for (const override of [{ triggerKind: 'manual' }, { startedByUserId: 'viewer-2' }, { startedByUserId: null }, { automationId: 'auto-other' }]) {
+        runsById.set('run-m', actionRun(app, 'run-m', override));
+        assert.strictEqual((await dispatch({ method: 'GET', url: `/${app.id}/actions/runs/run-m`, orgIds: [ORG] })).statusCode, 403);
+    }
 });
 
 test('poll: missing run answers 404; non-visible app answers 404 before the run is looked at', async () => {

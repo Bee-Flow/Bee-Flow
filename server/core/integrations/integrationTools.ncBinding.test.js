@@ -127,6 +127,9 @@ const run = async () => {
     assert.ok(!res.tools.some(t => t.function.name === 'nextcloud_upload_file'), 'no nc_uid on the row: no NC tools headless');
     console.log('✓ the same owner without nc_uid gets no NC tools headless (the gap the login fill-in closes)');
 
+    ent.resolveEntitlements = async () => ({ ...snap({ integration: NC_IDS }), degraded: true });
+    await assert.rejects(getIntegrationTools({ userId: 'u1', session: connectorSession, automationStep: true }),
+        /permissions are temporarily unavailable/);
     console.log('\nALL NC-BINDING GATE TESTS PASSED');
 };
 

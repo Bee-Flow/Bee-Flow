@@ -12,7 +12,12 @@ const clearSiblings: TypePatcher = (patch) => {
 // wipe sibling fields the form doesn't know about.
 const KIND_PATCHERS = new Map<string, TypePatcher>([
     ['schedule', (patch, step, draft) => {
-        patch.schedule = { ...(step.schedule || {}), cron: draft.scheduleCron || '', tz: draft.scheduleTz || 'Europe/Amsterdam' };
+        patch.schedule = {
+            ...(step.schedule || {}),
+            cron: draft.scheduleCron || '',
+            tz: draft.scheduleTz || 'Europe/Amsterdam',
+            ...(draft.scheduleSkipHolidays != null && { skipHolidays: draft.scheduleSkipHolidays }),
+        };
         patch.appEvent = null;
     }],
     ['app_event', (patch, step, draft) => {

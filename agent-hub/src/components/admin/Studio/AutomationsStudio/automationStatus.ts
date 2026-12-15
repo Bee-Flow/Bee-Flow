@@ -14,7 +14,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
  * fall back on isDraft/isActive and say "Live" without a number.
  */
 
-export type AutomationRole = 'owner' | 'edit' | 'view' | 'run';
+export type AutomationRole = 'owner' | 'edit' | 'view' | 'run' | 'none';
 
 export interface AutomationStatusInput {
     isActive?: boolean;
@@ -65,7 +65,8 @@ export function automationStatusParts(r: AutomationStatusInput, t: TranslateFn):
 /** The caller's role on an automation; a row without one is the caller's own. */
 export function roleOf(r: AutomationStatusInput): AutomationRole {
     const role = r.myRole;
-    return role === 'edit' || role === 'view' || role === 'run' ? role : 'owner';
+    if (role == null || role === 'owner') return 'owner';
+    return role === 'edit' || role === 'view' || role === 'run' ? role : 'none';
 }
 
 export function isSharedWithMe(r: AutomationStatusInput): boolean {

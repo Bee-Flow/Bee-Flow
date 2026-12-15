@@ -61,7 +61,11 @@ const storeStub = {
         if (r) (r._steps ||= []).push(rec);
     },
     markRunning: async () => { trace.push('markRunning'); return markRunningAnswer; },
-    releaseAutomation: async () => { trace.push('releaseAutomation'); },
+    releaseAutomation: async (id, token, { lastRunAt, lastStatus, slot }) => {
+        const move = slot ? `:${slot.id || 'primary'}:${slot.nextRunAt ? 'next' : slot.disable ? 'disable' : 'none'}` : '';
+        trace.push(`releaseAutomation:${lastRunAt ? 'lastRunAt,' : ''}lastStatus=${lastStatus}${move}`);
+        return true;
+    },
     resetAttempts: async () => { trace.push('resetAttempts'); },
     updateAutomation: async (id, patch) => {
         const shown = Object.keys(patch).sort().map(k => (k === 'isActive' || k === 'lastStatus' ? `${k}=${patch[k]}` : (k === 'nextRunAt' ? `${k}=${patch[k] ? 'set' : 'null'}` : k))).join(',');
@@ -85,7 +89,7 @@ function patch(obj, fns) {
 test.after(() => { for (const [obj, k, fn] of patched.reverse()) obj[k] = fn; });
 
 patch(require('../../stores/automationStore'), storeStub);
-patch(require('../../stores/userStore'), { getUser: async () => null });
+patch(require('../../stores/userStore'), { getUser: async (id) => ({ id, status: 'active', organizationId: 'org-a' }) });
 patch(require('../../auth/audience'), { resolveUserGroups: async () => [] });
 // Approvals are gated on the Enterprise `approvals` capability (covered by
 // engine.approval.test.js).
@@ -119,7 +123,11 @@ patch(require('./runNotifications'), {
     notifyRunEvent: async (automation, event, payload) => { trace.push(`notify:${event}:${payload.code || payload.title}`); },
 });
 patch(require('./approvalLifecycle'), {
-    createApprovalOnPause: async () => { trace.push('createApprovalOnPause'); return { id: 'appr-1' }; },
+    createApprovalOnPause: async ({run, pause}) => {
+        await storeStub.updateRun(run.id, pause);
+        trace.push('createApprovalOnPause');
+        return { id: 'appr-1' };
+    },
     approvalNotificationTargets: async () => { trace.push('approvalNotificationTargets'); return { userIds: ['u9'], link: '/approvals/appr-1' }; },
 });
 patch(require('../../automation/runOutcome'), {
@@ -187,13 +195,10 @@ test('a live run: created, marked, started, stepped, finalised, released, notifi
         'recordRunStep:s1:success:1',
         'emit:step.finished',
         'getRun',
-        'updateRun:success:durationMs,error,finishedAt,status,summary',
         'resolveRunOutcome:success',
-        'updateRun:-:outcome',
+        'updateRun:success:durationMs,error,finishedAt,outcome,status,summary',
+        'releaseAutomation:lastRunAt,lastStatus=success',
         'emit:run.finished',
-        'updateAutomation:lastRunAt,lastStatus=success',
-        'releaseAutomation',
-        'resetAttempts',
         'notify:onSuccess:🤖 Golden',
         'getRun',
     ]);
@@ -210,9 +215,8 @@ test('a dry run never touches the marker, the event stream or the notifications'
         'getRun',
         'recordRunStep:s1:success:1',
         'getRun',
-        'updateRun:success:durationMs,error,finishedAt,status,summary',
         'resolveRunOutcome:success',
-        'updateRun:-:outcome',
+        'updateRun:success:durationMs,error,finishedAt,outcome,status,summary',
         'getRun',
     ]);
 });
@@ -253,8 +257,7 @@ test('a payload the shield blocks fails the run before any step, and releases th
         'updateRun:error:durationMs,error,errorClass,finishedAt,status,summary',
         'resolveRunOutcome:error',
         'updateRun:-:outcome',
-        'updateAutomation:lastRunAt,lastStatus=error',
-        'releaseAutomation',
+        'releaseAutomation:lastRunAt,lastStatus=error',
         'emit:run.failed',
         'getRun',
     ]);
@@ -299,9 +302,8 @@ test('a failing step records every attempt, then the run fails with a sanitised 
         'updateRun:error:durationMs,error,errorClass,finishedAt,status,summary',
         'resolveRunOutcome:error',
         'updateRun:-:outcome',
+        'releaseAutomation:lastRunAt,lastStatus=error',
         'emit:run.failed',
-        'updateAutomation:lastRunAt,lastStatus=error',
-        'releaseAutomation',
         'notify:onError:⚠️ Automation failed: Golden',
         'getRun',
     ]);
@@ -347,9 +349,8 @@ test('an approval pauses the run: token minted, row awaiting, approval created, 
         'createApprovalOnPause',
         'resolveRunOutcome:awaiting_approval',
         'updateRun:-:outcome',
+        'releaseAutomation:lastRunAt,lastStatus=awaiting_approval',
         'emit:run.finished',
-        'updateAutomation:lastRunAt,lastStatus=awaiting_approval',
-        'releaseAutomation',
         'approvalNotificationTargets',
         'notify:onApproval:automation.notify.approval_needed',
         'getRun',
@@ -357,18 +358,16 @@ test('an approval pauses the run: token minted, row awaiting, approval created, 
     assert.deepStrictEqual(flushedAt, [terminalWrite()], 'the paused run hands its vault over before the row says awaiting');
 });
 
-test('a primary schedule run advances next_run_at before the marker is released', async () => {
+test('a primary schedule run advances next_run_at while releasing the marker', async () => {
     // Before the release, like a secondary schedule: a row that is free while
     // its slot is still due is claimed again by the next tick
     // (runFinalize.scheduleOrder.test.js).
     const def = automation([SET], { triggerType: 'schedule', scheduleCron: '0 9 * * *', scheduleTz: 'Europe/Amsterdam' });
     const row = await executeAutomation(def, { triggerKind: 'schedule', markerClaimed: true });
     assert.strictEqual(row.status, 'success');
-    assert.deepStrictEqual(trace.slice(-6), [
-        'updateAutomation:nextRunAt=set',
-        'updateAutomation:lastRunAt,lastStatus=success',
-        'releaseAutomation',
-        'resetAttempts',
+    assert.deepStrictEqual(trace.slice(-4), [
+        'releaseAutomation:lastRunAt,lastStatus=success:primary:next',
+        'emit:run.finished',
         'notify:onSuccess:🤖 Golden',
         'getRun',
     ]);
@@ -378,12 +377,10 @@ test('a primary schedule run advances next_run_at before the marker is released'
 test('a primary cron with no future match disables the schedule and says so', async () => {
     const def = automation([SET], { triggerType: 'schedule', scheduleCron: '0 0 31 2 *', scheduleTz: 'Europe/Amsterdam' });
     await executeAutomation(def, { triggerKind: 'schedule', markerClaimed: true });
-    assert.deepStrictEqual(trace.slice(-7), [
-        'updateAutomation:isActive=false,nextRunAt=null',
+    assert.deepStrictEqual(trace.slice(-5), [
+        'releaseAutomation:lastRunAt,lastStatus=success:primary:disable',
         'notify:onError:automation.notify.schedule_disabled',
-        'updateAutomation:lastRunAt,lastStatus=success',
-        'releaseAutomation',
-        'resetAttempts',
+        'emit:run.finished',
         'notify:onSuccess:🤖 Golden',
         'getRun',
     ]);
@@ -391,14 +388,11 @@ test('a primary cron with no future match disables the schedule and says so', as
 
 test('a secondary schedule advances its own row before the marker is released, never the primary', async () => {
     const def = automation([SET], { triggerType: 'schedule', scheduleCron: '0 9 * * *', scheduleTz: 'Europe/Amsterdam' });
-    await executeAutomation(def, { triggerKind: 'schedule', schedule: { id: 'sch-2', cron: '0 0 31 2 *', tz: 'Europe/Amsterdam' } });
-    const tail = trace.slice(trace.indexOf('updateAutomation:lastRunAt,lastStatus=success'));
-    assert.deepStrictEqual(tail, [
-        'updateAutomation:lastRunAt,lastStatus=success',
-        'advanceSchedule:sch-2:none:success',
+    await executeAutomation(def, { triggerKind: 'schedule', markerClaimed: true, schedule: { id: 'sch-2', cron: '0 0 31 2 *', tz: 'Europe/Amsterdam' } });
+    assert.deepStrictEqual(trace.slice(-5), [
+        'releaseAutomation:lastRunAt,lastStatus=success:sch-2:none',
         'notify:onError:automation.notify.schedule_idle',
-        'releaseAutomation',
-        'resetAttempts',
+        'emit:run.finished',
         'notify:onSuccess:🤖 Golden',
         'getRun',
     ]);
@@ -423,4 +417,18 @@ test('a resumed leg seeds its vault from the parent and records the resume bound
         'recordRunStep:ap:success:1',
         'emit:step.started',
     ]);
+});
+
+test('an unwritable approval signals an error, closes the step and releases the marker', async t => {
+    t.mock.method(require('./approvalLifecycle'), 'createApprovalOnPause', async () => null);
+    const close = t.mock.method(require('../../stores/automationStore'), 'closeAwaitingStepRow', async () => 1);
+    const row = await executeAutomation(automation([{ id: 'ap', type: 'approval', prompt: 'ok?' }, SET]), { triggerKind: 'manual' });
+    assert.strictEqual(row.status, 'error');
+    assert.strictEqual(row.errorClass, 'approval_request_failed');
+    assert.match(row.summary, /Review completed steps/);
+    assert.ok(!row.approvalToken && !row.awaitingStepId);
+    assert.deepStrictEqual(close.mock.calls[0].arguments, [row.id, 'ap', 'awaiting_approval', 'error']);
+    assert.ok(trace.includes('releaseAutomation:lastRunAt,lastStatus=error'));
+    assert.ok(trace.includes('emit:run.failed'));
+    assert.ok(!trace.includes('approvalNotificationTargets'));
 });

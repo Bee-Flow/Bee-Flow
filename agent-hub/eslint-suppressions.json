@@ -178,14 +178,6 @@
       "count": 1
     }
   },
-  "src/api/dryRun.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/api/editorHttp.ts": {
     "no-restricted-imports": {
       "count": 1
@@ -361,7 +353,7 @@
   },
   "src/api/queries/automation/runs.ts": {
     "@typescript-eslint/no-floating-promises": {
-      "count": 3
+      "count": 2
     },
     "no-restricted-imports": {
       "count": 1
@@ -2420,12 +2412,6 @@
     },
     "max-lines-per-function": {
       "count": 1
-    },
-    "max-statements": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/components/admin/Studio/Executions/ExecutionsTable.tsx": {
@@ -2474,9 +2460,6 @@
     "complexity": {
       "count": 2
     },
-    "max-lines": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 2
     },
@@ -2516,9 +2499,6 @@
   "src/components/admin/Studio/Forms/form/AiDraftPanel.tsx": {
     "complexity": {
       "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/components/admin/Studio/Forms/form/FormAudienceCard.tsx": {
@@ -5552,29 +5532,8 @@
       "count": 1
     }
   },
-  "src/components/automation/Builder/flow/RunBanner.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/components/automation/Builder/flow/ScheduleBuilder.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/automation/Builder/flow/SettingsForm.tsx": {
     "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/components/automation/Builder/flow/TriggerProviderPicker.tsx": {
-    "jsx-a11y/no-autofocus": {
       "count": 1
     },
     "max-lines-per-function": {
@@ -5674,11 +5633,6 @@
       "count": 2
     }
   },
-  "src/components/automation/Builder/flow/matchValidationToStep.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/components/automation/Builder/flow/nodeDefs.ts": {
     "max-lines": {
       "count": 1
@@ -5754,13 +5708,13 @@
   },
   "src/components/automation/Builder/flow/nodes/TriggerNode.tsx": {
     "complexity": {
-      "count": 2
+      "count": 1
     },
     "max-lines-per-function": {
       "count": 1
     },
     "max-statements": {
-      "count": 2
+      "count": 1
     }
   },
   "src/components/automation/Builder/flow/nodes/stepNodeLook.ts": {
@@ -5828,11 +5782,6 @@
       "count": 2
     }
   },
-  "src/components/automation/Builder/flow/runFocus.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/components/automation/Builder/flow/runStatus.ts": {
     "complexity": {
       "count": 1
@@ -5851,14 +5800,6 @@
       "count": 3
     },
     "max-depth": {
-      "count": 1
-    }
-  },
-  "src/components/automation/Builder/flow/settings/AppEventFields.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -6482,11 +6423,6 @@
       "count": 1
     }
   },
-  "src/components/automation/Builder/mapping/PickerGroup.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/components/automation/Builder/mapping/RefTokenInput.tsx": {
     "complexity": {
       "count": 1
@@ -6543,9 +6479,6 @@
   },
   "src/components/automation/Builder/mapping/VariableTree.tsx": {
     "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -6743,11 +6676,6 @@
       "count": 1
     }
   },
-  "src/components/automation/Builder/runs/runIo.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/components/automation/Builder/settings/AdvancedSection.tsx": {
     "complexity": {
       "count": 1
@@ -6782,11 +6710,6 @@
       "count": 1
     }
   },
-  "src/components/automation/Builder/settings/ScheduleInWords.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/automation/Builder/settings/SettingsPage.tsx": {
     "max-lines-per-function": {
       "count": 1
@@ -6797,11 +6720,6 @@
       "count": 1
     }
   },
-  "src/components/automation/Builder/settings/startChoice.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/components/automation/Builder/useAutoLabelSteps.ts": {
     "complexity": {
       "count": 1
@@ -6809,9 +6727,6 @@
   },
   "src/components/automation/Builder/useAutomationPersistence.ts": {
     "max-lines-per-function": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -6868,11 +6783,8 @@
     "max-lines-per-function": {
       "count": 1
     },
-    "max-statements": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
-      "count": 2
+      "count": 1
     }
   },
   "src/components/automation/index.tsx": {
@@ -9261,16 +9173,7 @@
     }
   },
   "src/pages/PublicFormPage.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 5
-    },
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -9966,11 +9869,6 @@
       "count": 1
     }
   },
-  "src/pages/publicFormSession.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/pages/settings/AvatarPicker.tsx": {
     "jsx-a11y/click-events-have-key-events": {
       "count": 1
@@ -10229,11 +10127,6 @@
       "count": 2
     },
     "jsx-a11y/no-static-element-interactions": {
-      "count": 2
-    }
-  },
-  "src/pages/useFormResultActions.ts": {
-    "no-restricted-syntax": {
       "count": 2
     }
   },

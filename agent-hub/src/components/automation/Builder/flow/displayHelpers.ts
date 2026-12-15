@@ -8,6 +8,7 @@ import { formatPath, parsePath } from '@shared/expr/path.mjs';
 import { fieldShape, singularKey } from '@shared/expr/rules.mjs';
 import { humanizeFieldKey, humanizeFieldTail, PROPER_CASE } from '../mapping/core';
 import { inferType, isUnaryOp, labelFor, parseExprToRows } from '../utils/conditionModel';
+import { issueOwner } from './issuePaths';
 import type { FlowDefinition } from './types';
 import type { ConditionRow, FieldShape, Translate } from '../utils/conditionModel.types';
 import type { TranslateParams } from '../../../../hooks/useTranslation';
@@ -240,22 +241,9 @@ export function describeRuleExpr(expr: string, stepLabelById: Map<string, string
     return ruleSentence(expr, stepLabelById, t) ?? say(t, 'condition_node.custom.title', 'Custom rule');
 }
 
-/**
- * Which known step a validation record is about. Records carry an id-based
- * `path` like `steps[<id>].expr` (server/automation/validate.js) — same
- * substring-match technique as matchValidationToStep.js/sectionForIssue.js.
- * Prefers the LONGEST matching id so a short id can't shadow a longer one
- * that happens to contain it as a substring.
- */
+/** The top-level card that owns this validator path, if it still exists. */
 export function resolveOwningStepId(record: StepIssue, def: unknown) {
-    const path = record?.path;
-    if (typeof path !== 'string' || !def) return null;
-    const allIds = [(def as FlowDefinition).trigger?.id, ...((def as FlowDefinition).steps || []).map(s => s.id)].filter(Boolean) as string[];
-    let best: string | null = null;
-    for (const id of allIds) {
-        if (path.includes(id) && (!best || id.length > best.length)) best = id;
-    }
-    return best;
+    return issueOwner(record?.path, def as FlowDefinition | null);
 }
 
 /**

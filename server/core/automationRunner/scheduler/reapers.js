@@ -18,8 +18,8 @@ const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
 const { makeGiveUp } = require('./giveUp');
 
-// Switch an abandoned automation off and tell its owner (./giveUp.js).
-const giveUpOn = makeGiveUp({ automationStore, notificationStore });
+// Notify the owner of an automatically paused automation (./giveUp.js).
+const giveUpOn = makeGiveUp({ notificationStore });
 
 /**
  * What an expired approval with an expired branch continues with
@@ -52,10 +52,9 @@ async function reapStuckAutomations() {
             maxAttempts: REAPER_MAX_ATTEMPTS,
             bufferMs: REAPER_BUFFER_MS,
         });
-        if (reaped.length === 0) return;
         for (const a of reaped) {
-            const giveUp = (a.attempts || 0) >= REAPER_MAX_ATTEMPTS;
-            log.warn(`[AutomationRunner] Reaper reset stuck row ${a.id} (attempts=${a.attempts}${giveUp ? ', giving up' : ''})`);
+            const giveUp = a.lastStatus === 'error';
+            log.warn(`[AutomationRunner] Reaper reset stuck row ${a.id} (attempts=${giveUp ? REAPER_MAX_ATTEMPTS : a.attempts}${giveUp ? ', giving up' : ''})`);
             if (giveUp) await giveUpOn(a);
         }
     } catch (e) {
@@ -75,52 +74,12 @@ async function reapStuckAutomations() {
             : reaped;
         for (const r of expired) {
             log.warn(`[AutomationRunner] Reaper expired approval run ${r.id} (automation ${r.automationId})`);
-            try {
-                runEventBus.emitRunEvent('run.failed', {
-                    runId: r.id, automationId: r.automationId, userId: r.userId,
-                    status: 'error', errorClass: 'ApprovalExpired',
-                    error: 'Approval expired — no decision was made before the deadline.',
-                });
-            } catch (err) { bestEffort('core/automationRunner/scheduler/reapers:reapStuckAutomations#2', err); /* telemetry must never break the reaper */ }
+            runEventBus.emitRunClosed(r, {
+                status: 'error', errorClass: 'ApprovalExpired',
+                error: 'Approval expired — no decision was made before the deadline.',
+            });
         }
-        // Flip the durable approval rows and TELL people. Expiry must not be
-        // silent: the run would die, and neither the owner nor the assignee would hear
-        // about it until they went looking. Also close pending rows whose run
-        // is gone or no longer waiting (cancelled runs, pre-table decisions).
-        try {
-            const { expireApprovalsForReapedRuns, expireOverdueAppApprovals, remindAndEscalateDueApprovals } = require('../approvalLifecycle');
-            await expireApprovalsForReapedRuns(expired);
-            // App-sourced approvals have no run in `expired` to ride on —
-            // their deadlines get their own sweep in the same tick.
-            await expireOverdueAppApprovals();
-            // Reminder + escalation clocks ride the same tick: conditional
-            // UPDATEs claim each due row exactly once across pods.
-            await remindAndEscalateDueApprovals();
-            // Nextcloud 24–30 has the reactions API but no reaction WEBHOOKS
-            // (those arrive with Nextcloud 31 / Talk 21), so a 👍 on an
-            // approval card is only visible if we go and look. Bounded by the
-            // still-pending queue, and a no-op on instances that never posted
-            // a Talk card.
-            try {
-                const { pollTalkReactions } = runnerPort('approvals');
-                const polled = await pollTalkReactions();
-                if (polled.counted) {
-                    log.info(`[AutomationRunner] Talk reaction poll recorded ${polled.counted} approval vote(s)`);
-                }
-            } catch (e) {
-                log.warn('[AutomationRunner] Talk reaction poll error:', /** @type {Error} */ (e).message);
-            }
-            const orphaned = await automationStore.cancelOrphanedPendingApprovals();
-            for (const ap of orphaned) {
-                await automationStore.appendApprovalAudit({
-                    approvalId: ap.id, runId: ap.runId, stepId: ap.stepId,
-                    decidedBy: null, decision: 'cancelled', source: 'reaper',
-                }).catch((e) => bestEffort('core/automationRunner/scheduler/reapers:reapStuckAutomations#3', e));
-                runnerPort('approvals').dispatchApprovalDecided(ap);
-            }
-        } catch (e) {
-            log.error('[AutomationRunner] approval lifecycle sweep error:', /** @type {Error} */ (e).message);
-        }
+        await require('../approvalLifecycle').expireApprovalsForReapedRuns(expired);
     } catch (e) {
         log.error('[AutomationRunner] reapExpiredApprovals error:', /** @type {Error} */ (e).message);
     }
@@ -132,13 +91,10 @@ async function reapStuckAutomations() {
         const expired = await automationStore.reapExpiredFormWaits();
         for (const r of expired) {
             log.warn(`[AutomationRunner] Reaper expired form run ${r.id} (automation ${r.automationId})`);
-            try {
-                runEventBus.emitRunEvent('run.failed', {
-                    runId: r.id, automationId: r.automationId, userId: r.userId,
-                    status: 'error', errorClass: 'FormExpired',
-                    error: 'Form expired — the next page was never submitted.',
-                });
-            } catch (err) { bestEffort('core/automationRunner/scheduler/reapers:reapStuckAutomations#4', err); /* telemetry must never break the reaper */ }
+            runEventBus.emitRunClosed(r, {
+                status: 'error', errorClass: 'FormExpired',
+                error: 'Form expired — the next page was never submitted.',
+            });
         }
     } catch (e) {
         log.error('[AutomationRunner] reapExpiredFormWaits error:', /** @type {Error} */ (e).message);
@@ -150,16 +106,46 @@ async function reapStuckAutomations() {
         const stuckRuns = await automationStore.reapStuckRuns({ staleAfterMs: REAPER_FLOOR_MS, queuedStaleAfterMs: REAPER_FLOOR_MS + CONCURRENT_WAIT_MS });
         for (const r of stuckRuns) {
             log.warn(`[AutomationRunner] Reaper failed stuck run ${r.id} (automation ${r.automationId}) — no heartbeat`);
-            try {
-                runEventBus.emitRunEvent('run.failed', {
-                    runId: r.id, automationId: r.automationId, userId: r.userId,
-                    status: 'error', errorClass: 'RunnerDied',
-                    error: 'Run stopped heartbeating — the worker crashed or was killed.',
-                });
-            } catch (err) { bestEffort('core/automationRunner/scheduler/reapers:reapStuckAutomations#5', err); /* telemetry must never break the reaper */ }
+            runEventBus.emitRunClosed(r, {
+                status: 'error', errorClass: 'RunnerDied',
+                error: 'Run stopped heartbeating — the worker crashed or was killed.',
+            });
         }
     } catch (e) {
         log.error('[AutomationRunner] reapStuckRuns error:', /** @type {Error} */ (e).message);
+    }
+    // Independent deadlines. A quiet tick (no crashed jobs) is the common
+    // case. A downstream outage must not postpone form or run recovery.
+    const lifecycle = require('../approvalLifecycle');
+    await sweep('app approvals', lifecycle.expireOverdueAppApprovals);
+    await sweep('approval reminders', lifecycle.remindAndEscalateDueApprovals);
+    await sweep('orphaned approvals', cancelOrphanedApprovals);
+    await sweep('Talk reactions', pollReactions);
+}
+
+/** @param {string} name @param {() => Promise<unknown>} run */
+async function sweep(name, run) {
+    try { await run(); }
+    catch (e) { log.error(`[AutomationRunner] ${name} sweep error:`, /** @type {Error} */ (e).message); }
+}
+
+async function cancelOrphanedApprovals() {
+    const orphaned = await automationStore.cancelOrphanedPendingApprovals();
+    for (const ap of orphaned) {
+        await automationStore.appendApprovalAudit({
+            approvalId: ap.id, runId: ap.runId, stepId: ap.stepId,
+            decidedBy: null, decision: 'cancelled', source: 'reaper',
+        }).catch((e) => bestEffort('core/automationRunner/scheduler/reapers:cancelOrphanedApprovals', e));
+        runnerPort('approvals').dispatchApprovalDecided(ap);
+    }
+}
+
+// Nextcloud 24–30 lacks reaction webhooks. Poll last so a slow remote
+// server cannot delay the local sweeps.
+async function pollReactions() {
+    const polled = await runnerPort('approvals').pollTalkReactions();
+    if (polled.counted) {
+        log.info(`[AutomationRunner] Talk reaction poll recorded ${polled.counted} approval vote(s)`);
     }
 }
 

@@ -12,6 +12,7 @@ import { ScrollView, View, type ViewStyle } from 'react-native';
 
 import { useTranslation } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
+import { canOpenAutomation } from '@/features/forms/model/formPage';
 import { answersTablePath } from '@/features/forms/model/tableLink';
 import type { FormDetail } from '@/features/forms/model/types';
 import { Button, Card, Section, Text } from '@/shared/ui';
@@ -49,7 +50,7 @@ export function ShareTab({ form }: { form: FormDetail }) {
     return (
         <ScrollView contentContainerStyle={styles.content} testID="form-share">
             <LinkCard form={form} />
-            {form.mine ? <AudienceCard form={form} /> : null}
+            {canOpenAutomation(form) ? <AudienceCard form={form} /> : null}
             <AnswersSharing form={form} />
         </ScrollView>
     );

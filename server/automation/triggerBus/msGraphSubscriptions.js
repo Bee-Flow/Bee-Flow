@@ -230,6 +230,10 @@ async function renewExpiringSubscriptions(ctx) {
             if (isSharedMailboxSub(sub)) continue;
             try {
                 const session = await ctx.loadSession(sub.userId);
+                if (!sub.coworkScheduleId && !await ctx.mayReadSource(sub, session)) {
+                    await ctx.escalate(sub, RENEW_FAILURE_THRESHOLD, 'integration no longer available');
+                    continue;
+                }
                 const token = microsoftTokenOf(session);
                 if (!token) {
                     await ctx.escalate(sub, RENEW_FAILURE_THRESHOLD, 'no access token');

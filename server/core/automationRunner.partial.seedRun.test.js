@@ -158,6 +158,12 @@ test('a dry run is refused: its outputs are samples', async () => {
     await rejects(runner.runPartial(automation(), 'B', { seedRunId: dry.id }), 409, 'seed_run_synthetic');
 });
 
+test('the replay seed guard also honours a simulated profile on an older live-mode row', async () => {
+    reset();
+    const dry = seedRun({ extra: { profile: { v: 1, kind: 'dry' } }, steps: [{ stepId: 'A', status: 'success', output: { value: 9 } }] });
+    await rejects(runner.runPartial(automation(), 'B', { seedRunId: dry.id }), 409, 'seed_run_synthetic');
+});
+
 test('a step the chosen run has no output for is refused, and runs live when allowed', async () => {
     reset();
     const chosen = seedRun({ steps: [{ stepId: 'S', status: 'success', output: { x: 1 } }] }); // no A row

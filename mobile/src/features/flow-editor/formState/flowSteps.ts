@@ -96,7 +96,7 @@ export const extractFormPage: Extractor = (step, base) => ({
     mode: step.mode === 'ending' ? 'ending' : 'input',
     // `null` inside the declaration is meaningful (theme: null = inherit).
     form: objOr(step.form, null),
-    waitSeconds: num(step.waitSeconds, 3600),
+    waitSeconds: step.waitSeconds == null ? undefined : Number(step.waitSeconds),
     // "Only show this page when…": an expression, '' = always shown.
     when: typeof step.when === 'string' ? step.when : '',
 });
@@ -106,7 +106,11 @@ export const patchFormPage: Patcher = (patch, step, draft) => {
     const ending = draft.mode === 'ending';
     patch.mode = ending ? 'ending' : 'input';
     patch.form = draft.form || null;
-    patch.waitSeconds = ending ? null : clamp(Number(draft.waitSeconds) || 3600, 60, 7 * 24 * 3600);
+    if (ending) patch.waitSeconds = null;
+    else if (draft.waitSeconds == null) patch.waitSeconds = undefined;
+    else if (Number(step.waitSeconds) !== draft.waitSeconds) {
+        patch.waitSeconds = clamp(Math.round(Number(draft.waitSeconds)) || 3600, 60, 7 * 24 * 3600);
+    }
     // Trimmed, at most 2000 characters, and empty means "always shown": `null`, as the server turns it.
     const when = typeof draft.when === 'string' ? draft.when.trim().slice(0, 2000) : '';
     if (when || step.when != null) patch.when = when || null;

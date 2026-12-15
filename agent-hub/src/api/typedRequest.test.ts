@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { apiFetch, apiJson, apiRequest, apiUrl } from './typedRequest';
+import { formRequest, apiFetch, apiJson, apiRequest, apiUrl } from './typedRequest';
 import { RefusedError } from './mutate';
-import { API_BASE } from '../utils/helpers';
+import { API_BASE, setSessionToken } from '../utils/helpers';
 
 // The network is the global fetch that authFetch ends in; authFetch itself (session,
 // client and cache headers) runs for real.
@@ -40,6 +40,21 @@ describe('the request functions', () => {
     });
     afterEach(() => {
         vi.unstubAllGlobals();
+    });
+
+    it('hosted forms carry the embedded session without forcing a session check on refusal', async () => {
+        setSessionToken('iframe-session');
+        try {
+            fetchMock.mockResolvedValue(json(401, {}));
+            const r = await formRequest('GET /api/automation/form/{token}', { params: { token: 'test-id' } });
+            expect(r.status).toBe(401);
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            const [url, init] = sent();
+            expect(url).toBe(API_BASE + '/api/automation/form/test-id');
+            expect(init.headers).toMatchObject({ 'X-Session-Token': 'iframe-session' });
+            expect(init.credentials).toBe('include');
+            expect(init.cache).toBe('no-store');
+        } finally { setSessionToken(null); }
     });
 
     it('sends a GET without a method or a body, as a hand-written authFetch(url) does', async () => {

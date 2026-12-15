@@ -200,6 +200,7 @@ function renewCtx(subs, { session = SAMPLE_SESSION } = {}) {
             updateSubscription: async (id, updates) => { calls.updates.push({ id, updates }); },
             resetSubscriptionFailures: async (id) => { calls.resets.push(id); },
         }),
+        mayReadSource: async () => true,
         loadSession: async () => session,
         escalate: async (sub, threshold, msg) => { calls.escalations.push({ id: sub.id, threshold, msg }); },
     };

@@ -25,6 +25,18 @@ const automation = { id: 'a1', title: 'Collect files', description: '', folderId
 describe('Settings › General', () => {
     beforeEach(() => { authFetch.mockReset(); authFetch.mockImplementation(route); });
 
+    it('displays the server placeholder without saving it as a new name', async () => {
+        const user = userEvent.setup();
+        const onSave = vi.fn();
+        render(withQueryClient(<GeneralSection automation={{ ...automation, title: 'Untitled automation' }} onSave={onSave} />));
+        const field = screen.getByLabelText('Name');
+        expect(field).toHaveValue('');
+        expect(field).toHaveAttribute('placeholder', 'Untitled automation');
+        await user.click(field);
+        await user.tab();
+        expect(onSave).not.toHaveBeenCalled();
+    });
+
     it('saves the name by itself on blur', async () => {
         const user = userEvent.setup();
         const onSave = vi.fn().mockResolvedValue(undefined);

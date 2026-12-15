@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
+import { issueOwner } from './flow/issuePaths';
 import { getScopedGraph } from './flow/flowletScope';
 import type { FlowDefinition } from './flow/types';
 
@@ -16,6 +17,7 @@ export interface FlowletScope {
     scopeKey: string | null;
     setScopeKey: Dispatch<SetStateAction<string | null>>;
     scopedDef: FlowDefinition | null;
+    reviewIssue: (path: string | null) => void;
 }
 
 export interface UseFlowletScopeOptions {
@@ -78,11 +80,28 @@ export default function useFlowletScope({
         onScopeChange?.(scopeKey);
     }, [scopeKey, onScopeChange]);
 
-    // The NDV is per-canvas — a step id is only meaningful within its scope,
-    // so close it when the user drills into / out of a flowlet.
+    const pending = useRef<{ scope: string | null; stepId: string | null } | null>(null);
+    const reviewIssue = useCallback((path: string | null) => {
+        const layer = /^layers\.([a-z][a-z0-9_]*)\./.exec(path || '');
+        const scope = layer?.[1] ?? null;
+        const graph = scopedGraphOf(effectiveDef, scope);
+        if (!graph) return;
+        const stepId = issueOwner(layer ? path?.slice(layer[0].length) : path, graph);
+        if (scope === scopeKey) {
+            setNdvStepId(stepId);
+            return;
+        }
+        pending.current = { scope, stepId };
+        setScopeKey(scope);
+    }, [effectiveDef, scopeKey, setNdvStepId]);
+
+    // IDs are local to a canvas. Only carry a choice across a scope change
+    // when readiness identified a step in that exact destination.
     useEffect(() => {
-        setNdvStepId(null);
+        const choice = pending.current;
+        pending.current = null;
+        setNdvStepId(choice?.scope === scopeKey ? choice.stepId : null);
     }, [scopeKey, setNdvStepId]);
 
-    return { scopeKey, setScopeKey, scopedDef };
+    return { scopeKey, setScopeKey, scopedDef, reviewIssue };
 }

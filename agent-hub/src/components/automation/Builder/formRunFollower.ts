@@ -54,7 +54,10 @@ function viewOfFormState(state: RunFormState | null | undefined, followedId: str
     const runId = state.runId || followedId;
     const { phase } = runPhase({ status: state.status });
     if (phase === 'paused_form') return state.waiting && state.form ? { kind: 'form', runId, stepId: state.stepId ?? null, form: state.form } : null;
-    if (phase === 'paused_approval') return { kind: 'approval', runId, approval: state.pendingApproval ?? null };
+    if (phase === 'paused_approval') {
+        const approval = state.pendingApproval ?? null;
+        return { kind: 'approval', runId, approval: approval && state.canAct !== undefined ? { ...approval, canAct: state.canAct } : approval };
+    }
     if (phase === 'running') return null;
     return { kind: END_VIEW[phase], runId, ending: state.ending ?? null };
 }

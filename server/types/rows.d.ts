@@ -340,7 +340,9 @@ declare namespace DbRow {
         error: string | null;
         external_ref: Json;
         id: string;
+        last_polled_at: Date | null;
         nc_uid: string | null;
+        nudged_at: Date | null;
         organization_id: string | null;
         stage: string | null;
         status: string;
@@ -448,6 +450,22 @@ declare namespace DbRow {
         step_id: string;
         updated_at: Date;
     }
+    /** Row of `automation_event_deliveries`. */
+    interface AutomationEventDeliveries {
+        attempts: number;
+        available_at: Date;
+        claim_id: string | null;
+        id: string;
+        queued_at: Date;
+        sealed_payload: string;
+        subscription_id: string;
+    }
+    /** Row of `automation_event_receipts`. */
+    interface AutomationEventReceipts {
+        fingerprint: string;
+        received_at: Date;
+        subscription_id: string;
+    }
     /** Row of `automation_event_subscriptions`. */
     interface AutomationEventSubscriptions {
         automation_id: string | null;
@@ -517,6 +535,14 @@ declare namespace DbRow {
         submissions: string;
         trigger_step_id: string | null;
     }
+    /** Row of `automation_form_receipts`. */
+    interface AutomationFormReceipts {
+        claim_id: string | null;
+        created_at: Date;
+        proof_hash: string | null;
+        request_hash: string;
+        session_id: string | null;
+    }
     /** Row of `automation_form_scenarios`. */
     interface AutomationFormScenarios {
         answers_json: Json;
@@ -542,6 +568,7 @@ declare namespace DbRow {
         run_id: string | null;
         trigger_headers: Json | null;
         updated_at: Date;
+        visitor_id: string | null;
     }
     /** Row of `automation_form_uploads`. */
     interface AutomationFormUploads {
@@ -552,6 +579,7 @@ declare namespace DbRow {
         form_page_id: string;
         id: string;
         mime_type: string;
+        question_hash: string | null;
         scanned: boolean;
         size_bytes: string;
         storage_key: string;
@@ -636,6 +664,7 @@ declare namespace DbRow {
         parent_step_id: string | null;
         pii_summary: Json | null;
         run_id: string;
+        skipped_reason: string | null;
         started_at: Date | null;
         status: string;
         step_id: string;
@@ -811,6 +840,7 @@ declare namespace DbRow {
         body_sha256: string | null;
         id: string;
         received_at: Date;
+        run_id: string | null;
         status: string;
         webhook_id: string;
     }

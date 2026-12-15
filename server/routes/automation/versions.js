@@ -2,8 +2,8 @@
 // §WS5 #4 — automation version history endpoints, extracted verbatim from
 // routes/automation.js. summariseDefinitionDiff (used only here) moved in.
 //
-// None of these routes reads the query, and the restore reads no body: the
-// version to restore is in the path and nothing else about it is negotiable.
+// The version to restore is in the path. Only an optional precondition on
+// the current draft belongs in the body.
 // Said out loud so that a `?limit=` or a `{ "keepTrigger": true }` that looks
 // like it changes the answer is refused by name rather than ignored.
 //
@@ -33,7 +33,7 @@ const { connectionsChanged } = require('../../automation/ownerOnlyFields');
 const router = express.Router();
 const automationStore = require('../../stores/automationStore');
 // Handoff 5 sharing: `view` reads the history, `edit` restores a version.
-const { makeAutomationAccess, projectForViewer } = require('../../automation/access');
+const { makeAutomationAccess } = require('../../automation/access');
 const automationAccess = makeAutomationAccess({ store: automationStore });
 const { validateDefinition } = require('../../automation/validate');
 const { syncDatatableUsage } = require('../../automation/datatableUsageSync');
@@ -45,13 +45,16 @@ const { syncAppEventSubscription, hasAppEventTrigger, appEventFingerprint } = re
 const formAnswers = require('../../automation/formAnswers');
 const { validateApprovalAssignees } = require('../../automation/approvalService');
 const { editedPinRefusal } = require('../../automation/goLive');
+const { editorDraft, ExpectedRevision } = require('../../usecases/automation/editorDraft');
+const { draftRevision, assertCurrentDraft } = require('../../shared/automation/draftRevision');
 const { validate } = require('../../core/http/validate');
 const { z } = require('../../utils/zod');
 const log = require('../../telemetry/log');
 
 const NoQuery = z.object({}).strict();
-/** No body at all (Express 5 leaves `req.body` undefined then) or an empty one. */
-const NoBody = z.preprocess((v) => (v === undefined || v === null ? {} : v), z.object({}).strict());
+const RestoreBody = z.preprocess(v => v ?? {}, z.object({
+    expectedRevision: ExpectedRevision,
+}).strict());
 const readsNothing = validate({ query: NoQuery });
 
 /**
@@ -132,12 +135,13 @@ router.get('/:id/versions/:versionId', readsNothing, history.getOne);
  * removed since), then writes it back through the regular updateAutomation
  * path so a new version row gets stamped with this user as the author.
  */
-router.post('/:id/versions/:versionId/restore', validate({ body: NoBody, query: NoQuery }), async (req, res) => {
+router.post('/:id/versions/:versionId/restore', validate({ body: RestoreBody, query: NoQuery }), async (req, res) => {
     const userId = req.session.user.id;
     const a = await automationStore.getAutomation(req.params.id);
     if (!a) return res.status(404).json({ error: 'Not found' });
     const access = await automationAccess.guard(req, res, a, 'edit');
     if (!access) return;
+    assertCurrentDraft(a, req.body.expectedRevision);
     // Approvers, subscriptions: the OWNER's, whoever presses Restore.
     const ownerId = a.userId || userId;
     const version = await automationStore.getVersion(req.params.versionId);
@@ -191,6 +195,7 @@ router.post('/:id/versions/:versionId/restore', validate({ body: NoBody, query: 
         hasLive ? { definition: version.definition } : { definition: version.definition, ...columns, nextRunAt }, userId,
         {
             forceVersion: true,
+            expectedRevision: req.body.expectedRevision ?? draftRevision(a),
             allowConnectionsChange: access.role === 'owner',
             versionMeta: {
                 description: `Restored from v${version.version}`,
@@ -225,7 +230,7 @@ router.post('/:id/versions/:versionId/restore', validate({ body: NoBody, query: 
             catch (e) { log.warn(`[automation restore] schedule re-sync failed for ${a.id}: ${/** @type {Error} */ (e).message}`); }
         }
     }
-    res.json({ automation: projectForViewer(updated, access), restoredFromVersion: version.version, ...(answers ? { answers } : {}) });
+    res.json({ automation: editorDraft(updated, access), restoredFromVersion: version.version, ...(answers ? { answers } : {}) });
 });
 
 

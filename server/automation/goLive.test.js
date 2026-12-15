@@ -8,7 +8,7 @@
  *     that is or will be active, refuses a bad or unreachable cron with
  *     `invalid_schedule`, and carries runTimeoutMs and isDraft:false;
  *   - activateCore writes exactly the update set POST /:id/activate writes;
- *   - deactivateCore revokes remote subscriptions BEFORE deleting the rows;
+ *   - deactivateCore writes the pause before revoking remote subscriptions;
  *   - convergeAfterPublish re-registers triggers only on a fingerprint change
  *     of an active automation, runs the usage and KB-source syncs, and never
  *     throws;
@@ -56,7 +56,7 @@ function harness(a, { publishResult } = {}) {
         store,
         agentsFor: async () => null,
         kbFindingsFor: async () => [],
-        permittedApps: async () => new Set(),
+        getIntegrationTools: async () => ({ tools: [] }),
         wakeComplianceReview: (x, reason) => calls.woke.push(reason),
         ensureFormPages: async (id) => calls.forms.push(id),
         ensureAnswersTable: async () => { calls.answers.push(1); return { answers: { datatableId: 'dt1' }, usage: [{ datatableId: 'dt1', stepId: 'trigger:form', mode: 'write', columns: [] }] }; },
@@ -265,12 +265,12 @@ test('activateCore holds the Windmill import gate for every caller (a Solution s
 
 // ── deactivateCore ──────────────────────────────────────────────────
 
-test('deactivateCore revokes (as the owner) before it deletes, then switches off', async () => {
+test('deactivateCore switches off before revoking (as the owner) and deleting', async () => {
     const a = automation({ userId: 'owner', isActive: true });
     const { deps, calls } = harness(a);
     const r = await deactivateCore({ automation: a, actorId: 'editor', deps });
     assert.strictEqual(r.ok, true);
-    assert.deepStrictEqual(calls.order, ['revoke:owner', 'delete', 'update']);
+    assert.deepStrictEqual(calls.order, ['update', 'revoke:owner', 'delete']);
     assert.deepStrictEqual(calls.update[0], { updates: { isActive: false }, actor: 'editor' });
     assert.deepStrictEqual(calls.woke, ['deactivation']);
     assert.strictEqual(r.automation.isActive, false);
@@ -367,7 +367,7 @@ test('checkBeforeLiveCore: KB findings refuse with the route body; the owner and
         deps: {
             agentsFor: async (def, ownerId) => { asked.push(['agents', ownerId]); return null; },
             kbFindingsFor: async (def, opts) => { asked.push(['kb', opts]); return [{ code: 'kb.cross_org' }]; },
-            permittedApps: async () => new Set(),
+            getIntegrationTools: async () => ({ tools: [] }),
         },
     });
     assert.strictEqual(r.ok, false);
@@ -380,7 +380,7 @@ test('checkBeforeLiveCore without organizationId scopes the KB check to the auto
     const r = await checkBeforeLiveCore({
         automation: automation({ userId: 'owner', organizationId: 'org-row' }), definition: MANUAL, ownerId: 'owner',
         deps: {
-            agentsFor: async () => null, permittedApps: async () => new Set(),
+            agentsFor: async () => null, getIntegrationTools: async () => ({ tools: [] }),
             // A same-org KB passes only when the org is known (automationKbCheck's sameOrg).
             kbFindingsFor: async (def, opts) => { asked.push(opts.orgId); return opts.orgId === 'org-row' ? [] : [{ code: 'kb.cross_org' }]; },
         },
@@ -411,7 +411,7 @@ test('checkBeforeLiveCore: a pseudonymise salt variable that holds no value bloc
         vars: {},
     };
     const asked = [];
-    const base = { agentsFor: async () => null, kbFindingsFor: async () => [], permittedApps: async () => new Set() };
+    const base = { agentsFor: async () => null, kbFindingsFor: async () => [], getIntegrationTools: async () => ({ tools: [] }) };
     const missing = await checkBeforeLiveCore({
         automation: automation({ userId: 'owner', projectId: 'p1' }), definition: def, ownerId: 'owner',
         deps: { ...base, knownVarNamesFor: async (d, a) => { asked.push(a.projectId); return new Set(['OTHER']); } },
@@ -428,19 +428,25 @@ test('checkBeforeLiveCore: a pseudonymise salt variable that holds no value bloc
 
 test('checkBeforeLiveCore: the presser\'s session stands in for the owner\'s only when they ARE the owner', async () => {
     const seen = [];
-    const deps = { agentsFor: async () => null, kbFindingsFor: async () => [], permittedApps: async (opts) => { seen.push(opts); return new Set(); } };
     const session = { user: { id: 'owner' }, isAdmin: true };
-    await checkBeforeLiveCore({ automation: automation({ userId: 'owner' }), definition: MANUAL, ownerId: 'owner', session, deps });
-    await checkBeforeLiveCore({ automation: automation({ userId: 'owner' }), definition: MANUAL, ownerId: 'owner', session: { user: { id: 'editor' }, isAdmin: true }, deps });
-    assert.deepStrictEqual(seen[0], { userId: 'owner', session, isAdmin: true });
-    assert.deepStrictEqual(seen[1], { userId: 'owner', session: null, isAdmin: false });
+    const fresh = { user: { id: 'owner' } };
+    const deps = {
+        agentsFor: async () => null, kbFindingsFor: async () => [],
+        getIntegrationTools: async opts => { seen.push(opts); return { tools: [] }; },
+        resolveUserSession: async id => { assert.strictEqual(id, 'owner'); return fresh; },
+    };
+    const definition = { ...MANUAL, steps: [{ id: 's1', type: 'integration_action', tool: 'demo', inputs: {} }] };
+    await checkBeforeLiveCore({ automation: automation({ userId: 'owner' }), definition, ownerId: 'owner', session, deps });
+    await checkBeforeLiveCore({ automation: automation({ userId: 'owner' }), definition, ownerId: 'owner', session: { user: { id: 'editor' }, isAdmin: true }, deps });
+    assert.deepStrictEqual(seen[0], { userId: 'owner', session, isAdmin: true, automationStep: true });
+    assert.deepStrictEqual(seen[1], { userId: 'owner', session: fresh, isAdmin: false, automationStep: true });
 });
 
 test('checkBeforeLiveCore: the AI Act refusal comes back as `raise`, and refusalError makes it the HttpError', async () => {
     const r = await checkBeforeLiveCore({
         automation: automation(), definition: MANUAL, ownerId: 'u1',
         deps: {
-            agentsFor: async () => null, kbFindingsFor: async () => [], permittedApps: async () => new Set(),
+            agentsFor: async () => null, kbFindingsFor: async () => [], getIntegrationTools: async () => ({ tools: [] }),
             aiActState: async () => ({ required: true, status: 'missing' }),
             aiActCheck: { gateRefusal: (s) => (s.status === 'missing' ? { status: 409, code: 'ai_act_check_required', message: 'Check first.', details: { aiAct: s } } : null) },
         },
@@ -456,8 +462,84 @@ test('checkBeforeLiveCore: the AI Act refusal comes back as `raise`, and refusal
 test('checkBeforeLiveCore: a valid definition passes with its warnings', async () => {
     const r = await checkBeforeLiveCore({
         automation: automation(), definition: MANUAL, ownerId: 'u1',
-        deps: { agentsFor: async () => null, kbFindingsFor: async () => [], permittedApps: async () => new Set() },
+        deps: { agentsFor: async () => null, kbFindingsFor: async () => [], getIntegrationTools: async () => ({ tools: [] }) },
     });
     assert.strictEqual(r.ok, true, JSON.stringify(r));
     assert.ok(Array.isArray(r.warnings));
+});
+
+const ownerSession = { user: { id: 'u1' } };
+const action = { id: 's1', type: 'integration_action', tool: 'calendar_list', inputs: {} };
+const failedLookup = async () => { throw new Error('internal detail'); };
+
+test('an incomplete tool or agent check cannot publish or change registrations', async () => {
+    for (const step of [action, { id: 's1', type: 'ai_step', agentId: 'a', prompt: 'Hi' }]) {
+        const a = automation({ definition: { ...MANUAL, steps: [step] } });
+        const { calls, deps } = harness(a);
+        const r = await activateCore({ automation: a, actorId: a.userId, session: ownerSession,
+            deps: { ...deps, getIntegrationTools: failedLookup } });
+        assert.strictEqual(r.status, 503, JSON.stringify(r));
+        assert.strictEqual(r.body.code, 'automation_access_unavailable');
+        assert.ok(!JSON.stringify(r.body).includes('internal detail'));
+        assert.strictEqual(calls.publish.length + calls.update.length + calls.subs.length, 0);
+    }
+});
+
+function verifyLive(definition, deps) {
+    return checkBeforeLiveCore({ automation: automation(), definition, session: ownerSession,
+        deps: { agentsFor: async () => new Set(), kbFindingsFor: async () => [], ...deps } });
+}
+
+test('a plain automation never needs the integrations or connections catalog', async () => {
+    const r = await verifyLive(MANUAL, { getIntegrationTools: failedLookup, userStore: { getUser: failedLookup } });
+    assert.ok(r.ok, JSON.stringify(r));
+});
+
+test('built-in approval events remain available without an integration lookup', async () => {
+    const trigger = { id: 't1', kind: 'app_event', appEvent: { provider: 'approvals', event: 'approval.requested' } };
+    const r = await verifyLive({ ...MANUAL, trigger }, { getIntegrationTools: failedLookup });
+    assert.ok(r.ok, JSON.stringify(r));
+});
+
+test('only resolved actions pass and the granted action schema supplies required inputs', async () => {
+    const definition = { ...MANUAL, steps: [action] };
+    const wrong = await verifyLive(definition, { getIntegrationTools: async () => ({ tools: [{ function: { name: 'calendar_add' } }] }) });
+    assert.ok(wrong.body.details.some(e => e.code === 'integration_action.tool_unknown'));
+    const tools = [{ function: { name: 'calendar_list', parameters: { required: ['day'] } } }];
+    const missing = await verifyLive(definition, { getIntegrationTools: async () => ({ tools }) });
+    assert.ok(missing.body.details.some(e => e.code === 'integration_action.param_missing'));
+    const ok = await verifyLive({ ...MANUAL, steps: [{ ...action, inputs: { day: 'today' } }] }, { getIntegrationTools: async () => ({ tools }) });
+    assert.ok(ok.ok, JSON.stringify(ok));
+});
+
+test('one catalog check covers the main trigger and every additional event at its own path', async () => {
+    const tool = { function: { name: 'agenda' } };
+    const trigger = { id: 't1', kind: 'app_event', appEvent: { provider: 'nextcloud', event: 'calendar.event.changed' } };
+    const def = { ...MANUAL, trigger };
+    let reads = 0;
+    const deps = {
+        getIntegrationTools: async () => { reads++; return { tools: [tool] }; },
+        toolRegistry: { TOOL_REGISTRY: [{ app: 'nextcloud-calendar' }], loadTools: () => [tool] },
+    };
+    const ok = await verifyLive(def, deps);
+    assert.ok(ok.ok, JSON.stringify(ok));
+    const mail = { ...trigger, id: 't2', appEvent: { provider: 'nextcloud', event: 'mail.new' } };
+    const refused = await verifyLive({ ...def, triggers: [mail] }, deps);
+    assert.strictEqual(reads, 2);
+    assert.strictEqual(refused.status, 400);
+    assert.ok(refused.body.details.some(e => e.code === 'trigger.app_event_unavailable' && e.path === 'triggers[0].appEvent.event'));
+    const unavailable = await verifyLive(GMAIL('mail'), deps);
+    assert.ok(unavailable.body.details.some(e => e.path === 'trigger.appEvent.event'));
+});
+
+test('inaccessible saved HTTP credentials block activation and an outage is retryable', async () => {
+    const step = { id: 's1', type: 'http_request', url: 'https://api.example.com', auth: { connectionId: 'c1' } };
+    const definition = { ...MANUAL, steps: [step] };
+    const userStore = { getUser: async () => ({ organizationId: 'org', groups: ['g'] }) };
+    const connectionStore = { resolveOrgId: id => id, listAccessibleConnections: async () => [] };
+    const denied = await verifyLive(definition, { userStore, connectionStore });
+    assert.strictEqual(denied.status, 400);
+    assert.ok(denied.body.details.some(e => e.code === 'http_request.auth_connection_unknown' && e.severity === 'error'));
+    const offline = await verifyLive(definition, { userStore: { getUser: failedLookup }, connectionStore });
+    assert.strictEqual(offline.status, 503);
 });

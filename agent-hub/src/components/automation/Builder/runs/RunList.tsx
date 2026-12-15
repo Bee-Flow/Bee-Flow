@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { RunRowData } from '@/api/queries/automation/runs';
-import { RunsRequestError, retriedRunId, useFindFailedStep, useRemindApproval, useRetryRun } from '@/api/queries/automation/runs';
-import { runStartRefusal } from '@/api/queries/automation/runAccess';
+import { RunsRequestError, useFindFailedStep, useRemindApproval } from '@/api/queries/automation/runs';
+import useRepeatRun from './useRepeatRun';
 import { toast } from '@/components/shared/Toast';
 import { groupRunsByDay } from './runOutcome';
 import RunRow from './RunRow';
@@ -39,6 +39,9 @@ interface RunListProps {
     runs: RunRowData[];
     loading: boolean;
     failed: boolean;
+    paging?: boolean;
+    failedPage?: boolean;
+    onNext?: () => void;
     /** Read the list again after a failed read. */
     onReload?: () => void;
     selectedRunId: string | null;
@@ -48,47 +51,11 @@ interface RunListProps {
 
 /** The runs, one group per day, each row with its own next move. */
 export default function RunList({
-    automationId, runs, loading, failed, onReload, selectedRunId, onOpenRun, onOpenEditor,
+    automationId, runs, loading, failed, paging, failedPage, onNext, onReload, selectedRunId, onOpenRun, onOpenEditor,
 }: RunListProps) {
     const { t, locale } = useTranslation();
     const groups = useMemo(() => groupRunsByDay(t, runs, locale), [t, runs, locale]);
-    const retry = useRetryRun(automationId);
-    const remind = useRemindApproval();
-    const [busyId, setBusyId] = useState<string | null>(null);
-    const findFailedStep = useFindFailedStep();
-
-    // Fix = the Editor, with the drawer open on the step that stopped the run.
-    const onFix = async (run: RunRowData) => {
-        setBusyId(run.id);
-        const stepId = await findFailedStep(run);
-        setBusyId(null);
-        onOpenEditor?.(stepId);
-    };
-
-    const onRetry = async (run: RunRowData) => {
-        setBusyId(run.id);
-        try {
-            const res = await retry.mutateAsync(run.id);
-            const next = retriedRunId(res);
-            if (next) onOpenRun(next);
-            else toast.info(t('runs.tab.retry_pending', 'Started again. It shows up in the list in a moment.'));
-        } catch (e) {
-            toast.error(runStartRefusal(t, e) || t('runs.tab.retry_failed', 'Could not start the run again.'));
-        } finally {
-            setBusyId(null);
-        }
-    };
-    const onRemind = async (run: RunRowData) => {
-        setBusyId(run.id);
-        try {
-            await remind.mutateAsync(run);
-            toast.success(t('runs.tab.reminder_sent', 'Reminder sent.'));
-        } catch (e) {
-            remindRefused(t, e);
-        } finally {
-            setBusyId(null);
-        }
-    };
+    const { onFix, onRetry, onRemind, busyId } = useRunActions({ automationId, onOpenRun, onOpenEditor });
 
     if (loading) {
         return <div className="px-4 py-6 text-xs text-[var(--text-tertiary)]">{t('runs.tab.loading', 'Loading runs…')}</div>;
@@ -120,7 +87,7 @@ export default function RunList({
                             run={run}
                             first={i === 0}
                             selected={run.id === selectedRunId}
-                            busy={busyId === run.id}
+                            busy={busyId != null}
                             onOpen={onOpenRun}
                             onFix={onFix}
                             onRetry={onRetry}
@@ -129,6 +96,43 @@ export default function RunList({
                     ))}
                 </div>
             ))}
+            {onNext && <div role="listitem" className="p-3 text-center border-t border-[var(--border-default)] text-xs">
+                {failedPage && <p role="alert" className="mb-2 text-[var(--error-ink)]">{t('automation_canvas.older_failed', 'Could not load older runs.')}</p>}
+                <button type="button" onClick={onNext} disabled={paging}
+                    className="w-full font-medium border rounded-lg border-[var(--border-default)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] px-3 py-2 disabled:opacity-60">
+                    {paging ? t('runs.tab.loading', 'Loading runs…') : t('automation_canvas.load_runs', 'Load older runs')}
+                </button>
+            </div>}
         </div>
     );
+}
+
+function useRunActions({ automationId, onOpenRun, onOpenEditor }: Pick<RunListProps, 'automationId' | 'onOpenRun' | 'onOpenEditor'>) {
+    const { t } = useTranslation();
+    const { onRetry, repeatingId } = useRepeatRun(automationId, onOpenRun);
+    const remind = useRemindApproval();
+    const [busyId, setBusyId] = useState<string | null>(null);
+    const findFailedStep = useFindFailedStep();
+
+    // Fix = the Editor, with the drawer open on the step that stopped the run.
+    const onFix = async (run: RunRowData) => {
+        setBusyId(run.id);
+        const stepId = await findFailedStep(run);
+        setBusyId(null);
+        onOpenEditor?.(stepId);
+    };
+
+    const onRemind = async (run: RunRowData) => {
+        setBusyId(run.id);
+        try {
+            await remind.mutateAsync(run);
+            toast.success(t('runs.tab.reminder_sent', 'Reminder sent.'));
+        } catch (e) {
+            remindRefused(t, e);
+        } finally {
+            setBusyId(null);
+        }
+    };
+
+    return { onFix, onRetry, onRemind, busyId: repeatingId ?? busyId };
 }

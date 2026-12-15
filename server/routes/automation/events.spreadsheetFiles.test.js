@@ -55,6 +55,7 @@ patch(configStore, 'getSecret', async (k) => (k === `connector_tenant_key_${ORG.
 patch(automationStore, 'getSubscriptionsForUserAndEvent', async () => { order.push('stamp'); return []; });
 patch(automationStore, 'getSubscriptionByExternalRef', async (provider, ref) => SUBS[ref] || null);
 patch(automationStore, 'updateSubscription', async (id, updates) => { order.push('due'); subUpdates.push({ id, updates }); return true; });
+patch(triggerBus, 'dispatchToSubscription', (sub, e) => { dispatched.push({ id: sub.id, ...e }); });
 patch(triggerBus, 'dispatchEvent', async (e) => { order.push('dispatch'); dispatched.push(e); });
 patch(spreadsheetEvents, 'onFileEvent', (a) => { order.push('onFileEvent'); fileEvents.push(a); return onFileEventImpl(a); });
 patch(spreadsheetEvents, 'onProviderHint', (a) => { order.push('onProviderHint'); hints.push(a); return onProviderHintImpl(a); });
@@ -232,6 +233,7 @@ test('a notification without a resolved subscription hints nobody', async () => 
     SUBS.sub2 = { id: 's2', userId: 'u1', eventType: 'mail.new', clientState: 'cs' };
     await graphPush([{ subscriptionId: 'sub2', clientState: 'cs' }]);
     await settle();
+    assert.deepStrictEqual(dispatched, [{ id: 's2', provider: 'msgraph', event: 'mail.new', payload: { subscriptionId: 'sub2', mailbox: 'me' } }]);
     assert.deepStrictEqual(hints, []);
 });
 

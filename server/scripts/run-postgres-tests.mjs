@@ -47,7 +47,13 @@ export const FILES = [
     'stores/automationStore.claim.test.js',
     // Additional schedule triggers: claim and advance.
     'stores/automationStore.schedules.test.js',
+    // Approval decisions and Nextcloud Talk polling across workers.
+    'stores/automationStore.approvals.test.js',
     'stores/automationStore.builderSessionSync.test.js',
+    'stores/automationStore.liveRegistration.test.js',
+    'stores/automationStore.webhookAdmission.test.js',
+    'stores/automationStore.eventDelivery.test.js',
+    'core/integrations/ncScope.automation.test.js',
     // Upload/ingest state machine: exclusive ingest claims, the quota sum.
     'stores/datasetFileStore.test.js',
     // Knowledge-base sources: claimDue, stuck and stale claims, cascades.

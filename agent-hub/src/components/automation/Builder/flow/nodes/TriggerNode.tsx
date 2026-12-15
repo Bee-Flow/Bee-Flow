@@ -1,30 +1,17 @@
-import { Stethoscope } from 'lucide-react';
+import { Globe2, Stethoscope } from 'lucide-react';
 import React from 'react';
 import IntegrationLogo from './IntegrationLogo';
 import StepNodeBase, { NodeChip } from './StepNodeBase';
 import useTranslation from '@/hooks/useTranslation';
 import { appRefDisplay, triggerAppRef, useAppRefLabel } from '../appRefLabel';
-import { humanizeFieldKey } from '../displayHelpers';
+import { eventCaption, sourceIntegration } from '../eventNames';
 import { nodeTypeLabel } from '../nodeDefs';
 import { describeCron } from '../scheduleBuilderUtils';
 import { TRIGGER_ICONS, triggerIconKey } from '../triggerIcons';
-import { APP_EVENT_TYPE_LABEL, triggerTypeLabel } from '../triggerLabels';
+import { triggerName, triggerTypeLabel } from '../triggerLabels';
 import type { AppRef } from '@/components/admin/Studio/AppStudio/inspector/appDefinition';
-import type { AppEventConfig, AppEventFilter, StepNodeProps, SummaryText, TFn } from './nodeProps';
-
-/**
- * Trigger provider id → integration id used by INTEGRATION_META.
- * Map only providers whose event surface is a brand the user recognises;
- * `manual` / `schedule` / `webhook` triggers stay on lucide glyphs.
- */
-const PROVIDER_TO_INTEGRATION: Record<string, string> = {
-    'gmail':            'gmail',
-    'google-calendar':  'google_calendar',
-    'google-drive':     'google_drive',
-    'msgraph':          'outlook',
-    'github':           'github',
-    'nextcloud':        'nextcloud',
-};
+import { eventFilterSummary } from './eventFilterSummary';
+import type { StepNodeProps, SummaryText, TFn } from './nodeProps';
 
 export default function TriggerNode({ id, data }: StepNodeProps) {
     const { step, runStep, issues, onAddAfter, onDiagnose } = data;
@@ -39,15 +26,15 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
     const appRef = triggerAppRef({ trigger: step });
     const appRefRecord = useAppRefLabel(kind === 'app_trigger' ? appRef : null);
 
-    const kindLabel = triggerTypeLabel(step);
+    const event = eventCaption(step, t);
+    const kindLabel = event?.full || triggerTypeLabel(step, t);
     const Icon = TRIGGER_ICONS[triggerIconKey({ kind, appEvent: step.appEvent })];
     const providerIntegration = (kind === 'app_event' && step.appEvent?.provider)
-        ? PROVIDER_TO_INTEGRATION[step.appEvent.provider] || null
+        ? sourceIntegration(step.appEvent.provider, step.appEvent.event)
         : null;
 
     const cron = step.schedule?.cron;
     const tz = step.schedule?.tz;
-    const filter = step.appEvent?.filter || null;
 
     // The one summary line under the name, per kind. Chips where the values
     // are discrete (a cadence and its timezone, a tool's parameters), plain
@@ -57,28 +44,31 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
         // "Every day at 09:00", not `0 9 * * *`. A schedule the author can't
         // read at a glance is a schedule they can't check.
         sub = cron ? (
-            <span className="inline-flex items-center gap-1">
-                <NodeChip title={cron}>{describeCron(cron, { t })}</NodeChip>
-                {tz && <NodeChip>{tz}</NodeChip>}
+            <span className="inline-flex max-w-full items-center gap-1">
+                <NodeChip title={cron}><span className="truncate">{describeCron(cron, { t })}</span></NodeChip>
+                {tz && (
+                    <span className="inline-flex shrink-0">
+                        <NodeChip title={tz}>
+                            {tz.length > 5 && <Globe2 size={12} aria-hidden />}
+                            <span className={tz.length > 5 ? 'sr-only' : undefined}>{tz}</span>
+                        </NodeChip>
+                    </span>
+                )}
             </span>
         ) : { muted: t('automation_library.no_schedule', 'no schedule yet') };
     } else if (kind === 'app_event') {
-        const chips = filter && Object.keys(filter).length > 0 ? summariseFilter(filter, step.appEvent).slice(0, 2) : [];
-        const eventId = step.appEvent ? `${step.appEvent.provider}.${step.appEvent.event}` : '';
-        sub = step.appEvent ? (
-            <span className="inline-flex items-center gap-1">
-                {/* "New email (Gmail)", not `gmail.mail.new`. The trigger card is
-                    the FIRST card anyone ever sees on a canvas, and it was
-                    opening with a dotted id in monospace — which reads as
-                    configuration the author is supposed to already understand,
-                    on the one card that should be telling them in plain words
-                    what starts this automation. Same move the schedule branch
-                    above makes with its cron pattern.
-                    The id is demoted, never deleted: it stays on the tooltip,
-                    because it is the string you need when a subscription
-                    misbehaves and the one you search the logs for. */}
-                <span title={eventId}>{appEventText(step.appEvent)}</span>
-                {chips.map(({ key, label }) => <NodeChip key={key} title={key}>{label}</NodeChip>)}
+        const summary = eventFilterSummary(step.appEvent, t);
+        sub = event ? (
+            <span className="inline-flex max-w-full items-center gap-1">
+                <span className="min-w-0 truncate" title={event.key}>{event.automatic ? event.source : event.full}</span>
+                {summary && (
+                    <span className="inline-flex min-w-0 max-w-[49%] shrink-0">
+                        <NodeChip title={summary.title}>
+                            <span className="truncate">{summary.label}</span>
+                            {summary.title !== summary.label && <span className="sr-only">{summary.title}</span>}
+                        </NodeChip>
+                    </span>
+                )}
             </span>
         ) : { muted: t('automation_library.no_event', 'no event chosen yet') };
     } else if (kind === 'agent_call') {
@@ -90,7 +80,7 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
             <span className="inline-flex items-center gap-1">
                 <NodeChip title={t('automations.trigger_node.tool_name', 'Tool name')}><span className="font-mono">{truncate(toolName, 22)}</span></NodeChip>
                 {names.slice(0, 3).map((n) => (
-                    <NodeChip key={n} title={required.includes(n) ? `${n} (required)` : n}>
+                    <NodeChip key={n} title={required.includes(n) ? `${n} (${t('automation_canvas.param_required', 'required')})` : n}>
                         {n}{required.includes(n) ? '*' : ''}
                     </NodeChip>
                 ))}
@@ -105,7 +95,7 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
         const max = kind === 'app_trigger' ? 3 : 4;
         const params = Array.isArray(step.params) ? step.params : [];
         const paramChips = params.slice(0, max).map((p) => (
-            <NodeChip key={p.name} title={`${p.name}${p.required ? ' (required)' : ''}${p.type === 'file' ? ' (file)' : ''}`}>
+            <NodeChip key={p.name} title={`${p.name}${p.required ? ` (${t('automation_canvas.param_required', 'required')})` : ''}${p.type === 'file' ? ` (${t('automation_canvas.param_file', 'file')})` : ''}`}>
                 {p.name}{p.required ? '*' : ''}
             </NodeChip>
         ));
@@ -154,9 +144,9 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
             onMouseDown={(e) => e.stopPropagation()}
             aria-label={t('automations.trigger_node.diagnose', 'Diagnose')}
             title={t('automations.trigger_node.probe_the_trigger_pipeline_subscription_credentials', 'Probe the trigger pipeline (subscription, credentials, filter match)')}
-            className="h-5 w-5 rounded-md flex items-center justify-center text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]"
+            className="nodrag nopan size-6 rounded-md flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
         >
-            <Stethoscope size={11} />
+            <Stethoscope size={14} aria-hidden />
         </button>
     ) : null;
 
@@ -171,12 +161,12 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
             // generic "TRIGGER" is true of every one of the eight kinds and so
             // tells the reader nothing; this card is the one place where what
             // starts the automation is a thing in another product surface.
-            typeLabel={kind === 'app_trigger' ? t('automations.trigger.app_button', 'Button in an app') : nodeTypeLabel('trigger')}
+            typeLabel={kind === 'app_trigger' ? t('automations.trigger.app_button', 'Button in an app') : nodeTypeLabel('trigger', t)}
             help={kindLabel}
             // An unnamed trigger is called by its kind: triggerTypeLabel already
             // reads "Manual trigger", so appending the word gave "Manual trigger
             // trigger".
-            name={step.label || kindLabel}
+            name={event?.automatic ? event.name : step.label ? triggerName(step, t) : kindLabel}
             sub={sub}
             badges={badges}
             runStep={runStep}
@@ -224,114 +214,6 @@ function AppRefPlace({ record, appRef, t }: { record: unknown; appRef: AppRef | 
             {d.appText} · {screen}{' · '}
         </span>
     );
-}
-
-/**
- * What this app event is CALLED, for the one summary line under the name.
- *
- * The curated names live in ../triggerLabels next to every other trigger
- * string (BFSF-339) — the very table the node-config header already reads —
- * so an event can never end up with two different names in two places.
- *
- * An event that table has never heard of (a provider added after it was last
- * touched) falls back to a humanised form of its OWN id rather than an
- * invented name: "Mail new (Gmail)" is clumsy, but it is true, and a
- * made-up label on a trigger is worse than a clumsy one — nobody can check it.
- */
-function appEventText(appEvent: AppEventConfig | null | undefined): string {
-    const provider = appEvent?.provider || '';
-    const event = appEvent?.event || '';
-    const curated = APP_EVENT_TYPE_LABEL[`${provider}.${event}`];
-    if (curated) return curated;
-    const eventWords = humanizeFieldKey(event);
-    const providerWords = humanizeFieldKey(provider);
-    if (eventWords && providerWords) return `${eventWords} (${providerWords})`;
-    return eventWords || providerWords || `${provider}.${event}`;
-}
-
-/**
- * Render the trigger filter as readable chips. Per-provider branches
- * keep the language idiomatic — "labels: Label_3" reads naturally for a
- * Gmail user but would be confusing in a Drive trigger.
- */
-function summariseFilter(filter: AppEventFilter, appEvent: AppEventConfig | null | undefined): Array<{ key: string; label: string }> {
-    const provider = appEvent?.provider;
-    const event = appEvent?.event;
-    const key = `${provider}.${event}`;
-
-    const out: Array<{ key: string; label: string }> = [];
-    const push = (k: string, label: string) => out.push({ key: k, label });
-
-    // Gmail (mail.new + label.added share most fields)
-    if (provider === 'gmail') {
-        if (filter.labelId)          push('labelId',         `label: ${truncate(filter.labelId, 18)}`);
-        if (filter.from)              push('from',            `from: ${truncate(filter.from, 22)}`);
-        if (filter.to)                push('to',              `to: ${truncate(filter.to, 22)}`);
-        if (filter.cc)                push('cc',              `cc: ${truncate(filter.cc, 22)}`);
-        if (filter.subjectContains)   push('subjectContains', `subject ~ "${truncate(filter.subjectContains, 18)}"`);
-        if (filter.subjectRegex)      push('subjectRegex',    `subject /${truncate(filter.subjectRegex, 16)}/`);
-        if (Array.isArray(filter.labelIds) && filter.labelIds.length)
-            push('labelIds', `labels: ${filter.labelIds.slice(0, 2).join(',')}${filter.labelIds.length > 2 ? '+' + (filter.labelIds.length - 2) : ''}`);
-        if (Array.isArray(filter.excludeLabelIds) && filter.excludeLabelIds.length)
-            push('excludeLabelIds', `not: ${filter.excludeLabelIds.slice(0, 2).join(',')}`);
-        if (filter.hasAttachment === true)   push('hasAttachment',   'has attachment');
-        if (filter.excludeFromSelf === true) push('excludeFromSelf', 'not sent by me');
-        if (typeof filter.maxAgeMinutes === 'number') push('maxAgeMinutes', `≤ ${filter.maxAgeMinutes}m old`);
-        return out;
-    }
-
-    if (provider === 'google-calendar') {
-        if (typeof filter.leadMinutes === 'number') push('leadMinutes', `≤ ${filter.leadMinutes}m before`);
-        if (filter.calendarId && filter.calendarId !== 'primary')
-            push('calendarId', `cal: ${truncate(filter.calendarId, 14)}`);
-        if (filter.statusEquals)             push('statusEquals',          `status: ${filter.statusEquals}`);
-        if (filter.attendeeEmailContains)    push('attendeeEmailContains', `attendee ~ ${truncate(filter.attendeeEmailContains, 16)}`);
-        if (filter.includeAllDay === true)   push('includeAllDay',         'incl. all-day');
-        return out;
-    }
-
-    if (provider === 'google-drive') {
-        if (filter.folderId)        push('folderId',        `folder: ${truncate(filter.folderId, 16)}`);
-        if (filter.mimeType)        push('mimeType',        truncate(filter.mimeType.split('/').pop() || filter.mimeType, 14));
-        if (filter.nameContains)    push('nameContains',    `name ~ "${truncate(filter.nameContains, 14)}"`);
-        if (filter.excludeOwnUploads === true) push('excludeOwnUploads', 'not uploaded by me');
-        return out;
-    }
-
-    if (provider === 'nextcloud') {
-        if (key === 'nextcloud.file.new' || key === 'nextcloud.file.changed') {
-            if (filter.inFolder)     push('inFolder',     `in ${truncate(filter.inFolder, 18)}`);
-            if (filter.extension)    push('extension',    `.${String(filter.extension).replace(/^\./, '')}`);
-            if (filter.nameContains) push('nameContains', `name ~ "${truncate(filter.nameContains, 14)}"`);
-            if (filter.excludeOwnUploads === true) push('excludeOwnUploads', 'not by me');
-            return out;
-        }
-        if (key === 'nextcloud.share.received') {
-            if (filter.actorEquals)  push('actorEquals',  `from: ${truncate(filter.actorEquals, 16)}`);
-            if (filter.kindEquals)   push('kindEquals',   filter.kindEquals);
-            if (filter.nameContains) push('nameContains', `name ~ "${truncate(filter.nameContains, 14)}"`);
-            return out;
-        }
-        if (key === 'nextcloud.activity.new') {
-            if (filter.type)              push('type',              `type: ${truncate(filter.type, 16)}`);
-            if (filter.objectNameContains) push('objectNameContains', `obj ~ ${truncate(filter.objectNameContains, 14)}`);
-            if (filter.actorEquals)       push('actorEquals',       `actor: ${truncate(filter.actorEquals, 16)}`);
-            return out;
-        }
-        if (key === 'nextcloud.notification.new') {
-            if (filter.app)             push('app',             `app: ${truncate(filter.app, 16)}`);
-            if (filter.subjectContains) push('subjectContains', `subject ~ "${truncate(filter.subjectContains, 14)}"`);
-            return out;
-        }
-    }
-
-    // Unknown provider — fall back to dumping each key.
-    for (const k of Object.keys(filter)) {
-        const v = filter[k];
-        if (v == null || v === '' || (Array.isArray(v) && v.length === 0)) continue;
-        out.push({ key: k, label: `${k}: ${truncate(String(v), 18)}` });
-    }
-    return out;
 }
 
 function truncate(s: string | number | null | undefined, n: number): string {

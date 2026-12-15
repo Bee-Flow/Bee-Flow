@@ -77,7 +77,7 @@ function describeParamsTrigger(trigger: FlowNode, kind: string): VariableGroup {
     const params = Array.isArray(trigger.params) ? trigger.params : [];
     const label = kind === 'app_trigger'
         ? t('mobile.flow.group.studio_app_inputs', 'Studio App inputs')
-        : t('mobile.flow.group.flowlet_input', 'Flowlet input');
+        : t('automations.trigger_type.layer_input', 'Flowlet input');
     return {
         id: trigger.id,
         label,
@@ -123,7 +123,7 @@ function triggerLabel(tr: FlowNode): string {
     if (k === 'schedule') return t('mobile.flow.group.trigger_schedule', 'Trigger (schedule)');
     if (k === 'webhook') return t('mobile.flow.group.trigger_webhook', 'Trigger (webhook)');
     if (k === 'form') return t('mobile.flow.group.trigger_form', 'Trigger (form)');
-    if (k === 'layer_input') return t('mobile.flow.group.flowlet_input', 'Flowlet input');
+    if (k === 'layer_input') return t('automations.trigger_type.layer_input', 'Flowlet input');
     if (k === 'app_trigger') return t('mobile.flow.group.trigger_studio_app', 'Trigger (Studio App)');
     if (k === 'agent_call') return t('mobile.flow.group.trigger_agent_call', 'Trigger (agent call)');
     if (k === 'app_event' && tr.appEvent) {

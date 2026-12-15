@@ -14,17 +14,49 @@ const { PERSON_FACING_SQL } = require('./personFacing.mts');
  * COALESCE on both sides so rows written before the column existed still match
  * themselves and behave exactly as they did.
  */
-const JOURNEY_LATERAL = `
-    LEFT JOIN LATERAL (
-        SELECT l.id, l.status, l.finished_at, l.summary, l.error, l.error_class, l.handled_error_count, l.outcome_json
+const JOURNEY_TAIL = `
           FROM automation_runs l
          WHERE COALESCE(l.root_run_id, l.id) = COALESCE(r.root_run_id, r.id)
+           AND l.automation_id = r.automation_id AND l.user_id = r.user_id
          ORDER BY l.started_at DESC NULLS LAST, l.id DESC
-         LIMIT 1
+         LIMIT 1`;
+
+const JOURNEY_LATERAL = `
+    LEFT JOIN LATERAL (
+        SELECT l.id, l.status, l.finished_at, l.summary, l.error, l.error_class, l.handled_error_count, l.outcome_json,
+               l.awaiting_step_id, l.awaiting_step_expires_at, l.cancel_requested
+        ${JOURNEY_TAIL}
     ) j ON TRUE`;
 
 // Only journey heads are listed; the continuations fold into them.
 const JOURNEY_HEAD_ONLY = '(r.root_run_id IS NULL OR r.root_run_id = r.id)';
+
+// A successful single-step trial or "run up to here" is not a workflow
+// test. Shared by the draft library and the activation checklist.
+const WORKFLOW_TEST_HEAD = `${JOURNEY_HEAD_ONLY}
+            AND (r.is_test OR r.mode = 'dry_run')
+            AND r.trigger_kind IS DISTINCT FROM 'manual_step'
+            AND (r.run_profile->>'origin') IS DISTINCT FROM 'builder_step'
+            AND (r.run_profile->>'stopAfterStepId') IS NULL`;
+
+// The head provides the start, version and kind. Only after that one indexed
+// lookup do we need the journey tail. No payload, summary or step data. The
+// activation checklist independently considers only FINISHED tests.
+function reportedStatusSql(alias) {
+    return `CASE WHEN ${alias}.status = 'success' AND ${alias}.outcome_json->>'code' = 'partial' THEN 'partial' ELSE ${alias}.status END`;
+}
+const DRAFT_TEST = `CASE WHEN a.live_version IS NULL AND a.last_run_at IS NULL THEN (
+    SELECT jsonb_build_object('id', r.id, 'mode', r.mode, 'version', r.version, 'startedAt', r.started_at,
+           'status', (SELECT ${reportedStatusSql('l')} ${JOURNEY_TAIL}))
+      FROM (
+        SELECT r.id, r.root_run_id, r.automation_id, r.user_id, r.mode, r.version, r.started_at
+          FROM automation_runs r
+         WHERE r.automation_id = a.id AND r.user_id = a.user_id AND r.started_at IS NOT NULL
+           AND ${WORKFLOW_TEST_HEAD}
+         ORDER BY r.started_at DESC, r.id DESC
+         LIMIT 1
+      ) r
+    ) END`;
 
 /**
  * The ORGANISATION scope's join and predicate (Track H2).
@@ -152,4 +184,4 @@ function buildRunFilterWhere(scope, filters = {}, startIdx = 1) {
     return { clause: clauses.join(' AND '), params, nextIdx: i, joinUsers };
 }
 
-module.exports = { JOURNEY_LATERAL, JOURNEY_HEAD_ONLY, ORG_SCOPE_JOIN, buildRunFilterWhere };
+module.exports = { reportedStatusSql, DRAFT_TEST, WORKFLOW_TEST_HEAD, JOURNEY_LATERAL, JOURNEY_HEAD_ONLY, ORG_SCOPE_JOIN, buildRunFilterWhere };

@@ -46,7 +46,9 @@ export function useDesignerList({ designer: d, library, automationsAllowed, onPi
             onPickFromSwitcher({ id: a.id });
             d.setBuilderInitialTab('history');
         } : undefined,
-        onToggleActive: () => library.toggleAutomation(a),
+        // The open editor owns any unsaved changes and has its own live controls.
+        onToggleActive: (d.builderAutomationId || d.liveAutomationId) === a.id
+            ? undefined : () => library.toggleAutomation(a),
         onDuplicate: () => library.duplicateAutomation(a),
         onExportJson: () => library.exportAutomationJson(a),
         onMoveToFolder: () => d.setMovingAutomation(a),

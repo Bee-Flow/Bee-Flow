@@ -1,4 +1,5 @@
 import type React from 'react';
+import type { TFn } from '../../nodes/nodeProps';
 import { useTranslation } from '@/hooks/useTranslation';
 
 // "Ask this only once per run" — the tick shared by the integration_action and
@@ -61,21 +62,43 @@ interface AskOnceRowProps {
  * or an action it does not know): do not claim either way, leave the toggle
  * usable and let the validator have the last word.
  */
-function askOnceAvailability(action: AskOnceAction | null | undefined, appLabel?: string | null): AskOnceAvailability {
+function askOnceAvailability(action: AskOnceAction | null | undefined, appLabel: string | null, t: TFn): AskOnceAvailability {
     const askOnceable = action ? action.askOnceable : undefined;
     const isWrite = action ? action.sideEffect === true : false;
     if (askOnceable !== false) return { disabled: false, disabledReason: null };
     return {
         disabled: true,
         disabledReason: isWrite
-            ? `This action changes something in ${appLabel || 'the app'}, so its answer cannot be reused.`
-            : 'This look-up is checked fresh every time — either it changes by the minute, or its permissions are checked as it runs.',
+            ? t('automations.ask_once_row.cannot_write', 'This action changes something in {app}, so its answer cannot be reused.',
+                { app: appLabel || t('automations.ask_once_row.app_fallback', 'the app') })
+            : t('automations.ask_once_row.fresh_read', 'This look-up is checked fresh every time because the data or your access can change.'),
     };
 }
 
-function AskOnceRow({ draft, set, disabled = false, disabledReason = null, label = 'Ask this app only once per run', description, acrossRunsLabel, acrossRunsDescription }: AskOnceRowProps) {
+function reuseOptions(value: AskOnceDraft['askOnce'], set: AskOnceRowProps['set']) {
+    // The two are stored on ONE field so a definition cannot claim to reuse
+    // between runs while not reusing within one: `askOnce: true` is the plain
+    // tick, `{ acrossRuns: true }` is the tick plus the wider promise.
+    const acrossRuns = !!(value && typeof value === 'object' && value.acrossRuns);
+    // A ttlSeconds the definition already carries must survive this tick. No
+    // editor writes one — the AI builder and hand-edited definitions do — and
+    // now that the form actually persists askOnce, collapsing to a bare `true`
+    // here would silently delete the author's own reuse window.
+    const ttl = (value && typeof value === 'object' && Number.isFinite(Number(value.ttlSeconds)))
+        ? { ttlSeconds: Number(value.ttlSeconds) }
+        : null;
+    const setAcrossRuns = (checked: boolean) => {
+        if (checked) return set('askOnce', { acrossRuns: true, ...(ttl || {}) });
+        return set('askOnce', ttl ? { ...ttl } : true);
+    };
+    return { acrossRuns, setAcrossRuns };
+}
+
+function AskOnceRow({ draft, set, disabled = false, disabledReason = null, label, description, acrossRunsLabel, acrossRunsDescription }: AskOnceRowProps) {
     const { t } = useTranslation();
     const on = !!draft.askOnce;
+    // Allow clearing a stale selection, even if it can no longer be enabled.
+    const unavailable = disabled && !on;
     // Shown whether or not the tick is disabled. It used to be
     // disabled-only, which silently swallowed the caution a WRITE method
     // now carries: the tick is enabled there on purpose, and the sentence
@@ -83,36 +106,23 @@ function AskOnceRow({ draft, set, disabled = false, disabledReason = null, label
     // needs to read BEFORE ticking it.
     const reason = disabledReason;
 
-    // The two are stored on ONE field so a definition cannot claim to reuse
-    // between runs while not reusing within one: `askOnce: true` is the plain
-    // tick, `{ acrossRuns: true }` is the tick plus the wider promise.
-    const acrossRuns = !!(draft.askOnce && typeof draft.askOnce === 'object' && draft.askOnce.acrossRuns);
-    // A ttlSeconds the definition already carries must survive this tick. No
-    // editor writes one — the AI builder and hand-edited definitions do — and
-    // now that the form actually persists askOnce, collapsing to a bare `true`
-    // here would silently delete the author's own reuse window.
-    const ttl = (draft.askOnce && typeof draft.askOnce === 'object' && Number.isFinite(Number(draft.askOnce.ttlSeconds)))
-        ? { ttlSeconds: Number(draft.askOnce.ttlSeconds) }
-        : null;
-    const setAcrossRuns = (checked: boolean) => {
-        if (checked) return set('askOnce', { acrossRuns: true, ...(ttl || {}) });
-        return set('askOnce', ttl ? { ...ttl } : true);
-    };
+    const { acrossRuns, setAcrossRuns } = reuseOptions(draft.askOnce, set);
 
     return (
         <div className="pt-1 space-y-1.5">
-            <label className={`flex items-start gap-2 text-xs ${disabled ? 'opacity-60' : ''}`}>
+            <label className="flex items-start gap-2 text-xs text-[var(--text-primary)]">
                 <input
                     type="checkbox"
                     className="mt-0.5"
                     checked={on}
-                    disabled={disabled}
+                    disabled={unavailable}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => set('askOnce', e.target.checked ? true : undefined)}
                 />
                 <span>
-                    <span className="font-medium">{label}</span>
-                    <span className="block text-slate-500 dark:text-slate-400">
-                        {reason || description || 'If this step asks the same thing more than once in a run — inside a loop, say — the first answer is used again instead of asking every time.'}
+                    <span className="font-medium">{label || t('automations.ask_once_row.once', 'Ask this app only once per run')}</span>
+                    <span className="block text-[var(--text-secondary)]">
+                        {reason || description || t('automations.ask_once_row.reuse', 'When this step repeats the same request within a run, the first answer is used again.')}
+                        {disabled && on && <span className="block">{t('automations.ask_once_row.remove_setting', 'Turn off this saved setting to remove it.')}</span>}
                     </span>
                 </span>
             </label>
@@ -120,7 +130,7 @@ function AskOnceRow({ draft, set, disabled = false, disabledReason = null, label
             {/* Only offered once the first is on: "keep it for the NEXT run"
                 is meaningless for a step that asks fresh every time, and a
                 nested tick that silently does nothing is worse than none. */}
-            {on && (
+            {on && !disabled && (
                 <label className="flex items-start gap-2 text-xs pl-5">
                     <input
                         type="checkbox"
@@ -130,7 +140,7 @@ function AskOnceRow({ draft, set, disabled = false, disabledReason = null, label
                     />
                     <span>
                         <span className="font-medium">{acrossRunsLabel || t('automations.ask_once_row.and_keep_the_answer_for_later', '…and keep the answer for later runs too')}</span>
-                        <span className="block text-slate-500 dark:text-slate-400">
+                        <span className="block text-[var(--text-secondary)]">
                             {/* Two things a person must be able to see before ticking
                                 this: the answer is STORED, and their administrator has
                                 the final say. Neither is discoverable from the runtime

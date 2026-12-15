@@ -212,13 +212,13 @@ async function loadDraft(automationId, userId) {
         userId,
         orgId: a.organizationId || null,
         automationId: a.id,
-        // Distinct prefix so a build driven from an editor is identifiable
-        // in logs next to the in-product `bs_…` sessions.
+        // MCP edits have a distinct log prefix from in-product builder sessions.
         builderSessionId: `mcp_${a.id}`,
         title: a.title,
         description: a.description,
         def: a.definition && Object.keys(a.definition).length ? a.definition : emptyDefinition(),
     };
+    require('../shared/automation/draftRevision').rememberDraftRevision(draftWrap, a);
     // The tables this user may address, for builder_add_datatable's id/key/
     // column check — the same list the chat route puts on its draftWrap.
     // Re-read per call, like the draft itself: there is no session to cache
@@ -532,7 +532,7 @@ module.exports = {
  * @typedef {{ type?: string, properties?: Record<string, unknown>, required?: string[] }} McpJsonSchema
  * @typedef {{ name: string, description?: string, parameters?: McpJsonSchema }} McpToolFn   an OpenAI-shaped function definition
  * @typedef {import('./builderTools/pendingDatatables').DraftWrap & {
- *   automationId?: string | null, builderSessionId?: string, description?: string, coworkScheduleId?: string | null,
+ *   automationId?: string | null, draftRevision?: string, builderSessionId?: string, description?: string, coworkScheduleId?: string | null,
  *   _documents?: Awaited<ReturnType<typeof import('./builderDocumentCatalog').buildDocumentCatalogForUser>> | null, _documentContracts?: Record<string, any>, _inspectGate?: boolean,
  *   _inputSchemasByTool?: Record<string, unknown>, _availableToolNames?: Set<string> | null,
  * }} McpDraftWrap   the draft wrapper one MCP call builds from the stored row

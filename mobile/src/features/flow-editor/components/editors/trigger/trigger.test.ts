@@ -5,11 +5,11 @@
  * merged into the step (buildPatch) — only what changed.
  */
 
-import type { FlowCatalog , FlowWebhook } from '@/features/flow-editor/api';
+import type { FlowCatalog, FlowWebhook } from '@/features/flow-editor/api';
 import type { FlowNode } from '@/features/flow-editor/bindings';
 import { buildPatch, extractFormState, type FormDraft } from '@/features/flow-editor/formState';
 
-import { currentEvent, pickEvent, pickProvider, providerDefs, providerLabel } from './appEvent';
+import { eventSelection, pickEvent, pickProvider, providerLabel } from './appEvent';
 import { filterFormFor, FILTER_FORMS } from './filters';
 import { chooseKind, hasKindForm, isSecondaryTrigger, kindOptions, kindTitle } from './kinds';
 import { buildCurlSnippet, maskSecret, webhooksFor } from './webhook';
@@ -57,7 +57,7 @@ describe('the kind', () => {
     it('names the kind’s band, and has none for manual', () => {
         expect(hasKindForm('manual')).toBe(false);
         expect(hasKindForm('schedule')).toBe(true);
-        expect(kindTitle('webhook')[1]).toBe('Endpoint');
+        expect(kindTitle('webhook')[1]).toBe('Webhook');
         expect(kindTitle('something_new')[1]).toBe('Event');
     });
 });
@@ -84,18 +84,19 @@ describe('an app event', () => {
         ],
     } as unknown as FlowCatalog;
 
-    it('reads the providers, a bare string list included', () => {
-        const defs = providerDefs(catalog);
-        expect(defs.map((d) => d.id)).toEqual(['gmail', 'legacy-provider']);
-        expect(defs[1]?.events).toEqual([]);
+    const { sources } = eventSelection(catalog, {});
+
+    it('keeps names for legacy sources but offers only authorized event pairs', () => {
+        expect(sources.map((d) => d.id)).toEqual(['gmail']);
         expect(providerLabel('msgraph', null)).toBe('Microsoft 365 (Outlook)');
         expect(providerLabel('who', null)).toBe('who');
+        expect(pickProvider(sources, 'legacy-provider')).toEqual({});
     });
 
-    it('snaps to the provider’s default event and clears the filter', () => {
+    it('asks which event to use when switching to an app with multiple choices', () => {
         const step = trigger({ kind: 'app_event', label: 'App event', appEvent: { provider: 'x', event: 'y', filter: { from: 'a' } } });
-        const { patch } = edit(step, () => pickProvider(providerDefs(catalog), 'gmail'));
-        expect(patch.appEvent).toEqual({ provider: 'gmail', event: 'mail.new', filter: null });
+        const { patch } = edit(step, () => pickProvider(sources, 'gmail'));
+        expect(patch.appEvent).toEqual({ provider: 'gmail', event: '', filter: null });
     });
 
     it('clears the filter when the event changes', () => {
@@ -103,10 +104,10 @@ describe('an app event', () => {
         expect(edit(step, () => pickEvent('label.added')).patch.appEvent).toEqual({ provider: 'gmail', event: 'label.added', filter: null });
     });
 
-    it('falls back to the provider’s default event while none is stored', () => {
-        const def = providerDefs(catalog)[0] ?? null;
-        expect(currentEvent({ appEventName: '' }, def)).toBe('mail.new');
-        expect(currentEvent({ appEventName: 'label.added' }, def)).toBe('label.added');
+    it('keeps an existing app in the menu even after access is removed', () => {
+        const catalog = { triggers: [] };
+        expect(kindOptions(false, 'manual', catalog).some((o) => o.value === 'app_event')).toBe(false);
+        expect(kindOptions(false, 'app_event', catalog).some((o) => o.value === 'app_event')).toBe(true);
     });
 });
 

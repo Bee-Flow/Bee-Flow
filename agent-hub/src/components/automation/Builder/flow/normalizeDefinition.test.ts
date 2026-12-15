@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { normalizeDefinitionShape, isBlankDefinition, emptyGraph } from './normalizeDefinition';
+import { inspectorSteps, normalizeDefinitionShape, isBlankDefinition, emptyGraph } from './normalizeDefinition';
 
 describe('isBlankDefinition', () => {
     it('treats nullish and non-objects as blank', () => {
@@ -70,5 +70,25 @@ describe('emptyGraph', () => {
         expect(Array.isArray(g.steps)).toBe(true);
         expect(Array.isArray(g.edges)).toBe(true);
         expect(isBlankDefinition(g)).toBe(true);
+    });
+});
+
+describe('inspectorSteps', () => {
+    it('opens legacy and additional triggers without changing the stored graph', () => {
+        const start = { id: 'start', kind: 'app_event', appEvent: { provider: 'nextcloud', event: 'file.new', filter: { inFolder: '/Clients' } } };
+        const second = { id: 'extra', kind: 'webhook' };
+        const mail = { id: 'mail', type: 'integration_action' };
+        const def = { trigger: start, triggers: [second], steps: [mail] };
+        const visible = inspectorSteps(def);
+        expect(visible).toEqual([{ ...start, type: 'trigger' }, { ...second, type: 'trigger' }, mail]);
+        expect(start).not.toHaveProperty('type');
+        expect(second).not.toHaveProperty('type');
+        expect(visible[2]).toBe(mail);
+    });
+
+    it('keeps typed entries unchanged and preserves an empty draft', () => {
+        const trigger = { id: 'input', kind: 'layer_input', type: 'trigger' };
+        expect(inspectorSteps({ trigger })[0]).toBe(trigger);
+        expect(inspectorSteps(null)).toEqual([]);
     });
 });

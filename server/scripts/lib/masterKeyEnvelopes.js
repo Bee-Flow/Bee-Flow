@@ -94,6 +94,51 @@ function encrypt(plaintext, key, orgId = null) {
     return JSON.stringify(env);
 }
 
+/**
+ * Pending events may be large and have never had a plaintext format.
+ * Keep the organisation context and the opaque binding in the message.
+ * A restart can see a mixture of keys. Never log event or account data.
+ * @param {{ query: (sql: string, params: unknown[]) => Promise<{rows: any[], rowCount: number | null}> }} db
+ * @param {string} oldMaster
+ * @param {string} newMaster
+ */
+async function rotateAutomationEvents(db, oldMaster, newMaster) {
+    const counts = { rotated: 0, alreadyNew: 0, unreadable: 0 };
+    let cursor = null;
+    for (;;) {
+        const { rows } = await db.query(
+            `SELECT d.id::text AS id, sealed_payload FROM automation_event_deliveries d
+              WHERE ($1::bigint IS NULL OR d.id > $1::bigint)
+              ORDER BY d.id LIMIT 32`, [cursor]);
+        if (!rows.length) return counts;
+        for (const row of rows) {
+            cursor = row.id;
+            let box;
+            try { box = JSON.parse(row.sealed_payload); } catch { box = null; }
+            if (box?._encrypted !== 'config-v1' || !/^[a-f0-9]{32}$/.test(box.authTag)
+                || !/^[a-f0-9]{24}$/.test(box.iv) || typeof box.data !== 'string'
+                || box.data.length % 2 || !/^[a-f0-9]+$/.test(box.data)
+                || (box.keyContext !== undefined && (typeof box.keyContext !== 'string' || !box.keyContext))) {
+                counts.unreadable++;
+                continue;
+            }
+            const org = box.keyContext ?? null;
+            const value = tryDecrypt(box, deriveKey(oldMaster, org));
+            const key = deriveKey(newMaster, org);
+            if (value === null) {
+                if (tryDecrypt(box, key) === null) counts.unreadable++;
+                else counts.alreadyNew++;
+                continue;
+            }
+            const written = await db.query(
+                `UPDATE automation_event_deliveries SET sealed_payload = $1
+                  WHERE id = $2 AND sealed_payload = $3`, [encrypt(value, key, org), row.id, row.sealed_payload]);
+            if (written.rowCount !== 1) throw new Error('The event queue changed during rotation');
+            counts.rotated++;
+        }
+    }
+}
+
 // A pass that finds its table/column absent (older schema) has nothing to
 // rotate and is skipped quietly. ANY other error (dropped connection, statement
 // timeout, a failing UPDATE) means rows were left under the OLD master: the
@@ -122,19 +167,20 @@ function createPassRunner(logger = console) {
     return { runPass, state };
 }
 
-module.exports = {
-    inferOrgIdFromKey,
+// The CLI exposes only the helpers that are part of its tested public API.
+const rotationHelpers = {
     deriveKey,
-    ORG_VAULT_TAG,
-    DEFAULT_ORG_SENTINEL,
     deriveOrgVaultKey,
-    deriveMisderivedOrgVaultKey,
-    APP_PWD_TAG,
     deriveAppPwdKey,
     deriveLegacyAppPwdKey,
     encryptTagged,
     tryDecrypt,
-    encrypt,
+    ORG_VAULT_TAG,
+    APP_PWD_TAG,
+    DEFAULT_ORG_SENTINEL,
     isMissingSchemaError,
     createPassRunner,
+    rotateAutomationEvents,
 };
+
+module.exports = { ...rotationHelpers, rotationHelpers, inferOrgIdFromKey, deriveMisderivedOrgVaultKey, encrypt };

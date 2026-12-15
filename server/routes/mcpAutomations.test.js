@@ -73,6 +73,26 @@ test('a tools/call from an unentitled user is a readable tool error', async () =
     assert.match(res.result.content[0].text, /not available on this account/);
 });
 
+test('revoking builder rights narrows the tools while the account keeps its published run actions', async () => {
+    let builder = true;
+    const deps = { entitled: async () => true, canBuild: async () => builder };
+    const list = async () => (await automations.handleRpc({ id: 1, method: 'tools/list' }, 'u1', null, deps))
+        .result.tools.map(tool => tool.name);
+    assert.ok((await list()).includes('automations_create'));
+    builder = false;
+    const visible = await list();
+    assert.ok(visible.includes('automations_run'));
+    assert.ok(visible.includes('automations_list_runs'));
+    assert.ok(!visible.includes('automations_create'));
+    assert.ok(!visible.some(tool => tool.startsWith('builder_')));
+    for (const name of ['automations_create', 'builder_finalize']) {
+        const call = { id: 2, method: 'tools/call', params: { name, arguments: {} } };
+        const res = await automations.handleRpc(call, 'u1', null, deps);
+        assert.equal(res.result.isError, true);
+        assert.match(res.result.content[0].text, /Use Automations/);
+    }
+});
+
 test('the endpoint accepts the token /mcp already mints', async () => {
     // Deliberately one credential for all three surfaces: another token type is
     // another secret to rotate and another way to get revocation wrong.

@@ -56,7 +56,7 @@ const DEF = { schemaVersion: 1, trigger: { id: 'trg', type: 'trigger', kind: 'fo
 const detail = (patch: Record<string, unknown> = {}) => ({
     form: {
         id: TOKEN, url: `/f/${TOKEN}`, automationId: AID, title: 'Intake', description: null, live: false, isActive: false, isDraft: true,
-        submissions: 0, mine: true, canOpen: true, audience: { mode: 'restricted', groups: [], users: [] },
+        submissions: 0, mine: true, canManage: true, canOpen: true, audience: { mode: 'restricted', groups: [], users: [] },
         questions: { ...FORM, fields: FORM.fields },
         pages: [],
         answers: { collecting: true, datatableId: 't1', grade: 'owner', rowCount: 0, linked: true, lastWriteError: null },
@@ -148,8 +148,8 @@ it('swaps an old link’s page token for the automation’s id', async () => {
     await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith(`/forms/${AID}`));
 });
 
-it('shows a colleague the answers only', async () => {
-    routes({ [`/api/automation/forms/${AID}`]: detail({ mine: false, definition: undefined, answers: { collecting: true, datatableId: 't1', grade: 'viewer', rowCount: 2, linked: true, lastWriteError: null } }) });
+it.each([false, true])('shows answers only without management rights (mine=%s)', async (mine) => {
+    routes({ [`/api/automation/forms/${AID}`]: detail({ mine, canManage: false, definition: undefined, answers: { collecting: true, datatableId: 't1', grade: 'viewer', rowCount: 2, linked: true, lastWriteError: null } }) });
     await mount(AID, 'questions');
     expect(await screen.findByTestId('form-answers', {}, { timeout: 5000 })).toBeTruthy();
     expect(screen.queryByText('Questions')).toBeNull();

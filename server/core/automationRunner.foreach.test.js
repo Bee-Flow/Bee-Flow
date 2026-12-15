@@ -34,7 +34,7 @@ mock('../stores/automationStore', {
 });
 mock('../stores/configStore', { getConfig: async () => null });
 mock('../stores/notificationStore', { createNotification: async () => {} });
-mock('../stores/userStore', { getUser: async () => null, getOrganization: async () => null });
+mock('../stores/userStore', { getUser: async (id) => ({ id, status: 'active' }), getOrganization: async () => null });
 mock('../db', { pool: { query: async () => ({ rows: [] }) } });
 mock('./aiAgent', { getProviderForModel: async () => null });
 mock('./providers', { getAdapter: () => ({}) });
@@ -42,6 +42,7 @@ mock('../auth/automationAuth', { buildUserAuth: async () => null });
 mock('../auth/audience', { resolveUserGroups: async () => [] });
 mock('../automation/codeSandbox', { run: async () => ({}) });
 
+require('./entitlements/entitlements').hasCapability = async () => true;
 const runner = require('./automationRunner');
 const { validateDefinition } = require('../automation/validate');
 const { execForEachStep, ApprovalRequiredError, COLLECTION_OP_MAX_ITEMS } = runner;

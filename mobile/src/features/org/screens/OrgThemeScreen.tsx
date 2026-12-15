@@ -71,7 +71,7 @@ export function OrgThemeScreen() {
 
     return (
         <OrgSettingsFrame
-            title={t('mobile.org.section_theme', 'Theme')}
+            title={t('settings.appearance.theme', 'Theme')}
             subtitle={t('mobile.org.theme_subtitle', 'The look everyone in the organisation starts from')}
             allowed={allowed}
             denied={denied}

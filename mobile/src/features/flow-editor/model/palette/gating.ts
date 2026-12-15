@@ -10,7 +10,7 @@
  *     and the rule behind it stay discoverable (BFSF-348).
  */
 
-import { nodeDesc, nodeLabel } from '../nodeDefs';
+import { nodeDefaultLabel, nodeDesc, nodeLabel } from '../nodeDefs';
 import type { Translate } from '../types';
 import { CODE_ITEM } from './items';
 import type { PaletteCatalog, PaletteItem } from './types';
@@ -80,5 +80,8 @@ export function localised(item: PaletteItem, t: Translate | null | undefined): P
     const kind = it.payload?.kind;
     const canonical = kind ? nodeLabel(kind) : '';
     if (!canonical || it.label !== canonical) return it;
-    return { ...it, label: nodeLabel(kind, t), desc: nodeDesc(kind, t) || it.desc };
+    const payload = it.payload.label && it.payload.label === nodeDefaultLabel(kind)
+        ? { ...it.payload, label: nodeDefaultLabel(kind, t) }
+        : it.payload;
+    return { ...it, payload, label: nodeLabel(kind, t), desc: nodeDesc(kind, t) || it.desc };
 }

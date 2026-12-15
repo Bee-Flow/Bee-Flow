@@ -1,6 +1,6 @@
 /**
  * The visual schedule builder's cron helpers — a port of the web builder's
- * flow/scheduleBuilderUtils.js, pinned by labels.lockstep.test.ts.
+ * flow/scheduleBuilderUtils.ts, pinned by labels.lockstep.test.ts.
  *
  * Same 5-field grammar as server/automation/cron.js. Only strings the server
  * accepts are generated; anything that is not a preset is held in 'custom'
@@ -38,7 +38,7 @@ export function timezoneOptions(): string[] {
         const supported = (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
         if (typeof supported === 'function') {
             const list = supported('timeZone');
-            if (Array.isArray(list) && list.length > 20) return list;
+            if (Array.isArray(list) && list.length > 20) return ['UTC', ...list.filter((zone) => zone !== 'UTC')];
         }
     } catch {
         // fall through to the curated list
@@ -46,7 +46,7 @@ export function timezoneOptions(): string[] {
     return FALLBACK_TIMEZONES.slice();
 }
 
-export const SCHEDULE_MODES = ['minute', 'hourly', 'daily', 'weekly', 'monthly', 'custom'] as const;
+export const SCHEDULE_MODES = ['minute', 'hourly', 'daily', 'weekday', 'weekly', 'monthly', 'custom'] as const;
 
 export type SchedulePreset =
     | { mode: 'minute'; everyN: number }
@@ -55,6 +55,12 @@ export type SchedulePreset =
     | { mode: 'weekly'; hour: number; minute: number; days: number[] }
     | { mode: 'monthly'; hour: number; minute: number; day: number }
     | { mode: 'custom'; cron: string };
+
+const WORK_DAYS = [1, 2, 3, 4, 5];
+
+export function isWeekdaySchedule(days: unknown): boolean {
+    return Array.isArray(days) && days.length === WORK_DAYS.length && WORK_DAYS.every((day) => days.includes(day));
+}
 
 const defaultPreset = (): SchedulePreset => ({ mode: 'daily', hour: 9, minute: 0 });
 const DIGITS = /^\d+$/;
@@ -70,6 +76,12 @@ function minutePreset(m: string): SchedulePreset | null {
 
 type CronFields = [string, string, string, string, string];
 
+function daysFromCron(dow: string): number[] | null {
+    if (dow === '1-5') return [...WORK_DAYS];
+    if (!/^[0-7](,[0-7])*$/.test(dow)) return null;
+    return [...new Set(dow.split(',').map((day) => int(day) % 7))];
+}
+
 /** The presets that need a fixed minute and hour. */
 function timedPreset([m, h, dom, mon, dow]: CronFields): SchedulePreset | null {
     if (mon !== '*' || !DIGITS.test(m) || !DIGITS.test(h)) return null;
@@ -78,9 +90,9 @@ function timedPreset([m, h, dom, mon, dow]: CronFields): SchedulePreset | null {
     // Out of range (`75 9 * * 1`) is not a preset: the form would clamp it and write another schedule back.
     if (mm > 59 || hh > 23) return null;
     if (dom === '*' && dow === '*') return { mode: 'daily', hour: hh, minute: mm };
-    if (dom === '*' && /^[0-7](,[0-7])*$/.test(dow)) {
-        const days = dow.split(',').map((d) => (int(d) === 7 ? 0 : int(d)));
-        return { mode: 'weekly', hour: hh, minute: mm, days };
+    if (dom === '*') {
+        const days = daysFromCron(dow);
+        return days ? { mode: 'weekly', hour: hh, minute: mm, days } : null;
     }
     if (dow === '*' && DIGITS.test(dom) && int(dom) >= 1 && int(dom) <= 31) {
         return { mode: 'monthly', hour: hh, minute: mm, day: int(dom) };
@@ -138,7 +150,7 @@ export function cronFromPreset(preset: LoosePreset | null | undefined): string {
         case 'monthly':
             return `${m} ${h} ${clampInt(preset.day, 1, 31, 1)} * *`;
         case 'custom':
-            return typeof preset.cron === 'string' && preset.cron.trim() ? preset.cron.trim() : '0 9 * * *';
+            return typeof preset.cron === 'string' ? preset.cron : '';
         default:
             return '0 9 * * *';
     }
@@ -148,6 +160,7 @@ const pad2 = (n: number) => (String(n).length < 2 ? `0${n}` : String(n));
 
 /** A short description for instant feedback; the server preview is authoritative. */
 export function describeCron(cron: unknown): string {
+    if (typeof cron !== 'string' || !cron.trim()) return 'Choose when to run';
     const p = presetFromCron(cron);
     switch (p.mode) {
         case 'minute':
@@ -157,6 +170,7 @@ export function describeCron(cron: unknown): string {
         case 'daily':
             return `Every day at ${pad2(p.hour)}:${pad2(p.minute)}`;
         case 'weekly': {
+            if (isWeekdaySchedule(p.days)) return `Every weekday at ${pad2(p.hour)}:${pad2(p.minute)}`;
             const labels = p.days.map((d) => WEEKDAYS.find((w) => w.id === d)?.label || d).join(', ');
             return `Weekly on ${labels} at ${pad2(p.hour)}:${pad2(p.minute)}`;
         }

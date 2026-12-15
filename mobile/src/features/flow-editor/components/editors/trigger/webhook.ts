@@ -1,6 +1,6 @@
 /**
  * A webhook trigger's endpoint, pure — from agent-hub
- * `Builder/webhooks/useWebhooks.js`: which of the automation's webhook URLs
+ * `Builder/webhooks/webhookExamples.ts`: which of the automation's webhook URLs
  * belong to THIS trigger node, the signed cURL command that exercises one,
  * and the secret masked for the screen. Pinned by trigger.lockstep.test.ts.
  */
@@ -17,6 +17,8 @@ export function webhooksFor(rows: readonly FlowWebhook[], stepId: string | null,
     return rows.filter((w) => w.triggerStepId === stepId || (isPrimary && !w.triggerStepId));
 }
 
+const quoted = (text: string) => text.replaceAll("'", "'\\''");
+
 /**
  * A complete, runnable signed request. The signature covers
  * `nonce + "\n" + body` — what routes/automation/events.js verifies — and
@@ -26,8 +28,8 @@ export function buildCurlSnippet(url: string, secret: string): string {
     return [
         `BODY='{}'`,
         `NONCE=$(openssl rand -hex 16)`,
-        `SIG="sha256=$(printf '%s\\n%s' "$NONCE" "$BODY" | openssl dgst -sha256 -hmac '${secret}' -hex | awk '{print $2}')"`,
-        `curl -X POST '${url}' \\`,
+        `SIG="sha256=$(printf '%s\\n%s' "$NONCE" "$BODY" | openssl dgst -sha256 -hmac '${quoted(secret)}' -hex | awk '{print $2}')"`,
+        `curl -X POST '${quoted(url)}' \\`,
         `  -H 'Content-Type: application/json' \\`,
         `  -H "X-BeeFlow-Signature: $SIG" \\`,
         `  -H "X-BeeFlow-Nonce: $NONCE" \\`,

@@ -300,7 +300,7 @@ export const ROUTES = {
      */
     'GET /agents/:id/usage': () => ({
         usage: [
-            { kind: 'automation', id: 'auto_demo_spend_report', title: 'Weekly AI/SaaS spend report', role: 'AI step', lastAt: daysAgo(1) },
+            { kind: 'automation', id: 'auto_demo_spend_report', title: pick({ en: 'Weekly AI/SaaS spend report', nl: 'Weekrapport softwarekosten' }), role: 'AI step', lastAt: daysAgo(1) },
             { kind: 'automation', id: 'auto_demo_competitors', title: 'Competitor changes digest', role: 'AI step', lastAt: daysAgo(3) },
         ],
     }),
@@ -406,7 +406,7 @@ export const ROUTES = {
     // The agent's schedules panel reads the Cowork list (items that run as an agent).
     'GET /api/cowork': () => ({
         schedules: [
-            { id: 'auto_demo_spend_report', title: 'Weekly AI/SaaS spend report', agentId: 'agent_demo_contracts', isActive: true, repeatInterval: 'weekly' },
+            { id: 'auto_demo_spend_report', title: pick({ en: 'Weekly AI/SaaS spend report', nl: 'Weekrapport softwarekosten' }), agentId: 'agent_demo_contracts', isActive: true, repeatInterval: 'weekly' },
             { id: 'auto_demo_competitors', title: 'Competitor changes digest', agentId: 'agent_demo_contracts', isActive: true, repeatInterval: 'weekly' },
             { id: 'auto_demo_tender_watch', title: 'Tender watch — new publications', agentId: 'agent_demo_contracts', isActive: false, repeatInterval: 'daily' },
         ],

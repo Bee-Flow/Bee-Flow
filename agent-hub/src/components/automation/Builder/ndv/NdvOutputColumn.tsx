@@ -43,7 +43,7 @@ export default function NdvOutputColumn({
                 title={t('automations.ndv.continues', 'Continues on')}
                 summary={runStep?.status === 'error'
                     // "Nothing, the step stopped" reads in the error colour (artboard 4a).
-                    ? <span className="text-[var(--error)] font-medium">{summary}</span>
+                    ? <span className="text-[var(--error-ink)] font-medium">{summary}</span>
                     : summary}
             >
                 {editButton}

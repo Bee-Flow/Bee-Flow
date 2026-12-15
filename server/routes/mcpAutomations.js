@@ -55,6 +55,12 @@
 
 const express = require('express');
 const mcpBuilder = require('../automation/mcpBuilder');
+const { canBuildAutomations } = require('../automation/builderAccess');
+const runtimeTools = new Set([
+    'automations_list',
+    ...require('../automation/mcpRunReadTools').RUN_READ_TOOL_NAMES,
+    ...require('../automation/mcpRunNow').RUN_NOW_TOOL_NAMES,
+]);
 // No validate() middleware here, for the reason routes/mcpServer.js gives:
 // the envelope is JSON-RPC's, and so is every refusal. classifyRpc and
 // parseToolCall are those refusals, shared by all three MCP surfaces.
@@ -134,12 +140,20 @@ async function assertEntitled(userId) {
  *        resolved for this request. Its token's scopes narrow tools/list and
  *        are re-checked on tools/call. Absent (unit tests calling this
  *        directly) = no narrowing.
- * @param {{ entitled?: (userId: string) => Promise<boolean> }} [deps]  test
+ * @param {{ entitled?: (userId: string) => Promise<boolean>, canBuild?: (userId: string) => Promise<boolean> }} [deps]  test
  *        seam for the entitlement check, which needs the database.
  */
 async function handleRpc(message, userId, access = null, deps = {}) {
     const scopes = access?.token?.scopes || null;
     const entitled = deps.entitled || assertEntitled;
+    const canBuild = async () => {
+        try {
+            return await (deps.canBuild || canBuildAutomations)(userId);
+        } catch (err) {
+            log.warn('[automations-mcp] authorisation lookup failed', err);
+            return false;
+        }
+    };
     const call = classifyRpc(message);
     if (call.kind === 'invalid') return rpcError(call.id, -32600, INVALID_REQUEST);
     if (call.kind !== 'request') return null; // notifications and client responses get no answer
@@ -166,7 +180,8 @@ async function handleRpc(message, userId, access = null, deps = {}) {
                 // the tools should show none, not fail to connect.
                 return rpcResult(id, { tools: [] });
             }
-            const listed = mcpBuilder.buildToolList();
+            const tools = mcpBuilder.buildToolList();
+            const listed = await canBuild() ? tools : tools.filter(t => runtimeTools.has(t.name));
             return rpcResult(id, { tools: scopes ? filterToolsByScope(scopes, 'automations', listed) : listed });
         }
 
@@ -193,6 +208,13 @@ async function handleRpc(message, userId, access = null, deps = {}) {
                 });
             }
 
+            // A client may still have the tool list from before a role change.
+            if (!runtimeTools.has(name) && !await canBuild()) {
+                return rpcResult(id, {
+                    content: [{ type: 'text', text: 'You need the Use Automations permission to build workflows.' }],
+                    isError: true,
+                });
+            }
             try {
                 const { result, text } = await mcpBuilder.callTool(name, args, { userId, tokenId: access?.token?.id || null });
                 const isError = !!(result && typeof result === 'object' && result.error);

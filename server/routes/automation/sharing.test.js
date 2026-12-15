@@ -30,8 +30,9 @@ const USERS = {
     ed: { id: 'ed', username: 'ed', organizationId: 'org1', groups: [] },
     vic: { id: 'vic', displayName: 'Vic', organizationId: 'org1', groups: ['g-fin'] },
     ron: { id: 'ron', displayName: 'Ron', organizationId: 'org1', groups: [] },
-    adm: { id: 'adm', displayName: 'Ada', organizationId: 'org1', groups: [] },
+    adm: { id: 'adm', orgRole: 'org_admin', displayName: 'Ada', organizationId: 'org1', groups: [] },
     newbie: { id: 'newbie', displayName: 'New', organizationId: 'org1', groups: [] },
+    disabled: { id: 'disabled', status: 'suspended', organizationId: 'org1', groups: [] },
     outsider: { id: 'outsider', displayName: 'Out', organizationId: 'org2', groups: [] },
 };
 const GROUPS = { 'g-fin': { id: 'g-fin', name: 'Finance', organizationId: 'org1' } };
@@ -69,21 +70,19 @@ before(() => {
     api = serve('/', makeSharingRouter({
         store: fakeStore(),
         getUser: async (id) => USERS[id] || null,
-        getGroup: async (id) => GROUPS[id] || null,
-        hasPermission: async (id, perm) => perm === 'manage_automations' && id === 'adm',
-        validateGroups: async (orgId, ids) => {
-            const bad = ids.filter(i => !GROUPS[i] || GROUPS[i].organizationId !== orgId);
-            if (bad.length) throw Object.assign(new Error('Invalid groups'), { status: 400 });
-            return ids;
-        },
+        directoryNames: async (orgId, ids) => ids.map(id => USERS[id])
+            .filter(u => u && u.organizationId === orgId && !u.status)
+            .map(u => ({ id: u.id, name: u.displayName || u.username || u.id })),
+        hasPermissionInOrg: async (id, perm) => perm === 'manage_automations' && id === 'adm',
         sharingGate: (req, res, next) => {
             calls.gate++;
             if (licensed) return next();
             return res.status(403).json({ error: 'feature_locked', feature: 'automation_sharing', required: 'enterprise' });
         },
         sharingAvailable: async () => licensed,
-        listMembers: async (orgId) => Object.values(USERS).filter(u => u.organizationId === orgId),
-        listGroups: async () => [...Object.values(GROUPS), { id: 'g-other', name: 'Other org', organizationId: 'org2' }],
+        listMembers: async (orgId, query) => Object.values(USERS)
+            .filter(u => !u.status && u.organizationId === orgId && (!query || u.displayName?.includes(query))),
+        listGroups: async (orgId, ids) => Object.values(GROUPS).filter(g => g.organizationId === orgId && (!ids || ids.includes(g.id))),
         subscriptions: {
             hasAppEventTrigger: (def) => def?.trigger?.kind === 'app_event',
             revokeRemoteSubscriptions: async (id, userId) => { calls.subs.push(['revoke', id, userId]); },
@@ -187,6 +186,16 @@ test('licence: adding or widening goes through the automation_sharing gate', asy
     assert.strictEqual(calls.replace.length, 0);
 });
 
+test('licence: changing view to run grants start rights, and run to view grants history', async () => {
+    licensed = false;
+    for (const [id, role] of [['g-fin', 'run'], ['ron', 'view']]) {
+        const changed = shares.a1.map(s => s.principalId === id ? { ...s, role } : s);
+        const result = await call('PUT', '/a1/shares', { body: { shares: changed } });
+        assert.strictEqual(result.status, 403);
+    }
+    assert.strictEqual(calls.replace.length, 0);
+});
+
 test('licence: removing or lowering a share is never gated', async () => {
     licensed = false;
     const lower = await call('PUT', '/a1/shares', { body: { shares: [
@@ -244,4 +253,46 @@ test('GET /:id/principals: the automation organisation\'s people and groups, nam
     assert.strictEqual(runOnly.status, 403);
     const stranger = await call('GET', '/a1/principals', { as: 'outsider' });
     assert.strictEqual(stranger.status, 403);
+});
+
+test('revocation during review prevents a stale PUT and an owner transfer', async () => {
+    const { body: { sharesRevision } } = await call('GET', '/a1/shares');
+    assert.match(sharesRevision, /^[a-f0-9]{64}$/);
+    const before = structuredClone(shares.a1);
+    const change = await call('PUT', '/a1/shares', { body: { shares: [], expectedSharesRevision: sharesRevision } });
+    assert.equal(change.status, 200);
+    assert.notEqual(change.body.sharesRevision, sharesRevision);
+    const stale = await call('PUT', '/a1/shares', { body: { shares: before, expectedSharesRevision: sharesRevision } });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.code, 'shares_changed');
+    const transfer = await call('POST', '/a1/transfer-owner', { body: { userId: 'adm', expectedSharesRevision: sharesRevision } });
+    assert.equal(transfer.status, 409);
+    assert.equal(transfer.body.code, 'shares_changed');
+    assert.deepEqual(shares.a1, []);
+    assert.equal(automations.a1.userId, 'owner');
+});
+
+test('inactive or moved members are not offered for access or ownership, even in an old share', async () => {
+    shares.a1.push({ principalType: 'user', principalId: 'outsider', role: 'edit' });
+    const read = await call('GET', '/a1/shares');
+    assert.equal(read.body.shares.at(-1).missing, true);
+    assert.equal(read.body.shares.at(-1).name, null);
+    const onlySuspended = [{ principalType: 'user', principalId: 'disabled', role: 'edit' }];
+    const added = await call('PUT', '/a1/shares', { body: { shares: onlySuspended } });
+    assert.equal(added.body.code, 'share_user_unknown');
+    const moved = await call('POST', '/a1/transfer-owner', { body: { userId: 'disabled' } });
+    assert.equal(moved.body.code, 'transfer_target_unknown');
+    assert.equal(calls.replace.length, 0);
+});
+
+test('a search can reach an active colleague beyond five hundred people without returning all accounts', async t => {
+    const ids = Array.from({ length: 501 }, (_, i) => `staff${i}`);
+    t.after(() => { for (const id of ids) delete USERS[id]; });
+    for (const id of ids) USERS[id] = { id, displayName: id, organizationId: 'org1' };
+    const first = await call('GET', '/a1/principals');
+    assert.equal(first.body.users.length, 500);
+    assert.equal(first.body.moreUsers, true);
+    const found = await call('GET', '/a1/principals?q=staff500');
+    assert.deepEqual(found.body.users, [{ id: 'staff500', name: 'staff500' }]);
+    assert.deepEqual(found.body.groups, []);
 });

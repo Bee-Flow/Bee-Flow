@@ -16,8 +16,7 @@
  *                                 should hear about it, not see less data.
  *
  * Decision auth is approvalService.canDecide (owner / assignee / group member
- * / org admin) — deliberately shared with the legacy approve-step wrapper's
- * documentation so the two descriptions cannot drift.
+ * / org admin) — deliberately shared with the approve-step endpoint so the two descriptions cannot drift.
  *
  * Mounted BEFORE ./crud in routes/automation.js: crud has GET /:id, which
  * would otherwise swallow the /approvals literal (the same first-match rule
@@ -29,7 +28,7 @@ const log = require('../../telemetry/log');
 const router = express.Router();
 const automationStore = require('../../stores/automationStore');
 const approvalService = require('../../automation/approvalService');
-const { isOrgAdminRole } = require('../../auth/permissions');
+const { HttpError } = require('../../core/http/errors');
 const { requireCapability } = require('../../core/entitlements/entitlements');
 const { requireModule } = require('../../modules');
 const { validate } = require('../../core/http/validate');
@@ -87,6 +86,7 @@ const ApprovalsQuery = z.object({
 const FacetsQuery = z.object({ scope: scope(), appId: one('appId', 'the id of an app') }).strict();
 
 const DecideBody = bodyOf({
+    expectedStage: z.string().max(200).nullish(),
     // Case has always been forgiving here, and the panel sends lower case;
     // what was NOT forgiving is the word itself, which approvalService
     // answered with a 400 after the row had already been read.
@@ -154,30 +154,10 @@ const gate = [requireModule('approvals'), requireCapability('approvals')];
  * whole /api/automation mount 404s first. It matters for the runtime toggle.
  */
 
-function getUserId(req) { return req.session?.user?.id || null; }
-
-/**
- * Everything the scope decisions need about the caller, in one lookup:
- * their group ids (users.groups is a JSON TEXT column — parsed here), their
- * primary org, and whether they hold an org-admin role. Super admins fall
- * back to their own org for the org scope (the support-inbox precedent:
- * platform staff see their own tenant, not every tenant at once).
- */
 async function resolveApprovalViewer(req) {
-    const userId = getUserId(req);
-    const userStore = require('../../stores/userStore');
-    const user = await userStore.getUser(userId).catch((e) => fallback('routes/automation/approvals:resolveApprovalViewer', e, null));
-    const { parseGroupIds } = require('../../auth/orgMembership');
-    const groupIds = user ? parseGroupIds(user).map(String) : [];
-    const orgId = user?.organizationId || null;
-    const isOrgAdmin = !!(user && (isOrgAdminRole(user.orgRole) || req.session?.user?.isAdmin));
-    return {
-        userId,
-        groupIds,
-        orgId,
-        isOrgAdmin,
-        isOrgAdminOfOrg: (targetOrgId) => !!(isOrgAdmin && orgId && String(targetOrgId) === String(orgId)),
-    };
+    const viewer = await require('../../automation/pausedRunFacts.mts').approvalViewerFor(req.session);
+    if (!viewer) throw new HttpError(401, 'unauthorized', 'Not signed in');
+    return viewer;
 }
 
 /**
@@ -193,10 +173,8 @@ async function backfillOwnPending(userId) {
                 ? await automationStore.getRun(run.journeyRunId).catch((e) => fallback('routes/automation/approvals:backfillOwnPending', e, null))
                 : run;
             if (!leg || leg.status !== 'awaiting_approval' || !leg.awaitingStepId) continue;
-            const existing = await automationStore.getApprovalForRunStep(leg.id, leg.awaitingStepId, { pendingOnly: true });
-            if (existing) continue;
-            const automation = await automationStore.getAutomation(leg.automationId).catch((e) => fallback('routes/automation/approvals:backfillOwnPending#2', e, null));
-            await approvalService.ensureApprovalForRun(leg, automation);
+            if (leg.profile || leg.runProfile || leg.userId !== userId) continue;
+            await approvalService.ensureApprovalForRun(leg);
         }
     } catch (e) {
         log.warn(`[automation/approvals] backfill probe failed for ${userId}: ${/** @type {Error} */ (e).message}`);
@@ -205,7 +183,6 @@ async function backfillOwnPending(userId) {
 
 router.get('/approvals', gate, validate({ query: ApprovalsQuery }), async (/** @type {import('express').Request<{}, any, any, import('zod').infer<typeof ApprovalsQuery>>} */ req, res) => {
     const viewer = await resolveApprovalViewer(req);
-    if (!viewer.userId) return res.status(401).json({ error: 'Not signed in' });
     const scope = req.query.scope;
     if (scope === 'org') {
         if (!viewer.isOrgAdmin || !viewer.orgId) {
@@ -217,7 +194,7 @@ router.get('/approvals', gate, validate({ query: ApprovalsQuery }), async (/** @
     const { approvals, nextCursor } = await automationStore.listApprovals({
         ...(scope === 'org'
             ? { org: { orgId: viewer.orgId } }
-            : { viewer: { userId: viewer.userId, groupIds: viewer.groupIds } }),
+            : { viewer: { userId: viewer.userId, groupIds: viewer.groupIds, orgId: viewer.orgId } }),
         status: req.query.status || [],
         cursor: req.query.cursor || null,
         limit: req.query.limit,
@@ -232,7 +209,6 @@ router.get('/approvals', gate, validate({ query: ApprovalsQuery }), async (/** @
 
 router.get('/approvals/facets', gate, validate({ query: FacetsQuery }), async (req, /** @type {import('express').Response} */ res) => {
     const viewer = await resolveApprovalViewer(req);
-    if (!viewer.userId) return res.status(401).json({ error: 'Not signed in' });
     const scope = req.query.scope;
     if (scope === 'org' && (!viewer.isOrgAdmin || !viewer.orgId)) {
         return res.status(403).json({ error: 'Organisation scope requires an organisation admin role.' });
@@ -240,7 +216,7 @@ router.get('/approvals/facets', gate, validate({ query: FacetsQuery }), async (r
     const facets = await automationStore.getApprovalFacets({
         ...(scope === 'org'
             ? { org: { orgId: viewer.orgId } }
-            : { viewer: { userId: viewer.userId, groupIds: viewer.groupIds } }),
+            : { viewer: { userId: viewer.userId, groupIds: viewer.groupIds, orgId: viewer.orgId } }),
         appId: req.query.appId || null,
     });
     res.json({ facets, scope });
@@ -254,7 +230,6 @@ router.get('/approvals/facets', gate, validate({ query: FacetsQuery }), async (r
  */
 router.get('/approvals/directory', gate, async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const viewer = await resolveApprovalViewer(req);
-    if (!viewer.userId) return res.status(401).json({ error: 'Not signed in' });
     if (!viewer.orgId) return res.json({ members: [], groups: [] });
     const userStore = require('../../stores/userStore');
     const members = (await userStore.getOrgMembersForDirectory(viewer.orgId).catch((e) => fallback('routes/automation/approvals:anon', e, [])))
@@ -267,7 +242,6 @@ router.get('/approvals/directory', gate, async (/** @type {import('express').Req
 
 router.get('/approvals/:id', async (req, res) => {
     const viewer = await resolveApprovalViewer(req);
-    if (!viewer.userId) return res.status(401).json({ error: 'Not signed in' });
     const approval = await automationStore.getApproval(req.params.id);
     // Uniform 404 for missing AND unauthorized: an approval id must not be
     // an oracle for "does this exist in someone else's org".
@@ -287,24 +261,12 @@ router.get('/approvals/:id', async (req, res) => {
     let votes = null;
     let progress = null;
     let canDecideNow = approval.status === 'pending' && approvalService.canDecide(approval, viewer) && await approvalService.featureLetsDecide(approval, viewer.userId);
+    if (canDecideNow) canDecideNow = await require('../../appStudio/goLive/secondPerson.mts').decidesSecondPerson(approval, viewer.userId);
     if (approvalService.hasStages(approval) || approvalService.hasPanel(approval)) {
-        const voteRows = await automationStore.getApprovalVotes(approval.id).catch((e) => fallback('routes/automation/approvals:anon#4', e, []));
+        const voteRows = await automationStore.getApprovalVotes(approval.id);
         votes = voteRows.map(approvalService.voteSummary);
         progress = approvalService.panelProgress(approval, voteRows);
-        // "Can decide" means "can act RIGHT NOW": holding a seat in the
-        // current stage is not enough if this person already used it.
-        if (canDecideNow) {
-            if (approvalService.hasStages(approval)) {
-                const stage = approvalService.currentStage(approval);
-                canDecideNow = !!stage && approvalService.seatIndexFor(
-                    stage.approvers || [], voteRows.filter(v => v.stage === stage.key), viewer) >= 0;
-            } else {
-                const stage = approval.stage || 'panel';
-                canDecideNow = stage === 'final'
-                    ? !voteRows.some(v => v.stage === 'final' && v.voterId === viewer.userId)
-                    : approvalService.seatIndexFor(approval.approvers, voteRows.filter(v => v.stage === 'panel'), viewer) >= 0;
-            }
-        }
+        if (canDecideNow) canDecideNow = require('../../automation/approvalRulebook').hasOpenSeat(approval, viewer, voteRows);
     }
     res.json({
         approval,
@@ -320,10 +282,12 @@ router.get('/approvals/:id', async (req, res) => {
 
 router.post('/approvals/:id/decide', validate({ body: DecideBody }), async (req, res) => {
     const viewer = await resolveApprovalViewer(req);
-    if (!viewer.userId) return res.status(401).json({ error: 'Not signed in' });
     const approval = await automationStore.getApproval(req.params.id);
     if (!approval || !approvalService.canView(approval, viewer)) {
         return res.status(404).json({ error: 'Approval not found' });
+    }
+    if (req.body.expectedStage !== undefined && req.body.expectedStage !== (approval.stage ?? null)) {
+        return res.status(409).json({ code: 'approval_changed', error: 'This approval moved on. Review the current stage.' });
     }
     if (!approvalService.canDecide(approval, viewer) || !await require('../../appStudio/goLive/secondPerson.mts').decidesSecondPerson(approval, viewer.userId)) {
         return res.status(403).json({ error: 'You cannot decide this approval.' });
@@ -349,7 +313,6 @@ router.post('/approvals/:id/decide', validate({ body: DecideBody }), async (req,
  */
 router.post('/approvals/:id/withdraw', validate({ body: WithdrawBody }), async (req, res) => {
     const viewer = await resolveApprovalViewer(req);
-    if (!viewer.userId) return res.status(401).json({ error: 'Not signed in' });
     const approval = await automationStore.getApproval(req.params.id);
     if (!approval || !approvalService.canView(approval, viewer)) {
         return res.status(404).json({ error: 'Approval not found' });
@@ -403,7 +366,6 @@ router.post('/approvals/:id/remind', remindLimiter, validate({ body: closedBody(
 
 router.get('/approvals/:id/files/:fileId', async (req, res, next) => {
     const viewer = await resolveApprovalViewer(req);
-    if (!viewer.userId) return res.status(401).json({ error: 'Not signed in' });
     const approval = await automationStore.getApproval(req.params.id);
     if (!approval || !approvalService.canView(approval, viewer)) {
         return res.status(404).json({ error: 'Not found' });

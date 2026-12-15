@@ -48,7 +48,7 @@ before(async () => {
             },
         },
         getUser: async (id) => USERS[id] || null,
-        hasPermission: async () => false,
+        hasPermissionInOrg: async () => false,
         emailConfigured: async () => mail,
         talkStatus: async ({ settings }) => ({ room: settings.onApproval.talkRoom || null, bot: true }),
     }));

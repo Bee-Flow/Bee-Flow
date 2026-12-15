@@ -14,31 +14,17 @@ import { newStageKey, STAGE_RULES, stageSeats, type FormDraft } from '@/features
 
 import { msg, type Msg } from '../declarative/spec';
 import { slugifyFieldName } from '../form/formModel';
+import { durationMessage } from '../shared/duration';
 
 export type Seat = { userId?: string; groupId?: string } | null;
 export type Stage = Record<string, unknown> & { key?: string; approvers?: Seat[]; rule?: string; quorum?: number; when?: string };
 export type Question = Record<string, unknown> & { name?: string; label?: string; type?: string; required?: boolean; options?: unknown };
 
-/** How long an approval may wait; 0 is a real value — "never expire" — bounded by the engine's 720 h. */
-export const DEADLINE_CHOICES: readonly { value: number; label: Msg }[] = [
-    { value: 4, label: msg('mobile.flow.approval.h4', '4 hours') },
-    { value: 24, label: msg('mobile.flow.approval.d1', '1 day') },
-    { value: 72, label: msg('mobile.flow.approval.d3', '3 days') },
-    { value: 168, label: msg('mobile.flow.approval.d7', '7 days') },
-    { value: 336, label: msg('mobile.flow.approval.d14', '14 days') },
-    { value: 720, label: msg('mobile.flow.approval.d30', '30 days') },
-    { value: 0, label: msg('mobile.flow.approval.no_deadline', 'No deadline') },
-];
+const hourChoice = (value: number) => ({ value, label: durationMessage(value * 3600) });
 
-/** Reminder and escalation delays: opt-in ('' = off), so no zero. */
-export const CLOCK_CHOICES: readonly { value: number; label: Msg }[] = [
-    { value: 1, label: msg('mobile.flow.approval.h1', '1 hour') },
-    { value: 4, label: msg('mobile.flow.approval.h4', '4 hours') },
-    { value: 24, label: msg('mobile.flow.approval.d1', '1 day') },
-    { value: 48, label: msg('mobile.flow.approval.d2', '2 days') },
-    { value: 72, label: msg('mobile.flow.approval.d3', '3 days') },
-    { value: 168, label: msg('mobile.flow.approval.d7', '7 days') },
-];
+/** Zero keeps the approval open indefinitely. */
+export const DEADLINE_CHOICES = [4, 24, 72, 168, 336, 720, 0].map(hourChoice);
+export const CLOCK_CHOICES = [1, 4, 24, 48, 72, 168].map(hourChoice);
 
 export const ANSWER_TYPES: readonly { value: string; label: Msg }[] = [
     { value: 'text', label: msg('mobile.flow.approval.short_text', 'Short text') },
@@ -56,9 +42,18 @@ export const MAX_PANEL_SEATS = 10;
 
 /** The stored hours, or 168; a value no choice offers is kept as its own choice. */
 export function deadlineChoices(raw: unknown): { hours: number; choices: { value: number; label: Msg }[] } {
-    const hours = Number.isFinite(Number(raw)) && raw !== '' && raw !== null ? Number(raw) : 168;
-    const choices = DEADLINE_CHOICES.some((c) => c.value === hours) ? [...DEADLINE_CHOICES] : [...DEADLINE_CHOICES, { value: hours, label: msg('mobile.flow.approval.n_hours', '{n} hours', { n: hours }) }];
+    const hours = Number.isFinite(Number(raw)) && Number(raw) >= 0 && raw !== '' && raw !== null ? Number(raw) : 168;
+    const choices = DEADLINE_CHOICES.some((c) => c.value === hours) ? [...DEADLINE_CHOICES] : [...DEADLINE_CHOICES, hourChoice(hours)];
     return { hours, choices };
+}
+
+/** A stale delay stays visible for correction, but can't be selected again. */
+export function delayChoices(hours: number, stored: unknown) {
+    const choices = CLOCK_CHOICES.filter(({ value }) => !hours || value < hours);
+    const nextDelay = choices.filter(({ value }) => value <= 24).at(-1)?.value;
+    const value = Number(stored);
+    if (Number.isFinite(value) && value > 0 && !choices.some((c) => c.value === value)) choices.push(hourChoice(value));
+    return { choices, nextDelay, invalid: hours > 0 && value >= hours };
 }
 
 // ── Seats ──────────────────────────────────────────────────────────────
@@ -88,10 +83,12 @@ export function directoryOptions(directory: ApprovalDirectory | null | undefined
 /** "More approvers": the panel starts with the current approver, so nothing picked is lost. */
 export const startPanel = (draft: FormDraft): FormDraft => ({ approvers: draft.assignee ? [draft.assignee, null] : [null], assignee: null });
 
-/** Choosing an escalation target also gives it a delay (24 h) if it had none; clearing clears both. */
+/** Give a new escalation a delay before the deadline, up to 24 h. */
 export function chooseEscalation(draft: FormDraft, encoded: string): FormDraft {
     if (!encoded) return { escalateTo: null, escalateAfterHours: '' };
-    return { escalateTo: decodeSeat(encoded), ...(draft.escalateAfterHours ? {} : { escalateAfterHours: 24 }) };
+    const { hours } = deadlineChoices(draft.expiresInHours);
+    const { nextDelay } = delayChoices(hours, draft.escalateAfterHours);
+    return { escalateTo: decodeSeat(encoded), ...(!draft.escalateAfterHours && nextDelay ? { escalateAfterHours: nextDelay } : {}) };
 }
 
 // ── One round ⇄ a chain of stages ─────────────────────────────────────

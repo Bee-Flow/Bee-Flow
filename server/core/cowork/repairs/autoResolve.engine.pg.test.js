@@ -22,7 +22,8 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 
-const { pg, store } = require('../coworkEngine.testkit').coworkOnEngine();
+const OWNER = 'u-auto-fix-engine';
+const { pg, store } = require('../coworkEngine.testkit').coworkOnEngine(OWNER);
 
 const { autoResolve, autoResolveDeps } = require('../../../usecases/coworkAutoResolve.mts');
 const { checkAfterRun, stop, AUTO_FIX_APPROVER } = require('./autoResolve.mts');
@@ -36,7 +37,6 @@ const { trailOf } = require('../../../usecases/coworkAudit.mts');
 const { permissionsOf, planFingerprint } = require('../plan/planPermissions.mts');
 const { toolLookups } = require('../plan/planLookups.mts');
 
-const OWNER = 'u-auto-fix-engine';
 const MARKER = 'MARKER-7f3a-do-not-leak';
 const TOOLS = ['fireflies_list_transcripts', 'fireflies_get_summary'];
 const literal = (value) => ({ kind: 'literal', value });

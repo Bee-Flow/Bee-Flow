@@ -113,6 +113,34 @@ describe('ApprovalFields — deadline, reminder and who decides', () => {
         expect(screen.getByLabelText('Approval deadline')).toHaveValue('168');
     });
 
+    it('shows custom reminder and escalation values without resetting them to the first option', async () => {
+        await mount({ expiresInHours: 72, remindAfterHours: 6, escalateTo: { userId: 'u2' }, escalateAfterHours: 9 });
+        expect(select('Reminder delay')).toHaveValue('6');
+        expect(select('Escalation delay')).toHaveValue('9');
+    });
+
+    it('offers only reminders and escalations earlier than a short deadline', async () => {
+        const user = await mount({ expiresInHours: 4 });
+        await user.selectOptions(select('Escalate to'), 'Finance');
+        expect(lastSet('escalateAfterHours')).toBe(1);
+        for (const name of ['Reminder delay', 'Escalation delay']) {
+            const options = within(select(name)).getAllByRole('option') as HTMLOptionElement[];
+            expect(options.filter(o => !o.disabled && o.value).map(o => o.value)).toEqual(['1']);
+        }
+    });
+
+    it('identifies delays that stop working after a deadline is shortened', async () => {
+        const user = await mount({ expiresInHours: 168, remindAfterHours: 24, escalateTo: { userId: 'u2' }, escalateAfterHours: 72 });
+        await user.selectOptions(select('Approval deadline'), '24');
+        expect(select('Reminder delay')).toHaveAttribute('aria-invalid', 'true');
+        expect(select('Escalation delay')).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByText(/Choose an earlier/i)).toBeVisible();
+        await user.selectOptions(select('Approval deadline'), '0');
+        expect(select('Reminder delay')).not.toHaveAttribute('aria-invalid', 'true');
+        expect(select('Escalation delay')).toHaveValue('72');
+        expect(screen.queryByText(/Choose an earlier/i)).toBeNull();
+    });
+
     it('the reminder writes a number, and "No reminder" writes an empty string', async () => {
         const user = await mount();
         await user.selectOptions(select('Reminder delay'), '4');

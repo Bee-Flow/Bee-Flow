@@ -54,6 +54,19 @@ describe('AiStepNode — variants', () => {
         expect(screen.getByRole('link', { name: /2 knowledge/ }).getAttribute('href')).toBe('/app/studio/knowledge/kb1');
     });
 
+    it('keyboard users can follow a linked agent without a tool drop target', async () => {
+        const user = userEvent.setup();
+        const onNavigate = vi.fn();
+        const { container } = renderNode({ agentId: 'agt' }, { onNavigate });
+        expect(container.querySelector('[data-tool-port]')).toBeNull();
+        await user.tab();
+        expect(document.activeElement).toBe(container.querySelector('[data-step-open]'));
+        await user.tab();
+        expect(document.activeElement).toBe(screen.getByRole('link', { name: /Quote assistant/ }));
+        await user.keyboard('{Enter}');
+        expect(onNavigate).toHaveBeenCalledWith('studio/agents/agt');
+    });
+
     it('a port opens Studio in-app when the canvas offers onNavigate', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();

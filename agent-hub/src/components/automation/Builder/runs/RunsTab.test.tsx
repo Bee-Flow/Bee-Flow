@@ -4,6 +4,8 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { withQueryClient } from '@/test/queryWrapper';
 import { authFetch } from '@/utils/helpers';
+import useConfirm from '@/components/shared/useConfirm';
+import { BuilderConfirmProvider } from '../BuilderConfirmContext';
 import RunsTab from './RunsTab';
 import { runListQuery, facetCounts, retriedRunId } from '@/api/queries/automation/runs';
 
@@ -41,6 +43,8 @@ const RUNS = [
 
 type Call = { url: string; method: string; body?: string };
 let calls: Call[] = [];
+let paged = false;
+let mayEdit = true;
 
 function respond(body: unknown, ok = true) {
     return Promise.resolve({ ok, status: ok ? 200 : 500, json: async () => body });
@@ -48,6 +52,8 @@ function respond(body: unknown, ok = true) {
 
 beforeEach(() => {
     calls = [];
+    mayEdit = true;
+    paged = false;
     vi.mocked(authFetch).mockImplementation(((url: string, init?: RequestInit) => {
         calls.push({ url, method: init?.method || 'GET', body: init?.body as string | undefined });
         if (/\/a1\/runs\?/.test(url)) {
@@ -56,7 +62,10 @@ beforeEach(() => {
             let runs = status === 'error' ? RUNS.filter(r => r.status === 'error') : RUNS;
             if (params.get('tests') === 'exclude') runs = runs.filter(r => !r.isTest);
             const facets = params.get('cursor') ? undefined : { all: 4, failed: 1, waiting: 1, running: 0, byStatus: { success: 2, error: 1, awaiting_approval: 1 } };
-            return respond({ runs, nextCursor: null, myRole: 'owner', onlyMine: false, ...(facets ? { facets } : {}) });
+            const cursor = params.get('cursor');
+            if (paged) runs = cursor ? RUNS.slice(1) : RUNS.slice(0, 2);
+            return respond({ runs: runs.map(r => ({ ...r, canEdit: mayEdit, canStart: mayEdit })),
+                nextCursor: paged ? 'older+page=' : null, myRole: mayEdit ? 'owner' : 'view', onlyMine: false, ...(facets ? { facets } : {}) });
         }
         if (url.endsWith('/steps')) {
             return respond({
@@ -75,11 +84,16 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+function WithConfirm({ children }: { children: React.ReactNode }) {
+    const { confirm, confirmDialog } = useConfirm();
+    return <BuilderConfirmProvider value={confirm}>{children}{confirmDialog}</BuilderConfirmProvider>;
+}
+
 function renderTab(props: Partial<React.ComponentProps<typeof RunsTab>> = {}) {
     const onRunStateChange = vi.fn();
     const onOpenEditor = vi.fn();
     render(withQueryClient(
-        <RunsTab automationId="a1" active onRunStateChange={onRunStateChange} onOpenEditor={onOpenEditor} {...props} />,
+        <WithConfirm><RunsTab automationId="a1" active onRunStateChange={onRunStateChange} onOpenEditor={onOpenEditor} {...props} /></WithConfirm>,
     ));
     return { onRunStateChange, onOpenEditor };
 }
@@ -102,6 +116,30 @@ describe('RunsTab: the list', () => {
         const fail = list.querySelector('[data-run-id="run-fail"]') as HTMLElement;
         expect(within(fail).getByText('Stopped at "Read invoice": no access to /Invoices')).toBeTruthy();
         expect(fail.textContent).toContain('Invoice-2026-001.pdf');
+    });
+
+    it('keeps the time window across pages and stops at a repeated cursor without duplicates', async () => {
+        const user = userEvent.setup();
+        paged = true;
+        renderTab();
+        await user.click(await screen.findByRole('button', { name: 'Load older runs' }));
+        await screen.findByRole('button', { name: 'Fix' });
+        const urls = calls.filter(c => c.url.includes('/a1/runs?')).map(c => new URL(c.url, 'https://local.test').searchParams);
+        expect(urls).toHaveLength(2);
+        expect(urls[1].get('cursor')).toBe('older+page=');
+        expect(urls[1].get('since')).toBe(urls[0].get('since'));
+        expect(document.querySelectorAll('[data-run-id="run-wait"]')).toHaveLength(1);
+        expect(screen.queryByRole('button', { name: 'Load older runs' })).toBeNull();
+    });
+
+    it('keeps data available to a viewer without offering editing or partial replay', async () => {
+        mayEdit = false;
+        renderTab();
+        await screen.findByRole('heading', { name: 'List files in a folder' });
+        for (const name of ['Fix', 'Re-run from this step', 'Mark as golden']) {
+            expect(screen.queryByRole('button', { name })).toBeNull();
+        }
+        expect(screen.getByRole('button', { name: 'try again' })).toHaveProperty('disabled', true);
     });
 
     it('shows facet counts and filters by status', async () => {
@@ -133,7 +171,13 @@ describe('RunsTab: the list', () => {
     it('try again starts the run again and opens the new run', async () => {
         const user = userEvent.setup();
         const { onRunStateChange } = renderTab();
-        await user.click(await screen.findByRole('button', { name: 'try again' }));
+        const again = await screen.findByRole('button', { name: 'try again' });
+        await user.click(again);
+        expect(await screen.findByText(/current live version/)).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(calls.some(c => c.method === 'POST')).toBe(false);
+        await user.click(again);
+        await user.click(await screen.findByRole('button', { name: 'Run from the start' }));
         await waitFor(() => expect(calls.some(c => c.method === 'POST' && c.url.endsWith('/a1/runs/run-fail/retry'))).toBe(true));
         await waitFor(() => expect(onRunStateChange).toHaveBeenCalledWith({ runId: 'run-new', stepId: null }, { replace: false }));
     });
@@ -150,7 +194,7 @@ describe('RunsTab: the list', () => {
         renderTab({});
         await screen.findByRole('tab', { name: /Failed\s*1/ });
         expect(calls.some(c => c.url.includes('/_runs/facets'))).toBe(false);
-        expect(calls.some(c => c.url.includes('/a1/runs?limit=1'))).toBe(true);
+        expect(calls.filter(c => c.url.includes('/a1/runs?'))).toHaveLength(1);
     });
 
 });
@@ -169,10 +213,10 @@ describe('RunsTab: search and the open run', () => {
     it('opens the newest run on the right with its timeline and output', async () => {
         renderTab();
         const detail = await screen.findByRole('region', { name: 'Run' });
-        expect(await within(detail).findByText('List files in a folder')).toBeTruthy();
+        expect(await within(detail).findByRole('heading', { name: 'List files in a folder' })).toBeTruthy();
         expect(within(detail).getByText('What happened')).toBeTruthy();
-        expect(within(detail).getByText('Got in')).toBeTruthy();
-        expect(within(detail).getByText('Passed on')).toBeTruthy();
+        expect(within(detail).getByRole('tab', { name: 'Input' })).toBeTruthy();
+        expect(within(detail).getByRole('tab', { name: 'Output' })).toBeTruthy();
         expect(within(detail).getByTestId('output').textContent).toContain('Documents');
     });
 

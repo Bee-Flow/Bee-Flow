@@ -31,26 +31,27 @@ export function SourceSummaryRow({ hint, warning = null, source, maxItems, onPat
                         )}
                     </span>
                 ) : unread ? (
-                    <span className="truncate" title={source}>
+                    <span className="min-w-0 break-words" title={source}>
                         <span className="text-[var(--text-primary)]">{unread}</span>
                         <span className="text-[var(--text-tertiary)]"> · {t('condition_node.source.no_sample', 'no sample yet: run the step above to see its fields')}</span>
                     </span>
                 ) : (
-                    <span className="text-amber-600 dark:text-amber-400 truncate">{t('automations.collection_editors.no_list_picked_yet', 'No list picked yet')}</span>
+                    <span className="text-amber-800 dark:text-amber-400 truncate">{t('automations.collection_editors.no_list_picked_yet', 'No list picked yet')}</span>
                 )}
                 <button
                     type="button"
                     onClick={() => setOpen(o => !o)}
-                    aria-label={open ? 'Done changing the source list' : 'Change the source list'}
-                    className="ml-auto shrink-0 text-[10px] text-[var(--accent)] hover:underline"
+                    aria-expanded={open}
+                    aria-label={open ? t('automation_canvas.done_list', 'Done changing the source list') : t('automation_canvas.edit_list', 'Change the source list')}
+                    className="ml-auto min-h-7 shrink-0 px-1 text-xs font-medium text-[var(--accent)] hover:underline"
                 >
-                    {open ? 'done' : 'change'}
+                    {open ? t('automations.card.badge_done', 'done') : t('automations.builder.change_word', 'change')}
                 </button>
             </div>
             {/* Said in the open, not behind the hint icon: this is the reason
                 the step produced nothing, next to the control that fixes it. */}
             {warning && (
-                <div className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">{warning}</div>
+                <div role="status" className="mt-1 text-xs text-amber-800 dark:text-amber-400">{warning}</div>
             )}
             {open && (
                 <div className="mt-2">

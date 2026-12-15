@@ -135,6 +135,44 @@ describe('BuilderShell on a managed automation', () => {
     });
 });
 
+describe('BuilderShell on a shared automation', () => {
+    it('never promotes a combined view and run grant to edit or labels it as a Solution', async () => {
+        managed = null;
+        row.myRole = 'view';
+        row.canStart = true;
+        row.builderSession = null;
+        await mount({ forceAssistantOpen: true });
+        expect(tab.readOnly).toBe(true);
+        expect(tab.assistantOpen).toBe(false);
+        expect(tab.headerProps.onRename).toBeNull();
+        expect(tab.headerProps.onUndo).toBeUndefined();
+        expect(tab.headerProps.automation.managed).toBeNull();
+        render(<div>{tab.headerProps.breadcrumbSlot}</div>);
+        expect(screen.queryByTestId('managed-part-banner')).toBeNull();
+        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/builder/session/'))).toBe(false);
+        expect(puts()).toHaveLength(0);
+    });
+
+    it('uses the saved graph when an older chat snapshot arrives with the row', async () => {
+        managed = null;
+        row.builderSession = { sessionId: 'old', draft: { ...DEF, steps: [] } };
+        await mount();
+        await waitFor(() => expect(tab.state.builderSessionId).toBe('old'));
+        expect(tab.rootDef.steps).toEqual(DEF.steps);
+        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/builder/session/'))).toBe(false);
+    });
+
+    it('does not present a blank editor from a redacted run-only grant', async () => {
+        managed = null;
+        row.myRole = 'run';
+        row.definitionRedacted = true;
+        render(<BuilderShell automationId="a1" onBack={vi.fn()} />);
+        expect(await screen.findByRole('heading', { name: 'Unable to open the editor' })).toBeVisible();
+        expect(tab).toBeNull();
+        expect(puts()).toHaveLength(0);
+    });
+});
+
 describe('BuilderShell on an unmanaged automation', () => {
     it('keeps the canvas editable, the AI builder reachable and Make-live in place', async () => {
         managed = null;

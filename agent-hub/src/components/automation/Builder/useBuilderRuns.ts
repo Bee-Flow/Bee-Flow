@@ -1,18 +1,18 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { toast } from '../../shared/Toast';
+import { computeRunFocus } from './flow/runFocus';
 import useFormOverlayAutoOpen from './flow/useFormOverlayAutoOpen';
 import { runWithCallerNotice } from './callerNotice';
 import { acknowledgeCallerNotice, fetchCallerNotice } from '@/api/queries/automation/callerNotice';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { runStartRefusal } from '@/api/queries/automation/runAccess';
-import { GATEWAY_DROP, awaitRunAfterDrop } from '@/api/dryRun';
 import { runOutcomeToast, toastStepLabel } from './runs/runOutcomeToast';
 import { runPhase } from './runs/runPhase';
 import { formSessionFor, isBareForm, isPrimary, stepStart, triggerById, triggerInput, type ExecuteRequest } from './runs/stepStart';
 import type { BuilderTab } from './useBuilderTabUrl';
 import type { Dispatch, SetStateAction } from 'react';
 import type useAutomationApi from '@/hooks/useAutomationApi';
-import type { AutomationApiError, RunStartBody, RunStartReply } from '@/hooks/useAutomationApi';
+import type { RunStartBody, RunStartReply } from '@/hooks/useAutomationApi';
 import type useAutomationBuilderStream from '@/hooks/useAutomationBuilderStream';
 import type { ExecuteStepResult, SideEffectStep } from '@/hooks/automationBuilder/useRunControls';
 import type useConfirm from '../../shared/useConfirm';
@@ -27,12 +27,14 @@ export interface UseBuilderRunsOptions {
     /** The run on the canvas, its rows and the step executing now. */
     state: Pick<Stream['state'], 'dryRun' | 'steps' | 'executingStepId'>;
     effectiveDef: FlowDefinition | null;
+    canvasVisible?: boolean;
     executeStep: Stream['executeStep'];
     /** Follow a run by the id the server gave it; resolves when it first pauses or ends. */
     followRun: Stream['followRun'];
     /** Follow a journey (or its continuation) by any of its run ids. */
     continueRun: Stream['continueRun'];
     setRunResult: Stream['setRunResult'];
+    flushDraft?: () => Promise<{ draftRevision?: string; definition?: FlowDefinition | null } | null | undefined>;
     ensureAutomationCreated: (defForCreate?: FlowDefinition | null) => Promise<string | undefined>;
     noteManagedRefusal: (e: unknown) => boolean;
     /** The shell's own busy flag (a start request, a save, an activate). */
@@ -51,12 +53,6 @@ type ToastRun = Parameters<typeof runOutcomeToast>[1];
 /** A trigger id from a handler argument: the hotkey hands over nothing, the split button a click event. */
 function triggerIdArg(arg: unknown): string | null {
     return typeof arg === 'string' && arg ? arg : null;
-}
-
-/** A proxy or the network gave up between the browser and the server; the run may well go on. */
-function isDrop(e: unknown): boolean {
-    const status = e && typeof e === 'object' ? (e as AutomationApiError).status : undefined;
-    return typeof status === 'number' ? GATEWAY_DROP.has(status) : e instanceof TypeError;
 }
 
 /** The steps a 409 side_effects_need_confirm names, by the labels on the canvas. */
@@ -84,6 +80,7 @@ function confirmLive(confirm: Confirm, t: TranslateFn) {
  */
 async function sendFormTest(api: UseBuilderRunsOptions['api'], mode: FormRunMode, aid: string, body: RunStartBody, ask: { confirm: Confirm; t: TranslateFn; untilStepId?: string | null }): Promise<RunStartReply | null | 'declined'> {
     const form = {
+        ...(body.expectedRevision ? { expectedRevision: body.expectedRevision } : {}),
         values: (body.triggerPayload || {}) as Record<string, unknown>,
         ...(body.triggerStepId ? { triggerStepId: body.triggerStepId } : {}),
         mode,
@@ -97,6 +94,21 @@ async function sendFormTest(api: UseBuilderRunsOptions['api'], mode: FormRunMode
         aid, form, ask.confirm, ask.t,
     );
     return started.declined ? 'declined' : started.result;
+}
+
+type StartInput = RunStartBody | ((saved: FlowDefinition | null) => RunStartBody | null);
+
+async function reviewedBody(input: StartInput, flush: UseBuilderRunsOptions['flushDraft'], current: FlowDefinition | null) {
+    const saved = await flush?.();
+    const body = typeof input === 'function' ? input(saved?.definition ?? current) : input;
+    if (body && saved?.draftRevision) return { ...body, expectedRevision: saved.draftRevision };
+    return body;
+}
+
+function resolveTrigger(def: FlowDefinition | null, id: string | null, t: TranslateFn) {
+    const tr = triggerById(def, id);
+    if (id && !tr) throw new Error(t('automation_testing.start.trigger_removed', 'That start was removed. Choose a start again.'));
+    return tr;
 }
 
 function confirmUpstream(confirm: Confirm, t: TranslateFn, names: string) {
@@ -123,8 +135,8 @@ function confirmUpstream(confirm: Confirm, t: TranslateFn, names: string) {
  * the header menu do nothing (`runBlocked`).
  */
 export default function useBuilderRuns({
-    api, state, effectiveDef, executeStep, followRun, continueRun, setRunResult,
-    ensureAutomationCreated, noteManagedRefusal, busy, setBusy, setError, confirm, setTab,
+    api, state, effectiveDef, canvasVisible = false, executeStep, followRun, continueRun, setRunResult,
+    ensureAutomationCreated, flushDraft, noteManagedRefusal, busy, setBusy, setError, confirm, setTab,
 }: UseBuilderRunsOptions) {
     const { t } = useTranslation();
     // The form test overlay: a FormTestSession while open, null otherwise.
@@ -139,15 +151,14 @@ export default function useBuilderRuns({
     const startBlocked = busy || !!state.executingStepId || runInFlight;
     const runBlocked = startBlocked || !!formTest;
 
-    // The run row as the server answered it; the toast reads its status, profile and outcome.
-    const toastSettled = (run: unknown, steps: unknown) => {
-        const row = run as ToastRun;
-        runOutcomeToast(t, row, { stepLabel: toastStepLabel(effectiveDef, row, steps) });
-    };
+    const toastSettled = useRunNotice(canvasVisible && !formTest, effectiveDef, t);
 
     /** The start request itself: a dry run pauses for real; a live run is a test run of the working copy. */
-    const sendStart = async (mode: FormRunMode, aid: string, body: RunStartBody): Promise<RunStartReply | null | 'declined'> => {
-        if (mode === 'dry') return api.dryRun<RunStartReply>(aid, { ...body, pauses: 'real', respond: 'created' });
+    const sendStart = async (mode: FormRunMode, aid: string, body: RunStartBody, webhookId?: string): Promise<RunStartReply | null | 'declined'> => {
+        if (mode === 'dry') {
+            const request = { ...body, pauses: 'real', respond: 'created' } as const;
+            return webhookId ? api.dryRun<RunStartReply>(aid, request, webhookId) : api.dryRun<RunStartReply>(aid, request);
+        }
         // `test: true` runs the working copy (what is on the canvas). The first
         // run on the caller's own connections waits for a one-time notice
         // (callerNotice.ts); declining starts nothing.
@@ -159,7 +170,7 @@ export default function useBuilderRuns({
     };
 
     /** The server answered: follow the run by its id, or show a run that is already over. */
-    const startedFrom = (r: RunStartReply | null): FormRunStartResult => {
+    const startedFrom = (r: RunStartReply | null, mode: FormRunMode): FormRunStartResult => {
         if (r?.skipped) {
             const message = r.message || t('automation_testing.start.nothing_to_run', 'Nothing to run against yet.');
             toast.info(message);
@@ -172,18 +183,9 @@ export default function useBuilderRuns({
             setRunResult(r.run, r.steps);
             toastSettled(r.run, r.steps);
         } else {
-            void followRun(runId, { kind: 'full' }).then((settled) => { if (settled) toastSettled(settled.run, settled.steps); });
+            void followRun(runId, { kind: 'full', testMode: mode }).then((settled) => { if (settled) toastSettled(settled.run, settled.steps); });
         }
         return { kind: 'started', runId };
-    };
-
-    /** A start whose answer never came: wait for the run the click made, if there is one (run-watch F11). */
-    const recoverStart = async (aid: string, clickedAt: number): Promise<FormRunStartResult | null> => {
-        const rec = await awaitRunAfterDrop(aid, null, clickedAt);
-        if (!rec?.run?.id) return null;
-        setRunResult(rec.run, rec.steps);
-        toastSettled(rec.run, rec.steps);
-        return { kind: 'started', runId: rec.run.id };
     };
 
     /**
@@ -191,24 +193,23 @@ export default function useBuilderRuns({
      * path, bounded to end after `untilStepId` when it names one). Throws a
      * refusal (the overlay shows it); the header callers swallow it after setError.
      */
-    const startRun = async (mode: FormRunMode, body: RunStartBody, viaForm: false | { untilStepId?: string | null } = false): Promise<FormRunStartResult> => {
+    const startRun = async (mode: FormRunMode, input: StartInput, viaForm: false | { untilStepId?: string | null } = false, webhookId?: string): Promise<FormRunStartResult> => {
+        if (startingRef.current) return { kind: 'declined' };
         startingRef.current = true;
         setBusy(true); setError(null);
-        const clickedAt = Date.now();
-        let aid: string | undefined;
         try {
-            aid = await ensureAutomationCreated();
+            const body = await reviewedBody(input, flushDraft, effectiveDef);
+            if (!body) return { kind: 'declined' };
+            const aid = await ensureAutomationCreated();
             if (!aid) {
                 const message = t('automation_testing.start.needs_steps', 'Add a trigger and at least one step before running.');
                 setError(message);
                 return { kind: 'skipped', message };
             }
-            const reply = viaForm ? await sendFormTest(api, mode, aid, body, { confirm, t, untilStepId: viaForm.untilStepId }) : await sendStart(mode, aid, body);
-            return reply === 'declined' ? { kind: 'declined' } : startedFrom(reply);
+            const reply = viaForm ? await sendFormTest(api, mode, aid, body, { confirm, t, untilStepId: viaForm.untilStepId }) : await sendStart(mode, aid, body, webhookId);
+            return reply === 'declined' ? { kind: 'declined' } : startedFrom(reply, mode);
         } catch (e: unknown) {
-            const recovered = aid && isDrop(e) ? await recoverStart(aid, clickedAt) : null;
-            if (recovered) return recovered;
-            noteManagedRefusal(e);
+            if (noteManagedRefusal(e)) throw e;
             setError((mode === 'live' && runStartRefusal(t, e)) || (e as Error).message);
             throw e;
         } finally {
@@ -220,35 +221,26 @@ export default function useBuilderRuns({
     const blocked = () => runBlocked || startingRef.current;
     const openSession = (session: FormTestSession) => { setTab('build'); setFormTest(session); };
 
-    /**
-     * Dry run from the header, the menu or Cmd+Enter. A bare form trigger has no
-     * data to run with, so its page opens over the canvas in dry mode instead
-     * (RUN-09); any other trigger runs with its own saved sample.
-     */
-    const onDryRun = async (fromTrigger: unknown = null) => {
+    const needsQuestion = () => toast.info(t('automation_testing.start.form_needs_question', 'Add at least one question to this form first.'));
+    // The form, sample and revision must come from the same saved draft.
+    // The form may have changed during the last 600ms of typing.
+    const fromHeader = async (mode: FormRunMode, fromTrigger: unknown) => {
         if (blocked()) return;
-        const tr = triggerById(effectiveDef, triggerIdArg(fromTrigger));
-        if (isBareForm(tr)) {
+        if (mode === 'live' && !await confirmLive(confirm, t)) return;
+        await startRun(mode, def => {
+            const tr = resolveTrigger(def, triggerIdArg(fromTrigger), t);
             const session = formSessionFor(tr);
-            if (session) openSession({ ...session, mode: 'dry' });
-            else toast.info(t('automation_testing.start.form_needs_question', 'Add at least one question to this form first.'));
-            return;
-        }
-        await startRun('dry', triggerInput(effectiveDef, tr)).catch(() => {});
+            if (isBareForm(tr) || (mode === 'live' && session)) {
+                if (session) openSession(mode === 'live' ? { ...session, mode, liveConfirmed: true } : { ...session, mode });
+                else needsQuestion();
+                return null;
+            }
+            return triggerInput(def, tr);
+        }).catch(() => {});
     };
-
-    /**
-     * Run live (a test run with real actions), behind its confirm. A form
-     * trigger opens its page instead, already confirmed for that session, and
-     * the submit starts the live run.
-     */
-    const onRunLive = async (fromTrigger: unknown = null) => {
-        if (blocked()) return;
-        if (!await confirmLive(confirm, t)) return;
-        const tr = triggerById(effectiveDef, triggerIdArg(fromTrigger));
-        const session = formSessionFor(tr);
-        if (session) { openSession({ ...session, mode: 'live', liveConfirmed: true }); return; }
-        await startRun('live', triggerInput(effectiveDef, tr)).catch(() => {});
+    const onWebhookTest = async (addressId: string, triggerPayload: object): Promise<FormRunStartResult> => {
+        if (blocked() || !addressId) return { kind: 'declined' };
+        return startRun('dry', { triggerPayload }, false, addressId);
     };
 
     /**
@@ -265,8 +257,10 @@ export default function useBuilderRuns({
             if (!await confirmLive(confirm, t)) return { kind: 'declined' };
             setFormTest(f => (f ? { ...f, liveConfirmed: true } : f));
         }
-        const tr = triggerById(effectiveDef, session?.triggerStepId || null);
-        return startRun(mode, { triggerPayload: answers, ...(tr && !isPrimary(effectiveDef, tr) ? { triggerStepId: tr.id } : {}) }, { untilStepId: session?.untilStepId });
+        return startRun(mode, def => {
+            const tr = resolveTrigger(def, session?.triggerStepId || null, t);
+            return { triggerPayload: answers, ...(tr && !isPrimary(def, tr) ? { triggerStepId: tr.id } : {}) };
+        }, { untilStepId: session?.untilStepId });
     };
 
     /**
@@ -278,17 +272,34 @@ export default function useBuilderRuns({
      * with confirmSideEffects.
      */
     const runStep = async (stepId: string, opts: ExecuteRequest = {}): Promise<ExecuteStepResult> => {
-        const start = stepStart(effectiveDef, state, stepId, opts);
-        if ('form' in start) {
-            if (start.form) openSession(start.form);
-            else toast.info(t('automation_testing.start.form_needs_question', 'Add at least one question to this form first.'));
+        if (blocked()) return null;
+        startingRef.current = true;
+        try {
+            const saved = await flushDraft?.();
+            const definition = saved?.definition ?? effectiveDef;
+            const start = stepStart(definition, state, stepId, opts);
+            if ('form' in start) {
+                if (start.form) openSession(start.form);
+                else needsQuestion();
+                return null;
+            }
+            const merged = saved?.draftRevision ? { ...start.input, expectedRevision: saved.draftRevision } : start.input;
+            const execute = async (confirmed: boolean) => {
+                const result = await executeStep(stepId, confirmed ? { ...merged, confirmSideEffects: true } : merged);
+                if (result?.kind !== 'changed') return result;
+                noteManagedRefusal(result.error);
+                return null;
+            };
+            const first = await execute(false);
+            if (first?.kind !== 'needs_confirm') return first;
+            if (!await confirmUpstream(confirm, t, sideEffectNames(definition, first.steps))) return first;
+            return await execute(true);
+        } catch (error) {
+            if (!noteManagedRefusal(error)) setError((error as Error).message);
             return null;
+        } finally {
+            startingRef.current = false;
         }
-        const merged = start.input;
-        const first = await executeStep(stepId, merged);
-        if (first?.kind !== 'needs_confirm') return first;
-        if (!await confirmUpstream(confirm, t, sideEffectNames(effectiveDef, first.steps))) return first;
-        return executeStep(stepId, { ...merged, confirmSideEffects: true });
     };
     const handleExecuteStep = (stepId: string, opts?: ExecuteRequest) => runStep(stepId, opts);
     const handleRetryFromStep = (stepId: string, opts: Omit<ExecuteRequest, 'mode'> = {}) => runStep(stepId, { ...opts, mode: 'from' });
@@ -310,7 +321,33 @@ export default function useBuilderRuns({
     };
 
     return {
-        formTest, handleExecuteStep, handleRetryFromStep, onDryRun, onRunLive, onFormTestRun, onFollowRun,
-        onRestartWithAnswers, closeFormTest, openFormOverlay, runBlocked,
+        formTest, handleExecuteStep, handleRetryFromStep, onFormTestRun, onFollowRun,
+        onDryRun: (fromTrigger: unknown = null) => fromHeader('dry', fromTrigger),
+        onRunLive: (fromTrigger: unknown = null) => fromHeader('live', fromTrigger),
+        onRestartWithAnswers, onWebhookTest, closeFormTest, openFormOverlay, runBlocked,
+    };
+}
+
+function useRunNotice(visible: boolean, effectiveDef: FlowDefinition | null, t: TranslateFn) {
+    // The canvas already announces a completed simulation. A start can
+    // settle after switching tabs or opening a drawer, so read visibility then.
+    const visibleCanvas = useRef<FlowDefinition | null>(null);
+    useLayoutEffect(() => {
+        visibleCanvas.current = visible ? effectiveDef : null;
+        return () => { visibleCanvas.current = null; };
+    }, [visible, effectiveDef]);
+
+    // The run row as the server answered it; the toast reads its status, profile and outcome.
+    return (run: unknown, steps: unknown) => {
+        const row = run as ToastRun;
+        const { isDry, phase } = runPhase(row);
+        const definition = visibleCanvas.current;
+        if (phase === 'done' && definition && Array.isArray(steps)) {
+            const focus = computeRunFocus({
+                definition, runSteps: steps, dryFinished: isDry, incomplete: row?.outcome?.code === 'partial', phase,
+            });
+            if (focus?.state === 'dry_done' || focus?.state === 'partial') return;
+        }
+        runOutcomeToast(t, row, { stepLabel: toastStepLabel(effectiveDef, row, steps) });
     };
 }

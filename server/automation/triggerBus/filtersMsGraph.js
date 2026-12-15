@@ -18,7 +18,7 @@ const { matchFilter } = require('../triggers/dslFilters');
  * own row anyway, the poller dispatches to that row alone.
  * The other keys keep the shallow exact-match semantics they always had.
  * @param {TriggerPayload} payload
- * @param {TriggerFilter} filter
+ * @param {TriggerFilter | null | undefined} filter
  */
 function matchMsGraphMailFilter(payload, filter) {
     if (!filter || typeof filter !== 'object') return matchFilter(payload, null);

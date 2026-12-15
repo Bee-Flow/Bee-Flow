@@ -17,6 +17,7 @@ interface ReplayFrame {
 
 interface ReplayState {
     seenSeq: number | undefined;
+    runId?: string;
     frames: ReplayFrame[] | null;
     i: number;
 }
@@ -26,7 +27,7 @@ interface ReplayState {
  *
  * The builder stream delivers a dry run's rows all at once (`dryrun` event →
  * `state.steps`, with `state.dryRunSeq` counting the events). Shown at once,
- * a run of twelve steps is a wall of "done" badges; shown one card at a time
+ * a run of eight steps is a wall of "done" badges; shown one card at a time
  * it reads as a run — each card lights up "running" for `stepMs`, then
  * settles into its real row as the next one starts, and the canvas can follow
  * the card being revealed (`currentStepId` → DiagramPane's camera).
@@ -55,6 +56,9 @@ interface ReplayState {
  * Only the interval lives in an effect.
  */
 export const REPLAY_STEP_MS = 650;
+// Eight cards at most. Building all intermediate arrays for hundreds of
+// steps costs quadratic memory and keeps a finished result hidden for minutes.
+const REPLAY_MAX_FRAMES = 8;
 
 function startOf(row?: ReplayRow | null) {
     const raw = row?.startedAt ?? row?.started_at;
@@ -96,6 +100,7 @@ export function replayOrder(steps?: ReplayRow[] | null, definition: DiagramDefin
  * The final state — every row real — is not a frame: it is `steps` itself.
  */
 export function replayFrames(steps?: ReplayRow[] | null, definition: DiagramDefinition | null = null) {
+    if (!steps || steps.length > REPLAY_MAX_FRAMES) return [];
     const order = replayOrder(steps, definition);
     const { nodeIds } = idsOf(definition);
     const frames: ReplayFrame[] = [];
@@ -114,6 +119,7 @@ export function replayFrames(steps?: ReplayRow[] | null, definition: DiagramDefi
 interface DryRunReplayArgs {
     steps?: ReplayRow[] | null;
     seq?: number;
+    runId?: string;
     enabled?: boolean;
     stepMs?: number;
     reducedMotion?: boolean;
@@ -123,6 +129,7 @@ interface DryRunReplayArgs {
 export function useDryRunReplay({
     steps,
     seq,
+    runId,
     enabled = true,
     stepMs = REPLAY_STEP_MS,
     reducedMotion = false,
@@ -130,17 +137,17 @@ export function useDryRunReplay({
     // trigger row". Optional: without it every row is shown in array order.
     definition = null,
 }: DryRunReplayArgs) {
-    const [replay, setReplay] = useState<ReplayState>(() => ({ seenSeq: seq, frames: null, i: 0 }));
-    const canPlay = enabled && !reducedMotion;
+    const [replay, setReplay] = useState<ReplayState>(() => ({ seenSeq: seq, runId, frames: null, i: 0 }));
+    const canPlay = enabled && !reducedMotion && !!steps?.length && steps.length <= REPLAY_MAX_FRAMES;
 
     if (replay.seenSeq !== seq) {
         // A new dry run landed: build its frames now, so the first "running"
         // card is in this very commit. Idempotent for StrictMode's re-render.
         const frames = canPlay && Array.isArray(steps) && steps.length >= 2 ? replayFrames(steps, definition) : [];
-        setReplay({ seenSeq: seq, frames: frames.length ? frames : null, i: 0 });
-    } else if (replay.frames && !canPlay) {
+        setReplay({ seenSeq: seq, runId, frames: frames.length ? frames : null, i: 0 });
+    } else if (replay.frames && (!canPlay || replay.runId !== runId)) {
         // Disabled (or reduced motion) mid-replay: cancel, never resume later.
-        setReplay({ seenSeq: seq, frames: null, i: 0 });
+        setReplay({ seenSeq: seq, runId, frames: null, i: 0 });
     }
 
     const frames = canPlay ? replay.frames : null;
@@ -148,7 +155,7 @@ export function useDryRunReplay({
         if (!frames) return undefined;
         const id = setInterval(() => {
             setReplay((r: ReplayState) => {
-                if (!r.frames) return r;
+                if (!r.frames || r.frames !== frames) return r;
                 const next = r.i + 1;
                 return next >= r.frames.length ? { ...r, frames: null, i: 0 } : { ...r, i: next };
             });

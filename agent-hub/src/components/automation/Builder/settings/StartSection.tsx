@@ -2,9 +2,10 @@ import { Webhook } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { describeCron } from '../flow/scheduleBuilderUtils';
+import { eventCaption } from '../flow/eventNames';
 import { triggerTypeLabel } from '../flow/triggerLabels';
 import StartDialog, { START_CARD_ICON } from './StartDialog';
-import { LINK_BTN, SectionHeading, withDefinition } from './settingsUi';
+import { SECONDARY_BTN, SectionHeading, withDefinition } from './settingsUi';
 import type { SaveFn, SettingsAutomation } from './settingsUi';
 import { cardFromTrigger } from './startChoice';
 import type { StartCard, TriggerStep } from './startChoice';
@@ -26,11 +27,12 @@ function startWords(trigger: TriggerStep | null, card: StartCard | null, t: T): 
         email: t('automations.settings.start_short_email', 'e-mail'),
         app: t('automations.settings.start_short_app', 'something in an app'),
     };
-    const name = card ? shortName[card] : triggerTypeLabel(trigger);
+    const name = card ? shortName[card] : triggerTypeLabel(trigger, t);
     if (card === 'schedule') return { name, detail: describeCron(trigger?.schedule?.cron || '', { t, tz: trigger?.schedule?.tz || 'Europe/Amsterdam' }) };
     if (card === 'manual') return { name, detail: t('automations.settings.start_manual_only', 'Only when someone starts it') };
     if (card === 'form') return { name, detail: t('automations.settings.start_form_detail', 'Every answer to the form starts a run') };
-    return { name, detail: card ? triggerTypeLabel(trigger) : '' };
+    const source = trigger && eventCaption(trigger, t);
+    return { name, detail: source ? `${source.source} · ${source.name}` : card ? triggerTypeLabel(trigger, t) : '' };
 }
 
 /**
@@ -49,21 +51,15 @@ export default function StartSection({ automation, onSave }: Props) {
     return (
         <div className="flex flex-col gap-3">
             <SectionHeading>{t('automations.settings.start_section', 'Start')}</SectionHeading>
-            <div className="@container/start">
-                <div className="grid grid-cols-1 @[560px]/start:grid-cols-2 gap-2.5 text-[12px]">
-                    <div className="flex gap-2.5 p-3 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)]">
-                        <Icon size={16} className="text-[var(--type-trigger)] shrink-0" />
-                        <div className="min-w-0">
-                            <div className="font-semibold">{t('automations.settings.start_label', 'Start: {name}', { name: startName })}</div>
-                            <div className="mt-0.5 text-[var(--text-tertiary)]">
-                                {startDetail}{startDetail ? ' · ' : ''}
-                                <button type="button" className={`${LINK_BTN} text-[var(--text-secondary)]`} onClick={() => setStartOpen(true)} disabled={!automation}>
-                                    {t('automations.settings.change', 'change')}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+            <div className="flex items-center flex-wrap gap-3 px-3.5 py-3 rounded-[10px] border border-[var(--border-default)] bg-[var(--bg-card)]">
+                <Icon size={16} className="text-[var(--type-trigger)] shrink-0" aria-hidden />
+                <div className="min-w-0 flex-1 wrap-anywhere">
+                    <div className="font-semibold">{t('automations.settings.start_label', 'Start: {name}', { name: startName })}</div>
+                    {startDetail && <div className="mt-0.5 text-xs text-[var(--text-secondary)]">{startDetail}</div>}
                 </div>
+                <button type="button" className={SECONDARY_BTN} onClick={() => setStartOpen(true)} disabled={!automation}>
+                    {t('automations.settings.change', 'change')}
+                </button>
             </div>
             {startOpen && (
                 <StartDialog

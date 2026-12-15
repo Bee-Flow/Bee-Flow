@@ -8,28 +8,19 @@
 
 const log = require('../telemetry/log');
 const { lostToConcurrency, LEASE_MS, MAX_RECOVERIES, RECOVERY_BATCH } = require('./formQueueShared');
-const { fallback, bestEffort } = require('../utils/bestEffort');
 
 /** @typedef {{ limit?: number }} RecoverPendingArgs */
 /**
  * @param {{
  *   automationStore: any,
  *   automationForRun: Function,
- *   clearPending: (sessionId: string) => Promise<any>,
+ *   clearPending: (lease: import('../stores/automationStore/queuedForm.mts').FormLease) => Promise<any>,
  *   makeItem: Function,
  *   push: Function,
- *   heldSessionIds: () => string[],
  *   isStopping: () => boolean,
  * }} deps
  */
-function createFormRecovery({ automationStore, automationForRun, clearPending, makeItem, push, heldSessionIds, isStopping }) {
-    /**
-     * @param {string} sessionId
-     */
-    function isHeld(sessionId) {
-        return heldSessionIds().includes(sessionId);
-    }
-
+function createFormRecovery({ automationStore, automationForRun, clearPending, makeItem, push, isStopping }) {
     /**
      * Turn a claimed row back into a queue item, or settle it when there is
      * nothing (left) to run. Never runs anything twice: a submission whose run
@@ -38,22 +29,14 @@ function createFormRecovery({ automationStore, automationForRun, clearPending, m
      */
     async function itemFromRow(session) {
         const work = session.pendingWork;
+        const lease = { sessionId: session.id, claimId: work?.claimId };
         if (!work || (work.kind !== 'submit' && work.kind !== 'resume')) {
-            await clearPending(session.id);
+            await clearPending(lease);
             return null;
         }
-        /** @returns {Promise<void>} */
-        const restorePage = async () => {
-            if (work.kind !== 'resume') return;
-            const parent = await automationStore.getRun(work.parentRunId).catch((/** @type {unknown} */ e) => fallback('automation/formQueueRecovery:restorePage', e, null));
-            if (parent?.status === 'awaiting_form' && session.runId === work.parentRunId) {
-                await automationStore.updateRun(work.parentRunId, { awaitingStepId: work.stepId }).catch((/** @type {unknown} */ e) => bestEffort('automation/formQueueRecovery:restorePage#2', e));
-            }
-        };
         if ((session.pendingAttempts || 0) > MAX_RECOVERIES) {
             log.warn(`[automation/form] gave up on queued form work for automation ${session.automationId} after ${MAX_RECOVERIES} recoveries`);
-            await restorePage();
-            await clearPending(session.id);
+            await clearPending(lease);
             return null;
         }
         // The same gate a visitor meets (loadForm): a form that is closed or gone
@@ -61,25 +44,30 @@ function createFormRecovery({ automationStore, automationForRun, clearPending, m
         // the automation is live, as its page was served (formPublic/access.js).
         const test = work.isTest === true || session.isTest === true;
         const stored = await automationStore.getAutomation(session.automationId);
-        if (!stored || (!test && (!stored.isActive || stored.isDraft))) {
-            await restorePage();
-            await clearPending(session.id);
+        if (!stored || (work.ownerId && stored.userId !== work.ownerId) || (!test && (!stored.isActive || stored.isDraft))) {
+            await clearPending(lease);
             return null;
         }
         const automation = automationForRun(stored, test ? { mode: 'live', isTest: true } : { mode: 'live' });
 
         if (work.kind === 'submit') {
+            // A fresh submission may only use the version the visitor saw.
+            // Resumes, in contrast, already carry their original definition.
+            if (work.version != null && automation.version !== work.version) {
+                await clearPending(lease);
+                return null;
+            }
             // The run already exists (the pod died after creating it): done.
             if (session.runId) {
                 const run = await automationStore.getRun(session.runId);
-                if (run && !lostToConcurrency(run)) { await clearPending(session.id); return null; }
+                if (run && !lostToConcurrency(run)) { await clearPending(lease); return null; }
             }
         } else {
             // The child already exists, or the parent is no longer waiting for
             // this answer (expired, cancelled, continued elsewhere): done.
-            if (session.runId !== work.parentRunId) { await clearPending(session.id); return null; }
+            if (session.runId !== work.parentRunId) { await clearPending(lease); return null; }
             const parent = await automationStore.getRun(work.parentRunId);
-            if (!parent || parent.status !== 'awaiting_form') { await clearPending(session.id); return null; }
+            if (!parent || parent.status !== 'awaiting_form') { await clearPending(lease); return null; }
         }
         return makeItem(automation, session, work);
     }
@@ -95,7 +83,6 @@ function createFormRecovery({ automationStore, automationForRun, clearPending, m
         const rows = await automationStore.claimStaleFormSessionWork(limit, LEASE_MS);
         let queued = 0;
         for (const session of rows) {
-            if (isHeld(session.id)) continue;
             try {
                 const item = await itemFromRow(session);
                 if (!item) continue;

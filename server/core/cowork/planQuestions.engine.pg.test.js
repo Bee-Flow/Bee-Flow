@@ -6,10 +6,6 @@
  *     questions, though the approval row still names them (./planQuestionDecider.mts, through the runner port
  *     `approvalDeciders` that automation/approvalService.js asks);
  *
- * The owners here have no user row while their runs start: a row with an organisation would make the engine ask the
- * organisation's licence for automations, which this server does not have. So the rows (the organisation, the
- * colleague) are written once the run waits, and the approval row is given the colleague as its assignee the way a
- * run that started while they decided writes it (./plan/planIndependence.mts; planRun.test.js proves that part).
  *   - the organisation's Cowork policy is applied again when the run continues: an administrator who made Cowork
  *     read-only while the run waited stops it, and the Cowork run closes as failed with that reason
  *     (./planHeldDefinition.mts).
@@ -85,8 +81,8 @@ async function closedRun(itemId) {
 
 /** The question of a run that started while `colleague` decided the item's questions. */
 async function askedOf(owner, colleague) {
-    const asked = await waitingQuestion(owner);
     await members(ORG, [owner, colleague]);
+    const asked = await waitingQuestion(owner);
     await coworkShares().setShares(asked.itemId, [{ userId: colleague, role: 'approver' }], owner);
     await pg.query('UPDATE automation_approvals SET assignee_user_id = $2 WHERE id = $1', [asked.approval.id, colleague]);
     return { ...asked, approval: await automationStore.getApproval(asked.approval.id) };
@@ -117,8 +113,8 @@ test('the colleague who decides now may decide a question that waits', async () 
 });
 
 test('Cowork made read-only while a run waited: the approval does not let it continue, and the run closes as failed with the reason', async () => {
-    const { itemId, approval, run } = await waitingQuestion(RO_OWNER);
     await members(RO_ORG, [RO_OWNER]);
+    const { itemId, approval, run } = await waitingQuestion(RO_OWNER);
     await setCoworkPolicy(RO_ORG, { readOnly: true });
     await decide({ approval, run, deciderId: RO_OWNER, decision: 'approve', source: 'studio' });
     const closed = await closedRun(itemId);

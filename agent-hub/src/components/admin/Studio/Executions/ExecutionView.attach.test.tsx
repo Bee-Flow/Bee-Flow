@@ -84,3 +84,29 @@ describe('ExecutionView — answering a waiting run from Runs', () => {
         expect(screen.queryByRole('button', { name: 'Decide' })).toBeNull();
     });
 });
+
+describe('ExecutionView uses the approval the server authorised', () => {
+    it('shows just the current snapshot before the timeline arrives and no action for observers', async () => {
+        runView('awaiting_approval', {
+            canAct: false, canDecide: false, awaitingStepId: 'approve1',
+            pendingApproval: { ...APPROVAL, stepId: 'approve1', canDecide: false },
+        });
+        expect(await screen.findByText('Ship it?')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /^(Approve|Reject|Decide|Stop it|Discard this test run|Withdraw this request)$/ })).toBeNull();
+    });
+
+    it('never sends a second decision through the shortcuts in the header', async () => {
+        const user = userEvent.setup();
+        const server = runView('awaiting_approval', {
+            canAct: true, canDecide: true, awaitingStepId: 'approve1',
+            pendingApproval: { ...APPROVAL, stepId: 'approve1', stage: 'finance' },
+        });
+        const approve = await screen.findByRole('button', { name: 'Approve' });
+        expect(screen.queryByRole('button', { name: 'Decide' })).toBeNull();
+        await user.click(approve);
+        await waitFor(() => expect(server.posts()).toHaveLength(1));
+        expect(server.posts()[0]?.body).toMatchObject({
+            expectedStepId: 'approve1', expectedStage: 'finance', expectedApprovalId: 'ap1',
+        });
+    });
+});

@@ -106,10 +106,11 @@ export interface VersionGroup {
  * Not live yet (newer than the live version, or everything when the automation
  * was never live), Live, Earlier. Rows arrive newest first.
  */
-export function groupVersions(rows: VersionRow[]): VersionGroup[] {
+export function groupVersions(rows: VersionRow[], liveVersion?: number): VersionGroup[] {
     const live = rows.find((r) => r.isLive) ?? null;
-    const pending = live ? rows.filter((r) => r.version > live.version) : rows;
-    const earlier = live ? rows.filter((r) => r.version < live.version) : [];
+    const current = live?.version ?? liveVersion;
+    const pending = current != null ? rows.filter((r) => r.version > current) : rows;
+    const earlier = current != null ? rows.filter((r) => r.version < current) : [];
     const groups: VersionGroup[] = [];
     if (pending.length) groups.push({ key: 'pending', rows: pending });
     if (live) groups.push({ key: 'live', rows: [live] });
@@ -120,6 +121,18 @@ export function groupVersions(rows: VersionRow[]): VersionGroup[] {
 /** Milestones only: named versions, plus the live and the editing row as anchors. */
 export function milestonesOnly(rows: VersionRow[]): VersionRow[] {
     return rows.filter((r) => r.name || r.isLive || r.isEditing);
+}
+
+export function visibleVersions(rows: VersionRow[], filter: string, milestones: boolean, t: TranslateFn) {
+    const source = milestones ? milestonesOnly(rows) : rows;
+    const terms = filter.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    if (!terms.length) return source;
+    return source.filter(row => {
+        const words = [row.savedByName, row.name, describeVersion(row, t)].join(' ').toLocaleLowerCase();
+        return terms.every(term => /^v?\d+$/.test(term)
+            ? String(row.version) === term.replace(/^v/, '') || (!term.startsWith('v') && words.includes(term))
+            : words.includes(term));
+    });
 }
 
 /** Render any stored setting value as short readable text. */

@@ -15,7 +15,13 @@
  */
 
 const crypto = require('crypto');
-const { initDB, run, getOne, getAll } = require('./core');
+const { initDB, run, getOne, getAll, withTransaction } = require('./core');
+const { reserveFormReceipt, releaseFormReceipt } = require('./formReceipts.mts');
+const { questionHash, claimUploadIds, ensureUploadRoom } = require('./formUploadClaims.mts');
+const sessions = require('./formSessions');
+const { rowToAutomation } = require('./rowMappers');
+const { PENDING_CHANGES_SQL } = require('./lifecycle');
+const { draftRevision } = require('../../shared/automation/draftRevision');
 
 // How long an uploaded file may sit unclaimed before it is reaped. Long enough
 // to fill in the rest of a long form, short enough that abandoned bytes do not
@@ -59,24 +65,9 @@ const { makeFormTestPageStore } = require('./formTestPageStore.mts');
  * @property {boolean | null} [scanned]
  * @property {string | Date} created_at
  * @property {string | Date | null} [expires_at]
+ * @property {string | null} [question_hash]
  * @property {string | Date | null} [claimed_at]
  */
-/**
- * @typedef SessionRow
- * @property {string} id
- * @property {string} form_page_id
- * @property {string} automation_id
- * @property {string | null} [run_id]
- * @property {string | null} [root_step_id]
- * @property {Record<string, unknown> | null} [trigger_headers]
- * @property {unknown} [pending_work]
- * @property {number | null} [pending_attempts]
- * @property {string | Date} created_at
- * @property {string | Date} updated_at
- * @property {string | Date} expires_at
- * @property {boolean} [is_test]
- */
-
 /** @param {unknown} value */
 function idList(value) {
     let arr = value;
@@ -183,63 +174,84 @@ async function deleteFormPage(id, automationId) {
     return rowCount > 0;
 }
 
+// The directory and Studio counts only need the visitor-facing heading
+// and collection flag. Never pull both graphs, questions or step settings
+// into Node for every form. Keep the bound trigger as the single entry in
+// the projection, including pages tied to a secondary trigger.
+const DIRECTORY_TRIGGER = `served.def#>>'{trigger,id}' AS primary_step_id,
+    jsonb_build_object('trigger', jsonb_build_object(
+    'id', entry.t->>'id', 'kind', entry.t->>'kind',
+    'form', jsonb_build_object(
+        'title', entry.t#>>'{form,title}',
+        'description', entry.t#>>'{form,description}',
+        'collect', entry.t#>'{form,collect}'))) AS definition_json`;
+const DIRECTORY_JOIN = `CROSS JOIN LATERAL (
+        SELECT COALESCE(NULLIF(a.live_definition_json,'null'::jsonb), a.definition_json) AS def
+    ) served
+    CROSS JOIN LATERAL (
+        SELECT CASE WHEN p.trigger_step_id IS NULL OR served.def#>>'{trigger,id}' = p.trigger_step_id
+            THEN served.def->'trigger'
+            ELSE (SELECT t FROM jsonb_array_elements(
+                CASE WHEN jsonb_typeof(served.def->'triggers') = 'array'
+                    THEN served.def->'triggers' ELSE '[]'::jsonb END) AS t
+                WHERE t->>'id' = p.trigger_step_id LIMIT 1)
+        END AS t OFFSET 0
+    ) entry`;
+const DETAIL_COLUMNS = `a.organization_id, a.project_id,
+    a.definition_json#>>'{trigger,id}' AS primary_step_id,
+    a.version, a.definition_json, a.live_definition_json,
+    ${PENDING_CHANGES_SQL} AS pending_changes`;
+
 /**
- * Every published form in one organisation, newest first.
- *
- * A published form has a public URL, which makes it an organisation's asset
- * rather than its author's — a colleague who is away should not take the only
- * way of finding the form with them. So this is deliberately org-scoped, unlike
- * getAutomationsForUser, which filters by user_id.
- *
- * The automation's own columns ride along because every consumer needs them:
- * the title to show, and isActive/isDraft because a page whose automation is
- * either of those 404s for visitors (see formPublic.js's loadForm) and has to
- * read as "not live" rather than as a working link. The definition comes too —
- * the row survives the author switching the trigger to something else, and the
- * caller drops those the same way loadForm does.
+ * The directory of production pages, or the pages of ONE form editor.
+ * Keep the tenant boundary and the legacy owner fallback on both reads.
+ * The definition, revision and publish facts must be one database snapshot.
  * @param {string | null} organizationId
  * @param {string} userId
+ * @param {string} [automationId]
  */
-async function listFormPagesForOrg(organizationId, userId) {
+async function listFormPagesForOrg(organizationId, userId, automationId) {
     await initDB();
-    // Scoped through COALESCE(the automation's own organisation, the OWNER's):
-    // rows created before crud.js stamped automations.organization_id still have
-    // it NULL, and `a.organization_id = $1` alone would silently drop the
-    // organisation's oldest forms. Any new org-wide read over `automations`
-    // copies this JOIN. A caller with no organisation sees only their OWN forms:
-    // "no org = no org" would show every orgless user each other's links.
-    const scoped = organizationId
-        ? {
-            where: 'COALESCE(a.organization_id, u."organizationId") = $1',
-            params: [organizationId],
-        }
-        : { where: 'a.user_id = $1', params: [userId] };
+    const detail = automationId !== undefined;
+    const scope = organizationId ? 'COALESCE(a.organization_id, u."organizationId") = $1' : 'a.user_id = $1';
     const rows = await getAll(
-        `SELECT p.*, a.title, a.description, a.is_active, a.is_draft, a.user_id, a.definition_json,
-                a.live_definition_json, a.live_version
+        `SELECT p.*, a.title, a.description, a.is_active, a.is_draft, a.user_id, a.live_version,
+                ${detail ? DETAIL_COLUMNS : DIRECTORY_TRIGGER}
            FROM automation_form_pages p
            JOIN automations a ON a.id = p.automation_id
            JOIN users u ON u.id = a.user_id
-          WHERE ${scoped.where}
+           ${detail ? '' : DIRECTORY_JOIN}
+          WHERE ${scope} ${detail ? 'AND p.automation_id = $2' : ''}
             AND a.deleted_at IS NULL AND p.is_test = FALSE
-          ORDER BY p.created_at DESC`,
-        scoped.params,
+          ORDER BY p.created_at DESC, p.id`,
+        detail ? [organizationId || userId, automationId] : [organizationId || userId],
     );
-    return rows.map(r => ({
-        ...rowToPage(r),
-        title: r.title || null,
-        description: r.description || null,
-        isActive: !!r.is_active,
-        isDraft: !!r.is_draft,
-        userId: r.user_id,
-        // The WORKING copy: the Form page's Questions tab saves it back
-        // through PUT /:id. What visitors are served is the live copy.
-        definition: r.definition_json || null,
-        // Handoff 5: the definition visitors get (null while never live, when
-        // the working copy is also the one that runs).
-        liveDefinition: r.live_definition_json || null,
-        liveVersion: r.live_version ?? null,
-    }));
+    return rows.map(r => {
+        // Use the editor's normal mapper, including its repairs of older
+        // definitions. The page token is never the identity of a workflow.
+        const a = detail ? rowToAutomation({ ...r, id: r.automation_id }) : null;
+        return {
+            ...rowToPage(r),
+            // The primary entry can have an old, explicit id as well as the
+            // normal NULL binding. Only a distinct id is a second form.
+            triggerStepId: r.trigger_step_id === r.primary_step_id ? null : r.trigger_step_id ?? null,
+            title: r.title || null,
+            description: r.description || null,
+            isActive: !!r.is_active,
+            isDraft: !!r.is_draft,
+            userId: r.user_id,
+            definition: a ? a.definition : r.definition_json,
+            liveVersion: r.live_version ?? null,
+            ...(a ? {
+                organizationId: a.organizationId,
+                projectId: a.projectId,
+                liveDefinition: r.live_definition_json ?? null,
+                version: a.version,
+                pendingChanges: a.pendingChanges ?? 0,
+                draftRevision: draftRevision(a),
+            } : {}),
+        };
+    });
 }
 
 /**
@@ -334,16 +346,21 @@ function rowToUpload(r) {
 /**
  * Only called AFTER a clean scan — an unscanned blob never gets a row.
  * @param {string} formPageId
- * @param {{ storageKey: string, filename: string, mimeType: string, size: number }} file
+ * @param {{ storageKey: string, filename: string, mimeType: string, size: number,
+ *     field?: string, visitorId?: string | null, sessionId?: string | null }} file
+ * @param {import('./formUploadClaims.mts').UploadQuota} [quota]
  */
-async function recordFormUpload(formPageId, { storageKey, filename, mimeType, size }) {
+async function recordFormUpload(formPageId, { storageKey, filename, mimeType, size, field, visitorId = null, sessionId }, quota) {
     await initDB();
+    const hash = field ? questionHash(formPageId, field, { visitorId, sessionId }) : null;
     const id = crypto.randomBytes(18).toString('hex');
-    await run(
-        `INSERT INTO automation_form_uploads (id, form_page_id, storage_key, filename, mime_type, size_bytes, scanned, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, TRUE, NOW() + ($7::bigint * INTERVAL '1 millisecond'))`,
-        [id, formPageId, storageKey, filename, mimeType, size, UPLOAD_TTL_MS],
-    );
+    await withTransaction(async db => {
+        if (quota) await ensureUploadRoom(db, formPageId, size, quota);
+        await db.query(
+            `INSERT INTO automation_form_uploads (id, form_page_id, storage_key, filename, mime_type, size_bytes, scanned, expires_at, question_hash)
+             VALUES ($1, $2, $3, $4, $5, $6, TRUE, NOW() + ($7::bigint * INTERVAL '1 millisecond'), $8)`,
+            [id, formPageId, storageKey, filename, mimeType, size, UPLOAD_TTL_MS, hash]);
+    });
     return { id, formPageId, storageKey, filename, mimeType, size };
 }
 
@@ -359,20 +376,30 @@ async function getFormUpload(id, formPageId) {
 }
 
 /**
- * Claim an upload for a submission. Returns the row only if this call was the
- * one that claimed it — a replayed submission cannot re-attach the same file.
- * @param {string} id
- * @param {string} formPageId
+ * Read only the clean, unexpired files supplied by this person for these
+ * questions. A builder test starts directly and must claim the batch now.
+ * Hosted forms bind the batch to their queued work in acceptFormWork.
+ * @param {string} pageId
+ * @param {import('./formUploadClaims.mts').UploadAnswer[]} files
+ * @param {import('./formUploadClaims.mts').UploadScope & { immediate?: boolean }} scope
  */
-async function claimFormUpload(id, formPageId) {
+async function prepareFormUploads(pageId, files, scope) {
     await initDB();
-    const { rowCount } = await run(
-        `UPDATE automation_form_uploads SET claimed_at = NOW(), expires_at = NULL
-          WHERE id = $1 AND form_page_id = $2 AND claimed_at IS NULL`,
-        [id, formPageId],
-    );
-    if (rowCount === 0) return null;
-    return getFormUpload(id, formPageId);
+    const ids = files.map(f => f.fileId);
+    const rows = await getAll(
+        `SELECT * FROM automation_form_uploads
+          WHERE form_page_id = $1 AND id = ANY($2::text[]) AND scanned
+            AND claimed_at IS NULL AND expires_at > clock_timestamp()`, [pageId, ids]);
+    const byId = new Map(rows.map(row => [row.id, row]));
+    const available = files.map(({ fileId, field }) => {
+        const row = byId.get(fileId);
+        byId.delete(fileId);
+        return row?.question_hash === questionHash(pageId, field, scope) ? rowToUpload(row) : null;
+    });
+    if (scope.immediate && available.every(Boolean)) {
+        await withTransaction(db => claimUploadIds(db, pageId, ids));
+    }
+    return available;
 }
 
 /**
@@ -410,205 +437,8 @@ async function listExpiredFormUploads(limit = 200) {
 async function deleteFormUploads(ids) {
     if (!Array.isArray(ids) || ids.length === 0) return 0;
     await initDB();
-    const { rowCount } = await run(`DELETE FROM automation_form_uploads WHERE id = ANY($1::text[])`, [ids]);
+    const { rowCount } = await run(`DELETE FROM automation_form_uploads WHERE id = ANY($1::text[]) AND claimed_at IS NULL`, [ids]);
     return rowCount;
-}
-
-// ── Visitor sessions (multi-page forms) ───────────────
-//
-// One row per visitor journey through a form. The id is the polling credential
-// the browser holds; `run_id` follows the run chain, because resuming a paused
-// run produces a CHILD run. There is deliberately no status column — the poll
-// endpoint derives the visitor's state from the run row, so there is no second
-// copy of the truth.
-
-// How long a visitor's journey may stay open: refreshed on every poll, never shortened (the run's
-// awaiting_step_expires_at is the authority for the PAUSE; automation/formJourney.mts holds the
-// session open up to that deadline + 1 h).
-const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
-
-/** @param {SessionRow | null} r */
-function rowToSession(r) {
-    if (!r) return null;
-    return {
-        id: r.id,
-        formPageId: r.form_page_id,
-        automationId: r.automation_id,
-        runId: r.run_id ?? null,
-        rootStepId: r.root_step_id ?? null,
-        triggerHeaders: r.trigger_headers ?? null,
-        pendingWork: r.pending_work ?? null,
-        pendingAttempts: r.pending_attempts ?? 0,
-        createdAt: r.created_at,
-        updatedAt: r.updated_at,
-        expiresAt: r.expires_at,
-        isTest: r.is_test === true,   // a test link's or the builder's journey (the builder may answer its pages)
-    };
-}
-
-/**
- * @param {string} formPageId
- * @param {string} automationId
- * @param {{ rootStepId?: string | null, triggerHeaders?: Record<string, unknown> | null, isTest?: boolean }} [opts]
- */
-async function createFormSession(formPageId, automationId, { rootStepId = null, triggerHeaders = null, isTest = false } = {}) {
-    await initDB();
-    const id = crypto.randomBytes(24).toString('hex');
-    await run(
-        `INSERT INTO automation_form_sessions (id, form_page_id, automation_id, root_step_id, trigger_headers, expires_at, is_test)
-         VALUES ($1, $2, $3, $4, $5::jsonb, NOW() + ($6::bigint * INTERVAL '1 millisecond'), $7)`,
-        [id, formPageId, automationId, rootStepId, triggerHeaders ? JSON.stringify(triggerHeaders) : null, SESSION_TTL_MS, isTest === true],
-    );
-    return { id, formPageId, automationId, rootStepId, triggerHeaders, isTest: isTest === true, runId: /** @type {string | null} */ (null) };
-}
-
-/**
- * @param {string} id
- * @param {string} formPageId
- */
-async function getFormSession(id, formPageId) {
-    await initDB();
-    // Scoped to the page for the same reason uploads are: a session minted on
-    // form A must be meaningless against form B's token.
-    return rowToSession(await getOne(
-        `SELECT * FROM automation_form_sessions WHERE id = $1 AND form_page_id = $2`, [id, formPageId],
-    ));
-}
-
-/**
- * Point the session at the run that is now carrying it (the newest child).
- * @param {string} id
- * @param {string} runId
- */
-async function attachFormSessionRun(id, runId) {
-    await initDB();
-    await run(
-        `UPDATE automation_form_sessions SET run_id = $2, updated_at = NOW(),
-                expires_at = GREATEST(expires_at, NOW() + ($3::bigint * INTERVAL '1 millisecond'))
-          WHERE id = $1`,
-        [id, runId, SESSION_TTL_MS],
-    );
-}
-
-/**
- * Keep a session the visitor is actively polling from ageing out under them.
- * @param {string} id
- */
-async function touchFormSession(id) {
-    await initDB();
-    await run(
-        `UPDATE automation_form_sessions SET updated_at = NOW(),
-                expires_at = GREATEST(expires_at, NOW() + ($2::bigint * INTERVAL '1 millisecond'))
-          WHERE id = $1`,
-        [id, SESSION_TTL_MS],
-    );
-}
-
-// ── Accepted form work that has not started yet (automation/formQueue.js) ──
-//
-// The work is written onto the session BEFORE the visitor gets their 202, so a
-// deploy or a crash cannot drop it. `pending_lease_until` says how long the pod
-// that queued it owns it; a lapsed lease is claimable by the sweep on any pod.
-
-/**
- * Persist the work and lease it to this pod for `leaseMs`.
- * @param {string} id
- * @param {unknown} work
- * @param {number} leaseMs
- */
-async function setFormSessionPending(id, work, leaseMs) {
-    await initDB();
-    await run(
-        `UPDATE automation_form_sessions
-            SET pending_work = $2::jsonb, pending_attempts = 0,
-                pending_lease_until = NOW() + ($3::bigint * INTERVAL '1 millisecond'),
-                updated_at = NOW()
-          WHERE id = $1`,
-        [id, JSON.stringify(work), leaseMs],
-    );
-}
-
-/**
- * The work is done with (its run exists, or it was given up on): drop the payload.
- * @param {string} id
- */
-async function clearFormSessionPending(id) {
-    await initDB();
-    await run(
-        `UPDATE automation_form_sessions
-            SET pending_work = NULL, pending_lease_until = NULL, pending_attempts = 0
-          WHERE id = $1`,
-        [id],
-    );
-}
-
-/**
- * Keep the lease on work this pod still holds.
- * @param {string[]} ids
- * @param {number} leaseMs
- */
-async function renewFormSessionLeases(ids, leaseMs) {
-    if (!ids.length) return;
-    await initDB();
-    await run(
-        `UPDATE automation_form_sessions
-            SET pending_lease_until = NOW() + ($2::bigint * INTERVAL '1 millisecond')
-          WHERE id = ANY($1::text[]) AND pending_work IS NOT NULL`,
-        [ids, leaseMs],
-    );
-}
-
-/**
- * Hand work back so the sweep may claim it after `delayMs` (0: at once).
- * @param {string[]} ids
- * @param {number} [delayMs]
- */
-async function releaseFormSessionLeases(ids, delayMs = 0) {
-    if (!ids.length) return;
-    await initDB();
-    await run(
-        `UPDATE automation_form_sessions
-            SET pending_lease_until = NOW() + ($2::bigint * INTERVAL '1 millisecond')
-          WHERE id = ANY($1::text[]) AND pending_work IS NOT NULL`,
-        [ids, Math.max(0, delayMs)],
-    );
-}
-
-/**
- * Claim work whose lease lapsed (its pod died, or handed it back). Atomic and
- * SKIP LOCKED, so two pods sweeping at once never claim the same row.
- * @param {number} limit
- * @param {number} leaseMs
- */
-async function claimStaleFormSessionWork(limit, leaseMs) {
-    await initDB();
-    const rows = await getAll(
-        `UPDATE automation_form_sessions
-            SET pending_lease_until = NOW() + ($2::bigint * INTERVAL '1 millisecond'),
-                pending_attempts = pending_attempts + 1
-          WHERE id IN (
-                SELECT id FROM automation_form_sessions
-                 WHERE pending_work IS NOT NULL
-                   AND (pending_lease_until IS NULL OR pending_lease_until < NOW())
-                   AND expires_at > NOW()
-                 ORDER BY created_at
-                 LIMIT $1
-                 FOR UPDATE SKIP LOCKED)
-          RETURNING *`,
-        [limit, leaseMs],
-    );
-    return rows.map(rowToSession);
-}
-
-/** @param {number} [limit] */
-async function deleteExpiredFormSessions(limit = 500) {
-    await initDB();
-    const { rowCount } = await run(
-        `DELETE FROM automation_form_sessions
-          WHERE id IN (SELECT id FROM automation_form_sessions WHERE expires_at < NOW() ORDER BY expires_at LIMIT $1)`,
-        [limit],
-    );
-    return rowCount || 0;
 }
 
 // Test links: their own rows, so the SQL lives beside (formTestPageStore.mts).
@@ -618,18 +448,10 @@ const testPages = makeFormTestPageStore({ query: (sql, params) => run(sql, param
 
 module.exports = {
     ...testPages,
+    ...sessions,
     UPLOAD_TTL_MS,
-    SESSION_TTL_MS,
-    createFormSession,
-    getFormSession,
-    attachFormSessionRun,
-    touchFormSession,
-    setFormSessionPending,
-    clearFormSessionPending,
-    renewFormSessionLeases,
-    releaseFormSessionLeases,
-    claimStaleFormSessionWork,
-    deleteExpiredFormSessions,
+    reserveFormReceipt,
+    releaseFormReceipt,
     createFormPage,
     getFormPage,
     getFormPagesForAutomation,
@@ -642,7 +464,7 @@ module.exports = {
     rotateFormPage,
     recordFormUpload,
     getFormUpload,
-    claimFormUpload,
+    prepareFormUploads,
     formUploadUsage,
     listExpiredFormUploads,
     deleteFormUploads,

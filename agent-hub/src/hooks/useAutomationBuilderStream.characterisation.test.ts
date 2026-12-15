@@ -323,11 +323,13 @@ describe('useAutomationBuilderStream characterisation: run controls', () => {
     it('stopRun posts the cancel and reports ok', async () => {
         const { result } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
         expect(await result.current.stopRun(null)).toBe(false);
-        mockedFetch.mockResolvedValueOnce(jsonResponse({}, { ok: true }));
+        mockedFetch.mockResolvedValueOnce(jsonResponse({ accepted: true }, { ok: true }));
         expect(await result.current.stopRun('r/1')).toBe(true);
         expect(mockedFetch).toHaveBeenCalledWith('/api/automation/runs/r%2F1/cancel', { method: 'POST' });
         mockedFetch.mockRejectedValueOnce(new Error('x'));
         expect(await result.current.stopRun('r2')).toBe(false);
+        mockedFetch.mockResolvedValueOnce(jsonResponse({}));
+        expect(await result.current.stopRun('r3')).toBe(false);
     });
 
 });
@@ -358,12 +360,12 @@ describe('useAutomationBuilderStream characterisation: run controls (2)', () => 
             { stepId: 's2', status: 'success' },
         ]);
         const runCall = mockedFetch.mock.calls.find(c => String(c[0]).includes('/steps/s1/run'))!;
-        expect(JSON.parse(String((runCall[1] as RequestInit).body))).toEqual({ mode: 'only', respond: 'created' });
+        expect(JSON.parse(String((runCall[1] as RequestInit).body))).toEqual({ mode: 'only', respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
 
         mockedFetch.mockClear();
         await act(async () => { await result.current.retryFromStep('s2', { triggerPayload: { a: 1 } }); });
         const retryCall = mockedFetch.mock.calls.find(c => String(c[0]).includes('/steps/s2/run'))!;
-        expect(JSON.parse(String((retryCall[1] as RequestInit).body))).toEqual({ mode: 'from', triggerPayload: { a: 1 }, respond: 'created' });
+        expect(JSON.parse(String((retryCall[1] as RequestInit).body))).toEqual({ mode: 'from', triggerPayload: { a: 1 }, respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     });
 
     it('dismissProposal / dismissPlan clear their previews; hydrate keeps the draft over a blank snapshot', () => {

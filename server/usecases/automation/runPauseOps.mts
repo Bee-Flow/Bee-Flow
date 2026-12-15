@@ -24,9 +24,8 @@ type Session = { user?: { id?: string; isAdmin?: boolean } } | null | undefined;
 // The store is untyped JavaScript.
 const store = (): Record<string, (...a: any[]) => Promise<any>> => nodeRequire('../../stores/automationStore');
 const facts = () => nodeRequire('../../automation/pausedRunFacts.mts') as typeof import('../../automation/pausedRunFacts.mts');
-const { fallback, bestEffort } = nodeRequire('../../utils/bestEffort') as {
+const { fallback } = nodeRequire('../../utils/bestEffort') as {
     fallback: <T>(where: string, e: unknown, value: T) => T;
-    bestEffort: (where: string, e: unknown) => void;
 };
 const emitRunClosed = (run: Row, end: { status: string; summary?: string; continuedBy?: string }): void => {
     (nodeRequire('../../core/runEventBus') as { emitRunClosed: (r: Row, e: object) => void }).emitRunClosed(run, end);
@@ -57,8 +56,7 @@ export async function pendingFormPage(run: Row | null | undefined): Promise<{ st
 export async function formJourneyExtras(session: Session, run: Row): Promise<Row> {
     if (run.status === 'awaiting_approval') {
         const viewer = await facts().approvalViewerFor(session);
-        const pendingApproval = await facts().pendingApprovalFor(run, viewer, store())
-            .catch((e: unknown) => fallback('usecases/automation/runPauseOps:formJourneyExtras', e, null));
+        const pendingApproval = await facts().pendingApprovalFor(run, viewer, store());
         return { pendingApproval };
     }
     if (!FINISHED_STATUSES.has(run.status)) return {};
@@ -75,8 +73,7 @@ export async function formJourneyExtras(session: Session, run: Row): Promise<Row
 export async function refusePublicJourney(run: Row): Promise<void> {
     const s = store();
     if (typeof s.getFormSessionsForJourney !== 'function') return;
-    const sessions: { isTest: boolean }[] = await s.getFormSessionsForJourney(run.id)
-        .catch((e: unknown) => fallback('usecases/automation/runPauseOps:refusePublicJourney', e, []));
+    const sessions: { isTest: boolean }[] = await s.getFormSessionsForJourney(run.id);
     if (sessions.some((x) => !x.isTest)) {
         const { HttpError } = nodeRequire('../../core/http/errors') as { HttpError: new (status: number, code: string, message: string) => Error };
         throw new HttpError(409, 'public_journey', 'Somebody is filling in this form on its public page. Their answers continue it, not the builder.');
@@ -84,24 +81,11 @@ export async function refusePublicJourney(run: Row): Promise<void> {
 }
 
 /**
- * Close out the run that was just continued.
- *
- * resumeFromStep starts a CHILD run and leaves the parent in 'awaiting_form'
- * forever; the reaper would later flip a page the author actually ANSWERED to a
- * "FormExpired" error. Same shape as formPublic's finaliseResumedParent, minus
- * the session — a builder test has no journey row to re-point.
- *
- * Called when the child EXISTS, so its event reaches the stream before the
- * child's own run.started: a list keyed on the journey reads "handed on", then
- * "running", never a stale "waiting".
+ * The builder commits both rows together (automationStore/runHandoff).
+ * Emit only after commit, before the next leg's started event.
  */
-export async function finaliseContinuedRun(parent: Row, child: { id: string }): Promise<void> {
+export function finaliseContinuedRun(parent: Row, child: { id: string }): void {
     const summary = `Continued from the form — see run ${child.id}`;
-    await store().updateRun(parent.id, {
-        status: 'success',
-        summary,
-        finishedAt: new Date().toISOString(),
-    }).catch((e: unknown) => bestEffort('usecases/automation/runPauseOps:finaliseContinuedRun', e));
     emitRunClosed(parent, { status: 'success', summary, continuedBy: child.id });
 }
 
@@ -112,23 +96,13 @@ export async function finaliseContinuedRun(parent: Row, child: { id: string }): 
  * answers "expired"), and the stream hears it. Returns the closed row.
  */
 export async function closeFormWait(run: Row): Promise<Row> {
-    const s = store();
-    const stepId = run.awaitingStepId;
-    await s.updateRun(run.id, {
-        status: 'cancelled',
-        summary: FORM_WAIT_CLOSED,
-        finishedAt: new Date().toISOString(),
-        awaitingStepId: null,
-    });
-    const followUps = [
-        stepId ? () => s.closeAwaitingStepRow(run.id, stepId, 'awaiting_form', 'cancelled') : null,
-        () => s.endFormSessionForRun(run.id),
-    ];
-    await Promise.all(followUps.map((fn) => (fn ? Promise.resolve().then(fn) : null)
-        ?.catch((e: unknown) => bestEffort('usecases/automation/runPauseOps:closeFormWait', e))));
-    emitRunClosed(run, { status: 'cancelled', summary: FORM_WAIT_CLOSED });
-    const fresh = await s.getRun(run.id).catch((e: unknown) => fallback('usecases/automation/runPauseOps:closeFormWait#2', e, null));
-    return fresh || { ...run, status: 'cancelled', summary: FORM_WAIT_CLOSED, awaitingStepId: null };
+    const closed = await store().cancelFormWait(run.id, run.awaitingStepId ?? null, FORM_WAIT_CLOSED);
+    if (!closed) {
+        const { HttpError } = nodeRequire('../../core/http/errors') as typeof import('../../core/http/errors.js');
+        throw new HttpError(409, 'run_changed', 'The form was already answered or closed.');
+    }
+    emitRunClosed(closed, { status: 'cancelled', summary: FORM_WAIT_CLOSED });
+    return closed;
 }
 
 /**
@@ -149,8 +123,10 @@ export async function addRunViewFacts(session: Session, run: Row): Promise<void>
     const viewer = await f.approvalViewerFor(session);
     const pending = await f.pendingApprovalFor({ ...run, id: run.journeyRunId || run.id }, viewer, store())
         .catch((e: unknown) => fallback('usecases/automation/runPauseOps:addRunViewFacts#2', e, null));
+    run.pendingApproval = pending;
     if (!pending) return;
     run.approvalId = pending.approvalId;
+    run.approvalStage = pending.stage;
     run.canDecide = pending.canDecide;
     run.waitingOn = pending.waitingOn;
 }

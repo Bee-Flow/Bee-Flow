@@ -73,11 +73,12 @@ stub('automation/toolRegistry', {
     ],
     loadTools: (entry) => [
         { function: { name: `${entry.app}_tool`, description: 'does it', parameters: { type: 'object' } } },
+        { function: { name: `${entry.app}_write` } },
         { function: {} },
         null,
     ],
 });
-stub('automation/sideEffectMap', { isSideEffect: () => true, effectOf: () => 'writes' });
+stub('automation/sideEffectMap', { isSideEffect: () => true, isMemoisable: () => false, effectOf: () => 'writes' });
 stub('automation/outputSchemas', {
     getOutputSchema: () => ({ sample: { x: 1 } }),
     synthesizeDryRunOutput: () => ({}),
@@ -181,6 +182,7 @@ test('the response has exactly this key set', async () => {
 
 test('an action carries its brand, label, schema, list hints and effect', async () => {
     reset();
+    S.availableTools.push('webpages_tool');
     const { body } = await fetchCatalog();
     const gmail = body.apps.find(a => a.id === 'gmail');
     assert.strictEqual(gmail.label, 'Gmail');
@@ -196,6 +198,7 @@ test('an action carries its brand, label, schema, list hints and effect', async 
         producesList: true,
         listField: 'rows',
         sideEffect: true,
+        askOnceable: false,
         effect: 'writes',
         integrationId: 'google-mail',
         integrationLabel: 'Google Mail',
@@ -211,11 +214,23 @@ test('getIntegrationTools is asked with the session, the admin flag and automati
     assert.deepStrictEqual(S.toolArgs, { userId: 'user1', session: req.session, isAdmin: false, automationStep: true });
 });
 
+test('partial access never lends one action the grant of another action in its app', async () => {
+    reset();
+    S.availableTools = ['gmail_tool'];
+    const find = async () => (await fetchCatalog()).body.apps.flatMap(app => app.actions.map(a => a.name));
+    assert.deepStrictEqual(await find(), ['gmail_tool']);
+    S.availableTools = ['gmail_write'];
+    assert.deepStrictEqual(await find(), ['gmail_write']);
+    S.availableTools = [];
+    assert.deepStrictEqual(await find(), []);
+});
+
 test('a failing tool lookup leaves every app unavailable but the catalog answers', async () => {
     reset();
     S.toolsThrow = true;
     const { body } = await fetchCatalog();
     assert.ok(body.apps.every(a => a.available === false));
+    assert.ok(body.apps.every(a => a.actions.length === 0));
 });
 
 test('webpages is available through the beta feature even without its tools', async () => {

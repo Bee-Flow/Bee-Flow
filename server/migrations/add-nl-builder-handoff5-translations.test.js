@@ -28,7 +28,12 @@ const OWNED_PREFIXES = [
 
 // Keys added later under these prefixes whose Dutch ships in another
 // catalogue: one key, one owner.
-const OWNED_ELSEWHERE = new Set(Object.keys(require('./add-nl-builder-mapping-translations').NL_TRANSLATIONS));
+const namespaces = require('./add-nl-namespace-files');
+const OWNED_ELSEWHERE = new Set([
+    ...Object.keys(require('./add-nl-builder-mapping-translations').NL_TRANSLATIONS),
+    ...Object.keys(namespaces.NL_TRANSLATIONS),
+    ...namespaces.SAME_AS_ENGLISH,
+]);
 
 test('every English key in the handoff 5 namespaces has Dutch (or is declared identical)', () => {
     const same = new Set(SAME_AS_ENGLISH);

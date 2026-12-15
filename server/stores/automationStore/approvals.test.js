@@ -214,3 +214,15 @@ test('panel columns round-trip through the mapper', () => {
     assert.strictEqual(legacy.approvers, null);
     assert.strictEqual(legacy.stage, null);
 });
+
+test('a change of organisation removes old seats and group grants from both list and totals', async () => {
+    await approval({ owner_id: 'u1' });
+    await approval({ assignee_group_id: 'g1' });
+    await approval({ stage_participants: [{ userId: 'u1' }] });
+    const mine = await approval({ owner_id: 'u1', organization_id: 'org2' });
+    const personal = await approval({ owner_id: 'u1', organization_id: null });
+    const viewer = { ...U1, orgId: 'org2' };
+    assert.deepStrictEqual(await ids({ viewer }), [mine, personal].sort());
+    assert.deepStrictEqual(await getApprovalFacets({ viewer }), { status: { pending: 2 } });
+    assert.deepStrictEqual(await ids({ viewer: { ...U1, orgId: null } }), [personal]);
+});

@@ -45,10 +45,10 @@ export default function KnowledgeWriteNode({ id, data }: KnowledgeWriteNodeProps
     return (
         <StepNodeBase
             icon={<BookOpen size={14} />}
-            typeLabel={nodeTypeLabel('knowledge_write')}
-            help={nodeHelp('knowledge_write')}
-            name={step.label || nodeDefaultLabel('knowledge_write')}
-            sub={knowledgeWriteSummary(step, { kbNameById })}
+            typeLabel={nodeTypeLabel('knowledge_write', t)}
+            help={nodeHelp('knowledge_write', t)}
+            name={step.label || nodeDefaultLabel('knowledge_write', t)}
+            sub={knowledgeWriteSummary(step, { kbNameById, t })}
             subTitle={kbNameById?.[step.knowledgeBaseId as string] || step.knowledgeBaseId}
             badges={badges}
             runStep={runStep}

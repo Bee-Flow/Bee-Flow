@@ -9,7 +9,7 @@ import { essentialFromSchema, paramsFromSchema, type SuggestMappingsApi } from '
 import { autoMapInputs } from '@/components/automation/Builder/mapping/autoMapInputs';
 import ToolInputForm from '@/components/automation/Builder/mapping/ToolInputForm';
 import AccordionSection from '../../AccordionSection';
-import { humanizeToolName } from '../../displayHelpers';
+import { useOperationSwitch } from './useOperationSwitch';
 import FieldHint from '../../FieldHint';
 import { ForEachSection, RetrySection, retryIsSet, type StepEditorProps } from '../collectionEditors';
 import { runStepProblem } from '../runProblem';
@@ -52,7 +52,7 @@ const outerItemVars = (fe: ForEachConfig | null | undefined) => (Array.isArray(f
 
 // `mappingApi` ({ suggestMappings }) replaces the API client in tests.
 /** One operation of a catalog app, as the server sends it. */
-interface IntegrationAction {
+export interface IntegrationAction {
     name: string;
     label?: string;
     description?: string;
@@ -204,21 +204,7 @@ function IntegrationActionFields({ step, draft, set, catalog, groups = [], onFoc
             return { undo, runs: null, orphans };
         },
     }), [draft.forEach, draft.inputs, set, previewSample]);
-    // Same app = one node with a switchable operation (n8n-style). Keep the
-    // inputs that also exist in the new operation; drop the rest.
-    const onChangeOperation = (newTool: string) => {
-        if (!newTool || newTool === currentTool) return;
-        const next = siblings.find(a => a.name === newTool);
-        const allowed = next?.inputSchema?.properties ? new Set(Object.keys(next.inputSchema.properties)) : null;
-        const prevInputs = draft.inputs || {};
-        const keptInputs = allowed
-            ? Object.fromEntries(Object.entries(prevInputs).filter(([k]) => allowed.has(k)))
-            : prevInputs;
-        set('tool', newTool);
-        set('label', next?.label || humanizeToolName(newTool));
-        set('inputs', keptInputs);
-        if (next?.sideEffect != null) set('sideEffect', next.sideEffect);
-    };
+    const onChangeOperation = useOperationSwitch({ stepId: step.id, currentTool, action, siblings, draft, set });
     // Round 4 (artboard 4b): a suggestion for each empty required setting.
     const suggestions = useMemo(
         () => buildParamSuggestions(inputSchema, draft.inputs || {}, groups || [], autoMapInputs, t),
@@ -239,7 +225,9 @@ function IntegrationActionFields({ step, draft, set, catalog, groups = [], onFoc
                 action={action}
                 siblings={siblings}
                 onSwitch={onChangeOperation}
-                problem={cardProblem}
+                problem={cardProblem || (catalog?.apps && currentTool && !action
+                    ? t('automations.integration_action_fields.unavailable', 'This action is unavailable for your account. Check your access and connection, or choose another action.')
+                    : null)}
             />
             {/* meta is titled "About Inputs", not "Inputs": Info derives its
                 aria-label from the title, and the band's own toggle button is
@@ -296,7 +284,7 @@ function IntegrationActionFields({ step, draft, set, catalog, groups = [], onFoc
             <AccordionSection stepType="integration_action" sectionKey="advanced" title={t('automations.integration_action_fields.advanced', 'Advanced')} defaultOpen={advancedIsSet} forceOpen={errorSections.has('advanced')} hasContent={advancedIsSet}>
                 <ForEachSection draft={draft} set={set} groups={groups} onFocusField={onFocusField} />
                 <RetrySection draft={draft} set={set} />
-                <AskOnceRow draft={draft} set={set} {...askOnceAvailability(action, appLabel)} />
+                <AskOnceRow draft={draft} set={set} {...askOnceAvailability(action, appLabel, t)} />
             </AccordionSection>
         </>
     );
@@ -312,12 +300,12 @@ export function findActionAndSiblings(catalog: ActionCatalog | null, toolName: s
     if (!catalog?.apps) return { action: null, siblings: [], appLabel: null };
     for (const app of catalog.apps) {
         const action = (app.actions || []).find(a => a.name === toolName);
-        if (action) return { action, siblings: app.actions || [], appLabel: app.label || null };
+        if (action && app.available !== false) return { action, siblings: app.actions || [], appLabel: app.label || null };
     }
     if (appId) {
         const app = catalog.apps.find(a => a.id === appId
             || (a.actions || []).some(x => (x.integrationId || a.id) === appId));
-        if (app) return { action: null, siblings: app.actions || [], appLabel: app.label || null };
+        if (app) return { action: null, siblings: app.available === false ? [] : (app.actions || []), appLabel: app.label || null };
     }
     return { action: null, siblings: [], appLabel: null };
 }

@@ -4,6 +4,7 @@
  */
 
 const crypto = require('crypto');
+const { HttpError } = require('../../shared/httpErrors');
 const { initDB, run, getOne, getAll } = require('./core');
 const { rowToAutomation } = require('./rowMappers');
 const { bestEffort } = require('../../utils/bestEffort');
@@ -87,7 +88,7 @@ function openSecret(stored) {
  */
 async function createWebhook(automationId, triggerStepId = null, { authMode = 'hmac' } = {}) {
     await initDB();
-    // WS5.1 — the slug is the only auth on /webhook/:slug, so give new ones
+    // Keep addresses unguessable as well as authenticating every delivery.
     // 192 bits of entropy (was 96). Both lengths stay valid: TEXT PK with
     // exact lookup, so pre-existing 24-hex slugs keep working.
     const id = crypto.randomBytes(24).toString('hex');
@@ -135,7 +136,7 @@ async function getWebhooksForAutomation(automationId) {
     const rows = await getAll(
         `SELECT id, automation_id, allow_methods, last_seen_at, created_at, trigger_step_id, auth_mode,
                 CASE WHEN prev_secret IS NOT NULL AND prev_valid_until > NOW() THEN prev_valid_until END AS prev_valid_until
-           FROM automation_webhooks WHERE automation_id = $1`,
+           FROM automation_webhooks WHERE automation_id = $1 ORDER BY created_at DESC, id DESC`,
         [automationId],
     );
     return rows.map(r => ({
@@ -144,10 +145,56 @@ async function getWebhooksForAutomation(automationId) {
     }));
 }
 
-/** @param {string} id */
-async function touchWebhook(id) {
-    await initDB();
-    await run(`UPDATE automation_webhooks SET last_seen_at = NOW() WHERE id = $1`, [id]);
+/**
+ * Lock the address after its automation. A valid signature may have been
+ * checked before a rotation, deletion or publication committed. Verify the
+ * credential still belongs to this exact entry point, including overlap.
+ * The claim and last-seen time roll back if the run insert fails.
+ * @param {import('pg').PoolClient} db
+ * @param {import('./runs').CreateRunArgs} args
+ * @param {import('../../usecases/automation/webhookReceive.mts').WebhookAdmission} admission
+ */
+async function admitWebhook(db, args, admission) {
+    if (args.triggerKind !== 'webhook' || args.isTest || args.formLease || args.handoff) return false;
+    if (admission.triggerStepId && args.rootStepId !== admission.triggerStepId) return false;
+    const { rows } = await db.query(
+        `SELECT secret, prev_secret, prev_valid_until > clock_timestamp() AS prev_live
+           FROM automation_webhooks
+          WHERE id = $1 AND automation_id = $2 AND auth_mode = $3
+            AND trigger_step_id IS NOT DISTINCT FROM $4 FOR UPDATE`,
+        [admission.id, args.automationId, admission.mode, admission.triggerStepId]);
+    const row = rows[0];
+    if (!row) return false;
+    const keys = [openSecret(row.secret), row.prev_live ? openSecret(row.prev_secret) : null];
+    if (!keys.some(key => key && hashWebhookToken(key) === admission.credentialHash)) return false;
+    if (admission.nonce) await claimWebhookNonce(db, admission.nonce, admission.retain);
+    else if (admission.mode !== 'header_token') return false;
+    await db.query('UPDATE automation_webhooks SET last_seen_at = clock_timestamp() WHERE id = $1', [admission.id]);
+    return true;
+}
+
+/**
+ * All deliveries to one address hold the same row lock. Check BOTH key
+ * formats even when the sender has changed timestamp mode. Expire just
+ * this key here. The retention job sweeps the rest outside the hot path.
+ * @param {import('pg').PoolClient} db
+ * @param {string} nonce
+ * @param {boolean} retain
+ */
+async function claimWebhookNonce(db, nonce, retain) {
+    const keys = [nonce, RETAINED_PREFIX + nonce];
+    const days = retainedNonceDays();
+    await db.query(
+        `DELETE FROM automation_webhook_seen_nonces
+          WHERE (nonce = $1 AND seen_at < NOW() - INTERVAL '24 hours')
+             OR (nonce = $2 AND $3::int > 0 AND seen_at < NOW() - ($3::int * INTERVAL '1 day'))`,
+        [...keys, days]);
+    const result = await db.query(
+        `INSERT INTO automation_webhook_seen_nonces (nonce)
+         SELECT $3::text WHERE NOT EXISTS (SELECT 1 FROM automation_webhook_seen_nonces WHERE nonce IN ($1, $2))
+         ON CONFLICT DO NOTHING RETURNING nonce`,
+        [...keys, retain ? keys[1] : keys[0]]);
+    if (!result.rows.length) throw new HttpError(401, 'webhook_replay', 'Replayed nonce');
 }
 
 /**
@@ -177,9 +224,9 @@ async function rotateWebhookSecret(webhookId, automationId, { overlapSeconds = a
         `UPDATE automation_webhooks
             SET secret = $1, prev_secret = $2,
                 prev_valid_until = CASE WHEN $2::text IS NULL THEN NULL ELSE NOW() + ($3::int * INTERVAL '1 second') END
-          WHERE id = $4 AND automation_id = $5
+          WHERE id = $4 AND automation_id = $5 AND secret = $6
       RETURNING prev_valid_until`,
-        [sealed, before ? seal(before, current.organization_id) : null, Math.floor(overlapSeconds), webhookId, automationId],
+        [sealed, before ? seal(before, current.organization_id) : null, Math.floor(overlapSeconds), webhookId, automationId, current.secret],
     );
     if (!rows || rows.length === 0) return null;
     return { id: webhookId, automationId, secret: newSecret, authMode, previousValidUntil: iso(rows[0].prev_valid_until) };
@@ -210,6 +257,17 @@ function retainedNonceDays() {
     return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
+async function pruneWebhookNonces() {
+    await initDB();
+    const days = retainedNonceDays();
+    const { rowCount } = await run(
+        `DELETE FROM automation_webhook_seen_nonces
+          WHERE seen_at < NOW() - INTERVAL '24 hours'
+            AND (nonce NOT LIKE 'keep:%' OR ($1::int > 0 AND seen_at < NOW() - ($1::int * INTERVAL '1 day')))`,
+        [days]);
+    return rowCount ?? 0;
+}
+
 /**
  * Record a nonce; false when it was seen before.
  *
@@ -222,15 +280,7 @@ function retainedNonceDays() {
  */
 async function checkAndStoreNonce(nonce, { retain = false } = {}) {
     await initDB();
-    // Garbage-collect old nonces opportunistically.
-    await run(`DELETE FROM automation_webhook_seen_nonces WHERE seen_at < NOW() - INTERVAL '24 hours' AND nonce NOT LIKE '${RETAINED_PREFIX}%'`).catch((e) => bestEffort('automationStore/webhooks:nonceGc', e));
-    const days = retainedNonceDays();
-    if (days > 0) {
-        await run(
-            `DELETE FROM automation_webhook_seen_nonces WHERE nonce LIKE '${RETAINED_PREFIX}%' AND seen_at < NOW() - ($1::int * INTERVAL '1 day')`,
-            [days],
-        ).catch((e) => bestEffort('automationStore/webhooks:retainedNonceGc', e));
-    }
+    await pruneWebhookNonces().catch((e) => bestEffort('automationStore/webhooks:nonceGc', e));
     if (retain) {
         // The same nonce stored before it was kept under the prefix.
         const earlier = await getOne(`SELECT 1 AS hit FROM automation_webhook_seen_nonces WHERE nonce = $1`, [nonce]);
@@ -269,4 +319,4 @@ async function listActiveAutomationsOfOrg(organizationId) {
     return rows.map(rowToAutomation);
 }
 
-module.exports = { WEBHOOK_AUTH_MODES, listActiveAutomationsOfOrg, createWebhook, getWebhook, getWebhooksForAutomation, touchWebhook, rotateWebhookSecret, deleteWebhook, checkAndStoreNonce };
+module.exports = { WEBHOOK_AUTH_MODES, listActiveAutomationsOfOrg, createWebhook, getWebhook, getWebhooksForAutomation, admitWebhook, pruneWebhookNonces, rotateWebhookSecret, deleteWebhook, checkAndStoreNonce };

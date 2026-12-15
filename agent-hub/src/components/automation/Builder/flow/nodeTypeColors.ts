@@ -239,8 +239,14 @@ export function cardChrome({ group, type = null, status = null, pinned = false, 
     const sc = heldBack ? null : statusVar(effective);
     if (heldBack) badge = { ...SIMULATED_BADGE };
     if (sc) {
-        border = `1.5px solid ${sc}`;
-        parts.push(`0 0 0 4px color-mix(in srgb, ${sc} 22%, transparent)`);
+        // A whole row of successful steps needs one quiet confirmation
+        // per card. Reserve the outer ring for states that need attention.
+        if (effective === 'success') {
+            border = `1px solid color-mix(in srgb, ${sc} 38%, var(--border-default))`;
+        } else {
+            border = `1.5px solid ${sc}`;
+            parts.push(`0 0 0 4px color-mix(in srgb, ${sc} 22%, transparent)`);
+        }
         const b = STATUS_BADGE[effective as string];
         if (b) badge = { key: b.key, en: b.en, bg: `color-mix(in srgb, ${sc} 72%, black)`, fg: '#fff' };
         // The pulse lives inside this branch on purpose: it is the status

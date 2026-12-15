@@ -97,7 +97,7 @@ describe('VariablePicker — names, not keys', () => {
     it('humanises nested children too', async () => {
         const user = userEvent.setup();
         renderPicker();
-        await user.click(leafRow('steps.act_4d3307a.output.org')!.querySelector('[data-expand-btn]')!);
+        await user.click(leafRow('steps.act_4d3307a.output.org')!.parentElement!.querySelector('[data-expand-btn]')!);
         expect(screen.getByText('Klant id')).toBeTruthy();
         expect(screen.getByText('Klant id').getAttribute('title')).toBe('klant_id');
     });

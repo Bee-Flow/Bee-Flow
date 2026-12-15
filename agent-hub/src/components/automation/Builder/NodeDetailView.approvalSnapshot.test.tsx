@@ -30,7 +30,7 @@ const DEFINITION = {
     edges: [{ from: 't1', to: 'ap' }, { from: 'ap', to: 'mail' }],
 };
 const SNAPSHOT = {
-    approvalId: 'apr1', prompt: 'Amount for Acme?', detailsMd: null,
+    approvalId: 'apr1', stepId: 'ap', stage: 'finance', prompt: 'Amount for Acme?', detailsMd: null,
     fields: [{ name: 'amount', label: 'Amount', type: 'number' }],
     canDecide: true, waitingOn: { stageName: null, seatCount: 1 }, isTest: true,
 };
@@ -71,6 +71,9 @@ describe('NodeDetailView — the approval bar reads the snapshot', () => {
         await screen.findByText('Amount for Acme?', {}, { timeout: 5000 });
         await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
         await waitFor(() => expect(onFollowRun).toHaveBeenCalledWith('r1'));
+        expect(server?.calls.find(c => c.url.endsWith('/approve-step'))?.body).toMatchObject({
+            expectedApprovalId: 'apr1', expectedStepId: 'ap', expectedStage: 'finance',
+        });
     });
 });
 
@@ -93,4 +96,20 @@ describe('NodeDetailView — the approval bar follows the run, not the row', () 
         expect(screen.queryByTestId('approval-action-bar')).toBeNull();
         expect(server?.calls.some(c => c.url.includes('/runs/r1/form'))).toBe(false);
     });
+});
+
+it('an unreadable approval offers a retry without guessing the decision rights', async () => {
+    server?.uninstall();
+    let fail = true;
+    server = installRunTransport(url => {
+        if (!url.endsWith('/runs/r1/form')) return null;
+        return fail ? json({ error: 'temporary failure' }, 503)
+            : json({ runId: 'r1', status: 'awaiting_approval', pendingApproval: SNAPSHOT });
+    });
+    open(EDITED_APPROVAL, { followedRun: PAUSED, onFollowRun: vi.fn() });
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.queryByTestId('approval-action-bar')).toBeNull();
+    fail = false;
+    await userEvent.click(retry);
+    expect(await screen.findByText('Amount for Acme?')).toBeTruthy();
 });

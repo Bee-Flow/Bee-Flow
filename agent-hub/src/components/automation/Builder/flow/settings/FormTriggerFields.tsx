@@ -67,7 +67,7 @@ export default function FormTriggerFields({ draft, set, automation = null, stepI
                 <button
                     type="button"
                     onClick={() => set('form', defaultFormDeclaration())}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--accent)] text-white hover:opacity-90"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90"
                 >
                     <Plus size={13} /> {t('automations.form_trigger_fields.create_the_form', 'Create the form')}
                 </button>

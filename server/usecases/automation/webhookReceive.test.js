@@ -31,14 +31,19 @@ function world({ automation = { id: 'auto1', isActive: true, isDraft: false }, s
     const deps = {
         store: {
             getWebhook: async (slug) => (slug === 'hook1' ? hook : null),
-            checkAndStoreNonce: async (nonce) => { if (seen.nonces.includes(nonce)) return false; seen.nonces.push(nonce); return true; },
-            touchWebhook: async (slug) => { seen.touched.push(slug); },
             getAutomation: async () => automation,
         },
         check: (input) => { seen.checks.push(input); return checkWebhookSignature(input); },
         checkToken: (input) => { seen.tokenChecks.push(input); return checkHeaderToken(input); },
         liveHasTrigger: () => live,
-        execute: async (a, options) => { seen.executions.push({ automation: a, options }); },
+        execute: async (a, { webhookAdmission, ...options }) => {
+            const { id, nonce } = webhookAdmission;
+            if (nonce && seen.nonces.includes(nonce)) throw Object.assign(new Error('Duplicate'), { code: 'webhook_replay' });
+            if (nonce) seen.nonces.push(nonce);
+            seen.touched.push(id);
+            seen.executions.push({ automation: a, options });
+            return 'run1';
+        },
         logDelivery: logDelivery || (async (d) => { seen.logged.push(d); }),
         rejectLogPerMinute: () => rejectLogPerMinute,
         log: { error() {}, warn() {} },
@@ -186,7 +191,7 @@ test('every delivery to an address with a webhook is logged with what became of 
         await flush();
         assert.strictEqual(seen.logged.length, 1, status);
         const signed = status !== 'bad_signature' && status !== 'stale_timestamp';
-        assert.deepStrictEqual(seen.logged[0], { webhookId: 'hook1', status, bodyBytes: Buffer.byteLength(raw), bodySha256: signed ? sha256(raw) : null }, status);
+        assert.deepStrictEqual(seen.logged[0], { webhookId: 'hook1', status, ...(status === 'accepted' ? { runId: 'run1' } : {}), bodyBytes: Buffer.byteLength(raw), bodySha256: signed ? sha256(raw) : null }, status);
         assert.ok(!JSON.stringify(seen.logged[0]).includes('do not keep me'));
     }
 });
@@ -286,4 +291,47 @@ test('during a rotation\'s overlap the new token and the one before both open; a
     }
     const { deps } = world({ token: TOKEN });
     assert.deepStrictEqual(await answer(tokenDelivery({ token: OLD }), deps), NOT_ACCEPTED, 'after the overlap only the new one');
+});
+
+test('a signed delivery waits for a real run id before logging acceptance or answering', async () => {
+    const { deps, seen } = world();
+    const creation = Promise.withResolvers();
+    deps.execute = () => creation.promise;
+    const result = answer(delivery(), deps);
+    await flush();
+    assert.deepStrictEqual(seen.logged, []);
+    creation.resolve('created1');
+    assert.strictEqual((await result).status, 202);
+    assert.strictEqual(seen.logged[0].runId, 'created1');
+});
+
+test('a refused, empty or unconfirmed run gives no false 202 and reveals no details', async () => {
+    for (const [status, error] of [[409, { status: 409 }], [503, {}], [503, null]]) {
+        const { deps, seen } = world();
+        deps.execute = async () => {
+            if (error) throw Object.assign(new Error('Private details'), error);
+            return '';
+        };
+        const result = await answer(delivery(), deps);
+        assert.strictEqual(result.status, status);
+        assert.ok(!JSON.stringify(result).includes('Private details'));
+        assert.strictEqual(seen.logged[0].status, 'start_failed');
+        assert.ok(!('runId' in seen.logged[0]));
+    }
+});
+
+test('a token cannot shorten nonce retention by sending an unsigned timestamp', async () => {
+    const { deps } = world({ token: TOKEN });
+    let admission;
+    deps.execute = async (_a, options) => { admission = options.webhookAdmission; return 'r'; };
+    const d = { ...tokenDelivery({ nonce: 'one' }), timestamp: '1' };
+    assert.strictEqual((await answer(d, deps)).status, 202);
+    assert.strictEqual(admission.retain, true);
+    assert.ok(!JSON.stringify(admission).includes(TOKEN));
+});
+
+test('an oversized nonce cannot exceed the database index limit', async () => {
+    const { deps, seen } = world();
+    assert.deepStrictEqual(await answer(delivery({ nonce: 'n'.repeat(1025) }), deps), NOT_ACCEPTED);
+    assert.deepStrictEqual(seen.executions, []);
 });

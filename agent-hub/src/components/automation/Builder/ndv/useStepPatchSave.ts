@@ -10,6 +10,7 @@ import { mergeStepPatchIntoDefinition } from '../flow/switchCaseOps';
 import type { FlowStep } from '../flow/types';
 
 type Patch = Record<string, unknown>;
+export type SaveStepPatch = (step: FlowStep, patch: Patch) => unknown;
 type Definition = Record<string, unknown> | null;
 type SaveFn = ((next: unknown) => Promise<unknown> | unknown) | null;
 /**
@@ -33,10 +34,11 @@ function takeQueued(queue: Queued): Patch | null {
 const merge = mergeStepPatchIntoDefinition as (def: unknown, step: unknown, patch: unknown) => unknown;
 const normalize = normalizeDefinitionShape as (def: unknown) => unknown;
 
-export default function useStepPatchSave({ definition, step, onSaveStep, t }: {
+export default function useStepPatchSave({ definition, step, onSaveStep, onPatchStep, t }: {
     definition: Definition;
     step: FlowStep | null;
     onSaveStep: SaveFn;
+    onPatchStep?: SaveStepPatch;
     t: TranslateFn;
 }) {
     const [saving, setSaving] = useState(false);
@@ -48,14 +50,19 @@ export default function useStepPatchSave({ definition, step, onSaveStep, t }: {
     const failedPatchRef = useRef<Patch | null>(null);
     const saveInflightRef = useRef<Promise<void> | null>(null);
     const saveQueuedRef = useRef<Queued>({ form: null, action: null });
-    const definitionRef = useRef(definition);
-    const stepRef = useRef(step);
-    const onSaveStepRef = useRef(onSaveStep);
+    const write = useCallback((patch: Patch) => {
+        if (!definition || !step || !onSaveStep) return;
+        // On the interactive canvas a drawer can unmount in the same commit
+        // that inserted its successor. Only its field edits should travel.
+        if (onPatchStep) return onPatchStep(step, patch);
+        return onSaveStep(merge(normalize(definition) || definition, step, patch));
+    }, [definition, step, onSaveStep, onPatchStep]);
+    const writeRef = useRef(write);
     // The queued patch is saved by the persist of the render that is current
     // WHEN ITS TURN COMES: the save in front of it has already put its own
     // change in the definition, and a patch is only the keys that changed.
     const persistRef = useRef<((patch: Patch, source?: PatchSource) => Promise<void>) | null>(null);
-    useEffect(() => { definitionRef.current = definition; stepRef.current = step; onSaveStepRef.current = onSaveStep; });
+    useEffect(() => { writeRef.current = write; });
 
     const persistStepPatch = useCallback(async (patch: Patch, source: PatchSource = 'form'): Promise<void> => {
         if (!definition || typeof onSaveStep !== 'function' || !step) return undefined;
@@ -66,14 +73,11 @@ export default function useStepPatchSave({ definition, step, onSaveStep, t }: {
             return saveInflightRef.current;
         }
         const doSave = async (currentPatch: Patch) => {
-            // Normalize before patching: a trigger-only merge on a base that
-            // lacks steps/edges would PUT a graph the server rejects (BFSF-318).
-            const next = merge(normalize(definition) || definition, step, currentPatch);
             setSaving(true);
             setSaveError(null);
             markSaving();
             try {
-                await onSaveStep(next);
+                await write(currentPatch);
                 failedPatchRef.current = null;
                 setLastSavedAt(new Date());
                 markSaved();
@@ -100,7 +104,7 @@ export default function useStepPatchSave({ definition, step, onSaveStep, t }: {
             }
         })();
         return saveInflightRef.current;
-    }, [definition, step, onSaveStep, markSaving, markSaved, markSaveError, t]);
+    }, [definition, step, onSaveStep, write, markSaving, markSaved, markSaveError, t]);
     useEffect(() => { persistRef.current = persistStepPatch; }, [persistStepPatch]);
 
     // "Save failed" comes with a way out; the chip already reports the outcome.
@@ -113,10 +117,7 @@ export default function useStepPatchSave({ definition, step, onSaveStep, t }: {
     useEffect(() => () => {
         const queued = takeQueued(saveQueuedRef.current);
         if (!queued) return;
-        const def = definitionRef.current, stp = stepRef.current, save = onSaveStepRef.current;
-        if (!def || !stp || typeof save !== 'function') return;
-        const next = merge(normalize(def) || def, stp, queued);
-        Promise.resolve(save(next)).catch((err: { message?: string }) => console.warn('[NodeDetailView] flush on unmount failed:', err?.message || err));
+        Promise.resolve(writeRef.current(queued)).catch((err: { message?: string }) => console.warn('[NodeDetailView] flush on unmount failed:', err?.message || err));
     }, []);
 
     return { saving, saveError, saveStatus, lastSavedAt, persistStepPatch, retrySave };

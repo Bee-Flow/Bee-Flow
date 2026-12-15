@@ -22,7 +22,7 @@ function usePrincipalHits({ automationId, source, query, open, exclude, groupsOn
     automationId: string | null | undefined; source: PrincipalSource | undefined; query: string; open: boolean;
     exclude: Set<string> | undefined; groupsOnly: boolean;
 }) {
-    const directory = usePeopleDirectory(source ? null : automationId, { enabled: open });
+    const directory = usePeopleDirectory(source ? null : automationId, { enabled: open, query: groupsOnly ? '' : query });
     const typedEnough = !source || query.trim().length >= source.minChars;
     const { hits, more } = useMemo(() => {
         if (source) {
@@ -36,7 +36,7 @@ function usePrincipalHits({ automationId, source, query, open, exclude, groupsOn
     // The directory lists everyone it can; the last row invites typing, or a
     // few more letters when the list is cut off.
     const hint: PickerHint = source || loading || hits.length === 0 ? null : (more ? 'more' : (query.trim() ? null : 'type'));
-    return { hits, loading, typedEnough, hint };
+    return { hits, loading, typedEnough, hint, failed: source ? !!source.failed : directory.isError, retry: source ? undefined : directory.retry };
 }
 
 type PickerHint = 'type' | 'more' | null;
@@ -49,21 +49,22 @@ function PrincipalList({ id, source, typedEnough, loading, hits, hint, active, o
         <ul
             id={id}
             role="listbox"
+            aria-label={t('automation_library.matching_people', 'Matching people and groups')}
             // Pressing on the list (its scrollbar included) must not take the
             // focus from the field, or the field's blur closes the list.
             onMouseDown={e => e.preventDefault()}
             className="absolute left-0 right-0 top-full mt-1 z-20 max-h-64 overflow-y-auto rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] shadow-lg py-1"
         >
             {source && !typedEnough && (
-                <li className="px-3 py-2 text-xs text-[var(--text-tertiary)]" data-testid="principal-min-chars">
+                <li role="presentation" className="px-3 py-2 text-xs text-[var(--text-secondary)]" data-testid="principal-min-chars">
                     {t('project_home.members.type_more', 'Type at least {n} characters', { n: source.minChars })}
                 </li>
             )}
             {loading && (
-                <li className="px-3 py-2 text-xs text-[var(--text-tertiary)]">{t('automations.people.loading', 'Loading people…')}</li>
+                <li role="presentation" className="px-3 py-2 text-xs text-[var(--text-secondary)]">{t('automations.people.loading', 'Loading people…')}</li>
             )}
             {typedEnough && !loading && hits.length === 0 && (
-                <li className="px-3 py-2 text-xs text-[var(--text-tertiary)]">{t('automations.people.no_match', 'Nobody found')}</li>
+                <li role="presentation" className="px-3 py-2 text-xs text-[var(--text-secondary)]">{t('automations.people.no_match', 'Nobody found')}</li>
             )}
             {hits.map((p, index) => (
                 <li key={`${p.type}:${p.id}`} role="none">
@@ -79,7 +80,7 @@ function PrincipalList({ id, source, typedEnough, loading, hits, hint, active, o
                 </li>
             ))}
             {hint && (
-                <li className="px-3 py-2 text-xs text-[var(--text-tertiary)]" data-testid="principal-type-hint">
+                <li role="presentation" className="px-3 py-2 text-xs text-[var(--text-secondary)]" data-testid="principal-type-hint">
                     {hint === 'more'
                         ? t('automation_agent_calls.type_for_more', 'Type more of a name to see the others')
                         : t('automation_agent_calls.type_to_find', 'Type a name to find someone')}
@@ -106,9 +107,9 @@ export default function PrincipalPicker({ automationId, source, onPick, exclude,
     const [open, setOpen] = useState(false);
     const [active, setActive] = useState(-1);
     const listId = useId();
-    const { hits, loading, typedEnough, hint } = usePrincipalHits({ automationId, source, query, open: open || autoFocus, exclude, groupsOnly });
+    const { hits, loading, typedEnough, hint, failed, retry } = usePrincipalHits({ automationId, source, query, open: open || autoFocus, exclude, groupsOnly });
 
-    const expanded = open && !source?.failed;
+    const expanded = open && !failed;
     const activeId = expanded && hits[active] ? `${listId}-${active}` : undefined;
     useEffect(() => {
         if (activeId) document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' });
@@ -127,7 +128,7 @@ export default function PrincipalPicker({ automationId, source, onPick, exclude,
                 <UserPlus className="w-[13px] h-[13px] text-[var(--text-tertiary)] shrink-0" aria-hidden />
                 <input
                     type="text"
-                    ref={inputRef}
+                    ref={inputRef} id={`${listId}-field`}
                     value={query}
                     autoFocus={autoFocus}
                     role="combobox"
@@ -161,6 +162,14 @@ export default function PrincipalPicker({ automationId, source, onPick, exclude,
                     className="flex-1 min-w-0 bg-transparent outline-none text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
                 />
             </label>
+            {failed && retry && (
+                <p role="alert" className="mt-1 text-xs text-[var(--error-ink)]">
+                    {t('automation_library.directory_error', 'Could not load people and groups.')}
+                    <button type="button" onClick={() => { document.getElementById(`${listId}-field`)?.focus(); retry(); }} className="ml-2 underline">
+                        {t('automation_library.retry_load', 'Try again')}
+                    </button>
+                </p>
+            )}
             {expanded && <PrincipalList id={listId} source={source} typedEnough={typedEnough} loading={loading} hits={hits} hint={hint} active={active} onPick={pick} />}
         </div>
     );

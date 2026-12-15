@@ -34,7 +34,7 @@ export function gmailCatchUp(store: CatchUpStore, automationId: string, ownerId:
                     // sub.filter is the normalized copy of the trigger's filter,
                     // so fetch and dispatch agree on what "matching" means.
                     const latest = await triggerBus.fetchLatestGmailMatch(ownerId, sub.filter || null);
-                    if (latest) dispatch.dispatchToSubscription(sub, { provider: 'gmail', event: 'mail.new', payload: latest });
+                    if (latest) await dispatch.dispatchToSubscription(sub, { provider: 'gmail', event: 'mail.new', payload: latest });
                 } catch (e) {
                     log().warn(`[automation/activate] immediate Gmail dispatch failed for ${automationId} sub ${sub.id}: ${(e as Error).message}`);
                 }

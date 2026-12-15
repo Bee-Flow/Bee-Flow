@@ -115,6 +115,7 @@ const EXPECTED = [
     // Handoff 5: the Runs tab's "send reminder".
     'POST /approvals/:id/remind',
     'GET /approvals/:id/files/:fileId',
+    'USE:requireAuthorForAutomationWrites',
     'GET /catalog',
     // The `app_pick` source list on its own — the form editor asks for this
     // rather than the whole catalog above. A literal, so it must precede
@@ -187,6 +188,7 @@ const EXPECTED = [
     // "Make vN live": the working copy becomes the live version.
     'POST /:id/publish',
     'POST /:id/deactivate',
+    'GET /:id/run-start',
     'POST /:id/run',
     'POST /:id/diagnose-trigger',
     'GET /:id/caller-notice',
@@ -313,6 +315,21 @@ test('automation router loads and exposes the exact baseline route table in orde
     assert.ok(typeof router === 'function', 'router export should be an express router (function)');
     const table = flatten(router.stack, []);
     assert.deepStrictEqual(table, EXPECTED);
+});
+
+test('hosted form authentication covers each form path without authenticating the rest of the API twice', () => {
+    const { stack } = require('./automation/formPublic');
+    const auth = stack.find(layer => layer.handle?.name === 'requireAuth');
+    assert.ok(auth && 'match' in auth && typeof auth.match === 'function');
+    for (const layer of stack) {
+        if (layer.route) {
+            const url = layer.route.path.replace(/:\w+/g, 'example');
+            assert.ok(auth.match(url), url);
+        }
+    }
+    for (const url of ['/', '/forms', '/formulas', '/catalog', '/runs/example', '/example/form']) {
+        assert.equal(auth.match(url), false, url);
+    }
 });
 
 test('every relative require() across the facade + sub-routers resolves (catches the one-dir-deeper path break)', () => {

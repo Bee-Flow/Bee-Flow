@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     limitSummary, dedupeSummary, aggregateSummary, summarizeSummary,
-    dateTimeSummary, waitSummary,
+    approvalDeadline, dateTimeSummary, waitSummary,
 } from './nodeSummaries';
 import { formatWaitDuration } from './waitDuration';
 
@@ -145,5 +145,26 @@ describe('wait', () => {
     it('says nothing is set rather than showing 0s', () => {
         expect(waitSummary({})).toEqual({ muted: 'no wait set' });
         expect(waitSummary({ seconds: 0 })).toEqual({ muted: 'no wait set' });
+    });
+});
+
+describe('approval deadlines and canvas translations', () => {
+    it('never rounds a partial day into a different deadline', () => {
+        expect(approvalDeadline({ approval: { expiresInHours: 25 } })).toBe('25 hours');
+        expect(approvalDeadline({ expiresInHours: 48 })).toBe('2 days');
+        expect(approvalDeadline({ approval: { expiresInHours: 0 } })).toBe('No deadline');
+    });
+
+    it('translates generated text without translating user data', () => {
+        const t = (key, fallback, vars) => {
+            if (key === 'automation_canvas.hours') return `${vars.n} uur`;
+            if (key === 'automation_canvas.sum_count') return `Aantal items in ${vars.source}`;
+            return fallback;
+        };
+        expect(approvalDeadline({ expiresInHours: 25 }, { t })).toBe('25 uur');
+        expect(waitSummary({ seconds: 7200 }, { t })).toBe('2 uur');
+        const stepLabelById = new Map([['input', 'Sales']]);
+        expect(summarizeSummary({ arrayRef: 'steps.input.output.rows', op: 'count' }, { t, stepLabelById }))
+            .toMatch(/Aantal items in .*Sales/);
     });
 });

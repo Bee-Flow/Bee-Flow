@@ -10,7 +10,7 @@
  *
  * CMS admin alone is not enough. The run executes AS the automation's owner,
  * on anonymous input, so enabling asks what the automation routes ask of an
- * editor (owner, an edit share, or manage_automations in its organisation),
+ * editor (owner, an edit share, or an administrator with manage_automations in its organisation),
  * with the organisation read fresh. Every enable, disable and approval is
  * audited.
  */
@@ -32,7 +32,7 @@ const ApproveBody = bodyOf({ approved: z.boolean({ error: 'approved is true or f
  *   listActiveAutomationsOfOrg: (organizationId: string | null) => Promise<(Record<string, any> & { id: string })[]>,
  *   getAutomation: (id: string) => Promise<(Record<string, any> & { id: string }) | null>,
  *   organisationOf: (automation: Record<string, any>) => Promise<string | null>,
- *   canEdit: (automation: Record<string, any> & { id: string }, userId: string, session: unknown) => Promise<boolean>, // owner, edit share, or manage_automations
+ *   canEdit: (automation: Record<string, any> & { id: string }, userId: string, session: unknown) => Promise<boolean>, // owner, edit share, or admin with manage_automations
  *   listFormAutomations: () => Promise<Map<string, { organizationId: string | null, blockIds: string[] }>>,
  *   enableFormAutomation: (id: string, meta: { organizationId: string | null, enabledBy: string | null }) => Promise<void>,
  *   disableFormAutomation: (id: string) => Promise<void>,

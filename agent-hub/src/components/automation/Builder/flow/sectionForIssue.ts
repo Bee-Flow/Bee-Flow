@@ -14,6 +14,7 @@
  * type's first section so an error is never silently hidden.
  */
 
+import { fieldTail } from './issuePaths';
 import { NODE_DEFS, FLAT, SYNTHETIC_TYPES } from './nodeDefs';
 
 interface IssueRecord {
@@ -60,16 +61,6 @@ const TAXONOMY: Record<string, IssueSections | undefined> = Object.fromEntries(
         .filter(([type]: [string, NodeDefSections]) => !(SYNTHETIC_TYPES as Record<string, string>)[type])
         .map(([type, def]: [string, NodeDefSections]) => [type, def.issueSections]),
 );
-
-/** Strip the path down to the field tail after the step id (or `trigger`). */
-function fieldTail(path: unknown, stepId: string | undefined): string {
-    if (typeof path !== 'string') return '';
-    let tail = path;
-    const idIdx = stepId ? path.indexOf(stepId) : -1;
-    if (idIdx >= 0) tail = path.slice(idIdx + (stepId as string).length);
-    else if (path.startsWith('trigger')) tail = path.slice('trigger'.length);
-    return tail.replace(/^\]?\.?/, ''); // drop a leading `].` / `.`
-}
 
 /** Leading field segment of a tail, e.g. `inputs.subject` → `inputs`. */
 function leadingSegment(tail: string): string {

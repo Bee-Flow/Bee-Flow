@@ -11,6 +11,7 @@ import { errorStatus } from '../../utils/caughtError';
 import { useLibraryCount, useLibraryRows } from './useLibraryRows';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useAutomationFiles } from './useAutomationFiles';
+import { useLibraryActivation } from './useLibraryActivation';
 import { useActiveRunIds } from './useActiveRunIds';
 
 /** One row of the sidebar's automation list. */
@@ -42,7 +43,7 @@ interface StepRow {
     [key: string]: unknown;
 }
 
-export interface AutomationLibrary extends ReturnType<typeof useAutomationFiles> {
+export interface AutomationLibrary extends ReturnType<typeof useAutomationFiles>, ReturnType<typeof useLibraryActivation> {
     automationApi: ReturnType<typeof useAutomationApi>;
     automations: AutomationListRow[];
     setAutomations: Dispatch<SetStateAction<AutomationListRow[]>>;
@@ -67,7 +68,6 @@ export interface AutomationLibrary extends ReturnType<typeof useAutomationFiles>
     moveToFolder: (automationId: string, folderId: string | null) => Promise<void>;
     fetchSteps: () => Promise<void>;
     onDeleteStep: (step: StepRow) => Promise<void>;
-    toggleAutomation: (a: AutomationListRow) => Promise<void>;
     requestDeleteAutomation: (a: AutomationListRow) => void;
     confirmDeleteAutomation: () => Promise<void>;
     duplicateAutomation: (a: AutomationListRow) => Promise<void>;
@@ -82,6 +82,7 @@ export interface UseAutomationLibraryOptions {
     }) => Promise<boolean>;
     builderAutomationId: string | null;
     openingBuilder: boolean;
+    listFlyoutOpen?: boolean;
     builderStepId: string | null;
     setBuilderAutomationId: (id: string | null) => void;
     setBuilderInitialTab: (tab: 'history' | null) => void;
@@ -104,7 +105,7 @@ const failureText = (e: unknown) => (e instanceof Error ? e.message : String(e))
  * the open one closes it.
  */
 export default function useAutomationLibrary({
-    confirm, builderAutomationId, openingBuilder, builderStepId,
+    confirm, builderAutomationId, openingBuilder, builderStepId, listFlyoutOpen,
     setBuilderAutomationId, setBuilderInitialTab, setBuilderStepId, setOpeningBuilder, setListFlyoutOpen,
 }: UseAutomationLibraryOptions): AutomationLibrary {
     const { t } = useTranslation();
@@ -148,31 +149,10 @@ export default function useAutomationLibrary({
         }
     }, [automationApi, fetchSteps, builderStepId, confirm, setBuilderStepId, t]);
 
-    const activeRunIds = useActiveRunIds(automationApi, fetchAutomations);
+    const libraryVisible = !!listFlyoutOpen || (!openingBuilder && builderAutomationId === null && builderStepId === null);
+    const activeRunIds = useActiveRunIds(automationApi, fetchAutomations, libraryVisible);
 
-    // Per-row in-flight dedupe for the active/pause toggle. Without this,
-    // a rapid double-click fires two PATCHes against the same automation
-    // (the second sees the post-first state and immediately reverses it).
-    // The ref-based check survives stale React state and the toast
-    // surfaces failures the user used to only see in console.warn.
-    const togglePendingRef = useRef<Set<string>>(new Set());
-    const toggleAutomation = useCallback(async (a: AutomationListRow) => {
-        if (togglePendingRef.current.has(a.id)) return;
-        togglePendingRef.current.add(a.id);
-        try {
-            if (a.isActive) await automationApi.deactivate(a.id);
-            else await automationApi.activate(a.id);
-            await fetchAutomations();
-        } catch (err) {
-            console.warn('[AITasksDesigner] toggleAutomation failed:', failureText(err));
-            const params = { title: a.title || a.id, message: failureText(err) };
-            toast.error(a.isActive
-                ? t('automation_library.pause_failed', 'Could not pause “{title}”. {message}', params)
-                : t('automation_library.activate_failed', 'Could not activate “{title}”. {message}', params));
-        } finally {
-            togglePendingRef.current.delete(a.id);
-        }
-    }, [automationApi, fetchAutomations, t]);
+    const activation = useLibraryActivation(automationApi, fetchAutomations, openDraft);
 
     const requestDeleteAutomation = useCallback((a: AutomationListRow) => setPendingDeleteAutomation(a), []);
     // The dialog stays up until the delete and the re-read are done; a second
@@ -239,7 +219,7 @@ export default function useAutomationLibrary({
         moveToFolder,
         fetchSteps,
         onDeleteStep,
-        toggleAutomation,
+        ...activation,
         requestDeleteAutomation,
         confirmDeleteAutomation,
         duplicateAutomation,

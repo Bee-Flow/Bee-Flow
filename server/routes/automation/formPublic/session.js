@@ -12,14 +12,14 @@ const log = require('../../../telemetry/log');
 const { sendStream } = require('../../../core/http/sendStream');
 const automationStore = require('../../../stores/automationStore');
 const storageStore = require('../../../stores/storageStore');
-const { issueCsrf } = require('../../../auth/publicShareToken');
+const { pageToken } = require('../../../usecases/automation/formPageToken.mts');
 const { isFileField } = require('../../../automation/formTriggerContract');
 const { contentDisposition } = require('../../../core/http/contentDisposition');
 const { endingFrom } = require('../../../automation/formResult');
 const { lostToConcurrency } = require('../../../automation/formQueue');
 const { typicalSeconds } = require('../../../automation/formTypicalDuration');
 const { privateHeaders, loadForm, loadSession, currentRunFor, journeyRunIds, pendingPageFor } = require('./access');
-const { ipLimiter, sessionLimiter } = require('./limits');
+const { visitorLimiter, pollLimiter, sessionLimiter } = require('./limits');
 const { friendly } = require('./friendly');
 const { fallback, bestEffort } = require('../../../utils/bestEffort');
 
@@ -194,11 +194,15 @@ async function pollSession(req, res) {
  * @returns {Promise<Record<string, unknown>>}
  */
 async function sessionState(found, session) {
-    await automationStore.touchFormSession(session.id).catch((e) => bestEffort('routes/automation/formPublic/session:pollSession', e));
+    // Keep active visitors alive without writing the session on every poll.
+    const renewBefore = Date.now() + automationStore.SESSION_TTL_MS - 5 * 60_000;
+    if (new Date(session.expiresAt).getTime() <= renewBefore) {
+        await automationStore.touchFormSession(session.id).catch((e) => bestEffort('routes/automation/formPublic/session:pollSession', e));
+    }
 
     // Queued behind other submissions, or the run row is not written yet.
     const automationId = found.automation.id;
-    if (!session.runId) return workingResponse(automationId);
+    if (!session.runId) return session.pendingWork ? workingResponse(automationId) : { state: 'error' };
     const run = await currentRunFor(session);
     if (!run) return workingResponse(automationId);
 
@@ -211,7 +215,7 @@ async function sessionState(found, session) {
             state: 'form',
             stepId: pending.stepId,
             form: await resolveDownloadFields(pending.form, session),
-            csrf: issueCsrf(`${found.token}:${session.id}`),
+            csrf: pageToken(found, pending),
             issuedAt: Date.now(),
         };
     }
@@ -235,7 +239,7 @@ async function sessionState(found, session) {
     // A run that lost the per-automation race did nothing at all, and
     // runQueued is backing off to try it again. Reporting that as a failure
     // would end the visitor's journey over a collision they never caused.
-    if (lostToConcurrency(run)) return workingResponse(automationId);
+    if (lostToConcurrency(run) && session.pendingWork) return workingResponse(automationId);
     // error / cancelled. Never surface run.error — it is written for the
     // owner's diagnostics and can carry upstream API detail.
     return { state: 'error' };
@@ -298,8 +302,8 @@ async function downloadFile(req, res, next) {
  * @param {Router} router
  */
 function register(router) {
-    router.get('/form/:token/s/:sid', ipLimiter, sessionLimiter, friendly(pollSession, 'poll_failed', 'Could not check this form'));
-    router.get('/form/:token/s/:sid/file/:fileId', ipLimiter, sessionLimiter, friendly(downloadFile, 'download_failed', 'Could not fetch this file'));
+    router.get('/form/:token/s/:sid', pollLimiter, sessionLimiter, friendly(pollSession, 'poll_failed', 'Could not check this form'));
+    router.get('/form/:token/s/:sid/file/:fileId', visitorLimiter, sessionLimiter, friendly(downloadFile, 'download_failed', 'Could not fetch this file'));
 }
 
 module.exports = { register };

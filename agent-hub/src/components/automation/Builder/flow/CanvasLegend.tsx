@@ -17,7 +17,7 @@ export function LegendToggle({ open, onToggle }: { open?: boolean; onToggle?: ()
             aria-pressed={!!open}
             aria-label={label}
             title={label}
-            className={`w-[30px] h-[30px] rounded-lg grid place-items-center border shadow-sm ${
+            className={`size-[34px] rounded-lg grid place-items-center border shadow-sm ${
                 open
                     ? 'bg-[var(--bg-tertiary)] text-[var(--text-primary)] border-[var(--border-default)]'
                     : 'bg-[var(--bg-card)] text-[var(--text-secondary)] border-[var(--border-default)] hover:text-[var(--text-primary)]'

@@ -28,6 +28,6 @@ export function cardChromeStyles(card: CardModel, styles: OutlineStyles) {
 export function cardLabel(card: CardModel, t: (key: string, fallback: string, params?: Record<string, string | number>) => string): string {
     const issues = card.errors
         ? t('mobile.flow.card.errors', '{n} problems to fix', { n: card.errors })
-        : card.warnings ? t('mobile.flow.card.warnings', '{n} warnings', { n: card.warnings }) : '';
+        : card.warnings ? t('automations.issue.warnings', '{n} warnings', { n: card.warnings }) : '';
     return [card.kicker, card.name, card.sub, issues].filter(Boolean).join(', ');
 }

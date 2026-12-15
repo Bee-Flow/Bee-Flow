@@ -77,6 +77,7 @@ beforeEach(() => {
     authFetch.mockReset();
     authFetch.mockImplementation((url, opts = {}) => {
         const method = opts.method || 'GET';
+        if (url === '/api/step/a1' && method === 'GET') return Promise.resolve(json({ step: { ...row } }));
         if (url === '/api/automation/a1' && method === 'GET') return Promise.resolve(json({ automation: { ...row } }));
         if (url === '/api/automation/a1' && method === 'PUT') {
             row = { ...row, ...JSON.parse(opts.body) };

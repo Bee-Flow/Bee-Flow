@@ -82,7 +82,7 @@ export default function DiagramCanvasFrame({
                 onNodeClick={edit.onNodeClickWithSelection}
                 handlers={edit}
             >
-                <Background gap={16} size={1} color="var(--border-default)" />
+                <Background gap={20} size={1.2} color="color-mix(in srgb, var(--text-secondary) 24%, transparent)" />
                 <DiagramOverlays {...overlays} />
             </DiagramReactFlow>
 

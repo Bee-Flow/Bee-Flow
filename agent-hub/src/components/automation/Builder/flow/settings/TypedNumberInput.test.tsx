@@ -62,7 +62,7 @@ describe('FormBuilderFields — the number fields of a question', () => {
         const user = userEvent.setup();
         const onForm = vi.fn();
         render(<Controlled onForm={onForm} />);
-        await user.click(screen.getByLabelText('Expand question 1'));
+        await user.click(screen.getByRole('button', { name: /^Expand question 1\b/ }));
         const box = screen.getByLabelText('Max MB');
         await user.clear(box);
         expect(box).toHaveValue(null);

@@ -335,23 +335,16 @@ describe('gates — legacy canSee* truth tables', () => {
         expect(gate(ctx({ features: ['approvals'], canUseIds: [], perms: p }))).toBe(true);
     });
 
-    it('forms: the SAME gate as Automations, because it is the same mount', () => {
-        // GET /api/automation/forms carries no gate of its own — it inherits
-        // requireModule('automation') + requireLicenseFeature('automations')
-        // from the mount, exactly like the builder and the tables. A Forms row
-        // that were visible on a licence the list 403s would be a dead door.
+    it('forms in Studio requires the directory and the builder in a licensed workspace', () => {
         const gate = app('forms').gate;
-        expect(gate(ctx({ features: ['automations'], canUseIds: ['automations'], perms: ALL_PERMS }))).toBe(true);
-        expect(gate(ctx({ features: ['automations'], canUseIds: [], perms: ALL_PERMS }))).toBe(false);
-        expect(gate(ctx({ features: [], canUseIds: ['automations'], perms: ALL_PERMS }))).toBe(false);
-        // Main's third gate applies here too: same mount, same org role.
-        expect(gate(ctx({ features: ['automations'], canUseIds: ['automations'], perms: without('use_automations') }))).toBe(false);
+        const entitled = { features: ['automations'], canUseIds: ['automations'] };
+        expect(gate(ctx({ ...entitled, perms: ALL_PERMS }))).toBe(true);
+        expect(gate(ctx({ ...entitled, canUseIds: [], perms: ALL_PERMS }))).toBe(false);
+        expect(gate(ctx({ ...entitled, features: [], perms: ALL_PERMS }))).toBe(false);
+        for (const right of ['use_automations', 'use_forms']) {
+            expect(gate(ctx({ ...entitled, perms: without(right) }))).toBe(false);
+        }
         expect(gate(ctx())).toBe(false);
-        // The SAME source as the Automations gate, whitespace aside — a truth
-        // table alone would keep passing if that gate gained a condition and
-        // this one did not.
-        const src = (fn) => String(fn).replace(/\s+/g, ' ').trim();
-        expect(src(gate)).toBe(src(app('aiTasks').gate));
     });
 
     it('support is no longer a Studio section at all', () => {

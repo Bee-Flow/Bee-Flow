@@ -49,8 +49,8 @@ export function stepNodeLook({
         background: 'var(--bg-card)',
         display: 'flex',
         alignItems: 'center',
-        gap: far ? 12 : 10,
-        padding: far ? '0 12px 0 16px' : (branchHandleCount > 0 ? '0 30px 0 14px' : '0 10px 0 14px'),
+        gap: far ? 12 : (branchHandleCount > 0 ? 8 : 10),
+        padding: far ? '0 12px 0 16px' : (branchHandleCount > 0 ? '0 56px 0 12px' : '0 10px 0 14px'),
         ...chrome.style,
     };
     if (dim && cardStyle.opacity === 1) cardStyle.opacity = 0.7;

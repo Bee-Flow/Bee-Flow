@@ -4,7 +4,12 @@ title: Testing automations
 
 # Testing automations
 
-[Automations](automations.md) can be tried out before they go live, and how a test run behaves depends on how you start it: a dry run sends and writes nothing, a test run does it for real. [Run modes](#run-modes) below sets out every way to start one. The rest of this page covers the five tools that help you check a change before it goes live:
+Start in [Studio → Automations](automations.md) with a dry run of the current
+draft. Inspect the output, check which branches ran and make sure every
+intended action has an input. A **dry run** simulates writes. A **test with
+live actions** can send real messages and change records.
+
+Choose a tool according to the question you want to answer.
 
 | Tool | Use it to |
 |------|-----------|
@@ -14,7 +19,10 @@ title: Testing automations
 | Golden runs | Keep runs you trust and replay them after a change. |
 | Form scenarios | Try a form-triggered automation with saved answers instead of typing them again. |
 
-None of these tools needs code, except writing the code step itself. Test cases, golden replays and form scenarios run as **dry runs**: nothing is sent or written outside Bee Flow. A test run started with **Run for real (sends and writes)**, **Run for real**, ▶ **Execute** or a test link does send and write for real.
+Test cases, golden replays and form scenarios simulate writes. Real reads
+can still process personal data. Use a test account and representative
+sample data. A real-action test, executing a step or using a test link can
+write to connected apps.
 
 ## Run modes
 
@@ -85,7 +93,43 @@ Each test shows one of four results:
 
 ## Seeing what changed in a version
 
-In the version history, open two versions and pick a step. Settings that hold longer text, such as code, prompts, instructions and messages, are shown **line by line**: removed lines on one side, added lines on the other, unchanged lines in between. Very long texts are shortened with a note. The shortening limit is set by `AUTOMATION_VERSION_DIFF_TEXT_MAX_BYTES`.
+Search version history by name, author or version number. Open two versions
+and filter the changes by step. The comparison shows text such as code,
+prompts and messages line by line, with a note when a value exceeds
+`AUTOMATION_VERSION_DIFF_TEXT_MAX_BYTES`.
+
+## Reading a result and trying again
+
+1. Open **Runs**. Search by file, person or run link. Check whether the
+   row represents a production run, test or dry run and which version ran.
+2. Open the result and find the affected step. A run that pauses and
+   continues appears as a single journey. Inspect the current pause before
+   approving, answering or stopping it.
+3. If you see **Run incomplete** or **Test incomplete**, use **Review step**.
+   A missing input or unavailable tool can leave a step without a result.
+   A branch that a condition deliberately bypassed is expected.
+4. Fix the input, mapping or permission. Run the entire draft again and
+   open the result from the publication checklist. A test on a previous
+   version can still help diagnose a problem.
+
+**Check the destination before repeating a write.** An interrupted response
+can leave a message sent or a record created. If the browser loses contact,
+reopen the history and look for the original start. Stopping a run prevents
+further work as the runner reaches cancellation points. It cannot undo a
+completed action.
+
+**Run from the start** uses the same input with the current live version for
+a production run or the latest saved draft for a test. It can repeat earlier
+actions. Check the confirmation and the chosen mode. A replay that cannot
+verify the original data or permissions may be unavailable.
+
+### Test a hosted form
+
+Open its test link in a separate browser session. Keep the same session for
+later pages, including file uploads. The form ties the current page and
+uploads to that visitor. Check the answer and wait for the confirmation
+before starting a new submission. Test links can perform real actions.
+Keep the full form link and any attached files private.
 
 ## Comparing two runs
 

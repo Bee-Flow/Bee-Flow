@@ -11,15 +11,34 @@ const assert = require('node:assert');
 
 /**
  * The stores on PGlite, with the runner ports registered. Call once, at the top of a test file, before the engine.
+ * @param {string} [owner] Seed the active account a plan runs as unless the test provisions its own members.
  * @returns {ReturnType<typeof import('../../stores/coworkStore.testkit').coworkStoreOnPglite>}
  */
-function coworkOnEngine() {
-    const world = require('../../stores/coworkStore.testkit').coworkStoreOnPglite();
+function coworkOnEngine(owner) {
+    const { ladderPglite } = require('../../testUtils/pgliteTemplate');
+    const world = require('../../stores/coworkStore.testkit').coworkStoreOnPglite(ladderPglite());
     // What boot registers for the server: the runner reaches these features through its ports.
     require('../../automation/runnerPorts');
     require('../../integrations/runnerPorts');
     require('../../services/runnerPorts');
     require('./runnerPorts'); // Cowork's own: a plan's journey keeps its approved copy across a pause
+    // Provision the entitlement explicitly. Missing accounts used to stand
+    // in for a licensed owner, which also skipped the live account checks.
+    const { beforeEach, mock } = require('node:test');
+    const entitlements = require('../entitlements/entitlements');
+    const original = entitlements.hasCapability;
+    mock.method(entitlements, 'hasCapability', (cap, ctx) => cap === 'automations' ? Promise.resolve(true) : original(cap, ctx));
+    // Run after the file's own before hooks. PGlite's single connection
+    // cannot run two stores' migrations concurrently.
+    let ready = false;
+    beforeEach(async () => {
+        if (ready) return;
+        await require('../../stores/userStore').initDB();
+        await require('../../stores/automationStore').initDB();
+        await require('../../stores/integrationActivityStore').initDB();
+        if (owner) await world.pg.query(`INSERT INTO users (id, username, status) VALUES ($1, $1, 'active')`, [owner]);
+        ready = true;
+    });
     return world;
 }
 

@@ -70,3 +70,19 @@ test('a success is only announced to the starter when it finished later (after a
     assert.strictEqual((await starterBells(end({ run: { id: 'r1', startedByUserId: 'owner' }, automation, runStatus: 'error' }))).length, 0);
     assert.strictEqual((await starterBells(end({ run: colleagueRun, automation, runStatus: 'error', testRun: true }))).length, 0);
 });
+
+test('a partial live run reaches error policy and the starter, without input, output or error details', async () => {
+    const partial = end({ runStatus: 'partial', run: { id: 'r1', connectionsMode: 'caller', startedByUserId: 'colleague' } });
+    const bell = await starterBells(partial);
+    assert.strictEqual(bell.length, 1);
+    assert.strictEqual(bell[0].words.title.id, 'automation_notice.partial_title');
+    const run = { id: 'r1', connectionsMode: 'caller' };
+    const events = await notified({ ...partial, run });
+    assert.strictEqual(events.length, 1);
+    assert.strictEqual(events[0].ev, 'onError');
+    assert.strictEqual(events[0].payload.code, 'automation.notify.partial');
+    assert.ok(!JSON.stringify([bell, events]).includes('private'));
+    assert.deepStrictEqual(await notified({ ...partial, run, testRun: true }), []);
+    assert.deepStrictEqual(await notified({ ...partial, run, effectiveMode: 'dry_run' }), []);
+    assert.deepStrictEqual(await starterBells({ ...partial, effectiveMode: 'dry_run' }), []);
+});

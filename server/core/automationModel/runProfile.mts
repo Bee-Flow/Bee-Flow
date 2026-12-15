@@ -297,6 +297,26 @@ export function profileOfRun(row: ProfileRow | null | undefined): RunProfile {
     });
 }
 
+/**
+ * Replaying must never widen a step run to the whole graph, or promote
+ * samples to real actions. Honour either source of a restriction if the
+ * historical columns and the stored profile disagree. Harness answers
+ * belong to the scenario/golden runner and are not present on a retry.
+ */
+export function replayFacts(row: ProfileRow) {
+    const profile = profileOfRun(row);
+    const trigger = row.triggerKind ?? row.trigger_kind;
+    const simulated = profile.effects === 'simulated' || profile.kind === 'dry'
+        || row.mode === 'dry_run' || trigger === 'dry_run';
+    return {
+        simulated,
+        isTest: simulated || profile.kind === 'test' || !!(row.isTest ?? row.is_test) || trigger === 'manual_step',
+        partial: !!profile.stopAfterStepId || profile.origin === 'builder_step' || trigger === 'manual_step',
+        harness: profile.pauses === 'harness',
+        pausesRequested: simulated && profile.pauses === 'real',
+    };
+}
+
 /** True when the facts describe a run of the working copy (test or dry); see definitionForRun.isTestRun. */
 export function isTestRun(facts: Pick<ProfileFacts, 'mode' | 'triggerKind' | 'isTest'> = {}): boolean {
     return profileFor(facts, {}).kind !== 'production';

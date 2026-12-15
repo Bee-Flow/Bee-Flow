@@ -28,7 +28,7 @@ Object.assign(storeStub, memory.methods, {
         isTest: !!args.isTest, startedByUserId: args.startedByUserId ?? null, profile: args.runProfile ?? null,
     }),
     markRunning: async (id) => { markerCalls.push(['markRunning', id]); return !busy; },
-    releaseAutomation: async (id) => { markerCalls.push(['releaseAutomation', id]); },
+    releaseAutomation: async (id, token, result) => { markerCalls.push(['releaseAutomation', id, result, token]); },
     updateAutomation: async (id, patch) => { markerCalls.push(['updateAutomation', id, Object.keys(patch).sort().join(',')]); return true; },
     touchAutomationRunning: async (id) => { markerCalls.push(['touchAutomationRunning', id]); },
 });
@@ -82,7 +82,7 @@ test('a production run still claims, releases and records the last status', asyn
     const kinds = markerCalls.map((c) => c[0]);
     assert.ok(kinds.includes('markRunning'));
     assert.ok(kinds.includes('releaseAutomation'));
-    assert.ok(markerCalls.some((c) => c[0] === 'updateAutomation' && c[2] === 'lastRunAt,lastStatus'));
+    assert.ok(markerCalls.some((c) => c[0] === 'releaseAutomation' && c[2].lastRunAt && c[2].lastStatus === 'success' && c[3].endsWith(':' + run.id)));
 });
 
 test('a production run is still skipped while the marker is held', async () => {
@@ -128,7 +128,7 @@ function scheduledAutomation() {
     };
 }
 const scheduleKinds = () => markerCalls.map((c) => c[0]);
-const scheduleWroteLastStatus = () => markerCalls.some((c) => c[0] === 'updateAutomation' && c[2].includes('lastStatus'));
+const scheduleWroteLastStatus = () => markerCalls.some((c) => c[0] === 'releaseAutomation' && c[2].lastStatus);
 
 test('a run the scheduler claimed does not ask for the marker again, and releases it', async () => {
     const run = await runner.executeAutomation(scheduledAutomation(), { triggerKind: 'schedule', mode: 'live', markerClaimed: true });
@@ -160,4 +160,34 @@ test('a resumed scheduled run continues alongside a busy automation without owni
     assert.strictEqual(run.status, 'success', 'a resume is a continuation, never skipped');
     assert.ok(!scheduleKinds().includes('releaseAutomation'), 'the resume released the marker of the run that is still going');
     assert.ok(!scheduleWroteLastStatus());
+});
+
+test('an invalidated queued delivery never enters a step even under parallel policy', async (t) => {
+    const guards = [];
+    t.mock.method(storeStub, 'markRunning', async (_id, _token, guard) => {
+        guards.push(guard);
+        return 'inactive';
+    });
+    const a = automation();
+    a.definition.runPolicy = { concurrency: 'parallel' };
+    const run = await runner.executeAutomation(a, { triggerKind: 'webhook' });
+    assert.deepStrictEqual(guards, [{ runId: run.id, userId: 'owner-1' }]);
+    assert.strictEqual(run.status, 'cancelled');
+    assert.strictEqual(memory.stepsByRun.get(run.id).length, 0);
+    assert.deepStrictEqual(markerCalls, []);
+});
+
+test('a cancellation between acquisition and start releases the slot without doing any work', async (t) => {
+    const write = storeStub.updateRun;
+    t.mock.method(storeStub, 'updateRun', async (id, patch, expected) => {
+        if (patch.status === 'running') {
+            assert.deepStrictEqual(expected, { status: 'queued', notCancelled: true });
+            return false;
+        }
+        return write(id, patch, expected);
+    });
+    const run = await runner.executeAutomation(automation(), { triggerKind: 'webhook' });
+    assert.strictEqual(run.status, 'cancelled');
+    assert.strictEqual(memory.stepsByRun.get(run.id).length, 0);
+    assert.ok(markerCalls.some(([call, , result]) => call === 'releaseAutomation' && result.lastStatus === 'cancelled'));
 });

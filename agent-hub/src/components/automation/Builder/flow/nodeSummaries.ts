@@ -16,7 +16,8 @@
  */
 
 import { humanizeExpression, humanizeFieldKey } from './displayHelpers';
-import { formatWaitDuration } from './waitDuration';
+import { approvalDeadline, dateTimeSummary, english, waitSummary } from './timeSummary';
+export { approvalDeadline, dateTimeSummary, waitSummary };
 import { listPathLabel } from '../mapping/listPathLabel';
 import type { NodeStep, TFn } from './nodes/nodeProps';
 
@@ -33,33 +34,32 @@ function listName(arrayRef: string, stepLabelById: StepLabels) {
     return humanizeExpression(arrayRef, stepLabelById) || arrayRef;
 }
 
-/** "… of ‹Search email›", or nothing at all when no list is picked yet. */
-function fromList(arrayRef: string, stepLabelById: StepLabels, preposition: string = 'of') {
-    const name = listName(arrayRef, stepLabelById);
-    return name ? ` ${preposition} ${name}` : '';
-}
+type ListOptions = { stepLabelById?: StepLabels; t?: TFn };
 
 /**
  * Each returns either a plain string, or `{ muted: string }` for the
  * "not answered yet" state the card renders in italic. Never a raw config key.
  */
 
-export function limitSummary(step: NodeStep, { stepLabelById }: { stepLabelById?: StepLabels } = {}) {
-    if (!step.arrayRef) return { muted: 'no list picked yet' };
+export function limitSummary(step: NodeStep, { stepLabelById, t = english }: ListOptions = {}) {
+    if (!step.arrayRef) return { muted: t('automation_canvas.empty_list', 'no list picked yet') };
     const n = Number(step.count);
     const count = Number.isFinite(n) ? n : 0;
-    if (count === 0) return `Nothing${fromList(step.arrayRef, stepLabelById, 'from')}`;
-    const which = step.mode === 'last' ? 'Last' : 'First';
-    return `${which} ${count}${fromList(step.arrayRef, stepLabelById)}`;
+    const source = listName(step.arrayRef, stepLabelById);
+    if (count === 0) return t('automation_canvas.list_none', 'Nothing from {source}', { source });
+    return step.mode === 'last'
+        ? t('automation_canvas.list_last', 'Last {count} of {source}', { count, source })
+        : t('automation_canvas.list_first', 'First {count} of {source}', { count, source });
 }
 
-export function dedupeSummary(step: NodeStep, { stepLabelById }: { stepLabelById?: StepLabels } = {}) {
-    if (!step.arrayRef) return { muted: 'no list picked yet' };
+export function dedupeSummary(step: NodeStep, { stepLabelById, t = english }: ListOptions = {}) {
+    if (!step.arrayRef) return { muted: t('automation_canvas.empty_list', 'no list picked yet') };
     // "by deep-equal" was the old line: accurate, and the single most
     // developer-only string on the canvas.
+    const source = listName(step.arrayRef, stepLabelById);
     return step.keyField
-        ? `One per ${humanizeFieldKey(step.keyField)}${fromList(step.arrayRef, stepLabelById, '· from')}`
-        : `Identical items removed${fromList(step.arrayRef, stepLabelById, 'from')}`;
+        ? t('automation_canvas.distinct', 'One per {field} · from {source}', { field: humanizeFieldKey(step.keyField), source })
+        : t('automation_canvas.unique', 'Identical items removed from {source}', { source });
 }
 
 /** "From Read many ▸ Messages": the outer list a flatten works through, or "Pick a list" (muted). */
@@ -73,10 +73,11 @@ export function flattenSummary(step: Partial<NodeStep>, { stepLabelById, t = nul
     return t ? t('flatten_node.card.from', 'From {source}', { source }) : `From ${source}`;
 }
 
-export function aggregateSummary(step: NodeStep, { stepLabelById }: { stepLabelById?: StepLabels } = {}) {
-    if (!step.arrayRef) return { muted: 'no list picked yet' };
-    if (!step.field) return { muted: 'pick which field to collect' };
-    return `${humanizeFieldKey(step.field)} from every item${fromList(step.arrayRef, stepLabelById)}`;
+export function aggregateSummary(step: NodeStep, { stepLabelById, t = english }: ListOptions = {}) {
+    if (!step.arrayRef) return { muted: t('automation_canvas.empty_list', 'no list picked yet') };
+    if (!step.field) return { muted: t('automation_canvas.collect_hint', 'pick which field to collect') };
+    const source = listName(step.arrayRef, stepLabelById);
+    return t('automation_canvas.collect', '{field} from every item of {source}', { field: humanizeFieldKey(step.field), source });
 }
 
 /**
@@ -87,34 +88,35 @@ export function aggregateSummary(step: NodeStep, { stepLabelById }: { stepLabelB
  * it has not loaded yet the summary stays muted rather than showing tbl_1a2b3c,
  * which would read as an error.
  */
-const DATATABLE_VERB: Record<string, string> = {
-    find_rows: 'Find rows in',
-    add_row: 'Add a row to',
-    save_row: 'Add or update a row in',
-    update_rows: 'Update rows in',
-    delete_rows: 'Delete rows from',
-};
+function tableAction(op: string | undefined, t: TFn) {
+    switch (op) {
+        case 'add_row': return t('automation_canvas.add_row', 'Add a row to');
+        case 'save_row': return t('automation_canvas.save_row', 'Add or update a row in');
+        case 'update_rows': return t('automation_canvas.update_rows', 'Update rows in');
+        case 'delete_rows': return t('automation_canvas.delete_rows', 'Delete rows from');
+        default: return t('automation_canvas.find_rows', 'Find rows in');
+    }
+}
 
-export function datatableSummary(step: NodeStep, { tableNameById }: { tableNameById?: Record<string, string> } = {}) {
-    if (!step.datatableId) return { muted: 'no table picked yet' };
+export function datatableSummary(step: NodeStep, { tableNameById, t = english }: { tableNameById?: Record<string, string>; t?: TFn } = {}) {
+    if (!step.datatableId) return { muted: t('automation_canvas.no_table', 'no table picked yet') };
     const name = tableNameById?.[step.datatableId];
-    const verb = (step.op && DATATABLE_VERB[step.op]) || DATATABLE_VERB.find_rows;
-    const where = Array.isArray(step.where) && step.where.length
-        ? ` where ${step.where.map(w => w && w.field).filter(Boolean).map(humanizeFieldKey).join(' and ')}`
-        : '';
+    const verb = tableAction(step.op, t);
+    const fields = (Array.isArray(step.where) ? step.where : [])
+        .map(w => w?.field).filter(Boolean).map(humanizeFieldKey).join(` ${t('automation_canvas.and', 'and')} `);
+    const where = fields ? ` ${t('automation_canvas.where', 'where {fields}', { fields })}` : '';
     // Was reached on EVERY datatable card until the name map was threaded
     // through buildLayout (K10): `tableNameById` was never supplied, so a
     // perfectly good table always read as one you could no longer see. Kept as
     // a fallback because a genuinely deleted table still lands here — but only
     // once the catalog has actually loaded.
     if (!name) {
-        return tableNameById
-            ? { muted: `${verb.toLowerCase()} a table you can no longer see` }
-            : { muted: `${verb.toLowerCase()} a table` };
+        const table = tableNameById ? t('automation_canvas.gone_table', 'a table you can no longer see') : t('automation_canvas.table', 'a table');
+        return { muted: `${verb.toLowerCase()} ${table}` };
     }
-    if (step.op === 'save_row' && !step.matchColumn) return { muted: 'pick the column that decides add or update' };
+    if (step.op === 'save_row' && !step.matchColumn) return { muted: t('automation_canvas.match_column', 'pick the column that decides add or update') };
     if ((step.op === 'update_rows' || step.op === 'delete_rows') && !where) {
-        return { muted: 'add a condition — without one this changes every row' };
+        return { muted: t('automation_canvas.table_guard', 'add a condition — without one this changes every row') };
     }
     return `${verb} ${name}${where}`;
 }
@@ -128,55 +130,33 @@ export function datatableSummary(step: NodeStep, { tableNameById }: { tableNameB
  * knowledge base says why it grew — and that is invisible until somebody opens
  * the base months later.
  */
-export function knowledgeWriteSummary(step: NodeStep, { kbNameById }: { kbNameById?: Record<string, string> } = {}) {
-    if (!step.knowledgeBaseId) return { muted: 'no knowledge base picked yet' };
+export function knowledgeWriteSummary(step: NodeStep, { kbNameById, t = english }: { kbNameById?: Record<string, string>; t?: TFn } = {}) {
+    if (!step.knowledgeBaseId) return { muted: t('automation_canvas.no_kb', 'no knowledge base picked yet') };
     // The name is ENRICHMENT, not a requirement. An absent one usually means
     // the catalog has not arrived yet, so "a knowledge base you can no longer
     // see" would be a card accusing the author of something on every first
     // paint. Say the true, less specific thing instead.
     const name = kbNameById?.[step.knowledgeBaseId] || null;
-    const where = name ? name : 'a knowledge base';
-    if (!String(step.content || '').trim()) return { muted: `nothing to write into ${where} yet` };
-    return `Save into ${where}`;
+    const where = name || t('automation_canvas.kb', 'a knowledge base');
+    if (!String(step.content || '').trim()) return { muted: t('automation_canvas.kb_empty', 'nothing to write into {name} yet', { name: where }) };
+    return t('automation_canvas.kb_save', 'Save into {name}', { name: where });
 }
 
-const SUMMARIZE_VERB: Record<string, string> = { sum: 'Total', count: 'Count', avg: 'Average', min: 'Lowest', max: 'Highest' };
-
-export function summarizeSummary(step: NodeStep, { stepLabelById }: { stepLabelById?: StepLabels } = {}) {
-    if (!step.arrayRef) return { muted: 'no list picked yet' };
+export function summarizeSummary(step: NodeStep, { stepLabelById, t = english }: ListOptions = {}) {
+    if (!step.arrayRef) return { muted: t('automation_canvas.empty_list', 'no list picked yet') };
     const op = step.op || 'sum';
     // count ignores the field entirely — saying "Count of Amount" would be a lie.
-    if (op === 'count') return `How many items${fromList(step.arrayRef, stepLabelById, 'in')}`;
-    if (!step.field) return { muted: 'pick which field to add up' };
-    const verb = SUMMARIZE_VERB[op] || op;
-    return `${verb} of ${humanizeFieldKey(step.field)}${fromList(step.arrayRef, stepLabelById, '· from')}`;
-}
-
-const DATETIME_PHRASE: Record<string, (s: NodeStep) => string> = {
-    now: () => 'Today’s date and time',
-    parse: () => 'Read a date from text',
-    format: (s) => (s.format ? `Reformat as ${s.format}` : 'Reformat a date'),
-    diff: (s) => `Time between two dates${s.unit ? ` in ${s.unit}` : ''}`,
-    extract: (s) => (s.part ? `Take the ${humanizeFieldKey(s.part).toLowerCase()}` : 'Take part of a date'),
-};
-
-const DATETIME_ADD: Record<string, string> = { addDays: 'day', addHours: 'hour', addMinutes: 'minute' };
-
-export function dateTimeSummary(step: NodeStep) {
-    const op = step.op || 'now';
-    const unit = DATETIME_ADD[op];
-    if (unit) {
-        const n = Number(step.amount);
-        // A negative amount is a subtraction and should read as one.
-        if (!Number.isFinite(n) || n === 0) return `Add or subtract ${unit}s`;
-        const verb = n < 0 ? 'Subtract' : 'Add';
-        const abs = Math.abs(n);
-        return `${verb} ${abs} ${unit}${abs === 1 ? '' : 's'}`;
+    const source = listName(step.arrayRef, stepLabelById);
+    if (op === 'count') return t('automation_canvas.sum_count', 'How many items in {source}', { source });
+    if (!step.field) return { muted: t('automation_canvas.sum_hint', 'pick which field to add up') };
+    const field = humanizeFieldKey(step.field);
+    switch (op) {
+        case 'avg': return t('automation_canvas.sum_avg', 'Average of {field} · from {source}', { field, source });
+        case 'min': return t('automation_canvas.sum_min', 'Lowest of {field} · from {source}', { field, source });
+        case 'max': return t('automation_canvas.sum_max', 'Highest of {field} · from {source}', { field, source });
+        case 'sum': return t('automation_canvas.sum_sum', 'Total of {field} · from {source}', { field, source });
+        default: return `${op} of ${field} · from ${source}`;
     }
-    const phrase = DATETIME_PHRASE[op];
-    // An unknown op is a hand-edited or imported definition; show it plainly
-    // rather than pretending to understand it.
-    return phrase ? phrase(step) : humanizeFieldKey(op);
 }
 
 /**
@@ -184,33 +164,33 @@ export function dateTimeSummary(step: NodeStep) {
  * no content bound yet says so, because that is the one thing that stops it
  * producing anything.
  */
-export function generateDocumentSummary(step: NodeStep) {
+export function generateDocumentSummary(step: NodeStep, { t = english }: { t?: TFn } = {}) {
     const kind = step.format === 'docx' ? 'Word' : 'PDF';
-    if (!step.content) return { muted: `${kind} — no text chosen yet` };
-    return fileKindSummary(step, kind);
+    if (!step.content) return { muted: t('automation_canvas.no_text', '{kind} — no text chosen yet', { kind }) };
+    return fileKindSummary(step, kind, t);
 }
 
 /** "PDF · Report · Corporate, no logo": the file kind, its name and the look chosen for it. */
-function fileKindSummary(step: NodeStep, kind: string): string {
+function fileKindSummary(step: NodeStep, kind: string, t: TFn): string {
     const name = step.fileName || step.title;
-    const look = step.preset || step.logo === 'none' ? ` · ${step.preset || ''}${step.preset && step.logo === 'none' ? ', ' : ''}${step.logo === 'none' ? 'no logo' : ''}` : '';
+    const look = step.preset || step.logo === 'none' ? ` · ${step.preset || ''}${step.preset && step.logo === 'none' ? ', ' : ''}${step.logo === 'none' ? t('automation_canvas.no_logo', 'no logo') : ''}` : '';
     return `${name ? `${kind} · ${name}` : kind}${look}`;
 }
 
-function slideVisual(step: NodeStep, chart: { type?: string } | null): string {
-    if (chart) return ` · ${chart.type || 'column'} chart`;
-    if (step.stats) return ' · KPI tiles';
-    return step.layout === 'timeline' ? ' · timeline' : '';
+function slideVisual(step: NodeStep, chart: { type?: string } | null, t: TFn): string {
+    if (chart) return ` · ${t('automation_canvas.slide_chart', '{type} chart', { type: chart.type || 'column' })}`;
+    if (step.stats) return ` · ${t('automation_canvas.kpi_tiles', 'KPI tiles')}`;
+    return step.layout === 'timeline' ? ` · ${t('automation_canvas.timeline', 'timeline')}` : '';
 }
 
 /** "Omzet" / "one per item" — the slide's title, or what it still needs. */
-export function slideSummary(step: NodeStep) {
+export function slideSummary(step: NodeStep, { t = english }: { t?: TFn } = {}) {
     const chart = step.chart && typeof step.chart === 'object' ? step.chart : null;
-    const has = (step.title || '').trim() || (step.content || '').trim() || (step.image || '').trim() || chart || step.stats;
-    if (!has) return { muted: 'no title or content yet' };
-    const visual = slideVisual(step, chart);
-    const per = step.forEach ? ' · one per item' : '';
-    return `${(step.title || '').trim() || 'untitled'}${visual}${per}`;
+    const has = [step.title, step.content, step.image].some(value => value?.trim()) || chart || step.stats;
+    if (!has) return { muted: t('automation_canvas.no_title_content', 'no title or content yet') };
+    const visual = slideVisual(step, chart, t);
+    const per = step.forEach ? ` · ${t('automation_canvas.one_per_item', 'one per item')}` : '';
+    return `${(step.title || '').trim() || t('automation_canvas.untitled', 'untitled')}${visual}${per}`;
 }
 
 function slidesEmpty(s: unknown): boolean {
@@ -218,10 +198,10 @@ function slidesEmpty(s: unknown): boolean {
 }
 
 /** "PowerPoint · Q3 review" — the file kind and its name, or what it still needs. */
-export function presentationSummary(step: NodeStep) {
+export function presentationSummary(step: NodeStep, { t = english }: { t?: TFn } = {}) {
     const kind = step.format === 'pdf' ? 'PDF deck' : 'PowerPoint';
-    if (slidesEmpty(step.slides)) return { muted: `${kind} — no slides chosen yet` };
-    return fileKindSummary(step, kind);
+    if (slidesEmpty(step.slides)) return { muted: t('automation_canvas.no_slides', '{kind} — no slides chosen yet', { kind }) };
+    return fileKindSummary(step, kind, t);
 }
 
 /**
@@ -233,11 +213,11 @@ export function presentationSummary(step: NodeStep) {
  * wrote one; a step the AI built has only the id, which is not worth showing —
  * the editor resolves it.
  */
-export function fillDocumentSummary(step: NodeStep) {
-    if (!step.documentId) return { muted: 'no document chosen yet' };
+export function fillDocumentSummary(step: NodeStep, { t = english }: { t?: TFn } = {}) {
+    if (!step.documentId) return { muted: t('automation_canvas.no_document', 'no document chosen yet') };
     const bound = Object.keys(step.values || {}).length;
     const name = step.documentName || step.fileName || '';
-    const values = bound ? `${bound} value${bound === 1 ? '' : 's'}` : 'nothing bound yet';
+    const values = bound ? (bound === 1 ? t('automation_canvas.value', '1 value') : t('automation_canvas.values', '{n} values', { n: bound })) : t('automation_canvas.nothing_bound', 'nothing bound yet');
     return name ? `${name} · ${values}` : `PDF · ${values}`;
 }
 
@@ -248,32 +228,19 @@ export function fillDocumentSummary(step: NodeStep) {
  * field yet says so — that, and an unbound source, are the two things that
  * stop it extracting anything.
  */
-export function dataExtractionSummary(step: NodeStep) {
+export function dataExtractionSummary(step: NodeStep, { t = english }: { t?: TFn } = {}) {
     const names = (Array.isArray(step?.fields) ? step.fields : [])
         .map(f => (f && typeof f.name === 'string' ? f.name.trim() : ''))
         .filter(Boolean);
-    if (!names.length) return { muted: 'no fields yet' };
+    if (!names.length) return { muted: t('automation_canvas.no_fields_yet', 'no fields yet') };
     const shown = names.slice(0, 6);
     const rest = names.length - shown.length;
     return rest > 0 ? `${shown.join(' · ')} · +${rest}` : shown.join(' · ');
 }
 
-export function waitSummary(step: NodeStep) {
-    const phrase = formatWaitDuration(step.seconds);
-    return phrase || { muted: 'no wait set' };
-}
-
-/**
- * An approval's summary is the QUESTION, not the mechanism.
- *
- * Every other pause card can describe itself by its config ("2 hours", "first
- * 10"); this one is asking a person for a decision, so the only thing worth a
- * canvas line is what is being decided. First line only — a multi-line prompt
- * is a paragraph of context whose opening sentence is the ask.
- */
-export function approvalSummary(step: NodeStep) {
+export function approvalSummary(step: NodeStep, { t = english }: { t?: TFn } = {}) {
     const q = typeof step.prompt === 'string' ? step.prompt.trim().split('\n')[0].trim() : '';
-    if (!q) return { muted: 'no question yet' };
+    if (!q) return { muted: t('automation_canvas.no_question', 'no question yet') };
     return q.length > 60 ? `${q.slice(0, 59)}…` : q;
 }
 
@@ -282,11 +249,3 @@ export function approvalSummary(step: NodeStep) {
  * (approval.expiresInHours → legacy top-level → 7-day default) so the card
  * never claims a deadline the run would not enforce. 0 means no deadline.
  */
-export function approvalDeadline(step: NodeStep) {
-    const raw = step?.approval?.expiresInHours ?? step?.expiresInHours ?? 168;
-    const h = Number(raw);
-    if (!Number.isFinite(h) || h <= 0) return 'No deadline';
-    if (h < 24) return `${h} hour${h === 1 ? '' : 's'}`;
-    const days = Math.round(h / 24);
-    return `${days} day${days === 1 ? '' : 's'}`;
-}

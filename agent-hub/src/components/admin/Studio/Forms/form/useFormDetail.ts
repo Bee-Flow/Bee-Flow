@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { cleanForm, compareQuestions, hasEdits, questionsOf, refreshForm, resolveQuestions } from './formDraftState';
+import { deepEqual } from '@/utils/deepEqual';
 import useAutomationApi from '@/hooks/useAutomationApi';
 import { managedOf, managedRefusalOf } from '@/components/shared/managedPart';
 import type { ManagedBannerInfo } from '@/components/shared/managedPart';
@@ -19,12 +21,14 @@ export interface FormAnswers {
 /** One form, as `GET /api/automation/forms/:automationId` returns it. */
 export interface FormDetail {
     automationId: string;
+    triggerStepId?: string | null;
     id?: string;
     title?: string;
     isActive?: boolean;
     mine?: boolean;
+    canManage?: boolean;
     audience?: unknown;
-    pages?: unknown[];
+    pages?: { stepId?: string; label?: string }[];
     answers?: FormAnswers | null;
     questions?: { collect?: boolean } | null;
     /** Present only for someone who may edit the automation (mayEdit). */
@@ -32,6 +36,7 @@ export interface FormDetail {
     live?: boolean;
     isDraft?: boolean;
     /** Editor-only (studio F11): saved changes visitors do not get yet, and the versions Publish checks. */
+    draftRevision?: string;
     pendingChanges?: number;
     liveVersion?: number | null;
     version?: number | null;
@@ -56,76 +61,114 @@ export interface FormDetail {
  * the ManagedPartBanner from it and stops offering Save. `refusal` is the
  * banner info of that 409 (`reason: 'managed'`).
  */
-export default function useFormDetail(automationId: string | null | undefined) {
+function useFormSnapshot(automationId: string | null | undefined) {
     const api = useAutomationApi();
-    const [detail, setDetail] = useState<FormDetail | null>(null);
+    const [state, setState] = useState(() => cleanForm(null));
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<Error | null>(null);
-    const [draft, setDraft] = useState<FormDraft | null>(null);
-    const [saving, setSaving] = useState(false);
-    const [saveError, setSaveError] = useState<unknown>(null);
-    const [refusal, setRefusal] = useState<ManagedBannerInfo | null>(null);
-    const alive = useRef<boolean>(true);
-    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-
+    const sequence = useRef(0);
     const reload = useCallback(async ({ keepDraft = false }: { keepDraft?: boolean } = {}) => {
         if (!automationId) return null;
+        const request = ++sequence.current;
         setLoading(true);
         setError(null);
         try {
             const body = await api.getForm(automationId) as { form?: FormDetail | null } | null;
-            const form = body?.form || null;
-            if (!alive.current) return form;
-            setDetail(form);
-            if (!keepDraft) setDraft(form?.definition?.trigger?.form ? JSON.parse(JSON.stringify(form.definition.trigger.form)) : null);
+            const form = body?.form ?? null;
+            if (!form || form.automationId !== automationId) throw new Error('Form unavailable');
+            if (sequence.current === request) setState(s => refreshForm(s, form, keepDraft));
             return form;
         } catch (e) {
-            if (alive.current) setError(e as Error);
+            if (sequence.current === request) {
+                setError(e as Error);
+                if ([401, 403, 404].includes((e as { status?: number })?.status ?? 0)) setState(cleanForm(null));
+            }
             return null;
         } finally {
-            if (alive.current) setLoading(false);
+            if (sequence.current === request) setLoading(false);
         }
     }, [api, automationId]);
 
-    useEffect(() => { reload(); }, [reload]);
+    const invalidate = useCallback(() => { sequence.current++; }, []);
+    useEffect(() => {
+        setState(cleanForm(null));
+        void reload();
+        return invalidate;
+    }, [reload, invalidate]);
+    return { api, state, setState, loading, error, reload, sequence };
+}
 
-    const savedForm = detail?.definition?.trigger?.form || null;
-    const dirty = !!(draft && savedForm && JSON.stringify(draft) !== JSON.stringify(savedForm));
+interface SaveResult {
+    automation?: Pick<FormDetail, 'definition' | 'draftRevision' | 'version' | 'liveVersion' | 'pendingChanges'>;
+}
 
-    /**
-     * Save the draft (or a patch of it) as the trigger's form. Returns the
-     * PUT body (`{ automation, answers?, warnings? }`) or throws.
-     */
+function isStaleOrRestricted(e: unknown) {
+    const failure = e as { code?: string; status?: number };
+    return failure?.code === 'automation_changed' || [401, 403, 404].includes(failure?.status ?? 0);
+}
+
+export default function useFormDetail(automationId: string | null | undefined) {
+    const { api, state, setState, loading, error, reload, sequence } = useFormSnapshot(automationId);
+    const { detail, draft } = state;
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState<unknown>(null);
+    const [refusal, setRefusal] = useState<ManagedBannerInfo | null>(null);
+    const inFlight = useRef(false);
+    const dirty = hasEdits(state);
+    const setDraft = useCallback((next: FormDraft | null) => setState(s => ({ ...s, draft: next })), [setState]);
+
+    const handleSaveFailure = useCallback(async (e: unknown) => {
+        const info = managedRefusalOf(e);
+        if (info) setRefusal(info);
+        setSaveError(e);
+        if (isStaleOrRestricted(e)) await reload({ keepDraft: true });
+    }, [reload]);
+
     const save = useCallback(async (patch: FormDraft | null = null) => {
-        if (!detail?.definition) throw new Error('not the owner');
-        const nextForm = { ...(patch ? { ...savedForm, ...patch } : draft) };
+        if (!detail?.definition || detail.automationId !== automationId || state.latest || inFlight.current) {
+            throw new Error('Form unavailable for editing');
+        }
+        const nextForm = patch ? { ...questionsOf(detail), ...patch } : draft;
         const definition = { ...detail.definition, trigger: { ...detail.definition.trigger, form: nextForm } };
+        const ticket = ++sequence.current;
+        inFlight.current = true;
         setSaving(true);
         setSaveError(null);
         try {
-            const body = await api.updateAutomation(detail.automationId, { definition });
-            await reload();
+            const body = await api.updateAutomation(detail.automationId, {
+                definition, expectedRevision: detail.draftRevision,
+            }) as SaveResult;
+            if (ticket !== sequence.current) return body;
+            const saved = body?.automation;
+            if (saved?.definition) {
+                // Advance the base before re-reading link and publication facts.
+                // Preserve edits typed while the write was still in flight.
+                setState(s => {
+                    const fresh = cleanForm({ ...detail, ...saved });
+                    return deepEqual(s.draft, draft) ? fresh : { ...fresh, draft: s.draft };
+                });
+            }
+            await reload({ keepDraft: true });
             return body;
         } catch (e) {
-            if (alive.current) {
-                // The stage's refusal is not "your draft is bad": keep the
-                // draft, say who manages the automation, stop offering Save.
-                const info = managedRefusalOf(e);
-                if (info) setRefusal(info);
-                setSaveError(e);
-            }
+            if (ticket === sequence.current) await handleSaveFailure(e);
             throw e;
         } finally {
-            if (alive.current) setSaving(false);
+            inFlight.current = false;
+            setSaving(false);
         }
-    }, [api, detail, draft, savedForm, reload]);
+    }, [api, automationId, detail, draft, state.latest, reload, sequence, setState, handleSaveFailure]);
 
     const discard = useCallback(() => {
-        setDraft(savedForm ? JSON.parse(JSON.stringify(savedForm)) : null);
-    }, [savedForm]);
-
+        setState(s => cleanForm(s.latest ?? s.detail));
+        setSaveError(null);
+    }, [setState]);
+    const resolve = useCallback((keep: boolean) => {
+        setState(s => resolveQuestions(s, keep));
+        setSaveError(null);
+    }, [setState]);
     const managed = managedOf(detail) ?? refusal?.managed ?? null;
-    const readOnly = !!managed || refusal != null;
-
-    return { detail, loading, error, reload, draft, setDraft, dirty, save, discard, saving, saveError, managed, refusal, readOnly };
+    const readOnly = !!managed || refusal != null || !detail?.definition;
+    const conflict = compareQuestions(state);
+    return { detail, loading, error, reload, draft, setDraft, dirty, save, discard, saving, saveError, managed, refusal, readOnly, conflict, resolve };
 }

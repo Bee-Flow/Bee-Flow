@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { BookOpen, Download, Loader2 } from 'lucide-react';
 import { messageOf } from '@/utils/caughtError';
-import type { FormFieldDef } from '../PublicFormRenderer.types';
+import useTranslation from '@/hooks/useTranslation';
+import type { FormDownloadTarget, FormFieldDef } from '../PublicFormRenderer.types';
 
 /** Human file size. 1 decimal from MB up, none below — "0.9 kB" reads as noise. */
 function fileSize(bytes: unknown): string {
@@ -18,45 +19,43 @@ function fileKind(filename: unknown): string {
     return m ? m[1].toUpperCase() : '';
 }
 
-/**
- * The document the automation produced, offered as a download.
- *
- * A plain anchor, not a fetch: the browser's own download handling is what a
- * visitor expects, works without JavaScript state, and keeps the bytes out of
- * page memory. `download` asks for a save rather than a render; the server
- * sends `Content-Disposition: attachment` regardless, so this is a nicety
- * rather than the guarantee.
- *
- * With no href it must NOT render a link. `<a href="#" download="test.pdf">`
- * makes the browser save the CURRENT PAGE under that name, so a missing link
- * arrived as a 6 KB index.html called test.pdf — "Failed to load PDF document"
- * in Chrome, "unreadable content" in Word. A visibly dead button is the honest
- * failure; a corrupt download is not.
- */
-export function FormDownload({ field, href }: { field: FormFieldDef; href?: string | null }) {
+const downloadClass = 'flex items-center gap-3 px-3 py-2.5 border transition [border-color:var(--border-default)] [border-radius:var(--app-radius)] [background:var(--bg-card,var(--bg-secondary))] [color:var(--text-primary)] [text-decoration:none]';
+
+/** Native downloads for cookie sessions. Embedded clients can instead
+ * supply a download action that attaches a session header. No target means
+ * no link, so an unavailable file cannot download this page as a document. */
+export function FormDownload({ field, href }: { field: FormFieldDef; href?: FormDownloadTarget | null }) {
+    const { t } = useTranslation();
+    const [busy, setBusy] = useState(false);
+    const [failed, setFailed] = useState(false);
     const meta = [fileKind(field.filename), fileSize(field.size)].filter(Boolean).join(' · ');
     if (!href) return <FormDownloadUnavailable field={field} meta={meta} />;
+    const download = async () => {
+        if (busy || typeof href !== 'function') return;
+        setBusy(true);
+        setFailed(false);
+        try { await href(); }
+        catch { setFailed(true); }
+        finally { setBusy(false); }
+    };
+    const content = (
+        <>
+            <span aria-hidden="true" className="flex items-center justify-center flex-shrink-0 w-[34px] h-[34px] [border-radius:999px] [background:var(--app-primary-soft)] [color:var(--app-primary)]">
+                {busy ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+            </span>
+            <span className="min-w-0 flex flex-col text-left">
+                <span className="text-sm font-medium truncate">{field.filename || 'Download'}</span>
+                {meta ? <span className="text-xs text-[var(--text-secondary)]">{meta}</span> : null}
+            </span>
+        </>
+    );
     return (
         <div className="flex flex-col gap-1 text-left" data-testid={`form-download-${field.name}`}>
-            {field.label ? (
-                <span className="text-sm font-medium text-[var(--text-primary)]">{field.label}</span>
-            ) : null}
-            <a
-                href={href}
-                download={field.filename || true}
-                className="flex items-center gap-3 px-3 py-2.5 border transition [border-color:var(--border-default)] [border-radius:var(--app-radius)] [background:var(--bg-card,var(--bg-secondary))] [color:var(--text-primary)] [text-decoration:none]"
-            >
-                <span
-                    aria-hidden="true"
-                    className="flex items-center justify-center flex-shrink-0 w-[34px] h-[34px] [border-radius:999px] [background:var(--app-primary-soft)] [color:var(--app-primary)]"
-                >
-                    <Download size={16} />
-                </span>
-                <span className="min-w-0 flex flex-col">
-                    <span className="text-sm font-medium truncate">{field.filename || 'Download'}</span>
-                    {meta ? <span className="text-xs text-[var(--text-secondary)]">{meta}</span> : null}
-                </span>
-            </a>
+            {field.label ? <span className="text-sm font-medium text-[var(--text-primary)]">{field.label}</span> : null}
+            {typeof href === 'string'
+                ? <a href={href} download={field.filename || true} className={downloadClass}>{content}</a>
+                : <button type="button" onClick={download} className={downloadClass} disabled={busy} aria-busy={busy}>{content}</button>}
+            {failed && <p role="alert" className="text-xs text-[var(--error)]">{t('forms.public_file_failed', 'Could not download this file. Please try again.')}</p>}
             {field.help ? <p className="text-xs text-[var(--text-muted)]">{field.help}</p> : null}
         </div>
     );

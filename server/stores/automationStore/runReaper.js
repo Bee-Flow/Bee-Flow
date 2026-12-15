@@ -43,10 +43,21 @@ async function reapStuckRuns({ staleAfterMs = 6 * 60_000, queuedStaleAfterMs = n
              OR (status = 'queued'
                  AND started_at IS NOT NULL
                  AND started_at < NOW() - ($2::int * INTERVAL '1 millisecond'))
-          RETURNING id, automation_id, user_id`,
+          RETURNING id, automation_id, user_id, started_by_user_id, root_run_id, mode, connections_mode`,
         [staleAfterMs, queuedWindowMs],
     );
-    return rows.map(r => ({ id: r.id, automationId: r.automation_id, userId: r.user_id }));
+    return rows.map(reapedRun);
 }
 
-module.exports = { reapStuckRuns };
+/** The addressing and privacy fields used when closing the event stream.
+ * @param {{id:string, automation_id:string, user_id:string, started_by_user_id?:string|null,
+ *   root_run_id?:string|null, mode?:string|null, connections_mode?:string|null}} row */
+function reapedRun(row) {
+    return {
+        id: row.id, automationId: row.automation_id, userId: row.user_id,
+        startedByUserId: row.started_by_user_id ?? null, rootRunId: row.root_run_id || row.id,
+        mode: row.mode ?? null, connectionsMode: row.connections_mode ?? null,
+    };
+}
+
+module.exports = { reapStuckRuns, reapedRun };

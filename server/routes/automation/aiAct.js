@@ -38,7 +38,7 @@ const { makeGuardedLoad } = require('./guardedLoad');
 const { makeAutomationAccess } = require('../../automation/access');
 const aiActCheck = require('../../automation/aiActCheck');
 const { makeAiActAuto, loadBlocksWith } = require('../../automation/aiActAuto');
-const { computeReadiness } = require('../../automation/readiness');
+const { computeReadiness, unfinishedTestStatuses } = require('../../automation/readiness');
 const { fallback } = require('../../utils/bestEffort');
 const { validate } = require('../../core/http/validate');
 const { z, bodyOf } = require('../../core/http/schemaParts');
@@ -49,13 +49,10 @@ const open = z.unknown().optional();
 const WizardBody = bodyOf({ usesAi: open, externalOutput: open, sensitiveUse: open, domains: open }, 'The AI Act check');
 const AnswersBody = bodyOf({ usesAi: open, externalOutput: open, sensitiveUse: open, prohibitedUse: open, domains: open, practices: open }, 'Answering the AI Act questions');
 
-/** How many recent runs the checklist looks through for the last test. */
-const RUNS_FOR_LAST_TEST = 100;
-
 /**
- * @param {{ store?: typeof import('../../stores/automationStore'), // automationStore surface (getAutomation, getRunsForAutomation, listSharesForAutomation)
+ * @param {{ store?: typeof import('../../stores/automationStore'), // automationStore surface (getAutomation, getLastTestForAutomation, listSharesForAutomation)
  *   getUser?: (id: string) => Promise<any>, // (id) => user row
- *   hasPermission?: (userId: string, permission: string, session?: any) => Promise<boolean>, // (userId, perm, session) => bool
+ *   hasPermissionInOrg?: (userId: string, permission: string, organizationId: string) => Promise<boolean>, // (userId, perm, organizationId) => bool
  *   assessments?: typeof import('../../stores/aiActAssessmentStore'), // aiActAssessmentStore surface (getLatest)
  *   isRequired?: (automation: { userId?: string|null }, orgId: string|null) => Promise<boolean>, // async (automation, orgId) => bool (the licence)
  *   liveSignals?: typeof import('../../compliance/aiAct/signals').signalsForAutomation, // async (orgId, automationId) => signals|null
@@ -73,7 +70,7 @@ function makeAiActRouter(overrides = {}) {
     const access = makeAutomationAccess({
         store: overrides.store,
         getUser,
-        ...(overrides.hasPermission ? { hasPermission: overrides.hasPermission } : {}),
+        ...(overrides.hasPermissionInOrg ? { hasPermissionInOrg: overrides.hasPermissionInOrg } : {}),
     });
     const validateDefinition = overrides.validateDefinition
         || ((def) => require('../../automation/validate').validateDefinition(def));
@@ -248,9 +245,9 @@ function makeAiActRouter(overrides = {}) {
         let validation;
         try { validation = validateDefinition(def); }
         catch (e) { validation = { ok: false, errors: [{ code: 'shape.unreadable', path: '', message: /** @type {Error} */ (e).message }] }; }
-        const runs = await Promise.resolve(store().getRunsForAutomation(a.id, { limit: RUNS_FOR_LAST_TEST })).catch((e) => fallback('routes/automation/aiAct:makeAiActRouter', e, []));
+        const last = await store().getLastTestForAutomation(a.id, unfinishedTestStatuses);
         const state = await aiActState(a, def);
-        res.json(computeReadiness({ automation: a, validation, runs, aiAct: aiActCheck.publicState(state) }));
+        res.json(computeReadiness({ automation: a, validation, runs: last ? [last] : [], aiAct: aiActCheck.publicState(state) }));
     });
 
     return router;

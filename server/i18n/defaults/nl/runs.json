@@ -1,0 +1,37 @@
+{
+  "translations": {
+    "runs.file.close": "Sluiten",
+    "runs.file.download": "Downloaden",
+    "runs.file.download_failed": "Dit bestand kon niet worden gedownload. Mogelijk is het verlopen.",
+    "runs.file.download_named": "{name} downloaden",
+    "runs.file.next_page": "Volgende pagina",
+    "runs.file.page_of": "Pagina {page} van {total}",
+    "runs.file.prev_page": "Vorige pagina",
+    "runs.file.preview": "Voorbeeld",
+    "runs.file.preview_failed": "Het voorbeeld van dit bestand kon niet worden getoond.",
+    "runs.file.preview_loading": "Voorbeeld laden",
+    "runs.file.preview_named": "Voorbeeld van {name}",
+    "runs.file.preview_too_large": "Dit bestand is te groot voor een voorbeeld. Download het om het te bekijken.",
+    "runs.file.preview_unavailable": "Deze server ondersteunt geen bestandsvoorbeelden.",
+    "runs.file.section": "Bestanden van deze stap",
+    "runs.rerun.action": "Vanaf deze stap opnieuw uitvoeren",
+    "runs.rerun.confirm_body": "Bee Flow gebruikt de gegevens van deze uitvoering opnieuw. De volgende stappen versturen of schrijven opnieuw gegevens buiten Bee Flow.",
+    "runs.rerun.confirm_label": "Toch opnieuw uitvoeren",
+    "runs.rerun.confirm_title": "Deze stappen opnieuw uitvoeren?",
+    "runs.rerun.effect_sends": "verstuurt gegevens",
+    "runs.rerun.effect_writes": "schrijft gegevens",
+    "runs.rerun.error_confirm": "Deze stappen versturen of schrijven gegevens buiten Bee Flow. Probeer het opnieuw en bevestig dat je dit wilt.",
+    "runs.rerun.error_forbidden": "Je mag stappen van deze automatisering niet opnieuw uitvoeren.",
+    "runs.rerun.error_generic": "Opnieuw uitvoeren vanaf deze stap is mislukt.",
+    "runs.rerun.error_missing": "Deze stap heeft de uitvoer van {steps} nodig. Kies een uitvoering die deze gegevens heeft vastgelegd.",
+    "runs.rerun.error_not_found": "De uitvoering is niet gevonden of je hebt geen toegang tot de gegevens.",
+    "runs.rerun.error_synthetic": "Een simulatie bevat geen echte uitvoergegevens. Kies een live-uitvoering.",
+    "runs.rerun.running": "Opnieuw uitvoeren",
+    "runs.tab.dry_chip": "Simulatie",
+    "runs.tab.dry_detail": "simulatie zonder echte acties",
+    "runs.tab.live_detail": "test met echte acties"
+  },
+  "sameAsEnglish": [
+    "runs.tab.live_chip"
+  ]
+}

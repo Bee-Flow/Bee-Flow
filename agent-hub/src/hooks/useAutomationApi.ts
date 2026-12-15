@@ -1,4 +1,6 @@
 import { useCallback, useMemo } from 'react';
+import { useRunStartPost } from './automationBuilder/useRunStartPost';
+import { reusableStepRequests } from '@/api/queries/automation/reusableStepRequests';
 import { API_BASE, authFetch } from '../utils/helpers';
 import { readEventStream } from '../utils/sseStream';
 import type { HttpConnection } from './useAutomationApi.types';
@@ -6,7 +8,7 @@ import { logger } from '../utils/logger';
 import { type AutomationApiError, type AutomationListFilter, type RunQuery, type FacetQuery, type ApprovalQuery, type RunStreamOptions, type SseEventHandler, type RunStartBody, type PartialRunBody, type RunFormBody, type RunRespond, type FormTestBody } from './useAutomationApi.types2';
 import { errorBody, safeText, buildRunQuery, buildAutomationListQuery, buildFacetQuery } from './useAutomationApi.helpers';
 import { apiFetch } from '@/api/typedRequest';
-export { errorBody, safeText } from './useAutomationApi.helpers';
+export { errorBody } from './useAutomationApi.helpers';
 export { type AutomationApiError, type AutomationListFilter, type RunQuery, type FacetQuery, type ApprovalQuery, type RunStreamOptions, type SseEventHandler, type RunStartBody, type PartialRunBody, type RunFormBody, type RunRespond, type RunStartReply, type FormTestBody } from './useAutomationApi.types2';
 /**
  * REST helpers for the automation builder. Thin wrapper over authFetch so
@@ -26,9 +28,13 @@ export { type AutomationApiError, type AutomationListFilter, type RunQuery, type
  */
 
 export default function useAutomationApi() {
-    const get = useCallback(async <T = unknown>(path: string): Promise<T> => {
-        const r = await authFetch(`${API_BASE}/api/automation${path}`);
-        if (!r.ok) throw new Error((await safeText(r)) || `GET ${path} failed`);
+    const get = useCallback(async <T = unknown>(path: string, signal?: AbortSignal): Promise<T> => {
+        const url = `${API_BASE}/api/automation${path}`;
+        const r = signal ? await authFetch(url, { signal }) : await authFetch(url);
+        if (!r.ok) {
+            const { message, code, refusal, managed } = await errorBody(r);
+            throw Object.assign(new Error(message || `GET ${path} failed`), { status: r.status, code, refusal, managed });
+        }
         return r.json();
     }, []);
 
@@ -58,37 +64,7 @@ export default function useAutomationApi() {
         return r.json();
     }, []);
 
-    // Reusable Steps (kind='block') live under a sibling /api/step router.
-    const stepGet = useCallback(async <T = unknown>(path: string): Promise<T> => {
-        const r = await authFetch(`${API_BASE}/api/step${path}`);
-        if (!r.ok) {
-            // Attach status so callers can tell a 404 (feature flag off / server
-            // without the /api/step routes yet) from a real failure and hide the
-            // Steps tab cleanly instead of letting saves fail later.
-            const err: AutomationApiError = new Error((await safeText(r)) || `GET ${path} failed`);
-            err.status = r.status;
-            throw err;
-        }
-        return r.json();
-    }, []);
-    const stepSend = useCallback(async <T = unknown>(method: string, path: string, body?: unknown): Promise<T> => {
-        const r = await authFetch(`${API_BASE}/api/step${path}`, {
-            method,
-            headers: { 'Content-Type': 'application/json' },
-            body: body ? JSON.stringify(body) : undefined,
-        });
-        if (!r.ok) {
-            const { message, code, details, managed } = await errorBody(r);
-            const err: AutomationApiError = new Error(message || `${method} ${path} failed`);
-            err.status = r.status;
-            if (code) err.code = code;
-            if (details) err.details = details;
-            if (managed) err.managed = managed;
-            throw err;
-        }
-        return r.json();
-    }, []);
-
+    const start = useRunStartPost(send);
     return useMemo(() => ({
         // `filter` narrows to the automations wired to one app-event provider
         // (`{ triggerProvider, triggerEvent? }`, M2). Omitted → the caller's
@@ -106,8 +82,8 @@ export default function useAutomationApi() {
         createAutomation: <T = unknown>(body: unknown) => send<T>('POST', '/', body),
         updateAutomation: (id: string, body: unknown) => send('PUT', `/${id}`, body),
         deleteAutomation: (id: string) => send('DELETE', `/${id}`),
-        activate: <T = unknown>(id: string) => send<T>('POST', `/${id}/activate`),
-        deactivate: <T = unknown>(id: string) => send<T>('POST', `/${id}/deactivate`),
+        activate: <T = unknown>(id: string, expectedRevision?: string) => send<T>('POST', `/${id}/activate`, expectedRevision ? { expectedRevision } : undefined),
+        deactivate: <T = unknown>(id: string, expectedRevision?: string) => send<T>('POST', `/${id}/deactivate`, expectedRevision ? { expectedRevision } : undefined),
         // `body` is `{ triggerPayload }` — the data the run ENTERS with. Both
         // routes have always read it; nothing ever sent one, so an automation you
         // could not fire for real (a form the visitor has not filled in yet, an
@@ -117,12 +93,13 @@ export default function useAutomationApi() {
         // saved sample (BFSF-408).
         // `respond: 'created'` (RunStartBody) answers 202 { runId } at once; the
         // builder follows every run it starts by that id.
-        run: <T = unknown>(id: string, body?: RunStartBody) => send<T>('POST', `/${id}/run`, body || {}),
-        dryRun: <T = unknown>(id: string, body?: RunStartBody) => send<T>('POST', `/${id}/dry-run`, body || {}),
+        run: <T = unknown>(id: string, body?: RunStartBody) => start<T>(id, `/${id}/run`, body || {}),
+        dryRun: <T = unknown>(id: string, body?: RunStartBody, webhookId?: string) =>
+            start<T>(id, webhookId ? `/${id}/webhook/${encodeURIComponent(webhookId)}/test` : `/${id}/dry-run`, body || {}),
         // The form test overlay's page one: answers, uploads and picks go through the form's own submission path.
-        formTest: <T = unknown>(id: string, body: FormTestBody) => send<T>('POST', `/${id}/form-test`, body),
+        formTest: <T = unknown>(id: string, body: FormTestBody) => start<T>(id, `/${id}/form-test`, body),
         // "Execute step": one step, the step and what follows, or the flow up to it.
-        executeStep: <T = unknown>(id: string, stepId: string, body: PartialRunBody) => send<T>('POST', `/${id}/steps/${encodeURIComponent(stepId)}/run`, body),
+        executeStep: <T = unknown>(id: string, stepId: string, body: PartialRunBody) => start<T>(id, `/${id}/steps/${encodeURIComponent(stepId)}/run`, body),
         diagnoseTrigger: (id: string) => send('POST', `/${id}/diagnose-trigger`),
         // Executions list — cursor-paginated + filterable. Returns
         // { runs, nextCursor }. listStepRuns is the same route (a Step's runs
@@ -165,7 +142,7 @@ export default function useAutomationApi() {
                 signal,
             );
         },
-        previewSchedule: <T = unknown>(cron: string, tz: string, count = 3) => send<T>('POST', '/_schedule/preview', { cron, tz, count }),
+
         // Cross-route helpers: reusable HTTP credentials (org vault) for the
         // http_request step's Authentication picker. Live under
         // /api/integrations/connections; includeShared adds credentials lent
@@ -194,9 +171,10 @@ export default function useAutomationApi() {
         // parent_run_id link so the history shows the lineage; cancelRun
         // flips cancel_requested in the DB and aborts the in-process
         // controller (cross-pod safe).
-        retryRun: (id: string, runId: string) => send('POST', `/${id}/runs/${runId}/retry`),
+        retryRun: (id: string, runId: string) => send('POST', `/${id}/runs/${runId}/retry`, { respond: 'created' }),
         cancelRun: (runId: string) => send('POST', `/runs/${runId}/cancel`),
-        approveStep: (runId: string, decision: string, reason?: string, answers?: unknown, opts: { respond?: RunRespond } = {}) => send('POST', `/runs/${runId}/approve-step`, { decision, reason, answers, ...(opts.respond ? { respond: opts.respond } : {}) }),
+        approveStep: (runId: string, decision: string, reason?: string, answers?: unknown, opts: { respond?: RunRespond; expectedApprovalId?: string; expectedStepId?: string; expectedStage?: string | null } = {}) =>
+            send('POST', `/runs/${runId}/approve-step`, { decision, reason, answers, ...opts }),
         // Answer the form page a run waits on; the continuation is a child run.
         continueForm: <T = unknown>(runId: string, body: RunFormBody) => send<T>('POST', `/runs/${encodeURIComponent(runId)}/form`, body),
         // ── Approvals section (durable decision records) ──────────────
@@ -215,7 +193,7 @@ export default function useAutomationApi() {
         approvalFacets: (scope?: string) => get(`/approvals/facets${scope ? `?scope=${scope}` : ''}`),
         approvalDirectory: () => get('/approvals/directory'),
         getApproval: (id: string) => get(`/approvals/${id}`),
-        decideApproval: (id: string, decision: string, reason?: string, answers?: unknown) => send('POST', `/approvals/${id}/decide`, { decision, reason, answers }),
+        decideApproval: (id: string, decision: string, reason?: string, answers?: unknown, expectedStage?: string | null) => send('POST', `/approvals/${id}/decide`, { decision, reason, answers, expectedStage }),
         withdrawApproval: (id: string, reason?: string) => send('POST', `/approvals/${id}/withdraw`, { reason }),
         // Attachment downloads are plain navigations, not fetches — the
         // browser handles the attachment disposition.
@@ -234,12 +212,10 @@ export default function useAutomationApi() {
         // Omitted → the primary trigger, the pre-existing behaviour.
         // `authMode`: 'hmac' (signed, the server's default) or 'header_token'
         // for a caller that cannot sign. Omitted → the server's default.
-        createWebhook: (id: string, triggerStepId: string | null = null, authMode: 'hmac' | 'header_token' | null = null) =>
-            send('POST', `/${id}/webhook`, { ...(triggerStepId ? { triggerStepId } : {}), ...(authMode && authMode !== 'hmac' ? { authMode } : {}) }),
+        createWebhook: (id: string, triggerStepId: string | null = null, authMode: 'hmac' | 'header_token' | null = null, expectedRevision?: string) =>
+            send('POST', `/${id}/webhook`, { ...(expectedRevision ? { expectedRevision } : {}), ...(triggerStepId ? { triggerStepId } : {}), ...(authMode && authMode !== 'hmac' ? { authMode } : {}) }),
         listWebhooks: (id: string) => get(`/${id}/webhooks`),
-        // Webhook secret rotation invalidates the previous secret
-        // immediately. The new secret is returned ONCE — surface it in the
-        // UI so the user copies it before navigating away.
+        // The new credential is returned once. The previous one may have an overlap window.
         rotateWebhook: (id: string, slug: string) => send('POST', `/${id}/webhook/${slug}/rotate`),
         deleteWebhook: (id: string, slug: string) => send('DELETE', `/${id}/webhook/${slug}`),
         // Hosted form pages (trigger kind 'form'). Unlike a webhook there is no
@@ -266,7 +242,7 @@ export default function useAutomationApi() {
         setFormAudience: (automationId: string, body: unknown) => send('PUT', `/forms/${automationId}/audience`, body),
         rotateFormPage: (id: string, token: string) => send('POST', `/${id}/form/${token}/rotate`),
         deleteFormPage: (id: string, token: string) => send('DELETE', `/${id}/form/${token}`),
-        getCatalog: <T = unknown>() => get<T>('/catalog'),
+        getCatalog: <T = unknown>(signal?: AbortSignal) => get<T>('/catalog', signal),
         // AI one-liner describing what a layer does. Opt-in (gated behind an
         // off-by-default checkbox in the Layers drawer) — stateless: we send
         // the layer mini-definition the user is looking at and get { summary }.
@@ -321,20 +297,7 @@ export default function useAutomationApi() {
         importAutomation: <T = unknown>(body: unknown) => send<T>('POST', '/import', body),
         listTemplates: () => get('/templates'),
         getTemplate: (templateId: string) => get(`/templates/${templateId}`),
-        // ── Reusable Steps (kind='block') — the /api/step router ──────
-        // A Step is a standalone Flowlet (one input contract + output) built in
-        // the same builder, published, then added to automations (call_block)
-        // or exposed in chat. publishStep rolls the draft out to consumers.
-        listSteps: <T = unknown>() => stepGet<T>('/'),
-        getStep: (id: string) => stepGet(`/${id}`),
-        createStep: (body: unknown) => stepSend('POST', '/', body),
-        updateStep: <T = unknown>(id: string, body: unknown) => stepSend<T>('PUT', `/${id}`, body),
-        deleteStep: (id: string) => stepSend('DELETE', `/${id}`),
-        publishStep: <T = unknown>(id: string) => stepSend<T>('POST', `/${id}/publish`),
-        setStepSharing: <T = unknown>(id: string, body: unknown) => stepSend<T>('PUT', `/${id}/sharing`, body),
-        setStepExpose: <T = unknown>(id: string, exposeAsTool: boolean) => stepSend<T>('PUT', `/${id}/expose`, { exposeAsTool }),
-        listStepVersions: (id: string) => stepGet(`/${id}/versions`),
-        testStep: (id: string, inputs: unknown) => stepSend('POST', `/${id}/test`, { inputs }),
+        ...reusableStepRequests,
         // "Find repeating work" — runs a read-only scan of the user's
         // connected tools and returns automation suggestions (specs only).
         // The caller feeds a chosen suggestion's buildPrompt into the builder.
@@ -392,6 +355,6 @@ export default function useAutomationApi() {
                 });
             } catch (err) { logger.debug('best-effort — never surface', err); }
         },
-    }), [get, send, stepGet, stepSend]);
+    }), [get, send, start]);
 }
 

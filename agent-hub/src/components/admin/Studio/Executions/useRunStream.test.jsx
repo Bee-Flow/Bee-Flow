@@ -52,6 +52,7 @@ beforeEach(() => {
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
     hidden = false;
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    apiMock.listRuns = vi.fn().mockResolvedValue({ runs: [] });
     apiMock.listRecentRuns = vi.fn().mockResolvedValue({ runs: [] });
 });
 
@@ -191,7 +192,8 @@ describe('useRunStream — a non-ok response', () => {
 
         await fail();
         expect(result.current.state).toBe('polling');
-        expect(apiMock.listRecentRuns).toHaveBeenCalledWith({ limit: 25, automationId: 'a1' });
+        expect(apiMock.listRuns).toHaveBeenCalledWith('a1', { limit: 25 });
+        expect(apiMock.listRecentRuns).not.toHaveBeenCalled();
     });
 
     it('sends automationId: undefined (not null) when the stream is unscoped', async () => {

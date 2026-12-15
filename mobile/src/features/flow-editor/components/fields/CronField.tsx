@@ -19,6 +19,7 @@ import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import {
     cronFromPreset,
     describeCron,
+    isWeekdaySchedule,
     presetFromCron,
     SCHEDULE_MODES,
     WEEKDAYS,
@@ -39,19 +40,29 @@ interface PartProps {
     disabled: boolean;
 }
 
-const MODE_WORDS: Record<(typeof SCHEDULE_MODES)[number], string> = {
-    minute: 'Every few minutes',
-    hourly: 'Every hour',
-    daily: 'Every day',
-    weekly: 'Every week',
-    monthly: 'Every month',
-    custom: 'Custom (cron)',
+const MODE_WORDS: Record<(typeof SCHEDULE_MODES)[number], [string, string]> = {
+    minute: ['automations.schedule_builder.every_n_minutes', 'Every N minutes'],
+    hourly: ['automations.schedule_builder.hourly', 'Hourly'],
+    daily: ['automations.schedule_builder.daily', 'Daily'],
+    weekday: ['automations.schedule.weekdays', 'Weekdays'],
+    weekly: ['automations.schedule_builder.weekly', 'Weekly'],
+    monthly: ['automations.schedule_builder.monthly', 'Monthly'],
+    custom: ['automations.schedule_builder.advanced_custom_pattern', 'Advanced — custom pattern'],
 };
 
-/** The shape switched to another mode, keeping the time where it has one. */
+/** Keep the previous time across a deliberate switch. */
 export function switchMode(preset: Loose, mode: string, currentCron: string): Loose {
-    if (mode === 'custom') return { mode: 'custom', cron: currentCron };
-    return { ...presetFromCron(cronFromPreset({ ...preset, mode })), mode };
+    if (mode === 'custom') return { mode, cron: currentCron };
+    if (mode === 'minute') return { mode, everyN: preset.everyN ?? 5 };
+    if (mode === 'weekday') return { mode: 'weekly', hour: preset.hour ?? 9, minute: preset.minute ?? 0, days: [1, 2, 3, 4, 5] };
+    const next = mode === 'weekly' ? { ...preset, mode, days: [1] } : { ...preset, mode };
+    return presetFromCron(cronFromPreset(next));
+}
+
+function visibleMode(cron: string, preset: Loose): string {
+    if (preset.mode === 'custom') return 'custom';
+    if (!cron.trim()) return '';
+    return preset.mode === 'weekly' && isWeekdaySchedule(preset.days) ? 'weekday' : preset.mode;
 }
 
 function TimeRow({ preset, set, disabled }: PartProps) {
@@ -60,10 +71,10 @@ function TimeRow({ preset, set, disabled }: PartProps) {
     return (
         <View style={styles.pair}>
             <View style={styles.half}>
-                <NumberField label={t('mobile.flow.schedule.hour', 'Hour')} value={preset.hour ?? 9} min={0} max={23} integer onChange={(n) => set({ hour: n })} disabled={disabled} />
+                <NumberField label={t('automations.schedule.hour', 'Hour')} value={preset.hour ?? 9} min={0} max={23} integer onChange={(n) => set({ hour: n })} disabled={disabled} />
             </View>
             <View style={styles.half}>
-                <NumberField label={t('mobile.flow.schedule.minute', 'Minute')} value={preset.minute ?? 0} min={0} max={59} integer onChange={(n) => set({ minute: n })} disabled={disabled} />
+                <NumberField label={t('automations.schedule.minute', 'Minute')} value={preset.minute ?? 0} min={0} max={59} integer onChange={(n) => set({ minute: n })} disabled={disabled} />
             </View>
         </View>
     );
@@ -82,7 +93,7 @@ function Weekdays({ days, onChange, disabled }: { days: number[]; onChange: (day
                         label={weekdayLabel(d.id, t)}
                         selected={on}
                         onPress={() => onChange(on ? days.filter((x) => x !== d.id) : [...days, d.id])}
-                        disabled={disabled}
+                        disabled={disabled || (on && days.length === 1)}
                     />
                 );
             })}
@@ -157,12 +168,20 @@ export function CronField({
         setSeen(out);
         if (out !== cron) onChange(out);
     };
-    const options = SCHEDULE_MODES.map((m) => ({ value: m, label: t(`mobile.flow.schedule.mode_${m}`, MODE_WORDS[m]) }));
+    const options = SCHEDULE_MODES.map((m) => ({ value: m, label: t(...MODE_WORDS[m]) }));
+    const mode = visibleMode(cron, preset);
     return (
-        <FieldRow label={label} hint={hint ?? describeCron(cronFromPreset(preset))} testID={testID}>
+        <FieldRow label={label} hint={hint ?? (cron.trim() ? describeCron(cron) : null)} testID={testID}>
             <View style={styles.body}>
-                <SelectField value={preset.mode} options={options} onChange={(mode) => commit(switchMode(preset, mode, cron))} disabled={disabled} />
-                <ModeFields preset={preset} set={(patch) => commit({ ...preset, ...patch })} disabled={disabled} />
+                <SelectField
+                    value={mode}
+                    options={options}
+                    prompt={t('automations.schedule.choose', 'Choose when to run')}
+                    onChange={(next) => commit(switchMode(preset, next, cron))}
+                    disabled={disabled}
+                    testID={testID ? `${testID}-mode` : undefined}
+                />
+                {mode ? <ModeFields preset={preset} set={(patch) => commit({ ...preset, ...patch })} disabled={disabled} /> : null}
             </View>
         </FieldRow>
     );

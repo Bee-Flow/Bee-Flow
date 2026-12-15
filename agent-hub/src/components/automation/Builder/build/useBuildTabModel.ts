@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BuildTabProps } from './buildTabTypes';
 import type { DiagramHandle } from './jsComponents';
+import { useBuilderCatalog } from './useBuilderCatalog';
 import useAddStep from './useAddStep';
+import { useEventStart } from './useEventStart';
 import useBuildCue from './useBuildCue';
 import { useAddSurfaces, useContextPalette } from './useContextPalette';
 import type { ContextPalette } from './useContextPalette';
@@ -19,21 +21,15 @@ import { layerKeysThatReach, listLayers } from '../flow/flowletScope';
 import { isInlineId, parseInlineId } from '../flow/inlineFlowlets';
 import type { PaletteLayer } from '../flow/stepPalette.types';
 import type { FlowDefinition, FlowStep } from '../flow/types';
+import { validationText } from '../flow/validationText';
+import { validationForDrawer, validationForLayer } from '../flow/matchValidationToStep';
 import { buildRealOutputMap } from '../mapping/realOutputs';
 
 /** The tool/step catalog as the server sends it (GET /automations/catalog). */
 type Catalog = Record<string, unknown> | null;
 
-/** The step catalog, fetched once (again after Apply created tables). */
-function useCatalog(builderApi: { getCatalog: () => Promise<unknown> }, catalogNonce: number) {
-    const [catalog, setCatalog] = useState<Catalog>(null);
-    useEffect(() => {
-        let alive = true;
-        builderApi.getCatalog().then(c => { if (alive) setCatalog(c as Catalog); }).catch(() => {});
-        return () => { alive = false; };
-    }, [builderApi, catalogNonce]);
-    return catalog;
-}
+// Connecting steps seeds their input mappings and leaves them editable.
+const autoMapEnabled = true;
 
 /**
  * Briefly rings the node a clicked validation issue is about, then clears
@@ -128,8 +124,8 @@ function paletteScopes({ catalog, paletteLayers, scopeKey, scopedDef, flatDef, p
     };
     const positioned = positionedPaletteScope(palette, scopeKey, flatDef);
     const contextScope = {
-        // The same rules apply to the ribbon, an edge insert and a node's +.
         ...paletteScope,
+        mode: palette.edgeSource ? 'insert' : mode,
         inLayer: positioned.inLayer,
         canAddLayerOutput: positioned.canAddLayerOutput,
         suggested: smart.suggestedItems,
@@ -149,11 +145,10 @@ export default function useBuildTabModel(p: BuildTabProps) {
     // The ribbon's root element, handed to the canvas so the build film can
     // deal each card FROM the ribbon command that would have added it.
     const ribbonRootRef = useRef<HTMLDivElement | null>(null);
-    const { highlightedStepId, onFocusStep } = useStepFocus(diagramRef, p.openNdv, p.ndvStepId, p.ndvDensity || 'full');
 
-    const builderApi = useAutomationApi() as { getCatalog: () => Promise<unknown>; summariseLayer: (layer: unknown) => Promise<{ summary?: string } | null> };
+    const builderApi = useAutomationApi() as { getCatalog: (signal?: AbortSignal) => Promise<unknown>; summariseLayer: (layer: unknown) => Promise<{ summary?: string } | null> };
     const { t } = useTranslation();
-    const catalog = useCatalog(builderApi, p.catalogNonce || 0);
+    const { catalog, catalogError, retryCatalog } = useBuilderCatalog(builderApi.getCatalog, p.catalogNonce || 0);
 
     // `flatDef` is the canvas graph with the opened flowlets folded in; every
     // edit is split back out by `onVisualEditFlat`.
@@ -170,28 +165,29 @@ export default function useBuildTabModel(p: BuildTabProps) {
     const enteredRun = scopeKey ? null : state.dryRun;
     const realOutputById = useMemo(() => buildRealOutputMap(scopedDef, state.steps, enteredRun), [scopedDef, state.steps, enteredRun]);
 
-    // Auto-map-on-connect preference (on by default), per-user — read on mount.
-    // Connecting two steps always fills the new step's fields from the step before it; they stay editable.
-    const autoMapEnabled = true;
-
     const manager = useFlowletsManager({ rootDef, scopeKey, setScopeKey, onVisualEditRoot, confirmAction, builderApi });
     const { paletteLayers, layerSummaries } = useLayerRows(rootDef, scopeKey);
     const ctx = useContextPalette();
     const smart = useSmartAddStep({ palette: ctx.palette, scopedDef, catalog, paletteLayers });
     const run = useLiveRun({ state, flatDef });
 
-    const addStepAt = useAddStep({
+    const insert = useAddStep({
         flatDef, inlineSidecar, inlineShift, rootDef, scopeKey, setScopeKey, onVisualEditFlat, onVisualEditRoot,
+        configureStep: p.openNdv, locked: !!p.readOnly || !!state.running,
         autoMapEnabled, catalog, realOutputById, recordUsage: smart.recordUsage, confirmAction, t, diagramRef,
+    });
+    const { addStepAt, picker } = useEventStart({
+        insert, locked: !!p.readOnly || !!state.running, catalog, automationId: p.automation?.id, scopeKey, start: flatDef?.trigger,
     });
     const surfaces = useAddSurfaces({
         palette: ctx.palette, setPalette: ctx.setPalette, closePalette: ctx.closePalette, addStepAt,
         onRequestAddAfter: ctx.onRequestAddAfter, catalog, paletteLayers, flatDef, ndvStepId: p.ndvStepId,
     });
     const edits = useStepGraphEdits({
-        rootDef, flatDef, running: !!state.running, inlineSidecar, onVisualEditRoot, onVisualEditFlat, onSaveStep: p.onSaveStep, t,
+        rootDef, scopeKey, flatDef, running: !!state.running, inlineSidecar, onVisualEditRoot, onVisualEditFlat, onSaveStep: p.onSaveStep, t,
     });
-    const drawer = useStepDrawer(p, flatDef, ctx.palette.open, ctx.closePalette);
+    const drawer = useStepDrawer(p, flowlets, ctx.palette.open, ctx.closePalette);
+    const { highlightedStepId, onFocusStep } = useStepFocus(diagramRef, drawer.onNodeClickWrapped, p.ndvStepId, p.ndvDensity || 'full');
     const { paletteScope, contextScope } = paletteScopes({
         catalog, paletteLayers, scopeKey, scopedDef, flatDef, palette: ctx.palette, isBlockRoot: mode === 'step', smart, t,
     });
@@ -199,7 +195,7 @@ export default function useBuildTabModel(p: BuildTabProps) {
     return {
         t, diagramRef, ribbonRootRef, highlightedStepId, onFocusStep, catalog, flowlets, buildCue,
         realOutputById, autoMapEnabled, manager, layerSummaries, ctx, smart, run, surfaces, edits, drawer,
-        paletteScope, contextScope,
+        paletteScope, contextScope, picker, catalogError, retryCatalog,
     };
 }
 
@@ -214,7 +210,7 @@ export type BuildTabModel = ReturnType<typeof useBuildTabModel>;
  * dozens of controls, and a version that renders them live while
  * persistStepPatch silently no-ops is worse than no panel at all.
  */
-function useStepDrawer(p: BuildTabProps, flatDef: FlowDefinition | null, paletteOpen: boolean, closePalette: () => void) {
+function useStepDrawer(p: BuildTabProps, { flatDef, inlineSidecar }: ReturnType<typeof useExpandedFlowletGraph>, paletteOpen: boolean, closePalette: () => void) {
     const { state, ndvStepId, openNdv, closeNdv, stepById, runStepById } = p;
     const { t } = useTranslation();
     const editsLocked = !!state.running;
@@ -259,5 +255,10 @@ function useStepDrawer(p: BuildTabProps, flatDef: FlowDefinition | null, palette
         ? ((state.steps || []).find(s => s.stepId === id) || null)
         : runStepById(id)), [state.steps, runStepById]);
 
-    return { editsLocked, onNodeClickWrapped, onNodeExpand, ndvStep, ndvRunStep };
+    const validation = useMemo(() => validationText(validationForLayer(state.validation, p.scopeKey), t), [state.validation, p.scopeKey, t]);
+    const drawerValidation = useMemo(
+        () => validationForDrawer(validation, flatDef, inlineSidecar, ndvStepId || undefined),
+        [validation, flatDef, inlineSidecar, ndvStepId],
+    );
+    return { editsLocked, onNodeClickWrapped, onNodeExpand, ndvStep, ndvRunStep, validation, drawerValidation };
 }

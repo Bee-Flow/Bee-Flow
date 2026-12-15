@@ -198,7 +198,7 @@ export function describeRuleExpr(expr: unknown, stepLabelById: LabelMap = null, 
 export function buildStepLabelMap(def: DefinitionInput): Map<string, string> {
     const m = new Map<string, string>();
     if (!def) return m;
-    for (const s of [def.trigger, ...(def.steps || [])]) if (s) m.set(s.id, s.label || s.id);
+    for (const s of [def.trigger, ...(def.triggers || []), ...(def.steps || [])]) if (s) m.set(s.id, s.label || s.id);
     return m;
 }
 

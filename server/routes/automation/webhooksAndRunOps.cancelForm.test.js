@@ -21,7 +21,7 @@ const permissions = require('../../auth/permissions');
 const runner = require('../../core/automationRunner');
 
 let RUNS = {};
-const calls = { updateRun: [], closeStep: [], endSession: [], cancel: [] };
+const calls = { close: [], cancel: [] };
 function reset() {
     RUNS = {
         head: { id: 'head', userId: 'user1', automationId: 'a1', status: 'success', rootRunId: 'head', mode: 'live' },
@@ -38,11 +38,12 @@ before(() => {
     swap(automationStore, 'getAutomation', async () => ({ id: 'a1', userId: 'user1', organizationId: 'org1', definition: {} }));
     swap(automationStore, 'getLatestRunInChain', async () => ({ ...RUNS.leg2 }));
     swap(automationStore, 'listSharesForAutomation', async () => []);
-    swap(automationStore, 'updateRun', async (id, updates) => { calls.updateRun.push({ id, updates }); Object.assign(RUNS[id], updates); return true; });
-    swap(automationStore, 'closeAwaitingStepRow', async (...a) => { calls.closeStep.push(a); return 1; });
-    swap(automationStore, 'endFormSessionForRun', async (id) => { calls.endSession.push(id); return 1; });
+    swap(automationStore, 'cancelFormWait', async (id, stepId, summary) => {
+        calls.close.push({ id, stepId, summary });
+        return Object.assign(RUNS[id], { status: 'cancelled', summary, awaitingStepId: null });
+    });
     swap(userStore, 'getUser', async (id) => ({ id, organizationId: 'org2', groups: [] }));
-    swap(permissions, 'hasPermission', async () => false);
+    swap(permissions, 'hasPermissionInOrg', async () => false);
     swap(runner, 'requestCancel', async (id) => { calls.cancel.push(id); return null; });
 });
 
@@ -64,14 +65,7 @@ test('a run waiting on a form page is closed without an answer, addressed by the
     assert.strictEqual(res.body.run.status, 'cancelled');
     assert.strictEqual(res.body.run.summary, 'Closed without an answer');
 
-    const write = calls.updateRun.find((u) => u.id === 'leg2');
-    assert.ok(write, 'the waiting leg was closed, not the head');
-    assert.strictEqual(write.updates.status, 'cancelled');
-    assert.strictEqual(write.updates.awaitingStepId, null);
-    assert.ok(write.updates.finishedAt);
-
-    assert.deepStrictEqual(calls.closeStep, [['leg2', 'fp_2', 'awaiting_form', 'cancelled']]);
-    assert.deepStrictEqual(calls.endSession, ['leg2']);
+    assert.deepStrictEqual(calls.close, [{ id: 'leg2', stepId: 'fp_2', summary: 'Closed without an answer' }]);
     assert.strictEqual(calls.cancel.length, 0, 'no cancel flag for a run with nothing executing');
 
     const finished = events.filter((e) => e.type === 'run.finished');
@@ -94,21 +88,46 @@ test('a dry run is closed the same way but streams nothing (dry runs never do)',
     assert.deepStrictEqual(events, []);
 });
 
-test('a session that cannot be ended does not keep the run open', async () => {
+test('an answer won the race, so no cancellation is reported or emitted', async () => {
     reset();
-    const undo = swap(automationStore, 'endFormSessionForRun', async () => { throw new Error('db gone'); });
+    const events = [];
+    const off = onAny((event) => events.push(event));
+    const undo = swap(automationStore, 'cancelFormWait', async () => null);
     try {
         const res = await cancel(req('leg2'), makeRes());
-        assert.strictEqual(res.statusCode, 202);
-        assert.strictEqual(RUNS.leg2.status, 'cancelled');
-    } finally { undo(); }
+        assert.strictEqual(res.statusCode, 409);
+        assert.ok(!res.body.accepted);
+        assert.deepStrictEqual(events, []);
+    } finally { undo(); off(); }
 });
 
 test('somebody without act rights on the run is refused, and nothing is closed', async () => {
     reset();
     const res = await cancel(req('leg2', 'stranger'), makeRes());
     assert.strictEqual(res.statusCode, 403);
-    assert.strictEqual(calls.updateRun.length, 0);
+    assert.strictEqual(calls.close.length, 0);
+});
+
+test('a stale wait must not stop a different page, a continued leg or its active work', async () => {
+    reset();
+    for (const body of [{ expectedLegId: 'head' }, { expectedStepId: 'wrong-page' }]) {
+        const res = await cancel({ ...req('head'), body }, makeRes());
+        assert.strictEqual(res.statusCode, 409);
+    }
+    RUNS.leg2.status = 'running';
+    const res = await cancel({ ...req('head'), body: { expectedStepId: 'fp_2' } }, makeRes());
+    assert.strictEqual(res.statusCode, 409);
+    assert.deepStrictEqual(calls.cancel, []);
+    assert.deepStrictEqual(calls.close, []);
+});
+
+test('no active row matched the cancellation write, so no acknowledgement is issued', async () => {
+    reset();
+    RUNS.leg2.status = 'running';
+    const res = await cancel(req('head'), makeRes());
+    assert.strictEqual(res.statusCode, 409);
+    assert.deepStrictEqual(calls.cancel, ['leg2']);
+    assert.ok(!res.body.accepted);
 });
 
 test('a finished run still cannot be cancelled', async () => {

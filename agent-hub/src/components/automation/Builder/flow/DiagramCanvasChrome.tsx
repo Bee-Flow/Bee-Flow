@@ -57,7 +57,7 @@ export function CanvasContextMenu({
 export function DropHint({ kind, x, y }: { kind: string; x: number; y: number }) {
     return (
         <div
-            className="absolute z-30 pointer-events-none px-2 py-1 rounded-md text-[11px] font-medium bg-[var(--accent)] text-white shadow-lg whitespace-nowrap"
+            className="absolute z-30 pointer-events-none px-2 py-1 rounded-md text-[11px] font-medium bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] shadow-lg whitespace-nowrap"
             style={{ left: x + 16, top: y + 16 }}
         >
             {kind === 'edge' ? 'Release to insert here' : 'Release to connect'}

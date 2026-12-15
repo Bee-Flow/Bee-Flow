@@ -64,16 +64,7 @@ export const API_BASE: string = getApiBase();
  */
 export const isNextcloudEmbed = (): boolean => API_BASE.includes('/apps/app_api/proxy/') || API_BASE.includes('/exapps/');
 
-// crypto.randomUUID only exists in secure contexts (HTTPS, localhost); a
-// self-hosted instance on plain HTTP still has getRandomValues, so build a v4 from that.
-export const generateMessageId = (): string => {
-    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
-    const b = crypto.getRandomValues(new Uint8Array(16));
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
-    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-};
+export { generateMessageId } from './messageId';
 
 // Embedded-iframe session token. When BeeFlow runs inside another origin (e.g.
 // Nextcloud), Chrome's storage partitioning keeps the session cookie set by the
@@ -184,7 +175,15 @@ export const setPublicAppTransport = (fn?: FetchTransport | null): FetchTranspor
 
 export const isPublicAppMode = (): boolean => publicAppTransport !== null;
 
-export const authFetch = async (url: string, options: AuthFetchOptions = {}): Promise<Response> => {
+export const authFetch = (url: string, options: AuthFetchOptions = {}): Promise<Response> =>
+    sessionRequest(url, options, true);
+
+// A hosted form must work with a Nextcloud session header even when the
+// browser blocks cookies. Its own page decides how to handle a refusal.
+export const hostedFormTransport = (url: string, options: AuthFetchOptions = {}): Promise<Response> =>
+    sessionRequest(url, options, false);
+
+async function sessionRequest(url: string, options: AuthFetchOptions, recover: boolean): Promise<Response> {
     if (demoTransport) {
         const response = await demoTransport(url, options);
         if (!(response instanceof Response)) {
@@ -275,12 +274,12 @@ export const authFetch = async (url: string, options: AuthFetchOptions = {}): Pr
     // (FCP 4.6s / LCP 6.7s against a first paint measured at ~1.3s).
     // ThemeContext even documents the 401 as expected and falls back to
     // /api/branding/public — it just never got the chance to.
-    if (response.status === 401 && shouldRecoverFrom401(url, API_BASE) && !onPublicMarketingPage()) {
+    if (recover && response.status === 401 && shouldRecoverFrom401(url, API_BASE) && !onPublicMarketingPage()) {
         await recoverSession(url);
     }
 
     return response;
-};
+}
 
 // The session check goes through authFetch itself, so inside the embed it
 // carries the same X-Session-Token as the call that got the 401.

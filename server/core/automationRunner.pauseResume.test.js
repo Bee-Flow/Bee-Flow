@@ -54,6 +54,7 @@ function makeRun({ automationId, version, userId, triggerKind, triggerPayload, m
 const storeStub = {
     initDB: async () => {},
     createRun: async (args) => makeRun(args),
+    createApproval: require('../testUtils/memoryRunStore').createMemoryApproval,
     getRun: async (id) => runs.get(id) || null,
     getAutomation: async () => AUTOMATION,
     updateRun: async (id, updates) => {
@@ -95,7 +96,7 @@ function stub(modPath, exportsObj) {
 }
 
 stub('../stores/automationStore', storeStub);
-stub('../stores/userStore', { getUser: async () => null, getOrganization: async () => null });
+stub('../stores/userStore', { getUser: async (id) => ({ id, status: 'active' }), getOrganization: async () => null });
 stub('../stores/configStore', { getConfig: async () => null, setConfig: async () => {} });
 stub('../stores/notificationStore', { createNotification: async () => {} });
 stub('../db', { pool: {} });
@@ -249,7 +250,7 @@ test('a Wait refreshes the automations-row running marker, not just the in-proce
         'the deadline extension must also push the automations row forward — otherwise the reaper clears the '
         + 'concurrency marker mid-sleep and the scheduler starts a second run of the same automation');
     assert.strictEqual(markerTouches[0][0], 'auto-1');
-    assert.strictEqual(markerTouches[0][1], runner.INSTANCE_ID);
+    assert.strictEqual(markerTouches[0][1], `${runner.INSTANCE_ID}:${result.id}`);
 });
 
 test('a dry-run never touches the marker (it never took one)', async () => {

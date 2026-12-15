@@ -36,7 +36,9 @@ const { mockModule: mock } = require('../../testUtils/moduleMock');
 
 const pass = (req, res, next) => next();
 mock(path.join(SERVER, 'auth/permissions'), {
+    ...require('../../testUtils/automationAuthor.testkit'),
     requireAuth: pass,
+    ...require('../../testUtils/automationAuthor.testkit'),
     requirePermission: () => pass,
     Permissions: { MANAGE_APPS: 'manage_apps', MANAGE_DATATABLES: 'manage_datatables' },
     hasPermission: async () => true,

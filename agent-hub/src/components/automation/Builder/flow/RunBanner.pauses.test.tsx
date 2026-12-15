@@ -117,6 +117,39 @@ describe('the clock of a waiting run', () => {
     });
 });
 
+describe('active test, replay and failed step', () => {
+    beforeEach(cleanup);
+    it('offers one stop action on the running test, then blocks it while stopping', async () => {
+        const onStop = vi.fn();
+        const view = render(<CanvasSouthBar runFocus={focus()} runIdentity={identity({ isDry: true, onStop }, { phase: 'running' })} />);
+        expect(title()).toBe('Dry run in progress');
+        await userEvent.click(screen.getByTestId('canvas-run-stop'));
+        expect(onStop).toHaveBeenCalledTimes(1);
+        view.rerender(<CanvasSouthBar runFocus={focus()} runIdentity={identity({ onStop }, { phase: 'running', cancelRequested: true })} />);
+        expect(title()).toBe('Test with live actions');
+        expect(screen.getByTestId('canvas-run-stop').hasAttribute('disabled')).toBe(true);
+        expect(screen.getByTestId('canvas-run-stop').textContent).toContain('Stopping');
+    });
+
+    it('never offers a stop action or an elapsed time on replay', () => {
+        render(<CanvasSouthBar runFocus={focus()} runIdentity={identity({ onStop: vi.fn() }, { replaying: true, phase: 'done', startedAt: '2026-11-03T10:00:00Z' })} />);
+        expect(title()).toBe('Replaying test result');
+        expect(screen.queryByTestId('canvas-run-stop')).toBeNull();
+        expect(screen.queryByTestId('canvas-run-elapsed')).toBeNull();
+    });
+
+    it('opens a failed step directly and marks it even on a large run', async () => {
+        const onReview = vi.fn();
+        render(<CanvasSouthBar runFocus={focus({ state: 'error', total: 100, done: 25 })} runIdentity={identity({ onReview })} />);
+        const slots = screen.getByTestId('canvas-run-progress').children;
+        expect(slots).toHaveLength(12);
+        expect(slots[3].getAttribute('style')).not.toEqual(slots[2].getAttribute('style'));
+        expect(slots[3].getAttribute('style')).not.toEqual(slots[4].getAttribute('style'));
+        await userEvent.click(screen.getByTestId('canvas-run-open-step'));
+        expect(onReview).toHaveBeenCalledWith('ap');
+    });
+});
+
 describe('the south edge: the author\'s work wins over a waiting run', () => {
     beforeEach(cleanup);
 

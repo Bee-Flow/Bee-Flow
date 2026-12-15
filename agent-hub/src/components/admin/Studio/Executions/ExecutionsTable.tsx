@@ -1,3 +1,5 @@
+import useConfirm from '@/components/shared/useConfirm';
+import { confirmRetry } from '@/components/automation/Builder/runs/retryPrompt';
 import { useMemo, useRef } from 'react';
 import ExecutionRow, { FROM_WIDE, FROM_WIDEST, RUN_LOG_GRID } from './ExecutionRow';
 import ExecutionsFilterBar from './ExecutionsFilterBar';
@@ -53,6 +55,7 @@ interface ExecutionsTableProps {
 
 export default function ExecutionsTable({ scope, automationId, stepId, runScope = 'mine', libraryAutomations, active = true, onOpenRun, onOpenEditor }: ExecutionsTableProps) {
     const api = useAutomationApi();
+    const { confirm, confirmDialog } = useConfirm();
     const { t } = useTranslation();
     const {
         rows, loading, loadingMore, loadMoreFailed, error, hasMore, loadMore, refresh,
@@ -129,6 +132,7 @@ export default function ExecutionsTable({ scope, automationId, stepId, runScope 
     // above the rows they act on. Columns per stage: ExecutionRow.
     return (
         <div className="@container/runlog flex flex-col h-full min-h-0">
+            {confirmDialog}
             <ExecutionsFilterBar
                 filters={filters}
                 setFilters={setFilters}
@@ -181,6 +185,7 @@ export default function ExecutionsTable({ scope, automationId, stepId, runScope 
                             <ExecutionRow
                                 key={entry.key}
                                 run={entry.run}
+                                confirmRetry={row => confirmRetry(t, confirm, row)}
                                 isGlobal={isGlobal}
                                 api={api}
                                 patchRow={patchRow}
@@ -193,6 +198,7 @@ export default function ExecutionsTable({ scope, automationId, stepId, runScope 
                                    opened into an error. */
                                 canOpen={canOpenRun(entry.run, activeRunScope)}
                                 onOpen={() => onOpenRun(entry.run)}
+                                onOpenChild={id => onOpenRun({ id })}
                                 onOpenEditor={onOpenEditor}
                             />
                         ) : (

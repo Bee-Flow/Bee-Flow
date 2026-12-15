@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { FlowDefinition } from './flow/types';
 import type { RowAnswer } from './unwrapRow';
@@ -13,6 +13,11 @@ import { logger } from '@/utils/logger';
  */
 export interface AutomationRow {
     id?: string;
+    draftRevision?: string;
+    myRole?: string | null;
+    builderSession?: BuilderSnapshot | null;
+    definitionRedacted?: boolean;
+    version?: number;
     title?: string;
     definition?: FlowDefinition | null;
     isActive?: boolean;
@@ -26,6 +31,8 @@ export interface BuilderHydration {
     setServerAutomation: Dispatch<SetStateAction<AutomationRow | null | undefined>>;
     /** True once the snapshot fetch has settled — the last-run restore waits for it. */
     hasHydrated: boolean;
+    loadProblem: 'denied' | 'failed' | null;
+    retryLoad: () => void;
     /**
      * Set when the server answered that these are the steps of a Cowork task (404 `automation_cowork_owned`):
      * the task's id for its owner, '' when the answer named none. null for every other automation.
@@ -69,25 +76,45 @@ export interface UseBuilderHydrationOptions {
 export default function useBuilderHydration({
     state, automationId, apiGetOne, unwrapRow, isStep, hydrate, hydrateLastRun, onAutomationIdResolved,
 }: UseBuilderHydrationOptions): BuilderHydration {
-    const [serverAutomation, setServerAutomation] = useState<AutomationRow | null | undefined>(null);
+    const [serverAutomation, setRow] = useState<AutomationRow | null | undefined>(null);
+    const [loadProblem, setLoadProblem] = useState<BuilderHydration['loadProblem']>(null);
+    const [loadAttempt, setLoadAttempt] = useState(0);
+    const writeSequence = useRef(0);
+    const setServerAutomation: BuilderHydration['setServerAutomation'] = useCallback(next => {
+        writeSequence.current++;
+        setRow(next);
+    }, []);
+    const retryLoad = useCallback(() => {
+        setRow(null);
+        setLoadProblem(null);
+        setLoadAttempt(n => n + 1);
+    }, []);
     const [hasHydrated, setHasHydrated] = useState(false);
     const [coworkItemId, setCoworkItemId] = useState<string | null>(null);
 
-    // Refetched on every dry run and finalize — and on every `metadata`
-    // event (state.metadataSeq): the header shows the server row's title, and
-    // until this an automation the model named mid-build, or the server named at
-    // the end of a turn, read "Untitled automation" up top until a reload.
+    // A GET started before a PUT must not set the row or revision back.
+    // Read once per run, not once for every progress event.
+    const aid = state.automationId || automationId;
     useEffect(() => {
-        const aid = state.automationId || automationId;
         if (!aid) return;
+        const sequence = writeSequence.current;
         let alive = true;
-        apiGetOne(aid).then(d => { if (alive) setServerAutomation(unwrapRow(d as RowAnswer | null | undefined)); }).catch((err: unknown) => {
-            // Cowork's own steps open no builder; any other failure leaves the row as it was.
+        apiGetOne(aid).then(d => {
+            if (!alive || writeSequence.current !== sequence) return;
+            const row = unwrapRow(d as RowAnswer | null | undefined);
+            if (row?.id !== aid) { setLoadProblem('failed'); return; }
+            setLoadProblem(row.definitionRedacted ? 'denied' : null);
+            setRow(row);
+        }).catch((err: unknown) => {
+            if (!alive || writeSequence.current !== sequence) return;
             const item = coworkItemOf(err);
-            if (alive && item !== null) setCoworkItemId(item);
+            if (item !== null) { setCoworkItemId(item); return; }
+            const status = (err as { status?: number } | null)?.status;
+            if (status === 403 || status === 404) { setRow(null); setLoadProblem('denied'); }
+            else setLoadProblem('failed');
         });
         return () => { alive = false; };
-    }, [state.automationId, automationId, state.dryRun, state.finalizedId, state.metadataSeq]); // eslint-disable-line
+    }, [aid, apiGetOne, unwrapRow, loadAttempt, state.dryRun?.id, state.finalizedId, state.metadataSeq, state.lastDone]);
 
     // Report the resolved automation id upward so the parent can reflect it in
     // the URL path. Covers the lazy-create flow where a brand-new automation
@@ -97,27 +124,25 @@ export default function useBuilderHydration({
         if (aid) onAutomationIdResolved?.(aid);
     }, [state.automationId, automationId, onAutomationIdResolved]);
 
-    // One-shot snapshot rehydration. On mount with an existing automation
-    // id, fetch the latest builder-session snapshot and hydrate so the
-    // chat panel + draft + summary survive a refresh or SSE drop.
-    // Steps have no AI-chat builder session to rehydrate (v1 visual build):
-    // they count as hydrated at once (during render, no extra pass).
-    if (isStep && (state.automationId || automationId) && !hasHydrated) setHasHydrated(true);
+    // The editor response includes the owner's session. The graph on that
+    // same row is authoritative, even if an old snapshot says otherwise.
+    // Only older APIs without the field need an extra read.
     const readSnapshot = useBuilderSessionSnapshotRead<BuilderSnapshot>();
     useEffect(() => {
-        const aid = state.automationId || automationId;
-        if (!aid || hasHydrated || isStep) return;
+        if (!aid || hasHydrated || serverAutomation?.id !== aid || loadProblem) return;
         let alive = true;
-        (async () => {
-            try {
-                const snapshot = await readSnapshot(aid);
-                if (!alive) return;
-                if (snapshot) hydrate(snapshot);
-            } catch (err) { logger.debug('silent — snapshot is optional', err); }
+        async function restoreSnapshot(row: AutomationRow) {
+            if (!isStep && automationId) {
+                try {
+                    const snapshot = 'builderSession' in row ? row.builderSession : await readSnapshot(automationId);
+                    if (alive && snapshot) hydrate({ ...snapshot, draft: undefined });
+                } catch (err) { logger.debug('silent — snapshot is optional', err); }
+            }
             if (alive) setHasHydrated(true);
-        })();
+        }
+        void restoreSnapshot(serverAutomation);
         return () => { alive = false; };
-    }, [state.automationId, automationId, hasHydrated, hydrate, isStep, readSnapshot]);
+    }, [aid, automationId, hasHydrated, isStep, readSnapshot, serverAutomation, hydrate, loadProblem]);
 
     // Run data lives only in memory; the snapshot deliberately excludes it
     // (step outputs can be 256 KB each and the server already stores them).
@@ -129,5 +154,5 @@ export default function useBuilderHydration({
         hydrateLastRun(aid);
     }, [state.automationId, automationId, hasHydrated, hydrateLastRun]);
 
-    return { serverAutomation, setServerAutomation, hasHydrated, coworkItemId };
+    return { serverAutomation, setServerAutomation, hasHydrated, coworkItemId, loadProblem, retryLoad };
 }

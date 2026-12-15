@@ -57,7 +57,7 @@ mock('stores/automationStore', {
 mock('stores/userStore', {
     getUser: async (id) => ({ id, organizationId: 'org1', groups: [] }),
 });
-mock('auth/permissions', { hasPermission: async () => false });
+mock('auth/permissions', { hasPermissionInOrg: async () => false });
 mock('core/automationRunner', {
     executeAutomation: async (a, opts) => { calls.executes.push(opts); return { id: 'run3', status: 'success' }; },
     requestCancel: async (id) => ({ ...RUNNING, id, status: 'cancelled', summary: 'private summary', error: 'private error' }),

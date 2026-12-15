@@ -175,7 +175,7 @@ test('an automation stored WITHOUT an organisation is judged on the owner\'s mem
     assert.strictEqual(res.statusCode, 200, 'u1 IS in org1, so the org1 agent is his to use');
 });
 
-test('a lookup outage skips the rule rather than refusing what it could not check', async () => {
+test('an agent lookup outage keeps the draft inactive and offers a retry', async () => {
     reset();
     AGENTS.agt_1 = agentRow();
     AUTOMATIONS.a5 = { id: 'a5', userId: 'u1', organizationId: 'org1', isActive: false, isDraft: true, definition: DEF('agt_1') };
@@ -185,7 +185,9 @@ test('a lookup outage skips the rule rather than refusing what it could not chec
     try {
         const res = makeRes();
         await activate({ params: { id: 'a5' }, session: { user: { id: 'u1' } }, body: {} }, res);
-        assert.strictEqual(res.statusCode, 200, 'an outage must not make every automation unactivatable');
+        assert.strictEqual(res.statusCode, 503);
+        assert.strictEqual(res.body.code, 'automation_access_unavailable');
+        assert.strictEqual(AUTOMATIONS.a5.isActive, false);
     } finally { store.getForRuntime = real; }
 });
 
@@ -207,6 +209,9 @@ test('a draft save WARNS about an unusable agent instead of blocking the build',
 });
 
 test('an automation with no agent step asks nothing of the agent store at all', async () => {
+    // Drain the preceding save's deferred compliance wake before measuring
+    // the identity reads of this activation.
+    await new Promise(resolve => setImmediate(resolve));
     reset();
     AUTOMATIONS.a7 = {
         id: 'a7', userId: 'u1', organizationId: 'org1', isActive: false, isDraft: true,

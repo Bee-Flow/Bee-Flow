@@ -160,13 +160,13 @@ export function StepNodeText({
             ) : (
                 <>
                     {(typeLabel || stepNumber != null) && (
-                        <div className="flex items-center gap-1.5 text-[11px] leading-3 font-semibold uppercase tracking-[.06em] whitespace-nowrap overflow-hidden">
-                            {typeLabel && <span className="truncate" style={{ color: familyColor }}>{typeLabel}</span>}
+                        <div className="flex items-center gap-1.5 text-[11px] leading-[13px] font-semibold uppercase tracking-[.04em] whitespace-nowrap overflow-hidden">
+                            {typeLabel && <span className="truncate" style={{ color: `color-mix(in srgb, ${familyColor} 85%, var(--text-primary))` }}>{typeLabel}</span>}
                             {stepNumber != null && <span className="shrink-0 text-[var(--text-tertiary)]" data-testid="node-step-number">· {stepNumber}</span>}
                             {isSource && <span className="shrink-0 text-[var(--text-tertiary)]" data-testid="node-source-tag">· {t('automations.card.source', 'source')}</span>}
                         </div>
                     )}
-                    <div className={`text-[14px] font-semibold leading-[17px] text-[var(--text-primary)] ${nameClamp} break-words`} data-testid="node-name">
+                    <div className={`text-[14px] font-semibold leading-[17px] tracking-[-.01em] text-[var(--text-primary)] ${nameClamp} break-words`} data-testid="node-name">
                         {name ?? typeLabel}
                     </div>
                     {(resultChip || (subText != null && subText !== '')) && withResultChip(

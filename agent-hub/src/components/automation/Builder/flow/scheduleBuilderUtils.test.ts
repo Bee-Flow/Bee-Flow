@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { cronFromPreset, presetFromCron } from './scheduleBuilderUtils';
+import { cronFromPreset, describeCron, presetFromCron } from './scheduleBuilderUtils';
+
+it.each([null, undefined, 42, '', '  '])('asks for a schedule when the stored value is %j', (value) => {
+    expect(describeCron(value)).toBe('Choose when to run');
+});
 
 describe('presetFromCron — an hour or minute out of range', () => {
     // The weekly and monthly forms clamp what they are given, so opening

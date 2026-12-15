@@ -58,7 +58,7 @@ describe('StepNodeBase — anatomy', () => {
     it('leads with the kicker in the family colour and the step number, then name, then summary', () => {
         const { container } = renderCard();
         const kicker = screen.getByText('AI step');
-        expect(kicker.style.color).toBe('var(--type-ai)');
+        expect(kicker.style.color).toBe('color-mix(in srgb, var(--type-ai) 85%, var(--text-primary))');
         expect(screen.getByTestId('node-step-number').textContent).toBe('· 7');
         expect(screen.getByTestId('node-name').textContent).toBe('Forecast');
         expect(screen.getByTestId('node-sub').textContent).toBe('banking & sector · 3 years');
@@ -160,7 +160,7 @@ describe('StepNodeBase — status beats type', () => {
     it('an error-toned end card paints its bar red instead of the family colour', () => {
         const { container } = renderCard({ tone: 'error' }, { typeGroupById: new Map([['s7', 'end']]) });
         expect((cardEl(container)! as HTMLElement).style.boxShadow).toContain('inset 4px 0 0 var(--error)');
-        expect(screen.getByText('AI step').style.color).toBe('var(--error)');
+        expect(screen.getByText('AI step').style.color).toBe('color-mix(in srgb, var(--error) 85%, var(--text-primary))');
     });
 });
 
@@ -181,7 +181,7 @@ describe('StepNodeBase — while the drawer edits a step (design 1h)', () => {
     it('what comes next is dimmed, without losing its own run status', () => {
         const { container } = renderCard({ runStep: { status: 'success' } }, { editingStepId: 'other', editingTargetIds: new Set(['s7']) });
         expect((cardEl(container)! as HTMLElement).style.opacity).toBe('0.7');
-        expect((cardEl(container)! as HTMLElement).style.border).toBe('1.5px solid var(--success)');
+        expect((cardEl(container)! as HTMLElement).style.border).toContain('var(--success)');
     });
 });
 

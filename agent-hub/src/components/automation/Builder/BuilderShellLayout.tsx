@@ -8,8 +8,9 @@ import { readinessStamp } from '@/api/queries/automation/readiness';
 import { BuilderConfirmProvider } from './BuilderConfirmContext';
 import BuilderHeader from './BuilderHeader';
 import AiActQuestionsDialog from './settings/AiActQuestionsDialog';
-import GoLiveDialog, { type GoLiveKind } from './header/GoLiveDialog';
+import GoLiveDialog, { type GoLiveKind, type GoLiveRow } from './header/GoLiveDialog';
 import SettingsTab from './SettingsTab';
+import type { ReadinessActions } from './settings/ReadinessChecklist';
 import TriggerDiagnosePanel from './TriggerDiagnosePanel';
 
 /**
@@ -19,15 +20,16 @@ import TriggerDiagnosePanel from './TriggerDiagnosePanel';
  * ExecutionsPanel all lead back to the shell), and a layout importing them
  * would join that cycle.
  */
-export interface BuilderShellLayoutProps {
+export interface BuilderShellLayoutProps extends ReadinessActions {
     /** useConfirm's ask; published to every panel through BuilderConfirmContext. */
     confirm: BuilderConfirmFn;
     confirmDialog: ReactNode;
+    recovery?: ReactNode;
     aiActGate: { action: GoLiveAction } | null;
     setAiActGate: (gate: { action: GoLiveAction } | null) => void;
     retryAfterAiAct: () => void;
     /** Activate / Make live waiting for its confirmation (useBuilderLifecycle). */
-    goLive: { action: GoLiveKind } | null;
+    goLive: { action: GoLiveKind; automation?: GoLiveRow | null } | null;
     cancelGoLive: () => void;
     confirmGoLive: () => void;
     serverAutomation: any;
@@ -67,20 +69,23 @@ export default function BuilderShellLayout({
     confirm, confirmDialog, aiActGate, setAiActGate, retryAfterAiAct, goLive, cancelGoLive, confirmGoLive,
     serverAutomation, state, tab, setTab,
     headerProps, diagnoseOpen, diagnoseResult, diagnoseLoading, diagnoseError, setDiagnoseOpen, diagnoseAnchorRef,
-    onSaveAutomation, settingsSection, workMode, setWorkMode, isStep, setServerAutomation, onDryRun, t,
-    editor, versions, history,
+    onReview, onOpenSection, onSaveAutomation, settingsSection, workMode, setWorkMode, isStep, setServerAutomation, onDryRun, t,
+    editor, versions, history, recovery,
 }: BuilderShellLayoutProps) {
+    const automationId = serverAutomation?.id || state.automationId;
     return (
         <BuilderConfirmProvider value={confirm}>
         <div className="flex flex-col h-full min-h-0">
             {/* Every confirmation in the builder renders here, in the product's
                 own chrome — `window.confirm` put the question in a browser box
                 titled "localhost:5176 says". */}
+            <h1 className="sr-only">{t('automation_canvas.editor_title', 'Editor · {title}', { title: headerProps.title || t('automations.header.untitled', 'Untitled automation') })}</h1>
             {confirmDialog}
-            {aiActGate && (serverAutomation?.id || state.automationId) && (
+            {recovery}
+            {aiActGate && automationId && (
                 <AiActQuestionsDialog
                     open
-                    automationId={serverAutomation?.id || state.automationId}
+                    automationId={automationId}
                     stamp={readinessStamp(serverAutomation)}
                     action={aiActGate.action}
                     onClose={() => setAiActGate(null)}
@@ -88,7 +93,7 @@ export default function BuilderShellLayout({
                 />
             )}
             {goLive && (
-                <GoLiveDialog automation={serverAutomation} action={goLive.action} onCancel={cancelGoLive} onConfirm={confirmGoLive} />
+                <GoLiveDialog automation={goLive.automation ?? serverAutomation} action={goLive.action} onCancel={cancelGoLive} onConfirm={confirmGoLive} onReview={onReview} onOpenSection={onOpenSection} />
             )}
             {/* On Build, BuildTab renders this same header (with the add-step
                 ribbon embedded in it); on the other tabs the shell renders it. */}
@@ -114,6 +119,7 @@ export default function BuilderShellLayout({
                         workMode={workMode}
                         onWorkModeChange={isStep ? undefined : setWorkMode}
                         onOpenTab={setTab}
+                        onReview={onReview}
                         onAutomationChange={setServerAutomation}
                     />
                 )}
@@ -131,22 +137,28 @@ export default function BuilderShellLayout({
                     // Never fire GET /api/automation/null/runs for a draft
                     // that has no server row yet.
                     tab === 'history' && (
-                        <div className="h-full flex flex-col items-center justify-center gap-2 px-6 text-center">
-                            <div className="text-sm text-[var(--text-primary)] font-medium">{t('automations.builder_shell.this_automation_hasn_t_run_yet', 'This automation hasn\'t run yet.')}</div>
-                            <div className="text-xs text-[var(--text-secondary)]">{t('automations.builder_shell.run_a_test_to_see_what', 'Run a test to see what happens, step by step.')}</div>
-                            <button
-                                type="button"
-                                onClick={() => { setTab('build'); onDryRun?.(); }}
-                                className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition"
-                            >
-                                {t('automations.builder_shell.run_a_test', 'Run a test')}
-                            </button>
-                        </div>
+                        <FirstRun {...{setTab, onDryRun, t}} />
                     )
                     )}
                 </div>
             </div>
         </div>
         </BuilderConfirmProvider>
+    );
+}
+
+function FirstRun({ setTab, onDryRun, t }: Pick<BuilderShellLayoutProps, 'setTab' | 'onDryRun' | 't'>) {
+    return (
+        <div className="h-full flex flex-col items-center justify-center gap-2 px-6 text-center">
+            <div className="text-sm text-[var(--text-primary)] font-medium">{t('automations.builder_shell.this_automation_hasn_t_run_yet', 'This automation hasn\'t run yet.')}</div>
+            <div className="text-xs text-[var(--text-secondary)]">{t('automations.builder_shell.run_a_test_to_see_what', 'Run a test to see what happens, step by step.')}</div>
+            <button
+                type="button"
+                onClick={() => { setTab('build'); onDryRun?.(); }}
+                className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition"
+            >
+                {t('automations.builder_shell.run_a_test', 'Run a test')}
+            </button>
+        </div>
     );
 }

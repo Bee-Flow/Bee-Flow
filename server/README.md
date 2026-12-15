@@ -29,6 +29,9 @@ To run the frontend alongside it, use `npm run dev:all` at the repo root
 full containerised stack, see the root [README](../README.md) and
 `docker-compose.from-registry.yml`.
 
+See [Operating Automations](./automation/README.md) for deployment order,
+event recovery, key rotation, monitoring and a multi-user rehearsal.
+
 ## Required services
 
 - **PostgreSQL with the `pgvector` extension** — primary store

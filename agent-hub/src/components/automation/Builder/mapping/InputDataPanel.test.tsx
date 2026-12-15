@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import InputDataPanel from './InputDataPanel';
@@ -135,8 +135,7 @@ describe('InputDataPanel', () => {
     it('expanding a field keeps the row itself clickable as the parent path', async () => {
         const user = userEvent.setup();
         const { onPick } = renderPanel();
-        const row = screen.getByText('Results').parentElement as HTMLElement;
-        await user.click(within(row).getByRole('button'));       // the chevron
+        await user.click(screen.getByRole('button', { name: 'Expand Results' }));
         expect(screen.getByText('Subject')).toBeTruthy();
         expect(onPick).not.toHaveBeenCalled();
         await user.click(screen.getByText('Results'));            // the row

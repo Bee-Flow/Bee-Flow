@@ -40,7 +40,7 @@ describe('roles', () => {
         expect(roleOf({})).toBe('owner');
         expect(isSharedWithMe({ myRole: 'owner' })).toBe(false);
         expect(isSharedWithMe({ myRole: 'run' })).toBe(true);
-        expect(roleOf({ myRole: 'nonsense' })).toBe('owner');
+        expect(roleOf({ myRole: 'nonsense' })).toBe('none');
     });
 
     it('labels each shared role and none for the owner', () => {

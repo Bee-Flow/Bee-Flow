@@ -25,6 +25,7 @@ const { fallback } = require('../utils/bestEffort');
 let automationStore = REAL_AUTOMATION_STORE;
 /** @type {typeof REAL_TRIGGER_BUS} */
 let triggerBus = REAL_TRIGGER_BUS;
+const { diffSubscriptions, priorCursor } = require('./subscriptionPlan.mts');
 const { allowedMailProviders } = require('../core/cowork/mailAccess.mts');
 let mailProviders = allowedMailProviders;
 
@@ -108,35 +109,42 @@ function appEventFingerprint(def) {
  * @param {string} userId
  */
 async function syncAppEventSubscription(automationId, userId, def) {
-    // Snapshot the existing rows BEFORE the wipe so an unchanged trigger's
-    // poller cursor can carry over (A12). The cursor is a provider-stream
-    // position independent of the filter, so carrying it across a filter
-    // change is correct — the interim events get delivered and re-filtered.
-    // A genuinely NEW trigger still bootstraps with null (no history claim).
-    let priorSubs = [];
-    try { priorSubs = await automationStore.getSubscriptionsForAutomation(automationId) || []; }
-    catch (err) { fallback('automation/subscriptionSync:syncAppEventSubscription', err); /* fall back to fresh bootstrap */ }
+    const wanted = await planAppEventSubscriptions(automationId, userId, def);
+    // Direct syncs (deploys, transfers) also use the rows as they were
+    // when *removed*, so a late poll cursor is not lost between queries.
+    const write = db => replaceAppEventSubscriptions(db, automationId, wanted);
+    const { removed, added } = automationStore.withLiveChange
+        ? await automationStore.withLiveChange(write) : await write(automationStore);
+    await reconcileRemoteSubscriptions(automationId, userId, removed, added);
+}
 
-    // Revoke any existing remote subscriptions BEFORE wiping the rows.
-    await revokeRemoteSubscriptions(automationId, userId);
-    await automationStore.deleteSubscriptionsForAutomation(automationId);
+async function replaceAppEventSubscriptions(db, automationId, wanted) {
+    const current = await db.getSubscriptionsForAutomation?.(automationId) || [];
+    const { keep, missing } = diffSubscriptions(current, wanted);
+    const prior = await db.deleteSubscriptionsForAutomation(automationId, keep) || [];
+    const created = [];
+    for (const spec of missing) {
+        const lastCursor = priorCursor(prior, spec);
+        const sub = await db.createSubscription({ ...spec, lastCursor });
+        if (sub) created.push(sub);
+    }
+    return { removed: prior, added: created };
+}
 
-    // definition.trigger is the primary trigger; definition.triggers[] holds
-    // additional webhook/app_event-only entries (scoped multi-trigger slice —
-    // see automation/validate.js's `triggers[]` rules). Each app_event trigger
-    // — primary or additional — gets its own subscription row, tagged with
-    // triggerStepId so dispatch.js can seed runDag from the SPECIFIC node that
-    // fired instead of always starting at the primary trigger.
-    const appEventTriggers = [def?.trigger, ...(Array.isArray(def?.triggers) ? def.triggers : [])]
+/** Resolve provider modes outside the database transaction. */
+async function planAppEventSubscriptions(automationId, userId, def) {
+    const triggers = [def?.trigger, ...(Array.isArray(def?.triggers) ? def.triggers : [])]
         .filter(t => t && t.kind === 'app_event' && t.appEvent?.provider && t.appEvent?.event);
-    for (const trig of appEventTriggers) {
-        // Match the prior row for THIS trigger: by triggerStepId when the old
-        // row carries one, else (legacy rows, all triggerStepId=null) by
-        // provider+event.
-        const prior = priorSubs.find(s => s.provider === trig.appEvent.provider
-            && s.eventType === trig.appEvent.event
-            && (s.triggerStepId ? s.triggerStepId === trig.id : true)) || null;
-        await syncOneAppEventTrigger(automationId, userId, trig, prior);
+    const specs = [];
+    for (const trig of triggers) specs.push(await appEventSpec(automationId, userId, trig));
+    return specs;
+}
+
+/** Use exact, committed subscription IDs even if a newer activation has already happened. */
+async function reconcileRemoteSubscriptions(automationId, userId, removed, added, priorOwner = userId) {
+    await revokeRemote(async () => removed.filter(s => !s.userId || s.userId === priorOwner), priorOwner, automationId);
+    for (const sub of added) {
+        if (sub.provider === 'msgraph' && sub.mode === 'webhook') await provisionGraphWebhook(sub, userId);
     }
 }
 
@@ -144,7 +152,7 @@ async function syncAppEventSubscription(automationId, userId, def) {
  * @param {string} automationId
  * @param {string} userId
  */
-async function syncOneAppEventTrigger(automationId, userId, trig, prior = null) {
+async function appEventSpec(automationId, userId, trig) {
     const provider = trig.appEvent.provider;
     const event = trig.appEvent.event;
 
@@ -205,22 +213,8 @@ async function syncOneAppEventTrigger(automationId, userId, trig, prior = null) 
         mode = declaredKind === 'push' ? 'webhook' : 'polling';
     }
 
-    const sub = await automationStore.createSubscription({
-        automationId,
-        userId,
-        provider,
-        eventType: event,
-        mode,
-        filter: trig.appEvent?.filter || null,
-        triggerStepId: trig.id,
-        // Carry the poller cursor across a re-sync (A12): a null cursor makes
-        // every poller re-anchor to "now" and silently skip everything since
-        // the last poll. externalRef/clientState are NOT carried — MS Graph
-        // provisioning below mints fresh ones.
-        lastCursor: prior?.lastCursor ?? null,
-    });
-
-    if (provider === 'msgraph' && mode === 'webhook') await provisionGraphWebhook(sub, userId);
+    return { automationId, userId, provider, eventType: event, mode,
+        filter: trig.appEvent?.filter || null, triggerStepId: trig.id };
 }
 
 /**
@@ -245,11 +239,14 @@ async function provisionGraphWebhook(sub, userId) {
         const session = await triggerBus.loadSession(userId).catch((e) => fallback('automation/subscriptionSync:syncOneAppEventTrigger#4', e, null));
         const result = await triggerBus.provisionSubscription(sub, session);
         if (result) {
-            await automationStore.updateSubscription(sub.id, {
+            const saved = await automationStore.updateSubscription(sub.id, {
                 externalRef: result.externalRef,
                 expiresAt: result.expiresAt,
                 clientState: result.clientState,
             });
+            // A pause or another publish can retire this specific row while
+            // the remote API is responding. Do not leak its new webhook.
+            if (saved === false) await triggerBus.revokeSubscription({ ...sub, ...result }, session);
         } else {
             // No Graph subscription: provisionSubscription already logged why,
             // once. The row stays; a webhook row without push is due for the
@@ -386,7 +383,7 @@ async function revokeCoworkMailTrigger(scheduleId) {
 // The cowork store resumes mail triggers after an OAuth reconnect but may not require this feature: it is handed the sync here.
 require('../stores/coworkStore').setMailTriggerSync(syncCoworkMailTrigger);
 
-module.exports = { _setDepsForTests, syncAppEventSubscription, revokeRemoteSubscriptions, syncCoworkMailTrigger, revokeCoworkMailTrigger, revokeAfterDiscard, assertMailTriggerReady, connectedMailProviders, hasAppEventTrigger, appEventFingerprint };
+module.exports = { _setDepsForTests, planAppEventSubscriptions, reconcileRemoteSubscriptions, replaceAppEventSubscriptions, syncAppEventSubscription, revokeRemoteSubscriptions, syncCoworkMailTrigger, revokeCoworkMailTrigger, revokeAfterDiscard, assertMailTriggerReady, connectedMailProviders, hasAppEventTrigger, appEventFingerprint };
 
 /** @typedef {{ id?: string, kind?: string, appEvent?: { provider?: string, event?: string, filter?: Record<string, unknown>|null } }} AppTrigger */
 

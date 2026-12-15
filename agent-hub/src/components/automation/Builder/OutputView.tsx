@@ -46,6 +46,8 @@ export interface OutputViewProps {
     fieldsView?: boolean;
     /** Lists as the drawer's smart table, with the large view. */
     smartTable?: boolean;
+    /** A translated notice above this table already explains the runner's skipped field. */
+    skipExplained?: boolean;
     /** Where the column choice is remembered (per step); null = not at all. */
     columnsKey?: string | null;
     /** Field names a next step reads: they make the column suggestion. */
@@ -78,13 +80,18 @@ const NO_FIELDS: readonly string[] = [];
 function OutputBody({
     value: raw, emptyMessage = 'No output.', basePath = '', onCopyPath = null,
     fill = false, enableDrag = false, onPickPath = null, allowExpand = null,
-    fieldsView = false, smartTable = false, columnsKey = null, usedFields = NO_FIELDS, stepLabel = null, promote = NO_FIELDS,
+    fieldsView = false, smartTable = false, skipExplained = false, columnsKey = null, usedFields = NO_FIELDS, stepLabel = null, promote = NO_FIELDS,
 }: OutputViewProps) {
     const { t } = useTranslation();
     // An output that is JSON text (an AI answer in a ```json fence, a body
     // that came back as text) is shown as the record or list it encodes; its
     // paths need no parse step, the runtime reads through the text.
     const value = useMemo(() => shownAs(raw), [raw]);
+    const tableValue = useMemo(() => {
+        if (!skipExplained || !value || typeof value !== 'object' || Array.isArray(value)) return value;
+        const entries = Object.entries(value).filter(([key]) => key !== 'skipped');
+        return entries.length ? Object.fromEntries(entries) : null;
+    }, [skipExplained, value]);
     const structured = value !== null && typeof value === 'object';
     const smartRows = useMemo(() => (smartTable ? smartRowsOf(value) : null), [smartTable, value]);
     const cols = useOutputColumns(smartRows ?? NO_ROWS, smartRows ? columnsKey : null, usedFields, promote);
@@ -140,7 +147,7 @@ function OutputBody({
                 ) : smartMode && smartRows ? (
                     <SmartOutput value={value} rows={smartRows} cols={cols} onExpand={(row, open) => setWide({ row: row ?? null, open })} />
                 ) : (
-                    <FriendlyValue value={value} emptyMessage={emptyMessage} map={map} allowExpand={canExpand} />
+                    <FriendlyValue value={tableValue} emptyMessage={emptyMessage} map={map} allowExpand={canExpand} />
                 )}
             </div>
             {wide && smartRows && (

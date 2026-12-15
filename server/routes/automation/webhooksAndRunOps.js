@@ -1,7 +1,11 @@
 // §WS5 #4 — webhook management + run details/retry/approve/cancel/agent-invoke,
 // extracted verbatim from routes/automation.js.
 const express = require('express');
-const log = require('../../telemetry/log');
+const { assertCurrentDraft } = require('../../shared/automation/draftRevision');
+const { liveHasTrigger } = require('../../core/automationRunner/definitionForRun');
+const { runDry } = require('./runDry');
+const { Respond } = require('./runSchemas');
+const { assertStartAccess } = require('../../usecases/automation/runStart.mts');
 const router = express.Router();
 const automationStore = require('../../stores/automationStore');
 const { webhookUrlForSlug, formUrlForToken } = require('../../automation/publicUrl');
@@ -10,8 +14,8 @@ const { validate } = require('../../core/http/validate');
 const { bodyOf } = require('../../core/http/schemaParts');
 const { HttpError } = require('../../core/http/errors');
 // Handoff 5 sharing: what a role may do with an automation and its runs.
-const { makeAutomationAccess, mayReadRun, roleSatisfies } = require('../../automation/access');
-const { isTestRun } = require('../../core/automationRunner/definitionForRun');
+const { makeAutomationAccess, mayReadRun, mayActOnRun, mayStartRun, runControls, roleSatisfies } = require('../../automation/access');
+const { replayFacts } = require('../../core/automationModel/runProfile.mts');
 const { assertCanReadRunData, redactRunForViewer, redactStepsForViewer, redactChainStepsForViewer } = require('../../auth/callerRunVisibility');
 const { envInt } = require('../../utils/envNumber.mts');
 const automationAccess = makeAutomationAccess({ store: automationStore });
@@ -30,7 +34,7 @@ const RUN_TRIGGER_RPM = envInt('AUTOMATION_RUN_TRIGGER_RPM', 30, { min: 1 });
 const runTriggerLimiter = perUserRateLimit({ windowMs: 60_000, max: RUN_TRIGGER_RPM });
 
 const {
-    TriggerStepBody, WebhookCreateBody, ApproveStepBody, ApproveRunBody, CancelRunBody, FormPickBody, AgentInvokeBody, FullOutputQuery, RunFormBody,
+    TriggerStepBody, WebhookCreateBody, WebhookTestBody, ApproveStepBody, ApproveRunBody, CancelRunBody, FormPickBody, AgentInvokeBody, FullOutputQuery, RunFormBody,
 } = require('./runOpsSchemas');
 const { fallback } = require('../../utils/bestEffort');
 const { startCapped, pendingRunBody } = require('../../core/automationRunner/startCapped.mts');
@@ -42,6 +46,7 @@ router.post('/:id/webhook', validate({ body: WebhookCreateBody }), async (req, r
     if (!a) return res.status(404).json({ error: 'Not found' });
     if (!await automationAccess.guard(req, res, a, 'edit')) return;
 
+    assertCurrentDraft(a, req.body.expectedRevision);
     // Optional triggerStepId (scoped multi-trigger slice): which trigger
     // node this webhook URL fires. Omitted → the primary trigger (today's
     // sole behavior). When provided, it must name an ACTUAL webhook-kind
@@ -61,6 +66,7 @@ router.post('/:id/webhook', validate({ body: WebhookCreateBody }), async (req, r
     // Absolute, not a relative path: the client shows
     // this URL for the user to paste into an external system, so a
     // path-only value is unusable.
+    res.set('Cache-Control', 'private, no-store');
     res.json({ webhook: { ...wh, url: webhookUrlForSlug(wh.id, req) }, url: webhookUrlForSlug(wh.id, req) });
 });
 
@@ -72,7 +78,16 @@ router.get('/:id/webhooks', async (req, res) => {
     // The absolute URL on every row (the panel never rebuilds the origin), and its
     // newest deliveries: what became of each, a size and a short hash, never a body.
     const log = await automationStore.recentWebhookDeliveries(list.map(w => w.id), 20);
-    res.json({ webhooks: list.map(w => ({ ...w, url: webhookUrlForSlug(w.id, req), deliveries: (log[w.id] || []).map(d => ({ ...d, bodyHash: d.bodyHash ? d.bodyHash.slice(0, 12) : null })) })) });
+    res.set('Cache-Control', 'private, no-store');
+    const webhooks = list.map(w => {
+        const published = !w.triggerStepId || liveHasTrigger(a, w.triggerStepId, 'webhook');
+        const state = a.isDraft || !published ? 'unpublished' : a.isActive ? 'active' : 'paused';
+        return {
+            ...w, state, url: webhookUrlForSlug(w.id, req),
+            deliveries: (log[w.id] || []).map(d => ({ ...d, bodyHash: d.bodyHash ? d.bodyHash.slice(0, 12) : null })),
+        };
+    });
+    res.json({ webhooks });
 });
 
 /**
@@ -87,6 +102,7 @@ router.post('/:id/webhook/:slug/rotate', validate({ body: bodyOf({}, 'Rotating a
     if (!await automationAccess.guard(req, res, a, 'edit')) return;
     const rotated = await automationStore.rotateWebhookSecret(req.params.slug, a.id);
     if (!rotated) return res.status(404).json({ error: 'Webhook not found' });
+    res.set('Cache-Control', 'private, no-store');
     res.json({ webhook: rotated });
 });
 
@@ -164,15 +180,17 @@ router.delete('/:id/form/:token', async (req, res) => {
 router.get('/runs/:id', async (req, res) => {
     const run = await automationStore.getRun(req.params.id);
     if (!run) return res.status(404).json({ error: 'Not found' });
-    if (!await runAccess(req, res, run, 'read')) return;
+    const access = await runAccess(req, res, run, 'read');
+    if (!access) return;
     // Opened from the history, this row stands for the whole journey — so
     // it reports the outcome of the leg that ran LAST, not the 'success'
     // this leg recorded when it handed off to the one that continued it.
-    const leg = await automationStore.getLatestRunInChain(run.id).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon', e, null));
-    if (leg && leg.id !== run.id) {
+    const leg = await automationStore.getLatestRunInChain(run.id);
+    if (leg && leg.id !== run.id && leg.userId === run.userId && leg.automationId === run.automationId) {
         Object.assign(run, {
             journeyRunId: leg.id,
             status: leg.status,
+            cancelRequested: leg.cancelRequested === true,
             finishedAt: leg.finishedAt,
             summary: leg.summary,
             error: leg.error,
@@ -191,19 +209,19 @@ router.get('/runs/:id', async (req, res) => {
                 : null,
         });
     }
-    // Handoff 5: the approval a waiting run waits on, for "send reminder".
-    if (run.status === 'awaiting_approval' && typeof automationStore.getPendingApprovalIdsForRuns === 'function') {
-        const pending = await automationStore.getPendingApprovalIdsForRuns([run.journeyRunId || run.id]).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon#2', e, null));
-        run.approvalId = pending?.get(run.journeyRunId || run.id) || null;
-    }
     await addRunViewFacts(req.session, run);
-    res.json({ run: { ...redactRunForViewer(run, req.session.user.id), canStart: (await automationAccess.canStartById(run.automationId, req.session.user.id, req.session)) === true } });
+    const viewerId = req.session.user.id;
+    const canStart = access.via === 'owner'
+        ? (await automationAccess.canStartById(run.automationId, viewerId, req.session)) === true
+        : mayStartRun(access);
+    res.json({ run: { ...redactRunForViewer(run, viewerId), ...runControls(run, access, viewerId), canStart } });
 });
 
 router.get('/runs/:id/steps', async (req, res) => {
     const run = await automationStore.getRun(req.params.id);
     if (!run) return res.status(404).json({ error: 'Not found' });
-    if (!await runAccess(req, res, run, 'read')) return;
+    const access = await runAccess(req, res, run, 'read');
+    if (!access) return;
     // The WHOLE journey, not just this leg. An automation that paused on a form
     // continues in a child run, and each leg only records the steps it
     // dispatched live — so reading one leg shows a timeline full of holes
@@ -215,8 +233,9 @@ router.get('/runs/:id/steps', async (req, res) => {
     // the steps that actually existed then, not the current definition.
     // Falls back to the current definition for legacy runs whose version
     // predates version snapshotting.
-    let definition = await automationStore.getVersionDefinition(run.automationId, run.version);
-    if (!definition) {
+    const maySeeFlow = roleSatisfies(access.role, 'view');
+    let definition = maySeeFlow ? await automationStore.getVersionDefinition(run.automationId, run.version) : null;
+    if (maySeeFlow && !definition) {
         const a = await automationStore.getAutomation(run.automationId);
         definition = a?.definition || null;
     }
@@ -248,14 +267,14 @@ router.get('/runs/:id/steps/:stepId/full-output', validate({ query: FullOutputQu
  * `parent_run_id` so the history shows the lineage. Manual user action;
  * synchronous wait capped at 60s to mirror /run.
  *
- * Handoff 5: any FINISHED run may be run again (success, error, cancelled),
+ * A finished whole run may be run again (success, error, cancelled),
  * not only a failed one. A journey that is still running or waiting on a
  * person is refused with 409 run_not_finished: its input is still in use.
  * Both answers carry `runId`, the new run's id (the 202 too, once the run row
  * exists).
  */
 const RETRYABLE_STATUSES = new Set(['success', 'error', 'cancelled']);
-router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: bodyOf({}, 'Retrying a run') }), async (req, res) => {
+router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: bodyOf({ respond: Respond }, 'Retrying a run') }), async (req, res) => {
     const userId = req.session.user.id;
     const a = await automationStore.getAutomation(req.params.id);
     if (!a) return res.status(404).json({ error: 'Not found' });
@@ -272,80 +291,51 @@ router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: bodyOf
     // A retry replays the original's trigger payload and recorded steps.
     assertCanReadRunData(original, userId, 'run it again');
     // Running a TEST run again tests the working copy: that needs `edit`.
-    if (isTestRun(original) && !roleSatisfies(access.role, 'edit')) {
+    const replay = replayFacts(original);
+    if (replay.isTest && !roleSatisfies(access.role, 'edit')) {
         return res.status(403).json({ error: 'Forbidden', code: 'automation_forbidden', need: 'edit' });
     }
-    // The journey's status, not the head's: a form journey's head reads
-    // 'success' the moment it hands off to the leg still waiting.
-    const leg = await automationStore.getLatestRunInChain(original.id).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon#4', e, null));
-    const journeyStatus = (leg && leg.status) || original.status;
-    if (!RETRYABLE_STATUSES.has(journeyStatus)) {
-        throw new HttpError(409, 'run_not_finished', 'This run has not finished yet, so it cannot be run again.', { status: journeyStatus || null });
+    if (replay.partial || replay.harness) {
+        throw new HttpError(409, 'run_requires_context', 'Repeat this step or scenario from the editor to keep its original scope.');
     }
+    await assertStartAccess(a, access, replay.isTest, userId);
+    await assertJourneyFinished(original);
 
     const runner = require('../../core/automationRunner');
-    const RESPONSE_TIMEOUT_MS = 60_000;
-    let timedOut = false;
-    /** @type {NodeJS.Timeout} */
-    let guardTimer;
-    let newRunId = null;
-    const guard = new Promise((resolve) => { guardTimer = setTimeout(() => { timedOut = true; resolve(null); }, RESPONSE_TIMEOUT_MS); });
-    try {
-        const runPromise = runner.executeAutomation(a, {
-            triggerKind: original.triggerKind || 'manual',
-            triggerPayload: original.triggerPayload || null,
-            // A preview run again is a preview again.
-            mode: original.mode === 'dry_run' ? 'dry_run' : 'live',
-            parentRunId: original.id,
-            // The same entry point: a run that came in through a second
-            // trigger enters there again (null = the primary).
-            rootStepId: original.rootStepId || null,
-            // Handoff 5: a retry of a TEST run tests the working copy again; a
-            // retry of a live run runs what is live now.
-            isTest: !!original.isTest,
-            startedByUserId: userId,
-            onRunCreated: (created) => { newRunId = created?.id || null; },
-        }).catch(e => { log.error('[automation/retry] error:', e.message); return null; });
-
-        const run = await Promise.race([runPromise, guard]);
-        if (timedOut || !run) {
-            return res.status(202).json({
-                accepted: true,
-                pending: true,
-                runId: newRunId,
-                message: 'Retry is still in progress. Check the run history shortly.',
-            });
-        }
-        const steps = await automationStore.getRunSteps(run.id).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon#5', e, []));
-        return res.status(200).json({ accepted: true, runId: run.id, run, steps });
-    } finally {
-        clearTimeout(guardTimer);
-    }
+    const result = await startCapped(onRunCreated => runner.executeAutomation(a, {
+        triggerKind: original.triggerKind || 'manual',
+        triggerPayload: original.triggerPayload ?? null,
+        mode: replay.simulated ? 'dry_run' : 'live',
+        pausesRequested: replay.pausesRequested,
+        parentRunId: original.id,
+        rootStepId: original.rootStepId || null,
+        isTest: replay.isTest,
+        startedByUserId: userId,
+        onRunCreated,
+    }), { respond: req.body?.respond, label: 'automation/retry' });
+    if (result.kind === 'pending') return res.status(202).json(pendingRunBody(result.runId));
+    const { run } = result;
+    const steps = await automationStore.getRunSteps(run.id).catch((e) => fallback('routes/automation/webhooksAndRunOps:retry', e, []));
+    return res.status(200).json({ accepted: true, runId: run.id, run, steps });
 });
 
-/**
- * Approve / reject the step an awaiting_approval run is paused on.
- *
- * Body: { decision: 'approve' | 'reject', reason?: string }
- * Returns the new run row produced by resumeFromStep — note this is a
- * CHILD run, linked to the original via parent_run_id; the original row
- * stays in `awaiting_approval` so the lineage is intact.
- *
- * The user must own the automation (org-level approve-anyone-else's-run
- * is intentionally NOT supported here — that requires per-step ACLs).
- */
-/**
- * The run an action addressed at `runId` should actually operate on: the newest
- * leg of its journey. For a run that was never paused this is the run itself.
- * Falls back to the addressed row if the chain lookup fails, so an action never
- * breaks on a bookkeeping problem.
- * @param {string} runId
- */
+// A form journey's head records success as soon as it hands off to a
+// waiting leg. Only the last leg tells us whether the input is still in use.
+async function assertJourneyFinished(original) {
+    const leg = await automationStore.getLatestRunInChain(original.id);
+    const status = (leg || original).status;
+    if (!RETRYABLE_STATUSES.has(status)) {
+        throw new HttpError(409, 'run_not_finished', 'This run has not finished yet, so it cannot be run again.', { status: status || null });
+    }
+}
+
+/** The current leg of the journey. A failed read must never target an earlier leg. */
 async function resolveActionableRun(runId) {
     const addressed = await automationStore.getRun(runId);
     if (!addressed) return null;
-    const leg = await automationStore.getLatestRunInChain(runId).catch((e) => fallback('routes/automation/webhooksAndRunOps:resolveActionableRun', e, null));
-    return (leg && leg.userId === addressed.userId) ? leg : addressed;
+    const leg = await automationStore.getLatestRunInChain(runId);
+    if (!leg) return addressed;
+    return leg.userId === addressed.userId && leg.automationId === addressed.automationId ? leg : null;
 }
 
 router.post('/runs/:runId/approve-step', validate({ body: ApproveStepBody }), async (req, res) => {
@@ -357,12 +347,8 @@ router.post('/runs/:runId/approve-step', validate({ body: ApproveStepBody }), as
     // genuinely waiting sits one link further down.
     const original = await resolveActionableRun(req.params.runId);
     if (!original) return res.status(404).json({ error: 'Run not found' });
-    // Owner-only here BY DESIGN: runs are owner-scoped surfaces (GET
-    // /runs/:id 403s everyone else), so this route can only ever be
-    // reached by the owner. Assignees, group members and org admins
-    // decide through POST /api/automation/approvals/:id/decide, whose
-    // auth matrix lives in approvalService.canDecide.
-    if (!await runAccess(req, res, original, 'edit')) return;
+    // A run role gives visibility. Only the current approver may decide.
+    if (!await runAccess(req, res, original, 'read')) return;
     if (original.status !== 'awaiting_approval') {
         return res.status(409).json({ error: `Run is in ${original.status} state, not awaiting_approval` });
     }
@@ -372,11 +358,16 @@ router.post('/runs/:runId/approve-step', validate({ body: ApproveStepBody }), as
 
     const { decision, reason, answers, respond } = req.body;
     const approvalService = require('../../automation/approvalService');
-    const automation = await automationStore.getAutomation(original.automationId).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon#6', e, null));
-    // Runs paused before the approvals table existed have no row yet —
-    // ensure one so the decision lands in the audit trail like any other.
-    const approval = await approvalService.ensureApprovalForRun(original, automation);
-    if (!approval) return res.status(409).json({ error: 'Run has no recorded awaiting step' });
+    const viewer = await require('../../automation/pausedRunFacts.mts').approvalViewerFor(req.session);
+    const approval = await approvalService.ensureApprovalForRun(original);
+    if (!approval || (req.body.expectedStepId !== undefined && req.body.expectedStepId !== original.awaitingStepId)
+        || (req.body.expectedApprovalId !== undefined && req.body.expectedApprovalId !== approval.id)
+        || (req.body.expectedStage !== undefined && req.body.expectedStage !== (approval.stage ?? null))) {
+        return res.status(409).json({ code: 'approval_changed', error: 'The request changed. Review the current approval.' });
+    }
+    if (!approvalService.canDecide(approval, viewer)) {
+        return res.status(403).json({ error: 'You cannot decide this approval.' });
+    }
 
     const { code, body } = await approvalService.decide({
         approval,
@@ -419,13 +410,15 @@ router.post('/runs/:runId/approve-step', validate({ body: ApproveStepBody }), as
 router.get('/runs/:runId/form', async (req, res) => {
     const run = await resolveActionableRun(req.params.runId);
     if (!run) return res.status(404).json({ error: 'Not found' });
-    if (!await runAccess(req, res, run, 'read')) return;
+    const access = await runAccess(req, res, run, 'read');
+    if (!access) return;
     assertCanReadRunData(run, req.session.user.id, 'see or answer its form');
     const pending = await pendingFormPage(run);
     return res.json({
         runId: run.id,
         status: run.status,
         ...(pending ? { waiting: true, stepId: pending.stepId, form: pending.form } : { waiting: false }),
+        canAct: mayActOnRun(run, access, req.session.user.id),
         ...await formJourneyExtras(req.session, run),
     });
 });
@@ -483,10 +476,10 @@ router.post('/runs/:runId/form', runTriggerLimiter, validate({ body: RunFormBody
     const finalise = async (/** @type {{ id?: string } | null | undefined} */ child) => {
         if (finalised || !child?.id) return;
         finalised = true;
-        await finaliseContinuedRun(run, /** @type {{ id: string }} */ (child));
+        finaliseContinuedRun(run, /** @type {{ id: string }} */ (child));
     };
     const outcome = await startCapped((onRunCreated) => runner.resumeFromStep(run.id, pending.stepId, {
-        decision: { ...values }, userId,
+        decision: { ...values }, userId, claimFormPage: true,
         onRunCreated: async (child) => { onRunCreated(child); await finalise(child); },
     }), { respond: req.body.respond, label: 'automation/runs/form' });
     if (outcome.kind === 'pending') return res.status(202).json(pendingRunBody(outcome.runId));
@@ -545,6 +538,12 @@ async function formPickCaller(req) {
     };
 }
 
+function matchesCancelTarget(run, body) {
+    if (body?.expectedLegId && body.expectedLegId !== run.id) return false;
+    if (!body?.expectedStepId) return true;
+    return (run.status === 'awaiting_approval' || run.status === 'awaiting_form') && body.expectedStepId === run.awaitingStepId;
+}
+
 /**
  * Request cancellation of an in-flight run. Honoured at the next "between
  * steps" check on whichever runner pod is executing the run, so cancel
@@ -558,6 +557,9 @@ router.post('/runs/:runId/cancel', validate({ body: CancelRunBody }), async (req
     const original = await resolveActionableRun(req.params.runId);
     if (!original) return res.status(404).json({ error: 'Not found' });
     if (!await runAccess(req, res, original, 'act')) return;
+    // A restart of yesterday's paused test must not cancel a continuation
+    // that another tab or approver started in the meantime.
+    if (!matchesCancelTarget(original, req.body)) return res.status(409).json({ error: 'The run has moved on. Refresh its status.' });
     if (!['queued', 'running', 'awaiting_approval', 'awaiting_form'].includes(original.status)) {
         return res.status(409).json({ error: `Run is in ${original.status} state and cannot be cancelled` });
     }
@@ -572,51 +574,24 @@ router.post('/runs/:runId/cancel', validate({ body: CancelRunBody }), async (req
     // (so the inbox agrees), notifies whoever was asked, and flips the run.
     if (original.status === 'awaiting_approval') {
         const approvalService = require('../../automation/approvalService');
-        const a = await automationStore.getAutomation(original.automationId).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon#8', e, null));
-        const approval = await approvalService.ensureApprovalForRun(original, a);
+        const approval = await approvalService.ensureApprovalForRun(original);
         if (!approval) return res.status(409).json({ error: 'Run is not awaiting approval.' });
-        const { code, body } = await approvalService.withdraw({
+        const { code, body, closedRun } = await approvalService.withdraw({
             approval, deciderId: userId, reason: req.body.reason, source: 'builder',
         });
         if (code !== 200) return res.status(code).json(body);
-        const fresh = await automationStore.getRun(original.id).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon#9', e, null));
-        return res.status(202).json({ accepted: true, run: redactRunForViewer(fresh || original, userId) });
+        if (!closedRun) return res.status(409).json({ error: 'The waiting run changed.' });
+        return res.status(202).json({ accepted: true, run: redactRunForViewer(closedRun, userId) });
     }
     const runner = require('../../core/automationRunner');
     const updated = await runner.requestCancel(original.id);
-    return res.status(202).json({ accepted: true, run: redactRunForViewer(updated || original, userId) });
+    if (!updated) return res.status(409).json({ error: 'Could not confirm the stop request. Refresh the run status.' });
+    return res.status(202).json({ accepted: true, run: redactRunForViewer(updated, userId) });
 });
 
 /**
- * Decide the RUN-level first-run confirmation (`awaiting_confirm`).
- *
- * Body: { decision?: 'approve' | 'reject', reason?: string }
- *
- *  - approve — promote the automation to live: clear `needsFirstRunConfirm` on
- *    the automation and execute it once, as this route has always done.
- *  - reject  — a decision about THIS run only. Nothing is executed, and the
- *    gate STAYS on the automation: a refusal is not a reconfiguration of the
- *    automation, and a gate that disappears when you say "no" is not a gate.
- *    The waiting row is closed as `cancelled` + `summary` + `finishedAt` —
- *    the same shape approvalService.withdraw() gives a paused run that a
- *    human closed without letting it continue. Deliberately NOT `error` /
- *    `ApprovalRejected`: that status is for a journey that broke mid-flight,
- *    and it would light up the failure notification, the error facet and the
- *    "Run it again" button. Here the dry run finished fine; it just is not
- *    being promoted. Note this is today the ONLY way to close such a row —
- *    POST /runs/:runId/cancel refuses `awaiting_confirm` on purpose.
- *
- * WHY A MISSING DECISION DEFAULTS TO 'approve'. Not because silence means
- * consent, but because of the factual caller list for this path: agent-hub's
- * `useAutomationApi.approveRun(runId)` sends NO body, and its two callers are
- * ExecutionsTable's ⋯ "Approve" (means approve) and ExecutionView's bar (the
- * bug repaired alongside this, in the same build). Nothing else in the repo,
- * mobile included, calls it. Defaulting to 'reject' — or 400-ing an empty
- * body — would break Approve in every browser tab that is already open,
- * trading a UI bug for an API break; that is exactly the trade approvalService
- * refuses for the sister route (see its `source !== 'builder'` note). The
- * default is never WIDER than an explicit approval — it IS one. An
- * unreadable or unknown decision is a 400, never a silent approve.
+ * Legacy first-run previews. New activations no longer ask for one.
+ * An omitted decision still means approve for already deployed clients.
  */
 router.post('/runs/:id/approve', validate({ body: ApproveRunBody }), async (req, res) => {
     const userId = req.session.user.id;
@@ -627,47 +602,33 @@ router.post('/runs/:id/approve', validate({ body: ApproveRunBody }), async (req,
     const a = await automationStore.getAutomation(run.automationId);
     if (!a) return res.status(404).json({ error: 'Automation not found' });
 
-    // Same two lines as the step gate (approve-step → approvalService), so
-    // both gates speak one vocabulary.
-    const { decision } = req.body;
-
+    if (!await automationAccess.guard(req, res, a, 'edit')) return;
+    const { decision, reason } = req.body;
     if (decision === 'reject') {
-        // Reason is OPTIONAL here for the same reason it is optional on
-        // approve-step's builder source: the shipped ExecutionBar has no
-        // reason field, so requiring one would 400 the very button this
-        // change repairs. It is carried into the summary when given, so
-        // "why did this never go live?" stays answerable.
-        const reason = req.body.reason || '';
-        // The gate stays: `needsFirstRunConfirm` is deliberately NOT
-        // touched on this branch, and the automation is not updated at all.
-        await automationStore.updateRun(run.id, {
-            status: 'cancelled',
-            summary: reason
-                ? `First-run confirmation declined: ${reason}`
-                : 'First-run confirmation declined — the automation was not run live.',
-            finishedAt: new Date().toISOString(),
-        });
-        const fresh = await automationStore.getRun(run.id).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon#10', e, null));
-        return res.json({ accepted: true, decision: 'reject', run: redactRunForViewer(fresh || run, userId) });
+        const summary = reason ? `First-run confirmation declined: ${reason}` : 'First-run confirmation declined — the automation was not run live.';
+        const closed = await automationStore.updateRun(run.id, {
+            status: 'cancelled', summary, finishedAt: new Date().toISOString(), outcome: null,
+        }, { status: 'awaiting_confirm' });
+        if (!closed) return res.status(409).json({ code: 'run_changed', error: 'The preview was already decided.' });
+        const fresh = await automationStore.getRun(run.id);
+        require('../../core/runEventBus').emitRunClosed(run, { status: 'cancelled', summary });
+        return res.json({ accepted: true, decision, run: redactRunForViewer(fresh, userId) });
     }
 
-    // Approve — unchanged behaviour. This clearing of the gate must stay
-    // BELOW the reject branch: above it, refusing would still strip the
-    // gate permanently, which was half the original defect.
-    await automationStore.updateAutomation(a.id, { needsFirstRunConfirm: false }, userId);
-    // Re-execute live (the original run remains in history as awaiting_confirm).
+    const live = require('../../core/automationRunner/definitionForRun').automationForRun(a, { mode: 'live', triggerKind: 'manual' });
+    if (!a.needsFirstRunConfirm || a.userId !== run.userId || live.version !== run.version) {
+        return res.status(409).json({ code: 'run_changed', error: 'This preview no longer matches the automation. Start a new run.' });
+    }
+    // Clearing the gate and creating the child are a single conditional
+    // transaction after the runner has checked the owner's current rights.
     const runner = require('../../core/automationRunner');
-    setImmediate(async () => {
-        // Chosen BEFORE the spread (handoff 5): the spread drops the row's
-        // non-enumerable live copy, and a live run of an automation that has one
-        // must execute it, not the working copy.
-        try {
-            const live = require('../../core/automationRunner/definitionForRun').automationForRun(a, { mode: 'live', triggerKind: 'manual' });
-            await runner.executeAutomation({ ...live, needsFirstRunConfirm: false }, { triggerKind: 'manual', mode: 'live', confirmFirstRun: true, startedByUserId: userId });
-        }
-        catch (e) { log.error('[automation/runs/approve] error:', /** @type {Error} */ (e).message); }
-    });
-    res.json({ accepted: true, decision: 'approve' });
+    const result = await startCapped(onRunCreated => runner.executeAutomation({ ...live, needsFirstRunConfirm: false }, {
+        triggerKind: 'manual', mode: 'live', startedByUserId: userId, onRunCreated,
+        handoff: { kind: 'confirm', id: run.id },
+    }), { respond: 'created', label: 'automation/confirm' });
+    const runId = result.kind === 'pending' ? result.runId : result.run.id;
+    require('../../core/runEventBus').emitRunClosed(run, { status: 'success', continuedBy: runId });
+    return res.json({ accepted: true, decision: 'approve', runId });
 });
 
 /**
@@ -687,7 +648,9 @@ router.post('/:id/agent-invoke', runTriggerLimiter, validate({ body: AgentInvoke
     const automation = require('../../core/automationRunner/definitionForRun').automationForRun(
         await automationStore.getAutomation(req.params.id), { mode: 'live' });
     if (!automation) throw new HttpError(404, 'automation_not_found', 'Automation not found.');
-    if (!await automationAccess.guard(req, res, automation, 'start')) return;
+    const access = await automationAccess.guard(req, res, automation, 'start');
+    if (!access) return;
+    await assertStartAccess(automation, access, false, userId);
     const trigger = automation.definition?.trigger;
     if (!trigger || trigger.kind !== 'agent_call') {
         throw new HttpError(409, 'not_agent_callable', 'Automation is not declared as agent-callable. Set trigger.kind = "agent_call".');
@@ -706,25 +669,20 @@ router.post('/:id/agent-invoke', runTriggerLimiter, validate({ body: AgentInvoke
     res.json({ ok: true, output: result?.lastOutput ?? null });
 });
 
-/**
- * §14b — Webhook playground. Signs and posts a user-supplied payload
- * through the real webhook handler path (bypassing the nonce-replay
- * check via a single-use test token) and returns the full
- * request/response for display. Phase 2 lands the full implementation;
- * this is the route surface so the UI can target a stable URL.
- */
-router.post('/:id/webhook/:slug/test', validate({ body: bodyOf({}, 'Testing a webhook') }), async (req, res) => {
+// A sample tests the flow without sending to the public webhook or
+// touching its delivery history. The real route alone verifies a sender.
+router.post('/:id/webhook/:slug/test', runTriggerLimiter, validate({ body: WebhookTestBody }), async (req, res) => {
     const automation = await automationStore.getAutomation(req.params.id);
     if (!automation) return res.status(404).json({ error: 'Not found' });
     if (!await automationAccess.guard(req, res, automation, 'edit')) return;
-    // Phase 2: actually sign the supplied payload, dispatch through
-    // the webhook ingestion path, capture the response. Until then
-    // we acknowledge the endpoint so the UI can light up.
-    res.json({
-        accepted: true,
-        playground: true,
-        note: 'Webhook playground full implementation arrives in Phase 2.',
-    });
+    assertCurrentDraft(automation, req.body.expectedRevision);
+    if (Buffer.byteLength(JSON.stringify(req.body.triggerPayload ?? {})) > 256 * 1024) {
+        return res.status(413).json({ error: 'Webhook samples are limited to 256 KiB.', code: 'sample_too_large' });
+    }
+    const addresses = await automationStore.getWebhooksForAutomation(automation.id);
+    const webhook = addresses.find(row => row.id === req.params.slug);
+    if (!webhook) return res.status(404).json({ error: 'Webhook not found' });
+    return runDry(req, res, automation, req.session.user.id, webhook);
 });
 
 module.exports = router;

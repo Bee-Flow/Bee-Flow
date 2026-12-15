@@ -80,7 +80,7 @@ async function orgScope(req, { strict = false } = {}) {
     let user = null;
     let identityError = null;
     try {
-        user = await userStore.getUser(userId);
+        user = await userStore.getUser(userId, { accessOnly: true });
     } catch (e) {
         if (strict) throw e;
         identityError = `the account could not be read (${e && e.message})`;
@@ -97,7 +97,7 @@ async function orgScope(req, { strict = false } = {}) {
     const groupIds = groupIdsOf(user);
     if (groupIds.length > 0) {
         try {
-            const allGroups = (await userStore.getAllGroups()) || [];
+            const allGroups = (await userStore.getAllGroups({ accessIds: groupIds })) || [];
             // Group order decides which org a member without a home org acts
             // in, so walk the member's list rather than the group table.
             for (const gid of groupIds) {

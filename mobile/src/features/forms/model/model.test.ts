@@ -46,7 +46,9 @@ describe('the Form page route', () => {
     });
 
     it('opens a form’s page for its owner and a reader of its answers, and filling it in for anyone else who may', () => {
-        expect(listTarget(summary({ mine: true }))).toEqual({ kind: 'page', automationId: '3f2b6c1e-0000-4000-8000-000000000001' });
+        expect(listTarget(summary({ mine: true }))).toEqual({ kind: 'fill', token: TOKEN });
+        expect(listTarget(summary({ mine: true, canManage: false, canOpen: false }))).toBeNull();
+        expect(listTarget(summary({ mine: true, canManage: true }))).toEqual({ kind: 'page', automationId: '3f2b6c1e-0000-4000-8000-000000000001' });
         expect(listTarget(summary({ answers: { collecting: true, datatableId: 't1', grade: 'viewer', rowCount: 3, linked: true, lastWriteError: null } }))?.kind).toBe('page');
         expect(listTarget(summary({}))).toEqual({ kind: 'fill', token: TOKEN });
         expect(listTarget(summary({ canOpen: false }))).toBeNull();

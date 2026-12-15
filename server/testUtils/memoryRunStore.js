@@ -61,6 +61,8 @@ function makeMemoryRunStore() {
             return true;
         },
         getRunsForAutomation: async () => /** @type {unknown[]} */ ([]),
+        getRunAncestry: async () => Array.from(runs.values()),
+        getRunStepsForRuns: async (/** @type {string[]} */ ids) => ids.flatMap(id => (stepsByRun.get(id) || []).map(step => ({ ...step, runId: id }))),
         getRunSteps: async (/** @type {string} */ id) => (stepsByRun.get(id) || []).map(s => ({ ...s })),
         // Upsert on (runId, stepId, attempts), exactly like the real store's
         // ON CONFLICT clause. The runner writes a 'running' row when a step starts
@@ -93,4 +95,15 @@ function makeMemoryRunStore() {
     return Object.assign(mem, { methods, reset });
 }
 
-module.exports = { makeMemoryRunStore };
+/**
+ * The runner commits a pause and the approval record in a single store call.
+ * @this {{updateRun: (id: string, patch: Record<string, unknown>) => Promise<unknown>}}
+ * @param {{runId: string}} row
+ * @param {Record<string, unknown>} pause
+ */
+async function createMemoryApproval(row, pause) {
+    await this.updateRun(row.runId, pause);
+    return { ...row, id: 'apr-' + row.runId };
+}
+
+module.exports = { makeMemoryRunStore, createMemoryApproval };

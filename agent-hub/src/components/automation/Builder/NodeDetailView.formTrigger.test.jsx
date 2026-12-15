@@ -69,7 +69,7 @@ describe('NodeDetailView — form trigger', () => {
         expect(screen.getByDisplayValue('Get in touch')).toBeTruthy();
         // Questions start collapsed to one row; opening one shows its editor.
         expect(screen.getByText('Your name')).toBeTruthy();
-        await userEvent.click(screen.getByLabelText('Expand question 1'));
+        await userEvent.click(screen.getByRole('button', { name: /^Expand question 1\b/ }));
         expect(screen.getByDisplayValue('Your name')).toBeTruthy();
     });
 

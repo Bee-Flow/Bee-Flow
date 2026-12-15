@@ -50,7 +50,12 @@ mock(path.join(SERVER, 'core/scheduling/cron'), { nextRunAt: () => null });
 mock(path.join(SERVER, 'automation/validate'), { validateDefinition: () => ({ ok: true, warnings: [] }) });
 mock(path.join(SERVER, 'automation/summarise'), { summariseDefinition: () => ({ summary: '' }) });
 mock(path.join(SERVER, 'automation/deliverableEvents'), { getDeliverableEvents: () => [] });
-mock(path.join(SERVER, 'automation/toolRegistry'), { TOOL_REGISTRY: [], loadTools: () => [] });
+const granted = ['gmail', 'nextcloud'];
+const toolFor = app => ({ function: { name: app + '_list' } });
+mock(path.join(SERVER, 'automation/toolRegistry'), {
+    TOOL_REGISTRY: granted.map(app => ({ app, label: app })),
+    loadTools: entry => [toolFor(entry.app)],
+});
 mock(path.join(SERVER, 'automation/triggerBus'), {
     getPublicBaseUrl: () => null,
     loadSession: async () => null,
@@ -69,7 +74,11 @@ mock(path.join(SERVER, 'automation/portability'), {
     rekeyDefinition: (d) => ({ definition: d }),
     collectPinnedNodes: realPortability.collectPinnedNodes,
 });
-mock(path.join(SERVER, 'core/integrations/integrationTools'), { getUserPermittedApps: async () => new Set() });
+mock(path.join(SERVER, 'core/integrations/integrationTools'), {
+    getIntegrationTools: async () => ({ tools: granted.map(toolFor) }),
+    getUserPermittedApps: async () => new Set(granted),
+    availableMcpServerIds: async () => new Set(),
+});
 
 const crudRouter = require('./crud');
 const webhookRouter = require('./webhooksAndRunOps');
@@ -85,6 +94,7 @@ function findHandler(router, method, routePath) {
 
 function makeRes() {
     const res = { statusCode: 200, body: null };
+    res.set = (key, value) => { res[key] = value; return res; };
     res.status = (c) => { res.statusCode = c; return res; };
     res.json = (b) => { res.body = b; return res; };
     return res;
@@ -101,7 +111,7 @@ test('activate: one subscription row per app_event trigger (primary + triggers[]
         definition: {
             trigger: { id: 'trg1', kind: 'app_event', appEvent: { provider: 'gmail', event: 'mail.new', filter: null } },
             triggers: [
-                { id: 'trg2', kind: 'app_event', appEvent: { provider: 'github', event: 'push', filter: null } },
+                { id: 'trg2', kind: 'app_event', appEvent: { provider: 'nextcloud', event: 'file.new', filter: null } },
             ],
             steps: [], edges: [],
         },
@@ -115,7 +125,7 @@ test('activate: one subscription row per app_event trigger (primary + triggers[]
     assert.strictEqual(subscriptionCalls.length, 2, 'one row per app_event trigger');
     const byProvider = Object.fromEntries(subscriptionCalls.map(s => [s.provider, s]));
     assert.strictEqual(byProvider.gmail.triggerStepId, 'trg1');
-    assert.strictEqual(byProvider.github.triggerStepId, 'trg2');
+    assert.strictEqual(byProvider.nextcloud.triggerStepId, 'trg2');
 });
 
 test('activate: a webhook-kind primary trigger with an app_event secondary only syncs the secondary', async () => {

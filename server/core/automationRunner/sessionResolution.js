@@ -128,7 +128,9 @@ async function resolveUserSession(userId) {
             log.error(`[AutomationRunner] legacy session lookup error for user ${userId}:`, /** @type {Error} */ (err).message);
         }
     }
-    return null;
+    // With only a stored Nextcloud app password there is no OAuth slot.
+    // The provider still needs a current identity to start the offline run.
+    return require('../integrations/nextcloudAppIdentity.mts').nextcloudAppIdentity(userId, userRow);
 }
 
 // Re-exported for the existing callers/tests; the implementation now lives in

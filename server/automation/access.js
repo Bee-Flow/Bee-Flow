@@ -17,7 +17,8 @@
  *          runs they started themselves.
  *
  * Org admins holding `manage_automations` in the automation's organisation keep
- * full (owner-level) access; the answer says so (`via: 'admin'`).
+ * full (owner-level) access; the answer says so (`via: 'admin'`). That
+ * permission by itself opens the organisation's log only.
  *
  * THREE RULES, each one a mistake that is easy to make:
  *
@@ -45,6 +46,7 @@
 'use strict';
 
 const log = require('../telemetry/log');
+const { isActiveAccount } = require('../auth/accountStatusGate');
 const { fallback } = require('../utils/bestEffort');
 const { HttpError } = require('../core/http/errors');
 
@@ -115,17 +117,50 @@ function groupsOf(user) {
 const NONE = Object.freeze({ role: null, via: null });
 
 /**
- * @param {{
- *   store?: { listSharesForAutomation: (id: string) => Promise<Array<{principalType: string, principalId: string, role: string}>>, getAutomation?: (id: string) => Promise<{ id?: string, userId?: string, organizationId?: string | null } | null> },
+ * @typedef {{
+ *   store?: { listSharesForAutomation: (id: string, viewer?: { userId: string, groupIds: string[] }) => Promise<Array<{principalType: string, principalId: string, role: string}>>, getAutomation?: (id: string) => Promise<{ id?: string, userId?: string, organizationId?: string | null } | null> },
  *   getUser?: (id: string) => Promise<any>,
- *   hasPermission?: (userId: string, permission: string, session?: any) => Promise<boolean>,
- * }} [overrides]
+ *   getAccessGroups?: (ids: string[]) => Promise<unknown[]>,
+ *   hasPermissionInOrg?: (userId: string, permission: string, organizationId: string) => Promise<boolean>,
+ * }} AccessLookups
  */
+
+/** @param {AccessLookups} overrides */
+function adminCheck(overrides) {
+    const getAccessGroups = overrides.getAccessGroups
+        || ((ids) => require('../stores/userStore').getAllGroups({ accessIds: ids }));
+    const hasPermissionInOrg = overrides.hasPermissionInOrg
+        || ((id, perm, orgId) => require('../auth/permissions').hasPermissionInOrg(id, perm, orgId));
+
+    // A log reader may also have an ordinary run/view/edit share. Elevate
+    // only a current administrator of this organisation, using the same
+    // direct/group rule as the organisation settings. A lookup failure
+    // leaves the independently checked shares intact.
+    return async function mayAdminister(user, userId, orgId, groupIds) {
+        try {
+            if (!await hasPermissionInOrg(userId, 'manage_automations', orgId)) return false;
+            if (user.role === 'admin') return true;
+            const { _evalOrgAdmin } = require('../auth/permissions');
+            const groups = groupIds.length ? await getAccessGroups(groupIds) : [];
+            return _evalOrgAdmin({ ...user, groups: groupIds }, groups, orgId);
+        } catch (e) {
+            return fallback('automation/access:admin', e, false);
+        }
+    };
+}
+
+/** @param {AccessLookups} [overrides] */
 function makeAutomationAccess(overrides = {}) {
     const store = () => overrides.store || require('../stores/automationStore');
-    const getUser = overrides.getUser || ((id) => require('../stores/userStore').getUser(id));
-    const hasPermission = overrides.hasPermission
-        || ((id, perm, session) => require('../auth/permissions').hasPermission(id, perm, session));
+    const getUser = overrides.getUser || ((id) => require('../stores/userStore').getUser(id, { accessOnly: true }));
+    const mayAdminister = adminCheck(overrides);
+
+    /** Fresh membership for the library and its live indicators. */
+    async function shareAudience(userId) {
+        const user = await getUser(userId);
+        if (!isActiveAccount(user) || !user.organizationId) return null;
+        return { orgId: user.organizationId, groupIds: groupsOf(user) };
+    }
 
     /** The organisation an automation belongs to: its own, else its owner's. */
     async function organisationOf(automation, ownerRow = undefined) {
@@ -140,23 +175,23 @@ function makeAutomationAccess(overrides = {}) {
      *
      * @param {{ id?: any, userId?: any, organizationId?: any }|null} automation  a store row (rowToAutomation shape)
      * @param {string|null} userId
-     * @param {{ session?: any }} [opts]
+     * @param {{ session?: any }} [_opts]
      * @returns {Promise<{ role: 'owner'|'edit'|'view'|'run'|null, via: 'owner'|'admin'|'share'|null, runShare?: true }>}
      */
-    async function roleFor(automation, userId, { session = null } = {}) {
+    async function roleFor(automation, userId, _opts = {}) {
         if (!automation || !userId) return NONE;
         if (automation.userId === userId) return { role: 'owner', via: 'owner' };
         try {
             const user = await getUser(userId);
-            if (!user) return NONE;
+            if (!isActiveAccount(user)) return NONE;
             const orgId = await organisationOf(automation);
             if (!orgId || user.organizationId !== orgId) return NONE;
-            // Checked, not inferred: the real groups and roles, the same
-            // probe the org-wide run log uses (routes/automation/runs.js).
-            const admin = await Promise.resolve(hasPermission(userId, 'manage_automations', session)).catch(() => false);
-            if (admin) return { role: 'owner', via: 'admin' };
-            const shares = await store().listSharesForAutomation(automation.id);
-            const groups = new Set(groupsOf(user));
+            // A manager in another organisation has only their own shares
+            // here. Resolve from stored roles, even for an old admin session.
+            const groupIds = groupsOf(user);
+            if (await mayAdminister(user, userId, orgId, groupIds)) return { role: 'owner', via: 'admin' };
+            const shares = await store().listSharesForAutomation(automation.id, { userId, groupIds });
+            const groups = new Set(groupIds);
             const mine = (shares || [])
                 .filter(s => (s.principalType === 'user' && s.principalId === userId)
                     || (s.principalType === 'group' && groups.has(s.principalId)))
@@ -228,16 +263,15 @@ function makeAutomationAccess(overrides = {}) {
         if (run.userId === me) return { role: 'owner', via: 'owner' };
         const a = await store().getAutomation(run.automationId).catch((e) => fallback('automation/access:runGuard', e, null));
         const acc = a ? await roleFor(a, me, { session: req.session }) : NONE;
-        const own = acc.role === 'run' && isOwnRun(run, me);
         const ok = need === 'edit' ? roleSatisfies(acc.role, 'edit')
-            : need === 'act' ? (roleSatisfies(acc.role, 'edit') || own)
+            : need === 'act' ? mayActOnRun(run, acc, me)
                 : mayReadRun(run, acc, me);
         if (ok) return acc;
         res.status(403).json({ error: 'Forbidden', code: 'automation_forbidden', need: need === 'read' ? 'view' : 'edit' });
         return null;
     }
 
-    return { roleFor, canAccessAutomation, canStartById, guard, runGuard, organisationOf };
+    return { shareAudience, roleFor, canAccessAutomation, canStartById, guard, runGuard, organisationOf };
 }
 
 /**
@@ -261,8 +295,19 @@ function projectForViewer(automation, access) {
     const via = access?.via || null;
     const out = { ...automation, myRole: role, accessVia: via, canStart: mayStartRun(access) };
     delete out.runShare;
-    if (via !== 'owner') out.builderSession = null;
-    if (role === 'run') {
+    if (via !== 'owner') {
+        out.builderSession = null;
+        delete out.createdFromChatId;
+    }
+    if (!roleSatisfies(role, 'view')) {
+        // Run-only access includes a person's own history, never the most
+        // recent test, lock or outcome belonging to another participant.
+        delete out.draftTest;
+        delete out.lastRunAt;
+        delete out.lastStatus;
+        delete out.runningInstanceId;
+        delete out.runningStartedAt;
+        delete out.attempts;
         const def = require('../core/automationRunner/definitionForRun')
             .definitionForRun(automation, { mode: 'live' }).definition || {};
         out.definition = {
@@ -289,6 +334,20 @@ function mayReadRun(run, access, userId) {
     return access.role === 'run' && isOwnRun(run, userId);
 }
 
+/** A participant can act on their own runs even if they also have a view share. */
+function mayActOnRun(run, access, userId) {
+    return roleSatisfies(access?.role, 'edit') || (mayStartRun(access) && isOwnRun(run, userId));
+}
+
+function runControls(run, access, userId) {
+    return {
+        canAct: mayActOnRun(run, access, userId),
+        canConfirm: roleSatisfies(access?.role, 'edit'),
+        canEdit: roleSatisfies(access?.role, 'edit'),
+        canOpenEditor: roleSatisfies(access?.role, 'view'),
+    };
+}
+
 const defaultAccess = makeAutomationAccess();
 
 module.exports = {
@@ -303,9 +362,12 @@ module.exports = {
     makeAutomationAccess,
     projectForViewer,
     mayReadRun,
+    mayActOnRun,
+    runControls,
     isOwnRun,
     canAccessAutomation: defaultAccess.canAccessAutomation,
     roleFor: defaultAccess.roleFor,
+    shareAudience: defaultAccess.shareAudience,
 };
 
 /**

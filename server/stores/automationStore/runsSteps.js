@@ -1,10 +1,12 @@
 // @typecheck
+const { JOURNEY_RUN_IDS, journeyTimelineSteps } = require('./journeyScope.mts');
 const { initDB, run, getOne, getAll } = require('./core');
 const { rowToRun, rowToRunStep } = require('./rowMappers');
 const { redactorFor, persistedInputOf, stripNulDeep } = require('./persistedInput.mts');
 const { persistableOutput } = require('./runFullOutputs');
 const { persistableBindingWarnings } = require('./bindingWarnings');
 const log = require('../../telemetry/log');
+const { storedSkipReason } = require('../../shared/automation/stepSkips.mts');
 
 async function recordRunStep(args) {
     await initDB();
@@ -15,7 +17,7 @@ async function recordRunStep(args) {
  * recordRunStep's body over an injected `run(sql, params)`, so a test can put
  * its real SQL against an in-process Postgres without mocking the store's db.
  */
-async function recordRunStepWith(run, { runId, stepId, parentStepId = null, stepType, attempts = 1, status, startedAt, finishedAt, input, output, error, errorClass = null, branchIndex = null, piiSummary = null, secretValues = [], publicValues = [], toolName = null, toolsWithheld = null, errorInfo = null, bindingWarnings = null, identityUserId = null, verdict = null }) {
+async function recordRunStepWith(run, { runId, stepId, parentStepId = null, stepType, attempts = 1, status, startedAt, finishedAt, input, output, error, errorClass = null, branchIndex = null, piiSummary = null, secretValues = [], publicValues = [], toolName = null, toolsWithheld = null, errorInfo = null, bindingWarnings = null, identityUserId = null, verdict = null, skippedReason = null }) {
     if (!runId || !stepId) {
         // Defensive: NOT NULL columns; skip rather than crash the whole run.
         log.warn(`[AutomationStore] recordRunStep called with null runId/stepId — skipping (runId=${runId}, stepId=${stepId})`);
@@ -63,10 +65,11 @@ async function recordRunStepWith(run, { runId, stepId, parentStepId = null, step
     const warnings = persistableBindingWarnings(bindingWarnings, { clean: (v) => stripNulDeep(redact(v)) });
     const warningsJson = warnings ? JSON.stringify(warnings) : null;
     await run(
-        `INSERT INTO automation_run_steps (run_id, step_id, parent_step_id, step_type, attempts, status, started_at, finished_at, input_json, output_json, error, error_class, branch_index, pii_summary, tools_withheld, error_info, binding_warnings, identity_user_id, verdict)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+        `INSERT INTO automation_run_steps (run_id, step_id, parent_step_id, step_type, attempts, status, started_at, finished_at, input_json, output_json, error, error_class, branch_index, pii_summary, tools_withheld, error_info, binding_warnings, identity_user_id, verdict, skipped_reason)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
          ON CONFLICT (run_id, step_id, attempts) DO UPDATE SET
             status = EXCLUDED.status,
+            skipped_reason = EXCLUDED.skipped_reason,
             finished_at = EXCLUDED.finished_at,
             -- COALESCE, not a plain overwrite: the engine pre-inserts a
             -- 'running' row with no input so the form's progress trail has
@@ -104,6 +107,7 @@ async function recordRunStepWith(run, { runId, stepId, parentStepId = null, step
             // An AI step's verdict (core/automationRunner/aiStepVerdict.mts): an outcome code and one sentence,
             // redacted like `error`.
             verdict != null ? JSON.stringify(stripNulDeep(redact(verdict))) : null,
+            storedSkipReason(status, skippedReason, stepType),
         ],
     );
 }
@@ -126,7 +130,7 @@ async function getRunsInChain(runId) {
     await initDB();
     const rows = await getAll(
         `SELECT * FROM automation_runs
-          WHERE COALESCE(root_run_id, id) = (SELECT COALESCE(root_run_id, id) FROM automation_runs WHERE id = $1)
+          WHERE id IN (${JOURNEY_RUN_IDS})
           ORDER BY started_at ASC NULLS FIRST, id ASC`,
         [runId],
     );
@@ -148,19 +152,11 @@ async function getRunStepsForChain(runId) {
     const rows = await getAll(
         `SELECT s.* FROM automation_run_steps s
            JOIN automation_runs r ON r.id = s.run_id
-          WHERE COALESCE(r.root_run_id, r.id) = (SELECT COALESCE(root_run_id, id) FROM automation_runs WHERE id = $1)
+          WHERE r.id IN (${JOURNEY_RUN_IDS})
           ORDER BY r.started_at ASC NULLS FIRST, r.id ASC, s.started_at NULLS LAST, s.step_id, s.attempts`,
         [runId],
     );
-    const byStep = new Map();
-    for (const row of rows) {
-        const key = `${row.step_id}#${row.attempts}`;
-        // A resumed step starts at attempt one again. Replacing a Map value in
-        // place would leave it before the preceding leg's second attempt.
-        byStep.delete(key);
-        byStep.set(key, row);
-    }
-    return [...byStep.values()].map(rowToRunStep);
+    return journeyTimelineSteps(rows).map(rowToRunStep);
 }
 
 /**
@@ -176,7 +172,7 @@ async function getLatestRunInChain(runId) {
     await initDB();
     const row = await getOne(
         `SELECT * FROM automation_runs
-          WHERE COALESCE(root_run_id, id) = (SELECT COALESCE(root_run_id, id) FROM automation_runs WHERE id = $1)
+          WHERE id IN (${JOURNEY_RUN_IDS})
           ORDER BY started_at DESC NULLS LAST, id DESC
           LIMIT 1`,
         [runId],
@@ -217,4 +213,26 @@ async function getRunStepsForRuns(runIds) {
     return rows.map(rowToRunStep);
 }
 
-module.exports = { recordRunStep, recordRunStepWith, getRunSteps, getRunsInChain, getRunStepsForChain, getLatestRunInChain, getRunStepsForRuns };
+/**
+ * The exact parents needed to continue a paused step, without loading a
+ * trigger payload per page. A retry's parent may be outside its current
+ * journey. UNION keeps a broken cycle finite. The runner checks that the
+ * returned links form an unbroken, readable path before fetching values.
+ * @param {string} id
+ */
+async function getRunAncestry(id) {
+    await initDB();
+    const rows = await getAll(
+        `WITH RECURSIVE parents AS (
+             SELECT id, parent_run_id, automation_id, user_id, started_by_user_id, connections_mode, mode
+               FROM automation_runs WHERE id = $1
+             UNION
+             SELECT p.id, p.parent_run_id, p.automation_id, p.user_id, p.started_by_user_id, p.connections_mode, p.mode
+               FROM automation_runs p
+               JOIN parents c ON p.id = c.parent_run_id
+                AND p.automation_id = c.automation_id AND p.user_id = c.user_id
+         ) SELECT * FROM parents`, [id]);
+    return rows.map(rowToRun);
+}
+
+module.exports = { getRunAncestry, recordRunStep, recordRunStepWith, getRunSteps, getRunsInChain, getRunStepsForChain, getLatestRunInChain, getRunStepsForRuns };

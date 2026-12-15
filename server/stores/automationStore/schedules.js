@@ -18,7 +18,7 @@
  */
 
 const crypto = require('crypto');
-const { initDB, run, getAll, withTransaction } = require('./core');
+const { initDB, run, pool, getAll, withTransaction } = require('./core');
 const { rowToAutomation } = require('./rowMappers');
 
 /** @param {DbRow.AutomationSchedules | null} r */
@@ -49,12 +49,13 @@ function rowToSchedule(r) {
  * does not fire a month's worth of catch-up on the first tick.
  * @param {{ automationId: string, triggerStepId: string, cron: string, tz: string,
  * nextRunAt?: Date | string | null, rearm?: boolean }} opts
+ * @param {Pick<import('pg').PoolClient, 'query'>} [client]
  */
-async function upsertSchedule({ automationId, triggerStepId, cron, tz, nextRunAt = null, rearm = false }) {
-    await initDB();
+async function upsertSchedule({ automationId, triggerStepId, cron, tz, nextRunAt = null, rearm = false }, client) {
+    if (!client) await initDB();
     const id = 'sch_' + crypto.randomBytes(6).toString('hex');
     const next = nextRunAt ? new Date(nextRunAt).toISOString() : null;
-    const rows = await getAll(
+    const { rows } = await (client || pool).query(
         `INSERT INTO automation_schedules (id, automation_id, trigger_step_id, cron, tz, next_run_at)
          VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (automation_id, trigger_step_id) DO UPDATE
@@ -79,11 +80,12 @@ async function upsertSchedule({ automationId, triggerStepId, cron, tz, nextRunAt
  * Drop every schedule row of the automation whose trigger is no longer declared.
  * @param {string} automationId
  * @param {string[]} [keepTriggerStepIds]
+ * @param {Pick<import('pg').PoolClient, 'query'>} [client]
  */
-async function deleteSchedulesExcept(automationId, keepTriggerStepIds = []) {
-    await initDB();
+async function deleteSchedulesExcept(automationId, keepTriggerStepIds = [], client) {
+    if (!client) await initDB();
     const keep = Array.isArray(keepTriggerStepIds) ? keepTriggerStepIds.filter(Boolean) : [];
-    await run(
+    await (client || pool).query(
         `DELETE FROM automation_schedules
           WHERE automation_id = $1
             AND NOT (trigger_step_id = ANY($2::text[]))`,
@@ -113,46 +115,47 @@ async function listSchedulesForAutomation(automationId) {
  * @returns {Promise<Array<{ automation: ReturnType<typeof rowToAutomation>, schedule: ReturnType<typeof rowToSchedule> }>>}
  * @param {string} instanceId
  * @param {number} [limit]
+ * @param {string[]} [deferred]
  */
-async function claimDueSchedules(instanceId, limit = 20) {
+async function claimDueSchedules(instanceId, limit = 20, deferred = []) {
     await initDB();
     return withTransaction(async (client) => {
         const sel = await client.query(
             `SELECT s.*
                FROM automation_schedules s
                JOIN automations a ON a.id = s.automation_id
-              WHERE a.is_active = TRUE
+              WHERE a.is_active = TRUE AND a.deleted_at IS NULL
                 AND a.is_draft = FALSE
                 AND s.next_run_at IS NOT NULL
                 AND s.next_run_at <= NOW()
-                AND (a.last_status IS NULL OR a.last_status != 'running')
-              ORDER BY s.next_run_at ASC
+                AND a.last_status IS DISTINCT FROM 'running'
+                AND a.id <> ALL($2::text[])
+                AND NOT EXISTS (
+                    SELECT 1 FROM automation_schedules earlier
+                     WHERE earlier.automation_id = s.automation_id
+                       AND (earlier.next_run_at, earlier.trigger_step_id) < (s.next_run_at, s.trigger_step_id)
+                )
+              ORDER BY s.next_run_at ASC, s.trigger_step_id ASC, s.id ASC
               LIMIT $1
-              FOR UPDATE OF s SKIP LOCKED`,
-            [limit],
+              FOR UPDATE OF a, s SKIP LOCKED`,
+            [limit, deferred],
         );
         if (sel.rows.length === 0) {
-            await client.query('COMMIT');
             return [];
         }
-        // One schedule per automation per tick — the earliest.
-        const firstByAutomation = new Map();
-        for (const r of sel.rows) {
-            if (!firstByAutomation.has(r.automation_id)) firstByAutomation.set(r.automation_id, r);
-        }
-        const automationIds = [...firstByAutomation.keys()];
+        const automationIds = sel.rows.map(r => r.automation_id);
         const upd = await client.query(
             `UPDATE automations
                 SET last_status = 'running',
                     running_instance_id = $1,
                     running_started_at = NOW()
-              WHERE id = ANY($2::text[])
+              WHERE id = ANY($2::text[]) AND is_active AND NOT is_draft AND deleted_at IS NULL
                 AND (last_status IS NULL OR last_status != 'running')
               RETURNING *`,
             [instanceId, automationIds],
         );
         const claimedAutomations = new Map(upd.rows.map(r => [r.id, r]));
-        const claimedScheduleIds = [...firstByAutomation.values()]
+        const claimedScheduleIds = sel.rows
             .filter(s => claimedAutomations.has(s.automation_id))
             .map(s => s.id);
         if (claimedScheduleIds.length) {
@@ -163,32 +166,10 @@ async function claimDueSchedules(instanceId, limit = 20) {
                 [instanceId, claimedScheduleIds],
             );
         }
-        return [...firstByAutomation.values()]
+        return sel.rows
             .filter(s => claimedAutomations.has(s.automation_id))
             .map(s => ({ automation: rowToAutomation(claimedAutomations.get(s.automation_id)), schedule: rowToSchedule(s) }));
     });
-}
-
-/**
- * Move a schedule row to its next slot after a run (or a skipped claim).
- * `nextRunAt: null` parks the row: it will not be claimed again until a save
- * or activation re-arms it.
- * @param {string} id
- * @param {{ nextRunAt?: Date | string | null, lastRunAt?: Date | string | null, lastStatus?: string | null }} [opts]
- */
-async function advanceSchedule(id, { nextRunAt = null, lastRunAt = null, lastStatus = null } = {}) {
-    await initDB();
-    await run(
-        `UPDATE automation_schedules
-            SET next_run_at = $2,
-                last_run_at = COALESCE($3, last_run_at),
-                last_status = COALESCE($4, last_status),
-                running_instance_id = NULL,
-                claimed_at = NULL,
-                updated_at = NOW()
-          WHERE id = $1`,
-        [id, nextRunAt ? new Date(nextRunAt).toISOString() : null, lastRunAt ? new Date(lastRunAt).toISOString() : null, lastStatus],
-    );
 }
 
 /** Clear claim markers older than two hours — cosmetic; the automations reaper is what unblocks re-claiming. */
@@ -207,6 +188,5 @@ module.exports = {
     deleteSchedulesExcept,
     listSchedulesForAutomation,
     claimDueSchedules,
-    advanceSchedule,
     reapStaleScheduleClaims,
 };

@@ -1,3 +1,4 @@
+import type { SaveStepPatch } from './ndv/useStepPatchSave';
 import type { FollowedRunLike } from './approvals/PausedApprovalBar';
 import type { UpstreamNode, UpstreamDefinition } from './mapping/upstream/upstream.types';
 import type { RunStepRow } from './flow/types';
@@ -26,6 +27,7 @@ export interface NodeDetailViewProps {
     definition: UpstreamDefinition | null;
     rootDefinition?: UpstreamDefinition | null;
     blocksCatalog?: BlockCatalogEntry[];
+    onPatchStep?: SaveStepPatch;
     onSaveStep: ((next: unknown) => Promise<unknown> | unknown) | null;
     onRenameBinding?: ((base: string, from: string, to: string) => number | undefined) | null;
     onInsertStepBefore?: ((stepId: string, step: PlacedStep) => boolean | void) | null;

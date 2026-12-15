@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import type { RunRowData, RunStepRecord } from '@/api/queries/automation/runs';
+import type { RunRowData, RunStepRecord, RunStepsPayload } from '@/api/queries/automation/runs';
 import { useRun, useRunSteps } from '@/api/queries/automation/runs';
 import { buildRunStepLabelMap, buildRunStepMap, runStepLabel } from '../flow/displayHelpers';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -7,7 +7,11 @@ import useRerunFromStep from '@/hooks/automationBuilder/useRerunFromStep';
 import type { RerunSideEffect } from '@/api/queries/automation/rerun';
 import { useBuilderConfirm } from '../BuilderConfirmContext';
 import { runStepTypeMap } from './bindingMisses';
+import { isPreview } from './retryPrompt';
+import { runPhase } from './runPhase';
 import { latestSteps } from './runIo';
+import { mayEditRun } from '@/api/queries/automation/runAccess';
+import RunLoadFailure from './RunLoadFailure';
 import RunDetailHeader from './RunDetailHeader';
 import RunTimeline from './RunTimeline';
 import RunIo from './RunIo';
@@ -27,10 +31,20 @@ interface RunDetailProps {
 }
 
 /** The step the right side shows: the picked one, else the last that produced something. */
-function focusStep(rows: RunStepRecord[], selectedStepId: string | null): RunStepRecord | null {
+function focusStep(rows: RunStepRecord[], selectedStepId: string | null, run: RunRowData): RunStepRecord | null {
+    const stopped = run.status === 'error' || run.status === 'failed';
+    const needsReview = stopped || run.outcome?.code === 'partial';
+    const target = run.awaitingStepId || (needsReview ? run.outcome?.params?.stepId : null);
     return rows.find(s => s.stepId === selectedStepId)
+        || rows.find(s => s.stepId === target)
+        || rows.find(s => s.status?.startsWith('awaiting'))
+        || (stopped && [...rows].reverse().find(s => s.status === 'error' || s.status === 'failed'))
         || [...rows].reverse().find(s => s.output != null || s.error)
         || rows[rows.length - 1] || null;
+}
+
+function hiddenRunData(run: RunRowData, steps: RunStepsPayload | undefined) {
+    return !!run.dataHidden || !steps || steps.steps.some(s => s.dataHidden);
 }
 
 /** One run: the sentence, how it came about, and every step's in and out. */
@@ -40,15 +54,54 @@ export default function RunDetail({
     const runQuery = useRun(runId, active);
     const stepsQuery = useRunSteps(runId, active);
     const run: RunRowData = { ...(seed || {}), ...(runQuery.data || {}), id: runId };
-    const steps = useMemo(() => stepsQuery.data?.steps || [], [stepsQuery.data]);
-    const definition = stepsQuery.data?.definition ?? null;
+    const hidden = stepsQuery.isError || hiddenRunData(run, stepsQuery.data);
+    const { t } = useTranslation();
+    // A URL can outlive a permission grant, or pair a run with a different
+    // automation. Neither case may reuse the previous cached step data.
+    const unavailable = runQuery.error || (run.automationId && run.automationId !== automationId ? 'different' : null);
+    if (unavailable) {
+        return <RunLoadFailure issue={unavailable} onBack={onClose} onRetry={() => {
+            void runQuery.refetch();
+            void stepsQuery.refetch();
+        }} />;
+    }
+    return (
+        <div className="h-full min-h-0 min-w-0 flex flex-col text-xs @container/rundetail">
+            <RunDetailHeader
+                automationId={automationId}
+                run={run}
+                onOpenRun={onOpenRun}
+                onOpenEditor={onOpenEditor}
+                onClose={onClose}
+                onCompare={onCompare}
+                dataHidden={hidden || !runQuery.data}
+                selectedStepId={selectedStepId}
+            />
+            {stepsQuery.error ? <RunLoadFailure issue={stepsQuery.error} onRetry={() => { void stepsQuery.refetch(); }} />
+                : !stepsQuery.data || !runQuery.data ? <p role="status" className="p-5 text-[var(--text-secondary)]">{t('automation_canvas.loading_run', 'Loading run details…')}</p>
+                : <RunSteps run={run} automationId={automationId} data={stepsQuery.data}
+                    canEdit={!hidden && mayEditRun(run)} selectedStepId={selectedStepId}
+                    onSelectStep={onSelectStep} onOpenRun={onOpenRun} onViewCanvas={onViewCanvas} onOpenEditor={onOpenEditor} />}
+        </div>
+    );
+}
+
+type StepsProps = Pick<RunDetailProps, 'automationId' | 'selectedStepId' | 'onSelectStep' | 'onOpenRun' | 'onViewCanvas' | 'onOpenEditor'> & {
+    canEdit: boolean;
+    data: RunStepsPayload;
+    run: RunRowData;
+};
+
+function RunSteps({ run, data, canEdit, automationId, selectedStepId, onSelectStep, onOpenRun, onViewCanvas, onOpenEditor }: StepsProps) {
+    const { t } = useTranslation();
+    const runId = run.id;
+    const steps = data.steps;
+    const definition = data.definition ?? null;
     const labelById = useMemo(() => buildRunStepLabelMap(definition), [definition]);
     const stepById = useMemo(() => buildRunStepMap(definition), [definition]);
     const typeById = useMemo(() => runStepTypeMap(definition), [definition]);
     const rows = useMemo(() => latestSteps(steps), [steps]);
-    const step = focusStep(rows, selectedStepId);
-
-    const { t } = useTranslation();
+    const step = focusStep(rows, selectedStepId, run);
     const confirm = useBuilderConfirm() as (opts: Record<string, unknown>) => Promise<boolean>;
     const labelOf = useCallback((id: string) => String(runStepLabel(labelById, id)), [labelById]);
     const confirmSideEffects = useCallback((effects: RerunSideEffect[]) => confirm({
@@ -79,38 +132,34 @@ export default function RunDetail({
     });
     const pickStep = useCallback((sid: string | null) => { clearError(); onSelectStep(sid); }, [clearError, onSelectStep]);
 
+    const resume = canEdit && !isPreview(run) && runPhase(run).terminal ? (sid: string) => { void rerun(sid, runId); } : undefined;
     return (
-        <div className="h-full min-h-0 flex flex-col text-xs @container/rundetail">
-            <RunDetailHeader
-                automationId={automationId}
+        <div className="flex-1 min-h-0 grid grid-cols-1 @[670px]/rundetail:grid-cols-[clamp(240px,32%,320px)_minmax(0,1fr)] overflow-y-auto @[670px]/rundetail:overflow-visible">
+            <RunTimeline
+                key={run.id}
                 run={run}
-                onOpenRun={onOpenRun}
-                onOpenEditor={onOpenEditor}
-                onClose={onClose}
-                onCompare={onCompare}
-                dataHidden={stepsQuery.isError}
+                steps={steps}
+                definition={definition}
+                selectedStepId={step?.stepId || null}
+                onSelectStep={pickStep}
+                onViewCanvas={onViewCanvas}
+                onRerunFromStep={resume}
+                rerunBusyStepId={busyStepId}
+                rerunError={rerunError}
             />
-            <div className="flex-1 min-h-0 grid grid-cols-1 @[720px]/rundetail:grid-cols-[320px_minmax(0,1fr)] overflow-y-auto @[720px]/rundetail:overflow-visible">
-                <RunTimeline
-                    run={run}
-                    steps={steps}
-                    definition={definition}
-                    selectedStepId={step?.stepId || null}
-                    onSelectStep={pickStep}
-                    onViewCanvas={onViewCanvas}
-                    onRerunFromStep={(sid) => { void rerun(sid, runId); }}
-                    rerunBusyStepId={busyStepId}
-                    rerunError={rerunError}
-                />
-                <RunIo
-                    automationId={automationId}
-                    step={step}
-                    label={step ? String(runStepLabel(labelById, step.stepId)) : ''}
-                    stepDef={step ? stepById.get(step.stepId) ?? null : null}
-                    labelById={labelById}
-                    typeById={typeById}
-                />
-            </div>
+            <RunIo
+                key={`${run.id}:${step?.stepId}`}
+                automationId={canEdit ? automationId : null}
+                onOpenEditor={canEdit ? onOpenEditor : undefined}
+                onRetry={resume}
+                busy={!!busyStepId}
+                readOnly={!canEdit}
+                step={step}
+                label={step ? String(runStepLabel(labelById, step.stepId)) : ''}
+                stepDef={step ? stepById.get(step.stepId) ?? null : null}
+                labelById={labelById}
+                typeById={typeById}
+            />
         </div>
     );
 }

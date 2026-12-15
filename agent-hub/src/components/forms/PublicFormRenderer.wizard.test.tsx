@@ -113,7 +113,7 @@ describe('info', () => {
     it('is never part of the submission', async () => {
         const { send, onSubmit } = setup([{ name: 'intro', type: 'info', content: 'Hello' }, { name: 'x', type: 'text', label: 'Anything' }]);
         await send();
-        expect(Object.keys(onSubmit.mock.calls[0][0]).sort()).toEqual(['website_url', 'x']);
+        expect(Object.keys(onSubmit.mock.calls[0][0]).sort()).toEqual(['x']);
     });
 
     it('also shows on the closing page', () => {

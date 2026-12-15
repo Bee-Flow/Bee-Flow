@@ -34,7 +34,7 @@ before(async () => {
             started_at TIMESTAMPTZ DEFAULT NOW(), connections_mode TEXT
         );
         CREATE TABLE automation_run_steps (
-            run_id TEXT, step_id TEXT, parent_step_id TEXT, step_type TEXT, status TEXT, attempts INT DEFAULT 1,
+            run_id TEXT, step_id TEXT, parent_step_id TEXT, step_type TEXT, status TEXT, skipped_reason TEXT, attempts INT DEFAULT 1,
             started_at TIMESTAMPTZ DEFAULT NOW()
         );
         CREATE TABLE automation_versions (automation_id TEXT, version INT, definition_json JSONB, saved_at TIMESTAMPTZ DEFAULT NOW());

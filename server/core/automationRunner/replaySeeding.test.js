@@ -21,10 +21,11 @@ const STEPS = {
     'r-caller': [{ runId: 'r-caller', stepId: 's1', stepType: 'set', status: 'success', attempts: 1, output: { v: 'from-starter' } }],
     'r-own': [{ runId: 'r-own', stepId: 's1', stepType: 'set', status: 'success', attempts: 1, output: { v: 'from-owner' } }],
 };
-preloadStubs(require, { '../../stores/automationStore': {
+const store = {
     getRunsForAutomation: async () => RUNS.map(r => ({ ...r })),
     getRunSteps: async (id) => (STEPS[id] || []).map(s => ({ ...s })),
-} });
+};
+preloadStubs(require, { '../../stores/automationStore': store });
 const { seedReplayState } = require('./replaySeeding');
 after(() => { setImmediate(() => process.exit(process.exitCode || 0)); });
 
@@ -45,4 +46,11 @@ test('the starter replays their own run (it is the newest, so it wins)', async (
 test('with no viewer named the caller-mode run is left out', async () => {
     const { runsWindow } = await seedReplayState('a1', 1, stepIdFor, {});
     assert.deepStrictEqual(runsWindow.map(r => r.id), ['r-own']);
+});
+
+test('a missing history read never turns into permission to re-run the upstream steps', async t => {
+    t.mock.method(store, 'getRunSteps', async () => { throw new Error('step results offline'); });
+    await assert.rejects(seedReplayState('a1', 1, stepIdFor, {}), /step results offline/);
+    t.mock.method(store, 'getRunsForAutomation', async () => { throw new Error('runs offline'); });
+    await assert.rejects(seedReplayState('a1', 1, stepIdFor, {}), /runs offline/);
 });

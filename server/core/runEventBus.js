@@ -1,12 +1,9 @@
 // @typecheck
 /**
- * In-process event bus for automation run lifecycle (§10 scaffolding).
+ * In-process event bus for automation run lifecycle.
  *
- * Emits structured events the SSE per-run route (`/runs/:id/stream`)
- * and the activity dashboard's org stream subscribe to. Phase 2 wires
- * the runner itself to publish; until then this module is import-safe
- * — nothing fires events yet, but consumers can already subscribe and
- * the contract is fixed.
+ * Internal consumers can subscribe to all runs. Personal streams are
+ * indexed by participant so a busy workflow never wakes unrelated tabs.
  *
  * Events:
  *   run.started        { runId, automationId, triggerKind }
@@ -16,21 +13,50 @@
  *   step.finished      { runId, stepId, status, durationMs }
  *   step.heartbeat     { runId, stepId, at } — emitted every <30s while running
  *
- * Single Node EventEmitter is fine for now; once multi-pod fan-out is
- * needed it'll be backed by Postgres LISTEN/NOTIFY (the public API
- * stays the same — `on(event, handler)`).
+ * Each process reports its own runs; clients reconcile with stored state.
  */
 
 const { EventEmitter } = require('events');
 
 const bus = new EventEmitter();
-bus.setMaxListeners(200); // SSE clients add up; raise the cap
+const lifecycle = new Set(['run.started', 'run.finished', 'run.failed', 'step.started', 'step.finished', 'step.heartbeat']);
+/** @type {Map<string, Set<(event: RunEvent) => void>>} */
+const byUser = new Map();
+
+/**
+ * @param {string} userId
+ * @param {(event: RunEvent) => void} handler
+ */
+function onUserRunEvent(userId, handler) {
+    if (!userId) return () => {};
+    const listeners = byUser.get(userId) || new Set();
+    byUser.set(userId, listeners);
+    listeners.add(handler);
+    return () => {
+        listeners.delete(handler);
+        if (!listeners.size && byUser.get(userId) === listeners) byUser.delete(userId);
+    };
+}
+
+function deliver(userId, event) {
+    const listeners = byUser.get(userId);
+    if (!listeners) return;
+    for (const handler of [...listeners]) {
+        try { handler(event); }
+        catch (err) { require('../utils/bestEffort').bestEffort('core/runEventBus:deliver', err); }
+    }
+}
 
 /**
  * @param {string | symbol} type
  */
 function emitRunEvent(type, payload) {
-    bus.emit(type, { type, at: new Date().toISOString(), ...payload });
+    const event = { at: new Date().toISOString(), ...payload, type };
+    if (event.userId && typeof type === 'string' && lifecycle.has(type)) {
+        deliver(event.userId, event);
+        if (event.startedByUserId && event.startedByUserId !== event.userId) deliver(event.startedByUserId, event);
+    }
+    bus.emit(type, event);
 }
 
 /**
@@ -46,7 +72,7 @@ function onAny(handler) {
      * @param {string} _type
      */
     const wrap = (_type) => (payload) => handler(payload);
-    const types = ['run.started', 'run.finished', 'run.failed', 'step.started', 'step.finished', 'step.heartbeat'];
+    const types = [...lifecycle];
     const wrappers = types.map(t => {
         const w = wrap(t);
         bus.on(t, w);
@@ -92,11 +118,11 @@ function emitRunClosed(run, end) {
     }
 }
 
-module.exports = { emitRunEvent, emitRunClosed, onRunEvent, onAny };
+module.exports = { emitRunEvent, emitRunClosed, onRunEvent, onAny, onUserRunEvent };
 
 /**
  * What a handler receives: the emitted payload plus `type` and `at`.
- * @typedef {{ type: string, at: string, runId?: string, automationId?: string, userId?: string, triggerKind?: string,
+ * @typedef {{ type: string, at: string, runId?: string, automationId?: string, userId?: string, startedByUserId?: string, triggerKind?: string,
  *   stepId?: string, stepType?: string, status?: string, durationMs?: number, errorClass?: string,
  *   error?: string }} RunEvent
  */

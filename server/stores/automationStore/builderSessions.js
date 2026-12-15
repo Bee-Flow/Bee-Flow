@@ -140,9 +140,8 @@ async function setBuilderSession(automationId, userId, snapshot, { expectedVersi
 async function setBuilderSessionWith(client, automationId, userId, snapshot, {
     expectedVersion = null, trimBlock = 1, managedWrite = null, managedParts = null,
 } = {}) {
-    const trimmed = trimSnapshot(snapshot, { block: trimBlock }) || {};
     const cur = await client.query(
-        'SELECT user_id, builder_session, project_id FROM automations WHERE id = $1 FOR UPDATE',
+        'SELECT user_id, builder_session, project_id, definition_json FROM automations WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
         [automationId],
     );
     if (cur.rows.length === 0) return { ok: false, notFound: true };
@@ -158,6 +157,12 @@ async function setBuilderSessionWith(client, automationId, userId, snapshot, {
     if (expectedVersion != null && currentVersion !== expectedVersion) {
         return { ok: false, conflict: true, current: currentSnap };
     }
+    // A turn may finish after a visual edit. The snapshot can update the
+    // conversation but must not restore stale graph data on the next visit.
+    const saved = cur.rows[0].definition_json;
+    const draft = typeof saved === 'string' ? safeParse(saved, null) : saved;
+    const aligned = draft && snapshot?.draft ? { ...snapshot, draft } : snapshot;
+    const trimmed = trimSnapshot(aligned, { block: trimBlock }) || {};
     const next = { ...trimmed, version: currentVersion + 1 };
     await client.query(
         `UPDATE automations SET builder_session = $1::jsonb, updated_at = NOW() WHERE id = $2`,

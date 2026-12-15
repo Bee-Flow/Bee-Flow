@@ -199,13 +199,28 @@ const TRIGGER_PROMPT_NOTES = Object.freeze({
  */
 /** @type {Readonly<Record<string, string>>} */
 const PROVIDER_PROMPT_NOTES = Object.freeze({
-    nextcloud: [
-        'Delivery: Files, system tags, Calendar, Forms, Tables and Deck are pushed by the Bee Flow connector within seconds (webhook); file.new / file.changed, share.received, activity.new, notification.new and calendar.event.upcoming are read on a ~60 s poll and need no connector; Talk events come from the Bee Flow bot, which only sees conversations a moderator added it to; mail.new (Nextcloud Mail) is pushed when Mail synchronises, or read on the poll.',
-        'Whose events: a pushed event reaches the automations of the person who caused it; filter.includeColleagues:true also reacts to colleagues\' events, and only fires when the automation\'s owner can see the resource. file.tagged / file.untagged and file.copied / file.restored stay with the person who caused them; file.new / file.changed read the owner\'s activity feed and need no switch.',
-        'Nextcloud cannot tell us that something was shared (share.created has no producer): for "when a file is shared" offer a schedule + nextcloud_list_shares instead.',
-    ].join(' '),
+    nextcloud: 'Use only the events listed for this account. Check action availability separately before proposing a follow-up step.',
 });
 
-module.exports = { TRIGGER_PROMPT_NOTES, PROVIDER_PROMPT_NOTES };
+// Only mention delivery paths and tools for families the user can choose.
+// In particular a Calendar grant does not enable Files, Mail or Talk.
+/** @param {string[]} ids */
+function nextcloudDeliveryNotes(ids) {
+    const present = new Set(ids);
+    const notes = [];
+    const polled = ['file.new', 'file.changed', 'share.received', 'activity.new', 'notification.new', 'calendar.event.upcoming']
+        .filter(id => present.has(id));
+    if (polled.length) notes.push(`Polled without a connector (normally about once per minute): ${polled.join(', ')}.`);
+    if (ids.some(id => /^(calendar\.event\.(?!upcoming)|deck\.|tables\.|forms\.|file\.)/.test(id))) {
+        notes.push('Connector pushes normally reach the person who caused the event. Use filter.includeColleagues:true only where listed and only for resources the owner can see.');
+    }
+    if (present.has('file.tagged')) notes.push('Tags, copies and restores stay with the person who caused them. The activity feed needs no colleague switch.');
+    if (present.has('share.created')) notes.push('Nextcloud does not emit share.created. If available, suggest a schedule and nextcloud_list_shares.');
+    if (ids.some(id => id.startsWith('talk.'))) notes.push('Talk events come from the Bee Flow bot, which only sees conversations a moderator added it to.');
+    if (present.has('mail.new')) notes.push('Nextcloud Mail is pushed on synchronisation or read on the poll.');
+    return notes;
+}
+
+module.exports = { TRIGGER_PROMPT_NOTES, PROVIDER_PROMPT_NOTES, nextcloudDeliveryNotes };
 
 /** @typedef {{ group?: string, filters?: string[], more?: string[], fields?: string[], extraFields?: string[], note?: string, fullNote?: string }} TriggerNote */

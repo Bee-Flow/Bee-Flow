@@ -38,7 +38,7 @@ test('agentsFor asks the owner\'s catalog and fails open to null', async () => {
     assert.strictEqual(await down.agentsFor({}, 'owner'), null);
 });
 
-test('kbFindingsFor passes the organisation (value or lazy) and fails open to []', async () => {
+test('kbFindingsFor passes the organisation (value or lazy) and tolerates an unavailable check only in drafts', async () => {
     const seen = [];
     const fx = makeLiveSideEffects({ kbStepFindings: async (def, opts) => { seen.push(opts); return [{ code: 'kb.x' }]; } });
     assert.deepStrictEqual(await fx.kbFindingsFor({}, { orgId: 'org-1', userId: 'u1', stage: 'activate' }), [{ code: 'kb.x' }]);
@@ -50,7 +50,8 @@ test('kbFindingsFor passes the organisation (value or lazy) and fails open to []
     // An organisation that cannot be resolved is the check's own failure: open.
     assert.deepStrictEqual(await fx.kbFindingsFor({}, { orgId: async () => { throw new Error('no org'); }, userId: 'u1', stage: 'draft' }), []);
     const down = makeLiveSideEffects({ kbStepFindings: async () => { throw new Error('kb down'); } });
-    assert.deepStrictEqual(await down.kbFindingsFor({}, { orgId: 'org-1', userId: 'u1', stage: 'activate' }), []);
+    assert.deepStrictEqual(await down.kbFindingsFor({}, { orgId: 'org-1', userId: 'u1', stage: 'draft' }), []);
+    await assert.rejects(down.kbFindingsFor({}, { orgId: 'org-1', userId: 'u1', stage: 'activate' }), /kb down/);
 });
 
 function complianceFixture({ users = {}, reviewThrows = false, lookupThrows = false } = {}) {

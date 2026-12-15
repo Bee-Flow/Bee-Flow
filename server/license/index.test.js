@@ -75,9 +75,10 @@ const fakeUserStore = {
     _orgSubs: {},
     _consumerSubs: {},
     _limits: {},
+    _limitReads: 0,
     async getOrgSubscription(orgId) { return this._orgSubs[orgId] || null; },
     async getConsumerSubscription(userId) { return this._consumerSubs[userId] || null; },
-    async getEffectiveLimits(orgId) { return this._limits[orgId] || null; },
+    async getEffectiveLimits(orgId) { this._limitReads++; return this._limits[orgId] || null; },
 };
 
 // Intercept require('./store') and require('../stores/user/subscriptions') from
@@ -170,6 +171,21 @@ const now = Math.floor(Date.now() / 1000);
         'no grant and not in tier → feature stays gated');
     assert.strictEqual(await license.orgGrantsFeature(['org_grant'], 'voice_chat'), true);
     assert.strictEqual(await license.orgGrantsFeature(['org_unknown'], 'voice_chat'), false);
+    // An entitlement resolution can ask about many core features. Each
+    // candidate organisation is read once, with no cross-resolution state.
+    fakeUserStore._limitReads = 0;
+    const grants = new Map();
+    for (const feature of ['voice_chat', 'swarm', 'voice_chat']) {
+        const allowed = await license.orgGrantsFeature(['org_unknown', 'org_grant'], feature, grants);
+        assert.strictEqual(allowed, feature === 'voice_chat');
+    }
+    assert.strictEqual(await license.orgGrantsFeature(['org_unknown'], 'voice_chat', grants), false);
+    assert.strictEqual(fakeUserStore._limitReads, 2);
+    fakeUserStore._limits['org_grant'] = { allowed_features: [] };
+    assert.strictEqual(await license.orgGrantsFeature(['org_grant'], 'voice_chat', new Map()), false);
+    assert.strictEqual(fakeUserStore._limitReads, 3);
+    fakeUserStore._limits['org_grant'] = { allowed_features: ['voice_chat'] };
+
     const grantStatus = await license.getLicenseStatus({ organizationId: 'org_grant' });
     assert.ok(grantStatus.features.includes('voice_chat'), 'granted feature surfaces in /license/status.features');
     assert.ok(grantStatus.features.includes('chat_basic'), 'tier features remain alongside grants');

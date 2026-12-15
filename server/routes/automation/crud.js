@@ -42,7 +42,9 @@ const { ownerOnlyRefusal } = require('../../automation/ownerOnlyFields');
 // Handoff 5, sharing and roles: one answer to "may this caller do that with
 // this automation" (automation/access.js). Owner first and free; org admins with
 // manage_automations and people/groups the automation is shared with after.
-const { projectForViewer, groupsOf } = require('../../automation/access');
+const { editorDraft, ExpectedRevision } = require('../../usecases/automation/editorDraft');
+const { draftRevision, assertCurrentDraft } = require('../../shared/automation/draftRevision');
+const { projectForViewer, roleSatisfies, shareAudience } = require('../../automation/access');
 const trashHandlers = makeTrashHandlers({
     store: automationStore,
     access: automationAccess,
@@ -179,6 +181,7 @@ const CreateAutomationBody = z.preprocess((body) => {
 const FOLDER_TEXT = 'folderId is the id of a folder, or null to move it back to the top level.';
 const ICON_TEXT = 'icon is the name of an icon (letters, digits and dashes, at most 40 characters), or null for the default.';
 const UpdateAutomationBody = z.object({
+    expectedRevision: ExpectedRevision,
     // The automation's own symbol (a lucide icon name). Null resets it.
     icon: worded(ICON_TEXT).trim().max(40, ICON_TEXT).regex(/^[A-Za-z][A-Za-z0-9-]*$/, ICON_TEXT).nullish(),
     title: worded(TITLE_TEXT).trim().min(1, TITLE_TEXT).optional(),
@@ -199,12 +202,12 @@ const UpdateAutomationBody = z.object({
  */
 async function sharedWithCaller(req) {
     try {
-        const me = await require('../../stores/userStore').getUser(req.session.user.id);
-        if (!me?.organizationId) return [];
-        const rows = await automationStore.listAutomationsSharedWithUser(me.id, {
-            orgId: me.organizationId, groupIds: groupsOf(me),
-        });
-        return (rows || []).map(r => projectForViewer(r, { role: r.myRole, via: 'share', ...(r.runShare ? { runShare: true } : {}) }));
+        const userId = req.session.user.id;
+        const audience = await shareAudience(userId);
+        if (!audience) return [];
+        const rows = await automationStore.listAutomationsSharedWithUser(userId, audience);
+        return (rows || []).filter(r => roleSatisfies(r.myRole, 'run'))
+            .map(r => projectForViewer(r, { role: r.myRole, via: 'share', ...(r.runShare ? { runShare: true } : {}) }));
     } catch (e) {
         log.warn('[automation list] shared automations unavailable:', /** @type {Error} */ (e).message);
         return [];
@@ -214,7 +217,7 @@ async function sharedWithCaller(req) {
 const byUpdatedDesc = (x, y) => String(y?.updatedAt || '').localeCompare(String(x?.updatedAt || ''));
 
 router.get('/', validate({ query: ListQuery }), async (req, res) => {
-    const own = await automationStore.getAutomationsForUser(req.session.user.id);
+    const own = await automationStore.getAutomationsForUser(req.session.user.id, { library: true });
     const list = (own || []).map(a => projectForViewer(a, { role: 'owner', via: 'owner' }));
 
     const { triggerProvider, triggerEvent } = req.query;
@@ -328,7 +331,7 @@ router.post('/', validate({ body: CreateAutomationBody }), async (req, res) => {
     // "create from chat"), knowledge-base links and all. Reported, not
     // enforced: the row lands as a draft and activation is the gate.
     const kbWarnings = await kbFindingsFor(definition, req, userId, 'draft');
-    res.json({ automation: a, answers, ...(kbWarnings.length ? { warnings: kbWarnings } : {}) });
+    res.json({ automation: { ...a, draftRevision: draftRevision(a) }, answers, ...(kbWarnings.length ? { warnings: kbWarnings } : {}) });
 });
 
 // Folders, forms, templates and import: literal first segments, so they are
@@ -350,7 +353,7 @@ router.get('/:id', async (req, res) => {
     if (coworkOwned) return res.status(404).json(coworkOwned);
     // A run-only caller gets the triggers and no steps, so no summary either.
     const summary = access.role === 'run' ? null : summariseDefinition(a.definition || {}).summary;
-    res.json({ automation: projectForViewer(a, access), summary, managed: await managedOf(a) });
+    res.json({ automation: editorDraft(a, access), summary, managed: await managedOf(a) });
 });
 
 /**
@@ -432,6 +435,10 @@ router.put('/:id', validate({ body: UpdateAutomationBody }), async (req, res) =>
     if (!existing) return res.status(404).json({ error: 'Not found' });
     const access = await automationAccess.guard(req, res, existing, 'edit');
     if (!access) return;
+    // Fast refusal before validation and any supporting writes. Check again
+    // under the store lock, even on legacy requests without a precondition.
+    assertCurrentDraft(existing, req.body.expectedRevision);
+    const expectedRevision = req.body.expectedRevision ?? draftRevision(existing);
     const ownerId = existing.userId || userId;
     // The sidebar folder and whose connections runs use are the owner's calls.
     const ownerOnly = ownerOnlyRefusal({ body: req.body, existing, role: access.role, userId });
@@ -580,7 +587,7 @@ router.put('/:id', validate({ body: UpdateAutomationBody }), async (req, res) =>
     }
     // `false` when nothing was left to write (a live automation's schedule
     // columns only, stripped above): the row stands as it was.
-    const updated = (await automationStore.updateAutomation(req.params.id, updates, userId, { allowConnectionsChange: access.role === 'owner' })) || existing;
+    const updated = (await automationStore.updateAutomation(req.params.id, updates, userId, { allowConnectionsChange: access.role === 'owner', expectedRevision })) || existing;
 
     // A trigger switched TO `form` needs its public page; one switched away
     // keeps its row, exactly as before — the page survives so the old link
@@ -644,7 +651,7 @@ router.put('/:id', validate({ body: UpdateAutomationBody }), async (req, res) =>
         }
     }
 
-    res.json({ automation: projectForViewer(updated, access), warnings: saveWarnings, ...(answers ? { answers } : {}) });
+    res.json({ automation: editorDraft(updated, access), warnings: saveWarnings, ...(answers ? { answers } : {}) });
 });
 
 // Into the trash, not gone: switched off, remote subscriptions revoked, runs
@@ -662,34 +669,32 @@ router.post('/:id/restore', validate({ body: bodyOf({}, 'Restoring an automation
 // only with the questions it could not (automation/aiActCheck.gateRefusal).
 const aiActState = require('../../automation/aiActAuto').defaultAiActAuto().gateState;
 
-router.post('/:id/activate', validate({ body: bodyOf({}, 'Switching an automation on') }), (req, res) =>
+router.post('/:id/activate', validate({ body: bodyOf({ expectedRevision: ExpectedRevision }, 'Switching an automation on') }), (req, res) =>
     activateAutomation(req, res, { agentsFor, kbFindingsFor, wakeComplianceReview, access: automationAccess, aiActState }));
 
 // "Make vN live" (handoff 5): the working copy becomes the live version.
 // Body `{ version? }` — the version the person reviewed (409 if it moved on).
 const PublishBody = z.preprocess((v) => (v === undefined || v === null ? {} : v), z.object({
+    expectedRevision: ExpectedRevision,
     version: z.number({ error: typeError({ invalid: 'version is the version number you reviewed.' }) })
         .int('version is a whole number.').positive('version is a whole number.').optional(),
 }).strict());
 router.post('/:id/publish', validate({ body: PublishBody }), (req, res) =>
     publishAutomation(req, res, { agentsFor, kbFindingsFor, wakeComplianceReview, ensureFormPages, access: automationAccess, aiActState }));
 
-router.post('/:id/deactivate', validate({ body: bodyOf({}, 'Switching an automation off') }), async (req, res) => {
+router.post('/:id/deactivate', validate({ body: bodyOf({ expectedRevision: ExpectedRevision }, 'Switching an automation off') }), async (req, res) => {
     const a = await automationStore.getAutomation(req.params.id);
     if (!a) return res.status(404).json({ error: 'Not found' });
     const access = await automationAccess.guard(req, res, a, 'edit');
     if (!access) return;
 
-    // automation/goLive.deactivateCore: remote subscriptions revoked BEFORE
-    // the local rows are deleted (with the OWNER's connection), the row off,
-    // and compliance woken — switching OFF changes the posture too, and the
-    // same coalescing queue turns on-off-on-off into one review.
+    assertCurrentDraft(a, req.body?.expectedRevision);
     const { automation: u } = await deactivateCore({
         automation: a,
         actorId: req.session.user.id,
-        deps: { store: automationStore, revokeRemoteSubscriptions, wakeComplianceReview },
+        deps: { store: automationStore, expectedRevision: draftRevision(a), revokeRemoteSubscriptions, wakeComplianceReview },
     });
-    res.json({ automation: projectForViewer(u, access) });
+    res.json({ automation: u && editorDraft(u, access) });
 });
 
 /**

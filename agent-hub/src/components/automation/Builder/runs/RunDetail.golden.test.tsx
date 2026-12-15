@@ -112,6 +112,8 @@ describe('Mark as golden', () => {
         await waitFor(() => expect(calls.some(c => c.url.endsWith('/runs/run-1/steps'))).toBe(true));
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Mark as golden' })).toBeNull());
         expect(screen.queryByRole('button', { name: 'Compare with…' })).toBeNull();
+        expect((await screen.findByRole('alert')).textContent).toContain('access');
+        expect(screen.queryByRole('button', { name: 'Re-run from this step' })).toBeNull();
         // The rest of the header is still there.
         expect(screen.getByRole('button', { name: 'Copy link' })).toBeTruthy();
     });

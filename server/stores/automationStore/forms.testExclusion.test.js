@@ -96,3 +96,40 @@ test('AUTOMATION_FORM_TEST_LINK_DAYS: 14 days by default, 0 = never', () => {
     assert.strictEqual(testLinkExpiresAt(now, { AUTOMATION_FORM_TEST_LINK_DAYS: '0' }), null);
     assert.strictEqual(testLinkExpiresAt(now, { AUTOMATION_FORM_TEST_LINK_DAYS: 'soon' }).getTime(), now + 14 * 86_400_000);
 });
+
+test('directory reads omit workflow contents, a detail read pins the exact saved draft within the organisation', async () => {
+    const { draftRevision } = require('../../shared/automation/draftRevision');
+    const def = {
+        trigger: { id: 'primary', kind: 'form', form: { title: 'New questions', fields: [{ label: 'Private question' }] } },
+        triggers: [{ id: 'extra', kind: 'form', form: { title: 'Follow-up', collect: true } }],
+        steps: [{ id: 'private-step', type: 'note' }],
+    };
+    const live = { ...def, trigger: { ...def.trigger, form: { title: 'Published questions' } } };
+    await pg.query(`INSERT INTO automations (id, user_id, organization_id, title, definition_json,
+          live_definition_json, live_version, version, is_active, is_draft)
+          VALUES ('au2', 'owner', 'org1', 'Separate', $1::jsonb, $2::jsonb, 1, 2, TRUE, FALSE)`,
+    [JSON.stringify(def), JSON.stringify(live)]);
+    // Some old installations bind even the primary page by id.
+    await forms.ensureFormPage('au2', 'primary');
+    await forms.ensureFormPage('au2', 'extra');
+    const list = (await forms.listFormPagesForOrg('org1', 'tester')).filter(p => p.automationId === 'au2');
+    assert.equal(list.length, 2);
+    assert.doesNotMatch(JSON.stringify(list), /New questions|Private question|private-step|draftRevision/);
+    assert.equal(list.find(p => !p.triggerStepId).definition.trigger.form.title, 'Published questions');
+    assert.equal(list.find(p => p.triggerStepId === 'extra').definition.trigger.form.collect, true);
+    assert.deepEqual(await forms.listFormPagesForOrg('org2', 'other', 'au2'), []);
+    assert.deepEqual(await forms.listFormPagesForOrg(null, 'tester', 'au2'), []);
+    const detail = await forms.listFormPagesForOrg('org1', 'owner', 'au2');
+    assert.equal(detail.length, 2);
+    assert.deepEqual(detail.map(p => p.triggerStepId).sort(), ['extra', null]);
+    const original = await require('./automations').getAutomation('au2');
+    for (const page of detail) {
+        assert.equal(page.automationId, 'au2');
+        assert.deepEqual(page.definition, original.definition);
+        assert.equal(page.draftRevision, draftRevision(original));
+        assert.equal(page.version, 2);
+    }
+    await pg.query(`UPDATE automations SET definition_json=jsonb_set(definition_json, '{steps,0,x}', '12') WHERE id='au2'`);
+    const [changed] = await forms.listFormPagesForOrg('org1', 'owner', 'au2');
+    assert.notEqual(changed.draftRevision, detail[0].draftRevision, 'a layout edit must also invalidate the form');
+});

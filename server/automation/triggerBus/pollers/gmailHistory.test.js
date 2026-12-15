@@ -34,7 +34,7 @@ function fakeGmail(records, listCalls = []) {
                 },
             },
             messages: {
-                get: async () => { throw new Error('metadata not needed in this test'); },
+                get: async () => ({ data: { payload: { headers: [] } } }),
                 list: async () => ({ data: { messages: [] } }),
             },
             getProfile: async () => ({ data: { historyId: NEWEST } }),
@@ -51,6 +51,7 @@ let SUBS = [];
 let GMAIL = null;
 const dispatched = [];
 const fakeAutomationStore = {
+    commitEventBatch: require('../../../testUtils/observedPoll.mts').observePoll((_sub, ev) => dispatched.push(ev.payload)),
     getPollingSubscriptions: async () => SUBS,
     updateSubscription: async (id, updates) => {
         const row = SUBS.find(s => s.id === id);
@@ -68,13 +69,14 @@ const { runPollingPass, _setDepsForTests } = require('../../triggerBus');
 const { walkGmailHistory } = require('./gmailHistory');
 
 _setDepsForTests({
+    mayReadSource: async () => true,
     automationStore: fakeAutomationStore,
     userStore: () => ({ getUser: async () => ({ provider: 'local' }) }),
     automationAuth: () => ({
         buildUserAuth: async () => ({ accessToken: 'tok', refreshToken: null, oauthProvider: 'google', automationProviders: {} }),
     }),
     googleClient: () => ({ createGoogleApiClient: async () => GMAIL }),
-    dispatchToSubscription: () => (sub, ev) => { dispatched.push(ev.payload); },
+    gmailTools: () => ({ extractAttachments: () => [] }),
 });
 test.after(() => _setDepsForTests());
 

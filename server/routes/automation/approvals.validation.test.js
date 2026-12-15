@@ -233,3 +233,11 @@ test('a request for a second person is decided only by someone who holds the app
         secondPerson.setAppBuilderResolver(null);
     }
 });
+
+test('a vote belongs to the stage the person actually reviewed', async () => {
+    approvalExtra = { stage: 'second' };
+    const res = await dispatch({ method: 'POST', url: '/approvals/ap1/decide', body: { decision: 'approve', expectedStage: 'first' } });
+    assert.strictEqual(res.statusCode, 409);
+    assert.strictEqual(res.body.code, 'approval_changed');
+    assert.ok(!touched.some(t => t.what === 'decide'));
+});

@@ -110,7 +110,7 @@ before(() => {
         tableStore,
         limits: () => limits,
         getUser: async (id) => USERS[id] || null,
-        hasPermission: async () => false,
+        hasPermissionInOrg: async () => false,
     }));
 });
 after(async () => { await api.close(); });

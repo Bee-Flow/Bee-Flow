@@ -2,6 +2,7 @@ import { Folder } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useAutomationFoldersQuery } from '@/api/queries/automation/settings';
+import { displayAutomationTitle } from '../../libraryText';
 import { IconPicker as IconPickerJsx, StepIcon } from '../flow/stepIcons';
 import DescriptionSuggestion from './DescriptionSuggestion';
 import GeneralActions from './GeneralActions';
@@ -29,14 +30,16 @@ interface Props {
  */
 export default function GeneralSection({ automation, onSave, onAutomationChange, readOnly = false }: Props) {
     const { t } = useTranslation();
-    const [title, setTitle] = useState(automation?.title || '');
+    const raw = automation?.title;
+    const initialTitle = !raw || raw === 'Untitled automation' || raw === 'Untitled Step' ? '' : raw;
+    const [title, setTitle] = useState(initialTitle);
     const [description, setDescription] = useState(automation?.description || '');
     const typing = useRef({ title: false, description: false });
     const [error, setError] = useState<string | null>(null);
 
     // Pick up an outside change (the header rename, the AI builder) unless the
     // user is typing in that very field: their keystrokes win.
-    useEffect(() => { if (!typing.current.title) setTitle(automation?.title || ''); }, [automation?.title]);
+    useEffect(() => { if (!typing.current.title) setTitle(initialTitle); }, [initialTitle]);
     useEffect(() => { if (!typing.current.description) setDescription(automation?.description || ''); }, [automation?.description]);
 
     const save = async (patch: Record<string, unknown>) => {
@@ -67,10 +70,11 @@ export default function GeneralSection({ automation, onSave, onAutomationChange,
                     id="automation-settings-name"
                     className={FIELD}
                     value={title}
+                    placeholder={displayAutomationTitle(raw, t)}
                     onChange={(e) => { typing.current.title = true; setTitle(e.target.value); titleSave.schedule(e.target.value); }}
                     onBlur={() => {
                         titleSave.flush();
-                        if (!title.trim()) setTitle(automation?.title || '');
+                        if (!title.trim()) setTitle(initialTitle);
                     }}
                 />
 

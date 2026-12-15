@@ -120,7 +120,7 @@ export default function FlowletsPanel({
                         type="button"
                         onClick={() => onCreateLayer?.()}
                         title={t('automations.flowlets_panel.create_a_new_flowlet', 'Create a new flowlet')}
-                        className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[11px] font-medium bg-[var(--accent)] text-white hover:opacity-90"
+                        className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[11px] font-medium bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90"
                     >
                         <Plus size={12} /> {t('automations.flowlets_panel.create', 'Create')}
                     </button>

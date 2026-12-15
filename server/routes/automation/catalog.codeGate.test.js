@@ -53,6 +53,7 @@ mock(path.join(SERVER, 'automation/toolRegistry'), {
 });
 mock(path.join(SERVER, 'automation/sideEffectMap'), {
     isSideEffect: () => false,
+    isMemoisable: () => true,
     effectOf: () => 'reads',
 });
 mock(path.join(SERVER, 'automation/outputSchemas'), {

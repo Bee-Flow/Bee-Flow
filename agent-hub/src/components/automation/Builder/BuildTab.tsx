@@ -4,9 +4,11 @@
 // (build/buildTabTypes.ts); what it computes lives in build/useBuildTabModel.ts
 // and the pieces it draws in build/.
 import { useState } from 'react';
+import TriggerProviderPicker from './flow/TriggerProviderPicker';
 import AssistantColumn from './build/AssistantColumn';
 import BuildDiagramColumn from './build/BuildCanvas';
 import type { BuildTabProps } from './build/buildTabTypes';
+import useTranslation from '@/hooks/useTranslation';
 import { AutomationSummary } from './build/jsComponents';
 import { editsBesideLiveVersion } from './build/workingCopyNote';
 import useBuildTabModel from './build/useBuildTabModel';
@@ -52,13 +54,9 @@ export default function BuildTab(props: BuildTabProps) {
             {headerProps && (
                 <BuilderHeader {...headerProps} flush infoSlot={<BuildSummary p={props} />} />
             )}
-            {/* The ribbon STAYS while the drawer is open: it is how a step gets
-                added, and closing the editor to add one was the wrong trade
-                (2026-09-03). Collapsed it is one 48px row; the drawer caps
-                itself at calc(100% - 200px) and the canvas row keeps a 220px
-                minimum, so nothing is squeezed out. */}
-            {/* An empty automation already offers every trigger on the canvas.
-                Until a trigger exists there is no graph to drop a ribbon item on. */}
+            {/* Keep adding steps while editing. A new draft already shows
+                the trigger choices directly on the canvas. */}
+            {!readOnly && <CatalogStatus model={m} />}
             {!readOnly && <BuildRibbon p={props} m={m} />}
             <div className="relative flex flex-1 min-h-0">
                 {showChat && (
@@ -108,16 +106,36 @@ export default function BuildTab(props: BuildTabProps) {
     );
 }
 
+function CatalogStatus({ model: m }: { model: BuildTabModel }) {
+    return (
+        <>
+            {m.catalogError && (
+                <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-xs px-4 py-2">
+                    {m.t('automations.builder.catalog_failed', 'Could not load your apps and actions. Your steps are still here.')}
+                    <button type="button" onClick={m.retryCatalog} className="font-medium underline">
+                        {m.t('automations.library.retry', 'Try again')}
+                    </button>
+                </div>
+            )}
+            {m.picker && <TriggerProviderPicker {...m.picker} />}
+        </>
+    );
+}
+
 /** The header's "what this does" summary, of the flowlet when scoped into one. */
 function BuildSummary({ p }: { p: BuildTabProps }) {
+    const { t } = useTranslation();
     const { scopeKey, rootDef, state } = p;
     const layer = scopeKey ? rootDef?.layers?.[scopeKey] : null;
+    const description = typeof p.automation?.description === 'string' ? p.automation.description : '';
     return (
         <AutomationSummary
-            label={layer ? 'What this flowlet does' : 'What this automation does'}
+            label={layer
+                ? t('automations.header.summary_flowlet', 'What this flowlet does')
+                : t('automations.header.summary_automation', 'What this automation does')}
             text={layer
                 ? ((layer.description as string) || '')
-                : (state.summary || (rootDef?.description as string) || '')}
+                : (state.summary || (rootDef?.description as string) || description)}
         />
     );
 }

@@ -17,6 +17,7 @@
  * (server/routes/automation/versionHistory.js).
  */
 
+import { sampleLabel } from './automationsLanguage';
 import { daysAgo, minutesAgo } from './common';
 import { LOTTE, MARK, ME, CASEY, type DemoPerson } from './automationsPeople';
 import { demoDate } from '../demoClock';
@@ -72,15 +73,15 @@ const NEW_QUERY = 'from:(billing OR invoice OR receipt) newer_than:7d';
 const OLD_QUERY = 'from:(billing OR invoice) newer_than:7d';
 const OLD_RECIPIENT = 'finance@example.com';
 const NEW_RECIPIENT = 'finance-team@example.com';
-const OLD_PROMPT = 'Extract the line items from this invoice as JSON.';
-const NEW_PROMPT = 'Extract every billing line item from this invoice email as JSON: vendor, description, amount, currency, period. If it is not an…';
+const OLD_PROMPT = sampleLabel('Extract the vendor and the invoice total as JSON.');
+const NEW_PROMPT = sampleLabel('Extract the vendor and total on this invoice in euros. Return zero if there is no invoice.');
 
 const APPROVAL_STEP = {
     id: 'approve_summary',
     type: 'approval',
-    label: 'Ask finance to approve',
+    label: sampleLabel('Ask finance to approve'),
     assignee: CASEY.email,
-    prompt: 'This week’s AI/SaaS spend summary is ready. Send it to finance?',
+    prompt: sampleLabel('This week’s AI/SaaS spend summary is ready. Send it to finance?'),
 };
 
 /** v4 and later have the threshold; v3 and earlier had a person approve every report. */
@@ -93,9 +94,10 @@ function withApproval(current: FlowDef): FlowDef {
         { from: 'trg', to: 'search_invoices' },
         { from: 'search_invoices', to: 'read_each' },
         { from: 'read_each', to: 'total_per_vendor' },
-        { from: 'total_per_vendor', to: 'write_summary' },
+        { from: 'total_per_vendor', to: 'to_euros' },
+        { from: 'to_euros', to: 'write_summary' },
         { from: 'write_summary', to: 'approve_summary' },
-        { from: 'approve_summary', to: 'notify_finance', branch: 'approved' },
+        { from: 'approve_summary', to: 'notify_finance', label: 'approved' },
     ];
     delete def.runPolicy;
     return def;
@@ -105,9 +107,9 @@ function withApproval(current: FlowDef): FlowDef {
 function beforeV5(def: FlowDef): FlowDef {
     const out = clone(def);
     const search = out.steps.find(s => s.id === 'search_invoices');
-    if (search) search.params = { ...(search.params as Obj), query: OLD_QUERY };
+    if (search) search.inputs = { ...(search.inputs as Obj), query: { kind: 'literal', value: OLD_QUERY } };
     const post = out.steps.find(s => s.id === 'notify_finance');
-    if (post) post.to = OLD_RECIPIENT;
+    if (post) post.inputs = { ...(post.inputs as Obj), to: { kind: 'literal', value: OLD_RECIPIENT } };
     delete out.runPolicy;
     return out;
 }
@@ -115,8 +117,8 @@ function beforeV5(def: FlowDef): FlowDef {
 function withPrompt(def: FlowDef, prompt: string): FlowDef {
     const out = clone(def);
     const loop = out.steps.find(s => s.id === 'read_each');
-    const inner = (loop?.steps as Obj[] | undefined)?.find(s => s.id === 'extract_lines');
-    if (inner) inner.prompt = `${prompt}\n\n{{ steps.read_message.body }}`;
+    const inner = (loop?.body as Obj[] | undefined)?.find(s => s.id === 'extract_lines');
+    if (inner) inner.prompt = `${prompt}\n\n{{ steps.read_message.output.body }}`;
     return out;
 }
 
@@ -124,12 +126,12 @@ function spendReportVersions(current: FlowDef): VersionRecord[] {
     const v4 = beforeV5(current);
     const v3 = withApproval(v4);
     const v2 = withPrompt(v3, OLD_PROMPT);
-    const search = step('search_invoices', 2, 'Search AI/SaaS billing emails');
+    const search = step('search_invoices', 2, sampleLabel('Search AI/SaaS billing emails'));
     return [
         {
             id: 'ver_demo_sr_1', version: 1, savedAt: daysAgo(46), savedBy: ME, name: null,
             description: 'Created from template "Invoice spend summary"',
-            descriptionJson: [{ code: 'created_from_template', params: { template: 'Invoice spend summary', templateId: 'org-demo-spend' } }],
+            descriptionJson: [{ code: 'created_from_template', params: { template: sampleLabel('Invoice spend summary'), templateId: 'org-demo-spend' } }],
             runsBefore: { total: 2, failed: 0 }, definition: v2, changes: [],
         },
         {
@@ -137,42 +139,42 @@ function spendReportVersions(current: FlowDef): VersionRecord[] {
             description: 'Steps reordered',
             descriptionJson: [{ code: 'steps_reordered', params: {} }],
             runsBefore: null, definition: v2,
-            changes: [moved(step('approve_summary', 6, 'Ask finance to approve'), 'after "Post to finance"', 'after "Write the summary"')],
+            changes: [moved(step('approve_summary', 7, sampleLabel('Ask finance to approve')), sampleLabel('after "Post to finance"'), sampleLabel('after "Write the summary"'))],
         },
         {
-            id: 'ver_demo_sr_3', version: 3, savedAt: daysAgo(13), savedBy: CASEY, name: 'Approved by finance',
-            description: 'Instruction changed in "Extract billing line items"',
-            descriptionJson: [{ code: 'setting_changed', params: { setting: 'Instruction', settingKey: 'prompt', step: 'Extract billing line items' } }],
+            id: 'ver_demo_sr_3', version: 3, savedAt: daysAgo(13), savedBy: CASEY, name: sampleLabel('Approved by finance'),
+            description: 'Instruction changed in "Extract invoice total"',
+            descriptionJson: [{ code: 'setting_changed', params: { setting: sampleLabel('Instruction'), settingKey: 'prompt', step: sampleLabel('Extract invoice total') } }],
             runsBefore: { total: 3, failed: 0 }, liveSince: daysAgo(12), definition: v3,
-            changes: [setting(step('extract_lines', null, 'Read & extract each invoice › Extract billing line items'), ['prompt', 'Instruction', 'prompt'], [OLD_PROMPT, NEW_PROMPT])],
+            changes: [setting(step('extract_lines', null, sampleLabel('Read & extract each invoice › Extract invoice total')), ['prompt', sampleLabel('Instruction'), 'prompt'], [OLD_PROMPT, NEW_PROMPT])],
         },
         {
             id: 'ver_demo_sr_4', version: 4, savedAt: daysAgo(3), savedBy: ME, name: null,
             description: 'Step added: "Above €2,000 this week?"',
             descriptionJson: [
-                { code: 'step_added', params: { step: 'Above €2,000 this week?' } },
-                { code: 'step_removed', params: { step: 'Ask finance to approve' } },
+                { code: 'step_added', params: { step: sampleLabel('Above €2,000 this week?') } },
+                { code: 'step_removed', params: { step: sampleLabel('Ask finance to approve') } },
             ],
             runsBefore: null, definition: v4,
             changes: [
-                added(step('over_budget', 5, 'Above €2,000 this week?'), 'Condition'),
-                moved(step('write_summary', 6, 'Write the summary'), 'after "Sum totals per vendor"', 'after "Above €2,000 this week?"'),
-                removed(step('approve_summary', null, 'Ask finance to approve'), 'Approval'),
+                added(step('over_budget', 6, sampleLabel('Above €2,000 this week?')), 'Condition'),
+                moved(step('write_summary', 7, sampleLabel('Write the summary')), sampleLabel('after "Convert totals to euros"'), sampleLabel('after "Above €2,000 this week?"')),
+                removed(step('approve_summary', null, sampleLabel('Ask finance to approve')), 'Approval'),
             ],
         },
         {
             id: 'ver_demo_sr_5', version: 5, savedAt: minutesAgo(25), savedBy: ME, name: null,
             description: 'Search query changed in "Search AI/SaaS billing emails"',
             descriptionJson: [
-                { code: 'setting_changed', params: { setting: 'Search query', settingKey: 'query', step: 'Search AI/SaaS billing emails' } },
-                { code: 'setting_changed', params: { setting: 'Recipient', settingKey: 'to', step: 'Post to finance' } },
-                { code: 'settings_changed', params: { setting: 'Keep run history', settingKey: 'retentionDays' } },
+                { code: 'setting_changed', params: { setting: sampleLabel('Search query'), settingKey: 'query', step: sampleLabel('Search AI/SaaS billing emails') } },
+                { code: 'setting_changed', params: { setting: sampleLabel('Recipient'), settingKey: 'to', step: sampleLabel('Post to finance') } },
+                { code: 'settings_changed', params: { setting: sampleLabel('Keep run history'), settingKey: 'retentionDays' } },
             ],
             runsBefore: null, definition: clone(current),
             changes: [
-                setting(search, ['query', 'Search query', 'params.query'], [OLD_QUERY, NEW_QUERY]),
-                setting(step('notify_finance', 7, 'Post to finance'), ['to', 'Recipient', 'to'], [OLD_RECIPIENT, NEW_RECIPIENT]),
-                setting(step(null, null, 'Automation'), ['retentionDays', 'Keep run history', 'runPolicy.retentionDays'], ['30 days', '90 days']),
+                setting(search, ['query', sampleLabel('Search query'), 'inputs.query'], [OLD_QUERY, NEW_QUERY]),
+                setting(step('notify_finance', 8, sampleLabel('Post to finance')), ['to', sampleLabel('Recipient'), 'inputs.to'], [OLD_RECIPIENT, NEW_RECIPIENT]),
+                setting(step(null, null, sampleLabel('Automation')), ['retentionDays', sampleLabel('Keep run history'), 'runPolicy.retentionDays'], [sampleLabel('30 days'), sampleLabel('90 days')]),
             ],
         },
     ];
@@ -191,50 +193,50 @@ const changedIn = (setting: string, settingKey: string, stepLabel: string): Desc
     { code: 'setting_changed', params: { setting, settingKey, step: stepLabel } });
 
 function digestVersions(current: FlowDef): VersionRecord[] {
-    const send = step('send', 3, 'Email the team');
+    const send = step('send', 3, sampleLabel('Email the team'));
     const definition = current;
     return [
         row({ ...saved('ver_demo_dg_1', 1, daysAgo(90), MARK), entry: { code: 'created', params: {} }, description: 'Created', definition, runsBefore: { total: 6, failed: 0 } }),
         row({
-            ...saved('ver_demo_dg_2', 2, daysAgo(62), MARK), entry: changedIn('Instruction', 'prompt', 'Gather open actions'),
+            ...saved('ver_demo_dg_2', 2, daysAgo(62), MARK), entry: changedIn(sampleLabel('Instruction'), 'prompt', sampleLabel('Gather open actions')),
             description: 'Instruction changed in "Gather open actions"', definition, runsBefore: { total: 4, failed: 1 },
-            changes: [setting(step('gather', 2, 'Gather open actions'), ['prompt', 'Instruction', 'prompt'], ['List the open action items.', 'List the open action items from last week.'])],
+            changes: [setting(step('gather', 2, sampleLabel('Gather open actions')), ['prompt', sampleLabel('Instruction'), 'prompt'], [sampleLabel('List the open action items.'), sampleLabel('List the open action items from last week.')])],
         }),
         row({
-            ...saved('ver_demo_dg_3', 3, daysAgo(31), MARK), entry: { code: 'trigger_changed', params: { step: 'Mondays at 08:00' } },
+            ...saved('ver_demo_dg_3', 3, daysAgo(31), MARK), entry: { code: 'trigger_changed', params: { step: sampleLabel('Mondays at 08:00') } },
             description: 'Start changed', definition, name: 'Monday 08:00', liveSince: daysAgo(30), runsBefore: { total: 4, failed: 0 },
-            changes: [setting(step('trg', 1, 'Mondays at 08:00'), ['cron', 'Schedule', 'cron'], ['Mondays at 09:00', 'Mondays at 08:00'])],
+            changes: [setting(step('trg', 1, sampleLabel('Mondays at 08:00')), ['cron', 'Schedule', 'cron'], ['Mondays at 09:00', sampleLabel('Mondays at 08:00')])],
         }),
         row({
-            ...saved('ver_demo_dg_4', 4, daysAgo(6), ME), entry: { code: 'step_renamed', params: { step: 'Email the team', from: 'Send email' } },
+            ...saved('ver_demo_dg_4', 4, daysAgo(6), ME), entry: { code: 'step_renamed', params: { step: sampleLabel('Email the team'), from: 'Send email' } },
             description: 'Step renamed to "Email the team"', definition,
-            changes: [setting(send, ['label', 'Name', 'label'], ['Send email', 'Email the team'])],
+            changes: [setting(send, ['label', 'Name', 'label'], ['Send email', sampleLabel('Email the team')])],
         }),
         row({
-            ...saved('ver_demo_dg_5', 5, daysAgo(2), ME), entry: changedIn('Recipient', 'to', 'Email the team'),
+            ...saved('ver_demo_dg_5', 5, daysAgo(2), ME), entry: changedIn(sampleLabel('Recipient'), 'to', sampleLabel('Email the team')),
             description: 'Recipient changed in "Email the team"', definition,
-            changes: [setting(send, ['to', 'Recipient', 'to'], ['a.brooks@example.com', 'team@example.com'])],
+            changes: [setting(send, ['to', sampleLabel('Recipient'), 'inputs.to'], ['a.brooks@example.com', 'team@example.com'])],
         }),
     ];
 }
 
 function intakeVersions(current: FlowDef): VersionRecord[] {
     const withoutReview = clone(current);
-    withoutReview.steps = withoutReview.steps.filter(s => s.id !== 'ask_review');
-    withoutReview.edges = withoutReview.edges.filter(e => e.to !== 'ask_review');
+    withoutReview.steps = withoutReview.steps.filter(s => s.id !== 'ask_review' && s.id !== 'route');
+    withoutReview.edges = withoutReview.edges.filter(e => e.to !== 'ask_review' && e.to !== 'route');
     return [
         row({ ...saved('ver_demo_in_1', 1, daysAgo(12), LOTTE), entry: { code: 'created', params: {} }, description: 'Created', definition: withoutReview }),
         row({
-            ...saved('ver_demo_in_2', 2, daysAgo(11), LOTTE), entry: { code: 'step_added', params: { step: 'Ask the account manager to confirm' } },
+            ...saved('ver_demo_in_2', 2, daysAgo(11), LOTTE), entry: { code: 'step_added', params: { step: sampleLabel('Ask the account manager to confirm') } },
             description: 'Step added: "Ask the account manager to confirm"', definition: current,
-            changes: [added(step('ask_review', 4, 'Ask the account manager to confirm'), 'Approval')],
+            changes: [added(step('ask_review', 4, sampleLabel('Ask the account manager to confirm')), 'Approval')],
         }),
         row({
-            ...saved('ver_demo_in_3', 3, daysAgo(10), LOTTE), entry: changedIn('Instruction', 'prompt', 'Classify the document'),
+            ...saved('ver_demo_in_3', 3, daysAgo(10), LOTTE), entry: changedIn(sampleLabel('Instruction'), 'prompt', sampleLabel('Classify the document')),
             description: 'Instruction changed in "Classify the document"', definition: current,
             name: 'First live version', liveSince: daysAgo(10), runsBefore: { total: 9, failed: 0 },
-            changes: [setting(step('classify', 2, 'Classify the document'), ['prompt', 'Instruction', 'prompt'],
-                ['What kind of document is this?', 'Classify this document as one of: contract, id_document, invoice, other. Answer with one word.'])],
+            changes: [setting(step('classify', 2, sampleLabel('Classify the document')), ['prompt', sampleLabel('Instruction'), 'prompt'],
+                [sampleLabel('What kind of document is this?'), sampleLabel('Classify this document as one of: contract, id_document, invoice, other. Answer with one word.')])],
         }),
     ];
 }

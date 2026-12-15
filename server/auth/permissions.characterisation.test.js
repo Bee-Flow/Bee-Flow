@@ -155,7 +155,7 @@ test('export keys are exactly the monolith\'s, in order', () => {
         // The admin dashboard's organisation (auth/adminOrg.mts).
         'resolveAdminOrgId', 'requireAdminOrg', 'resolveChosenOrgId',
         // A permission in one organisation (auth/permissionGrants.mts).
-        'resolvePermissionsByOrg', 'hasPermissionInOrg',
+        'resolvePermissionsByOrg', 'resolveFreshAccountPermissions', 'hasPermissionInOrg',
         // The organisations the caller administers (auth/permissionsOrgGates.js).
         'resolveAdminOrgIds',
     ]);

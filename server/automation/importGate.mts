@@ -164,12 +164,18 @@ export async function noteActivated(automationId: string, store: GateStore = fac
     try { await store.markImportCleared(automationId); } catch (e) { noteFailure('automation/importGate:noteActivated', e); }
 }
 
+type DryOutcome = {code?: string; params?: {kind?: string}} | null;
+const needsWork = (outcome?: DryOutcome) => outcome?.code === 'partial' && outcome.params?.kind !== 'simulated';
+
 /**
  * After a dry run: a run that ended in `success` marks the version it ran.
  * A run of a definition that is not the saved one (the builder's preview of
  * a proposal) must not be passed here. Never throws.
  */
-export async function noteDryRun(automation: Automation | null | undefined, run: { status?: string; mode?: string; version?: number | null } | null | undefined, store: GateStore = facade()): Promise<void> {
+export async function noteDryRun(automation: Automation | null | undefined, run: { status?: string; mode?: string; version?: number | null; outcome?: DryOutcome } | null | undefined, store: GateStore = facade()): Promise<void> {
+    // A dry run cannot execute code that needs synthetic inputs. This
+    // expected limitation does not excuse a separate, real mapping miss.
+    if (needsWork(run?.outcome)) return;
     if (!automation?.id || !run || run.status !== 'success' || (run.mode && run.mode !== 'dry_run')) return;
     if (typeof store.markImportDryRunOk !== 'function') return;
     const version = run.version ?? automation.version;

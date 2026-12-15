@@ -4,14 +4,19 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { enteredTriggerLabel, errorClassLabel, runTitle, triggerLabel, type RunDefinitionLike } from './runLanguage';
 import { formatDuration, formatRelative, formatExpiry } from '../AutomationsStudio/historyUtils';
 import { RunStatusBadge, DryRunBadge } from '../AutomationsStudio/RunStatusBits';
+import type { PendingApproval } from '@/components/automation/Builder/formRunApi';
 import type { RunLogRow } from './runLogSentence';
 import { isWaitingRun, stopDiscards } from './runStop';
 import { useRunClipboard } from './useRunClipboard';
+import { runStatusOf } from '@/components/automation/Builder/runs/runOutcome';
+import { offersFullRetry } from '@/components/automation/Builder/runs/retryPrompt';
 import { mayStartRun, runStartRefusal, viewOnlyRunHint } from '@/api/queries/automation/runAccess';
 
 /** The run the bar describes: a log row, plus the lineage and pause fields only the single-run read carries. */
 export type ExecutionRun = RunLogRow & {
     rootRunId?: string | null;
+    canDecide?: boolean;
+    pendingApproval?: PendingApproval | null;
     awaitingStepExpiresAt?: string | null;
     /** How the run runs (GET /runs/:id); a legacy row has none. */
     profile?: { kind?: string | null } | null;
@@ -99,7 +104,7 @@ export default function ExecutionBar({ run, definition = null, onBack, onRetry, 
                 <>
                     <span className="text-[var(--text-tertiary)]">·</span>
                     <span className="text-sm font-medium text-[var(--text-primary)]" title={run.id}>{runTitle(run, undefined, t)}</span>
-                    <RunStatusBadge status={run.status} />
+                    <RunStatusBadge status={runStatusOf(run)} />
                     {isDry && <DryRunBadge />}
 
                     {formatDuration(run.durationMs) && (
@@ -151,7 +156,7 @@ export default function ExecutionBar({ run, definition = null, onBack, onRetry, 
                     )}
 
                     <div className="ml-auto flex items-center gap-2">
-                        {isError && onRetry && (
+                        {isError && run.automationId && offersFullRetry(run) && onRetry && (
                             <BarButton
                                 onClick={() => act('retry', onRetry)}
                                 pending={pending === 'retry'}
@@ -163,7 +168,7 @@ export default function ExecutionBar({ run, definition = null, onBack, onRetry, 
                                 {t('studio_misc.runbar.run_again', 'Run it again')}
                             </BarButton>
                         )}
-                        {(isRunning || isWaiting) && onCancel && (
+                        {(isRunning || isWaiting) && run?.canAct !== false && onCancel && (
                             <BarButton
                                 onClick={() => act('cancel', onCancel)}
                                 pending={pending === 'cancel'}
@@ -185,7 +190,7 @@ export default function ExecutionBar({ run, definition = null, onBack, onRetry, 
                             and leaves the gate on for next time. Each button
                             hands its own word to onApprove — the view acts on
                             the word rather than assuming approval. */}
-                        {run?.status === 'awaiting_confirm' && (
+                        {run?.status === 'awaiting_confirm' && run.canConfirm !== false && (
                             <>
                                 <BarButton onClick={() => act('approve', () => onApprove?.('approve'))} pending={pending === 'approve'} icon={<Check size={14} />} tone="primary">{t('studio_misc.runbar.approve', 'Approve')}</BarButton>
                                 <BarButton onClick={() => act('reject', () => onApprove?.('reject'))} pending={pending === 'reject'} icon={<X size={14} />} tone="danger">{t('studio_misc.runbar.reject', 'Reject')}</BarButton>
@@ -200,10 +205,10 @@ export default function ExecutionBar({ run, definition = null, onBack, onRetry, 
                         >
                             <Link2 size={14} aria-hidden /> <span className="hidden @[72rem]/runbar:inline">{t('studio_misc.runbar.copy_link', 'Copy link')}</span>
                         </button>
-                        {showOpenEditor && (
+                        {showOpenEditor && run.canOpenEditor !== false && (
                             <button
                                 onClick={() => run.automationId && onOpenEditor?.(run.automationId)}
-                                disabled={!run.automationId}
+                                disabled={!run.automationId || !onOpenEditor}
                                 aria-label={t('studio_misc.runbar.open_editor', 'Open in editor')}
                                 title={t('studio_misc.runbar.open_editor', 'Open in editor')}
                                 className={`${SECONDARY} disabled:opacity-50`}

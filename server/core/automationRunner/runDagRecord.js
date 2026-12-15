@@ -193,6 +193,7 @@ async function recordStepFinished(step, dispatched, recordedStatus, { ctx, runSt
         toolName: step.tool || null,
         attempts: dispatched.attempt || 1,
         status: recordedStatus,
+        skippedReason: dispatched.skippedReason ?? null,
         startedAt: dispatched.attemptStartedAt || dispatched.startedAt,
         finishedAt: new Date().toISOString(),
         input: dispatched.inputSnapshot ?? null,

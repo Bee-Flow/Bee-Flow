@@ -8,13 +8,15 @@
  * token-like path segment replaced by `:token`. UUIDs stay: they are ids.
  */
 
+import { redactAutomationLinks } from '../shared/telemetry/automationLinks.mts';
+
 // 24+ url-safe characters with at least one digit: random tokens, not route words.
 const TOKEN_SEGMENT = /^(?=.*\d)(?:[a-z]{2,8}_)?[A-Za-z0-9_\-]{24,}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A path with token-like segments masked and the query string dropped. */
 export function scrubPath(path: string): string {
-    const bare = String(path ?? '').split(/[?#]/, 1)[0];
+    const bare = redactAutomationLinks(String(path ?? '').split(/[?#]/, 1)[0]);
     return bare.split('/').map((seg) => {
         let decoded = seg;
         try { decoded = decodeURIComponent(seg); } catch { /* keep the raw segment */ }

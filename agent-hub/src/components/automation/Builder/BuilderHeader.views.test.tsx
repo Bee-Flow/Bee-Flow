@@ -12,7 +12,7 @@ vi.mock('@/utils/helpers', async (importOriginal) => ({
 }));
 
 /**
- * The view switcher: a segmented control in the middle of the 52px bar
+ * The view switcher: a segmented control in the middle of the bar
  * (handoff 5, artboard 5a). The ids stay `build/settings/history/versions`
  * (persisted initialTab values, BFSF-343); only the words change.
  */
@@ -88,11 +88,16 @@ describe('BuilderHeader: the name', () => {
         expect(name.getAttribute('title')).toBe(`${long}\nClick to rename`);
     });
 
-    it('the bar leaves 24px between the name and the views, and the name takes the room it needs', () => {
-        const { container } = render(withQueryClient(<BuilderHeader {...props()} />));
-        const bar = container.querySelector('.grid') as HTMLElement;
-        expect(bar.className).toContain('grid-cols-[minmax(0,auto)_1fr_auto]');
-        expect(bar.className).toContain('gap-x-6');
+    it('keeps the version and save feedback together without replacing a focused action', () => {
+        const { rerender } = render(withQueryClient(<BuilderHeader {...props({ tab: 'settings' })} />));
+        const test = screen.getByRole('button', { name: 'Test' });
+        test.focus();
+        const status = screen.getByRole('status');
+        expect(status).toHaveTextContent('Saved automatically');
+        rerender(withQueryClient(<BuilderHeader {...props({ tab: 'settings', savingState: 'saving' })} />));
+        expect(status).toHaveTextContent('Saving');
+        expect(status).toHaveTextContent('Draft');
+        expect(test).toHaveFocus();
     });
 });
 

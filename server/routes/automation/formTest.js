@@ -32,6 +32,8 @@
 'use strict';
 
 const express = require('express');
+const { ExpectedRevision } = require('../../usecases/automation/editorDraft');
+const { assertCurrentDraft } = require('../../shared/automation/draftRevision');
 const { HttpError } = require('../../core/http/errors');
 const { validate } = require('../../core/http/validate');
 const { z, worded, typeError } = require('../../core/http/schemaParts');
@@ -41,12 +43,14 @@ const { entryDefinitionOf, resolveTriggerStepId } = require('../../usecases/auto
 const { perUserRateLimit } = require('../../utils/perUserRateLimit');
 const { uploadGuard } = require('../../middleware/uploadGuard');
 const { MAX_UPLOAD_MB, formTriggerFields } = require('../../automation/formTriggerContract');
-const { Respond } = require('./runSchemas');
+const { Respond, StartRequestId } = require('./runSchemas');
 const { envCap } = require('../../automation/mcpRunReadCaps');
 
 const TRIGGER_TEXT = 'triggerStepId is the id of a trigger on this automation.';
 const UNTIL_TEXT = 'untilStepId is the id of a step after this form.';
 const FormTestBody = z.object({
+    expectedRevision: ExpectedRevision,
+    startRequestId: StartRequestId.optional(),
     // The answers to page one, as the overlay collected them: the same shape a
     // visitor's browser posts (a file question carries its fileId).
     values: z.record(z.string(), z.unknown(), { error: typeError({ invalid: 'values is an object of answers.' }) }).optional(),
@@ -140,6 +144,7 @@ function makeFormTestRouter(overrides = {}) {
     router.post('/:id/form-test', limiter, validate({ body: FormTestBody }), async (req, res) => {
         const a = await guarded(req, res, 'edit');
         if (!a) return undefined;
+        assertCurrentDraft(a, req.body.expectedRevision);
         const mode = req.body.mode;
         const found = await builderForm(a, req.body.triggerStepId, mode);
         const untilStepId = untilStepOf(found.automation.definition, found.trigger?.id, req.body.untilStepId);
@@ -152,7 +157,7 @@ function makeFormTestRouter(overrides = {}) {
         }, mode === 'dry' ? sub.BUILDER_DRY_SUBMISSION : sub.BUILDER_LIVE_SUBMISSION);
         if (!accepted.ok) return res.status(accepted.status).json(accepted.body);
         const sessionId = accepted.session.id;
-        const bounded = sub.stoppingAfter(accepted, untilStepId);
+        const bounded = { ...sub.stoppingAfter(accepted, untilStepId), startRequestId: req.body.startRequestId };
         const { startCapped, pendingRunBody } = require('../../core/automationRunner/startCapped.mts');
         const outcome = await startCapped((/** @type {(run: Record<string, unknown>) => void} */ onRunCreated) => sub.startSubmission(found, bounded, onRunCreated), {
             respond: req.body.respond, label: 'automation/form-test',

@@ -1,17 +1,15 @@
-/** @typedef {import('../../core/automationModel/dslFilters').TriggerPayload} TriggerPayload */
-/** @typedef {import('../../core/automationModel/dslFilters').DslFilter} DslFilter */
 // @typecheck
 /**
  * Event dispatch fan-out (§WS5, extracted verbatim from triggerBus.js).
  */
 
 const automationStore = require('../../stores/automationStore');
-const { applyDslFilter } = require('../triggers/dslFilters');
-const { pickMatcher, tagFilterNeedsNames } = require('./filters');
-const { matchableFilter } = require('./matchableFilter.mts');
-const { normaliseNextcloudPayload } = require('./ncPayload.mts');
+const { tagFilterNeedsNames } = require('./filters');
+const { matcherFor, canonicalPayload } = require('./eventMatch');
 const log = require('../../telemetry/log');
-const { fallback } = require('../../utils/bestEffort');
+const { mapWithConcurrency } = require('../../utils/concurrencyUtil');
+const { mayReadSource } = require('./sourceAccess.mts');
+const { recipientGate, CHECKS_IN_FLIGHT } = require('./ncRecipients.mts');
 
 // Providers whose subscriptions are strictly per-user and where a null userId
 // is NEVER legitimate. For these, an inbound event MUST identify the subscriber
@@ -69,38 +67,26 @@ const isUserScoped = (p) => USER_SCOPED_PROVIDERS.has(p) || declaredScope(p) ===
  */
 const isOrgScoped = (p) => ORG_SCOPED_PROVIDERS.has(p) || declaredScope(p) === 'org';
 
-// Shared per-call userId → orgId resolver, used to scope fan-out to the
-// event's own org whenever the event itself carries no userId to match on.
-function makeOrgLookup() {
-    const userStore = require('../../stores/userStore');
-    const orgCache = new Map();
-    return async (uid) => {
-        if (orgCache.has(uid)) return orgCache.get(uid);
-        const u = await userStore.getUser(uid).catch((e) => fallback('automation/triggerBus/dispatch:makeOrgLookup', e, null));
-        const o = u?.organizationId || null;
-        orgCache.set(uid, o);
-        return o;
-    };
-}
-
 // The agent run behind a Cowork-owned subscription (core/cowork/mailTriggerRun.mts),
 // required on first use; a test swaps it through _setDepsForTests.
 /** @type {{ runForEvent: (sub: object, payload: Record<string, unknown>) => Promise<void> } | null} */
 let coworkRunnerOverride = null;
+let mayRead = mayReadSource;
+const wakeWorker = () => require('./eventWorker').wake();
+let wake = wakeWorker;
 const coworkMailRunner = () => coworkRunnerOverride || require('../../core/cowork/mailTriggerRun.mts');
 
-/** @param {{ coworkRunner?: { runForEvent: (sub: object, payload: Record<string, unknown>) => Promise<void> } } | null} [over] omit to restore the real one */
+/** @param {{ wakeWorker?: () => Promise<void>, readSource?: typeof mayReadSource, coworkRunner?: { runForEvent: (sub: object, payload: Record<string, unknown>) => Promise<void> } } | null} [over] omit to restore the real one */
 function _setDepsForTests(over = null) {
     coworkRunnerOverride = over?.coworkRunner || null;
+    mayRead = over?.readSource || mayReadSource;
+    wake = over?.wakeWorker || wakeWorker;
 }
 
-// Shared per-subscription match + run. Fires the automation run
-// fire-and-forget (setImmediate), mirroring the ack-immediately pattern
-// POST /webhook/:slug already uses — so a slow/hanging automation never
-// blocks the caller (an ingest HTTP handler, or the global polling tick
-// working through every other tenant's due subscriptions).
-function runMatchedSubscription(sub, matcher, provider, event, payload) {
-    const ok = matcher(payload, matchableFilter(provider, sub));
+// A successful dispatch waits only for durable admission. Execution itself
+// is bounded and recoverable on this pod or another.
+async function runMatchedSubscription(sub, matcher, provider, event, payload) {
+    const ok = matcher(sub, payload);
     if (!ok) {
         // Don't log the raw subject/sender — that's user PII (email subjects,
         // ticket bodies, actor names) landing in plaintext server logs on every
@@ -115,38 +101,17 @@ function runMatchedSubscription(sub, matcher, provider, event, payload) {
                 log.info(`[TriggerBus] dispatch cowork schedule=${sub.coworkScheduleId} via sub ${sub.id} (${provider}.${event})`);
                 // A new file starts its item through core/cowork/fileStart.mts; a new mail through the mail runner.
                 const runner = event === 'file.new' && !coworkRunnerOverride ? require('../../core/cowork/fileStart.mts') : coworkMailRunner();
-                await runner.runForEvent(sub, { provider, event, ...payload });
+                await runner.runForEvent(sub, { ...payload, provider, event });
             } catch (e) {
                 log.error('[TriggerBus] cowork dispatch error:', /** @type {Error} */ (e).message);
             }
         });
         return { subId: sub.id };
     }
-    setImmediate(async () => {
-        try {
-            const automation = await automationStore.getAutomation(sub.automationId);
-            if (!automation) { log.warn(`[TriggerBus] sub ${sub.id} — automation ${sub.automationId} not found`); return; }
-            if (!automation.isActive) { log.info(`[TriggerBus] sub ${sub.id} — automation ${automation.id} is inactive; skipping`); return; }
-            if (automation.isDraft)   { log.info(`[TriggerBus] sub ${sub.id} — automation ${automation.id} is still a draft; skipping`); return; }
-            const runner = require('../../core/automationRunner');
-            log.info(`[TriggerBus] dispatch automation=${automation.id} via sub ${sub.id} (${provider}.${event})`);
-            await runner.executeAutomation(automation, {
-                triggerKind: 'app_event',
-                triggerPayload: { provider, event, ...payload },
-                // Seed the DAG walk from the SPECIFIC trigger node this
-                // subscription belongs to (definition.trigger or one of
-                // definition.triggers[] — scoped multi-trigger slice).
-                // sub.triggerStepId is the primary trigger's own id for
-                // every subscription synced today, so this is a no-op for
-                // single-trigger automations (runDag falls back to
-                // def.trigger.id when the resolved id === undefined/null,
-                // and resolves to the exact same id otherwise).
-                rootStepId: sub.triggerStepId || null,
-            });
-        } catch (e) {
-            log.error('[TriggerBus] dispatch error:', /** @type {Error} */ (e).message);
-        }
-    });
+    const source = { ...sub, provider, eventType: event };
+    const result = await automationStore.commitEventBatch(source, null, [payload ?? {}], 'push');
+    if (!result?.queued) return null;
+    void wake();
     return { subId: sub.id };
 }
 
@@ -161,50 +126,26 @@ function runMatchedSubscription(sub, matcher, provider, event, payload) {
  * the same underlying item via its own cursor and dispatches to both
  * A and B again.
  */
-function dispatchToSubscription(sub, { provider, event, payload = {} }) {
-    const baseMatcher = pickMatcher(provider, event);
-    /**
-     * @param {TriggerPayload} p
-     * @param {DslFilter | null} f
-     */
-    const matcher = (p, f) => applyDslFilter(p, f, baseMatcher);
-    const canonical = provider === 'nextcloud' ? normaliseNextcloudPayload(event, payload) : payload;
-    const result = runMatchedSubscription(sub, matcher, provider, event, canonical);
+async function dispatchToSubscription(sub, { provider, event, payload = {} }) {
+    const matcher = matcherFor(provider, event);
+    const canonical = canonicalPayload(provider, event, payload);
+    const result = await runMatchedSubscription(sub, matcher, provider, event, canonical);
     return result ? [result] : [];
 }
 
-/**
- * Fan an inbound event out to the matching subscriptions.
- *
- * `userId` names the exact SUBSCRIBER (user-scoped providers: Gmail, MS Graph,
- * approvals ...). `actorUserId` names the Bee Flow user who CAUSED a Nextcloud
- * event (resolved from the connector's ncUid) and is never a subscriber
- * filter: a Nextcloud event fans out across `orgId`, and per subscription
- *   - the actor's own automations receive it (isOwn / isOwnAction true);
- *   - a colleague's automation receives it only when its trigger opted in
- *     (`filter.includeColleagues: true`) AND `ncVisibility` confirms, as that
- *     colleague, that they can see the resource in Nextcloud;
- *   - an event whose actor is unknown (guest, bot, federated user, public
- *     link) needs no opt-in (such events fan out to the org, as they always
- *     have) but passes the same visibility check, so a non-member never
- *     receives it.
- * @param {{ provider: string, event: string, payload?: Record<string, any>, userId?: string | null, orgId?: string | null,
- *   actorUserId?: string | null, ncVisibility?: import('./ncVisibility.mts').NcVisibility | null }} args
- */
-async function dispatchEvent({ provider, event, payload: rawPayload = {}, userId = null, orgId = null, actorUserId = null, ncVisibility = null }) {
-    const payload = provider === 'nextcloud' ? normaliseNextcloudPayload(event, rawPayload) : rawPayload;
+function canRoute(provider, event, userId, orgId) {
     // Security: never fan a user-scoped provider's event out to all tenants when
     // the subscriber is unknown. Drop it instead (fail closed).
     if (!userId && isUserScoped(provider)) {
         log.warn(`[TriggerBus] dropping ${provider}.${event} with no userId — user-scoped events must identify the subscriber (no cross-tenant fan-out)`);
-        return [];
+        return false;
     }
     // Org-scoped providers (Nextcloud bot/federated actors) legitimately have
     // no userId, but MUST still carry orgId — without it there is nothing to
     // scope the fan-out to, so treat it the same as the user-scoped case above.
     if (!userId && isOrgScoped(provider) && !orgId) {
         log.warn(`[TriggerBus] dropping ${provider}.${event} with no userId and no orgId — cannot scope fan-out (no cross-tenant leak)`);
-        return [];
+        return false;
     }
     // Fail closed by default. A provider in NEITHER hardcoded set
     // that arrives unidentified would fan out to every subscriber in every
@@ -213,8 +154,12 @@ async function dispatchEvent({ provider, event, payload: rawPayload = {}, userId
     // legacy allowlist above.
     if (!userId && !orgId && !LEGACY_UNSCOPED_PROVIDERS.has(provider)) {
         log.warn(`[TriggerBus] dropping ${provider}.${event} — no userId, no orgId and no declared scope (no cross-tenant fan-out)`);
-        return [];
+        return false;
     }
+    return true;
+}
+
+function notifyConsumers({ provider, event, payload, userId, actorUserId, orgId }) {
     // Side-effect tap: a new Nextcloud file might be a Talk call recording we
     // should auto-transcribe into Meeting Notes. This runs independently of
     // user-created automation subscriptions and must never block their
@@ -240,23 +185,37 @@ async function dispatchEvent({ provider, event, payload: rawPayload = {}, userId
             log.error('[KBSourceRefresh] tap load error:', /** @type {Error} */ (e).message);
         }
     }
+}
 
-    const subs = await automationStore.getSubscriptionsForProvider(provider, event);
-    const runs = [];
-    const baseMatcher = pickMatcher(provider, event);
-    // Wrap baseMatcher with the rich-filter DSL so any/none/expr/age work
-    // for every matcher consistently (Phase 1.4). The DSL is no-op when
-    // the filter has no DSL keys, so existing flows are unchanged.
-    /**
-     * @param {TriggerPayload} p
-     * @param {DslFilter | null} f
-     */
-    const matcher = (p, f) => applyDslFilter(p, f, baseMatcher);
+/**
+ * Fan an inbound event out to the matching subscriptions.
+ *
+ * `userId` names the exact SUBSCRIBER (user-scoped providers: Gmail, MS Graph,
+ * approvals ...). `actorUserId` names the Bee Flow user who CAUSED a Nextcloud
+ * event (resolved from the connector's ncUid) and is never a subscriber
+ * filter: a Nextcloud event fans out across `orgId`, and per subscription
+ *   - the actor's own automations receive it (isOwn / isOwnAction true);
+ *   - a colleague's automation receives it only when its trigger opted in
+ *     (`filter.includeColleagues: true`) AND `ncVisibility` confirms, as that
+ *     colleague, that they can see the resource in Nextcloud;
+ *   - an event whose actor is unknown (guest, bot, federated user, public
+ *     link) needs no opt-in (such events fan out to the org, as they always
+ *     have) but passes the same visibility check, so a non-member never
+ *     receives it.
+ * @param {{ provider: string, event: string, payload?: Record<string, any>, userId?: string | null, orgId?: string | null,
+ *   actorUserId?: string | null, ncVisibility?: import('./ncVisibility.mts').NcVisibility | null }} args
+ */
+async function dispatchEvent({ provider, event, payload: rawPayload = {}, userId = null, orgId = null, actorUserId = null, ncVisibility = null }) {
+    const payload = canonicalPayload(provider, event, rawPayload);
+    if (!canRoute(provider, event, userId, orgId)) return [];
+    notifyConsumers({ provider, event, payload, userId, actorUserId, orgId });
+
+    const subs = await automationStore.getSubscriptionsForProvider(provider, event, { userId, orgId });
+    const matcher = matcherFor(provider, event);
     // userId identifies the exact subscriber — filter to just that user.
     // Otherwise an event that names an org reaches that org's subscribers
     // only, whether or not its provider declares itself org-scoped.
-    const orgScoped = !userId && (isOrgScoped(provider) || !!orgId);
-    const lookupOrg = orgScoped ? makeOrgLookup() : null;
+    const permitted = recipientGate(event, mayRead, () => log.warn('[TriggerBus] Nextcloud access check unavailable'));
     const pollerOwned = provider === 'nextcloud' && NC_POLLER_OWNED_EVENTS.has(event);
     // Nextcloud org fan-out: the actor is not a subscriber filter.
     const ncFanOut = provider === 'nextcloud' && !userId;
@@ -266,40 +225,49 @@ async function dispatchEvent({ provider, event, payload: rawPayload = {}, userId
     for (const sub of subs) {
         if (pollerOwned && sub.mode === 'polling' && sub.lastCursor) continue;
         if (userId && sub.userId !== userId) continue;
-        if (orgScoped) {
-            const subOrg = await lookupOrg(sub.userId);
-            if (subOrg !== orgId) continue;
-        }
         eligible.push(sub);
     }
     // The per-subscriber Nextcloud checks run side by side: the connector
     // holds its webhook open until this returns.
-    const payloads = await Promise.all(eligible.map(async (sub) => {
-        let subPayload = payload;
-        if (ncFanOut && event === 'mail.new') return require('./ncMailDelivery.mts').ncMailDeliveryFor({ sub, payload, ncVisibility, memo, store: automationStore, log });
-        if (ncFanOut) {
-            const own = !!actorUserId && sub.userId === actorUserId;
-            if (!own) {
-                const overrides = await ncDeliveryFor({ sub, event, payload, actorKnown: !!actorUserId, ncVisibility, memo });
-                if (!overrides) return null;
-                subPayload = { ...payload, ...overrides };
-            }
-            // Stamped per subscription: the excludeOwnUploads / excludeOwnMessages
-            // filters read these, and "own" means THIS subscriber caused it.
-            subPayload = { ...subPayload, isOwn: own, isOwnAction: own };
-        }
-        if (provider === 'nextcloud' && (event === 'file.tagged' || event === 'file.untagged')
-            && ncVisibility && tagFilterNeedsNames(sub.filter) && !Array.isArray(subPayload.tagNames)) {
-            subPayload = { ...subPayload, tagNames: await ncVisibility.tagNames(sub.userId, subPayload.tagIds ?? [subPayload.tagId], memo) };
-        }
-        return subPayload;
-    }));
-    eligible.forEach((sub, i) => {
-        if (!payloads[i]) return;
-        const result = runMatchedSubscription(sub, matcher, provider, event, payloads[i]);
-        if (result) runs.push(result);
+    const context = { event, payload, ncFanOut, actorUserId, ncVisibility, memo, permitted };
+    const results = await mapWithConcurrency(eligible, CHECKS_IN_FLIGHT, async sub => {
+        const data = provider === 'nextcloud' ? await payloadForRecipient(sub, context) : payload;
+        if (!data) return null;
+        return runMatchedSubscription(sub, matcher, provider, event, data);
     });
-    return runs;
+    return results.filter(Boolean);
+}
+
+async function payloadForRecipient(sub, context) {
+    const { event, payload, ncFanOut, actorUserId, ncVisibility, memo, permitted } = context;
+    // A known colleague must opt in before any access or visibility read.
+    const colleague = ncFanOut && actorUserId && sub.userId !== actorUserId;
+    if (colleague && event !== 'mail.new' && sub.filter?.includeColleagues !== true) return null;
+    if (!await permitted(sub, payload)) return null;
+    if (ncFanOut && event === 'mail.new') {
+        return require('./ncMailDelivery.mts').ncMailDeliveryFor({ sub, payload, ncVisibility, memo, log });
+    }
+    const delivery = ncFanOut ? await visiblePayload(sub, context) : payload;
+    if (!delivery) return null;
+    return withTagNames(sub, delivery, context);
+}
+
+async function visiblePayload(sub, { event, payload, actorUserId, ncVisibility, memo }) {
+    const own = !!actorUserId && sub.userId === actorUserId;
+    const overrides = own ? {} : await ncDeliveryFor({ sub, event, payload, actorKnown: !!actorUserId, ncVisibility, memo });
+    if (!overrides) return null;
+    // The excludeOwnUploads and excludeOwnMessages filters read these:
+    // 'own' means THIS subscriber caused the event.
+    return { ...payload, ...overrides, isOwn: own, isOwnAction: own };
+}
+
+async function withTagNames(sub, delivery, { event, ncVisibility, memo }) {
+    if ((event === 'file.tagged' || event === 'file.untagged') && ncVisibility
+        && tagFilterNeedsNames(sub.filter) && !Array.isArray(delivery.tagNames)) {
+        const tagNames = await ncVisibility.tagNames(sub.userId, delivery.tagIds ?? [delivery.tagId], memo);
+        return { ...delivery, tagNames };
+    }
+    return delivery;
 }
 
 /**
@@ -332,8 +300,7 @@ async function ncDeliveryFor({ sub, event, payload, actorKnown, ncVisibility, me
  * org never sees the event — the regular `dispatchEvent` would have
  * required us to fan out one call per user, which is wasteful.
  *
- * Per-call cache keyed by userId avoids repeated `userStore.getUser`
- * lookups when many subscriptions share a subscriber.
+ * The store scopes the query to this organisation.
  */
 // §WS4.2 — single org-scoped fan-out. The Support path
 // were byte-for-byte twins differing only in the provider string + log prefix.
@@ -355,29 +322,17 @@ async function dispatchOrgScopedEvent(provider, event, payload = {}, orgId = nul
         log.warn(`[TriggerBus] dropping org-scoped ${provider}.${event} with no orgId (no cross-tenant fan-out)`);
         return [];
     }
-    const subs = await automationStore.getSubscriptionsForProvider(provider, event);
+    const subs = await automationStore.getSubscriptionsForProvider(provider, event, { orgId });
     if (subs.length === 0) return [];
 
-    const lookupOrg = makeOrgLookup();
-
-    const runs = [];
     // Wrap with the rich-filter DSL exactly like dispatchEvent and
     // dispatchToSubscription do. Without it any/none/expr/age filters were
     // silently ignored on this path, so an automation fired on events its
     // author had explicitly excluded.
-    const baseMatcher = pickMatcher(provider, event);
-    /**
-     * @param {TriggerPayload} p
-     * @param {DslFilter | null} f
-     */
-    const matcher = (p, f) => applyDslFilter(p, f, baseMatcher);
-    for (const sub of subs) {
-        const subOrg = await lookupOrg(sub.userId);
-        if (subOrg !== orgId) continue;
-        const result = runMatchedSubscription(sub, matcher, provider, event, payload);
-        if (result) runs.push(result);
-    }
-    return runs;
+    const matcher = matcherFor(provider, event);
+    const results = await mapWithConcurrency(subs, CHECKS_IN_FLIGHT, sub =>
+        runMatchedSubscription(sub, matcher, provider, event, payload));
+    return results.filter(Boolean);
 }
 
 /**

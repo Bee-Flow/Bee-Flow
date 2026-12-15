@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { safeText } from './useAutomationApi';
+import { safeText } from './useAutomationApi.helpers';
 import { stub } from '@/test/mocks';
 
 /**

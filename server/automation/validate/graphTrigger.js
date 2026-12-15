@@ -56,12 +56,8 @@ function checkScheduleTrigger(trigger, base, pushE) {
         parsed = false;
         pushE({ code: 'trigger.schedule_cron_invalid', severity: 'error', path: `${base}.schedule.cron`, message: `Schedule trigger has an unusable pattern "${cron}" — ${/** @type {Error} */ (e).message}.`, hint: 'Five space-separated fields: minute hour day-of-month month day-of-week, e.g. "0 9 * * 1-5".' });
     }
-    // Parsing is not enough. parseCron DROPS out-of-range values instead of
-    // rejecting them ("99 * * * *" yields an empty minute set) and an
-    // impossible calendar date ("0 0 31 2 *") is legal syntax — either way
-    // nextRunAt returns null, the row is stored with next_run_at = NULL, and
-    // the automation sits "active" without a single run. Ask the same question
-    // the scheduler will: is there a next occurrence at all?
+    // A valid pattern can still describe an impossible calendar date
+    // (31 February) or only match public holidays that will be skipped.
     if (!parsed) return;
     try {
         if (nextScheduledRunAt(cron, tz, Date.now(), { skipHolidays: skipHolidays === true }) === null) {

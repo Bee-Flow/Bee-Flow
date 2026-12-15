@@ -98,13 +98,13 @@ export function WhenPicker({
                     onUp={() => shift((d) => addDays(d, 1))}
                 />
                 <Adjuster
-                    label={t('mobile.tasks.when_hour', 'Hour')}
+                    label={t('automations.schedule.hour', 'Hour')}
                     value={pad(value.getHours())}
                     onDown={() => shift((d) => addMinutes(d, -60))}
                     onUp={() => shift((d) => addMinutes(d, 60))}
                 />
                 <Adjuster
-                    label={t('mobile.tasks.when_minute', 'Minute')}
+                    label={t('automations.schedule.minute', 'Minute')}
                     value={pad(value.getMinutes())}
                     onDown={() => shift((d) => addMinutes(d, -5))}
                     onUp={() => shift((d) => addMinutes(d, 5))}

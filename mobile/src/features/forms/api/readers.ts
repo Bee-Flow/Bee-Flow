@@ -48,6 +48,7 @@ const SUMMARY_SPEC = {
     lastSeenAt: field.strOrNull,
     createdAt: field.strOrNull,
     mine: field.bool(false),
+    canManage: field.bool(false),
     // A row from before the flag is one the visitor gate lets through (the web's reading); the gate itself still decides.
     canOpen: field.bool(true),
     audience: readAudience,

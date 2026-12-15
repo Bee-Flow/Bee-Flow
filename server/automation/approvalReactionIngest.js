@@ -49,10 +49,12 @@
 const automationStore = require('../stores/automationStore');
 const log = require('../telemetry/log');
 const { fallback } = require('../utils/bestEffort');
+const { isActiveAccount } = require('../auth/accountStatusGate');
+const { pollTalkCards } = require('./pollTalkCards.mts');
 
 /** @typedef {import('./approvalRulebook').Approval} Approval */
 /** @typedef {import('./approvalRulebook').ApprovalViewer} ApprovalViewer */
-/** @typedef {{ id?: string, approvalId?: string, organizationId?: string|null, userId?: string|null, externalRef?: { roomToken?: string, messageId?: string|number }|null }} Delivery  a card's ledger row */
+/** @typedef {import('./pollTalkCards.mts').Card} Delivery */
 
 /**
  * Emoji that mean yes / no. Compared after normalisation, so 👍🏽 and 👍️ are
@@ -135,6 +137,7 @@ function approvalLink(approvalId) {
 /** @param {{ delivery: Delivery, approval: Approval, reason: string }} p */
 async function nudgeToApp({ delivery, approval, reason }) {
     try {
+        if (!await automationStore.claimTalkNudge(delivery.id)) return;
         const { replyInTalk } = require('./approvalDelivery');
         await replyInTalk({
             orgId: delivery.organizationId,
@@ -146,6 +149,22 @@ async function nudgeToApp({ delivery, approval, reason }) {
     } catch (e) {
         log.warn(`[ApprovalReactions] reply failed for ${approval.id}: ${/** @type {Error} */ (e).message}`);
     }
+}
+
+/**
+ * Only a pending, real request in the room's organisation and current stage
+ * can be decided from a Talk card. A person can hold seats in two stages.
+ * @param {Approval} approval
+ * @param {Delivery} delivery
+ * @param {string} orgId
+ */
+function cardRefusal(approval, delivery, orgId) {
+    if (approval.status !== 'pending') return { outcome: 'already_decided', status: approval.status };
+    if (approval.isTest) return { outcome: 'sandbox_approval' };
+    if (approval.source === 'app_golive') return { outcome: 'studio_decision_required' };
+    if (approval.organizationId && approval.organizationId !== orgId) return { outcome: 'org_mismatch' };
+    if ((approval.stage ?? null) !== (delivery.stage ?? null)) return { outcome: 'stage_changed' };
+    return null;
 }
 
 /**
@@ -184,11 +203,11 @@ async function handleTalkReaction({ orgId, ncUid = null, payload = {} }) {
         if (!roomToken || messageId == null) return verdict('incomplete_payload');
 
         // (1) Is this one of our cards?
-        const delivery = /** @type {Delivery|null} */ (await automationStore.getApprovalDeliveryForTalkMessage(roomToken, messageId));
-        if (!delivery) return verdict('not_an_approval_card');
+        const delivery = /** @type {Delivery|null} */ (await automationStore.getApprovalDeliveryForTalkMessage(roomToken, messageId, orgId));
+        if (!delivery || delivery.status !== 'sent') return verdict('not_an_approval_card');
         // The org that signed the forward must be the org the card was sent
         // for — otherwise one tenant's connector could vote on another's card.
-        if (delivery.organizationId && String(delivery.organizationId) !== String(orgId)) {
+        if (delivery.organizationId !== orgId) {
             log.warn(`[ApprovalReactions] org mismatch for delivery ${delivery.id} — dropping`);
             return verdict('org_mismatch');
         }
@@ -196,14 +215,15 @@ async function handleTalkReaction({ orgId, ncUid = null, payload = {} }) {
         // (2) Is the row still open?
         const approval = /** @type {Approval|null} */ (await automationStore.getApproval(delivery.approvalId));
         if (!approval) return verdict('approval_gone');
-        if (approval.status !== 'pending') return verdict('already_decided', { status: approval.status });
+        const refused = cardRefusal(approval, delivery, orgId);
+        if (refused) return { counted: false, ...refused };
 
         // (3) Who reacted?
         const uid = ncUid || payload?.actor || null;
         if (!uid) return verdict('no_actor');
         const userStore = require('../stores/userStore');
         const user = await userStore.getUserByNcUid(orgId, uid).catch((e) => fallback('automation/approvalReactionIngest:handleTalkReaction', e, null));
-        if (!user?.id) return verdict('actor_not_a_beeflow_user');
+        if (!user?.id || !isActiveAccount(user)) return verdict('actor_not_a_beeflow_user');
 
         // (4) Do they hold a seat that may act now?
         const viewer = await reactionViewer(user);
@@ -227,13 +247,14 @@ async function handleTalkReaction({ orgId, ncUid = null, payload = {} }) {
 
         // ── The decision. THE existing path, not a parallel one. ─────────
         const approvalService = require('./approvalService');
-        const run = approval.runId ? await automationStore.getRun(approval.runId).catch((e) => fallback('automation/approvalReactionIngest:handleTalkReaction#2', e, null)) : null;
+        const run = approval.runId ? await automationStore.getRun(approval.runId) : null;
         const { code, body } = await approvalService.decide({
             approval,
             run,
             deciderId: user.id,
             decision: 'approve',
             source: 'nextcloud',
+            respond: 'created',
         });
         const ok = code >= 200 && code < 300;
         if (!ok) {
@@ -265,70 +286,31 @@ async function handleTalkReaction({ orgId, ncUid = null, payload = {} }) {
  * Bounded by "approvals still waiting", so on an instance with an empty queue
  * — or with no Talk cards at all — this does one indexed query and returns.
  *
- * @param {{ limit?: number, budgetMs?: number, now?: () => number }} [opts]
+ * @param {{ limit?: number, budgetMs?: number, now?: () => number }} [options]
  */
-async function pollTalkReactions({ limit = 200, budgetMs = 20_000, now = () => Date.now() } = {}) {
-    // A WALL-CLOCK BUDGET, not just a row limit. `limit` bounds how many cards
-    // we look at; it does not bound how long looking takes, and every one of
-    // them is an outbound request to somebody else's Nextcloud. At 200 cards
-    // against a server that has gone slow, this function is the whole 60-second
-    // reaper tick and then some (the scheduler's nonOverlapping guard then
-    // skips ticks, which is safe but means nothing else in the sweep runs).
-    //
-    // So stop at the budget and leave the rest pending. Nothing is lost: the
-    // deliveries stay in the queue and the next tick picks up where this one
-    // stopped. `now` is injectable so the deadline is testable without timers.
-    const deadline = now() + budgetMs;
-    let counted = 0;
-    let checked = 0;
-    let timedOut = false;
-    /** @type {Delivery[]} */
-    let deliveries = [];
-    try {
-        deliveries = /** @type {Delivery[]} */ (await automationStore.getPendingTalkDeliveries(limit));
-    } catch (e) {
-        log.warn(`[ApprovalReactions] poll query failed: ${/** @type {Error} */ (e).message}`);
-        return { checked: 0, counted: 0 };
-    }
-    if (!deliveries.length) return { checked: 0, counted: 0 };
-
-    const { _deliveryTest: { resolveNcContext } } = require('./approvalDelivery');
-    const { listMessageReactions } = require('../core/integrations/integrationClients').integrationClient('nextcloudTalkBot');
-    // One Nextcloud identity per owner, not per card: a queue of ten approvals
-    // from one owner must not rebuild the same session ten times.
-    /** @type {Map<string | null | undefined, import('./approvalDelivery').NcContext|null>} */
-    const contexts = new Map();
-
-    for (const d of deliveries) {
-        if (now() >= deadline) { timedOut = true; break; }
-        const roomToken = d.externalRef?.roomToken;
-        const messageId = d.externalRef?.messageId;
-        if (!roomToken || messageId == null) continue;
-        if (!contexts.has(d.userId)) {
-            contexts.set(d.userId, await resolveNcContext(d.userId).catch((e) => fallback('automation/approvalReactionIngest:pollTalkReactions', e, null)));
-        }
-        const ctx = contexts.get(d.userId);
-        if (!ctx) continue;
-        checked += 1;
-
-        const reactions = await listMessageReactions({
-            ncFetch: ctx.fetch, baseUrl: ctx.baseUrl, roomToken, messageId,
-        });
-        for (const r of reactions) {
-            // Guests and bots are not deciders — including our own seeded 👍.
-            if (r.actorType && r.actorType !== 'users') continue;
-            const res = await handleTalkReaction({
-                orgId: d.organizationId,
-                ncUid: r.actorId,
-                payload: { roomToken, messageId, reaction: r.reaction, removed: false },
+async function pollTalkReactions(options = {}) {
+    const result = await pollTalkCards({
+        claim: limit => automationStore.claimPendingTalkDeliveries(limit),
+        context: async (ownerId, orgId) => {
+            // A transfer or suspension must not let yesterday's card use
+            // today's credentials on a different Nextcloud server.
+            const owner = await require('../stores/userStore').getUser(ownerId);
+            if (!owner || !isActiveAccount(owner) || owner.organizationId !== orgId) return null;
+            return require('./approvalDelivery').resolveNcContext(ownerId);
+        },
+        list: args => require('../core/integrations/integrationClients').integrationClient('nextcloudTalkBot').listMessageReactions(args),
+        vote: async (orgId, ncUid, roomToken, messageId, reaction) => {
+            const result = await handleTalkReaction({
+                orgId, ncUid, payload: { roomToken, messageId, reaction, actorType: 'users' },
             });
-            if (res.counted) counted += 1;
-        }
+            return result.counted;
+        },
+        onError: e => log.warn('[ApprovalReactions] Talk poll failed:', /** @type {Error} */ (e).message),
+    }, options);
+    if (result.timedOut) {
+        log.warn(`[ApprovalReactions] poll budget reached after ${result.checked} card(s)`);
     }
-    if (timedOut) {
-        log.warn(`[ApprovalReactions] poll hit its ${budgetMs}ms budget after ${checked} card(s) — remainder rides the next tick`);
-    }
-    return { checked, counted, timedOut };
+    return result;
 }
 
 module.exports = {

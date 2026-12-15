@@ -24,9 +24,9 @@
  * reaches the real call path.
  */
 'use strict';
+const { commitLive } = require('./commitLive');
 const log = require('../telemetry/log');
 const { HttpError } = require('../core/http/errors');
-const { fallback } = require('../utils/bestEffort');
 
 const DEFAULT_TZ = 'Europe/Amsterdam';
 
@@ -124,57 +124,41 @@ function planGoLive(automation, definition, { now = Date.now(), willBeActive, ve
     return { ok: true, columns };
 }
 
-/**
- * The owner's permitted-tool catalog: which tool names exist for them, and
- * which inputs each requires. Permission-based (matches the builder palette,
- * not credential-gated); fail-open — `null`s — when the lookup errors.
- */
-async function toolCatalogFor(ownerId, ownSession, deps) {
-    try {
-        const { TOOL_REGISTRY, loadTools } = deps.toolRegistry || require('./toolRegistry');
-        const getUserPermittedApps = deps.permittedApps || require('../core/integrations/integrationTools').getUserPermittedApps;
-        const permitted = await getUserPermittedApps({ userId: ownerId, session: ownSession, isAdmin: !!ownSession?.isAdmin });
-        const availableTools = new Set();
-        const toolRequiredParams = {};
-        for (const entry of TOOL_REGISTRY) {
-            const permittedApp = permitted.has(entry.app);
-            for (const t of loadTools(entry)) {
-                const name = t?.function?.name;
-                if (!name) continue;
-                if (permittedApp) availableTools.add(name);
-                const rq = t?.function?.parameters?.required;
-                if (Array.isArray(rq)) toolRequiredParams[name] = rq;
-            }
-        }
-        return { availableTools, toolRequiredParams };
-    } catch (e) {
-        log.warn('[automation/activate] tool catalog build failed; activating without tool checks:', /** @type {Error} */ (e).message);
-        return { availableTools: null, toolRequiredParams: null };
-    }
+/** Only an HTTP step with a saved credential needs this owner lookup. */
+async function knownConnectionsFor(def, ownerId, deps) {
+    const { listSteps } = require('../core/automationModel/automationGraph');
+    if (!listSteps(def).some(({ step }) => step.type === 'http_request' && step.auth?.connectionId)) return null;
+    const userStore = deps.userStore || require('../stores/userStore');
+    const connStore = deps.connectionStore || require('../stores/integrationConnectionStore');
+    const owner = await userStore.getUser(ownerId);
+    if (!owner) throw new Error('Missing credential owner');
+    const accessible = await connStore.listAccessibleConnections({
+        userId: ownerId,
+        orgId: connStore.resolveOrgId(owner.organizationId),
+        groups: Array.isArray(owner.groups) ? owner.groups : [],
+        provider: 'http',
+    });
+    return new Set(accessible.map(c => c.id));
 }
 
-/**
- * The HTTP connection ids the owner can use (own + lent), for the
- * http_request saved-credential check — warning-level in validateDefinition,
- * fail-open, and only built when the definition references a connection.
- */
-async function knownConnectionsFor(def, ownerId, deps) {
-    if (!JSON.stringify(def).includes('"connectionId"')) return null;
-    try {
-        const userStore = deps.userStore || require('../stores/userStore');
-        const connStore = deps.connectionStore || require('../stores/integrationConnectionStore');
-        const owner = await userStore.getUser(ownerId).catch((e) => fallback('automation/goLive:knownConnectionsFor', e, null));
-        const accessible = await connStore.listAccessibleConnections({
-            userId: ownerId,
-            orgId: connStore.resolveOrgId(owner?.organizationId),
-            groups: Array.isArray(owner?.groups) ? owner.groups : [],
-            provider: 'http',
-        });
-        return new Set(accessible.map(c => c.id));
-    } catch (e) {
-        log.warn('[automation/activate] http credential catalog build failed; activating without credential checks:', /** @type {Error} */ (e).message);
-        return null;
+function unavailable() {
+    log.warn('[automation/activate] unable to establish owner access; live copy unchanged');
+    return refuse(503, 'automation_access_unavailable', 'Could not verify the owner’s access. Please try again.');
+}
+
+/** A catalog outage must leave the last working copy intact. */
+async function ownerAccess(def, ctx, deps) {
+    const { liveCatalog } = require('./liveAccess.mts');
+    const agentsFor = deps.agentsFor || require('./liveSideEffects').agentsFor;
+    const [catalog, availableAgents, knownConnectionIds] = await Promise.all([
+        liveCatalog(def, ctx, deps),
+        agentsFor(def, ctx.owner),
+        knownConnectionsFor(def, ctx.owner, deps),
+    ]);
+    if (!(availableAgents instanceof Set) && require('../core/automationModel/agentCatalog').collectAgentIds(def).length) {
+        throw new Error('Missing agent catalog');
     }
+    return { ...catalog, availableAgents, knownConnectionIds };
 }
 
 const pinLabel = (pin) => `${pin.kind === 'trigger' ? 'Trigger' : 'Step'} "${pin.id || '(no id)'}"${pin.layerKey ? ` in flowlet "${pin.layerKey}"` : ''}`;
@@ -228,7 +212,7 @@ const pinPath = (pin) => `${pin.layerKey ? `layers.${pin.layerKey}.` : ''}${pin.
  * automation's own `organizationId`).
  *
  * deps: `agentsFor(def, ownerId)`, `kbFindingsFor(def, {orgId, userId, stage})`
- * (both default to automation/liveSideEffects), `permittedApps`, `aiActState`
+ * (both default to automation/liveSideEffects), `getIntegrationTools`, `aiActState`
  * (the AI Act gate; a caller without it is not gated), and the validator's
  * collaborators for tests.
  *
@@ -242,7 +226,6 @@ async function checkBeforeLiveCore({ automation, definition, ownerId, organizati
     const owner = ownerId || a.userId;
     const ownSession = session && session.user && session.user.id === owner ? session : null;
     const sideEffects = require('./liveSideEffects');
-    const agentsFor = deps.agentsFor || sideEffects.agentsFor;
     const kbFindingsFor = deps.kbFindingsFor || sideEffects.kbFindingsFor;
     const { validateDefinition } = deps.validate || require('./validate');
     const { getDeliverableEvents } = deps.deliverableEvents || require('./deliverableEvents');
@@ -251,30 +234,33 @@ async function checkBeforeLiveCore({ automation, definition, ownerId, organizati
     const { summariseDefinition } = deps.summarise || require('./summarise');
     const { gateRefusal } = deps.aiActCheck || require('./aiActCheck');
 
-    // Unknown tools (typos, unpermitted integrations) and missing required
-    // inputs are refused here instead of failing silently on first fire.
-    const { availableTools, toolRequiredParams } = await toolCatalogFor(owner, ownSession, deps);
-    // Deliverability = poller-backed NC events only; push-only events get a
-    // NON-BLOCKING warning (a UI honesty signal; delivery is unchanged).
+    const orgId = organizationId || a.organizationId || null;
+    let access;
+    try {
+        access = await ownerAccess(def, { owner, orgId, ownSession }, deps);
+    } catch {
+        return unavailable();
+    }
+    const { availableTools, toolRequiredParams, knownConnectionIds, availableAgents, eventErrors } = access;
     const deliverableEvents = getDeliverableEvents();
-    const knownConnectionIds = await knownConnectionsFor(def, owner, deps);
-    // R2 — the agents this automation's ai_steps hand their thinking to, from
-    // the ONE identity resolver (agentCatalogForOwner). Fail-open: null skips
-    // the rule; the run is the gate (core/automationRunner/aiStepAgent.js).
-    const availableAgents = await agentsFor(def, owner);
     // "Is about" rules need the topic classifier; `false` (none configured)
     // blocks activation, an unknown state never does (topicRules.js).
     const topicClassifier = await topicClassifierFor(def);
     const v = validateDefinition(def, { availableTools, toolRequiredParams, deliverableEvents, knownConnectionIds, knownVarNames: await (deps.knownVarNamesFor || sideEffects.knownVarNamesFor)(def, a), availableAgents, topicClassifier, imageModels: await require('./imageModelsFact.mts').imageModelsForAutomation(def, a, owner) });
-    if (!v.ok) return refuse(400, 'invalid_definition', 'Invalid definition', { error: 'Invalid definition', details: v.errors });
+    const credentialErrors = (v.warnings || [])
+        .filter(w => w.code === 'http_request.auth_connection_unknown' || w.code === 'code.allowed_tool_unknown')
+        .map(w => ({ ...w, severity: 'error' }));
+    const errors = [...(v.errors || []), ...eventErrors, ...credentialErrors];
+    if (!v.ok || errors.length) return refuse(400, 'invalid_definition', 'Invalid definition', { error: 'Invalid definition', details: errors });
 
-    // Knowledge-base links, checked against the database (validate.js is the
-    // pure pass and cannot). From here the automation runs unattended, and the
-    // runtime drops an id it cannot authorise — so a bad link is refused now.
-    // The automation's own organisation when the caller has none to give (the
-    // deploy engine): without it no KB counts as same-org (automationKbCheck).
-    const orgId = organizationId || a.organizationId || null;
-    const kbErrors = await kbFindingsFor(def, { orgId, userId: owner, stage: 'activate' });
+    // The automation's organisation is authoritative, including for a shared
+    // editor who is currently working in a different organisation.
+    let kbErrors;
+    try {
+        kbErrors = await kbFindingsFor(def, { orgId, userId: owner, stage: 'activate' });
+    } catch {
+        return unavailable();
+    }
     if (kbErrors.length) return refuse(400, 'invalid_definition', 'Invalid definition', { error: 'Invalid definition', details: kbErrors });
 
     // ── Pinned sample data (BFSF-408/409/434) ──
@@ -334,7 +320,7 @@ function writers(deps) {
  * `actorId` is who switches it on (the write's actor, and the owner fallback);
  * `session` and `organizationId` feed checkBeforeLiveCore.
  *
- * @param {{ automation: GoLiveAutomation, actorId: string, session?: Express.Session | null, organizationId?: string | null, deps?: Record<string, any> }} input
+ * @param {{ automation: GoLiveAutomation & import('../shared/automation/draftRevision').Draft, actorId: string, session?: Express.Session | null, organizationId?: string | null, deps?: Record<string, any> }} input
  * @returns {Promise<GoLiveResult>}
  */
 async function activateCore({ automation, actorId, session = null, organizationId = null, deps = {} }) {
@@ -367,23 +353,18 @@ async function activateCore({ automation, actorId, session = null, organizationI
     // First-run confirmation gate removed — activation runs live immediately.
     const updates = { isActive: true, needsFirstRunConfirm: false, ...plan.columns };
 
-    let u;
-    if (neverLive && (a.kind || 'automation') === 'automation' && typeof store.publishWorkingCopy === 'function') {
-        u = await store.publishWorkingCopy(a.id, { expectedVersion: a.version, columns: updates });
-        if (!u) return refuse(409, 'version_changed', 'The automation changed while it was being checked. Review it and activate again.');
-    } else {
-        // (A store without publishWorkingCopy, a handler test's double, keeps
-        // the plain write.)
-        u = await store.updateAutomation(a.id, updates, actorId);
+    const revision = { expectedRevision: deps.expectedRevision ?? require('../shared/automation/draftRevision').draftRevision(a) };
+    const publish = neverLive && (a.kind || 'automation') === 'automation' && typeof store.publishWorkingCopy === 'function';
+    const { automation: u, registered } = await commitLive(store,
+        { id: a.id, owner: ownerId, action: 'activate', definition: def },
+        db => publish
+            ? db.publishWorkingCopy(a.id, { expectedVersion: a.version, ...revision, columns: updates })
+            : db.updateAutomation(a.id, updates, actorId, revision));
+    if (!u) return refuse(409, 'version_changed', 'The automation changed while it was being checked. Review it and activate again.');
+    if (!registered) {
+        await syncSubs(a.id, ownerId, def);
+        await syncScheds(a.id, def, { rearm: true });
     }
-
-    // App-event triggers need their automation_event_subscriptions row before
-    // the poller will see them; idempotent delete-then-create. From the copy
-    // that will RUN.
-    await syncSubs(a.id, ownerId, def);
-    // Extra schedule triggers, re-armed: a resumed automation fires at its NEXT
-    // slot rather than catching up on the first tick.
-    await syncScheds(a.id, def, { rearm: true });
 
     // Live once: the import gate is done for good (best-effort, never throws).
     await importGate.noteActivated(a.id, store);
@@ -401,21 +382,25 @@ async function activateCore({ automation, actorId, session = null, organizationI
 /**
  * Switch an automation off — POST /:id/deactivate after its access check.
  *
- * Remote subscriptions are revoked BEFORE the local rows are deleted, with the
- * OWNER's connection (whose account they were made on). Then the row goes
- * inactive and compliance is woken (the same coalescing queue, so on-off-on-off
- * is one review).
+ * Pause and detach the local listeners under the same lock. Only after that
+ * succeeds may the OWNER's remote subscriptions be revoked.
  *
- * @returns {Promise<{ok: true, automation: { isActive: unknown; }}>}
+ * @returns {Promise<{ok: true, automation: Awaited<ReturnType<typeof import('../stores/automationStore').updateAutomation>>}>}
  * @param {DeactivateCoreArgs} param0
  */
 async function deactivateCore({ automation, actorId, deps = {} }) {
     const a = automation;
     const { store, wake } = writers(deps);
-    const revoke = deps.revokeRemoteSubscriptions || require('./subscriptionSync').revokeRemoteSubscriptions;
-    await revoke(a.id, a.userId || actorId);
-    await store.deleteSubscriptionsForAutomation(a.id);
-    const u = await store.updateAutomation(a.id, { isActive: false }, actorId);
+    const owner = a.userId || actorId;
+    const expectedRevision = deps.expectedRevision ?? require('../shared/automation/draftRevision').draftRevision(a);
+    const { automation: u, registered } = await commitLive(store,
+        { id: a.id, owner, action: 'pause' },
+        db => db.updateAutomation(a.id, { isActive: false }, actorId, { expectedRevision }));
+    if (u && !registered) {
+        const revoke = deps.revokeRemoteSubscriptions || require('./subscriptionSync').revokeRemoteSubscriptions;
+        await revoke(a.id, owner);
+        await store.deleteSubscriptionsForAutomation(a.id);
+    }
     wake(a, 'deactivation');
     return { ok: true, automation: u };
 }
@@ -536,7 +521,8 @@ module.exports = {
  * @property {typeof import('../core/automationRunner/runPolicy')} [runPolicy]
  * @property {typeof import('./triggerColumns')} [triggerColumns]
  * @property {typeof import('./toolRegistry')} [toolRegistry]
- * @property {typeof import('../core/integrations/integrationTools').getUserPermittedApps} [permittedApps]
+ * @property {typeof import('../core/integrations/integrationTools').getIntegrationTools} [getIntegrationTools]
+ * @property {typeof import('../core/automationRunner/sessionResolution').resolveUserSession} [resolveUserSession]
  * @property {typeof import('../stores/userStore')} [userStore]
  * @property {typeof import('../stores/integrationConnectionStore')} [connectionStore]
  * @property {typeof import('./liveSideEffects').agentsFor} [agentsFor]

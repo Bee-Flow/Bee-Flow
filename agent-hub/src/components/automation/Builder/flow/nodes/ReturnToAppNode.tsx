@@ -43,9 +43,9 @@ export default function ReturnToAppNode({ id, data }: StepNodeProps) {
     return (
         <StepNodeBase
             icon={<AppWindow size={14} />}
-            typeLabel={nodeTypeLabel('return_to_app')}
-            help={nodeHelp('return_to_app')}
-            name={step.label || nodeDefaultLabel('return_to_app')}
+            typeLabel={nodeTypeLabel('return_to_app', t)}
+            help={nodeHelp('return_to_app', t)}
+            name={step.label || nodeDefaultLabel('return_to_app', t)}
             sub={sub}
             subTitle={parts.length ? parts.join(' · ') : undefined}
             runStep={runStep}

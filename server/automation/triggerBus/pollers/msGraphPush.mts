@@ -1,10 +1,6 @@
 /**
- * Does a msgraph subscription row have a Graph change-notification
- * subscription that still delivers? Then the push owns its events and a
- * poller that reaches the same row (webhook rows are due for the
- * crash-recovery poll, since the Graph route does not stamp lastPushAt) must
- * not fire them a second time. A row whose subscription was never created, or
- * has expired, is the poller's.
+ * A live notification subscription can stand in for reads on the Cowork
+ * path. Automations still reconcile against their durable mail receipts.
  */
 
 export interface PushState {

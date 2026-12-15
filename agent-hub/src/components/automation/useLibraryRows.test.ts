@@ -48,6 +48,17 @@ describe('independent automation library requests', () => {
         expect(read).toHaveBeenCalledTimes(2);
     });
 
+    it.each([401, 403, 404])('drops private rows on access loss (%s)', async status => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const read = vi.fn().mockResolvedValueOnce(steps('private')).mockRejectedValueOnce({ status });
+        const { result } = renderHook(() => useLibraryRows('steps', read));
+        await settle();
+        expect(result.current.rows).toHaveLength(1);
+        await act(() => result.current.refresh());
+        expect(result.current.rows).toEqual([]);
+        expect(result.current.failed).toBe(true);
+    });
+
     it('keeps the previous data on an invalid reply and recovers on retry', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const read = vi.fn()

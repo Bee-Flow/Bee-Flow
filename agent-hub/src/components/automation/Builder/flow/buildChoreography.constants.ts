@@ -1,4 +1,4 @@
-import { ROW_GAP } from './rowBands';
+import { ROW_GAP, DEFAULT_COLUMNS } from './rowPlacement';
 
 /**
  * Layout geometry the ghost slot and the camera reason about. The values are
@@ -14,11 +14,11 @@ export const CARD_H = 96;
 
 const RANK_SEP = 80;
 
-export const COLUMNS = 5;
+export const COLUMNS = DEFAULT_COLUMNS;
 
 export const COL_PITCH = CARD_W + RANK_SEP; // 320
 
-export const ROW_PITCH = CARD_H + ROW_GAP; // 366
+export const ROW_PITCH = CARD_H + ROW_GAP;
 
 /** On a row wrap the wide shot has to be readable before the camera pushes back in. */
 export const WRAP_HOLD_MS = 900;

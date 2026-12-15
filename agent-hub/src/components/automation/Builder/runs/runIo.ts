@@ -3,11 +3,14 @@
  * result, the "Got in / Passed on" rows, and which list gets the table.
  */
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { finalStepAttempts } from './stepAttempts';
 import type { RunStepRecord } from '@/api/queries/automation/runs';
+import { skipInfo } from './stepSkip';
+import { nounFor } from './runOutcome';
 import { stepPayload } from '../flow/stepPayload';
 import { humanizeExpression as humanizeExpressionJs, humanizeTemplate, humanizeToolName } from '../flow/displayHelpers';
 
-export type IoKind = 'number' | 'list' | 'record' | 'text' | 'flag' | 'empty';
+type IoKind = 'number' | 'list' | 'record' | 'text' | 'flag' | 'empty';
 
 export interface IoField {
     key: string;
@@ -39,8 +42,8 @@ function kindOf(v: unknown): IoKind {
 function previewValue(t: TranslateFn, v: unknown): string {
     switch (kindOf(v)) {
         case 'empty': return t('runs.io.empty', 'empty');
-        case 'list': return t('runs.io.rows', 'table · {n} rows', { n: (v as unknown[]).length });
-        case 'record': return t('runs.io.fields', '{n} fields', { n: Object.keys(v as object).length });
+        case 'list': return (v as unknown[]).length === 1 ? t('automation_canvas.table_one', 'table · 1 row') : t('runs.io.rows', 'table · {n} rows', { n: (v as unknown[]).length });
+        case 'record': return Object.keys(v as object).length === 1 ? t('automation_canvas.field_one', '1 field') : t('runs.io.fields', '{n} fields', { n: Object.keys(v as object).length });
         case 'flag': return v ? t('runs.io.yes', 'yes') : t('runs.io.no', 'no');
         case 'number': return String(v);
         default: {
@@ -87,11 +90,20 @@ export function mainList(value: unknown, stepType?: string | null): { key: strin
 
 /** The step's result in a few words: "23 files", "3 fields", the error. */
 export function stepResult(t: TranslateFn, step: RunStepRecord): string {
+    if (step.dataHidden) return t('automation_canvas.data_hidden', 'Data hidden');
+    if (step.errorInfo?.titleKey) return t(step.errorInfo.titleKey, step.errorInfo.title || step.error || '', step.errorInfo.params || {});
+    if (step.errorInfo?.title) return step.errorInfo.title;
     if (step.error) return String(step.error).replace(/\s+/g, ' ').slice(0, 120);
+    if (step.status === 'skipped') return skipInfo(t, step)?.title ?? t('run_status.skipped', 'Skipped');
+    return outputResult(t, step);
+}
+
+function outputResult(t: TranslateFn, step: RunStepRecord): string {
     const list = mainList(step.output, step.stepType);
     if (list) {
+        if (!list.key && list.rows.length === 1) return t('automation_canvas.item_one', '1 item');
         return list.key
-            ? t('runs.io.result_named', '{n} {what}', { n: list.rows.length, what: humanKey(list.key).toLowerCase() })
+            ? t('runs.io.result_named', '{n} {what}', { n: list.rows.length, what: nounFor(t, humanKey(list.key).toLowerCase(), list.rows.length) })
             : t('runs.io.result_items', '{n} items', { n: list.rows.length });
     }
     if (step.output == null) return '';
@@ -100,12 +112,7 @@ export function stepResult(t: TranslateFn, step: RunStepRecord): string {
 
 /** One record per top-level step, the latest attempt, in first-seen order. */
 export function latestSteps(steps: RunStepRecord[]): RunStepRecord[] {
-    const byId = new Map<string, RunStepRecord>();
-    for (const s of steps) {
-        if (s.parentStepId) continue;
-        byId.set(s.stepId, s);
-    }
-    return [...byId.values()];
+    return finalStepAttempts(steps);
 }
 
 /** Duration of one step record: its own field, else its timestamps. */
@@ -121,7 +128,6 @@ const STRUCTURAL = new Set([
     'notes', 'disabled', 'layerKey', 'outputSchema', 'codeHash', 'inputSchema', 'sideEffect', 'appId',
 ]);
 const SECRET_KEY = /secret|password|passwd|token|api[_-]?key|credential/i;
-const MAX_CONFIG = 12;
 
 type LabelMap = Map<string, string> | null;
 // The JS helper's JSDoc types its label map as `null`; it takes a Map.
@@ -154,6 +160,11 @@ function settingText(t: TranslateFn, v: unknown, labels: LabelMap): string {
  * those; any other step its own settings. References to secrets and keys that
  * hold one are never shown.
  */
+function isSetting(key: string, value: unknown) {
+    if (STRUCTURAL.has(key) || key === 'tool' || key.startsWith('_') || value == null || value === '') return false;
+    return typeof value !== 'object' || Array.isArray(value) || isBinding(value);
+}
+
 export function configFields(t: TranslateFn, stepDef: Record<string, unknown> | null | undefined, labels: LabelMap = null): IoField[] {
     if (!stepDef || typeof stepDef !== 'object') return [];
     const slots = ['inputs', 'fields'].map(k => stepDef[k]).find(m => m && typeof m === 'object' && !Array.isArray(m)) as Record<string, unknown> | undefined;
@@ -162,14 +173,13 @@ export function configFields(t: TranslateFn, stepDef: Record<string, unknown> | 
     if (slots) entries.push(...Object.entries(slots));
     else {
         for (const [k, v] of Object.entries(stepDef)) {
-            if (STRUCTURAL.has(k) || k === 'tool' || k.startsWith('_') || v == null || v === '') continue;
-            if (typeof v === 'object' && !Array.isArray(v) && !isBinding(v)) continue;
+            if (!isSetting(k, v)) continue;
             entries.push([k, v]);
         }
     }
     const fe = stepDef.forEach as { overRef?: string } | undefined;
     if (fe?.overRef) entries.push(['forEach', humanizeTemplate(`{{${fe.overRef}}}`, labels)]);
-    return entries.slice(0, MAX_CONFIG).map(([k, v]) => {
+    return entries.map(([k, v]) => {
         const label = k === 'tool' ? t('runs.io.action', 'Action') : k === 'forEach' ? t('runs.io.for_each', 'Once for each') : humanKey(k);
         const secret = SECRET_KEY.test(k) || /\bsecrets\./.test(JSON.stringify(v) || '');
         const preview = secret ? t('runs.io.hidden', 'hidden') : (settingText(t, v, labels) || t('runs.io.empty', 'empty'));

@@ -109,7 +109,7 @@ export function PickAnswer({ field, value, error, disabled, onChange, actions }:
     };
     const remove = (recordId: string) => onChange(field.multiple ? picked.filter((p) => p.recordId !== recordId) : null);
     const chooseLabel = picked.length
-        ? t('mobile.forms.fill.pick_another', 'Add another from {app}', { app: app || t('mobile.forms.fill.the_app', 'the app') })
+        ? t('mobile.forms.fill.pick_another', 'Add another from {app}', { app: app || t('automations.ask_once_row.app_fallback', 'the app') })
         : t('mobile.forms.fill.pick_from', 'Choose from {app}', { app: app || t('mobile.forms.fill.an_app', 'an app') });
     return (
         <AnswerRow label={labelOf(field)} help={field.help} error={error}>

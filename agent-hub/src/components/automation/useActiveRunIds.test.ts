@@ -2,6 +2,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stub } from '@/test/mocks';
 import { useActiveRunIds } from './useActiveRunIds';
+import type { RunStreamOptions } from '@/hooks/useAutomationApi';
 
 type Api = Parameters<typeof useActiveRunIds>[0];
 const active = (...ids: string[]) => ({ active: ids.map(automationId => ({ automationId })) });
@@ -81,5 +82,74 @@ describe('active automation indicators', () => {
         await advance();
         expect(result.current.size).toBe(0);
         expect(refresh).toHaveBeenCalledOnce();
+    });
+
+    it('does not pulse for a paused approval or form', async () => {
+        const api = vi.fn().mockResolvedValue({ active: [
+            { automationId: 'review', status: 'awaiting_approval' },
+            { automationId: 'form', status: 'awaiting_form' },
+            { automationId: 'busy', status: 'queued' },
+        ] });
+        const { result } = mount(api);
+        await advance(0);
+        expect([...result.current]).toEqual(['busy']);
+    });
+
+    it('reconciles a finish that arrived during an earlier snapshot even after a failed refresh', async () => {
+        let finish!: (value: ReturnType<typeof active>) => void;
+        const pending = new Promise<ReturnType<typeof active>>(resolve => { finish = resolve; });
+        const getActiveRuns = vi.fn()
+            .mockReturnValueOnce(pending)
+            .mockRejectedValueOnce(new Error('temporary outage'))
+            .mockResolvedValue(active());
+        let connection: RunStreamOptions = {};
+        const streamRuns = (options: RunStreamOptions = {}) => new Promise<void>(resolve => {
+            connection = options;
+            options.onOpen?.();
+            options.signal?.addEventListener('abort', () => resolve());
+        });
+        const api = stub<Api>({ getActiveRuns, streamRuns });
+        const refresh = vi.fn(async () => {});
+        renderHook(() => useActiveRunIds(api, refresh));
+        await advance(0);
+        connection.onEvent?.('run.finished', { runId: 'quick' });
+        finish(active());
+        await advance(400);
+        expect(refresh).not.toHaveBeenCalled();
+        await advance(5000);
+        expect(refresh).toHaveBeenCalledOnce();
+    });
+
+    it('keeps quiet when idle, groups a short run burst and retires the connection inside the editor', async () => {
+        const connections: RunStreamOptions[] = [];
+        const streamRuns = vi.fn((options: RunStreamOptions = {}) => new Promise<void>(resolve => {
+            connections.push(options);
+            options.onOpen?.();
+            options.signal?.addEventListener('abort', () => resolve());
+        }));
+        const getActiveRuns = vi.fn().mockResolvedValue(active());
+        const api = stub<Api>({ getActiveRuns, streamRuns });
+        const refresh = vi.fn(async () => {});
+        const { rerender } = renderHook((enabled: boolean) => useActiveRunIds(api, refresh, enabled), { initialProps: true });
+        await advance(40_000);
+        expect(getActiveRuns).toHaveBeenCalledOnce();
+        for (let i = 0; i < 100; i++) {
+            connections[0].onEvent?.('run.started', { runId: 'r' + i });
+            connections[0].onEvent?.('step.finished', { runId: 'r' + i });
+            connections[0].onEvent?.('run.finished', { runId: 'r' + i });
+        }
+        await advance(490);
+        expect(getActiveRuns).toHaveBeenCalledTimes(2);
+        expect(refresh).toHaveBeenCalledOnce();
+        await advance(50_000);
+        expect(getActiveRuns).toHaveBeenCalledTimes(3);
+        rerender(false);
+        expect(connections[0].signal?.aborted).toBe(true);
+        await advance(100_000);
+        expect(getActiveRuns).toHaveBeenCalledTimes(3);
+        rerender(true);
+        await advance(0);
+        expect(getActiveRuns).toHaveBeenCalledTimes(4);
+        expect(streamRuns).toHaveBeenCalledTimes(2);
     });
 });

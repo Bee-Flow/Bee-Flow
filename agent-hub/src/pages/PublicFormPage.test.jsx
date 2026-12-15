@@ -2,6 +2,7 @@ import { render, screen, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { API_BASE, setSessionToken } from '../utils/helpers';
 
 const authFetch = vi.fn();
 vi.mock('../utils/authFetch', () => ({ default: authFetch, authFetch }));
@@ -97,17 +98,46 @@ describe('PublicFormPage', () => {
         render(<PublicFormPage token={TOKEN} />);
         await screen.findByText('Contact us');
         await user.clear(screen.getByLabelText(/Your email/));
-        await user.type(screen.getByLabelText(/Your email/), 'a@b.nl');
+        await user.type(screen.getByLabelText(/Your email/), 'a@example.test');
         await user.click(screen.getByRole('button', { name: 'Send it' }));
 
         expect(await screen.findByText('Thanks — we got your answer.')).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Send it' })).toBeNull();
-        expect(posted.email).toBe('a@b.nl');
+        expect(posted.email).toBe('a@example.test');
         // The anti-bot payload the server expects.
         expect(posted.csrf).toBe('csrf-1');
         expect(posted.website_url).toBe('');
         expect(typeof posted.nonce).toBe('string');
         expect(posted.issuedAt).toBeGreaterThan(0);
+    });
+
+    it('preserves answers even when questions have delivery field names', async () => {
+        const user = userEvent.setup();
+        const answers = { website_url: 'https://example.test', csrf: 'Space', nonce: 'Time', issuedAt: 'Date' };
+        const fields = Object.keys(answers).map(name => ({ name, type: 'text', label: name }));
+        let posted;
+        vi.stubGlobal('fetch', mockFetch({
+            [`GET /${TOKEN}`]: async () => ({ body: { form: { ...FORM, fields }, csrf: 'signed', issuedAt: 456 } }),
+            [`POST /${TOKEN}`]: async init => { posted = JSON.parse(init.body); return { status: 202, body: { accepted: true } }; },
+        }));
+        render(<PublicFormPage token={TOKEN} />);
+        for (const [key, value] of Object.entries(answers)) await user.type(await screen.findByLabelText(key), value);
+        await user.click(screen.getByRole('button', { name: 'Send it' }));
+        await screen.findByText('Thanks — we got your answer.');
+        expect(posted).toEqual({ __answers: answers, csrf: 'signed', nonce: expect.stringMatching(/^[a-f0-9]{48}$/), issuedAt: 456, website_url: '' });
+    });
+
+    it('leaves a single-page form open when no delivery was confirmed', async () => {
+        const user = userEvent.setup();
+        vi.stubGlobal('fetch', mockFetch({
+            ...okLoad,
+            [`POST /${TOKEN}`]: async () => ({ status: 200, body: { accepted: true } }),
+        }));
+        render(<PublicFormPage token={TOKEN} />);
+        await user.type(await screen.findByLabelText(/Your email/), 'a@example.test');
+        await user.click(screen.getByRole('button', { name: 'Send it' }));
+        expect((await screen.findByRole('alert')).textContent).toMatch(/could not confirm/i);
+        expect(screen.getByLabelText(/Your email/).value).toBe('a@example.test');
     });
 
     it('per-field server errors land on the right fields', async () => {
@@ -174,7 +204,7 @@ describe('PublicFormPage — multi-page', () => {
         const user = userEvent.setup();
         await screen.findByText('Contact us');
         await user.clear(screen.getByLabelText(/Your email/));
-        await user.type(screen.getByLabelText(/Your email/), 'a@b.nl');
+        await user.type(screen.getByLabelText(/Your email/), 'a@example.test');
         await user.click(screen.getByRole('button', { name: 'Send it' }));
     }
 
@@ -222,6 +252,78 @@ describe('PublicFormPage — multi-page', () => {
         const urls = f.mock.calls.map(c => String(c[0]));
         expect(urls.some(u => u.endsWith(`/s/${SESSION}`))).toBe(true);
         expect(urls.some(u => u.endsWith(TOKEN))).toBe(false);
+    });
+
+    it('keeps the current journey on a transient reload failure and retries that page', async () => {
+        window.history.replaceState(null, '', `/f/${TOKEN}?s=${SESSION}`);
+        let reads = 0;
+        const f = mockFetch({
+            [`GET /${TOKEN}/s/${SESSION}`]: async () => ++reads === 1
+                ? { ok: false, status: 503 }
+                : { body: { state: 'form', form: PAGE_2, csrf: 'second' } },
+        });
+        vi.stubGlobal('fetch', f);
+        render(<PublicFormPage token={TOKEN} />);
+        await screen.findByText('Could not reach the server');
+        expect(window.location.search).toBe(`?s=${SESSION}`);
+        expect(f).toHaveBeenCalledTimes(1);
+        await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(await screen.findByText('Nearly there')).toBeTruthy();
+        expect(f).toHaveBeenCalledTimes(2);
+    });
+
+    it('recovers the original session after a lost 202 with one identical request', async () => {
+        const requests = [];
+        vi.stubGlobal('fetch', mockFetch({
+            ...multiLoad,
+            [`POST /${TOKEN}`]: async init => {
+                requests.push(init.body);
+                if (requests.length === 1) return { status: 502, ok: false };
+                return { body: { accepted: true, duplicate: true, sessionId: SESSION } };
+            },
+            [`GET /${TOKEN}/s/${SESSION}`]: poll({ state: 'form', form: PAGE_2, csrf: 'second' }),
+        }));
+        render(<PublicFormPage token={TOKEN} />);
+        await submitPageOne();
+        expect(await screen.findByText('Nearly there', {}, { timeout: 4000 })).toBeTruthy();
+        expect(requests).toHaveLength(2);
+        expect(requests[1]).toBe(requests[0]);
+        expect(JSON.parse(requests[0]).nonce).toMatch(/^[a-f0-9]{48}$/);
+        expect(window.location.search).toBe(`?s=${SESSION}`);
+    });
+
+    it('never waits on a missing session after a legacy acknowledgement', async () => {
+        vi.stubGlobal('fetch', mockFetch({
+            ...multiLoad,
+            [`POST /${TOKEN}`]: async () => ({ body: { accepted: true, duplicate: true } }),
+        }));
+        render(<PublicFormPage token={TOKEN} />);
+        await submitPageOne();
+        expect((await screen.findByRole('alert')).textContent).toMatch(/could not reopen/);
+        expect(screen.getByLabelText(/Your email/).value).toBe('a@example.test');
+        expect(screen.queryByTestId('form-waiting')).toBeNull();
+    });
+
+    it('embedded downloads use the session header and let the visitor retry a refusal', async () => {
+        setSessionToken('embedded-session');
+        try {
+            window.history.replaceState(null, '', `/f/${TOKEN}?s=${SESSION}`);
+            const f = mockFetch({
+                [`GET /${TOKEN}/s/${SESSION}`]: poll({ state: 'done', ending: {
+                    title: 'Ready', fields: [{ type: 'download', name: 'receipt', filename: 'receipt.pdf', fileId: 'pdf' }],
+                } }),
+                [`GET /${TOKEN}/s/${SESSION}/file/pdf`]: async () => ({ status: 404, ok: false }),
+            });
+            vi.stubGlobal('fetch', f);
+            render(<PublicFormPage token={TOKEN} authenticated />);
+            const button = await screen.findByRole('button', { name: /receipt.pdf/ });
+            await userEvent.click(button);
+            expect((await screen.findByRole('alert')).textContent).toMatch(/Could not download/);
+            expect(button.disabled).toBe(false);
+            const [url, init] = f.mock.calls.at(-1);
+            expect(url).not.toContain('embedded-session');
+            expect(init.headers['X-Session-Token']).toBe('embedded-session');
+        } finally { setSessionToken(null); }
     });
 
     it('a stale ?s= falls back to page one rather than dead-ending', async () => {
@@ -336,7 +438,7 @@ describe('PublicFormPage — multi-page', () => {
         await screen.findByText('All done', {}, { timeout: 4000 });
         const link = await screen.findByRole('link');
         expect(link.getAttribute('href')).toBe(
-            `/api/automation/form/${TOKEN}/s/${SESSION}/file/file_9`,
+            `${API_BASE}/api/automation/form/${TOKEN}/s/${SESSION}/file/file_9`,
         );
         expect(link.getAttribute('href')).not.toBe('#');
     });

@@ -33,19 +33,19 @@ const session = (id, extra = {}) => {
 };
 
 // The store and the runner, injected through createFormQueue's seam.
+const jobs = require('../testUtils/formQueueRows.mts');
 const store = {
-    setFormSessionPending: async (id, work, leaseMs) => {
-        Object.assign(state.sessions.get(id), { pendingWork: JSON.parse(JSON.stringify(work)), pendingAttempts: 0, leaseUntil: Date.now() + leaseMs });
-    },
-    clearFormSessionPending: async (id) => { Object.assign(state.sessions.get(id), { pendingWork: null, pendingAttempts: 0, leaseUntil: null }); },
+    setFormSessionPending: async (id, work, leaseMs) => jobs.reserve(state.sessions.get(id), work, leaseMs),
+    clearFormSessionPending: async (id, claimId) => jobs.clear(state.sessions.get(id), claimId),
     renewFormSessionLeases: async () => {},
-    releaseFormSessionLeases: async (ids, delayMs) => {
+    releaseFormSessionLeases: async (claims, delayMs) => {
+        const ids = claims.map(claim => claim.sessionId);
         state.released.push({ ids: [...ids], delayMs });
         for (const id of ids) state.sessions.get(id).leaseUntil = Date.now() + delayMs;
     },
     claimStaleFormSessionWork: async () => [...state.sessions.values()]
         .filter(r => r.pendingWork && (r.leaseUntil == null || r.leaseUntil < Date.now()))
-        .map(r => { r.pendingAttempts += 1; r.leaseUntil = Date.now() + 120_000; return { ...r }; }),
+        .map(jobs.recover),
     attachFormSessionRun: async (id, runId) => { state.sessions.get(id).runId = runId; },
     getAutomation: async () => state.automation,
     getRun: async (id) => (state.runs.has(id) ? { ...state.runs.get(id) } : null),
@@ -55,11 +55,11 @@ const runner = {
     executeAutomation: async (automation, opts) => {
         state.executions.push(opts);
         if (state.gate) await state.gate;
-        return state.nextRuns.shift() || { id: `run${state.executions.length}` };
+        return jobs.linkedRun(state, state.nextRuns.shift() || { id: `run${state.executions.length}` }, opts);
     },
     resumeFromStep: async (runId, stepId, opts) => {
         state.resumes.push({ runId, stepId, opts });
-        return state.nextRuns.shift() || { id: `child${state.resumes.length}` };
+        return jobs.linkedRun(state, state.nextRuns.shift() || { id: `child${state.resumes.length}` }, opts, runId);
     },
 };
 
@@ -79,6 +79,20 @@ const submit = (id, payload = { email: 'a@b.nl' }) => formQueue.accept({
 beforeEach(() => {
     reset();
     formQueue = createFormQueue({ store, runner, automationForRun: (stored) => ({ ...stored }) });
+});
+
+test('a queue can drain while another submission still prepares its data', async () => {
+    const gate = Promise.withResolvers();
+    const slow = formQueue.accept({ automation: { id: 'auto1' }, prepare: () => gate.promise }, makeRes());
+    await submit('fast');
+    await flush();
+    assert.strictEqual(formQueue._queues.get('auto1').running, false);
+    assert.strictEqual(formQueue._queues.get('auto1').reserved, 1);
+    gate.resolve({ session: session('second'), work: { kind: 'submit', payload: {} } });
+    await slow;
+    await flush();
+    assert.strictEqual(state.executions.length, 2);
+    assert.strictEqual(formQueue._queues.size, 0);
 });
 
 test('shutdown hands work still waiting back at once and starts nothing more', async () => {
@@ -130,8 +144,8 @@ test('a persistence failure is a failure to accept: no 202, nothing queued', asy
     }
 });
 
-test('the sweep gives up after MAX_RECOVERIES and puts a resumed page back up', async () => {
-    state.runs.set('parent1', { id: 'parent1', status: 'awaiting_form', awaitingStepId: null });
+test('after MAX_RECOVERIES the reservation clears and the waiting step is still available', async () => {
+    state.runs.set('parent1', { id: 'parent1', status: 'awaiting_form', awaitingStepId: 'fp1' });
     session('r1', {
         runId: 'parent1',
         pendingWork: { kind: 'resume', parentRunId: 'parent1', stepId: 'fp1', values: { a: 1 } },
@@ -166,6 +180,14 @@ test('the sweep reruns a submission whose only run lost the cross-pod race', asy
     assert.strictEqual(state.sessions.get('s9').runId, 'run1');
 });
 
+test('recovery will not submit answers to a newly published version', async () => {
+    state.automation.version = 8;
+    const old = session('old', { pendingWork: { kind: 'submit', payload: {}, version: 7 } });
+    assert.strictEqual(await formQueue.recoverPending(), 0);
+    assert.strictEqual(old.pendingWork, null);
+    assert.strictEqual(state.executions.length, 0);
+});
+
 test('a closed form runs nothing on recovery', async () => {
     state.automation = { ...state.automation, isActive: false };
     session('s8', { pendingWork: { kind: 'submit', payload: {}, submitterId: null } });
@@ -194,14 +216,14 @@ test('a first submission that kept losing the race goes back to the sweep instea
 // ═══ Characterisation: the public surface and the two thunks ═════════════
 
 test('the factory exposes exactly this key set', () => {
-    assert.deepStrictEqual(Object.keys(formQueue).sort(), ['_queues', '_reset', 'accept', 'assertRoom', 'recoverPending', 'stop', 'stopServingPage']);
+    assert.deepStrictEqual(Object.keys(formQueue).sort(), ['_queues', '_reset', 'accept', 'assertRoom', 'recoverPending', 'stop']);
 });
 
 test('the module exports exactly this key set', () => {
     const mod = require('./formQueue');
     assert.deepStrictEqual(Object.keys(mod).sort(), [
         'LEASE_MS', 'MAX_RECOVERIES', 'QUEUE_DEPTH', 'RETRY_DELAYS_MS', '_queues', '_reset',
-        'accept', 'assertRoom', 'createFormQueue', 'lostToConcurrency', 'recoverPending', 'stop', 'stopServingPage',
+        'accept', 'assertRoom', 'createFormQueue', 'lostToConcurrency', 'recoverPending', 'stop',
     ]);
     assert.strictEqual(mod.QUEUE_DEPTH, 25);
     assert.strictEqual(mod.LEASE_MS, 120000);
@@ -290,7 +312,7 @@ test('a resume stops serving the page, resumes with the values and closes out th
     assert.strictEqual(opts.onRunFinished, null);
     assert.strictEqual(state.runs.get('p1').awaitingStepId, null, 'the answered page is no longer served');
     assert.strictEqual(state.runs.get('p1').status, 'success');
-    assert.strictEqual(state.runs.get('p1').summary, 'Resumed from the form — see child run child1');
+    assert.strictEqual(state.runs.get('p1').summary, 'Continued from the form — see run child1');
     assert.ok(state.runs.get('p1').finishedAt);
     assert.strictEqual(state.sessions.get('rs1').runId, 'child1');
     assert.strictEqual(state.sessions.get('rs1').pendingWork, null);
@@ -345,8 +367,24 @@ test('a first submission that throws goes back to the sweep after the retry-late
     assert.ok(state.sessions.get('t1').pendingWork);
 });
 
-test('stopServingPage clears the awaiting step of a run', async () => {
-    state.runs.set('p4', { id: 'p4', awaitingStepId: 'fp4' });
-    await formQueue.stopServingPage('p4');
-    assert.strictEqual(state.runs.get('p4').awaitingStepId, null);
+test('concurrent answers cannot overwrite accepted work or hide the page after a failed reservation', async () => {
+    const sessionRow = session('conflict', { runId: 'p4' });
+    const unit = {
+        automation: { id: 'auto1' }, session: sessionRow,
+        work: { kind: 'resume', parentRunId: 'p4', stepId: 'fp4', values: { order: 1 } },
+    };
+    state.runs.set('p4', { id: 'p4', status: 'awaiting_form', awaitingStepId: 'fp4' });
+    const second = makeRes();
+    const results = await Promise.allSettled([
+        formQueue.accept(unit, makeRes()),
+        formQueue.accept({ ...unit, work: { ...unit.work, values: { order: 2 } } }, second),
+    ]);
+    assert.equal(results[0].status, 'fulfilled');
+    assert.equal(results[1].reason?.code, 'form_page_changed');
+    assert.notEqual(second.statusCode, 202);
+    await flush();
+    assert.equal(state.resumes.length, 1);
+    assert.deepEqual(state.resumes[0].opts.decision, { order: 1 });
+    assert.equal(state.resumes[0].opts.claimFormPage, true);
+    assert.ok(state.resumes[0].opts.formLease.claimId);
 });

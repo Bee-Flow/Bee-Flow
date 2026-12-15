@@ -34,10 +34,10 @@ export default function HttpRequestNode({ id, data }: StepNodeProps) {
     return (
         <StepNodeBase
             icon={<Globe size={14} />}
-            typeLabel={nodeTypeLabel('http_request')}
-            help={nodeHelp('http_request')}
-            name={step.label || nodeDefaultLabel('http_request')}
-            sub={url ? `${method} ${shownUrl}` : { muted: `${method} · no URL set` }}
+            typeLabel={nodeTypeLabel('http_request', t)}
+            help={nodeHelp('http_request', t)}
+            name={step.label || nodeDefaultLabel('http_request', t)}
+            sub={url ? `${method} ${shownUrl}` : { muted: `${method} · ${t('automation_canvas.no_url', 'no URL set')}` }}
             subTitle={url ? `${method} ${url}` : undefined}
             badges={badges}
             runStep={runStep}

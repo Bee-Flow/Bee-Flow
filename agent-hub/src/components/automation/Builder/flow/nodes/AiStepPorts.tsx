@@ -19,6 +19,7 @@ function PortLink({ section, id, title, children }: { section: StudioLinkSection
     const rt = useNodeRuntime() as { onNavigate?: ((target: string) => void) | null };
     const onClick = (e: MouseEvent) => {
         e.stopPropagation();
+        if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
         if (typeof rt.onNavigate === 'function') {
             e.preventDefault();
             rt.onNavigate(studioTarget(section, id));
@@ -32,7 +33,7 @@ function PortLink({ section, id, title, children }: { section: StudioLinkSection
             title={title}
             onClick={onClick}
             onMouseDown={(e) => e.stopPropagation()}
-            className={`nodrag nopan inline-flex max-w-[110px] items-center gap-1 rounded-b-[8px] border border-t-0 bg-[var(--bg-card)] px-2 text-[10px] font-semibold leading-4 whitespace-nowrap hover:bg-[var(--bg-secondary)] ${TONE[section]}`}
+            className={`nodrag nopan inline-flex min-w-0 max-w-[110px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] items-center gap-1 rounded-b-[8px] border border-t-0 bg-[var(--bg-card)] px-2 text-[10px] font-semibold leading-4 whitespace-nowrap hover:bg-[var(--bg-secondary)] ${TONE[section]}`}
         >
             {children}
         </a>

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { RunRowData } from '@/api/queries/automation/runs';
 import {
-    formatSeconds, formatWaited, groupRunsByDay, howStartedText, runMeta, runSentence, runSubject, runTone, stepBars, stepsText,
+    formatSeconds, formatWaited, groupRunsByDay, howStartedText, runMeta, runSentence, runSubject, runTone, stepBars, stepsText, testLabel,
 } from './runOutcome';
 import { humanKey, ioFields, mainList, stepResult } from './runIo';
 
@@ -61,6 +61,8 @@ describe('meta line', () => {
         expect(howStartedText(t, run({ howStarted: 'manual', startedBy: { name: 'admin' } }))).toBe('manually by admin');
         expect(howStartedText(t, run({ howStarted: 'file', startedBy: { name: 'm.jansen' } }))).toBe('new file from m.jansen');
         expect(howStartedText(t, run({ triggerKind: 'cron' }))).toBe('on a schedule');
+        expect(howStartedText(t, run({ triggerKind: 'webhook', mode: 'dry_run', howStarted: 'webhook', startedBy: { name: 'Jo' } }))).toBe('with a webhook sample by Jo');
+        expect(howStartedText(t, run({ triggerKind: 'webhook', mode: 'live' }))).toBe('called by another system');
     });
     it('formats durations and waits', () => {
         expect(formatSeconds(t, 8900)).toBe('8.9 s');
@@ -76,6 +78,13 @@ describe('meta line', () => {
         expect(stepsText(t, waiting)).toBe('step 3 of 4');
         expect(stepBars(waiting)).toEqual(['success', 'success', 'waiting', 'pending']);
         expect(stepBars(run({ stepStatuses: ['success', 'error'] }))).toEqual(['success', 'error']);
+    });
+    it('names simulated and real tests, with the run profile authoritative', () => {
+        expect(testLabel(t, run({ mode: 'dry_run' }), true)).toBe('Dry run');
+        expect(testLabel(t, run({ mode: 'live', isTest: true }), true)).toBe('Live test');
+        expect(testLabel(t, run({ mode: 'dry_run', profile: { kind: 'production' } }))).toBe('');
+        expect(runMeta(t, run({ profile: { kind: 'test' } }))).toContain('test with live actions');
+        expect(runMeta(t, run({ profile: { kind: 'dry' } }))).toContain('dry run, no live actions');
     });
     it('builds the detail meta', () => {
         const now = new Date('2026-09-28T12:00:00');
@@ -127,7 +136,7 @@ describe('runIo', () => {
         const out = { result: { total: 2 }, logs: ['a', 'b', 'c'], httpCalls: 0 };
         expect(mainList(out)).toBeNull();
         expect(mainList(out, 'code')).toBeNull();
-        expect(stepResult(t, { stepId: 's', stepType: 'code', output: out })).toBe('1 fields');
+        expect(stepResult(t, { stepId: 's', stepType: 'code', output: out })).toBe('1 field');
     });
     it('reads the list inside what a code step returned', () => {
         expect(mainList({ result: [1, 2], logs: ['a', 'b', 'c'] }, 'code')).toEqual({ key: '', rows: [1, 2] });
@@ -135,4 +144,19 @@ describe('runIo', () => {
         expect(stepResult(t, { stepId: 's', stepType: 'code', output: { result: [1, 2, 3], logs: [] } })).toBe('3 items');
         expect(stepResult(t, { stepId: 's', stepType: 'code', output: { result: 'ok', logs: ['x'] } })).toBe('ok');
     });
+});
+
+it('shows incomplete runs as warnings even when the engine finished normally', () => {
+    const a = { id: 'r1', status: 'success', outcome: { code: 'partial', params: { step: 'Select', count: 2 } } };
+    expect(runTone(a)).toBe('partial');
+    expect(runSentence(t, a)).toBe('2 steps skipped, including “Select”');
+    expect(runSentence(t, { ...a, outcome: { code: 'partial' } })).toBe('Some steps were skipped');
+    const plan = { id: 'r', status: 'success', summary: '**Trigger:** When started. **Steps:** 1 incomplete (step_2).' };
+    expect(runSentence(t, plan)).toBe('Finished');
+    expect(runSentence(t, { ...plan, outcome: { code: 'success' }, stepStatuses: ['skipped'] })).toBe('No actions ran');
+    const skipped = { status: 'skipped', stepId: 's', skippedReason: 'arrayref_unresolved', output: { values: [] } };
+    expect(stepResult(t, skipped)).toBe('Source list missing');
+    expect(stepResult(t, { ...skipped, skippedReason: 'disabled' })).toBe('Skipped');
+    expect(stepResult(t, { ...skipped, dataHidden: true })).toBe('Data hidden');
+    expect(stepResult(t, { ...skipped, status: 'success' })).toBe('0 values');
 });

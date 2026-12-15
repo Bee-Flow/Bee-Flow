@@ -1,3 +1,4 @@
+import { rank } from './stepRanking';
 import {
     Sparkles, Repeat, Code, Bell, Webhook, Clock, MousePointer2, Zap, Bot, AppWindow,
     Pencil, Hourglass, OctagonX, Split, ChevronsDown, Copy, Layers, Sigma, LogOut, Box, Globe,
@@ -11,6 +12,7 @@ import {
     SET_STEP_NAME, SET_STEP_KEYWORDS,
     ROUTE_STEP_NAME, ROUTE_STEP_KEYWORDS,
 } from './stepDisplayName';
+import { offersAppStart } from '../../../../api/queries/automation/triggerCatalog';
 import { defaultTriggerLabel } from './triggerLabels';
 import { resolveIntegrationFromTool } from '../../../../utils/integrationIcons';
 import { INTEGRATION_CATALOG, CATEGORY_ORDER as INTEGRATION_CATEGORY_ORDER } from '../../../../config/integrationCatalog';
@@ -55,6 +57,10 @@ export const TRIGGERS = [
       keywords: 'studio app trigger form inputs file upload action start', payload: trigger('app_trigger') },
 ];
 
+export function triggersFor(catalog?: unknown) {
+    return offersAppStart(catalog) ? TRIGGERS : TRIGGERS.filter(entry => entry.id !== 'app_event');
+}
+
 // ─── Additional triggers (scoped multi-trigger slice) ───────────────────
 // Once an automation already has its one primary trigger, it can still gain
 // MORE entry points — webhook, app_event and (since automation_schedules,
@@ -81,8 +87,8 @@ export const SECONDARY_TRIGGERS = TRIGGERS
  * so, because a search result should never quietly throw away someone's
  * trigger. BuildTab.addStepAt asks before it does.
  */
-export function additionalTriggerItems() {
-    return TRIGGERS.map(t => (CAN_BE_SECONDARY.has(t.payload.triggerKind)
+export function additionalTriggerItems(catalog?: unknown) {
+    return triggersFor(catalog).map(t => (CAN_BE_SECONDARY.has(t.payload.triggerKind)
         ? { ...t, desc: 'Adds another way to start this automation', payload: { ...t.payload, asSecondaryTrigger: true } }
         : { ...t, desc: 'Replaces the current trigger' }));
 }
@@ -111,7 +117,14 @@ function localised<T extends Localisable>(it: T, t?: TranslateFn | null): T {
     const kind = it.payload?.kind;
     const canonicalLabel = kind ? nodeLabel(kind) : '';
     if (!canonicalLabel || it.label !== canonicalLabel) return it;
-    return { ...it, label: (nodeLabel as NodeTextFn)(kind, t), desc: (nodeDesc as NodeTextFn)(kind, t) || it.desc };
+    // This entry also supplies the initial name on the canvas. Translate only
+    // the catalog default at insertion time, never saved or user-supplied names.
+    const payload = it.payload;
+    const useDefault = kind && payload?.label && payload.label === nodeDefaultLabel(kind);
+    return {
+        ...it, label: (nodeLabel as NodeTextFn)(kind, t), desc: (nodeDesc as NodeTextFn)(kind, t) || it.desc,
+        ...(useDefault ? { payload: { ...payload, label: (nodeDefaultLabel as NodeTextFn)(kind, t) } } : {}),
+    };
 }
 
 export const AI_STEP = {
@@ -602,8 +615,14 @@ export function orderedAppCategories(catalog?: unknown) {
  * that could be used. Bare TRIGGERS, not additionalTriggerItems(): with no
  * trigger to replace, "Replaces the current trigger" describes nothing.
  */
+/** Only a general browse/search may change the entry points. The plus
+ * on a node or edge must always leave the existing triggers alone. */
+function canOfferTriggers(mode: string, inLayer: boolean, isBlockRoot: boolean) {
+    return mode !== 'insert' && !inLayer && !isBlockRoot;
+}
+
 export function buildStepGroups({ catalog = null, mode = 'step', layers = [], inLayer = false, canAddLayerOutput = false, isBlockRoot = false, canCreateLayer = true, hasFormTrigger = null, t = null }: PaletteScope = {}): StepGroup[] {
-    if (mode === 'trigger') return [{ key: 'triggers', title: 'Trigger', items: TRIGGERS }];
+    if (mode === 'trigger') return [{ key: 'triggers', title: 'Trigger', items: triggersFor(catalog) }];
     const blocks = isBlockRoot ? [] : (catalog?.steps || []).filter(s => s && s.available !== false);
     // canCreateLayer:false (loop-body editor, B8): "Create flowlet" is a
     // scope-spanning meta-action only BuildTab.handleAddNode can perform —
@@ -639,7 +658,7 @@ export function buildStepGroups({ catalog = null, mode = 'step', layers = [], in
     const groups: StepGroup[] = [
         // Browsing has to find triggers too — search alone would still leave a
         // user who doesn't know the word "trigger" stuck (BFSF-325).
-        ...(!inLayer && !isBlockRoot ? [{ key: 'triggers', title: 'Trigger', items: additionalTriggerItems() }] : []),
+        ...(canOfferTriggers(mode, inLayer, isBlockRoot) ? [{ key: 'triggers', title: 'Trigger', items: additionalTriggerItems(catalog) }] : []),
         { key: 'ai', title: 'AI', items: AI_ITEMS.map(it => localised(it, t)) },
         { key: 'action', title: 'Action', kind: 'apps', categories: orderedAppCategories(catalog) },
         { key: 'flow', title: 'Flow', kind: 'sections', sections: flowSections },
@@ -685,19 +704,21 @@ const ALL_STATIC_ITEMS = [...AI_ITEMS, ...DATA_ITEMS, ...COLLECTION_ITEMS, ...LO
  * for the smart "Suggested" / "Frequently used" sections — or null if it can't
  * be resolved in the current scope (app unavailable, deleted flowlet, etc.).
  */
-export function itemForKey(key?: unknown, { catalog = null, layers = [] }: { catalog?: PaletteCatalog | null; layers?: PaletteLayer[] | null } = {}) {
+export function itemForKey(key?: unknown, { catalog = null, layers = [], t = null }: Pick<PaletteScope, 'catalog' | 'layers' | 't'> = {}) {
     if (!key || typeof key !== 'string') return null;
     const i = key.indexOf(':');
     if (i < 0) return null;
     const type = key.slice(0, i);
     const rest = key.slice(i + 1);
-    const asResult = (it?: Pick<PaletteItem, 'id' | 'icon' | 'label' | 'desc' | 'payload'> | null) => (it
-        ? { key: it.id, Icon: it.icon, label: it.label, secondary: it.desc, payload: it.payload }
-        : null);
+    const asResult = (it?: PaletteItem | null) => {
+        if (!it) return null;
+        const item = localised(it, t);
+        return { key: item.id, Icon: item.icon, label: item.label, secondary: item.desc, payload: item.payload };
+    };
 
     // Triggers used to resolve to null here, so a trigger a user reaches for
     // every day could never come back as a suggestion (BFSF-325).
-    if (type === 'trigger') return asResult(additionalTriggerItems().find(t => t.payload.triggerKind === rest));
+    if (type === 'trigger') return asResult(additionalTriggerItems(catalog).find(t => t.payload.triggerKind === rest));
 
     if (type === 'step') {
         // The merged deciding steps keep their recorded usage: whichever of
@@ -735,7 +756,7 @@ export function itemForKey(key?: unknown, { catalog = null, layers = [] }: { cat
     }
     if (type === 'action') {
         for (const a of (catalog?.apps || [])) {
-            if (a.available === false) continue;
+            if (!a.available) continue;
             const act = (a.actions || []).find(x => x.name === rest);
             if (!act) continue;
             const integrationId = act.integrationId || resolveIntegrationFromTool(act.name) || a.id;
@@ -756,7 +777,7 @@ export function itemForKey(key?: unknown, { catalog = null, layers = [] }: { cat
  * Flat ranked search across every addable thing. Returns DATA only
  * (Icon = lucide component or null + integrationId/tool for app logos) —
  * the renderer builds the actual icon element. Buckets:
- *   0 exact label · 1 label startsWith · 2 label includes · 3 desc/keywords/tool includes
+ *   0 exact label, step type or tool · 1 label startsWith · 2 label includes · 3 desc/keywords/tool includes
  */
 export function buildSearchResults(query: unknown, { catalog = null, mode = 'step', layers = [], inLayer = false, canAddLayerOutput = false, isBlockRoot = false, hasFormTrigger = null, t = null }: PaletteScope = {}) {
     const q = String(query || '').trim().toLowerCase();
@@ -777,7 +798,7 @@ export function buildSearchResults(query: unknown, { catalog = null, mode = 'ste
     if (mode === 'trigger') {
         // Empty canvas: the pick SEEDS the one primary trigger, so nothing
         // else is on offer yet.
-        for (const t of TRIGGERS) pushItem(t, 'Trigger');
+        for (const t of triggersFor(catalog)) pushItem(t, 'Trigger');
         return rank(candidates, q);
     }
 
@@ -785,8 +806,8 @@ export function buildSearchResults(query: unknown, { catalog = null, mode = 'ste
     // thing a user searches for and used to return nothing (BFSF-325). Not
     // inside a flowlet (its trigger IS its input contract) or a loop body /
     // block root, where buildStepFromPayload rejects them anyway.
-    if (!inLayer && !isBlockRoot) {
-        for (const t of additionalTriggerItems()) pushItem(t, 'Trigger');
+    if (canOfferTriggers(mode, inLayer, isBlockRoot)) {
+        for (const t of additionalTriggerItems(catalog)) pushItem(t, 'Trigger');
     }
 
     for (const it of AI_ITEMS) pushItem(localised(it, t), 'AI');
@@ -830,63 +851,4 @@ export function buildSearchResults(query: unknown, { catalog = null, mode = 'ste
     }
 
     return rank(candidates, q);
-}
-
-/**
- * Words a search phrase may contain without having to match anything.
- *
- * Deliberately short: only connectives, nothing that could ever be the thing
- * someone is looking for. "of" is in both languages and means different things
- * in each ("or" in Dutch), which is exactly why it carries no signal here.
- */
-const SEARCH_STOP_WORDS = new Set('a an the to of in on at for and or with from into by een de het naar van op voor en met uit bij om dat die'.split(' '));
-
-/**
- * A phrase has to work. Every bucket in rank() matches the WHOLE query as one
- * substring, so "send an email" scored nothing at all — no label, description
- * or keyword string holds those three words in that order — and the palette
- * answered "No matches" for a step that exists twice over. The keyword corpus
- * above is deliberately rich ("KEYWORDS ARE NOT DECORATION") and a multi-word
- * query threw all of it away, which is the shape most people type.
- *
- * Returns a predicate over one candidate's searchable text. It answers false
- * for a SINGLE-word query, so those rank exactly as they always did, and
- * false when every word is a connective — `[].every()` is true, so "the"
- * would otherwise match the whole palette. Connectives are dropped rather
- * than required: nothing anywhere contains "an", so requiring it put the
- * query straight back to "No matches".
- */
-function wordMatcher(q: string): (hay: string) => boolean {
-    const all = q.split(/\s+/).filter(Boolean);
-    const words = all.filter((tok: string) => !SEARCH_STOP_WORDS.has(tok));
-    if (all.length < 2 || !words.length) return () => false;
-    // EVERY word must land, or "send email" would surface everything that
-    // merely mentions "send".
-    return (hay: string) => words.every((tok: string) => hay.includes(tok));
-}
-
-function rank(candidates: SearchCandidate[], q: string) {
-    // Bucket 4 (see wordMatcher) is additive and LAST: every whole-query
-    // bucket keeps its meaning and its order, so nothing that matched
-    // before matches differently now. It only adds results that used to
-    // be silence.
-    const byWord = wordMatcher(q);
-    const ranked: Array<SearchCandidate & { _bucket: number }> = [];
-    for (const c of candidates) {
-        const label = (c.label || '').toLowerCase();
-        const desc = (c.secondary || c.description || '').toLowerCase();
-        const tool = (c.tool || '').toLowerCase();
-        const kw = (c.keywords || '').toLowerCase();
-        let bucket = -1;
-        if (label === q) bucket = 0;
-        else if (label.startsWith(q)) bucket = 1;
-        else if (label.includes(q)) bucket = 2;
-        else if (desc.includes(q) || kw.includes(q) || tool.includes(q)) bucket = 3;
-        // Joined with spaces so a word can never straddle two fields.
-        else if (byWord(`${label} ${desc} ${kw} ${tool}`)) bucket = 4;
-        if (bucket === -1) continue;
-        ranked.push({ ...c, _bucket: bucket });
-    }
-    ranked.sort((a, b) => a._bucket - b._bucket);
-    return ranked;
 }

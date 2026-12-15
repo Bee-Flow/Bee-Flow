@@ -22,7 +22,7 @@ export default function WebhookAuthModeChoice({ value, onChange, disabled = fals
             <label className="flex items-center gap-2 flex-wrap text-[var(--text-secondary)]">
                 <span>{t('automation_webhook_log.auth.label', 'Callers prove themselves by')}</span>
                 <select
-                    className={SELECT}
+                    className={`${SELECT} w-full min-w-0`}
                     value={value}
                     disabled={disabled}
                     onChange={(e) => onChange(e.target.value === 'header_token' ? 'header_token' : 'hmac')}

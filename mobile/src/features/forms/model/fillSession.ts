@@ -83,16 +83,11 @@ function successEnding(form: FillForm | null): FillForm | null {
     return { ...form, title: form.successMessage, description: '', fields: [] };
 }
 
-/**
- * The server took a page. A form with no later page is done now. Otherwise
- * the journey waits on its session — and a take that came back without one
- * (a replayed nonce, or the bot check's silent accept) has nothing to follow,
- * so it ends on the thank-you rather than spinning on a session that is not
- * there.
- */
+/** A multi-page journey without a session cannot be marked complete. */
 export function submitted(state: FillState, ack: FillAck): FillState {
     const sessionId = ack.sessionId ?? state.sessionId;
-    if (!(state.multiPage || state.sessionId) || !sessionId) {
+    if (!ack.accepted || !sessionId) return { ...state, status: 'error', form: null };
+    if (!(state.multiPage || state.sessionId)) {
         return { ...state, status: 'done', ending: successEnding(state.form), form: null };
     }
     return {

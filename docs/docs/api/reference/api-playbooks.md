@@ -15,73 +15,73 @@ toc_max_heading_level: 2
 
 ### `GET /api/playbooks`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`, `requireBuilderForWrites`
 
 No request schema.
 
 ### `POST /api/playbooks`
 
-**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`, `requireBuilderForWrites`
 
 No request schema.
 
 ### `GET /api/playbooks/:id`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`, `requireBuilderForWrites`
 
 No request schema.
 
 ### `PATCH /api/playbooks/:id`
 
-**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`, `requireBuilderForWrites`
 
 No request schema.
 
 ### `DELETE /api/playbooks/:id`
 
-**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`, `requireBuilderForWrites`
 
 No request schema.
 
 ### `POST /api/playbooks/:id/phases/:key/access-plan`
 
-**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`, `requireBuilderForWrites`
 
 No request schema.
 
 ### `POST /api/playbooks/:id/phases/:key/register`
 
-**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`, `requireBuilderForWrites`
 
 No request schema.
 
 ### `POST /api/playbooks/:id/phases/:key/resolve-plan`
 
-**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`, `requireBuilderForWrites`
 
 No request schema.
 
 ### `POST /api/playbooks/:id/phases/:key/retention-preview`
 
-**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`, `requireBuilderForWrites`
 
 No request schema.
 
 ### `POST /api/playbooks/:id/phases/:key/retry`
 
-**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`, `requireBuilderForWrites`
 
 No request schema.
 
 ### `POST /api/playbooks/:id/phases/:key/run`
 
-**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`, `requireBuilderForWrites`
 
 No request schema.
 
 ### `POST /api/playbooks/:id/phases/:key/skip`
 
-**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`, `requireBuilderForWrites`
 
 No request schema.
 
@@ -89,13 +89,13 @@ No request schema.
 
 ### `GET /api/playbooks/recipes`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`, `requireBuilderForWrites`
 
 No request schema.
 
 ### `POST /api/playbooks/recipes/compose`
 
-**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `manage_apps` · Licence feature `automations` · Capability `app_studio` · middleware `trainingGate`, `requireBuilderForWrites`
 
 No request schema.
 

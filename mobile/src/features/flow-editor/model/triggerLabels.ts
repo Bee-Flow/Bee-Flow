@@ -34,6 +34,9 @@ export const TRIGGER_NAME: Readonly<Record<string, string>> = {
 
 /** (provider.event) → a specific kicker: "New email (Gmail)". */
 export const APP_EVENT_TYPE_LABEL: Readonly<Record<string, string>> = {
+    'msgraph.mail.new': 'New email (Outlook)',
+    'msgraph.file.new': 'New file (OneDrive)',
+    'nextcloud.mail.new': 'New email (Nextcloud Mail)',
     'gmail.mail.new': 'New email (Gmail)',
     'gmail.label.added': 'Email labelled (Gmail)',
     'google-calendar.event.changed': 'Calendar event changed',

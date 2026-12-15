@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, useLayoutEffect } from 'react';
+import { canEditAutomation } from '@/api/queries/automation/runAccess';
 import type { ManagedBannerInfo, ManagedPart } from '../../shared/managedPart';
 import { declaresManaged, managedOf, managedRefusalOf } from '../../shared/managedPart';
 
@@ -26,7 +27,8 @@ export default function useManagedPart({ serverAutomation, isStep }: { serverAut
     }
     const managedPart = isStep ? null : (managedSeen ?? managedRefusal?.managed ?? null);
     const managedNotDeployed = !isStep && managedRefusal?.reason === 'not_deployed';
-    const readOnly = !isStep && (!!managedPart || managedRefusal != null);
+    const viewOnly = !isStep && !canEditAutomation(serverAutomation);
+    const readOnly = viewOnly || (!isStep && (!!managedPart || managedRefusal != null));
     const readOnlyRef = useRef(false);
     useLayoutEffect(() => {
         readOnlyRef.current = readOnly;
@@ -38,5 +40,5 @@ export default function useManagedPart({ serverAutomation, isStep }: { serverAut
         return !!info;
     }, []);
 
-    return { managedPart, managedNotDeployed, readOnly, readOnlyRef, noteManagedRefusal };
+    return { managedPart, managedNotDeployed, viewOnly, readOnly, readOnlyRef, noteManagedRefusal };
 }

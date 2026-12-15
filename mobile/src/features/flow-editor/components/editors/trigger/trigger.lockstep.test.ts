@@ -1,7 +1,7 @@
 /**
  * The trigger editor held to the web editor it ports (agent-hub
  * `Builder/flow/settings/triggerEditors.jsx`, `triggerFilters.jsx`,
- * `Builder/webhooks/useWebhooks.ts`):
+ * `Builder/webhooks/webhookExamples.ts`):
  *
  *   - TEXTUAL: the kinds the select offers (and which only a primary trigger
  *     may be), each kind's band title, the legacy provider names, and — per
@@ -13,10 +13,9 @@
  */
 
 import path from 'node:path';
-import ts from 'typescript';
 
 import { CLIENT_DICT, readDict } from '@/core/i18n/dictionaryText';
-import { webSourceText } from '@/shared/testing/webModule';
+import { loadWebModule, webSourceText } from '@/shared/testing/webModule';
 
 import { LEGACY_PROVIDER_LABELS } from './appEvent';
 import { FILTER_FORMS } from './filters';
@@ -60,11 +59,10 @@ describe('the trigger kinds', () => {
 
     it('names each kind’s band as the web does', () => {
         const titles = /const kindTitle = ([\s\S]*?);\n/.exec(editors)?.[1] ?? '';
-        const pairs = [...titles.matchAll(/kind === '([a-z_]+)' \? '([^']+)'/g)].map((m) => [m[1], m[2]]);
-        const fallback = /: '([^']+)'\s*$/.exec(titles.trim())?.[1];
-        expect(pairs.length).toBe(5);
-        for (const [kind, title] of pairs) expect(kindTitle(kind as string)[1]).toBe(title);
-        expect(kindTitle('app_event')[1]).toBe(fallback);
+        const { triggerName } = loadWebModule('components/automation/Builder/flow/triggerLabels.ts');
+        const webTitle = new Function('kind', 'triggerName', 't', `return ${titles};`);
+        const capture = (key: string, label: string) => [key, label];
+        for (const { value } of TRIGGER_KINDS) expect(kindTitle(value)).toEqual(webTitle(value, triggerName, capture));
     });
 
     it('knows the web’s legacy provider names', () => {
@@ -125,19 +123,18 @@ describe('the app-event filters', () => {
 });
 
 describe('the webhook panel, evaluated from the web’s source', () => {
-    const src = read('webhooks/useWebhooks.ts');
-    const cut = (name: string) => {
-        const at = src.indexOf(`export function ${name}(`);
-        return src.slice(at, src.indexOf('\n}\n', at) + 2).replace('export function', 'function');
-    };
-    const web = <T>(name: string): T => new Function(`${ts.transpileModule(cut(name), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText}\nreturn ${name};`)() as T;
+    const web = loadWebModule<{ buildCurlSnippet: typeof buildCurlSnippet; maskSecret: typeof maskSecret }>(
+        'components/automation/Builder/webhooks/webhookExamples.ts',
+    );
 
-    it('builds the same signed cURL command', () => {
-        const webCurl = web<(url: string, secret: string) => string>('buildCurlSnippet');
-        expect(buildCurlSnippet('https://h.example/api/automation/webhook/abc', 'k3y')).toBe(webCurl('https://h.example/api/automation/webhook/abc', 'k3y'));
+    it.each([
+        ['https://h.example/api/automation/webhook/abc', 'k3y'],
+        ["https://h.example/webhook/it's", "has'quote"],
+    ])('builds the same signed cURL command for %s', (url, secret) => {
+        expect(buildCurlSnippet(url, secret)).toBe(web.buildCurlSnippet(url, secret));
     });
 
     it.each(['', 'short', '12345678', 'abcdefghijklmnop'])('masks %j the same way', (secret) => {
-        expect(maskSecret(secret)).toBe(web<(s: string) => string>('maskSecret')(secret));
+        expect(maskSecret(secret)).toBe(web.maskSecret(secret));
     });
 });

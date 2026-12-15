@@ -11,6 +11,7 @@
  * require.cache before routes/automation/formPublic.js is required.
  */
 const assert = require('node:assert');
+const jobs = require('../../../testUtils/formQueueRows.mts');
 const path = require('path');
 const Module = require('module');
 const SERVER = path.resolve(__dirname, '..', '..', '..');
@@ -46,20 +47,18 @@ const PAGE_2 = {
 
 // One object for the whole process, refilled in place, so every test file
 // that imports it sees the same state the mocks below write into.
+const emptyQueue = () => ({ receipts: new Map(), uploads: new Map(), sessions: new Map(), runs: new Map(), touched: 0 });
 const state = {};
+const queueState = Object.assign(state, emptyQueue());
 function resetState() {
     for (const k of Object.keys(state)) delete state[k];
     Object.assign(state, {
         executions: [],
         resumes: [],
-        nonces: new Set(),
-        uploads: new Map(),
-        sessions: new Map(),
-        runs: new Map(),
+        ...emptyQueue(),
         runSteps: new Map(),
         runUpdates: [],
         usage: { files: 0, bytes: 0 },
-        touched: 0,
         active: true,
         triggerKind: 'form',
         // Who the form belongs to. The default caller is a colleague in the
@@ -150,11 +149,7 @@ mock(path.join(SERVER, 'stores/automationStore'), {
         definition: state.definitionOverride || { trigger: { id: 'trg', type: 'trigger', kind: state.triggerKind, form: FORM } },
         ...(state.liveDefinition ? { liveVersion: 1, liveDefinition: state.liveDefinition } : {}),
     }),
-    checkAndStoreNonce: async (key) => {
-        if (state.nonces.has(key)) return false;
-        state.nonces.add(key);
-        return true;
-    },
+    ...jobs.receiptsFor(queueState),
     touchFormPage: async () => { state.touched += 1; },
     // Forms are signed-in only now; loadForm asks who the form belongs to.
     formPageAudience: async (id) => (id === TOKEN ? state.audience : (state.pages?.[id]?.who || null)),
@@ -164,17 +159,16 @@ mock(path.join(SERVER, 'stores/automationStore'), {
         state.uploads.set(id, { id, formPageId: pageId, ...row, claimedAt: null });
         return { id, ...row };
     },
-    claimFormUpload: async (id, pageId) => {
-        const row = state.uploads.get(id);
-        if (!row || row.formPageId !== pageId || row.claimedAt) return null;
-        row.claimedAt = new Date().toISOString();
-        return row;
-    },
+    prepareFormUploads: async (pageId, files, scope) => files.map(({ field, fileId }) => {
+        const row = state.uploads.get(fileId);
+        if (!row || row.formPageId !== pageId || row.claimedAt || row.field !== field) return null;
+        return row.visitorId === scope.visitorId && row.sessionId === (scope.sessionId ?? null) ? row : null;
+    }),
     // ── multi-page sessions ──
     createFormSession: async (formPageId, automationId, opts = {}) => {
         const id = `${'c'.repeat(40)}${String(state.sessions.size + 1).padStart(8, '0')}`;
         const row = {
-            id, formPageId, automationId, runId: null,
+            id, formPageId, automationId, runId: null, visitorId: opts.visitorId ?? null,
             rootStepId: opts.rootStepId ?? null, triggerHeaders: opts.triggerHeaders ?? null, isTest: opts.isTest === true,
             expiresAt: new Date(Date.now() + 3600_000).toISOString(),
         };
@@ -191,24 +185,17 @@ mock(path.join(SERVER, 'stores/automationStore'), {
     },
     touchFormSession: async () => {},
     // ── queued form work, persisted on the session (automation/formQueue.js) ──
-    setFormSessionPending: async (id, work, leaseMs) => {
-        const row = state.sessions.get(id);
-        if (row) Object.assign(row, { pendingWork: JSON.parse(JSON.stringify(work)), pendingAttempts: 0, leaseUntil: Date.now() + leaseMs });
-    },
-    clearFormSessionPending: async (id) => {
-        const row = state.sessions.get(id);
-        if (row) Object.assign(row, { pendingWork: null, pendingAttempts: 0, leaseUntil: null });
-    },
+    clearFormSessionPending: async (id, claimId) => jobs.clear(state.sessions.get(id), claimId),
     renewFormSessionLeases: async () => {},
-    releaseFormSessionLeases: async (ids, delayMs = 0) => {
-        for (const id of ids) {
+    releaseFormSessionLeases: async (claims, delayMs = 0) => {
+        for (const { sessionId: id } of claims) {
             const row = state.sessions.get(id);
             if (row?.pendingWork) row.leaseUntil = Date.now() + delayMs;
         }
     },
     claimStaleFormSessionWork: async () => [...state.sessions.values()]
         .filter(r => r.pendingWork && (r.leaseUntil == null || r.leaseUntil < Date.now()))
-        .map(r => { r.pendingAttempts = (r.pendingAttempts || 0) + 1; r.leaseUntil = Date.now() + 120_000; return { ...r }; }),
+        .map(jobs.recover),
     getRun: async (id) => (state.runs.get(id) ? { ...state.runs.get(id) } : null),
     getLatestRunInChain: async (id) => { const r = latestInChain(id); return r ? { ...r } : null; },
     getRunsInChain: async (id) => {
@@ -317,12 +304,12 @@ mock(path.join(SERVER, 'core/automationRunner'), {
     executeAutomation: async (automation, opts) => {
         state.executions.push({ automation, opts });
         if (state.resolveRun) await state.resolveRun();
-        return nextRun();
+        return jobs.linkedRun(queueState, nextRun(), opts);
     },
     resumeFromStep: async (runId, stepId, opts) => {
         state.resumes.push({ runId, stepId, opts });
         if (state.resolveRun) await state.resolveRun();
-        return nextRun();
+        return jobs.linkedRun(queueState, nextRun(), opts, runId);
     },
 });
 
@@ -491,7 +478,7 @@ module.exports = {
  * @typedef {{
  *   executions: Array<{ automation: unknown, opts: unknown }>,
  *   resumes: Array<{ runId: string, stepId: string, opts: unknown }>,
- *   nonces: Set<string>,
+ *   receipts: Map<string, object>, persistenceError?: Error,
  *   uploads: Map<string, KitUpload>,
  *   sessions: Map<string, KitSession>,
  *   runs: Map<string, KitRun>,

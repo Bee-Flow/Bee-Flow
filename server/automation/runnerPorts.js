@@ -40,6 +40,7 @@ registerRunnerPorts({
         /** @type {typeof import('./approvalDelivery').deliverApprovalToNextcloud} */ deliverApprovalToNextcloud: (...args) => approvalDelivery().deliverApprovalToNextcloud(...args),
     },
     triggerBus: {
+        /** @type {typeof import('./triggerBus/sourceAccess.mts').acceptsDelivery} */ acceptsDelivery: (...args) => require('./triggerBus/sourceAccess.mts').acceptsDelivery(...args),
         /** @type {typeof import('./triggerBus').runPollingPass} */ runPollingPass: (...args) => triggerBus().runPollingPass(...args),
         /** @type {typeof import('./triggerBus').renewExpiringSubscriptions} */ renewExpiringSubscriptions: (...args) => triggerBus().renewExpiringSubscriptions(...args),
         // core/meetingNotes: background Nextcloud auth, the meeting.processed event,
@@ -47,6 +48,11 @@ registerRunnerPorts({
         /** @type {typeof import('./triggerBus').loadSession} */ loadSession: (...args) => triggerBus().loadSession(...args),
         /** @type {typeof import('./triggerBus').dispatchEvent} */ dispatchEvent: (...args) => triggerBus().dispatchEvent(...args),
         /** @type {typeof import('./triggerBus/filters').pickMatcher} */ pickMatcher: (...args) => require('./triggerBus/filters').pickMatcher(...args),
+    },
+    eventQueue: {
+        recoverPending: () => require('./triggerBus/eventWorker').wake(),
+        active: () => require('./triggerBus/eventWorker').active(),
+        stop: () => require('./triggerBus/eventWorker').stop(),
     },
     formQueue: {
         /** @type {typeof import('./formQueue').recoverPending} */ recoverPending: (...args) => formQueue().recoverPending(...args),

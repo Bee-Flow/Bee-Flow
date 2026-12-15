@@ -44,7 +44,7 @@ function who(
     });
 }
 
-const BUILDER = ['manage_agents', 'manage_skills', 'manage_knowledge', 'use_automations', 'use_datatables', 'use_webpages', 'manage_apps', 'use_solutions', 'use_meeting_notes', 'use_approvals'];
+const BUILDER = ['manage_agents', 'manage_skills', 'manage_knowledge', 'use_automations', 'use_forms', 'use_datatables', 'use_webpages', 'manage_apps', 'use_solutions', 'use_meeting_notes', 'use_approvals'];
 const ids = (sections: { id: string }[]) => sections.map((s) => s.id);
 
 describe('resolveSections', () => {
@@ -61,6 +61,13 @@ describe('resolveSections', () => {
         const sections = resolveSections(who(BUILDER, { entitlements: LOADING }));
         expect(sections.some((s) => s.locked)).toBe(false);
         expect(ids(sections)).not.toContain('apps');
+    });
+
+    it('requires both forms and automation permissions for the Studio editor', () => {
+        for (const right of ['use_automations', 'use_forms']) {
+            expect(ids(resolveSections(who(BUILDER.filter((p) => p !== right))))).not.toContain('forms');
+        }
+        expect(ids(resolveSections(who(BUILDER)))).toContain('forms');
     });
 
     it('hides a section whose failing leg is a permission, even when it could lock', () => {

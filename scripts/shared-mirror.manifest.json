@@ -29,6 +29,12 @@
     ],
     "entries": [
         {
+            "source": "server/shared/telemetry",
+            "target": "agent-hub/src/shared/telemetry",
+            "transform": "none",
+            "why": "Strip form, session and webhook credentials from browser telemetry and from reports received from older clients."
+        },
+        {
             "source": "server/shared/expr",
             "target": "agent-hub/src/shared/expr",
             "transform": "none",
@@ -117,6 +123,7 @@
                 "listShape.ts",
                 "pathTokens.ts",
                 "schemaMatch.ts",
+                "toolInput/fieldNames.ts",
                 "upstream/fieldTree.ts",
                 "upstream/forEachShape.ts",
                 "upstream/realOverlay.ts",
@@ -199,6 +206,24 @@
                 ]
             ],
             "why": "The phone's flow editor maps and deepens with the web's TypeScript mapping library (field tree, deep fields, forEach deepening, auto-map). The JavaScript modules it leans on (loops, listShape, partitionInputs, boundPaths, valueParts, dataSummary, refTokens) and humanizeFieldKey/humanizeFieldTail resolve to the phone's own ports; mobile bindings/*.ts re-export the mirror."
+        },
+        {
+            "source": "agent-hub/src/api/queries/automation/triggerCatalog.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/triggerCatalog.ts",
+            "transform": "none",
+            "why": "The phone and web builder offer the same providers and events, excluding hidden sources and events that require an unavailable connector."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/flow/rowPlacement.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/flow/rowPlacement.ts",
+            "transform": "none",
+            "why": "Layouts share balanced rows and preserve positions when a draft is opened on another device."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/flow/issuePaths.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/flow/issuePaths.ts",
+            "transform": "none",
+            "why": "The canvas and phone use the same validator paths to identify steps, nested scopes and settings sections."
         },
         {
             "source": "agent-hub/src/components/automation/Builder/flow/stepPayload.ts",
@@ -355,6 +380,12 @@
                 ]
             ],
             "why": "Which text is a reference path and how it is spelled, binding <-> input text, the formula/condition text, autocomplete tokens, path walking and previews: the web builder and the phone's flow editor read paths and bindings with the same functions. model/pathGrammar.ts, model/route/bindingText.ts, bindings/{walkPath,conditionText,bindingHelpers}.ts re-export it."
+        },
+        {
+            "source": "agent-hub/src/components/forms/hostedSubmission.ts",
+            "target": "mobile/src/features/forms/mirror/hostedSubmission.ts",
+            "transform": "none",
+            "why": "Keep reserved transport names out of answers on every hosted form client."
         },
         {
             "source": "agent-hub/src/components/admin/Studio/Forms/answers/answersRange.ts",
@@ -749,13 +780,33 @@
             "why": "The read-aloud passages of voice-profile enrolment, sized for the ~25 seconds a good profile needs: the phone reads the web's own text; model/passage.ts re-exports it."
         },
         {
+            "source": "agent-hub/src/components/automation/Builder/runs/stepAttempts.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/runs/stepAttempts.ts",
+            "transform": "none",
+            "why": "The canvas counts the latest attempt of each top-level step, including retries delivered out of order."
+        },
+        {
+            "source": "agent-hub/src/components/shared/statusTokens/statusTokens.helpers.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/runs/stepStatus.ts",
+            "transform": "none",
+            "why": "Both editors distinguish intentional skips from missing data without loading web UI dependencies."
+        },
+        {
             "source": "agent-hub/src/components/automation/Builder/flow/runFocus.ts",
             "target": "mobile/src/features/flow-editor/bindings/mirror/flow/runFocus.ts",
             "transform": "none",
             "importRewrite": [
                 [
+                    "../../../shared/statusTokens/statusTokens.helpers",
+                    "../runs/stepStatus"
+                ],
+                [
                     "./diagramPaneTypes",
                     "@/features/flow-editor/bindings/webTypes"
+                ],
+                [
+                    "../runs/runPhase",
+                    "@/shared/runs/runPhase"
                 ],
                 [
                     "../../../shared/builder/formatElapsed",

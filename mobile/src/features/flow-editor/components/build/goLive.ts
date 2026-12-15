@@ -49,11 +49,14 @@ export function putsNewVersionLive(live: LiveState, action: GoLiveKind): boolean
  * Why the person has to say "anyway", or null when the last test passed.
  * Checks that could not be read count as "not tested".
  */
-export function untestedReason(readiness: Readiness | undefined, failed: boolean, t: Translate, saved = true): string | null {
+export function untestedReason(readiness: Readiness | undefined, failed: boolean, t: Translate, { saved, version }: { saved: boolean; version: number | null }): string | null {
     if (!saved) return t('automations.golive.anyway_none', 'This automation has not been tested yet.');
     if (failed || !readiness) return t('automations.golive.anyway_unknown', 'The checks could not be loaded, so this version counts as not tested.');
     if (!readiness.lastTest) return t('automations.golive.anyway_none', 'This automation has not been tested yet.');
     if (!readiness.lastTest.ok) return t('automations.golive.anyway_failed', 'The last test failed.');
+    if (version == null || version !== readiness.lastTest.version) {
+        return t('automation_canvas.other_test', 'The last successful test does not cover this version.');
+    }
     return null;
 }
 
@@ -101,11 +104,23 @@ function aiActVisible(r: Readiness): boolean {
     return r.aiAct.required && r.aiAct.status !== 'not_required';
 }
 
-function testItem(r: Readiness, t: Translate, now: number): ReadinessItem {
+function testItem(r: Readiness, t: Translate, now: number, version: number | null): ReadinessItem {
     if (!r.lastTest) return { key: 'test', state: 'todo', label: t('automations.ready.test_none', 'Not tested yet') };
+    if (version != null && r.lastTest.version !== version) {
+        return { key: 'test', state: 'todo', label: t('automation_canvas.test_current', 'Test v{version} before publishing', { version }) };
+    }
     const ago = agoText(r.lastTest.at, t, now);
     const base = r.lastTest.ok ? t('automations.ready.test_ok', 'Last test passed') : t('automations.ready.test_failed', 'Last test failed');
     return { key: 'test', state: r.lastTest.ok ? 'ok' : 'failed', label: ago ? `${base} · ${ago}` : base };
+}
+
+function stepsLabel({ issues, firstIssue }: Readiness['stepsComplete'], t: Translate) {
+    if (firstIssue?.code === 'pin.edited_sample_blocks_activation') {
+        return t('automation_canvas.review_sample', 'Remove the edited sample before publishing');
+    }
+    return issues > 1
+        ? t('automation_canvas.review_issues', '{count} issues to resolve', { count: issues })
+        : t('automation_canvas.review_issue', 'Check the step settings');
 }
 
 /**
@@ -113,18 +128,12 @@ function testItem(r: Readiness, t: Translate, now: number): ReadinessItem {
  * own status; the web also asks its automatic check, which the phone has no
  * call for, so a question that check found since is not reflected here.
  */
-export function readinessItems(r: Readiness, t: Translate, now = Date.now()): ReadinessItem[] {
+export function readinessItems(r: Readiness, t: Translate, version: number | null, now = Date.now()): ReadinessItem[] {
     const out: ReadinessItem[] = [];
     out.push(r.stepsComplete.ok
         ? { key: 'steps', state: 'ok', label: t('automations.ready.steps_ok', 'All steps filled in') }
-        : {
-            key: 'steps',
-            state: 'todo',
-            label: r.stepsComplete.issues > 0
-                ? t('automations.ready.steps_todo_n', '{n} steps still need something', { n: r.stepsComplete.issues })
-                : t('automations.ready.steps_todo', 'Some steps still need something'),
-        });
-    out.push(testItem(r, t, now));
+        : { key: 'steps', state: 'todo', label: stepsLabel(r.stepsComplete, t) });
+    out.push(testItem(r, t, now, version));
     if (aiActVisible(r)) {
         const state: ReadinessState = r.aiAct.status === 'valid' ? 'ok' : r.aiAct.status === 'prohibited' ? 'failed' : 'todo';
         out.push({ key: 'aiAct', state, label: t('automations.ready.aiact', 'AI Act check') });

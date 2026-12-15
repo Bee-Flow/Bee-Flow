@@ -1,6 +1,8 @@
 import { AlertCircle, BarChart3, Check, ClipboardList, Link2, Loader2, Plus, RefreshCw, Workflow } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import FormPage from './FormPage';
+import { formLiveness, publicFormPath, canOpenAutomation, canOpenForm, readFormsPayload, readFormPayload } from './formDirectory';
+export { formLiveness, publicFormPath, canOpenAutomation, readFormsPayload } from './formDirectory';
 import NewFormDialog from './NewFormDialog';
 import useAutomationApi from '@/hooks/useAutomationApi';
 import useRelativeTime from '@/hooks/useRelativeTime';
@@ -71,78 +73,6 @@ const STATUS_STYLE = Object.freeze({
     unknown: { color: 'var(--warning)', border: 'var(--warning)' },
 });
 
-/**
- * `'live' | 'off' | 'unknown'` — a THREE-valued read of a two-valued field.
- *
- * The server sends `live: isActive && !isDraft`. If a row ever arrives without
- * it, neither claim is available: "Live" would promise a working link,
- * "Not live" would tell someone a form that may be collecting submissions is
- * switched off. So the absence gets said out loud instead of rounded to
- * whichever answer is more comfortable.
- */
-export function formLiveness(form: { live?: boolean } | null | undefined) {
-    if (form?.live === true) return 'live';
-    if (form?.live === false) return 'off';
-    return 'unknown';
-}
-
-/**
- * The form's address, or null.
- *
- * NOT A PUBLIC ONE, and this used to say otherwise. `PUBLIC_FORMS_ENABLED` in
- * server/routes/automation/formPublic.js is `false`, and the line under it puts
- * `requireAuth` in front of the whole form surface; `callerMayOpen` then narrows
- * again to the organisation that owns the form. So `/f/<token>` opens for a
- * signed-in colleague in that organisation and for nobody else. Copy that
- * called it public promised a link to a customer that a customer cannot open.
- *
- * `formsAreOrgOnly` below pins that coupling: flip the server flag and the test
- * goes red, so the words on this screen have to be revisited with it.
- *
- * `url` is what the route sends (`/f/<token>`); `/f/<id>` is the same string
- * rebuilt from the id when an older server omitted it. Anything that is not a
- * same-origin absolute path is refused rather than copied: a row is data from
- * the server, and a link that points at another origin is not this
- * organisation's form no matter what the row says.
- */
-export function publicFormPath(form: { url?: string; id?: string } | null | undefined) {
-    const url = form?.url;
-    if (typeof url === 'string' && url.startsWith('/') && !url.startsWith('//')) return url;
-    const id = form?.id;
-    return typeof id === 'string' && id ? `/f/${id}` : null;
-}
-
-/** Whether THIS caller can open the automation behind a form. True, never "not false". */
-export function canOpenAutomation(form: { mine?: boolean; automationId?: string } | null | undefined) {
-    return form?.mine === true && typeof form?.automationId === 'string' && !!form.automationId;
-}
-
-/**
- * The rows out of a `GET /api/automation/forms` body — or a throw.
- *
- * Deliberately NOT `Array.isArray(body?.forms) ? body.forms : []`. That idiom
- * turns every answer this screen cannot read into an organisation with no
- * forms, which is the one wrong number this directory must never show. A body
- * that is not the promised shape is a failed read and is routed to the error
- * banner with everything else that failed.
- */
-export function readFormsPayload(body: { forms?: unknown } | null | undefined) {
-    if (!body || !Array.isArray(body.forms)) {
-        // `unreadable` keeps the technical sentence out of the banner: the
-        // screen shows its own translated "could not load" line for this, and
-        // reserves the raw message for what the SERVER said (a 403's reason is
-        // worth reading; "not { forms: [...] }" is not).
-        throw Object.assign(new Error('GET /api/automation/forms did not answer { forms: [...] }'), { unreadable: true });
-    }
-    return body.forms.filter(Boolean);
-}
-
-/** `GET /api/automation/forms/:automationId` → the directory row, or null. */
-function readFormPayload(body: { form?: FormListRow | null } | null | undefined) {
-    const f = body?.form;
-    return f && typeof f === 'object' && typeof f.automationId === 'string' && f.automationId ? f : null;
-}
-
 function StatusPill({ form, t }: StatusPillProps) {
     const state = formLiveness(form);
     const style = STATUS_STYLE[state];
@@ -199,11 +129,6 @@ function CopyLinkButton({ form, t, onError }: CopyLinkButtonProps) {
     );
 }
 
-/** Whether THIS caller may open the Form page: the owner, or a reader of its answers table. */
-function canOpenForm(form: { mine?: boolean; automationId?: string; answers?: { grade?: string | null } | null } | null | undefined) {
-    return canOpenAutomation(form) || (!!form?.answers?.grade && typeof form?.automationId === 'string' && !!form.automationId);
-}
-
 /** The owner's one-glance answer to "who can fill this in": the whole organisation, n people and groups, or nobody yet. */
 function audienceChip(t: TranslateFn, audience: FormAudienceLike) {
     if (audience?.mode !== 'restricted') return t('forms.studio.audience_org', 'Everyone in the organisation');
@@ -216,7 +141,12 @@ function FormRow({ form, onNavigate, onOpen, onError }: FormRowProps) {
     const { t } = useTranslation();
     const rel = useRelativeTime();
     const mine = canOpenAutomation(form);
-    const openable = canOpenForm(form);
+    const secondary = form?.triggerStepId;
+    const workflow = secondary
+        ? `studio/automations/${form.automationId}?view=build&step=${encodeURIComponent(secondary)}`
+        : `studio/automations/${form.automationId}`;
+    const openable = secondary ? mine : canOpenForm(form);
+    const openWorkflow = () => onNavigate?.(workflow);
     const answers = form?.answers || null;
     const submissions = typeof form?.submissions === 'number' && Number.isFinite(form.submissions)
         ? form.submissions
@@ -240,7 +170,7 @@ function FormRow({ form, onNavigate, onOpen, onError }: FormRowProps) {
                         {openable ? (
                             <button
                                 type="button"
-                                onClick={() => onOpen && onOpen(form.automationId, null)}
+                                onClick={secondary ? openWorkflow : () => onOpen?.(form.automationId, null)}
                                 className="text-sm font-semibold truncate text-left hover:underline underline-offset-2 text-[var(--text-primary)]"
                                 aria-label={t('forms.studio.open_named', 'Open {title}', { title: form?.title || t('forms.studio.untitled', 'Untitled form') })}
                                 data-testid="form-open"
@@ -280,7 +210,7 @@ function FormRow({ form, onNavigate, onOpen, onError }: FormRowProps) {
                     </div>
                     <div className="flex flex-wrap items-center gap-2 mt-2">
                         <CopyLinkButton form={form} t={t} onError={onError} />
-                        {answers?.grade && (
+                        {!secondary && answers?.grade && (
                             <button
                                 type="button"
                                 onClick={() => onOpen && onOpen(form.automationId, 'answers')}
@@ -296,20 +226,20 @@ function FormRow({ form, onNavigate, onOpen, onError }: FormRowProps) {
                         {mine ? (
                             <button
                                 type="button"
-                                onClick={() => onNavigate && onNavigate(`studio/automations/${form.automationId}`)}
+                                onClick={openWorkflow}
                                 className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium border transition-colors hover:bg-[var(--bg-tertiary)] border-[var(--border-subtle)] text-[var(--text-secondary)]"
                                 data-testid="form-open-automation"
                             >
                                 <Workflow className="w-3 h-3" />
-                                {t('forms.studio.open_automation', 'Open the automation')}
+                                {secondary
+                                    ? t('forms.studio.edit_trigger', 'View this start step in the automation')
+                                    : t('forms.studio.open_automation', 'Open the automation')}
                             </button>
                         ) : (
-                            /* NOT a disabled button: there is nothing to enable.
-                               /api/automation/:id is scoped to its owner, so the
-                               door does not exist for this caller and saying so
-                               beats a control that 403s. */
                             <span className="text-[11px] text-[var(--text-tertiary)]" data-testid="form-not-mine">
-                                {t('forms.studio.not_yours', 'Built by a colleague — only they can open the automation behind it')}
+                                {form.mine
+                                    ? t('forms.studio.no_author', 'You need permission to build automations to edit this form.')
+                                    : t('forms.studio.not_yours', 'Built by a colleague — only they can open the automation behind it')}
                             </span>
                         )}
                     </div>
@@ -388,7 +318,7 @@ function FormsHeader({ t, count, loading, creating, onRefresh, onCreate }: Forms
             >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             </button>
-            <button
+            {onCreate && <button
                 type="button"
                 onClick={onCreate}
                 disabled={creating}
@@ -397,7 +327,7 @@ function FormsHeader({ t, count, loading, creating, onRefresh, onCreate }: Forms
             >
                 {creating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                 {t('forms.studio.new', 'New form')}
-            </button>
+            </button>}
         </div>
     );
 }
@@ -433,32 +363,41 @@ export default function FormsStudio({ user = null, onNavigate = null, initialFor
     // offering "Try again" there would reload the list and clear a message
     // about something else entirely.
     const [error, setError] = useState<StudioError | null>(null);
-    const creating = false;
+    const [canBuild, setCanBuild] = useState(false);
+    const [fetched, setFetched] = useState<{ id: string; form: FormListRow | null } | null>(null);
+    const listRequest = React.useRef(0);
 
     // `api` is memoised by useAutomationApi (its docblock is about exactly
     // this): an unstable one would make this effect refetch on every render.
     const load = useCallback(async () => {
+        const request = ++listRequest.current;
         setLoading(true);
         setError(null);
         try {
-            setForms(readFormsPayload(await api.listOrgForms() as { forms?: unknown } | null));
+            const body = await api.listOrgForms() as { forms?: unknown; canBuild?: boolean } | null;
+            if (request !== listRequest.current) return;
+            setForms(readFormsPayload(body));
+            setCanBuild(body?.canBuild === true);
         } catch (err) {
-            // The list is NOT cleared. Whatever last arrived is still true as
-            // far as anyone knows; blanking it would replace a stale answer
-            // with a wrong one, under a banner saying the read failed. The
-            // COUNT does go, because that is a claim about the whole
-            // organisation and this app no longer knows the whole of it.
+            if (request !== listRequest.current) return;
+            // Keep the last successful list on transient errors only.
+            if ([401, 403].includes((err as { status?: number })?.status ?? 0)) {
+                setForms(null);
+                setCanBuild(false);
+                setFetched(null);
+            }
             const said = (err as Error & { unreadable?: boolean })?.unreadable ? null : (err as Error)?.message;
             setError({
                 text: said || t('forms.studio.load_failed', 'Could not load the forms — this is not an empty list.'),
                 retry: true,
             });
         } finally {
-            setLoading(false);
+            if (request === listRequest.current) setLoading(false);
         }
     }, [api, t]);
 
-    useEffect(() => { load(); }, [load]);
+    const invalidateList = useCallback(() => { listRequest.current++; }, []);
+    useEffect(() => { void load(); return invalidateList; }, [load, invalidateList]);
 
     const create = () => open('new');
 
@@ -471,10 +410,9 @@ export default function FormsStudio({ user = null, onNavigate = null, initialFor
     // it is looked up by itself (`GET /forms/:automationId`, org-scoped, the
     // same row shape). Only when the list has loaded without it AND that
     // lookup came back empty is the form declared unavailable.
-    const listed = loaded && openId && openId !== 'new' ? forms.find(f => f?.automationId === openId) || null : null;
-    const [fetched, setFetched] = useState<{ id: string; form: FormListRow | null } | null>(null); // { id, form|null }
+    const listed = loaded && openId && openId !== 'new' ? forms.find(f => f?.automationId === openId && !f.triggerStepId) || null : null;
     useEffect(() => {
-        if (!openId || openId === 'new' || listed || fetched?.id === openId) return undefined;
+        if (!loaded || !openId || openId === 'new' || listed || fetched?.id === openId) return undefined;
         let alive = true;
         (async () => {
             let form: FormListRow | null = null;
@@ -482,7 +420,7 @@ export default function FormsStudio({ user = null, onNavigate = null, initialFor
             if (alive) setFetched({ id: openId, form });
         })();
         return () => { alive = false; };
-    }, [openId, listed, fetched, api]);
+    }, [openId, listed, fetched, api, loaded]);
     const openForm = listed || (fetched?.id === openId ? fetched.form : null);
     const settled = !!listed || (loaded && fetched?.id === openId);
     useEffect(() => {
@@ -496,6 +434,7 @@ export default function FormsStudio({ user = null, onNavigate = null, initialFor
     if (openId && openId !== 'new' && openForm && canOpenForm(openForm)) {
         return (
             <FormPage
+                key={openForm.automationId}
                 form={openForm}
                 tab={openTab}
                 onTab={(tab: string) => { setOpenTab(tab); if (onNavigate) onNavigate(`studio/forms/${openId}/${tab}`); }}
@@ -506,7 +445,7 @@ export default function FormsStudio({ user = null, onNavigate = null, initialFor
             />
         );
     }
-    if (openId && openId !== 'new' && !settled) {
+    if (openId && openId !== 'new' && !settled && !error) {
         return (
             <div className="flex items-center justify-center py-12 text-[var(--text-tertiary)]" role="status" data-testid="forms-loading">
                 <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
@@ -523,9 +462,9 @@ export default function FormsStudio({ user = null, onNavigate = null, initialFor
                        the last read failed — see FormsHeader. */
                     count={loaded && !error ? forms.length : null}
                     loading={loading}
-                    creating={creating}
+                    creating={false}
                     onRefresh={load}
-                    onCreate={create}
+                    onCreate={canBuild ? create : null}
                 />
 
                 {error && (
@@ -554,7 +493,7 @@ export default function FormsStudio({ user = null, onNavigate = null, initialFor
                     onError={setError}
                 />
             </div>
-            {openId === 'new' && <NewFormDialog user={user} onClose={() => open(null)} onNavigate={onNavigate} />}
+            {openId === 'new' && canBuild && <NewFormDialog user={user} onClose={() => open(null)} onNavigate={onNavigate} />}
         </div>
     );
 }

@@ -1,6 +1,7 @@
 // @typecheck strict
 // The bodies and queries of the run endpoints (routes/automation/runs.js),
 // split out of it. Every schema is `.strict()`.
+const { ExpectedRevision } = require('../../usecases/automation/editorDraft');
 const { z, worded, orEmpty, typeError } = require('../../core/http/schemaParts');
 
 // ── What a caller may send ──────────────────────────────────────────
@@ -41,7 +42,11 @@ const RESPOND_TEXT = 'respond is "created" or "finished".';
  * "finished" (the default) waits for the end, up to the response cap.
  */
 const Respond = z.enum(['created', 'finished'], { error: () => RESPOND_TEXT }).optional();
+const StartRequestId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    'startRequestId is a new UUIDv4 for a single start.');
+const RunStartQuery = z.object({ startRequestId: StartRequestId }).strict();
 const RUN_SHAPE = {
+    startRequestId: StartRequestId.optional(),
     // What the run ENTERS with — a form submission, an inbound message. The
     // runner reads it; this route only carries it.
     triggerPayload: z.unknown().optional(),
@@ -49,6 +54,7 @@ const RUN_SHAPE = {
     respond: Respond,
 };
 const RunBody = bodyOf({
+    expectedRevision: ExpectedRevision,
     ...RUN_SHAPE,
     // Handoff 5: the builder's Test button. A test run executes the WORKING
     // copy (unpublished changes included) and is marked is_test; without it a
@@ -59,6 +65,7 @@ const RunBody = bodyOf({
 const PAUSES_TEXT = 'pauses is "real".';
 const FROM_RUN_TEXT = 'answersFromRunId is the id of a run of this automation.';
 const DryRunBody = bodyOf({
+    expectedRevision: ExpectedRevision,
     ...RUN_SHAPE,
     // The web builder's Dry run: an approval or a form page pauses for the
     // author to answer, writes stay simulated (core/automationRunner/dryPause.mts).
@@ -73,6 +80,7 @@ const DryRunBody = bodyOf({
 const SEED_TEXT = 'seedRunId is the id of a run of this automation.';
 const PARTIAL_TEXT = 'mode is "only", "from" or "upTo".';
 const PartialRunBody = bodyOf({
+    expectedRevision: ExpectedRevision,
     ...RUN_SHAPE,
     // An enum, not a fall-back: `upto` for `upTo` would run ONLY that step
     // instead of everything leading to it, and answer 200 either way.
@@ -148,4 +156,4 @@ const SeenBody = z.object({
     agentId: worded('agentId is the id of the agent you asked.').trim().min(1).max(200).optional(),
 }).strict();
 
-module.exports = { Respond, SeenBody, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody };
+module.exports = { StartRequestId, RunStartQuery, Respond, SeenBody, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody };

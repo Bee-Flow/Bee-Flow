@@ -3,7 +3,7 @@
  *
  *   DIFFERENTIAL  answersRange.js runs beside answersRange.ts; isBlankForm
  *                 (AiDraftPanel.jsx), formLiveness / publicFormPath /
- *                 canOpenAutomation / canOpenForm (FormsStudio.jsx) and
+ *                 canOpenAutomation / canOpenForm (formDirectory.ts) and
  *                 fileSize / fileKind (DownloadFields.tsx) and initialValues (formRules.ts)
  *                 are cut out of their component files and run beside the
  *                 ports on the same inputs, and resultFilename runs from
@@ -69,12 +69,14 @@ describe('AiDraftPanel.jsx isBlankForm', () => {
     });
 });
 
-describe('FormsStudio.jsx and FormPage.jsx', () => {
-    const web = cut(`${FORMS}/FormsStudio.tsx`, ['formLiveness', 'publicFormPath', 'canOpenAutomation', 'canOpenForm']);
+describe('formDirectory.ts and FormPage.jsx', () => {
+    const web = requireWeb<Record<'formLiveness' | 'publicFormPath' | 'canOpenAutomation' | 'canOpenForm', Fn>>(`${FORMS}/formDirectory.ts`);
     const ROWS: unknown[] = [
         null, {}, { live: true }, { live: false }, { live: 'yes' },
         { id: 'abc', url: '/f/abc' }, { id: 'abc', url: '//evil' }, { id: 'abc' }, { url: 'https://x/f/1' },
         { mine: true, automationId: 'a1' }, { mine: 'true', automationId: 'a1' }, { mine: true, automationId: '' },
+        { mine: true, canManage: true, automationId: 'a1' }, { mine: true, canManage: false, automationId: 'a1' },
+        { id: 'a', url: '/f/b' }, { id: '../a' }, { url: '/admin' }, { url: '/f/b' },
         { mine: false, automationId: 'a1', answers: { grade: 'viewer' } }, { mine: false, automationId: 'a1', answers: { grade: null } },
     ];
     it.each(ROWS.map((r) => [JSON.stringify(r), r]))('reads %s as the web does', (_l, row) => {
@@ -122,7 +124,7 @@ describe('the public form renderer and PublicFormPage', () => {
     });
 
     it('keeps the web’s pacing and thresholds', () => {
-        const page = readWeb('pages/PublicFormPage.tsx');
+        const page = readWeb('pages/publicFormSession.ts');
         expect(POLL_MIN_MS).toBe(Number(constText(page, 'POLL_MIN_MS')));
         expect(POLL_MAX_MS).toBe(Number(constText(page, 'POLL_MAX_MS')));
         expect(POLL_STEP_MS).toBe(Number(constText(page, 'POLL_STEP_MS')));

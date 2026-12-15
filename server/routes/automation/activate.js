@@ -16,24 +16,25 @@
  */
 
 const automationStore = require('../../stores/automationStore');
+const { commitLive } = require('../../automation/commitLive');
 const { syncSchedules } = require('../../automation/scheduleSync');
 const { syncAppEventSubscription } = require('../../automation/subscriptionSync');
 const { definitionForRun } = require('../../core/automationRunner/definitionForRun');
 const { isManagedAutomation } = require('../../core/automationRunner/stageVars');
-const { projectForViewer } = require('../../automation/access');
+const { editorDraft } = require('../../usecases/automation/editorDraft');
+const { assertCurrentDraft, draftRevision } = require('../../shared/automation/draftRevision');
 const { activateCore, checkBeforeLiveCore, convergeAfterPublish, planGoLive, refusalError } = require('../../automation/goLive');
 
 /**
  * The core's dependencies for a request: the route's own, with the
  * request-shaped `kbFindingsFor(def, req, userId, stage)` adapted to the
- * core's `(def, { userId, stage })` — the route's helper resolves the
- * organisation from the request itself.
+ * core's owner and organisation context.
  */
 function coreDeps(/** @type {import('express').Request} */ req, deps) {
     const { kbFindingsFor } = deps;
     return {
         ...deps,
-        kbFindingsFor: (def, { userId, stage }) => kbFindingsFor(def, req, userId, stage),
+        kbFindingsFor: (def, { userId, stage, orgId }) => kbFindingsFor(def, req, userId, stage, orgId),
     };
 }
 
@@ -79,7 +80,7 @@ async function editAccess(/** @type {import('express').Request} */ req, /** @typ
 /** The automation as the caller may see it, with their role on it. */
 function forViewer(automation, access) {
     if (!automation) return automation;
-    return projectForViewer(automation, access);
+    return editorDraft(automation, access);
 }
 
 /**
@@ -96,6 +97,7 @@ async function activateAutomation(/** @type {import('express').Request} */ req, 
     if (!a) return res.status(404).json({ error: 'Not found' });
     const access = await editAccess(req, res, a, deps);
     if (!access) return;
+    assertCurrentDraft(a, req.body?.expectedRevision);
 
     // activateCore holds the Windmill import gate (automation/importGate.mts):
     // its refusal comes back with `raise: true` and is thrown as the HttpError.
@@ -105,6 +107,7 @@ async function activateAutomation(/** @type {import('express').Request} */ req, 
         session: req.session,
         deps: {
             ...coreDeps(req, deps),
+            expectedRevision: draftRevision(a),
             store,
             syncAppEventSubscription: deps.syncAppEventSubscription || syncAppEventSubscription,
             syncSchedules: deps.syncSchedules || syncSchedules,
@@ -137,6 +140,7 @@ async function publishAutomation(/** @type {import('express').Request} */ req, /
     if (!a) return res.status(404).json({ error: 'Not found' });
     const access = await editAccess(req, res, a, deps);
     if (!access) return;
+    assertCurrentDraft(a, req.body?.expectedRevision);
     const ownerId = a.userId || req.session.user.id;
 
     const asked = req.body?.version;
@@ -158,7 +162,9 @@ async function publishAutomation(/** @type {import('express').Request} */ req, /
     // An automation in a Solution stage reads its settings from the live copy too (D17).
     const previousLive = a.liveVersion == null ? null
         : definitionForRun(a, { mode: 'live', managed: await isManagedAutomation(a) }).definition;
-    const u = await store.publishWorkingCopy(a.id, { expectedVersion: a.version, columns: plan.columns });
+    const { automation: u, registered } = await commitLive(store,
+        { id: a.id, owner: ownerId, action: 'publish', definition: a.isActive ? def : undefined, previousLive },
+        db => db.publishWorkingCopy(a.id, { expectedVersion: a.version, expectedRevision: draftRevision(a), columns: plan.columns }));
     if (!u) {
         return res.status(409).json({
             error: 'The automation changed while it was being checked. Review it and publish again.',
@@ -169,7 +175,7 @@ async function publishAutomation(/** @type {import('express').Request} */ req, /
     // The working copy was saved through PATCH, which already ran the
     // save-time syncs on this definition: `saveSyncs: false`.
     await convergeAfterPublish({
-        automation: a, definition: def, previousLive, isActive: !!u.isActive, ownerId,
+        automation: a, definition: def, previousLive, isActive: !registered && !!u.isActive, ownerId,
         reason: 'publish', saveSyncs: false,
         deps: {
             syncAppEventSubscription: deps.syncAppEventSubscription || syncAppEventSubscription,

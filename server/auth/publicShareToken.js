@@ -154,18 +154,24 @@ function verifyUnlockCookie(token, expectedShareId) {
 
 // ── CSRF (password-unlock form) ────────────────────────────────────
 
-/** @param {string} shareId */
-function issueCsrf(shareId) {
-    return signPayload('csrf', { s: shareId, e: Date.now() + CSRF_TTL_MS });
+/**
+ * @param {string} shareId
+ * @param {string} [page] Optional digest of the exact rendered question page.
+ */
+function issueCsrf(shareId, page) {
+    return signPayload('csrf', { s: shareId, e: Date.now() + CSRF_TTL_MS, ...(page ? { page } : {}) });
 }
 
 /**
  * @param {string} token
  * @param {string} expectedShareId
+ * @param {string} [page]
  */
-function verifyCsrf(token, expectedShareId) {
+function verifyCsrf(token, expectedShareId, page) {
     const p = verifyPayload('csrf', token);
-    return !!(p && p.s === expectedShareId);
+    // Already-open forms issued before page binding keep working until
+    // those short-lived signatures expire.
+    return !!(p && p.s === expectedShareId && (!page || p.page === undefined || p.page === page));
 }
 
 // ── Website-form token (CMS form block) ─────────────────────────────

@@ -62,6 +62,61 @@ async function idsFor(scope, filters = {}) {
     return { rows: rows.map((x) => x.id), params: w.params };
 }
 
+test('only personal history shortcuts a still-owned automation, never a transfer', async () => {
+    const owned = await store.listRunsForUser('u1');
+    assert.ok(owned.runs.every(r => r.canStart === true && !('still_owned' in r)));
+    await pg.exec(`UPDATE automations SET user_id = 'u2' WHERE id = 'a1'`);
+    try {
+        const previous = await store.listRunsForUser('u1');
+        assert.ok(previous.runs.length);
+        assert.ok(previous.runs.every(r => !('canStart' in r)));
+    } finally {
+        await pg.exec(`UPDATE automations SET user_id = 'u1' WHERE id = 'a1'`);
+    }
+});
+
+test('a library row omits the private editor session, leaving the editor intact', async () => {
+    await pg.exec(`UPDATE automations SET builder_session = '{"messages":["draft"]}' WHERE id = 'a1'`);
+    const all = await store.getAutomationsForUser('u1', { library: true });
+    const row = all.find(a => a?.id === 'a1');
+    assert.ok(row);
+    assert.deepStrictEqual(row.builderSession, null);
+    const detail = await store.getAutomation('a1');
+    assert.deepStrictEqual(detail?.builderSession, { messages: ['draft'] });
+    assert.deepStrictEqual(detail?.definition, row.definition);
+    assert.strictEqual(detail?.pendingChanges, row.pendingChanges);
+});
+
+test('the draft library shows the latest whole test and only its final status, version, time, mode and link', async () => {
+    const find = async () => (await store.getAutomationsForUser('u1', { library: true })).find(a => a?.id === 'draft');
+    await pg.exec(`
+        INSERT INTO automations (id, user_id, title, definition_json) VALUES ('draft', 'u1', 'Draft', '{}');
+        INSERT INTO automation_runs (id, automation_id, user_id, version, trigger_kind, mode, status, started_at, root_run_id, is_test, run_profile) VALUES
+          ('draft1', 'draft', 'u1', 1, 'manual', 'live', 'error', '2026-06-26T09:00Z', NULL, true, NULL),
+          ('draft2', 'draft', 'u1', 2, 'form', 'dry_run', 'success', '2026-06-26T10:00Z', 'draft2', false, NULL),
+          ('draft3', 'draft', 'u1', 2, 'form', 'dry_run', 'awaiting_form', '2026-06-26T11:00Z', 'draft2', false, NULL),
+          ('draft4', 'draft', 'u1', 3, 'manual_step', 'live', 'error', '2026-06-26T12:00Z', NULL, true, NULL),
+          ('draft5', 'draft', 'u1', 3, 'manual', 'dry_run', 'success', '2026-06-26T13:00Z', NULL, true, '{"stopAfterStepId":"a"}'),
+          ('draft6', 'draft', 'u2', 3, 'manual', 'live', 'success', '2026-06-26T14:00Z', NULL, true, NULL);
+        UPDATE automation_runs SET summary = 'private', trigger_payload = '{"value":42}' WHERE id = 'draft2';
+    `);
+    try {
+        const row = await find();
+        assert.ok(row);
+        const test = row.draftTest;
+        assert.deepStrictEqual({ ...test, startedAt: new Date(test.startedAt).toISOString() },
+            { id: 'draft2', version: 2, mode: 'dry_run', status: 'awaiting_form', startedAt: '2026-06-26T10:00:00.000Z' });
+        assert.equal(row.lastStatus, null, 'a test must not become a live run');
+        assert.ok(!('draftTest' in (await store.getAutomation('draft') || {})));
+        await pg.exec("UPDATE automation_runs SET status = 'error' WHERE id = 'draft3'");
+        assert.equal((await find())?.draftTest.status, 'error');
+        await pg.exec("UPDATE automations SET live_version = 3 WHERE id = 'draft'");
+        assert.ok(!('draftTest' in ((await find()) || {})));
+    } finally {
+        await pg.exec("DELETE FROM automations WHERE id = 'draft'");
+    }
+});
+
 test('run cursor round-trips (started_at, id)', () => {
     const row = { started_at: '2026-06-27T10:00:00.000Z', id: 'run-123' };
     const cur = encodeRunCursor(row);
@@ -72,12 +127,68 @@ test('run cursor round-trips (started_at, id)', () => {
     assert.equal(back.id, 'run-123');
 });
 
-test('encodeRunCursor returns null without a started_at (queued rows)', () => {
-    assert.equal(encodeRunCursor({ id: 'x', started_at: null }), null);
+test('encodeRunCursor keeps a boundary within the undated tail', () => {
+    assert.deepStrictEqual(decodeRunCursor(encodeRunCursor({ id: 'x', started_at: null })), { startedAt: null, id: 'x' });
     assert.equal(encodeRunCursor(null), null);
 });
 
+test('paging at individual microseconds continues into and through the undated tail', async () => {
+    await pg.exec(`
+        INSERT INTO automation_runs (id, automation_id, user_id, version, trigger_kind, mode, status, started_at) VALUES
+          ('p-a', 'a1', 'u1', 1, 'manual', 'live', 'success', '2026-06-26T10:00:00.999999Z'),
+          ('p-b', 'a1', 'u1', 1, 'manual', 'live', 'success', '2026-06-26T10:00:00.999998Z'),
+          ('p-c', 'a1', 'u1', 1, 'manual', 'live', 'queued', NULL),
+          ('p-d', 'a1', 'u1', 1, 'manual', 'live', 'queued', NULL);
+    `);
+    try {
+        /** @type {string | null} */
+        let cursor = null;
+        const seen = [];
+        for (let n = 0; n < 8; n++) {
+            const page = await store.listRunsForUser('u1', { cursor, limit: 1 });
+            seen.push(...ids(page));
+            cursor = page.nextCursor;
+            if (!cursor) break;
+        }
+        assert.deepStrictEqual(seen, ['r3', 'r2', 'p-a', 'p-b', 'r1', 'p-d', 'p-c']);
+        assert.equal(cursor, null);
+    } finally {
+        await pg.exec("DELETE FROM automation_runs WHERE id LIKE 'p-%'");
+    }
+});
+
+test('active includes only visible library rows and the viewer’s own starts on current shares', async () => {
+    const scope = { orgId: 'org-9', groupIds: ['project'] };
+    await pg.exec(`
+        INSERT INTO automation_runs (id, automation_id, user_id, version, trigger_kind, mode, status, started_by_user_id) VALUES
+          ('active-a', 'a-legacy', 'u2', 1, 'manual', 'live', 'running', 'u1'),
+          ('active-b', 'a-legacy', 'u2', 1, 'manual', 'live', 'running', 'u2'),
+          ('active-c', 'a-trash', 'u1', 1, 'manual', 'live', 'queued', 'u1'),
+          ('active-d', 'a-other', 'u3', 1, 'manual', 'live', 'queued', 'u1'),
+          ('active-e', 'a-legacy', 'u1', 1, 'manual', 'live', 'running', 'u1');
+        INSERT INTO automation_shares (id, automation_id, principal_type, principal_id, role) VALUES
+          ('s1', 'a-legacy', 'group', 'project', 'edit'), ('s2', 'a-other', 'user', 'u1', 'run');
+    `);
+    try {
+        const listing = async (opts = {}) => (await store.getActiveRunsForUser('u1', opts)).map(row => row.runId).sort();
+        assert.deepStrictEqual(await listing(), ['r2-leg']);
+        assert.deepStrictEqual(await listing(scope), ['active-a', 'r2-leg']);
+        assert.deepStrictEqual(await listing({ orgId: 'org-9', groupIds: [] }), ['r2-leg']);
+        await pg.exec("UPDATE automation_shares SET principal_type = 'user', principal_id = 'u1' WHERE id = 's1'");
+        assert.deepStrictEqual(await listing({ orgId: 'org-9' }), ['active-a', 'r2-leg']);
+        await pg.exec("DELETE FROM automation_shares WHERE id = 's1'");
+        assert.deepStrictEqual(await listing(scope), ['r2-leg']);
+    } finally {
+        await pg.exec("DELETE FROM automation_runs WHERE id LIKE 'active-%'; DELETE FROM automation_shares WHERE id IN ('s1', 's2')");
+    }
+});
+
 test('decodeRunCursor tolerates garbage → null (falls back to page 1)', () => {
+    for (const o of [
+        { s: 'bad', i: 'x' }, { s: '2026-02-30T00:00:00.123456Z', i: 'x' },
+        { s: '0000-01-01T00:00:00.000Z', i: 'x' }, { s: 1, i: 'x' },
+        { s: null, i: { foo: true } }, { s: null, i: 'x\u0000' },
+    ]) assert.equal(decodeRunCursor(Buffer.from(JSON.stringify(o)).toString('base64url')), null);
     assert.equal(decodeRunCursor('not-base64!!'), null);
     assert.equal(decodeRunCursor(''), null);
     assert.equal(decodeRunCursor(undefined), null);

@@ -12,6 +12,7 @@
  *   getPendingApprovalIdsForRuns   the open approval a waiting leg waits on
  */
 
+const { latestLegSteps } = require('./journeyScope.mts');
 const { initDB, getAll } = require('./core');
 const { fromJsonb } = require('./rowMappers');
 
@@ -82,7 +83,7 @@ function buildRunSearch(q, startIdx, { payload = true, viewerUserId = null } = {
  * a later attempt overwrites an earlier one when folded.
  *
  * @param {string[]} rootIds
- * @returns {Promise<Map<string, Array<{ stepId: string, parentStepId: string|null, stepType: string|null, status: string, attempts: number }>>>}
+ * @returns {Promise<Map<string, Array<{ stepId: string, parentStepId: string|null, stepType: string|null, status: string, skippedReason: string|null, attempts: number }>>>}
  * @param {{ query?: typeof getAll | null }} [opts]  injected reader (tests)
  */
 async function getJourneyStepStatuses(rootIds, { query = null } = {}) {
@@ -92,19 +93,27 @@ async function getJourneyStepStatuses(rootIds, { query = null } = {}) {
     if (!ids.length) return out;
     if (!query) await initDB();
     const rows = await read(
-        `SELECT COALESCE(r.root_run_id, r.id) AS root_id, s.step_id, s.parent_step_id, s.step_type, s.status, s.attempts
+        `SELECT COALESCE(r.root_run_id, r.id) AS root_id, s.run_id, s.step_id, s.parent_step_id, s.step_type, s.status, s.skipped_reason, s.attempts
            FROM automation_run_steps s
            JOIN automation_runs r ON r.id = s.run_id
+           JOIN automation_runs origin ON origin.id = COALESCE(r.root_run_id, r.id)
+             AND origin.automation_id = r.automation_id AND origin.user_id = r.user_id
           WHERE COALESCE(r.root_run_id, r.id) = ANY($1)
-          ORDER BY root_id, r.started_at NULLS LAST, s.started_at NULLS LAST, s.step_id, s.attempts`,
+          ORDER BY root_id, r.started_at NULLS FIRST, r.id, s.started_at NULLS LAST, s.step_id, s.attempts`,
         [ids],
     );
-    for (const r of rows) {
-        if (!out.has(r.root_id)) out.set(r.root_id, []);
-        out.get(r.root_id).push({
+    /** @type {Map<string, typeof rows>} */
+    const grouped = new Map();
+    for (const row of rows) {
+        const list = grouped.get(row.root_id);
+        if (list) list.push(row);
+        else grouped.set(row.root_id, [row]);
+    }
+    for (const [root, journey] of grouped) {
+        out.set(root, latestLegSteps(journey).map(r => ({
             stepId: r.step_id, parentStepId: r.parent_step_id ?? null, stepType: r.step_type ?? null,
-            status: r.status, attempts: r.attempts ?? 1,
-        });
+            status: r.status, skippedReason: r.skipped_reason ?? null, attempts: r.attempts ?? 1,
+        })));
     }
     return out;
 }

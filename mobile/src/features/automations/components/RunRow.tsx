@@ -21,16 +21,16 @@ import { Icon, Text } from '@/shared/ui';
 
 import { StatusIcon } from './StatusPill';
 import { triggerText } from '../model/runWords';
-import { statusLabel, statusToken } from '../model/status';
+import { runStatusOf, statusLabel, statusToken } from '../model/status';
 import { absoluteTime, formatDuration, runElapsedMs } from '../model/time';
 import type { AutomationRun } from '../model/types';
 
 /** What the row says out loud: which automation, how it ended, when, and why. */
 function spokenLabel(run: AutomationRun, t: TranslateFn, heading: string, automationTitle?: string): string {
-    const failed = statusToken(run.status).tone === 'error';
+    const failed = statusToken(runStatusOf(run)).tone === 'error';
     return [
         heading,
-        automationTitle ? statusLabel(t, statusToken(run.status)) : null,
+        automationTitle ? statusLabel(t, statusToken(runStatusOf(run))) : null,
         run.startedAt ? absoluteTime(run.startedAt) : null,
         failed && run.error ? t('mobile.automations.row.spoken_error', 'Error: {error}', { error: run.error }) : null,
     ]
@@ -43,7 +43,7 @@ function metaLine(run: AutomationRun, t: TranslateFn, automationTitle?: string):
     const elapsed = runElapsedMs(run);
     return [
         // The web's "Started by" words (model/runWords), never the kind's token.
-        automationTitle ? statusLabel(t, statusToken(run.status)) : run.triggerKind ? triggerText(run.triggerKind, t) : null,
+        automationTitle ? statusLabel(t, statusToken(runStatusOf(run))) : run.triggerKind ? triggerText(run.triggerKind, t) : null,
         elapsed !== null ? formatDuration(elapsed) : null,
         // A dry run keeps its status word and says so separately,
         // rather than "dry-run" masking whether it worked.
@@ -99,7 +99,7 @@ export function RunRow({
     const t = useTranslation();
     const theme = useTheme();
     const styles = useThemedStyles(makeStyles);
-    const token = statusToken(run.status);
+    const token = statusToken(runStatusOf(run));
     const heading = automationTitle ?? statusLabel(t, token);
     const when = run.startedAt ? timeAgo(run.startedAt) : '';
 
@@ -116,7 +116,7 @@ export function RunRow({
             ]}
         >
             <View style={styles.icon}>
-                <StatusIcon status={run.status} />
+                <StatusIcon status={runStatusOf(run)} />
             </View>
 
             <View style={styles.text}>

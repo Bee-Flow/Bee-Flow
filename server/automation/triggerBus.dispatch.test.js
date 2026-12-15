@@ -85,7 +85,7 @@ test('dispatchToSubscription: only dispatches to the ONE subscription given, not
         { id: 'sub-1', automationId: 'auto-1', userId: 'user-orgA', filter: null },
         { id: 'sub-2', automationId: 'auto-2', userId: 'user-orgA', filter: null },
     ];
-    const runs = dispatchToSubscription(siblingSubs[0], { provider: 'gmail', event: 'mail.new', payload: {} });
+    const runs = await dispatchToSubscription(siblingSubs[0], { provider: 'gmail', event: 'mail.new', payload: {} });
     await tick();
     assert.strictEqual(runs.length, 1);
     assert.strictEqual(runs[0].subId, 'sub-1');

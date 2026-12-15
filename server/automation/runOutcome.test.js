@@ -155,3 +155,35 @@ test('resolveRunOutcome reads steps and names through its lookups and never thro
     });
     assert.equal(broken.code, 'success');
 });
+
+test('show a skipped action ahead of a later success and a preview limitation, without output details', () => {
+    const cut = (/** @type {string} */ skippedReason, extra = {}) => row('s2', { status: 'skipped', skippedReason, output: { skipped: 'private' }, ...extra });
+    const sample = cut('synthetic_source', { stepId: 's1' });
+    const missing = cut('arrayref_unresolved');
+    const result = (/** @type {Array<ReturnType<typeof row>>} */ steps) => buildRunOutcome({ status: 'success', definition, steps });
+    const incomplete = result([sample, missing, row('s3')]);
+    assert.deepEqual(incomplete.params, {
+        step: 'Read invoice', stepId: 's2', count: 2, reasonCode: 'arrayref_unresolved', kind: 'skipped',
+    });
+    assert.equal(incomplete.code, 'partial');
+    assert.doesNotMatch(JSON.stringify(incomplete), /private/);
+    assert.equal(result([sample]).params.kind, 'simulated');
+    assert.equal(result([cut('disabled'), cut('note'), cut('knowledge_write_empty')]).code, 'success');
+    assert.equal(result([missing, row('s2', { attempts: 2, output: [] })]).code, 'success');
+    assert.equal(result([cut('would_fail_live', { stepId: 'parent/s2', parentStepId: 'parent' })]).code, 'partial');
+    assert.equal(result([row('s1', { output: { skipped: 'this is just data', items: [] } })]).code, 'success');
+    assert.equal(buildRunOutcome({ status: 'error', definition, steps: [missing, row('s3', { status: 'error' })] }).code, 'stopped_at');
+});
+
+test('a completed journey keeps an earlier miss unless the step ran again on the last leg', async () => {
+    const missed = row('s1', { status: 'skipped', skippedReason: 'would_fail_live', attempts: 3 });
+    const input = { status: 'success', definition, rootRunId: 'first', runId: 'second' };
+    const deps = {
+        getRunSteps: async () => [row('s2')],
+        getJourneyStepStatuses: async () => new Map([['first', [missed]]]),
+    };
+    const out = await resolveRunOutcome(input, deps);
+    assert.equal(out.code, 'partial');
+    assert.equal(out.params.stepId, 's1');
+    assert.equal((await resolveRunOutcome(input, { ...deps, getRunSteps: async () => [row('s1')] })).code, 'success');
+});

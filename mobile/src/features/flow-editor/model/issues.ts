@@ -5,13 +5,14 @@
  *
  * Server records carry an id-based `path` (`steps[<id>].expr`,
  * `triggers[<id>]…`, `trigger.kind`); a step's issues are the records whose
- * path contains its id. The section a record belongs to comes from the
+ * path names it in the current scope. The section a record belongs to comes from the
  * step type's issue map in nodeDefs, so an error always opens the section
  * that holds the control to fix it — never one it cannot be fixed in.
  */
 
 import { FLAT, NODE_DEFS, SYNTHETIC_TYPES, type IssueSections } from './nodeDefs';
 import type { DefinitionInput, Validation, ValidationIssue } from './types';
+import { fieldTail, indexStepIssues, issueOwner, issuesForStep } from '../bindings/mirror/flow/issuePaths';
 
 export interface StepIssues {
     errors: ValidationIssue[];
@@ -20,12 +21,7 @@ export interface StepIssues {
 
 /** The records about one step: those whose path names its id. */
 export function matchValidationToStep(validation: Validation | null | undefined, stepId: string | null | undefined): StepIssues {
-    if (!validation || !stepId) return { errors: [], warnings: [] };
-    const matches = (rec: ValidationIssue) => typeof rec?.path === 'string' && rec.path.includes(stepId);
-    return {
-        errors: (validation.errors || []).filter(matches),
-        warnings: (validation.warnings || []).filter(matches),
-    };
+    return issuesForStep(validation, stepId);
 }
 
 /** An expanded container on the canvas, as its inline ids are grouped. */
@@ -34,23 +30,6 @@ export interface InlineScope {
     callStepId?: string;
     layerKey?: string;
     childIds?: string[];
-}
-
-function scopedIssues(validation: Validation | null | undefined, prefix: string, entry: InlineScope, out: Map<string, StepIssues>) {
-    const scope = entry.kind === 'loop' ? `steps[${entry.callStepId}].body.` : `layers.${entry.layerKey}.`;
-    const inScope = (rec: ValidationIssue) =>
-        typeof rec?.path === 'string' && (entry.kind === 'loop' ? rec.path.includes(scope) : rec.path.startsWith(scope));
-    const errors = (validation?.errors || []).filter(inScope);
-    const warnings = (validation?.warnings || []).filter(inScope);
-    if (!errors.length && !warnings.length) return;
-    for (const childId of entry.childIds || []) {
-        const local = childId.slice(prefix.length + 1);
-        const m = {
-            errors: errors.filter((r) => (r.path as string).includes(local)),
-            warnings: warnings.filter((r) => (r.path as string).includes(local)),
-        };
-        if (m.errors.length || m.warnings.length) out.set(childId, m);
-    }
 }
 
 /**
@@ -63,19 +42,7 @@ export function buildIssuesByStep(
     def: DefinitionInput,
     sidecar: Iterable<[string, InlineScope]> | null = null,
 ): Map<string, StepIssues> {
-    const out = new Map<string, StepIssues>();
-    if (!def) return out;
-    const ids = [
-        def.trigger?.id,
-        ...(Array.isArray(def.triggers) ? def.triggers.map((t) => t?.id) : []),
-        ...(def.steps || []).map((s) => s.id),
-    ].filter((id): id is string => !!id);
-    for (const id of ids) {
-        const m = matchValidationToStep(validation, id);
-        if (m.errors.length || m.warnings.length) out.set(id, m);
-    }
-    for (const [prefix, entry] of sidecar || []) scopedIssues(validation, prefix, entry, out);
-    return out;
+    return indexStepIssues(validation, def, sidecar);
 }
 
 /** Per step type: `{fallback, map}` — canvas-only types have no editor. */
@@ -84,16 +51,6 @@ export const TAXONOMY: Readonly<Record<string, IssueSections>> = Object.fromEntr
         .filter(([type]) => !SYNTHETIC_TYPES[type])
         .map(([type, def]) => [type, def.issueSections as IssueSections]),
 );
-
-/** The path's tail after the step id (or after `trigger`). */
-function fieldTail(path: unknown, stepId: string | undefined): string {
-    if (typeof path !== 'string') return '';
-    let tail = path;
-    const idIdx = stepId ? path.indexOf(stepId) : -1;
-    if (idIdx >= 0) tail = path.slice(idIdx + (stepId as string).length);
-    else if (path.startsWith('trigger')) tail = path.slice('trigger'.length);
-    return tail.replace(/^\]?\.?/, '');
-}
 
 const leadingSegment = (tail: string) => String(tail).split(/[.[\]]/).filter(Boolean)[0] || '';
 
@@ -124,19 +81,9 @@ export function sectionsWithErrors(step: StepRef, stepIssues: Partial<StepIssues
     return out;
 }
 
-/**
- * Which known step a record is about: the LONGEST id its path contains, so a
- * short id cannot shadow a longer one that contains it.
- */
+/** The top-level card that owns this validator path. */
 export function resolveOwningStepId(record: ValidationIssue | null | undefined, def: DefinitionInput): string | null {
-    const path = record?.path;
-    if (typeof path !== 'string' || !def) return null;
-    const allIds = [def.trigger?.id, ...(def.steps || []).map((s) => s.id)].filter((id): id is string => !!id);
-    let best: string | null = null;
-    for (const id of allIds) {
-        if (path.includes(id) && (!best || id.length > best.length)) best = id;
-    }
-    return best;
+    return issueOwner(record?.path, def);
 }
 
 /** Replace every KNOWN step id in a message with its quoted label. */

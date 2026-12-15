@@ -121,7 +121,7 @@ const isMissingObject = (e) => !!e && (e.name === 'NoSuchKey' || e.code === 'ENO
  * @param {(automation: any) => Promise<Record<string, unknown>>} [overrides.runVarsFor]
  * @param {() => ReturnType<typeof import('../../core/automationRunner/tables/limits').tableLimits>} [overrides.limits]
  * @param {(id: string) => Promise<any>} [overrides.getUser]
- * @param {(userId: string, permission: string, session?: any) => Promise<boolean>} [overrides.hasPermission]
+ * @param {(userId: string, permission: string, organizationId: string) => Promise<boolean>} [overrides.hasPermissionInOrg]
  */
 function makeTablePreviewRouter(overrides = {}) {
     const router = express.Router();

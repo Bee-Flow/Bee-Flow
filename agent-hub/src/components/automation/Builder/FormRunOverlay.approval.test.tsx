@@ -23,7 +23,7 @@ const PAGE_TWO = {
     fields: [{ name: 'address', type: 'text', label: 'Address', required: true, placeholder: '', help: '' }],
 };
 const APPROVAL = {
-    approvalId: 'ap1',
+    approvalId: 'ap1', stage: 'finance', stepId: 'review',
     prompt: 'Approve the order for a chair?',
     detailsMd: null,
     fields: [{ name: 'po', type: 'text', label: 'PO number', required: true }],
@@ -90,7 +90,10 @@ describe('FormRunOverlay — a journey through an approval', () => {
         // The decision continues the journey, answered at once with the continuation's id.
         await waitFor(() => expect(server.posts().some(c => c.path === '/api/automation/runs/r1/approve-step')).toBe(true));
         const decided = server.posts().find(c => c.path === '/api/automation/runs/r1/approve-step');
-        expect(decided?.body).toEqual({ decision: 'approve', answers: { po: '4471' }, respond: 'created' });
+        expect(decided?.body).toEqual({
+            decision: 'approve', answers: { po: '4471' }, respond: 'created',
+            expectedStage: 'finance', expectedStepId: 'review', expectedApprovalId: 'ap1',
+        });
         expect(onFollowRun).toHaveBeenCalledWith('r2');
 
         // The continuation parks on page two, which is answered here too.

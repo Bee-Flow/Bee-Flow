@@ -8,6 +8,10 @@ export interface IdentifiableRun extends RunPhaseInput {
     startedAt?: string | number | null;
     finishedAt?: string | number | null;
     durationMs?: number | null;
+    cancelRequested?: boolean | null;
+    canAct?: boolean | null;
+    outcome?: unknown;
+    canStart?: boolean | null;
     /** A test of a version the working copy has moved past (server: pausedRunFacts.versionBehind). */
     versionBehind?: unknown;
     /** May the reader decide the approval it waits on (pausedRunFacts.pendingApprovalFor). */
@@ -16,7 +20,7 @@ export interface IdentifiableRun extends RunPhaseInput {
 }
 
 /** What the canvas can do about a waiting run (BuildCanvas wires them). */
-export type RunPauseActions = Pick<RunPause, 'onReview' | 'onStop' | 'onRestart'>;
+export type RunPauseActions = Pick<RunPause, 'onReview' | 'onStop' | 'onRestart' | 'pendingAction'>;
 
 function waitingOnOf(v: unknown): WaitingOn | null {
     if (!v || typeof v !== 'object') return null;
@@ -31,6 +35,15 @@ function timestamp(value: string | number | null | undefined) {
     if (value == null) return null;
     const date = new Date(value);
     return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+function incompleteResult(run: IdentifiableRun | null | undefined) {
+    const result = run?.outcome;
+    return !!result && typeof result === 'object' && 'code' in result && result.code === 'partial';
+}
+
+function currentPhase(run: IdentifiableRun | null | undefined, phase: RunIdentity['phase']) {
+    return run?.status ? phase : undefined;
 }
 
 function runTimes(run: IdentifiableRun | null | undefined) {
@@ -52,7 +65,13 @@ export function runIdentityOf(run: IdentifiableRun | null | undefined, onOpen: (
     const known = run?.profile?.kind != null || run?.mode != null || run?.isTest != null;
     const isTest = !known || runPhase(run).isTest;
     const phase = runPhase(run);
-    return { kind: isTest ? 'test' : 'run', id: run?.id || null, ...runTimes(run), dryFinished: phase.isDry && phase.phase === 'done', onOpen, pause: pauseOf(run, isTest, actions) };
+    const incomplete = incompleteResult(run);
+    return {
+        kind: isTest ? 'test' : 'run', id: run?.id || null, ...runTimes(run),
+        ...(incomplete ? { incomplete: true } : {}),
+        dryFinished: phase.isDry && phase.phase === 'done', phase: currentPhase(run, phase.phase),
+        cancelRequested: run?.cancelRequested === true, onOpen, pause: pauseOf(run, isTest, actions),
+    };
 }
 
 /** The run's own facts about a wait (GET /runs/:id), with the canvas's actions. */
@@ -64,5 +83,7 @@ function pauseOf(run: IdentifiableRun | null | undefined, isTest: boolean, actio
         waitingOn: waitingOnOf(run?.waitingOn),
         versionBehind: run?.versionBehind === true,
         ...(actions || {}),
+        ...(run?.canStart === false ? { onRestart: null } : {}),
+        ...(run?.canAct === false ? { onStop: null, onRestart: null } : {}),
     };
 }

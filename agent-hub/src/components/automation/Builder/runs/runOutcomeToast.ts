@@ -11,7 +11,7 @@ import { toast } from '@/components/shared/Toast';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { RunRowData } from '@/api/queries/automation/runs';
 import type { FlowDefinition, FlowStep } from '../flow/types';
-import { runSentence } from './runOutcome';
+import { runSentence, runStatusOf } from './runOutcome';
 import { runPhase, type RunPhaseInput } from './runPhase';
 
 type RunToastTone = 'success' | 'info' | 'error';
@@ -58,6 +58,7 @@ export function runToastFor(t: TranslateFn, run: ToastRun | null | undefined, op
     const step = oneLine(opts.stepLabel, 80);
     switch (phase) {
         case 'done':
+            if (runStatusOf(row) === 'partial') return { tone: 'info', message: runSentence(t, row) };
             return { tone: 'success', message: finished(t, isDry, isTest) };
         case 'paused_approval':
             // awaiting_confirm has no step to name: the Runs tab's sentence says what it waits for.

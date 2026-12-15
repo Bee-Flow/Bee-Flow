@@ -97,6 +97,123 @@ describe('useFollowedRun — follow a run by its id', () => {
         expect(result.current.state.steps.map(s => s.stepId)).toEqual(['fp', 's9']);
     });
 
+    it('keeps the stop control, mode and clock in sync during an active test', async () => {
+        const startedAt = new Date().toISOString();
+        statuses.r1 = [
+            { status: 'running', extra: { startedAt, mode: 'dry_run', canAct: true } },
+            { status: 'running', extra: { startedAt, mode: 'dry_run', cancelRequested: true, canAct: false } },
+        ];
+        server = runServer();
+        const { result, unmount } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
+        await act(async () => { void result.current.followRun('r1'); });
+        expect(result.current.state.dryRun).toMatchObject({ mode: 'dry_run', startedAt, canAct: true });
+        await tick(FOLLOW_RUNNING_MS);
+        expect(result.current.state.dryRun).toMatchObject({ canAct: false, cancelRequested: true });
+        unmount();
+    });
+
+    it('refreshes consecutive waits with the same status but a new step on another leg', async () => {
+        statuses.r1 = [
+            { status: 'awaiting_form', extra: { awaitingStepId: 'first' } },
+            { status: 'awaiting_form', extra: { awaitingStepId: 'next', journeyRunId: 'r2' } },
+        ];
+        rows.r1 = [{ stepId: 'first', status: 'awaiting_form' }];
+        server = runServer();
+        const { result, unmount } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
+        await act(async () => { await result.current.followRun('r1'); });
+        rows.r1 = [{ stepId: 'first', status: 'success' }, { stepId: 'next', status: 'awaiting_form' }];
+        await tick(FOLLOW_PAUSED_MS);
+        expect(result.current.state.dryRun?.awaitingStepId).toBe('next');
+        expect(result.current.state.steps).toEqual(rows.r1);
+        unmount();
+    });
+
+    it.each(['status', 'steps'])('clears all prior outputs and stops polling if %s access is revoked', async endpoint => {
+        let revoked = false;
+        server = installRunTransport(url => {
+            const steps = url.endsWith('/steps');
+            if (revoked && (steps === (endpoint === 'steps'))) return json({ error: 'Access denied' }, 403);
+            return steps ? json({ steps: [{ stepId: 'a', status: 'success', output: 77 }] })
+                : json({ run: { id: 'r1', status: 'running' } });
+        });
+        const { result } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
+        await act(async () => { void result.current.followRun('r1'); });
+        expect(result.current.state.steps[0].output).toBe(77);
+        revoked = true;
+        await tick(FOLLOW_RUNNING_MS);
+        expect(result.current.state.steps).toEqual([]);
+        expect(result.current.state.dryRun).toMatchObject({ status: 'error', canAct: false });
+        const count = server.calls.length;
+        await tick(FOLLOW_PAUSED_MS);
+        expect(server.calls).toHaveLength(count);
+    });
+
+    it('refreshes permissions and input on rows with the same status and output', async () => {
+        statuses.r1 = [{ status: 'running' }];
+        const original = { stepId: 'a', status: 'success', output: null };
+        rows.r1 = [{ ...original, input: { name: 'example' } }];
+        server = runServer();
+        const { result, unmount } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
+        await act(async () => { void result.current.followRun('r1'); });
+        expect(result.current.state.steps[0].input).toBeDefined();
+        rows.r1 = [{ ...original, dataHidden: true }];
+        await tick(FOLLOW_RUNNING_MS);
+        expect(result.current.state.steps[0]).toEqual(rows.r1[0]);
+        unmount();
+    });
+
+    it('does not keep polling a failed step list after the final status is known', async () => {
+        server = installRunTransport(url => url.endsWith('/steps') ? json({}, 503) : json({ run: { id: 'r1', status: 'success' } }));
+        const { result } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
+        await act(async () => { void result.current.followRun('r1'); });
+        await tick(FOLLOW_RUNNING_MS * 3);
+        expect(reads('r1')).toBe(3);
+        expect(result.current.state.dryRun?.status).toBe('success');
+        expect(result.current.state.error).toContain('Could not load the step results');
+    });
+
+    it('retries a dropped final step response before settling the run', async () => {
+        let attempts = 0;
+        server = installRunTransport(url => {
+            if (!url.endsWith('/steps')) return json({ run: { id: 'r1', status: 'success' } });
+            return ++attempts === 1 ? json({}, 503) : json({ steps: [{ stepId: 'a', status: 'success' }] });
+        });
+        const { result } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
+        await act(async () => { void result.current.followRun('r1'); });
+        await tick(FOLLOW_RUNNING_MS);
+        expect(attempts).toBe(2);
+        expect(result.current.state.steps[0].status).toBe('success');
+        expect(result.current.state.dryRun?.status).toBe('success');
+    });
+
+    it('does not apply a late step response after a different completed run is adopted', async () => {
+        let release = (_: Response) => {};
+        server = installRunTransport(url => url.endsWith('/steps')
+            ? new Promise(resolve => { release = resolve; }) : json({ run: { id: 'old', status: 'running' } }));
+        const { result } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
+        await act(async () => { void result.current.followRun('old'); });
+        expect(server.urls().some(url => url.endsWith('/runs/old/steps'))).toBe(true);
+        const steps = [{ stepId: 's1', output: 'new', status: 'success' }];
+        act(() => result.current.setRunResult({ id: 'new', status: 'success' }, steps));
+        await act(async () => { release(json({ steps: [{ stepId: 's1', output: 'old', status: 'running' }] })); });
+        expect(result.current.state.steps).toEqual(steps);
+        expect(result.current.state.dryRun?.id).toBe('new');
+    });
+
+    it('binds a restart to the very same wait, and requires a confirmed closure', async () => {
+        const statusesSeen: string[] = ['running', 'cancelled'];
+        server = runServer(url => url.endsWith('/cancel') ? json({ accepted: true, run: { status: statusesSeen.shift() } }, 202) : undefined);
+        const { result } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
+        expect(await result.current.stopRun('r1', { requireWait: true })).toBe(false);
+        statuses.r1 = [{ status: 'awaiting_form', extra: { journeyRunId: 'next', awaitingStepId: 'page' } }];
+        await act(async () => { await result.current.followRun('r1'); });
+        expect(await result.current.stopRun('r1', { requireWait: true })).toBe(false);
+        expect(await result.current.stopRun('r1', { requireWait: true })).toBe(true);
+        const stops = server.calls.filter(c => c.url.endsWith('/cancel'));
+        expect(stops).toHaveLength(2);
+        expect(stops[0].body).toEqual({ expectedLegId: 'next', expectedStepId: 'page' });
+    });
+
     it('a run that cannot be read (gone) settles the stub as failed instead of polling forever', async () => {
         server = runServer();
         const { result } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));

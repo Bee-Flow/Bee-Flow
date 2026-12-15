@@ -44,11 +44,11 @@ const page = (title: string, fields: unknown[], extra: Record<string, unknown> =
 const NAME = { name: 'full_name', type: 'text', label: 'Your name', required: true, placeholder: '', help: '' };
 const EMAIL = { name: 'email', type: 'email', label: 'Email', required: false, placeholder: '', help: '' };
 
-async function mount() {
+async function mount(resume: string | null = null) {
     await renderWithProviders(
         <ToastProvider>
             <ConfirmProvider>
-                <FillFormScreen token={TOKEN} />
+                <FillFormScreen token={TOKEN} resume={resume} />
             </ConfirmProvider>
         </ToastProvider>,
     );
@@ -98,7 +98,7 @@ it('checks the answers, sends them with the page’s CSRF and a nonce, and thank
     const [path, body] = (api.post as jest.Mock).mock.calls[0] as [string, Record<string, unknown>];
     expect(path).toBe(BASE);
     expect(body).toMatchObject({ full_name: 'Anna', email: 'anna@example.org', csrf: 'csrf1', issuedAt: 100 });
-    expect(String(body.nonce)).toMatch(/^[A-Za-z0-9_-]{8,80}$/);
+    expect(String(body.nonce)).toMatch(/^[a-f0-9]{48}$/);
     await seen('Thanks — all in.');
 });
 
@@ -165,6 +165,16 @@ it('asks before Back throws typed answers away, and lets an untouched page go', 
     // Spaces are not an answer: clearing the field lets Back through unasked.
     await fireEvent.changeText(screen.getByTestId('fill-full_name'), '  ');
     await waitFor(() => expect(mockLeave.listener).toBeNull());
+});
+
+it('retries the same journey after an outage without opening page one', async () => {
+    (api.get as jest.Mock).mockRejectedValueOnce(new ApiError('Temporarily offline', { status: 503 }))
+        .mockResolvedValueOnce({ state: 'form', stepId: 's2', form: page('Continuation', [NAME]), csrf: 'page2', issuedAt: 1 });
+    await mount(SID);
+    await seen('Could not reach the server');
+    await fireEvent.press(screen.getByText('Try again'));
+    await seen('Continuation');
+    expect((api.get as jest.Mock).mock.calls.map(([path]) => path)).toEqual([`${BASE}/s/${SID}`, `${BASE}/s/${SID}`]);
 });
 
 it('says a form is not available when the link leads nowhere', async () => {

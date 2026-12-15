@@ -12,17 +12,17 @@
  *   1. the accounts (`filter.accountId` narrows to one; at most
  *      AUTOMATION_NC_MAIL_MAX_ACCOUNTS, default 10, 0 = all);
  *   2. per account its inbox, or the mailbox `filter.mailboxId` names;
- *   3. the newest messages there (`nextcloud_mail_search`, at most
+ *   3. the oldest unseen messages there (`nextcloud_mail_search`, at most
  *      AUTOMATION_NC_MAIL_POLL_LIMIT, default 25, max 100); those above the
  *      mailbox's cursor are the events, oldest first. A mailbox seen for the
  *      first time only anchors the cursor: switching an automation on never
  *      replays the inbox.
- * The cursor is the one the push writes too (../ncMailCursor.mts), read again
- * right before it is written.
+ * The poll position is advanced together with delivery receipts, so
+ * pushed messages are suppressed even after the run has finished.
  */
 
 import { envInt } from '../../../utils/envNumber.mts';
-import { advanceMailCursor, lastSeen, parseMailCursor } from '../ncMailCursor.mts';
+import { advanceMailCursor, lastSeen, observeEmptyMailbox, parseMailCursor } from '../ncMailCursor.mts';
 
 type Payload = Record<string, unknown>;
 type Sub = { id: string, userId: string, lastCursor?: string | null, filter?: Payload | null };
@@ -33,7 +33,7 @@ export interface MailPollCtx {
         getSubscription: (id: string) => Promise<{ lastCursor?: string | null } | null>,
         updateSubscription: (id: string, patch: Payload) => Promise<unknown>,
     };
-    nextcloudMailTools: () => { executeNextcloudMailTool: (name: string, args: Payload, userId: string, session: unknown) => Promise<ToolResult> };
+    nextcloudMailTools: () => { executeNextcloudMailTool: (name: string, args: Payload, userId: string, session: unknown, extra?: { pollAfterId: number | null }) => Promise<ToolResult> };
     ncScopeGuard: () => { guardedNcCall: (name: string, args: Payload, who: { userId: string, session: unknown }, run: () => Promise<ToolResult>) => Promise<ToolResult> };
 }
 
@@ -56,12 +56,17 @@ function numId(v: unknown): number | null {
 
 function listOf(result: ToolResult, key: string): Payload[] {
     const v = result && typeof result === 'object' ? result[key] : null;
-    return Array.isArray(v) ? v.filter((x): x is Payload => !!x && typeof x === 'object') : [];
+    if (!Array.isArray(v) || result?.error) throw new Error(`Could not read Nextcloud Mail ${key}`);
+    if (v.some(x => !x || typeof x !== 'object' || numId(x.id) === null)) {
+        throw new Error(`Invalid Nextcloud Mail ${key}`);
+    }
+    return v;
 }
 
 function iso(unixSeconds: unknown): string | null {
     const n = Number(unixSeconds);
-    return Number.isFinite(n) && n > 0 ? new Date(n * 1000).toISOString() : null;
+    const date = new Date(n * 1000);
+    return n > 0 && Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
 /** The poller's event for one search hit (the push's shape, ncPayload normaliseMailPayload). */
@@ -90,7 +95,7 @@ function pickMailbox(mailboxes: Payload[], filter: Payload): { id: number, role:
     return box && id ? { id, role: typeof box.specialRole === 'string' ? box.specialRole : null } : null;
 }
 
-type Call = (name: string, args: Payload) => Promise<ToolResult>;
+type Call = (name: string, args: Payload, pollAfterId?: number | null) => Promise<ToolResult>;
 type Seen = { events: Payload[], top: [number, number] | null };
 
 /** The accounts to read: the filter's one, else all, capped. */
@@ -107,14 +112,13 @@ async function accountsToRead(call: Call, filter: Payload): Promise<number[]> {
 async function readAccount(call: Call, accountId: number, filter: Payload, cursor: ReturnType<typeof parseMailCursor>): Promise<Seen> {
     const box = pickMailbox(listOf(await call('nextcloud_mail_list_mailboxes', { accountId }), 'mailboxes'), filter);
     if (!box) return { events: [], top: null };
-    const found = await call('nextcloud_mail_search', { mailboxId: box.id, limit: pollLimit() });
-    if (!found || typeof found.error === 'string') return { events: [], top: null };
+    const last = lastSeen(cursor, box.id);
+    const found = await call('nextcloud_mail_search', { mailboxId: box.id, limit: pollLimit() }, last);
     const hits = listOf(found, 'messages')
         .map((m) => ({ m, id: numId(m.id) }))
         .filter((h): h is { m: Payload, id: number } => h.id !== null)
         .sort((a, b) => a.id - b.id);
-    if (!hits.length) return { events: [], top: null };
-    const last = lastSeen(cursor, box.id);
+    if (!hits.length) return { events: [], top: [box.id, 0] };
     // First sight of this mailbox: anchor only.
     const events = last === null ? [] : hits.filter((h) => h.id > last).map((h) => mailEventOf(accountId, box.id, box.role, h.m));
     return { events, top: [box.id, hits[hits.length - 1].id] };
@@ -124,8 +128,11 @@ export async function pollNextcloudMail(ctx: MailPollCtx, sub: Sub, session: unk
     const filter: Payload = sub.filter && typeof sub.filter === 'object' ? sub.filter : {};
     const tools = ctx.nextcloudMailTools();
     const { guardedNcCall } = ctx.ncScopeGuard();
-    const call: Call = (name, args) => guardedNcCall(name, args, { userId: sub.userId, session },
-        () => tools.executeNextcloudMailTool(name, args, sub.userId, session));
+    // The mailbox position comes only from the durable subscription. It is
+    // never a user-supplied tool argument and does not grant message access.
+    const call: Call = (name, args, pollAfterId) => guardedNcCall(name, args, { userId: sub.userId, session },
+        () => tools.executeNextcloudMailTool(name, args, sub.userId, session,
+            pollAfterId === undefined ? undefined : { pollAfterId }));
 
     const cursor = parseMailCursor(sub.lastCursor);
     const events: Payload[] = [];
@@ -137,15 +144,18 @@ export async function pollNextcloudMail(ctx: MailPollCtx, sub: Sub, session: unk
     }
     if (!tops.length) return events;
 
-    // Read the cursor again: a push may have handed out a message meanwhile.
-    const fresh = await ctx.store().getSubscription(sub.id).catch(() => null);
-    let lastCursor: string | null = fresh ? (fresh.lastCursor ?? null) : (sub.lastCursor ?? null);
+    // An overlapping poll or legacy connector could have advanced the position.
+    const fresh = await ctx.store().getSubscription(sub.id);
+    if (!fresh) return [];
+    let lastCursor = fresh.lastCursor ?? null;
     const pushed = parseMailCursor(lastCursor);
     const out = events.filter((e) => {
         const top = lastSeen(pushed, e.mailboxId);
         return top === null || Number(e.messageId) > top;
     });
-    for (const [boxId, top] of tops) lastCursor = advanceMailCursor(lastCursor, boxId, top);
-    await ctx.store().updateSubscription(sub.id, { lastCursor });
+    for (const [boxId, top] of tops) {
+        lastCursor = top === 0 ? observeEmptyMailbox(lastCursor, boxId) : advanceMailCursor(lastCursor, boxId, top);
+    }
+    if (lastCursor !== fresh.lastCursor) await ctx.store().updateSubscription(sub.id, { lastCursor });
     return out;
 }

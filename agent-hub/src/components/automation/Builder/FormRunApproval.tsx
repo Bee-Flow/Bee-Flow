@@ -46,14 +46,14 @@ function WaitingOnOthers({ approval, onWithdraw }: { approval: PendingApproval; 
                 <Hourglass size={12} aria-hidden="true" />
                 {waitingText(t, approval)}
             </p>
-            <button
+            {approval.canAct !== false && <button
                 type="button"
                 onClick={withdraw}
                 disabled={busy}
                 className="px-3 py-1.5 rounded-md text-xs font-medium border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-50"
             >
                 {t('automation_testing.overlay.withdraw', 'Withdraw')}
-            </button>
+            </button>}
             {error && <p role="alert" className="text-xs text-[var(--error)]">{error}</p>}
         </div>
     );
@@ -76,13 +76,13 @@ export default function FormRunApproval({ approval, onDecide, onWithdraw }: Form
             )}
             {approval?.prompt && <p className="text-sm text-[var(--text-primary)] whitespace-pre-wrap">{approval.prompt}</p>}
             {approval?.detailsMd && <FormRichText className="text-xs text-[var(--text-secondary)]">{approval.detailsMd}</FormRichText>}
-            {approval?.isTest && (
+            {approval?.isTest && approval.canDecide && (
                 <p className="flex items-start gap-2 rounded-lg bg-violet-500/10 px-2.5 py-2 text-xs text-[var(--text-secondary)]">
                     <FlaskConical size={13} className="mt-0.5 shrink-0 text-violet-600 dark:text-violet-300" aria-hidden="true" />
                     {t('approvals.test_decision', 'Test decision: you decide for every approver.')}
                 </p>
             )}
-            {approval?.canDecide && <ApprovalDecisionControls key={approval.approvalId} fields={approval.fields ?? null} onDecide={decide} />}
+            {approval?.canDecide && <ApprovalDecisionControls key={`${approval.approvalId}:${approval.stage}`} fields={approval.fields ?? null} onDecide={decide} />}
             {approval && !approval.canDecide && <WaitingOnOthers approval={approval} onWithdraw={onWithdraw} />}
             {error && <p role="alert" className="text-xs text-[var(--error)]">{error}</p>}
         </div>

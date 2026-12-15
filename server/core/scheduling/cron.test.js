@@ -174,3 +174,17 @@ test('parseCron rejects malformed expressions', () => {
     // 7 is Sunday, folded onto 0.
     assert.ok(parseCron('0 0 * * 7').dow.has(0));
 });
+
+test('authoring rejects impossible ranges, mixed invalid lists and ambiguous steps', () => {
+    for (const expr of ['30,60 * * * *', '0 8-25 * * *', '0 2 * * 6-1', '0 9 0 * *', '0/15 * * * *', '0 9 * * *-3']) {
+        assert.throws(() => parseCron(expr), expr);
+    }
+    assert.throws(() => parseCron('0 '.repeat(600)), /1024/);
+    assert.deepStrictEqual([...parseCron('0 9-17/2 * * 1-5').hour], [9, 11, 13, 15, 17]);
+});
+
+test('a stored range is intersected with the field before expansion, keeping its original cadence', () => {
+    const from = at('2026-04-01T05:37:00Z');
+    assert.strictEqual(nextRunAt('10-63/15 * * * *', 'UTC', from), '2026-04-01T05:40:00.000Z');
+    assert.strictEqual(nextRunAt('30,60 * * * *', 'UTC', from), '2026-04-01T06:30:00.000Z');
+});

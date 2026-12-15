@@ -8,20 +8,23 @@ interface Route {
     initialTaskId?: string | null;
     initialFlowletKey?: string | null;
     ids?: string[];
+    history?: boolean;
+    lastTestId?: string;
 }
 
 function setup(initialProps: Route = {}) {
     const onNavigate = vi.fn();
-    const hook = renderHook(({ initialStepId = null, initialTaskId = null, initialFlowletKey = null, ids = ['a', 'b'] }: Route) => {
+    const hook = renderHook(({ initialStepId = null, initialTaskId = null, initialFlowletKey = null, ids = ['a', 'b'], history = false, lastTestId }: Route) => {
         const [step, setStep] = useState<string | null>(null);
         const [automation, setAutomation] = useState<string | null>(null);
         const [live, setLive] = useState<string | null>(null);
         const routing = useAutomationRouting({
             initialStepId, initialTaskId, initialFlowletKey,
-            embedded: true, onNavigate, automations: ids.map(id => ({ id })), activeFromToken: null,
+            embedded: true, onNavigate, automations: ids.map(id => ({ id, isDraft: true,
+                draftTest: lastTestId ? { id: lastTestId, mode: 'live', status: 'success', version: 1, startedAt: '2026-10-02T09:00Z' } : null })), activeFromToken: null,
             selectedAutomationId: automation === '' ? live : automation,
             builderAutomationId: automation, liveAutomationId: live,
-            builderStepId: step, builderInitialTab: null, setBuilderStepId: setStep,
+            builderStepId: step, builderInitialTab: history ? 'history' : null, setBuilderStepId: setStep,
             setBuilderAutomationId: setAutomation, setLiveAutomationId: setLive, setOpeningBuilder: () => {},
         });
         return { ...routing, automation, step, setAutomation, setStep, setLive };
@@ -30,6 +33,14 @@ function setup(initialProps: Route = {}) {
 }
 
 describe('automation editor paths', () => {
+    it('links to the draft test from the library without following later list updates', () => {
+        const { result, rerender, onNavigate } = setup({ history: true, lastTestId: 'earlier' });
+        act(() => result.current.setAutomation('a'));
+        expect(onNavigate).toHaveBeenCalledExactlyOnceWith('studio/automations/a?view=runs&run=earlier');
+        rerender({ initialTaskId: 'a', history: true, lastTestId: 'newer' });
+        expect(onNavigate).toHaveBeenCalledOnce();
+    });
+
     it('moves between block, automation and list in both directions without pushing a second history entry', () => {
         const { result, rerender, onNavigate } = setup({ initialStepId: 'st1' });
         expect(result.current.step).toBe('st1');

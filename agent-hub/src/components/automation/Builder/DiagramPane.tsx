@@ -305,6 +305,7 @@ const DiagramPaneInner = forwardRef(function DiagramPaneInner({
         // build cue lives here (flow/DiagramEmptyState.jsx).
         return (
             <DiagramEmptyState
+                catalog={catalog}
                 onRequestOpenPalette={onRequestOpenPalette}
                 onAddTrigger={onAddTrigger}
                 onOpenAssistant={onOpenAssistant}
@@ -347,7 +348,7 @@ const DiagramPaneInner = forwardRef(function DiagramPaneInner({
                 presenter, togglePresenter, shortCanvas, onToggleFlowlets, flowletsOpen, flowletCount, runFocus, focusRunStep, onDismissRunBanner: dismissRunBanner, runIdentity,
                 formUrl, onOpenFormOverlay, selectedCount: selectedIds.length, selectionInDrawer, deleteSelection, clearSelection,
                 interactive: !readOnly, editable, buildCue, following, editingStepId, stepNumberById: runtimeContextValue.stepNumberById,
-                fatalError, validation, aborted, onDismissFatal, onFocusStep, edgeColorMode, setEdgeColorMode, onDefinitionChange,
+                fatalError, validation, aborted, onDismissFatal, onFocusStep, runByStep, issuesByStep, edgeColorMode, setEdgeColorMode, onDefinitionChange,
                 hasPiiData, legendOpen, toggleLegend, typeGroupById: runtimeContextValue.typeGroupById,
             }}
             flight={{ ghosts: flightGhosts, rf, nodes: computedNodes }}

@@ -5,7 +5,7 @@
 // card's "Open the setting" scrolls to the ring (`data-problem`).
 import type { ReactNode } from 'react';
 import type { TranslateFn } from '@/hooks/useTranslation';
-import { ProblemNote } from '../../mapping/toolInput/ParamExtras';
+import { ProblemNote, PROBLEM_FRAME } from '../../mapping/toolInput/ParamExtras';
 
 /** A failed row, whether or not an error branch caught it afterwards. */
 const FAILED_STATUSES = new Set(['error', 'failed', 'handled_error']);
@@ -40,13 +40,11 @@ export function runStepProblem(
     };
 }
 
-const RING = 'rounded-lg p-2 -m-2 border-[1.5px] border-[var(--error)] bg-[color-mix(in_srgb,var(--error)_5%,transparent)] shadow-[0_0_0_3px_color-mix(in_srgb,var(--error)_14%,transparent)]';
-
 /** Rings one setting red with the problem under it; renders the children bare otherwise. */
 export function ProblemRing({ problem, children }: { problem: string | null; children: ReactNode }) {
     if (!problem) return <>{children}</>;
     return (
-        <div data-problem="true" className={`space-y-1.5 ${RING}`}>
+        <div data-problem="true" className={`space-y-1.5 ${PROBLEM_FRAME}`}>
             {children}
             <ProblemNote text={problem} />
         </div>

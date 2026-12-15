@@ -32,7 +32,7 @@ export const DEMO_FEATURES = {
         // looking at and that nothing they do is real.
         blurb: 'Build a workflow: drag steps, open a node, change the prompt. Nothing is saved and nothing leaves your browser.',
         appPath: '/app/studio/automations',
-        expectText: 'Weekly AI/SaaS spend report',
+        expectText: pick({ en: 'Weekly AI/SaaS spend report', nl: 'Weekrapport softwarekosten' }),
         Component: lazy(() => import('../components/automation/index')),
         loadFixtures: () => import('./fixtures/automations'),
         // Props the real Studio shell passes; `embedded` keeps the component

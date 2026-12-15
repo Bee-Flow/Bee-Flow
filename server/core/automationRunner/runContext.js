@@ -13,8 +13,6 @@
 
 const { createToolMemo } = require('./toolMemo');
 const log = require('../../telemetry/log');
-const { writeRunOutcome, withLastOutput } = require('./runFinalize');
-const { bestEffort } = require('../../utils/bestEffort');
 
 /**
  * True when a trigger payload carries nothing: absent, not an object, or no
@@ -181,11 +179,10 @@ async function recordResumeBoundary(deps, { skipUntilStepId, replayState, effect
 /**
  * The Privacy Shield gate on the trigger payload.
  *
- * @returns {Promise<{ blocked: boolean, row: object|null }>} `blocked` with the
- *   failed run row (lastOutput attached) when a `block` policy stopped the run.
+ * Failures share the pre-step cleanup path in execution.js.
  */
-async function guardTriggerPayload(deps, { triggerPayload, triggerKind, ctx, runState, effectiveMode, run, heartbeatTimer, startedAt, automation, ownsMarker, emitLifecycle }) {
-    const { safety, automationStore, clearRunCancellation } = deps;
+async function guardTriggerPayload(deps, { triggerPayload, triggerKind, ctx, runState, effectiveMode }) {
+    const { safety } = deps;
     // ── Safety: scan the trigger payload ──────────────────────────────────
     // The raw webhook body / event payload must not land in runState completely
     // unseen — it is the one input to an automation nobody in this org typed, and
@@ -196,43 +193,15 @@ async function guardTriggerPayload(deps, { triggerPayload, triggerKind, ctx, run
     // runState keeps real values (see the vault contract); this is detection,
     // audit and token seeding, not transformation.
     if (triggerPayload && typeof triggerPayload === 'object' && Object.keys(triggerPayload).length) {
-        try {
-            const triggerPolicy = await safety.resolveAutomationPolicy(ctx);
-            if (triggerPolicy.piiEnabled || triggerPolicy.regexRules.length) {
-                const triggerAudit = safety.buildAuditBase(ctx, { id: `trigger:${triggerKind}` });
-                const guardedTrigger = await safety.guardToolInput(triggerPayload, triggerPolicy, triggerAudit, effectiveMode, ctx);
-                // Regex rules redact irreversibly — keep that redaction. PII is
-                // tokenized into the vault and restored straight back.
-                runState.trigger.output = safety.restoreForRunState(guardedTrigger.value, ctx);
-            }
-        } catch (e) {
-            if (e && e.guardrailBlocked) {
-                // Fail the run before any step touches the payload.
-                clearRunCancellation(run.id);
-                if (heartbeatTimer) clearInterval(heartbeatTimer);
-                await automationStore.updateRun(run.id, {
-                    status: 'error', finishedAt: new Date().toISOString(),
-                    durationMs: Date.now() - startedAt,
-                    error: /** @type {Error} */ (e).message, errorClass: 'guardrail_blocked',
-                    summary: `Failed: ${/** @type {Error} */ (e).message}`,
-                }).catch((e) => bestEffort('core/automationRunner/runContext:guardTriggerPayload', e));
-                await writeRunOutcome(deps, {
-                    runId: run.id, status: 'error', definition: automation.definition,
-                    error: { message: /** @type {Error} */ (e).message, errorClass: 'guardrail_blocked' },
-                });
-                if (ownsMarker) {
-                    await automationStore.updateAutomation(automation.id, {
-                        lastStatus: 'error', lastRunAt: new Date().toISOString(),
-                    }, automation.userId).catch((e) => bestEffort('core/automationRunner/runContext:guardTriggerPayload#2', e));
-                    await automationStore.releaseAutomation(automation.id).catch((e) => bestEffort('core/automationRunner/runContext:guardTriggerPayload#3', e));
-                }
-                emitLifecycle('run.failed', { status: 'error', errorClass: 'guardrail_blocked', error: /** @type {Error} */ (e).message, durationMs: Date.now() - startedAt });
-                return { blocked: true, row: withLastOutput(await automationStore.getRun(run.id).catch(() => ({ ...run, status: 'error' })), null) };
-            }
-            throw e;
+        const triggerPolicy = await safety.resolveAutomationPolicy(ctx);
+        if (triggerPolicy.piiEnabled || triggerPolicy.regexRules.length) {
+            const triggerAudit = safety.buildAuditBase(ctx, { id: `trigger:${triggerKind}` });
+            const guardedTrigger = await safety.guardToolInput(triggerPayload, triggerPolicy, triggerAudit, effectiveMode, ctx);
+            // Regex rules redact irreversibly — keep that redaction. PII is
+            // tokenized into the vault and restored straight back.
+            runState.trigger.output = safety.restoreForRunState(guardedTrigger.value, ctx);
         }
     }
-    return { blocked: false, row: null };
 }
 
 module.exports = { buildRunContext, recordResumeBoundary, guardTriggerPayload, isEmptyPayload };

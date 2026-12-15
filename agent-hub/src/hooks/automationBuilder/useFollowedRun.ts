@@ -3,6 +3,8 @@ import type { DryRun } from '../builderStream';
 import type { AutomationBuilderState } from './types';
 import { RefusedError } from '../../api/mutate';
 import { logger } from '../../utils/logger';
+import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
+import { deepEqual } from '@/utils/deepEqual';
 import { apiRequest } from '@/api/typedRequest';
 
 /**
@@ -39,7 +41,7 @@ type SetState = Dispatch<SetStateAction<AutomationBuilderState>>;
 interface FollowedPhase { phase: string; terminal: boolean }
 export type PhaseOf = (run: DryRun | null | undefined) => FollowedPhase;
 /** Reads a run's step rows into state; `merge` keeps the rows of steps the answer does not carry. */
-export type PollRows = (runId: string, opts?: { merge?: boolean }) => Promise<unknown>;
+export type PollRows = (runId: string, opts?: { merge?: boolean; signal?: AbortSignal }) => Promise<unknown>;
 
 /** The run where it first paused or ended, with the rows read at that moment. */
 export interface SettledRun { run: DryRun; steps: StepRows }
@@ -47,13 +49,15 @@ export interface SettledRun { run: DryRun; steps: StepRows }
 interface FollowOptions {
     /** 'full' starts on a clean canvas; 'partial' (Execute step) and 'journey' merge into the rows on screen. */
     kind?: FollowKind;
+    testMode?: 'dry' | 'live';
     startedAt?: number | string | null;
 }
 
 export const FOLLOW_RUNNING_MS = 750;
 export const FOLLOW_PAUSED_MS = 10_000;
-/** Unreadable polls in a row after which the stub is settled as failed: about three minutes at the running cadence. */
-const FOLLOW_MAX_FAILED_POLLS = 240;
+const REQUEST_TIMEOUT_MS = 20_000;
+const FOLLOW_FAILURE_WINDOW_MS = 180_000;
+const ROW_RETRIES = 2;
 export const LOST_RUN_MESSAGE = 'Lost track of the run. Open Runs to see how it ended.';
 
 interface Following {
@@ -61,7 +65,10 @@ interface Following {
     kind: FollowKind;
     token: number;
     failures: number;
-    lastStatus: string | null;
+    failedAt: number | null;
+    rowFailures: number;
+    snapshot: string | null;
+    request?: AbortController;
     settled: boolean;
     timer: ReturnType<typeof setTimeout> | null;
     resolve: (settled: SettledRun | null) => void;
@@ -69,16 +76,45 @@ interface Following {
 
 type RunRead = { kind: 'ok'; run: DryRun } | { kind: 'gone' } | { kind: 'failed' };
 
-const asRows = (steps: unknown): StepRows => (Array.isArray(steps) ? steps as StepRows : []);
+// Two consecutive form pages or approvals can have the very same status.
+// Refresh their rows when the current leg, step or data visibility changes.
+function snapshotKey(run: DryRun) {
+    return JSON.stringify([run.status, run.journeyRunId, run.awaitingStepId, run.dataHidden, run.canAct, run.canStart]);
+}
+
+function missingOrRevoked(err: unknown): null {
+    if (unavailable(err)) throw err;
+    return null;
+}
+
+function unavailable(err: unknown) {
+    return err instanceof RefusedError && [401, 403, 404].includes(err.status);
+}
+
+/** No payload or summary in a running stub. Keep changes to actual timing and permissions. */
+function runningSnapshot(id: string, run: DryRun, previous: DryRun | null) {
+    const same = previous?.id === id ? previous : null;
+    return {
+        id, status: 'running', startedAt: run.startedAt ?? same?.startedAt ?? null,
+        profile: run.profile ?? (run.mode == null && run.isTest == null ? same?.profile : undefined), isTest: run.isTest, mode: run.mode,
+        canAct: run.canAct, canStart: run.canStart, cancelRequested: run.cancelRequested,
+        journeyRunId: run.journeyRunId, dataHidden: run.dataHidden,
+    };
+}
 
 /** The loop itself, outside React so every method stays small and testable. */
 class RunFollower {
     private current: Following | null = null;
     private seq = 0;
+    private t: TranslateFn;
     /** The last run id followed: a `dryrun` event for it was seen live and is not replayed. */
     private lastId: string | null = null;
 
-    constructor(private readonly setState: SetState, private readonly pollRows: PollRows, private readonly phaseOf: PhaseOf) {}
+    constructor(private readonly setState: SetState, private readonly pollRows: PollRows, private readonly phaseOf: PhaseOf, t: TranslateFn) {
+        this.t = t;
+    }
+
+    language(t: TranslateFn): void { this.t = t; }
 
     /** The run being followed, if any. */
     following(): { id: string; kind: FollowKind } | null {
@@ -89,6 +125,7 @@ class RunFollower {
     follow(runId: string, opts: FollowOptions = {}): Promise<SettledRun | null> {
         const kind = opts.kind || 'full';
         const stub: DryRun = { id: runId, status: 'running', startedAt: (opts.startedAt as DryRun['startedAt']) ?? null };
+        if (opts.testMode) stub.profile = { kind: opts.testMode === 'dry' ? 'dry' : 'test' };
         this.setState(s => ({ ...s, dryRun: stub, steps: kind === 'full' ? [] : s.steps }));
         return this.start(runId, kind, null);
     }
@@ -104,6 +141,7 @@ class RunFollower {
         if (!f) return;
         if (f.timer) clearTimeout(f.timer);
         this.current = null;
+        f.request?.abort();
         f.resolve(null);
     }
 
@@ -123,10 +161,10 @@ class RunFollower {
         });
         const id = typeof run.id === 'string' ? run.id : null;
         if (!id || this.phaseOf(run).terminal) {
-            if (id && this.current?.id === id) this.stop();
+            this.stop();
             return;
         }
-        if (this.current?.id !== id) void this.start(id, 'journey', String(run.status ?? ''));
+        if (this.current?.id !== id) void this.start(id, 'journey', Array.isArray(steps) && steps.length ? snapshotKey(run) : null);
     }
 
     /**
@@ -147,13 +185,13 @@ class RunFollower {
         this.setState(s => ({ ...s, dryRun: null, steps: [] }));
     }
 
-    private start(id: string, kind: FollowKind, lastStatus: string | null): Promise<SettledRun | null> {
+    private start(id: string, kind: FollowKind, snapshot: string | null): Promise<SettledRun | null> {
         this.stop();
         const token = ++this.seq;
         this.lastId = id;
         let resolve: Following['resolve'] = () => {};
         const settled = new Promise<SettledRun | null>(r => { resolve = r; });
-        this.current = { id, kind, token, failures: 0, lastStatus, settled: false, timer: null, resolve };
+        this.current = { id, kind, token, failures: 0, failedAt: null, rowFailures: 0, snapshot, settled: false, timer: null, resolve };
         void this.tick(token);
         return settled;
     }
@@ -167,25 +205,61 @@ class RunFollower {
         if (f) f.timer = setTimeout(() => { void this.tick(token); }, ms);
     }
 
-    /** One poll: the status first, then (while running, or on a change of status) the rows. */
-    async tick(token: number): Promise<void> {
+    /** Stop outstanding reads on a switch. A stalled connection cannot lock Execute forever. */
+    private async tick(token: number): Promise<void> {
         const f = this.live(token);
         if (!f) return;
         f.timer = null;
-        const read = await readRun(f.id);
-        if (!this.live(token)) return;
-        if (read.kind !== 'ok') { this.unreadable(token, read.kind === 'gone'); return; }
-        f.failures = 0;
-        const run = read.run;
+        const request = new AbortController();
+        f.request = request;
+        const timeout = setTimeout(() => request.abort(), REQUEST_TIMEOUT_MS);
+        try {
+            const read = await readRun(f.id, request.signal);
+            if (!this.live(token)) return;
+            if (read.kind !== 'ok') { this.unreadable(f, read.kind === 'gone'); return; }
+            await this.apply(f, read.run, request.signal);
+        } catch (err) {
+            if (this.live(token)) this.unreadable(f, unavailable(err));
+        } finally {
+            clearTimeout(timeout);
+            if (f.request === request) f.request = undefined;
+        }
+    }
+
+    private async apply(f: Following, run: DryRun, signal: AbortSignal) {
         const { phase, terminal } = this.phaseOf(run);
-        const status = String(run.status ?? '');
-        const rows = (phase === 'running' || status !== f.lastStatus)
-            ? asRows(await this.pollRows(f.id, { merge: f.kind !== 'full' }))
-            : [];
-        if (!this.live(token)) return;
-        f.lastStatus = status;
-        if (phase === 'running') { this.markRunning(f.id, run); this.schedule(token, FOLLOW_RUNNING_MS); return; }
+        const key = snapshotKey(run);
+        if (phase === 'running') this.markRunning(f.id, run);
+        const rows = phase === 'running' || key !== f.snapshot
+            ? await this.pollRows(f.id, { merge: f.kind !== 'full', signal }).catch(missingOrRevoked) : [];
+        if (!this.live(f.token)) return;
+        f.failures = 0;
+        f.failedAt = null;
+        if (phase === 'running') {
+            f.snapshot = null;
+            this.schedule(f.token, FOLLOW_RUNNING_MS);
+            return;
+        }
+        if (!Array.isArray(rows)) {
+            this.missingRows(f, run, terminal);
+            return;
+        }
+        f.rowFailures = 0;
+        f.snapshot = key;
         this.settleOn(f, run, rows, terminal);
+    }
+
+    /** The result itself is known. A temporary /steps failure must not freeze yesterday's output in place. */
+    private missingRows(f: Following, run: DryRun, terminal: boolean) {
+        f.rowFailures += 1;
+        if (f.rowFailures <= ROW_RETRIES) {
+            this.schedule(f.token, FOLLOW_RUNNING_MS);
+            return;
+        }
+        f.snapshot = null;
+        const error = this.t('automation_canvas.steps_unavailable', 'Could not load the step results. Open Runs to try again.');
+        this.setState(s => ({ ...s, steps: [], error: s.error || error }));
+        this.settleOn(f, run, [], terminal);
     }
 
     /** Paused or over: the run row replaces the stub, the first such answer resolves follow(), a pause is read on slowly. */
@@ -197,22 +271,27 @@ class RunFollower {
         this.schedule(f.token, FOLLOW_PAUSED_MS);
     }
 
-    /** The run cannot be read: refused or gone ends the follow, a transient failure is retried for a while. */
-    private unreadable(token: number, gone: boolean): void {
-        const f = this.live(token);
-        if (!f) return;
-        f.failures += 1;
-        if (!gone && f.failures < FOLLOW_MAX_FAILED_POLLS) { this.schedule(token, FOLLOW_RUNNING_MS); return; }
-        const wasRunning = !f.settled;
-        this.settle();
-        if (wasRunning) this.setState(s => ({ ...s, error: s.error || LOST_RUN_MESSAGE }));
+    /** Fail closed on lost access, including when only the second request was refused. */
+    private unreadable(f: Following, gone: boolean): void {
+        if (!gone) {
+            f.failedAt ??= Date.now();
+            if (Date.now() - f.failedAt < FOLLOW_FAILURE_WINDOW_MS) {
+                const delay = Math.min(15_000, FOLLOW_RUNNING_MS * 2 ** f.failures++);
+                this.schedule(f.token, delay);
+                return;
+            }
+        }
+        this.stop();
+        const error = this.t('automation_canvas.lost_run', LOST_RUN_MESSAGE);
+        // Never leave old approval, form, input, or output details behind.
+        this.setState(s => ({ ...s, steps: [], dryRun: { id: f.id, status: 'error', canAct: false }, error: s.error || error }));
     }
 
-    /** Keep the stub 'running' for this id; write only when it is not already, so a poll does not re-render. */
     private markRunning(id: string, run: DryRun): void {
-        this.setState(s => (s.dryRun?.id === id && (s.dryRun.status === 'running' || s.dryRun.status === 'queued')
-            ? s
-            : { ...s, dryRun: { id, status: 'running', startedAt: run.startedAt ?? s.dryRun?.startedAt ?? null } }));
+        this.setState(s => {
+            const dryRun = runningSnapshot(id, run, s.dryRun);
+            return deepEqual(dryRun, s.dryRun) ? s : { ...s, dryRun };
+        });
     }
 }
 
@@ -223,14 +302,18 @@ function mergeRows(prev: StepRows, next: StepRows): StepRows {
     return Array.from(byId.values());
 }
 
-async function readRun(id: string): Promise<RunRead> {
+async function readRun(id: string, signal: AbortSignal): Promise<RunRead> {
     try {
-        const r = await apiRequest('GET /api/automation/runs/{id}', { params: { id } });
+        const r = await apiRequest('GET /api/automation/runs/{id}', { params: { id }, init: { signal } });
         const j = await r.json().catch(() => null);
         const run = j && typeof j === 'object' ? (j as { run?: unknown }).run : null;
-        return run && typeof run === 'object' ? { kind: 'ok', run: run as DryRun } : { kind: 'failed' };
+        if (!run || typeof run !== 'object') return { kind: 'failed' };
+        const row = run as DryRun;
+        if ((row.id && row.id !== id) || !row.status) return { kind: 'failed' };
+        return { kind: 'ok', run: row };
     } catch (err) {
-        if (err instanceof RefusedError && (err.status === 404 || err.status === 403)) return { kind: 'gone' };
+        if (unavailable(err)) return { kind: 'gone' };
+        if (signal.aborted) return { kind: 'failed' };
         logger.debug('A transient read must not end the follow; the next tick retries.', err);
         return { kind: 'failed' };
     }
@@ -249,7 +332,9 @@ export interface FollowedRunApi {
 
 /** The tracker for one builder; its methods are stable for the builder's lifetime. */
 export default function useFollowedRun({ setState, pollRows, phaseOf }: { setState: SetState; pollRows: PollRows; phaseOf: PhaseOf }): FollowedRunApi {
-    const [follower] = useState(() => new RunFollower(setState, pollRows, phaseOf));
+    const { t } = useTranslation();
+    const [follower] = useState(() => new RunFollower(setState, pollRows, phaseOf, t));
+    useEffect(() => follower.language(t), [follower, t]);
     useEffect(() => () => follower.stop(), [follower]);
     return useMemo<FollowedRunApi>(() => ({
         follow: (runId, opts) => follower.follow(runId, opts),

@@ -71,6 +71,7 @@ const { requireActiveOrgForMutations } = require('../auth');
 const { fallback } = require('../utils/bestEffort');
 const { sessionUser } = require('../core/http/sessionUser');
 router.use(requireActiveOrgForMutations());
+router.use(require('../automation/builderAccess').requireBuilderForWrites);
 
 /** A real boolean, never the text "false" — which is true. */
 /** @param {string} message */

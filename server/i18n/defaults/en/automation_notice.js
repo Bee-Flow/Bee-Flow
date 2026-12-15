@@ -12,4 +12,6 @@ module.exports = {
     "automation_notice.stopped_early": "The automation stopped before it was done.",
     "automation_notice.has_finished": "The automation you asked for has finished.",
     "automation_notice.app_approval_title": "🔔 Approval needed: {name}",
+    "automation_notice.partial_title": "\"{title}\" skipped one or more steps",
+    "automation_notice.partial_message": "The run reached the end, but some actions did not run. Check the run history.",
 };

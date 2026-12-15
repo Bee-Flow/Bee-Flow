@@ -1,5 +1,7 @@
+import useSettingsDraft from './useSettingsDraft';
+import { triggerName } from './triggerLabels';
 import { RotateCcw, Save } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { isPrivacyStep } from './privacyModel';
 import { isRouteStep } from './routeModel';
 import { sectionsWithErrors } from './sectionForIssue';
@@ -23,7 +25,7 @@ import { sampleFromRunOf, type FlattenDraft } from './settings/flattenEditorMode
 import FlattenFields from './settings/FlattenFields';
 import { useFormDensity, useFormMode } from './settings/formDensity';
 import { inputClass, controlSurfaceClass, hintTextClass, ValidationLine } from './settings/formPrimitives';
-import { defaultLabelPlaceholder, extractFormState, buildPatch, deepEqual, carryPendingRows } from './settings/formState';
+import { defaultLabelPlaceholder } from './settings/formState';
 import JsonConfigSection from './settings/JsonConfigEditor';
 import KnowledgeWriteFields from './settings/knowledgeWriteEditors';
 import ParseJsonFields from './settings/ParseJsonFields';
@@ -36,7 +38,6 @@ import { IconPicker } from './stepIcons';
 import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
 import type { ActionCatalog } from './settings/actionEditors/integrationActionFields';
 import type { SettingsFormProps } from './SettingsForm.types';
-import { logger } from '@/utils/logger';
 
 /**
  * Whether the Condition node may offer "is about" (the topic classifier), read
@@ -120,26 +121,7 @@ export default function SettingsForm({
     // one that is fine (BFSF-363). Null everywhere else.
     runStep = null,
 }: SettingsFormProps) {
-    // Baseline ref tracks "what the server has". We diverge from baseline
-    // when the user edits; we resync whenever the parent passes back step
-    // content that matches a patch we just sent (= save round-tripped).
-    //
-    // The parent keys SettingsForm by step.id, so switching steps unmounts
-    // this instance (with its closures over the OUTGOING step intact) and
-    // mounts a fresh one — no in-component step-id transition to handle.
-    const [baseline, setBaseline] = useState(() => extractFormState(step));
-    const baselineRef = useRef(baseline);
-    useEffect(() => { baselineRef.current = baseline; }, [baseline]);
-    const [draft, setDraft] = useState(() => extractFormState(step));
-
-    // Latest-state refs so the unmount flusher always sees the current
-    // step+draft. Closures captured at mount would be stale.
-    const onPatchRef = useRef(onPatch);
-    const stepRef = useRef(step);
-    const draftRef = useRef(draft);
-    useEffect(() => { onPatchRef.current = onPatch; stepRef.current = step; draftRef.current = draft; });
-
-    const dirty = useMemo(() => !deepEqual(draft, baseline), [draft, baseline]);
+    const { draft, setDraft, set, setNested, dirty, reset, onSave } = useSettingsDraft({ step, onPatch, saving, saveError });
     const { density } = useFormDensity();
     const formMode = useFormMode();
     const { t } = useTranslation();
@@ -169,93 +151,6 @@ export default function SettingsForm({
         return emptySlotsIn({ ...step, ...draft }, { inputSchema, schemaKnown });
     }, [step, draft, catalog]);
 
-    // Same-id content sync: when the parent re-renders with new step
-    // content (e.g. server confirmed our last save, or chat updated the
-    // label), adopt the incoming state IF the user has no local edits.
-    // If the user IS mid-edit, just slide baseline forward so `dirty`
-    // stays accurate against the new server state — the user's edits
-    // remain in `draft` and the next autosave reconciles.
-    //
-    // We read `draft` via `draftRef.current` rather than including `draft`
-    // in deps: this effect must only react to step-content changes, not
-    // every keystroke. The ref read is intentional (not a dep), so we
-    // declare the dep array explicitly with just `step`.
-    useEffect(() => {
-        const incoming = extractFormState(step);
-        if (deepEqual(incoming, baselineRef.current)) return;
-        const userHasEdits = !deepEqual(draftRef.current, baselineRef.current);
-        baselineRef.current = incoming;
-        setBaseline(incoming);
-        // Adopt the incoming content, but never erase a row the user just
-        // added and has not filled in yet — a blank document binding, an
-        // approver seat naming nobody, a stage with no approvers. Those rows
-        // exist only in the draft (buildPatch rightly drops them from every
-        // save), so a save echo never carries them back; adopting the echo
-        // verbatim is what made "Add a document" vanish a second after the
-        // click.
-        if (!userHasEdits) setDraft(carryPendingRows(incoming, draftRef.current));
-    }, [step]);
-
-    // A function value is an updater on the current value (and the whole
-    // draft), for edits that must land after another one in the same event.
-    const set = (k: string, v: unknown) => setDraft(d => ({ ...d, [k]: typeof v === 'function' ? v(d[k], d) : v }));
-    const setNested = (parent: string, k: string, v: unknown) => setDraft(d => ({ ...d, [parent]: { ...(d[parent] || {}), [k]: v } }));
-
-    const flushNow = () => {
-        if (deepEqual(draftRef.current, baselineRef.current)) return false;
-        const sending = draftRef.current;
-        const patch = buildPatch(stepRef.current, sending);
-        // The draft can be ahead of the baseline in ways the wire cannot
-        // say — pending rows buildPatch drops (a blank attachment binding, an
-        // empty approver seat, a seatless stage). When the patch it builds is
-        // the very patch the baseline would build, there is nothing to tell
-        // the server: advance the baseline locally and keep the pending rows
-        // where they are. Saving anyway is what used to erase them — the
-        // save's echo came back without the row, read as fresh content over
-        // an edit-free draft, and the content sync adopted it.
-        if (deepEqual(patch, buildPatch(stepRef.current, baselineRef.current))) {
-            baselineRef.current = sending;
-            setBaseline(sending);
-            return false;
-        }
-        // Advance baseline only on success. If the PUT fails the form
-        // stays dirty so autosave (or manual Save) can retry. Concurrent
-        // flushes are coalesced upstream in StepInspector.persistStepPatch.
-        Promise.resolve(onPatchRef.current?.(patch))
-            .then(() => { baselineRef.current = sending; setBaseline(sending); })
-            .catch(() => {});
-        return true;
-    };
-
-    const onSave = async () => {
-        if (deepEqual(draft, baseline)) return;
-        const sending = draft;
-        const patch = buildPatch(step, sending);
-        try {
-            await onPatch(patch);
-            baselineRef.current = sending;
-            setBaseline(sending);
-        } catch (err) { logger.debug('Leave baseline alone — dirty stays true, user can retry.', err); }
-    };
-
-    const reset = () => setDraft(baseline);
-
-    // Debounced auto-save — 600ms after user stops typing. After a save
-    // failure we back off to 5s so a broken network doesn't get hammered
-    // 100 times/min; the user can still hit the manual Save button to
-    // retry immediately, and a new keystroke also restarts the timer.
-    useEffect(() => {
-        if (!dirty || saving) return;
-        const delay = saveError ? 5000 : 600;
-        const t = setTimeout(() => { flushNow(); }, delay);
-        return () => clearTimeout(t);
-    }, [draft, dirty, saving, saveError]);  
-
-    // Flush on unmount — covers step change (parent re-keys us), panel
-    // close, page navigation. Without this, clicking another node within
-    // 600ms of typing would silently discard the edit.
-    useEffect(() => () => { flushNow(); }, []);  
-
     // `@container/ndvset`: the footer fits itself to the settings column, not the window.
     // SlotListAsContext: how THIS step's run writes a list into its inputs'
     // text (JSON for tool, AI, code, table and HTTP steps), so every value
@@ -263,25 +158,7 @@ export default function SettingsForm({
     return (
         <SlotListAsContext.Provider value={listAsForStepType(step?.type)}>
         <div className="@container/ndvset flex-1 min-h-0 flex flex-col">
-            {(stepIssues.errors.length > 0 || stepIssues.warnings.length > 0) && (
-                <div className="flex-shrink-0 px-3 py-2 border-b border-[var(--border-default)]">
-                    {/* Say what KIND of problem this is before listing it — a
-                        blocking error and a nice-to-know used to look the same
-                        apart from their hue. */}
-                    {stepIssues.errors.length > 0 && (
-                        <div className="text-[11px] font-semibold text-red-600 dark:text-red-400 mb-0.5">
-                            {t('automations.builder.fix_before_run', 'Fix this before the automation can run:')}
-                        </div>
-                    )}
-                    {stepIssues.errors.map((e, i) => <ValidationLine key={`e-${i}`} record={e} />)}
-                    {stepIssues.warnings.length > 0 && (
-                        <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 mb-0.5 mt-1 first:mt-0">
-                            {t('automations.builder.worth_checking', 'Worth checking:')}
-                        </div>
-                    )}
-                    {stepIssues.warnings.map((w, i) => <ValidationLine key={`w-${i}`} record={w} />)}
-                </div>
-            )}
+            <StepFindings issues={stepIssues} />
 
             {/* space-y-4 between sections against space-y-2.5 within one (the
                 rail in CollapsibleSection) — grouping by proximity, which the
@@ -300,9 +177,9 @@ export default function SettingsForm({
                     />
                     <input
                         type="text"
-                        value={draft.label || ''}
+                        value={step.type === 'trigger' && draft.label ? triggerName({ kind: draft.kind, label: draft.label }, t) : draft.label || ''}
                         onChange={(e) => set('label', e.target.value)}
-                        placeholder={defaultLabelPlaceholder(step)}
+                        placeholder={step.type === 'trigger' ? triggerName({ kind: draft.kind }, t) : defaultLabelPlaceholder(step)}
                         aria-label={t('automations.settings_form.step_name', 'Step name')}
                         className={inputClass() + ' flex-1'}
                     />
@@ -485,7 +362,7 @@ export default function SettingsForm({
             </div>
 
             {saveError && (
-                <div className="flex-shrink-0 px-3 py-2 text-xs text-red-600 dark:text-red-400 border-t border-[var(--border-default)] bg-red-500/5">
+                <div className="flex-shrink-0 px-3 py-2 text-xs text-[var(--error-ink)] border-t border-[var(--border-default)] bg-red-500/5">
                     {saveError}
                 </div>
             )}
@@ -497,7 +374,7 @@ export default function SettingsForm({
 
 
 function SettingsFormSection({ footerLeft, emptySlots, t, compactFooter, reset, dirty, saving, onSave }: { footerLeft: ReactNode; emptySlots: { declared: number; empty: number; keys: string[]; unknown: boolean; }; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; compactFooter: boolean; reset: () => void; dirty: boolean; saving: boolean | undefined; onSave: () => Promise<void>; }) {
-    return <div className="flex-shrink-0 flex items-center gap-3 px-3 py-2 border-t border-[var(--border-default)] bg-[var(--bg-secondary)] text-[11px] whitespace-nowrap">
+    return <div className="flex-shrink-0 flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 border-t border-[var(--border-default)] bg-[var(--bg-secondary)] text-[11px] whitespace-nowrap">
         {footerLeft}
         {/* "1 field still empty" (artboard 2b) — the INVERSE of
             boundPaths over the slots this step declares, counted on the
@@ -537,24 +414,53 @@ function SettingsFormSection({ footerLeft, emptySlots, t, compactFooter, reset, 
             {/* Quiet, so it is the first to go where the column is narrow:
             the header's save chip says the same. */}
             {!compactFooter && (
-                <span className={`${hintTextClass()} text-[var(--text-tertiary)] @max-[720px]/ndvset:hidden`}>
+                <span className={`${hintTextClass()} text-[var(--text-secondary)] @max-[950px]/ndvset:hidden`}>
                     {t('automations.builder.autosave_note', 'Changes save automatically.')}
                 </span>
             )}
             <button
+                type="button"
                 onClick={reset}
+                title={t('automations.builder.undo_changes', 'Undo changes')}
                 disabled={!dirty || saving}
                 className="flex items-center gap-1.5 px-3 py-1 text-xs rounded text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-40 transition"
             >
-                <RotateCcw size={12} /> <span className="@max-[480px]/ndvset:sr-only">{t('automations.builder.undo_changes', 'Undo changes')}</span>
+                <RotateCcw size={12} /> <span className="@max-[620px]/ndvset:sr-only">{t('automations.builder.undo_changes', 'Undo changes')}</span>
             </button>
             <button
+                type="button"
                 onClick={onSave}
                 disabled={!dirty || saving}
                 className={controlSurfaceClass('flex items-center gap-1.5 px-3 py-1 text-xs hover:bg-[var(--bg-tertiary)] disabled:opacity-40')}
             >
-                <Save size={12} /> {saving ? 'Saving…' : 'Save'}
+                <Save size={12} /> {saving ? t('automations.header.saving', 'Saving…') : t('common.save', 'Save')}
             </button>
         </div>
     </div>;
+}
+
+/** A long list of findings must leave the actual editor reachable. */
+function StepFindings({ issues }: { issues: SettingsFormProps['stepIssues'] }) {
+    const { t } = useTranslation();
+    const blocks = issues.warnings.filter((w) => w.blockedAt === 'activate');
+    const advice = issues.warnings.filter((w) => w.blockedAt !== 'activate');
+    if (!issues.errors.length && !issues.warnings.length) return null;
+    const groups = [
+        { records: issues.errors, title: t('automations.builder.fix_before_run', 'Fix this before the automation can run:'), ink: 'text-[var(--error-ink)]' },
+        { records: blocks, title: t('automations.issue.before_activation', 'Before going live'), ink: 'text-[var(--warning-ink)]' },
+        { records: advice, title: t('automations.builder.worth_checking', 'Worth checking:'), ink: 'text-[var(--warning-ink)]' },
+    ];
+    return (
+        <div role="region" aria-label={t('automation_canvas.step_issues', 'Step checks')}
+            className="shrink-0 max-h-[30%] overflow-y-auto custom-scrollbar px-3 py-2 border-b border-[var(--border-default)]">
+            {groups.map(({ records, title, ink }) => records.length > 0 && (
+                <details key={title} open className="mt-1 first:mt-0">
+                    <summary className={`text-xs font-semibold mb-0.5 cursor-pointer select-none rounded-sm ${ink}`}>
+                        {title} <span className="font-medium tabular-nums">({records.length})</span>
+                    </summary>
+                    {records.map((record, i) => <ValidationLine key={i} record={record} />)}
+                </details>
+            ))}
+        </div>
+    );
 }

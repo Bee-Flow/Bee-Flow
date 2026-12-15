@@ -43,7 +43,7 @@ test('a row holds what became of the delivery, a size, a hash and a time: the ta
     await store.logWebhookDelivery({ webhookId: hookA, status: 'bad_signature', bodyBytes: 42 });
     await store.logWebhookDelivery({ webhookId: hookA, status: 'accepted', bodyBytes: 17, bodySha256: 'cd'.repeat(32) });
     const { rows } = await pg.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'automation_webhook_deliveries' ORDER BY column_name`);
-    assert.deepStrictEqual(rows.map((r) => r.column_name), ['body_bytes', 'body_sha256', 'id', 'received_at', 'status', 'webhook_id']);
+    assert.deepStrictEqual(rows.map((r) => r.column_name), ['body_bytes', 'body_sha256', 'id', 'received_at', 'run_id', 'status', 'webhook_id']);
 
     const log = await store.recentWebhookDeliveries([hookA, hookB], 20);
     assert.deepStrictEqual(log[hookB], []);

@@ -1,8 +1,9 @@
+import { english } from '../timeSummary';
 import { GitFork } from 'lucide-react';
 import StepNodeBase, { NodeChip } from './StepNodeBase';
 import { nodeDefaultLabel, nodeHelp, nodeTypeLabel } from '../nodeDefs';
 import { useTranslation } from '@/hooks/useTranslation';
-import type { NodeStep, StepNodeProps, SummaryText } from './nodeProps';
+import type { NodeStep, StepNodeProps, SummaryText, TFn } from './nodeProps';
 
 /**
  * The parallel step on the canvas — "do these together instead of one after
@@ -91,9 +92,9 @@ export function parallelStepCount(step: NodeStep | null | undefined): number {
  * instead of "integration_action" — the same jargon nodeDefs exists to keep
  * off the screen.
  */
-export function parallelSummary(step: NodeStep | null | undefined): SummaryText {
+export function parallelSummary(step: NodeStep | null | undefined, t: TFn = english): SummaryText {
     const branches = parallelBranches(step);
-    if (branches.length === 0) return { muted: 'no branches yet — nothing runs here' };
+    if (branches.length === 0) return { muted: t('automation_canvas.branches_none', 'no branches yet — nothing runs here') };
 
     const names = branches.map((branch: unknown) => {
         // The head is the first step that RUNS, so a `note` is skipped rather
@@ -106,14 +107,14 @@ export function parallelSummary(step: NodeStep | null | undefined): SummaryText 
         // below stays raw: it says what the branch HOLDS, the same thing
         // LoopNode's "n steps inside" counts.
         const head = Array.isArray(branch) ? branch.find((s: NodeStep) => s && s.type !== 'note') : null;
-        if (!head) return 'empty';
+        if (!head) return t('automation_canvas.empty', 'empty');
         const label = typeof head.label === 'string' ? head.label.trim() : '';
-        return label || nodeDefaultLabel(head.type) || 'step';
+        return label || nodeDefaultLabel(head.type, t) || t('automation_canvas.step', 'step');
     });
     const shown = names.slice(0, MAX_NAMED_BRANCHES);
     const rest = names.length - shown.length;
     const held = [...shown, ...(rest > 0 ? [`+${rest}`] : [])].join(' · ');
-    return `${held} — all at the same time`;
+    return t('automation_canvas.together', '{names} — all at the same time', { names: held });
 }
 
 export default function ParallelNode({ id, data }: StepNodeProps) {
@@ -143,10 +144,10 @@ export default function ParallelNode({ id, data }: StepNodeProps) {
     return (
         <StepNodeBase
             icon={<GitFork size={14} />}
-            typeLabel={nodeTypeLabel('parallel')}
-            help={nodeHelp('parallel')}
-            name={step.label || nodeDefaultLabel('parallel')}
-            sub={parallelSummary(step)}
+            typeLabel={nodeTypeLabel('parallel', t)}
+            help={nodeHelp('parallel', t)}
+            name={step.label || nodeDefaultLabel('parallel', t)}
+            sub={parallelSummary(step, t)}
             badges={badges}
             runStep={runStep}
             issues={issues}

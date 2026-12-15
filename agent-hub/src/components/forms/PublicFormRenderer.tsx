@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import useTranslation from '../../hooks/useTranslation';
 import { messageOf } from '../../utils/caughtError';
@@ -22,6 +22,22 @@ function fieldErrorsOf(err: unknown): Record<string, string> | null {
     return Object.fromEntries(perField.map(f => [f.field, f.message]));
 }
 
+function useFocusOnSubmitError(errors: Record<string, string | null>, busy: boolean) {
+    const formRef = useRef<HTMLFormElement>(null);
+    const focusError = useRef(false);
+    useEffect(() => {
+        if (busy || !focusError.current) return;
+        focusError.current = false;
+        // Match the rendered order, including conditional questions and
+        // choices that mark the group rather than its first input invalid.
+        const first = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+        const control = first?.matches('input, textarea, button, select') ? first
+            : first?.querySelector<HTMLElement>('input, textarea, button, select');
+        control?.focus();
+    }, [errors, busy]);
+    return { formRef, focusError };
+}
+
 /**
  * Renders one form-trigger form. Used by the PUBLIC hosted page and by the
  * builder's live preview, so what the author sees while editing is literally
@@ -36,7 +52,7 @@ function fieldErrorsOf(err: unknown): Record<string, string> | null {
  * Props:
  *   form      — the server's renderConfig(): { title, description, submitLabel,
  *               successMessage, theme, fields }
- *   onSubmit(values) → Promise; resolves = success, rejects = show the message.
+ *   onSubmit(values, honeypot) → Promise; resolves = success, rejects = show the message.
  *               Omitted in preview mode, which makes the form inert.
  *   onUpload(file, field) → Promise<{ fileId, filename, size }>
  *   onSearchApp(field, query) → Promise<{ results, error }> — an `app_pick`
@@ -105,22 +121,23 @@ export default function PublicFormRenderer({ form, onSubmit = null, onUpload = n
         setErrors(prev => (prev[f.name] === message || (!prev[f.name] && !message) ? prev : { ...prev, [f.name]: message }));
     };
 
+    const { formRef, focusError } = useFocusOnSubmitError(errors, busy);
     const submit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (preview || !onSubmit || busy) return;
         // Client-side checks are a courtesy, not a gate — the server re-checks
         // every field against the declaration.
         const found = collectErrors(fields, values, visible, t);
-        if (Object.keys(found).length) { setErrors(found); return; }
+        if (Object.keys(found).length) { focusError.current = true; setErrors(found); return; }
 
         setBusy(true);
         setFormError(null);
         try {
-            await onSubmit({ ...submissionValues(fields, values, visible), website_url: honeypot });
+            await onSubmit(submissionValues(fields, values, visible), honeypot);
             if (showSuccess) setDone(true);
         } catch (err) {
             const perField = fieldErrorsOf(err);
-            if (perField) setErrors(perField);
+            if (perField) { focusError.current = true; setErrors(perField); }
             else setFormError(messageOf(err, 'Something went wrong. Please try again.'));
         } finally {
             setBusy(false);
@@ -149,6 +166,8 @@ export default function PublicFormRenderer({ form, onSubmit = null, onUpload = n
     return (
         <FormStyleContext.Provider value={look.style}>
         <form
+            ref={formRef}
+            aria-busy={busy}
             style={look.rootStyle}
             data-bf-scope={look.scopeId}
             onSubmit={submit}
@@ -182,7 +201,7 @@ export default function PublicFormRenderer({ form, onSubmit = null, onUpload = n
                 </div>
 
                 {formError ? (
-                    <p className="bf-form__error text-sm [color:#ef4444]!" role="alert">{formError}</p>
+                    <p className="bf-form__error text-sm [color:var(--error)]!" role="alert">{formError}</p>
                 ) : null}
 
                 {/* The call to action paints with the theme's accent (the primary

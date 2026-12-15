@@ -166,7 +166,7 @@ describe('what only the web components say', () => {
 
     it('names the handles the edge model reports', () => {
         expect(read('flow/nodes/ConditionNode.tsx')).toMatch(/\{ id: 'then'[^}]*\},\s*\{ id: 'else'/);
-        expect(read('flow/nodes/GuardNode.tsx')).toMatch(/\{ id: 'then', label: 'personal data'[^}]*\},\s*\{ id: 'else', label: 'clean'/);
+        expect(read('flow/nodes/GuardNode.tsx')).toMatch(/\{ id: 'then', label: t\('automation_canvas\.personal_data', 'personal data'\), tone: 'else' \},\s*\{ id: 'else', label: t\('automation_canvas\.clean', 'clean'\), tone: 'then' \}/);
         expect(read('flow/nodes/SwitchNode.tsx')).toContain("{ id: 'case:default', label: t('condition_node.otherwise.label', 'Otherwise'), tone: 'default' }");
         const loop = read('flow/nodes/LoopNode.tsx');
         expect(loop).toMatch(/\{ id: 'done', label: t\('automations\.canvas\.loop_port_done', 'Done'\), tone: 'then' \},\s*\{ id: 'on_error', label: t\('automations\.canvas\.loop_port_on_error', 'On error'\), tone: 'error' \}/);

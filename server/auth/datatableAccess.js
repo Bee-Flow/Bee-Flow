@@ -224,7 +224,7 @@ async function resolveDatatablePrincipal(req) {
     let user = null;
     let identityError = null;
     try {
-        user = userId ? await userStore.getUser(userId) : null;
+        user = userId ? await userStore.getUser(userId, { accessOnly: true }) : null;
     } catch (e) {
         identityError = `the account could not be read (${e && e.message})`;
     }
@@ -240,17 +240,16 @@ async function resolveDatatablePrincipal(req) {
     // reach that org's tables.
     let orgId = homeOrgId;
     if (!orgId) {
-        const groups = Array.isArray(user?.groups) ? user.groups
-            : (() => { try { return JSON.parse(user?.groups || '[]'); } catch { return []; } })();
+        const groups = parseSharedGroups(user?.groups);
         if (groups.length > 0) {
             try {
-                const allGroups = await userStore.getAllGroups();
-                const g = (allGroups || []).find(x => x && groups.includes(x.id) && x.organizationId);
-                orgId = g?.organizationId || null;
+                const rows = await userStore.getAllGroups({ accessIds: groups });
+                // Match orgScope, including its precedence for an account in
+                // more than one organisation. SQL row order is not stable.
+                const byId = new Map((rows || []).filter(Boolean).map(g => [g.id, g.organizationId]));
+                orgId = groups.map(id => byId.get(id)).find(Boolean) || null;
             } catch (e) {
-                // Here too: tolerate and report. This branch is the only way
-                // an org-less account finds its organisation, so a failure
-                // here makes it count as tenantless.
+                // Report the read error so callers can distinguish it from a tenantless account.
                 identityError = identityError || `the groups could not be read (${e && e.message})`;
             }
         }

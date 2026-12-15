@@ -110,7 +110,7 @@ const requireAuth = async (req, res, next) => {
             // Cache miss — check DB
             try {
                 const userStore = dep('userStoreNow');
-                const user = await userStore.getUser(userId);
+                const user = await userStore.getUser(userId, { accessOnly: true });
                 exists = !!user;
                 if (r) {
                     try { await r.set(cacheKey, exists ? '1' : '0', 'EX', USER_CHECK_TTL); } catch (_) { bestEffort('auth/requireAuth:userExistsCacheWrite', _); }
@@ -141,7 +141,7 @@ const requireAuth = async (req, res, next) => {
         // would otherwise keep isAdmin for the length of the outage), a plain
         // session has nothing to lose and carries on.
         try {
-            const user = await userStore.getUser(userId);
+            const user = await userStore.getUser(userId, { accessOnly: true });
             // An account that may not START a session may not keep one either:
             // the same gate every sign-in path applies (auth/accountStatusGate.js),
             // asked again here so that suspending someone ends their access on

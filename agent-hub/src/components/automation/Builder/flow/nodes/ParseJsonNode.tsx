@@ -9,8 +9,8 @@ export default function ParseJsonNode({ id, data }: StepNodeProps) {
     const { step, runStep, issues, onAddAfter } = data;
     const fields = Array.isArray(step.fields) ? step.fields.filter(f => f && f.name).map(f => f.name) : [];
     const sub = fields.length === 0
-        ? { muted: 'no fields' }
-        : `${fields.length} field${fields.length === 1 ? '' : 's'}: ${fields.slice(0, 4).join(', ')}${fields.length > 4 ? '…' : ''}`;
+        ? { muted: t('automation_canvas.no_fields', 'no fields') }
+        : `${fields.length === 1 ? t('automation_canvas.fields_one', '1 field') : t('automation_canvas.fields_count', '{n} fields', { n: fields.length })}: ${fields.slice(0, 4).join(', ')}${fields.length > 4 ? '…' : ''}`;
     const badges = (
         <>
             {step.mode === 'ai' && (
@@ -24,8 +24,8 @@ export default function ParseJsonNode({ id, data }: StepNodeProps) {
     return (
         <StepNodeBase
             icon={<Braces size={14} />}
-            typeLabel={nodeTypeLabel('parse_json')}
-            help={nodeHelp('parse_json')}
+            typeLabel={nodeTypeLabel('parse_json', t)}
+            help={nodeHelp('parse_json', t)}
             name={step.label || 'Parse JSON'}
             sub={sub}
             badges={badges}

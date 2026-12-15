@@ -12,6 +12,8 @@
 
 const ncClient = require('./nextcloudClient');
 const { nextcloudHttpError } = require('./nextcloudHttpError');
+const { nextcloudFeedId } = require('../core/integrations/nextcloudFeedId.mts');
+const { mapWithConcurrency } = require('../utils/concurrencyUtil');
 
 const NEXTCLOUD_NOTIFICATIONS_TOOLS = [
     {
@@ -22,6 +24,7 @@ const NEXTCLOUD_NOTIFICATIONS_TOOLS = [
             parameters: {
                 type: 'object',
                 properties: {
+                    afterId: { type: 'integer', minimum: 0, description: 'If set, return pending notifications after this ID, oldest first.' },
                     limit: { type: 'integer', description: 'Max notifications (default 50, max 200).' }
                 }
             }
@@ -70,6 +73,93 @@ const NEXTCLOUD_NOTIFICATIONS_TOOLS = [
 const SHORT_MESSAGE_MAX = 255;
 const LONG_MESSAGE_MAX = 4000;
 
+// Nextcloud 33's Handler::get returns only the newest 25 pending items.
+// EndpointController::confirmIdsForUser checks up to 200 IDs for this user.
+const LIST_WINDOW = 25;
+const CONFIRM_LIMIT = 200;
+const OCS_HEADERS = { Accept: 'application/json', 'OCS-APIRequest': 'true' };
+
+/**
+ * @typedef {{ api: string, ncFetch: import('./nextcloudClient.types').NcAuth['fetch'] }} NotificationSource
+ * @typedef {{ rows: NcNotification[], scannedThrough?: number }} NotificationPage
+ */
+
+/** Recheck only IDs that Nextcloud has confirmed belong to this account.
+ * A 404 means dismissal between reads (null). Any other failure invalidates
+ * the entire page (undefined).
+ * @param {NotificationSource} source
+ * @param {number} id
+ * @returns {Promise<NcNotification | null | undefined>}
+ */
+async function readPending({ api, ncFetch }, id) {
+    const res = await ncFetch(`${api}/${id}?format=json`, { headers: OCS_HEADERS });
+    if (res.status === 404) return null;
+    if (!res.ok) return undefined;
+    const { ocs } = await readJsonSafe(res) || {};
+    if (ocs?.meta?.status === 'failure' || nextcloudFeedId(ocs?.data?.notification_id) !== id) return undefined;
+    return { ...ocs.data, notification_id: id };
+}
+
+/**
+ * Advance through one bounded range per poll. IDs are instance-wide, so a
+ * large gap can be empty for the current account. A failed check leaves the
+ * cursor untouched and the next tick retries the same range.
+ * @param {NotificationSource} source
+ * @param {number} after
+ * @param {NcNotification[]} recent
+ * @param {number} limit
+ * @returns {Promise<NotificationPage | null>}
+ */
+async function recoverPending(source, after, recent, limit) {
+    const gap = recent[0].notification_id - after - 1;
+    const ids = Array.from({ length: Math.min(gap, CONFIRM_LIMIT) }, (_, i) => after + i + 1);
+    const res = await source.ncFetch(`${source.api}/exists?format=json`, {
+        method: 'POST', headers: { ...OCS_HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }),
+    });
+    if (!res.ok) return null;
+    const { ocs } = await readJsonSafe(res) || {};
+    if (ocs?.meta?.status === 'failure' || !Array.isArray(ocs?.data)) return null;
+    const confirmed = new Set();
+    for (const raw of ocs.data) {
+        const id = nextcloudFeedId(raw);
+        if (id == null || !ids.includes(id)) return null;
+        confirmed.add(id);
+    }
+    const selected = ids.filter(id => confirmed.has(id)).slice(0, Math.min(limit, LIST_WINDOW));
+    const older = await mapWithConcurrency(selected, 4, id => readPending(source, id));
+    if (older.includes(undefined)) return null;
+    const rows = older.filter(n => n != null);
+    if (selected.length < confirmed.size) return { rows, scannedThrough: selected.at(-1) };
+    if (ids.length < gap) return { rows, scannedThrough: ids.at(-1) };
+    return { rows: [...rows, ...recent].slice(0, limit) };
+}
+
+/** Keep ordinary listing and first activation in server order. On catch-up,
+ * apply the limit oldest first, including any rows behind a full window.
+ * @param {NcNotification[]} items
+ * @param {number | undefined} after
+ * @param {number} limit
+ * @param {NotificationSource} source
+ * @returns {Promise<NotificationPage | null>}
+ */
+async function notificationPage(items, after, limit, source) {
+    if (after == null) return { rows: items.slice(0, limit) };
+    if (!Number.isSafeInteger(after) || after < 0) return null;
+    const unique = new Map();
+    let overlaps = false;
+    for (const item of items) {
+        const id = nextcloudFeedId(item?.notification_id);
+        if (id == null) return null;
+        if (id <= after) overlaps = true;
+        else unique.set(id, { ...item, notification_id: id });
+    }
+    const fresh = [...unique.values()].sort((a, b) => a.notification_id - b.notification_id);
+    if (!overlaps && fresh.length >= LIST_WINDOW && fresh[0].notification_id > after + 1) {
+        return recoverPending(source, after, fresh, limit);
+    }
+    return { rows: fresh.slice(0, limit) };
+}
+
 async function readJsonSafe(res) {
     const text = await res.text().catch(() => '');
     try { return JSON.parse(text); } catch { return text; }
@@ -104,13 +194,17 @@ async function executeNextcloudNotificationsTool(toolName, args, userId, session
         case 'nextcloud_notifications_list': {
             // limit 0 (or a non-number) is not "everything": 0 clamps to 1, a non-number is the default.
             const limit = clampLimit(args.limit);
-            const res = await ncFetch(`${api}?format=json`, {
-                headers: { 'Accept': 'application/json', 'OCS-APIRequest': 'true' },
-            });
+            const res = await ncFetch(`${api}?format=json`, { headers: OCS_HEADERS });
+            // EndpointController returns 204 when no app has a notifier.
+            if (res.status === 204) return { count: 0, notifications: [] };
             if (!res.ok) return nextcloudHttpError(res, { authError, what: 'notification list', app: 'Notifications' });
             const data = await readJsonSafe(res);
-            const items = Array.isArray(data?.ocs?.data) ? data.ocs.data : [];
-            const mapped = items.slice(0, limit).map(n => ({
+            if (data?.ocs?.meta?.status === 'failure' || !Array.isArray(data?.ocs?.data)) {
+                return { error: 'Invalid Nextcloud notifications response' };
+            }
+            const page = await notificationPage(data.ocs.data, args.afterId, limit, { api, ncFetch });
+            if (!page) return { error: 'Could not verify the Nextcloud notification page' };
+            const mapped = page.rows.map(n => ({
                 id: n.notification_id,
                 app: n.app,
                 user: n.user,
@@ -123,7 +217,8 @@ async function executeNextcloudNotificationsTool(toolName, args, userId, session
                 icon: n.icon,
                 actions: (n.actions || []).map(a => ({ label: a.label, link: a.link, type: a.type, primary: a.primary })),
             }));
-            return { count: mapped.length, notifications: mapped };
+            const result = { count: mapped.length, notifications: mapped };
+            return page.scannedThrough == null ? result : { ...result, scannedThrough: page.scannedThrough };
         }
 
         case 'nextcloud_notifications_dismiss': {

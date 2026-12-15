@@ -6,7 +6,7 @@ import { seedPositions } from './layout';
 import { ROW_GAP } from './rowBands';
 
 // Two nodes stacked inside one rank sit a card height plus one nodesep apart
-// (96 + 64); a node on the next row is at least a ROW_GAP (270) further down.
+// (96 + 64); a node on the next row is at least a ROW_GAP further down.
 // Anything under this therefore means "same row", not "wrapped".
 const ROW_GAP_GUARD = ROW_GAP - 20;
 

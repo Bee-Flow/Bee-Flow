@@ -101,7 +101,7 @@ export function useAddSurfaces({
             label: palette.edgeLabel ?? null,
             caseName: palette.edgeCaseName ?? null,
         });
-        if (palette.edgeSource || payload.kind === 'create_layer') closePalette();
+        if (palette.edgeSource || payload.kind === 'create_layer' || payload.kind === 'trigger') closePalette();
         else setPalette(p => ({ ...p, position: null, edgeSource: null, edgeTarget: null, edgeLabel: null, edgeCaseName: null }));
     }, [addStepAt, palette.position, palette.edgeSource, palette.edgeTarget, palette.edgeSourceHandle, palette.edgeLabel, palette.edgeCaseName, closePalette, setPalette]);
 

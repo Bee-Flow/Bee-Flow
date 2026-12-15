@@ -48,16 +48,9 @@ export function TriggerEditor(editor: StepEditorProps) {
         <>
             <SelectField
                 label={t('automations.trigger_editors.trigger_kind', 'Trigger kind')}
-                hint={
-                    secondary
-                        ? t(
-                              'mobile.flow.trigger.secondary_hint',
-                              'Additional triggers can be webhooks, app events or schedules — manual, form, agent and app triggers can only be the primary trigger.',
-                          )
-                        : null
-                }
+                hint={secondary ? t('automations.trigger_editors.additional', 'Additional triggers can be webhooks, app events or schedules.') : null}
                 value={kind}
-                options={kindOptions(secondary, kind).map((o) => ({ value: o.value, label: say(t, o.label), disabled: o.disabled }))}
+                options={kindOptions(secondary, kind, ctx.catalog).map((o) => ({ value: o.value, label: say(t, o.label), disabled: o.disabled }))}
                 onChange={(next) => editor.setMany(chooseKind(draft, next))}
                 disabled={ctx.disabled}
                 testID="trigger-kind"

@@ -16,12 +16,13 @@ export default function VersionNameForm({ initial, busy, error, onSave, onCancel
     const label = t('automations.versions.nameLabel', 'Milestone name');
     return (
         <form
-            className="flex flex-wrap items-center gap-2 text-[12px]"
-            onSubmit={(e) => { e.preventDefault(); onSave(value.trim() || null); }}
+            className="flex flex-wrap items-center gap-2 text-[13px]"
+            onSubmit={(e) => { e.preventDefault(); if (!busy) onSave(value.trim() || null); }}
         >
             <input
                 aria-label={label}
                 placeholder={t('automations.versions.namePlaceholder', 'For example: Approval above 1,000')}
+                disabled={busy}
                 value={value}
                 maxLength={80}
                 autoFocus
@@ -49,7 +50,7 @@ export default function VersionNameForm({ initial, busy, error, onSave, onCancel
             <button type="button" onClick={onCancel} className="px-2 py-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
                 {t('common.cancel', 'Cancel')}
             </button>
-            {error && <span role="alert" className="basis-full text-[var(--error)]">{error}</span>}
+            {error && <span role="alert" className="basis-full text-[var(--error-ink)]">{error}</span>}
         </form>
     );
 }

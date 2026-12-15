@@ -33,7 +33,10 @@ const found = (over = {}) => ({
 function world() {
     const log = { touched: 0, recorded: [], sessions: [], notices: [], claims: [], picks: 0 };
     const store = {
-        claimFormUpload: async (id, pageId) => { log.claims.push([id, pageId]); return id === 'gone' ? null : { id, storageKey: `k/${id}` }; },
+        prepareFormUploads: async (pageId, files) => files.map(({ fileId: id }) => {
+            log.claims.push([id, pageId]);
+            return id === 'gone' ? null : { id, storageKey: `k/${id}` };
+        }),
         touchFormPage: async () => { log.touched += 1; },
         createFormSession: async (pageId, automationId, opts) => { const s = { id: `s${log.sessions.length + 1}`, pageId, automationId, ...opts }; log.sessions.push(s); return s; },
     };
@@ -75,10 +78,11 @@ test('public and test: the same typed answers, the same claimed file, the same p
     assert.equal(pubHeaders.user_agent, testHeaders.user_agent);
 });
 
-test('production: counted, an answers row, its id on the headers, a production run', async () => {
+test('production: the queue will count it, an answers row, its id on the headers, a production run', async () => {
     const { log, deps, caller } = world();
     const out = await acceptSubmission(found(), { ...BODY }, caller, PUBLIC_SUBMISSION, deps);
-    assert.equal(log.touched, 1);
+    assert.equal(log.touched, 0, 'the queue counts the submission only after acceptance');
+    assert.deepEqual(out.uploadIds, ['f1']);
     assert.equal(log.recorded.length, 1);
     assert.equal(out.session.triggerHeaders.answers_row_id, 'row1');
     assert.equal(out.session.triggerHeaders.test, undefined);

@@ -7,13 +7,15 @@ import { formatRelative, formatDuration, absoluteTime } from '../AutomationsStud
 import type useAutomationApi from '@/hooks/useAutomationApi';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
-import { howStartedText, stepBars, stepsText } from '@/components/automation/Builder/runs/runOutcome';
+import { howStartedText, runStatusOf, stepBars, stepsText } from '@/components/automation/Builder/runs/runOutcome';
 import { StepBars } from '@/components/automation/Builder/runs/RunStatusIcon';
 import { runPhase } from '@/components/automation/Builder/runs/runPhase';
 import { enteredTriggerLabel, runTitle } from './runLanguage';
 import { runLogSentence, sentenceTooltip } from './runLogSentence';
+import { retriedRunId, type RetryResult } from '@/api/queries/automation/runs';
 import type { RunLogRow } from './runLogSentence';
 import { messageOf } from '@/utils/caughtError';
+import { offersFullRetry } from '@/components/automation/Builder/runs/retryPrompt';
 import { mayStartRun, runStartRefusal } from '@/api/queries/automation/runAccess';
 import { useRunClipboard } from './useRunClipboard';
 import { isRunningRun, isWaitingRun, stopDiscards } from './runStop';
@@ -45,12 +47,14 @@ type AutomationApi = ReturnType<typeof useAutomationApi>;
 
 interface ExecutionRowProps {
     run: RunLogRow;
+    confirmRetry: (row: RunLogRow) => Promise<boolean>;
     isGlobal: boolean;
     api: AutomationApi;
     patchRow: (runId: string, patch: Record<string, unknown>) => void;
     refresh: () => void;
     canOpen?: boolean;
     onOpen: () => void;
+    onOpenChild?: (id: string) => void;
     onOpenEditor?: ((automationId: string) => void) | null;
 }
 
@@ -82,8 +86,12 @@ function stopLabel(t: TranslateFn, run: RunLogRow): string {
     return t('studio_misc.runrow.stop', 'Stop it');
 }
 
+function offersRetry(run: RunLogRow) {
+    return run.status === 'error' && !!run.automationId && offersFullRetry(run) && mayStartRun(run);
+}
+
 /** The ⋯ menu of one row, and the state of the action it started. */
-function useRowActions({ run, api, patchRow, refresh, onOpen, onOpenEditor }: ExecutionRowProps) {
+function useRowActions({ run, api, confirmRetry, patchRow, refresh, onOpen, onOpenEditor, onOpenChild }: ExecutionRowProps) {
     const { t } = useTranslation();
     const [pending, setPending] = useState(false);
     const { copyRun, manualCopy } = useRunClipboard();
@@ -94,7 +102,13 @@ function useRowActions({ run, api, patchRow, refresh, onOpen, onOpenEditor }: Ex
         setPending(true);
         setActionError(null);
         if (optimistic) patchRow(run.id, optimistic);
-        try { await fn(); } catch (e) {
+        try {
+            const result = await fn();
+            if (!optimistic) {
+                const childId = retriedRunId(result as RetryResult | null);
+                if (childId && childId !== liveId) onOpenChild?.(childId);
+            }
+        } catch (e) {
             // Swallowing left the button silently resetting: say what failed.
             setActionError(runStartRefusal(t, e) || t('studio_misc.runrow.couldnt', 'Couldn\'t do that: {message}', { message: messageOf(e, t('studio_misc.runrow.unknown_error', 'unknown error')) }));
         } finally { setPending(false); refresh(); }
@@ -103,7 +117,7 @@ function useRowActions({ run, api, patchRow, refresh, onOpen, onOpenEditor }: Ex
     // awaiting_confirm is a RUN-level gate and routes to /runs/:id/approve;
     // approve-step answers a step-level awaiting_approval.
     const isAwaitStep = run.status === 'awaiting_approval';
-    const isAwaitRun = run.status === 'awaiting_confirm';
+    const isAwaitRun = run.status === 'awaiting_confirm' && run.canConfirm !== false;
     const running = isRunningRun(run);
     // A run paused on a form page or an approval has nothing executing, but it
     // can be stopped all the same: the server closes it without an answer.
@@ -115,18 +129,18 @@ function useRowActions({ run, api, patchRow, refresh, onOpen, onOpenEditor }: Ex
     const automationId = run.automationId || '';
     const items: Array<MenuItem | false | ''> = [
         // Left out, like every action the reader may not take, when the server says they may not start a run.
-        run.status === 'error' && mayStartRun(run) && { label: t('studio_misc.runrow.run_again', 'Run it again'), icon: <RotateCcw size={14} />, onClick: () => act(() => api.retryRun(automationId, liveId)) },
-        (running || waiting) && { label: stopLabel(t, run), icon: <Ban size={14} />, onClick: () => act(() => api.cancelRun(liveId), { status: 'cancelled' }), danger: true },
-        (isAwaitStep || isAwaitRun) && { label: t('studio_misc.runrow.approve', 'Approve'), icon: <Check size={14} />, onClick: () => act(() => (isAwaitRun ? api.approveRun(liveId, 'approve') : api.approveStep(liveId, 'approve'))) },
+        offersRetry(run) && { label: t('studio_misc.runrow.run_again', 'Run it again'), icon: <RotateCcw size={14} />, onClick: async () => { if (await confirmRetry(run)) await act(() => api.retryRun(automationId, run.id)); } },
+        (running || waiting) && run.canAct !== false && { label: stopLabel(t, run), icon: <Ban size={14} />, onClick: () => act(() => api.cancelRun(liveId), { status: 'cancelled' }), danger: true },
+        isAwaitRun && { label: t('studio_misc.runrow.approve', 'Approve'), icon: <Check size={14} />, onClick: () => act(() => api.approveRun(liveId, 'approve')) },
         // A STEP rejection needs a reason (server-enforced), so the menu routes
         // to the run view's decision panel. A RUN-level first-run rejection is
         // one word, decided here in one click, meaning the same as in the run
         // view's bar: this run is closed and the confirm gate stays on.
         isAwaitRun && { label: t('studio_misc.runrow.reject', 'Reject'), icon: <X size={14} />, onClick: () => act(() => api.approveRun(liveId, 'reject'), { status: 'cancelled' }), danger: true },
         isAwaitStep && { label: t('studio_misc.runrow.review_decide', 'Review & decide'), icon: <Eye size={14} />, onClick: onOpen },
-        { label: t('studio_misc.runrow.open_run', 'Open this run'), icon: <Eye size={14} />, onClick: onOpen },
+        !isAwaitStep && { label: t('studio_misc.runrow.open_run', 'Open this run'), icon: <Eye size={14} />, onClick: onOpen },
         { label: t('studio_misc.runrow.copy_link', 'Copy a link to this run'), icon: <Link2 size={14} />, onClick: () => copyRun(run.id, 'link') },
-        automationId && { label: t('studio_misc.runrow.open_editor', 'Open in editor'), icon: <ExternalLink size={14} />, onClick: () => onOpenEditor?.(automationId) },
+        automationId && run.canOpenEditor !== false && { label: t('studio_misc.runrow.open_editor', 'Open in editor'), icon: <ExternalLink size={14} />, onClick: () => onOpenEditor?.(automationId) },
         { label: t('studio_misc.runrow.copy_id', 'Copy run id'), icon: <Copy size={14} />, onClick: () => copyRun(run.id, 'id') },
     ];
     return { menuItems: items.filter((i): i is MenuItem => !!i), pending, actionError, manualCopy };
@@ -135,11 +149,11 @@ function useRowActions({ run, api, patchRow, refresh, onOpen, onOpenEditor }: Ex
 /** Outcome: the dot reads the row's own token, one answer for "running". */
 function OutcomeCell({ run, running }: { run: RunLogRow; running: boolean }) {
     const { t } = useTranslation();
-    const token = tokenFor(run.status);
+    const token = tokenFor(runStatusOf(run));
     return (
         <span className="inline-flex items-center gap-1.5 min-w-0">
             {running ? <span className={`w-1.5 h-1.5 rounded-full bg-current animate-pulse flex-shrink-0 ${token.solid}`} /> : null}
-            <RunStatusIcon status={run.status} size={14} />
+            <RunStatusIcon status={runStatusOf(run)} size={14} />
             <span className={`text-xs font-medium truncate ${token.solid}`}>{statusLabel(t, token)}</span>
         </span>
     );

@@ -147,6 +147,7 @@ function makeHarness({ approval, votes = [], user = null }) {
         updateRun: async (id, p) => { rec.runUpdates.push({ id, ...p }); },
         getSubscriptionsForProvider: async () => [],
     };
+    patch.withApprovalBallot = require('./approvalBallot.testkit').testBallot(patch);
     for (const [k, v] of Object.entries(patch)) { saved[k] = automationStore[k]; automationStore[k] = v; }
 
     const userStore = require('../stores/userStore');

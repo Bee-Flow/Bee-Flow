@@ -183,7 +183,7 @@ export default function useNodeDetailData({
     }, [definition]);
     const stepNumberById = useMemo(() => numbersFor(definition, { isInlineId, parseInlineId }), [definition]);
     const usedPaths = useMemo(() => usedPathsIn(step), [step]);
-    const stepIssues = useMemo(() => matchValidationToStep(validation, step?.id), [step, validation]);
+    const stepIssues = useMemo(() => matchValidationToStep(validation, step?.id, definition?.trigger?.id), [step, validation, definition?.trigger?.id]);
 
     // ── "What does this node produce?" ───────────────────────
     // The same describers the INPUT tree uses on upstream nodes, pointed at

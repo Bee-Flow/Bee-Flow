@@ -21,6 +21,7 @@ import useNdvLayout from './ndv/useNdvLayout';
 import useOutputEditor from './ndv/useOutputEditor';
 import useStepPatchSave from './ndv/useStepPatchSave';
 import useHiddenSections from './useHiddenSections';
+import useSettingsFocus from './ndv/useSettingsFocus';
 import useNdvNavigation from './useNdvNavigation';
 import useNdvPanels from './useNdvPanels';
 import useNodeDetailData from './useNodeDetailData';
@@ -51,7 +52,7 @@ const QUICK_H_STACKED = 'clamp(420px, 55vh, 680px)';
 const PausedApprovalBar = lazyWithI18n(() => import('./approvals/PausedApprovalBar')); // lazy: only needed while a run waits here
 
 export default function NodeDetailView({
-    step, runStep, runSteps = [], definition, rootDefinition = null, blocksCatalog = [], onSaveStep,
+    step, runStep, runSteps = [], definition, rootDefinition = null, blocksCatalog = [], onSaveStep, onPatchStep,
     // The run the canvas follows, and the way to hand it a run to follow (the approval bar).
     followedRun = null, onFollowRun = null,
     // (base, from, to) => number|undefined. The shell's edit (BuildTab.onRenameBinding).
@@ -108,12 +109,12 @@ export default function NodeDetailView({
     const effectiveMode = resolveMode({ mode, density });
     const { hiddenCount, densityValue } = useHiddenSections({ step, density, mode });
 
-    const panels = useNdvPanels(step?.id, !!runStep || step?.pinnedOutput != null);
+    const panels = useNdvPanels(step?.id, (!!runStep && runStep.status !== 'skipped') || step?.pinnedOutput != null);
     const { quickOutputOpen, setQuickOutputOpen, drawerH, onHResizeDown, onHResizeMove, onHResizeUp } = panels;
     // Which side columns fit, and how wide, by the drawer's OWN width (ndv/ndvLayout.ts).
     const { drawerRef, layout, onSide, sideProps, showOutputForTest, quickStacked } = useNdvLayout({ panels, quick, goFull });
     const { position, canNavigate, goPrev, goNext } = useNdvNavigation({ definition, step, onNavigate, onClose });
-    const { saving, saveError, saveStatus, lastSavedAt, persistStepPatch, retrySave } = useStepPatchSave({ definition, step, onSaveStep, t });
+    const { saving, saveError, saveStatus, lastSavedAt, persistStepPatch, retrySave } = useStepPatchSave({ definition, step, onSaveStep, onPatchStep, t });
 
     // "Test this form" on the trigger = the shell's Execute path, which opens the form over the canvas.
     const onTestForm = useMemo(
@@ -139,19 +140,7 @@ export default function NodeDetailView({
         onOpened: () => setQuickOutputOpen(true),
     });
 
-    // A fix on the error card that means "change a setting" (other account,
-    // pick another, open the setting) shows that setting: the one column 2
-    // rings red from runStep.errorInfo.settingKey. False when nothing is
-    // ringed, so the card explains in words instead.
-    const settingsRef = useRef<HTMLDivElement>(null);
-    const onFixError = useCallback(() => {
-        const ringed = settingsRef.current?.querySelector?.('[data-problem="true"]');
-        if (!ringed) return false;
-        ringed.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-        const target = ringed.querySelector<HTMLElement>('input, textarea, select, button, [contenteditable="true"], [tabindex]:not([tabindex="-1"])');
-        target?.focus?.({ preventScroll: true });
-        return true;
-    }, []);
+    const { settingsRef, onFixError } = useSettingsFocus(step?.id, !!catalog);
 
     if (!step) return null;
     if (typeof document === 'undefined') return null;
@@ -162,9 +151,8 @@ export default function NodeDetailView({
     const canExecute = typeof onExecuteStep === 'function';
     const isPrimaryTrigger = isTrigger && !!definition?.trigger?.id && definition.trigger.id === step.id;
     // BFSF-408(a): the form trigger's preview submits as an inline test run.
-    // The honeypot is anti-bot plumbing, not an answer.
     const onTestSubmit = (canExecute && isTrigger && step.kind === 'form')
-        ? async ({ website_url: _honeypot, ...answers }: Record<string, unknown>) => { await onExecuteStep(step.id, { mode: 'only', triggerPayload: answers }); }
+        ? async (answers: Record<string, unknown>) => { await onExecuteStep(step.id, { mode: 'only', triggerPayload: answers }); }
         : null;
     // Renaming a question's binding name, bound to THIS page's base (null when the shell cannot rewrite).
     const onRenameField = (typeof onRenameBinding === 'function' && (isTrigger ? step.kind === 'form' : step.type === 'form_page'))
@@ -189,6 +177,7 @@ export default function NodeDetailView({
         <NdvFooterInfo
             quick={quick}
             inSummary={inSummary}
+            status={String(runStep?.status || '')}
             outSummary={outSummary}
             isTrigger={isTrigger}
             onGoFull={goFull}
@@ -206,7 +195,7 @@ export default function NodeDetailView({
     const triggerStep = definition?.trigger || null;
     const manualStart = !isTrigger && !!triggerStep && (triggerStep.kind || 'manual') === 'manual'
         && groups.some(g => String(g.basePath || '').startsWith('trigger'));
-    const title = headerTitle(step, catalog);
+    const title = headerTitle(step, catalog, t);
 
     // A bottom DRAWER, not a modal (design 1h): no portal, no backdrop, no
     // focus trap; the canvas stays usable. data-surface paints the background.
@@ -214,13 +203,15 @@ export default function NodeDetailView({
         <div
             data-surface="default"
             role="dialog"
+            tabIndex={-1}
             aria-label={t('automations.ndv.edit_step', 'Edit {name}', { name: title })}
             data-testid="ndv-drawer"
             data-density={quick ? 'quick' : 'full'}
             ref={drawerRef}
-            // Capped so the canvas keeps a readable strip above it on a laptop.
-            className="@container/ndv relative flex flex-col flex-shrink-0 border-t border-[var(--border-default)] overflow-hidden max-h-[min(calc(100%-260px),60%)]"
-            style={{ height: quick ? (quickStacked ? QUICK_H_STACKED : QUICK_H) : drawerH, boxShadow: '0 -8px 24px rgba(0,0,0,.06)' }}
+            className={`@container/ndv relative flex flex-col min-w-0 shrink-0 border-t border-[var(--border-default)] overflow-hidden max-h-[max(230px,calc(100%-152px))] shadow-[0_-6px_20px_rgba(0,0,0,.05)] ${quick
+                ? '@min-[840px]/workspace:h-full! @min-[840px]/workspace:max-h-full @min-[840px]/workspace:w-[clamp(420px,40cqw,560px)] @min-[840px]/workspace:border-t-0 @min-[840px]/workspace:border-l @min-[840px]/workspace:shadow-[-4px_0_16px_rgba(0,0,0,.04)]'
+                : ''}`}
+            style={{ height: quick ? (quickStacked ? QUICK_H_STACKED : QUICK_H) : drawerH }}
         >
             {!quick && (
                 <div
@@ -245,7 +236,7 @@ export default function NodeDetailView({
                     goNext={goNext}
                     pill={lastRunPill(runStep, outSummary, { pinned: outputPinned, edited: outputEdited }, t)}
                     save={{ state: saveStatus, lastSavedAt, onRetry: saveError ? retrySave : null }}
-                    onRetryStep={(retryFromHere && runStep?.status === 'error')
+                    onRetryStep={(retryFromHere && (runStep?.status === 'error' || runStep?.status === 'failed'))
                         ? () => retryFromHere(step.id) : null}
                     retryDisabled={runInFlight}
                     onTest={onTest}

@@ -1,6 +1,6 @@
 // @typecheck
 // §WS5 #4 — run execution + run listing/facets/stream endpoints, extracted
-// verbatim from routes/automation.js. parseRunFilters co-located.
+const { parseRunFilters } = require('../../usecases/automation/runFilters.mts');
 const express = require('express');
 const log = require('../../telemetry/log');
 const router = express.Router();
@@ -9,20 +9,22 @@ const cron = require('../../automation/cron');
 const holidays = require('../../automation/holidays');
 require('../../automation/triggerBus');
 const { perUserRateLimit } = require('../../utils/perUserRateLimit');
+const { isActiveAccount } = require('../../auth/accountStatusGate');
 const { validate } = require('../../core/http/validate');
+const { assertCurrentDraft } = require('../../shared/automation/draftRevision');
 const { HttpError } = require('../../core/http/errors');
 const { entryDefinitionOf, resolveTriggerStepId } = require('../../usecases/automation/runEntry');
 const { resolveRunPolicy } = require('../../core/automationRunner/runPolicy');
 const { describeNoticeFor } = require('../../core/automationRunner/callerNotice');
 // Handoff 5 sharing: who may start, test and read the runs of an automation.
-const { makeAutomationAccess, roleSatisfies, mayStartRun } = require('../../automation/access');
+const { makeAutomationAccess, roleSatisfies, mayStartRun, runControls } = require('../../automation/access');
 const automationAccess = makeAutomationAccess({ store: automationStore });
 
 const { startCapped, pendingRunBody } = require('../../core/automationRunner/startCapped.mts');
-const { refuseUnpublished, sampleTriggerPayload, eventIsFor } = require('../../usecases/automation/runStart.mts');
-const { RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody } = require('./runSchemas');
-const { answersFromRun } = require('./dryRunAnswers.mts');
-const { dryRunWarnings } = require('../../automation/testing/dryRunWarnings.mts');
+const { assertStartAccess, sampleTriggerPayload, eventIsFor } = require('../../usecases/automation/runStart.mts');
+const { runStartId } = require('../../shared/automation/runStartId.mts');
+const { RunStartQuery, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody } = require('./runSchemas');
+const { runDry } = require('./runDry');
 const { envInt } = require('../../utils/envNumber.mts');
 
 // Per-user throttle for the expensive run-trigger endpoints (each spins up a
@@ -30,7 +32,28 @@ const { envInt } = require('../../utils/envNumber.mts');
 // the limiter's default. Generous enough for normal manual testing, low enough
 // that a stuck client or a script can't flood the runner. Tunable via env.
 const RUN_TRIGGER_RPM = envInt('AUTOMATION_RUN_TRIGGER_RPM', 30, { min: 1 });
-const runTriggerLimiter = perUserRateLimit({ windowMs: 60_000, max: RUN_TRIGGER_RPM });
+const runTriggerLimiter = perUserRateLimit({ name: 'automation-run-trigger', windowMs: 60_000, max: RUN_TRIGGER_RPM });
+// Previewing edits must not spend the user's budget for real executions.
+const schedulePreviewLimiter = perUserRateLimit({
+    name: 'automation-schedule-preview', windowMs: 60_000,
+    max: envInt('AUTOMATION_SCHEDULE_PREVIEW_RPM', 30, { min: 1 }),
+});
+
+// Find exactly one interrupted start, never the newest run of a workflow.
+// This endpoint only confirms the caller's own id. The usual run and step
+// endpoints still decide which data the caller may read.
+router.get('/:id/run-start', validate({ query: RunStartQuery }), async (req, res) => {
+    const a = await automationStore.getAutomation(req.params.id);
+    if (!a) return res.status(404).json({ error: 'Not found' });
+    if (!await automationAccess.guard(req, res, a, 'run')) return;
+    const starter = req.session.user.id;
+    const startRequestId = String(req.query.startRequestId);
+    const id = runStartId(a.id, starter, startRequestId);
+    const row = await automationStore.getRun(id);
+    const mine = row?.id === id && row.automationId === a.id && row.startedByUserId === starter && row.userId === a.userId;
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({ startRequestId, runId: mine ? id : null });
+});
 
 router.post('/:id/run', runTriggerLimiter, validate({ body: RunBody }), async (req, res) => {
     const userId = req.session.user.id;
@@ -46,7 +69,8 @@ router.post('/:id/run', runTriggerLimiter, validate({ body: RunBody }), async (r
     // startedByUserId.
     const access = await automationAccess.guard(req, res, a, isTest ? 'edit' : 'start');
     if (!access) return;
-    refuseUnpublished(stored, access, isTest);
+    if (isTest) assertCurrentDraft(stored, req.body.expectedRevision);
+    await assertStartAccess(stored, access, isTest, userId);
     const ownerId = a.userId || userId;
     // The first time somebody other than the owner runs an automation that uses
     // THEIR OWN connections, they are told which apps it will act in and must
@@ -80,7 +104,7 @@ router.post('/:id/run', runTriggerLimiter, validate({ body: RunBody }), async (r
         mode: 'live',
         rootStepId: entered.rootStepId,
         isTest,
-        startedByUserId: userId,
+        startedByUserId: userId, startRequestId: req.body.startRequestId,
         onRunCreated,
     }), { respond: req.body.respond, label: 'automation/run' });
     return sendCappedRun(res, outcome);
@@ -122,32 +146,12 @@ router.use(require('./callerNoticeRoutes.mts').makeCallerNoticeRouter());
  * (automation/testing/dryRunWarnings.mts).
  */
 router.post('/:id/dry-run', runTriggerLimiter, validate({ body: DryRunBody }), async (req, res) => {
-    const userId = req.session.user.id;
     const a = await automationStore.getAutomation(req.params.id);
     if (!a) return res.status(404).json({ error: 'Not found' });
     // A dry run previews the WORKING copy: an editor's tool, like a Test.
     if (!await automationAccess.guard(req, res, a, 'edit')) return;
-    const runner = require('../../core/automationRunner');
-    const entered = resolveTriggerStepId(await entryDefinitionOf(a), req.body.triggerStepId);
-    if (entered.error) return res.status(400).json({ error: entered.error });
-    const fromRun = req.body.answersFromRunId ? await answersFromRun(req, res, a, req.body.answersFromRunId) : null;
-    if (req.body.answersFromRunId && !fromRun) return undefined;
-    const triggerPayload = req.body.triggerPayload ?? fromRun?.triggerPayload ?? null;
-    const pausesRequested = req.body.pauses === 'real';
-    const outcome = await startCapped((onRunCreated) => runner.executeAutomation(a, {
-        triggerKind: 'dry_run', triggerPayload, mode: 'dry_run',
-        rootStepId: entered.rootStepId, startedByUserId: userId, onRunCreated,
-        pausesRequested,
-        ...(pausesRequested ? { origin: 'builder' } : {}),
-        ...(fromRun ? { harness: fromRun.harness } : {}),
-    }), { respond: req.body.respond, label: 'automation/dry-run' });
-    if (outcome.kind === 'pending') return res.status(202).json(pendingRunBody(outcome.runId));
-    // An imported draft remembers a clean dry run of this version (its activation gate reads it).
-    await require('../../automation/importGate.mts').noteDryRun(a, outcome.run, automationStore);
-    const steps = await automationStore.getRunSteps(outcome.run.id);
-    // The payload the run entered with (a pinned trigger sample included).
-    const warnings = dryRunWarnings({ steps, definition: a.definition, trigger: entered.trigger, triggerPayload: outcome.run.triggerPayload ?? triggerPayload });
-    res.json({ run: { ...outcome.run, warnings }, steps });
+    assertCurrentDraft(a, req.body.expectedRevision);
+    return runDry(req, res, a, req.session.user.id);
 });
 
 /**
@@ -168,6 +172,7 @@ router.post('/:id/steps/:stepId/run', runTriggerLimiter, validate({ body: Partia
     if (!a) return res.status(404).json({ error: 'Not found' });
     // Executing one step is an editor's tool, not a way to start the automation.
     if (!await automationAccess.guard(req, res, a, 'edit')) return;
+    assertCurrentDraft(a, req.body.expectedRevision);
     const runner = require('../../core/automationRunner');
     const entered = resolveTriggerStepId(await entryDefinitionOf(a), req.body.triggerStepId);
     if (entered.error) return res.status(400).json({ error: entered.error });
@@ -176,7 +181,7 @@ router.post('/:id/steps/:stepId/run', runTriggerLimiter, validate({ body: Partia
         triggerKind: 'manual_step',
         triggerPayload: req.body.triggerPayload || null,
         rootStepId: entered.rootStepId,
-        startedByUserId: userId,
+        startedByUserId: userId, startRequestId: req.body.startRequestId,
         // Re-run from a chosen run (see the doc above); all three are inert
         // without seedRunId.
         seedRunId: req.body.seedRunId || null,
@@ -233,7 +238,8 @@ router.get('/:id/steps/:stepId/rerun-plan', validate({ query: RerunPlanQuery }),
  */
 router.get('/_runs/active', async (req, res) => {
     const userId = req.session.user.id;
-    const active = await automationStore.getActiveRunsForUser(userId);
+    const scope = await automationAccess.shareAudience(userId);
+    const active = await automationStore.getActiveRunsForUser(userId, scope || {});
     res.json({ active });
 });
 
@@ -256,7 +262,7 @@ router.get('/_runs/active', async (req, res) => {
  * this was the one route in the file with no limiter at all. The cap is 5
  * because the only caller (ScheduleBuilder) asks for 3.
  */
-router.post('/_schedule/preview', runTriggerLimiter, validate({ body: SchedulePreviewBody }), async (req, res) => {
+router.post('/_schedule/preview', schedulePreviewLimiter, validate({ body: SchedulePreviewBody }), async (req, res) => {
     const { cron: cronExpr, tz, count } = req.body;
     const skipHolidays = req.body.skipHolidays === true;
     try {
@@ -290,31 +296,10 @@ router.post('/_schedule/preview', runTriggerLimiter, validate({ body: SchedulePr
     } catch (e) {
         // Only the time zone can throw past parseCron (Intl rejects an
         // unknown IANA name); the scheduler would hit the same error.
-        return res.json({ valid: false, error: `Unknown time zone "${tz}": ${/** @type {Error} */ (e).message}` });
+        return res.json({ valid: false, reason: 'timezone', error: `Unknown time zone "${tz}": ${/** @type {Error} */ (e).message}` });
     }
     res.json({ valid: true, cron: cronExpr, tz, next, skipHolidays, skipped });
 });
-
-// Parse the executions-table filters off a query string. Arrays are
-// comma-separated (status, triggerKind, mode); since/until are ISO timestamps
-// on started_at. Shared by /:id/runs, /_runs/recent and /_runs/facets so the
-// list and the filter chips always agree.
-function parseRunFilters(req) {
-    const q = req.query;
-    const csv = (v) => (v && v.trim()) ? v.split(',').map(s => s.trim()).filter(Boolean) : undefined;
-    const filters = {};
-    const status = csv(q.status); if (status) filters.status = status;
-    const triggerKind = csv(q.triggerKind || q.trigger); if (triggerKind) filters.triggerKind = triggerKind;
-    const mode = csv(q.mode); if (mode) filters.mode = mode;
-    if (q.automationId) filters.automationId = q.automationId;
-    if (q.kind) filters.kind = q.kind;
-    if (q.since) filters.sinceTs = q.since;
-    if (q.until) filters.untilTs = q.until;
-    if (q.q) filters.q = q.q;
-    if (q.startedBy) filters.startedBy = q.startedBy === 'me' ? req.session.user.id : q.startedBy;
-    if (q.tests && q.tests !== 'include') filters.tests = q.tests;
-    return filters;
-}
 
 // Handoff 5: the Runs tab's row fields (automation/runListRows.js), in one
 // batched read per kind of fact per page.
@@ -322,7 +307,7 @@ const { makeRunRowDecorator, segmentCounts } = require('../../automation/runList
 const { fallback } = require('../../utils/bestEffort');
 const runRows = makeRunRowDecorator({
     store: automationStore,
-    getUsersByIds: (ids) => require('../../stores/userStore').getUserAvatarsByIds(ids),
+    getUsersByIds: (ids) => require('../../stores/userStore').getUserAvatarsByIds(ids, { namesOnly: true }),
 });
 
 router.get('/:id/runs', validate({ query: RunsQuery }), async (req, res) => {
@@ -336,7 +321,7 @@ router.get('/:id/runs', validate({ query: RunsQuery }), async (req, res) => {
     // every run; `run` reads only the runs they started. The same
     // cursor/filter machinery as the global list narrows it further.
     const filters = {
-        ...parseRunFilters(req), cursor: req.query.cursor, limit: req.query.limit,
+        ...parseRunFilters(req.query, req.session.user.id), cursor: req.query.cursor, limit: req.query.limit,
         viewerUserId: userId,
         ...(access.role === 'run' ? { startedByUserId: userId } : {}),
     };
@@ -354,8 +339,9 @@ router.get('/:id/runs', validate({ query: RunsQuery }), async (req, res) => {
         });
         if (counted) facets = segmentCounts(counted.status);
     }
+    const rows = await runRows.decorate(runs, { automation: a, viewerId: userId, canStart: mayStartRun(access) });
     res.json({
-        runs: await runRows.decorate(runs, { automation: a, viewerId: userId, canStart: mayStartRun(access) }),
+        runs: rows.map((row, i) => ({ ...row, ...runControls(runs[i], access, userId) })),
         nextCursor,
         myRole: access.role, canStart: mayStartRun(access),
         onlyMine: access.role === 'run',
@@ -369,21 +355,14 @@ router.get('/:id/runs', validate({ query: RunsQuery }), async (req, res) => {
  * failures across all of their automations without drilling in one by
  * one. Always scoped to the requesting user — no admin-wide endpoint.
  *
- * That last sentence still stands for THIS route and for /_runs/facets below,
- * and it must keep standing. The organisation-wide read that Studio → Runs &
- * log offers is a SEPARATE pair of endpoints (/_runs/org and
- * /_runs/org/facets, further down) with a permission check of its own. It was
- * built beside these rather than as a `?scope=org` on them for one reason: a
- * scope parameter on a route that is user-scoped by contract makes every
- * existing caller — the builder's history tab, the polling fallback in
- * useRunStream, the approvals backfill — one query-string away from returning
- * somebody else's runs.
+ * Organisation-wide history has separate endpoints and explicit permission
+ * checks. There is deliberately no scope switch on user-only routes.
  */
 router.get('/_runs/recent', validate({ query: RunsQuery }), async (req, res) => {
     const userId = req.session.user.id;
     // Cursor-paginated + filterable. `limit` kept for back-compat (old
     // callers read `runs`); `nextCursor` is additive.
-    const filters = { ...parseRunFilters(req), cursor: req.query.cursor, limit: req.query.limit || 50 };
+    const filters = { ...parseRunFilters(req.query, req.session.user.id), cursor: req.query.cursor, limit: req.query.limit || 50 };
     const { runs, nextCursor } = await automationStore.listRunsForUser(userId, filters);
     res.json({ runs: await runRows.decorate(runs, { viewerId: userId, canStartFor: (id) => automationAccess.canStartById(id, userId, req.session) }), nextCursor });
 });
@@ -401,7 +380,7 @@ router.get('/_runs/facets', validate({ query: FacetsQuery }), async (req, res) =
     const userId = req.session.user.id;
     const range = Math.min(Math.max(req.query.range || 24, 1), 720);
     const sinceTs = new Date(Date.now() - range * 3600 * 1000).toISOString();
-    const base = parseRunFilters(req);
+    const base = parseRunFilters(req.query, req.session.user.id);
     const facets = await automationStore.getRunFacetsForUser(userId, {
         sinceTs, automationId: base.automationId, kind: base.kind, mode: base.mode, tests: base.tests,
     });
@@ -418,7 +397,7 @@ router.get('/_runs/facets', validate({ query: FacetsQuery }), async (req, res) =
  * Three rules, and each of them is a mistake this codebase has made before:
  *
  *  1. THE PERMISSION IS CHECKED, NOT INFERRED. `manage_automations`
- *     (auth/permissions.js) resolved through hasPermission, which reads the
+ *     (auth/permissions.js) resolved through hasPermissionInOrg, which reads the
  *     user's real groups and roles — not `req.session.user.orgRole`, which a
  *     stale session can still carry after a demotion.
  *
@@ -443,23 +422,25 @@ async function resolveOrgRunViewer(req) {
     const userId = req.session?.user?.id || null;
     if (!userId) return { userId: null, orgId: null, mayReadOrg: false };
     const userStore = require('../../stores/userStore');
-    const { hasPermission } = require('../../auth/permissions');
+    const { hasPermissionInOrg } = require('../../auth/permissions');
     // Both reads are independently fail-closed: an unreadable user row is no
     // organisation, and a failed permission probe is no permission. Neither
     // may fall back to "carry on with what the session claims".
-    const user = await userStore.getUser(userId).catch((e) => fallback('routes/automation/runs:resolveOrgRunViewer', e, null));
-    const mayReadOrg = await hasPermission(userId, 'manage_automations', req.session).catch(() => false);
-    return { userId, orgId: user?.organizationId || null, mayReadOrg: !!mayReadOrg };
+    const user = await userStore.getUser(userId, { accessOnly: true }).catch((e) => fallback('routes/automation/runs:resolveOrgRunViewer', e, null));
+    const orgId = user?.organizationId || null;
+    const mayReadOrg = !!orgId && isActiveAccount(user)
+        && await hasPermissionInOrg(userId, 'manage_automations', orgId).catch(() => false);
+    return { userId, orgId, mayReadOrg: !!mayReadOrg };
 }
 
 /** 403 + a reason, or null when the caller may read the organisation's runs. */
 function refuseOrgScope(viewer) {
     if (!viewer.userId) return { status: 401, error: 'Not signed in' };
-    if (!viewer.mayReadOrg) {
-        return { status: 403, error: "Reading the organisation's runs requires the manage_automations permission." };
-    }
     if (!viewer.orgId) {
         return { status: 403, error: 'This account is not part of an organisation, so there is no organisation-wide run log.' };
+    }
+    if (!viewer.mayReadOrg) {
+        return { status: 403, error: "Reading the organisation's runs requires the manage_automations permission." };
     }
     return null;
 }
@@ -485,7 +466,7 @@ router.get('/_runs/org', validate({ query: RunsQuery }), async (req, res) => {
     if (req.query.startedBy) {
         throw new HttpError(400, 'filter_not_available', 'startedBy is not available on the organisation run log.');
     }
-    const filters = { ...parseRunFilters(req), cursor: req.query.cursor, limit: req.query.limit || 50, viewerUserId: viewer.userId };
+    const filters = { ...parseRunFilters(req.query, req.session.user.id), cursor: req.query.cursor, limit: req.query.limit || 50, viewerUserId: viewer.userId };
     const { runs, nextCursor } = await automationStore.listRunsForOrg(viewer.orgId, filters, {
         viewerUserId: viewer.userId,
     });
@@ -507,7 +488,7 @@ router.get('/_runs/org/facets', validate({ query: FacetsQuery }), async (req, re
     if (refusal) return res.status(refusal.status).json({ error: refusal.error });
     const range = Math.min(Math.max(req.query.range || 24, 1), 720);
     const sinceTs = new Date(Date.now() - range * 3600 * 1000).toISOString();
-    const base = parseRunFilters(req);
+    const base = parseRunFilters(req.query, req.session.user.id);
     const facets = await automationStore.getRunFacetsForOrg(viewer.orgId, {
         sinceTs, automationId: base.automationId, kind: base.kind, mode: base.mode, tests: base.tests,
     });
@@ -527,7 +508,7 @@ router.get('/_runs/org/facets', validate({ query: FacetsQuery }), async (req, re
 router.get('/_runs/stream', validate({ query: StreamQuery }), async (req, res) => {
     const me = req.session.user.id;
     const scopeAutomationId = req.query.automationId || null;
-    const { onAny } = require('../../core/runEventBus');
+    const { onUserRunEvent } = require('../../core/runEventBus');
     const { openSse } = require('../../core/http/sseHelpers');
     // The head Express's res.set wrote (it appends the charset), and a 25 s
     // `: keepalive` comment: unref'd, and it self-stops on res
@@ -535,9 +516,9 @@ router.get('/_runs/stream', validate({ query: StreamQuery }), async (req, res) =
     // 'close' never fired.
     const { sendRaw, stopHeartbeat } = openSse(res, {
         charset: 'utf-8', viaSetHeader: true, flush: true,
-        heartbeat: { intervalMs: 25_000, frame: ': keepalive\n\n' },
+        heartbeat: { intervalMs: 25_000, frame: ': keepalive\n\n', onDead: cleanup },
     });
-    const unsubscribe = onAny((event) => {
+    const unsubscribe = onUserRunEvent(me, (event) => {
         // Per-user scoping — never leak another user's run activity. The
         // run's owner (userId) and the person who started it get it: an
         // editor's test of a shared automation runs AS THE OWNER, and its
@@ -545,13 +526,24 @@ router.get('/_runs/stream', validate({ query: StreamQuery }), async (req, res) =
         // starter's own connections carries no data on its events either way
         // (runHeartbeat.makeLifecycleEmitter, runEventBus.emitRunClosed).
         if (!eventIsFor(event, me)) return;
-        if (scopeAutomationId && event.automationId && event.automationId !== scopeAutomationId) return;
+        if (scopeAutomationId && event.automationId !== scopeAutomationId) return;
+        // Bound the queue for a stalled receiver. On reconnect Studio
+        // refreshes from the store, including the event it could not receive.
+        if (res.writableLength > 256 * 1024) {
+            cleanup();
+            res.end();
+            return;
+        }
         sendRaw(`data: ${JSON.stringify(event)}\n\n`);
     });
-    req.on('close', () => {
+    function cleanup() {
         stopHeartbeat();
         unsubscribe();
-    });
+    }
+    req.once('close', cleanup);
+    res.once('close', cleanup);
+    res.once('finish', cleanup);
+    res.once('error', cleanup);
 });
 
 // Templates routes were moved to the top of this file (just before `/:id`)

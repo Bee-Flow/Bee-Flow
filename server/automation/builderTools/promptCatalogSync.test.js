@@ -39,7 +39,11 @@ const NC_EVENTS = new Set(TRIGGER_SOURCES[0].events.map(e => e.id));
  * provider.
  */
 const ALL_PROVIDERS = buildAppEventProviders({
-    availableAppIds: new Set(['gmail', 'google-calendar', 'google-drive', 'nextcloud', 'outlook']),
+    availableAppIds: new Set([
+        'gmail', 'google-calendar', 'google-drive', 'outlook', 'ms-calendar', 'onedrive',
+        'nextcloud', 'nextcloud-calendar', 'nextcloud-forms', 'nextcloud-tables', 'nextcloud-talk',
+        'nextcloud-activity', 'nextcloud-notifications', 'nextcloud-mail', 'nextcloud-deck',
+    ]),
     checks: { support: true, approvals: true, meeting_notes: true },
     publicBaseUrl: true,
 });

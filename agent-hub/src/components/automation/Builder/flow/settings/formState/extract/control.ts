@@ -48,7 +48,8 @@ export const controlExtractors: Record<string, TypeExtractor> = {
             // inherit the trigger's), so the whole object is passed through
             // rather than defaulted here.
             form: step.form && typeof step.form === 'object' ? step.form : null,
-            waitSeconds: typeof step.waitSeconds === 'number' ? step.waitSeconds : 3600,
+            // Missing means the runtime chooses the wait (e.g. after approval).
+            waitSeconds: step.waitSeconds == null ? undefined : Number(step.waitSeconds),
             // "Only show this page when…": an expression, '' = always shown.
             when: typeof step.when === 'string' ? step.when : '',
         };

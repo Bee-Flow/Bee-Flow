@@ -53,7 +53,7 @@ function mock(relPath, exports) {
 
 // What the ticks actually touch, one counter each, so "did this pass reach its
 // work?" is a number and not an inference.
-const calls = { claimDue: 0, connect: 0, reapStuck: 0, reapOrphan: 0, flushEgress: 0, formRecover: 0, formStop: 0 };
+const calls = { claimDue: 0, connect: 0, reapStuck: 0, reapOrphan: 0, flushEgress: 0, formRecover: 0, formStop: 0, events: 0, eventStop: 0, purgeEvents: 0 };
 // Swappable so the overlap test can make the due tick hang mid-flight.
 let claimDueImpl = async () => [];
 
@@ -62,6 +62,7 @@ mock('../../../stores/automationStore', {
     releaseAutomation: async () => {},
     updateAutomation: async () => {},
     deleteExpiredFormSessions: async () => 0,
+    purgeExpiredEventDeliveries: async () => { calls.purgeEvents++; return 0; },
 });
 // pool.connect has to be real enough to matter: with `{ pool: {} }` an ACTIVE
 // retention kickoff throws a TypeError on pool.connect() which its own catch
@@ -93,6 +94,11 @@ mock('../../integrations/integrationLogging', { flushEgressLogs: async () => { c
 // automation/formQueue.test.js; here only that the runner drives it, through
 // the formQueue port automation/runnerPorts.js fills at boot.
 require('../featurePorts').registerRunnerPorts({
+    eventQueue: {
+        recoverPending: async () => { calls.events += 1; },
+        stop: async () => { calls.eventStop += 1; },
+        active: () => 0,
+    },
     formQueue: {
         recoverPending: async () => { calls.formRecover += 1; return 0; },
         stop: async () => { calls.formStop += 1; return 0; },
@@ -153,14 +159,28 @@ try {
     globalThis.setTimeout = realSetTimeout;
 }
 
-test('start() mounted the seven ticks (the meeting-notes ones start from their own boot phase) and the five boot kickoffs', () => {
+test('start() mounted the eight ticks (the meeting-notes ones start from their own boot phase) and the five boot kickoffs', () => {
     assert.strictEqual(startError, null, startError && startError.stack);
     // Nine since handoff 5: the notification digest (throttle bundles and the
     // daily summary) has its own five-minute tick and lock. Eleven since U3:
     // the sweep for queued form work whose pod died, with a boot kickoff too.
-    assert.strictEqual(intervals.length, 7, 'expected seven setInterval ticks');
+    assert.strictEqual(intervals.length, 8, 'expected eight setInterval ticks');
     assert.strictEqual(timeouts.length, 5, 'expected five one-shot boot kickoffs');
     assert.deepStrictEqual(timeouts.map(t => t.delay), [10_000, 15_000, 20_000, 60_000, 90_000]);
+});
+
+test('events retry on a short, independent cadence and respect the runtime gate', async () => {
+    const event = intervals.find(i => i.delay === 5_000);
+    assert.ok(event);
+    const before = { ...calls };
+    moduleActive = false;
+    await event.callback();
+    assert.strictEqual(calls.events, before.events);
+    moduleActive = true;
+    await event.callback();
+    assert.strictEqual(calls.events, before.events + 1);
+    assert.strictEqual(calls.formRecover, before.formRecover);
+    assert.strictEqual(calls.claimDue, before.claimDue);
 });
 
 test('BFSF-433: every boot kickoff IS one of the mounted interval ticks', () => {
@@ -195,6 +215,8 @@ test('an INACTIVE module: the kickoffs consult the gate and then do nothing', as
     );
     assert.strictEqual(calls.claimDue, before.claimDue, 'the due-tick kickoff claimed work for an inactive module');
     assert.strictEqual(calls.reapStuck, before.reapStuck, 'the reaper kickoff ran for an inactive module');
+    assert.strictEqual(calls.events, before.events);
+    assert.strictEqual(calls.purgeEvents, before.purgeEvents + 1);
     assert.strictEqual(calls.formRecover, before.formRecover, 'the form-queue sweep ran for an inactive module');
     // One connect: the datatable-retention kickoff reaching its advisory lock.
     // The run-history retention kickoff must NOT have added a second.
@@ -214,6 +236,7 @@ test('an ACTIVE module: the same kickoffs still reach their work', async () => {
     for (const t of timeouts) await t.callback();
     assert.strictEqual(calls.claimDue, before.claimDue + 1, 'the due-tick kickoff did not claim due automations');
     assert.strictEqual(calls.reapStuck, before.reapStuck + 1, 'the reaper kickoff did not run');
+    assert.strictEqual(calls.events, before.events);
     assert.strictEqual(calls.formRecover, before.formRecover + 1, 'the form-queue sweep kickoff did not run');
     // Two now: run-history retention and datatable row retention, each taking
     // its own advisory lock.
@@ -266,7 +289,8 @@ test('stop() cancels the pending kickoffs, not just the intervals', async () => 
         );
     }
     for (const i of intervals) assert.ok(cleared.includes(i.handle), 'an interval handle went untracked');
-    assert.strictEqual(cleared.length, 12, 'expected all seven intervals and all five kickoffs to be cleared');
+    assert.strictEqual(cleared.length, intervals.length + timeouts.length, 'expected all intervals and kickoffs to be cleared');
     assert.strictEqual(calls.flushEgress, 1, 'stop() did not flush the detached egress logs');
+    assert.strictEqual(calls.eventStop, 1);
     assert.strictEqual(calls.formStop, 1, 'stop() did not hand the queued form work back');
 });

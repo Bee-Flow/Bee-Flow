@@ -100,6 +100,16 @@ describe('a step that already asks once', () => {
 });
 
 describe('the disabled reason is true of the action it names', () => {
+    it('lets an author remove an obsolete reuse setting but never offers storage for it', async () => {
+        const user = userEvent.setup();
+        const { set } = renderFields({ tool: 'nextcloud_list_files', draft: { askOnce: { acrossRuns: true } } });
+        await openAdvanced();
+        expect(toggle()).toBeEnabled();
+        expect(acrossRuns()).toBeNull();
+        await user.click(toggle());
+        expect(set).toHaveBeenCalledWith('askOnce', undefined);
+    });
+
     it('a write is disabled and names the app', async () => {
         renderFields({ tool: 'gmail_compose' });
         await openAdvanced();

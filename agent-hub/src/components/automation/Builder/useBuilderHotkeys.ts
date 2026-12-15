@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { keyboardOwnedElsewhere, inTextField } from './keyboardScope';
 
 interface Props {
     enabled?: boolean;
@@ -25,13 +26,8 @@ interface Props {
  *   Cmd/Ctrl + Enter      → onDryRun (not while `runBlocked`)
  *   Escape                → onEscape (close the form overlay / inspector / panel)
  *
- * Intentionally intercept inside text inputs too: builder undo is the
- * coalesced, draft-level history (see useAutomationDraftHistory), and one
- * consistent meaning for Cmd+Z beats two competing systems. Users who
- * type "hello" then Cmd+Z get the word reverted in one shot — same
- * model as Figma, Miro, n8n. Escape is the one exception we let the
- * browser handle when the active element is a text input that holds a
- * dropdown — passing through preserves native dismissal of native menus.
+ * In a text field the browser owns undo/redo. The coalesced graph
+ * history does not yet contain what was typed in the debounce window.
  *
  * `enabled` lets the parent pause the listener (e.g. when the builder
  * is hidden behind a different tab) without having to unmount this hook.
@@ -50,29 +46,19 @@ export default function useBuilderHotkeys({
         if (!enabled) return undefined;
 
         const onKey = (e: KeyboardEvent) => {
+            if (keyboardOwnedElsewhere(e)) return;
             if (e.key === 'Escape') {
-                // A menu, popover or dialog inside the builder that already
-                // took this Escape (preventDefault) closed itself; closing the
-                // inspector or the panel behind it as well costs the user
-                // their place.
-                if (e.defaultPrevented) return;
-                if (onEscape) {
-                    onEscape();
-                }
+                // The step editor restores keyboard focus on close itself.
+                if (!document.querySelector('[data-testid=ndv-drawer]')) onEscape?.();
                 return;
             }
-            const meta = e.metaKey || e.ctrlKey;
-            if (!meta) return;
+            if (!e.metaKey && !e.ctrlKey) return;
             const key = e.key.toLowerCase();
             if (key === 'j' && onAssistant) { e.preventDefault(); onAssistant(); return; }
-            if (key === 'z' && !e.shiftKey) {
-                e.preventDefault();
-                onUndo?.();
-                return;
-            }
-            if ((key === 'z' && e.shiftKey) || (key === 'y' && !e.shiftKey)) {
-                e.preventDefault();
-                onRedo?.();
+            if (key === 'z' || key === 'y') {
+                if (inTextField(e)) return;
+                const action = key === 'z' && !e.shiftKey ? onUndo : onRedo;
+                if (action) { e.preventDefault(); action(); }
                 return;
             }
             if (key === 's') {
@@ -88,10 +74,8 @@ export default function useBuilderHotkeys({
                 // etc.), NOT "dry-run the whole automation". Those composers
                 // handle the key locally but don't stopPropagation, so firing
                 // onDryRun here too launched an unintended dry-run alongside
-                // the submit. Only undo/redo/save stay global inside inputs.
-                const t = e.target as HTMLElement | null;
-                const tag = t?.tagName;
-                if (tag === 'INPUT' || tag === 'TEXTAREA' || t?.isContentEditable) return;
+                // the submit. Save remains available inside inputs.
+                if (inTextField(e)) return;
                 e.preventDefault();
                 // One run at a time: a second press while one is going is
                 // swallowed, not a second run.

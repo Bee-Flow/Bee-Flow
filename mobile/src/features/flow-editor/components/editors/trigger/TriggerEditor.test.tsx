@@ -1,7 +1,7 @@
 /**
  * The trigger editor on screen: the kind switch renames a generated name and
- * opens the kind's band, a schedule is seeded and previewed by the server, an
- * app event snaps to the first app and edits its filter, a flowlet declares
+ * opens the kind's band, a schedule is chosen and previewed by the server, an
+ * app event waits for a choice and edits its filter, a flowlet declares
  * its inputs, and a form trigger is created on a tap and grows a question.
  */
 
@@ -29,25 +29,49 @@ beforeEach(() => {
 });
 
 describe('TriggerEditor', () => {
-    it('switches kind, renames a generated name, and seeds the schedule', async () => {
+    it('switches kind, renames a generated name, and previews only a chosen schedule', async () => {
         const h = await renderEditor(trigger());
         await fireEvent.press(await screen.findByTestId('trigger-kind-select'));
         await fireEvent.press(screen.getByTestId('trigger-kind-option-schedule'));
         expect(h.draft()).toMatchObject({ kind: 'schedule', label: 'Schedule' });
+        expect(h.patch().schedule).toMatchObject({ cron: '' });
+        expect(post).not.toHaveBeenCalled();
+        await fireEvent.press(screen.getByTestId('trigger-cron-mode-select'));
+        await fireEvent.press(screen.getByTestId('trigger-cron-mode-option-daily'));
         await waitFor(() => expect(h.patch().schedule).toEqual({ cron: '0 9 * * *', tz: 'Europe/Amsterdam' }));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/automation/_schedule/preview', { cron: '0 9 * * *', tz: 'Europe/Amsterdam', count: 3 }, expect.anything()));
         expect(await screen.findByText(/Next runs in Europe\/Amsterdam/)).toBeTruthy();
     });
 
-    it('snaps an app event to the first app and edits its filter', async () => {
+    it('waits for the chosen app and edits its only event’s filter', async () => {
         const catalog = {
             triggers: [{ kind: 'app_event', providers: [{ id: 'gmail', label: 'Gmail', defaultEvent: 'mail.new', events: [{ id: 'mail.new', label: 'New email' }] }] }],
         } as unknown as FlowCatalog;
         const h = await renderEditor(trigger({ kind: 'app_event', label: 'App event' }), { catalog });
+        const app = await screen.findByTestId('trigger-app-select');
+        expect(h.draft()).toMatchObject({ appProvider: '', appEventName: '' });
+        await fireEvent.press(app);
+        await fireEvent.press(screen.getByTestId('trigger-app-option-gmail'));
         await waitFor(() => expect(h.draft()).toMatchObject({ appProvider: 'gmail', appEventName: 'mail.new' }));
         expect(await screen.findByText('Gmail filter (all optional, AND across keys)')).toBeTruthy();
         await fireEvent.changeText(screen.getByLabelText('Subject contains'), 'invoice');
         expect(h.patch().appEvent).toEqual({ provider: 'gmail', event: 'mail.new', filter: { subjectContains: 'invoice' } });
+    });
+
+    it('keeps a saved unavailable event and hides the filter until a usable event is selected', async () => {
+        const catalog = { triggers: [{ kind: 'app_event', providers: [
+            { id: 'gmail', events: [{ id: 'mail.new', deliverability: 'connector' }, { id: 'label.added' }, { id: 'hidden', hidden: true }] },
+        ] }] } as unknown as FlowCatalog;
+        const filter = { subjectContains: 'invoice' };
+        const h = await renderEditor(trigger({ kind: 'app_event', appEvent: { provider: 'gmail', event: 'mail.new', filter } }), { catalog });
+        expect(await screen.findByText(/This event needs a connector/)).toBeTruthy();
+        expect(screen.queryByTestId('trigger-filter')).toBeNull();
+        expect(h.draft()).toMatchObject({ appEventName: 'mail.new', filter });
+        await fireEvent.press(screen.getByTestId('trigger-event-select'));
+        expect(screen.queryByTestId('trigger-event-option-hidden')).toBeNull();
+        await fireEvent.press(screen.getByTestId('trigger-event-option-label.added'));
+        expect(h.draft()).toMatchObject({ appEventName: 'label.added', filter: {} });
+        expect(screen.getByTestId('trigger-filter')).toBeTruthy();
     });
 
     it('says so when no app can be watched', async () => {
@@ -89,7 +113,7 @@ describe('TriggerEditor', () => {
         expect(screen.getByTestId('trigger-kind-option-webhook')).toBeTruthy();
     });
 
-    it('gives a webhook trigger its URL on first open, and shows the secret once', async () => {
+    it('creates a webhook only on request, and masks the one-time secret', async () => {
         let listed: unknown[] = [];
         get.mockImplementation(async (path: string) => (path === '/api/automation/flow-1/webhooks' ? { webhooks: listed } : {}));
         post.mockImplementation(async (path: string) => {
@@ -98,6 +122,9 @@ describe('TriggerEditor', () => {
             return { webhook: { id: 'slug1', triggerStepId: 'trg', url: 'https://h/api/automation/webhook/slug1', secret: 'abcdefghijkl' } };
         });
         await renderEditor(trigger({ kind: 'webhook', label: 'Webhook' }));
+        const create = await screen.findByTestId('webhook-generate');
+        expect(post).not.toHaveBeenCalled();
+        await fireEvent.press(create);
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/automation/flow-1/webhook', { triggerStepId: 'trg' }, expect.anything()));
         expect(await screen.findByText('https://h/api/automation/webhook/slug1')).toBeTruthy();
         expect(screen.getByText('••••••••ijkl')).toBeTruthy();

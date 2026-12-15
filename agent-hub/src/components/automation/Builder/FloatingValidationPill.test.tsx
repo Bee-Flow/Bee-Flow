@@ -66,4 +66,15 @@ describe('FloatingValidationPill — never shows raw step ids', () => {
         const { container } = render(<FloatingValidationPill {...omitted<ComponentProps<typeof FloatingValidationPill>>()} validation={null} />);
         expect(container.firstChild).toBeNull();
     });
+
+    it('closes on Escape and returns focus to the disclosure', async () => {
+        const user = userEvent.setup();
+        render(<FloatingValidationPill def={def} fatalError="Connection lost" validation={null} onDismissFatal={vi.fn()} />);
+        const button = screen.getByRole('button', { expanded: false });
+        await user.click(button);
+        await user.tab();
+        await user.keyboard('{Escape}');
+        expect(button).toHaveAttribute('aria-expanded', 'false');
+        expect(button).toHaveFocus();
+    });
 });

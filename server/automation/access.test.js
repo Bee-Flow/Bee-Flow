@@ -38,10 +38,11 @@ const USERS = {
     vic: { id: 'vic', organizationId: 'org1', groups: '["g-fin"]' },
     ron: { id: 'ron', organizationId: 'org1', groups: [] },
     both: { id: 'both', organizationId: 'org1', groups: ['g-fin'] },
-    adm: { id: 'adm', organizationId: 'org1', groups: [] },
+    adm: { id: 'adm', orgRole: 'org_admin', organizationId: 'org1', groups: [] },
     stranger: { id: 'stranger', organizationId: 'org1', groups: [] },
+    disabled: { id: 'disabled', organizationId: 'org1', groups: ['g-fin'], status: 'suspended' },
     outsider: { id: 'outsider', organizationId: 'org2', groups: ['g-fin'] },
-    otherAdmin: { id: 'otherAdmin', organizationId: 'org2', groups: [] },
+    otherAdmin: { id: 'otherAdmin', orgRole: 'org_admin', organizationId: 'org2', groups: [] },
 };
 const SHARES = [
     { principalType: 'user', principalId: 'ed', role: 'edit' },
@@ -53,9 +54,10 @@ const SHARES = [
 const A = { id: 'a1', userId: 'owner', organizationId: 'org1', definition: { trigger: { kind: 'manual', id: 't' }, steps: [{ id: 's1' }] }, builderSession: { turns: 3 } };
 
 function build({ shares = SHARES, users = USERS, admins = ['adm', 'otherAdmin'], failShares = false } = {}) {
-    const calls = { getUser: 0, hasPermission: 0, listShares: 0 };
+    const calls = { getUser: 0, hasPermissionInOrg: 0, listShares: 0 };
     const access = makeAutomationAccess({
         store: {
+            getAutomation: async () => A,
             async listSharesForAutomation() {
                 calls.listShares++;
                 if (failShares) throw new Error('db down');
@@ -63,7 +65,7 @@ function build({ shares = SHARES, users = USERS, admins = ['adm', 'otherAdmin'],
             },
         },
         getUser: async (/** @type {string} */ id) => { calls.getUser++; return /** @type {Record<string, unknown>} */ (users)[id] || null; },
-        hasPermission: async (id, perm) => { calls.hasPermission++; return perm === 'manage_automations' && admins.includes(id); },
+        hasPermissionInOrg: async (id, perm) => { calls.hasPermissionInOrg++; return perm === 'manage_automations' && admins.includes(id); },
     });
     return { access, calls };
 }
@@ -71,7 +73,7 @@ function build({ shares = SHARES, users = USERS, admins = ['adm', 'otherAdmin'],
 test('the owner is the owner, without a single lookup', async () => {
     const { access, calls } = build();
     assert.deepStrictEqual(await access.roleFor(A, 'owner'), { role: 'owner', via: 'owner' });
-    assert.deepStrictEqual(calls, { getUser: 0, hasPermission: 0, listShares: 0 });
+    assert.deepStrictEqual(calls, { getUser: 0, hasPermissionInOrg: 0, listShares: 0 });
 });
 
 test('user and group shares grant their role; the strongest share wins', async () => {
@@ -87,6 +89,29 @@ test('an org admin with manage_automations has owner-level access, in their own 
     const { access } = build();
     assert.deepStrictEqual(await access.roleFor(A, 'adm'), { role: 'owner', via: 'admin' });
     assert.deepStrictEqual(await access.roleFor(A, 'otherAdmin'), { role: null, via: null });
+});
+
+test('the run log grant alone never turns a reader into an owner or widens a share', async () => {
+    const { access } = build({ admins: ['stranger', 'ron'] });
+    assert.deepStrictEqual(await access.roleFor(A, 'stranger', { session: { isAdmin: true } }), { role: null, via: null });
+    assert.deepStrictEqual(await access.roleFor(A, 'ron'), { role: 'run', via: 'share' });
+    assert.deepStrictEqual(await access.roleFor(A, 'adm'), { role: null, via: null }, 'both rights required');
+});
+
+test('a group must confer administration here as well as log access', async () => {
+    let org = 'org2';
+    const access = makeAutomationAccess({
+        getUser: async () => USERS.vic,
+        hasPermissionInOrg: async () => true,
+        getAccessGroups: async (ids) => {
+            assert.deepStrictEqual(ids, ['g-fin']);
+            return [{ id: 'g-fin', organizationId: org, orgRole: 'org_admin' }];
+        },
+        store: { listSharesForAutomation: async () => SHARES },
+    });
+    assert.deepStrictEqual(await access.roleFor(A, 'vic'), { role: 'view', via: 'share' });
+    org = 'org1';
+    assert.deepStrictEqual(await access.roleFor(A, 'vic'), { role: 'owner', via: 'admin' });
 });
 
 test('a share never crosses organisations', async () => {
@@ -107,9 +132,10 @@ test('a lookup that fails is no role, never a guess', async () => {
     const { access } = build({ failShares: true });
     assert.deepStrictEqual(await access.roleFor(A, 'ed'), { role: null, via: null });
     const throwingUsers = makeAutomationAccess({
-        store: { listSharesForAutomation: async () => SHARES },
+        store: {
+            getAutomation: async () => A, listSharesForAutomation: async () => SHARES },
         getUser: async () => { throw new Error('users down'); },
-        hasPermission: async () => true,
+        hasPermissionInOrg: async () => true,
     });
     assert.deepStrictEqual(await throwingUsers.roleFor(A, 'ed'), { role: null, via: null });
     assert.deepStrictEqual(await throwingUsers.roleFor(null, 'ed'), { role: null, via: null });
@@ -163,6 +189,23 @@ test('projectForViewer: myRole, no builder chat for others, triggers only for ru
     assert.deepStrictEqual(A.definition.steps, [{ id: 's1' }], 'the stored row is not touched');
 });
 
+test('run-only projection withholds other users’ activity and the source chat', () => {
+    const row = { ...A, createdFromChatId: 'private', lastStatus: 'error', lastRunAt: 'recent',
+        runningInstanceId: 'worker', runningStartedAt: 'now', attempts: 2, draftTest: { id: 'run', status: 'error' } };
+    for (const role of ['run', null, 'unexpected']) {
+        const restricted = projectForViewer(row, { role, via: 'share' });
+        for (const field of ['lastStatus', 'lastRunAt', 'runningInstanceId', 'runningStartedAt', 'attempts', 'draftTest', 'createdFromChatId']) {
+            assert.equal(field in restricted, false, field);
+        }
+        assert.equal(restricted.definitionRedacted, true);
+    }
+    const view = projectForViewer(row, { role: 'view', via: 'share' });
+    assert.equal(view.lastStatus, 'error');
+    assert.equal(view.draftTest.id, 'run');
+    assert.equal('createdFromChatId' in view, false);
+    assert.equal(projectForViewer(row, { role: 'owner', via: 'owner' }).createdFromChatId, 'private');
+});
+
 test('projectForViewer: canStart is the mayStartRun answer, a view share beside a run share included', () => {
     assert.strictEqual(projectForViewer(A, { role: 'owner', via: 'owner' }).canStart, true);
     assert.strictEqual(projectForViewer(A, { role: 'owner', via: 'admin' }).canStart, true);
@@ -200,4 +243,17 @@ test('mayStartRun: run, edit and owner start a run; view, nothing and nonsense d
     for (const role of ['view', null, undefined, 'admin']) assert.strictEqual(mayStartRun(role), false, String(role));
     assert.strictEqual(mayStartRun({ role: 'view', runShare: true }), true, 'a run share beside a view share');
     assert.strictEqual(mayStartRun({ role: 'view' }), false);
+});
+
+test('current membership and run ownership determine whether a combined viewer and starter may act', async () => {
+    const { access } = build({ admins: ['disabled'] });
+    assert.strictEqual((await access.roleFor(A, 'disabled')).role, null);
+    const req = { session: { user: { id: 'both' } } };
+    const res = { status(code) { assert.strictEqual(code, 403); return this; }, json() {} };
+    const own = { userId: 'owner', automationId: A.id, startedByUserId: 'both' };
+    const other = { ...own, startedByUserId: 'ron' };
+    assert.ok(await access.runGuard(req, res, own, 'act'));
+    assert.ok(await access.runGuard(req, res, other, 'read'));
+    assert.strictEqual(await access.runGuard(req, res, other, 'act'), null);
+    assert.strictEqual(await access.runGuard(req, res, own, 'edit'), null);
 });

@@ -19,7 +19,8 @@ const store = makeFormJourneyStore(db, { newId: () => `ane_${++seq}` });
 
 before(async () => {
     await pg.exec(`
-        CREATE TABLE automation_runs (id TEXT PRIMARY KEY, root_run_id TEXT);
+        CREATE TABLE automation_runs (id TEXT PRIMARY KEY, root_run_id TEXT,
+            automation_id TEXT DEFAULT 'a1', user_id TEXT DEFAULT 'u1');
         CREATE TABLE automation_form_sessions (
             id TEXT PRIMARY KEY, form_page_id TEXT, run_id TEXT, is_test BOOLEAN, expires_at TIMESTAMPTZ
         );

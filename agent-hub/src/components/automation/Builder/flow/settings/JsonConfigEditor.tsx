@@ -93,7 +93,7 @@ function JsonConfigEditor({ draft, onApply, onClose }: EditorProps) {
                 <button
                     type="button"
                     onClick={apply}
-                    className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--accent)] text-white hover:opacity-90"
+                    className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90"
                 >
                     {t('automations.json_config_editor.apply_json', 'Apply JSON')}
                 </button>

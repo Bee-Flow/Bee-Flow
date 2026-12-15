@@ -59,3 +59,37 @@ describe('useFormDetail and a Solution stage', () => {
         expect((result.current.saveError as Error | null)?.message).toBe('boom');
     });
 });
+
+describe('form draft lifetime', () => {
+    it('keeps typing that arrives while a save is in flight', async () => {
+        const get = (title: string, draftRevision: string) => ({
+            ...FORM, draftRevision, definition: { trigger: { form: { title } } },
+        });
+        const stored = get('Sent', 'revision-b');
+        api.getForm.mockResolvedValueOnce({ form: get('Original', 'revision-a') }).mockResolvedValue({ form: stored });
+        let finish!: (body: unknown) => void;
+        api.updateAutomation.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+        const { result } = renderHook(() => useFormDetail('a1'));
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        act(() => result.current.setDraft({ title: 'Sent' }));
+        let saving!: Promise<unknown>;
+        act(() => { saving = result.current.save(); });
+        act(() => result.current.setDraft({ title: 'Still typing' }));
+        await act(async () => { finish({ automation: stored }); await saving; });
+        expect(result.current.draft).toEqual({ title: 'Still typing' });
+        expect(result.current.detail?.draftRevision).toBe('revision-b');
+        expect(result.current.dirty).toBe(true);
+        expect(result.current.conflict).toBeNull();
+    });
+
+    it('does not replace the active form with a late response for the previous form', async () => {
+        let finish!: (body: unknown) => void;
+        api.getForm.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+            .mockResolvedValue({ form: { ...FORM, automationId: 'a2' } });
+        const { result, rerender } = renderHook((id: string) => useFormDetail(id), { initialProps: 'a1' });
+        rerender('a2');
+        await waitFor(() => expect(result.current.detail?.automationId).toBe('a2'));
+        await act(async () => { finish({ form: FORM }); });
+        expect(result.current.detail?.automationId).toBe('a2');
+    });
+});

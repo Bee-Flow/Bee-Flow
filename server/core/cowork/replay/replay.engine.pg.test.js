@@ -20,7 +20,8 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 
-const { pg, store } = require('../coworkEngine.testkit').coworkOnEngine();
+const OWNER = 'u-replay-engine';
+const { pg, store } = require('../coworkEngine.testkit').coworkOnEngine(OWNER);
 
 const automationStore = require('../../../stores/automationStore');
 const { executeTask } = require('../../aiTaskRunner');
@@ -28,7 +29,6 @@ const { attachPlan, approvePlan } = require('../../../usecases/coworkPlan.mts');
 const { startReplay, replayStateOf, replayDeps } = require('../../../usecases/coworkReplay.mts');
 const { executeAutomation } = require('../../automationRunner');
 
-const OWNER = 'u-replay-engine';
 const TOOLS = ['drive_search', 'drive_create_folder', 'outlook_compose'];
 const literal = (value) => ({ kind: 'literal', value });
 const template = (value) => ({ kind: 'template', value });

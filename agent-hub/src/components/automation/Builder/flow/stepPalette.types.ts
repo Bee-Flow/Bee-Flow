@@ -36,6 +36,7 @@ export interface CatalogStep {
 
 /** The tool catalog as far as the palette reads it. */
 export interface PaletteCatalog {
+    triggers?: unknown;
     flags?: { code?: boolean; codeReason?: string };
     apps?: CatalogApp[];
     steps?: CatalogStep[];
@@ -66,12 +67,12 @@ export interface Localisable {
     label: string;
     desc?: string;
     i18n?: { label: string; desc: string };
-    payload?: { kind?: string };
+    payload?: { kind?: string; label?: unknown };
 }
 
 /** The shape every item handed to the gate has. */
 export interface GateItem {
-    payload?: { kind?: string };
+    payload?: { kind?: string; label?: unknown };
 }
 
 /** One group of the Add-step menu. */

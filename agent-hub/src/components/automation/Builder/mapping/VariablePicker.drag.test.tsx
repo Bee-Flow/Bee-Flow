@@ -78,12 +78,29 @@ describe('VariablePicker — leaves are drag sources', () => {
         renderPicker();
         // The popover is a portal, so it is not under the render container.
         // Expand the parent so the child renders.
-        await user.click(leafRow('currentUser.org')!.querySelector('[data-expand-btn]')!);
+        await user.click(leafRow('currentUser.org')!.parentElement!.querySelector('[data-expand-btn]')!);
 
         const dataTransfer = makeDataTransfer();
         fireEvent.dragStart(leafRow('currentUser.org.id')!, { dataTransfer });
 
         expect(dataTransfer.data['application/x-binding-path']).toBe('currentUser.org.id');
+    });
+
+    it('opens and closes nested fields by keyboard without picking their parent', async () => {
+        const user = userEvent.setup();
+        const onPick = vi.fn();
+        renderPicker({ onPick });
+        const toggle = screen.getByRole('button', { name: 'Expand Org' });
+        toggle.focus();
+        await user.keyboard('{Enter}');
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        expect(leafRow('currentUser.org.id')).toBeTruthy();
+        await user.keyboard(' ');
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        expect(onPick).not.toHaveBeenCalled();
+        await user.tab();
+        await user.keyboard('{Enter}');
+        expect(onPick).toHaveBeenCalledExactlyOnceWith('currentUser.org', { raw: false });
     });
 
     it('dragging does not select the field — click still picks', async () => {

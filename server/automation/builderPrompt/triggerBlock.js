@@ -45,7 +45,7 @@ const { pickMatcher } = require('../triggerBus/filters');
 const { matchFilter } = require('../triggers/dslFilters');
 const { PUSH_PENDING } = require('../deliverableEvents');
 
-const { TRIGGER_PROMPT_NOTES, PROVIDER_PROMPT_NOTES } = require('./triggerNotes');
+const { TRIGGER_PROMPT_NOTES, PROVIDER_PROMPT_NOTES, nextcloudDeliveryNotes } = require('./triggerNotes');
 
 // The wording for the generic matcher: exact equality on a payload field.
 const GENERIC_FILTER_TEXT = 'a payload field = exact value';
@@ -279,7 +279,10 @@ function renderAppEventProviderLines(providers, { band = 'full' } = {}) {
         });
         const { lines, never } = renderEventLines(decls, { detail: 'full', lead: () => '  - ', skipBare: true });
         out.push(...lines);
-        if (PROVIDER_PROMPT_NOTES[p.id]) out.push(`  ${PROVIDER_PROMPT_NOTES[p.id]}`);
+        if (Object.hasOwn(PROVIDER_PROMPT_NOTES, p.id)) out.push(`  ${PROVIDER_PROMPT_NOTES[p.id]}`);
+        if (p.id === 'nextcloud') {
+            for (const text of nextcloudDeliveryNotes(shown.map(e => e.id))) out.push(`  ${text}`);
+        }
         if (never.length) out.push(`  NEVER propose ${never.map(d => d.event).join(', ')} (nothing produces it, so it would never fire).`);
     }
     return out.join('\n');

@@ -23,4 +23,5 @@ export default {
     "run_status.info": "Info",
     "run_status.idle": "Idle",
     "run_status.dry_run": "dry-run",
+    "run_status.partial": "Incomplete",
 };

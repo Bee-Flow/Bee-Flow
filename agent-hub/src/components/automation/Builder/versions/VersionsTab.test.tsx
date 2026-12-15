@@ -71,6 +71,13 @@ describe('VersionsTab', () => {
         client.post.mockReset().mockResolvedValue({ automation: { id: 'a1', version: 6 } });
     });
 
+    it('leaves inspection available while hiding all mutations for a viewer', async () => {
+        render(withQueryClient(<VersionsTab readOnly automation={{ id: 'a1', version: 5, liveVersion: 3 }} />));
+        await screen.findByRole('heading', { name: /v5/ });
+        expect(screen.getByRole('button', { name: /Open .read-only./ })).toBeVisible();
+        expect(screen.queryByRole('button', { name: /Name it|Rename|Restore to/ })).toBeNull();
+    });
+
     it('groups the history and describes each version in plain language', async () => {
         renderTab();
         const pending = await screen.findByRole('region', { name: 'Not live yet' });
@@ -111,7 +118,7 @@ describe('VersionsTab', () => {
         const { confirm, onRestored } = renderTab();
         await user.click(await screen.findByRole('button', { name: 'Restore to v3' }));
         expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Restore v3?' }));
-        expect(client.post).toHaveBeenCalledWith('/api/automation/a1/versions/r3/restore');
+        expect(client.post).toHaveBeenCalledWith('/api/automation/a1/versions/r3/restore', undefined);
         expect(onRestored).toHaveBeenCalledWith({ id: 'a1', version: 6 });
     });
 
@@ -144,6 +151,86 @@ describe('VersionsTab', () => {
         await user.click(screen.getByRole('button', { name: 'Open (read-only)' }));
         const dialog = await screen.findByRole('dialog');
         expect(await within(dialog).findByTestId('readonly-canvas')).toHaveTextContent('4 steps');
+        await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('keeps the selection in the filtered list and the correct group when the live row is hidden', async () => {
+        renderTab();
+        const user = userEvent.setup();
+        const search = await screen.findByRole('textbox', { name: 'Search versions' });
+        await user.type(search, 'v2');
+        const earlier = screen.getByRole('region', { name: 'Earlier' });
+        expect(within(earlier).getByRole('button')).toHaveAttribute('aria-current', 'true');
+        expect(screen.getByRole('heading', { name: /^v2 ·/ })).toBeVisible();
+        expect(screen.queryByRole('region', { name: 'Live' })).toBeNull();
+        await user.clear(search);
+        await user.type(search, 'admin Talk');
+        expect(screen.getByRole('heading', { name: /^v4 ·/ })).toBeVisible();
+        await user.type(search, ' noresults');
+        expect(screen.getByText('No versions match your search.')).toBeVisible();
+        expect(screen.queryByRole('table')).toBeNull();
+        await user.keyboard('{Escape}');
+        expect(screen.getByRole('heading', { name: /^v5 ·/ })).toBeVisible();
+    });
+
+    it('steps through history with the keyboard and leaves no hidden milestone selection', async () => {
+        renderTab();
+        const user = userEvent.setup();
+        const first = await screen.findByRole('button', { name: /^v5/ });
+        await user.click(first);
+        await user.keyboard('{ArrowDown}');
+        expect(screen.getByRole('button', { name: /^v4/ })).toHaveFocus();
+        expect(screen.getByRole('heading', { name: /^v4 ·/ })).toBeVisible();
+        await user.keyboard('{End}');
+        expect(screen.getByRole('button', { name: /^v2/ })).toHaveFocus();
+        await user.click(screen.getByRole('switch'));
+        expect(screen.getByRole('button', { name: /^v5/ })).toHaveAttribute('aria-current', 'true');
+        expect(screen.getByRole('heading', { name: /^v5 ·/ })).toBeVisible();
+    });
+
+    it('filters a diff by affected step or change, and clears both on a different comparison', async () => {
+        renderTab();
+        const user = userEvent.setup();
+        const table = await screen.findByRole('table');
+        const index = await screen.findByTestId('version-mini-canvas');
+        await user.click(await within(index).findByRole('button', { name: /Read invoice/ }));
+        expect(within(table).queryByText('New step')).toBeNull();
+        expect(within(table).getByText(/bee-bot/)).toBeVisible();
+        await user.click(screen.getByRole('button', { name: /^Added/ }));
+        expect(within(table).getByText('New step')).toBeVisible();
+        expect(within(table).queryByText(/bee-bot/)).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Show all changes' }));
+        expect(within(table).getAllByRole('row')).toHaveLength(3);
+        await user.click(screen.getByRole('button', { name: /^Changed/ }));
+        await user.selectOptions(screen.getByLabelText('Compared with'), 'r2');
+        expect(screen.queryByRole('button', { name: 'Show all changes' })).toBeNull();
+        expect(await screen.findByRole('columnheader', { name: 'Was (v2)' })).toBeVisible();
+    });
+
+    it('returns to the history after a failed read without reloading the application', async () => {
+        const user = userEvent.setup();
+        client.get.mockRejectedValueOnce(new Error('offline'));
+        renderTab();
+        expect(await screen.findByRole('alert')).toHaveTextContent('The versions could not be loaded.');
+        await user.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(await screen.findByRole('table')).toBeVisible();
+    });
+
+    it('protects the working copy from a stale restore', async () => {
+        const user = userEvent.setup();
+        const onConflict = vi.fn();
+        const onRestored = vi.fn();
+        const confirm = async () => true;
+        client.post.mockRejectedValueOnce({ body: { code: 'automation_changed' } });
+        render(withQueryClient(<BuilderConfirmProvider value={confirm}>
+            <VersionsTab automation={{ id: 'a1', version: 5, liveVersion: 3, draftRevision: 'reviewed' }}
+                {...{ onConflict, onRestored }} />
+        </BuilderConfirmProvider>));
+        await user.click(await screen.findByRole('button', { name: 'Restore to v3' }));
+        expect(client.post).toHaveBeenCalledWith('/api/automation/a1/versions/r3/restore', { expectedRevision: 'reviewed' });
+        expect(onConflict).toHaveBeenCalledWith({ code: 'automation_changed' });
+        expect(onRestored).not.toHaveBeenCalled();
     });
 
     it('says so when the automation was never saved', () => {

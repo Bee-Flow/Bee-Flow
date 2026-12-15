@@ -27,20 +27,21 @@
  * this session until the next page (or the closing summary) is ready. The
  * session id is the credential — 192 bits, minted at the first submission.
  *
+ * A member's session also belongs to the original submitter, even where the
+ * form itself is available to the whole organisation.
+ *
  * Mounted alongside events.js, i.e. BEFORE the auth chain in routes/automation.js.
  * They live under /api/... on purpose: nginx's `@render` location has a 5s read
  * timeout and rewrites non-2xx responses to the SPA shell, so a top-level path
  * would turn a 400 into an HTML page.
  *
  * Defences, in the order a request meets them:
- *   1. two rate-limit buckets — per IP and per token
- *   2. an explicit Content-Length guard (bodyParser.json({limit:'20mb'}) runs
- *      GLOBALLY in index.js before this router, so a route-local express.json
- *      limit would never fire)
+ *   1. per-member budgets (per IP for anonymous traffic), plus limits by form and session
+ *   2. a 256 KiB JSON parser before the global one, plus a Content-Length check
  *   3. HMAC CSRF bound to the token (auth/publicShareToken)
  *   4. a honeypot field + a minimum form age, both answering a SILENT 200 so a
  *      bot learns nothing from the difference
- *   5. nonce replay-dedup on the shared automation_webhook_seen_nonces table
+ *   5. a receipt confirmed atomically with the queue entry, so a lost acknowledgement can be retried
  *   6. per-field coercion against the DECLARED fields (never the body's keys)
  *   7. a per-automation FIFO queue, because automationRunner cancels a second
  *      concurrent run of the same automation with "already running" — without
@@ -82,7 +83,9 @@ const router = express.Router();
 const { requireAuth } = require('../../auth/permissions');
 const { PUBLIC_FORMS_ENABLED } = require('./formPublic/access');
 
-if (!PUBLIC_FORMS_ENABLED) router.use(requireAuth);
+// This router is mounted before the main API login check. Limit its own
+// check to the hosted forms so unrelated requests authenticate only once.
+if (!PUBLIC_FORMS_ENABLED) router.use('/form', requireAuth);
 
 const formQueue = require('../../automation/formQueue');
 const { MAX_SUBMISSION_BYTES } = require('./formPublic/limits');

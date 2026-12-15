@@ -13,6 +13,25 @@ const catalog = {
 };
 
 describe('stepPalette — trigger catalog', () => {
+    it.each([[], ['gmail'], [{ id: 'nextcloud', events: [{ id: 'share.created', deliverability: 'connector' }] }]])(
+        'does not suggest an app-event start without a granted event (%#)', (...providers) => {
+            const scoped = { ...catalog, triggers: [{ kind: 'app_event', providers }] };
+            for (const mode of ['trigger', 'step']) {
+                const scope = { catalog: scoped, mode };
+                const triggers = buildStepGroups(scope).find(group => group.key === 'triggers').items;
+                expect(triggers.some(entry => entry.id === 'app_event')).toBe(false);
+                expect(buildSearchResults('event', scope).some(row => row.payload.triggerKind === 'app_event')).toBe(false);
+                expect(itemForKey('trigger:app_event', scope)).toBeNull();
+            }
+        },
+    );
+
+    it('keeps the app-event start if another event is available', () => {
+        const providers = [{ id: 'nextcloud', events: [{ id: 'file.new' }] }];
+        const scoped = { triggers: [{ kind: 'app_event', providers }] };
+        expect(itemForKey('trigger:app_event', { catalog: scoped }).payload.triggerKind).toBe('app_event');
+    });
+
     it('offers the app_trigger ("From a Studio App") as a primary trigger', () => {
         const t = TRIGGERS.find(x => x.id === 'app_trigger');
         expect(t).toBeTruthy();
@@ -22,6 +41,26 @@ describe('stepPalette — trigger catalog', () => {
 
     it('app_trigger is primary-only — never a secondary trigger', () => {
         expect(SECONDARY_TRIGGERS.some(t => t.payload.triggerKind === 'app_trigger')).toBe(false);
+    });
+});
+
+describe('contextual insertion', () => {
+    it('reserves trigger changes for the general palette, not a node or edge plus', () => {
+        const scope = { catalog, mode: 'insert' };
+        expect(buildStepGroups(scope).some(g => g.key === 'triggers')).toBe(false);
+        expect(buildSearchResults('trigger', scope).some(r => r.payload.kind === 'trigger')).toBe(false);
+        expect(buildSearchResults('trigger', { catalog }).some(r => r.payload.kind === 'trigger')).toBe(true);
+    });
+
+    it('ranks an exact step type ahead of partial app titles and respects the current app grant on every path', () => {
+        const app = { id: 'webpages', label: 'Webpages', actions: [{ name: 'set_metadata', label: 'Webpage set metadata', description: 'Edit the byline', sideEffect: true }] };
+        const scope = { catalog: { apps: [{ ...app, available: true }] } };
+        expect(buildSearchResults('set', scope)[0].payload.kind).toBe('set');
+        expect(buildSearchResults('byline', scope)[0].payload.tool).toBe('set_metadata');
+        expect(itemForKey('action:set_metadata', scope)?.payload.tool).toBe('set_metadata');
+        const expired = { catalog: { apps: [app] } };
+        expect(itemForKey('action:set_metadata', expired)).toBeNull();
+        expect(buildSearchResults('byline', expired)).toEqual([]);
     });
 });
 
@@ -517,4 +556,13 @@ describe('the plain-language rename', () => {
             expect(it.label, `${it.id} has no palette label`).toBeTruthy();
         }
     });
+});
+
+it('carries a translated catalog default to a new step without changing shared entries or saved names', () => {
+    const t = (key, fallback) => key.endsWith('.defaultLabel') ? 'Eén veld verzamelen' : fallback;
+    const find = (scope) => buildSearchResults('aggregate', scope).find(r => r.payload.kind === 'aggregate');
+    expect(find({ t }).payload.label).toBe('Eén veld verzamelen');
+    expect(find({}).payload.label).toBe('Collect one field');
+    expect(itemForKey('step:aggregate', { t }).payload.label).toBe('Eén veld verzamelen');
+    expect(itemForKey('block:b1', { t, catalog }).payload.label).toBe('Send Invoice');
 });

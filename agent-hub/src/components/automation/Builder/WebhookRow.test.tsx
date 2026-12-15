@@ -12,7 +12,7 @@ function rowCtl(overrides: Partial<Ctl> = {}): Ctl {
         webhooks: [], loading: false, creating: false, errorMsg: null,
         revealedSecrets: {}, visibleSecretIds: {}, copied: null,
         reload: vi.fn(), create: vi.fn(), rotate: vi.fn(), remove: vi.fn(), toggleReveal: vi.fn(),
-        copyUrl: vi.fn(), copySecret: vi.fn(), copyCurl: vi.fn(), setErrorMsg: vi.fn(),
+        copyUrl: vi.fn(), copySecret: vi.fn(), copyCurl: vi.fn(), disabled: false, loadFailed: false,
         ...overrides,
     } as Ctl;
 }

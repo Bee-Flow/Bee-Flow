@@ -32,7 +32,7 @@ function words(t: TranslateFn, status: Dead): { icon: IconName; title: string; m
             return {
                 icon: 'CircleAlert',
                 title: t('forms.public_offline_title', 'Could not reach the server'),
-                message: t('mobile.forms.fill.offline_body', 'Check your connection and try again.'),
+                message: t('forms.public_offline_load', 'Check your connection and try again.'),
             };
         case 'slow':
             return {

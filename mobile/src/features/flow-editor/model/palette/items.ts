@@ -16,8 +16,9 @@
 import { nodeDefaultLabel, nodeDesc, nodeLabel } from '../nodeDefs';
 import { FORM_PAGE_NAMES, type StepPayload } from '../scaffolds';
 import { ROUTE_STEP_KEYWORDS, SET_STEP_KEYWORDS } from '../stepDisplayName';
+import { offersAppStart } from '../triggerCatalog';
 import { defaultTriggerLabel } from '../triggerLabels';
-import type { PaletteItem } from './types';
+import type { PaletteCatalog, PaletteItem } from './types';
 
 const KEY = 'mobile.flow.palette';
 
@@ -62,9 +63,13 @@ export const SECONDARY_TRIGGERS: readonly PaletteItem[] = TRIGGERS.filter((t) =>
     (t) => ({ ...t, payload: { ...t.payload, asSecondaryTrigger: true } }),
 );
 
+export function triggersFor(catalog?: PaletteCatalog | null): readonly PaletteItem[] {
+    return offersAppStart(catalog) ? TRIGGERS : TRIGGERS.filter((item) => item.id !== 'app_event');
+}
+
 /** The triggers as offered beside the steps once an automation has one: add, or replace (and say so). */
-export function additionalTriggerItems(): PaletteItem[] {
-    return TRIGGERS.map((t) =>
+export function additionalTriggerItems(catalog?: PaletteCatalog | null): PaletteItem[] {
+    return triggersFor(catalog).map((t) =>
         CAN_BE_SECONDARY.has(t.payload.triggerKind as string)
             ? {
                 ...t, desc: 'Adds another way to start this automation', descKey: `${KEY}.trigger_adds_desc`,

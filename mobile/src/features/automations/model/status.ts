@@ -27,7 +27,7 @@ import type { TranslateFn } from '@/core/i18n';
 import { runPhase, type RunPhaseInput } from '@/shared/runs/runPhase';
 import type { IconName } from '@/shared/ui';
 
-import type { AutomationRunStep, RunStatus } from './types';
+import type { AutomationRun, AutomationRunStep, RunStatus } from './types';
 
 /** The UI kit's tones this table uses (`Tone` in shared/ui/tones.ts). */
 export type StatusTone = 'neutral' | 'success' | 'warning' | 'error' | 'pinned' | 'ai';
@@ -42,6 +42,10 @@ export interface StatusToken {
     icon: IconName;
     /** True while the run is still moving — the caller may animate or poll. */
     live: boolean;
+}
+
+export function runStatusOf(run: Pick<AutomationRun, 'status' | 'outcome'>): RunStatus {
+    return run.status === 'success' && run.outcome?.code === 'partial' ? 'partial' : run.status;
 }
 
 const TOKENS: Record<string, StatusToken> = {
@@ -62,6 +66,7 @@ const TOKENS: Record<string, StatusToken> = {
     // outcome, and never a reason to colour an automation.
     skipped: { labelKey: 'run_status.skipped', labelEn: 'Skipped', tone: 'neutral', icon: 'CircleMinus', live: false },
     // A step that DID run and found nothing to do. The one skip worth amber.
+    partial: { labelKey: 'run_status.partial', labelEn: 'Incomplete', tone: 'warning', icon: 'TriangleAlert', live: false },
     nothing_to_do: { labelKey: 'run_status.nothing_to_do', labelEn: 'Nothing to do', tone: 'warning', icon: 'TriangleAlert', live: false },
     handled_error: { labelKey: 'run_status.handled_error', labelEn: 'Recovered', tone: 'warning', icon: 'ShieldCheck', live: false },
     pinned: { labelKey: 'run_status.pinned', labelEn: 'Frozen data', tone: 'pinned', icon: 'Pin', live: false },
@@ -158,6 +163,8 @@ export const SKIP_REASONS: Readonly<Record<string, SkipGroup>> = Object.freeze({
     knowledge_write_no_kb: 'no_work',
     knowledge_write_too_long: 'no_work',
     knowledge_write_refused: 'no_work',
+    kb_query_log_no_kb: 'no_work',
+    kb_query_log_unavailable: 'no_work',
     no_service_email: 'no_work',
     no_owner_email: 'no_work',
     not_sent: 'no_work',
@@ -171,7 +178,7 @@ export const SKIP_REASONS: Readonly<Record<string, SkipGroup>> = Object.freeze({
 /** As much of a recorded step row as the status table reads. */
 export interface RunStepLike {
     status?: string | null;
-    /** The runner's code. Not persisted yet — see skipGroupOfStep. */
+    /** The runner's code. Legacy rows may not have one. */
     skippedReason?: string | null;
     output?: unknown;
 }
@@ -179,16 +186,15 @@ export interface RunStepLike {
 /**
  * Which group a recorded skip belongs to, or null when the row cannot say.
  *
- * `skippedReason` wins whenever it is there. It is not persisted yet
- * (recordRunStep has no parameter for it), so until then the row's SHAPE
- * carries the same fact: `output.disabled === true` is what the runner emits
+ * Use the stored reason if present. On older rows use the shape:
+ * `output.disabled === true` is what the runner emits
  * for a switched-off step and only for that, and `output.skipped` is a string
  * on every no-work path and on none of the others. Its PRESENCE is the signal
  * — the sentence itself is never read, because a colour decided by parsing
  * English breaks on the first rewrite or translation.
  */
 export function skipGroupOfStep(step: RunStepLike | AutomationRunStep | null | undefined): SkipGroup | null {
-    const reason = (step as RunStepLike | null)?.skippedReason;
+    const reason = step?.skippedReason;
     const known = reason ? own(SKIP_REASONS, String(reason).toLowerCase()) : undefined;
     if (known) return known;
     const output = step?.output;

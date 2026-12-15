@@ -30,6 +30,7 @@ const { isNextcloudStatusTool, executeNextcloudStatusTool } = require('./nextclo
 
 /**
  * @typedef {Partial<Express.Session> | null | undefined} NcSession
+ * @typedef {{ runScope?: import('./nextcloudFiles/webdav').FilesToolCtx['runScope'], automationId?: string | null }} NcToolExtras
  * @typedef {{ userId?: string, orgId?: string|null, session?: NcSession, runScope?: import('./nextcloudFiles/webdav').FilesToolCtx['runScope'], automationId?: string|null }} NcToolContext
  */
 
@@ -37,7 +38,7 @@ const { isNextcloudStatusTool, executeNextcloudStatusTool } = require('./nextclo
  * Sub-apps first: the generic executor (last) matches the whole broad
  * "nextcloud_*" prefix, so it must only see what no sub-app owns.
  */
-/** @type {Array<[(toolName: string) => boolean, (toolName: string, args: Record<string, unknown>, userId: string, session: NcSession, extra?: { runScope?: import('./nextcloudFiles/webdav').FilesToolCtx['runScope'] }) => Promise<unknown>]>} */
+/** @type {Array<[(toolName: string) => boolean, (toolName: string, args: Record<string, unknown>, userId: string, session: NcSession, extra?: NcToolExtras) => Promise<unknown>]>} */
 const SUB_APPS = [
     [isNextcloudCalendarTool, executeNextcloudCalendarTool],
     [isNextcloudContactsTool, executeNextcloudContactsTool],
@@ -62,7 +63,7 @@ const SUB_APPS = [
  * @param {Record<string, unknown>} toolArgs
  * @param {string} userId
  * @param {NcSession} session
- * @param {{ runScope?: import('./nextcloudFiles/webdav').FilesToolCtx['runScope'], automationId?: string | null }} [extra]
+ * @param {NcToolExtras} [extra]
  */
 async function executeNextcloudFamilyTool(toolName, toolArgs, userId, session, extra = {}) {
     for (const [isTool, execute] of SUB_APPS) {
@@ -89,7 +90,7 @@ async function executeGuardedNextcloudTool(toolName, toolArgs, context) {
     // No family matched (a nextcloud_-prefixed tool owned elsewhere) — the
     // dispatcher falls through to the families and fallbacks after this one.
     if (raw === undefined) return NOT_HANDLED;
-    return await ncScopeGuard.filterResult({ toolName, result: raw, userId, orgId, session });
+    return await ncScopeGuard.filterResult({ toolName, toolArgs, result: raw, userId, orgId, session });
 }
 
 /**

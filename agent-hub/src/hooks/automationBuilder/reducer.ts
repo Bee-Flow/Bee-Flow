@@ -10,7 +10,7 @@ import { markFirstEvent, questionsPlanIdOf, shallowDefinitionEqual, touchTurn } 
  * is the only writer of `state.dryRun`.
  */
 export interface StreamRunHooks {
-    follow: (runId: string, opts?: { kind?: 'full' | 'partial' | 'journey'; startedAt?: number | string | null }) => unknown;
+    follow: (runId: string, opts?: { kind?: 'full' | 'partial' | 'journey'; testMode?: 'dry' | 'live'; startedAt?: number | string | null }) => unknown;
     adopt: (run: DryRun | null | undefined, steps?: unknown, opts?: { merge?: boolean; fromStream?: boolean }) => void;
 }
 
@@ -306,7 +306,7 @@ export function handle(setState: Dispatch<SetStateAction<AutomationBuilderState>
             // it on a pause or an end. The stream ending early, a Stop or a
             // tool error therefore cannot leave the stub running (run-watch F6).
             const runId = data.run?.id || data.runId;
-            if (runId && runs) void runs.follow(runId, { kind: 'full', startedAt: data.run?.startedAt || data.startedAt || null });
+            if (runId && runs) void runs.follow(runId, { kind: 'full', testMode: 'dry', startedAt: data.run?.startedAt || data.startedAt || null });
             break;
         }
         case 'dryrun':

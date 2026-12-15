@@ -1,5 +1,5 @@
 import { Plus, Sparkles, Workflow } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { partitionInputs, isEmptyBinding } from './partitionInputs';
 import GenericRow from './toolInput/GenericRow';
 import MoreOptions from './toolInput/MoreOptions';
@@ -12,7 +12,10 @@ import { canonicalRefPath } from '../../../../utils/bindingHelpers.helpers';
 import { useFormMode } from '../flow/settings/formDensity';
 import { actionButtonClass, subLabelClass } from '../flow/settings/formStyles';
 import { useTranslation } from '../../../../hooks/useTranslation';
-import type { PendingRow, ToolInputFormProps } from './ToolInputForm.types';
+import { freeFieldName, replaceField } from './toolInput/fieldNames';
+import { useFieldRowIds } from './toolInput/useFieldRowIds';
+import { usePendingInputs } from './toolInput/usePendingInputs';
+import type { ToolInputFormProps } from './ToolInputForm.types';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 
 export default function ToolInputForm({
@@ -43,8 +46,8 @@ export default function ToolInputForm({
     visualValues = true,
     nameLabel = null,
     valueLabel = null,
-    namePlaceholder = 'field name',
-    valuePlaceholder = 'value',
+    namePlaceholder,
+    valuePlaceholder,
     // Offer the "write it as a formula" escape up front (full density only).
     allowRawValues = true,
     // (forEach|null) => void — lets a list pick offer "run once per row".
@@ -96,30 +99,12 @@ export default function ToolInputForm({
     // `inputs` would flash and vanish on the next save round-trip. Keeping it
     // local until it's non-empty fixes that. (Set / layer_output use
     // keepEmptyFields and persist empty named fields, so they add directly.)
-    const [pending, setPending] = useState<PendingRow[]>([]); // [{ id, key, binding }]
-    const [focusKey, setFocusKey] = useState<string | null>(null); // name input to select on mount
-    const pidRef = useRef(0);
-    const uniqueKey = (base: string = 'field') => {
-        const taken = new Set([...Object.keys(inputs || {}), ...pending.map(p => p.key)]);
-        let k = base, n = 1;
-        while (taken.has(k)) k = `${base}${++n}`;
-        return k;
-    };
-    const updatePending = (id: number, patch: Partial<PendingRow>) => setPending(p => p.map(r => (r.id === id ? { ...r, ...patch } : r)));
-    const removePending = (id: number) => setPending(p => p.filter(r => r.id !== id));
-    // Commit a local row into `inputs` once it has a key + a non-empty value.
-    // Called on blur (focus left the row) so we never remount mid-edit.
-    const commitPending = (id: number) => {
-        const row = pending.find(r => r.id === id);
-        if (!row) return;
-        const key = (row.key || '').trim();
-        if (!key || isEmptyBinding(row.binding)) return; // not ready — keep editing
-        let finalKey = key, n = 1;
-        const taken = new Set(Object.keys(inputs || {}));
-        while (taken.has(finalKey)) finalKey = `${key}${++n}`;
-        onChange?.({ ...(inputs || {}), [finalKey]: row.binding });
-        removePending(id);
-    };
+    const rows = useFieldRowIds(inputs || {});
+    const { names, pending, addPending, updatePending, removePending, commitPending } =
+        usePendingInputs(inputs || {}, Object.keys(properties || {}), onChange);
+    const [focusKey, setFocusKey] = useState<string | null>(null);
+    const uniqueKey = (base = 'field') => freeFieldName(base, names);
+
     const renderPendingRows = () => pending.map(row => (
         <div
             key={`pending-${row.id}`}
@@ -127,6 +112,12 @@ export default function ToolInputForm({
         >
             <GenericRow
                 fieldKey={row.key}
+                autoFocusName
+                siblingKeys={names}
+                onNameError={invalid => updatePending(row.id, { invalid })}
+                onAdoptPath={(path, key) => updatePending(row.id, {
+                    key, binding: isEmptyBinding(row.binding) ? { kind: 'ref', path: canonicalRefPath(path) } : row.binding,
+                })}
                 value={row.binding}
                 onChange={(b) => updatePending(row.id, { binding: b })}
                 onRename={(k) => updatePending(row.id, { key: k })}
@@ -153,11 +144,9 @@ export default function ToolInputForm({
     const renameField = (oldKey: string, newKey: string) => {
         const cleaned = String(newKey || '').trim();
         if (!cleaned || cleaned === oldKey) return;
-        const next: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(inputs || {})) {
-            next[k === oldKey ? cleaned : k] = v;
-        }
-        onChange?.(next);
+        if (names.has(cleaned)) return;
+        rows.rename(oldKey, cleaned);
+        onChange?.(replaceField(inputs, oldKey, cleaned, inputs[oldKey]));
     };
 
     const removeField = (key: string) => {
@@ -181,7 +170,7 @@ export default function ToolInputForm({
         }
         // Tool / AI inputs: hold the new row locally until it has a value, so
         // the autosave's empty-strip can't make it flash-and-vanish.
-        setPending(p => [...p, { id: ++pidRef.current, key: uniqueKey(), binding: { kind: 'literal', value: '' } }]);
+        addPending();
     };
 
     // "Add field from a previous step" (Set / layer_output only): pick an
@@ -199,7 +188,7 @@ export default function ToolInputForm({
             <button
                 type="button"
                 onClick={(e) => upstreamPicker.openPicker(e.currentTarget)}
-                className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--border-default)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]"
             >
                 <Workflow size={12} /> {t('automations.tool_input_form.add_field_from_a_previous_step', 'Add field from a previous step')}
             </button>
@@ -275,8 +264,9 @@ export default function ToolInputForm({
                         </div>
                         {extras.map(k => (
                             <GenericRow
-                                key={k}
+                                key={rows.ids.get(k) ?? k}
                                 fieldKey={k}
+                                siblingKeys={names}
                                 value={inputs[k]}
                                 visual={visualValues}
                                 allowRaw={allowRawValues}
@@ -294,7 +284,7 @@ export default function ToolInputForm({
                     <button
                         type="button"
                         onClick={addField}
-                        className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] px-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]"
                     >
                         <Plus size={12} /> {t('automations.tool_input_form.add_custom_field', 'Add custom field')}
                     </button>
@@ -315,9 +305,9 @@ export default function ToolInputForm({
             )}
             {entries.map(([k, v]) => (
                 <GenericRow
-                    key={k}
+                    key={rows.ids.get(k) ?? k}
                     fieldKey={k}
-                    siblingKeys={entries.map(([ek]) => ek).filter(ek => ek !== k)}
+                    siblingKeys={names}
                     value={v}
                     visual={visualValues}
                     nameLabel={nameLabel}
@@ -332,15 +322,10 @@ export default function ToolInputForm({
                     // value": name = last segment, value = ref to the path
                     // (only when the row's value is still empty — never
                     // clobber a configured binding).
-                    onAdoptPath={(path, suggested) => {
-                        const nextKey = suggested && !Object.prototype.hasOwnProperty.call(inputs || {}, suggested) ? suggested : `${suggested || 'field'}_2`;
-                        const cur = (inputs || {})[k];
-                        const next: Record<string, unknown> = {};
-                        for (const [ek, ev] of Object.entries(inputs || {})) {
-                            if (ek === k) next[nextKey] = isEmptyBinding(cur) ? { kind: 'ref', path: canonicalRefPath(path) } : ev;
-                            else next[ek] = ev;
-                        }
-                        onChange?.(next);
+                    onAdoptPath={(path, nextKey) => {
+                        const binding = isEmptyBinding(v) ? { kind: 'ref', path: canonicalRefPath(path) } : v;
+                        rows.rename(k, nextKey);
+                        onChange?.(replaceField(inputs, k, nextKey, binding));
                     }}
                     onRemove={() => removeField(k)}
                     onFocusField={onFocusField}
@@ -350,11 +335,12 @@ export default function ToolInputForm({
             ))}
             {renderPendingRows()}
             {allowExtraFields && (
-                <div className="flex items-center gap-3 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
                     <button
                         type="button"
+                        data-editor-entry={entries.length === 0 && keepEmptyFields ? true : undefined}
                         onClick={addField}
-                        className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] px-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]"
                     >
                         <Plus size={12} /> {t('automations.tool_input_form.add_field', 'Add field')}
                     </button>

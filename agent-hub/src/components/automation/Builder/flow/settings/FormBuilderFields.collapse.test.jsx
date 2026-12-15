@@ -19,6 +19,7 @@ describe('FormBuilderFields: collapsible questions', () => {
         render(<Controlled initial={form([q('a', 'Alpha', { required: true }), q('b', 'Beta', { type: 'email' })])} />);
         expect(screen.queryByLabelText('Question 1 label')).toBeNull();
         expect(screen.getByText('Alpha')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Expand question 1 Alpha Short text required' })).toBeTruthy();
         expect(screen.getByText('Email')).toBeTruthy();
         expect(screen.getAllByTestId('required-badge')).toHaveLength(1);
         // The row actions stay reachable while collapsed.
@@ -29,9 +30,9 @@ describe('FormBuilderFields: collapsible questions', () => {
     it('expands a question when its row is clicked, and collapses it again', async () => {
         const user = userEvent.setup();
         render(<Controlled initial={form([q('a', 'Alpha')])} />);
-        await user.click(screen.getByLabelText('Expand question 1'));
+        await user.click(screen.getByRole('button', { name: /^Expand question 1\b/ }));
         expect(screen.getByLabelText('Question 1 label')).toBeTruthy();
-        await user.click(screen.getByLabelText('Collapse question 1'));
+        await user.click(screen.getByRole('button', { name: /^Collapse question 1\b/ }));
         expect(screen.queryByLabelText('Question 1 label')).toBeNull();
     });
 
@@ -56,7 +57,7 @@ describe('FormBuilderFields: collapsible questions', () => {
     it('keeps the open state with the question when it moves', async () => {
         const user = userEvent.setup();
         render(<Controlled initial={form([q('a', 'Alpha'), q('b', 'Beta')])} />);
-        await user.click(screen.getByLabelText('Expand question 1'));
+        await user.click(screen.getByRole('button', { name: /^Expand question 1\b/ }));
         await user.click(screen.getAllByLabelText('Move question down')[0]);
         // Alpha is now second and still open.
         expect(screen.getByLabelText('Question 2 label')).toHaveProperty('value', 'Alpha');
@@ -81,7 +82,9 @@ describe('FormBuilderFields: editor and test bar props', () => {
         const onTestForm = vi.fn();
         render(<FormBuilderFields form={form([q('a', 'Alpha')])} onChange={() => {}} onTestSubmit={async () => {}} onTestForm={onTestForm} />);
         expect(screen.queryByTestId('form-preview')).toBeNull();
-        await user.click(screen.getByText('Test this form'));
+        const testButton = screen.getByRole('button', { name: 'Test this form' });
+        expect(testButton.className).toContain('text-[var(--accent-primary-fg)]');
+        await user.click(testButton);
         expect(onTestForm).toHaveBeenCalled();
     });
 });

@@ -77,7 +77,7 @@ test('a cron that does not parse blocks activation, and warns while it is being 
 });
 
 test('nonsense in the cron field is rejected too, not just the wrong field count', () => {
-    for (const cron of ['every monday', '* * * * bananas', '0 0 * * */0']) {
+    for (const cron of ['every monday', '* * * * bananas', '0 0 * * */0', '99 * * * *', '0 9 * * 1,8']) {
         const r = validateDefinition(defWithTrigger({ id: 'trg', kind: 'schedule', schedule: { cron } }));
         assert.ok(r.errors.some(e => e.code === 'trigger.schedule_cron_invalid'),
             `cron ${JSON.stringify(cron)} should be rejected, got ${JSON.stringify(codesOf(r))}`);
@@ -85,11 +85,7 @@ test('nonsense in the cron field is rejected too, not just the wrong field count
 });
 
 test('a cron that PARSES but can never come round is caught as well', () => {
-    // parseCron drops out-of-range values rather than rejecting them ("99"
-    // leaves an EMPTY minute set) and 31 February is legal syntax. Both parse
-    // clean and both give nextRunAt null — the automation would sit active with
-    // next_run_at NULL and never run once.
-    for (const cron of ['99 * * * *', '0 0 31 2 *']) {
+    for (const cron of ['0 0 31 2 *', '0 0 31 4 *']) {
         const def = defWithTrigger({ id: 'trg', kind: 'schedule', schedule: { cron } });
         const strict = validateDefinition(def);
         assert.equal(strict.ok, false, `${cron} must not activate`);

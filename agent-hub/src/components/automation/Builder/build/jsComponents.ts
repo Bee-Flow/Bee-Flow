@@ -1,3 +1,4 @@
+import type { SaveStepPatch } from '../ndv/useStepPatchSave';
 import type { ComponentType, ReactNode, RefAttributes } from 'react';
 import type { AssistantField } from '../useBuilderShellState';
 import type { AddStepPayload, AddStepOptions, Position } from './addStepModel';
@@ -10,7 +11,6 @@ import AutomationSummaryJs from '../chat/AutomationSummary';
 import MessageBubbleJs from '../chat/MessageBubble';
 import PlanReviewJs from '../chat/PlanReview';
 import ProposalCardJs from '../chat/ProposalCard';
-import RunProgressBannerJs from '../chat/RunProgressBanner';
 import WorkModePickerJs from '../chat/WorkModePicker';
 import DiagramPaneJs from '../DiagramPane';
 import AddStepMenuJs from '../flow/AddStepMenu';
@@ -25,7 +25,8 @@ type Callback<A extends unknown[] = []> = ((...args: A) => void) | null;
 export interface DiagramHandle {
     getCenter?: () => Position | null;
     focusStep?: (stepId: string) => void;
-    revealAddedStep?: (stepId: string) => void;
+    revealAddedStep?: (stepId: string, target?: 'open' | 'add') => void;
+    returnToStep?: (stepId: string) => void;
 }
 
 /** The canvas props BuildTab passes (DiagramPane documents each one). */
@@ -114,6 +115,7 @@ export const NodeDetailView = NodeDetailViewJs as unknown as ComponentType<{
     rootDefinition?: FlowDefinition | null;
     automation?: unknown;
     blocksCatalog?: unknown[];
+    onPatchStep?: SaveStepPatch;
     onSaveStep: (def: FlowDefinition) => unknown;
     onRenameBinding?: unknown;
     onInsertStepBefore?: unknown;
@@ -145,8 +147,6 @@ export const MessageBubble = MessageBubbleJs;
 export const ProposalCard = ProposalCardJs;
 
 export const PlanReview = PlanReviewJs;
-
-export const RunProgressBanner = RunProgressBannerJs;
 
 export const WorkModePicker = WorkModePickerJs;
 

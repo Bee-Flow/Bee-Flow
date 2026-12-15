@@ -82,3 +82,40 @@ test('accounts that cannot be read are a failure (the polling pass escalates it)
     w.results.nextcloud_mail_list_accounts = { error: 'Nextcloud Mail is not installed' };
     await assert.rejects(pollNextcloudMail(w.ctx, w.sub, {}), /Mail is not installed/);
 });
+
+test('a confirmed empty inbox anchors at zero and delivers its first message once', async () => {
+    const w = world({ accounts: [{ id: 3 }] });
+    await pollNextcloudMail(w.ctx, w.sub, {});
+    assert.deepEqual(JSON.parse(String(w.sub.lastCursor)), { boxes: { 12: 0 } });
+    w.results.nextcloud_mail_search = { messages: [msg(1)] };
+    const fresh = await pollNextcloudMail(w.ctx, w.sub, {});
+    assert.deepEqual(fresh.map(m => m.messageId), [1]);
+    assert.deepEqual(await pollNextcloudMail(w.ctx, w.sub, {}), []);
+    w.results.nextcloud_mail_search = { messages: [] };
+    await pollNextcloudMail(w.ctx, w.sub, {});
+    assert.deepEqual(JSON.parse(String(w.sub.lastCursor)), { boxes: { 12: 1 } });
+});
+
+test('a failed or invalid mailbox response cannot mark unread mail as already seen', async () => {
+    for (const [operation, bad] of [
+        ['nextcloud_mail_list_mailboxes', { error: 'no access' }],
+        ['nextcloud_mail_search', { error: 'no access' }],
+        ['nextcloud_mail_search', { count: 0 }],
+        ['nextcloud_mail_search', { messages: [{ id: 0 }, msg(45)] }],
+    ]) {
+        const w = world({ accounts: [{ id: 3 }] });
+        w.sub.lastCursor = JSON.stringify({ boxes: { 12: 41 } });
+        w.results[String(operation)] = bad;
+        await assert.rejects(pollNextcloudMail(w.ctx, w.sub, {}));
+        assert.equal(w.writes.length, 0);
+    }
+});
+
+test('do not commit another mailbox cursor over an unverified concurrent push', async () => {
+    const w = world({ accounts: [{ id: 3 }], messages: [msg(9)] });
+    w.sub.lastCursor = JSON.stringify({ boxes: { 12: 8 } });
+    const store = w.ctx.store();
+    w.ctx.store = () => ({ ...store, getSubscription: async () => { throw new Error('unavailable'); } });
+    await assert.rejects(pollNextcloudMail(w.ctx, w.sub, {}));
+    assert.equal(w.writes.length, 0);
+});

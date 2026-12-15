@@ -1041,7 +1041,7 @@ function layerGraph(overrides = {}) {
     let r = validateDefinition(def);
     assert.ok(!r.warnings.some(w => w.code === 'http_request.auth_connection_unknown'), 'no catalog → check skipped');
     r = validateDefinition(def, { knownConnectionIds: new Set(['c-known']) });
-    assert.strictEqual(r.ok, true, 'unknown credential is a warning (activation stays possible)');
+    assert.strictEqual(r.ok, true, 'the pure pass warns, the live gate promotes it to an error');
     assert.ok(r.warnings.some(w => w.code === 'http_request.auth_connection_unknown'), 'unknown id flagged when a catalog is provided');
     r = validateDefinition(def, { knownConnectionIds: new Set(['c-unknown']) });
     assert.ok(!r.warnings.some(w => w.code === 'http_request.auth_connection_unknown'), 'accessible id not flagged');

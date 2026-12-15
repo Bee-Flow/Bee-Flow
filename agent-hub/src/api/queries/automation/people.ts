@@ -6,6 +6,8 @@
 // `authFetch` rather than `apiClient`, like the other automation reads: the
 // callers render a failure as a sentence, and the tests mock `authFetch`.
 
+import { useMemo } from 'react';
+import useDebouncedValue from '@/hooks/useDebouncedValue';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_BASE, authFetch } from '@/utils/helpers';
 import { logger } from '@/utils/logger';
@@ -26,6 +28,7 @@ export interface Share {
 }
 
 export interface AutomationShares {
+    sharesRevision?: string;
     owner: { userId: string; name: string } | null;
     shares: Share[];
     runsAs: { userId: string; name: string } | null;
@@ -48,7 +51,7 @@ export const ROLES: readonly ShareRole[] = ['run', 'view', 'edit'];
 
 const automationPeopleKeys = {
     shares: (id: string) => ['automation-people', 'shares', id] as const,
-    directory: (id: string) => ['automation-people', 'directory', id] as const,
+    directory: (id: string, query = '') => ['automation-people', 'directory', id, query] as const,
 };
 
 /** A failed call that carries the server's error code (`feature_locked`, …). */
@@ -97,9 +100,14 @@ function parseShares(body: unknown): AutomationShares {
             ...(o.missing === true ? { missing: true } : {}),
         });
     }
+    // A partial or malformed list must never become the basis of a full replacement.
+    if (!Array.isArray(raw.shares) || shares.length !== raw.shares.length || !person(raw.owner)) {
+        throw new PeopleRequestError(502, 'invalid_shares');
+    }
     const flag = (v: unknown) => (typeof v === 'boolean' ? v : null);
     return {
         owner: person(raw.owner), shares, runsAs: person(raw.runsAs),
+        sharesRevision: str(raw.sharesRevision) || undefined,
         canManage: flag(raw.canManage), sharingAvailable: flag(raw.sharingAvailable),
     };
 }
@@ -124,7 +132,7 @@ async function fetchShares(id: string, signal?: AbortSignal): Promise<Automation
     return parseShares(await res.json());
 }
 
-async function saveShares(id: string, shares: Share[]): Promise<AutomationShares> {
+async function saveShares(id: string, shares: Share[], expectedSharesRevision?: string): Promise<AutomationShares> {
     // A person or group that no longer exists would make the server refuse
     // the whole list (share_user_unknown), so every later change would fail.
     const body = shares
@@ -133,7 +141,7 @@ async function saveShares(id: string, shares: Share[]): Promise<AutomationShares
     const res = await authFetch(`${BASE}/${encodeURIComponent(id)}/shares`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ shares: body }),
+        body: JSON.stringify({ shares: body, expectedSharesRevision }),
     });
     if (!res.ok) throw await failure(res);
     return parseShares(await res.json());
@@ -146,11 +154,11 @@ export interface TransferResult {
     warnings: string[];
 }
 
-async function transferOwner(id: string, userId: string): Promise<TransferResult> {
+async function transferOwner(id: string, userId: string, expectedSharesRevision?: string): Promise<TransferResult> {
     const res = await authFetch(`${BASE}/${encodeURIComponent(id)}/transfer-owner`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId }),
+        body: JSON.stringify({ userId, expectedSharesRevision }),
     });
     if (!res.ok) throw await failure(res);
     const body = obj(await res.json().catch(() => null));
@@ -171,35 +179,43 @@ export function useAutomationShares(id: string | null | undefined, { enabled = t
     });
 }
 
+function useGrantChanges(id: string) {
+    const qc = useQueryClient();
+    const queryKey = automationPeopleKeys.shares(id);
+    return {
+        onMutate: () => qc.cancelQueries({ queryKey }),
+        onError: (error: PeopleRequestError) => {
+            if ([403, 404, 409].includes(error.status)) void qc.invalidateQueries({ queryKey });
+        },
+    };
+}
+
 export function useSaveShares(id: string) {
     const qc = useQueryClient();
-    return useMutation<AutomationShares, PeopleRequestError, Share[]>({
-        mutationFn: (shares) => saveShares(id, shares),
+    return useMutation<AutomationShares, PeopleRequestError, { shares: Share[]; revision?: string }>({
+        ...useGrantChanges(id),
+        mutationFn: ({ shares, revision }) => saveShares(id, shares, revision),
         onSuccess: (data) => { qc.setQueryData(automationPeopleKeys.shares(id), data); },
     });
 }
 
-export function useTransferOwner(id: string, { onDone }: { onDone?: (result: TransferResult) => void } = {}) {
+export function useTransferOwner(id: string, onDone: (result: TransferResult) => void) {
     const qc = useQueryClient();
-    return useMutation<TransferResult, PeopleRequestError, string>({
-        mutationFn: (userId) => transferOwner(id, userId),
+    return useMutation<TransferResult, PeopleRequestError, { userId: string; revision?: string }>({
+        ...useGrantChanges(id),
+        mutationFn: ({ userId, revision }) => transferOwner(id, userId, revision),
         onSuccess: (result) => {
             void qc.invalidateQueries({ queryKey: automationPeopleKeys.shares(id) });
-            onDone?.(result);
+            onDone(result);
         },
     });
 }
 
 // ── People and groups to pick from ─────────────────────────────────────────
 //
-// The directory is read ONCE and filtered on the client: an org has tens to
-// hundreds of members, and a picker that waits on the network per keystroke
-// feels broken. `GET /api/automation/:id/principals` is the automation-scoped
-// list (the automation's organisation, `{ users: [{ id, name }], groups: [{ id,
-// name, memberCount }] }`) anyone who may view the automation can read. A server
-// without it answers 404; then `GET /api/automation/approvals/directory` (the
-// caller's organisation, behind the approvals licence) and finally the admin
-// lists (`/auth/users`, `/auth/groups`, admin only) stand in.
+// Only the automation's own directory is authoritative. Names are filtered
+// locally for up to 500 people. Larger organisations search all eligible
+// accounts on the server, without fetching one page per letter typed.
 
 function toUser(v: unknown): Principal | null {
     const o = obj(v);
@@ -226,41 +242,45 @@ function parseDirectory(body: unknown): Principal[] {
     return [...groups, ...users].filter((p): p is Principal => !!p);
 }
 
-async function readList(url: string, signal?: AbortSignal): Promise<unknown[]> {
-    try {
-        const res = await authFetch(url, { signal });
-        if (!res.ok) return [];
-        const body = await res.json();
-        return Array.isArray(body) ? body : [];
-    } catch {
-        return [];
-    }
+async function fetchDirectory(automationId: string, query: string, signal?: AbortSignal) {
+    const suffix = query ? `?q=${encodeURIComponent(query)}` : '';
+    const res = await authFetch(`${BASE}/${encodeURIComponent(automationId)}/principals${suffix}`, { signal });
+    if (!res.ok) throw await failure(res);
+    const body = obj(await res.json());
+    if (!Array.isArray(body.users) || !Array.isArray(body.groups)) throw new PeopleRequestError(502, 'invalid_directory');
+    return { rows: parseDirectory(body), more: body.moreUsers === true };
 }
 
-async function fetchDirectory(automationId: string, signal?: AbortSignal): Promise<Principal[]> {
-    const own = await authFetch(`${BASE}/${encodeURIComponent(automationId)}/principals`, { signal });
-    if (own.ok) return parseDirectory(await own.json());
-    if (own.status !== 404) return [];
-    const res = await authFetch(`${BASE}/approvals/directory`, { signal });
-    if (res.ok) {
-        const body = obj(await res.json());
-        return parseDirectory({ users: body.members ?? body.users, groups: body.groups });
-    }
-    const [users, groups] = await Promise.all([
-        readList(`${API_BASE}/auth/users`, signal),
-        readList(`${API_BASE}/auth/groups`, signal),
-    ]);
-    return parseDirectory({ users, groups });
-}
-
-export function usePeopleDirectory(automationId: string | null | undefined, { enabled = true }: { enabled?: boolean } = {}) {
+function useDirectoryPage(id: string, query: string, enabled: boolean) {
     return useQuery({
-        queryKey: automationPeopleKeys.directory(automationId || ''),
-        queryFn: ({ signal }) => fetchDirectory(automationId as string, signal),
-        enabled: enabled && !!automationId,
-        staleTime: 5 * 60_000,
+        queryKey: automationPeopleKeys.directory(id, query),
+        queryFn: ({ signal }) => fetchDirectory(id, query, signal),
+        enabled: enabled && !!id,
+        staleTime: 60_000,
         retry: false,
     });
+}
+
+function directoryResults(first: Principal[] | undefined, term: string, matching?: Principal[]) {
+    if (!first) return [];
+    if (!term) return first;
+    if (!matching) return [];
+    return [...first.filter(p => p.type === 'group'), ...matching];
+}
+
+export function usePeopleDirectory(id: string | null | undefined, { enabled = true, query = '' }: { enabled?: boolean; query?: string } = {}) {
+    const scope = id || '';
+    const first = useDirectoryPage(scope, '', enabled);
+    const term = first.data?.more ? query.trim().slice(0, 200) : '';
+    const debounced = useDebouncedValue(term, 200);
+    const filter = !!term && term === debounced;
+    const search = useDirectoryPage(scope, filter ? term : '', enabled && filter);
+    const isError = first.isError || (filter && search.isError);
+    const data = useMemo(() => isError ? [] : directoryResults(first.data?.rows, term, filter ? search.data?.rows : undefined),
+        [first.data, term, filter, search.data, isError]);
+    const isLoading = term ? !filter || search.isLoading : first.isLoading;
+    const retry = () => void (first.isError ? first : search).refetch();
+    return { data, isLoading, isError, retry };
 }
 
 /** How many people and groups the picker lists at once, typed or not. */

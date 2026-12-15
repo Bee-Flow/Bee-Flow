@@ -1166,6 +1166,9 @@
     "GET /api/automation/:id/readiness": {
       "gate": "auth"
     },
+    "GET /api/automation/:id/run-start": {
+      "gate": "auth"
+    },
     "GET /api/automation/:id/runs": {
       "gate": "auth"
     },
@@ -1242,13 +1245,25 @@
       "gate": "auth"
     },
     "GET /api/automation/builder/session/:automationId": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_automations"
+      ]
     },
     "GET /api/automation/builder/suggest/last": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_automations"
+      ]
     },
     "GET /api/automation/builder/suggest/sources": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_automations"
+      ]
     },
     "GET /api/automation/by-agent/:agentId/automation-ids": {
       "gate": "auth"
@@ -5527,41 +5542,88 @@
       "gate": "auth"
     },
     "POST /api/automation/builder/code/assist": {
-      "gate": "middleware",
-      "via": "requireAuth,requireAutomationsBeta"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_automations"
+      ]
     },
     "POST /api/automation/builder/feedback": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_automations"
+      ]
     },
     "POST /api/automation/builder/label-steps": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_automations"
+      ]
     },
     "POST /api/automation/builder/layer-agent": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_automations"
+      ]
     },
     "POST /api/automation/builder/map-json-fields": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_automations"
+      ]
     },
     "POST /api/automation/builder/route-rules": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_automations"
+      ]
     },
     "POST /api/automation/builder/session/:automationId/review": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_automations"
+      ]
     },
     "POST /api/automation/builder/stream": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_automations"
+      ]
     },
     "POST /api/automation/builder/suggest": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_automations"
+      ]
     },
     "POST /api/automation/builder/suggest-mappings": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_automations"
+      ]
     },
     "POST /api/automation/builder/summarise-layer": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_automations"
+      ]
     },
     "POST /api/automation/builder/topic-preview": {
-      "gate": "auth"
+      "gate": "permission",
+      "anyOf": [
+        "all",
+        "use_automations"
+      ]
     },
     "POST /api/automation/code/analyze": {
       "gate": "auth"
@@ -5579,7 +5641,7 @@
     },
     "POST /api/automation/events/msgraph": {
       "gate": "handler",
-      "via": "mount"
+      "via": "mount,handler"
     },
     "POST /api/automation/events/nextcloud": {
       "gate": "handler",

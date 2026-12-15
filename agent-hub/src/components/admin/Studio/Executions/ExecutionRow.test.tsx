@@ -22,7 +22,7 @@ function renderRow(row: RunLogRow) {
     const cancelRun = vi.fn().mockResolvedValue({});
     const patchRow = vi.fn();
     const api = { cancelRun, retryRun: vi.fn(), approveRun: vi.fn(), approveStep: vi.fn() } as unknown as Api;
-    render(<ExecutionRow run={row} isGlobal api={api} patchRow={patchRow} refresh={vi.fn()} onOpen={vi.fn()} />);
+    render(<ExecutionRow run={row} confirmRetry={async () => false} isGlobal api={api} patchRow={patchRow} refresh={vi.fn()} onOpen={vi.fn()} />);
     return { cancelRun, patchRow };
 }
 

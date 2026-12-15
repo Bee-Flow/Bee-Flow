@@ -160,12 +160,8 @@ test('answering the page continues the run and closes the parent out', async () 
     assert.deepStrictEqual(calls.resume[0].opts.decision, { address: 'Dorpsstraat 1', call: null });
     assert.strictEqual(calls.resume[0].opts.userId, 'user1');
 
-    // The parent must not be left in awaiting_form: the reaper would later flip
-    // a page that WAS answered to a "FormExpired" error.
-    const finalise = calls.updateRun.find(u => u.id === 'run1');
-    assert.ok(finalise, 'the parent run was never closed out');
-    assert.strictEqual(finalise.updates.status, 'success');
-    assert.match(finalise.updates.summary, /run2/);
+    assert.strictEqual(calls.resume[0].opts.claimFormPage, true, 'the child must atomically complete the form page');
+    assert.deepStrictEqual(calls.updateRun, [], 'no independent write can overwrite a concurrent cancellation');
 });
 
 test('answers are coerced against the declaration — a bad one is refused, nothing resumes', async () => {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react';
+import { keyboardOwnedElsewhere } from './keyboardScope';
 import { flowPosition } from './flow/flowOrder';
 import type { FlowDefinition, FlowStep } from './flow/types';
 
@@ -53,7 +54,8 @@ export default function useNdvNavigation({ definition, step, onNavigate, onClose
     // arrows keep belonging to whichever field has focus.
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') { e.stopPropagation(); onClose?.(); return; }
+            if (keyboardOwnedElsewhere(e)) return;
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose?.(); return; }
             if (!canNavigate || !e.altKey || e.ctrlKey || e.metaKey) return;
             if (e.key === 'ArrowLeft' && position.prevId) { e.preventDefault(); e.stopPropagation(); goPrev(); }
             else if (e.key === 'ArrowRight' && position.nextId) { e.preventDefault(); e.stopPropagation(); goNext(); }

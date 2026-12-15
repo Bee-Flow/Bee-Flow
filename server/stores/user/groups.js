@@ -3,14 +3,47 @@
 
 const { run, getOne, getAll } = require('../../db');
 const { initDB } = require('./schema');
-const { dynamicUpdate, parseJSON } = require('./shared');
+const { dynamicUpdate, parseJSON, grantIds } = require('./shared');
 const log = require('../../telemetry/log');
 const { isMissingTable } = require('../../utils/isMissingTable');
 const { toImageLimits } = require('../../core/entitlements/imageLimit.mts');
 
 // ── Groups ─────────────────────────────
-async function getAllGroups() {
+// Membership fan-out (e.g. approval notifications) has no use for a person's
+// profile. Keep the two columns needed for the defensive JSON parsing in JS.
+async function getActiveGroupMemberships() {
     await initDB();
+    return getAll(`SELECT id, groups FROM users WHERE (status IS NULL OR status IN ('', 'active'))
+        AND groups IS NOT NULL AND groups <> '[]' AND groups <> '' ORDER BY id`);
+}
+
+/**
+ * @param {{accessIds?: unknown, integrationGroupIds?: unknown}} [options]
+ * Project grants or integration restrictions for the current memberships.
+ * An empty selection must never fall through to a directory read.
+ */
+async function getAllGroups(options = {}) {
+    await initDB();
+    if (options && 'integrationGroupIds' in options) {
+        const ids = grantIds(options.integrationGroupIds);
+        if (!ids.length) return [];
+        const rows = await getAll(
+            'SELECT id, disabled_integrations FROM groups WHERE id = ANY($1::text[])', [ids]);
+        return rows.map(g => ({ id: g.id, disabled_integrations: parseJSON(g.disabled_integrations, []) }));
+    }
+    if (options && 'accessIds' in options) {
+        const ids = grantIds(options.accessIds);
+        if (!ids.length) return [];
+        const grants = await getAll(
+            `SELECT id, "organizationId", "orgRole", permissions, roles, granted_capabilities
+               FROM groups WHERE id = ANY($1::text[])`, [ids]);
+        return grants.map(g => ({
+            ...g,
+            permissions: parseJSON(g.permissions, []),
+            roles: parseJSON(g.roles, []),
+            granted_capabilities: parseJSON(g.granted_capabilities, []),
+        }));
+    }
     const rows = await getAll('SELECT * FROM groups');
     return rows.map(g => ({
         ...g,
@@ -211,5 +244,5 @@ async function initDefaultGroups() {
 initDefaultGroups().catch(err => log.error('[UserStore] initDefaultGroups error:', err.message));
 
 module.exports = {
-    getAllGroups, getGroup, getCostLimitInputs, getImageLimitInputs, createGroup, updateGroup, deleteGroup, getGroupByAzureId, getUserByAzureId,
+    getAllGroups, getGroup, getActiveGroupMemberships, getCostLimitInputs, getImageLimitInputs, createGroup, updateGroup, deleteGroup, getGroupByAzureId, getUserByAzureId,
 };

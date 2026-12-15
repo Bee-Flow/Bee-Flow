@@ -24,6 +24,7 @@
 import { onCLS, onINP, onLCP, onFCP, onTTFB } from 'web-vitals';
 import type { Metric } from 'web-vitals';
 import { APP_BUILD_SHA } from './appVersion';
+import { redactAutomationLinks } from '../shared/telemetry/automationLinks.mts';
 import { isPublicMarketingPath } from './cmsPublicRouting';
 import { apiUrl } from '../api/typedRequest';
 import { consentAccepted } from '../marketing/components/consent';
@@ -49,7 +50,7 @@ function send(metric: Metric): void {
         id: metric.id,
         rating: metric.rating,
         navigationType: metric.navigationType,
-        url: typeof window !== 'undefined' ? window.location.pathname : '',
+        url: typeof window !== 'undefined' ? redactAutomationLinks(window.location.pathname) : '',
         at: new Date().toISOString(),
         buildSha: APP_BUILD_SHA,
     });

@@ -21,12 +21,11 @@ const { fallback } = require('../../utils/bestEffort');
 
 /**
  * Throws when `step.tool` is no longer in the user's CURRENT allowed tool set.
- * Caches the set on `ctx.allowedToolNames` (null = lookup failed for a
- * read-only tool; skip the check for the rest of the run). With `inputs`, a
+ * Cache only a verified catalog on `ctx.allowedToolNames`. With `inputs`, a
  * nextcloud_request step is also held to the app switch of the Nextcloud app
  * its path reaches (assertNcRequestAppsOn).
  */
-async function assertStepToolPermitted(step, ctx, sideEffect, deps, inputs = undefined) {
+async function assertStepToolPermitted(step, ctx, deps, inputs = undefined) {
     // Defense-in-depth permission check. The catalog filter that the
     // builder used at design-time may be out of date by the time a
     // scheduled automation fires (org admin disabled the integration,
@@ -44,14 +43,15 @@ async function assertStepToolPermitted(step, ctx, sideEffect, deps, inputs = und
             const r = await permittedCatalog(ctx, getIntegrationTools, { automationStep: true, lend: true });
             ctx.allowedToolNames = new Set((r.tools || []).map(t => t?.function?.name).filter(Boolean));
         } catch (e) {
-            // If we can't resolve the catalog, fail closed for side-effects
-            // and pass-through for read-only tools.
+            // A read can disclose data, including from a disabled Nextcloud
+            // app. Never send the request without a verified grant.
             log.warn(`[AutomationRunner] Permission catalog lookup failed: ${/** @type {Error} */ (e).message}`);
-            if (sideEffect) throw new Error('Could not verify your permission for this tool. The automation has been paused — please re-open it after refreshing your permissions.');
-            ctx.allowedToolNames = null; // sentinel — skip subsequent checks this run
+            throw Object.assign(new Error('Could not verify your permission for this tool. Try again when the connection is restored.'), {
+                stepErrorCode: 'permission_check_failed',
+            });
         }
     }
-    if (ctx.allowedToolNames && !ctx.allowedToolNames.has(step.tool)) {
+    if (!ctx.allowedToolNames.has(step.tool)) {
         // "Not in your allowed set" has two very different causes. A built-in
         // step type here means the step names something that was never a tool
         // (an AI builder passed it to builder_add_action), and no admin toggle
@@ -76,7 +76,7 @@ async function assertStepToolPermitted(step, ctx, sideEffect, deps, inputs = und
         err.stepErrorCode = 'tool_not_permitted';
         throw err;
     }
-    if (step.tool === 'nextcloud_request' && ctx.allowedToolNames && inputs) assertNcRequestAppsOn(ctx.allowedToolNames, inputs);
+    if (step.tool === 'nextcloud_request' && inputs) assertNcRequestAppsOn(ctx.allowedToolNames, inputs);
 }
 
 /**

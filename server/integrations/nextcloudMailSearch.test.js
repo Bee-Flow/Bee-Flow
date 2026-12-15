@@ -29,6 +29,21 @@ function fakeFetch(handler) {
     return { calls, fetch };
 }
 
+test('an incremental poll keeps its boundary through a busy sync and accepts an empty delta', async () => {
+    let busy = true;
+    const { calls, fetch } = fakeFetch(() => {
+        if (busy) { busy = false; return json(202, {}); }
+        return json(200, { newMessages: [] });
+    });
+    const result = await fetchMailSearch({ mailboxId: 3, pollAfterId: 45, limit: 75 },
+        { baseUrl: BASE, fetch }, { wait: noWait });
+    assert.deepStrictEqual(calls.map(c => c.method), ['POST', 'POST']);
+    for (const call of calls) assert.deepStrictEqual(JSON.parse(String(call.body)), {
+        ids: [45], lastMessageTimestamp: null, init: false, sortOrder: 'newest', view: 'singleton',
+    });
+    assert.deepStrictEqual(result.body, { newMessages: [] });
+});
+
 test('the tool searches the message cache with the filter, not the locking /sync endpoint', async () => {
     const { out, calls } = await run(executeNextcloudMailTool, 'nextcloud_mail_search', { mailboxId: 85, query: 'Azure AD', limit: 10 },
         async () => json(200, [{ databaseId: 9, subject: 'Azure AD sign-in' }]));

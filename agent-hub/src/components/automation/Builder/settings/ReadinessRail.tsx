@@ -4,7 +4,7 @@ import { useAiActCheck } from '@/api/queries/automation/aiActCheck';
 import AiActAutoCard from './AiActAutoCard';
 import { aiActVisible, canRecordAiAct } from './AiActSection';
 import type { SettingsAutomation } from './settingsUi';
-import { ReadinessChecklist, readinessItems } from './ReadinessChecklist';
+import { ReadinessChecklist, readinessItems, type ReadinessActions } from './ReadinessChecklist';
 
 export { agoText } from './ReadinessChecklist';
 
@@ -14,7 +14,7 @@ function RailStatus({ saved, loading, failed }: { saved: boolean; loading: boole
     if (!saved) text = t('automations.ready.unsaved', 'Save the automation first.');
     else if (loading) text = t('automations.ready.loading', 'Checking…');
     else if (failed) text = t('automations.ready.error', 'Could not check right now.');
-    return text ? <p className="text-[var(--text-tertiary)]">{text}</p> : null;
+    return text ? <p className="text-[var(--text-secondary)]">{text}</p> : null;
 }
 
 /**
@@ -22,9 +22,8 @@ function RailStatus({ saved, loading, failed }: { saved: boolean; loading: boole
  * checking or has a question, the "Ready to activate?" checklist from GET
  * /:id/readiness.
  */
-export default function ReadinessRail({ automation, onOpenSection, extrasClassName = 'contents' }: {
+export default function ReadinessRail({ automation, onOpenSection, onReview, extrasClassName = 'contents' }: ReadinessActions & {
     automation: SettingsAutomation | null;
-    onOpenSection?: (section: string) => void;
     /**
      * Classes for the parts beyond the checklist (the AI Act card). The
      * Settings page hides them while the rail shares a column with the table
@@ -38,22 +37,30 @@ export default function ReadinessRail({ automation, onOpenSection, extrasClassNa
     // save refetches the checklist (readinessStamp).
     const stamp = readinessStamp(automation);
     const readiness = useReadiness(id, stamp);
-    const r = readiness.data;
+    const r = readiness.isError ? undefined : readiness.data;
     const showAiAct = !!id && aiActVisible(r);
     const check = useAiActCheck(showAiAct ? id : null, stamp);
 
     return (
-        <div className="flex flex-col gap-3 text-xs text-[var(--text-primary)]" data-testid="readiness-rail">
+        <div className="flex flex-col gap-3 text-[13px] text-[var(--text-primary)]" data-testid="readiness-rail">
             {showAiAct && (
                 <div className={extrasClassName}>
                     <AiActAutoCard variant="rail" automationId={id as string} stamp={stamp} canEdit={canRecordAiAct(automation)} />
                 </div>
             )}
 
-            <div className="p-3.5 rounded-xl bg-[var(--bg-secondary)] flex flex-col gap-2">
-                <h3 className="font-semibold">{t('automations.ready.title', 'Ready to activate?')}</h3>
+            <div className="p-4 rounded-xl bg-[var(--bg-card)] border border-[var(--border-default)] flex flex-col gap-2">
+                <h2 className="text-sm font-semibold">
+                    {automation?.version
+                        ? t('automation_canvas.checklist_version', 'Checks for v{version}', { version: automation.version })
+                        : t('automation_canvas.checklist', 'Publication checks')}
+                </h2>
                 <RailStatus saved={!!id} loading={readiness.isLoading} failed={readiness.isError} />
-                {r && <ReadinessChecklist items={readinessItems(r, t, check.data)} onOpenSection={onOpenSection} />}
+                {readiness.isError && (
+                    <button type="button" className="self-start underline underline-offset-2 font-medium" disabled={readiness.isFetching}
+                        onClick={() => { void readiness.refetch(); }}>{t('automation_canvas.check_again', 'Check again')}</button>
+                )}
+                {r && <ReadinessChecklist items={readinessItems(r, t, check.data, automation?.version)} onOpenSection={onOpenSection} onReview={onReview} />}
             </div>
         </div>
     );

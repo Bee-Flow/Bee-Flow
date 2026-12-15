@@ -28,7 +28,7 @@ export default function FormEditorPreview({ kind, config }: { kind: string | nul
                         aria-pressed={device === 'desktop'}
                         aria-label={t('automations.form_editor.desktop', 'Desktop')}
                         onClick={() => setDevice('desktop')}
-                        className={`p-1.5 ${device === 'desktop' ? 'bg-[var(--accent)] text-white' : 'text-[var(--text-tertiary)] hover:bg-[var(--bg-tertiary)]'}`}
+                        className={`p-1.5 ${device === 'desktop' ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]' : 'text-[var(--text-tertiary)] hover:bg-[var(--bg-tertiary)]'}`}
                     >
                         <Monitor size={13} />
                     </button>
@@ -37,7 +37,7 @@ export default function FormEditorPreview({ kind, config }: { kind: string | nul
                         aria-pressed={device === 'mobile'}
                         aria-label={t('automations.form_editor.mobile', 'Mobile')}
                         onClick={() => setDevice('mobile')}
-                        className={`p-1.5 ${device === 'mobile' ? 'bg-[var(--accent)] text-white' : 'text-[var(--text-tertiary)] hover:bg-[var(--bg-tertiary)]'}`}
+                        className={`p-1.5 ${device === 'mobile' ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]' : 'text-[var(--text-tertiary)] hover:bg-[var(--bg-tertiary)]'}`}
                     >
                         <Smartphone size={13} />
                     </button>

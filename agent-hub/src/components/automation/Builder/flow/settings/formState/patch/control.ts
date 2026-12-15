@@ -48,7 +48,11 @@ export const controlPatchers: Record<string, TypePatcher> = {
         // Clamps must match the server's (validate.js FORM_PAGE_MIN/MAX_WAIT_S
         // and builderTools' normalizePatchField), or a UI-built step and an
         // AI-built one would disagree. An ending page never waits.
-        patch.waitSeconds = ending ? null : clamp(Number(draft.waitSeconds) || 3600, 60, 7 * 24 * 3600);
+        if (ending) patch.waitSeconds = null;
+        else if (draft.waitSeconds == null) patch.waitSeconds = undefined;
+        else if (Number(step.waitSeconds) !== draft.waitSeconds) {
+            patch.waitSeconds = clamp(Math.round(Number(draft.waitSeconds)) || 3600, 60, 7 * 24 * 3600);
+        }
         // Trimmed, at most 2000 characters, and empty means "always shown":
         // `null`, as the server's normalizePatchField turns it.
         const when = typeof draft.when === 'string' ? draft.when.trim().slice(0, 2000) : '';

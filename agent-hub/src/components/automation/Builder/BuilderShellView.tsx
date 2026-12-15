@@ -1,3 +1,4 @@
+import { blocksPublish } from './header/LiveActions';
 import type { ComponentType, ReactNode } from 'react';
 import type { Props as VersionsTabProps } from './versions/VersionsTab';
 import type { BuildTabProps } from './build/buildTabTypes';
@@ -34,6 +35,7 @@ export interface BuilderShellViewProps {
     /** The Run history (or Step executions) view, ready-made; mounted hidden by the layout. */
     history: ReactNode;
     /** Version history: a restored row replaces the shell's. */
+    onConflict?: VersionsTabProps['onConflict'];
     syncServerRow: NonNullable<VersionsTabProps['onRestored']>;
 }
 
@@ -46,7 +48,7 @@ function noop() { /* the AI builder has no way in on a managed automation */ }
  */
 export default function BuilderShellView({
     BuildTab, VersionsTab, layout, build, readOnly, assistantOpen, setAssistantOpen, setAssistantContext, askAssistant, error, clearReview,
-    history, syncServerRow,
+    history, syncServerRow, onConflict,
 }: BuilderShellViewProps) {
     const { tab, serverAutomation, t } = layout;
     const { state, onSend } = build;
@@ -68,7 +70,7 @@ export default function BuilderShellView({
                 />
             )}
             versions={tab === 'versions' && (
-                <VersionsTab automation={serverAutomation} onRestored={syncServerRow} />
+                <VersionsTab automation={serverAutomation} readOnly={readOnly || blocksPublish(layout.headerProps.savingState)} onRestored={syncServerRow} onConflict={onConflict} />
             )}
             history={history}
         />

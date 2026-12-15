@@ -28,15 +28,18 @@ export function store(key: string, value: string) {
 
 // The smallest table places status and run history below the title. As more
 // space becomes available, header and cells gain columns at the same time.
-export const LIST_GRID = 'grid grid-cols-[auto_minmax(0,1fr)_36px] '
-    + '@[38rem]/overview:grid-cols-[minmax(0,1fr)_6rem_13rem_36px] '
-    + '@[54rem]/overview:grid-cols-[minmax(0,1fr)_minmax(9rem,12rem)_6rem_13rem_36px] '
-    + '@[68rem]/overview:grid-cols-[minmax(0,1fr)_minmax(9rem,12rem)_6rem_13rem_10rem_36px] '
-    + '@[84rem]/overview:grid-cols-[minmax(0,1fr)_minmax(9rem,14rem)_6rem_14rem_10rem_8rem_36px]';
+const NARROW = 'grid grid-cols-[auto_minmax(0,1fr)_36px] '
+    + '@[38rem]/overview:grid-cols-[minmax(0,1fr)_8rem_11rem_36px] '
+    + '@[51rem]/overview:grid-cols-[minmax(0,1fr)_minmax(8rem,10rem)_8rem_11rem_36px] '
+    + '@[60rem]/overview:grid-cols-[minmax(0,1fr)_minmax(8rem,11rem)_8rem_11rem_6.5rem_36px] ';
+const SCHEDULED = '@[68rem]/overview:grid-cols-[minmax(0,1fr)_minmax(8rem,9rem)_8rem_10.5rem_8rem_6.5rem_36px] '
+    + '@[80rem]/overview:grid-cols-[minmax(0,1fr)_minmax(9rem,12rem)_8rem_12rem_10rem_8rem_36px]';
+const UNSCHEDULED = '@[68rem]/overview:grid-cols-[minmax(0,1fr)_minmax(9rem,13rem)_8rem_12rem_8rem_36px]';
+export const listGrid = (scheduled: boolean) => NARROW + (scheduled ? SCHEDULED : UNSCHEDULED);
 
-export const WITH_TRIGGER = 'hidden @[54rem]/overview:block';
+export const WITH_TRIGGER = 'hidden @[51rem]/overview:block';
 export const WITH_NEXT_RUN = 'hidden @[68rem]/overview:block';
-export const WITH_UPDATED = 'hidden @[84rem]/overview:block';
+export const WITH_UPDATED = 'hidden @[60rem]/overview:block';
 
 // Which sort a column header stands for; a header without one is not sortable.
 export const COL_SORT: Record<string, string> = { name: 'name', status: 'status', lastRun: 'lastRun', nextRun: 'nextRun', updated: 'updated' };

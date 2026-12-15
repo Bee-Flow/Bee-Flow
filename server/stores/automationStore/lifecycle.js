@@ -31,6 +31,8 @@
  * system. The default instance is bound to the pool.
  */
 
+const { DRAFT_TEST } = require('./runsFilter');
+const { lockDraft } = require('./draftLock');
 const { PERSON_FACING_SQL } = require('./personFacing.mts');
 
 const TRASH_RETENTION_DAYS = 30;
@@ -47,6 +49,22 @@ const PENDING_CHANGES_SQL = `(SELECT COUNT(*)::int FROM automation_versions v
 
 /** `SELECT` list every automation read uses, so pendingChanges is always there. */
 const AUTOMATION_SELECT = `SELECT a.*, ${PENDING_CHANGES_SQL} AS pending_changes FROM automations a`;
+
+// The library needs searchable definitions, never the editor conversation
+// or its duplicate draft. Shared rows still need the live trigger for a user
+// with run-only access. Other callers of getAutomationsForUser keep a.*.
+function librarySelect({ shared = false } = {}) {
+    return `SELECT a.id, a.user_id, a.organization_id, a.project_id, a.folder_id, a.kind,
+            a.title, a.description, a.icon, a.category, a.definition_json, a.version,
+            a.is_active, a.is_draft, a.needs_first_run_confirm, a.trigger_type,
+            a.schedule_cron, a.schedule_tz, a.next_run_at, a.last_run_at, a.last_status,
+            a.running_instance_id, a.running_started_at, a.attempts, a.run_timeout_ms,
+            a.created_from_chat_id, a.cowork_schedule_id, a.created_at, a.updated_at,
+            a.live_version, a.live_at, a.deleted_at, a.deleted_by,
+            ${shared ? 'a.live_definition_json,' : ''}
+            ${DRAFT_TEST} AS draft_test,
+            ${PENDING_CHANGES_SQL} AS pending_changes FROM automations a`;
+}
 
 /** See invariants 1 and 2 in the header. $1 = id, $2 = goLive. */
 const LIVE_INVARIANT_SQL = `UPDATE automations
@@ -149,13 +167,14 @@ function makeLifecycleStore(db, { ready = async () => {}, managedParts = null } 
      * `managedWrite` (its capability), on the commit transaction's client.
      *
      * @param {string} id
-     * @param {{ expectedVersion?: number, columns?: {
+     * @param {{ expectedVersion?: number, expectedRevision?: string, columns?: {
      *   triggerType?: string, scheduleCron?: string|null, scheduleTz?: string, nextRunAt?: string|null,
      *   runTimeoutMs?: number|null, isActive?: boolean, isDraft?: boolean, needsFirstRunConfirm?: boolean,
      * }, managedWrite?: { deploymentId?: string }|null }} [opts]
      */
-    async function publishWorkingCopy(id, { expectedVersion, columns = {}, managedWrite = null } = {}) {
+    async function publishWorkingCopy(id, { expectedVersion, expectedRevision, columns = {}, managedWrite = null } = {}) {
         await ready();
+        if (expectedRevision != null) await lockDraft(db, id, expectedRevision);
         const moved = Object.keys(columns).filter((k) => columns[k] !== undefined);
         await assertManaged(id, ['liveDefinition', ...moved], managedWrite);
         const set = [
@@ -312,22 +331,32 @@ function makeLifecycleStore(db, { ready = async () => {}, managedParts = null } 
 }
 
 // The instance the app uses: the pool, behind the store's schema init.
-const { initDB, pool } = require('./core');
+const { initDB, pool, withTransaction } = require('./core');
 const defaultStore = makeLifecycleStore(
     { query: (sql, params) => pool.query(sql, params) },
     { ready: initDB },
 );
 
+// The default instance uses a pool. Keep the revision check, stage guard,
+// publication and returned row on one connection until commit. Deployment
+// callers already use makeLifecycleStore with their own transaction client.
+/** @type {typeof defaultStore.publishWorkingCopy} */
+async function publishWorkingCopy(id, opts) {
+    await initDB();
+    return withTransaction(client => makeLifecycleStore(client).publishWorkingCopy(id, opts));
+}
+
 module.exports = {
     TRASH_RETENTION_DAYS,
     PENDING_CHANGES_SQL,
     AUTOMATION_SELECT,
+    librarySelect,
     LIVE_INVARIANT_SQL,
     LIVE_FOLLOWING_FIELDS,
     stripLiveFollowingFields,
     makeStageLookup,
     makeLifecycleStore,
-    publishWorkingCopy: defaultStore.publishWorkingCopy,
+    publishWorkingCopy,
     countPendingChanges: defaultStore.countPendingChanges,
     trashAutomation: defaultStore.trashAutomation,
     restoreAutomation: defaultStore.restoreAutomation,

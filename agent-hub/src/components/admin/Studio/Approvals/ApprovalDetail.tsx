@@ -70,7 +70,7 @@ export default function ApprovalDetail({ approvalId, onBack, onDecided }: Approv
 
     const decide = async (decision: string, reason: string | undefined, answers: unknown) => {
         try {
-            const res = await api.decideApproval(approval.id, decision, reason, answers);
+            const res = await api.decideApproval(approval.id, decision, reason, answers, approval.stage ?? null);
             // One reading of the answer for every surface that decides
             // (decisionOutcome.ts): a vote that leaves the row pending, a
             // stage that passed, the run continuing or stopping.
@@ -85,7 +85,8 @@ export default function ApprovalDetail({ approvalId, onBack, onDecided }: Approv
             onDecided?.(fresh);
         } catch (e) {
             const msg = (e as Error)?.message || 'unknown error';
-            if (/410|expired/i.test(msg)) toast.error(t('approvals.toast_expired', 'The deadline for this approval has passed and the run was closed.'));
+            if ((e as { code?: string })?.code === 'approval_changed') toast.error(t('automation_library.approval_changed', 'This request changed. Review it again before deciding.'));
+            else if (/410|expired/i.test(msg)) toast.error(t('approvals.toast_expired', 'The deadline for this approval has passed and the run was closed.'));
             else if (/409|already/i.test(msg)) toast.error(t('approvals.toast_race', 'Someone else already decided this approval.'));
             else toast.error(`Couldn't ${decision}: ${msg}`);
             // Whatever happened, the row we shows may be stale — refresh it.
@@ -156,7 +157,7 @@ export default function ApprovalDetail({ approvalId, onBack, onDecided }: Approv
                 {approval.status === 'pending' ? (
                     <>
                         {canDecide ? (
-                            <ApprovalDecisionControls fields={approval.fields} onDecide={decide} />
+                            <ApprovalDecisionControls key={`${approval.id}:${approval.stage}`} fields={approval.fields} onDecide={decide} />
                         ) : (
                             <div className="text-[12.5px] text-[var(--text-tertiary)]">
                                 {progress && progress.kind === 'stages'

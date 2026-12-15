@@ -1,41 +1,16 @@
+import useConfirm from '@/components/shared/useConfirm';
+import { confirmRetry } from '@/components/automation/Builder/runs/retryPrompt';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ExecutionBar, { type ExecutionRun } from './ExecutionBar';
 import ExecutionFormAttach from './ExecutionFormAttach';
 import RunProblemBanner from './RunProblemBanner';
 import RunStepTimeline from './RunStepTimeline';
-import useRunStream from './useRunStream';
 import useAutomationApi from '@/hooks/useAutomationApi';
 import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
 import ApprovalActionBar from '@/components/automation/Builder/approvals/ApprovalActionBar';
 import RunExecutionView from '@/components/automation/Builder/RunExecutionView';
-import type { ApprovalField } from '../Approvals/ApprovalDecisionControls';
-import type { DiagramDefinition, DiagramStep } from '@/components/automation/Builder/flow/diagramPaneTypes';
-import type { ErrorInfoLike } from './runLogSentence';
-import { logger } from '@/utils/logger';
-
-/** The definition snapshot the run ran: its triggers, and the steps whose approval asks questions. */
-interface RunDefinition extends DiagramDefinition {
-    steps?: Array<DiagramStep & { prompt?: string; approval?: { fields?: ApprovalField[] | null } | null }>;
-}
-
-/** A step row, with the question a paused approval recorded on it. */
-type StepRow = {
-    stepId: string;
-    parentStepId?: string | null;
-    stepType?: string;
-    status?: string;
-    durationMs?: number | null;
-    error?: string;
-    errorInfo?: ErrorInfoLike | null;
-    input?: unknown;
-    output?: { prompt?: string } | null;
-    [key: string]: unknown;
-};
-
-/** A live event of the run stream. */
-interface RunEventData {
-    runId?: string;
-}
+import { useExecutionData, type RunDefinition, type StepRow } from './useExecutionData';
+import { retriedRunId, type RetryResult } from '@/api/queries/automation/runs';
 
 /**
  * Full-screen execution view: a top execution bar + a step-by-step TIMELINE
@@ -72,11 +47,8 @@ export default function ExecutionView({
 }: ExecutionViewProps) {
     const { t } = useTranslation();
     const api = useAutomationApi();
-    const [run, setRun] = useState<ExecutionRun | null>(seed && seed.id === runId ? seed : null);
-    const [steps, setSteps] = useState<StepRow[]>([]);
-    const [definition, setDefinition] = useState<RunDefinition | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [loadError, setLoadError] = useState<Error | null>(null);
+    const { confirm, confirmDialog } = useConfirm();
+    const { run, steps, definition, loading, loadError, stepError, refresh } = useExecutionData(api, runId, seed, active);
     const [notice, setNotice] = useState<string | null>(null);
     const [selectedStepId, setSelectedStepId] = useState(initialStepId || null);
     const selectStep = useCallback((sid: string | null) => {
@@ -93,112 +65,29 @@ export default function ExecutionView({
         }
     }, [initialStepId]);
 
-    const loadRun = useCallback(async () => {
-        try {
-            // GET /runs/:id answers { run }; a bare row is read as it is.
-            const body = await api.getRun(runId) as ExecutionRun & { run?: ExecutionRun };
-            setRun(prev => ({ ...(prev || {}), ...(body?.run ?? body) }));
-            setLoadError(null);
-        } catch (e) {
-            // Swallowing this used to leave a run view with NO bar and NO way
-            // out — the only back button lived on the bar, which never
-            // rendered without a run.
-            setLoadError(e as Error);
-        }
-    }, [api, runId]);
-
-    // Debounced step loader: live SSE events arrive in bursts (step.started +
-    // step.finished per step) and each used to fire its own full fetch.
-    const stepsTimerRef = useRef<NodeJS.Timeout>(null);
-    const fetchSteps = useCallback(async () => {
-        try {
-            const d = await api.getRunSteps(runId) as { steps?: StepRow[]; definition?: RunDefinition | null };
-            setSteps(d.steps || []);
-            setDefinition(d.definition || null);
-        } catch (err) { logger.debug('keep the last good data', err); }
-    }, [api, runId]);
-    const loadSteps = useCallback(() => {
-        if (stepsTimerRef.current) return; // one fetch per 750ms window
-        stepsTimerRef.current = setTimeout(() => {
-            stepsTimerRef.current = null;
-            fetchSteps();
-        }, 750);
-    }, [fetchSteps]);
-    useEffect(() => () => { if (stepsTimerRef.current) clearTimeout(stepsTimerRef.current); }, []);
-
-    useEffect(() => {
-        let alive = true;
-        setLoading(true);
-        Promise.all([loadRun(), fetchSteps()]).finally(() => { if (alive) setLoading(false); });
-        return () => { alive = false; };
-    }, [loadRun, fetchSteps]);
-
-    const running = run?.status === 'running' || run?.status === 'queued';
-
-    // Poll step data while running (step-level fallback alongside the SSE stream).
-    useEffect(() => {
-        if (!running || !active) return undefined;
-        const t = setInterval(loadSteps, 1500);
-        return () => clearInterval(t);
-    }, [running, active, loadSteps]);
-
-    // Live events for THIS run only.
-    useRunStream({
-        enabled: !!running && active,
-        automationId: run?.automationId || null,
-        onResume: () => { void loadRun(); loadSteps(); },
-        onEvent: (type, data) => {
-            if ((data as RunEventData | null)?.runId && (data as RunEventData).runId !== runId) return;
-            if (type === 'step.started' || type === 'step.finished') loadSteps();
-            else if (type === 'run.finished' || type === 'run.failed' || type === 'run.waiting') { loadRun(); loadSteps(); }
-        },
-    });
-
-    // Retry STARTS a new run and opens it — it used to bounce back to the
-    // list, leaving the user to guess which row was theirs.
     const onRetry = async () => {
-        const res = await api.retryRun((run as ExecutionRun).automationId as string, runId) as { run?: { id?: string } } | null;
-        const childId = res?.run?.id;
+        if (!run?.automationId || !await confirmRetry(t, confirm, run)) return;
+        const res = await api.retryRun(run.automationId, runId) as RetryResult | null;
+        const childId = retriedRunId(res);
         if (childId && onOpenAnotherRun) { onOpenAnotherRun(childId); return; }
-        setNotice("Started — it's running now");
-        loadRun(); loadSteps();
+        setNotice(t('automation_library.retry_history', 'Check the run history for the new run.'));
+        await refresh();
     };
-    const onCancel = async () => { await api.cancelRun(runId); loadRun(); };
+    const onCancel = async () => { await api.cancelRun(runId); await refresh(); };
     const onApprove = async (decision: string) => {
-        // awaiting_confirm is a RUN-level gate (POST /runs/:id/approve);
-        // approve-step answers a step-level awaiting_approval. approve-step
-        // returns the CHILD run that continues — open it.
-        // The run-level gate TAKES the decision word too: approving promotes
-        // the automation to live, rejecting closes this run as cancelled and
-        // leaves the first-run gate on. Dropping the word here (it used to be
-        // thrown away) made Reject run the automation and strip the gate.
-        if (run?.status === 'awaiting_confirm') {
-            await api.approveRun(runId, decision === 'reject' ? 'reject' : 'approve');
-            await Promise.all([loadRun(), fetchSteps()]);
-            return;
-        }
-        const res = await api.approveStep(runId, decision) as { run?: { id?: string } } | null;
-        const childId = res?.run?.id;
-        if (decision === 'approve' && childId && childId !== runId && onOpenAnotherRun) {
-            onOpenAnotherRun(childId);
-            return;
-        }
-        await Promise.all([loadRun(), fetchSteps()]);
+        if (run?.status !== 'awaiting_confirm') return;
+        const result = await api.approveRun(runId, decision === 'reject' ? 'reject' : 'approve') as RetryResult | null;
+        const childId = decision === 'approve' && retriedRunId(result);
+        if (childId && onOpenAnotherRun) { onOpenAnotherRun(childId); return; }
+        await refresh();
     };
+    useEffect(() => {
+        if (!notice) return;
+        const id = setTimeout(() => setNotice(null), 6000);
+        return () => clearTimeout(id);
+    }, [notice]);
 
-    // The paused step's rendered question (recorded on its run-step row) and
-    // its declared approver questions (from the versioned definition snapshot).
-    const awaitingApproval = React.useMemo(() => {
-        if (run?.status !== 'awaiting_approval') return null;
-        const row = (steps || []).find(st => st.status === 'awaiting_approval');
-        if (!row) return null;
-        const defStep = (definition?.steps || []).find(ds => ds.id === row.stepId);
-        return {
-            stepId: row.stepId,
-            prompt: row.output?.prompt || defStep?.prompt || '',
-            fields: Array.isArray(defStep?.approval?.fields) ? defStep.approval.fields : null,
-        };
-    }, [run?.status, steps, definition]);
+    const awaitingApproval = React.useMemo(() => currentApproval(run, steps, definition), [run, steps, definition]);
 
     if (loadError && !run) {
         return (
@@ -207,7 +96,7 @@ export default function ExecutionView({
                 <div className="flex items-center gap-2">
                     <button
                         type="button"
-                        onClick={() => { setLoadError(null); setLoading(true); Promise.all([loadRun(), fetchSteps()]).finally(() => setLoading(false)); }}
+                        onClick={() => void refresh()}
                         className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition"
                     >
                         {t('studio_misc.runview.try_again', 'Try again')}
@@ -226,8 +115,9 @@ export default function ExecutionView({
 
     return (
         <div className="relative flex flex-col h-full min-h-0">
+            {confirmDialog}
             <ExecutionBar
-                run={run}
+                run={run && (loading || loadError) ? { ...run, canAct: false, canStart: false, canConfirm: false, canOpenEditor: false } : run}
                 definition={definition}
                 onBack={onBack}
                 onRetry={onRetry}
@@ -236,35 +126,45 @@ export default function ExecutionView({
                 onOpenEditor={onOpenEditor}
                 onOpenRun={onOpenAnotherRun}
             />
+            {(loadError || stepError) && (
+                <div role="alert" className="flex items-center justify-between gap-3 px-4 py-2 text-sm text-[var(--warning-ink)] bg-amber-500/10">
+                    {loadError
+                        ? t('automation_library.stale_run', 'Could not refresh this run. Its status may have changed.')
+                        : t('automation_library.stale_steps', 'Could not refresh the steps. The timeline may be incomplete.')}
+                    <button type="button" className="shrink-0 underline underline-offset-2" onClick={() => void refresh()}>
+                        {t('studio_misc.runview.try_again', 'Try again')}
+                    </button>
+                </div>
+            )}
             {notice && (
-                <div className="flex-shrink-0 px-4 py-2 text-xs text-emerald-700 dark:text-emerald-300 border-b border-[var(--border-default)] bg-emerald-500/5">
+                <div role="status" className="shrink-0 px-4 py-2 text-sm text-[var(--text-secondary)] border-b border-[var(--border-default)] bg-[var(--bg-secondary)]">
                     {notice}
                 </div>
             )}
             <RunProblemBanner run={run} steps={steps} />
-            {/* Answer the page or decide the approval here, in the form test overlay attached to this run. */}
-            <ExecutionFormAttach run={run} onChanged={() => { loadRun(); fetchSteps(); }} />
-            {run?.status === 'awaiting_approval' && awaitingApproval && (
+            {!loading && !loadError && <ExecutionFormAttach run={run} hasDecisionPanel={!!awaitingApproval} onChanged={refresh} />}
+            {!loading && !loadError && run?.status === 'awaiting_approval' && awaitingApproval && (
                 <div className="flex-shrink-0 border-b border-[var(--border-default)] overflow-y-auto max-h-[45%]">
                     {/* The SAME decision surface as the builder and the
                         Approvals section — question, extra answers, reason
                         required on reject. The bar's old naked buttons sent
                         no reason, which the server now (rightly) refuses. */}
                     <ApprovalActionBar
+                        key={`${awaitingApproval.approvalId}:${awaitingApproval.stage}`}
                         runId={run.journeyRunId || run.id}
+                        approvalId={awaitingApproval.approvalId}
+                        stage={awaitingApproval.stage}
+                        detailsMd={awaitingApproval.detailsMd}
+                        canDecide={awaitingApproval.canDecide === true}
+                        waitingOn={awaitingApproval.waitingOn ?? null}
+                        isTest={awaitingApproval.isTest}
                         stepId={awaitingApproval.stepId}
                         prompt={awaitingApproval.prompt}
                         fields={awaitingApproval.fields}
                         onResolved={async (decision: string) => {
-                            if (decision === 'approve') {
-                                await Promise.all([loadRun(), fetchSteps()]);
-                                // GET /runs/:id answers { run }; a bare row is read as it is.
-                                const body = await api.getRun(runId).catch(() => null) as (ExecutionRun & { run?: ExecutionRun }) | null;
-                                const childId = (body?.run ?? body)?.journeyRunId;
-                                if (childId && childId !== runId && onOpenAnotherRun) onOpenAnotherRun(childId);
-                            } else {
-                                await Promise.all([loadRun(), fetchSteps()]);
-                            }
+                            const fresh = await refresh();
+                            const childId = fresh?.journeyRunId;
+                            if (decision === 'approve' && childId && childId !== runId) onOpenAnotherRun?.(childId);
                         }}
                     />
                 </div>
@@ -294,4 +194,34 @@ function ExecutionViewSection({ steps, definition, selectedStepId, selectStep, r
                 emptyDefinitionMessage={loading ? t('studio_misc.runview.loading', 'Loading the run…') : t('studio_misc.runview.definition_unavailable', 'Definition unavailable for this run.')} />
         </div>
     </div>;
+}
+
+/** Render the active leg's snapshot even when the timeline has not arrived yet. */
+function currentApproval(run: ExecutionRun | null, steps: StepRow[], definition: RunDefinition | null) {
+    if (run?.status !== 'awaiting_approval' || run.dataHidden) return null;
+    const request = run.pendingApproval;
+    if (request) {
+        const seat = request.waitingOn;
+        return {
+            ...request, stepId: request.stepId ?? run.awaitingStepId ?? undefined,
+            waitingOn: seat ? { stageName: seat.stageName ?? null, seatCount: seat.seatCount ?? 0 } : null,
+        };
+    }
+    return previousQuestion(run, steps, definition);
+}
+
+function previousQuestion(run: ExecutionRun, steps: StepRow[], definition: RunDefinition | null) {
+    // A legacy response may carry a recorded question but no snapshot.
+    // Never answer a step that stayed paused on a previous leg.
+    const row = steps.findLast(st => st.status === 'awaiting_approval'
+        && (!run.awaitingStepId || st.stepId === run.awaitingStepId));
+    if (!row) return null;
+    const defStep = (definition?.steps || []).find(ds => ds.id === row.stepId);
+    return {
+        stepId: row.stepId,
+        approvalId: run.approvalId ?? undefined, stage: undefined, detailsMd: null,
+        isTest: run.isTest, canDecide: false, waitingOn: null,
+        prompt: row.output?.prompt || defStep?.prompt || '',
+        fields: Array.isArray(defStep?.approval?.fields) ? defStep.approval.fields : null,
+    };
 }

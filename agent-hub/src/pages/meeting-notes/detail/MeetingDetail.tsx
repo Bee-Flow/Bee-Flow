@@ -31,7 +31,7 @@ import { kindLabelFor } from '@/components/shared/UsedByTab';
 import { useProjectQuery } from '@/api/queries/projects';
 import useTranslation from '@/hooks/useTranslation';
 import { projectRoutePath } from '@/utils/projectRoutes';
-import useMediaQuery from '../hooks/useMediaQuery';
+import useMediaQuery from '@/hooks/useMediaQuery';
 import useTranscription from '../hooks/useTranscription';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { ApiError, MeetingNote, MeetingRowPatch } from './meetingDetailTypes';

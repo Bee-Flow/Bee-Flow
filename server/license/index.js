@@ -322,15 +322,8 @@ async function getOrgGrantedFeatures(/** @type {string | null | undefined} */ or
     return [...set];
 }
 
-async function orgGrantsFeature(/** @type {string | Array<string | null | undefined> | null | undefined} */ orgIds, /** @type {string} */ feature) {
-    const ids = Array.isArray(orgIds) ? orgIds : (orgIds ? [orgIds] : []);
-    for (const orgId of ids) {
-        if (!orgId) continue;
-        const granted = await getOrgGrantedFeatures(orgId);
-        if (granted.includes(feature)) return true;
-    }
-    return false;
-}
+const { checkOrgGrants } = require('./planGrants.mts');
+const orgGrantsFeature = checkOrgGrants(getOrgGrantedFeatures);
 
 /**
  * Returns true when the org/user has access to a named feature given their

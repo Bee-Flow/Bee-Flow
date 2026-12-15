@@ -9,7 +9,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { API_BASE, authFetch } from '@/utils/helpers';
-import { errorBody } from '@/hooks/useAutomationApi';
+import { errorBody } from '@/hooks/useAutomationApi.helpers';
 import { errorCode } from '@/utils/caughtError';
 
 /** GET /:id/counts, normalised. A count the server did not send is null, never 0. */
@@ -74,11 +74,11 @@ interface AutomationMetaError extends Error {
  * automation moved on since, and 409 `ai_act_check_required` when the AI Act
  * check has to be done first. Returns the updated row.
  */
-export async function publishAutomation(id: string, version?: number | null): Promise<{ automation: Record<string, unknown>; warnings?: unknown[] }> {
+export async function publishAutomation(id: string, version?: number | null, expectedRevision?: string): Promise<{ automation: Record<string, unknown>; warnings?: unknown[] }> {
     const res = await authFetch(`${API_BASE}/api/automation/${encodeURIComponent(id)}/publish`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(typeof version === 'number' ? { version } : {}),
+        body: JSON.stringify({ ...(typeof version === 'number' ? { version } : {}), expectedRevision }),
     });
     if (!res.ok) {
         // Read like every other builder call (hooks/useAutomationApi.ts), so a

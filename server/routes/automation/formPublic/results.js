@@ -14,7 +14,7 @@ const notebookStore = require('../../../stores/notebookStore');
 const { contentDisposition } = require('../../../core/http/contentDisposition');
 const { endingFrom, resultOf, markdownToSafeHtml, webpageSlots, aiStepsOf, resultFilename } = require('../../../automation/formResult');
 const { privateHeaders, loadForm, loadSession, currentRunFor, journeyRunIds } = require('./access');
-const { ipLimiter, sessionLimiter, exportLimiter } = require('./limits');
+const { visitorLimiter, sessionLimiter, exportLimiter } = require('./limits');
 const { friendly } = require('./friendly');
 const { validate } = require('../../../core/http/validate');
 const { z, bodyOf } = require('../../../core/http/schemaParts');
@@ -348,10 +348,10 @@ function documentHtml(parsed) {
  * @param {import('express').Router} router
  */
 function register(router) {
-    router.post('/form/:token/s/:sid/file/:fileId/notebook', ipLimiter, sessionLimiter, NoBody('Opening a file in Notebooks'), friendly(openFileInNotebooks, 'notebook_open_failed', 'Could not open this in Notebooks'));
-    router.post('/form/:token/s/:sid/notebook', ipLimiter, sessionLimiter, NotebookBody, friendly(saveResultToNotebook, 'notebook_save_failed', 'Could not save this to Notebooks'));
-    router.get('/form/:token/s/:sid/export/:format', ipLimiter, sessionLimiter, exportLimiter, friendly(exportResult, 'export_failed', 'Could not create this file'));
-    router.post('/form/:token/s/:sid/webpage', ipLimiter, sessionLimiter, webpagesGate, NoBody('Saving a result as a webpage'), friendly(saveResultAsWebpage, 'webpage_save_failed', 'Could not save this as a webpage'));
+    router.post('/form/:token/s/:sid/file/:fileId/notebook', visitorLimiter, sessionLimiter, NoBody('Opening a file in Notebooks'), friendly(openFileInNotebooks, 'notebook_open_failed', 'Could not open this in Notebooks'));
+    router.post('/form/:token/s/:sid/notebook', visitorLimiter, sessionLimiter, NotebookBody, friendly(saveResultToNotebook, 'notebook_save_failed', 'Could not save this to Notebooks'));
+    router.get('/form/:token/s/:sid/export/:format', visitorLimiter, sessionLimiter, exportLimiter, friendly(exportResult, 'export_failed', 'Could not create this file'));
+    router.post('/form/:token/s/:sid/webpage', visitorLimiter, sessionLimiter, webpagesGate, NoBody('Saving a result as a webpage'), friendly(saveResultAsWebpage, 'webpage_save_failed', 'Could not save this as a webpage'));
 }
 
 module.exports = { register };

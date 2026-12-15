@@ -6,6 +6,7 @@ import { visualizer } from 'rollup-plugin-visualizer'
 import { defineConfig, loadEnv } from 'vite'
 import { appCodeRuntime } from './vite.appCodeRuntime.mjs'
 import { cmsReactRuntime } from './vite.cmsReactRuntime.mjs'
+import { shareEnglishLessons } from './vite.englishCatalogue.mjs'
 import { lucideEntryTest } from './vite.lucideChunks.mjs'
 
 // Loaded only for a CI shard, so `vite build` and local test runs never import vitest/node.
@@ -174,6 +175,7 @@ export default defineConfig(({ mode }) => {
         plugins: [
             react(),
             monacoSelfHost(),
+            shareEnglishLessons(),
             devRuntimeConfigStub(),
             // `virtual:cms-react-runtime`: the self-hosted React of the CMS's
             // react-component block, inlined into its sandboxed frame.
@@ -376,24 +378,9 @@ export default defineConfig(({ mode }) => {
             // Allow reading the repo-root shared/ dir (the isomorphic
             // expression engine) from the agent-hub dev server.
             fs: { allow: ['..'] },
-            proxy: {
-                '/agents': {
-                    target: `http://127.0.0.1:${SERVER_PORT}`,
-                    changeOrigin: true
-                },
-                '/auth': {
-                    target: `http://127.0.0.1:${SERVER_PORT}`,
-                    changeOrigin: true
-                },
-                '/ai': {
-                    target: `http://127.0.0.1:${SERVER_PORT}`,
-                    changeOrigin: true
-                },
-                '/api': {
-                    target: `http://127.0.0.1:${SERVER_PORT}`,
-                    changeOrigin: true
-                }
-            }
+            proxy: Object.fromEntries(['/agents', '/auth', '/ai', '/api'].map(prefix => [
+                prefix, { target: `http://127.0.0.1:${SERVER_PORT}`, changeOrigin: true },
+            ])),
         }
     }
 })

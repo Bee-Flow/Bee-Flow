@@ -58,6 +58,16 @@ before(async () => {
             user_id TEXT NOT NULL,
             organization_id TEXT,
             project_id TEXT,
+            folder_id TEXT,
+            category TEXT,
+            icon TEXT,
+            last_run_at TIMESTAMPTZ,
+            last_status TEXT,
+            running_instance_id TEXT,
+            running_started_at TIMESTAMPTZ,
+            attempts INTEGER,
+            builder_session JSONB,
+            created_from_chat_id TEXT,
             kind TEXT NOT NULL DEFAULT 'automation',
             title TEXT NOT NULL,
             description TEXT,
@@ -89,6 +99,10 @@ before(async () => {
             version INTEGER NOT NULL,
             user_id TEXT NOT NULL,
             trigger_kind TEXT NOT NULL,
+            mode TEXT DEFAULT 'live',
+            started_at TIMESTAMPTZ,
+            root_run_id TEXT,
+            run_profile JSONB,
             status TEXT NOT NULL DEFAULT 'queued',
             finished_at TIMESTAMPTZ,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -133,10 +147,26 @@ test('replace writes the whole list, keeps unchanged rows, drops the rest', asyn
     assert.deepStrictEqual(rows, []);
 });
 
+test('a role check reads only shares for the viewer or one of their groups', async () => {
+    await seedAutomation('check');
+    const rows = await store.replaceSharesForAutomation('check', [
+        { principalType: 'user', principalId: 'vic', role: 'run' },
+        { principalType: 'group', principalId: 'g-fin', role: 'view' },
+        { principalType: 'group', principalId: 'g-ops', role: 'edit' },
+        { principalType: 'user', principalId: 'ed', role: 'edit' },
+    ], 'owner');
+    const mine = (userId, groupIds) => store.listSharesForAutomation('check', { userId, groupIds });
+    assert.deepEqual(await mine('vic', ['g-fin']), rows.slice(0, 2));
+    assert.deepEqual(await mine('vic', []), rows.slice(0, 1));
+    assert.deepEqual(await mine('nobody', ['ed']), []);
+    assert.deepEqual(await store.listSharesForAutomation('check'), rows);
+    await store.replaceSharesForAutomation('check', [], 'owner');
+});
+
 test('shared with me: direct and group shares, strongest role, owner named', async () => {
     await seedAutomation('s1', { updatedAt: '2026-09-02' });
     await seedAutomation('s2', { updatedAt: '2026-09-03' });
-    await seedAutomation('s3-trashed', { deleted: true });
+    await seedAutomation('s3-trashed');
     await seedAutomation('s4-other-org', { org: 'org2', userId: 'x' });
     await seedAutomation('s5-mine', { userId: 'vic' });
     await store.replaceSharesForAutomation('s1', [
@@ -145,11 +175,15 @@ test('shared with me: direct and group shares, strongest role, owner named', asy
     ], 'owner');
     await store.replaceSharesForAutomation('s2', [{ principalType: 'group', principalId: 'g-fin', role: 'view' }], 'owner');
     await store.replaceSharesForAutomation('s3-trashed', [{ principalType: 'user', principalId: 'vic', role: 'edit' }], 'owner');
+    await pg.query("UPDATE automations SET deleted_at = NOW() WHERE id = 's3-trashed'");
+    await assert.rejects(store.replaceSharesForAutomation('s3-trashed', [], 'owner'), { status: 404 });
     await store.replaceSharesForAutomation('s4-other-org', [{ principalType: 'user', principalId: 'vic', role: 'edit' }], 'x');
     await store.replaceSharesForAutomation('s5-mine', [{ principalType: 'group', principalId: 'g-fin', role: 'edit' }], 'vic');
 
+    await pg.query(`UPDATE automations SET builder_session = '{"messages":["private"]}' WHERE id = 's2'`);
     const rows = await store.listAutomationsSharedWithUser('vic', { orgId: 'org1', groupIds: ['g-fin'] });
     assert.deepStrictEqual(rows.map(r => [r.id, r.myRole]), [['s2', 'view'], ['s1', 'edit']]);
+    assert.strictEqual(rows[0].builderSession, null, 'the conversation was never loaded by the shared list');
     assert.deepStrictEqual(rows[0].owner, { userId: 'owner', name: 'Olga Owner' });
     assert.strictEqual(typeof rows[0].pendingChanges, 'number', 'the full automation shape');
 

@@ -17,7 +17,8 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 
-const { pg, store } = require('../coworkEngine.testkit').coworkOnEngine();
+const USER = 'u-goal-engine';
+const { pg, store } = require('../coworkEngine.testkit').coworkOnEngine(USER);
 
 const automationStore = require('../../../stores/automationStore');
 const goalsStore = require('../../../stores/coworkGoals.mts');
@@ -29,7 +30,6 @@ const { toolLookups } = require('../plan/planLookups.mts');
 const { runEnded } = require('../runEnded.mts');
 const measuring = require('./goalMeasure.mts');
 
-const USER = 'u-goal-engine';
 const literal = (value) => ({ kind: 'literal', value });
 const expr = (value) => ({ kind: 'expr', value });
 

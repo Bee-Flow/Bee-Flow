@@ -4,7 +4,7 @@
 
 const { run, getOne, getAll } = require('../../db');
 const { initDB } = require('./schema');
-const { dynamicUpdate, parseJSON } = require('./shared');
+const { dynamicUpdate, parseJSON, userOfRow } = require('./shared');
 const log = require('../../telemetry/log');
 const { eraseSuggestionTraces, stagesRunBy, assertNotStageRunAs, eraseCmsUploadTickets, deleteUser } = require('./usersDelete');
 const { sanitizeUserNames, isNewCredential, createUser, SeatCapExceededError, createUserWithSeatCheck } = require('./usersCreate');
@@ -76,10 +76,11 @@ async function getAllUserAvatars() {
  * instead of the full-table scan above. Used by the monitoring endpoints,
  * which only ever need the handful of users appearing in the current page.
  */
-async function getUserAvatarsByIds(ids) {
+async function getUserAvatarsByIds(ids, { namesOnly = false } = {}) {
     const list = Array.from(new Set(ids || [])).filter(Boolean);
     if (list.length === 0) return [];
     await initDB();
+    if (namesOnly) return getAll('SELECT id, username, "displayName" FROM users WHERE id = ANY($1)', [list]);
     return getAll(`SELECT id, username, "displayName", "avatarType", avatar FROM users WHERE id = ANY($1)`, [list]);
 }
 
@@ -121,24 +122,16 @@ async function getOrgMembersForDirectory(organizationId, limit = 500) {
     `, [organizationId, capped]);
 }
 
-/**
- * A whole users row as getUser and getUserByEmail hand it out: the JSON columns parsed, the counters defaulted, and
- * the account language under the name its readers use (updateUser writes preferredLocale to preferred_locale).
- */
-function userOfRow(u) {
-    return {
-        ...u, groups: parseJSON(u.groups, []), appPassword: parseJSON(u.appPassword, u.appPassword),
-        masterWrappedDEK: parseJSON(u.masterWrappedDEK, u.masterWrappedDEK), wrappedDEK: parseJSON(u.wrappedDEK, u.wrappedDEK),
-        recoveryWrappedDEK: parseJSON(u.recoveryWrappedDEK, u.recoveryWrappedDEK),
-        dekUnwrapFailures: u.dekUnwrapFailures || 0, ssoEncryptionSetup: u.ssoEncryptionSetup || 0,
-        recoveryUnwrapFailures: u.recoveryUnwrapFailures || 0,
-        passwordResetRequired: u.passwordResetRequired || 0,
-        preferredLocale: u.preferred_locale ?? null,
-    };
-}
-
-async function getUser(userId) {
+// The session, licence and sharing gates run on every request. Read the
+// current account each time, without moving a photo, keys or login records
+// from the database. These are also the identity fields a connector refreshes.
+async function getUser(userId, { accessOnly = false } = {}) {
     await initDB();
+    if (accessOnly) {
+        const member = await getOne(
+            'SELECT id, role, status, "organizationId", "orgRole", provider, groups FROM users WHERE id = $1', [userId]);
+        return member ? { ...member, groups: parseJSON(member.groups, []) } : null;
+    }
     const u = await getOne('SELECT * FROM users WHERE id = $1', [userId]);
     return u ? userOfRow(u) : null;
 }

@@ -4,7 +4,7 @@ import useAutomationApi from '@/hooks/useAutomationApi';
 import { useTranslation } from '@/hooks/useTranslation';
 import DashCard from '@/components/shared/dashboard/DashCard';
 import useConfirm from '@/components/shared/useConfirm';
-import { publicFormPath } from '../FormsStudio';
+import { publicFormPath } from '../formDirectory';
 import type { FormDetail } from './useFormDetail';
 
 const BTN = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors hover:bg-[var(--bg-tertiary)] disabled:opacity-50';

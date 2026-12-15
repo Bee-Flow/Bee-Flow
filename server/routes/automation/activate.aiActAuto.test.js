@@ -84,7 +84,7 @@ function harness(a, { verdict = SURE_NO } = {}) {
         store,
         agentsFor: async () => null,
         kbFindingsFor: async () => [],
-        permittedApps: async () => new Set(['gmail']),
+        getIntegrationTools: async () => ({ tools: [{ function: { name: 'gmail_compose' } }] }),
         wakeComplianceReview: () => {},
         ensureFormPages: async () => {},
         syncAppEventSubscription: async () => {},

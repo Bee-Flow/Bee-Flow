@@ -22,8 +22,8 @@ describe('automation builder overlays, once they are dialogs', () => {
                 onClose={onClose}
             />,
         );
-        expect(screen.getByRole('dialog', { name: 'Choose an app to trigger on' })).toBeInTheDocument();
-        expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Search apps' }));
+        expect(screen.getByRole('dialog', { name: 'Choose an app and event' })).toBeInTheDocument();
+        expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Search apps and events' }));
 
         fireEvent.keyDown(document, { key: 'Escape' });
         // Its own document listener is gone; Modal's is the only one left.

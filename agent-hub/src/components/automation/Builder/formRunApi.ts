@@ -23,6 +23,9 @@ import { apiUrl } from '@/api/typedRequest';
 /** The approval a journey waits on, as GET /runs/:id/form describes it (the approval row's snapshot). */
 export interface PendingApproval {
     approvalId: string;
+    stepId?: string;
+    stage?: string | null;
+    canAct?: boolean;
     prompt: string;
     detailsMd?: string | null;
     fields?: ApprovalField[] | null;
@@ -40,6 +43,7 @@ export interface RunFormState {
     waiting?: boolean;
     stepId?: string | null;
     form?: FormDef;
+    canAct?: boolean;
     pendingApproval?: PendingApproval | null;
     /** The closing page a finished journey ended on; null when it had none. */
     ending?: FormDef | null;
@@ -80,8 +84,11 @@ export async function continueRunForm(runId: string, stepId: string, values: Rec
     }
 }
 
-export async function decideRunApproval(runId: string, decision: string, reason?: string, answers?: unknown): Promise<string> {
-    const out = await apiClient.post<ContinueReply>(`${runPath(runId)}/approve-step`, { decision, reason, answers, respond: 'created' });
+export async function decideRunApproval(runId: string, decision: string, reason?: string, answers?: unknown, snapshot?: PendingApproval | null): Promise<string> {
+    const out = await apiClient.post<ContinueReply>(`${runPath(runId)}/approve-step`, {
+        decision, reason, answers, respond: 'created',
+        expectedApprovalId: snapshot?.approvalId, expectedStepId: snapshot?.stepId, expectedStage: snapshot?.stage,
+    });
     return nextRunId(out, runId);
 }
 

@@ -9,8 +9,8 @@ vi.mock('@/utils/helpers', () => ({
         if (url.endsWith('/shares')) {
             return { ok: true, status: 200, json: async () => ({ owner: { userId: 'u1', name: 'admin' }, shares: [], runsAs: { userId: 'u1', name: 'admin' } }) };
         }
-        if (url.endsWith('/approvals/directory')) {
-            return { ok: true, status: 200, json: async () => ({ groups: [{ id: 'g1', name: 'Finance', memberCount: 8 }], members: [] }) };
+        if (url.endsWith('/principals')) {
+            return { ok: true, status: 200, json: async () => ({ groups: [{ id: 'g1', name: 'Finance', memberCount: 8 }], users: [] }) };
         }
         return { ok: false, status: 404, json: async () => ({}) };
     }),

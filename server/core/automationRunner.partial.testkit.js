@@ -104,7 +104,7 @@ function installPartialRunHarness(/** @type {{getRunsForAutomation?: Function}} 
     };
 
     stub('../stores/automationStore', storeStub);
-    stub('../stores/userStore', { getUser: async () => null, getOrganization: async () => null });
+    stub('../stores/userStore', { getUser: async (id) => ({ id, status: 'active' }), getOrganization: async () => null });
     stub('../stores/configStore', { getConfig: async () => null, setConfig: async () => {} });
     stub('../stores/notificationStore', { createNotification: async () => {} });
     // Heavy load-time deps the runner pulls in. Mocking them keeps the process
@@ -116,6 +116,7 @@ function installPartialRunHarness(/** @type {{getRunsForAutomation?: Function}} 
     stub('./providers', { getAdapter: () => ({}) });
     stub('../automation/codeSandbox', { run: async () => ({}) });
 
+    require('./entitlements/entitlements').hasCapability = async () => true;
     process.env.AUTOMATION_AUTH_LEGACY = '0';
     process.env.NODE_ENV = 'test';
 

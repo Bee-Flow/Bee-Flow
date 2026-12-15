@@ -17,7 +17,7 @@ import type { FlowNode } from '@/features/flow-editor/bindings';
 import { buildPatch, extractFormState, type FormDraft } from '@/features/flow-editor/formState';
 import { loadWebFunctions, loadWebModule } from '@/shared/testing/webModule';
 
-import { addQuestion, addStage, approvalQuestionName, CLOCK_CHOICES, chooseEscalation, DEADLINE_CHOICES, deadlineChoices, joinChoices, oneRoundFrom, splitChoices, stagesFrom, startPanel } from './approvalModel';
+import { addQuestion, addStage, approvalQuestionName, CLOCK_CHOICES, chooseEscalation, DEADLINE_CHOICES, deadlineChoices, delayChoices, joinChoices, oneRoundFrom, splitChoices, stagesFrom, startPanel } from './approvalModel';
 
 const SETTINGS = path.resolve(__dirname, '../../../../../../../agent-hub/src/components/automation/Builder/flow/settings');
 // The split moved the editor's pieces out of approvalEditors.jsx: the stage switches into
@@ -63,7 +63,17 @@ function webSwitch(name: 'useStages' | 'dropStages', draft: FormDraft): FormDraf
     return out;
 }
 
-const pairs = (block: string) => [...block.matchAll(/\{ value: (\d+), label: '([^']+)' \}/g)].map((m) => [Number(m[1]), m[2]]);
+type Translate = (key: string, fallback: string, params?: Readonly<Record<string, string | number>>) => string;
+const { english, approvalDeadlineLabel } = loadWebModule<{
+    english: Translate;
+    approvalDeadlineLabel: (hours: number, t: Translate) => string;
+}>('components/automation/Builder/flow/timeSummary.ts');
+
+function webChoices(name: string) {
+    const declaration = between(clocksSrc, `const ${name} = [`, '];');
+    const numbers = JSON.parse(declaration.slice(declaration.indexOf('['), -1)) as number[];
+    return numbers.map((hours) => [hours, approvalDeadlineLabel(hours, english)]);
+}
 
 describe('the approval editor against approvalEditors.jsx', () => {
     it('the switches still take their stage helpers from the formState barrel', () => {
@@ -71,11 +81,30 @@ describe('the approval editor against approvalEditors.jsx', () => {
     });
 
     it('offers the web’s deadline and reminder choices', () => {
-        expect(DEADLINE_CHOICES.map((c) => [c.value, c.label[1]])).toEqual(pairs(between(clocksSrc, 'const APPROVAL_DEADLINE_CHOICES = [', '];')));
-        expect(CLOCK_CHOICES.map((c) => [c.value, c.label[1]])).toEqual(pairs(between(clocksSrc, 'const APPROVAL_CLOCK_CHOICES = [', '];')));
-        expect(deadlineChoices(10).choices.at(-1)?.label).toEqual(['mobile.flow.approval.n_hours', '{n} hours', { n: 10 }]);
+        expect(DEADLINE_CHOICES.map((c) => [c.value, english(...c.label)])).toEqual(webChoices('APPROVAL_DEADLINE_CHOICES'));
+        expect(CLOCK_CHOICES.map((c) => [c.value, english(...c.label)])).toEqual(webChoices('APPROVAL_CLOCK_CHOICES'));
+        expect(deadlineChoices(10).choices.at(-1)?.label).toEqual(['automation_canvas.hours', '{n} hours', { n: 10 }]);
         expect(deadlineChoices('').hours).toBe(168);
         expect(deadlineChoices(0).hours).toBe(0);
+    });
+
+    it('keeps old values visible but offers only reminders before expiry', () => {
+        const { clockSettings } = loadWebFunctions<{
+            clockSettings: (draft: FormDraft, escalation: boolean) => { reminders: number[]; nextDelay?: number; badReminder: boolean };
+        }>(`${WEB_SETTINGS}/approvalClocks.tsx`, ['includeStored', 'clockSettings'], {
+            APPROVAL_CLOCK_CHOICES: CLOCK_CHOICES.map((c) => c.value),
+            APPROVAL_DEADLINE_CHOICES: DEADLINE_CHOICES.map((c) => c.value),
+        });
+        for (const hours of [0, 1, 4, 24, 72, 168]) {
+            for (const stored of [0, 3, 4, 48, 96]) {
+                const expected = clockSettings({ expiresInHours: hours, remindAfterHours: stored }, true);
+                const delays = delayChoices(hours, stored);
+                expect(delays.choices.map((c) => c.value)).toEqual(expected.reminders);
+                expect(delays.invalid).toBe(expected.badReminder);
+                expect(delays.nextDelay).toBe(expected.nextDelay);
+            }
+        }
+        expect(chooseEscalation({ expiresInHours: 4 }, 'g:g1')).toMatchObject({ escalateAfterHours: 1 });
     });
 
     const qs = (...labels: [string, string][]) => labels.map(([name, label]) => ({ name, label }));

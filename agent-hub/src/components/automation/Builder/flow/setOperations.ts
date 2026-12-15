@@ -17,6 +17,8 @@
  * top-level keys. Sort changes order only, so it's a no-op for both folds.
  */
 import { humanizeFieldKey } from './displayHelpers';
+import type { TFn } from './nodes/nodeProps';
+import { english } from './timeSummary';
 
 export interface SetOperation {
     op: string;
@@ -141,30 +143,40 @@ export function applyOpsToSampleRow(row: Record<string, unknown> | null | undefi
 }
 
 /** One friendly line per operation — for op cards and the canvas node body. */
-export function describeSetOperation(o: SetOperation | null | undefined): string {
+function countFields(n: number, t: TFn) {
+    return n === 1 ? t('automation_canvas.fields_one', '1 field') : t('automation_canvas.fields_count', '{n} fields', { n });
+}
+
+function describeFields(o: SetOperation, t: TFn) {
+    const n = (o.keys || []).filter(col).length;
+    const fields = countFields(n, t);
+    if (o.op === 'keep') return n ? t('automation_canvas.keep_count', 'keep {fields}', { fields }) : t('automation_canvas.keep', 'keep fields');
+    return n ? t('automation_canvas.remove_count', 'remove {fields}', { fields }) : t('automation_canvas.remove', 'remove fields');
+}
+
+export function describeSetOperation(o: SetOperation | null | undefined, t: TFn = english): string {
     if (!o || typeof o !== 'object') return '';
     const name = (k: string) => humanizeFieldKey(k);
     switch (o.op) {
-        case 'rowId':
-            return col(o.target) ? `number rows → ${name(o.target)}` : 'number rows';
+        case 'rowId': {
+            const verb = t('automation_canvas.row_id', 'number rows');
+            return col(o.target) ? `${verb} → ${name(o.target)}` : verb;
+        }
         case 'groupId': {
-            const keys = (o.keys || []).filter(col).map(name);
-            return keys.length ? `shared ID by ${keys.join(' + ')}` : 'shared ID';
+            const keys = (o.keys || []).filter(col).map(name).join(' + ');
+            return keys ? t('automation_canvas.group_by', 'shared ID by {keys}', { keys }) : t('automation_canvas.group_id', 'shared ID');
         }
-        case 'rename':
-            return col(o.from) && col(o.to) ? `rename ${name(o.from)} → ${name(o.to)}` : 'rename a field';
-        case 'keep': {
-            const n = (o.keys || []).filter(col).length;
-            return n ? `keep ${n} field${n === 1 ? '' : 's'}` : 'keep fields';
+        case 'rename': return col(o.from) && col(o.to)
+            ? t('automation_canvas.rename_field', 'rename {source} → {target}', { source: name(o.from), target: name(o.to) })
+            : t('automation_canvas.rename', 'rename a field');
+        case 'keep':
+        case 'remove': return describeFields(o, t);
+        case 'sort': {
+            if (!col(o.key)) return t('automation_canvas.sort', 'sort rows');
+            const key = name(o.key);
+            return o.direction === 'desc' ? t('automation_canvas.sort_desc', 'sort by {key} (high → low)', { key }) : t('automation_canvas.sort_by', 'sort by {key}', { key });
         }
-        case 'remove': {
-            const n = (o.keys || []).filter(col).length;
-            return n ? `remove ${n} field${n === 1 ? '' : 's'}` : 'remove fields';
-        }
-        case 'sort':
-            return col(o.key) ? `sort by ${name(o.key)}${o.direction === 'desc' ? ' (high → low)' : ''}` : 'sort rows';
-        default:
-            return '';
+        default: return '';
     }
 }
 
@@ -173,19 +185,19 @@ export function describeSetOperation(o: SetOperation | null | undefined): string
  * ("N fields: a, b, …"); list mode leads with the per-row work then up to two
  * operation labels.
  */
-export function summariseSetStep(step: SetStep | null | undefined): string {
+export function summariseSetStep(step: SetStep | null | undefined, t: TFn = english): string {
     if (!step) return '';
     const fieldKeys = Object.keys(step.fields || {});
     if (typeof step.arrayRef !== 'string') {
-        if (fieldKeys.length === 0) return 'No fields yet';
+        if (fieldKeys.length === 0) return t('automation_canvas.empty_set', 'No fields yet');
         const shown = fieldKeys.slice(0, 4).map(humanizeFieldKey).join(', ');
-        return `${fieldKeys.length} field${fieldKeys.length === 1 ? '' : 's'}: ${shown}${fieldKeys.length > 4 ? '…' : ''}`;
+        return `${countFields(fieldKeys.length, t)}: ${shown}${fieldKeys.length > 4 ? '…' : ''}`;
     }
     const parts: string[] = [];
-    if (fieldKeys.length) parts.push(`+${fieldKeys.length} field${fieldKeys.length === 1 ? '' : 's'}`);
-    const ops = (Array.isArray(step.operations) ? step.operations : []).map(describeSetOperation).filter(Boolean);
+    if (fieldKeys.length) parts.push(`+${countFields(fieldKeys.length, t)}`);
+    const ops = (Array.isArray(step.operations) ? step.operations : []).map(op => describeSetOperation(op, t)).filter(Boolean);
     parts.push(...ops.slice(0, 2));
-    if (ops.length > 2) parts.push(`+${ops.length - 2} more`);
-    if (!parts.length) return 'Nothing to do yet';
-    return `Each row: ${parts.join(' · ')}`;
+    if (ops.length > 2) parts.push(t('automation_canvas.more', '+{n} more', { n: ops.length - 2 }));
+    if (!parts.length) return t('automation_canvas.no_work', 'Nothing to do yet');
+    return t('automation_canvas.each_row', 'Each row: {actions}', { actions: parts.join(' · ') });
 }
