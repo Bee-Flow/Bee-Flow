@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { withQueryClient } from '@/test/queryWrapper';
 import { authFetch } from '@/utils/helpers';
@@ -122,7 +122,7 @@ describe('RunsTab: the list', () => {
         await user.click(step('step-1'));
         expect(screen.getByTestId('output')).toHaveTextContent('Documents');
         expect(onRunStateChange).toHaveBeenCalledWith({ runId: 'run-ok', stepId: 'step-1' }, { replace: true });
-        step('step-2').focus();
+        act(() => { step('step-2').focus(); });
         await user.keyboard('{Enter}');
         expect(screen.queryByTestId('output')).toBeNull();
         expect(screen.getByText(/no recorded result/)).toBeVisible();
