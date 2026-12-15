@@ -6,7 +6,7 @@ export const PILL_ATTR = 'data-ref-pill';
 
 const PILL_CLASS = [
     'inline-flex items-center gap-1 align-baseline mx-0.5 rounded px-1.5 py-0.5',
-    'text-[11px] border select-none whitespace-nowrap',
+    'text-xs border select-none whitespace-nowrap',
     // Clickable: the host opens its picker scoped to the pill's step.
     'cursor-pointer hover:ring-1 hover:ring-[color-mix(in_srgb,var(--pill-tint)_60%,transparent)]',
 ].join(' ');
@@ -16,14 +16,14 @@ const PILL_CLASS = [
 // cyan — the same colour as that card on the canvas. `--pill-tint` is set
 // inline per pill (pillTint); these classes only mix it. `--accent` is grey
 // and reserved for chrome, so it never carries a pill.
-export const PILL_TINT_CLASS = 'border-[color-mix(in_srgb,var(--pill-tint)_45%,transparent)] bg-[color-mix(in_srgb,var(--pill-tint)_14%,transparent)] text-[var(--pill-tint)]';
+export const PILL_TINT_CLASS = 'border-[color-mix(in_srgb,var(--pill-tint)_45%,transparent)] bg-[color-mix(in_srgb,var(--pill-tint)_14%,transparent)] text-[color:color-mix(in_srgb,var(--pill-tint)_45%,var(--text-primary))]';
 
 const PILL_OK = PILL_TINT_CLASS;
 
 // A reference to a step that no longer exists. Muted and dashed rather than red:
 // it is usually a step the author just deleted, not an error to be alarmed by —
 // but it must stay visible, because it is the only way to find and fix it.
-const PILL_MISSING = 'border-dashed border-[var(--border-default)] bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]';
+const PILL_MISSING = 'border-dashed border-[var(--border-default)] bg-[var(--bg-tertiary)] text-[var(--text-secondary)]';
 
 /** The family colour for the step a token points at; ink-grey when unknown. */
 export function pillTint(token: Pick<RefToken, 'source' | 'stepId'> | null | undefined, stepTypeById: { get?(id: string | undefined): string | undefined } | null = null): string {
@@ -63,7 +63,6 @@ export function buildPill(token: RefToken, { stepLabelById = null, stepTypeById 
     const tail = suffix ? fieldTailLabel(suffix) : '';
     if (tail) {
         const suffixEl = doc.createElement('span');
-        suffixEl.className = 'opacity-70';
         suffixEl.textContent = `▸ ${tail}`;
         el.appendChild(suffixEl);
     }

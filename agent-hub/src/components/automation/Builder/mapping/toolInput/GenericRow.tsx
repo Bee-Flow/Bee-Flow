@@ -1,7 +1,7 @@
 import { Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ComponentType } from 'react';
 import { suggestKeyFromPath } from '../../../../../utils/bindingHelpers';
-import { rowInputClass, cardClass, subLabelClass } from '../../flow/settings/formStyles';
+import { rowInputClass } from '../../flow/settings/formStyles';
 import BindingFieldJs from '../BindingField';
 import { onBindingDragOver, getBindingDropPath } from '../bindingDnd';
 import { AutoMappedPill as AutoMappedPillJs } from '../fieldChrome';
@@ -18,6 +18,7 @@ const dropPath = getBindingDropPath as (e: unknown) => string | null;
 const rowInput = rowInputClass as (extra?: string, opts?: { invalid?: boolean }) => string;
 
 /** Does this look like a binding path rather than a field name? */
+const bindingPath = /^(trigger|steps|vars|secrets|loop|item)[.[]/;
 const looksLikePath = (s: string) => /[.\s[\]]/.test(s);
 
 /**
@@ -45,7 +46,11 @@ function FieldNameInput({ fieldKey, siblingKeys, onCommit, onNameError, onAdoptP
     useAdjustOnChange([fieldKey], () => { setText(fieldKey); setError(null); });
     // A freshly added row lands with a generated name: select it so the first
     // keystroke replaces it instead of appending to it.
-    useEffect(() => { if (autoFocus) ref.current?.select(); }, [autoFocus]);
+    useEffect(() => {
+        if (!autoFocus) return;
+        ref.current?.focus();
+        ref.current?.select();
+    }, [autoFocus]);
 
     const report = (message: string | null) => {
         setError(message);
@@ -61,7 +66,7 @@ function FieldNameInput({ fieldKey, siblingKeys, onCommit, onNameError, onAdoptP
         }
         const key = looksLikePath(entered) ? suggestKeyFromPath(entered) : entered;
         if (reservedFieldNames.has(key)) return report(t('automation_canvas.field_reserved', '“{name}” is a reserved name.', { name: key }));
-        if (onAdoptPath && /^(trigger|steps|vars|secrets|loop|item)[.[]/.test(entered)) {
+        if (onAdoptPath && bindingPath.test(entered)) {
             const next = freeFieldName(key, siblingKeys, fieldKey);
             onAdoptPath(entered, next);
             setText(next);
@@ -83,6 +88,9 @@ function FieldNameInput({ fieldKey, siblingKeys, onCommit, onNameError, onAdoptP
                 onBlur={() => commit()}
                 onKeyDown={e => {
                     if (e.nativeEvent.isComposing) return;
+                    // A binding replaces the next textbox with a change button.
+                    // Render the button before the browser chooses a Tab target.
+                    if (e.key === 'Tab' && !e.shiftKey && bindingPath.test(text.trim())) commit();
                     if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
                     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); revert(); }
                 }}
@@ -95,7 +103,7 @@ function FieldNameInput({ fieldKey, siblingKeys, onCommit, onNameError, onAdoptP
                 aria-label={label}
                 aria-invalid={!!error}
                 aria-describedby={error ? errorId : undefined}
-                className={rowInput('w-full font-mono', { invalid: !!error })}
+                className={rowInput('w-full min-h-8 font-mono', { invalid: !!error })}
             />
             {error && <div id={errorId} role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">{error}</div>}
         </div>
@@ -135,11 +143,11 @@ export default function GenericRow({
     const { t } = useTranslation();
     const valueHint = valuePlaceholder ?? t('automation_canvas.field_value_hint', 'value');
     const slotLabel = (text: string) => (
-        <div className={`${subLabelClass()} mb-0.5`}>{text}</div>
+        <div className="mb-1 text-xs font-medium text-[var(--text-secondary)]">{text}</div>
     );
     return (
-        <div className={cardClass()}>
-            <div>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-1 gap-y-2 rounded-lg border border-[var(--border-subtle)] p-2.5">
+            <div className="min-w-0">
                 {nameLabel && slotLabel(nameLabel)}
                 <div className="flex items-center gap-1">
                     <FieldNameInput
@@ -153,18 +161,9 @@ export default function GenericRow({
                         autoFocus={autoFocusName}
                     />
                     {autoMapped && <AutoMappedPill kind={autoMapped} title={t('automations.generic_row.auto_mapped', 'Auto-mapped')} />}
-                    <button
-                        type="button"
-                        onClick={onRemove}
-                        title={t('automations.generic_row.remove_field', 'Remove field')}
-                        aria-label={t('automations.generic_row.remove_field', 'Remove field')}
-                        className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-red-600 hover:bg-[var(--bg-secondary)] focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
-                    >
-                        <Trash2 size={15} />
-                    </button>
                 </div>
             </div>
-            <div>
+            <div className="col-span-2 min-w-0">
                 {valueLabel && slotLabel(valueLabel)}
                 {visual ? (
                     <ValueBuilder
@@ -186,6 +185,15 @@ export default function GenericRow({
                     />
                 )}
             </div>
+            <button
+                type="button"
+                onClick={onRemove}
+                title={t('automations.generic_row.remove_field', 'Remove field')}
+                aria-label={t('automations.generic_row.remove_field', 'Remove field')}
+                className="col-start-2 row-start-1 self-end inline-flex size-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-red-600 hover:bg-[var(--bg-secondary)] focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
+            >
+                <Trash2 size={15} aria-hidden />
+            </button>
         </div>
     );
 }

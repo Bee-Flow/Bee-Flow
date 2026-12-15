@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, cleanup, Matcher } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { useState } from 'react';
 import { typeInEditor } from '@/test/refEditor';
 import ToolInputForm from './ToolInputForm';
 import { VariablePickerProvider } from './VariablePickerContext';
@@ -114,8 +115,40 @@ describe('ToolInputForm — field name commit-on-blur', () => {
     });
 });
 
+function EditableFields() {
+    const [inputs, setInputs] = useState<Record<string, unknown>>({ field: { kind: 'literal', value: '' } });
+    return <ToolInputForm inputs={inputs} onChange={setInputs} keepEmptyFields />;
+}
+
 describe('safe mapping changes', () => {
     beforeEach(() => cleanup());
+
+    it('Tab moves from the new name to the same row’s value, even when its previous name is reused', async () => {
+        const user = userEvent.setup();
+        render(<EditableFields />);
+        const original = nameInput('field');
+        await user.clear(original);
+        await user.type(original, 'customer');
+        await user.tab();
+        expect(screen.getByRole('textbox', { name: 'customer value' })).toHaveFocus();
+        expect(nameInput('customer')).toBe(original);
+        await user.click(screen.getByText('Add field'));
+        expect(nameInput('field')).toHaveFocus();
+        expect(nameInput('customer')).toBe(original);
+        await user.tab();
+        expect(screen.getByRole('textbox', { name: 'field value' })).toHaveFocus();
+    });
+
+    it('Tab follows a pasted path to the control replacing the literal value', async () => {
+        const user = userEvent.setup();
+        render(<EditableFields />);
+        const original = nameInput('field');
+        await user.clear(original);
+        await user.type(original, 'trigger.output.subject');
+        await user.tab();
+        expect(screen.getByTitle('change')).toHaveFocus();
+        expect(nameInput('subject')).toBe(original);
+    });
 
     it('keeps every existing binding when a suggested name and its first suffix are both in use', async () => {
         const user = userEvent.setup();

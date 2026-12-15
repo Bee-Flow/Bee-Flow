@@ -13,6 +13,7 @@ import { useFormMode } from '../flow/settings/formDensity';
 import { actionButtonClass, subLabelClass } from '../flow/settings/formStyles';
 import { useTranslation } from '../../../../hooks/useTranslation';
 import { freeFieldName, replaceField } from './toolInput/fieldNames';
+import { useFieldRowIds } from './toolInput/useFieldRowIds';
 import { usePendingInputs } from './toolInput/usePendingInputs';
 import type { ToolInputFormProps } from './ToolInputForm.types';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
@@ -98,6 +99,7 @@ export default function ToolInputForm({
     // `inputs` would flash and vanish on the next save round-trip. Keeping it
     // local until it's non-empty fixes that. (Set / layer_output use
     // keepEmptyFields and persist empty named fields, so they add directly.)
+    const rows = useFieldRowIds(inputs || {});
     const { names, pending, addPending, updatePending, removePending, commitPending } =
         usePendingInputs(inputs || {}, Object.keys(properties || {}), onChange);
     const [focusKey, setFocusKey] = useState<string | null>(null);
@@ -143,6 +145,7 @@ export default function ToolInputForm({
         const cleaned = String(newKey || '').trim();
         if (!cleaned || cleaned === oldKey) return;
         if (names.has(cleaned)) return;
+        rows.rename(oldKey, cleaned);
         onChange?.(replaceField(inputs, oldKey, cleaned, inputs[oldKey]));
     };
 
@@ -261,7 +264,7 @@ export default function ToolInputForm({
                         </div>
                         {extras.map(k => (
                             <GenericRow
-                                key={k}
+                                key={rows.ids.get(k) ?? k}
                                 fieldKey={k}
                                 siblingKeys={names}
                                 value={inputs[k]}
@@ -302,7 +305,7 @@ export default function ToolInputForm({
             )}
             {entries.map(([k, v]) => (
                 <GenericRow
-                    key={k}
+                    key={rows.ids.get(k) ?? k}
                     fieldKey={k}
                     siblingKeys={names}
                     value={v}
@@ -321,6 +324,7 @@ export default function ToolInputForm({
                     // clobber a configured binding).
                     onAdoptPath={(path, nextKey) => {
                         const binding = isEmptyBinding(v) ? { kind: 'ref', path: canonicalRefPath(path) } : v;
+                        rows.rename(k, nextKey);
                         onChange?.(replaceField(inputs, k, nextKey, binding));
                     }}
                     onRemove={() => removeField(k)}
