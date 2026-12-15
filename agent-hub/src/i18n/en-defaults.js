@@ -47585,6 +47585,8 @@ const EN_DEFAULTS = {
     "studio_apps_dk.read_hint": "You always see it. Every other role gets records without this field, and a list, filter, sort or chart that uses it does not load for them.",
     "studio_apps_dk.role_public": "Visitors of public pages",
     "studio_apps_dk.write_hint": "You can always change it. Without this list, the roles that can see the field can change it.",
+    "studio_apps_durable.options.recover_hint": "Choose a unique key for each operation. Reusing the key opens the existing run. Check any step with an unknown outcome before starting again.",
+    "studio_apps_durable.options.recover_label": "Allow resuming after interruption",
     "studio_apps_durable.options.run_on_hint": "The page sends one request and waits for the result, instead of doing the steps one by one. The action then finishes even when the connection drops halfway. Navigation and dialogs cannot be part of it; messages and refreshes show when it ends.",
     "studio_apps_durable.options.run_on_label": "Run the whole action on the server",
     "studio_apps_durable.runs.cancel": "Cancel run",

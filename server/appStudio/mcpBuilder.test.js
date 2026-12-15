@@ -236,7 +236,7 @@ function stubApp(stub, { definition = {}, model = null } = {}) {
     const seen = [];
     stub(appStore, 'getStudioApp', async () => ({ id: 'app_1', name: 'A', definition, definitionVersion: 1, organizationId: null }));
     stub(appStore, 'canWriteStudioApp', () => true);
-    stub(appStore, 'saveDefinition', async (...a) => { saves.push(a); return { version: 2 }; });
+    stub(appStore, 'saveDefinition', async (...a) => { saves.push(a); return { ok: true, version: 2 }; });
     stub(dataStore, 'getDataModel', async () => ({ model, modelVersion: 3, rowCounts: { tbl_l1: 0 } }));
     stub(dataStore, 'listDatasets', async () => []);
     stub(linked, 'attachLinkedTables', async (wrap, owner) => {
@@ -281,4 +281,49 @@ test('over MCP a call that lets a code event send data out is refused and not sa
     } finally {
         restore();
     }
+});
+
+test('the builder and MCP save and read all version 6 run and source options without changing older definitions', async () => {
+    const { emptyDefinition } = require('./componentSpecs');
+    const { canonicalizeAppDefinition } = require('./canonicalize');
+    const { requiredSchemaVersion } = require('./schemaSince.mts');
+    const { applyToolCall } = require('./builderTools');
+    const definition = { ...emptyDefinition('Batch'), aiWebSearch: { enabled: true } };
+    const source = { kind: 'formula', expr: 'form.files' };
+    const options = { sourceReport: true, webSearch: true, publicWebQueries: { kind: 'static', value: 'public catalogue' } };
+    const action = {
+        kind: 'sequence', background: true, recoverable: true, lockKey: { kind: 'formula', expr: 'form.operation' },
+        steps: [
+            { kind: 'ai_generate', prompt: 'Plan', resultVar: 'batches', sourceBatches: true, attachments: source },
+            { kind: 'ai_generate', prompt: 'Summarize', resultVar: 'summary', ...options },
+            { kind: 'ai_extract', source, resultVar: 'rows', schema: [{ name: 'title', type: 'string' }], ...options },
+        ],
+    };
+    assert.ok(requiredSchemaVersion(definition) < 6);
+    const draft = { userId: 'u_1', def: structuredClone(definition), dataModel: { tables: [] }, datasetIds: [] };
+    const built = await applyToolCall('app_set_action', { action }, draft);
+    assert.ok(built.actionId, JSON.stringify(built));
+    const { stub, restore } = stubber();
+    try {
+        const { saves } = stubApp(stub, { definition });
+        const call = (name, args) => mcpBuilder.callTool(name, { appId: 'app_1', ...args }, { userId: 'u_1' });
+        const { result } = await call('app_set_action', { action });
+        assert.ok(result.actionId, JSON.stringify(result));
+        assert.equal(saves.length, 1);
+        const stored = canonicalizeAppDefinition(saves[0][2]).def;
+        assert.equal(stored.schemaVersion, 6);
+        Object.assign(definition, stored);
+        const read = await call('app_get_action', { ids: [result.actionId] });
+        assert.ifError(read.result.error);
+        for (const saved of [draft.def.actions[built.actionId], read.result.actions[result.actionId]]) {
+            assert.equal(saved.recoverable, true);
+            assert.deepEqual(saved.lockKey, action.lockKey);
+            assert.equal(saved.steps[0].sourceBatches, true);
+            for (const step of saved.steps.slice(1)) {
+                assert.equal(step.sourceReport, true);
+                assert.deepEqual(step.publicWebQueries, options.publicWebQueries);
+            }
+        }
+        assert.equal(saves.length, 1, 'reading the action is read-only');
+    } finally { restore(); }
 });

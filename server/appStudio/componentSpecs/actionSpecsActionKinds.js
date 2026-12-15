@@ -76,19 +76,22 @@ const AI_SCHEMA_FIELD_TYPES = ['string', 'number', 'boolean', 'date', 'array', '
 //              this mode exists for exactly that document.
 const AI_DOCUMENT_MODES = ['auto', 'text', 'images'];
 
-// The same context, document and reporting options apply to both AI actions.
+// Preserve the stored field order. On generate, attachments precedes documentMode.
 const AI_SOURCE_FIELDS = {
     promptContext: { type: 'binding' },
     contextSources: { type: 'contextSources' },
+};
+const AI_DOCUMENT_FIELDS = {
     documentMode: { type: 'enum', values: AI_DOCUMENT_MODES, default: 'auto' },
-    publicWebQueries: { type: 'binding', since: 3, description: 'For sourceReport with webSearch, explicitly select up to six public query strings. Only these queries may leave the app.' },
-    sourceReport: { type: 'boolean', since: 3, description: 'Return {value, sourceReport} with measured file, context and web coverage.' },
+    publicWebQueries: { type: 'binding', since: 6, description: 'Select public queries. With webSearch and sourceReport, bind up to six public strings. Only these queries may leave the app.' },
+    sourceReport: { type: 'boolean', since: 6, description: 'Measure source coverage. Return {value, sourceReport} with file, context and web receipts.' },
 };
 
 const AI_EXTRACT_FIELDS = require('./aiLookupTablesField').withAiLookupTables(require('./aiWebSearchField').withAiWebSearch(require('./aiReliabilityFields').withAiReliability({ // + temperature, checks, repairRounds, webSearch, lookupTables (v3)
     source: { type: 'binding', required: true },     // a File-upload input's value (descriptor or array)
     schema: { type: 'aiSchema', required: true },    // fields to extract per record/row
     ...AI_SOURCE_FIELDS,
+    ...AI_DOCUMENT_FIELDS,
     modelTier: { type: 'tierChoice', maxLen: 60 }, // tier name | formula/static binding (not a tier name → default, with a note)
     knowledgeBaseIds: { type: 'stringList' },
     // LARGE datasets (genome files) the model may query in bounded slices
@@ -110,7 +113,8 @@ const AI_GENERATE_FIELDS = require('./aiLookupTablesField').withAiLookupTables(r
     prompt: { type: 'string', required: true, maxLen: LIMITS.MAX_AI_PROMPT_LEN },
     ...AI_SOURCE_FIELDS,
     attachments: { type: 'binding' },                // optional File-upload input value(s)
-    sourceBatches: { type: 'boolean', since: 3, description: 'Plan batches of attachments and promptContext rows without making a model call.' },
+    ...AI_DOCUMENT_FIELDS,
+    sourceBatches: { type: 'boolean', since: 6, description: 'Plan input batches. Group attachments and promptContext rows without a model call.' },
     output: { type: 'enum', values: ['text', 'structured'], default: 'text' },
     // Let the model write MARKDOWN and hand back HTML. Models are markedly
     // better at markdown than at hand-rolled HTML, and it costs far fewer

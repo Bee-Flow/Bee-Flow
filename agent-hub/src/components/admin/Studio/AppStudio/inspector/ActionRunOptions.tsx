@@ -48,6 +48,7 @@ export default function ActionRunOptions({ action, commitAction, definition = nu
     const set = (patch: Partial<AppAction>) => {
         const next: AppAction = { ...action, ...patch };
         for (const [k, v] of Object.entries(patch)) if (v === undefined) delete next[k];
+        if (!next.background || !next.lockKey) delete next.recoverable;
         commitAction(next);
     };
     const choices = progressChoices(action, definition);
@@ -82,6 +83,17 @@ export default function ActionRunOptions({ action, commitAction, definition = nu
                         node={node as never}
                         disabled={disabled}
                     />
+                    {background && (
+                        <Toggle
+                            size="sm"
+                            label={t('studio_apps_durable.options.recover_label', 'Allow resuming after interruption')}
+                            description={t('studio_apps_durable.options.recover_hint', 'Choose a unique key for each operation. Reusing the key opens the existing run. Check any step with an unknown outcome before starting again.')}
+                            checked={action.recoverable === true}
+                            onChange={(on: boolean) => set({ recoverable: on || undefined })}
+                            ariaLabel={t('studio_apps_durable.options.recover_label', 'Allow resuming after interruption')}
+                            disabled={disabled || !action.lockKey}
+                        />
+                    )}
                     <FormField label={t('studio_apps_insp.actions.progress_var_label', 'Progress text')} hint={t('studio_apps_insp.actions.progress_var_hint', 'The variable a "set variable" step writes; its text shows while the run goes.')}>
                         <select
                             className={INPUT_CLS}

@@ -115,8 +115,8 @@ const ACTION_SPECS = {
             steps: { type: 'steps', required: true },
             background: { type: 'boolean' },
             lockKey: { type: 'binding' },
-            recoverable: { type: 'boolean' },
             progressVar: { type: 'string', maxLen: 60 },
+            recoverable: { type: 'boolean', since: 6, description: 'Resume a locked background run. Use a unique lockKey per operation. An uncertain step needs review.' },
         },
     },
 };
