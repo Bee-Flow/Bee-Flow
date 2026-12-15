@@ -18,8 +18,8 @@
  *   crosses.
  *
  * This module walks an array of Claude-shaped messages and downscales any
- * base64-encoded `image` content block whose longest side exceeds the cap,
- * preserving aspect ratio and the original media_type. URL-source images are
+ * base64-encoded `image` content block that exceeds the cap. EXIF orientation
+ * is applied to the pixels even on smaller photos. URL-source images are
  * left untouched (we don't pay the bandwidth to fetch + re-host).
  *
  * Uses `sharp`. If sharp is unavailable for any reason, the original block is
@@ -72,20 +72,18 @@ async function shrinkOne(b64, mediaType) {
         // let a 1900x1900 PNG of six megabytes through untouched.
         const oversized = w >= MIN_RESIZE_TRIGGER || h >= MIN_RESIZE_TRIGGER;
         const heavy = buf.length > MAX_IMAGE_BYTES;
-        if (!oversized && !heavy) return null; // no-op
-        const longest = Math.max(w, h) || MAX_DIM;
-        const ratio = Math.min(1, MAX_DIM / longest);
-        const newW = Math.max(1, Math.round(w * ratio)) || undefined;
-        const newH = Math.max(1, Math.round(h * ratio)) || undefined;
+        const needsOrientation = meta.orientation > 1 && !(meta.pages > 1);
+        if (!oversized && !heavy && !needsOrientation) return null;
+
+        // Fit the UPRIGHT image. A box computed from the stored dimensions
+        // squeezes a portrait into a landscape box after a quarter turn.
+        const fit = () => sharp(buf, { failOn: 'none' }).rotate().resize({
+            width: MAX_DIM, height: MAX_DIM, fit: 'inside', withoutEnlargement: true,
+        });
 
         // Pick output encoder that matches input mediaType so we don't break
         // Claude's expectation. Default to PNG when format is exotic.
-        let pipeline = sharp(buf, { failOn: 'none' }).rotate().resize({
-            width: newW,
-            height: newH,
-            fit: 'inside',
-            withoutEnlargement: true,
-        });
+        let pipeline = fit();
 
         const mt = (mediaType || '').toLowerCase();
         /** @type {string} */
@@ -105,7 +103,8 @@ async function shrinkOne(b64, mediaType) {
             outMime = 'image/png';
         }
 
-        let out = await pipeline.toBuffer();
+        const { data, info } = await pipeline.toBuffer({ resolveWithObject: true });
+        let out = data;
 
         // Still heavy, and not already a lossy format: the content is
         // photographic and PNG is the wrong container for it. Flatten onto
@@ -113,9 +112,7 @@ async function shrinkOne(b64, mediaType) {
         // otherwise composite onto black.
         if (out.length > MAX_IMAGE_BYTES && outMime !== 'image/jpeg' && outMime !== 'image/webp') {
             try {
-                out = await sharp(buf, { failOn: 'none' })
-                    .rotate()
-                    .resize({ width: newW, height: newH, fit: 'inside', withoutEnlargement: true })
+                out = await fit()
                     .flatten({ background: '#ffffff' })
                     .jpeg({ quality: 82 })
                     .toBuffer();
@@ -130,7 +127,7 @@ async function shrinkOne(b64, mediaType) {
             mediaType: outMime,
             bytes: out.length,
             originalDims: { w, h },
-            newDims: { w: newW || w, h: newH || h },
+            newDims: { w: info.width, h: info.height },
         };
     } catch (err) {
         log.warn('[ImageDownscale] failed to shrink image:', /** @type {Error} */ (err).message);
@@ -213,7 +210,7 @@ async function downscaleClaudeMessages(messages) {
             usedBytes += bytes;
         }
     }
-    if (touched > 0) log.info(`[ImageDownscale] downscaled ${touched} oversized image(s)`);
+    if (touched > 0) log.info(`[ImageDownscale] prepared ${touched} image(s)`);
     if (dropped > 0) log.warn(`[ImageDownscale] omitted ${dropped} image(s) — over the request budget or no image processor`);
     return messages;
 }

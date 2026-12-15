@@ -272,6 +272,20 @@ function noRowsError(aiModel) {
     return e;
 }
 
+async function readStepFiles(app, model, step, ctx, { descriptors, aiModel, report }) {
+    if (!descriptors.length) return [];
+    const files = await redeemPendingDescriptors(app, model, descriptors, ctx, report);
+    return require('../aiRuntime').extractDocuments(app, files, {
+        modelSupportsVision: aiModel.supportsVision,
+        nativeDocuments: aiModel.supportsNativeDocuments,
+        documentMode: step.documentMode,
+        photoDetails: step.photoDetails,
+        viewer: { ...viewerAttributesOf(ctx.viewer), id: ctx.viewerId ?? null, role: ctx.role ?? null, organizationId: app.organizationId || null },
+        model,
+        report,
+    });
+}
+
 async function aiExtractStep(app, model, step, ctx) {
     const aiRuntime = require('../aiRuntime');
     const scope = buildServerScope(ctx);
@@ -282,15 +296,7 @@ async function aiExtractStep(app, model, step, ctx) {
 
     const { aiModel, tierNote } = await resolveStepModel(aiRuntime, app, step.modelTier, (b) => resolveBinding(b, ctx, scope));
     const report = newReport(false, step.sourceReport === true);
-    const files = await redeemPendingDescriptors(app, model, descriptors, ctx, report);
-    const docBlocks = await aiRuntime.extractDocuments(app, files, {
-        modelSupportsVision: aiModel.supportsVision,
-        nativeDocuments: aiModel.supportsNativeDocuments,
-        documentMode: step.documentMode,
-        viewer: { ...viewerAttributesOf(ctx.viewer), id: ctx.viewerId ?? null, role: ctx.role ?? null, organizationId: app.organizationId || null },
-        model,
-        report,
-    });
+    const docBlocks = await readStepFiles(app, model, step, ctx, { descriptors, aiModel, report });
     if (report.sources && report.total && !report.read) return { ok: true, result: sourceOutput(null, report) };
     assertSomethingRead(report);
     const ground = await aiRuntime.groundWithKB(app, {
@@ -501,16 +507,7 @@ async function aiGenerateStep(app, model, step, ctx) {
     const { aiModel, tierNote } = await resolveStepModel(aiRuntime, app, step.modelTier, (b) => resolveBinding(b, ctx, scope));
     const descriptors = await resolveFileBinding(app, model, step.attachments, ctx, scope);
     const report = newReport(false, step.sourceReport === true);
-    const docBlocks = descriptors.length
-        ? await aiRuntime.extractDocuments(app, await redeemPendingDescriptors(app, model, descriptors, ctx, report), {
-            modelSupportsVision: aiModel.supportsVision,
-            nativeDocuments: aiModel.supportsNativeDocuments,
-            documentMode: step.documentMode,
-            viewer: { ...viewerAttributesOf(ctx.viewer), id: ctx.viewerId ?? null, role: ctx.role ?? null, organizationId: app.organizationId || null },
-            model,
-            report,
-        })
-        : [];
+    const docBlocks = await readStepFiles(app, model, step, ctx, { descriptors, aiModel, report });
     const ground = await aiRuntime.groundWithKB(app, {
         knowledgeBaseIds: step.knowledgeBaseIds, query: prompt,
         viewer: { id: ctx.viewerId ?? null },
@@ -684,7 +681,7 @@ module.exports = {
  *   webSearch?: boolean, publicWebQueries?: import('./shared').Binding,
  *   kind?: string, sourceReport?: boolean, sourceBatches?: boolean, source?: import('./shared').Binding, attachments?: import('./shared').Binding,
  *   query?: import('./shared').Binding, topK?: number, schema?: unknown, modelTier?: unknown, documentMode?: string,
- *   knowledgeBaseIds?: string[], promptContext?: import('./shared').Binding,
+ *   photoDetails?: boolean, knowledgeBaseIds?: string[], promptContext?: import('./shared').Binding,
  *   contextSources?: Array<{ source?: import('./shared').Binding, label?: unknown }>,
  *   datasets?: import('./shared').Binding, prompt?: string, output?: string, markdownToHtml?: boolean, resultDetail?: string,
  *   writeTo?: { tableId?: string, mapping?: Record<string, string>, constants?: Record<string, import('./shared').Binding>, upsertOn?: string, insertMissing?: boolean, fillOnly?: boolean },

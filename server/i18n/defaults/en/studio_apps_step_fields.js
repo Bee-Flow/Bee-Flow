@@ -6,6 +6,8 @@
 // structured fields (context sources, write filters, long prompts) and for request_approval (questions, stages,
 // the onDecided record update).
 module.exports = {
+    "studio_apps_step_fields.photo_details.label": "Include photo close-ups",
+    "studio_apps_step_fields.photo_details.hint": "For small print, add four overlapping views of the first large photo. Requires a vision model and Auto or Images mode. Extra images can increase cost.",
     "studio_apps_step_fields.context.add": "Add a source",
     "studio_apps_step_fields.context.hint": "Extra data the AI reads with the prompt, each under its own name, for example the conversation and the order lines. At most {max}.",
     "studio_apps_step_fields.context.label": "More context",

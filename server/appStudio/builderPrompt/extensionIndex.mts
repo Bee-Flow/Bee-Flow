@@ -79,11 +79,15 @@ export function gloss(description: string, max: number = GLOSS_MAX_CHARS): strin
 export function renderIndexOf(items: readonly ExtensionItem[], { compact = false }: { compact?: boolean } = {}): string {
     if (!items.length) return '';
     const lines: string[] = [HEADING, RULE];
+    // Actions can share the exact same field table as steps. List both names,
+    // but spend the prompt space on the shared description only once.
+    const stepFields = new Map(items.filter(i => i.family === 'stepFields').map(i => [i.name, i.description]));
     for (const family of EXTENSION_FAMILIES) {
         const members = items.filter((item) => item.family === family);
         if (!members.length) continue;
         const entries = members.map((item) => {
-            const short = compact ? '' : gloss(item.description);
+            const shared = family === 'actionFields' && stepFields.get(item.name) === item.description;
+            const short = compact || shared ? '' : gloss(item.description);
             const name = oneLine(item.name);
             return short ? `${name} — ${short}` : name;
         });

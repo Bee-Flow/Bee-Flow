@@ -46,6 +46,7 @@ export const FIELD_LABELS: Record<string, string[]> = {
     threadKey: ['studio_apps_edit.step_settings.field_conversation', 'Conversation'],
     poPattern: ['studio_apps_edit.step_settings.field_po_pattern', 'Purchase-order filename pattern'],
     documentMode: ['studio_apps_edit.step_settings.field_document_mode', 'Read documents as'],
+    photoDetails: ['studio_apps_step_fields.photo_details.label', 'Include photo close-ups'],
     retry: ['studio_apps_edit.step_settings.field_retry', 'If it fails, try again'],
     onError: ['studio_apps_edit.step_settings.field_on_error', 'If it still fails'],
     failFast: ['studio_apps_flow_parallel.settings.fail_fast', 'Stop the other branches when one fails'],
@@ -89,6 +90,7 @@ export const HINTS: Record<string, string[]> = {
     threadKey: ['studio_apps_edit.step_settings.hint_thread_key', 'Which conversation’s mailed attachments to file.'],
     poPattern: ['studio_apps_edit.step_settings.hint_po_pattern', 'Filenames matching this (regex) count as the purchase order.'],
     documentMode: ['studio_apps_edit.step_settings.hint_document_mode', '“Images” forces page pictures — use it for technical drawings, whose text layer alone misleads.'],
+    photoDetails: ['studio_apps_step_fields.photo_details.hint', 'For small print, add four overlapping views of the first large photo. Requires a vision model and Auto or Images mode. Extra images can increase cost.'],
     promptContext: ['studio_apps_edit.step_settings.hint_prompt_context', 'Live rows added to the prompt — the purchase-order lines, the open record, the vocabulary table.'],
     // AI step answer reliability (schema v3).
     temperature: ['studio_apps_aichecks.hint_temperature', 'From 0 to 2. Lower answers vary less between runs. Leave it empty to use the model tier’s setting.'],

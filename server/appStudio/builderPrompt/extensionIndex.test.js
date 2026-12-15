@@ -143,6 +143,19 @@ test('the index lists the items by family, with a gloss in the full form and nam
     });
 });
 
+test('a shared field keeps both names and only identical descriptions are shown once', () => {
+    const index = renderIndexOf([
+        { family: 'stepFields', name: 'read.files', description: 'Input files.' },
+        { family: 'stepFields', name: 'read.when', description: 'Before this step.' },
+        { family: 'actionFields', name: 'read.files', description: 'Input files.' },
+        { family: 'actionFields', name: 'read.when', description: 'Before this action.' },
+    ]);
+    assert.deepEqual(index.split('\n').slice(2), [
+        'stepFields: read.files — Input files; read.when — Before this step',
+        'actionFields: read.files; read.when — Before this action',
+    ]);
+});
+
 test('the index is sorted, whatever order the registries were read in', () => {
     const specs = require('../componentSpecs');
     // Two types registered in reverse name order still come out by name.

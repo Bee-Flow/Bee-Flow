@@ -21,6 +21,16 @@ function renderField(fieldKey: string, fs: StepFieldProps['fs'], value: unknown)
 }
 
 describe('StepField — AI step reliability', () => {
+    it('leaves extra photo views off until selected and shows the cost warning', async () => {
+        const user = userEvent.setup();
+        const onChange = renderField('photoDetails', { type: 'boolean', since: 6 }, undefined);
+        expect(screen.getByText(/Extra images can increase cost/)).toBeTruthy();
+        const toggle = screen.getByRole('switch', { name: 'Include photo close-ups' });
+        expect(toggle.getAttribute('aria-checked')).toBe('false');
+        await user.click(toggle);
+        expect(onChange).toHaveBeenLastCalledWith(true);
+    });
+
     it('temperature is a decimal input; blank writes nothing', async () => {
         const user = userEvent.setup();
         const onChange = renderField('temperature', { type: 'number', min: 0, max: 2, since: 3 }, 0.5);

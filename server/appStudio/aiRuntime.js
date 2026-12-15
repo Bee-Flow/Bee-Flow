@@ -29,6 +29,7 @@
 
 const llmClient = require('../core/llm/llmClient');
 const { guardedAiCall, aiCallTimeoutMs } = require('./aiCallGuard.mts');
+const { VisionImages } = require('./aiPhotos.mts');
 const { receiptFor, recordDocument, omitDocument } = require('./aiSourceReport.mts');
 const { readDocument, newReport, isPdfAttachment, appendSkipped } = require('./aiDocumentRead.mts');
 // The model rounds of a tool loop in the step's run log (records only; the loop runs as before).
@@ -615,6 +616,7 @@ async function extractDocuments(app, descriptors, {
     modelSupportsVision: vision = false,
     nativeDocuments = false,
     documentMode = 'auto',
+    photoDetails = false,
     textWasRedacted = false,
     viewer = null,
     model = null,
@@ -637,14 +639,14 @@ async function extractDocuments(app, descriptors, {
     const blocks = [];
     let totalChars = 0;
     let totalBytes = 0;
-    let totalImages = 0;
+    const images = new VisionImages(MAX_TOTAL_DOC_IMAGES, photoDetails === true && vision && mode !== 'text');
     const skipped = [];
 
-    for (const descriptor of list) {
+    for (const [index, descriptor] of list.entries()) {
         const receipt = receiptFor(report, descriptor);
         const prefix = receipt ? `[${receipt.sourceId}] ` : '';
         // Budget check BEFORE the load: past it a document contributes only its name.
-        if (totalChars >= MAX_TOTAL_DOC_CHARS || totalImages >= MAX_TOTAL_DOC_IMAGES) {
+        if (totalChars >= MAX_TOTAL_DOC_CHARS || images.remaining <= 0) {
             omitDocument(receipt, totalChars >= MAX_TOTAL_DOC_CHARS ? 'total_text_limit' : 'total_image_limit');
             skipped.push(typeof descriptor.name === 'string' ? descriptor.name : 'document');
             continue;
@@ -653,11 +655,11 @@ async function extractDocuments(app, descriptors, {
         const read = await readDocument(descriptor, {
             report,
             load: () => loadAttachment(app, descriptor, { viewer, model }),
-            extract: (a) => extractAttachment(a, { modelSupportsVision: vision, documentMode: mode, maxImages: MAX_TOTAL_DOC_IMAGES - totalImages }),
+            extract: (a) => extractAttachment(a, { modelSupportsVision: vision, documentMode: mode, maxImages: images.remaining }),
         });
         if (!read) { omitDocument(receipt, 'file_unavailable', true); continue; }
         const { att, result } = read;
-        const before = { chars: totalChars, images: totalImages, bytes: totalBytes };
+        const before = { chars: totalChars, remaining: images.remaining, bytes: totalBytes };
         let nativeOmitted = false;
 
         if (result.kind === 'text') {
@@ -684,19 +686,16 @@ async function extractDocuments(app, descriptors, {
                 totalChars += text.length;
                 if (text) blocks.push({ type: 'text', text });
             }
-            for (const img of result.images) {
-                if (totalImages >= MAX_TOTAL_DOC_IMAGES) break;
-                totalImages += 1;
-                blocks.push({ type: 'image_url', image_url: { url: `data:${img.mimeType};base64,${img.base64}` } });
-            }
+            blocks.push(...await images.add(result.images, att.type, index + 1, receipt));
         } else {
             blocks.push({ type: 'text', text: prefix + formatFailureNote(att, result) });
         }
         recordDocument(receipt, result, {
-            chars: totalChars - before.chars, images: totalImages - before.images, nativeBytes: totalBytes - before.bytes, nativeOmitted,
+            chars: totalChars - before.chars, images: before.remaining - images.remaining, nativeBytes: totalBytes - before.bytes, nativeOmitted,
         });
     }
 
+    blocks.push(...await images.extra(MAX_TOTAL_DOC_BYTES - totalBytes));
     appendSkipped(blocks, report, all, skipped, MAX_DOCS);
     return blocks;
 }
