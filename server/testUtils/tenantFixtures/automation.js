@@ -43,6 +43,7 @@ const FIXTURES = [
         create: async (ctx) => (await createAutomation(ctx)).id,
         routes: [
             'GET /api/automation/:id', 'PUT /api/automation/:id', 'DELETE /api/automation/:id', 'GET /api/automation/:id/runs',
+            'GET /api/automation/:id/run-start',
             // The builder's form test and the form's test link: `edit` is checked before the body is read.
             'POST /api/automation/:id/form-test', 'POST /api/automation/:id/form-test/upload',
             'GET /api/automation/forms/:automationId/test-link', 'POST /api/automation/forms/:automationId/test-link',
@@ -99,7 +100,10 @@ const FIXTURES = [
             'PUT /api/automation/forms/:automationId/audience': { audience: 'org' },
             'POST /api/automation/:id/import-report/acknowledge': { wmIds: ['matrix'] },
         },
-        queries: { 'GET /api/automation/:id/steps/:stepId/rerun-plan': 'seedRunId=r-matrix' },
+        queries: {
+            'GET /api/automation/:id/steps/:stepId/rerun-plan': 'seedRunId=r-matrix',
+            'GET /api/automation/:id/run-start': 'startRequestId=00000000-0000-4000-8000-000000000001',
+        },
     },
     {
         // A finished run of an automation of org B and the routes under the run's id (routes/automation/runs.js,
