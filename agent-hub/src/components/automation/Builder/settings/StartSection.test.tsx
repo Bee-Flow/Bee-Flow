@@ -120,7 +120,7 @@ describe('Settings › Start', () => {
         render(withQueryClient(<StartSection automation={manual} onSave={onSave} />));
         await user.click(screen.getByRole('button', { name: 'change' }));
         const dialog = within(await screen.findByRole('dialog'));
-        const retry = await dialog.findByRole('button', { name: 'Retry' });
+        const retry = await dialog.findByRole('button', { name: 'Try again' });
         expect(dialog.getByRole('button', { name: 'Set start' })).toBeEnabled();
         await user.click(retry);
         const app = await dialog.findByRole('radio', { name: /Something in an app/ });
