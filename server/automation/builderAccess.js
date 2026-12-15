@@ -36,7 +36,7 @@ async function assertAutomationAuthor(userId) {
 /** @type {import('express').RequestHandler} */
 async function requireAutomationAuthor(req, _res, next) {
     await assertAutomationAuthor(req.session?.user?.id);
-    next();
+    return next();
 }
 tagGate(requireAutomationAuthor, { axis: 'rbac', anyOf: ['use_automations', 'all'] });
 

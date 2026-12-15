@@ -229,6 +229,12 @@ async function resolveFreshAccountPermissions(userId) {
         || (await orgScope({ session: { user: { id: userId } } }, { strict: true })).orgId;
     if (user.role === 'admin') return { orgId, holds: () => true };
     const grants = await collectUserGrants(user, { freshRoles: true });
+    if (!orgId) {
+        // Preserve existing personal grants without inheriting a grant
+        // assigned to some other tenant.
+        const own = new Set(permissionsOfGrants(grants.filter(g => !g.orgId)));
+        return { orgId, holds: permission => own.has('all') || own.has(permission) };
+    }
     return { orgId, holds: permission => grantsHoldInOrg(grants, permission, orgId) };
 }
 

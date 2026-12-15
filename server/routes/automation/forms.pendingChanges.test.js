@@ -68,9 +68,11 @@ after(api.close);
 beforeEach(() => { pages = []; audienceWrites = []; });
 
 test('editorFormFacts: the changes not live, the versions, and the test link as an allow-list', async () => {
-    assert.deepStrictEqual(await editorFormFacts('au1', { store }), { pendingChanges: 2, liveVersion: 3, version: 5, testLink: null });
+    const facts = { pendingChanges: 2, liveVersion: 3, version: 5, draftRevision: 'd'.repeat(64) };
+    const snapshot = { automationId: 'au1', ...facts };
+    assert.deepStrictEqual(await editorFormFacts(snapshot, { store }), { ...facts, testLink: null });
     await store.createTestFormPage('au1', { issuedByUserId: 'ed1', expiresAt: null, audience: 'restricted', sharedGroups: [], sharedUserIds: ['ed1'] });
-    const { testLink } = await editorFormFacts('au1', { store });
+    const { testLink } = await editorFormFacts(snapshot, { store });
     assert.deepStrictEqual(Object.keys(testLink).sort(), ['audience', 'createdAt', 'expiresAt', 'issuedByUserId', 'token', 'url']);
     assert.strictEqual(testLink.url, `/f/${testLink.token}`);
     assert.deepStrictEqual(testLink.audience, { mode: 'restricted', groups: [], users: ['ed1'] });

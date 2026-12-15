@@ -19,6 +19,9 @@ const { initDB, run, getOne, getAll, withTransaction } = require('./core');
 const { reserveFormReceipt, releaseFormReceipt } = require('./formReceipts.mts');
 const { questionHash, claimUploadIds, ensureUploadRoom } = require('./formUploadClaims.mts');
 const sessions = require('./formSessions');
+const { rowToAutomation } = require('./rowMappers');
+const { PENDING_CHANGES_SQL } = require('./lifecycle');
+const { draftRevision } = require('../../shared/automation/draftRevision');
 
 // How long an uploaded file may sit unclaimed before it is reaped. Long enough
 // to fill in the rest of a long form, short enough that abandoned bytes do not
@@ -171,63 +174,84 @@ async function deleteFormPage(id, automationId) {
     return rowCount > 0;
 }
 
+// The directory and Studio counts only need the visitor-facing heading
+// and collection flag. Never pull both graphs, questions or step settings
+// into Node for every form. Keep the bound trigger as the single entry in
+// the projection, including pages tied to a secondary trigger.
+const DIRECTORY_TRIGGER = `served.def#>>'{trigger,id}' AS primary_step_id,
+    jsonb_build_object('trigger', jsonb_build_object(
+    'id', entry.t->>'id', 'kind', entry.t->>'kind',
+    'form', jsonb_build_object(
+        'title', entry.t#>>'{form,title}',
+        'description', entry.t#>>'{form,description}',
+        'collect', entry.t#>'{form,collect}'))) AS definition_json`;
+const DIRECTORY_JOIN = `CROSS JOIN LATERAL (
+        SELECT COALESCE(NULLIF(a.live_definition_json,'null'::jsonb), a.definition_json) AS def
+    ) served
+    CROSS JOIN LATERAL (
+        SELECT CASE WHEN p.trigger_step_id IS NULL OR served.def#>>'{trigger,id}' = p.trigger_step_id
+            THEN served.def->'trigger'
+            ELSE (SELECT t FROM jsonb_array_elements(
+                CASE WHEN jsonb_typeof(served.def->'triggers') = 'array'
+                    THEN served.def->'triggers' ELSE '[]'::jsonb END) AS t
+                WHERE t->>'id' = p.trigger_step_id LIMIT 1)
+        END AS t OFFSET 0
+    ) entry`;
+const DETAIL_COLUMNS = `a.organization_id, a.project_id,
+    a.definition_json#>>'{trigger,id}' AS primary_step_id,
+    a.version, a.definition_json, a.live_definition_json,
+    ${PENDING_CHANGES_SQL} AS pending_changes`;
+
 /**
- * Every published form in one organisation, newest first.
- *
- * A published form has a public URL, which makes it an organisation's asset
- * rather than its author's — a colleague who is away should not take the only
- * way of finding the form with them. So this is deliberately org-scoped, unlike
- * getAutomationsForUser, which filters by user_id.
- *
- * The automation's own columns ride along because every consumer needs them:
- * the title to show, and isActive/isDraft because a page whose automation is
- * either of those 404s for visitors (see formPublic.js's loadForm) and has to
- * read as "not live" rather than as a working link. The definition comes too —
- * the row survives the author switching the trigger to something else, and the
- * caller drops those the same way loadForm does.
+ * The directory of production pages, or the pages of ONE form editor.
+ * Keep the tenant boundary and the legacy owner fallback on both reads.
+ * The definition, revision and publish facts must be one database snapshot.
  * @param {string | null} organizationId
  * @param {string} userId
+ * @param {string} [automationId]
  */
-async function listFormPagesForOrg(organizationId, userId) {
+async function listFormPagesForOrg(organizationId, userId, automationId) {
     await initDB();
-    // Scoped through COALESCE(the automation's own organisation, the OWNER's):
-    // rows created before crud.js stamped automations.organization_id still have
-    // it NULL, and `a.organization_id = $1` alone would silently drop the
-    // organisation's oldest forms. Any new org-wide read over `automations`
-    // copies this JOIN. A caller with no organisation sees only their OWN forms:
-    // "no org = no org" would show every orgless user each other's links.
-    const scoped = organizationId
-        ? {
-            where: 'COALESCE(a.organization_id, u."organizationId") = $1',
-            params: [organizationId],
-        }
-        : { where: 'a.user_id = $1', params: [userId] };
+    const detail = automationId !== undefined;
+    const scope = organizationId ? 'COALESCE(a.organization_id, u."organizationId") = $1' : 'a.user_id = $1';
     const rows = await getAll(
-        `SELECT p.*, a.title, a.description, a.is_active, a.is_draft, a.user_id, a.definition_json,
-                a.live_definition_json, a.live_version
+        `SELECT p.*, a.title, a.description, a.is_active, a.is_draft, a.user_id, a.live_version,
+                ${detail ? DETAIL_COLUMNS : DIRECTORY_TRIGGER}
            FROM automation_form_pages p
            JOIN automations a ON a.id = p.automation_id
            JOIN users u ON u.id = a.user_id
-          WHERE ${scoped.where}
+           ${detail ? '' : DIRECTORY_JOIN}
+          WHERE ${scope} ${detail ? 'AND p.automation_id = $2' : ''}
             AND a.deleted_at IS NULL AND p.is_test = FALSE
-          ORDER BY p.created_at DESC`,
-        scoped.params,
+          ORDER BY p.created_at DESC, p.id`,
+        detail ? [organizationId || userId, automationId] : [organizationId || userId],
     );
-    return rows.map(r => ({
-        ...rowToPage(r),
-        title: r.title || null,
-        description: r.description || null,
-        isActive: !!r.is_active,
-        isDraft: !!r.is_draft,
-        userId: r.user_id,
-        // The WORKING copy: the Form page's Questions tab saves it back
-        // through PUT /:id. What visitors are served is the live copy.
-        definition: r.definition_json || null,
-        // Handoff 5: the definition visitors get (null while never live, when
-        // the working copy is also the one that runs).
-        liveDefinition: r.live_definition_json || null,
-        liveVersion: r.live_version ?? null,
-    }));
+    return rows.map(r => {
+        // Use the editor's normal mapper, including its repairs of older
+        // definitions. The page token is never the identity of a workflow.
+        const a = detail ? rowToAutomation({ ...r, id: r.automation_id }) : null;
+        return {
+            ...rowToPage(r),
+            // The primary entry can have an old, explicit id as well as the
+            // normal NULL binding. Only a distinct id is a second form.
+            triggerStepId: r.trigger_step_id === r.primary_step_id ? null : r.trigger_step_id ?? null,
+            title: r.title || null,
+            description: r.description || null,
+            isActive: !!r.is_active,
+            isDraft: !!r.is_draft,
+            userId: r.user_id,
+            definition: a ? a.definition : r.definition_json,
+            liveVersion: r.live_version ?? null,
+            ...(a ? {
+                organizationId: a.organizationId,
+                projectId: a.projectId,
+                liveDefinition: r.live_definition_json ?? null,
+                version: a.version,
+                pendingChanges: a.pendingChanges ?? 0,
+                draftRevision: draftRevision(a),
+            } : {}),
+        };
+    });
 }
 
 /**

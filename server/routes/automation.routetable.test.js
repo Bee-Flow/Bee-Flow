@@ -320,7 +320,7 @@ test('automation router loads and exposes the exact baseline route table in orde
 test('hosted form authentication covers each form path without authenticating the rest of the API twice', () => {
     const { stack } = require('./automation/formPublic');
     const auth = stack.find(layer => layer.handle?.name === 'requireAuth');
-    assert.ok(auth);
+    assert.ok(auth && 'match' in auth && typeof auth.match === 'function');
     for (const layer of stack) {
         if (layer.route) {
             const url = layer.route.path.replace(/:\w+/g, 'example');

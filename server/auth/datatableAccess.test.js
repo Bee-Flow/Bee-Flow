@@ -323,6 +323,17 @@ test("an org-less users row falls back to the first org-bearing group", async ()
     });
 });
 
+test("a group-only account uses the same tenant as orgScope when the store returns groups out of order", async () => {
+    await withDb({
+        users: { 'u-member': { id: 'u-member', organizationId: '', groups: ['g-2', 'g-1'] } },
+        groups: [{ id: 'g-1', organizationId: 'one' }, { id: 'g-2', organizationId: 'two' }],
+    }, async () => {
+        const p = await resolveDatatablePrincipal(session());
+        assert.strictEqual(p.orgId, 'two');
+        assert.strictEqual(p.organizationId, null);
+    });
+});
+
 test("'' is absent, not a tenant key", async () => {
     // stores/user/users.js createUser writes `organizationId || ''`, so an
     // org-less account holds the empty string. An `IS NOT NULL`-shaped check

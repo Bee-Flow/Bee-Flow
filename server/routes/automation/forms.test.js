@@ -49,8 +49,13 @@ mock(path.join(SERVER, 'auth/audience'), {
 });
 // The role leg of the Forms directory (use_forms). Which permissions the caller's
 // role holds; the default member role carries use_forms.
-let rolePermissions = new Set(['use_forms']);
+let rolePermissions = new Set(['use_forms', 'use_automations']);
+let roleOrg = 'org1';
 mock(path.join(SERVER, 'auth/permissions'), {
+    resolveFreshAccountPermissions: async () => ({
+        orgId: roleOrg,
+        holds: (id) => rolePermissions.has('all') || rolePermissions.has(id),
+    }),
     requirePermission: (...ids) => function fakePermissionGate(req, res, next) {
         if (rolePermissions.has('all') || ids.some((id) => rolePermissions.has(id))) return next();
         return res.status(403).json({ error: `Permission '${ids.join("' or '")}' required` });
@@ -74,7 +79,10 @@ mock(path.join(SERVER, 'stores/automationStore'), {
     },
     updateAutomation: async (id, updates) => { AUTOMATIONS[id] = { ...AUTOMATIONS[id], ...updates }; return AUTOMATIONS[id]; },
     createAutomation: async (opts) => { const row = { id: 'new1', ...opts }; AUTOMATIONS[row.id] = row; return row; },
-    listFormPagesForOrg: async (orgId, userId) => { scopeCalls.push({ orgId, userId }); return ORG_FORMS; },
+    listFormPagesForOrg: async (orgId, userId, automationId) => {
+        scopeCalls.push({ orgId, userId, ...(automationId ? { automationId } : {}) });
+        return ORG_FORMS.filter(row => !automationId || row.automationId === automationId);
+    },
     getTestFormPage: async () => testPage,
     ensureFormPage: async (automationId, triggerStepId) => {
         if (ensureThrows) throw new Error('db is down');
@@ -122,7 +130,7 @@ function findHandler(router, method, routePath) {
 }
 
 function makeRes() {
-    const res = { statusCode: 200, body: null };
+    const res = { statusCode: 200, body: null, locals: {} };
     res.status = (c) => { res.statusCode = c; return res; };
     res.json = (b) => { res.body = b; return res; };
     return res;
@@ -326,16 +334,23 @@ test('PUT /forms/:id/audience: owner only, validated against the organisation, w
 });
 
 test('GET /forms/:id: an editor learns the changes not live, the versions and the test link; a reader does not', async () => {
-    ORG_FORMS = [formRow()];
-    AUTOMATIONS = { auto1: { id: 'auto1', userId: 'user1', pendingChanges: 2, liveVersion: 3, version: 5, definition: formRow().definition } };
+    const revision = 'b'.repeat(64);
+    ORG_FORMS = [formRow({ pendingChanges: 2, liveVersion: 3, version: 5, draftRevision: revision })];
+    AUTOMATIONS = { auto1: { id: 'auto1', userId: 'user1', pendingChanges: 3, liveVersion: 3, version: 6, definition: formRow().definition } };
     testPage = { id: 'd'.repeat(48), automationId: 'auto1', isTest: true, issuedByUserId: 'user1', expiresAt: '2026-11-17T00:00:00Z', createdAt: 'x', audience: 'restricted', sharedGroups: [], sharedUserIds: ['user1'] };
-    const detail = findHandler(crudRouter, 'get', '/forms/:automationId');
+    const route = findRoute(crudRouter, 'get', '/forms/:automationId');
+    const detail = (request, response) => runRoute(route, request, response);
     const req = (user) => ({ ...reqFor(user), params: { automationId: 'auto1' } });
 
     let res = makeRes();
     await detail(req(), res);
     assert.strictEqual(res.statusCode, 200);
     const f = res.body.form;
+    assert.deepStrictEqual(scopeCalls.at(-1), { orgId: 'org1', userId: 'user1', automationId: 'auto1' });
+    assert.strictEqual(f.draftRevision, revision);
+    assert.ok(f.questions);
+    assert.ok(Array.isArray(f.pages));
+    assert.strictEqual(f.managed, null);
     assert.strictEqual(f.pendingChanges, 2);
     assert.strictEqual(f.liveVersion, 3);
     assert.strictEqual(f.version, 5);
@@ -345,7 +360,7 @@ test('GET /forms/:id: an editor learns the changes not live, the versions and th
     res = makeRes();
     await detail(req({ id: 'pat', organizationId: 'org1' }), res);
     assert.strictEqual(res.statusCode, 200);
-    for (const key of ['pendingChanges', 'liveVersion', 'testLink', 'definition']) assert.ok(!(key in res.body.form), `${key} is an editor's`);
+    for (const key of ['questions', 'pages', 'managed', 'draftRevision', 'version', 'pendingChanges', 'liveVersion', 'testLink', 'definition']) assert.ok(!(key in res.body.form), `${key} is an editor's`);
     testPage = null;
 });
 
@@ -381,6 +396,13 @@ test('keeps two DIFFERENT forms on the same automation apart', async () => {
     await listFormsHandler(reqFor(), res);
     assert.strictEqual(res.body.forms.length, 2);
     assert.deepStrictEqual(res.body.forms.map(f => f.title).sort(), ['Intake', 'Second door']);
+    assert.strictEqual(res.body.forms[1].triggerStepId, 'trg2');
+    assert.strictEqual(res.body.forms[1].answers, null);
+    ORG_FORMS = ORG_FORMS.slice(1);
+    const detail = findRoute(crudRouter, 'get', '/forms/:automationId');
+    const absent = makeRes();
+    await runRoute(detail, { ...reqFor(), params: { automationId: 'auto1' } }, absent);
+    assert.strictEqual(absent.statusCode, 404, 'never pair a primary draft with the token of a secondary entry');
 });
 
 test('hands the store BOTH the org and the caller', async () => {
@@ -495,7 +517,24 @@ test('the Forms directory: a role without use_forms gets 403, with it gets the l
         await runRoute(listRoute, reqFor(), res);
         assert.strictEqual(res.statusCode, 200);
         assert.strictEqual(res.body.forms.length, 1);
+        assert.strictEqual(res.body.canBuild, false);
+        assert.strictEqual(res.body.forms[0].canManage, false);
+        const owner = makeRes();
+        await runRoute(oneRoute, { ...reqFor(), params: { automationId: 'auto1' } }, owner);
+        assert.strictEqual(owner.statusCode, 200);
+        assert.strictEqual(owner.body.form.mine, true);
+        assert.strictEqual(owner.body.form.canManage, false);
+        assert.ok(!owner.body.form.definition);
+        assert.ok(!owner.body.form.testLink);
+        assert.ok(!owner.body.form.questions);
+        assert.ok(!owner.body.form.pages);
+        roleOrg = 'other';
+        const other = makeRes();
+        await runRoute(listRoute, reqFor(), other);
+        assert.strictEqual(other.statusCode, 403);
+        assert.ok(!other.body.forms);
     } finally {
-        rolePermissions = new Set(['use_forms']);
+        roleOrg = 'org1';
+        rolePermissions = new Set(['use_forms', 'use_automations']);
     }
 });

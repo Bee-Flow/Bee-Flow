@@ -67,18 +67,19 @@ function describeTestLink(page) {
 /**
  * The Form page's editor-only facts (studio F11): unpublished changes, the
  * live version (and the working one, for Publish's version check), and the
- * test link.
- * @param {string} automationId
+ * test link. Read the revision from the same snapshot as the questions.
+ * A second workflow lookup could attach a later revision to older questions.
+ * @param {{ automationId: string, pendingChanges?: number, version?: number, liveVersion?: number | null, draftRevision?: string }} snapshot
  * @param {TestLinkDeps} [deps]
  */
-async function editorFormFacts(automationId, deps = {}) {
+async function editorFormFacts(snapshot, deps = {}) {
     const store = deps.store || require('../../stores/automationStore');
-    const a = await store.getAutomation(automationId);
-    const page = await store.getTestFormPage(automationId, null);
+    const page = await store.getTestFormPage(snapshot.automationId, null);
     return {
-        pendingChanges: Number(a?.pendingChanges) || 0,
-        liveVersion: a?.liveVersion ?? null,
-        version: a?.version ?? null,
+        pendingChanges: Number(snapshot.pendingChanges) || 0,
+        liveVersion: snapshot.liveVersion ?? null,
+        version: snapshot.version ?? null,
+        draftRevision: snapshot.draftRevision,
         testLink: page ? describeTestLink(page) : null,
     };
 }
