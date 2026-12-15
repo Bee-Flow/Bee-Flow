@@ -13,10 +13,10 @@
  *     are skipped before any ticket is created.
  *   - Per-inbox row-level lock so the tick and a manual sync never double-run.
  *
- * Shares only
- * the low-level provider helpers in services/email/.
+ * Shares only the low-level provider helpers in services/email/.
  */
 // @typecheck
+const { settingValue } = require('../config/serverSettings/current.mts');
 const supportInboxStore = require('../stores/supportInboxStore');
 const supportStore = require('../stores/supportStore');
 const { gmailClientFromTokens, graphFetchFromTokens } = require('../utils/emailProviderClients');
@@ -25,9 +25,9 @@ const supportMailer = require('./supportMailer');
 const { runAiAutoResponder } = require('./supportAiResponder');
 const log = require('../telemetry/log');
 const { fallback, bestEffort } = require('../utils/bestEffort');
-const TICK_INTERVAL_MS = parseInt(process.env.SUPPORT_INBOX_TICK_MS || '90000', 10);
-const MAX_CONCURRENT = parseInt(process.env.SUPPORT_INBOX_MAX_CONCURRENT || '3', 10);
-const MAX_PER_TICK = parseInt(process.env.SUPPORT_INBOX_MAX_PER_TICK || '25', 10);
+const TICK_INTERVAL_MS = parseInt(settingValue('SUPPORT_INBOX_TICK_MS') || '90000', 10);
+const MAX_CONCURRENT = parseInt(settingValue('SUPPORT_INBOX_MAX_CONCURRENT') || '3', 10);
+const MAX_PER_TICK = parseInt(settingValue('SUPPORT_INBOX_MAX_PER_TICK') || '25', 10);
 const LOOKBACK_OVERLAP_MS = 5 * 60 * 1000; // re-scan window; dedupe makes it safe
 // TTL of the per-inbox sync lease. This is the ONLY crash-recovery mechanism in
 // the handshake: the DB expires it by itself, so a killed process can never hold

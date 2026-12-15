@@ -22,6 +22,7 @@
 
 'use strict';
 
+const { settingValue } = require('../config/serverSettings/current.mts');
 const { isAssetRef } = require('./componentSpecs/valueTypes');
 
 /** The roles, in the order the stored object writes them. */
@@ -109,7 +110,7 @@ function fontValueHint() {
  * @param {Record<string, string | undefined>} [env]
  */
 function fontMaxBytes(env = process.env) {
-    const raw = String(env.STUDIO_APP_FONT_MAX_BYTES ?? '').trim();
+    const raw = String(settingValue('STUDIO_APP_FONT_MAX_BYTES', env) ?? '').trim();
     if (!raw) return DEFAULT_FONT_MAX_BYTES;
     const n = Number(raw);
     if (!Number.isInteger(n) || n < 0) return DEFAULT_FONT_MAX_BYTES;

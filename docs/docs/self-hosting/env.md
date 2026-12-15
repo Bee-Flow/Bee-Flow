@@ -4,9 +4,13 @@ title: Environment variables
 
 # Environment variables
 
-The Bee Flow server is configured through environment variables. This page
-covers the operationally important ones, grouped by area; defaults are quoted
-from the example files and the server code, not invented.
+Platform administrators can change feature defaults, numeric limits,
+timeouts and retention periods under **Admin → Server settings**. The
+[server settings reference](./server-settings.md) lists the defaults, allowed
+ranges and which changes require a restart. A saved dashboard value wins over
+the environment. Reset it to use the deployment value again.
+
+This page covers server deployment and the most common environment variables.
 
 The annotated example files in the repository list the variables an operator
 normally sets, each with its rationale:
@@ -15,13 +19,16 @@ normally sets, each with its rationale:
 - [`.env.example`](https://github.com/Bee-Flow/Bee-Flow/blob/main/.env.example) — repository root; what the Compose stack and a dev checkout read.
 - [`server/.env.example`](https://github.com/Bee-Flow/Bee-Flow/blob/main/server/.env.example) — the server's own template.
 
-Neither this page nor those files are complete. The server reads several
-hundred variables, and most of the ones documented nowhere are tuning knobs
-with a safe default (time-outs, intervals, batch sizes). For a variable you do
-not find here, the code is the reference: search `server/` for its name. The
-switches that relax a safety default are listed under
-[Switches that relax a safety default](#switches-that-relax-a-safety-default)
-below, whether or not an example file names them.
+Search **Server settings** by variable name to find an editable setting or a
+name used elsewhere. The index is built from source, Compose files and the
+published examples. It includes supporting services, scripts, desktop and
+mobile clients and the optional security module. It does not inspect your local environment for private keys or list which names you
+set. From a checkout, run `node scripts/env-inventory.mjs --list` to locate
+server references in source. Dynamically assembled names can escape a static
+scan.
+
+See [Switches that relax a safety default](#switches-that-relax-a-safety-default)
+for settings to review before deployment.
 
 :::warning No silent fallbacks for secrets
 The server **refuses to boot** when a required secret is missing or too weak.

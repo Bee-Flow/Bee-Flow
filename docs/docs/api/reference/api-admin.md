@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/admin`
 
-37 routes, 24 with a request schema. Back to the [endpoint reference](../reference.md).
+39 routes, 25 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `app-data-database`
 
@@ -339,4 +339,25 @@ No request schema.
 **Access:** Platform admin
 
 **Body:** object (no other keys)
+
+## `server-settings`
+
+### `GET /api/admin/server-settings`
+
+**Access:** Platform admin
+
+No request schema.
+
+### `PATCH /api/admin/server-settings`
+
+**Access:** Platform admin
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `revision` | integer | yes | min 0; max 9007199254740991 |
+| `changes` | array of object | yes | min items 1; max items 1000 |
+| `changes[].name` | string | yes | min length 1; max length 128 |
+| `changes[].value` | number or null | yes |  |
 

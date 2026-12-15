@@ -34,6 +34,7 @@
 
 'use strict';
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const express = require('express');
 const log = require('../../telemetry/log');
 const { HttpError } = require('../../core/http/errors');
@@ -49,7 +50,7 @@ const { perUserRateLimit } = require('../../utils/perUserRateLimit');
  * @param {number} fallback
  */
 function capFromEnv(name, fallback) {
-    const raw = process.env[name];
+    const raw = settingValue(name);
     if (raw == null || raw === '') return fallback;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;

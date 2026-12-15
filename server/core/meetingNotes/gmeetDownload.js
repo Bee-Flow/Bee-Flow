@@ -6,6 +6,7 @@
  * extraction, both from the environment.
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const fs = require('fs');
 const { pipeline } = require('stream/promises');
 const { bestEffort } = require('../../utils/bestEffort');
@@ -114,14 +115,14 @@ async function streamMediaToFile(drive, driveFileId, destPath, idleTimeoutMs) {
 
 /** How long a Drive download may go without a byte (ms); 0 = no limit. */
 function downloadIdleTimeoutMs() {
-    const raw = process.env.GMEET_DOWNLOAD_IDLE_TIMEOUT_MS;
+    const raw = settingValue('GMEET_DOWNLOAD_IDLE_TIMEOUT_MS');
     const n = raw === undefined || raw === '' ? NaN : Number(raw);
     return Number.isFinite(n) && n >= 0 ? n : 5 * 60_000;
 }
 
 /** How long one audio extraction may run (ms); 0 = no limit. */
 function extractTimeoutMs() {
-    const raw = process.env.MEETING_AUDIO_EXTRACT_TIMEOUT_MS;
+    const raw = settingValue('MEETING_AUDIO_EXTRACT_TIMEOUT_MS');
     const n = raw === undefined || raw === '' ? NaN : Number(raw);
     return Number.isFinite(n) && n >= 0 ? n : 2 * 3600_000;
 }

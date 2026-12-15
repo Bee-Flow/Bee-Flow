@@ -508,13 +508,9 @@ test('previewCors keeps reflecting any origin (bearer-token authed paths)', () =
 });
 
 test('the terminal error handler is the last top-level app.use', () => {
-    // The filter stays on the UNTRIMMED line — a leading space is what
-    // distinguishes a top-level mount from an app.use nested inside a function
-    // (mountFullTierProxy re-registers the handler and must not count here).
-    // Only the comparison is normalised: git's autocrlf rewrites this file with
-    // CRLF on a Windows checkout, and an exact compare then fails on a trailing
-    // \r while the ordering it polices is perfectly fine. It is about ORDER.
-    const topLevel = SRC.split('\n').filter(l => l.startsWith('app.use('));
+    // Count the first level of each mount function. Deeper layers include
+    // callbacks that can run after startup, such as a late proxy mount.
+    const topLevel = SRC.split('\n').filter(l => l.startsWith('    app.use('));
     assert.equal(topLevel[topLevel.length - 1].trim(), 'app.use(terminalErrorHandler);',
         'Express only routes errors to handlers registered after the failing layer');
 });

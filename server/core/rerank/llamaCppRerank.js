@@ -21,6 +21,7 @@
  * and emit the same {index, relevance_score} shape so `applyRerank` is unchanged.
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const configStore = require('../../stores/configStore');
 const log = require('../../telemetry/log');
 const { envInt } = require('../../utils/envNumber.mts');
@@ -44,7 +45,7 @@ const DEFAULT_RETRY_MS = 5 * 60_000;
 const skipUntil = new Map();
 
 function retryMs() {
-    const raw = process.env.LLAMACPP_RERANK_RETRY_MS;
+    const raw = settingValue('LLAMACPP_RERANK_RETRY_MS');
     const n = raw === undefined || raw === '' ? DEFAULT_RETRY_MS : Number(raw);
     return Number.isFinite(n) && n >= 0 ? n : DEFAULT_RETRY_MS;
 }

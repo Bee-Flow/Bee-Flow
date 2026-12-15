@@ -43,6 +43,7 @@
  * the `env` argument (process.env by default).
  */
 
+import { settingValue } from '../../config/serverSettings/current.mts';
 export type RunKind = 'production' | 'test' | 'dry';
 export type RunCopy = 'live' | 'working';
 export type RunOrigin = 'trigger' | 'builder' | 'builder_step' | 'test_link' | 'mcp' | 'api';
@@ -109,7 +110,7 @@ export const DEFAULT_TEST_PAUSE_TTL_MS = 24 * 60 * 60 * 1000;
  * Unset or unreadable: 24 h. 0: the step's own deadline (returned as null).
  */
 export function testPauseTtlMs(env: Env = process.env): number | null {
-    const raw = env.AUTOMATION_TEST_PAUSE_TTL_MS;
+    const raw = settingValue('AUTOMATION_TEST_PAUSE_TTL_MS', env);
     if (raw === undefined || raw.trim() === '') return DEFAULT_TEST_PAUSE_TTL_MS;
     const n = Number(raw);
     if (!Number.isFinite(n) || n < 0) return DEFAULT_TEST_PAUSE_TTL_MS;

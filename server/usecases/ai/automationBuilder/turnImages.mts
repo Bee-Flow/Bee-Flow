@@ -26,6 +26,7 @@
  * header is what the provider reads.
  */
 
+import { settingValue } from '../../../config/serverSettings/current.mts';
 export type TurnImage = { name: string; dataUrl: string; mimeType: string; bytes: number };
 export type ImageLimits = { maxImages: number; maxBytes: number };
 
@@ -47,8 +48,8 @@ function envCount(raw: string | undefined, fallback: number): number {
 /** AUTOMATION_BUILDER_MAX_IMAGES and AUTOMATION_BUILDER_MAX_IMAGE_BYTES; 0 = unlimited. */
 export function imageLimits(env: Record<string, string | undefined> = process.env): ImageLimits {
     return {
-        maxImages: envCount(env.AUTOMATION_BUILDER_MAX_IMAGES, DEFAULT_MAX_IMAGES),
-        maxBytes: envCount(env.AUTOMATION_BUILDER_MAX_IMAGE_BYTES, DEFAULT_MAX_IMAGE_BYTES),
+        maxImages: envCount(settingValue('AUTOMATION_BUILDER_MAX_IMAGES', env), DEFAULT_MAX_IMAGES),
+        maxBytes: envCount(settingValue('AUTOMATION_BUILDER_MAX_IMAGE_BYTES', env), DEFAULT_MAX_IMAGE_BYTES),
     };
 }
 

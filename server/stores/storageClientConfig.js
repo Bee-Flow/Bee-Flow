@@ -3,6 +3,8 @@
  * Configuration of the ONE shared S3 client (stores/storageStore.js).
  */
 
+const { settingValue } = require('../config/serverSettings/current.mts');
+
 /**
  * Timeouts and pool size. Without them a leaked or stalled GetObject keeps its
  * socket for ever, the default pool of 50 fills up and every storage call in the
@@ -13,7 +15,7 @@
  */
 function s3RequestHandlerOptions() {
     const num = (/** @type {string} */ name, /** @type {number} */ fallback) => {
-        const n = Number(process.env[name]);
+        const n = Number(settingValue(name));
         return Number.isFinite(n) && n > 0 ? n : fallback;
     };
     const maxSockets = num('STORAGE_MAX_SOCKETS', 100);

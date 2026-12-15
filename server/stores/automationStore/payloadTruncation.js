@@ -33,6 +33,7 @@
  * Non-mutating; returns a new value tree when truncation kicks in.
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const { bestEffort } = require('../../utils/bestEffort');
 
 const DEFAULT_MAX_BYTES = 256 * 1024; // 256 KB per payload
@@ -207,7 +208,7 @@ function fullOutputRefOf(value) {
  * @param {NodeJS.ProcessEnv} [env]
  */
 function fullOutputMaxBytes(env = process.env) {
-    const raw = env?.AUTOMATION_RUN_FULL_OUTPUT_MAX_BYTES;
+    const raw = settingValue('AUTOMATION_RUN_FULL_OUTPUT_MAX_BYTES', env);
     if (raw == null || String(raw).trim() === '') return DEFAULT_FULL_OUTPUT_MAX_BYTES;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_FULL_OUTPUT_MAX_BYTES;

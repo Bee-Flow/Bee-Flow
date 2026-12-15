@@ -49,6 +49,7 @@
  */
 
 'use strict';
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const log = require('../../telemetry/log');
 const { bestEffort } = require('../../utils/bestEffort');
 
@@ -75,7 +76,7 @@ const DEFAULTS = Object.freeze({
  * @param {Record<string, string|undefined>} env
  */
 function capFromEnv(name, env) {
-    const raw = env[name];
+    const raw = settingValue(name, env);
     if (raw == null || String(raw).trim() === '') return DEFAULTS[name];
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULTS[name];

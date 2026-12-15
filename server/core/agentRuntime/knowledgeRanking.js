@@ -7,6 +7,7 @@
  * The config store is handed in by ./knowledgeSearch: it sits in the
  * server's large import cycle, which this module stays out of.
  */
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const { estimateTokens, fitIntoTokenBudget } = require('../llm/tokenBudget');
 const log = require('../../telemetry/log');
 
@@ -15,9 +16,9 @@ const log = require('../../telemetry/log');
 // pre-rename spelling of the same knobs — an operator who tuned those must
 // not silently fall back to the defaults on upgrade.
 const PER_CHUNK_TOKEN_CAP = parseInt(
-    process.env.KB_PER_CHUNK_TOKENS || process.env.EMAIL_KB_PER_CHUNK_TOKENS || '800', 10);
+    settingValue('KB_PER_CHUNK_TOKENS') || process.env.EMAIL_KB_PER_CHUNK_TOKENS || '800', 10);
 const GLOBAL_INJECT_TOKEN_CAP = parseInt(
-    process.env.KB_INJECT_TOKENS || process.env.EMAIL_KB_INJECT_TOKENS || '4000', 10);
+    settingValue('KB_INJECT_TOKENS') || process.env.EMAIL_KB_INJECT_TOKENS || '4000', 10);
 
 /** Word tokens of a passage for near-duplicate comparison, heading breadcrumb lines stripped. */
 function contentTokenSet(text) {

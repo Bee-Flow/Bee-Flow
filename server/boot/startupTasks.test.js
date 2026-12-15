@@ -51,6 +51,7 @@ test('runStartupTasks runs every phase once, in the listed order and without arg
 
 test('the phases that start module-owned background work are part of boot', () => {
     assert.equal(STARTUP_PHASES[0], startConfigInvalidationListener, 'the config listener starts before the phases that read config');
+    assert.ok(STARTUP_PHASES.includes(require('../stores/serverSettings.mts').start), 'other replicas refresh server settings');
     assert.ok(STARTUP_PHASES.includes(startModuleSchedulers), 'the module schedulers are a boot phase');
 });
 

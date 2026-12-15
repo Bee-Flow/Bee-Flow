@@ -27,6 +27,7 @@
  * Never throws: every failure is `{ ok: false, error, code, retryable }`.
  */
 
+import { settingValue } from '../../../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 
 import { BindingRefusal, resolveRunBinding } from '../../runBindings.mts';
@@ -85,7 +86,7 @@ function defaultSandbox(): Sandbox {
 
 /** STUDIO_APP_CODE_INPUT_KB as bytes: unset or not a number is the default, 0 is no limit. */
 export function inputByteCap(env: Record<string, string | undefined> = process.env): number {
-    const raw = env.STUDIO_APP_CODE_INPUT_KB;
+    const raw = settingValue('STUDIO_APP_CODE_INPUT_KB', env);
     const n = raw === undefined || raw.trim() === '' ? NaN : Number(raw);
     const kb = Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_INPUT_KB;
     return kb === 0 ? Infinity : kb * 1024;

@@ -26,6 +26,7 @@
  * arrives as `db`, the row mapper and the token as functions (forms.js owns both).
  */
 
+import { settingValue } from '../../config/serverSettings/current.mts';
 export interface Queryable {
     query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null; affectedRows?: number }>;
 }
@@ -37,7 +38,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** When a test link made now stops working; null when AUTOMATION_FORM_TEST_LINK_DAYS is 0. */
 export function testLinkExpiresAt(now: number = Date.now(), env: Env = process.env): Date | null {
-    const raw = env.AUTOMATION_FORM_TEST_LINK_DAYS;
+    const raw = settingValue('AUTOMATION_FORM_TEST_LINK_DAYS', env);
     let days = DEFAULT_TEST_LINK_DAYS;
     if (raw !== undefined && raw.trim() !== '') {
         const n = Number(raw);

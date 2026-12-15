@@ -17,6 +17,7 @@
  *                                                       trigger per minute (the rest are only counted)
  */
 
+import { settingValue } from '../../config/serverSettings/current.mts';
 export const WEBHOOK_ENV = Object.freeze({
     bodyMaxBytes: { env: 'STUDIO_APP_WEBHOOK_BODY_MAX_BYTES', fallback: 65_536 },
     bodyMaxDepth: { env: 'STUDIO_APP_WEBHOOK_BODY_MAX_DEPTH', fallback: 20 },
@@ -35,7 +36,7 @@ export type WebhookLimits = { -readonly [K in keyof typeof WEBHOOK_ENV]: number 
 export const MIN_TOLERANCE_SECONDS = 30;
 
 function intFromEnv(env: Record<string, string | undefined>, name: string, fallback: number): number {
-    const raw = env[name];
+    const raw = settingValue(name, env);
     if (raw === undefined || String(raw).trim() === '') return fallback;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;

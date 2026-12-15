@@ -14,6 +14,7 @@
  * and the status only, never record content.
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 import { checkSiteUrl, assertNotLinkLocal } from './frappeCrmHost.mts';
 
@@ -39,7 +40,7 @@ export interface FrappeCreds {
 
 /** A non-negative integer from the environment; unset or malformed gives the fallback. */
 export function envInt(name: string, fallback: number): number {
-    const raw = process.env[name];
+    const raw = settingValue(name);
     if (raw === undefined || raw === '') return fallback;
     const n = Number(raw);
     return Number.isInteger(n) && n >= 0 ? n : fallback;

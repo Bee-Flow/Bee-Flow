@@ -5,13 +5,15 @@
 
 'use strict';
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
+
 /**
  * A millisecond deadline from the environment; unset or empty means the
  * default, a non-numeric or negative value is refused at boot.
  * @param {string} name @param {number} fallback
  */
 function envMs(name, fallback) {
-    const raw = process.env[name];
+    const raw = settingValue(name);
     if (raw === undefined || raw === '') return fallback;
     const n = Number(raw);
     if (!Number.isFinite(n) || n < 0) throw new Error(`${name} must be a non-negative number of milliseconds, got ${JSON.stringify(raw)}`);

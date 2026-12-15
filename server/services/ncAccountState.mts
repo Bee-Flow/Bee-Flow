@@ -24,6 +24,7 @@
  * one organisation; nothing here reads or writes Bee Flow users.
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -172,7 +173,7 @@ export async function fetchAccountState(org: NcOrgRef, ncUid: string, ncProxyFet
  * one request.
  */
 export function disabledPageSize(): number {
-    const raw = Number.parseInt(String(process.env.NEXTCLOUD_SYNC_DISABLED_PAGE_SIZE ?? ''), 10);
+    const raw = Number.parseInt(String(settingValue('NEXTCLOUD_SYNC_DISABLED_PAGE_SIZE') ?? ''), 10);
     return Number.isFinite(raw) && raw >= 0 ? raw : 500;
 }
 

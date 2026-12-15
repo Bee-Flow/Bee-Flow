@@ -6,6 +6,7 @@
  * writers take.
  */
 
+import { settingValue } from '../../../config/serverSettings/current.mts';
 export interface PageSize {
     name: 'A4' | 'Letter';
     width: number;
@@ -19,6 +20,6 @@ const SIZES: Record<'A4' | 'Letter', PageSize> = {
 
 /** The configured page size; `env` is injectable for tests. */
 export function documentPageSize(env: Record<string, string | undefined> = process.env): PageSize {
-    const wanted = String(env.DOCUMENT_PAGE_SIZE ?? '').trim().toLowerCase();
+    const wanted = String(settingValue('DOCUMENT_PAGE_SIZE', env) ?? '').trim().toLowerCase();
     return wanted === 'letter' ? { ...SIZES.Letter } : { ...SIZES.A4 };
 }

@@ -18,6 +18,7 @@
  * Only `absent` is a reason to leave a family out.
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -77,7 +78,7 @@ const cache = new Map<string, CacheEntry>(); // `${baseUrl}|${uid}`
 const inFlight = new Map<string, Promise<CapabilitiesRead>>();
 
 function envNumber(name: string, fallback: number): number {
-    const raw = Number.parseInt(String(process.env[name] ?? ''), 10);
+    const raw = Number.parseInt(String(settingValue(name) ?? ''), 10);
     return Number.isFinite(raw) && raw >= 0 ? raw : fallback;
 }
 

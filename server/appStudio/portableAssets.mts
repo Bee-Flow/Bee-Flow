@@ -22,6 +22,7 @@
  * A copy that carries no file writes no `assets` key at all, so it is the same bytes as before.
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { createHash } from 'node:crypto';
 import { ASSET_LIMITS, ASSET_PREFIX, CSS_PATHS, bytesBudget, collectAssetRefs, pdfAssetTextOf, isAssetId, isAssetRef, sniffAssetMime } from './appAssets.mts';
 
@@ -42,7 +43,7 @@ const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' &
 
 /** The budget in bytes for the files of one copy: the env value, the default when unset or not a whole number, Infinity for 0. */
 export function portableAssetBudget(env: Record<string, string | undefined> = process.env): number {
-    return bytesBudget(env[PORTABLE_ASSET_ENV], DEFAULT_PORTABLE_ASSET_BYTES);
+    return bytesBudget(settingValue(PORTABLE_ASSET_ENV, env), DEFAULT_PORTABLE_ASSET_BYTES);
 }
 
 export function sha256Of(bytes: Uint8Array): string {

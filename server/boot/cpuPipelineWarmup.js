@@ -35,6 +35,7 @@
 
 'use strict';
 
+const { settingValue } = require('../config/serverSettings/current.mts');
 const log = require('../telemetry/log');
 const { bestEffort } = require('../utils/bestEffort');
 const { PIPELINES, readLastUsed, usedWithin } = require('../core/llm/cpuPipelineUsage');
@@ -53,13 +54,13 @@ const DEFAULT_DAYS = 30;
  * @returns {{ mode: PrewarmMode, delayMs: number, days: number }}
  */
 function readPrewarmSettings(env) {
-    const raw = String(env.CPU_PIPELINES_PREWARM || 'auto').trim().toLowerCase();
+    const raw = String(settingValue('CPU_PIPELINES_PREWARM', env) || 'auto').trim().toLowerCase();
     /** @type {PrewarmMode} */
     const mode = raw === 'false' || raw === '0' || raw === 'off' || raw === 'none' ? 'off'
         : raw === 'all' || raw === 'true' ? 'all'
             : 'auto';
-    const delayMs = Number(env.CPU_PIPELINES_PREWARM_DELAY_MS);
-    const days = Number(env.CPU_PIPELINES_PREWARM_DAYS);
+    const delayMs = Number(settingValue('CPU_PIPELINES_PREWARM_DELAY_MS', env));
+    const days = Number(settingValue('CPU_PIPELINES_PREWARM_DAYS', env));
     return {
         mode,
         delayMs: Number.isFinite(delayMs) && delayMs >= 0 ? delayMs : DEFAULT_DELAY_MS,
@@ -132,7 +133,7 @@ async function readReachability(env) {
     return {
         rerank: kbSearchReachesCpu || webSearchReachesCpu,
         embed: await cpuEmbedderConfigured(),
-        whisper: env.LOCAL_WHISPER_PREWARM !== 'false' && isModuleAvailable('meetingNotes'),
+        whisper: settingValue('LOCAL_WHISPER_PREWARM', env) !== 'false' && isModuleAvailable('meetingNotes'),
     };
 }
 

@@ -13,12 +13,14 @@
  */
 'use strict';
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
+
 /**
  * Milliseconds a transcription request may take; VOXTRAL_TIMEOUT_MS overrides.
  * @param {NodeJS.ProcessEnv} [env]
  */
 function voxtralTimeoutMs(env = process.env) {
-    return Number(env.VOXTRAL_TIMEOUT_MS) || 1_800_000;
+    return Number(settingValue('VOXTRAL_TIMEOUT_MS', env)) || 1_800_000;
 }
 
 /**

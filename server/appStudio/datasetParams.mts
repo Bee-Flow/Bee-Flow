@@ -31,6 +31,7 @@
  * dataset that exists today exactly as it is.
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { forEachFilterClause, resolveFilterList } from '../shared/expr/filterGroups.mjs';
 
 type Obj = Record<string, unknown>;
@@ -275,7 +276,7 @@ export function resolveDatasetParams(descriptor: unknown, sent: unknown): Resolv
  * decide how much the cache table grows.
  */
 export function paramCacheMaxEntries(env: Record<string, string | undefined> = process.env): number {
-    const raw = env.STUDIO_APP_DATASET_PARAM_CACHE_MAX;
+    const raw = settingValue('STUDIO_APP_DATASET_PARAM_CACHE_MAX', env);
     if (raw === undefined || raw.trim() === '') return DEFAULT_PARAM_CACHE_MAX;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_PARAM_CACHE_MAX;

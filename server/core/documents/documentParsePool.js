@@ -25,6 +25,7 @@
  * deadline, and the worker's reply handed back as it came.
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const path = require('path');
 const { Worker } = require('worker_threads');
 const log = require('../../telemetry/log');
@@ -37,7 +38,7 @@ const IDLE_EXIT_MS = 60_000;
 
 /** @param {string} name @param {number} fallback */
 function envNumber(name, fallback) {
-    const raw = process.env[name];
+    const raw = settingValue(name);
     if (raw === undefined || raw === '') return fallback;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : fallback;

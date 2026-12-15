@@ -4,7 +4,7 @@
 
 import {
     Activity, BadgeCheck, BarChart3, Building, Building2, Cloud, CreditCard, Globe, KeyRound, Languages, LifeBuoy,
-    Newspaper, Package, Palette, Plug, Scale, Settings, Shield, Sparkles, Tag, Users,
+    Newspaper, Package, Palette, Plug, Scale, ServerCog, Settings, Shield, Sparkles, Tag, Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { TIER_RANK } from '@/components/licensing/licenseTiers';
@@ -91,7 +91,7 @@ export const ADMIN_RAIL_ORDER: readonly string[] = [
     'organisation/integrations', 'organisation/drive-folders', 'organisation/mcp', 'organisation/nextcloud-sync', 'organisation/azure', 'organisation/github-sync', 'organisation/integration-cache',
     // The whole-server block.
     'ai-config', 'agents/system', 'organisations', 'roles', 'security/sso', 'security/guardrail-library',
-    'integrations', 'mcp-servers', 'nextcloud-instances', 'licenses', 'modules', 'appearance', 'languages',
+    'integrations', 'mcp-servers', 'nextcloud-instances', 'licenses', 'modules', 'server-settings', 'appearance', 'languages',
     'support', 'subscriptions', 'product-website', 'website-analytics', 'release-notes',
 ];
 
@@ -198,6 +198,7 @@ export const ADMIN_TABS: readonly AdminTab[] = [
     { id: 'subscriptions', labelKey: 'admin.tab_subscriptions', descriptionKey: 'admin_nav.subscriptions_desc', descriptionFallback: 'The plans organisations can subscribe to, and their subscriptions.', icon: CreditCard, group: 'operations', perm: ['admin_subscriptions'], scope: 'instance', superAdminOnly: true, cloudOnly: true, railRows: SUBSCRIPTIONS_RAIL_ROWS },
     // The server-wide licence and the global feature switches, on any deployment mode.
     { id: 'licenses', labelKey: 'admin_nav.licence_features', labelFallback: 'Licence & features', icon: BadgeCheck, group: 'platform', perm: ['all'], scope: 'instance', superAdminOnly: true, railRows: LICENSE_RAIL_ROWS },
+    { id: 'server-settings', labelKey: 'server_settings.title', labelFallback: 'Server settings', descriptionKey: 'server_settings.description', descriptionFallback: 'Manage features, limits and defaults for all organisations on this server.', icon: ServerCog, group: 'platform', perm: ['all'], scope: 'instance', superAdminOnly: true },
     // Optional server modules, install-wide; gated like the server licence.
     { id: 'modules', labelKey: 'admin.tab_modules', labelFallback: 'Modules', descriptionKey: 'admin_nav.modules_desc', descriptionFallback: 'Optional modules for this server, and the marketplace to add more.', icon: Package, group: 'platform', perm: ['all'], scope: 'instance', superAdminOnly: true },
     { id: 'appearance', labelKey: 'admin.tab_appearance', icon: Palette, group: 'platform', perm: ['admin_ai_config'], scope: 'instance', superAdminOnly: true, minTier: 'enterprise', railRows: APPEARANCE_RAIL_ROWS },

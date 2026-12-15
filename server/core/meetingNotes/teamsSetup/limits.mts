@@ -14,9 +14,11 @@
  * floored, anything else is the default, and 0 means unlimited (no timeout).
  */
 
+import { settingValue } from '../../../config/serverSettings/current.mts';
+
 /** Same rule as core/meetingNotes/manualImportRunner.js. */
 export function limitFromEnv(name: string, fallback: number): number {
-    const raw = process.env[name];
+    const raw = settingValue(name);
     if (raw === undefined || raw === '') return fallback;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;

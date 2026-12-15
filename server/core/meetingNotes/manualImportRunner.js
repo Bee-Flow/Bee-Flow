@@ -20,6 +20,7 @@
  *   MEETING_IMPORT_MAX_CONCURRENT_PER_ORG   default 10
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const log = require('../../telemetry/log');
 
 /**
@@ -27,7 +28,7 @@ const log = require('../../telemetry/log');
  * @param {number} fallback
  */
 function limitFromEnv(name, fallback) {
-    const raw = process.env[name];
+    const raw = settingValue(name);
     if (raw === undefined || raw === '') return fallback;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;

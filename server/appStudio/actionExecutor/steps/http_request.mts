@@ -20,6 +20,7 @@
  * step carries no idempotencyKey: the walkers never repeat it on their own.
  */
 
+import { settingValue } from '../../../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 
 import { BODY_FORMATS, authoredHeaders, buildUrl, connectorOrigin, encodeBody, isWrite, plainBody, plainPath, queryPairs, HTTP_METHODS } from '../httpRequest/request.mts';
@@ -54,7 +55,7 @@ const refused = (r: Refusal): StepResult => fail(r.code, r.error);
 
 /** A whole number of 0 or more from the environment; unset or invalid gives `fallback`. 0 means no limit. */
 function limitFromEnv(env: Record<string, string | undefined>, name: string, fallback: number): number {
-    const raw = env[name];
+    const raw = settingValue(name, env);
     if (raw === undefined || raw === '') return fallback;
     const n = Number(raw);
     return Number.isInteger(n) && n >= 0 ? n : fallback;

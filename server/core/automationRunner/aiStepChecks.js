@@ -18,6 +18,7 @@
  * answer (that is why `restored` is changed in place).
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const { walkList } = require('../automationModel/bind');
 const { refIsSynthetic } = require('./shared');
 const { listValuesOf } = require('./aiStepEnum');
@@ -49,7 +50,7 @@ const own = (o, k) => isPlain(o) && Object.hasOwn(o, k);
 
 /** AUTOMATION_AI_CHECK_MAX_ERRORS: errors collected per answer. 0 = unlimited. */
 function maxErrors() {
-    const raw = process.env.AUTOMATION_AI_CHECK_MAX_ERRORS;
+    const raw = settingValue('AUTOMATION_AI_CHECK_MAX_ERRORS');
     if (raw == null || String(raw).trim() === '') return 100;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 100;

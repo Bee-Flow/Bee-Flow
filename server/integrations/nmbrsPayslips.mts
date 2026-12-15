@@ -25,6 +25,7 @@
  * is dropped, at every depth. Rows are never logged.
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 import { restGet, restGetAll, restGetText, restPaths, type RestCreds } from './nmbrsRest.mts';
 
@@ -100,8 +101,8 @@ function readNonNegative(raw: string | undefined, fallbackValue: number): number
 
 export function readPollConfig(env: NodeJS.ProcessEnv = process.env): PollConfig {
     return {
-        intervalMs: Math.max(MIN_POLL_MS, readNonNegative(env.NMBRS_REPORT_POLL_MS, DEFAULT_POLL_MS)),
-        timeoutMs: readNonNegative(env.NMBRS_REPORT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS),
+        intervalMs: Math.max(MIN_POLL_MS, readNonNegative(settingValue('NMBRS_REPORT_POLL_MS', env), DEFAULT_POLL_MS)),
+        timeoutMs: readNonNegative(settingValue('NMBRS_REPORT_TIMEOUT_MS', env), DEFAULT_TIMEOUT_MS),
     };
 }
 

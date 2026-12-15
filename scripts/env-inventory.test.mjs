@@ -56,16 +56,31 @@ test('finds a variable read through an env helper, with its default', () => {
     ]);
 });
 
-test('leaves out a comment, a name built at run time and a name in an options object', () => {
+test('leaves out comments and names built at run time', () => {
     assert.deepStrictEqual(names([
         '// process.env.IN_A_LINE_COMMENT is not a read',
         '/* nor is process.env.IN_A_BLOCK_COMMENT, or envInt(\'COMMENTED\', 1) */',
         'const v = process.env[name];',
         'const w = process.env[`${prefix}_URL`];',
-        "const limiter = spendLimiter({ env: 'DIRECT_CHAT_RPM', fallback: 60 });",
         "const env = process.env; const envelope = envelopeOf('NOT_ENV');",
         'const real = process.env.REAL;',
     ].join('\n')), ['REAL']);
+});
+
+test('tracks settings behind injected environments, named constants, options, lists and qualified helpers', () => {
+    const reads = readsOf([
+        "const TURN_ENV = 'TURN_COUNT';",
+        "const turns = envInt(TURN_ENV, 0);",
+        "const cap = limits.envInt('LIMIT_ROWS', 500);",
+        "const rpm = spendLimiter({ env: 'DIRECT_CHAT_RPM', fallback: 60 });",
+        "const count = envCap(env, 'LLM_PROVIDER_RPM', 600);",
+        "const option = env?.USE_QUEUE || env.LOCAL_MODE;",
+        "const signature = createSigningSecret({ envVars: ['PRIMARY_SECRET', 'OLD_SECRET'] });",
+    ].join('\n'));
+    assert.deepStrictEqual(reads.map(r => [r.name, r.default]), [
+        ['TURN_COUNT', '0'], ['LIMIT_ROWS', '500'], ['DIRECT_CHAT_RPM', '60'], ['LLM_PROVIDER_RPM', '600'],
+        ['USE_QUEUE', null], ['LOCAL_MODE', null], ['PRIMARY_SECRET', null], ['OLD_SECRET', null],
+    ]);
 });
 
 test('a name is documented as a whole word only', () => {

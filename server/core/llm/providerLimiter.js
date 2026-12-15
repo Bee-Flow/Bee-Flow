@@ -25,6 +25,7 @@
  * reader of the tool loop and the logger, so it cannot join an import cycle.
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const crypto = require('crypto');
 const retryAfter = require('../http/retryAfter');
 const { providerErrorStatus } = require('./toolLoop');
@@ -41,7 +42,7 @@ const DEFAULT_OUTPUT_TOKENS = 1024;
  * @param {number} fallback
  */
 function envCap(env, name, fallback) {
-    const raw = env[name];
+    const raw = settingValue(name, env);
     if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;
     const n = Number(raw);
     return Number.isInteger(n) && n >= 0 ? n : fallback;

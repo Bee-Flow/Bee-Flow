@@ -17,6 +17,7 @@
  * prompt text, document content or an error message from the provider.
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -28,7 +29,7 @@ export type GuardDeps = { log?: LogLike; now?: () => number; env?: Record<string
 
 /** Env value to milliseconds: unset, blank, negative or not a number gives the default; 0 means no time-out. */
 export function aiCallTimeoutMs(env: Record<string, string | undefined> = process.env): number {
-    const own = env.STUDIO_AI_CALL_TIMEOUT_MS;
+    const own = settingValue('STUDIO_AI_CALL_TIMEOUT_MS', env);
     // The older STUDIO_APP_AI_TIMEOUT_MS (the adapters' timeoutMs) is an alias, read only when the knob is unset.
     const raw = own === undefined || String(own).trim() === '' ? env.STUDIO_APP_AI_TIMEOUT_MS : own;
     if (raw === undefined || String(raw).trim() === '') return DEFAULT_AI_CALL_TIMEOUT_MS;

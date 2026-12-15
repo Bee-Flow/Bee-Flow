@@ -11,9 +11,11 @@
 
 'use strict';
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
+
 /** @param {string} name @param {number} fallback */
 function envInt(name, fallback) {
-    const n = Number(process.env[name]);
+    const n = Number(settingValue(name));
     return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
 }
 

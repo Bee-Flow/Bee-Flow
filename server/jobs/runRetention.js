@@ -24,12 +24,13 @@
  * does not depend on the platform's.
  */
 
+const { settingValue } = require('../config/serverSettings/current.mts');
 const automationStore = require('../stores/automationStore');
 const { recordJobRun } = require('../telemetry/metrics');
 const log = require('../telemetry/log');
 
 const RETENTION_DAYS = (() => {
-    const env = parseInt(process.env.AUTOMATION_RUN_RETENTION_DAYS ?? '', 10);
+    const env = parseInt(settingValue('AUTOMATION_RUN_RETENTION_DAYS') ?? '', 10);
     return Number.isFinite(env) ? env : 90;
 })();
 const BATCH_SIZE = 5000;

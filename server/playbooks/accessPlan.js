@@ -24,6 +24,7 @@
 
 'use strict';
 
+const { settingValue } = require('../config/serverSettings/current.mts');
 const { languageName } = require('./copy');
 const { modelUnreachable, modelLookupFailed } = require('./modelFailure');
 // The model deps every playbook step shares; the default also meters the call.
@@ -108,7 +109,7 @@ const ACCESS_TOOL = {
 };
 
 // A wedged generation must fail the proposal, not hang the request.
-const MODEL_BUDGET_MS = Number(process.env.PLAYBOOK_ACCESS_BUDGET_MS || 45000);
+const MODEL_BUDGET_MS = Number(settingValue('PLAYBOOK_ACCESS_BUDGET_MS') || 45000);
 
 /**
  * Room for the answer the contract actually invites.

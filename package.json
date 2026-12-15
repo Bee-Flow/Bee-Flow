@@ -90,6 +90,8 @@
     "i18n:gen": "node scripts/gen-i18n-defaults.mjs",
     "learn-media:fetch": "node scripts/learn-media-fetch.mjs",
     "gen:shared": "node scripts/gen-step-kinds.mjs && node scripts/gen-app-catalog.mjs && node scripts/gen-shared-mirror.mjs",
+    "gen:server-settings": "node scripts/gen-server-settings.mjs",
+    "lint:server-settings": "node scripts/gen-server-settings.mjs --check",
     "gen:api-reference": "node scripts/gen-api-reference.mjs",
     "gen:api-types": "node scripts/gen-api-types.mjs",
     "gen:row-types": "node scripts/gen-row-types.mjs",

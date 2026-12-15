@@ -29,6 +29,7 @@
 // rest per-replica until named. The unnamed call sites are counted and may only
 // go down (`npm run lint:unnamed-rate-limit-ratchet`): a new limiter gets a name.
 
+const { settingValue } = require('../config/serverSettings/current.mts');
 const { recordAuthEvent } = require('../telemetry/metrics');
 const log = require('../telemetry/log');
 
@@ -228,7 +229,7 @@ function perUserRateLimit({ windowMs, max, keyFn, name, costFn, _redis } = {}) {
  * @returns {((req: Req, res: Res, next: Next) => unknown) & { limiterName: string, max: number }}
  */
 function spendLimiter({ env, fallback, name, windowMs = 60_000, keyFn, costFn, _env = process.env }) {
-    const raw = _env[env];
+    const raw = settingValue(env, _env);
     const parsed = raw === undefined || raw === '' ? NaN : parseInt(raw, 10);
     const max = Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
     if (max === 0) {

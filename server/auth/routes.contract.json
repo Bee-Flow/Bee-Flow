@@ -1107,6 +1107,10 @@
       "gate": "platform",
       "via": "superAdmin"
     },
+    "GET /api/admin/server-settings": {
+      "gate": "platform",
+      "via": "superAdmin"
+    },
     "GET /api/ai-participation/me": {
       "gate": "middleware",
       "via": "requireAuth"
@@ -4796,6 +4800,10 @@
       "gate": "auth"
     },
     "PATCH /api/admin/modules/:id/update-policy": {
+      "gate": "platform",
+      "via": "superAdmin"
+    },
+    "PATCH /api/admin/server-settings": {
       "gate": "platform",
       "via": "superAdmin"
     },

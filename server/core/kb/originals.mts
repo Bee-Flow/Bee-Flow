@@ -29,6 +29,7 @@
  * Size cap: `KB_ORIGINAL_MAX_MB` (default 50, 0 = unlimited).
  */
 
+import { settingValue } from '../../config/serverSettings/current.mts';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 
@@ -102,7 +103,7 @@ const DEFAULT_MAX_MB = 50;
 
 /** The cap in bytes; 0 means unlimited. A value that is not a number >= 0 falls back to the default. */
 export function maxOriginalBytes(env: NodeJS.ProcessEnv = process.env): number {
-    const raw = env.KB_ORIGINAL_MAX_MB;
+    const raw = settingValue('KB_ORIGINAL_MAX_MB', env);
     if (raw === undefined || raw.trim() === '') return DEFAULT_MAX_MB * 1024 * 1024;
     const mb = Number(raw);
     if (!Number.isFinite(mb) || mb < 0) return DEFAULT_MAX_MB * 1024 * 1024;

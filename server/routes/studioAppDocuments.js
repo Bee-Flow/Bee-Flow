@@ -29,6 +29,7 @@
 
 'use strict';
 
+const { settingValue } = require('../config/serverSettings/current.mts');
 const express = require('express');
 const { validate } = require('../core/http/validate');
 const { HttpError } = require('../core/http/errors');
@@ -55,7 +56,7 @@ const CompareBody = bodyOf({ node: id(NODE_TEXT), left: Side, right: Side }, 'Co
 
 /** Requests per minute per viewer and app; 0 switches the limit off. */
 function compareRpm() {
-    const n = Number.parseInt(String(process.env.STUDIO_APP_DOCUMENT_COMPARE_RPM ?? ''), 10);
+    const n = Number.parseInt(String(settingValue('STUDIO_APP_DOCUMENT_COMPARE_RPM') ?? ''), 10);
     return Number.isFinite(n) && n >= 0 ? n : 60;
 }
 

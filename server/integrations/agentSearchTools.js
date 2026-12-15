@@ -7,6 +7,7 @@
  * URL is configured globally by admin in Admin → AI Config.
  */
 
+const { settingValue } = require('../config/serverSettings/current.mts');
 const configStore = require('../stores/configStore');
 const log = require('../telemetry/log');
 const { READ_URL_TOOLS } = require('./readUrlTools');
@@ -97,7 +98,7 @@ CITATION RULES:
  * Default 30 s, 0 = no timeout.
  */
 function searchTimeoutMs() {
-    const raw = process.env.AGENT_SEARCH_TIMEOUT_MS;
+    const raw = settingValue('AGENT_SEARCH_TIMEOUT_MS');
     if (raw == null || String(raw).trim() === '') return 30000;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 30000;

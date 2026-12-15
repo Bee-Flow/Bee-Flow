@@ -6,6 +6,7 @@
  * auth/loginRoutes.js.
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const express = require('express');
 const log = require('../../telemetry/log');
 const router = express.Router();
@@ -131,10 +132,10 @@ async function featureFlags() {
     const openInNotebookEnabled = await configStore.getConfig('feature_open_in_notebook_enabled');
     const notebooksMenuEnabled = await configStore.getConfig('feature_notebooks_menu_enabled');
     return {
-        tasks: process.env.ENABLE_TASKS !== 'false',
-        monitoring: process.env.ENABLE_MONITORING !== 'false',
-        meeting_notes: process.env.ENABLE_MEETING_NOTES !== 'false',
-        templates: process.env.ENABLE_TEMPLATES !== 'false',
+        tasks: settingValue('ENABLE_TASKS') !== 'false',
+        monitoring: settingValue('ENABLE_MONITORING') !== 'false',
+        meeting_notes: settingValue('ENABLE_MEETING_NOTES') !== 'false',
+        templates: settingValue('ENABLE_TEMPLATES') !== 'false',
         notebooks: notebooksEnabled !== false && notebooksEnabled !== 'false',
         projects: projectsEnabled !== false && projectsEnabled !== 'false',
         askAi: askAiEnabled !== false && askAiEnabled !== 'false',

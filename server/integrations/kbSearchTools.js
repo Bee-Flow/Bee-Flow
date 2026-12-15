@@ -10,6 +10,7 @@
  */
 // @typecheck
 require('../stores/configStore');
+const { envNumber } = require('../utils/envNumber.mts');
 const { getServiceHeaders } = require('../core/serviceAuth');
 const { recordSidecarCall } = require('../telemetry/metrics');
 const { toCitation } = require('../core/kb/citation');
@@ -312,8 +313,7 @@ async function executeKbSearchTool(toolName, args, context = {}) {
         }
 
         // Reranker scores below ~0.35 are noise (UI clutter, wasted tokens); KB_MIN_SCORE overrides.
-        const parsedMin = parseFloat(process.env.KB_MIN_SCORE);
-        const scoreThreshold = Number.isFinite(parsedMin) ? parsedMin : 0.35;
+        const scoreThreshold = envNumber('KB_MIN_SCORE', 0.35);
 
         const preFilterCount = chunks.length;
         const results = scoredResults(chunks, scoreThreshold);

@@ -153,6 +153,7 @@ const STARTUP_PHASES = [
     // First: the other phases read config, and the listener's first connect drops
     // whatever this replica cached while it was not listening.
     startConfigInvalidationListener,
+    require('../stores/serverSettings.mts').start,
     startBootProbes,
     startLicenseAndModuleRuntime,
     // Before the job phases: the App Studio jobs wait for the apps to be on the engine this server runs.

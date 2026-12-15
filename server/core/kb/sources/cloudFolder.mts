@@ -28,6 +28,7 @@
  * allow-list: marker, provider, path, webUrl.
  */
 
+import { settingValue } from '../../../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 
 import { MAX_DEPTH, walkFolder, type CloudConfig, type CloudItem, type CloudProvider, type FileApi, type Marker } from './cloudFolderWalk.mts';
@@ -91,8 +92,8 @@ export function maxFileBytes(): number {
 
 /** Seconds between two checks of an "on change" folder, KB_CLOUD_CHANGE_POLL_SECONDS. */
 export function changePollSeconds(): number {
-    const n = Number(process.env.KB_CLOUD_CHANGE_POLL_SECONDS);
-    return process.env.KB_CLOUD_CHANGE_POLL_SECONDS && Number.isFinite(n) && n > 0 ? n : DEFAULT_POLL_SECONDS;
+    const n = Number(settingValue('KB_CLOUD_CHANGE_POLL_SECONDS'));
+    return settingValue('KB_CLOUD_CHANGE_POLL_SECONDS') && Number.isFinite(n) && n > 0 ? n : DEFAULT_POLL_SECONDS;
 }
 
 /** The engine's own per-pass item ceiling for this kind: the file cap, read when the module loads. */

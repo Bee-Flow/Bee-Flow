@@ -16,6 +16,7 @@
  * start), app_run_action, the builder's set_action repair (repairRunOptions).
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { childStepSlots } from '../shared/appDefinition/stepFlow.mjs';
@@ -171,7 +172,7 @@ export const BACKGROUND_ENV = Object.freeze({
 export type BackgroundLimits = { -readonly [K in keyof typeof BACKGROUND_ENV]: number };
 
 function intFromEnv(env: Record<string, string | undefined>, name: string, fallback: number): number {
-    const raw = env[name];
+    const raw = settingValue(name, env);
     if (raw === undefined || String(raw).trim() === '') return fallback;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;

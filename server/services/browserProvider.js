@@ -23,6 +23,7 @@
  * shared browser comfortably serves the low-volume export/thumbnail/ingest load.
  */
 
+const { settingValue } = require('../config/serverSettings/current.mts');
 const { bestEffort } = require('../utils/bestEffort');
 const { makeResolvedHostScreen, guardContextWebSockets } = require('../core/http/browserRouteGuard');
 
@@ -32,7 +33,7 @@ const DEFAULT_DEPS = {
 };
 let _deps = DEFAULT_DEPS;
 
-const CONNECT_TIMEOUT_MS = parseInt(process.env.BROWSER_CONNECT_TIMEOUT_MS || '30000', 10);
+const CONNECT_TIMEOUT_MS = parseInt(settingValue('BROWSER_CONNECT_TIMEOUT_MS') || '30000', 10);
 // Dev-only escape hatch: launch a browser in-process when no remote backend is
 // reachable. Requires a locally-installed browser (absent from the slim image),
 // so this is OFF in production and only useful for native `npm start` dev runs.

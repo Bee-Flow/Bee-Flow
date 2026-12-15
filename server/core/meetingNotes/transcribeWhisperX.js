@@ -5,6 +5,7 @@
  * Split out of `summaryHelpers.js`, which re-exports `transcribeWithWhisperX`.
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const fs = require('fs');
 const { fetch: undiciFetch, Agent, FormData: UndiciFormData } = require('undici');
 const log = require('../../telemetry/log');
@@ -16,7 +17,7 @@ const DEFAULT_WHISPERX_TIMEOUT_MS = 30 * 60_000;
 
 /** @returns {number} ms; 0 means unlimited */
 function whisperxTimeoutMs() {
-    const raw = process.env.WHISPERX_TIMEOUT_MS;
+    const raw = settingValue('WHISPERX_TIMEOUT_MS');
     if (raw === undefined || raw === '') return DEFAULT_WHISPERX_TIMEOUT_MS;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? n : DEFAULT_WHISPERX_TIMEOUT_MS;

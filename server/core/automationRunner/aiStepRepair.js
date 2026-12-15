@@ -12,6 +12,7 @@
  * values. It also goes through the same input guard as the prompt.
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const safety = require('./safety');
 const { resolveInputs } = require('../automationModel/bind');
 const { noteRunWarning } = require('./runWarnings');
@@ -19,7 +20,7 @@ const { errorSummary } = require('./aiStepChecks');
 
 /** AUTOMATION_AI_REPAIR_MAX_ERRORS: failing paths quoted in a repair message. 0 = unlimited. */
 function repairLines() {
-    const raw = process.env.AUTOMATION_AI_REPAIR_MAX_ERRORS;
+    const raw = settingValue('AUTOMATION_AI_REPAIR_MAX_ERRORS');
     if (raw == null || String(raw).trim() === '') return 25;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 25;
