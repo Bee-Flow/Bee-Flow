@@ -39,6 +39,8 @@ export type RunDeps = {
     /** record / records / aggregate reads (default stepDataSource.resolveDataBinding). */
     readData?: ReadData;
     takeBudget: (userId: string, now: number) => boolean;
+    /** One lazy admission for a bounded round of local code tests. Never used by a standalone action or a model step. */
+    takeCodeBudget?: (userId: string, now: number) => boolean;
     takeFreeBudget?: (userId: string, now: number) => boolean;
     /** The interpolated prompt of an ai_generate step (default aiSteps.interpolatePrompt). */
     promptOf?: (step: Step, ctx: Obj) => string;
@@ -279,9 +281,12 @@ function needsMock(f: StepEvent): StepResult {
 
 function rateLimitedStep(run: Run, f: StepEvent): StepResult {
     const { limits, opts } = run;
+    const why = f.kind === 'code'
+        ? 'is local code. Wait for the next run window and try again.'
+        : 'is not mocked and would call the model; mock it to run for free.';
     return {
         ok: false, code: 'rate_limited', retryable: false,
-        error: `Too many ${opts.tool || 'app_run_action'} calls (limit ${limits.perMinute} per minute per user, ${limitText(limits, 'perMinute')}). ${f.path} (${f.kind}) is not mocked and would call the model; mock it to run for free.`,
+        error: `Too many ${opts.tool || 'app_run_action'} calls (limit ${limits.perMinute} per minute per user, ${limitText(limits, 'perMinute')}). ${f.path} (${f.kind}) ${why}`,
     };
 }
 
@@ -297,6 +302,11 @@ async function executeAnalysis(run: Run, step: Step, f: StepEvent, w: WalkState)
 
 function forbiddenMail(step: Step, f: StepEvent, dryRun: boolean | undefined) {
     return step.kind === 'send_email' && (dryRun || f.loop !== null || step.mode !== 'draft');
+}
+
+function admitRun(run: Run, step: Step, userId: string): boolean {
+    const take = run.opts.test && step.kind === 'code' ? run.deps.takeCodeBudget ?? run.deps.takeBudget : run.deps.takeBudget;
+    return take(userId, run.deps.now());
 }
 
 async function executeFor(run: Run, step: Step, f: StepEvent, w: WalkState): Promise<StepResult> {
@@ -315,7 +325,7 @@ async function executeFor(run: Run, step: Step, f: StepEvent, w: WalkState): Pro
     if (twinWrite) run.wroteRows = true;
     // A write in the test twin costs nothing (no model, nothing outside): it takes no paid run.
     if (!run.charged && !twinWrite) {
-        if (!run.deps.takeBudget(userId, run.deps.now())) return rateLimitedStep(run, f);
+        if (!admitRun(run, step, userId)) return rateLimitedStep(run, f);
         run.charged = true;
         run.chargedHere = true;
     }

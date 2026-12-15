@@ -338,7 +338,12 @@ export async function runTests(args: unknown, userId: string, deps: TestDeps = d
     const twin = await twinOfRound(deps, target, inTwin);
     const refusal = twinRefusal(twin, inTwin && target.app.userId !== userId);
     if (refusal) return refusal;
-    const c: RunCtx = { target, userId, deps, limits: tierLimits(limitsOf(deps), tier), startedAt: deps.run.now(), tier, ...twin };
+    // Local code is bounded by the round, each walk and each sandbox.
+    // Charge its first execution once per round, including a refusal. A
+    // fully mocked round remains free. Never cache across separate calls.
+    let admitted: boolean | undefined;
+    const run = { ...deps.run, takeCodeBudget: () => (admitted ??= deps.run.takeBudget(userId, deps.run.now())) };
+    const c: RunCtx = { target, userId, deps: { ...deps, run }, limits: tierLimits(limitsOf(deps), tier), startedAt: deps.run.now(), tier, ...twin };
     const tests = await runInTwin(c, list);
     const ran = tests.filter((t) => t.status !== 'not_run').map((t) => ({ id: t.id, status: t.status, runId: t.runId ?? null, touch: t.touch }));
     await store.recordTestStatuses(target.app.id, ran);
