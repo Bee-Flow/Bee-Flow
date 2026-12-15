@@ -11,15 +11,15 @@
  * routes parse the query with the same FilterStringParser (from:, to:,
  * subject:, body:, is:, ...); toMailFilter turns the model's query into it.
  *
- * A call WITHOUT a query (the newest messages: the mail trigger poller and the
- * pattern scan) keeps the sync: it fetches from IMAP first, where the cache
- * only knows what Mail's background job last fetched.
+ * A call without a query first refreshes the mailbox from IMAP. The trigger
+ * supplies its last message id to the incremental sync. An uncached mailbox
+ * needs an initial sync followed by a read of the first page.
  *
  * Left over (nextcloud/mail lib/Service/Search/MailSearch.php, SyncService):
  *   - the mailbox is locked by a sync that is running (the background job, the
  *     Mail UI, another call): 409. Retried a few times after a short wait.
  *   - the mailbox was never cached (MailboxNotCachedException, 400 on the cache
- *     read): the full sync (`init: true`) caches it and answers the query.
+ *     read, 428 on a partial sync): run one full sync (`init: true`).
  */
 
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -32,12 +32,13 @@ const { api, baseHeaders } = nodeRequire('./nextcloudMailShapes') as {
 };
 
 type NcResponse = { ok: boolean, status: number, text: () => Promise<string> };
-type NcFetch = (url: string, options?: Record<string, unknown>) => Promise<NcResponse>;
+export type NcFetch = (url: string, options?: Record<string, unknown>) => Promise<NcResponse>;
 
 /** A response whose body was read once and can be read again. */
 export type ReadResponse = { ok: boolean, status: number, text: () => Promise<string>, body: unknown };
 
-export type MailSearchArgs = { mailboxId: number | string, query?: string, limit: number };
+type Mailbox = { baseUrl: string, fetch: NcFetch };
+export type MailSearchArgs = { mailboxId: number | string, query?: string, limit: number, pollAfterId?: number | null };
 
 /** Waits before the 2nd, 3rd and 4th try of a request that met a locked mailbox. */
 export const LOCK_RETRY_DELAYS_MS: readonly number[] = [500, 1500, 3000];
@@ -129,12 +130,21 @@ export function toMailFilter(query: string | undefined): string {
 }
 
 /** The messages of a successful answer: an array from the cache read, `newMessages` from a sync. */
-export function messagesOf(body: unknown): unknown[] {
+export function messagesOf(body: unknown): unknown[] | null {
     if (Array.isArray(body)) return body;
     const b = (body && typeof body === 'object' ? body : {}) as { newMessages?: unknown, messages?: unknown };
     if (Array.isArray(b.newMessages)) return b.newMessages;
     if (Array.isArray(b.messages)) return b.messages;
-    return [];
+    return null;
+}
+
+/** Read single messages from the cache already refreshed by a poll.
+ * Mail's pagination cursor is the sent time, not a message id. */
+export async function cachedMailPage(ctx: Mailbox, mailboxId: string | number, limit: number, cursor: number | null, filter = '') {
+    const params = new URLSearchParams({ mailboxId: String(mailboxId), limit: String(limit), view: 'singleton' });
+    if (cursor !== null) params.set('cursor', String(cursor));
+    if (filter) params.set('filter', filter);
+    return retryWhileLocked(() => ctx.fetch(api(ctx.baseUrl, `/messages?${params}`), { headers: baseHeaders }), LOCK_RETRY_DELAYS_MS, sleep);
 }
 
 /**
@@ -144,24 +154,29 @@ export function messagesOf(body: unknown): unknown[] {
  */
 export async function fetchMailSearch(
     args: MailSearchArgs,
-    ctx: { baseUrl: string, fetch: NcFetch },
+    ctx: Mailbox,
     opts: { delays?: readonly number[], wait?: (ms: number) => Promise<unknown> } = {},
 ): Promise<ReadResponse> {
     const delays = opts.delays ?? LOCK_RETRY_DELAYS_MS;
     const wait = opts.wait ?? sleep;
     const filter = toMailFilter(args.query);
-    const syncBody: Record<string, unknown> = { ids: [], lastMessageTimestamp: null, init: true, sortOrder: 'newest' };
-    if (filter) syncBody.query = filter;
-    const fullSync = () => ctx.fetch(api(ctx.baseUrl, `/mailboxes/${encodeURIComponent(String(args.mailboxId))}/sync`), {
+    const anchor = args.pollAfterId;
+    const sync = (init: boolean) => retryWhileLocked(() => ctx.fetch(api(ctx.baseUrl, `/mailboxes/${encodeURIComponent(String(args.mailboxId))}/sync`), {
         method: 'POST',
         headers: { ...baseHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify(syncBody),
-    });
-    if (!filter) return retryWhileLocked(fullSync, delays, wait);
-
+        body: JSON.stringify({
+            ids: !init && anchor ? [anchor] : [], lastMessageTimestamp: null, init, sortOrder: 'newest',
+            ...(filter ? { query: filter } : { view: 'singleton' }),
+        }),
+    }), delays, wait);
     const params = new URLSearchParams({ mailboxId: String(args.mailboxId), limit: String(args.limit), view: 'singleton', filter });
-    const cacheRead = () => ctx.fetch(api(ctx.baseUrl, `/messages?${params}`), { headers: baseHeaders });
-    const res = await retryWhileLocked(cacheRead, delays, wait);
-    if (!isNotCached(res)) return res;
-    return retryWhileLocked(fullSync, delays, wait);
+    const cacheRead = () => retryWhileLocked(() => ctx.fetch(api(ctx.baseUrl, `/messages?${params}`), { headers: baseHeaders }), delays, wait);
+    const read = () => filter ? cacheRead() : sync(false);
+    const res = await read();
+    if (!isNotCached(res) && (filter || res.status !== 428)) return res;
+    // A full sync can populate the cache without returning any rows (Mail
+    // SyncService::syncMailbox). Older Mail versions did include the rows.
+    const initial = await sync(true);
+    if (!initial.ok || initial.status === 202 || messagesOf(initial.body)?.length) return initial;
+    return read();
 }

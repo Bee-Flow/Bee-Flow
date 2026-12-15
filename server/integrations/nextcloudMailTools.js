@@ -28,6 +28,7 @@
 
 const ncClient = require('./nextcloudClient');
 const { fetchMailSearch, messagesOf } = require('./nextcloudMailSearch.mts');
+const { pollMessagePage } = require('./nextcloudMailChanges.mts');
 const {
     mailError, normaliseRole, mailBodyText, MAX_BODY_BYTES, readJsonSafe, api, baseHeaders, trimBody,
 } = require('./nextcloudMailShapes');
@@ -212,7 +213,8 @@ async function listAccounts(_args, { baseUrl, fetch: ncFetch, authError }) {
     const res = await ncFetch(api(baseUrl, '/accounts'), { headers: baseHeaders });
     if (!res.ok) return mailError(res, authError, 'account list');
     const data = await readJsonSafe(res);
-    const accounts = Array.isArray(data) ? data : [];
+    if (!Array.isArray(data)) return { error: 'Invalid Nextcloud Mail account list' };
+    const accounts = data;
     return {
         count: accounts.length,
         accounts: accounts.map(a => ({
@@ -230,7 +232,8 @@ async function listMailboxes(args, { baseUrl, fetch: ncFetch, authError }) {
     const res = await ncFetch(url, { headers: baseHeaders });
     if (!res.ok) return mailError(res, authError, 'mailbox list');
     const data = await readJsonSafe(res);
-    const mailboxes = Array.isArray(data) ? data : (data?.mailboxes || []);
+    const mailboxes = Array.isArray(data) ? data : data?.mailboxes;
+    if (!Array.isArray(mailboxes)) return { error: 'Invalid Nextcloud Mail mailbox list' };
     return {
         count: mailboxes.length,
         mailboxes: mailboxes.map(m => ({
@@ -243,13 +246,13 @@ async function listMailboxes(args, { baseUrl, fetch: ncFetch, authError }) {
     };
 }
 
-async function searchMail(args, { baseUrl, fetch: ncFetch, authError }) {
+async function searchMail(args, { baseUrl, fetch: ncFetch, authError, pollAfterId }) {
     if (args.mailboxId == null) return { error: 'mailboxId is required' };
     const limit = Math.min(Math.max(parseInt(args.limit) || 25, 1), 100);
     const query = args.query ? String(args.query) : undefined;
     let res;
     try {
-        res = await fetchMailSearch({ mailboxId: args.mailboxId, query, limit }, { baseUrl, fetch: ncFetch });
+        res = await fetchMailSearch({ mailboxId: args.mailboxId, query, limit, pollAfterId }, { baseUrl, fetch: ncFetch });
     } catch (e) {
         if (/** @type {Error} */ (e)?.name === 'TimeoutError' || /** @type {Error} */ (e)?.name === 'AbortError') {
             return { error: 'Mail search timed out: the mailbox is large. Narrow it with a query (for example from:, subject: or flags:attachments) and a smaller limit.' };
@@ -257,7 +260,12 @@ async function searchMail(args, { baseUrl, fetch: ncFetch, authError }) {
         throw e;
     }
     if (!res.ok) return mailError(/** @type {Response} */ (/** @type {unknown} */ (res)), authError, 'search');
-    const messages = messagesOf(res.body).slice(0, limit).map(summariseMessage);
+    if (res.status === 202) return { error: 'Nextcloud Mail synchronization is still in progress.' };
+    const rows = messagesOf(res.body);
+    if (!rows) return { error: 'Invalid Nextcloud Mail search response' };
+    const selected = pollAfterId === undefined ? rows.slice(0, limit)
+        : await pollMessagePage({ mailboxId: args.mailboxId, afterId: pollAfterId, limit, rows, body: res.body }, { baseUrl, fetch: ncFetch });
+    const messages = selected.map(summariseMessage);
     return { mailboxId: args.mailboxId, count: messages.length, messages };
 }
 
@@ -358,10 +366,10 @@ const HANDLERS = {
 /**
  * @param {string} toolName
  * @param {string} userId
- * @param {{ runScope?: { runId: string, rootRunId?: string } | null }} [extra]  the run (a generated_file attachment)
+ * @param {{ runScope?: { runId: string, rootRunId?: string } | null, pollAfterId?: number | null }} [extra]  internal run or poll state
  */
 async function executeNextcloudMailTool(toolName, args, userId, session, extra = {}) {
-    const ctx = { ...(await ncClient.resolveAuth(session, userId)), runScope: (extra && extra.runScope) || null };
+    const ctx = { ...(await ncClient.resolveAuth(session, userId)), runScope: extra?.runScope || null, pollAfterId: extra?.pollAfterId };
     const handler = Object.hasOwn(HANDLERS, toolName) ? HANDLERS[toolName] : null;
     if (!handler) return { error: `Unknown Nextcloud Mail tool: ${toolName}` };
     return handler(args, ctx);

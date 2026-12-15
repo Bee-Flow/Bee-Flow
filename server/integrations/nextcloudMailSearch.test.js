@@ -47,7 +47,7 @@ test('no query (the newest messages, as the mail trigger asks) syncs first, so n
     const { calls, fetch } = fakeFetch(() => json(200, { newMessages: [{ databaseId: 2 }] }));
     const res = await fetchMailSearch({ mailboxId: 1, limit: 25 }, { baseUrl: BASE, fetch }, { wait: noWait });
     assert.deepStrictEqual(calls.map(c => [c.method, new URL(c.url).pathname]), [['POST', '/index.php/apps/mail/api/mailboxes/1/sync']]);
-    assert.deepStrictEqual(JSON.parse(String(calls[0].body)), { ids: [], lastMessageTimestamp: null, init: true, sortOrder: 'newest' });
+    assert.deepStrictEqual(JSON.parse(String(calls[0].body)), { ids: [], lastMessageTimestamp: null, init: false, sortOrder: 'newest', view: 'singleton' });
     assert.strictEqual(res.status, 200);
 });
 
