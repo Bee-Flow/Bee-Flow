@@ -13,20 +13,21 @@
  */
 
 import { createRequire } from 'node:module';
+import { sourceReport, recordSelection } from './aiSourceReport.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../shared/httpErrors') as {
     HttpError: new (status: number, code: string, message: string) => Error & { status: number };
 };
 
-export type DocReport = { read: number; notes: string[]; total: number; strict: boolean };
+export type DocReport = { read: number; notes: string[]; total: number; strict: boolean; sources?: ReturnType<typeof sourceReport> };
 
 type Described = { name?: unknown; mime?: unknown; type?: unknown } | null | undefined;
 type Failure = Error & { status?: number; code?: string; expose?: boolean };
 
 /** `strict`: refusals are rethrown instead of noted (callers that need every file). */
-export function newReport(strict = false): DocReport {
-    return { read: 0, notes: [], total: 0, strict };
+export function newReport(strict = false, includeSources = false): DocReport {
+    return { read: 0, notes: [], total: 0, strict, ...(includeSources ? { sources: sourceReport() } : {}) };
 }
 
 /** Whether a failure is about THIS file (skip it) rather than the step. */
@@ -77,7 +78,8 @@ export async function redeemEach(
     report.total += descriptors.length;
     for (const d of descriptors) {
         const redeemed = await skipOnRefusal(report, d, () => redeemOne(d));
-        if (redeemed) out.push(redeemed);
+        const selected = recordSelection(report, d, redeemed);
+        if (selected) out.push(selected);
     }
     return out;
 }
@@ -112,7 +114,7 @@ export async function readDocument(
         return { att, result: await extract(att) };
     });
     if (!out) return null;
-    if (out.result.kind === 'failed') {
+    if (out.result.kind === 'failed' || (report.sources && !out.result.text?.trim() && !out.result.images?.length)) {
         noteSkipped(report, { name: out.att.name, type: out.att.type }, out.result.reason);
     } else {
         report.read += 1;

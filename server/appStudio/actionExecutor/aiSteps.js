@@ -37,6 +37,7 @@ const replaceRecordsModule = () => require(REPLACE_RECORDS);
 const { LIMITS } = require('../componentSpecs/limits');
 const log = require('../../telemetry/log');
 const { redeemEach, newReport, assertSomethingRead } = require('../aiDocumentRead.mts');
+const { contextText, sourceOutput } = require('../aiSourceReport.mts');
 const { viewerAttributesOf } = require('../viewerAttributes.mts');
 const { resolveStepModel, notesWith } = require('./modelTierChoice.mts');
 const { replaceTemplate, parsePath, walkTokens, tryEvaluate } = require('../../shared/expr/index.mjs');
@@ -272,7 +273,7 @@ async function aiExtractStep(app, model, step, ctx) {
     if (!fields.length) { const e = new Error('No output fields are configured for extraction'); e.status = 400; throw e; }
 
     const { aiModel, tierNote } = await resolveStepModel(aiRuntime, app, step.modelTier, (b) => resolveBinding(b, ctx, scope));
-    const report = newReport();
+    const report = newReport(false, step.sourceReport === true);
     const files = await redeemPendingDescriptors(app, model, descriptors, ctx, report);
     const docBlocks = await aiRuntime.extractDocuments(app, files, {
         modelSupportsVision: aiModel.supportsVision,
@@ -282,6 +283,7 @@ async function aiExtractStep(app, model, step, ctx) {
         model,
         report,
     });
+    if (report.sources && report.total && !report.read) return { ok: true, result: sourceOutput(null, report) };
     assertSomethingRead(report);
     const ground = await aiRuntime.groundWithKB(app, {
         knowledgeBaseIds: step.knowledgeBaseIds,
@@ -309,10 +311,8 @@ async function aiExtractStep(app, model, step, ctx) {
     // Live rows the author pointed at — the cross-document join. This is how a
     // step reading ONE drawing knows the purchase order's quantities and the
     // shop's operations vocabulary. Same resolution + cap as ai_generate.
-    const extractContext = serializePromptContext(
-        await resolvePromptContext(app, model, step.promptContext, ctx, scope),
-    );
-    const extraExtractContext = await resolveContextSources(app, model, step, ctx, scope);
+    const extractContext = await primaryContext(app, model, step, ctx, { scope, report });
+    const extraExtractContext = await resolveContextSources(app, model, step, ctx, { scope, report });
     const extractBlocks = [
         extractContext ? `Context:\n${extractContext}` : '',
         extraExtractContext,
@@ -398,7 +398,7 @@ async function aiExtractStep(app, model, step, ctx) {
     return {
         ok: true,
         ...notes,
-        result: {
+        result: sourceOutput({
             ...notes,
             rows: summary ? [] : rows,
             count: rows.length,
@@ -412,7 +412,7 @@ async function aiExtractStep(app, model, step, ctx) {
             // "the AI is bad at drawings" and "the AI was a 0.6B text model".
             model: aiModel.modelId,
             tier: aiModel.tierName, ...lookupsOf(datasetTools),
-        },
+        }, report),
         // Only for a step with checks: whether they passed first time or after a repair round.
         ...(checked ? { checkReport: checked.checkReport } : {}), ...lookupsOf(datasetTools),
     };
@@ -475,12 +475,22 @@ async function writeExtractedRows(app, model, table, rows, { writeTo, constants,
 async function aiGenerateStep(app, model, step, ctx) {
     const aiRuntime = require('../aiRuntime');
     const scope = buildServerScope(ctx);
+    if (step.sourceBatches === true) {
+        const { planBatches } = require('../aiSourceBatches.mts');
+        if (step.contextSources?.length) throw Object.assign(new Error('Plan each context source separately in promptContext.'), { status: 400 });
+        const files = await resolveFileBinding(app, model, step.attachments, ctx, scope);
+        const context = await resolvePromptContext(app, model, step.promptContext, ctx, scope);
+        const textBatch = Math.min(aiRuntime.MAX_DOCS, Math.floor(aiRuntime.MAX_TOTAL_DOC_CHARS / aiRuntime.MAX_DOC_CHARS));
+        return { ok: true, result: planBatches(files, context, {
+            mode: step.documentMode, maxChars: MAX_PROMPT_CONTEXT_CHARS, textBatch, records: step.promptContext?.kind === 'records',
+        }) };
+    }
     const prompt = interpolatePrompt(typeof step.prompt === 'string' ? step.prompt : '', ctx);
     if (!prompt.trim()) { const e = new Error('The prompt is empty'); e.status = 400; throw e; }
 
     const { aiModel, tierNote } = await resolveStepModel(aiRuntime, app, step.modelTier, (b) => resolveBinding(b, ctx, scope));
     const descriptors = await resolveFileBinding(app, model, step.attachments, ctx, scope);
-    const report = newReport();
+    const report = newReport(false, step.sourceReport === true);
     const docBlocks = descriptors.length
         ? await aiRuntime.extractDocuments(app, await redeemPendingDescriptors(app, model, descriptors, ctx, report), {
             modelSupportsVision: aiModel.supportsVision,
@@ -507,16 +517,15 @@ async function aiGenerateStep(app, model, step, ctx) {
 
     // Live data the author pointed at (the open ticket, the message thread).
     // Serialised and capped: it is context, not a channel for the whole table.
-    const contextText = serializePromptContext(
-        await resolvePromptContext(app, model, step.promptContext, ctx, scope),
-    );
-    const extraContext = await resolveContextSources(app, model, step, ctx, scope);
+    const contextText = await primaryContext(app, model, step, ctx, { scope, report });
+    const extraContext = await resolveContextSources(app, model, step, ctx, { scope, report });
     const blocks = [
         contextText ? `Context:\n${contextText}` : '',
         extraContext,
     ].filter(Boolean).join('\n\n');
     const fullPrompt = blocks ? `${prompt}\n\n${blocks}` : prompt;
     // Bound files and nothing readable: fail with the real reason, unless the step has other material to work from.
+    if (report.sources && report.total && !report.read && !blocks && !ground.context) return { ok: true, result: sourceOutput(null, report) };
     assertSomethingRead(report, { needed: !blocks && !ground.context });
     const notes = notesWith(report.notes, tierNote);
     const user = docBlocks.length ? [{ type: 'text', text: fullPrompt }, ...docBlocks] : fullPrompt;
@@ -532,7 +541,7 @@ async function aiGenerateStep(app, model, step, ctx) {
         const parameters = aiRuntime.fieldsToObjectSchema(fields);
         const { output, checkReport } = await trackAnswer(queryLogHandle, { ...tracked, answerOf: (r) => JSON.stringify(r.answer.structured ?? null) },
             () => answerStructured(call, { system, user, parameters }, datasetTools.tools, fields));
-        return { ok: true, ...notes, result: output, ...(checkReport ? { checkReport } : {}), ...lookupsOf(datasetTools) };
+        return { ok: true, ...notes, result: sourceOutput(output, report), ...(checkReport ? { checkReport } : {}), ...lookupsOf(datasetTools) };
     }
     const { output, checkReport } = await trackAnswer(queryLogHandle, { ...tracked, answerOf: (r) => /** @type {{ text: string }} */ (r.output).text },
         () => answerText(call, { system, user }, datasetTools.tools));
@@ -555,7 +564,7 @@ async function aiGenerateStep(app, model, step, ctx) {
     const body = step.markdownToHtml === true
         ? require('../../services/email/send').markdownToHtml(text)
         : text;
-    return { ok: true, ...notes, result: { text: body, citations, ...notes, ...lookupsOf(datasetTools) }, ...(checkReport ? { checkReport } : {}), ...lookupsOf(datasetTools) };
+    return { ok: true, ...notes, result: sourceOutput({ text: body, citations, ...notes, ...lookupsOf(datasetTools) }, report), ...(checkReport ? { checkReport } : {}), ...lookupsOf(datasetTools) };
 }
 
 // The prompt-context cap. Generous enough for a ticket thread, small enough that
@@ -638,6 +647,17 @@ function serializePromptContext(value) {
 }
 
 
+function reportedContext(value, id, binding, report) {
+    const atRowLimit = binding?.kind === 'records' && Array.isArray(value) && value.length === 200;
+    return contextText(report, id, value, serializePromptContext(value), atRowLimit);
+}
+
+async function primaryContext(app, model, step, ctx, { scope, report }) {
+    if (!step.promptContext) return '';
+    const value = await resolvePromptContext(app, model, step.promptContext, ctx, scope);
+    return reportedContext(value, 'ctx_main', step.promptContext, report);
+}
+
 /**
  * Resolve the extra, LABELLED context sources.
  *
@@ -649,15 +669,15 @@ function serializePromptContext(value) {
  * arrays, and each is capped on its own so one long table cannot crowd the
  * others out.
  */
-async function resolveContextSources(app, model, step, ctx, scope) {
+async function resolveContextSources(app, model, step, ctx, { scope, report }) {
     const list = Array.isArray(step.contextSources) ? step.contextSources : [];
     if (list.length === 0) return '';
     /** @type {string[]} */
     const parts = [];
-    for (const entry of list) {
+    for (const [index, entry] of list.entries()) {
         if (!entry || typeof entry !== 'object' || !entry.source) continue;
         const value = await resolvePromptContext(app, model, entry.source, ctx, scope);
-        const text = serializePromptContext(value);
+        const text = reportedContext(value, `ctx_${index + 1}`, entry.source, report);
         if (!text) continue;
         const label = typeof entry.label === 'string' && entry.label.trim() ? entry.label.trim() : 'Context';
         parts.push(`${label}:\n${text}`);
@@ -710,7 +730,7 @@ async function kbQueryStep(app, model, step, ctx) {
 
 module.exports = {
     aiExtractStep,
-    resolveContextSources,
+    resolveContextSources: (app, model, step, ctx, scope) => resolveContextSources(app, model, step, ctx, { scope, report: newReport() }),
     aiGenerateStep,
     kbQueryStep,
     queryLogFor,
@@ -730,7 +750,7 @@ module.exports = {
  * @typedef {{ fileId?: string, id?: string, kind?: string, attachmentId?: string, name?: unknown }} FileDescriptor
  * @typedef {{ name: string, required?: boolean }} SchemaField
  * @typedef {{
- *   kind?: string, source?: import('./shared').Binding, attachments?: import('./shared').Binding,
+ *   kind?: string, sourceReport?: boolean, sourceBatches?: boolean, source?: import('./shared').Binding, attachments?: import('./shared').Binding,
  *   query?: import('./shared').Binding, topK?: number, schema?: unknown, modelTier?: unknown, documentMode?: string,
  *   knowledgeBaseIds?: string[], promptContext?: import('./shared').Binding,
  *   contextSources?: Array<{ source?: import('./shared').Binding, label?: unknown }>,

@@ -29,6 +29,7 @@
 
 const llmClient = require('../core/llm/llmClient');
 const { guardedAiCall, aiCallTimeoutMs } = require('./aiCallGuard.mts');
+const { receiptFor, recordDocument, omitDocument } = require('./aiSourceReport.mts');
 const { readDocument, newReport } = require('./aiDocumentRead.mts');
 // The model rounds of a tool loop in the step's run log (records only; the loop runs as before).
 const { observedLoopClient } = require('./runLog/roundTrace.mts');
@@ -644,8 +645,11 @@ async function extractDocuments(app, descriptors, {
     const skipped = [];
 
     for (const descriptor of list) {
+        const receipt = receiptFor(report, descriptor);
+        const prefix = receipt ? `[${receipt.sourceId}] ` : '';
         // Budget check BEFORE the load: past it a document contributes only its name.
         if (totalChars >= MAX_TOTAL_DOC_CHARS || totalImages >= MAX_TOTAL_DOC_IMAGES) {
+            omitDocument(receipt, totalChars >= MAX_TOTAL_DOC_CHARS ? 'total_text_limit' : 'total_image_limit');
             skipped.push(typeof descriptor.name === 'string' ? descriptor.name : 'document');
             continue;
         }
@@ -655,13 +659,15 @@ async function extractDocuments(app, descriptors, {
             load: () => loadAttachment(app, descriptor, { viewer, model }),
             extract: (a) => extractAttachment(a, { modelSupportsVision: vision, documentMode: mode, maxImages: MAX_TOTAL_DOC_IMAGES - totalImages }),
         });
-        if (!read) continue;
+        if (!read) { omitDocument(receipt, 'file_unavailable', true); continue; }
         const { att, result } = read;
+        const before = { chars: totalChars, images: totalImages, bytes: totalBytes };
+        let nativeOmitted = false;
 
         if (result.kind === 'text') {
             const text = (result.text || '').slice(0, Math.min(MAX_DOC_CHARS, MAX_TOTAL_DOC_CHARS - totalChars));
             totalChars += text.length;
-            blocks.push({ type: 'text', text: `${formatTextHeader(att, result)}\n${text}` });
+            blocks.push({ type: 'text', text: `${prefix}${formatTextHeader(att, result)}\n${text}` });
             // The native PDF block rides ALONGSIDE the text, within the raw-byte budget.
             if (nativeDocuments && !textWasRedacted && mode !== 'text' && isPdfAttachment(att)) {
                 const raw = Buffer.byteLength(att.content, 'base64');
@@ -671,10 +677,10 @@ async function extractDocuments(app, descriptors, {
                         type: 'document',
                         source: { type: 'base64', media_type: 'application/pdf', data: att.content },
                     });
-                }
+                } else nativeOmitted = true;
             }
         } else if (result.kind === 'images' && Array.isArray(result.images)) {
-            blocks.push({ type: 'text', text: formatImagesHeader(att, result) });
+            blocks.push({ type: 'text', text: prefix + formatImagesHeader(att, result) });
             // Forced rendering can also carry the title-block text — inline it
             // when present, it is the cheapest half of the drawing.
             if (typeof result.text === 'string' && result.text) {
@@ -688,11 +694,20 @@ async function extractDocuments(app, descriptors, {
                 blocks.push({ type: 'image_url', image_url: { url: `data:${img.mimeType};base64,${img.base64}` } });
             }
         } else {
-            blocks.push({ type: 'text', text: formatFailureNote(att, result) });
+            blocks.push({ type: 'text', text: prefix + formatFailureNote(att, result) });
         }
+        recordDocument(receipt, result, {
+            chars: totalChars - before.chars, images: totalImages - before.images, nativeBytes: totalBytes - before.bytes, nativeOmitted,
+        });
     }
 
+    appendSkipped(blocks, report, all, skipped);
+    return blocks;
+}
+
+function appendSkipped(blocks, report, all, skipped) {
     for (const descriptor of all.slice(MAX_DOCS)) {
+        omitDocument(receiptFor(report, descriptor), 'file_count_limit');
         skipped.push(typeof descriptor.name === 'string' ? descriptor.name : 'document');
     }
     if (skipped.length) {
@@ -701,7 +716,6 @@ async function extractDocuments(app, descriptors, {
             text: `[${skipped.length} of ${all.length} documents were not included — the request would have been too large: ${skipped.slice(0, 10).join(', ')}${skipped.length > 10 ? ', …' : ''}. Re-run with fewer files, or split the request.]`,
         });
     }
-    return blocks;
 }
 
 module.exports = {
