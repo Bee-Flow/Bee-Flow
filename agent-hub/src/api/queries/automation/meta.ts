@@ -9,7 +9,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { API_BASE, authFetch } from '@/utils/helpers';
-import { errorBody } from '@/hooks/useAutomationApi';
+import { errorBody } from '@/hooks/useAutomationApi.helpers';
 import { errorCode } from '@/utils/caughtError';
 
 /** GET /:id/counts, normalised. A count the server did not send is null, never 0. */

@@ -14,7 +14,7 @@
  * still reading "Manual" — nothing owned the rename (BFSF-339).
  *
  * Pure data + pure functions: no React, no icons. TriggerNode keeps its own
- * icon map, because an icon is a rendering concern and importing lucide here
+ * icon map, because an icon is a rendering concern and a dependency on Lucide here
  * would drag it into formState and the diagram builder.
  */
 
