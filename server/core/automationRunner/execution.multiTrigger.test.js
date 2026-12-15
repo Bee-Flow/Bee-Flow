@@ -16,6 +16,15 @@ require('../../automation/runnerPorts');
 require('../../integrations/runnerPorts');
 require('../../services/runnerPorts');
 const assert = require('node:assert');
+const { registerRunnerPorts, runnerPort } = require('./featurePorts');
+const { acceptsDelivery } = require('../../automation/triggerBus/sourceAccess.mts');
+// Exercise the real delivery check with this fixture's granted Gmail account.
+const originalBus = runnerPort('triggerBus');
+registerRunnerPorts({ triggerBus: {
+    ...originalBus,
+    acceptsDelivery: delivery => acceptsDelivery(delivery, async watch => watch.provider === 'gmail' && watch.eventType === 'mail.new'),
+} });
+test.after(() => registerRunnerPorts({ triggerBus: originalBus }));
 
 // Make the concurrency wait fast enough to test (read at module load).
 process.env.AUTOMATION_CONCURRENT_WAIT_MS = '400';
@@ -190,7 +199,7 @@ test('an approval under a secondary trigger resumes on that root — the tail st
     const automation = twoRootAutomation();
     AUTOMATION = automation;
     const paused = await runner.executeAutomation(automation, {
-        triggerKind: 'app_event', rootStepId: 'trig_mail', triggerPayload: { subject: 'Hello' },
+        triggerKind: 'app_event', rootStepId: 'trig_mail', triggerPayload: { provider: 'gmail', event: 'mail.new', subject: 'Hello' },
     });
     assert.strictEqual(paused.status, 'awaiting_approval');
 
@@ -206,7 +215,7 @@ test('an event run waits for a busy automation and then runs; a manual run never
     AUTOMATION = automation;
     markRunningAnswers = [false, false, false, true];
     const res = await runner.executeAutomation(automation, {
-        triggerKind: 'app_event', rootStepId: 'trig_mail', triggerPayload: { subject: 'late' },
+        triggerKind: 'app_event', rootStepId: 'trig_mail', triggerPayload: { provider: 'gmail', event: 'mail.new', subject: 'late' },
     });
     assert.strictEqual(res.status, 'awaiting_approval', `the waited run went on to execute (got ${res.status}: ${res.error})`);
     assert.strictEqual(markRunningCalls, 4, 'polled until the marker was free');
@@ -224,7 +233,7 @@ test('an event run that never gets the marker is cancelled after the window, as 
     markRunningAnswers = new Array(1000).fill(false);
     const started = Date.now();
     const res = await runner.executeAutomation(automation, {
-        triggerKind: 'app_event', rootStepId: 'trig_mail', triggerPayload: { subject: 'never' },
+        triggerKind: 'app_event', rootStepId: 'trig_mail', triggerPayload: { provider: 'gmail', event: 'mail.new', subject: 'never' },
     });
     const elapsed = Date.now() - started;
     assert.strictEqual(res.status, 'cancelled');
@@ -336,7 +345,7 @@ test('handoff 5: a resumed run finishes on the version it started on, even after
     automation.version = 1;
     AUTOMATION = automation;
     const paused = await runner.executeAutomation(automation, {
-        triggerKind: 'app_event', rootStepId: 'trig_mail', triggerPayload: { subject: 'Hello' },
+        triggerKind: 'app_event', rootStepId: 'trig_mail', triggerPayload: { provider: 'gmail', event: 'mail.new', subject: 'Hello' },
     });
     assert.strictEqual(paused.status, 'awaiting_approval');
     // While it waits, v2 goes live with a different tail step.
@@ -360,7 +369,7 @@ test('handoff 5: a resumed run finishes on the version it started on, even after
 test('a pending answer never runs a newer graph or changes owner on resume', async () => {
     AUTOMATION = { ...twoRootAutomation(), version: 1 };
     const paused = await runner.executeAutomation(AUTOMATION, {
-        triggerKind: 'app_event', rootStepId: 'trig_mail', triggerPayload: { subject: 'Hello' },
+        triggerKind: 'app_event', rootStepId: 'trig_mail', triggerPayload: { provider: 'gmail', event: 'mail.new', subject: 'Hello' },
     });
     assert.strictEqual(paused.status, 'awaiting_approval');
     const resume = () => runner.resumeFromStep(paused.id, 'ap', { decision: { approved: true }, userId: 'user-1' });
@@ -450,4 +459,14 @@ test('a suspended owner\'s automation is refused for every trigger kind, before 
     } finally {
         users.getUser = original;
     }
+});
+
+test('an obsolete or mismatched event subscription cannot even create a queued run', async () => {
+    const automation = twoRootAutomation();
+    const before = runs.size;
+    await assert.rejects(runner.executeAutomation(automation, {
+        triggerKind: 'app_event', rootStepId: 'trig_mail',
+        triggerPayload: { provider: 'nextcloud', event: 'mail.new' },
+    }), { code: 'automation_event_unavailable' });
+    assert.strictEqual(runs.size, before);
 });

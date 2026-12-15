@@ -48,10 +48,9 @@ test('mail.new with an aged-out cursor (404) clears it and re-bootstraps in the 
     assert.deepStrictEqual(updates, [{ id: 'g2', lastCursor: null }, { id: 'g2', lastCursor: '500' }]);
 });
 
-test('label.added with a non-stale error returns [] and keeps the cursor', async () => {
+test('label.added surfaces a non-stale error and keeps the cursor', async () => {
     const { ctx, updates } = gmailCtx(bootstrapGmail(new Error('backend error')));
-    const out = await createGmailPollers(ctx)['label.added']({ id: 'g3', lastCursor: '42' }, {});
-    assert.deepStrictEqual(out, []);
+    await assert.rejects(createGmailPollers(ctx)['label.added']({ id: 'g3', lastCursor: '42' }, {}), /backend error/);
     assert.deepStrictEqual(updates, []);
 });
 
@@ -82,4 +81,26 @@ test('fetchGmailMessageMetadata shapes headers and attachments from ctx.gmailToo
     assert.strictEqual(meta.to, null);
     assert.strictEqual(meta.hasAttachment, true);
     assert.deepStrictEqual(meta.attachments, [{ filename: 'a.pdf', mimeType: 'application/pdf', size: 3, attachmentId: 'att1', messageId: 'm1', threadId: 't1' }]);
+});
+
+test('an expired OAuth grant never discards a mailbox history position', async () => {
+    for (const event of ['mail.new', 'label.added']) {
+        const { ctx, updates } = gmailCtx(bootstrapGmail(new Error('invalid_grant')));
+        await assert.rejects(createGmailPollers(ctx)[event]({ id: 's', lastCursor: '42' }, {}), /invalid_grant/);
+        assert.deepStrictEqual(updates, []);
+    }
+});
+
+test('failed message metadata cannot send incomplete data or skip the batch', async () => {
+    const gmail = bootstrapGmail({ data: { historyId: '42', history: [
+        { id: '42', messagesAdded: [{ message: { id: 'm' } }] },
+    ] } });
+    const { ctx, updates } = gmailCtx(gmail);
+    gmail.users.messages.get = async () => { throw new Error('temporary'); };
+    const poll = createGmailPollers(ctx)['mail.new'];
+    await assert.rejects(poll({ id: 's', lastCursor: '41' }, {}), /metadata unavailable/);
+    assert.deepStrictEqual(updates, []);
+    gmail.users.messages.get = async () => { throw Object.assign(new Error('deleted'), { code: 404 }); };
+    assert.deepStrictEqual(await poll({ id: 's', lastCursor: '41' }, {}), []);
+    assert.deepStrictEqual(updates, [{ id: 's', lastCursor: '42' }]);
 });

@@ -47,13 +47,16 @@ export async function sampleTriggerPayload(trig: Row | null | undefined, sampleU
     const triggerBus = nodeRequire('../../automation/triggerBus');
     if (appEvent.provider === 'gmail' && appEvent.event === 'mail.new') {
         const latest = await triggerBus.fetchLatestGmailMatch(sampleUserId, appEvent.filter || null);
-        if (latest) return { payload: { provider: 'gmail', event: 'mail.new', ...latest }, skipped: false };
+        if (latest) return { payload: { ...latest, provider: 'gmail', event: 'mail.new' }, skipped: false };
         return { payload: null, skipped: true, message: 'No matching email found in your inbox to test against. The automation is ready — it will fire when a new matching email arrives.' };
     }
     if (appEvent.provider === 'nextcloud') {
         const ev = String(appEvent.event || '').replace(/^nextcloud\./, '');
+        if (!nodeRequire('../../automation/triggerBus/latestMatch').supportsActivitySample(ev)) {
+            return { payload: null, skipped: true, message: 'This event has no recent sample. Supply a test payload or wait for the selected event.' };
+        }
         const latest = await triggerBus.fetchLatestNextcloudMatch(sampleUserId, ev, appEvent.filter || null);
-        if (latest) return { payload: { provider: 'nextcloud', event: appEvent.event, ...latest }, skipped: false };
+        if (latest) return { payload: { ...latest, provider: 'nextcloud', event: appEvent.event }, skipped: false };
         return { payload: null, skipped: true, message: 'No matching recent Nextcloud activity to test against. The automation is ready — it will fire when a matching event arrives.' };
     }
     return { payload: given, skipped: false };

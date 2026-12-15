@@ -62,19 +62,13 @@ function createGoogleDrivePollers(ctx) {
             const isStaleCursor = (err) => {
                 const code = err?.code || err?.response?.status;
                 const msg = String(err?.message || '').toLowerCase();
-                return code === 404 || msg.includes('invalid_grant') || msg.includes('start page token');
+                return code === 404 || msg.includes('start page token');
             };
 
             if (!sub.lastCursor) {
-                try {
-                    const r = await drive.changes.getStartPageToken();
-                    if (r.data?.startPageToken) {
-                        await ctx.store().updateSubscription(sub.id, { lastCursor: String(r.data.startPageToken) });
-                        log.info(`[TriggerBus] drive bootstrap sub ${sub.id} anchored at pageToken=${r.data.startPageToken}`);
-                    }
-                } catch (e) {
-                    log.warn('[TriggerBus] drive bootstrap error:', /** @type {Error} */ (e).message);
-                }
+                const r = await drive.changes.getStartPageToken();
+                if (!r.data?.startPageToken) throw new Error('Missing Drive page token');
+                await ctx.store().updateSubscription(sub.id, { lastCursor: String(r.data.startPageToken) });
                 return [];
             }
 
@@ -117,12 +111,11 @@ function createGoogleDrivePollers(ctx) {
                 return events;
             } catch (err) {
                 if (isStaleCursor(err)) {
-                    log.warn(`[TriggerBus] drive cursor ${sub.lastCursor} stale for sub ${sub.id} — clearing.`);
+                    log.warn(`[TriggerBus] drive cursor stale for sub ${sub.id} — clearing.`);
                     await ctx.store().updateSubscription(sub.id, { lastCursor: null });
                     return [];
                 }
-                log.warn('[TriggerBus] drive poll error:', /** @type {Error} */ (err).message);
-                return [];
+                throw err;
             }
         },
     };

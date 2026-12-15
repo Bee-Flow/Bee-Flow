@@ -34,7 +34,7 @@ function fakeGmail(records, listCalls = []) {
                 },
             },
             messages: {
-                get: async () => { throw new Error('metadata not needed in this test'); },
+                get: async () => ({ data: { payload: { headers: [] } } }),
                 list: async () => ({ data: { messages: [] } }),
             },
             getProfile: async () => ({ data: { historyId: NEWEST } }),
@@ -68,12 +68,14 @@ const { runPollingPass, _setDepsForTests } = require('../../triggerBus');
 const { walkGmailHistory } = require('./gmailHistory');
 
 _setDepsForTests({
+    mayReadSource: async () => true,
     automationStore: fakeAutomationStore,
     userStore: () => ({ getUser: async () => ({ provider: 'local' }) }),
     automationAuth: () => ({
         buildUserAuth: async () => ({ accessToken: 'tok', refreshToken: null, oauthProvider: 'google', automationProviders: {} }),
     }),
     googleClient: () => ({ createGoogleApiClient: async () => GMAIL }),
+    gmailTools: () => ({ extractAttachments: () => [] }),
     dispatchToSubscription: () => (sub, ev) => { dispatched.push(ev.payload); },
 });
 test.after(() => _setDepsForTests());

@@ -186,7 +186,7 @@ test('a cancellation between acquisition and start releases the slot without doi
         }
         return write(id, patch, expected);
     });
-    const run = await runner.executeAutomation(automation(), { triggerKind: 'app_event' });
+    const run = await runner.executeAutomation(automation(), { triggerKind: 'webhook' });
     assert.strictEqual(run.status, 'cancelled');
     assert.strictEqual(memory.stepsByRun.get(run.id).length, 0);
     assert.ok(markerCalls.some(([call, , result]) => call === 'releaseAutomation' && result.lastStatus === 'cancelled'));

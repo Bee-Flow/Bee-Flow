@@ -31,6 +31,7 @@ const store = {
     resetSubscriptionFailures: async () => {},
 };
 triggerBus._setDepsForTests({
+    mayReadSource: async () => true,
     automationStore: store,
     userStore: () => ({ getUser: async () => ({ provider: 'local' }) }),
     automationAuth: () => ({

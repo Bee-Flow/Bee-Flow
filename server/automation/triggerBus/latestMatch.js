@@ -17,6 +17,25 @@ const { fetchGmailMessageMetadata } = require('./pollers/gmail');
 const { _ncFetchActivityRows, _ncNormaliseActivity } = require('./pollers/nextcloud');
 const log = require('../../telemetry/log');
 const { fallback } = require('../../utils/bestEffort');
+const { HttpError } = require('../../core/http/errors');
+const { confirmReceivedShares } = require('./pollers/nextcloudActivityKind.mts');
+
+// Only activity-feed events have a sample here. In particular a Mail, Talk,
+// Calendar or Forms test must not borrow an unrelated file from the feed.
+const activityKinds = new Map([
+    ['file.new', '_isFileCreated'], ['file.changed', '_isFileChanged'],
+    ['share.received', '_isShareReceived'], ['activity.new', null],
+]);
+
+async function checkAccess(ctx, sub, session) {
+    let allowed;
+    try {
+        allowed = await ctx.mayReadSource(sub, session);
+    } catch {
+        throw new HttpError(503, 'automation_access_unavailable', 'Could not verify access to the event source. Please try again.');
+    }
+    if (!allowed) throw new HttpError(403, 'automation_event_unavailable', 'This event source is no longer available. Check your app access.');
+}
 
 /**
  * Find the most recent Gmail message that matches a mail.new filter and
@@ -36,9 +55,10 @@ const { fallback } = require('../../utils/bestEffort');
  * to keep the API call cheap.
  */
 async function fetchLatestGmailMatch(ctx, userId, filter) {
+    const session = await ctx.loadSession(userId);
+    if (!session?.accessToken) return null;
+    await checkAccess(ctx, { userId, provider: 'gmail', eventType: 'mail.new' }, session);
     try {
-        const session = await ctx.loadSession(userId);
-        if (!session?.accessToken) return null;
         const { createGoogleApiClient } = ctx.googleClient();
         const gmail = await createGoogleApiClient(session, { api: 'gmail', version: 'v1' });
 
@@ -67,7 +87,7 @@ async function fetchLatestGmailMatch(ctx, userId, filter) {
             const meta = await fetchGmailMessageMetadata(ctx, gmail, id).catch((e) => fallback('automation/triggerBus/latestMatch:fetchLatestGmailMatch', e, null));
             if (!meta) continue;
             const payload = { messageId: id, threadId: list.data.messages.find(m => m.id === id)?.threadId || null, ...meta };
-            if (matchGmailMailFilter(payload, filter || null)) return payload;
+            if (applyDslFilter(payload, filter || null, matchGmailMailFilter)) return payload;
         }
         return null;
     } catch (e) {
@@ -87,24 +107,23 @@ async function fetchLatestGmailMatch(ctx, userId, filter) {
  * @param {string} event
  */
 async function fetchLatestNextcloudMatch(ctx, userId, event, filter) {
+    if (!activityKinds.has(event)) return null;
+    const session = await ctx.loadSession(userId);
+    if (!session) return null;
+    await checkAccess(ctx, { userId, provider: 'nextcloud', eventType: event }, session);
     try {
-        const session = await ctx.loadSession(userId);
-        if (!session) return null;
         const rows = await _ncFetchActivityRows(ctx, userId, session);
-        if (!rows || !rows.length) return null;
-        const baseMatcher = pickMatcher('nextcloud', event);
-        // Newest first so a manual run binds against the latest matching item.
-        const sorted = rows.slice().sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
-        for (const row of sorted) {
-            const payload = _ncNormaliseActivity(row, session);
-            const ok = baseMatcher ? applyDslFilter(payload, filter || null, baseMatcher) : true;
-            if (ok) return payload;
-        }
-        return null;
+        const payloads = rows.map(row => _ncNormaliseActivity(row, session));
+        if (event === 'share.received') await confirmReceivedShares(ctx, userId, session, payloads);
+        const flag = activityKinds.get(event);
+        const matcher = pickMatcher('nextcloud', event);
+        // _ncFetchActivityRows orders oldest first. Never reverse the shared
+        // cache, which is also used by the subscription cursor.
+        return payloads.reverse().find(p => (!flag || p[flag]) && applyDslFilter(p, filter || null, matcher)) || null;
     } catch (e) {
         log.warn(`[TriggerBus] fetchLatestNextcloudMatch failed for user ${userId}: ${/** @type {Error} */ (e).message}`);
         return null;
     }
 }
 
-module.exports = { fetchLatestGmailMatch, fetchLatestNextcloudMatch };
+module.exports = { fetchLatestGmailMatch, fetchLatestNextcloudMatch, supportsActivitySample: event => activityKinds.has(event) };

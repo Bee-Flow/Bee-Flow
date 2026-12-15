@@ -26,6 +26,7 @@ const calls = { /** @type {any[]} */ updates: [], /** @type {string[]} */ increm
 
 // The polling pass runs against fakes handed in through its own seam.
 triggerBus._setDepsForTests({
+    mayReadSource: async () => true,
     automationStore: {
         getPollingSubscriptions: async () => SUBS,
         updateSubscription: async (/** @type {string} */ id, /** @type {any} */ updates) => { calls.updates.push({ id, updates }); return true; },

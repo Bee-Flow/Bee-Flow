@@ -31,12 +31,13 @@ async function createSubscription({ automationId = null, coworkScheduleId = null
     return rowToSubscription(rows[0]);
 }
 
-/** @param {DbRow.AutomationEventSubscriptions | null} r */
+/** @param {(DbRow.AutomationEventSubscriptions & { source_org_id?: string | null }) | null} r */
 function rowToSubscription(r) {
     if (!r) return null;
     return {
         id: r.id, automationId: r.automation_id, coworkScheduleId: r.cowork_schedule_id ?? null, userId: r.user_id,
         provider: r.provider, eventType: r.event_type, mode: r.mode,
+        ...(r.source_org_id ? { organizationId: r.source_org_id } : {}),
         externalRef: r.external_ref, expiresAt: r.expires_at,
         lastCursor: r.last_cursor, lastPolledAt: r.last_polled_at,
         filter: typeof r.filter_json === 'string' ? safeParse(r.filter_json, null) : r.filter_json,
@@ -176,41 +177,44 @@ async function deleteSubscriptionsForAutomation(automationId, client) {
  * refusal. Its first success resets the counter and with it the interval.
  * Oldest-considered first: declaration-driven sources apply their own
  * per-event minimum interval and get skipped mid-tick, so without a
- * deterministic order an unlucky row could sit behind the same 50 rows
+ * deterministic order an unlucky row could sit behind the same rows
  * every tick and never be reached.
  */
-const POLL_DUE_SQL = `(last_polled_at IS NULL OR last_polled_at < NOW() - (
-                      GREATEST($1::bigint, CASE WHEN consecutive_failures >= $3::int THEN $4::bigint ELSE 0 END) * INTERVAL '1 millisecond'))`;
-const POLLING_SUBSCRIPTIONS_SQL = `SELECT * FROM automation_event_subscriptions
-         WHERE (
-                  mode = 'polling'
-                  AND ${POLL_DUE_SQL}
-              )
-            OR (
-                  mode = 'webhook'
-                  AND (last_push_at IS NULL OR last_push_at < NOW() - ($2::bigint * INTERVAL '1 millisecond'))
-                  AND ${POLL_DUE_SQL}
-              )
-         ORDER BY last_polled_at ASC NULLS FIRST
-         LIMIT 50`;
+// Cowork schedules have their own permission gate. An automation must still
+// be live, in the same account and outside the bin before any provider read.
+const CURRENT_SOURCES = `SELECT s.*, a.organization_id AS source_org_id
+         FROM automation_event_subscriptions s
+         LEFT JOIN automations a ON a.id = s.automation_id
+         WHERE (s.cowork_schedule_id IS NOT NULL OR
+             (a.user_id = s.user_id AND a.is_active AND NOT a.is_draft AND a.deleted_at IS NULL))`;
+
+const POLLING_SUBSCRIPTIONS_SQL = `${CURRENT_SOURCES}
+          AND (s.mode = 'polling' OR (
+              s.mode = 'webhook'
+              AND (s.last_push_at IS NULL OR s.last_push_at < NOW() - ($2::bigint * INTERVAL '1 millisecond'))
+          ))
+          AND (s.last_polled_at IS NULL OR s.last_polled_at < NOW() - (
+              GREATEST($1::bigint, CASE WHEN s.consecutive_failures >= $3::int THEN $4::bigint ELSE 0 END) * INTERVAL '1 millisecond'))
+          AND NOT ((s.provider || ':' || s.event_type) = ANY($6::text[]))
+         ORDER BY s.last_polled_at ASC NULLS FIRST, s.id
+         LIMIT $5::int`;
 
 /**
- * @param {{ olderThanMs?: number, webhookStaleMs?: number, failureThreshold?: number, failingPollIntervalMs?: number }} [opts]
- *   `failureThreshold` / `failingPollIntervalMs`: from that many consecutive failures on, a subscription is polled at that interval
+ * @param {{ olderThanMs?: number, webhookStaleMs?: number, failureThreshold?: number, failingPollIntervalMs?: number, limit?: number, pushOnly?: string[] }} [opts]
  */
-async function getPollingSubscriptions({ olderThanMs = 60_000, webhookStaleMs = 15 * 60_000, failureThreshold = 5, failingPollIntervalMs = 15 * 60_000 } = {}) {
+async function getPollingSubscriptions({ olderThanMs = 60_000, webhookStaleMs = 15 * 60_000, failureThreshold = 5, failingPollIntervalMs = 15 * 60_000, limit = 250, pushOnly = [] } = {}) {
     await initDB();
-    const rows = await getAll(POLLING_SUBSCRIPTIONS_SQL, [olderThanMs, webhookStaleMs, failureThreshold, failingPollIntervalMs]);
+    const rows = await getAll(POLLING_SUBSCRIPTIONS_SQL, [olderThanMs, webhookStaleMs, failureThreshold, failingPollIntervalMs, limit, pushOnly]);
     return rows.map(rowToSubscription);
 }
 
 async function getExpiringSubscriptions({ withinMs = 5 * 60_000 } = {}) {
     await initDB();
     const rows = await getAll(
-        `SELECT * FROM automation_event_subscriptions
-         WHERE mode = 'webhook'
-           AND expires_at IS NOT NULL
-           AND expires_at < NOW() + ($1 * INTERVAL '1 millisecond')`,
+        `${CURRENT_SOURCES}
+           AND s.mode = 'webhook'
+           AND s.expires_at IS NOT NULL
+           AND s.expires_at < NOW() + ($1 * INTERVAL '1 millisecond')`,
         [withinMs],
     );
     return rows.map(rowToSubscription);

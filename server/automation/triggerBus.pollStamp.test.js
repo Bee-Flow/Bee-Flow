@@ -94,7 +94,10 @@ mock(path.join(SERVER, 'integrations/googleClient'), {
 const { runPollingPass, _setDepsForTests } = require('./triggerBus');
 // The poller reaches Google through the integration client registry, which
 // boot fills; hand it the double above instead.
-_setDepsForTests({ googleClient: () => require(path.join(SERVER, 'integrations/googleClient')) });
+const defaultDeps = {
+    mayReadSource: async () => true, googleClient: () => require(path.join(SERVER, 'integrations/googleClient')),
+};
+_setDepsForTests(defaultDeps);
 
 function sub(id, userId, { failing = false } = {}) {
     return {
@@ -135,4 +138,38 @@ test('two broken subscriptions no longer monopolise the polling window', async (
     await runPollingPass();
     assert.strictEqual(stampsFor('healthy').length, 1, 'tick 2 must reach the healthy subscription');
     assert.deepStrictEqual(calls.resets, ['healthy']);
+});
+
+test('500 accounts are bounded, serial per owner, and a denied grant never advances its cursor', async t => {
+    const saved = process.env.AUTOMATION_POLL_CONCURRENCY;
+    process.env.AUTOMATION_POLL_CONCURRENCY = '6';
+    t.after(() => {
+        _setDepsForTests(defaultDeps);
+        if (saved === undefined) delete process.env.AUTOMATION_POLL_CONCURRENCY;
+        else process.env.AUTOMATION_POLL_CONCURRENCY = saved;
+    });
+    const batch = Array.from({ length: 500 }, (_, i) => sub('s' + i, 'u' + i));
+    batch.push(sub('second', 'u1'));
+    reset(batch, batch.length);
+    const active = new Set();
+    let peak = 0;
+    let overlap = false;
+    _setDepsForTests({
+        ...defaultDeps,
+        mayReadSource: async row => {
+            if (active.has(row.userId)) overlap = true;
+            active.add(row.userId);
+            peak = Math.max(peak, active.size);
+            await new Promise(resolve => setImmediate(resolve));
+            active.delete(row.userId);
+            return row.userId !== 'u0';
+        },
+    });
+    await runPollingPass();
+    assert.strictEqual(overlap, false);
+    assert.strictEqual(peak, 6);
+    assert.strictEqual(calls.resets.length, 500);
+    assert.deepStrictEqual(calls.increments, ['s0']);
+    assert.strictEqual(batch[0].lastCursor, '100');
+    assert.strictEqual(stampsFor('s0').length, 1);
 });

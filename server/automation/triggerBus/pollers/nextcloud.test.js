@@ -142,23 +142,22 @@ test('activity channel: an error answer from the activity read is logged, once p
     /** @type {any} */ (ctx).nextcloudActivityTools = () => ({ executeNextcloudActivityTool: async () => ({ error: 'Nextcloud Activity is not available (404)' }) });
     const { _ncFetchActivityRows } = require('./nextcloud');
 
-    const out = await createNextcloudPollers(ctx)['share.received']({ id: 'sub-e', userId: 'nc-user-error', lastCursor: '3' }, {});
-    assert.deepStrictEqual(out, []);
+    await assert.rejects(createNextcloudPollers(ctx)['share.received']({ id: 'sub-e', userId: 'nc-user-error', lastCursor: '3' }, {}), /unavailable/);
     assert.deepStrictEqual(updates, [], 'nothing was read, so the cursor stays');
     assert.strictEqual(warn.mock.callCount(), 1);
-    assert.match(String(warn.mock.calls[0].arguments[0]), /activity fetch failed for user nc-user-error: Nextcloud Activity is not available \(404\)/);
+    assert.match(String(warn.mock.calls[0].arguments[0]), /activity fetch failed for user nc-user-error$/);
 
     // The same user again inside the interval: no second line. Another user: its own line.
     _ncActivityCacheReset('nc-user-error');
-    await _ncFetchActivityRows(ctx, 'nc-user-error', {});
+    await assert.rejects(_ncFetchActivityRows(ctx, 'nc-user-error', {}), /unavailable/);
     assert.strictEqual(warn.mock.callCount(), 1);
-    await _ncFetchActivityRows(ctx, 'nc-user-error-2', {});
+    await assert.rejects(_ncFetchActivityRows(ctx, 'nc-user-error-2', {}), /unavailable/);
     assert.strictEqual(warn.mock.callCount(), 2);
 
     // 0 = every failed read is logged.
     process.env.AUTOMATION_NC_ACTIVITY_WARN_INTERVAL_SECONDS = '0';
     _ncActivityCacheReset('nc-user-error');
-    await _ncFetchActivityRows(ctx, 'nc-user-error', {});
+    await assert.rejects(_ncFetchActivityRows(ctx, 'nc-user-error', {}), /unavailable/);
     assert.strictEqual(warn.mock.callCount(), 3);
 });
 
@@ -305,13 +304,12 @@ test('share.received: the incoming shares are read as the Files share listing, u
     assert.strictEqual(warn.mock.callCount(), 0);
 });
 
-test('share.received: the incoming shares cannot be read → those rows stay unrecognised, the cursor moves on', async (t) => {
+test('share.received: a failed incoming shares read keeps the cursor for the next tick', async (t) => {
     const log = require('../../../telemetry/log');
     const warn = t.mock.method(log, 'warn', () => {});
     const { ctx, updates } = shareCtx([shareRow(11, 'bob heeft Plan.docx met je gedeeld')], null);
-    const out = await createNextcloudPollers(ctx)['share.received']({ id: 's-f', userId: 'nc-share-fail', lastCursor: '10' }, ME);
-    assert.deepStrictEqual(out, []);
-    assert.deepStrictEqual(updates, [{ id: 's-f', lastCursor: '11' }]);
+    await assert.rejects(createNextcloudPollers(ctx)['share.received']({ id: 's-f', userId: 'nc-share-fail', lastCursor: '10' }, ME), /share list unavailable/);
+    assert.deepStrictEqual(updates, []);
     assert.match(String(warn.mock.calls[0].arguments[0]), /incoming share list failed for user nc-share-fail/);
 });
 
@@ -391,8 +389,7 @@ test('upcoming: one event in two calendars fires once; one failing calendar does
 
 test('upcoming: every calendar failing leaves the cursor alone', async () => {
     const { ctx, updates } = calCtx({ list: [{ slug: 'a' }], failing: ['a'] });
-    const out = await createNextcloudPollers(ctx)['calendar.event.upcoming']({ id: 's', userId: 'u', lastCursor: null, filter: {} }, {});
-    assert.deepStrictEqual(out, []);
+    await assert.rejects(createNextcloudPollers(ctx)['calendar.event.upcoming']({ id: 's', userId: 'u', lastCursor: null, filter: {} }, {}), /Calendars unavailable/);
     assert.deepStrictEqual(updates, []);
 });
 
@@ -416,4 +413,27 @@ test('upcoming: leadMinutes is capped by AUTOMATION_NC_UPCOMING_MAX_LEAD_MINUTES
 
 test('upcomingCalendars: a failing list call falls back to personal', async () => {
     assert.deepStrictEqual(await upcomingCalendars({}, async () => { throw new Error('down'); }), ['personal']);
+});
+
+test('starting on a confirmed empty feed delivers the very first file and notification', async () => {
+    const sub = { id: 's', userId: 'empty-start', lastCursor: null };
+    const { ctx, updates } = ncCtx();
+    await createNextcloudPollers(ctx)['file.new'](sub, {});
+    await createNextcloudPollers(ctx)['notification.new'](sub, {});
+    assert.deepStrictEqual(updates.map(u => u.lastCursor), ['0', '0']);
+    _ncActivityCacheReset(sub.userId);
+    const next = ncCtx({ activities: [{ id: 1, type: 'file_created' }], notifications: [{ id: 2 }] });
+    const pollers = createNextcloudPollers(next.ctx);
+    assert.strictEqual((await pollers['file.new']({ ...sub, lastCursor: '0' }, {})).length, 1);
+    assert.strictEqual((await pollers['notification.new']({ ...sub, lastCursor: '0' }, {})).length, 1);
+});
+
+test('coalesced activity reads never cross a changed Nextcloud binding', async () => {
+    const { _ncFetchActivityRows } = require('./nextcloud');
+    const a = ncCtx({ activities: [{ id: 5 }] });
+    const b = ncCtx({ activities: [{ id: 7 }] });
+    const first = _ncFetchActivityRows(a.ctx, 'rebound', { connectorNcUid: 'a' });
+    const second = _ncFetchActivityRows(b.ctx, 'rebound', { connectorNcUid: 'b' });
+    assert.deepStrictEqual((await first).map(r => r.id), [5]);
+    assert.deepStrictEqual((await second).map(r => r.id), [7]);
 });

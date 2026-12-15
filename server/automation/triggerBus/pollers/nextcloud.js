@@ -65,57 +65,40 @@ async function upcomingCalendars(filter, listCalendars) {
     return cap > 0 ? slugs.slice(0, cap) : slugs;
 }
 
-// Module-scoped cache of the Nextcloud activity feed per-user. Five
-// triggers (file.new / file.changed / share.received / activity.new /
-// notification.new) can subscribe at once for the same user; without a
-// cache they would each issue an HTTP request inside a single polling
-// tick. Cache is short-lived (a few seconds) — long enough to coalesce
-// the in-pass calls, short enough that the next tick still fetches fresh
-// rows.
-//
-// In-flight dedup. Two concurrent ticks (multi-pod, or a
-// reaper-triggered re-poll) would issue duplicate fetches because each
-// only sees the empty resolved cache. So we park the in-flight Promise
-// alongside the cached rows; concurrent callers await the same Promise
-// instead of firing their own request.
-const _ncActivityCache = new Map(); // userId → { ts, rows[], inflight? }
+// File, share and activity subscriptions on the same account can share one
+// feed read. Expire the data itself, even when the account never polls again.
+const _ncActivityCache = new Map();
 const NC_ACTIVITY_CACHE_TTL_MS = 5_000;
+
+async function fetchActivityRows(ctx, userId, session) {
+    const tools = ctx.nextcloudActivityTools();
+    const { guardedNcCall } = ctx.ncScopeGuard();
+    const result = await guardedNcCall('nextcloud_activity_list', { filter: 'all', limit: 200 }, { userId, session },
+        () => tools.executeNextcloudActivityTool('nextcloud_activity_list', { filter: 'all', limit: 200 }, userId, session));
+    if (result?.error || !Array.isArray(result?.activities)) throw new Error('Activity feed unavailable');
+    return result.activities.slice().sort((a, b) => (a.id || 0) - (b.id || 0));
+}
 
 async function _ncFetchActivityRows(ctx, userId, session) {
     const cached = _ncActivityCache.get(userId);
-    if (cached) {
-        if (cached.inflight) {
-            // Someone else is fetching; piggyback on their result.
-            return cached.inflight;
-        }
-        if (Date.now() - cached.ts < NC_ACTIVITY_CACHE_TTL_MS) return cached.rows;
+    const binding = JSON.stringify([session?.connectorOrgId, session?.connectorNcUid, session?.nextcloudUid,
+        session?.automationProviders?.nextcloud?.nextcloudUid]);
+    if (cached?.binding === binding && cached.expires > Date.now()) return cached.read;
+    const current = { binding, read: fetchActivityRows(ctx, userId, session), expires: Infinity };
+    _ncActivityCache.set(userId, current);
+    function forget() {
+        if (_ncActivityCache.get(userId) === current) _ncActivityCache.delete(userId);
     }
-    const promise = (async () => {
-        let rows = [];
-        try {
-            const tools = ctx.nextcloudActivityTools();
-            const { guardedNcCall } = ctx.ncScopeGuard();
-            const result = await guardedNcCall('nextcloud_activity_list', { filter: 'all', limit: 200 }, { userId, session },
-                () => tools.executeNextcloudActivityTool('nextcloud_activity_list', { filter: 'all', limit: 200 }, userId, session));
-            if (result?.error) warnActivityRead(userId, 'activity fetch', result.error);
-            if (result?.activities) rows = result.activities;
-            return rows;
-        } catch (e) {
-            log.warn(`[TriggerBus] nextcloud activity fetch threw for user ${userId}: ${/** @type {Error} */ (e).message}`);
-            return rows;
-        }
-    })().then((rows) => {
-        rows.sort((a, b) => (a.id || 0) - (b.id || 0));
-        _ncActivityCache.set(userId, { ts: Date.now(), rows, inflight: null });
+    try {
+        const rows = await current.read;
+        current.expires = Date.now() + NC_ACTIVITY_CACHE_TTL_MS;
+        setTimeout(forget, NC_ACTIVITY_CACHE_TTL_MS).unref();
         return rows;
-    }).catch((e) => {
-        // Clear the inflight slot so the next tick can retry.
-        _ncActivityCache.set(userId, { ts: 0, rows: [], inflight: null });
-        throw e;
-    });
-
-    _ncActivityCache.set(userId, { ts: cached?.ts || 0, rows: cached?.rows || [], inflight: promise });
-    return promise;
+    } catch {
+        forget();
+        warnActivityRead(userId, 'activity fetch');
+        throw new Error('Activity feed unavailable');
+    }
 }
 
 /**
@@ -166,11 +149,11 @@ async function _ncPollChannel(ctx, { sub, session, predicate, resolve = null }) 
     // historic rows the moment the user activates the trigger (mirrors
     // the Gmail bootstrap convention).
     if (!sub.lastCursor) {
-        const maxId = rows.length ? rows[rows.length - 1].id : null;
-        if (maxId != null) {
-            await ctx.store().updateSubscription(sub.id, { lastCursor: String(maxId) });
-            log.info(`[TriggerBus] nextcloud bootstrap sub ${sub.id} anchored at activity_id=${maxId}`);
-        }
+        // A confirmed empty feed is a valid position, so the first new file
+        // after activation is delivered. Failed reads throw before this point.
+        const maxId = rows.length ? rows[rows.length - 1].id : 0;
+        if (maxId == null) throw new Error('Missing activity id');
+        await ctx.store().updateSubscription(sub.id, { lastCursor: String(maxId) });
         return [];
     }
 
@@ -205,49 +188,38 @@ function createNextcloudPollers(ctx) {
          * feed. Cursor = highest seen notification id.
          */
         'notification.new': async (sub, session) => {
-            try {
-                const tools = ctx.nextcloudNotificationsTools();
-                const { guardedNcCall } = ctx.ncScopeGuard();
-                const result = await guardedNcCall('nextcloud_notifications_list', { limit: 100 }, { userId: sub.userId, session },
-                    () => tools.executeNextcloudNotificationsTool('nextcloud_notifications_list', { limit: 100 }, sub.userId, session));
-                if (result?.error) {
-                    log.warn(`[TriggerBus] nextcloud notifications fetch failed for sub ${sub.id}: ${result.error}`);
-                    return [];
-                }
-                const items = Array.isArray(result?.notifications) ? result.notifications.slice() : [];
-                items.sort((a, b) => (a.id || 0) - (b.id || 0));
-                const cursorId = sub.lastCursor ? Number(sub.lastCursor) : 0;
+            const tools = ctx.nextcloudNotificationsTools();
+            const { guardedNcCall } = ctx.ncScopeGuard();
+            const result = await guardedNcCall('nextcloud_notifications_list', { limit: 100 }, { userId: sub.userId, session },
+                () => tools.executeNextcloudNotificationsTool('nextcloud_notifications_list', { limit: 100 }, sub.userId, session));
+            if (result?.error || !Array.isArray(result?.notifications)) throw new Error('Notifications unavailable');
+            const items = result.notifications.slice();
+            items.sort((a, b) => (a.id || 0) - (b.id || 0));
+            const cursorId = sub.lastCursor ? Number(sub.lastCursor) : 0;
 
-                if (!sub.lastCursor) {
-                    // Only anchor once notifications actually exist. Anchoring at
-                    // 0 on an empty first poll would make the next non-empty tick
-                    // treat the entire list as "fresh" and replay it.
-                    if (items.length) {
-                        await ctx.store().updateSubscription(sub.id, { lastCursor: String(items[items.length - 1].id) });
-                    }
-                    return [];
-                }
-
-                const fresh = items.filter(n => Number(n.id || 0) > cursorId);
-                let highest = cursorId;
-                const events = [];
-                for (const n of fresh) {
-                    if (Number(n.id || 0) > highest) highest = Number(n.id);
-                    events.push({
-                        notificationId: n.id,
-                        app: n.app || null,
-                        subject: n.subject || '',
-                        message: n.message || '',
-                        link: n.link || null,
-                        datetime: n.datetime || null,
-                    });
-                }
-                if (highest > cursorId) await ctx.store().updateSubscription(sub.id, { lastCursor: String(highest) });
-                return events;
-            } catch (e) {
-                log.warn('[TriggerBus] nextcloud notifications poll error:', /** @type {Error} */ (e).message);
+            if (!sub.lastCursor) {
+                const maxId = items.length ? items[items.length - 1].id : 0;
+                if (maxId == null) throw new Error('Missing notification id');
+                await ctx.store().updateSubscription(sub.id, { lastCursor: String(maxId) });
                 return [];
             }
+
+            const fresh = items.filter(n => Number(n.id || 0) > cursorId);
+            let highest = cursorId;
+            const events = [];
+            for (const n of fresh) {
+                if (Number(n.id || 0) > highest) highest = Number(n.id);
+                events.push({
+                    notificationId: n.id,
+                    app: n.app || null,
+                    subject: n.subject || '',
+                    message: n.message || '',
+                    link: n.link || null,
+                    datetime: n.datetime || null,
+                });
+            }
+            if (highest > cursorId) await ctx.store().updateSubscription(sub.id, { lastCursor: String(highest) });
+            return events;
         },
 
         /**
@@ -265,89 +237,84 @@ function createNextcloudPollers(ctx) {
          * silently miss every event in the others.
          */
         'calendar.event.upcoming': async (sub, session) => {
-            try {
-                const tools = ctx.nextcloudCalendarTools();
-                const filter = sub.filter || {};
-                const leadMinutes = upcomingLeadMinutes(filter.leadMinutes);
-                const includeAllDay = filter.includeAllDay === true;
-                const { guardedNcCall } = ctx.ncScopeGuard();
-                const calendars = await upcomingCalendars(filter, (args) => guardedNcCall('nextcloud_calendar_list', args, { userId: sub.userId, session },
-                    () => tools.executeNextcloudCalendarTool('nextcloud_calendar_list', args, sub.userId, session)));
+            const tools = ctx.nextcloudCalendarTools();
+            const filter = sub.filter || {};
+            const leadMinutes = upcomingLeadMinutes(filter.leadMinutes);
+            const includeAllDay = filter.includeAllDay === true;
+            const { guardedNcCall } = ctx.ncScopeGuard();
+            const calendars = await upcomingCalendars(filter, (args) => guardedNcCall('nextcloud_calendar_list', args, { userId: sub.userId, session },
+                () => tools.executeNextcloudCalendarTool('nextcloud_calendar_list', args, sub.userId, session)));
 
-                const now = Date.now();
-                const SAFETY_MIN = 5; // widen the window so a slow tick doesn't miss the boundary
-                /** @type {{ calendar: string, ev: any }[]} */
-                const items = [];
-                let failures = 0;
-                for (const calendar of calendars) {
-                    const evArgs = {
-                        calendar,
-                        start: new Date(now).toISOString(),
-                        end: new Date(now + (leadMinutes + SAFETY_MIN) * 60_000).toISOString(),
-                        limit: 50,
-                    };
-                    const result = await guardedNcCall('nextcloud_calendar_list_events', evArgs, { userId: sub.userId, session },
-                        () => tools.executeNextcloudCalendarTool('nextcloud_calendar_list_events', evArgs, sub.userId, session));
-                    if (result?.error) {
-                        failures += 1;
-                        log.warn(`[TriggerBus] nextcloud calendar upcoming fetch failed for sub ${sub.id}: ${result.error}`);
-                        continue;
-                    }
-                    for (const ev of (Array.isArray(result?.events) ? result.events : [])) items.push({ calendar, ev });
+            const now = Date.now();
+            const SAFETY_MIN = 5; // widen the window so a slow tick doesn't miss the boundary
+            /** @type {{ calendar: string, ev: any }[]} */
+            const items = [];
+            let failures = 0;
+            for (const calendar of calendars) {
+                const evArgs = {
+                    calendar,
+                    start: new Date(now).toISOString(),
+                    end: new Date(now + (leadMinutes + SAFETY_MIN) * 60_000).toISOString(),
+                    limit: 50,
+                };
+                const result = await guardedNcCall('nextcloud_calendar_list_events', evArgs, { userId: sub.userId, session },
+                    () => tools.executeNextcloudCalendarTool('nextcloud_calendar_list_events', evArgs, sub.userId, session));
+                if (result?.error || !Array.isArray(result?.events)) {
+                    failures += 1;
+                    log.warn(`[TriggerBus] nextcloud calendar upcoming fetch failed for sub ${sub.id}`);
+                    continue;
                 }
-                // Every calendar failed: leave the cursor alone (nothing was read).
-                if (calendars.length > 0 && failures === calendars.length) return [];
-
-                let cursor = { firedIds: [] };
-                try { if (sub.lastCursor) cursor = JSON.parse(sub.lastCursor) || cursor; } catch (err) { fallback('automation/triggerBus/pollers/nextcloud:calendar.event.upcoming', err); /* ignore */ }
-                const fired = new Set(Array.isArray(cursor.firedIds) ? cursor.firedIds : []);
-
-                const events = [];
-                /** @type {string[]} */
-                const newlyFired = [];
-                for (const { calendar, ev } of items) {
-                    const startsAt = ev.dtstart || null;
-                    const startMs = startsAt ? Date.parse(startsAt) : NaN;
-                    if (!Number.isFinite(startMs)) continue;
-                    if (!includeAllDay && ev.allDay) continue; // skip all-day unless asked
-                    const key = `${ev.uid || ev.href || ''}|${startsAt}`;
-                    // The same event can sit in two calendars (a shared one): fire once.
-                    if (fired.has(key) || newlyFired.includes(key)) continue;
-                    const minutesUntilStart = Math.round((startMs - now) / 60_000);
-                    if (minutesUntilStart > leadMinutes) continue;  // not yet within window
-                    if (minutesUntilStart < -SAFETY_MIN) continue;  // already started > safety ago
-                    events.push(normaliseCalendarPayload({
-                        uid: ev.uid || null,
-                        summary: ev.summary || '',
-                        description: ev.description || null,
-                        startsAt,
-                        endsAt: ev.dtend || null,
-                        location: ev.location || null,
-                        calendar,
-                        calendarId: calendar,
-                        calendarUri: calendar,
-                        // attendees come back as {cn,email} objects; flatten to
-                        // strings so matchNextcloudCalendarFilter's attendeeContains works.
-                        attendees: (ev.attendees || []).map(a => (a && (a.email || a.cn)) || a).filter(Boolean),
-                        organizer: ev.organizer || null,
-                        allDay: !!ev.allDay,
-                        minutesUntilStart,
-                    }));
-                    newlyFired.push(key);
-                }
-
-                if (newlyFired.length > 0) {
-                    const all = [...fired, ...newlyFired].slice(-200);
-                    await ctx.store().updateSubscription(sub.id, { lastCursor: JSON.stringify({ firedIds: all }) });
-                } else if (!sub.lastCursor) {
-                    // Anchor an empty cursor so we stop hitting the bootstrap branch.
-                    await ctx.store().updateSubscription(sub.id, { lastCursor: JSON.stringify({ firedIds: [] }) });
-                }
-                return events;
-            } catch (e) {
-                log.warn('[TriggerBus] nextcloud calendar upcoming poll error:', /** @type {Error} */ (e).message);
-                return [];
+                for (const ev of (Array.isArray(result?.events) ? result.events : [])) items.push({ calendar, ev });
             }
+            // Every calendar failed: leave the cursor alone (nothing was read).
+            if (calendars.length > 0 && failures === calendars.length) throw new Error('Calendars unavailable');
+
+            let cursor = { firedIds: [] };
+            try { if (sub.lastCursor) cursor = JSON.parse(sub.lastCursor) || cursor; } catch (err) { fallback('automation/triggerBus/pollers/nextcloud:calendar.event.upcoming', err); /* ignore */ }
+            const fired = new Set(Array.isArray(cursor.firedIds) ? cursor.firedIds : []);
+
+            const events = [];
+            /** @type {string[]} */
+            const newlyFired = [];
+            for (const { calendar, ev } of items) {
+                const startsAt = ev.dtstart || null;
+                const startMs = startsAt ? Date.parse(startsAt) : NaN;
+                if (!Number.isFinite(startMs)) continue;
+                if (!includeAllDay && ev.allDay) continue; // skip all-day unless asked
+                const key = `${ev.uid || ev.href || ''}|${startsAt}`;
+                // The same event can sit in two calendars (a shared one): fire once.
+                if (fired.has(key) || newlyFired.includes(key)) continue;
+                const minutesUntilStart = Math.round((startMs - now) / 60_000);
+                if (minutesUntilStart > leadMinutes) continue;  // not yet within window
+                if (minutesUntilStart < -SAFETY_MIN) continue;  // already started > safety ago
+                events.push(normaliseCalendarPayload({
+                    uid: ev.uid || null,
+                    summary: ev.summary || '',
+                    description: ev.description || null,
+                    startsAt,
+                    endsAt: ev.dtend || null,
+                    location: ev.location || null,
+                    calendar,
+                    calendarId: calendar,
+                    calendarUri: calendar,
+                    // attendees come back as {cn,email} objects; flatten to
+                    // strings so matchNextcloudCalendarFilter's attendeeContains works.
+                    attendees: (ev.attendees || []).map(a => (a && (a.email || a.cn)) || a).filter(Boolean),
+                    organizer: ev.organizer || null,
+                    allDay: !!ev.allDay,
+                    minutesUntilStart,
+                }));
+                newlyFired.push(key);
+            }
+
+            if (newlyFired.length > 0) {
+                const all = [...fired, ...newlyFired].slice(-200);
+                await ctx.store().updateSubscription(sub.id, { lastCursor: JSON.stringify({ firedIds: all }) });
+            } else if (!sub.lastCursor) {
+                // Anchor an empty cursor so we stop hitting the bootstrap branch.
+                await ctx.store().updateSubscription(sub.id, { lastCursor: JSON.stringify({ firedIds: [] }) });
+            }
+            return events;
         },
     };
 }

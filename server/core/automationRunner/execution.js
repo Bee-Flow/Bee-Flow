@@ -207,6 +207,12 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     // TRIGGER_PIN_KINDS for why the gate is the trigger kind and not
     // `builderRun`.
     const enteredTrigger = resolveEnteredTrigger(automation.definition, rootStepId);
+    if (triggerKind === 'app_event' && !await runnerPort('triggerBus').acceptsDelivery({
+        userId: automation.userId, organizationId: runOrgId, session,
+        trigger: enteredTrigger, rootStepId, payload: triggerPayload,
+    })) {
+        throw new HttpError(409, 'automation_event_unavailable', 'The automation owner can no longer use this event.');
+    }
     triggerPayload = resolveTriggerPayload({ trigger: enteredTrigger, triggerPayload, triggerKind, mode: effectiveMode });
 
     // Create a run row (queued → running).

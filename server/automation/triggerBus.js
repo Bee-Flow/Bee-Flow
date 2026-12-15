@@ -41,6 +41,8 @@ const { getPublicBaseUrl, buildClientState, provisionSubscription, revokeSubscri
 const latestMatch = require('./triggerBus/latestMatch');
 const { fallback } = require('../utils/bestEffort');
 const { integrationClient } = require('../core/integrations/integrationClients');
+const { mapWithConcurrency } = require('../utils/concurrencyUtil');
+const { envInt } = require('../utils/envNumber.mts');
 
 // Test seam (_setDepsForTests): the credential lookups, the Google client
 // factory and the per-subscription dispatcher the polling pass goes through,
@@ -50,7 +52,9 @@ const DEFAULT_DEPS = {
     userStore: () => require('../stores/userStore'),
     automationAuth: () => require('../auth/automationAuth'),
     googleClient: () => integrationClient('google'),
+    gmailTools: () => integrationClient('gmail'),
     dispatchToSubscription: () => dispatchToSubscription,
+    mayReadSource: require('./triggerBus/sourceAccess.mts').mayReadSource,
 };
 let _deps = { ...DEFAULT_DEPS };
 
@@ -88,71 +92,88 @@ let _deps = { ...DEFAULT_DEPS };
 
 // ── Polling pass (Gmail history, Calendar syncToken) ────
 
+// A silent push-only subscription cannot be recovered by polling. Keep it
+// out of the due window, but retain the hand-written backstops (Graph, NC).
+function pushOnlyEvents() {
+    const keys = [];
+    for (const source of require('./triggerSources').listTriggerSources()) {
+        for (const event of source.events || []) {
+            if (event.source?.kind === 'push' && !POLLERS[source.id]?.[event.id]) keys.push(`${source.id}:${event.id}`);
+        }
+    }
+    return keys;
+}
+
 async function runPollingPass() {
-    const subs = await automationStore.getPollingSubscriptions({ olderThanMs: 60_000, failureThreshold: POLL_FAILURE_THRESHOLD, failingPollIntervalMs: FAILING_POLL_INTERVAL_MS });
+    const subs = await automationStore.getPollingSubscriptions({
+        olderThanMs: 60_000, failureThreshold: POLL_FAILURE_THRESHOLD, failingPollIntervalMs: FAILING_POLL_INTERVAL_MS,
+        limit: envInt('AUTOMATION_POLL_BATCH_SIZE', 250, { min: 1, max: 500 }),
+        pushOnly: pushOnlyEvents(),
+    });
     if (subs.length > 0) {
         log.info(`[TriggerBus] poll tick — ${subs.length} due subscription(s)`);
     }
     // Shared across the whole pass: identical tool calls collapse into one,
     // entitlements resolve once per user, and a call budget caps blast radius.
     const passCtx = makePassCtx({ toolBudget: MAX_SOURCE_TOOL_CALLS_PER_PASS });
+    // Serialize one account's polls (shared credentials and per-account
+    // quotas), with a bounded number of independent accounts in flight.
+    // Polling still runs under the existing cluster-wide advisory lock.
+    const groups = new Map();
     for (const sub of subs) {
-        try {
-            const handler = POLLERS[sub.provider]?.[sub.eventType];
-            if (!handler) {
-                // No hand-written poller: fall through to the declaration-driven
-                // runtime. It deliberately does NOT take a `session` — that
-                // builds Google/Nextcloud OAuth behind a fixed allowlist a new
-                // provider can never be in, while MCP and custom integrations
-                // resolve their own per-user credentials from the userId.
-                await runDeclaredSource(sub, passCtx);
-                continue;
-            }
-            const { mayPollCoworkMail } = require('../core/cowork/mailAccess.mts');
-            const session = await loadSession(sub.userId);
-            if (!session || !await mayPollCoworkMail(sub, session)) {
-                // Missing credentials or revoked access should eventually notify the owner.
-                log.warn(`[TriggerBus] no credentials for user ${sub.userId} (provider=${sub.provider}); skipping sub ${sub.id}`);
-                await automationStore.updateSubscription(sub.id, { lastPolledAt: new Date().toISOString() });
-                await escalateSubscriptionFailure(sub, POLL_FAILURE_THRESHOLD, 'no credentials');
-                continue;
-            }
-            const events = await handler(sub, session);
-            log.info(`[TriggerBus] sub ${sub.id} (${sub.provider}.${sub.eventType}) cursor=${sub.lastCursor || 'none'} → ${events.length} event(s)`);
-            // Dispatch to THIS subscription only — not the broad
-            // dispatchEvent() fan-out. Each subscription discovers "new
-            // since my own cursor" independently; routing through the
-            // provider-wide fan-out would re-dispatch to every sibling
-            // subscription on the same provider+event+user every time any
-            // one of them polls, double- (or N-times-) firing automations.
-            for (const ev of events) {
-                _deps.dispatchToSubscription()(sub, { provider: sub.provider, event: sub.eventType, payload: ev });
-            }
-            await automationStore.updateSubscription(sub.id, { lastPolledAt: new Date().toISOString() });
-            await automationStore.resetSubscriptionFailures(sub.id);
-        } catch (e) {
-            log.warn(`[TriggerBus] polling failed for sub ${sub.id}: ${/** @type {Error} */ (e).message}`);
-            // Stamp lastPolledAt on the FAILURE path too. getPollingSubscriptions
-            // selects `last_polled_at IS NULL OR last_polled_at < NOW() - olderThanMs`
-            // and orders `last_polled_at ASC NULLS FIRST LIMIT 50` — a subscription
-            // that never advances its stamp is therefore re-polled on every tick AND
-            // sorts to the front of that 50-row window forever. Once ~50 subscriptions
-            // are failing (one expired refresh token per user is enough), the window is
-            // permanently full of them and no healthy subscription is ever polled
-            // again: the whole polling fleet starves behind a handful of broken rows.
-            // Escalation below is unchanged — the failure counter still climbs and
-            // still notifies the user at the threshold.
-            await automationStore.updateSubscription(sub.id, { lastPolledAt: new Date().toISOString() })
-                .catch(err => log.warn(`[TriggerBus] could not stamp lastPolledAt for sub ${sub.id}: ${err.message}`));
-            await escalateSubscriptionFailure(sub, POLL_FAILURE_THRESHOLD, /** @type {Error} */ (e).message);
-        }
+        if (!groups.has(sub.userId)) groups.set(sub.userId, []);
+        groups.get(sub.userId).push(sub);
     }
+    const concurrency = envInt('AUTOMATION_POLL_CONCURRENCY', 6, { min: 1, max: 24 });
+    await mapWithConcurrency([...groups.values()], concurrency, async group => {
+        let session;
+        for (const sub of group) {
+            try {
+                const handler = POLLERS[sub.provider]?.[sub.eventType];
+                if (typeof handler === 'function') {
+                    if (session === undefined) session = await loadSession(sub.userId);
+                    await pollSubscription(sub, session, handler);
+                } else {
+                    await runDeclaredSource(sub, passCtx);
+                }
+            } catch {
+                // Advance the due-time even on failure. A broken account must
+                // not monopolise the head of the polling window. Provider
+                // errors can include mailbox addresses, URLs and tokens.
+                await markPollFailure(sub, 'source unavailable');
+            }
+        }
+    });
+}
+
+async function markPollFailure(sub, reason) {
+    log.warn(`[TriggerBus] poll failed for sub ${sub.id}: ${reason}`);
+    await automationStore.updateSubscription(sub.id, { lastPolledAt: new Date().toISOString() })
+        .catch(() => log.warn(`[TriggerBus] could not stamp lastPolledAt for sub ${sub.id}`));
+    await escalateSubscriptionFailure(sub, POLL_FAILURE_THRESHOLD, reason);
+}
+
+async function pollSubscription(sub, session, handler) {
+    if (!session) return markPollFailure(sub, 'no credentials');
+    const allowed = sub.coworkScheduleId
+        ? await require('../core/cowork/mailAccess.mts').mayPollCoworkMail(sub, session)
+        : await _deps.mayReadSource(sub, session);
+    if (!allowed) return markPollFailure(sub, 'integration no longer available');
+    const events = await handler(sub, session);
+    // Each subscription discovers events since its own cursor. Only deliver
+    // to that subscription, never to all siblings on the same event.
+    for (const payload of events) {
+        _deps.dispatchToSubscription()(sub, { provider: sub.provider, event: sub.eventType, payload });
+    }
+    if (events.length) log.info(`[TriggerBus] sub ${sub.id} (${sub.provider}.${sub.eventType}) → ${events.length} event(s)`);
+    await automationStore.updateSubscription(sub.id, { lastPolledAt: new Date().toISOString() });
+    await automationStore.resetSubscriptionFailures(sub.id);
 }
 
 // Ceiling on external calls per pass regardless of how many subscriptions are
 // due. The per-pass cache already collapses siblings that poll the same tool
 // with the same arguments; this is the backstop.
-const MAX_SOURCE_TOOL_CALLS_PER_PASS = require('../utils/envNumber.mts').envInt('AUTOMATION_SOURCE_POLL_MAX_CALLS', 40, { min: 1 });
+const MAX_SOURCE_TOOL_CALLS_PER_PASS = envInt('AUTOMATION_SOURCE_POLL_MAX_CALLS', 40, { min: 1 });
 const _noProducerLogged = new Set();
 
 /**
@@ -176,6 +197,7 @@ async function runDeclaredSource(sub, passCtx) {
         return;
     }
 
+    if (!await _deps.mayReadSource(sub, null)) return markPollFailure(sub, 'integration no longer available');
     const { runPollDiff, BudgetExhausted } = require('./triggerSources/pollDiff');
     let outcome;
     try {
@@ -311,13 +333,14 @@ async function loadSession(userId) {
 const ctx = {
     store: () => automationStore, coworkStore: () => require('../stores/coworkStore'),
     googleClient: () => _deps.googleClient(),
-    gmailTools: () => integrationClient('gmail'),
+    gmailTools: () => _deps.gmailTools(),
     nextcloudActivityTools: () => integrationClient('nextcloudActivity'),
     nextcloudNotificationsTools: () => integrationClient('nextcloudNotifications'),
     nextcloudCalendarTools: () => integrationClient('nextcloudCalendar'), nextcloudMailTools: () => integrationClient('nextcloudMail'),
     ncScopeGuard: () => require('../core/integrations/ncScopeGuard'),
     notificationStore: () => require('../stores/notificationStore'),
     loadSession: (userId) => loadSession(userId),
+    mayReadSource: (sub, session) => _deps.mayReadSource(sub, session),
     microsoftSession: (session, userId, opts) => require('../auth/microsoftSessionHydration').resolveMicrosoftSession(session, userId, opts),
     msGraphClient: () => integrationClient('msGraph'),
     escalate: (sub, threshold, errorMsg) => escalateSubscriptionFailure(sub, threshold, errorMsg),
@@ -367,6 +390,7 @@ function _setDepsForTests(over = null) {
 
 module.exports = {
     _setDepsForTests,
+    dispatchToSubscription,
     dispatchEvent: withNcVisibility(dispatchEvent, (uid) => loadSession(uid)), // + the Nextcloud visibility checker
     dispatchSupportEvent,
     runPollingPass,

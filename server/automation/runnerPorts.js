@@ -40,6 +40,7 @@ registerRunnerPorts({
         /** @type {typeof import('./approvalDelivery').deliverApprovalToNextcloud} */ deliverApprovalToNextcloud: (...args) => approvalDelivery().deliverApprovalToNextcloud(...args),
     },
     triggerBus: {
+        /** @type {typeof import('./triggerBus/sourceAccess.mts').acceptsDelivery} */ acceptsDelivery: (...args) => require('./triggerBus/sourceAccess.mts').acceptsDelivery(...args),
         /** @type {typeof import('./triggerBus').runPollingPass} */ runPollingPass: (...args) => triggerBus().runPollingPass(...args),
         /** @type {typeof import('./triggerBus').renewExpiringSubscriptions} */ renewExpiringSubscriptions: (...args) => triggerBus().renewExpiringSubscriptions(...args),
         // core/meetingNotes: background Nextcloud auth, the meeting.processed event,
