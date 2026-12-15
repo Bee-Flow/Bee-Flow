@@ -4,6 +4,7 @@
  * the runner has selected the live copy, before creating a run with its data.
  */
 import { createRequire } from 'node:module';
+import { authorisedDelivery, readDeliveryScope } from './ncDeliveryScope.mts';
 import { appsForEvent } from '../triggerSources/eventGrants.mts';
 import { eventProviders, includesEvent, ownerTools } from '../liveAccess.mts';
 
@@ -85,10 +86,11 @@ function matchesEnvelope(payload: unknown, provider: string, event: string): boo
 }
 
 /** The run entry point has already checked account, organisation and licence. */
-export async function acceptsDelivery(delivery: Delivery, canUse = catalogAllows): Promise<boolean> {
+export async function acceptsDelivery(delivery: Delivery, canUse = catalogAllows, scope = readDeliveryScope): Promise<boolean> {
     const { userId, organizationId, trigger, rootStepId, payload, session } = delivery;
     if (trigger?.kind !== 'app_event' || (rootStepId && trigger.id !== rootStepId)) return false;
     const { provider, event } = trigger.appEvent || {};
     if (!userId || !provider || !event || !matchesEnvelope(payload, provider, event)) return false;
-    return canUse({ userId, provider, eventType: event, organizationId }, session);
+    if (!await canUse({ userId, provider, eventType: event, organizationId }, session)) return false;
+    return provider !== 'nextcloud' || authorisedDelivery(await scope(delivery), event, payload);
 }

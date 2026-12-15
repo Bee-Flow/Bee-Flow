@@ -110,6 +110,23 @@ function mapActivity(a) {
 }
 
 /**
+ * Nextcloud groups neighbouring events into a single row with an id-to-path
+ * map. The subject, message and link describe the group, so never copy them
+ * onto a per-file delivery. Keep the activity id for the polling position.
+ */
+function activityFiles(entry) {
+    const row = mapActivity(entry);
+    if (entry.object_type !== 'files' || !entry.objects || typeof entry.objects !== 'object') return [row];
+    const files = Object.entries(entry.objects);
+    if (files.length < 2) return [row];
+    return files.map(([id, path]) => {
+        if (!/^[1-9]\d*$/.test(id) || typeof path !== 'string' || !path) throw new Error('Invalid Nextcloud file group');
+        const objectId = Number.isSafeInteger(Number(id)) ? Number(id) : id;
+        return { ...row, objectId, objectName: path, subject: path, message: '', link: null };
+    });
+}
+
+/**
  * What is shared with this user right now (Sharing API, incoming shares): per
  * share its path in the user's files, the ids of the file or folder, and when
  * the share was made (unix seconds). The activity triggers use it to tell a
@@ -143,7 +160,7 @@ async function incomingShares(userId, session) {
  * @param {string} toolName
  * @param {string} userId
  */
-async function executeNextcloudActivityTool(toolName, args, userId, session) {
+async function executeNextcloudActivityTool(toolName, args, userId, session, { expandFiles = false } = {}) {
     const ctx = await ncClient.resolveAuth(session, userId);
     const { baseUrl, fetch: ncFetch, authError } = ctx;
     const headers = { 'Accept': 'application/json', 'OCS-APIRequest': 'true' };
@@ -177,7 +194,8 @@ async function executeNextcloudActivityTool(toolName, args, userId, session) {
                 items = items.filter(a => String(a.type || '').toLowerCase().includes(wanted)
                     || String(a.object_type || '').toLowerCase() === wanted);
             }
-            return { count: items.length, activities: items.map(mapActivity) };
+            const activities = expandFiles ? items.flatMap(activityFiles) : items.map(mapActivity);
+            return { count: activities.length, activities };
         }
 
         case 'nextcloud_activity_list_for_file': {

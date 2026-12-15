@@ -120,6 +120,25 @@ function _filterArray(arr, predicate) {
     return Array.isArray(arr) ? arr.filter(predicate) : arr;
 }
 
+// File events can also be returned by the Activity app. In a restricted
+// view even a visible file's title or link may name its old folder, another
+// file in a grouped upload, or a private share. Keep only scoped fields.
+function filterActivityFiles(entry, result) {
+    if (!entry || entry.mode === 'all' || !Array.isArray(result.activities)) return result;
+    const activities = [];
+    for (const item of result.activities) {
+        if (item?.objectType !== 'files' && !/^(file_|files$|share|remote_share)/i.test(String(item?.type))) {
+            activities.push(item);
+            continue;
+        }
+        if (entry.mode !== 'selected' || !pathAllowed(entry.selected || new Set(), item.objectName)) continue;
+        const { id, type, actor, objectType, objectId, objectName, datetime, richKeys } = item;
+        activities.push({ id, type, actor, objectType, objectId, objectName, datetime, richKeys,
+            subject: objectName, message: '', link: null });
+    }
+    return { ...result, activities, count: activities.length };
+}
+
 /**
  * Trim a 'filter'-policy tool result to the allowed resources. Anything the
  * filter cannot positively identify is REMOVED (fail-closed). Non-filter
@@ -136,6 +155,7 @@ async function filterResult({ toolName, result, userId, orgId = null, agentId = 
     } catch (_) {
         return { error: 'Nextcloud access settings are temporarily unavailable — the result was withheld.', nc_scope_denied: true };
     }
+    if (integrationId === 'nextcloud-activity') return filterActivityFiles(scope.nextcloud, result);
     // Cross-family tools are filtered by the provider that produced each row,
     // and BEFORE the single-family early-return below — their rows are not
     // governed by the family the tool name happens to sort into, so a Files

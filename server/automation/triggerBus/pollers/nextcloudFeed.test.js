@@ -137,3 +137,32 @@ for (const name of ['notification.new', 'activity.new']) {
         assert.deepEqual(updates, []);
     });
 }
+
+test('a grouped file activity delivers each file once and keeps sibling paths out of each payload', async () => {
+    const { poll, updates } = harness();
+    const objects = { 500: '/Shared/report.txt', 501: '/Finance/costs.txt' };
+    const item = { activity_id: 303, object_type: 'files', object_id: 501, object_name: objects[501], objects,
+        type: 'file_created', user: 'maker', subject: 'maker created Shared/report.txt and Finance/costs.txt',
+        message: 'Finance/costs.txt', link: 'https://example.invalid/Finance',
+        subject_rich: ['{user} created {file2} and {file1}', { file1: {}, file2: {}, user: {} }] };
+    installFakeNc(() => json(200, { ocs: { data: [item, item] } }));
+    const events = await poll('file.new', '299');
+    assert.deepEqual(events.map(e => [e.id, e.path]), [[500, objects[500]], [501, objects[501]]]);
+    assert.doesNotMatch(JSON.stringify(events[0]), /Finance|costs/);
+    assert.doesNotMatch(JSON.stringify(events[1]), /Shared|report/);
+    assert.equal(updates[0].lastCursor, '303');
+    assert.deepEqual(await poll('file.new', '303'), []);
+});
+
+test('activation asks for just the newest ID so a descending group cannot replay old files', async () => {
+    const { poll, updates } = harness();
+    const calls = installFakeNc(({ url }) => {
+        const params = new URL(url).searchParams;
+        if (params.has('since')) return json(304, {});
+        const id = params.get('limit') === '1' ? 303 : 301;
+        return json(200, { ocs: { data: [{ activity_id: id, object_type: 'files', type: 'file_created' }] } });
+    });
+    assert.deepEqual(await poll('file.new', null), []);
+    assert.equal(updates[0].lastCursor, '303');
+    assert.equal(calls.length, 1);
+});

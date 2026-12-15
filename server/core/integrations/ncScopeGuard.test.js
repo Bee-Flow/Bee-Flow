@@ -952,3 +952,99 @@ test('nextcloud_request: a path of no known app runs only while every family is 
     const odd = await guard.checkToolCall({ toolName: 'nextcloud_request', toolArgs: { method: 'GET', path: '/index.php/apps/%6Dail/api' }, userId: USER });
     assert.ok(odd && odd.nc_scope_denied, 'an encoded app name is read decoded');
 });
+
+test('Nextcloud activity respects the current Files selection, including the raw text of grouped rows', async () => {
+    const rows = ['/Allowed/report.txt', '/Allowed2/costs.txt', '/Private/secret.txt', ''].map((objectName, n) => ({
+        id: n + 1, objectName, objectId: n + 101, objectType: 'files', type: 'file_changed',
+        subject: 'Moved Private/secret.txt to Allowed/report.txt', message: '/Private/secret.txt',
+        link: 'https://example.invalid/Private', richKeys: ['newfile', 'oldfile'],
+    }));
+    rows.push({ id: 5, type: 'shared', objectName: '/Private/other' });
+    const source = { activities: [...rows, { id: 6, type: 'calendar' }], count: 6 };
+    const list = (name) => guard.guardedNcCall(name, {}, { userId: USER, orgId: ORG }, async () => source);
+    assert.deepEqual(await list('nextcloud_activity_list'), source);
+    setOrgScope({ nextcloud: { mode: 'selected', selected: ['/Allowed'] } });
+    for (const name of ['nextcloud_activity_list', 'nextcloud_activity_list_for_file']) {
+        const view = await list(name);
+        assert.deepEqual(view.activities.map(row => row.id), [1, 6]);
+        assert.equal(view.count, 2);
+        assert.deepEqual(view.activities[0].richKeys, ['newfile', 'oldfile']);
+        assert.doesNotMatch(JSON.stringify(view), /Private|secret|costs|Allowed2/);
+    }
+    setUserScope({ nextcloud: { mode: 'off' } });
+    assert.deepEqual((await list('nextcloud_activity_list')).activities, [{ id: 6, type: 'calendar' }]);
+    assert.equal(source.activities.length, 6, 'the per-account input must not be mutated');
+    assert.match(source.activities[0].subject, /Private/);
+});
+
+test('waiting Nextcloud deliveries recheck the exact resource under current owner and organisation grants', async () => {
+    const { acceptsDelivery } = require('../../automation/triggerBus/sourceAccess.mts');
+    const enter = (event, data) => {
+        const source = { provider:'nextcloud', event };
+        return acceptsDelivery({ userId:USER, organizationId:ORG, session:null, payload:{...data,...source},
+            trigger:{ kind:'app_event', appEvent:source } }, async () => true);
+    };
+    const path = '/Allowed/now.txt';
+    assert.equal(await enter('file.new', { path }), true);
+    setOrgScope({
+        nextcloud: { mode: 'selected', selected: ['/Allowed'] },
+        'nextcloud-mail': { mode:'selected', selected:['7'] },
+        'nextcloud-calendar': { mode:'selected', selected:['team'] },
+        'nextcloud-deck': { mode:'selected', selected:['2'] },
+        'nextcloud-talk': { mode:'selected', selected:['r1'] },
+        'nextcloud-forms': { mode:'selected', selected:['34'] },
+        'nextcloud-tables': { mode:'selected', selected:['97'] },
+    });
+    assert.equal(await enter('file.new', { path }), true);
+    assert.equal(await enter('file.changed', { path:'/Other/now.txt' }), false);
+    assert.equal(await enter('share.received', { path:'/Allowed2/now.txt' }), false);
+    assert.equal(await enter('file.copied', { path, oldPath:'/Other/before.txt' }), false);
+    assert.equal(await enter('activity.new', { type:'file_created', path:'/Other/before.txt' }), false);
+    assert.equal(await enter('file.new', { path, raw:{ objectName:path, subject:'Moved from /Other/before.txt' } }), false);
+    for (const [event,key,value] of [
+        ['calendar.event.upcoming','calendarUri','team'], ['mail.new','accountId',7],
+        ['talk.message.received','roomToken','r1'], ['deck.card.completed','boardId',2],
+        ['forms.submitted','formId',34], ['tables.row.deleted','tableId',97],
+    ]) {
+        assert.equal(await enter(event,{[key]:value}),true,event);
+        assert.equal(await enter(event,{[key]:'different'}),false,event);
+        assert.equal(await enter(event,{}),false,event);
+    }
+    setUserScope({ nextcloud:{mode:'off'} });
+    assert.equal(await enter('file.new',{path}),false);
+    configFail = true;
+    await assert.rejects(enter('mail.new',{accountId:7}), /db down/, 'a store failure stays retryable');
+});
+
+test('an invisible activity page advances the poll without changing cached rows for a later permission check', async () => {
+    const { createNextcloudPollers, _ncActivityCacheReset } = require('../../automation/triggerBus/pollers/nextcloud');
+    const { fetchLatestNextcloudMatch } = require('../../automation/triggerBus/latestMatch');
+    const row = (id, objectName) => ({ id, objectName, objectType: 'files', type: 'file_created' });
+    const rows = [row(2, '/Private/a'), row(3, '/Allowed/b')];
+    let reads = 0;
+    const sub = { id: 'scope-sub', userId: USER, lastCursor: '1' };
+    const session = { user: { id: USER, organizationId: ORG } };
+    const ctx = {
+        store: () => ({ updateSubscription: async (_, patch) => Object.assign(sub, patch) }),
+        ncScopeGuard: () => guard,
+        mayReadSource: async () => true,
+        loadSession: async () => session,
+        nextcloudActivityTools: () => ({ executeNextcloudActivityTool: async (_, { since }) => {
+            reads++;
+            return { activities: since ? rows.filter(r => r.id === since + 1) : rows };
+        } }),
+    };
+    const poll = createNextcloudPollers(ctx)['file.new'];
+    const latest = () => fetchLatestNextcloudMatch(ctx, USER, 'file.new', {});
+    setUserScope({ nextcloud: { mode: 'selected', selected: ['/Allowed'] } });
+    assert.deepEqual(await poll(sub, session), []);
+    assert.equal(sub.lastCursor, '2');
+    assert.deepEqual((await poll(sub, session)).map(e => e.path), ['/Allowed/b']);
+    assert.equal((await latest()).path, '/Allowed/b');
+    setUserScope({ nextcloud: { mode: 'selected', selected: ['/Private'] } });
+    assert.equal((await latest()).path, '/Private/a');
+    setUserScope({ nextcloud: { mode: 'off' } });
+    assert.equal(await latest(), null);
+    assert.equal(reads, 3, 'two poll positions and one preview, authorised anew on each read');
+    _ncActivityCacheReset(USER);
+});

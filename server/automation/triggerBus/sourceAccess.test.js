@@ -36,7 +36,8 @@ test('the entered trigger, event, source owner and current grants must all match
     const payload = { provider: 'nextcloud', event: 'mail.new' };
     const trigger = { id: 'mail', kind: 'app_event', appEvent: payload };
     const delivery = { userId: 'owner', organizationId: 'org', rootStepId: 'mail', payload, trigger, session: null };
-    assert.equal(await acceptsDelivery(delivery, async watch => { assert.deepEqual(watch, mail); return true; }), true);
+    assert.equal(await acceptsDelivery(delivery, async watch => { assert.deepEqual(watch, mail); return true; },
+        async () => ({ 'nextcloud-mail': { mode: 'all' } })), true);
     assert.equal(await acceptsDelivery(delivery, async () => false), false);
     assert.equal(await acceptsDelivery({ ...delivery, rootStepId: 'other' }, async () => true), false);
     assert.equal(await acceptsDelivery({ ...delivery, payload: { ...payload, event: 'file.new' } }, async () => true), false);
