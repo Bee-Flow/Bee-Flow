@@ -32,6 +32,24 @@ function wrap(children = [], overrides = {}) {
 const aiStepDef = (step) => wrap([], { actions: { act_ai0001: { kind: 'sequence', steps: [step] } } });
 const staticSrc = (v) => ({ kind: 'static', value: v });
 
+test('photoDetails is an opt-in extension on both vision steps', () => {
+    const { extensionItems } = require('./catalogTiers.mts');
+    const { validateAppDefinition } = require('./validate');
+    for (const step of [
+        { kind: 'ai_extract', source: staticSrc('x'), schema: [{ name: 'title', type: 'string' }] },
+        { kind: 'ai_generate', prompt: 'Read the label.', resultVar: 'label' },
+    ]) {
+        assert.ok(extensionItems().some(item => item.family === 'stepFields' && item.name === `${step.kind}.photoDetails`));
+        const original = canonicalizeAppDefinition(aiStepDef(step)).def;
+        assert.equal('photoDetails' in original.actions.act_ai0001.steps[0], false);
+        assert.equal(original.schemaVersion, 2);
+        const enabled = canonicalizeAppDefinition(aiStepDef({ ...step, photoDetails: true })).def;
+        assert.equal(enabled.actions.act_ai0001.steps[0].photoDetails, true);
+        assert.equal(enabled.schemaVersion, 3);
+        assert.deepEqual(validateAppDefinition(enabled).errors, []);
+    }
+});
+
 test('aiSchema description: 1500 kept, 2500 cut to 2000 with a repair naming both numbers', () => {
     const run = (n) => canonicalizeAppDefinition(aiStepDef({ kind: 'ai_extract', source: staticSrc('x'), schema: [{ name: 'a', type: 'string', description: 'x'.repeat(n) }] }));
     const kept = run(1500);

@@ -27,6 +27,24 @@ For a new AI feature, start with a button that asks for a proposal. Show that pr
 next to its source. Use a second action to save the user's confirmed changes. Keep
 permission checks, writes and calls to external systems in Bee Flow actions.
 
+## Reading small print in photos
+
+For small labels or markings, turn on **Include photo close-ups** (`photoDetails: true`) in
+**Ask the AI** or **Read a document**. Choose a model that can read images and set **Read
+documents as** to **Auto** or **Images**. The option is off by default. It can increase image
+token costs. It uses the same model request.
+
+The model sees the complete photos first. It then gets four overlapping views of the first
+eligible photo, labelled by attachment number and corner. The views show the same subject.
+Use the full image for context and counts. Close-ups can make a scale easier to read, but a
+photo without a known reference cannot establish physical dimensions.
+
+The views require a still JPEG, PNG or WebP of at least 2,048 pixels on its longest side,
+within the image processor's limits (20 MB and 25 megapixels). If all four views cannot fit
+in the remaining request budget, the step keeps the complete photos and skips the views.
+The step applies camera orientation to supported photos even when close-ups are off. It leaves
+the uploaded files unchanged.
+
 ## Control flow
 
 | Step | What it does |

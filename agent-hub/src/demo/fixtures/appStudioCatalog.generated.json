@@ -3126,6 +3126,11 @@
                         ],
                         "default": "auto"
                     },
+                    "photoDetails": {
+                        "type": "boolean",
+                        "since": 3,
+                        "description": "Show the model close-ups of small print in a large photo. Adds four overlapping views of the first eligible photo alongside the full images, within the request limits. Use with a vision model in auto or images mode. Off by default. Extra images can increase cost."
+                    },
                     "modelTier": {
                         "type": "tierChoice",
                         "maxLen": 60
@@ -3206,6 +3211,11 @@
                             "images"
                         ],
                         "default": "auto"
+                    },
+                    "photoDetails": {
+                        "type": "boolean",
+                        "since": 3,
+                        "description": "Show the model close-ups of small print in a large photo. Adds four overlapping views of the first eligible photo alongside the full images, within the request limits. Use with a vision model in auto or images mode. Off by default. Extra images can increase cost."
                     },
                     "output": {
                         "type": "enum",
@@ -3996,6 +4006,11 @@
                         ],
                         "default": "auto"
                     },
+                    "photoDetails": {
+                        "type": "boolean",
+                        "since": 3,
+                        "description": "Show the model close-ups of small print in a large photo. Adds four overlapping views of the first eligible photo alongside the full images, within the request limits. Use with a vision model in auto or images mode. Off by default. Extra images can increase cost."
+                    },
                     "modelTier": {
                         "type": "tierChoice",
                         "maxLen": 60
@@ -4091,6 +4106,11 @@
                             "images"
                         ],
                         "default": "auto"
+                    },
+                    "photoDetails": {
+                        "type": "boolean",
+                        "since": 3,
+                        "description": "Show the model close-ups of small print in a large photo. Adds four overlapping views of the first eligible photo alongside the full images, within the request limits. Use with a vision model in auto or images mode. Off by default. Extra images can increase cost."
                     },
                     "output": {
                         "type": "enum",

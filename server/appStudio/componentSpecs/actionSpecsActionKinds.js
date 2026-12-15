@@ -66,15 +66,7 @@ const TOAST_TONES = ['info', 'success', 'warning', 'danger'];
 // ---------------------------------------------------------------------------
 const AI_SCHEMA_FIELD_TYPES = ['string', 'number', 'boolean', 'date', 'array', 'object'];
 
-// How the step hands documents to the model.
-//   'auto'   — extracted text; page images only when the text layer fails;
-//              plus a native PDF document block when the provider takes one.
-//   'text'   — text only, never pictures. Cheap; right for a purchase order.
-//   'images' — FORCE page rendering even when the text layer is dense. A
-//              vector technical drawing has a rich text layer, so 'auto'
-//              never rasterises it and the model never sees the geometry —
-//              this mode exists for exactly that document.
-const AI_DOCUMENT_MODES = ['auto', 'text', 'images'];
+const AI_DOCUMENT_FIELDS = require('./aiDocumentFields');
 
 const AI_EXTRACT_FIELDS = require('./aiLookupTablesField').withAiLookupTables(require('./aiWebSearchField').withAiWebSearch(require('./aiReliabilityFields').withAiReliability({ // + temperature, checks, repairRounds, webSearch, lookupTables (v3)
     source: { type: 'binding', required: true },     // a File-upload input's value (descriptor or array)
@@ -88,7 +80,7 @@ const AI_EXTRACT_FIELDS = require('./aiLookupTablesField').withAiLookupTables(re
     // Each entry is labelled, so the model is told what it is reading instead
     // of being handed two anonymous arrays and left to guess which is which.
     contextSources: { type: 'contextSources' },
-    documentMode: { type: 'enum', values: AI_DOCUMENT_MODES, default: 'auto' },
+    ...AI_DOCUMENT_FIELDS,
     modelTier: { type: 'tierChoice', maxLen: 60 }, // tier name | formula/static binding (not a tier name → default, with a note)
     knowledgeBaseIds: { type: 'stringList' },
     // LARGE datasets (genome files) the model may query in bounded slices
@@ -118,7 +110,7 @@ const AI_GENERATE_FIELDS = require('./aiLookupTablesField').withAiLookupTables(r
     // of being handed two anonymous arrays and left to guess which is which.
     contextSources: { type: 'contextSources' },
     attachments: { type: 'binding' },                // optional File-upload input value(s)
-    documentMode: { type: 'enum', values: AI_DOCUMENT_MODES, default: 'auto' },
+    ...AI_DOCUMENT_FIELDS,
     output: { type: 'enum', values: ['text', 'structured'], default: 'text' },
     // Let the model write MARKDOWN and hand back HTML. Models are markedly
     // better at markdown than at hand-rolled HTML, and it costs far fewer

@@ -8,7 +8,7 @@ const nodeRequire = createRequire(import.meta.url);
 
 /** The part of sharp the picture code uses, as a local shape (see openRaster). */
 export type Raster = {
-    metadata(): Promise<{ pages?: number; hasAlpha?: boolean; autoOrient: { width: number; height: number } }>;
+    metadata(): Promise<{ pages?: number; hasAlpha?: boolean; orientation?: number; autoOrient: { width: number; height: number } }>;
     extract(box: Box): Raster;
     rotate(degrees: number): Raster;
     flip(): Raster;
@@ -169,7 +169,7 @@ export function encodedAs(raster: Raster, format: RasterFormat): Raster {
 export const MIME_OF: Readonly<Record<RasterFormat, string>> = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
 
 /** A still picture's format and displayed size, or a sentence why it cannot be worked on. */
-export async function stillImage(bytes: Buffer): Promise<{ input: Raster; format: RasterFormat; width: number; height: number; hasAlpha: boolean }> {
+export async function stillImage(bytes: Buffer): Promise<{ input: Raster; format: RasterFormat; width: number; height: number; hasAlpha: boolean; orientation: number }> {
     if (bytes.length > MAX_CROP_INPUT_BYTES) throw new ImageCropError('This image is too large to work on (maximum 20 MB).');
     const format = rasterFormat(bytes);
     if (!format) throw new ImageCropError('This file is not a supported raster image (PNG, JPEG, WebP or GIF).');
@@ -178,7 +178,7 @@ export async function stillImage(bytes: Buffer): Promise<{ input: Raster; format
     if ((meta.pages ?? 1) > 1 || !meta.autoOrient.width || !meta.autoOrient.height) {
         throw new ImageCropError('Use a still image with readable dimensions.');
     }
-    return { input, format, width: meta.autoOrient.width, height: meta.autoOrient.height, hasAlpha: meta.hasAlpha === true };
+    return { input, format, width: meta.autoOrient.width, height: meta.autoOrient.height, hasAlpha: meta.hasAlpha === true, orientation: meta.orientation ?? 1 };
 }
 
 /** Crop at the picture's own resolution (never scaled), in its own format. */
