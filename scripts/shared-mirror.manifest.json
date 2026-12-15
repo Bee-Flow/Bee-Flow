@@ -790,7 +790,7 @@
             "transform": "none",
             "importRewrite": [
                 [
-                    "@/components/shared/statusTokens/statusTokens.helpers",
+                    "../../../shared/statusTokens/statusTokens.helpers",
                     "../runs/stepStatus"
                 ],
                 [
