@@ -73,7 +73,7 @@ export function StartEventFields({ events }: { events: StartEventsProps }) {
                 {t('automations.settings.cannot_check_apps', 'Could not check which apps you can use.')}
                 <button type="button" className="flex items-center gap-1 underline" onClick={() => void events.retry()}>
                     <RefreshCw size={13} aria-hidden />
-                    {t('common.retry', 'Retry')}
+                    {t('automations.library.retry', 'Try again')}
                 </button>
             </div>
         );
