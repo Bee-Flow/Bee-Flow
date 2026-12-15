@@ -127,3 +127,27 @@ test('catalog-ready shape: id/label/defaultEvent + events[{id,label,deliverabili
     // No availability/hidden internals leak into the response shape.
     assert.strictEqual(gmail.availability, undefined);
 });
+
+test('a Nextcloud sub-app grants only its own events and an allowed default', () => {
+    for (const [appId, family] of [
+        ['nextcloud-mail', 'mail'], ['nextcloud-calendar', 'calendar'], ['nextcloud-notifications', 'notification'],
+        ['nextcloud-talk', 'talk'], ['nextcloud-deck', 'deck'], ['nextcloud-forms', 'forms'],
+        ['nextcloud-tables', 'tables'], ['nextcloud-activity', 'activity'],
+    ]) {
+        const [nc] = buildAppEventProviders(ctx({ availableAppIds: new Set([appId]) }));
+        assert.ok(nc.events.length > 0);
+        assert.ok(nc.events.every(e => e.id.startsWith(family + '.')), appId);
+        assert.ok(nc.events.some(e => e.id === nc.defaultEvent), appId);
+    }
+    const [files] = buildAppEventProviders(ctx({ availableAppIds: new Set(['nextcloud']) }));
+    assert.ok(files.events.every(e => /^(file|share)\./.test(e.id)));
+    assert.deepStrictEqual(buildAppEventProviders(ctx({ availableAppIds: ['nextcloud-contacts'] })), []);
+});
+
+test('a OneDrive grant cannot subscribe to mail or calendar changes', () => {
+    const [drive] = buildAppEventProviders(ctx({ availableAppIds: ['onedrive'], publicBaseUrl: true }));
+    assert.deepStrictEqual(drive.events.map(e => e.id), ['file.new', 'file.changed']);
+    assert.strictEqual(drive.defaultEvent, 'file.new');
+    const [mail] = buildAppEventProviders(ctx({ availableAppIds: ['outlook-readonly'], publicBaseUrl: true }));
+    assert.ok(mail.events.every(e => e.id.startsWith('mail.')));
+});

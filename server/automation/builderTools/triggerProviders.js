@@ -17,6 +17,7 @@
  * fan-out gap — its webhook has no installation→org mapping — so it stays
  * hidden until that lands).
  */
+const { eventGranted } = require('../triggerSources/eventGrants.mts');
 const {
     listTriggerSources, listTriggerSourcesForOrg, getTriggerSource, canProduce,
 } = require('../triggerSources');
@@ -85,7 +86,8 @@ function buildAppEventProviders(ctx = {}) {
         // Honesty gate: never offer an event that nothing on this install can
         // produce. Checked here rather than at registration so module load
         // order can't decide whether an event is listed.
-        const events = (def.events || []).filter(ev => !ev.hidden && canProduce(ev.source));
+        const events = (def.events || []).filter(ev => !ev.hidden && canProduce(ev.source)
+            && eventGranted(def.id, ev.id, resolved.availableAppIds));
         if (events.length === 0) continue;
         out.push({
             id: def.id,

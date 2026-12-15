@@ -31,6 +31,7 @@ const toolNameFor = (app) => `${app.replace(/-/g, '_')}_tool`;
 const FAKE_REGISTRY = [
     { app: 'gmail', label: 'Gmail' },
     { app: 'google-calendar', label: 'Google Calendar' },
+    { app: 'nextcloud', label: 'Nextcloud' },
     { app: 'nextcloud-deck', label: 'Nextcloud Deck' },
     { app: 'outlook', label: 'Outlook' },
     { app: 'youtrack', label: 'YouTrack' },
@@ -159,17 +160,27 @@ test('nothing available yields only the built-in approvals provider (github neve
     assert.deepStrictEqual(appEventProviders(body).map(p => p.id), ['approvals']);
 });
 
-test('a nextcloud-* tool app exposes the nextcloud provider with connector deliverability on push-pending events', async () => {
+test('Nextcloud Deck grants only Deck events, with no defaults from other apps', async () => {
     resetState();
     AVAILABLE_APPS = new Set(['nextcloud-deck']);
     const body = await fetchCatalog();
     const providers = withoutApprovals(appEventProviders(body));
     assert.deepStrictEqual(providers.map(p => p.id), ['nextcloud']);
     const evs = Object.fromEntries(providers[0].events.map(e => [e.id, e.deliverability]));
-    assert.strictEqual(evs['file.new'], 'ok');
-    // Deck moved to connector webhooks (deliverableEvents.js WEBHOOK_BACKED);
-    // the share events are the push-pending ones that still read 'connector'.
+    assert.strictEqual(evs['file.new'], undefined);
+    assert.strictEqual(evs['share.created'], undefined);
+    assert.strictEqual(evs['mail.new'], undefined);
     assert.strictEqual(evs['deck.card.created'], 'ok');
+    assert.ok(providers[0].defaultEvent.startsWith('deck.'));
+});
+
+test('the Nextcloud Files grant still identifies push-pending events', async () => {
+    resetState();
+    AVAILABLE_APPS = new Set(['nextcloud']);
+    const [files] = withoutApprovals(appEventProviders(await fetchCatalog()));
+    const evs = Object.fromEntries(files.events.map(e => [e.id, e.deliverability]));
+    assert.strictEqual(evs['file.new'], 'ok');
+    assert.strictEqual(evs['deck.card.created'], undefined);
     assert.strictEqual(evs['share.created'], 'connector');
 });
 
