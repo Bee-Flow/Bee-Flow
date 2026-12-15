@@ -72,20 +72,20 @@ const isOrgScoped = (p) => ORG_SCOPED_PROVIDERS.has(p) || declaredScope(p) === '
 /** @type {{ runForEvent: (sub: object, payload: Record<string, unknown>) => Promise<void> } | null} */
 let coworkRunnerOverride = null;
 let mayRead = mayReadSource;
+const wakeWorker = () => require('./eventWorker').wake();
+let wake = wakeWorker;
 const coworkMailRunner = () => coworkRunnerOverride || require('../../core/cowork/mailTriggerRun.mts');
 
-/** @param {{ readSource?: typeof mayReadSource, coworkRunner?: { runForEvent: (sub: object, payload: Record<string, unknown>) => Promise<void> } } | null} [over] omit to restore the real one */
+/** @param {{ wakeWorker?: () => Promise<void>, readSource?: typeof mayReadSource, coworkRunner?: { runForEvent: (sub: object, payload: Record<string, unknown>) => Promise<void> } } | null} [over] omit to restore the real one */
 function _setDepsForTests(over = null) {
     coworkRunnerOverride = over?.coworkRunner || null;
     mayRead = over?.readSource || mayReadSource;
+    wake = over?.wakeWorker || wakeWorker;
 }
 
-// Shared per-subscription match + run. Fires the automation run
-// fire-and-forget (setImmediate), mirroring the ack-immediately pattern
-// POST /webhook/:slug already uses — so a slow/hanging automation never
-// blocks the caller (an ingest HTTP handler, or the global polling tick
-// working through every other tenant's due subscriptions).
-function runMatchedSubscription(sub, matcher, provider, event, payload) {
+// A successful dispatch waits only for durable admission. Execution itself
+// is bounded and recoverable on this pod or another.
+async function runMatchedSubscription(sub, matcher, provider, event, payload) {
     const ok = matcher(sub, payload);
     if (!ok) {
         // Don't log the raw subject/sender — that's user PII (email subjects,
@@ -101,40 +101,17 @@ function runMatchedSubscription(sub, matcher, provider, event, payload) {
                 log.info(`[TriggerBus] dispatch cowork schedule=${sub.coworkScheduleId} via sub ${sub.id} (${provider}.${event})`);
                 // A new file starts its item through core/cowork/fileStart.mts; a new mail through the mail runner.
                 const runner = event === 'file.new' && !coworkRunnerOverride ? require('../../core/cowork/fileStart.mts') : coworkMailRunner();
-                await runner.runForEvent(sub, { provider, event, ...payload });
+                await runner.runForEvent(sub, { ...payload, provider, event });
             } catch (e) {
                 log.error('[TriggerBus] cowork dispatch error:', /** @type {Error} */ (e).message);
             }
         });
         return { subId: sub.id };
     }
-    setImmediate(async () => {
-        try {
-            const automation = await automationStore.getAutomation(sub.automationId, {
-                subscription: { id: sub.id, userId: sub.userId, provider, event },
-            });
-            if (!automation) { log.warn(`[TriggerBus] sub ${sub.id} — automation ${sub.automationId} not found`); return; }
-            if (!automation.isActive) { log.info(`[TriggerBus] sub ${sub.id} — automation ${automation.id} is inactive; skipping`); return; }
-            if (automation.isDraft)   { log.info(`[TriggerBus] sub ${sub.id} — automation ${automation.id} is still a draft; skipping`); return; }
-            const runner = require('../../core/automationRunner');
-            log.info(`[TriggerBus] dispatch automation=${automation.id} via sub ${sub.id} (${provider}.${event})`);
-            await runner.executeAutomation(automation, {
-                triggerKind: 'app_event',
-                triggerPayload: { ...payload, provider, event },
-                // Seed the DAG walk from the SPECIFIC trigger node this
-                // subscription belongs to (definition.trigger or one of
-                // definition.triggers[] — scoped multi-trigger slice).
-                // sub.triggerStepId is the primary trigger's own id for
-                // every subscription synced today, so this is a no-op for
-                // single-trigger automations (runDag falls back to
-                // def.trigger.id when the resolved id === undefined/null,
-                // and resolves to the exact same id otherwise).
-                rootStepId: sub.triggerStepId || null,
-            });
-        } catch (e) {
-            log.error('[TriggerBus] dispatch error:', /** @type {Error} */ (e).message);
-        }
-    });
+    const source = { ...sub, provider, eventType: event };
+    const result = await automationStore.commitEventBatch(source, null, [payload ?? {}], 'push');
+    if (!result?.queued) return null;
+    void wake();
     return { subId: sub.id };
 }
 
@@ -149,10 +126,10 @@ function runMatchedSubscription(sub, matcher, provider, event, payload) {
  * the same underlying item via its own cursor and dispatches to both
  * A and B again.
  */
-function dispatchToSubscription(sub, { provider, event, payload = {} }) {
+async function dispatchToSubscription(sub, { provider, event, payload = {} }) {
     const matcher = matcherFor(provider, event);
     const canonical = canonicalPayload(provider, event, payload);
-    const result = runMatchedSubscription(sub, matcher, provider, event, canonical);
+    const result = await runMatchedSubscription(sub, matcher, provider, event, canonical);
     return result ? [result] : [];
 }
 
@@ -234,7 +211,6 @@ async function dispatchEvent({ provider, event, payload: rawPayload = {}, userId
     notifyConsumers({ provider, event, payload, userId, actorUserId, orgId });
 
     const subs = await automationStore.getSubscriptionsForProvider(provider, event, { userId, orgId });
-    const runs = [];
     const matcher = matcherFor(provider, event);
     // userId identifies the exact subscriber — filter to just that user.
     // Otherwise an event that names an org reaches that org's subscribers
@@ -254,14 +230,12 @@ async function dispatchEvent({ provider, event, payload: rawPayload = {}, userId
     // The per-subscriber Nextcloud checks run side by side: the connector
     // holds its webhook open until this returns.
     const context = { event, payload, ncFanOut, actorUserId, ncVisibility, memo, permitted };
-    const payloads = await mapWithConcurrency(eligible, CHECKS_IN_FLIGHT, async sub =>
-        provider === 'nextcloud' ? payloadForRecipient(sub, context) : payload);
-    eligible.forEach((sub, i) => {
-        if (!payloads[i]) return;
-        const result = runMatchedSubscription(sub, matcher, provider, event, payloads[i]);
-        if (result) runs.push(result);
+    const results = await mapWithConcurrency(eligible, CHECKS_IN_FLIGHT, async sub => {
+        const data = provider === 'nextcloud' ? await payloadForRecipient(sub, context) : payload;
+        if (!data) return null;
+        return runMatchedSubscription(sub, matcher, provider, event, data);
     });
-    return runs;
+    return results.filter(Boolean);
 }
 
 async function payloadForRecipient(sub, context) {
@@ -271,7 +245,7 @@ async function payloadForRecipient(sub, context) {
     if (colleague && event !== 'mail.new' && sub.filter?.includeColleagues !== true) return null;
     if (!await permitted(sub, payload)) return null;
     if (ncFanOut && event === 'mail.new') {
-        return require('./ncMailDelivery.mts').ncMailDeliveryFor({ sub, payload, ncVisibility, memo, store: automationStore, log });
+        return require('./ncMailDelivery.mts').ncMailDeliveryFor({ sub, payload, ncVisibility, memo, log });
     }
     const delivery = ncFanOut ? await visiblePayload(sub, context) : payload;
     if (!delivery) return null;
@@ -351,17 +325,14 @@ async function dispatchOrgScopedEvent(provider, event, payload = {}, orgId = nul
     const subs = await automationStore.getSubscriptionsForProvider(provider, event, { orgId });
     if (subs.length === 0) return [];
 
-    const runs = [];
     // Wrap with the rich-filter DSL exactly like dispatchEvent and
     // dispatchToSubscription do. Without it any/none/expr/age filters were
     // silently ignored on this path, so an automation fired on events its
     // author had explicitly excluded.
     const matcher = matcherFor(provider, event);
-    for (const sub of subs) {
-        const result = runMatchedSubscription(sub, matcher, provider, event, payload);
-        if (result) runs.push(result);
-    }
-    return runs;
+    const results = await mapWithConcurrency(subs, CHECKS_IN_FLIGHT, sub =>
+        runMatchedSubscription(sub, matcher, provider, event, payload));
+    return results.filter(Boolean);
 }
 
 /**

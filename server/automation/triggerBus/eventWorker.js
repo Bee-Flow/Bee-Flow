@@ -4,7 +4,7 @@
 const { envInt } = require('../../utils/envNumber.mts');
 const log = require('../../telemetry/log');
 const store = require('../../stores/automationStore');
-const { createEventQueue } = require('./eventQueue.mts');
+const { createEventQueue, startDelivery } = require('./eventQueue.mts');
 const { POLL_FAILURE_THRESHOLD, escalateSubscriptionFailure } = require('./escalation');
 
 const reasons = {
@@ -23,18 +23,12 @@ module.exports = createEventQueue({
     enabled: () => require('../../modules').isModuleActive('automation'),
     claim: store.claimEventDeliveries,
     finish: store.finishEventDelivery,
-    async start(work) {
-        const { id, automationId, userId, provider, eventType: event, triggerStepId } = work.source;
-        const automation = await store.getAutomation(automationId, { subscription: { id, userId, provider, event } });
-        if (!automation?.isActive || automation.isDraft) return 'retired';
-        // executeAutomation rechecks account, organisation and source access.
-        // The lease guards the insert even if a grant check takes two minutes.
-        await require('../../core/automationRunner').executeAutomation(automation, {
-            triggerKind: 'app_event', rootStepId: triggerStepId ?? null,
-            triggerPayload: store.openEventDelivery(work), eventLease: work.lease,
-        });
-        return 'started';
-    },
+    start: work => startDelivery(work, {
+        load: ({ id, automationId, userId, provider, eventType: event }) =>
+            store.getAutomation(automationId, { subscription: { id, userId, provider, event } }),
+        open: store.openEventDelivery,
+        run: (automation, opts) => require('../../core/automationRunner').executeAutomation(automation, opts),
+    }),
     async problem(source, problem) {
         log.warn(`[TriggerBus] delivery ${problem} for subscription ${source.id}`);
         const threshold = problem === 'deferred' ? POLL_FAILURE_THRESHOLD : 1;

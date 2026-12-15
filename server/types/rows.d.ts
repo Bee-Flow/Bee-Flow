@@ -460,6 +460,12 @@ declare namespace DbRow {
         sealed_payload: string;
         subscription_id: string;
     }
+    /** Row of `automation_event_receipts`. */
+    interface AutomationEventReceipts {
+        fingerprint: string;
+        received_at: Date;
+        subscription_id: string;
+    }
     /** Row of `automation_event_subscriptions`. */
     interface AutomationEventSubscriptions {
         automation_id: string | null;

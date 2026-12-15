@@ -16,6 +16,33 @@ type Options = {
     warn: (phase: 'claim' | 'delivery' | 'release') => void;
 };
 
+type Input = Record<string, unknown>;
+interface Entry {
+    triggerKind: 'app_event';
+    rootStepId: string | null;
+    triggerPayload: Input;
+    eventLease: Work['lease'];
+}
+
+/** Decode only after checking that this subscription still belongs to the
+ * live automation. The runner rechecks the owner and current source access.
+ */
+export async function startDelivery<A extends { isActive?: boolean; isDraft?: boolean }>(work: Work, deps: {
+    load: (source: Work['source']) => Promise<A | null>;
+    open: (work: Work) => Input;
+    run: (automation: A, entry: Entry) => Promise<unknown>;
+}): Promise<'started' | 'retired'> {
+    const automation = await deps.load(work.source);
+    if (!automation?.isActive || automation.isDraft) return 'retired';
+    const { provider, eventType, triggerStepId } = work.source;
+    await deps.run(automation, {
+        triggerKind: 'app_event', rootStepId: triggerStepId ?? null,
+        triggerPayload: { ...deps.open(work), provider, event: eventType },
+        eventLease: work.lease,
+    });
+    return 'started';
+}
+
 function refused(error: unknown): boolean {
     if (!error || typeof error !== 'object' || !('code' in error)) return false;
     return error.code === 'automation_owner_inactive' || error.code === 'automation_event_unavailable';

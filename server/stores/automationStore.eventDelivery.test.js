@@ -41,11 +41,11 @@ const argsFor = job => ({
     triggerPayload: store.openEventDelivery(job), eventLease: { ...job.lease, marker: 'test:' + job.lease.claimId },
 });
 
-test('a poll and a push competing for one cursor enqueue only the winning observation', { skip: !enabled }, async t => {
+test('polls competing for one cursor enqueue only the winning observation', { skip: !enabled }, async t => {
     const s = await stream(t);
     const message = { subject: 'private test subject', provider: 'other', event: 'ignored', messageId: 29 };
     const outcomes = await Promise.all(Array.from({ length: 12 }, (_, i) =>
-        store.commitEventBatch(s, String(i), [message], i % 2 ? 'poll' : 'push')));
+        store.commitEventBatch(s, String(i), [message])));
     assert.equal(outcomes.filter(Boolean).length, 1);
     const fresh = await store.getSubscription(s.id);
     assert.equal(fresh.lastCursor, String(outcomes.findIndex(Boolean)));
@@ -205,4 +205,63 @@ test('a real polling pass stages its cursor, commits only matching mail and wake
     const [work] = await store.claimEventDeliveries(5);
     assert.equal(store.openEventDelivery(work).subject, 'Invoice 17');
     assert.equal(store.openEventDelivery(work).messageId, '2');
+});
+
+test('late mail, duplicate pushes, the next poll and a retry after admission produce exactly one copy per message and source', { skip: !enabled }, async t => {
+    const anchor = JSON.stringify({ boxes: { 22: 11 } });
+    const s = await stream(t, { lastCursor: anchor });
+    const other = await stream(t, { lastCursor: anchor });
+    const mail = messageId => ({ mailboxId: 22, accountId: 4, messageId, subject: 'private' });
+    const send = (sub, n) => store.commitEventBatch(sub, sub.lastCursor, [mail(n)], 'push');
+    assert.deepEqual(await send(s, 13), { queued: 1 });
+    assert.deepEqual(await send(s, 12), { queued: 1 }, 'a later delivery can have an earlier id');
+    assert.deepEqual(await send(other, 13), { queued: 1 }, 'sibling trigger gets its own copy');
+    const again = await Promise.all(Array.from({ length: 15 }, () => send(s, '13')));
+    assert.ok(again.every(attempt => attempt.queued === 0));
+    assert.equal((await rows(s)).length, 2);
+    assert.equal((await store.getSubscription(s.id)).lastCursor, anchor);
+    await store.deleteSubscriptionsForAutomation(other.automationId);
+    for (const id of [13, 12]) {
+        const [work] = await store.claimEventDeliveries(1);
+        const args = argsFor(work);
+        assert.equal(args.triggerPayload.messageId, id);
+        assert.ok(await store.createRun(args));
+        assert.ok(await store.releaseAutomation(s.automationId, args.eventLease.marker, { lastStatus: 'success' }));
+    }
+    assert.deepEqual(await send(s, 12), { queued: 0 }, 'a completed run must not be queued again');
+    const batch = [mail(12), mail(13), mail(14), mail(14)];
+    assert.deepEqual(await store.commitEventBatch(s, '{"boxes":{"22":14}}', batch), { queued: 1 });
+    assert.equal((await rows(s)).length, 1);
+    const [only] = await store.claimEventDeliveries(4);
+    assert.equal(store.openEventDelivery(only).messageId, 14);
+});
+
+test('a push and poll racing for one message share a receipt and expire only old receipts', { skip: !enabled }, async t => {
+    const s = await stream(t, { lastCursor: 'old' });
+    const message = { accountId: 3, mailboxId: 22, messageId: 1234567, subject: 'private' };
+    const results = await Promise.all(Array.from({ length: 18 }, (_, i) =>
+        store.commitEventBatch(s, 'new', [message], i % 2 ? 'push' : 'poll')));
+    assert.equal(results.reduce((sum, x) => sum + (x?.queued ?? 0), 0), 1);
+    assert.equal((await rows(s)).length, 1);
+    const receipts = async () => (await db.query('SELECT fingerprint FROM automation_event_receipts WHERE subscription_id = $1', [s.id])).rows;
+    const saved = await receipts();
+    assert.equal(saved.length, 1);
+    assert.match(saved[0].fingerprint, /^[a-f0-9]{64}$/);
+    await store.purgeExpiredEventDeliveries();
+    assert.deepEqual(await receipts(), saved);
+    await db.query("UPDATE automation_event_receipts SET received_at = NOW() - INTERVAL '49 hours' WHERE subscription_id = $1", [s.id]);
+    await store.purgeExpiredEventDeliveries();
+    assert.deepEqual(await receipts(), []);
+    assert.equal((await rows(s)).length, 1);
+});
+
+test('Graph and Gmail suppress the same new mail, while legitimate repeated changes never share a receipt', { skip: !enabled }, async t => {
+    const gmail = await stream(t, { provider: 'gmail' });
+    const graph = await stream(t, { provider: 'msgraph' });
+    const drive = await stream(t, { provider: 'msgraph', eventType: 'file.changed' });
+    for (const [sub, event] of [[gmail, { messageId: 'id' }], [graph, { resourceData: { id: 'id' } }], [drive, { resourceData: { id: 'id' } }]]) {
+        const deliver = () => store.commitEventBatch(sub, null, [event], 'push');
+        assert.deepEqual(await deliver(), { queued: 1 });
+        assert.deepEqual(await deliver(), { queued: sub === drive ? 1 : 0 });
+    }
 });

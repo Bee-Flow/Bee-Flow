@@ -4,10 +4,9 @@
  * A Nextcloud Mail message id is the row id of Mail's message table, so it
  * only grows. The cursor remembers, per mailbox, the highest id this
  * subscription has been handed (`{ "boxes": { "<mailboxId>": <messageId> } }`
- * in `lastCursor`). The connector's push writes it for every message it
- * delivers, the poller reads it and writes it too, so a message the push
- * already delivered is not read again by the poller (which runs when no push
- * came for a while, or always on an older connector), and the other way round.
+ * in `lastCursor`). Only a complete poll may advance this position. Push
+ * delivery is unordered. A short-lived database receipt keeps the same
+ * message from being handed out again by a later push or poll.
  *
  * At most MAX_BOXES mailboxes are kept: those with the most recent messages
  * (ids grow, so the lowest last id is the mailbox that was quiet longest).

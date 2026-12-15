@@ -17,8 +17,8 @@
  *      mailbox's cursor are the events, oldest first. A mailbox seen for the
  *      first time only anchors the cursor: switching an automation on never
  *      replays the inbox.
- * The cursor is the one the push writes too (../ncMailCursor.mts), read again
- * right before it is written.
+ * The poll position is advanced together with delivery receipts, so
+ * pushed messages are suppressed even after the run has finished.
  */
 
 import { envInt } from '../../../utils/envNumber.mts';
@@ -141,7 +141,7 @@ export async function pollNextcloudMail(ctx: MailPollCtx, sub: Sub, session: unk
     }
     if (!tops.length) return events;
 
-    // Read the cursor again: a push may have handed out a message meanwhile.
+    // An overlapping poll or legacy connector could have advanced the position.
     const fresh = await ctx.store().getSubscription(sub.id);
     if (!fresh) return [];
     let lastCursor = fresh.lastCursor ?? null;

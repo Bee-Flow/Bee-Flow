@@ -6,8 +6,8 @@
  * background sync sends it. dispatch.js hands it to a subscription only when
  * the Mail account is that subscriber's own (the visibility check, asked as
  * them), whoever the actor was and whatever the filter says; never twice for
- * the same message (the cursor the poller shares), and a delivery moves that
- * cursor and stamps lastPushAt.
+ * the same message (the cursor the poller shares), and a delivery stamps lastPushAt without
+ * changing the position for earlier messages.
  *
  * Run: node --test automation/triggerBus.dispatch.mail.test.js
  */
@@ -71,18 +71,19 @@ test('a known actor is no shortcut: the owner check still decides', async () => 
     assert.deepStrictEqual(runs.map((r) => r.subId), ['sub-alice']);
 });
 
-test('a delivery moves the subscription cursor and stamps lastPushAt; the same message is not delivered twice', async () => {
+test('a push leaves the poll cursor alone; a message already read by polling is skipped', async () => {
     const vis = aliceOwnsAccount3();
     await dispatchEvent({ provider: 'nextcloud', event: 'mail.new', payload: PUSHED, orgId: 'org-A', ncVisibility: vis });
     await tick();
     assert.strictEqual(updates.length, 1);
     assert.strictEqual(updates[0].id, 'sub-alice');
-    assert.deepStrictEqual(JSON.parse(String(updates[0].patch.lastCursor)), { boxes: { 12: 4711 } });
+    assert.strictEqual(updates[0].patch.lastCursor, undefined);
     assert.ok(typeof updates[0].patch.lastPushAt === 'string');
 
+    Object.assign(SUBS[0], { lastCursor: JSON.stringify({ boxes: { 12: 4711 } }) });
     const again = await dispatchEvent({ provider: 'nextcloud', event: 'mail.new', payload: PUSHED, orgId: 'org-A', ncVisibility: vis });
     await tick();
-    assert.deepStrictEqual(again, [], 'already handed out (by a push or the poller)');
+    assert.deepStrictEqual(again, [], 'already handed out by the poller');
 });
 
 test('no visibility checker means no delivery (fail closed)', async () => {
@@ -119,7 +120,7 @@ test('500 members, sibling triggers and a revoked source are checked in bounded 
     });
     t.after(() => {
         for (const id of ids) delete USERS[id];
-        _setDepsForTests({ readSource: async () => true });
+        _setDepsForTests({ readSource: async () => true, wakeWorker: async () => {} });
     });
     const ncVisibility = {
         check: async (/** @type {string} */ id) => {

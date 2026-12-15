@@ -29,7 +29,17 @@ function installDispatchStubs() {
     ];
     /** @type {{ id: string, patch: Record<string, unknown> }[]} */
     const subscriptionUpdates = [];
+    const dispatchedRuns = [];
+    /** @type {{ automationId: string, payload: Record<string, unknown> }[]} */
+    const dispatchedPayloads = [];
     cacheStub(storePath, {
+        commitEventBatch: require('../testUtils/observedPush.mts').observePush((automation, entry) => {
+            dispatchedRuns.push(automation.id);
+            dispatchedPayloads.push({ automationId: automation.id, payload: entry.triggerPayload });
+        }, ({ id }) => {
+            subscriptionUpdates.push({ id, patch: { lastPushAt: new Date().toISOString() } });
+            return true;
+        }),
         getSubscriptionsForProvider: async (_provider, _event, /** @type {{ userId?: string, orgId?: string }} */ scope = {}) => SUBS.filter(s =>
             (!scope.userId || scope.userId === s.userId) && (!scope.orgId || USERS[s.userId]?.organizationId === scope.orgId)),
         getAutomation: async (id) => ({ id, isActive: true, isDraft: false }),
@@ -49,22 +59,11 @@ function installDispatchStubs() {
     };
     cacheStub(require.resolve('../stores/userStore'), { getUser: async (uid) => USERS[uid] || null });
 
-    const dispatchedRuns = [];
-    /** @type {{ automationId: string, payload: Record<string, any> }[]} */
-    const dispatchedPayloads = [];
-    cacheStub(require.resolve('../core/automationRunner'), {
-        executeAutomation: async (automation, opts) => {
-            dispatchedRuns.push(automation.id);
-            dispatchedPayloads.push({ automationId: automation.id, payload: opts?.triggerPayload });
-            return { id: `run-${automation.id}` };
-        },
-    });
-
-    require('./triggerBus/dispatch')._setDepsForTests({ readSource: async () => true });
+    require('./triggerBus/dispatch')._setDepsForTests({ readSource: async () => true, wakeWorker: async () => {} });
     return { SUBS, USERS, dispatchedRuns, dispatchedPayloads, subscriptionUpdates, storePath };
 }
 
-/** dispatch.js runs executeAutomation fire-and-forget (setImmediate): give it a turn. */
+/** Give other queued consumer work a turn. */
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 module.exports = { installDispatchStubs, tick };

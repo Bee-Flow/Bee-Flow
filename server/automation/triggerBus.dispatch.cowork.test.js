@@ -22,16 +22,16 @@ test.after(() => _setDepsForTests());
 test.beforeEach(() => { cowork.length = 0; _setDepsForTests({ coworkRunner: recorder }); });
 
 test('a matching mail goes to the Cowork runner with the row and the automation-shaped payload', async () => {
-    const runs = dispatchToSubscription(SUB, { provider: 'gmail', event: 'mail.new', payload: { from: 'Boss <boss@x.nl>', subject: 'Hi', messageId: 'm1' } });
+    const runs = await dispatchToSubscription(SUB, { provider: 'gmail', event: 'mail.new', payload: { from: 'Boss <boss@example.org>', subject: 'Hi', messageId: 'm1' } });
     await tick();
     assert.deepStrictEqual(runs, [{ subId: 'sub-cw' }]);
     assert.strictEqual(cowork.length, 1);
     assert.strictEqual(cowork[0].sub, SUB);
-    assert.deepStrictEqual(cowork[0].payload, { provider: 'gmail', event: 'mail.new', from: 'Boss <boss@x.nl>', subject: 'Hi', messageId: 'm1' });
+    assert.deepStrictEqual(cowork[0].payload, { provider: 'gmail', event: 'mail.new', from: 'Boss <boss@example.org>', subject: 'Hi', messageId: 'm1' });
 });
 
 test('the filter still decides: a mail from someone else does not start the agent', async () => {
-    const runs = dispatchToSubscription(SUB, { provider: 'gmail', event: 'mail.new', payload: { from: 'someone@else.nl' } });
+    const runs = await dispatchToSubscription(SUB, { provider: 'gmail', event: 'mail.new', payload: { from: 'someone@example.com' } });
     await tick();
     assert.deepStrictEqual(runs, []);
     assert.strictEqual(cowork.length, 0);
@@ -39,23 +39,23 @@ test('the filter still decides: a mail from someone else does not start the agen
 
 test('a failing run is logged, never thrown into the poller', async () => {
     _setDepsForTests({ coworkRunner: { runForEvent: async () => { throw new Error('boom'); } } });
-    assert.doesNotThrow(() => dispatchToSubscription(SUB, { provider: 'gmail', event: 'mail.new', payload: { from: 'boss@x.nl' } }));
+    await assert.doesNotReject(() => dispatchToSubscription(SUB, { provider: 'gmail', event: 'mail.new', payload: { from: 'boss@example.org' } }));
     await tick();
     await tick();
 });
 
 test('Outlook: a Graph notification carries no sender, so the sender / subject filter is left to the runner', async () => {
-    const outlookSub = { ...SUB, id: 'sub-ol', filter: { from: 'boss@x.nl', subjectContains: 'offer' } };
+    const outlookSub = { ...SUB, id: 'sub-ol', filter: { from: 'boss@example.org', subjectContains: 'offer' } };
     const graphNotification = { changeType: 'created', resourceData: { id: 'm2' }, mailbox: 'me' };
-    const runs = dispatchToSubscription(outlookSub, { provider: 'msgraph', event: 'mail.new', payload: graphNotification });
+    const runs = await dispatchToSubscription(outlookSub, { provider: 'msgraph', event: 'mail.new', payload: graphNotification });
     await tick();
     assert.deepStrictEqual(runs, [{ subId: 'sub-ol' }]);
-    assert.strictEqual(cowork[0].sub.filter.from, 'boss@x.nl', 'the runner still gets the filter');
+    assert.strictEqual(cowork[0].sub.filter.from, 'boss@example.org', 'the runner still gets the filter');
 });
 
 test('Outlook: the mailbox check stays in the bus: an own-inbox push does not reach an item that watches a shared mailbox', async () => {
-    const sharedSub = { ...SUB, id: 'sub-sh', filter: { mailbox: 'team@x.nl', from: 'boss' } };
-    const runs = dispatchToSubscription(sharedSub, { provider: 'msgraph', event: 'mail.new', payload: { resourceData: { id: 'm3' }, mailbox: 'me' } });
+    const sharedSub = { ...SUB, id: 'sub-sh', filter: { mailbox: 'team@example.org', from: 'boss' } };
+    const runs = await dispatchToSubscription(sharedSub, { provider: 'msgraph', event: 'mail.new', payload: { resourceData: { id: 'm3' }, mailbox: 'me' } });
     await tick();
     assert.deepStrictEqual(runs, []);
 });

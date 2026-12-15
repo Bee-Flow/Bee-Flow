@@ -77,7 +77,7 @@ async function getSubscriptionByExternalRef(provider, externalRef) {
     await initDB();
     if (!externalRef) return null;
     const r = await getOne(
-        'SELECT * FROM automation_event_subscriptions WHERE provider = $1 AND external_ref = $2 LIMIT 1',
+        `${CURRENT_SOURCES} AND s.provider = $1 AND s.external_ref = $2 LIMIT 1`,
         [provider, externalRef],
     );
     return rowToSubscription(r);
@@ -120,7 +120,8 @@ async function getSubscriptionsForUserAndEvent(userId, provider, eventType) {
 async function getSubscriptionsForAutomation(automationId) {
     await initDB();
     const rows = await getAll(
-        'SELECT * FROM automation_event_subscriptions WHERE automation_id = $1',
+        `SELECT s.*, a.organization_id AS source_org_id FROM automation_event_subscriptions s
+         LEFT JOIN automations a ON a.id = s.automation_id WHERE s.automation_id = $1`,
         [automationId],
     );
     return rows.map(rowToSubscription);
@@ -200,7 +201,9 @@ const PROVIDER_SUBSCRIPTIONS_SQL = `${CURRENT_SOURCES}
 const POLLING_SUBSCRIPTIONS_SQL = `${CURRENT_SOURCES}
           AND (s.mode = 'polling' OR (
               s.mode = 'webhook'
-              AND (s.last_push_at IS NULL OR s.last_push_at < NOW() - ($2::bigint * INTERVAL '1 millisecond'))
+              AND (s.last_push_at IS NULL OR s.last_push_at < NOW() - ($2::bigint * INTERVAL '1 millisecond')
+                   OR (s.provider = 'nextcloud' AND s.event_type = 'mail.new'
+                       AND (s.last_polled_at IS NULL OR s.last_polled_at < NOW() - ($2::bigint * INTERVAL '1 millisecond'))))
           ))
           AND (s.last_polled_at IS NULL OR s.last_polled_at < NOW() - (
               GREATEST($1::bigint, CASE WHEN s.consecutive_failures >= $3::int THEN $4::bigint ELSE 0 END) * INTERVAL '1 millisecond'))

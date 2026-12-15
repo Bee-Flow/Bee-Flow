@@ -164,8 +164,8 @@ test('a null payload reads as an empty one on every dispatch path: a filter reje
     store.getSubscriptionsForProvider = async () => [sub];
     try {
         dispatchedRuns.length = 0;
-        assert.deepStrictEqual(dispatchToSubscription(sub, { provider: 'google-drive', event: 'file.new', payload: null }), []);
-        assert.deepStrictEqual(dispatchToSubscription(sub, { provider: 'nextcloud', event: 'share.created', payload: null }), []);
+        assert.deepStrictEqual(await dispatchToSubscription(sub, { provider: 'google-drive', event: 'file.new', payload: null }), []);
+        assert.deepStrictEqual(await dispatchToSubscription(sub, { provider: 'nextcloud', event: 'share.created', payload: null }), []);
         assert.deepStrictEqual(await dispatchEvent({ provider: 'google-drive', event: 'file.new', payload: null, userId: 'user-orgA' }), []);
         assert.deepStrictEqual(await dispatchOrgScopedEvent('support', 'ticket.resolved', null, 'org-A'), []);
         await tick();

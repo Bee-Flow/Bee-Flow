@@ -122,3 +122,25 @@ test('the github hook reads its secret decrypted: a row the server encrypted at 
     assert.ok(res.status < 300, res.text);
     assert.strictEqual(dispatched, 1);
 });
+
+test('Graph retries a temporary lookup or durable dispatch failure; invalid notifications are ignored', async t => {
+    const store = require('../../stores/automationStore');
+    const lookup = store.getSubscriptionByExternalRef;
+    const dispatch = triggerBus.dispatchToSubscription;
+    t.after(() => {
+        store.getSubscriptionByExternalRef = lookup;
+        triggerBus.dispatchToSubscription = dispatch;
+    });
+    const send = async value => api.call('POST', '/api/automation/events/msgraph', { body: { value } });
+    const reports = [{ subscriptionId: 'current', clientState: 'valid' }];
+    store.getSubscriptionByExternalRef = async () => { throw new Error('subscription lookup unavailable'); };
+    assert.strictEqual((await send(reports)).status, 503);
+    assert.strictEqual((await send([null, 1, {}, { subscriptionId: ['not-text'] }])).status, 202);
+    store.getSubscriptionByExternalRef = async () => ({ id: 't', userId: 'owner', eventType: 'mail.new', clientState: 'valid' });
+    triggerBus.dispatchToSubscription = async () => { throw new Error('private payload marker'); };
+    const res = await send(reports);
+    assert.strictEqual(res.status, 503);
+    assert.ok(!res.text.includes('private payload marker'));
+    triggerBus.dispatchToSubscription = async () => [];
+    assert.strictEqual((await send(reports)).status, 202);
+});

@@ -281,7 +281,7 @@ router.post('/events/nextcloud', eventsLimiter, captureRawNc, async (req, res) =
     // Stamp last_push_at on every nextcloud subscription this user
     // owns for this event so the polling-fallback detector knows the
     // push pipeline is healthy.
-    if (user?.id) {
+    if (user?.id && event !== 'mail.new') {
         try {
             const subs = await automationStore.getSubscriptionsForUserAndEvent(user.id, 'nextcloud', event);
             for (const sub of subs) {
@@ -299,8 +299,10 @@ router.post('/events/msgraph', eventsLimiter, express.json({ limit: '128kb' }), 
         res.set('Content-Type', 'text/plain');
         return res.status(200).send(String(req.query.validationToken));
     }
-    const notifications = req.body?.value || [];
+    const notifications = Array.isArray(req.body?.value) ? req.body.value : [];
+    let retry = false;
     for (const n of notifications) {
+        if (!n || typeof n.subscriptionId !== 'string' || !n.subscriptionId) continue;
         // Validate clientState. Each notification carries the value the
         // subscription was created with; we look up the matching row and
         // reject mismatches so a leaked notificationUrl can't be used to
@@ -310,9 +312,7 @@ router.post('/events/msgraph', eventsLimiter, express.json({ limit: '128kb' }), 
         // keyed by externalRef which only the provisioning step has), so
         // we fan out per-notification.
         try {
-            const sub = n.subscriptionId
-                ? await automationStore.getSubscriptionByExternalRef('msgraph', n.subscriptionId).catch((e) => fallback('routes/automation/events:anon#5', e, null))
-                : null;
+            const sub = await automationStore.getSubscriptionByExternalRef('msgraph', n.subscriptionId);
             // Graph sends one notification per remote subscription. Neither
             // a missing row nor an unverified legacy subscription can deliver.
             if (!sub?.userId || !sub.eventType || !sub.clientState) continue;
@@ -336,7 +336,7 @@ router.post('/events/msgraph', eventsLimiter, express.json({ limit: '128kb' }), 
                 delete payload.clientState;
                 delete payload.validationTokens;
                 if (sub.eventType === 'mail.new') payload.mailbox = 'me';
-                triggerBus.dispatchToSubscription(sub, { provider: 'msgraph', event: sub.eventType, payload });
+                await triggerBus.dispatchToSubscription(sub, { provider: 'msgraph', event: sub.eventType, payload });
             }
             // A OneDrive drive subscription (a `file.*` automation trigger of
             // this user) is also the only push a spreadsheet mirror in that
@@ -357,11 +357,13 @@ router.post('/events/msgraph', eventsLimiter, express.json({ limit: '128kb' }), 
                     }
                 });
             }
-        } catch (perItemErr) {
-            log.warn('[automation/events/msgraph] dispatch item error:', /** @type {Error} */ (perItemErr).message);
+        } catch {
+            // Graph retries on 5xx. Already accepted new mail has a receipt.
+            log.warn('[automation/events/msgraph] could not persist notification');
+            retry = true;
         }
     }
-    return res.status(202).end();
+    return res.status(retry ? 503 : 202).end();
 });
 
 // GitHub webhook — signature in X-Hub-Signature-256.

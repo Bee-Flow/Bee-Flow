@@ -16,8 +16,14 @@ const { normaliseNextcloudPayload } = require('./ncPayload.mts');
  */
 function matcherFor(provider, event) {
     const match = pickMatcher(provider, event);
+    /** @param {Payload} payload @param {unknown} filter */
+    const test = (payload, filter) => {
+        if (filter === null) return match(payload, null);
+        if (!filter || typeof filter !== 'object' || Array.isArray(filter)) return false;
+        return match(payload, { ...filter });
+    };
     /** @param {Rule} sub @param {Payload} payload */
-    return (sub, payload) => applyDslFilter(payload, matchableFilter(provider, sub) ?? null, match);
+    return (sub, payload) => applyDslFilter(payload, matchableFilter(provider, sub) ?? null, test);
 }
 
 /** @param {string} provider @param {string} event @param {Payload} payload */

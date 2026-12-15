@@ -1,7 +1,7 @@
 // @typecheck strict
 'use strict';
 
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const { initDB, getAll, getOne, run } = require('./core');
 const { encryptValue, decryptValue } = require('../configEncryption');
 
@@ -20,9 +20,44 @@ function address(route) {
         route.provider, route.eventType, route.triggerStepId ?? null]);
 }
 
+/** Use only a provider's stable identity for *new mail*. Changes to the
+ * same calendar item, file or label can be legitimate repeated events.
+ * Neither subjects, addresses nor raw provider ids go into the receipt.
+ * @param {Source} source
+ * @param {Payload} payload
+ */
+function mailReceipt(source, payload) {
+    if (source.eventType !== 'mail.new') return null;
+    const resource = payload.resourceData;
+    const graphId = resource && typeof resource === 'object' && 'id' in resource ? resource.id : null;
+    const id = source.provider === 'msgraph' ? graphId : payload.messageId;
+    if (typeof id !== 'number' && typeof id !== 'string') return null;
+    if (!String(id) || !['gmail', 'nextcloud', 'msgraph'].includes(source.provider)) return null;
+    const box = source.provider === 'nextcloud' ? payload.mailboxId : payload.mailbox;
+    const identity = JSON.stringify([source.id, source.provider, String(box ?? ''), String(id)]);
+    return createHash('sha256').update(identity).digest('hex');
+}
+
+/** @param {Source} source @param {Payload[]} events */
+function sealBatch(source, events) {
+    const binding = address(source);
+    const seen = new Set();
+    const sealed = [], keys = [];
+    for (const payload of events) {
+        const key = mailReceipt(source, payload);
+        if (key && seen.has(key)) continue;
+        if (key) seen.add(key);
+        keys.push(key);
+        sealed.push(encryptValue(JSON.stringify({ binding, payload }), source.organizationId ?? null));
+    }
+    return { sealed, keys };
+}
+
 /**
  * Store ONLY matched events and advance their source together. A competing
- * push, a new filter or a transfer invalidates the entire observation.
+ * poll, a new filter or a transfer invalidates the entire observation.
+ * Out-of-order pushes never move the poll cursor. For mail, one receipt
+ * is shared by both producers and committed with the matching payload.
  * One poll batch at a time per subscription also bounds queue growth.
  * No provider connection is held during this single database statement.
  *
@@ -33,16 +68,16 @@ function address(route) {
  */
 async function commitEventBatch(source, nextCursor, events, origin = 'poll') {
     await initDB();
-    const binding = address(source);
-    const batch = events.map(payload => encryptValue(JSON.stringify({ binding, payload }), source.organizationId ?? null));
+    const { sealed, keys } = sealBatch(source, events);
     const pushed = origin === 'push';
     const saved = await getOne(`
         WITH moved AS (
             UPDATE automation_event_subscriptions s
-            SET last_cursor = $4,
+            SET last_cursor = CASE WHEN $10 THEN s.last_cursor ELSE $4 END,
                 last_polled_at = CASE WHEN $10 THEN s.last_polled_at ELSE NOW() END,
                 last_push_at = CASE WHEN $10 THEN NOW() ELSE s.last_push_at END,
-                consecutive_failures = 0, error_notified_at = NULL
+                consecutive_failures = CASE WHEN $10 THEN s.consecutive_failures ELSE 0 END,
+                error_notified_at = CASE WHEN $10 THEN s.error_notified_at ELSE NULL END
             FROM automations a
             WHERE s.id = $1 AND s.user_id = $2 AND s.automation_id = $3
               AND a.id = s.automation_id AND a.user_id = s.user_id
@@ -51,20 +86,29 @@ async function commitEventBatch(source, nextCursor, events, origin = 'poll') {
               AND s.provider = $5 AND s.event_type = $6
               AND s.trigger_step_id IS NOT DISTINCT FROM $7::text
               AND s.filter_json IS NOT DISTINCT FROM $8::jsonb
-              AND s.last_cursor IS NOT DISTINCT FROM $9::text
+              AND ($10 OR s.last_cursor IS NOT DISTINCT FROM $9::text)
               AND ($10 OR NOT EXISTS (SELECT 1 FROM automation_event_deliveries d WHERE d.subscription_id = s.id))
             RETURNING s.id
+        ), submitted AS (
+            SELECT moved.id, p.payload, p.fingerprint, p.ordinal FROM moved
+            CROSS JOIN unnest($12::text[], $13::text[]) WITH ORDINALITY AS p(payload, fingerprint, ordinal)
+        ), accepted AS (
+            INSERT INTO automation_event_receipts (subscription_id, fingerprint)
+            SELECT id, fingerprint FROM submitted WHERE fingerprint IS NOT NULL
+            ON CONFLICT (subscription_id, fingerprint) DO UPDATE SET received_at = NOW()
+            WHERE automation_event_receipts.received_at <= NOW() - INTERVAL '48 hours'
+            RETURNING fingerprint
         ), queued AS (
             INSERT INTO automation_event_deliveries (subscription_id, sealed_payload)
-            SELECT moved.id, p.payload FROM moved
-            CROSS JOIN unnest($12::text[]) WITH ORDINALITY AS p(payload, ordinal)
-            ORDER BY p.ordinal
+            SELECT id, payload FROM submitted p
+            WHERE p.fingerprint IS NULL OR EXISTS (SELECT 1 FROM accepted a WHERE a.fingerprint = p.fingerprint)
+            ORDER BY ordinal
             RETURNING id
         )
         SELECT id, (SELECT COUNT(*)::int FROM queued) AS queued FROM moved`,
     [source.id, source.userId, source.automationId, nextCursor, source.provider, source.eventType,
         source.triggerStepId ?? null, source.filter == null ? null : JSON.stringify(source.filter),
-        source.lastCursor ?? null, pushed, source.organizationId ?? null, batch]);
+        source.lastCursor ?? null, pushed, source.organizationId ?? null, sealed, keys]);
     return saved ? { queued: Number(saved.queued) } : null;
 }
 
@@ -182,6 +226,15 @@ async function purgeExpiredEventDeliveries() {
         ) DELETE FROM automation_event_deliveries d USING expired WHERE d.id = expired.id`);
         total += rowCount || 0;
         if (!rowCount || rowCount < 1000) break;
+    }
+    for (let batch = 0; batch < 20; batch++) {
+        const { rowCount } = await run(`WITH old AS (
+             SELECT subscription_id, fingerprint FROM automation_event_receipts
+              WHERE received_at <= NOW() - INTERVAL '48 hours'
+              ORDER BY received_at LIMIT 2000 FOR UPDATE SKIP LOCKED
+        ) DELETE FROM automation_event_receipts r USING old
+            WHERE r.subscription_id = old.subscription_id AND r.fingerprint = old.fingerprint`);
+        if (!rowCount || rowCount < 2000) break;
     }
     return total;
 }

@@ -14,6 +14,7 @@
 const { test } = require('node:test');
 const assert = require('assert');
 
+const executeCalls = [];
 const storePath = require.resolve('../stores/automationStore');
 const SUBS = [
     { id: 'sub-primary', automationId: 'auto-1', userId: 'user-1', filter: null, triggerStepId: 'trg1' },
@@ -24,19 +25,13 @@ require.cache[storePath] = {
     id: storePath, filename: storePath, loaded: true,
     exports: {
         getSubscriptionsForProvider: async () => SUBS,
-        getAutomation: async (id) => ({ id, isActive: true, isDraft: false }),
+        commitEventBatch: require('../testUtils/observedPush.mts').observePush((automation, opts) => {
+            executeCalls.push({ automationId: automation.id, opts });
+        }),
     },
 };
 
-const runnerPath = require.resolve('../core/automationRunner');
-const executeCalls = [];
-require.cache[runnerPath] = {
-    id: runnerPath, filename: runnerPath, loaded: true,
-    exports: {
-        executeAutomation: async (automation, opts) => { executeCalls.push({ automationId: automation.id, opts }); return { id: `run-${automation.id}` }; },
-    },
-};
-
+require('./triggerBus/dispatch')._setDepsForTests({ wakeWorker: async () => {} });
 const { dispatchEvent, dispatchToSubscription } = require('./triggerBus/dispatch');
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -69,7 +64,7 @@ test('dispatchToSubscription forwards the given subscription\'s triggerStepId', 
 
 test('payload fields cannot change the event identity passed to the runner', async () => {
     executeCalls.length = 0;
-    dispatchToSubscription(SUBS[0], { provider: 'gmail', event: 'mail.new', payload: { provider: 'other', event: 'other', marker: 1 } });
+    await dispatchToSubscription(SUBS[0], { provider: 'gmail', event: 'mail.new', payload: { provider: 'other', event: 'other', marker: 1 } });
     await tick();
     assert.deepStrictEqual(executeCalls.map(c => c.opts.triggerPayload), [{ provider: 'gmail', event: 'mail.new', marker: 1 }]);
 });

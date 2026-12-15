@@ -140,3 +140,11 @@ test('push candidates are scoped to the live definition and the actual account i
     assert.deepStrictEqual(await select('blue', 'anna'), []);
     assert.deepStrictEqual(await select('red', 'bo'), []);
 });
+
+test('Nextcloud Mail reconciles gaps even when newer pushes keep arriving', async () => {
+    for (const [i, minutes] of [null, 1, 14, 16].entries()) {
+        await seed(String(i), { mode: 'webhook', pushedMinutesAgo: 1, polledMinutesAgo: minutes });
+    }
+    await pg.exec("UPDATE automation_event_subscriptions SET provider = 'nextcloud'");
+    assert.deepStrictEqual(await due(), ['0', '3']);
+});

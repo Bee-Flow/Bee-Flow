@@ -134,7 +134,7 @@ async function pollSubscription(sub, session, handler) {
     if (!allowed) return markPollFailure(sub, 'integration no longer available');
     if (sub.coworkScheduleId) {
         for (const payload of await handler(sub, session)) {
-            dispatchToSubscription(sub, { provider: sub.provider, event: sub.eventType, payload });
+            await dispatchToSubscription(sub, { provider: sub.provider, event: sub.eventType, payload });
         }
         await automationStore.updateSubscription(sub.id, { lastPolledAt: new Date().toISOString() });
         return automationStore.resetSubscriptionFailures(sub.id);

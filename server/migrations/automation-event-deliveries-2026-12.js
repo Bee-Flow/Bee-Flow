@@ -20,6 +20,14 @@ async function up({ exec = sql => require('../db').exec(sql) } = {}) {
         CREATE INDEX IF NOT EXISTS idx_automation_delivery_due ON automation_event_deliveries(available_at, id);
         CREATE INDEX IF NOT EXISTS idx_automation_delivery_age ON automation_event_deliveries(queued_at, id);
         CREATE INDEX IF NOT EXISTS idx_automation_delivery_stream ON automation_event_deliveries(subscription_id, id);
+
+        CREATE TABLE IF NOT EXISTS automation_event_receipts (
+            subscription_id TEXT NOT NULL REFERENCES automation_event_subscriptions(id) ON DELETE CASCADE,
+            fingerprint TEXT NOT NULL,
+            received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (subscription_id, fingerprint)
+        );
+        CREATE INDEX IF NOT EXISTS idx_automation_receipt_age ON automation_event_receipts(received_at);
     `);
 }
 
