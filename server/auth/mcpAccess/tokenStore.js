@@ -16,7 +16,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { badRequest } = require('../../shared/httpErrors');
+const { badRequest, conflict } = require('../../shared/httpErrors');
 const { normalizeScopes } = require('./scopes');
 const { parseCidrList } = require('./ipMatch');
 const log = require('../../telemetry/log');
@@ -73,7 +73,7 @@ function normalizeExpiry(expiresAt, now) {
  *
  * @param {{ userId: string, orgId?: string|null, name: string, scopes: unknown,
  *           ipAllowlist?: unknown, expiresAt?: string|Date|null, now?: number }} input
- * @returns {Promise<{ token: string, record: object }>}
+ * @returns {Promise<{ token: string, record: NonNullable<ReturnType<typeof import('../../stores/mcpTokenStore').toRecord>> }>}
  * @throws {import('../../shared/httpErrors').HttpError} 400 on invalid input
  */
 async function createToken({ userId, orgId = null, name, scopes, ipAllowlist, expiresAt, now = Date.now() }) {
@@ -127,6 +127,22 @@ async function setTokenEnabled(userId, id, enabled) {
     return record;
 }
 
+// The stored record contains no plaintext token. Change only the access
+// policy, including when a token has been temporarily switched off.
+async function updateTokenAccess(userId, id, previous, next) {
+    const scopes = normalizeScopes(next.scopes);
+    const ipAllowlist = parseCidrList(next.ipAllowlist);
+    const record = await repo().updateAccess(id, userId, previous, { scopes, ipAllowlist });
+    if (record) return record;
+    const existing = (await listTokens(userId)).find(t => t.id === id);
+    if (!existing) return null;
+    if (existing.revokedAt) throw badRequest('token_revoked', 'A revoked token cannot be edited.');
+    if (existing.expiresAt && Date.parse(existing.expiresAt) <= Date.now()) {
+        throw badRequest('token_expired', 'An expired token cannot be edited.');
+    }
+    throw conflict('token_changed', 'The permissions changed. Reopen this token to review them.');
+}
+
 /**
  * Resolve a presented token string to its record, or null. A revoked or
  * expired token IS returned (the gate names the reason in its log); a wrong
@@ -176,6 +192,7 @@ module.exports = {
     listTokens,
     revokeToken,
     setTokenEnabled,
+    updateTokenAccess,
     findByPresented,
     getTokenById,
     touchLastUsed,

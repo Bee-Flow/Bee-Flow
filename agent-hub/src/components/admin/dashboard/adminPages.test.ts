@@ -117,7 +117,7 @@ describe('foldAdminPages: the server side', () => {
             'AI & agents: AI configuration, System agents',
             'Identity & access: Organisations, Roles & permissions, Sign-in & SSO, Guardrail library',
             'Connections: Platform services, MCP servers, Nextcloud instances',
-            'Platform: Licence & features, Modules, Server settings, Appearance, Languages',
+            'Platform: Licence & features, Modules, Server settings, MCP access, Appearance, Languages',
             'Operations: Support inbox, Subscriptions',
             'Website: Product Website, Website Analytics, Release Notes',
         ]);

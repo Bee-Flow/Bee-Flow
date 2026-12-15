@@ -25,12 +25,16 @@ function data(settings = [images, icons, requests, score], revision = 1): Server
 }
 
 function mount(...responses: [unknown, number?][]) {
+    return mountPanel(false, ...responses);
+}
+
+function mountPanel(mcp: boolean, ...responses: [unknown, number?][]) {
     const fetch = vi.fn(async (_url: string, _init?: RequestInit) => {
         const [body, status = 200] = responses.shift() ?? [data()];
         return Response.json(await body, { status });
     });
     vi.stubGlobal('fetch', fetch);
-    render(withQueryClient(<ServerSettingsPanel />));
+    render(withQueryClient(<ServerSettingsPanel mcp={mcp} />));
     return {
         user: userEvent.setup(),
         writes: () => fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH')
@@ -74,6 +78,41 @@ const chat = [requests, ...['IMAGE_GEN_RPM', 'CHAT_DRAFT_FILE_RPM'].map(name =>
 const basicRows = [...features, paper, ...files, ...chat, { ...images, environment: null }, icons];
 const radio = (name: string) => screen.getByRole('radio', { name });
 const general = async (user: User) => user.click(await screen.findByRole('tab', { name: /General/ }));
+
+describe('Server MCP access', () => {
+    const servers = ['INTEGRATIONS', 'STUDIO', 'AUTOMATION', 'CMS'].map((name, i) =>
+        row(name + '_MCP_ENABLED', { group: 'mcpAccess', kind: 'switch', defaultValue: Number(!i), max: 1 }));
+
+    it('saves only selected servers and restores the installation value', async () => {
+        const studio = { ...servers[1], override: 1, active: 1 };
+        const { user, writes } = mountPanel(true, [data([...servers, ...basicRows])],
+            [data([servers[0], studio, ...servers.slice(2)], 2)], [data(servers, 3)]);
+        expect(await screen.findByRole('switch', { name: 'Integrations' })).toBeChecked();
+        expect(screen.getAllByRole('switch').filter(el => !el.closest('details'))).toHaveLength(3);
+        expect(screen.getByText('Website editor (CMS)')).not.toBeVisible();
+        await user.click(screen.getByText('Advanced'));
+        expect(screen.getByRole('switch', { name: 'Website editor (CMS)' })).not.toBeChecked();
+        expect(screen.getByRole('link', { name: /IP addresses/ })).toHaveAttribute('href', '/app/admin/organisation/mcp-access');
+        expect(screen.getByRole('link', { name: /my MCP tokens/ })).toHaveAttribute('href', '/app/settings/security#mcp-tokens');
+        await user.click(screen.getByRole('switch', { name: 'Build apps in App Studio' }));
+        expect(writes()).toHaveLength(0);
+        await user.click(await button('Save changes'));
+        expect(await screen.findByText('Changes saved.')).toBeVisible();
+        await user.click(await button(/Restore original values for Build apps/));
+        await user.click(await button('Save changes'));
+        await screen.findByText('Changes saved.');
+        expect(writes()).toMatchObject([
+            { revision: 1, changes: [{ name: studio.name, value: 1 }] },
+            { revision: 2, changes: [{ name: studio.name, value: null }] },
+        ]);
+    });
+
+    it('explains why an older server offers no switches', async () => {
+        mountPanel(true, [data(basicRows)]);
+        expect(await screen.findByText(/Update the server/)).toBeVisible();
+        expect(screen.queryByRole('switch')).toBeNull();
+    });
+});
 
 describe('General settings', () => {
     it('shows only six controls and sends a single reviewed batch, including switches and a paper choice', async () => {

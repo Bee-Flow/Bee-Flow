@@ -8,13 +8,14 @@ import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
 import { tabId, tabPanelId, Tabs } from '@/ui/Tabs';
 import { Advanced, start, type Criteria } from './Advanced';
+import { McpAccessPanel } from './McpAccessPanel';
 import { Basics } from './Basics';
 import { catalogue, type Item } from './catalogue';
 import { SettingEditor } from './SettingEditor';
 import { useBasicSettings } from './useBasicSettings';
 
 type View = 'basic' | 'advanced';
-interface LoadedProps {
+export interface LoadedProps {
     data: ServerSettings;
     refresh: () => Promise<ServerSettings | undefined>;
     refreshing: boolean;
@@ -98,13 +99,14 @@ function LoadedPanel(props: LoadedProps) {
     );
 }
 
-export default function ServerSettingsPanel() {
+export default function ServerSettingsPanel({ mcp = false }: { mcp?: boolean }) {
     const { t } = useTranslation();
     const query = useServerSettings();
     if (query.isPending) return <Spinner label={t('server_settings.loading')} />;
     if (!query.data) return <Banner tone="danger" message={t('server_settings.load_error')}
         action={<Button onClick={() => void query.refetch()}>{t('server_settings.retry')}</Button>} />;
-    return <LoadedPanel data={query.data} failed={query.isRefetchError} refreshing={query.isFetching}
+    const Panel = mcp ? McpAccessPanel : LoadedPanel;
+    return <Panel data={query.data} failed={query.isRefetchError} refreshing={query.isFetching}
         refresh={async () => {
             const result = await query.refetch();
             return result.isSuccess ? result.data : undefined;

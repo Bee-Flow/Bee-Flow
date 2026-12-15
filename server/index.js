@@ -400,39 +400,8 @@ function mountWorkspaces({ app }) {
     // running automation. Mounted on its own path, not under /api/automation, whose
     // route table is frozen by automation.routetable.test.js.
     app.use('/api/datatables', requireModule('automation'), requireAuthedUser, requireLicenseFeature('automations'), requireTraining('datatables'), require('./routes/datatables'));
-    // App Studio over MCP — the builder toolset for an external coding agent, so a
-    // customer app can be authored against a live instance instead of shipped as a
-    // template module in a new image. FULLY GATED: without STUDIO_MCP_ENABLED=1 the
-    // path does not exist and the module is never loaded. Mounted BEFORE /mcp so
-    // the more specific path wins regardless of Express match order.
-    const studioMcp = require('./appStudio/mcpBuilder');
-    if (studioMcp.isEnabled()) {
-        app.use('/mcp/studio', require('./routes/mcpStudio'));
-        log.info('[Server] App Studio MCP endpoint mounted at /mcp/studio (STUDIO_MCP_ENABLED=1).');
-    }
-    // Automations over MCP — the same story for the automation builder, so an automation
-    // can be authored against a live instance instead of driven turn by turn
-    // through the chat builder. Same gating shape as the Studio endpoint above:
-    // without AUTOMATION_MCP_ENABLED=1 the path does not exist and the module is
-    // never loaded. Also mounted BEFORE /mcp so the more specific path wins.
-    const automationMcp = require('./automation/mcpBuilder');
-    if (automationMcp.isEnabled()) {
-        app.use('/mcp/automations', require('./routes/mcpAutomations'));
-        log.info('[Server] Automations MCP endpoint mounted at /mcp/automations (AUTOMATION_MCP_ENABLED=1).');
-    }
-    // The product website (CMS) over MCP — edit pages, header/footer, translations,
-    // upload local media, screenshot and (with the cms.publish scope) publish from an
-    // external coding agent. Same gating shape: without CMS_MCP_ENABLED=1 the path
-    // does not exist and the module is never loaded. Also mounted BEFORE /mcp.
-    const cmsMcp = require('./cms/mcp');
-    if (cmsMcp.isEnabled()) {
-        app.use('/mcp/cms', require('./routes/mcpCms'));
-        log.info('[Server] CMS MCP endpoint mounted at /mcp/cms (CMS_MCP_ENABLED=1).');
-    }
-    // Bee Flow AS an MCP server. Deliberately NOT under /api: MCP clients are
-    // configured with a bare URL, and the endpoint authenticates with its own
-    // Bearer token rather than a session cookie (see routes/mcpServer.js).
-    app.use('/mcp', require('./routes/mcpServer'));
+    // External MCP clients use a bearer token on a bare URL, outside /api.
+    app.use('/mcp', require('./routes/mcpEndpoints'));
     // Nextcloud Task Processing execution. Machine-to-machine: authenticated by
     // the connector's tenant-key HMAC, not a session (see the route's header).
     app.use('/api/nextcloud/task-processing', require('./routes/nextcloudTaskProcessing'));

@@ -13,4 +13,11 @@ const features = [
     choice('DOCUMENT_PAGE_SIZE', 'A4', ['A4', 'Letter']),
 ];
 
-export const settings = compile({ features, ...workspace, ...automation, ...studio, ...analytics });
+const mcpAccess = [
+    flag('INTEGRATIONS_MCP_ENABLED', true, ['0', '1']),
+    flag('STUDIO_MCP_ENABLED', false, ['0', '1']),
+    flag('AUTOMATION_MCP_ENABLED', false, ['0', '1']),
+    flag('CMS_MCP_ENABLED', false, ['0', '1']),
+];
+
+export const settings = compile({ features, mcpAccess, ...workspace, ...automation, ...studio, ...analytics });

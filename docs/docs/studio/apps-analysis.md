@@ -121,7 +121,7 @@ owner's identity. Check who can see any reports or records that later steps crea
 
 ## Set up the analysis through MCP
 
-An operator can enable [Studio MCP](./apps-mcp.md) with `STUDIO_MCP_ENABLED=1`.
+A platform administrator can enable [Studio MCP](./apps-mcp.md) under **Admin → Server → MCP access**.
 The app owner needs the Studio entitlement, app management permission and the
 corresponding MCP scope. Start with `studio_list_apps` and `app_get_data_model`.
 For a read-only check call `app_preview_analysis` with these example arguments,

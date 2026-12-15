@@ -32,12 +32,12 @@
  * version and reports a conflict) and there is no server-side session to expire
  * mid-build.
  *
- * GATING — see routes/mcpStudio.js for the mount. This module is inert unless
- * STUDIO_MCP_ENABLED=1: isEnabled() is the single predicate both the route and
- * the tests read.
+ * Token creation and routes/mcpEndpoints.js share the live server switch.
  */
 
 'use strict';
+
+const { settingValue } = require('../config/serverSettings/current.mts');
 
 const {
     TOOL_SCHEMAS,
@@ -51,16 +51,9 @@ const { emptyDefinition } = require('./componentSpecs');
 const log = require('../telemetry/log');
 const { STUDIO_TOOLS } = require('./mcpStudioTools');
 
-// ── The gate ────────────────────────────────────────────────────────────────
-//
-// Module-local predicate + conditional mount, the house pattern (compare
-// services/webpageRuntimeManager.js isEnabled() / index.js). Strict '1' rather
-// than a truthiness helper: this endpoint writes to a user's apps with a static
-// token, so it should be switched on by someone who meant to, not by an empty
-// string or a stray "false" that a tolerant parser waves through.
-
+// Preserve strict opt-in for existing installations.
 function isEnabled() {
-    return process.env.STUDIO_MCP_ENABLED === '1';
+    return settingValue('STUDIO_MCP_ENABLED') === '1';
 }
 
 // ── Tool surface ────────────────────────────────────────────────────────────

@@ -3977,6 +3977,13 @@ export interface ApiOperations {
     }>;
     'PATCH /api/mcp-tokens/{id}': Op<{ id: string | number }, UndeclaredQuery, {
         enabled: boolean;
+    } | {
+        ipAllowlist: Array<string>;
+        previous: {
+            ipAllowlist: Array<string>;
+            scopes: Record<string, unknown>;
+        };
+        scopes: Record<string, unknown>;
     }>;
     'DELETE /api/mcp-tokens/{id}': Op<{ id: string | number }>;
     'GET /api/me/files': Op<NoParams, {

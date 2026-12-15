@@ -11,11 +11,9 @@
  * cms/mcp/dispatch.js; the operator's view: docs/docs/studio/cms-mcp.md.
  *
  * ── Gate ────────────────────────────────────────────────────────────────────
- * Off unless CMS_MCP_ENABLED=1: index.js only requires and mounts this file when
- * cms/mcp isEnabled(), so on a default install the path does not exist. Behind
- * the flag, all of these must pass:
+ * All access checks must pass.
  *
- *   1. CMS_MCP_ENABLED=1                              (operator)
+ *   1. Server enabled in routes/mcpEndpoints.js      (platform admin)
  *   2. the shared MCP access gate with the `cms` scope (auth/mcpAccess: token,
  *      account state, org policy, IP allow-lists, rate limit)
  *   3. the same admin test the CMS REST routes use    (cmsShared.canAdminCms)

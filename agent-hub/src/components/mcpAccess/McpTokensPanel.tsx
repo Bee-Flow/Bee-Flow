@@ -19,6 +19,7 @@ const fmtDate = (iso: string) => new Date(iso).toLocaleDateString();
 
 interface TokenRowProps {
     token: McpTokenRecord;
+    onEdit: (token: McpTokenRecord) => void;
     onRevoke: (token: McpTokenRecord) => void;
     onToggle: (token: McpTokenRecord, enabled: boolean) => void;
     busy: boolean;
@@ -36,7 +37,7 @@ function tokenState(token: McpTokenRecord, eligibility?: McpEligibility) {
     return { revoked, expired, off, granted, lost };
 }
 
-function TokenRow({ token, onRevoke, onToggle, busy, eligibility }: TokenRowProps) {
+function TokenRow({ token, onEdit, onRevoke, onToggle, busy, eligibility }: TokenRowProps) {
     const { t } = useTranslation();
     const serverName = useServerName();
     const { revoked, expired, off, granted, lost } = tokenState(token, eligibility);
@@ -53,6 +54,12 @@ function TokenRow({ token, onRevoke, onToggle, busy, eligibility }: TokenRowProp
                 {!revoked && (
                     <Switch checked={!off} onChange={on => onToggle(token, on)}
                         label={t('mcp_access.tokens.switch_named', 'Token {name} on or off', { name: token.name })} />
+                )}
+                {!revoked && !expired && (
+                    <Button variant="secondary" size="sm" disabled={busy} onClick={() => onEdit(token)}
+                        aria-label={t('mcp_permissions.edit_named', { name: token.name })}>
+                        {t('mcp_permissions.edit')}
+                    </Button>
                 )}
                 {!revoked && (
                     <Button variant="secondary" size="sm" disabled={busy} onClick={() => onRevoke(token)}
@@ -104,10 +111,28 @@ function TokenRow({ token, onRevoke, onToggle, busy, eligibility }: TokenRowProp
     );
 }
 
-function PolicyNotice() {
+function TokenHeader({ eligibility, onCreate }: { eligibility?: McpEligibility; onCreate: () => void }) {
     const { t } = useTranslation();
+    const allDisabled = MCP_SERVERS.every(s => eligibility?.[s.id]?.reason === 'not_enabled');
+    const policyBlocked = eligibility?.policy.allowed === false;
     return (
-        <Banner tone="warning" message={t('mcp_access.tokens.policy_blocked', 'Your organisation does not allow you to use MCP, so you cannot create tokens.')} />
+        <>
+            <div className="flex items-start gap-3">
+                <KeyRound className="mt-0.5 size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                    <h3 id="mcp-tokens-title" className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('mcp_access.tokens.title', 'MCP tokens')}</h3>
+                    <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                        {t('mcp_access.tokens.intro', 'Give each MCP client, such as a desktop assistant, a code editor or a command-line agent, its own token, limited to the servers and tools you choose. Each token can be revoked on its own.')}
+                    </p>
+                </div>
+                <Button variant="primary" icon={Plus} disabled={policyBlocked || allDisabled} onClick={onCreate}>
+                    {t('mcp_access.tokens.create', 'Create token')}
+                </Button>
+            </div>
+
+            {policyBlocked && <Banner tone="warning" message={t('mcp_access.tokens.policy_blocked', 'Your organisation does not allow you to use MCP, so you cannot create tokens.')} />}
+            {!policyBlocked && allDisabled && <Banner message={t('server_settings.mcp.disabled')} />}
+        </>
     );
 }
 
@@ -122,7 +147,7 @@ export default function McpTokensPanel() {
     const query = useMcpTokensQuery();
     const revoke = useRevokeMcpToken();
     const setEnabled = useSetMcpTokenEnabled();
-    const [creating, setCreating] = useState(false);
+    const [editor, setEditor] = useState<McpTokenRecord | 'new' | null>(null);
 
     const onRevoke = async (token: McpTokenRecord) => {
         const ok = await confirm({
@@ -144,24 +169,10 @@ export default function McpTokensPanel() {
 
     const tokens = query.data?.tokens ?? [];
     const eligibility = query.data?.eligibility;
-    const policyBlocked = eligibility?.policy.allowed === false;
 
     return (
         <section aria-labelledby="mcp-tokens-title" className="flex flex-col gap-4">
-            <div className="flex items-start gap-3">
-                <KeyRound className="mt-0.5 size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                    <h3 id="mcp-tokens-title" className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('mcp_access.tokens.title', 'MCP tokens')}</h3>
-                    <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
-                        {t('mcp_access.tokens.intro', 'Give each MCP client, such as a desktop assistant, a code editor or a command-line agent, its own token, limited to the servers and tools you choose. Each token can be revoked on its own.')}
-                    </p>
-                </div>
-                <Button variant="primary" icon={Plus} disabled={policyBlocked} onClick={() => setCreating(true)}>
-                    {t('mcp_access.tokens.create', 'Create token')}
-                </Button>
-            </div>
-
-            {policyBlocked && <PolicyNotice />}
+            <TokenHeader eligibility={eligibility} onCreate={() => setEditor('new')} />
 
             {query.data?.legacy.exists && (
                 <div className={ALERT_INFO} role="note">
@@ -194,13 +205,13 @@ export default function McpTokensPanel() {
 
             {tokens.length > 0 && (
                 <ul className="m-0 list-none divide-y divide-[var(--ui-border)] rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-0">
-                    {tokens.map(tok => <TokenRow key={tok.id} token={tok} onRevoke={onRevoke} onToggle={onToggle} busy={revoke.isPending} eligibility={eligibility} />)}
+                    {tokens.map(tok => <TokenRow key={tok.id} token={tok} onEdit={setEditor} onRevoke={onRevoke} onToggle={onToggle} busy={revoke.isPending} eligibility={eligibility} />)}
                 </ul>
             )}
 
             {revoke.isError && <Banner tone="danger" message={revoke.error.message} />}
 
-            {creating && <McpTokenCreateModal onClose={() => setCreating(false)} />}
+            {editor && <McpTokenCreateModal token={editor === 'new' ? undefined : editor} onClose={() => setEditor(null)} />}
             {confirmDialog}
         </section>
     );

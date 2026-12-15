@@ -177,6 +177,7 @@ const PANELS: Record<string, Panel> = {
     support: { render: (p) => <SupportInboxPanel view={p.adminPath.seg2 ?? ''} item={seg(p.adminPath.seg3)} />, frame: FILL_INSET },
     licenses: { render: (p) => <LicensePage section={p.adminPath.seg2} />, frame: SETTINGS },
     modules: { render: () => <ModulesPanel />, frame: WIDE },
+    'server-mcp-access': { render: () => <ServerSettingsPanel mcp />, frame: SETTINGS },
     'server-settings': { render: () => <ServerSettingsPanel />, frame: SETTINGS },
     appearance: { render: (p) => <AppearancePanel section={p.adminPath.seg2 === 'icon-packs' ? 'icon-packs' : 'look'} />, frame: (section) => (section === 'icon-packs' ? FILL_INSET : SETTINGS) },
     languages: { render: (p) => <LanguagesPanel locale={seg(p.adminPath.seg2)} section={seg(p.adminPath.seg3)} />, frame: FILL_INSET },

@@ -17,12 +17,9 @@
  * answers in the same words.
  *
  * ── Gate ────────────────────────────────────────────────────────────────────
- * Off unless AUTOMATION_MCP_ENABLED=1. index.js only requires and mounts this
- * file when automation/mcpBuilder.isEnabled() says so, so on a default install
- * the path does not exist and the module is never even loaded. Three more gates
- * sit behind it, and all four must pass:
+ * All access checks must pass.
  *
- *   1. AUTOMATION_MCP_ENABLED=1                      (operator, this file)
+ *   1. Server enabled in routes/mcpEndpoints.js      (platform admin)
  *   2. a valid `bfmcp.…` bearer token                (per user, mcpServer.js)
  *   3. the `automations` beta feature for that user  (entitlements)
  *   4. the automation is owned by that user             (per automation, mcpBuilder.js)
@@ -35,13 +32,8 @@
  * the product.
  *
  * ── Token ───────────────────────────────────────────────────────────────────
- * Deliberately the SAME token as /mcp and /mcp/studio
- * (`bfmcp.<base64url(userId)>.<64 hex>`, minted by routes/mcpServerTokens.js or
- * server/scripts/mint-mcp-token.js). A third token type would mean a third
- * secret to rotate and a third way to get revocation wrong, for no gain: every
- * endpoint already grants exactly what that one user can do, and the surfaces
- * are separated by their env flags and entitlement checks, not by the
- * credential.
+ * Named tokens need the automations scope. Check existing legacy tokens
+ * before enabling access as they can also grant write access to owners.
  *
  * ── Wiring it up ────────────────────────────────────────────────────────────
  *   claude mcp add --transport http beeflow-automations \

@@ -17,15 +17,14 @@ default.
 
 ## Turning it on
 
-Set the flag on the API server:
+As a platform administrator, open **Admin → Server → MCP access**, enable
+**Advanced → Website editor (CMS)** and save. This applies to every organisation.
+Check existing tokens before enabling access, including legacy tokens.
+Turning access off blocks new requests and keeps tokens intact.
 
-```bash
-CMS_MCP_ENABLED=1
-```
-
-While the variable is unset the route is never mounted and the module is never
-loaded, so `/mcp/cms` simply does not exist. Only the exact value `1` switches it
-on.
+For installations managed through the environment, `CMS_MCP_ENABLED=1`
+enables this endpoint. A saved dashboard value takes precedence. Reset it
+to use the installation setting again.
 
 ## Creating a token
 
@@ -344,7 +343,7 @@ user may make 60 analytics calls per 10 minutes.
 
 All of these must pass:
 
-1. `CMS_MCP_ENABLED=1` on the server.
+1. The platform administrator has enabled this server under **MCP access**.
 2. A valid token that carries the `cms` server, from an address both its own IP list
    and the organisation's [MCP access policy](automations-mcp.md#organisation-policy)
    allow.

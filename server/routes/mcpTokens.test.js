@@ -39,6 +39,14 @@ tokenStore._test.setRepo({
         const { secretHash, ...record } = row;
         return record;
     },
+    async updateAccess(id, userId, previous, next) {
+        const row = rows.get(id);
+        if (!row || row.userId !== userId || row.revokedAt) return null;
+        if (!require('node:util').isDeepStrictEqual(previous, { scopes: row.scopes, ipAllowlist: row.ipAllowlist })) return null;
+        Object.assign(row, next);
+        const { secretHash, ...record } = row;
+        return { ...record, enabled: !row.disabledAt };
+    },
     async setEnabled(userId, id, enabled) {
         const row = rows.get(id);
         if (!row || row.userId !== userId) return null;
@@ -337,11 +345,53 @@ test('PATCH of a revoked token is a 400 token_revoked', async () => {
     assert.equal(audits.length, 0);
 });
 
-test('PATCH takes only a boolean enabled', async () => {
+test('PATCH rejects missing, ambiguous or invalid fields', async () => {
     const { body } = await create({ name: 'x', scopes: { studio: { level: 'read' } } });
     for (const bad of [undefined, {}, { enabled: 'yes' }, { enabled: false, name: 'y' }, { revokedAt: null }]) {
         const res = await patch(body.record.id, bad);
         assert.equal(res.status, 400, `${JSON.stringify(bad)} -> ${res.status}`);
     }
     assert.equal((await api.call('PATCH', `/api/mcp-tokens/${body.record.id}`, { user: null, body: { enabled: false } })).status, 401);
+});
+
+async function permissionEdit() {
+    const previous = { scopes: { automations: { level: 'read' } }, ipAllowlist: [] };
+    const { body } = await create({ ...previous, name: 'Runner' });
+    const change = {
+        previous, scopes: { automations: { level: 'write', run: true } }, ipAllowlist: ['203.0.113.8'],
+    };
+    return { id: body.record.id, change };
+}
+
+test('permission updates keep the token secret, audit the change, and reject stale edits', async () => {
+    const { id, change } = await permissionEdit();
+    const hash = rows.get(id).secretHash;
+    const edited = await patch(id, change);
+    assert.equal(edited.status, 200, edited.text);
+    assert.deepEqual(edited.body.record.scopes, change.scopes);
+    assert.deepEqual(edited.body.record.ipAllowlist, change.ipAllowlist);
+    assert.equal(rows.get(id).secretHash, hash);
+    assert.deepEqual(Object.keys(edited.body), ['record']);
+    assert.equal('secretHash' in edited.body.record, false);
+    assert.deepEqual(audits.at(-1), ['mcp.token.permissions', 'mcp_token', id, 'alice', change.previous,
+        { scopes: change.scopes, ipAllowlist: change.ipAllowlist }, 'org1']);
+    assert.equal((await patch(id, { ...change, ipAllowlist: [] })).status, 409);
+    assert.deepEqual(rows.get(id).ipAllowlist, change.ipAllowlist);
+});
+
+test('editing requires ownership, recent sign-in, a valid scope, eligibility and organisation approval', async () => {
+    const { id, change } = await permissionEdit();
+    assert.equal((await patch(id, change, BOB)).status, 404);
+    const stale = await staleApi.call('PATCH', '/api/mcp-tokens/' + id, { user: ALICE, body: change });
+    assert.equal(stale.body.code, 'reauth_required');
+    for (const extra of [{ enabled: true }, { expiresAt: null }, { ipAllowlist: ['invalid'] },
+        { scopes: {} }, { scopes: { automations: { level: 'read', run: true } } }]) {
+        assert.equal((await patch(id, { ...change, ...extra })).status, 400);
+    }
+    for (const denied of [{ policy: { allowed: false } }, { automations: { available: false, reason: 'not_enabled' } }]) {
+        mcpTokensRouter._test.setEligibility(eligibleWith(denied));
+        assert.equal((await patch(id, change)).status, 403);
+    }
+    assert.deepEqual(rows.get(id).scopes, change.previous.scopes);
+    assert.equal(audits.length, 1);
 });

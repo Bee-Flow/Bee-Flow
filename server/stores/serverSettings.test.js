@@ -177,3 +177,23 @@ test('closed choices and switches use the existing spelling, defaults and preced
     assert.equal(documentPageSize().name, 'A4');
     assert.equal(normalizeOrgPolicy(null).autoAllowed, true);
 });
+
+test('MCP switches retain strict install defaults and support live overrides and reset', async t => {
+    environment(t, {
+        INTEGRATIONS_MCP_ENABLED: undefined, STUDIO_MCP_ENABLED: '1',
+        AUTOMATION_MCP_ENABLED: 'true', CMS_MCP_ENABLED: ' 1',
+    });
+    const { store, save } = fixture();
+    await loadAtBoot(store);
+    const initial = [true, true, false, false];
+    const rows = (await readSettings(store)).settings.filter(s => s.group === 'mcpAccess');
+    const enabled = () => rows.map(s => (settingValue(s.name) || String(s.defaultValue)) === '1');
+    assert.deepEqual(rows.map(s => Boolean(s.environment ?? s.defaultValue)), initial);
+    assert.deepEqual(enabled(), initial);
+    await save(0, Object.fromEntries(rows.map((s, i) => [s.name, Number(!initial[i])])));
+    assert.deepEqual(enabled(), [false, false, true, true]);
+    await loadAtBoot(store);
+    assert.deepEqual(enabled(), [false, false, true, true]);
+    await save(1, Object.fromEntries(rows.map(s => [s.name, null])));
+    assert.deepEqual(enabled(), initial);
+});

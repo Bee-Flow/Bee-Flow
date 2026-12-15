@@ -21,16 +21,14 @@ It is off by default and has to be switched on deliberately.
 
 ## Turning it on
 
-Set the flag on the API server:
+As a platform administrator, open **Admin → Server → MCP access**, enable
+**Build automations** and save. This applies to every organisation.
+Check existing tokens before enabling access, including legacy tokens.
+Turning access off blocks new requests and keeps tokens intact.
 
-```bash
-AUTOMATION_MCP_ENABLED=1
-```
-
-In the Docker stacks it is passed through already — put it in your `.env` and
-recreate the server container. While the variable is unset the route is never
-mounted and the module is never loaded, so `/mcp/automations` simply does not
-exist.
+For installations managed through the environment, `AUTOMATION_MCP_ENABLED=1`
+enables this endpoint. A saved dashboard value takes precedence. Reset it
+to use the installation setting again.
 
 Then create a token for the user whose automations you want to edit. In Bee Flow
 open **Settings → Account → Sign-in and security → Advanced → MCP tokens**, give the token a name, tick the `automations`
@@ -39,6 +37,11 @@ restrict it to specific tools, to a list of IP ranges, or give it an expiry. The
 token is shown **once**; revoke it from the same list. Several named tokens can
 exist side by side, so each editor or CI job gets its own and can be revoked on
 its own.
+
+Select **Edit permissions** beside a named token to change its servers, access
+levels, tools or IP restrictions. Sign in again if prompted. Changes apply to
+every client using this token on its next request. The secret and expiry stay
+the same. To prevent access altogether, switch the token off or revoke it.
 
 The older single token from `scripts/mint-mcp-token.js --email you@example.com`
 still works (it is what the mobile app and the Nextcloud assistant use). It has
@@ -114,15 +117,17 @@ in-product SSE route and there is no turn here to implement it against:
 ## Finalise is not activate
 
 `builder_finalize` takes an automation out of draft. It does **not** switch it on.
-Activation stays a human decision made in the product, and that is deliberate: a
-live automation sends real mail and writes to real systems. An agent can hand you
-something finished; it cannot start it.
+Activate the automation in Bee Flow yourself. To let a client start an active
+automation, select **May start automation runs** on its named token. If the
+token only has read access, confirm that it may also write. If you limit the
+tools, include `automations_run`. Save the permissions. A run can send mail
+and change data in connected systems.
 
 ## Access control
 
 Four independent gates, all of which must pass:
 
-1. `AUTOMATION_MCP_ENABLED=1` on the server — the operator's switch.
+1. The platform administrator has enabled this server under **MCP access**.
 2. A valid bearer token (`bfmcp_…`, or a legacy `bfmcp.…`) — resolves to exactly one
    active Bee Flow user, carries the `automations` server in its scope, and comes
    from an address its own IP list and the organisation policy allow. Read-level

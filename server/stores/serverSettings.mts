@@ -131,7 +131,8 @@ function describe(spec: Setting, saved: Snapshot) {
     const primary = spec.options?.[0] === 'false' ? input : input?.trim();
     const alias = primary ? undefined : legacyNames.get(spec.name);
     const raw = alias ? process.env[alias]?.trim() : primary;
-    const number = environmentValue(spec, raw);
+    // MCP has always required the exact literal '1', including whitespace.
+    const number = spec.group === 'mcpAccess' && input ? Number(input === '1') : environmentValue(spec, raw);
     const environment = accepts(spec, number) ? number : null;
     const override = saved.values[spec.name] ?? null;
     const active = activeOverride(spec.name) ?? null;

@@ -118,3 +118,23 @@ test('touch stamps last_used_at on that token only', async () => {
     assert.ok(rows.find((r) => r.id === a.id).last_used_at);
     assert.equal(rows.find((r) => r.id === b.id).last_used_at, null);
 });
+
+test('editing permissions changes only access, enforces ownership and rejects stale or inactive records', async () => {
+    const auth = require('../auth/mcpAccess/tokenStore');
+    const previous = { scopes: { studio: { level: 'read' } }, ipAllowlist: [] };
+    const { token: secret, record } = await auth.createToken({ userId: 'owner', name: 'Editor', ...previous });
+    const next = { scopes: { automations: { level: 'write', run: true } }, ipAllowlist: ['203.0.113.7'] };
+    const { id } = record;
+    assert.equal(await store.updateAccess(id, 'other', previous, next), null);
+    await store.setEnabled('owner', id, false);
+    const saved = await auth.updateTokenAccess('owner', id, previous, next);
+    assert.equal(saved.enabled, false);
+    assert.deepEqual(await auth.findByPresented(secret), saved);
+    assert.deepEqual(saved.scopes, next.scopes);
+    assert.deepEqual(saved.ipAllowlist, next.ipAllowlist);
+    assert.equal(await store.updateAccess(id, 'owner', previous, previous), null);
+    await store.revoke('owner', id);
+    await assert.rejects(auth.updateTokenAccess('owner', id, next, previous), { code: 'token_revoked' });
+    const expired = await token('owner', { ...previous, expiresAt: '2020-01-01' });
+    await assert.rejects(auth.updateTokenAccess('owner', expired.id, previous, next), { code: 'token_expired' });
+});

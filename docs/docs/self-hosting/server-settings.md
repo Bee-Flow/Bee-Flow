@@ -8,6 +8,8 @@ title: Server settings
 
 Platform administrators can open **Admin → Server → Server settings**. Changes affect every organisation on the server.
 
+For external assistants, open **Admin → Server → MCP access**. Integrations are on by default. Enable App Studio and Automations separately, or open **Advanced** for the website editor. Review existing tokens before enabling a server. Turning it off blocks requests and keeps tokens intact. Organisation policy, licence and token permissions still apply.
+
 **General** has six controls for meeting notes, document templates, paper size, file size limits, chat usage and web search results. The limits below a choice update as you select it. Expand the change summary to compare individual values and check which ones need a restart. Save to apply the selected changes together or cancel to discard them.
 
 A **Custom** label means that the saved values differ from the available choices. They stay in place until you change that control. Use the sliders beside a group to adjust its limits individually.
@@ -31,6 +33,15 @@ The dashboard also lists names used by the deployment, supporting services, desk
 | `ENABLE_MEETING_NOTES` | Meeting notes | true | false / true | Next use |
 | `ENABLE_TEMPLATES` | Templates | true | false / true | Next use |
 | `DOCUMENT_PAGE_SIZE` | Default paper size | A4 | A4 / Letter | Next use |
+
+## MCP access
+
+| Variable | Purpose | Default | Range | Applies |
+|---|---|---:|---|---|
+| `INTEGRATIONS_MCP_ENABLED` | MCP access to integrations | 1 | 0 / 1 | Next use |
+| `STUDIO_MCP_ENABLED` | MCP access to App Studio | 0 | 0 / 1 | Next use |
+| `AUTOMATION_MCP_ENABLED` | MCP access to automations | 0 | 0 / 1 | Next use |
+| `CMS_MCP_ENABLED` | MCP access to the website editor | 0 | 0 / 1 | Next use |
 
 ## Web search & browsing
 

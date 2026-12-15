@@ -1,4 +1,5 @@
 import {
+    Cable, Globe, PanelsTopLeft, Workflow,
     FileText, Files, Images, LayoutTemplate, MessageSquare, Mic, RotateCcw, RotateCw, SlidersHorizontal, Undo2,
 } from 'lucide-react';
 import { type TranslateFn, useTranslation } from '@/hooks/useTranslation';
@@ -12,12 +13,13 @@ import { formatValue } from './values';
 import { ReviewBar } from './ReviewBar';
 
 const symbols = {
+    mcpIntegrations: Cable, mcpStudio: PanelsTopLeft, mcpAutomations: Workflow, mcpCms: Globe,
     notes: Mic, templates: LayoutTemplate, paper: FileText, files: Files, chat: MessageSquare, search: Images,
 };
 
 interface Props {
     state: BasicState;
-    details: (choice: BasicChoice) => void;
+    details?: (choice: BasicChoice) => void;
 }
 
 function summary(choice: BasicChoice, active: boolean, t: TranslateFn, locale: string) {
@@ -81,10 +83,18 @@ function BasicRow({ choice, state, details }: Props & { choice: BasicChoice }) {
                     label={t(changed ? 'server_settings.basic.undo' : 'server_settings.basic.restore', { name })}
                     onClick={() => state.choose(id, changed ? 'undo' : 'reset')} />}
                 <Choose choice={choice} state={state} name={name} />
-                {rows.length > 1 && <IconButton size="sm" label={t('server_settings.basic.details', { name })}
+                {rows.length > 1 && details && <IconButton size="sm" label={t('server_settings.basic.details', { name })}
                     icon={SlidersHorizontal} disabled={state.busy} onClick={() => details(choice)} />}
             </div>
         </li>
+    );
+}
+
+export function ChoiceList({ controls, ...props }: Props & { controls: BasicChoice[] }) {
+    return (
+        <ul className="m-0 list-none divide-y divide-[var(--ui-border)] overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-0">
+            {controls.map(c => <BasicRow key={c.id} choice={c} {...props} />)}
+        </ul>
     );
 }
 
@@ -105,9 +115,7 @@ export function Basics(props: Props) {
                         <h2 className={cx('mb-2.5 font-semibold', TEXT_MD)} id={'basic-' + name}>
                             {t('server_settings.basic.' + name)}
                         </h2>
-                        <ul className="m-0 list-none divide-y divide-[var(--ui-border)] overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-0">
-                            {controls.map(c => <BasicRow key={c.id} choice={c} {...props} />)}
-                        </ul>
+                        <ChoiceList controls={controls} {...props} />
                     </section>
                 );
             })}

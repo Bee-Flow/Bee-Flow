@@ -684,11 +684,7 @@ No request schema.
 |-------|------|:--------:|-------|
 | `id` | string | yes | min length 1; max length 64 |
 
-**Body**
-
-| Field | Type | Required | Notes |
-|-------|------|:--------:|-------|
-| `enabled` | boolean | yes |  |
+**Body:** object
 
 ### `DELETE /api/mcp-tokens/:id`
 
