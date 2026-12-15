@@ -1,3 +1,4 @@
+import useNow from '@/hooks/useNow';
 import { useState } from 'react';
 import { Ban, CheckCircle2, Hourglass, Loader2, X, XCircle } from 'lucide-react';
 import toast from '@/components/shared/Toast';
@@ -64,6 +65,14 @@ function RowIcon({ entry }: { entry: ActionEntry }) {
     return <Loader2 className="w-4 h-4 mt-0.5 shrink-0 animate-spin [color:var(--app-primary)]" aria-hidden="true" />;
 }
 
+function BudgetWait({ until, t }: { until: number; t: Translate }) {
+    const now = useNow(1000);
+    const seconds = Math.max(0, Math.ceil((until - now) / 1000));
+    return seconds > 0
+        ? t('studio_apps_runtime.background.retry_in', 'Rate limit reached. Continuing in {seconds} s.', { seconds })
+        : t('studio_apps_runtime.background.retrying', 'Continuing the interrupted step…');
+}
+
 function Row({ entry, onDismiss, onCancel, t, locale }: { entry: ActionEntry; onDismiss: () => void; onCancel: (() => Promise<boolean>) | null; t: Translate; locale: string }) {
     const running = entry.status === 'running';
     const [stopping, setStopping] = useState(false);
@@ -75,7 +84,9 @@ function Row({ entry, onDismiss, onCancel, t, locale }: { entry: ActionEntry; on
     return (
         <li className="flex items-start gap-2 px-3 py-2 text-sm" data-background-job={entry.jobId} data-status={entry.status} data-on-hold={entry.waiting ? 'true' : undefined}>
             <RowIcon entry={entry} />
-            <span className="flex-1 min-w-0 break-words">{rowText(entry, running && stopping, t, locale)}</span>
+            <span className="flex-1 min-w-0 break-words">{running && !stopping && entry.progress?.retryAt
+                ? <BudgetWait until={entry.progress.retryAt} t={t} />
+                : rowText(entry, running && stopping, t, locale)}</span>
             {running && onCancel && !stopping && (
                 <button type="button" onClick={() => { void cancel(); }} className="shrink-0 text-xs underline opacity-80 hover:opacity-100">
                     {t('studio_apps_durable.tray.cancel', 'Cancel')}
@@ -108,7 +119,8 @@ export default function BackgroundRunTray({ actionState, appId = null, sendCance
     };
     const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
     const entries = Object.values(actionState).filter((e): e is ActionEntry & { jobId: string } => !!e && typeof e.jobId === 'string' && !dismissed.has(e.jobId));
-    if (!entries.length) return null;
+    const foreground = Object.entries(actionState).filter(([, e]) => e?.status === 'running' && !e.jobId && e.progress?.waiting === 'budget');
+    if (!entries.length && !foreground.length) return null;
     return (
         <div
             role="status"
@@ -116,8 +128,12 @@ export default function BackgroundRunTray({ actionState, appId = null, sendCance
             data-background-run-tray="true"
             className="fixed bottom-4 right-4 z-40 w-80 max-w-[calc(100vw-2rem)] border shadow-lg [border-color:var(--border-default)] [background:var(--bg-primary)] [color:var(--text-primary)] [border-radius:var(--app-radius)]"
         >
-            <div className="px-3 pt-2 text-xs font-medium opacity-70">{t('studio_apps_runtime.background.title', 'Running in the background')}</div>
+            <div className="px-3 pt-2 text-xs font-medium opacity-70">{entries.length ? t('studio_apps_runtime.background.title', 'Running in the background')
+                : t('studio_apps_runtime.background.keep_open', 'Keep this page open')}</div>
             <ul>
+                {foreground.map(([key, entry]) => (
+                    <Row key={key} entry={entry} t={t} locale={locale} onCancel={null} onDismiss={() => undefined} />
+                ))}
                 {entries.map((entry) => (
                     <Row key={entry.jobId} entry={entry} t={t} locale={locale} onCancel={appId ? () => cancel(entry.jobId) : null} onDismiss={() => setDismissed((prev) => new Set([...prev, entry.jobId]))} />
                 ))}

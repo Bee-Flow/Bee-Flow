@@ -1,5 +1,8 @@
 {
   "translations": {
+    "studio_apps_runtime.background.retry_in": "Limiet bereikt. De verwerking gaat over {seconds} s verder.",
+    "studio_apps_runtime.background.retrying": "De onderbroken stap gaat verder…",
+    "studio_apps_runtime.background.keep_open": "Houd deze pagina open",
     "studio_apps_runtime.chart.empty": "Nog geen gegevens voor de grafiek.",
     "studio_apps_runtime.inputs.not_number": "Vul een getal in, zoals {example}.",
     "studio_apps_runtime.ui.clear_search": "Zoekopdracht wissen",

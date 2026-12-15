@@ -58,6 +58,8 @@ export interface JobProgress {
     loop: { index: number; count: number } | null;
     /** 'budget' while the job waits for the per-minute step budget; on a job on hold what it waits for ('timer', 'approval', 'resume'). */
     waiting: string | null;
+    /** Earliest retry of a pre-execution budget refusal (Unix milliseconds). */
+    retryAt?: number;
     /** A job on hold for an approval: who decides (the server's await_approval step). Display only. */
     waitingFor?: WaitingFor;
     /** What the running AI step does now: searching a table for some words, or writing its answer. */

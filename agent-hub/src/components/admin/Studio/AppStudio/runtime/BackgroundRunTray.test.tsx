@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import BackgroundRunTray from './BackgroundRunTray';
@@ -24,6 +24,22 @@ describe('BackgroundRunTray', () => {
         expect(screen.getByText('Item 2 of 5')).toBeTruthy();
         expect(screen.getByText('Waiting for the AI budget…')).toBeTruthy();
         expect(screen.getByText('Step 3')).toBeTruthy();
+    });
+
+    it('counts down to the next attempt and flags foreground clicks that need the page', () => {
+        vi.useFakeTimers();
+        try {
+            const state: ActionState = {
+                a: { status: 'running', result: undefined, error: null, progress: progress({ waiting: 'budget', retryAt: Date.now() + 2000 }) },
+            };
+            render(<BackgroundRunTray actionState={state} />);
+            expect(screen.getByText('Keep this page open')).toBeTruthy();
+            expect(screen.getByText('Rate limit reached. Continuing in 2 s.')).toBeTruthy();
+            act(() => { vi.advanceTimersByTime(1000); });
+            expect(screen.getByText('Rate limit reached. Continuing in 1 s.')).toBeTruthy();
+            act(() => { vi.advanceTimersByTime(1000); });
+            expect(screen.getByText('Continuing the interrupted step…')).toBeTruthy();
+        } finally { vi.useRealTimers(); }
     });
 
     it('shows what a running AI step does: the table and words it searches, then the answer', () => {

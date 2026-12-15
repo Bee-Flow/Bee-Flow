@@ -16,6 +16,7 @@ import { newWalkState, outcomeView, walkAction } from './sequenceWalk.mts';
 import type { Obj, PauseRequest, Step, StepEvent, StepResult, WalkHost, WalkState } from './sequenceWalk.mts';
 import { resolveRunBinding } from './runBindings.mts';
 import { withViewerAttributes } from './viewerAttributes.mts';
+import { currentStepTrace, pushTraceEvent } from './runLog/runTrace.mts';
 import { NOOP_RECORDER, startRun, withRunLog } from './runLog/recorder.mts';
 import { ownAction } from './actionCalls.mts';
 import { BACKGROUND_DEFERRED_KINDS, BACKGROUND_REFUSED_KINDS, MAX_DEFERRED_EFFECTS, leadingConfirmCount, limitLabel, progressText, readRunOptions } from './backgroundRunPolicy.mts';
@@ -160,6 +161,22 @@ function deferEffect(job: Job, step: Step, ownerActionId: string): void {
     job.w.deferred.push(effect);
 }
 
+async function waitForBudget(job: Job, until: number) {
+    job.progress.waiting = 'budget';
+    job.progress.retryAt = until;
+    try {
+        await writeProgress(job, true);
+        while (job.deps.now() < until && !job.cancelled && !isShuttingDown()) {
+            await job.deps.sleep(Math.min(until - job.deps.now(), 10_000));
+            await readCancel(job);
+        }
+    } finally {
+        job.progress.waiting = null;
+        delete job.progress.retryAt;
+        await writeProgress(job, true);
+    }
+}
+
 /** Charge the budgets of a step; a full per-minute bucket is waited out within the run's deadline. */
 async function chargeBudgets(job: Job, step: Step): Promise<StepResult | null> {
     const { deps, input } = job;
@@ -170,17 +187,20 @@ async function chargeBudgets(job: Job, step: Step): Promise<StepResult | null> {
             if (isShuttingDown()) return { ok: false, error: 'The server is restarting.', code: 'shutting_down', retryable: false };
             const got = await budget.limiter.take(key);
             if (got.ok) break;
+            const trace = currentStepTrace();
+            if (trace) pushTraceEvent(trace, { type: 'budget', limiter: budget.name, correlationId: job.jobId,
+                retryAfterSecs: got.retryAfterSecs, daily: budget.daily });
             if (budget.daily) {
                 return { ok: false, error: `The daily e-mail limit of this app is reached (${budget.name}). Try again tomorrow.`, code: 'rate_limited', retryable: false };
             }
             const waitMs = got.retryAfterSecs * 1000;
-            if (job.deadline && deps.now() + waitMs > job.deadline) {
+            if (job.deadline && deps.now() + waitMs >= job.deadline) {
                 return { ok: false, error: `The step budget (${budget.name}) stayed full until the run's time limit.`, code: 'rate_limited', retryable: false };
             }
-            job.progress.waiting = 'budget';
-            await writeProgress(job, true);
-            await deps.sleep(waitMs);
-            job.progress.waiting = null;
+            await waitForBudget(job, deps.now() + waitMs);
+            if (job.cancelled || (job.deadline && deps.now() >= job.deadline)) {
+                return { ok: false, error: job.cancelled ? CANCELLED : 'The run reached its time limit.', code: 'run_limit', retryable: false };
+            }
         }
     }
     return null;
@@ -378,14 +398,14 @@ async function endRun(job: Job, o: { vars: Obj; effects: Obj[] | null; durationM
     const { w, jobId } = job;
     const store = job.deps.store();
     const base = { vars: o.vars, durationMs: o.durationMs, stepCount: w.executed };
-    if (w.failed) {
+    if (w.failed && !job.cancelled) {
         await store.finishRun(jobId, {
             ...base, status: 'error', error: w.failed.error.slice(0, 1000), errorCode: w.failed.code ?? null,
             errorStep: { path: w.failed.path, kind: w.failed.kind, stepIndex: w.failed.ordinal }, effects: o.effects,
         });
         return 'error';
     }
-    if (w.stopped && w.truncated && job.cancelled && !isShuttingDown()) {
+    if (job.cancelled && !isShuttingDown()) {
         await store.finishRun(jobId, { ...base, status: 'cancelled', error: CANCELLED, errorCode: 'cancelled', truncated: true, endedBy: 'user' });
         return 'cancelled';
     }
