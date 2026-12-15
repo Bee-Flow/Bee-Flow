@@ -3126,6 +3126,16 @@
                         ],
                         "default": "auto"
                     },
+                    "publicWebQueries": {
+                        "type": "binding",
+                        "since": 3,
+                        "description": "For sourceReport with webSearch, explicitly select up to six public query strings. Only these queries may leave the app."
+                    },
+                    "sourceReport": {
+                        "type": "boolean",
+                        "since": 3,
+                        "description": "Return {value, sourceReport} with measured file, context and web coverage."
+                    },
                     "modelTier": {
                         "type": "tierChoice",
                         "maxLen": 60
@@ -3195,9 +3205,6 @@
                     "contextSources": {
                         "type": "contextSources"
                     },
-                    "attachments": {
-                        "type": "binding"
-                    },
                     "documentMode": {
                         "type": "enum",
                         "values": [
@@ -3206,6 +3213,24 @@
                             "images"
                         ],
                         "default": "auto"
+                    },
+                    "publicWebQueries": {
+                        "type": "binding",
+                        "since": 3,
+                        "description": "For sourceReport with webSearch, explicitly select up to six public query strings. Only these queries may leave the app."
+                    },
+                    "sourceReport": {
+                        "type": "boolean",
+                        "since": 3,
+                        "description": "Return {value, sourceReport} with measured file, context and web coverage."
+                    },
+                    "attachments": {
+                        "type": "binding"
+                    },
+                    "sourceBatches": {
+                        "type": "boolean",
+                        "since": 3,
+                        "description": "Plan batches of attachments and promptContext rows without making a model call."
                     },
                     "output": {
                         "type": "enum",
@@ -3446,6 +3471,9 @@
                     },
                     "lockKey": {
                         "type": "binding"
+                    },
+                    "recoverable": {
+                        "type": "boolean"
                     },
                     "progressVar": {
                         "type": "string",
@@ -3996,6 +4024,16 @@
                         ],
                         "default": "auto"
                     },
+                    "publicWebQueries": {
+                        "type": "binding",
+                        "since": 3,
+                        "description": "For sourceReport with webSearch, explicitly select up to six public query strings. Only these queries may leave the app."
+                    },
+                    "sourceReport": {
+                        "type": "boolean",
+                        "since": 3,
+                        "description": "Return {value, sourceReport} with measured file, context and web coverage."
+                    },
                     "modelTier": {
                         "type": "tierChoice",
                         "maxLen": 60
@@ -4080,9 +4118,6 @@
                     "contextSources": {
                         "type": "contextSources"
                     },
-                    "attachments": {
-                        "type": "binding"
-                    },
                     "documentMode": {
                         "type": "enum",
                         "values": [
@@ -4091,6 +4126,24 @@
                             "images"
                         ],
                         "default": "auto"
+                    },
+                    "publicWebQueries": {
+                        "type": "binding",
+                        "since": 3,
+                        "description": "For sourceReport with webSearch, explicitly select up to six public query strings. Only these queries may leave the app."
+                    },
+                    "sourceReport": {
+                        "type": "boolean",
+                        "since": 3,
+                        "description": "Return {value, sourceReport} with measured file, context and web coverage."
+                    },
+                    "attachments": {
+                        "type": "binding"
+                    },
+                    "sourceBatches": {
+                        "type": "boolean",
+                        "since": 3,
+                        "description": "Plan batches of attachments and promptContext rows without making a model call."
                     },
                     "output": {
                         "type": "enum",

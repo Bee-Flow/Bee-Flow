@@ -30,7 +30,7 @@
 const llmClient = require('../core/llm/llmClient');
 const { guardedAiCall, aiCallTimeoutMs } = require('./aiCallGuard.mts');
 const { receiptFor, recordDocument, omitDocument } = require('./aiSourceReport.mts');
-const { readDocument, newReport } = require('./aiDocumentRead.mts');
+const { readDocument, newReport, isPdfAttachment, appendSkipped } = require('./aiDocumentRead.mts');
 // The model rounds of a tool loop in the step's run log (records only; the loop runs as before).
 const { observedLoopClient } = require('./runLog/roundTrace.mts');
 // The owner-attributed ledger row of each call (aiRuntimeUsage.js).
@@ -593,10 +593,6 @@ async function loadAttachment(app, descriptor, { viewer = null, model = null } =
     return { name, type, content: buf.toString('base64') };
 }
 
-function isPdfAttachment(att) {
-    return (att.type && String(att.type).toLowerCase().includes('pdf')) || /\.pdf$/i.test(att.name || '');
-}
-
 /**
  * Turn studio_attachment descriptors into OpenAI-style content blocks for the
  * user message: extracted text blocks, image blocks when the model supports
@@ -701,21 +697,8 @@ async function extractDocuments(app, descriptors, {
         });
     }
 
-    appendSkipped(blocks, report, all, skipped);
+    appendSkipped(blocks, report, all, skipped, MAX_DOCS);
     return blocks;
-}
-
-function appendSkipped(blocks, report, all, skipped) {
-    for (const descriptor of all.slice(MAX_DOCS)) {
-        omitDocument(receiptFor(report, descriptor), 'file_count_limit');
-        skipped.push(typeof descriptor.name === 'string' ? descriptor.name : 'document');
-    }
-    if (skipped.length) {
-        blocks.push({
-            type: 'text',
-            text: `[${skipped.length} of ${all.length} documents were not included — the request would have been too large: ${skipped.slice(0, 10).join(', ')}${skipped.length > 10 ? ', …' : ''}. Re-run with fewer files, or split the request.]`,
-        });
-    }
 }
 
 module.exports = {

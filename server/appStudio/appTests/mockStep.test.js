@@ -112,3 +112,19 @@ test('$sequence: one answer per attempt, the last repeats; an empty list is not 
     assert.equal(mockStepResult({ kind: 'ai_generate' }, { $sequence: [] }).retryable, false);
     assert.equal(mockStepResult({ kind: 'ai_generate' }, { $error: 'x', $retryable: false }).retryable, false);
 });
+
+test('AI source reports keep the real envelope in a mock and never claim a model call', () => {
+    const generated = mockStepResult({ kind: 'ai_generate', sourceReport: true },
+        { text: 'Ready', $sourceReport: { partial: true, mocked: false, modelCalled: true } });
+    assert.equal(generated.result.value.text, 'Ready');
+    assert.equal(generated.result.sourceReport.partial, true);
+    assert.equal(generated.result.sourceReport.mocked, true);
+    assert.equal(generated.result.sourceReport.modelCalled, false);
+    const extracted = mockStepResult({ kind: 'ai_extract', sourceReport: true, schema: [{ name: 'n', type: 'number' }] }, [{ n: '3' }]);
+    assert.deepEqual(extracted.result.value.rows, [{ n: 3 }]);
+    assert.equal(extracted.result.sourceReport.mocked, true);
+    const batch = { kind: 'ai_generate', sourceBatches: true };
+    const plan = { fileBatches: [], rowBatches: [{ rows: [{ id: 'one' }] }], omitted: [] };
+    assert.deepEqual(mockStepResult(batch, plan).result, plan);
+    assert.equal(mockStepResult(batch, 'text').ok, false);
+});

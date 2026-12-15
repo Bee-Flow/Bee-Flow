@@ -30,6 +30,7 @@ import { stepPaths } from '../sequenceWalk.mts';
 import type { StepPath, StepResult } from '../sequenceWalk.mts';
 import { MOCKABLE_KINDS } from '../mcpRunActionPolicy.mts';
 import { formatBytes, scopeBodyLimit } from '../runBodyLimit.mts';
+import { sourceReport } from '../aiSourceReport.mts';
 import { mockDecision } from './mockDecision.mts';
 
 export { defaultMockOf } from './mockDecision.mts';
@@ -162,6 +163,14 @@ const MOCKERS: Record<string, (step: Obj, answer: unknown, opts: MockOpts) => St
     optimize: asIs,
 };
 
+function withMockReceipt(step: Obj, answer: unknown, result: StepResult): StepResult {
+    if (!result.ok || step.sourceReport !== true || (step.kind !== 'ai_generate' && step.kind !== 'ai_extract')) return result;
+    const simulated = isObject(answer) && isObject(answer.$sourceReport) ? answer.$sourceReport : {};
+    const receipt = { ...sourceReport(), selected: 0, read: 0, partiallyRead: 0, skipped: 0, unreadable: 0,
+        partial: false, ...simulated, mocked: true, modelCalled: false };
+    return { ...result, result: { value: result.result, sourceReport: receipt } };
+}
+
 /**
  * The step result a mocked answer gives. `prompt` is the step's interpolated prompt
  * (ai_generate), so an empty prompt fails the way the real step does.
@@ -174,8 +183,15 @@ export function mockStepResult(step: Obj, answer: unknown, opts: MockOpts = {}):
         return mockStepResult(step, list[at], { ...opts, attempt: 1 });
     }
     if (isObject(answer) && Object.hasOwn(answer, '$error')) return mockedError(answer);
+    if (step.kind === 'ai_generate' && step.sourceBatches === true) {
+        return isObject(answer) && Array.isArray(answer.fileBatches) && Array.isArray(answer.rowBatches)
+            ? { ok: true, result: answer }
+            : { ok: false, error: 'The mock of a batch plan needs fileBatches and rowBatches.' };
+    }
     const mocker = Object.hasOwn(MOCKERS, String(step.kind)) ? MOCKERS[String(step.kind)] : null;
-    return mocker ? mocker(step, answer, opts) : { ok: false, error: `${String(step.kind)} cannot be mocked` };
+    if (!mocker) return { ok: false, error: `${String(step.kind)} cannot be mocked` };
+    const result = mocker(step, answer, opts);
+    return withMockReceipt(step, answer, result);
 }
 
 /**

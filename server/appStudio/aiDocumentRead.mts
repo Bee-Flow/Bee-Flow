@@ -13,7 +13,7 @@
  */
 
 import { createRequire } from 'node:module';
-import { sourceReport, recordSelection } from './aiSourceReport.mts';
+import { sourceReport, recordSelection, receiptFor, omitDocument } from './aiSourceReport.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../shared/httpErrors') as {
@@ -135,4 +135,21 @@ export function assertSomethingRead(report: DocReport, { needed = true }: { need
     const n = report.total;
     throw new HttpError(422, 'attachments_unreadable',
         `None of the ${n} attachment${n === 1 ? '' : 's'} could be read${detail ? `: ${detail}` : ''}`);
+}
+
+export function isPdfAttachment(att: Att) {
+    return (att.type && String(att.type).toLowerCase().includes('pdf')) || /\.pdf$/i.test(att.name || '');
+}
+
+export function appendSkipped(blocks: Record<string, unknown>[], report: DocReport, all: Record<string, unknown>[], skipped: string[], maxDocs: number) {
+    for (const descriptor of all.slice(maxDocs)) {
+        omitDocument(receiptFor(report, descriptor), 'file_count_limit');
+        skipped.push(typeof descriptor.name === 'string' ? descriptor.name : 'document');
+    }
+    if (skipped.length) {
+        blocks.push({
+            type: 'text',
+            text: `[${skipped.length} of ${all.length} documents were not included — the request would have been too large: ${skipped.slice(0, 10).join(', ')}${skipped.length > 10 ? ', …' : ''}. Re-run with fewer files, or split the request.]`,
+        });
+    }
 }
