@@ -3,15 +3,13 @@
  * The delivery-ledger migration, run on a real Postgres (PGlite behind db.js's
  * pool, testUtils/pglitePool.js) over a minimal automation_approvals table.
  *
- * Held here because the automation store replays every migration on every
- * boot and core.js only LOGS failures — a non-idempotent statement would fail
- * silently forever after the first boot, leaving the table half-built and
- * every reaction unroutable with no error anyone reads.
+ * The store retries a failed required migration. Every replay must leave
+ * the same tenant-specific routing guarantees in place.
  *
  * The three things that must hold:
  *   (a) every statement survives a replay, also over a table an earlier
  *       revision of the file created;
- *   (b) the (roomToken, messageId) index is UNIQUE — it is the routing key,
+ *   (b) the (organization_id, roomToken, messageId) index is UNIQUE — it is the routing key,
  *       so two approvals must never be able to claim one Talk message — and
  *       PARTIAL, because a bot-posted card whose id could not be recovered
  *       (POST /bot/{token}/message answers 201 with an empty body) still gets
@@ -23,8 +21,6 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
-const path = require('path');
 const { usePglitePool } = require('../testUtils/pglitePool');
 const { insertRow } = require('../testUtils/pgliteSeed');
 
@@ -122,9 +118,8 @@ test('the migration is registered, and after the table it extends', () => {
     // The invariant actually worth pinning is the one the old name described:
     // an unregistered file never runs, and a migration must not sort ABOVE the
     // table it alters, because the array is applied in order on every boot.
-    const core = fs.readFileSync(path.join(__dirname, '..', 'stores', 'automationStore', 'core.js'), 'utf8');
-    const list = core.slice(core.indexOf('const MIGRATIONS = ['), core.indexOf('];', core.indexOf('const MIGRATIONS = [')));
-    const names = [...list.matchAll(/'([a-z0-9-]+)'/g)].map(m => m[1]);
+    const { MIGRATIONS: names } = require('../stores/automationStore/core');
+    assert.equal(names.filter(name => name === 'approvals-deliveries-2026-08').length, 1);
     const self = names.indexOf('approvals-deliveries-2026-08');
     assert.notEqual(self, -1, 'approvals-deliveries-2026-08 is not listed in MIGRATIONS — it would never run');
     const base = names.indexOf('automation-approvals-2026-08');

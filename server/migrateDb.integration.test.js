@@ -70,10 +70,19 @@ test('de ladder draait echt: nul fouten, en de bewezen-missende tabellen bestaan
     for (const t of [
         'user_sessions', 'users', 'agents', 'agent_conversations', 'direct_conversations',
         'integration_activity_log', 'automations', 'automation_runs',
+        'automation_event_deliveries', 'automation_event_receipts', 'automation_form_receipts',
         'cowork_schedules', 'cowork_runs', 'notebook_sources', 'knowledge_bases',
         'studio_apps', 'support_threads',
     ]) {
         assert.ok(tablesAfterFirst.has(t), `tabel ontbreekt na migratie: ${t}`);
+    }
+    // On a fresh install the table is created after AutomationStore. Its
+    // own schema must provide the same workflow lookups as an upgrade.
+    const indexes = await rawQuery("SELECT indexname FROM pg_indexes WHERE tablename = 'datatables'");
+    const names = new Set(indexes.rows.map(row => row.indexname));
+    for (const index of ['idx_datatables_managed', 'idx_datatables_nc_table', 'idx_datatables_nc_due',
+        'idx_datatables_source_file', 'idx_datatables_source_due', 'idx_datatables_form_answers_automation']) {
+        assert.ok(names.has(index), `missing fresh install index: ${index}`);
     }
 });
 

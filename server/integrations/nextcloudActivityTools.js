@@ -161,7 +161,8 @@ async function incomingShares(userId, session) {
  * @param {string} userId
  * @param {import('./nextcloudToolFamily').NcToolExtras & { expandFiles?: boolean }} [options]
  */
-async function executeNextcloudActivityTool(toolName, args, userId, session, { expandFiles = false } = {}) {
+async function executeNextcloudActivityTool(toolName, args, userId, session, options = {}) {
+    const { expandFiles = false } = options;
     const ctx = await ncClient.resolveAuth(session, userId);
     const { baseUrl, fetch: ncFetch, authError } = ctx;
     const headers = { 'Accept': 'application/json', 'OCS-APIRequest': 'true' };

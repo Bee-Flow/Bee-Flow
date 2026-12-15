@@ -7,7 +7,7 @@
  * is independent of the queue lease and survives session expiry for the rest
  * of the 24 h deduplication window. Never store the browser's raw nonce here.
  */
-const { exec } = require('../db');
+const { requiredSchema: exec } = require('../stores/automationStore/requiredSchema');
 
 async function up() {
     await exec(`

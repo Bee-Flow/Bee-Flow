@@ -8,11 +8,32 @@ const { run, getOne, getAll, exec, getClient, withTransaction, pool } = require(
 const { makeStoreInit } = require('../lib/storeInit');
 const log = require('../../telemetry/log');
 
-// Ordered migration list. The first (init) is foundational; the rest are
-// incremental ALTERs applied on top. §WS3.4: each is tolerated individually so
-// one transient failure doesn't block the store, but every failure is now
-// LOGGED LOUDLY with its name — the previous silent empty catch hid a
-// half-migrated schema behind opaque runtime 500s with no breadcrumb.
+// Incremental migrations owned by other stores (users, datatables) may
+// arrive later. Our own delivery, privacy and run-recording guarantees
+// require these objects before a caller can use this store.
+const APPROVAL_DELIVERIES = 'approvals-deliveries-2026-08';
+const DELIVERY_MIGRATIONS = [
+    'automation-form-delivery-2026-12',
+    'automation-webhook-run-2026-12',
+    'automation-run-step-skip-2026-12',
+    'automation-event-deliveries-2026-12',
+];
+const REQUIRED = new Set([APPROVAL_DELIVERIES, ...DELIVERY_MIGRATIONS]);
+const TABLE_UPGRADES = [
+    // `managed_kind` — a table whose columns the platform owns (the visible
+    // tier of the http_request response cache). Additive, nullable, no
+    // backfill: NULL is what every existing table already is.
+    'datatable-managed-kind-2026-09',
+    // `source` + `sync_state` — a table whose ROWS come from elsewhere (a
+    // Nextcloud Tables mirror). Additive, nullable, no backfill: NULL is what
+    // every existing table already is.
+    'datatable-nextcloud-source-2026-09',
+    // The second source kind (a worksheet of a spreadsheet file): the
+    // file-event fan-out index and one due-list index over both kinds.
+    // Indexes only — the columns above already hold it.
+    'datatable-spreadsheet-source-2026-09',
+    'datatable-form-answers-2026-09',
+];
 const MIGRATIONS = [
     'automation-builder-2026-05-init',          // foundational — must succeed
     'automation-locking-and-session-2026-05',
@@ -51,7 +72,7 @@ const MIGRATIONS = [
     'approvals-v2-2026-09',                     // source-agnostic approvals: app source, on_decided hook, reminder/escalation clocks
     'approvals-panel-2026-09',                  // multi-approver panels: seats, decision rules, votes table, final sign-off stage
     'approvals-stages-2026-08',                 // sequential approval stages (up to 5, named + described) + participant index
-    'approvals-deliveries-2026-08',             // automation_approval_deliveries: (channel, external id) → approvalId, so a Nextcloud reaction is routable
+    APPROVAL_DELIVERIES,                       // automation_approval_deliveries: (channel, external id) → approvalId, so a Nextcloud reaction is routable
     'approvals-project-id-2026-09',             // project_id/project_title on approvals (Solution membership; INSERT-only, never detached)
     // Stamp every automation with its owner's organisation. The column existed
     // and was never written, so the runner derived it per run instead; a
@@ -74,19 +95,7 @@ const MIGRATIONS = [
     // Backfills the ids and builds the columns that were skipped. Self-limiting:
     // once every field has an id it finds nothing and does no DDL.
     'datatable-field-ids-2026-09',
-    // `managed_kind` — a table whose columns the platform owns (the visible
-    // tier of the http_request response cache). Additive, nullable, no
-    // backfill: NULL is what every existing table already is.
-    'datatable-managed-kind-2026-09',
-    // `source` + `sync_state` — a table whose ROWS come from elsewhere (a
-    // Nextcloud Tables mirror). Additive, nullable, no backfill: NULL is what
-    // every existing table already is.
-    'datatable-nextcloud-source-2026-09',
-    // The second source kind (a worksheet of a spreadsheet file): the
-    // file-event fan-out index and one due-list index over both kinds.
-    // Indexes only — the columns above already hold it.
-    'datatable-spreadsheet-source-2026-09',
-    'datatable-form-answers-2026-09',
+    ...TABLE_UPGRADES,
     'automation-form-audience-2026-09',         // automation_form_pages.audience / shared_groups / shared_user_ids
     // Multi-trigger automations, second slice: `automation_runs.root_step_id`
     // (which trigger a run entered through — what lets an approval under a
@@ -167,10 +176,7 @@ const MIGRATIONS = [
     // goal's check). Such an automation stays out of the person's lists and goes
     // with its item (FK ON DELETE CASCADE). Applies the cowork DDL first.
     'automation-cowork-owned-2026-12',
-    'automation-form-delivery-2026-12',
-    'automation-webhook-run-2026-12',
-    'automation-run-step-skip-2026-12',
-    'automation-event-deliveries-2026-12',
+    ...DELIVERY_MIGRATIONS,
 ];
 
 const initDB = makeStoreInit('AutomationStore', _initDB);
@@ -183,14 +189,27 @@ async function _initDB() {
 
     /** @type {string[]} */
     const failures = [];
+    let freshTables = false;
     for (const name of MIGRATIONS.slice(1)) {
         try {
+            // DatatableStore is scheduled after this store. On a clean
+            // install it creates all four sets of columns and indexes.
+            // Existing tables still need the early upgrade here.
+            if (name === TABLE_UPGRADES[0]) {
+                const tables = await getOne("SELECT to_regclass('datatables') IS NULL AS missing");
+                freshTables = tables?.missing === true;
+            }
+            if (freshTables && TABLE_UPGRADES.includes(name)) continue;
             await require(`../../migrations/${name}`).up();
         } catch (e) {
             failures.push(name);
             log.error(`[AutomationStore] migration ${name} FAILED: ${/** @type {Error} */ (e).message}`);
         }
     }
+    // The store memo resets on rejection. The next caller retries the
+    // same idempotent ladder, including after a transient DDL lock timeout.
+    const blocked = failures.filter(name => REQUIRED.has(name));
+    if (blocked.length) throw new Error(`Required automation migrations failed: ${blocked.join(', ')}`);
     if (failures.length) {
         log.error(`[AutomationStore] ${failures.length} migration(s) failed to apply: ${failures.join(', ')} — the automation schema may be incomplete and queries referencing the missing columns will error. Fix the migration / ensure the DB is reachable and restart.`);
     } else {

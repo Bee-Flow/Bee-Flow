@@ -51,8 +51,7 @@
  * Idempotent throughout.
  */
 
-const { exec } = require('../db');
-const { runDdl } = require('../stores/lib/_ddl');
+const { requiredSchema: exec } = require('../stores/automationStore/requiredSchema');
 
 async function up() {
     await exec(`
@@ -91,11 +90,9 @@ async function up() {
                  WHERE channel = 'nc_talk' AND external_ref->>'messageId' IS NOT NULL`);
     await exec('DROP INDEX IF EXISTS uq_appr_deliv_talk_msg');
 
-    await runDdl('approvalDeliveries', [
-        `ALTER TABLE automation_approval_deliveries
+    await exec(`ALTER TABLE automation_approval_deliveries
             ADD COLUMN IF NOT EXISTS last_polled_at TIMESTAMPTZ,
-            ADD COLUMN IF NOT EXISTS nudged_at TIMESTAMPTZ`,
-    ]);
+            ADD COLUMN IF NOT EXISTS nudged_at TIMESTAMPTZ`);
 
     // "What did we send for this approval, and did it land?" — the reminder
     // sweep's re-delivery question and the support answer to "they say they

@@ -6,7 +6,7 @@
  * Retiring a subscription invalidates its deliveries, including leased ones.
  * @param {{ exec?: (sql: string) => Promise<unknown> }} [opts]
  */
-async function up({ exec = sql => require('../db').exec(sql) } = {}) {
+async function up({ exec = require('../stores/automationStore/requiredSchema').requiredSchema } = {}) {
     await exec(`
         CREATE TABLE IF NOT EXISTS automation_event_deliveries (
             id BIGSERIAL PRIMARY KEY,
