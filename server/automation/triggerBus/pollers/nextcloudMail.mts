@@ -22,7 +22,7 @@
  */
 
 import { envInt } from '../../../utils/envNumber.mts';
-import { advanceMailCursor, lastSeen, parseMailCursor } from '../ncMailCursor.mts';
+import { advanceMailCursor, lastSeen, observeEmptyMailbox, parseMailCursor } from '../ncMailCursor.mts';
 
 type Payload = Record<string, unknown>;
 type Sub = { id: string, userId: string, lastCursor?: string | null, filter?: Payload | null };
@@ -56,12 +56,17 @@ function numId(v: unknown): number | null {
 
 function listOf(result: ToolResult, key: string): Payload[] {
     const v = result && typeof result === 'object' ? result[key] : null;
-    return Array.isArray(v) ? v.filter((x): x is Payload => !!x && typeof x === 'object') : [];
+    if (!Array.isArray(v) || result?.error) throw new Error(`Could not read Nextcloud Mail ${key}`);
+    if (v.some(x => !x || typeof x !== 'object' || numId(x.id) === null)) {
+        throw new Error(`Invalid Nextcloud Mail ${key}`);
+    }
+    return v;
 }
 
 function iso(unixSeconds: unknown): string | null {
     const n = Number(unixSeconds);
-    return Number.isFinite(n) && n > 0 ? new Date(n * 1000).toISOString() : null;
+    const date = new Date(n * 1000);
+    return n > 0 && Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
 /** The poller's event for one search hit (the push's shape, ncPayload normaliseMailPayload). */
@@ -108,12 +113,11 @@ async function readAccount(call: Call, accountId: number, filter: Payload, curso
     const box = pickMailbox(listOf(await call('nextcloud_mail_list_mailboxes', { accountId }), 'mailboxes'), filter);
     if (!box) return { events: [], top: null };
     const found = await call('nextcloud_mail_search', { mailboxId: box.id, limit: pollLimit() });
-    if (!found || typeof found.error === 'string') return { events: [], top: null };
     const hits = listOf(found, 'messages')
         .map((m) => ({ m, id: numId(m.id) }))
         .filter((h): h is { m: Payload, id: number } => h.id !== null)
         .sort((a, b) => a.id - b.id);
-    if (!hits.length) return { events: [], top: null };
+    if (!hits.length) return { events: [], top: [box.id, 0] };
     const last = lastSeen(cursor, box.id);
     // First sight of this mailbox: anchor only.
     const events = last === null ? [] : hits.filter((h) => h.id > last).map((h) => mailEventOf(accountId, box.id, box.role, h.m));
@@ -138,14 +142,17 @@ export async function pollNextcloudMail(ctx: MailPollCtx, sub: Sub, session: unk
     if (!tops.length) return events;
 
     // Read the cursor again: a push may have handed out a message meanwhile.
-    const fresh = await ctx.store().getSubscription(sub.id).catch(() => null);
-    let lastCursor: string | null = fresh ? (fresh.lastCursor ?? null) : (sub.lastCursor ?? null);
+    const fresh = await ctx.store().getSubscription(sub.id);
+    if (!fresh) return [];
+    let lastCursor = fresh.lastCursor ?? null;
     const pushed = parseMailCursor(lastCursor);
     const out = events.filter((e) => {
         const top = lastSeen(pushed, e.mailboxId);
         return top === null || Number(e.messageId) > top;
     });
-    for (const [boxId, top] of tops) lastCursor = advanceMailCursor(lastCursor, boxId, top);
-    await ctx.store().updateSubscription(sub.id, { lastCursor });
+    for (const [boxId, top] of tops) {
+        lastCursor = top === 0 ? observeEmptyMailbox(lastCursor, boxId) : advanceMailCursor(lastCursor, boxId, top);
+    }
+    if (lastCursor !== fresh.lastCursor) await ctx.store().updateSubscription(sub.id, { lastCursor });
     return out;
 }

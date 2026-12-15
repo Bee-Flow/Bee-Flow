@@ -32,7 +32,8 @@ export function parseMailCursor(lastCursor: unknown): MailCursor {
     const src = raw && typeof raw === 'object' && 'boxes' in raw ? (raw as { boxes: unknown }).boxes : null;
     if (src && typeof src === 'object') {
         for (const [box, last] of Object.entries(src as Record<string, unknown>)) {
-            const id = idNumber(last);
+            // Zero marks an observed, empty mailbox. It is never a message id.
+            const id = last === 0 ? 0 : idNumber(last);
             if (idNumber(box) !== null && id !== null) boxes[box] = id;
         }
     }
@@ -54,9 +55,17 @@ export function alreadyHandedOut(lastCursor: unknown, mailboxId: unknown, messag
 
 /** The cursor with this mailbox at `messageId` (never lowered), as `lastCursor` text. */
 export function advanceMailCursor(lastCursor: unknown, mailboxId: unknown, messageId: unknown): string {
+    return writeCursor(lastCursor, mailboxId, idNumber(messageId));
+}
+
+/** Only a successful poll may mark an empty mailbox as observed. */
+export function observeEmptyMailbox(lastCursor: unknown, mailboxId: number): string {
+    return writeCursor(lastCursor, mailboxId, 0);
+}
+
+function writeCursor(lastCursor: unknown, mailboxId: unknown, id: number | null): string {
     const cursor = parseMailCursor(lastCursor);
     const box = idNumber(mailboxId);
-    const id = idNumber(messageId);
     if (box !== null && id !== null) {
         const key = String(box);
         cursor.boxes[key] = Math.max(cursor.boxes[key] ?? 0, id);
