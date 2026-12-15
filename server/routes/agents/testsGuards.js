@@ -6,6 +6,7 @@
  * routes/agents/tests.js; behaviour unchanged.
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const { usageLogFields } = require('../../core/providers/usageNormalizer');
 const log = require('../../telemetry/log');
 const { HttpError } = require('../../core/http/errors');
@@ -196,7 +197,7 @@ const logSuggestUsage = (row) => logTestModelUsage({ ...row, agentName: 'agent-t
  * @returns {number}
  */
 function envPositiveInt(name, fallback) {
-    const raw = process.env[name];
+    const raw = settingValue(name);
     if (raw === undefined || String(raw).trim() === '') return fallback;
     const n = Number(raw);
     return Number.isInteger(n) && n > 0 ? n : fallback;

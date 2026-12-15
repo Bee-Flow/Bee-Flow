@@ -14,15 +14,16 @@
  * inbox row it was asked to scan.
  */
 
+const { settingValue } = require('../config/serverSettings/current.mts');
 const supportInboxStore = require('../stores/supportInboxStore');
 const { gmailClientFromTokens, graphFetchFromTokens } = require('../utils/emailProviderClients');
 const parse = require('../utils/emailParse');
 const log = require('../telemetry/log');
 const { fallback, bestEffort } = require('../utils/bestEffort');
 
-const SCAN_TICK_MS = parseInt(process.env.SUPPORT_SCAN_TICK_MS || '30000', 10);
-const DEFAULT_WINDOW_DAYS = parseInt(process.env.SUPPORT_SCAN_WINDOW_DAYS || '180', 10);
-const MAX_SCAN_THREADS = parseInt(process.env.SUPPORT_SCAN_MAX_THREADS || '2000', 10);
+const SCAN_TICK_MS = parseInt(settingValue('SUPPORT_SCAN_TICK_MS') || '30000', 10);
+const DEFAULT_WINDOW_DAYS = parseInt(settingValue('SUPPORT_SCAN_WINDOW_DAYS') || '180', 10);
+const MAX_SCAN_THREADS = parseInt(settingValue('SUPPORT_SCAN_MAX_THREADS') || '2000', 10);
 const PAGE_SIZE = 100;
 const LEASE_MINUTES = 30;
 

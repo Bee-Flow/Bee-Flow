@@ -6,6 +6,7 @@
  * read from the environment (0 = unlimited).
  */
 
+const { settingValue } = require('../config/serverSettings/current.mts');
 const DEFAULT_ROWS_MAX = 100;
 const DEFAULT_PAYLOAD_MAX = 1024 * 1024;
 const DEFAULT_QUERY_MAX = 200;
@@ -22,7 +23,7 @@ const MAX_ID_CHARS = 64;
  */
 function envCount(name, fallback) {
 
-    const raw = process.env[name];
+    const raw = settingValue(name);
     if (raw == null || String(raw).trim() === '') return fallback;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;

@@ -16,6 +16,7 @@
  * Pure apart from the log line for an over-long list.
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const log = require('../../telemetry/log');
 const { walkList } = require('../automationModel/bind');
 const { refIsSynthetic } = require('./shared');
@@ -29,7 +30,7 @@ const isPlain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** AUTOMATION_AI_ENUM_MAX_VALUES: the longest allowed-values list sent to the model. 0 = unlimited. */
 function enumCap() {
-    const raw = process.env.AUTOMATION_AI_ENUM_MAX_VALUES;
+    const raw = settingValue('AUTOMATION_AI_ENUM_MAX_VALUES');
     if (raw == null || String(raw).trim() === '') return 500;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 500;

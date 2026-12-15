@@ -98,7 +98,7 @@ const { bestEffort } = require('../utils/bestEffort');
 
 // Wall-clock budget per evaluate(). Env override exists for tests and for a
 // self-hosted box whose telemetry probes are slow — not a tuning knob.
-const CHECK_TIMEOUT_MS = parseInt(process.env.COMPLIANCE_CHECK_TIMEOUT_MS || '30000', 10);
+const CHECK_TIMEOUT_MS = require('../utils/envNumber.mts').envInt('COMPLIANCE_CHECK_TIMEOUT_MS', 30_000);
 const DEBUG = process.env.COMPLIANCE_RUNNER_DEBUG === '1';
 
 class FrameworkDisabledError extends Error {

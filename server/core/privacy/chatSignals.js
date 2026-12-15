@@ -37,6 +37,7 @@
 
 'use strict';
 
+const { envInt } = require('../../utils/envNumber.mts');
 const V = require('../../stores/lib/chatMonitoringVocab');
 const { periodStart } = require('../../stores/lib/chatSignalSuppression');
 const { classifyProvider } = require('../providers/classification');
@@ -55,10 +56,7 @@ const _resolver = () => require('../entitlements/chatMonitoringFlag');
 const ORG_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const LOCAL_TYPES = new Set(LOCAL_PROVIDER_TYPES);
 const MAX_KEYS = 5000;
-const FLUSH_MS = (() => {
-    const n = parseInt(/** @type {string} */ (process.env.CHAT_SIGNALS_FLUSH_MS), 10);
-    return Number.isFinite(n) && n > 0 ? n : 60_000;
-})();
+const FLUSH_MS = envInt('CHAT_SIGNALS_FLUSH_MS', 60_000, { min: 1 });
 
 // ── pure helpers ─────────────────────────────────────────────────────────
 

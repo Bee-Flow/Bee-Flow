@@ -19,6 +19,7 @@
 
 'use strict';
 
+const { settingValue } = require('../config/serverSettings/current.mts');
 const path = require('path');
 const fs = require('fs');
 const telemetryLog = require('../telemetry/log');
@@ -71,7 +72,7 @@ const { logBuffer, licenseVerify } = deps;
 
 // Runtime-operations knobs (M1): per-request deadline, crash quarantine window,
 // version-retention GC depth, reconciler cadence.
-const REQUEST_TIMEOUT_MS = parseInt(process.env.MODULE_REQUEST_TIMEOUT_MS || '30000', 10);
+const REQUEST_TIMEOUT_MS = parseInt(settingValue('MODULE_REQUEST_TIMEOUT_MS') || '30000', 10);
 const CRASH_WINDOW_MS = parseInt(process.env.MODULE_CRASH_WINDOW_MS || '600000', 10);
 const CRASH_THRESHOLD = parseInt(process.env.MODULE_CRASH_THRESHOLD || '5', 10);
 const RETENTION_KEEP = parseInt(process.env.MODULE_PACKAGE_RETENTION || '3', 10);

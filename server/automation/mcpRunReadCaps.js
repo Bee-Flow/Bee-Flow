@@ -5,9 +5,11 @@
  * with a generous default; 0 = unlimited.
  */
 
+const { settingValue } = require('../config/serverSettings/current.mts');
+
 /** @param {string} name @param {number} fallback  A non-negative integer; 0 = unlimited. */
 function envCap(name, fallback) {
-    const raw = process.env[name];
+    const raw = settingValue(name);
     if (raw == null || String(raw).trim() === '') return fallback;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;

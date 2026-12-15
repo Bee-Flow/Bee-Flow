@@ -14,6 +14,7 @@
  * only the caller's own templates. Values still masked by the Privacy Shield are refused, never written into the file.
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 import { findMaskedToken } from '../core/privacy/maskedTokens.mts';
 import { renderWordTemplate, wordTemplateFields, type WordTemplate } from '../core/documents/wordTemplateFill.mts';
@@ -44,7 +45,7 @@ type Storage = { isAvailable: () => boolean; buildKey: (u: string, c: string, f:
 
 export const realWordSource: WordSource = {
     allowed: async (userId) => {
-        if (process.env.ENABLE_TEMPLATES === 'false') return false;
+        if (settingValue('ENABLE_TEMPLATES') === 'false') return false;
         const beta = nodeRequire('../core/entitlements/betaFeatures') as { userHasBetaFeature: (u: string, f: string) => Promise<boolean> };
         return beta.userHasBetaFeature(userId, 'templates');
     },

@@ -6,6 +6,7 @@
  * copy).
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const fs = require('fs');
 const path = require('path');
 const { run, getOne, withTransaction } = require('../../db');
@@ -39,7 +40,7 @@ const DEFAULT_STUCK_MINUTES = 10;
  * @returns {number}
  */
 function stuckMinutesFromEnv(env = process.env) {
-    const raw = env.MEETING_NOTES_STUCK_MINUTES;
+    const raw = settingValue('MEETING_NOTES_STUCK_MINUTES', env);
     if (raw === undefined || String(raw).trim() === '') return DEFAULT_STUCK_MINUTES;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_STUCK_MINUTES;

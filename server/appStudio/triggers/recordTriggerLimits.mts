@@ -13,6 +13,7 @@
  *                                                       (the replica that published refreshes at once); never under 1000
  */
 
+import { settingValue } from '../../config/serverSettings/current.mts';
 export const RECORD_TRIGGER_ENV = Object.freeze({
     maxDepth: { env: 'STUDIO_APP_RECORD_TRIGGER_MAX_DEPTH', fallback: 3 },
     writerBurst: { env: 'STUDIO_APP_RECORD_TRIGGER_WRITER_BURST', fallback: 30 },
@@ -28,7 +29,7 @@ export type RecordTriggerLimits = { -readonly [K in keyof typeof RECORD_TRIGGER_
 export function recordTriggerLimits(env: Record<string, string | undefined> = process.env): RecordTriggerLimits {
     const out = {} as RecordTriggerLimits;
     for (const [key, { env: name, fallback }] of Object.entries(RECORD_TRIGGER_ENV)) {
-        const raw = env[name];
+        const raw = settingValue(name, env);
         const n = raw === undefined || String(raw).trim() === '' ? NaN : Number(raw);
         out[key as keyof RecordTriggerLimits] = Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
     }

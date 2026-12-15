@@ -32,6 +32,7 @@
 
 'use strict';
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const log = require('../../telemetry/log');
 
 const {
@@ -84,7 +85,7 @@ const DEFAULT_USER_PREFERENCE = Object.freeze({ autoJoinOnMyMessages: true });
 
 /** @param {Record<string, string|undefined>} env */
 function envDefaultAutoAllowed(env) {
-    const raw = String(env.BEEFLOW_AI_AUTO_DEFAULT ?? '').trim().toLowerCase();
+    const raw = String(settingValue('BEEFLOW_AI_AUTO_DEFAULT', env) ?? '').trim().toLowerCase();
     if (!raw) return DEFAULT_ORG_POLICY.autoAllowed;
     return !(raw === '0' || raw === 'false' || raw === 'off' || raw === 'no');
 }

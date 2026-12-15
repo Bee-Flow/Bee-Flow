@@ -16,6 +16,7 @@
 
 'use strict';
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const { languageName, copyFor } = require('../copy');
 // The cap on a RENDERED brief — the same number the document writer enforces,
 // not a second one. recipeDoc requires only copy.js and the data model, so
@@ -37,7 +38,7 @@ const {
 const MAX_ASK_CHARS = 2000;
 // A design that has not answered in this long is a design nobody is waiting
 // for any more: the phase fails cleanly and Retry works.
-const MODEL_BUDGET_MS = Number(process.env.PLAYBOOK_DESIGN_BUDGET_MS || 90000);
+const MODEL_BUDGET_MS = Number(settingValue('PLAYBOOK_DESIGN_BUDGET_MS') || 90000);
 
 const DESIGN_TOOL = {
     type: 'function',

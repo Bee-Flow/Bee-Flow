@@ -14,6 +14,7 @@
  *                                                          per webhook per minute (the rest are not written)
  */
 
+import { settingValue } from '../../config/serverSettings/current.mts';
 export const AUTOMATION_WEBHOOK_ENV = Object.freeze({
     rpmPerSlug: { env: 'AUTOMATION_WEBHOOK_RPM_PER_SLUG', fallback: 120 },
     rpmPerIp: { env: 'AUTOMATION_WEBHOOK_RPM_PER_IP', fallback: 300 },
@@ -27,7 +28,7 @@ export const AUTOMATION_WEBHOOK_ENV = Object.freeze({
 export type AutomationWebhookLimits = { -readonly [K in keyof typeof AUTOMATION_WEBHOOK_ENV]: number };
 
 function intFromEnv(env: Record<string, string | undefined>, name: string, fallback: number): number {
-    const raw = env[name];
+    const raw = settingValue(name, env);
     if (raw === undefined || String(raw).trim() === '') return fallback;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;

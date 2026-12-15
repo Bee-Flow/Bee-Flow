@@ -659,7 +659,7 @@ function checkCoverage(facts, findings = null) {
  * The local model answers this prompt in a few seconds; twelve is generous and
  * still short enough that nobody wonders whether it has hung.
  */
-const MODEL_BUDGET_MS = Number(process.env.PLAYBOOK_REVIEW_BUDGET_MS || 12000);
+const MODEL_BUDGET_MS = require('../../utils/envNumber.mts').envNumber('PLAYBOOK_REVIEW_BUDGET_MS', 12_000);
 
 /**
  * @template T

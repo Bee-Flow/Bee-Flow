@@ -30,6 +30,7 @@
  * and disabled for the TTL (NMBRS_PAGE_CACHE_*, see readPageCacheConfig).
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { createHmac, randomBytes } from 'node:crypto';
 
 export const DEFAULT_TTL_MS = 120_000;
@@ -90,9 +91,9 @@ function wholeNumber(raw: string | undefined, fallback: number): number {
 
 export function readPageCacheConfig(env: Record<string, string | undefined> = process.env): PageCacheConfig {
     return {
-        ttlMs: wholeNumber(env.NMBRS_PAGE_CACHE_TTL_MS, DEFAULT_TTL_MS),
-        maxEntries: wholeNumber(env.NMBRS_PAGE_CACHE_MAX_ENTRIES, DEFAULT_MAX_ENTRIES),
-        maxItems: wholeNumber(env.NMBRS_PAGE_CACHE_MAX_ITEMS, DEFAULT_MAX_ITEMS),
+        ttlMs: wholeNumber(settingValue('NMBRS_PAGE_CACHE_TTL_MS', env), DEFAULT_TTL_MS),
+        maxEntries: wholeNumber(settingValue('NMBRS_PAGE_CACHE_MAX_ENTRIES', env), DEFAULT_MAX_ENTRIES),
+        maxItems: wholeNumber(settingValue('NMBRS_PAGE_CACHE_MAX_ITEMS', env), DEFAULT_MAX_ITEMS),
     };
 }
 

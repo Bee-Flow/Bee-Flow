@@ -44,6 +44,7 @@ import AppearancePanel from '@/components/appearance/studio/AppearancePanel';
 import AnalyticsPanel from '@/components/admin/product-website/AnalyticsPanel';
 import ReleaseNotesPanel from '@/components/admin/product-website/ReleaseNotesPanel';
 import ServerLicensePanel from '@/components/licensing/ServerLicensePanel';
+import ServerSettingsPanel from '@/components/admin/serverSettings';
 import ModulesPanel from '@/components/admin/modules';
 import SupportInboxPanel from '@/components/support/SupportInboxPanel';
 import AccessPermissionsPanel from '@/components/admin/org/AccessPermissionsPanel';
@@ -176,6 +177,7 @@ const PANELS: Record<string, Panel> = {
     support: { render: (p) => <SupportInboxPanel view={p.adminPath.seg2 ?? ''} item={seg(p.adminPath.seg3)} />, frame: FILL_INSET },
     licenses: { render: (p) => <LicensePage section={p.adminPath.seg2} />, frame: SETTINGS },
     modules: { render: () => <ModulesPanel />, frame: WIDE },
+    'server-settings': { render: () => <ServerSettingsPanel />, frame: SETTINGS },
     appearance: { render: (p) => <AppearancePanel section={p.adminPath.seg2 === 'icon-packs' ? 'icon-packs' : 'look'} />, frame: (section) => (section === 'icon-packs' ? FILL_INSET : SETTINGS) },
     languages: { render: (p) => <LanguagesPanel locale={seg(p.adminPath.seg2)} section={seg(p.adminPath.seg3)} />, frame: FILL_INSET },
     organisations: { render: () => <UserManagement sections={['organizations']} activeSection="organizations" />, frame: FILL },

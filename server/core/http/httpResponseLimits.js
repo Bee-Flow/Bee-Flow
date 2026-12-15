@@ -28,6 +28,7 @@
  */
 'use strict';
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const { bestEffort } = require('../../utils/bestEffort');
 
 const HTTP_RESPONSE_CAP = 1024 * 1024;
@@ -109,7 +110,7 @@ async function readBodyBounded(resp, { charCap = HTTP_RESPONSE_CAP, stopOnOversi
  * @returns {number}
  */
 function envByteLimit(name, fallback) {
-    const raw = process.env[name];
+    const raw = settingValue(name);
     if (raw === undefined || raw === '') return fallback;
     const n = Number(raw);
     if (!Number.isFinite(n)) return fallback;

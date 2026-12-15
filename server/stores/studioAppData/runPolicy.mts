@@ -10,6 +10,7 @@
  *   STUDIO_APP_BACKGROUND_STALE_MS   90000  a running row whose heartbeat is older is dead (0 keeps the default)
  */
 
+import { settingValue } from '../../config/serverSettings/current.mts';
 import { createHash, randomBytes } from 'node:crypto';
 
 export const RUN_ID_RE = /^sar_[a-f0-9]{32}$/;
@@ -19,7 +20,7 @@ export function newRunId(): string {
 }
 
 function intFromEnv(env: Record<string, string | undefined>, name: string, fallback: number): number {
-    const raw = env[name];
+    const raw = settingValue(name, env);
     if (raw === undefined || String(raw).trim() === '') return fallback;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;

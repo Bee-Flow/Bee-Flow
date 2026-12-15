@@ -22,6 +22,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { settingValue } from '../config/serverSettings/current.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const log = nodeRequire('../telemetry/log') as { warn: (msg: string) => void };
@@ -61,7 +62,7 @@ function inBounds(n: number, { min, max, positive }: EnvNumberBounds): boolean {
 }
 
 function read(name: string, defaultValue: number, bounds: EnvNumberBounds, integer: boolean): number {
-    const raw = process.env[name];
+    const raw = settingValue(name);
     if (raw === undefined) return defaultValue;
     const text = raw.trim();
     if (text === '') return defaultValue;
@@ -90,7 +91,7 @@ export function envNumber(name: string, defaultValue: number, bounds: EnvNumberB
  * documents/zipGuard.js).
  */
 export function envCap(name: string, fallback: number, env: Record<string, string | undefined> = process.env): number {
-    const raw = env[name];
+    const raw = settingValue(name, env);
     if (raw == null || raw === '') return fallback;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;

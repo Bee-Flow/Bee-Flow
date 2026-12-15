@@ -25,6 +25,8 @@ describe('canOpenAdminTab', () => {
     it('hides subscriptions while a server-wide licence governs, and super-admin tabs from others', () => {
         expect(canOpenAdminTab(tab('subscriptions'), access({ serverOverride: true }))).toBe(false);
         expect(canOpenAdminTab(tab('modules'), access({ isSuperAdmin: false }))).toBe(false);
+        expect(canOpenAdminTab(tab('server-settings'), access({ isSuperAdmin: false, hasPermission: () => true }))).toBe(false);
+        expect(canOpenAdminTab(tab('server-settings'), access({ isSuperAdmin: true, tier: 'community' }))).toBe(true);
         expect(canOpenAdminTab(tab('security'), access({ isSuperAdmin: false, hasPermission: p => p === 'admin_security' }))).toBe(true);
     });
 

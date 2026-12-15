@@ -11,6 +11,7 @@
 
 'use strict';
 
+const { settingValue } = require('../../../../config/serverSettings/current.mts');
 const PG = { dialect: 'pg' };
 
 // pgAppEngine caps a SELECT at 10 000 rows, and the id snapshot is a SELECT:
@@ -20,7 +21,7 @@ const PG = { dialect: 'pg' };
 const ENGINE_READ_CAP = 10_000;
 const DEFAULT_ROW_CAP = Math.min(
     ENGINE_READ_CAP,
-    parseInt(process.env.DATATABLE_MIRROR_ROW_CAP ?? '', 10) || parseInt(process.env.DATATABLE_NC_ROW_CAP ?? '', 10) || ENGINE_READ_CAP,
+    parseInt(settingValue('DATATABLE_MIRROR_ROW_CAP') ?? '', 10) || parseInt(process.env.DATATABLE_NC_ROW_CAP ?? '', 10) || ENGINE_READ_CAP,
 );
 // pgAppEngine.batch refuses more than 500 statements per call.
 const WRITE_CHUNK = 500;

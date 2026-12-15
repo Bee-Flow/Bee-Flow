@@ -27,6 +27,7 @@
  * chat hot path, so results are memoised for CACHE_TTL_MS.
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const configStore = require('../../stores/configStore');
 const log = require('../../telemetry/log');
 
@@ -51,7 +52,7 @@ const MAX_CONTEXT_BUDGET_PERCENT = 95;
  * it with BEEFLOW_CHAT_COMPACTION_DEFAULT=1 instead of editing every org row.
  */
 function _envDefaultCompaction() {
-    const raw = String(process.env.BEEFLOW_CHAT_COMPACTION_DEFAULT || '').trim().toLowerCase();
+    const raw = String(settingValue('BEEFLOW_CHAT_COMPACTION_DEFAULT') || '').trim().toLowerCase();
     return raw === '1' || raw === 'true' || raw === 'on' || raw === 'yes';
 }
 

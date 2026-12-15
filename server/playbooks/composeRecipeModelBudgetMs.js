@@ -1,9 +1,10 @@
 // @typecheck strict
+const { settingValue } = require('../config/serverSettings/current.mts');
 const { KINDS } = require('./recipeDoc');
 
 // Two forced calls at 4000 tokens on a local box; a wedged one must fail the
 // dialog with a sentence rather than hang the request behind a proxy timeout.
-const MODEL_BUDGET_MS = Number(process.env.PLAYBOOK_COMPOSE_BUDGET_MS || 120000);
+const MODEL_BUDGET_MS = Number(settingValue('PLAYBOOK_COMPOSE_BUDGET_MS') || 120000);
 
 /** The kinds a model may propose — the server owns the two closing phases. */
 const PROPOSABLE_KINDS = Object.freeze(KINDS.filter((k) => k !== 'access' && k !== 'compliance'));

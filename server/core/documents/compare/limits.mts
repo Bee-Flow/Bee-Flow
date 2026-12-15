@@ -11,9 +11,11 @@
  *   DOCUMENT_COMPARE_MAX_PAIRING_CELLS  250000     cells of one similarity-pairing table (past it: by position)
  */
 
+import { settingValue } from '../../../config/serverSettings/current.mts';
+
 /** A whole number >= 0 from the environment, 0 = unlimited (Infinity); unset, empty or garbage gives `fallback`. */
 export function capFromEnv(name: string, fallback: number, env: Record<string, string | undefined> = process.env): number {
-    const raw = env[name];
+    const raw = settingValue(name, env);
     if (raw == null || raw.trim() === '') return fallback;
     const n = Number(raw);
     if (!Number.isFinite(n) || n < 0) return fallback;

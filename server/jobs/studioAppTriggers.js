@@ -21,6 +21,7 @@
 
 'use strict';
 
+const { settingValue } = require('../config/serverSettings/current.mts');
 const { pool } = require('../db');
 const log = require('../telemetry/log');
 const { createLockedTick } = require('./lib/workerPool');
@@ -38,7 +39,7 @@ let _timer = null;
  * @param {Record<string, string | undefined>} [env]
  */
 function intervalMs(env = process.env) {
-    const raw = env.STUDIO_APP_TRIGGER_INTERVAL_MS;
+    const raw = settingValue('STUDIO_APP_TRIGGER_INTERVAL_MS', env);
     const n = raw === undefined || String(raw).trim() === '' ? NaN : Number(raw);
     return Number.isFinite(n) && n > 0 ? Math.max(MIN_INTERVAL_MS, Math.floor(n)) : DEFAULT_INTERVAL_MS;
 }

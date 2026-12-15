@@ -14,6 +14,7 @@
 
 'use strict';
 
+const { settingValue } = require('../config/serverSettings/current.mts');
 const { languageName, packLocale } = require('./copy');
 const { modelUnreachable } = require('./modelFailure');
 const { meteredCall } = require('./phases/phaseModel');
@@ -109,13 +110,13 @@ function recipeTool({ approvalsAllowed = true } = {}) {
  * otherwise). Read per call so a test, or the harness, can flip it.
  */
 function composeOptions() {
-    const effort = String(process.env.PLAYBOOK_COMPOSE_EFFORT || 'none').trim().toLowerCase() || 'none';
+    const effort = String(settingValue('PLAYBOOK_COMPOSE_EFFORT') || 'none').trim().toLowerCase() || 'none';
     const thinks = effort !== 'none';
     return {
         maxTokens: 6000,
         temperature: 0.2,
         reasoningEffort: effort,
-        budgetTokens: thinks ? Number(process.env.PLAYBOOK_COMPOSE_BUDGET_TOKENS || 1024) : 0,
+        budgetTokens: thinks ? Number(settingValue('PLAYBOOK_COMPOSE_BUDGET_TOKENS') || 1024) : 0,
         timeoutMs: MODEL_BUDGET_MS,
     };
 }

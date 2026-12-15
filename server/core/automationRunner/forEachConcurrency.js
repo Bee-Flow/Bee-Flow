@@ -21,6 +21,7 @@
  * a later item, does reuse it.
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const { aiStepCanCallTools } = require('../automationModel/aiStepReliability');
 
 // Read-only fetches a per-item step may run a few at a time (see
@@ -38,7 +39,7 @@ const FOREACH_CONCURRENCY_CEILING = 1000;
 
 /** The platform cap for model-backed items. 0 means no cap beyond the item count. */
 function forEachMaxConcurrency() {
-    const raw = process.env.AUTOMATION_FOREACH_MAX_CONCURRENCY;
+    const raw = settingValue('AUTOMATION_FOREACH_MAX_CONCURRENCY');
     if (raw === undefined || String(raw).trim() === '') return DEFAULT_MAX_CONCURRENCY;
     const n = Number(raw);
     return Number.isInteger(n) && n >= 0 ? n : DEFAULT_MAX_CONCURRENCY;

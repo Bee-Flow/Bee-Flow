@@ -27,6 +27,7 @@
  *   STUDIO_APP_DESIGN_BRIEF_TEMPERATURE  its sampling temperature (default 1, range 0..2)
  */
 
+import { settingValue } from '../../../config/serverSettings/current.mts';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 
@@ -155,9 +156,9 @@ function envNumber(raw: string | undefined, fallback: number, min: number, max: 
 
 export function designBriefSettings(env: Env = process.env): { enabled: boolean; timeoutMs: number; temperature: number } {
     return {
-        enabled: (env.STUDIO_APP_DESIGN_BRIEF || '').trim().toLowerCase() !== 'off',
-        timeoutMs: envNumber(env.STUDIO_APP_DESIGN_BRIEF_TIMEOUT_MS, DEFAULT_TIMEOUT_MS, 0, 600_000),
-        temperature: envNumber(env.STUDIO_APP_DESIGN_BRIEF_TEMPERATURE, DEFAULT_TEMPERATURE, 0, 2),
+        enabled: (settingValue('STUDIO_APP_DESIGN_BRIEF', env) || '').trim().toLowerCase() !== 'off',
+        timeoutMs: envNumber(settingValue('STUDIO_APP_DESIGN_BRIEF_TIMEOUT_MS', env), DEFAULT_TIMEOUT_MS, 0, 600_000),
+        temperature: envNumber(settingValue('STUDIO_APP_DESIGN_BRIEF_TEMPERATURE', env), DEFAULT_TEMPERATURE, 0, 2),
     };
 }
 

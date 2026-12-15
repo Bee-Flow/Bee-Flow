@@ -14,11 +14,12 @@
  * agent-hub container with new asset hashes, and the server must pick that up
  * without a restart of its own.
  */
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const log = require('../../telemetry/log');
 const { fetchFixedEndpoint } = require('../../utils/fixedEndpointFetch.mts');
 
 const DEFAULT_ORIGIN = process.env.AGENT_HUB_ORIGIN || 'http://agent-hub';
-const TTL_MS = Number(process.env.SEO_SHELL_TTL_MS || 60_000);
+const TTL_MS = Number(settingValue('SEO_SHELL_TTL_MS') || 60_000);
 const FETCH_TIMEOUT_MS = 3_000;
 const RENDERED_MARK = 'id="__BEEFLOW_CMS__"';
 

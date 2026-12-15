@@ -10,6 +10,7 @@
  * executor in.
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 import { childStepLists } from '../shared/appDefinition/stepFlow.mjs';
 
@@ -137,7 +138,7 @@ export function onNewRecordErrors(raw: unknown, connector: { groupIntoThreads?: 
 export type HookLimits = { perSync: number; perMinute: number };
 
 function capFromEnv(name: string, fallback: number, env: Record<string, string | undefined>): number {
-    const raw = env[name];
+    const raw = settingValue(name, env);
     if (raw === undefined || raw === '') return fallback;
     const n = Number(raw);
     return Number.isInteger(n) && n >= 0 ? n : fallback;

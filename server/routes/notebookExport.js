@@ -34,6 +34,7 @@
  *     not where anything went). Refused by name now.
  */
 
+const { envNumber } = require('../utils/envNumber.mts');
 const express = require('express');
 const ncClient = require('../integrations/nextcloudClient');
 const { statFile, uploadBinaryFile } = require('../integrations/nextcloudFiles/webdav');
@@ -130,8 +131,7 @@ function isRenderTimeout(err) {
 }
 
 /** Upper bound for loading the export page; env override for slow hosts. */
-const PDF_LOAD_TIMEOUT_MS = Number(process.env.PDF_EXPORT_LOAD_TIMEOUT_MS) > 0
-    ? Number(process.env.PDF_EXPORT_LOAD_TIMEOUT_MS) : 45000;
+const PDF_LOAD_TIMEOUT_MS = envNumber('PDF_EXPORT_LOAD_TIMEOUT_MS', 45_000, { positive: true });
 
 /**
  * What an export route does with a failure. The backend's own words (docker

@@ -10,21 +10,21 @@
  *
  *   process.env.NAME            process.env['NAME']
  *   const { NAME, OTHER } = process.env
+ *   env.NAME (an injected environment)  { env: 'NAME', fallback: 60 }
  *   envInt('NAME', 60)          envNumber('NAME', 0.5)     (server/utils/envNumber.mts;
  *                               any helper named env<Something>('NAME', …) counts,
  *                               and its second argument is listed as the default)
  *
  * A name is DOCUMENTED when it appears as a whole word in one of
  *
- *   .env.example    server/.env.example    docs/docs/self-hosting/env.md
+ *   .env.example    server/.env.example    docs/docs/self-hosting/{env,server-settings}.md
  *
  * and the number of names that appear in none of them may only go down
  * (server/.env-undocumented-ratchet.json). A new variable therefore arrives with
  * a line in an example file or in the guide.
  *
  * What it cannot see: a name built at run time (`process.env[name]`,
- * `process.env[`${prefix}_URL`]`), and a helper that takes the name under
- * another shape (an options object, `{ env: 'NAME' }`). Those are not counted,
+ * `process.env[`${prefix}_URL`]`), or an unfamiliar local helper. Those are not counted,
  * in either direction. Variables the platform sets (HOME, PATH, CI) are read by
  * the server like any other and count until a document names them.
  *
@@ -44,7 +44,7 @@ import { stripComments } from './scc-ratchet.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SOURCE_REL = 'server';
-export const DOCUMENT_RELS = ['.env.example', 'server/.env.example', 'docs/docs/self-hosting/env.md'];
+export const DOCUMENT_RELS = ['.env.example', 'server/.env.example', 'docs/docs/self-hosting/env.md', 'docs/docs/self-hosting/server-settings.md'];
 export const BUDGET_REL = 'server/.env-undocumented-ratchet.json';
 
 const SOURCE_FILE = /\.(?:[cm]?js|[cm]?ts)$/;
@@ -56,7 +56,13 @@ const DOT_ACCESS = new RegExp(`\\bprocess\\.env\\.(${NAME})`, 'g');
 const BRACKET_ACCESS = new RegExp(`\\bprocess\\.env\\[\\s*(['"])(${NAME})\\1\\s*\\]`, 'g');
 const DESTRUCTURED = /\{([^{}]*)\}\s*=\s*process\.env\b(?!\s*[.[])/g;
 // envInt('NAME', 60, …) and its siblings: the name, then the default up to the next top-level comma.
-const HELPER_CALL = new RegExp(`(?<![\\w$.])env[A-Z]\\w*\\(\\s*(['"])(${NAME})\\1\\s*(,|\\))`, 'g');
+const HELPER_CALL = /\b(?:_?env[A-Z]\w*|capFromEnv|intFromEnv|readEnvCap|limitFromEnv|rpmFromEnv|cap|settingValue|n|int|num|limiter)\(\s*(?:(?:(?:deps\.)?env|'[a-z][a-z-]+'),\s*)?(['"])([A-Z][A-Z_0-9]+)\1\s*(,|\))/g;
+const INJECTED = /(?<![\w.])_?env\??\.([A-Z][A-Z_0-9]+)\b/g;
+const OPTION = /\benv(?:Name|Key|Var)?\s*:\s*(['"])([A-Z][A-Z_0-9]+)\1(?:,\s*(?:fallback|defaultDays|defaultOn)\s*:\s*)?/g;
+const CONSTANT = /\bconst\s+(\w+)(?:\s*:\s*string)?\s*=\s*(['"])([A-Z][A-Z_0-9]+)\2/g;
+const BY_CONSTANT = /\b(?:_?env[A-Z]\w*|settingValue)\(\s*([A-Z][A-Z_0-9]+)\s*,|\b(?:process\.)?env\[([A-Z][A-Z_0-9]+)\]|\benv:\s*([A-Z][A-Z_0-9]+)\b/g;
+const KEY_LIST = /\benvVars\s*:\s*\[([^\]]*)\]|\b(?:LIMIT_ENV|LIMIT_ALIASES|KIND_TIMEOUTS|BUDGET_ENV)\b[^=;]*=\s*Object\.freeze\(\{([^}]*)\}/g;
+const LIST_ITEM = /(['"])([A-Z][A-Z_0-9]+)\1/g;
 
 /**
  * The text of one call argument starting at `from`: up to the comma or the
@@ -103,7 +109,25 @@ export function readsOf(text) {
     }
     for (const m of code.matchAll(HELPER_CALL)) {
         const fallback = m[3] === ',' ? argumentAt(code, m.index + m[0].length) : '';
+        reads.push({ name: m[2], default: fallback && fallback !== 'env' ? fallback : null, at: m.index });
+    }
+    for (const m of code.matchAll(INJECTED)) reads.push({ name: m[1], default: null, at: m.index });
+    for (const m of code.matchAll(OPTION)) {
+        const fallback = m[0].trimEnd().endsWith(':') ? argumentAt(code, m.index + m[0].length) : '';
         reads.push({ name: m[2], default: fallback || null, at: m.index });
+    }
+    const names = new Map(Array.from(code.matchAll(CONSTANT), m => [m[1], m[3]]));
+    for (const m of code.matchAll(BY_CONSTANT)) {
+        const name = names.get(m[1] || m[2] || m[3]);
+        if (name) {
+            const fallback = m[1] ? argumentAt(code, m.index + m[0].length) : null;
+            reads.push({ name, default: fallback === 'env' ? null : fallback, at: m.index });
+        }
+    }
+    for (const m of code.matchAll(KEY_LIST)) {
+        for (const item of (m[1] || m[2]).matchAll(LIST_ITEM)) {
+            reads.push({ name: item[2], default: null, at: m.index + item.index });
+        }
     }
     return reads.sort((a, b) => a.at - b.at).map(({ name, default: fallback }) => ({ name, default: fallback }));
 }

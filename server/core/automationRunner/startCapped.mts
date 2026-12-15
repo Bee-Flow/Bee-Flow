@@ -25,6 +25,7 @@
  * timeout), 0 = wait for the end.
  */
 
+import { settingValue } from '../../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -48,7 +49,7 @@ export interface CapOptions {
 
 /** Env value to milliseconds: unset, blank, negative or not a number gives the default; 0 means wait for the end. */
 export function runResponseCapMs(env: Record<string, string | undefined> = process.env): number {
-    const raw = env.AUTOMATION_RUN_RESPONSE_CAP_MS;
+    const raw = settingValue('AUTOMATION_RUN_RESPONSE_CAP_MS', env);
     if (raw === undefined || String(raw).trim() === '') return DEFAULT_RUN_RESPONSE_CAP_MS;
     const n = Number(raw);
     if (!Number.isFinite(n) || n < 0) return DEFAULT_RUN_RESPONSE_CAP_MS;

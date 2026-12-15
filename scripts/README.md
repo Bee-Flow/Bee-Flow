@@ -292,6 +292,7 @@ comment. A new script needs nothing here but a header whose first sentence says 
 | `gen-routes-contract.mjs` | gen-routes-contract — server/auth/routes.contract.json from the server's own router. |
 | `gen-row-types.mjs` | Generate server/types/rows.d.ts: one TypeScript interface per table, read from the `CREATE TABLE` / `ALTER TABLE ... ADD COLUMN` statements in the server sources (the stores create their own schema; there is no migration … |
 | `gen-scripts-index.mjs` | Write the index of scripts/ at the end of scripts/README.md, or check that it is current. |
+| `gen-server-settings.mjs` | Generate the names-only index for Admin → Server settings and its operator guide from the server inventory and the reviewed settings catalogue. |
 | `gen-shared-mirror.mjs` | gen-shared-mirror — write the generated copies of server/shared code that other packages need in their own tree, from a manifest. |
 | `gen-step-kinds.mjs` | Write server/shared/appDefinition/stepKinds.generated.mjs from the App Studio step registry (server/appStudio/componentSpecs/steps/\<kind>.js), or check that it is current. |
 | `generate-sbom.sh` | Software Bill of Materials generator for Bee Flow. |

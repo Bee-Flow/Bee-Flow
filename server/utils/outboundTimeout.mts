@@ -21,6 +21,7 @@
  * total. Undici's own bodyTimeout still ends a body that stops sending.
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 export const OUTBOUND_TIMEOUT_ENV = 'OUTBOUND_HTTP_TIMEOUT_MS';
 export const DEFAULT_OUTBOUND_TIMEOUT_MS = 30_000;
 
@@ -36,7 +37,7 @@ type InitWithSignal = { signal?: AbortSignal | null };
 
 /** OUTBOUND_HTTP_TIMEOUT_MS in ms; unset, empty or not a number >= 0 gives the default. */
 export function outboundTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
-    const raw = env[OUTBOUND_TIMEOUT_ENV];
+    const raw = settingValue(OUTBOUND_TIMEOUT_ENV, env);
     const n = raw === undefined || raw.trim() === '' ? NaN : Number(raw);
     return Number.isFinite(n) && n >= 0 ? n : DEFAULT_OUTBOUND_TIMEOUT_MS;
 }

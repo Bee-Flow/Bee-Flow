@@ -69,8 +69,9 @@ describe('AdminDashboard: the menu', () => {
         await waitFor(() => expect(nav.queryByRole('link', { name: 'Nextcloud instances' })).not.toBeInTheDocument());
         expect(pageNames()).toEqual([
             'AI configuration', 'Organisations', 'Roles & permissions', 'Sign-in & SSO',
-            'Platform services', 'MCP servers', 'Licence & features', 'Modules', 'Languages',
+            'Platform services', 'MCP servers', 'Licence & features', 'Modules', 'Server settings', 'Languages',
         ]);
+        expect(nav.getByRole('link', { name: 'Server settings' })).toHaveAttribute('href', expect.stringContaining('/admin/server-settings'));
         expect(nav.getByRole('link', { name: 'Platform services' })).toHaveAttribute('href', expect.stringContaining('/admin/integrations'));
         // Enterprise-only and cloud-only pages stay hidden, even from the operator.
         for (const name of ['Subscriptions', 'Product Website', 'Release Notes', 'Guardrail library', 'Appearance']) {
@@ -285,7 +286,7 @@ describe('AdminDashboard scope groups', () => {
             'AI configuration', 'System agents',
             'Organisations', 'Roles & permissions', 'Sign-in & SSO', 'Guardrail library',
             'Platform services', 'MCP servers',
-            'Licence & features', 'Modules', 'Appearance', 'Languages',
+            'Licence & features', 'Modules', 'Server settings', 'Appearance', 'Languages',
             'Support inbox',
         ]);
     });

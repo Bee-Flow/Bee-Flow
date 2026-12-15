@@ -23,6 +23,7 @@
  * either, but it is built from an allow-list of fields all the same).
  */
 
+import { settingValue } from '../../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 import {
     resolveOrgEntitlementSnapshot,
@@ -324,7 +325,7 @@ export async function resolveOrgIntegrationAvailability(orgId: string, viewer: A
     // A module state that cannot be read counts as on, as the module gate's own ticks do.
     const moduleStates = new Map(await Promise.all(moduleIds.map(async (id) => [id, await safely(`module:${id}`, () => d.isModuleActive(id), true)] as const)));
     const switches: SwitchFacts = {
-        meetingNotesEnv: env.ENABLE_MEETING_NOTES !== 'false',
+        meetingNotesEnv: settingValue('ENABLE_MEETING_NOTES', env) !== 'false',
         projectsConfig: ENABLED_UNLESS_FALSE(await safely('projects-flag', () => d.getConfig('feature_projects_enabled'), null)),
     };
 

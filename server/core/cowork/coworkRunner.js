@@ -13,6 +13,7 @@
  * old ai_tasks table moved here and has no tick of its own any more.
  */
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const coworkStore = require('../../stores/coworkStore');
 const { executeTask, failRun } = require('../aiTaskRunner');
 const { claimAttempt, closeHeldRow } = require('./runClaim.mts');
@@ -230,7 +231,7 @@ async function processDueCowork() {
 //
 // Window: COWORK_RUN_RETENTION_DAYS (default 90). Set to 0 to disable.
 const RETENTION_DAYS = (() => {
-    const env = parseInt(process.env.COWORK_RUN_RETENTION_DAYS ?? '', 10);
+    const env = parseInt(settingValue('COWORK_RUN_RETENTION_DAYS') ?? '', 10);
     return Number.isFinite(env) ? env : 90;
 })();
 const RETENTION_BATCH_SIZE = 5000;

@@ -67,6 +67,7 @@ const sidebars: SidebarsConfig = {
           label: 'Operations',
           items: [
             'self-hosting/env',
+            'self-hosting/server-settings',
             'self-hosting/learning-videos',
             'self-hosting/upgrades',
             'self-hosting/azure-sso-release-upgrade',

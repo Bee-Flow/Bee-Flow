@@ -24,6 +24,7 @@
  * built here from encodeURIComponent'd, validated ids.
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { mapNmbrsError, nmbrsFetch, safeText, type NmbrsResponse } from './nmbrsTransport.mts';
 
 export const REST_HOST = 'api.nmbrsapp.com';
@@ -44,7 +45,7 @@ export type Query = Record<string, string>;
 
 /** Most pages one list read fetches (NMBRS_REST_MAX_PAGES, 0 = unlimited). */
 export function readMaxPages(env: NodeJS.ProcessEnv = process.env): number {
-    const raw = env.NMBRS_REST_MAX_PAGES;
+    const raw = settingValue('NMBRS_REST_MAX_PAGES', env);
     if (raw === undefined || raw === '') return DEFAULT_REST_MAX_PAGES;
     const n = Number(raw);
     return Number.isInteger(n) && n >= 0 ? n : DEFAULT_REST_MAX_PAGES;

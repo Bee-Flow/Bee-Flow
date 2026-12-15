@@ -22,6 +22,7 @@
  * operator budget, STUDIO_APP_ASSET_TOTAL_BYTES, 0 = unlimited. SVG is not accepted.
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 import { sniffMime } from './attachmentSniff.mts';
 import { cssAssetIds } from './appCss.mts';
@@ -54,7 +55,7 @@ const MAX_PATHS_PER_ASSET = 20;
 
 /** The operator's per-app budget in bytes: the env value, the default when unset or not a whole number, Infinity for 0. */
 export function assetTotalBytesBudget(env: Record<string, string | undefined> = process.env): number {
-    return bytesBudget(env.STUDIO_APP_ASSET_TOTAL_BYTES, DEFAULT_ASSET_TOTAL_BYTES);
+    return bytesBudget(settingValue('STUDIO_APP_ASSET_TOTAL_BYTES', env), DEFAULT_ASSET_TOTAL_BYTES);
 }
 
 /** An operator budget in bytes from an env value: `fallback` when unset or not a whole number, Infinity for 0. */

@@ -7,6 +7,7 @@
 // Feature C — http_request credential injection. MASK_VALUES is the Symbol-
 // keyed mask array on runState: unreachable from templates/exprs/code steps
 // (bind.js walks string paths only), folded into secretValuesFor below.
+const { envInt } = require('../../utils/envNumber.mts');
 const { MASK_VALUES } = require('./httpAuth');
 // The shared path grammar (pure, no engine module): how a binding root is read.
 const { scanTemplate, formatPath } = require('./expr');
@@ -39,10 +40,7 @@ const REAPER_MAX_ATTEMPTS = 5;
 // (ApprovalExpired) so paused runs don't accumulate forever. A step may shorten
 // it via step.approval.expiresInHours / step.approval.expiresInMs, capped at the
 // max. Set AUTOMATION_APPROVAL_TTL_MS=0 to disable expiry entirely.
-const APPROVAL_DEFAULT_TTL_MS = (() => {
-    const env = parseInt(process.env.AUTOMATION_APPROVAL_TTL_MS, 10);
-    return Number.isFinite(env) ? env : 7 * 24 * 60 * 60_000; // 7 days
-})();
+const APPROVAL_DEFAULT_TTL_MS = envInt('AUTOMATION_APPROVAL_TTL_MS', 7 * 24 * 60 * 60_000, { min: 0 });
 const APPROVAL_MAX_TTL_MS = 30 * 24 * 60 * 60_000; // 30 days
 
 // Resolve the approval deadline (ms from now) for an approval step, or null when
@@ -60,7 +58,7 @@ function resolveApprovalTtlMs(step) {
 // aggregate/summarize). execFilter runs evaluate() per item and execDedupe
 // JSON.stringifies per item, so an unbounded upstream array pins the event
 // loop for the whole pod. Per-step `maxItems` may tighten but never raise it.
-const COLLECTION_OP_MAX_ITEMS = require('../../utils/envNumber.mts').envInt('AUTOMATION_COLLECTION_MAX_ITEMS', 10_000, { min: 1 });
+const COLLECTION_OP_MAX_ITEMS = envInt('AUTOMATION_COLLECTION_MAX_ITEMS', 10_000, { min: 1 });
 
 function clampRunTimeout(automation) {
     const ms = automation?.runTimeoutMs;

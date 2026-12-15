@@ -12,6 +12,7 @@
  * A fire that a limit holds back is skipped, not queued: the trigger keeps its next time.
  */
 
+import { settingValue } from '../../config/serverSettings/current.mts';
 export const TRIGGER_ENV = Object.freeze({
     minIntervalSeconds: { env: 'STUDIO_APP_TRIGGER_MIN_INTERVAL_SECONDS', fallback: 60 },
     runsPerApp: { env: 'STUDIO_APP_TRIGGER_RUNS_PER_APP', fallback: 5 },
@@ -25,7 +26,7 @@ export const TRIGGER_ENV = Object.freeze({
 export type TriggerLimits = { -readonly [K in keyof typeof TRIGGER_ENV]: number };
 
 function intFromEnv(env: Record<string, string | undefined>, name: string, fallback: number): number {
-    const raw = env[name];
+    const raw = settingValue(name, env);
     if (raw === undefined || String(raw).trim() === '') return fallback;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;

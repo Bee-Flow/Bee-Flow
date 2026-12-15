@@ -13,6 +13,7 @@
 // inherits scheduling, watermarking, RLS-safe writes, runAs owner/viewer, the
 // viewer connect-prompt UI and the rate limits for free.
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const { bestEffort } = require('../../utils/bestEffort');
 const { envInt } = require('../../utils/envNumber.mts');
 
@@ -32,7 +33,7 @@ function readMaxRows(raw) {
     if (!Number.isInteger(n) || n < 0) return 500;
     return n === 0 ? Infinity : n;
 }
-const MAX_CONNECTOR_ROWS = readMaxRows(process.env.STUDIO_APP_CONNECTOR_MAX_ROWS);
+const MAX_CONNECTOR_ROWS = readMaxRows(settingValue('STUDIO_APP_CONNECTOR_MAX_ROWS'));
 const REST_TIMEOUT_MS = envInt('STUDIO_APP_CONNECTOR_TIMEOUT_MS', 10_000, { min: 1 });
 const MAX_REST_BYTES = 4 * 1024 * 1024;
 

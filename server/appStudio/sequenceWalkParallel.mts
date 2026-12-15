@@ -29,6 +29,7 @@
  * there (parallelRules.parallelRefusal) and break/continue cannot reach a loop around the step.
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { MAX_PARALLEL_BRANCHES, mergeBranchVars, runPool } from '../shared/appDefinition/parallelRules.mjs';
 import type { Frame } from './sequenceWalk.mts';
 import type { FlowApi } from './sequenceWalkFlow.mts';
@@ -41,7 +42,7 @@ const ENDED_WITH_SIBLING = 'another branch of the parallel step stopped';
 const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /** How many branches run at once: STUDIO_APP_PARALLEL_MAX, a whole number from 0 (unlimited) up; 4 when unset or not one. */
-export function parallelMax(raw: string | undefined = process.env.STUDIO_APP_PARALLEL_MAX): number {
+export function parallelMax(raw: string | undefined = settingValue('STUDIO_APP_PARALLEL_MAX')): number {
     if (raw === undefined || raw.trim() === '') return DEFAULT_PARALLEL_MAX;
     const n = Number(raw);
     return Number.isInteger(n) && n >= 0 ? n : DEFAULT_PARALLEL_MAX;

@@ -20,6 +20,7 @@
  * and ledger row in that order (appAssetStore.mts). SVG is not accepted.
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 import type { NextFunction, Request, Response } from 'express';
 import { ASSET_LIMITS, ASSET_MIMES, assetResponseHeaders, isAssetId, sniffAssetMime } from '../appStudio/appAssets.mts';
@@ -52,7 +53,7 @@ const studioAppStore = nodeRequire('../stores/studioAppStore.js') as {
 
 /** A per-minute budget from the environment: the default when unset or not a whole number, none at all for 0. */
 export function rpmFromEnv(name: string, fallback: number, env: Record<string, string | undefined> = process.env): number {
-    const raw = String(env[name] ?? '').trim();
+    const raw = String(settingValue(name, env) ?? '').trim();
     const n = Number(raw);
     return raw && Number.isInteger(n) && n >= 0 ? n : fallback;
 }

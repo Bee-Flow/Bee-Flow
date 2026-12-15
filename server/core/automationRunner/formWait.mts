@@ -15,9 +15,10 @@
  * the page and will come back from the link we send (automation/formJourney.mts),
  * possibly days later, so one hour would reap the run before they return.
  *
- * Plain TypeScript that Node strips on load, importing nothing.
+ * Plain TypeScript with a synchronous settings lookup.
  */
 
+import { settingValue } from '../../config/serverSettings/current.mts';
 type Env = Record<string, string | undefined>;
 
 export const FORM_WAIT_DEFAULT_MS = 60 * 60_000;                       // 1 hour
@@ -26,7 +27,7 @@ export const FORM_WAIT_MAX_MS = 7 * 24 * 60 * 60_000;                  // 7 days
 export const FORM_WAIT_AFTER_DECISION_DEFAULT_MS = 7 * 24 * 60 * 60_000; // 7 days
 
 export function formWaitAfterDecisionMs(env: Env = process.env): number | null {
-    const raw = env.AUTOMATION_FORM_WAIT_AFTER_DECISION_MS;
+    const raw = settingValue('AUTOMATION_FORM_WAIT_AFTER_DECISION_MS', env);
     if (raw === undefined || raw.trim() === '') return FORM_WAIT_AFTER_DECISION_DEFAULT_MS;
     const n = Number(raw);
     if (!Number.isFinite(n) || n < 0) return FORM_WAIT_AFTER_DECISION_DEFAULT_MS;

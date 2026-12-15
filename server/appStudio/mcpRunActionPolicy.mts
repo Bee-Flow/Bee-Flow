@@ -4,6 +4,7 @@
  * trimming of what goes back to the caller. Read next to the header of mcpRunAction.mts.
  */
 
+import { settingValue } from '../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 import type { Decision } from './sequenceWalk.mts';
 import { FLOW_KINDS } from './sequenceWalkFlow.mts';
@@ -162,7 +163,7 @@ export function takeFreeBudget(userId: string, now: number, perMinute: number): 
 export function resetRunWindows(): void { windows.clear(); freeWindows.clear(); }
 
 function intFromEnv(name: string, fallback: number): number {
-    const raw = process.env[name];
+    const raw = settingValue(name);
     if (raw === undefined || raw === '') return fallback;
     const n = Number(raw);
     return Number.isInteger(n) && n >= 0 ? n : fallback;
@@ -188,7 +189,7 @@ export const LIMIT_ALIASES: Readonly<Partial<Record<keyof RunLimits, string>>> =
     testsBudgetMs: 'STUDIO_MCP_RUN_TESTS_BUDGET_MS',
 });
 
-const isSet = (name: string): boolean => process.env[name] !== undefined && process.env[name] !== '';
+const isSet = (name: string): boolean => settingValue(name) !== undefined && settingValue(name) !== '';
 
 /** The variable a cap is read from right now: its own, or its alias when only that one is set. */
 export function limitEnvName(key: keyof RunLimits): string {

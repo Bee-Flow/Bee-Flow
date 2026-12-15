@@ -12,6 +12,7 @@
  * through it, so this module stays a leaf.
  */
 
+const { settingValue } = require('../../../config/serverSettings/current.mts');
 const log = require('../../../telemetry/log');
 const { UpcomingWindow } = require('./upcoming.mts');
 const { fallback } = require('../../../utils/bestEffort');
@@ -25,7 +26,7 @@ const { classifyActivity, confirmReceivedShares, warnActivityRead } = require('.
  * and the builder says so when the trigger is saved (builderTools/triggerAdvice.js).
  */
 function upcomingMaxLeadMinutes() {
-    const raw = parseInt(String(process.env.AUTOMATION_NC_UPCOMING_MAX_LEAD_MINUTES ?? ''), 10);
+    const raw = parseInt(String(settingValue('AUTOMATION_NC_UPCOMING_MAX_LEAD_MINUTES') ?? ''), 10);
     return Number.isFinite(raw) && raw >= 0 ? raw : 1440;
 }
 
@@ -39,7 +40,7 @@ function upcomingLeadMinutes(value) {
 
 /** Most calendars one upcoming subscription reads per tick (0 = all). */
 function upcomingMaxCalendars() {
-    const raw = parseInt(String(process.env.AUTOMATION_NC_UPCOMING_MAX_CALENDARS ?? ''), 10);
+    const raw = parseInt(String(settingValue('AUTOMATION_NC_UPCOMING_MAX_CALENDARS') ?? ''), 10);
     return Number.isFinite(raw) && raw >= 0 ? raw : 50;
 }
 

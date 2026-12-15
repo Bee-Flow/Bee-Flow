@@ -5,6 +5,7 @@
  * no write operation by design; firebirdTools.test.js asserts that.
  */
 
+const { settingValue } = require('../config/serverSettings/current.mts');
 const DEFAULT_LIMIT = 100;
 const DEFAULT_MAX_ROWS = 1000;
 const DEFAULT_STATEMENT_TIMEOUT_MS = 20000;
@@ -19,7 +20,7 @@ const MAX_TEXT_CHARS = 2000;
  * @param {number} fallback
  */
 function envInt(name, fallback) {
-    const raw = process.env[name];
+    const raw = settingValue(name);
     if (raw === undefined || raw === '') return fallback;
     const n = Number.parseInt(raw, 10);
     return Number.isFinite(n) && n >= 0 ? n : fallback;

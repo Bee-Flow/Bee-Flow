@@ -37,6 +37,7 @@
  *   - `stepIndex: 1.5` or `"1abc"` went through parseInt and ran step 1.
  */
 
+const { settingValue } = require('../config/serverSettings/current.mts');
 const express = require('express');
 const log = require('../telemetry/log');
 const router = express.Router();
@@ -66,7 +67,7 @@ const browseBody = bodyLimit(runBodyLimit);
 const jsonBody = browseBody.jsonBody;
 // A browse holds a browser slot up to 90 s + up to 45 s queue wait; the hard
 // server cap is above that sum so a real browse finishes and only a hang is cut.
-const BROWSE_HARD_MS = parseInt(String(process.env.STUDIO_APP_BROWSE_HARD_MS), 10)
+const BROWSE_HARD_MS = parseInt(String(settingValue('STUDIO_APP_BROWSE_HARD_MS')), 10)
  || 240_000;
 const HEARTBEAT_MS = 15_000;
 

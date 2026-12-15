@@ -5,13 +5,14 @@
  * off (the deadline: the statement process too).
  */
 
+import { settingValue } from '../../config/serverSettings/current.mts';
 export const DEFAULT_TIMEOUT_MS = 5000;
 export const DEFAULT_MAX_PROCESSES = 8;
 export const DEFAULT_IDLE_MS = 60_000;
 
 /** A non-negative integer from the environment, or `fallback`. */
 export function envCount(name: string, fallback: number): number {
-    const raw = process.env[name];
+    const raw = settingValue(name);
     if (raw === undefined || raw === '') return fallback;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : fallback;

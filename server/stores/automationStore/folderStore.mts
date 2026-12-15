@@ -23,6 +23,7 @@
  * own error type.
  */
 
+import { settingValue } from '../../config/serverSettings/current.mts';
 import { randomBytes } from 'node:crypto';
 import { PERSON_FACING_SQL } from './personFacing.mts';
 
@@ -69,7 +70,7 @@ export type ParentMap = ReadonlyMap<string, string | null>;
 
 /** The depth limit from AUTOMATION_FOLDER_MAX_DEPTH: a whole number, 0 = unlimited. */
 export function maxFolderDepth(env: Record<string, string | undefined> = process.env): number {
-    const raw = env.AUTOMATION_FOLDER_MAX_DEPTH;
+    const raw = settingValue('AUTOMATION_FOLDER_MAX_DEPTH', env);
     if (raw == null || raw.trim() === '') return DEFAULT_MAX_DEPTH;
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_MAX_DEPTH;

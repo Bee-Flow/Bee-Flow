@@ -13,6 +13,7 @@
  * each of those shares was made.
  */
 
+import { settingValue } from '../../../config/serverSettings/current.mts';
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -73,7 +74,7 @@ export interface ShareConfirmCtx {
  * all). Nextcloud writes both in one request, so they are seconds apart at most.
  */
 export function shareConfirmMarginMs(): number {
-    const raw = parseInt(String(process.env.AUTOMATION_NC_SHARE_CONFIRM_MARGIN_SECONDS ?? ''), 10);
+    const raw = parseInt(String(settingValue('AUTOMATION_NC_SHARE_CONFIRM_MARGIN_SECONDS') ?? ''), 10);
     return (Number.isFinite(raw) && raw >= 0 ? raw : 10) * 1000;
 }
 
@@ -82,7 +83,7 @@ export function shareConfirmMarginMs(): number {
  * Configurable; 0 = warn on every failed read. The default is 15 minutes.
  */
 function activityWarnIntervalMs(): number {
-    const raw = parseInt(String(process.env.AUTOMATION_NC_ACTIVITY_WARN_INTERVAL_SECONDS ?? ''), 10);
+    const raw = parseInt(String(settingValue('AUTOMATION_NC_ACTIVITY_WARN_INTERVAL_SECONDS') ?? ''), 10);
     return (Number.isFinite(raw) && raw >= 0 ? raw : 900) * 1000;
 }
 
