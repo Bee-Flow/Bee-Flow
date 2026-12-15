@@ -443,3 +443,113 @@ test('the draft\'s two triggers on a new order are named in the test list', asyn
     const listed = await runner.listTests({ appId }, OWNER);
     assert.deepEqual(listed.triggerFindings.map((f) => [f.code, f.event]), [['trigger_twice', 'create']]);
 });
+
+/** One saved draft, new MCP calls (including a reconnect), the real job store and twin. */
+function isolatedJob(steps, overrides = {}) {
+    const { defaultDeps, runAction } = require('../mcpRunAction.mts');
+    const deps = defaultDeps();
+    const actionId = 'act_batch';
+    const draft = { ...DEF, actions: { [actionId]: { kind: 'sequence', background: true, steps } } };
+    return (args, user = OWNER) => runAction({ appId, actionId, ...args }, user, {
+        ...deps, getApp: async (id) => ({ ...await deps.getApp(id), definition: draft }),
+        canWrite: () => true, takeFreeBudget: () => true, takeBudget: () => true, audit: async () => {},
+        ...overrides,
+    });
+}
+
+async function finishIsolated(call, started) {
+    assert.equal(started.status, 'running', JSON.stringify(started));
+    await require('../backgroundRun.mts')._settled(started.jobId);
+    return call({ testJob: 'status', jobId: started.jobId });
+}
+
+test('isolated job reads its writes, handles a missing service and restores every row without sending', async () => {
+    const before = await appRows();
+    const executed = [];
+    const real = require('../mcpRunAction.mts').defaultDeps().executeStep;
+    const call = isolatedJob([
+        { kind: 'create_record', tableId: 'tbl_orders', values: { amount: lit(8), status: lit('open') } },
+        { kind: 'http_request', onError: { steps: [{ kind: 'set_variable', name: 'pending', value: lit(true) }] } },
+        { kind: 'loop', source: { kind: 'records', tableId: 'tbl_orders' }, steps: [
+            { kind: 'ai_generate', prompt: 'Check the item', resultVar: 'label' },
+        ] },
+        { kind: 'send_email', mode: 'draft' },
+    ], { executeStep: (app, model, step, ctx) => {
+        executed.push(step.kind);
+        assert.notEqual(app.id, appId);
+        assert.equal(step.kind, 'create_record');
+        return real(app, model, step, ctx);
+    } });
+    const started = await call({
+        testJob: 'start', given: { orders: [{ $key: 'extra', amount: 7, status: 'open' }] },
+        mock: { 'steps[1]': { $error: 'private error text', $code: 'integration_off' }, 'steps[2].steps[0]': 'private answer' },
+    });
+    const done = await finishIsolated(call, started);
+    assert.equal(done.status, 'success', JSON.stringify(done));
+    assert.deepEqual(executed, ['create_record']);
+    assert.equal(done.summary.writeSteps, 1);
+    assert.equal(done.summary.handled, 1);
+    assert.equal(done.summary.issues[0].code, 'integration_off');
+    assert.equal(done.summary.mocked, 6, 'one service, three seeded rows, one extra and one just written');
+    assert.equal(done.summary.skipped, 1);
+    assert.equal(done.summary.failed, 0);
+    assert.equal(done.progress.executed, done.summary.executed);
+    assert.doesNotMatch(JSON.stringify(done), /private|Check the item|orders/);
+    assert.deepEqual(await appRows(), before);
+    const twin = await twinMod.fixtureStore().twinOf(appId);
+    const rows = await dbStore.query(`twin:${appId}`, twin.twinId, 'SELECT amount FROM "orders"');
+    assert.equal(rows.rows.length, FIXTURE_ROWS.length);
+    assert.equal(twin.dirty, false);
+});
+
+test('isolated job follows background limits beyond 500 steps and two simulated minutes', async () => {
+    let now = Date.now();
+    let executions = 0;
+    const loop = { kind: 'loop', source: lit(Array.from({ length: 180 }, (_, i) => i)), steps: [{ kind: 'code' }] };
+    const call = isolatedJob([loop, loop, loop], {
+        now: () => now,
+        executeStep: async () => { now += 250; executions++; return { ok: true, result: 1 }; },
+    });
+    const done = await finishIsolated(call, await call({ testJob: 'start' }));
+    assert.equal(done.status, 'success', JSON.stringify(done));
+    assert.equal(executions, 540);
+    assert.ok(done.summary.executed >= executions);
+    assert.equal(done.summary.durationMs, 135000);
+    assert.ok(JSON.stringify(done).length < 1000);
+});
+
+test('an isolated job retains its lock across polls, and only its owner can inspect or stop it', async () => {
+    const started = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    let executions = 0;
+    const call = isolatedJob([{ kind: 'code' }, { kind: 'code' }], {
+        executeStep: async () => { executions++; started.resolve(); await gate.promise; return { ok: true }; },
+    });
+    assert.match((await call({ testJob: 'start', dryRun: false })).error, /dryRun/);
+    assert.match((await call({ testJob: 'start' }, BUILDER)).error, /owner/);
+    const job = await call({ testJob: 'start' });
+    assert.ok(job.jobId, JSON.stringify(job));
+    try {
+        await Promise.race([started.promise, require('../backgroundRun.mts')._settled(job.jobId)]);
+        const poll = { testJob: 'status', jobId: job.jobId };
+        assert.equal((await call(poll)).status, 'running');
+        assert.match((await call(poll, BUILDER)).error, /owner/);
+        assert.match((await call({ ...poll, actionId: 'other' })).error, /not found/);
+        assert.match((await call({ ...poll, testJob: 'cancel' }, BUILDER)).error, /owner/);
+        assert.match((await call({ testJob: 'start' })).error, /another|already/i);
+        assert.equal((await call({ ...poll, testJob: 'cancel' })).status, 'cancelling');
+    } finally { gate.resolve(); }
+    assert.equal((await finishIsolated(call, job)).status, 'cancelled');
+    assert.equal(executions, 1, 'no next step after cancellation');
+});
+
+test('a missing external mock fails closed and never reaches the executor', async () => {
+    let executions = 0;
+    const call = isolatedJob([{ kind: 'ai_generate', prompt: 'Check the item' }], {
+        executeStep: async () => { executions++; return { ok: true }; },
+    });
+    const done = await finishIsolated(call, await call({ testJob: 'start' }));
+    assert.equal(done.status, 'error');
+    assert.equal(done.summary.issues[0].code, 'needs_mock');
+    assert.equal(executions, 0);
+});

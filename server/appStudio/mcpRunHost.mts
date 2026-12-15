@@ -10,7 +10,7 @@ import {
     decideStep, isObject, limitText, short, testAnswerOf,
 } from './mcpRunActionPolicy.mts';
 import type { Obj, RunLimits, RunScope, Step } from './mcpRunActionPolicy.mts';
-import type { Decision, StepEvent, StepResult, WalkHost, WalkState } from './sequenceWalk.mts';
+import type { Decision, StepEndEvent, StepEvent, StepResult, WalkHost, WalkState } from './sequenceWalk.mts';
 import { BindingRefusal, resolveRunBinding } from './runBindings.mts';
 import type { ReadData } from './runBindings.mts';
 import { defaultMockOf, mockStepResult } from './appTests/mockStep.mts';
@@ -39,6 +39,8 @@ export type RunDeps = {
     /** record / records / aggregate reads (default stepDataSource.resolveDataBinding). */
     readData?: ReadData;
     takeBudget: (userId: string, now: number) => boolean;
+    /** One lazy admission for a bounded round of local code tests. Never used by a standalone action or a model step. */
+    takeCodeBudget?: (userId: string, now: number) => boolean;
     takeFreeBudget?: (userId: string, now: number) => boolean;
     /** The interpolated prompt of an ai_generate step (default aiSteps.interpolatePrompt). */
     promptOf?: (step: Step, ctx: Obj) => string;
@@ -85,6 +87,11 @@ export type RunOnceOptions = {
      * are listed in `wouldWrite` all the same, so a check on what an action writes holds in both places.
      */
     twin?: { viewer: Obj };
+    /** Detached, isolated tests retain counts and codes only, across all iterations. */
+    monitor?: {
+        beforeStep: () => Promise<void>; start: (e: StepEvent, executed: number) => Promise<void>;
+        end: (e: StepEndEvent) => void; stop: (w: WalkState) => string | null;
+    };
 };
 
 /** What a saved test recorded instead of doing it: mails, writes (records and files) and other effects. */
@@ -279,9 +286,12 @@ function needsMock(f: StepEvent): StepResult {
 
 function rateLimitedStep(run: Run, f: StepEvent): StepResult {
     const { limits, opts } = run;
+    const why = f.kind === 'code'
+        ? 'is local code. Wait for the next run window and try again.'
+        : 'is not mocked and would call the model; mock it to run for free.';
     return {
         ok: false, code: 'rate_limited', retryable: false,
-        error: `Too many ${opts.tool || 'app_run_action'} calls (limit ${limits.perMinute} per minute per user, ${limitText(limits, 'perMinute')}). ${f.path} (${f.kind}) is not mocked and would call the model; mock it to run for free.`,
+        error: `Too many ${opts.tool || 'app_run_action'} calls (limit ${limits.perMinute} per minute per user, ${limitText(limits, 'perMinute')}). ${f.path} (${f.kind}) ${why}`,
     };
 }
 
@@ -297,6 +307,21 @@ async function executeAnalysis(run: Run, step: Step, f: StepEvent, w: WalkState)
 
 function forbiddenMail(step: Step, f: StepEvent, dryRun: boolean | undefined) {
     return step.kind === 'send_email' && (dryRun || f.loop !== null || step.mode !== 'draft');
+}
+
+/**
+ * Local code is bounded by the test round, each walk and each sandbox.
+ * Charge its first execution once per round, including a refusal. A fully
+ * mocked round remains free. Never cache across separate MCP calls.
+ */
+export function withRoundBudget(run: RunDeps, userId: string): RunDeps {
+    let admitted: boolean | undefined;
+    return { ...run, takeCodeBudget: () => (admitted ??= run.takeBudget(userId, run.now())) };
+}
+
+function admitRun(run: Run, step: Step, userId: string): boolean {
+    const take = run.opts.test && step.kind === 'code' ? run.deps.takeCodeBudget ?? run.deps.takeBudget : run.deps.takeBudget;
+    return take(userId, run.deps.now());
 }
 
 async function executeFor(run: Run, step: Step, f: StepEvent, w: WalkState): Promise<StepResult> {
@@ -315,7 +340,7 @@ async function executeFor(run: Run, step: Step, f: StepEvent, w: WalkState): Pro
     if (twinWrite) run.wroteRows = true;
     // A write in the test twin costs nothing (no model, nothing outside): it takes no paid run.
     if (!run.charged && !twinWrite) {
-        if (!run.deps.takeBudget(userId, run.deps.now())) return rateLimitedStep(run, f);
+        if (!admitRun(run, step, userId)) return rateLimitedStep(run, f);
         run.charged = true;
         run.chargedHere = true;
     }
@@ -351,12 +376,15 @@ export function hostFor(run: Run): WalkHost {
         buildScope: (ctx) => deps.buildScope(ctx),
         ctxFor: (w) => ctxFor(run, w),
         promptOf: (step, ctx) => (step.kind === 'ai_generate' ? deps.promptOf(step, ctx) : undefined),
-        onStepStart: (e) => { run.current = e.path; },
+        ...(opts.monitor ? { beforeStep: opts.monitor.beforeStep } : {}),
+        onStepStart: (e) => { run.current = e.path; return opts.monitor?.start(e, run.w.executed); },
         onStepEnd: (e) => {
+            if (opts.monitor) { opts.monitor.end(e); return; }
             if (run.reports.length >= MAX_REPORT_STEPS) { run.reportTruncated = true; return; }
             run.reports.push(reportOf(e));
         },
         shouldStop: (w) => {
+            if (opts.monitor) return opts.monitor.stop(w);
             if (run.deadline && deps.now() > run.deadline) return 'time budget used up';
             if (run.limits.maxExecuted && w.executed >= run.limits.maxExecuted) return `step limit of ${run.limits.maxExecuted} executed steps reached (${limitText(run.limits, 'maxExecuted')})`;
             return null;

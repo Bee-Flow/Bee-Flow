@@ -116,10 +116,11 @@ const RESUME_TOKEN_TEXT = 'token is the resume token this run was paused with.';
  * …/actions/jobs/:jobId/resume. The token travels in the body, never in the address. Bounded
  * here; whether it is this run's token is decided after the app gate, in constant time.
  */
-const ResumeBody = bodyOf({
+const ResumeWithToken = bodyOf({
     token: worded(RESUME_TOKEN_TEXT).min(1, RESUME_TOKEN_TEXT).max(200, RESUME_TOKEN_TEXT),
     payload: z.unknown().optional(),
 }, 'A resume of a run on hold');
+const ResumeBody = z.union([ResumeWithToken, bodyOf({ checkpoint: z.literal(true) }, 'Continue after a completed step')]);
 
 /** …/actions/jobs?active=1&actionId=… : the caller's own runs. */
 const JobsQuery = queryOf({

@@ -231,12 +231,7 @@ No request schema.
 | `id` | string | yes | min length 1; max length 200 |
 | `jobId` | string | yes | min length 1; max length 64 |
 
-**Body**
-
-| Field | Type | Required | Notes |
-|-------|------|:--------:|-------|
-| `token` | string | yes | min length 1; max length 200 |
-| `payload` | any |  |  |
+**Body:** object
 
 ### `GET /api/studio-apps/:id/actions/runs/:runId`
 

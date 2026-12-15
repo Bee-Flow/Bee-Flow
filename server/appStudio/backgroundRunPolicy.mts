@@ -39,7 +39,7 @@ export const BACKGROUND_REFUSED_KINDS: readonly string[] = STEP_POLICY_LISTS.bac
 /** Client kinds a job records and the browser replays at the end: `background: 'defer'`. */
 export const BACKGROUND_DEFERRED_KINDS: readonly string[] = STEP_POLICY_LISTS.backgroundDeferredKinds;
 /** The action-level fields of a sequence that runs on the server (`runOn` since 3). */
-export const RUN_OPTION_FIELDS: readonly string[] = Object.freeze(['background', 'lockKey', 'progressVar', 'runOn']);
+export const RUN_OPTION_FIELDS: readonly string[] = Object.freeze(['background', 'lockKey', 'progressVar', 'runOn', 'recoverable']);
 
 /** `server`: the action carries `runOn: 'server'` (since 3): the click waits while the server walks the whole sequence. */
 export type RunOptions = { background: boolean; lockKey: Obj | null; progressVar: string | null; server: boolean };
@@ -96,6 +96,11 @@ export function backgroundActionProblems(action: unknown, id: string, opts: { re
     if (!isObject(action) || action.kind !== 'sequence') return out;
     // An action that waits for its server run (`runOn: 'server'` without background) is told so in its own words.
     const say = action.background !== true && action.runOn === 'server' ? SERVER_RUN_WORDS : BACKGROUND_WORDS;
+    if (action.recoverable === true && (action.background !== true || !isObject(action.lockKey))) {
+        out.push({ code: 'action.checkpoint_key', path: 'recoverable',
+            message: 'A recoverable action needs background: true and a lockKey for this operation.',
+            hint: 'Use a distinct lockKey per operation and reuse it only to continue the same operation.' });
+    }
     const top = Array.isArray(action.steps) ? action.steps : [];
     const leading = leadingConfirmCount(top);
     const seen = new Set<string>([id]);
@@ -105,7 +110,11 @@ export function backgroundActionProblems(action: unknown, id: string, opts: { re
             if (!isObject(step)) return;
             const path = `${base}[${i}]`;
             const kind = String(step.kind ?? '');
-            if (BACKGROUND_REFUSED_KINDS.includes(kind)) {
+            if (action.recoverable === true && kind === 'parallel') {
+                out.push({ code: 'action.checkpoint_parallel', path,
+                    message: 'A recoverable action cannot resume in a parallel branch.',
+                    hint: 'Run these steps in sequence or use a separate action.' });
+            } else if (BACKGROUND_REFUSED_KINDS.includes(kind)) {
                 out.push({
                     code: say.stepCode, path,
                     message: `Action "${id}" ${say.runs}, but ${path} is a ${kind} step, which needs the visitor's page.`,

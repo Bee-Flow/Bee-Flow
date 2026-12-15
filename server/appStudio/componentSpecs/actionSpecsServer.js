@@ -15,8 +15,8 @@ const GUARD_FIELD = Object.freeze({
     type: 'formula',
     since: 3,
     envelope: true,
-    description: 'Skips the step on the server when this formula is false. '
-        + 'The server works it out before it runs the step. When it gives false or nothing, or cannot be worked out, the step is skipped: nothing is written or sent, its result is null and the sequence goes on. '
+    description: 'Skip on false. '
+        + 'The server evaluates this formula before the step. If false, empty or invalid, the step writes and sends nothing, returns null and the sequence continues. '
         + 'Use it for a rule the browser must not be able to switch off, for example currentUser.roleKey == "manager" or form.amount <= 500. '
         + 'A condition step decides in the browser, a guard decides on the server. '
         + 'It reads the roots a server step has (form, vars, item, index, value, params, currentUser, now, today), '

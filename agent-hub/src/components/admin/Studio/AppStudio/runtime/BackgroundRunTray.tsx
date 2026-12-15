@@ -1,8 +1,9 @@
+import useNow from '@/hooks/useNow';
 import { useState } from 'react';
 import { Ban, CheckCircle2, Hourglass, Loader2, X, XCircle } from 'lucide-react';
 import toast from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
-import { cancelJob } from '@/api/actionHttp';
+import { cancelJob, resumeJob } from '@/api/actionHttp';
 import type { AiActivity } from '@/api/actionHttp';
 import type { ActionEntry, ActionState } from './actionRunner/core';
 import { approvalWaitLine } from './approvalWaitLine';
@@ -20,6 +21,8 @@ async function requestCancel(appId: string, jobId: string): Promise<boolean> {
 
 /** The line of a job on hold: what it waits for, or until when. */
 function waitingLine(entry: ActionEntry, waiting: NonNullable<ActionEntry['waiting']>, t: Translate, locale: string): string {
+    if (waiting.kind === 'checkpoint') return t('studio_apps_runtime.background.checkpoint', 'The server stopped after saving a step. You can continue here.');
+    if (waiting.kind === 'checkpoint_review') return t('studio_apps_runtime.background.checkpoint_review', 'The server stopped during a step. Check its result before starting again.');
     if (waiting.kind === 'approval') return approvalWaitLine(entry.progress?.waitingFor, t) ?? t('studio_apps_durable.tray.waiting_approval', 'Waiting for an approval');
     const at = waiting.wakeAt ? new Date(waiting.wakeAt) : null;
     if (at && !Number.isNaN(at.getTime()) && !waiting.kind) {
@@ -64,9 +67,37 @@ function RowIcon({ entry }: { entry: ActionEntry }) {
     return <Loader2 className="w-4 h-4 mt-0.5 shrink-0 animate-spin [color:var(--app-primary)]" aria-hidden="true" />;
 }
 
-function Row({ entry, onDismiss, onCancel, t, locale }: { entry: ActionEntry; onDismiss: () => void; onCancel: (() => Promise<boolean>) | null; t: Translate; locale: string }) {
+function BudgetWait({ until, t }: { until: number; t: Translate }) {
+    const now = useNow(1000);
+    const seconds = Math.max(0, Math.ceil((until - now) / 1000));
+    return seconds > 0
+        ? t('studio_apps_runtime.background.retry_in', 'Rate limit reached. Continuing in {seconds} s.', { seconds })
+        : t('studio_apps_runtime.background.retrying', 'Continuing the interrupted step…');
+}
+
+type SendResume = (appId: string, jobId: string) => Promise<{ ok: boolean }>;
+
+function ResumeButton({ onResume, t }: { onResume: () => ReturnType<SendResume>; t: Translate }) {
+    const [busy, setBusy] = useState(false);
+    const resume = async () => {
+        setBusy(true);
+        const accepted = await onResume().then((r) => r.ok, () => false);
+        if (!accepted) {
+            setBusy(false);
+            toast.error(t('studio_apps_runtime.background.resume_failed', 'Could not resume this step. Refresh to see the current status.'));
+        }
+    };
+    return (
+        <button type="button" disabled={busy} onClick={() => { void resume(); }} className="shrink-0 text-xs font-medium underline">
+            {busy ? t('studio_apps_runtime.background.resuming', 'Resuming…') : t('studio_apps_runtime.background.resume', 'Resume')}
+        </button>
+    );
+}
+
+function Row({ entry, onDismiss, onCancel, onResume, t, locale }: { entry: ActionEntry; onResume?: () => ReturnType<SendResume>; onDismiss: () => void; onCancel: (() => Promise<boolean>) | null; t: Translate; locale: string }) {
     const running = entry.status === 'running';
     const [stopping, setStopping] = useState(false);
+    const active = running && !stopping;
     const cancel = async () => {
         if (!onCancel) return;
         setStopping(true);
@@ -75,8 +106,11 @@ function Row({ entry, onDismiss, onCancel, t, locale }: { entry: ActionEntry; on
     return (
         <li className="flex items-start gap-2 px-3 py-2 text-sm" data-background-job={entry.jobId} data-status={entry.status} data-on-hold={entry.waiting ? 'true' : undefined}>
             <RowIcon entry={entry} />
-            <span className="flex-1 min-w-0 break-words">{rowText(entry, running && stopping, t, locale)}</span>
-            {running && onCancel && !stopping && (
+            <span className="flex-1 min-w-0 break-words">{active && entry.progress?.retryAt
+                ? <BudgetWait until={entry.progress.retryAt} t={t} />
+                : rowText(entry, running && stopping, t, locale)}</span>
+            {active && entry.waiting?.kind === 'checkpoint' && onResume && <ResumeButton onResume={onResume} t={t} />}
+            {active && onCancel && (
                 <button type="button" onClick={() => { void cancel(); }} className="shrink-0 text-xs underline opacity-80 hover:opacity-100">
                     {t('studio_apps_durable.tray.cancel', 'Cancel')}
                 </button>
@@ -97,8 +131,8 @@ function Row({ entry, onDismiss, onCancel, t, locale }: { entry: ActionEntry; on
  * (the server stops it before its next step); the runner's poll then shows how it ended.
  * `sendCancel` is the request (injectable for tests): it answers whether the server took it.
  */
-export default function BackgroundRunTray({ actionState, appId = null, sendCancel = requestCancel }: {
-    actionState: ActionState; appId?: string | null; sendCancel?: (appId: string, jobId: string) => Promise<boolean>;
+export default function BackgroundRunTray({ actionState, appId = null, sendCancel = requestCancel, sendResume = resumeJob }: {
+    actionState: ActionState; appId?: string | null; sendResume?: SendResume; sendCancel?: (appId: string, jobId: string) => Promise<boolean>;
 }) {
     const { t, locale } = useTranslation();
     const cancel = async (jobId: string): Promise<boolean> => {
@@ -108,7 +142,8 @@ export default function BackgroundRunTray({ actionState, appId = null, sendCance
     };
     const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
     const entries = Object.values(actionState).filter((e): e is ActionEntry & { jobId: string } => !!e && typeof e.jobId === 'string' && !dismissed.has(e.jobId));
-    if (!entries.length) return null;
+    const foreground = Object.entries(actionState).filter(([, e]) => e?.status === 'running' && !e.jobId && e.progress?.waiting === 'budget');
+    if (!entries.length && !foreground.length) return null;
     return (
         <div
             role="status"
@@ -116,10 +151,15 @@ export default function BackgroundRunTray({ actionState, appId = null, sendCance
             data-background-run-tray="true"
             className="fixed bottom-4 right-4 z-40 w-80 max-w-[calc(100vw-2rem)] border shadow-lg [border-color:var(--border-default)] [background:var(--bg-primary)] [color:var(--text-primary)] [border-radius:var(--app-radius)]"
         >
-            <div className="px-3 pt-2 text-xs font-medium opacity-70">{t('studio_apps_runtime.background.title', 'Running in the background')}</div>
+            <div className="px-3 pt-2 text-xs font-medium opacity-70">{entries.length ? t('studio_apps_runtime.background.title', 'Running in the background')
+                : t('studio_apps_runtime.background.keep_open', 'Keep this page open')}</div>
             <ul>
+                {foreground.map(([key, entry]) => (
+                    <Row key={key} entry={entry} t={t} locale={locale} onCancel={null} onDismiss={() => undefined} />
+                ))}
                 {entries.map((entry) => (
-                    <Row key={entry.jobId} entry={entry} t={t} locale={locale} onCancel={appId ? () => cancel(entry.jobId) : null} onDismiss={() => setDismissed((prev) => new Set([...prev, entry.jobId]))} />
+                    <Row key={entry.jobId} entry={entry} t={t} locale={locale}
+                        onResume={appId ? () => sendResume(appId, entry.jobId) : undefined} onCancel={appId ? () => cancel(entry.jobId) : null} onDismiss={() => setDismissed((prev) => new Set([...prev, entry.jobId]))} />
                 ))}
             </ul>
         </div>

@@ -28,10 +28,23 @@ describe('ActionRunOptions', () => {
         expect(commit).toHaveBeenLastCalledWith({ kind: 'sequence', steps: STEPS, background: true });
     });
 
-    it('off removes background, lockKey and progressVar', async () => {
-        const commit = renderOptions({ kind: 'sequence', steps: STEPS, background: true, lockKey: { kind: 'formula', expr: 'item.id' }, progressVar: 'status' });
+    it('off removes background, recoverable, lockKey and progressVar', async () => {
+        const commit = renderOptions({ kind: 'sequence', steps: STEPS, background: true, recoverable: true, lockKey: { kind: 'formula', expr: 'item.id' }, progressVar: 'status' });
         await userEvent.click(screen.getByRole('switch', { name: 'Keep running when the page is closed' }));
         expect(commit).toHaveBeenLastCalledWith({ kind: 'sequence', steps: STEPS });
+    });
+
+    it('only offers recovery with a lock, and persists the opt-in', async () => {
+        const action = { kind: 'sequence', steps: STEPS, background: true, lockKey: { kind: 'formula', expr: 'form.operation' } };
+        const commit = renderOptions(action);
+        await userEvent.click(screen.getByRole('switch', { name: 'Allow resuming after interruption' }));
+        expect(commit).toHaveBeenLastCalledWith({ ...action, recoverable: true });
+    });
+
+    it('keeps recovery off without an operation key', async () => {
+        const commit = renderOptions({ kind: 'sequence', steps: STEPS, background: true });
+        await userEvent.click(screen.getByRole('switch', { name: 'Allow resuming after interruption' }));
+        expect(commit).not.toHaveBeenCalled();
     });
 
     it('running on the server commits only runOn: "server" and offers the lock and the progress text; off removes them', async () => {

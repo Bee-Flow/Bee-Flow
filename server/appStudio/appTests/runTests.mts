@@ -26,6 +26,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { withRoundBudget } from '../mcpRunHost.mts';
 import { defaultDeps, takeCallBudgets } from '../mcpRunAction.mts';
 import type { App, RunTarget } from '../mcpRunAction.mts';
 import { isObject, limitText, runLimits } from '../mcpRunActionPolicy.mts';
@@ -338,7 +339,7 @@ export async function runTests(args: unknown, userId: string, deps: TestDeps = d
     const twin = await twinOfRound(deps, target, inTwin);
     const refusal = twinRefusal(twin, inTwin && target.app.userId !== userId);
     if (refusal) return refusal;
-    const c: RunCtx = { target, userId, deps, limits: tierLimits(limitsOf(deps), tier), startedAt: deps.run.now(), tier, ...twin };
+    const c: RunCtx = { target, userId, deps: { ...deps, run: withRoundBudget(deps.run, userId) }, limits: tierLimits(limitsOf(deps), tier), startedAt: deps.run.now(), tier, ...twin };
     const tests = await runInTwin(c, list);
     const ran = tests.filter((t) => t.status !== 'not_run').map((t) => ({ id: t.id, status: t.status, runId: t.runId ?? null, touch: t.touch }));
     await store.recordTestStatuses(target.app.id, ran);

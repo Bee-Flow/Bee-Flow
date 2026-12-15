@@ -59,7 +59,10 @@ mock('../core/llm/llmClient', {
         state.forcedToolOptions = options;
         return { structured: state.structured, content: null, usage: { prompt_tokens: 10, completion_tokens: 5 } };
     },
-    chat: async () => ({ content: state.text, usage: { prompt_tokens: 8, completion_tokens: 4 } }),
+    chat: async (_model, messages) => {
+        state.lastMessages = messages;
+        return { content: state.text, usage: { prompt_tokens: 8, completion_tokens: 4 } };
+    },
     stream: async (modelId, messages, options, onEvent) => {
         onEvent('text', { text: 'hello' });
         onEvent('done', { usage: { prompt_tokens: 3, completion_tokens: 2 } });
@@ -475,4 +478,127 @@ test('normalizeSchemaFields: a 1500-char description is kept, 2500 is cut to 200
     ]);
     assert.strictEqual(kept.description.length, 1500);
     assert.strictEqual(cut.description.length, 2000);
+});
+
+const { aiGenerateStep, aiExtractStep } = require('./actionExecutor/aiSteps');
+const { newReport } = require('./aiDocumentRead.mts');
+const { sourceOutput } = require('./aiSourceReport.mts');
+const sourceCtx = { viewerId: APP.userId, viewer: { id: APP.userId }, role: 'owner', formValues: {}, vars: {}, dryRun: true };
+const literal = (value) => ({ kind: 'static', value });
+const selected = (n) => Array.from({ length: n }, (_, i) => ({ fileId: 'sample_' + i, name: 'same-name.pdf' }));
+
+test('a source report follows the selected IDs, including repeated names, an unreadable file and the 21st file', async () => {
+    const files = selected(21);
+    for (const file of files) state.attachments[file.fileId] = { ...state.attachments.good, id: file.fileId };
+    state.attachments.sample_3 = state.attachments.dirty;
+    const run = await aiGenerateStep(APP, {}, { prompt: 'Classify', attachments: literal(files), sourceReport: true }, sourceCtx);
+    const { sourceReport: r, value } = run.result;
+    assert.equal(value.text, state.text);
+    assert.deepEqual([r.selected, r.read, r.unreadable, r.skipped], [21, 19, 1, 1]);
+    assert.deepEqual(r.documents[3].reasons, ['file_unavailable']);
+    assert.deepEqual(r.documents[20].reasons, ['file_count_limit']);
+    assert.equal(new Set(r.documents.map((d) => d.sourceId)).size, 21);
+    assert.deepEqual(r.documents.map((d) => d.fileId), files.map((d) => d.fileId));
+    assert.ok(!JSON.stringify(r).includes('same-name'));
+    const schema = [{ name: 'amount', type: 'number' }];
+    const subset = files.slice(0, 12);
+    const extract = await aiExtractStep(APP, {}, { source: literal(subset), schema, sourceReport: true }, sourceCtx);
+    assert.equal(extract.result.value.count, 1);
+    assert.equal(extract.result.sourceReport.selected, 12);
+    assert.equal(extract.result.sourceReport.documents[0].sourceId, r.documents[0].sourceId);
+    const none = await aiExtractStep(APP, {}, { source: literal([files[3]]), schema, sourceReport: true }, sourceCtx);
+    assert.equal(none.result.value, null);
+    assert.equal(none.result.sourceReport.modelCalled, false);
+    assert.equal(none.result.sourceReport.unreadable, 1);
+});
+
+test('coverage reports the actual text prefix, omitted characters, pages and exhaustion of the aggregate limit', async () => {
+    const report = newReport(false, true);
+    const files = Array.from({ length: 5 }, (_, i) => ({ fileId: 'good', name: 'file-' + i }));
+    const saved = state.extract;
+    state.extract = { kind: 'text', text: 'a'.repeat(70_000), meta: { totalChars: 70_000, numPages: 2, pageCharCounts: [55_000, 14_998] } };
+    try {
+        const blocks = await aiRuntime.extractDocuments(APP, files, { report, documentMode: 'text' });
+        const { sourceReport: r } = sourceOutput({}, report);
+        assert.equal(r.documents[0].pages, 1);
+        assert.equal(r.documents[0].totalPages, 2);
+        assert.equal(r.documents[0].omittedCharacters, 10_000);
+        assert.equal(r.documents[3].omittedCharacters, 50_000);
+        assert.equal(r.documents[4].status, 'skipped');
+        assert.equal(r.documents[4].reasons[0], 'total_text_limit');
+        assert.equal(r.partiallyRead, 4);
+        assert.ok(blocks[0].text.includes(r.documents[0].sourceId));
+    } finally { state.extract = saved; }
+});
+
+test('rendered pages, unknown page count and a failed scan are never promoted to full coverage', async () => {
+    const report = newReport(false, true);
+    const saved = state.extract;
+    const one = () => aiRuntime.extractDocuments(APP, [{ fileId: 'good' }], { report, documentMode: 'images', modelSupportsVision: true });
+    try {
+        state.extract = { kind: 'images', images: [{ mimeType: 'image/png', base64: 'AA==' }], meta: { truncated: true, renderedPages: 1, numPages: 50 } };
+        await one();
+        state.extract = { kind: 'failed', reason: 'Unreadable sample' };
+        await one();
+        const [partial, failed] = report.sources.documents;
+        assert.equal(partial.status, 'partial');
+        assert.equal(partial.pages, 1);
+        assert.deepEqual(partial.reasons, ['page_limit']);
+        assert.equal(failed.status, 'unreadable');
+        assert.equal(failed.pages, null);
+    } finally { state.extract = saved; }
+});
+
+test('the 70th row is either reported missing or submitted in a planned batch, never quietly dropped', async () => {
+    const rows = Array.from({ length: 70 }, (_, id) => ({ id: 'key-' + id, text: id === 69 ? 'last-marker' : 'x'.repeat(205) }));
+    const step = { prompt: 'Summarize', promptContext: literal(rows), sourceReport: true };
+    const full = await aiGenerateStep(APP, {}, step, sourceCtx);
+    const source = full.result.sourceReport.contexts[0];
+    assert.equal(source.selectedRows, 70);
+    assert.equal(source.includedRows + source.omittedRows, 70);
+    assert.ok(source.omittedRows > 0);
+    const before = state.usageCalls.length;
+    const { result: plan } = await aiGenerateStep(APP, {}, { ...step, sourceBatches: true, documentMode: 'text', attachments: literal(selected(21)) }, sourceCtx);
+    assert.equal(state.usageCalls.length, before, 'planning sends no request');
+    assert.equal(plan.fileBatches.length, 7);
+    assert.equal(plan.rowBatches.at(-1).rows.at(-1).text, 'last-marker');
+    assert.equal(plan.omitted.length, 0);
+    const received = [];
+    for (const batch of plan.rowBatches) {
+        const sub = await aiGenerateStep(APP, {}, { ...step, promptContext: literal(batch.rows) }, sourceCtx);
+        const context = sub.result.sourceReport.contexts[0];
+        assert.equal(context.omittedRows, 0);
+        assert.deepEqual(context.rowSourceIds, batch.sourceIds);
+        received.push(...context.rowSourceIds);
+    }
+    assert.equal(new Set(received).size, 70);
+    assert.ok(JSON.stringify(state.lastMessages).includes('last-marker'));
+    const huge = await aiGenerateStep(APP, {}, { ...step, sourceBatches: true, promptContext: literal([{ text: 'x'.repeat(8001) }]) }, sourceCtx);
+    assert.equal(huge.result.omitted[0].reason, 'row_too_large');
+    const old = await aiGenerateStep(APP, {}, { ...step, sourceReport: false }, sourceCtx);
+    assert.equal(old.result.text, state.text);
+    assert.ok(!('sourceReport' in old.result));
+});
+
+test('an oversized native PDF sends its text but reports the excluded binary block', async () => {
+    const report = newReport(false, true);
+    const saved = state.fileBytes;
+    try {
+        state.fileBytes = Buffer.alloc(aiRuntime.MAX_TOTAL_DOC_BYTES + 1);
+        const blocks = await aiRuntime.extractDocuments(APP, [{ fileId: 'good', name: 'large.pdf' }], { report, nativeDocuments: true });
+        assert.ok(!blocks.some((b) => b.type === 'document'));
+        assert.ok(report.sources.documents[0].characters > 0);
+        assert.equal(report.sources.documents[0].nativeBytes, 0);
+        assert.deepEqual(report.sources.documents[0].reasons, ['native_byte_limit']);
+    } finally { state.fileBytes = saved; }
+});
+
+test('a requested search blocked by the application switch produces a receipt without a model answer', async () => {
+    const step = { prompt: 'Check the public page', sourceReport: true, webSearch: true, publicWebQueries: literal('public catalogue') };
+    const run = await aiGenerateStep(APP, {}, step, sourceCtx);
+    assert.equal(run.result.value, null);
+    assert.equal(run.result.sourceReport.modelCalled, false);
+    assert.equal(run.result.sourceReport.web.reason, 'web_search_not_enabled');
+    assert.equal(run.result.sourceReport.web.status, 'disabled');
+    assert.deepEqual(run.result.sourceReport.web.calls, []);
 });

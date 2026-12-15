@@ -39,6 +39,9 @@ const STUDIO_TOOLS = [
                     description: 'What the click would have in scope: vars (variable values), form (submitted form values by input name), item (the row of a list/grid click), params (what a call_action would pass, to test a called action alone), value (what the click hands its action: the column a card is dropped on, a field\'s new value), trigger (a mocked trigger root, for an action a trigger starts: { kind: "record", record: { event, row, before, changed, … } } or { kind: "webhook", webhook: { body, headers } }; a test with it still starts no trigger). All optional, together at most what a click may send (1 MB unless the instance sets STUDIO_APP_RUN_BODY_BYTES).',
                     properties: { vars: { type: 'object' }, form: { type: 'object' }, item: {}, params: { type: 'object' }, trigger: { type: 'object' } },
                 },
+                testJob: { type: 'string', enum: ['start', 'status', 'cancel'], description: 'Optional owner-only async isolated test. Start returns a jobId. Poll status or cancel with the same appId, actionId and jobId. Requires dryRun true and a Postgres test copy. Writes stay in the copy and are restored afterwards. Mock AI and integrations by path. No mail or external calls. Uses background step and time budgets. The final report has counts and failure codes only.' },
+                jobId: { type: 'string', description: 'The jobId returned by testJob start, for status or cancel.' },
+                given: { type: 'object', description: 'Optional synthetic rows grouped by table for testJob start only, as in a saved action test.' },
                 dryRun: { type: 'boolean', description: 'Default true: write nothing, send nothing. false: really run the steps (send_email only as a draft).' },
                 mock: {
                     type: 'object',

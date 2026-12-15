@@ -25,7 +25,7 @@ type QueryResult = Awaited<ReturnType<Queryable['query']>>;
 
 export type PauseRun = {
     state: Record<string, unknown>; wakeAt: number | null; waitKind: string | null; waitRef: string | null; tokenHash: string | null;
-    progress: Record<string, unknown>;
+    progress: Record<string, unknown>; resumeSeq?: number;
 };
 
 /** What a pause the retention pass ended was waiting for (kind and ref null for a timer). */
@@ -65,8 +65,8 @@ export function makePausedRunQueries(db: Queryable, ready: () => Promise<unknown
             `UPDATE studio_app_action_runs
                 SET status = 'paused', paused_state = $2::jsonb, paused_at = NOW(), wake_at = to_timestamp($3::double precision / 1000),
                     wait_kind = $4, wait_ref = $5, resume_token_hash = $6, progress = $7::jsonb, instance_id = NULL, last_activity_at = NOW()
-              WHERE id = $1 AND status = 'running' AND cancel_requested = FALSE`,
-            [id, JSON.stringify(p.state), p.wakeAt, p.waitKind, p.waitRef, p.tokenHash, JSON.stringify(p.progress)],
+              WHERE id = $1 AND status = 'running' AND cancel_requested = FALSE AND ($8::int IS NULL OR resume_seq = $8)`,
+            [id, JSON.stringify(p.state), p.wakeAt, p.waitKind, p.waitRef, p.tokenHash, JSON.stringify(p.progress), p.resumeSeq ?? null],
         )) > 0;
     }
 
@@ -92,7 +92,9 @@ export function makePausedRunQueries(db: Queryable, ready: () => Promise<unknown
         await ready();
         const { rows } = await db.query(
             `UPDATE studio_app_action_runs r
-                SET status = 'running', resume_seq = r.resume_seq + 1, paused_state = NULL, wake_at = NULL, wait_kind = NULL, wait_ref = NULL,
+                SET status = 'running', resume_seq = r.resume_seq + 1, error = NULL,
+                    paused_state = CASE WHEN r.wait_kind = 'checkpoint' THEN r.paused_state ELSE NULL END,
+                    wake_at = NULL, wait_kind = NULL, wait_ref = NULL,
                     resume_token_hash = NULL, instance_id = $3, last_activity_at = NOW()
                FROM (SELECT id, paused_state, resume_token_hash FROM studio_app_action_runs WHERE id = $1 AND status = 'paused' AND resume_seq = $2 FOR UPDATE) was
               WHERE r.id = was.id AND r.status = 'paused' AND r.resume_seq = $2

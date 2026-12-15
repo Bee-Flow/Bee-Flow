@@ -28,7 +28,7 @@ function defaultDeps() {
 /**
  * @param {string} toolName
  * @param {Record<string, unknown>} toolArgs
- * @param {{ source: string, ids: object }} egress  row attribution
+ * @param {{ source: string, ids: object, onResults?: import('../core/webSearch/searchCard.mts').OnWebResults }} egress  row attribution
  * @param {Partial<ReturnType<typeof defaultDeps>>} [deps]  test seam: a test hands over the functions its call reaches
  */
 async function runAgentSearchWithEgress(toolName, toolArgs, egress, deps = defaultDeps()) {
@@ -36,13 +36,17 @@ async function runAgentSearchWithEgress(toolName, toolArgs, egress, deps = defau
     const d = /** @type {ReturnType<typeof defaultDeps>} */ (deps);
     const t0 = d.now();
     // read_url ships with the search tools, so these chats offer it too.
-    const execute = toolName === 'read_url' ? d.executeReadUrlTool : d.executeAgentSearchTool;
-    const run = await d.captureCall(() => execute(toolName, toolArgs));
+    const run = await d.captureCall(() => {
+        if (toolName === 'read_url') return d.executeReadUrlTool(toolName, toolArgs);
+        return egress.onResults
+            ? d.executeAgentSearchTool(toolName, toolArgs, { onResults: egress.onResults })
+            : d.executeAgentSearchTool(toolName, toolArgs);
+    });
     d.logToolEgress({
         toolName,
         toolArgs,
         result: run.ok ? run.value : null,
-        error: run.ok ? null : run.error,
+        error: run.ok ? null : (egress.onResults ? 'web_tool_failed' : run.error),
         probe: run.probe,
         source: egress.source,
         durationMs: d.now() - t0,

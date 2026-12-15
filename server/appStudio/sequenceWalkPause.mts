@@ -162,6 +162,7 @@ export async function completeResumed(api: StepApi, fr: Frame, step: Step, ev: S
         return api.failOrHandle(fr, step, ev, { res, attempts: 1, startedAt, extra: {} });
     }
     const result = outcome.result ?? null;
+    if (step.kind === 'transaction' && isObject(result) && isObject(result.vars)) w.vars = { ...w.vars, ...result.vars };
     if (typeof step.resultVar === 'string' && step.resultVar) w.vars = { ...w.vars, [step.resultVar]: result };
     w.lastResult = result;
     return api.record(fr, ev, { status: 'ok', result }, startedAt);

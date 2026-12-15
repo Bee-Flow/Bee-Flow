@@ -19,7 +19,8 @@
  *   - shouldStop: the run-time and step caps, shutdown, and a cancel (beforeStep reads the
  *     row's flag at most once a second; a cancel on this instance is seen at once).
  * A heartbeat keeps the row alive; a row whose process died is swept to `interrupted`
- * (jobs/studioAppActionRuns.js). There is no resume after a crash: steps are not idempotent.
+ * (jobs/studioAppActionRuns.js). Opt-in recoverable jobs instead hold their lock and continue
+ * only from a completed step receipt. Unknown outcomes require review.
  *
  * `runOn: 'server'` (since 3) runs a sequence the same way; the page then waits for the job
  * instead of letting it go (the browser's choice: the server run is the same).
@@ -80,6 +81,19 @@ export async function resolveLockKey(input: StartInput, action: Obj, given: Part
     }
 }
 
+/* Isolated test jobs and background jobs share the same viewer and app caps. */
+export async function capacityRefusal(appId: string, viewerUserId: string, store: ReturnType<RunnerDeps['store']>, limits: ReturnType<RunnerDeps['limits']>) {
+    const mine = limits.perUser ? await store.countRunning(appId, { viewerUserId: viewerUserId, staleMs: limits.staleMs }) : 0;
+    if (limits.perUser && mine >= limits.perUser) {
+        return { ok: false as const, status: 429, code: 'background_limit', error: `You already have ${mine} runs of this app going (limit ${limits.perUser}, ${limitLabel(limits, 'perUser')}). Wait for one to finish.` };
+    }
+    const all = limits.perApp ? await store.countRunning(appId, { staleMs: limits.staleMs }) : 0;
+    if (limits.perApp && all >= limits.perApp) {
+        return { ok: false as const, status: 429, code: 'background_limit', error: `This app already has ${all} runs going (limit ${limits.perApp}, ${limitLabel(limits, 'perApp')}). Wait for one to finish.` };
+    }
+    return null;
+}
+
 /** Start the job, or say why not. Never throws for a refusal. */
 export async function startBackgroundRun(input: StartInput, given: Partial<RunnerDeps> = {}): Promise<StartResult> {
     const deps = withDefaults(given);
@@ -94,24 +108,26 @@ export async function startBackgroundRun(input: StartInput, given: Partial<Runne
     if (problems.length) return { ok: false, status: 400, code: 'background_not_runnable', error: problems[0].message };
 
     const store = deps.store();
-    const mine = limits.perUser ? await store.countRunning(input.app.id, { viewerUserId: input.viewer.id, staleMs: limits.staleMs }) : 0;
-    if (limits.perUser && mine >= limits.perUser) {
-        return { ok: false, status: 429, code: 'background_limit', error: `You already have ${mine} runs of this app going (limit ${limits.perUser}, ${limitLabel(limits, 'perUser')}). Wait for one to finish.` };
-    }
-    const all = limits.perApp ? await store.countRunning(input.app.id, { staleMs: limits.staleMs }) : 0;
-    if (limits.perApp && all >= limits.perApp) {
-        return { ok: false, status: 429, code: 'background_limit', error: `This app already has ${all} runs going (limit ${limits.perApp}, ${limitLabel(limits, 'perApp')}). Wait for one to finish.` };
-    }
+    const busy = await capacityRefusal(input.app.id, input.viewer.id, store, limits);
+    if (busy) return busy;
 
     const lockKey = await resolveLockKey(input, action, deps);
+    const recoverable = action.recoverable === true;
+    if (recoverable && !lockKey) return { ok: false, status: 400, code: 'checkpoint_key', error: 'The operation key is empty.' };
+    if (recoverable && limits.pausedPerApp && await store.countPaused(input.app.id) >= limits.pausedPerApp) {
+        return { ok: false, status: 429, code: 'pause_limit', error: 'This app has reached its limit for paused jobs.' };
+    }
     const jobId = newRunId();
     const inserted = await store.insertRunningRun({
         id: jobId, appId: input.app.id, ownerUserId: input.app.userId, viewerUserId: input.viewer.id, actionId: input.actionId,
         origin: 'background', draft: input.draft, definitionVersion: input.definitionVersion, dryRun: false, lockKey,
-        instanceId: deps.instanceId, staleMs: limits.staleMs,
+        instanceId: deps.instanceId, staleMs: limits.staleMs, recoverable,
     });
     if (!inserted.ok) {
         const holder = inserted.holder;
+        if (recoverable && holder?.viewerUserId === input.viewer.id && holder.actionId === input.actionId && holder.draft === input.draft) {
+            return { ok: true, jobId: holder.id };
+        }
         const mayAttach = !!holder && (holder.viewerUserId === input.viewer.id || input.isOwner);
         return { ok: false, status: 409, code: 'action_locked', error: lockedMessage(holder, deps.now()), ...(mayAttach && holder ? { jobId: holder.id } : {}) };
     }

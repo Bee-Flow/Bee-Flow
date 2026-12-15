@@ -281,3 +281,20 @@ test('a deferred toast with a messageExpr is worked out in the run scope; an emp
         { kind: 'toast', message: 'literal wins when the formula is empty', tone: 'info' },
     ]);
 });
+
+test('a budget wait publishes the deadline and observes cancellation between slices', async () => {
+    const seen = [];
+    const key = 'STEP_LIMIT';
+    s.budgets = () => [{ name: key, daily: false, limiter: { take: async () => ({ ok: false, retryAfterSecs: 55 }) } }];
+    const start = s.clock;
+    const d = deps({ store: () => ({ ...store,
+        updateProgress: async (id, p) => { seen.push(p); return store.updateProgress(id, p); },
+        cancelRequested: async () => s.clock > start,
+    }) });
+    const row = await startAndSettle({ kind: 'sequence', background: true, steps: [{ kind: 'create_record', tableId: 't' }] }, {}, d);
+    assert.equal(row.status, 'cancelled');
+    assert.equal(seen.find((p) => p.waiting === 'budget').retryAt, start + 55_000);
+    assert.equal(seen.at(-1).retryAt, undefined);
+    assert.deepEqual(s.sleeps, [10_000]);
+    assert.equal(s.executed.length, 0);
+});

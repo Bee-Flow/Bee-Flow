@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import BackgroundRunTray from './BackgroundRunTray';
@@ -24,6 +24,22 @@ describe('BackgroundRunTray', () => {
         expect(screen.getByText('Item 2 of 5')).toBeTruthy();
         expect(screen.getByText('Waiting for the AI budget…')).toBeTruthy();
         expect(screen.getByText('Step 3')).toBeTruthy();
+    });
+
+    it('counts down to the next attempt and flags foreground clicks that need the page', () => {
+        vi.useFakeTimers();
+        try {
+            const state: ActionState = {
+                a: { status: 'running', result: undefined, error: null, progress: progress({ waiting: 'budget', retryAt: Date.now() + 2000 }) },
+            };
+            render(<BackgroundRunTray actionState={state} />);
+            expect(screen.getByText('Keep this page open')).toBeTruthy();
+            expect(screen.getByText('Rate limit reached. Continuing in 2 s.')).toBeTruthy();
+            act(() => { vi.advanceTimersByTime(1000); });
+            expect(screen.getByText('Rate limit reached. Continuing in 1 s.')).toBeTruthy();
+            act(() => { vi.advanceTimersByTime(1000); });
+            expect(screen.getByText('Continuing the interrupted step…')).toBeTruthy();
+        } finally { vi.useRealTimers(); }
     });
 
     it('shows what a running AI step does: the table and words it searches, then the answer', () => {
@@ -92,6 +108,20 @@ describe('BackgroundRunTray', () => {
         expect(sendCancel).toHaveBeenCalledWith('app1', 'j1');
         expect(await screen.findByText('Stopping…')).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    });
+
+    it('offers one resume button for a committed step and no replay for an unknown result', async () => {
+        const sendResume = vi.fn(async () => ({ ok: true }));
+        const paused = (jobId: string, kind: string) => ({
+            status: 'running' as const, result: undefined, error: null, jobId, waiting: { kind, wakeAt: null },
+        });
+        render(<BackgroundRunTray appId="app1" sendResume={sendResume} actionState={{
+            a: paused('j1', 'checkpoint'), b: paused('j2', 'checkpoint_review'),
+        }} />);
+        expect(screen.getByText(/Check its result before starting again/)).toBeTruthy();
+        await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+        expect(sendResume).toHaveBeenCalledWith('app1', 'j1');
+        expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
     });
 
     it('a cancel the server did not take leaves the job as it was, with Cancel still there', async () => {

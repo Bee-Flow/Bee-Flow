@@ -6,6 +6,14 @@
  */
 
 export default {
+    "studio_apps_runtime.background.checkpoint": "The server stopped after saving a step. You can continue here.",
+    "studio_apps_runtime.background.checkpoint_review": "The server stopped during a step. Check its result before starting again.",
+    "studio_apps_runtime.background.resume": "Resume",
+    "studio_apps_runtime.background.resuming": "Resuming…",
+    "studio_apps_runtime.background.resume_failed": "Could not resume this step. Refresh to see the current status.",
+    "studio_apps_runtime.background.retry_in": "Rate limit reached. Continuing in {seconds} s.",
+    "studio_apps_runtime.background.retrying": "Continuing the interrupted step…",
+    "studio_apps_runtime.background.keep_open": "Keep this page open",
     "studio_apps_runtime.actions.are_you_sure": "Are you sure?",
     "studio_apps_runtime.actions.browse_failed": "The browse step failed.",
     "studio_apps_runtime.actions.browse_failed_status": "The browse step failed ({status})",

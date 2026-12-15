@@ -82,12 +82,12 @@ test.after(async () => {
 test.beforeEach(() => { nextResults = []; storeBroken = false; warnings.length = 0; });
 
 let n = 0;
-async function makeApp() {
+async function makeApp(sequence = SEQ) {
     const studioAppStore = require('../stores/studioAppStore');
     const app = await studioAppStore.createStudioApp({ userId: OWNER.id, organizationId: ORG, name: `Run log app ${++n}` });
     // A button wires `seq`, as in a real app: an action nothing wires is the owner's alone.
     const screens = [{ id: 's1', name: 'Home', sections: [{ id: 'sec1', children: [{ id: 'cmp_go', type: 'button', props: {}, onClick: 'seq' }] }] }];
-    const def = { schemaVersion: 1, meta: {}, theme: {}, homeScreenId: 's1', screens, actions: { seq: SEQ, helper: HELPER } };
+    const def = { schemaVersion: 1, meta: {}, theme: {}, homeScreenId: 's1', screens, actions: { seq: sequence, helper: HELPER } };
     const saved = await studioAppStore.saveDefinition(app.id, OWNER.id, def);
     assert.ok(saved && saved.ok, 'definition saved');
     assert.ok(await studioAppStore.setStudioAppPublished(app.id, true, OWNER.id, [], ORG), 'published to the org');
@@ -228,4 +228,52 @@ test('a run a record trigger started names the change in the run log, never a va
     for (const body of [detail.text, list.text]) assert.ok(!body.includes('SECRET'), 'no value of the row, before or after');
     assert.equal((await api.call('GET', `/api/studio-apps/${appId}/runs/${runId}`, { user: VIEWER })).status, 404);
     assert.equal((await runs(appId, '', VIEWER)).status, 404);
+});
+
+test('the 11th filter write is refused before execution with its path, iteration, budget and reference', async () => {
+    const appId = await makeApp({ kind: 'sequence', steps: [
+        SEQ.steps[0],
+        { kind: 'ai_generate', prompt: 'Classify the synthetic attachments', resultVar: 'files' },
+        { kind: 'loop', source: { kind: 'formula', expr: 'vars.files' }, maxIterations: 12, steps: [
+            { kind: 'update_record', tableId: 'tbl_x', filter: [{ field: 'name', op: 'eq', value: 'sample' }], values: {} },
+        ] },
+    ] });
+    const run = (stepIndex, index = 0) => step(appId, { stepIndex, index, runKey: KEY, item: { title: 'private-test-input' } }, OWNER);
+    for (let i = 0; i < 13; i++) assert.equal((await run(0, i)).status, 200);
+    assert.equal((await run(1)).status, 200);
+    for (let i = 0; i < 10; i++) assert.equal((await run(3, i)).status, 200);
+    nextResults = [{ ok: true, result: { id: 'not-reached' } }];
+    const response = await run(3, 10);
+    assert.equal(response.status, 429);
+    assert.equal(response.body.limiter, 'STUDIO_APP_ACTION_RUN_RPM');
+    assert.equal(Number(response.headers.get('Retry-After')), response.body.retryAfterSecs);
+    assert.ok(response.body.beforeExecution && response.body.retryable);
+    assert.equal(nextResults.length, 1);
+    await clickRuns._settledClickSteps();
+    await api.call('POST', `/api/studio-apps/${appId}/actions/seq/runs/end`, { user: OWNER, body: { runKey: KEY, status: 'error' } });
+    const [row] = (await runs(appId)).body.runs;
+    assert.equal(row.failedSteps, 1);
+    assert.equal(row.errorCode, 'rate_limited');
+    assert.equal(row.errorStep.path, 'steps[2].steps[0]');
+    const detail = await api.call('GET', `/api/studio-apps/${appId}/runs/${row.id}`, { user: OWNER });
+    const denied = detail.body.steps.find((s) => s.status === 'error');
+    assert.equal(denied.iteration, 10);
+    assert.equal(denied.trace.events[0].correlationId, response.body.correlationId);
+    assert.equal(denied.trace.events[0].limiter, response.body.limiter);
+    assert.equal(denied.trace.events[0].retryAfterSecs, response.body.retryAfterSecs);
+    assert.ok(!JSON.stringify(detail.body).includes('private-test-input'));
+});
+
+test('row writes consume the step allowance. Exhausting it does not prevent the run end report', async () => {
+    const appId = await makeApp();
+    const { stepLimiter, STEP_RPM } = require('../appStudio/rateLimits');
+    for (let i = 0; i < 12; i++) assert.equal((await step(appId, { stepIndex: 2, index: i, runKey: KEY })).status, 200);
+    await stepLimiter.take(`${VIEWER.id}:${appId}`, STEP_RPM - 12);
+    const denied = await step(appId, { stepIndex: 0, runKey: KEY });
+    assert.equal(denied.status, 429);
+    assert.equal(denied.body.limiter, 'STUDIO_APP_STEP_RATE');
+    await clickRuns._settledClickSteps();
+    const end = await api.call('POST', `/api/studio-apps/${appId}/actions/seq/runs/end`, { user: VIEWER, body: { runKey: KEY, status: 'error' } });
+    assert.equal(end.body.recorded, true);
+    assert.equal((await runs(appId)).body.runs[0].failedSteps, 1);
 });

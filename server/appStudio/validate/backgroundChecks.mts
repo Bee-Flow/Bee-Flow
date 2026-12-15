@@ -38,6 +38,9 @@ function checkFields(action: Obj, id: string, path: string, ctx: Ctx): void {
     if (action.background !== undefined && typeof action.background !== 'boolean') {
         ctx.pushE({ code: 'action.field_invalid', severity: 'error', path: `${path}.background`, message: `Action "${id}": background must be true or false.`, hint: 'Use background: true to run the sequence as a server job.' });
     }
+    if (action.recoverable !== undefined && (typeof action.recoverable !== 'boolean' || (action.recoverable && !action.background))) {
+        ctx.pushE({ code: 'action.field_invalid', severity: 'error', path: `${path}.recoverable`, message: 'recoverable is a boolean for background actions.', hint: 'Set background: true and provide a lockKey for this operation.' });
+    }
     if (action.lockKey !== undefined) validateBinding('lockKey', action.lockKey, `${path}.lockKey`, ctx);
     if (action.runOn !== undefined && action.runOn !== 'server') {
         ctx.pushE({ code: 'action.field_invalid', severity: 'error', path: `${path}.runOn`, message: `Action "${id}": runOn must be "server".`, hint: 'Use runOn: "server" to run the whole sequence on the server, or leave it out: the page then walks the steps.' });
