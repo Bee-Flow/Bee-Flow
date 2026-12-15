@@ -46,7 +46,11 @@ const RELEASED = Object.freeze({
 
 /** The version being built: every word, in full. A new definition word of this release is added here. */
 const VERSION_6 = Object.freeze([
+    'actionFields.ai_extract.photoDetails',
+    'actionFields.ai_generate.photoDetails',
     'componentTypes.analysis_result',
+    'stepFields.ai_extract.photoDetails',
+    'stepFields.ai_generate.photoDetails',
     'stepFields.detect_anomalies.guard',
     'stepFields.forecast.guard',
     'stepFields.optimize.guard',

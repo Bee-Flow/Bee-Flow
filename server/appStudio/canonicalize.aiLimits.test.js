@@ -45,7 +45,7 @@ test('photoDetails is an opt-in extension on both vision steps', () => {
         assert.equal(original.schemaVersion, 2);
         const enabled = canonicalizeAppDefinition(aiStepDef({ ...step, photoDetails: true })).def;
         assert.equal(enabled.actions.act_ai0001.steps[0].photoDetails, true);
-        assert.equal(enabled.schemaVersion, 3);
+        assert.equal(enabled.schemaVersion, 6);
         assert.deepEqual(validateAppDefinition(enabled).errors, []);
     }
 });

@@ -11,10 +11,8 @@
 //              this mode exists for exactly that document.
 const AI_DOCUMENT_MODES = ['auto', 'text', 'images'];
 const PHOTO_DETAILS = {
-    type: 'boolean', since: 3,
-    description: 'Show the model close-ups of small print in a large photo. '
-        + 'Adds four overlapping views of the first eligible photo alongside the full images, within the request limits. '
-        + 'Use with a vision model in auto or images mode. Off by default. Extra images can increase cost.',
+    type: 'boolean', since: 6,
+    description: 'Four close-ups of the first large photo. Vision in auto or images mode. Off by default. May cost more.',
 };
 
 module.exports = {
