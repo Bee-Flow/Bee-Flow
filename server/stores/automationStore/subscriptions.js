@@ -116,12 +116,19 @@ async function getSubscriptionsForUserAndEvent(userId, provider, eventType) {
     return rows.map(rowToSubscription);
 }
 
-/** @param {string} automationId */
-async function getSubscriptionsForAutomation(automationId) {
-    await initDB();
-    const rows = await getAll(
+/**
+ * @param {string} automationId
+ * @param {Pick<import('pg').PoolClient, 'query'>} [client]
+ */
+async function getSubscriptionsForAutomation(automationId, client) {
+    if (!client) await initDB();
+    // An update can also come through a direct integration sync (no prior
+    // definition write). Lock its parent first, even when the set is empty.
+    if (client) await client.query('SELECT id FROM automations WHERE id = $1 FOR UPDATE', [automationId]);
+    const { rows } = await (client || pool).query(
         `SELECT s.*, a.organization_id AS source_org_id FROM automation_event_subscriptions s
-         LEFT JOIN automations a ON a.id = s.automation_id WHERE s.automation_id = $1`,
+         LEFT JOIN automations a ON a.id = s.automation_id WHERE s.automation_id = $1
+         ${client ? 'FOR UPDATE OF s' : ''}`,
         [automationId],
     );
     return rows.map(rowToSubscription);
@@ -148,12 +155,13 @@ async function deleteSubscriptionsForCoworkSchedule(scheduleId) {
  * (and /delete) so the poller stops firing for paused / removed
  * automations the moment the user toggles them off.
  * @param {string} automationId
+ * @param {string[]} [keep] unchanged subscriptions that still own work
  * @param {Pick<import('pg').PoolClient, 'query'>} [client] return the detached rows for post-commit cleanup
  */
-async function deleteSubscriptionsForAutomation(automationId, client) {
+async function deleteSubscriptionsForAutomation(automationId, keep = [], client) {
     if (!client) await initDB();
     const { rows } = await (client || pool).query(
-        'DELETE FROM automation_event_subscriptions WHERE automation_id = $1 RETURNING *', [automationId]);
+        `DELETE FROM automation_event_subscriptions WHERE automation_id = $1 AND id <> ALL($2::text[]) RETURNING *`, [automationId, keep]);
     return rows.map(rowToSubscription).filter(s => s !== null);
 }
 

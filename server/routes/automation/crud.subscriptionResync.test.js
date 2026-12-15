@@ -33,7 +33,12 @@ mock(path.join(SERVER, 'stores/automationStore'), {
     getAutomation: async (id) => AUTOMATIONS[id] || null,
     updateAutomation: async (id, updates) => { AUTOMATIONS[id] = { ...AUTOMATIONS[id], ...updates }; return AUTOMATIONS[id]; },
     getSubscriptionsForAutomation: async () => priorSubs,
-    deleteSubscriptionsForAutomation: async (id) => { deletedFor.push(id); return priorSubs; },
+    deleteSubscriptionsForAutomation: async (id, keep = []) => {
+        deletedFor.push(id);
+        const removed = priorSubs.filter(s => !keep.includes(s.id));
+        priorSubs = priorSubs.filter(s => keep.includes(s.id));
+        return removed;
+    },
     createSubscription: async (opts) => { const row = { id: `sub-${subscriptionCalls.length}`, ...opts }; subscriptionCalls.push(row); return row; },
     updateSubscription: async () => true,
 });
@@ -138,7 +143,9 @@ test('a genuinely NEW trigger bootstraps with a null cursor', async () => {
     const github = subscriptionCalls.find(s => s.provider === 'github');
     assert.ok(github, 'new trigger got a row');
     assert.strictEqual(github.lastCursor, null, 'no history claim for a brand-new trigger');
-    const gmail = subscriptionCalls.find(s => s.provider === 'gmail');
+    assert.strictEqual(subscriptionCalls.length, 1, 'an existing trigger is not recreated');
+    const gmail = priorSubs.find(s => s.provider === 'gmail');
+    assert.strictEqual(gmail.id, 'sub-old');
     assert.strictEqual(gmail.lastCursor, 'history-12345', 'existing trigger keeps its cursor');
 });
 

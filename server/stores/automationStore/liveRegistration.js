@@ -6,7 +6,7 @@ const { makeSharesStore } = require('./shares');
 const { lockDraft } = require('./draftLock');
 const { makeLifecycleStore } = require('./lifecycle');
 const { updateAutomationWith } = require('./automations');
-const { createSubscription, deleteSubscriptionsForAutomation } = require('./subscriptions');
+const { createSubscription, deleteSubscriptionsForAutomation, getSubscriptionsForAutomation } = require('./subscriptions');
 const { upsertSchedule, deleteSchedulesExcept } = require('./schedules');
 
 /**
@@ -29,8 +29,10 @@ function liveStore(client) {
         updateAutomation: (id, updates, actor, opts) => updateAutomationWith(client, id, updates, actor, opts),
         /** @type {typeof createSubscription} */
         createSubscription: spec => createSubscription(spec, client),
+        /** @type {typeof getSubscriptionsForAutomation} */
+        getSubscriptionsForAutomation: id => getSubscriptionsForAutomation(id, client),
         /** @type {typeof deleteSubscriptionsForAutomation} */
-        deleteSubscriptionsForAutomation: id => deleteSubscriptionsForAutomation(id, client),
+        deleteSubscriptionsForAutomation: (id, keep) => deleteSubscriptionsForAutomation(id, keep, client),
         /** @type {typeof upsertSchedule} */
         upsertSchedule: spec => upsertSchedule(spec, client),
         /** @type {typeof deleteSchedulesExcept} */

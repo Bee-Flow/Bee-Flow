@@ -164,3 +164,33 @@ test('two simultaneous grants to an empty list never merge, and one batch can ho
     }), { code: 'shares_changed' });
     assert.equal((await store.getAutomation(a.id)).userId, owner);
 });
+
+test('changing a sibling trigger preserves queued work and the unchanged listener; editing that listener retires its work', { skip: !enabled }, async t => {
+    process.env.MASTER_ENCRYPTION_KEY ||= randomUUID();
+    const a = await fixture(t);
+    await start(a);
+    const [files] = await store.getSubscriptionsForAutomation(a.id);
+    const publish = async (next, previousLive) => {
+        const updated = await store.updateAutomation(a.id, { definition: next }, owner);
+        await commitLive(store, { id: a.id, owner, action: 'publish', definition: next, previousLive },
+            db => db.publishWorkingCopy(a.id, { expectedVersion: updated.version, expectedRevision: draftRevision(updated) }));
+    };
+    const pending = async () => (await pool.query('SELECT subscription_id FROM automation_event_deliveries WHERE subscription_id = $1', [files.id])).rows.length;
+    await store.commitEventBatch(files, 'new-position', [{ path: '/doc' }]);
+    assert.equal(await pending(), 1);
+    const second = { id: 'incoming', kind: 'app_event', appEvent: { provider: 'gmail', event: 'mail.new' } };
+    const withMail = { ...definition, triggers: [...definition.triggers, second] };
+    await publish(withMail, definition);
+    assert.equal(await pending(), 1, 'adding a second trigger leaves the first stream intact');
+    const watchers = await store.getSubscriptionsForAutomation(a.id);
+    assert.equal(watchers.length, 2);
+    assert.equal(watchers.find(s => s.id === files.id).lastCursor, 'new-position');
+    const inbox = watchers.find(s => s.triggerStepId === 'incoming');
+    const changed = { ...withMail, trigger: { ...definition.trigger, appEvent: { ...definition.trigger.appEvent, filter: { path: '/other' } } } };
+    await publish(changed, withMail);
+    const next = await store.getSubscriptionsForAutomation(a.id);
+    assert.equal(next.length, 2);
+    assert.equal(next.find(s => s.triggerStepId === 'incoming').id, inbox.id);
+    assert.equal(await pending(), 0, 'a changed filter cannot inherit a delivery matched before the change');
+    assert.equal(await store.getSubscription(files.id), null);
+});

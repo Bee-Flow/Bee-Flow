@@ -227,6 +227,13 @@ async function purgeExpiredEventDeliveries() {
         total += rowCount || 0;
         if (!rowCount || rowCount < 1000) break;
     }
+    await purgeExpiredReceipts();
+    return total;
+}
+
+// Receipts outlive their payloads. They are independent of pending work:
+// a delivered event has no queue row, but must not be delivered a second time.
+async function purgeExpiredReceipts() {
     for (let batch = 0; batch < 20; batch++) {
         const { rowCount } = await run(`WITH old AS (
              SELECT subscription_id, fingerprint FROM automation_event_receipts
@@ -236,7 +243,6 @@ async function purgeExpiredEventDeliveries() {
             WHERE r.subscription_id = old.subscription_id AND r.fingerprint = old.fingerprint`);
         if (!rowCount || rowCount < 2000) break;
     }
-    return total;
 }
 
 module.exports = { purgeExpiredEventDeliveries, commitEventBatch, claimEventDeliveries, openEventDelivery, consumeEventDelivery, finishEventDelivery };

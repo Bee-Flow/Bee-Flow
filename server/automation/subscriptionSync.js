@@ -25,6 +25,7 @@ const { fallback } = require('../utils/bestEffort');
 let automationStore = REAL_AUTOMATION_STORE;
 /** @type {typeof REAL_TRIGGER_BUS} */
 let triggerBus = REAL_TRIGGER_BUS;
+const { diffSubscriptions, priorCursor } = require('./subscriptionPlan.mts');
 const { allowedMailProviders } = require('../core/cowork/mailAccess.mts');
 let mailProviders = allowedMailProviders;
 
@@ -111,29 +112,23 @@ async function syncAppEventSubscription(automationId, userId, def) {
     const wanted = await planAppEventSubscriptions(automationId, userId, def);
     // Direct syncs (deploys, transfers) also use the rows as they were
     // when *removed*, so a late poll cursor is not lost between queries.
-    const { removed, added } = await replaceAppEventSubscriptions(automationStore, automationId, wanted);
+    const write = db => replaceAppEventSubscriptions(db, automationId, wanted);
+    const { removed, added } = automationStore.withLiveChange
+        ? await automationStore.withLiveChange(write) : await write(automationStore);
     await reconcileRemoteSubscriptions(automationId, userId, removed, added);
 }
 
 async function replaceAppEventSubscriptions(db, automationId, wanted) {
-    const prior = await db.deleteSubscriptionsForAutomation(automationId) || [];
+    const current = await db.getSubscriptionsForAutomation?.(automationId) || [];
+    const { keep, missing } = diffSubscriptions(current, wanted);
+    const prior = await db.deleteSubscriptionsForAutomation(automationId, keep) || [];
     const created = [];
-    for (const spec of wanted) {
+    for (const spec of missing) {
         const lastCursor = priorCursor(prior, spec);
         const sub = await db.createSubscription({ ...spec, lastCursor });
         if (sub) created.push(sub);
     }
     return { removed: prior, added: created };
-}
-
-/**
- * Carry a cursor across a filter change on the same stream. Switching
- * owners is a new stream and must never reuse the prior account's cursor.
- */
-function priorCursor(prior, spec) {
-    const same = prior.find(s => (!s.userId || s.userId === spec.userId) && s.provider === spec.provider
-        && s.eventType === spec.eventType && (!s.triggerStepId || s.triggerStepId === spec.triggerStepId));
-    return same?.lastCursor ?? null;
 }
 
 /** Resolve provider modes outside the database transaction. */
