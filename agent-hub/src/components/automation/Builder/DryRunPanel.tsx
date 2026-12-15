@@ -1,5 +1,6 @@
 import { Eye, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { useMemo } from 'react';
+import { previewData, previewSource } from './flow/simulatedStep';
 import OutputView from './OutputView';
 import { humanizeToolName } from './flow/displayHelpers';
 import type { PreviewStep } from './FlowletsPanel.types';
@@ -127,7 +128,7 @@ export default function DryRunPanel({ run, steps, definition = null, collapsed =
                             const out = s.output || null;
                             const wouldNotify = out && out.wouldNotify;
                             const wouldCall = out && out._dryRun;
-                            const isSynthesised = out && out._dryRunSynthesised;
+                            const source = previewSource(out, t);
                             return (
                                 <div
                                     key={`${s.stepId || 'step'}-${s.attempts ?? idx}`}
@@ -135,13 +136,12 @@ export default function DryRunPanel({ run, steps, definition = null, collapsed =
                                 >
                                     <div className="font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
                                         <span className="truncate" title={s.stepId}>{nameFor(s.stepId)}</span>
-                                        <span className="text-[var(--text-tertiary)] font-normal shrink-0">({s.stepType})</span>
-                                        {isSynthesised && (
+                                        {source && (
                                             <span
-                                                title={SAMPLE_HINTS[out._dryRunFallback] || SAMPLE_HINTS.sample}
+                                                title={out && out._dryRunSynthesised ? SAMPLE_HINTS[out._dryRunFallback] || SAMPLE_HINTS.sample : source}
                                                 className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/30"
                                             >
-                                                {t('automations.dry_run_panel.sample_data', 'Sample data')}
+                                                {source}
                                             </span>
                                         )}
                                     </div>
@@ -160,7 +160,7 @@ export default function DryRunPanel({ run, steps, definition = null, collapsed =
                                         </>
                                     )}
                                     {out && !wouldNotify && !wouldCall && (
-                                        <OutputView value={stripDryRunMeta(out)} />
+                                        <OutputView value={previewData(out)} />
                                     )}
                                     {s.error && (
                                         <div className="text-red-600 dark:text-red-400 mt-1 whitespace-pre-wrap">{s.error}</div>
@@ -212,18 +212,4 @@ function buildNameMap(definition: NamedDefinition | null | undefined): Map<strin
         for (const s of (layer?.steps || [])) add(s);
     }
     return map;
-}
-
-// Plumbing flags the runner injects onto a synthesised output. They're
-// already surfaced by the "Sample data" badge, so showing them raw in the
-// tree is just noise — strip them (top-level only, where they're injected)
-// before rendering. Returns the value untouched when none are present.
-const DRY_RUN_META_KEYS = ['_dryRun', '_dryRunSynthesised', '_dryRunFallback'];
-
-function stripDryRunMeta(value: Record<string, unknown>): Record<string, unknown> {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
-    if (!DRY_RUN_META_KEYS.some((k: string) => k in value)) return value;
-    const cleaned = { ...value };
-    for (const k of DRY_RUN_META_KEYS) delete cleaned[k];
-    return cleaned;
 }

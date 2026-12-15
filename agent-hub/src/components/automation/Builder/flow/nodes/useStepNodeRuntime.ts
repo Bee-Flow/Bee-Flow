@@ -1,4 +1,5 @@
 import { useStore } from '@xyflow/react';
+import { useAnnotation } from '../HistoryAnnotations';
 import { useNodeRuntime } from '../NodeRuntimeContext';
 import type { NodeRuntime, StepIssues } from './StepNodeBase.types';
 
@@ -15,6 +16,7 @@ interface Args {
  * number, editing state and which action buttons apply.
  */
 export function useStepNodeRuntime({ nodeId, issues, familyProp, stepTypeProp }: Args) {
+    const annotation = useAnnotation(nodeId);
     const rt = useNodeRuntime() as NodeRuntime;
     const pinned = nodeId ? rt.pinnedById?.has?.(nodeId) : false;
     const disabled = nodeId ? rt.disabledById?.has?.(nodeId) : false;
@@ -62,7 +64,7 @@ export function useStepNodeRuntime({ nodeId, issues, familyProp, stepTypeProp }:
     const showPin = !!rt.onPinNode && !!nodeId && !isAnyTrigger && (pinnable || !!pinned);
 
     return {
-        rt, pinned, disabled, customIconName, executingThis, runInFlight, runIndex, runTotal, highlighted, errCount, warnCount,
+        annotation, rt, pinned, disabled, customIconName, executingThis, runInFlight, runIndex, runTotal, highlighted, errCount, warnCount,
         family, stepType, stepNumber, selected, stepLabelById, editing, isSource, isTarget,
         showDelete, showDuplicate, showDetach, showPin,
     };

@@ -13,6 +13,7 @@ Choose a tool according to the question you want to answer.
 
 | Tool | Use it to |
 |------|-----------|
+| Test with past data | Try the current draft with the starting values and matching results from a previous run. |
 | Test cases | Check that one code step or custom node gives the right answer for a given input. |
 | Version changes | See exactly what changed in a step between two versions, line by line. |
 | Compare runs | See, step by step, what is different between two runs. |
@@ -31,6 +32,7 @@ Every run carries a **run profile**, decided once when the run starts and kept w
 | Run mode | Which copy | Writes and sends | Approvals | Form pages | Answers | Where the run stops | Listed as a test run |
 |----------|------------|------------------|-----------|------------|---------|---------------------|----------------------|
 | **Dry run** (builder) | Working copy | Simulated. Reads are real. | Pause for real. You decide as the tester, for every approver (the owner may decide too). Nobody is notified. | Pause for real. You answer in the form overlay or from the banner on the canvas. | In the run only | At the end. A pause waits at most the test pause time. | Yes |
+| **Test with past data** | Working copy | Simulated. Matching app results come from the selected run. | Reuses saved decisions. A missing decision is simulated. | Reuses typed answers. Missing answers are simulated. | In the run only | At the end or when a step fails | Yes |
 | **Dry run** (MCP, AI builder, mobile, API) | Working copy | Simulated. Reads are real. | Auto-approved with blank answers, marked as simulated, with a warning per step. Nobody is notified. | Answered with blanks, marked as simulated, with a warning per step. | In the run only | At the end. It never pauses. | Yes |
 | **Run for real (sends and writes)** | Working copy | Real, after a confirmation. | Pause. You decide as the tester and get one bell titled "Test: …". The configured approvers are never notified. | Pause. You answer in the form overlay. | In the run only | At the end | Yes |
 | ▶ **Execute step**, **Run up to here**, **Retry from here** | Working copy | Real. Earlier steps without stored output run first; when one of them sends or writes, you are asked before it runs. | As Run for real | As Run for real | In the run only | Execute step and Run up to here: after the chosen step, also when a pause comes first. Retry from here: at the end. | Yes |
@@ -42,10 +44,35 @@ Every run carries a **run profile**, decided once when the run starts and kept w
 What the columns mean:
 
 - **Which copy.** The *working copy* is what you see in the builder, saved edits included. The *live copy* is the version that was last published. An automation managed by a Solution stage always runs its live copy, test runs included. A colleague who may run an automation but not edit it cannot start it by hand while it was never published.
-- **Writes and sends.** In a dry run, steps that send, create, update or delete are not carried out: their output is made up from the step's declared output, so the steps after them still have something to bind. Everything else runs for real, with the same checks as a live run: knowledge-base grounding, code guard refusals, write permission checks, the notification guard, the typing of table cells, and a required input that is blank on real data. A Wait step does not wait. A web request that writes answers with the shape of the last real answer it gave (or an empty object). A parse JSON step over made-up data is skipped with an amber note instead of failing.
+- **Writes and sends.** In a regular dry run, steps that send, create, update or delete are not carried out: their output is made up from the step's declared output, so the steps after them still have something to bind. Everything else runs for real, with the same checks as a live run: knowledge-base grounding, code guard refusals, write permission checks, the notification guard, the typing of table cells, and a required input that is blank on real data. A Wait step does not wait. A web request that writes answers with the shape of the last real answer it gave (or an empty object). A parse JSON step over made-up data is skipped with an amber note instead of failing.
 - **Approvals.** In every test and dry run the approval goes to a *sandbox seat*: one person, the one who started the run (or the owner), decides for every approver, whatever the step says about panels and stages. The Approvals inbox marks it **Test**, says *Test decision: you decide for every approver*, and shows *In production this goes to …* with the stage names and how many seats each has. A test approval raises no `approval.requested` or `approval.decided` event and sets off no reminder or escalation. See [Approvals → Test approvals](../studio/approvals.md#test-approvals).
 - **The test pause time.** A pause in a test or dry run waits at most `AUTOMATION_TEST_PAUSE_TTL_MS` (24 hours), or the step's own deadline when that is shorter. After that the run is closed.
 - **Listed as a test run.** In the automation's **Runs** tab, test and dry runs appear when **Show test runs** is on. In Studio → Runs & log, choose *Tests only* or *Live runs and tests*. A test run never holds the automation's running marker and never changes its last status.
+
+### Testing with values from an earlier run
+
+Open the **Test** menu and choose **Test with past data**. Pick a finished
+run of this automation. You can also open a run under **Runs** and choose
+**Test with these values**.
+
+For example, change an invoice approval limit from 1,000 to 500. Select a
+run that received an invoice for 750. The draft evaluates the new limit
+against that invoice. You can see which branch it takes without sending
+another approval request or writing to an app.
+
+- **From previous run** means a matching step supplied its recorded result.
+  App actions must still have the same resolved inputs. A receipt from an
+  earlier write is labelled **Previous result · action simulated**.
+- **No matching result** or **Sample data** means a real value was unavailable.
+  Check the step before relying on the result. A changed AI step gets no
+  new model answer. A regular dry run can make fresh reads and model calls.
+- Typed form answers and approval decisions can be reused. File uploads and
+  app record picks are omitted. Results from loop iterations and incomplete
+  recordings may be unavailable.
+
+You need edit access and permission to read the original data. Runs using
+personal connections, partial tests and dry runs cannot supply these values.
+This option is unavailable in a managed production stage.
 
 ### Testing a form-triggered automation in the builder
 
@@ -93,18 +120,25 @@ Each test shows one of four results:
 
 ## Seeing what changed in a version
 
-Search version history by name, author or version number. Open two versions
-and filter the changes by step. The comparison shows text such as code,
-prompts and messages line by line, with a note when a value exceeds
-`AUTOMATION_VERSION_DIFF_TEXT_MAX_BYTES`.
+Search version history by name, author or version number. Choose a version
+and the version to compare it with. The canvas shows the selected version
+and marks the steps that were added, changed or moved. Select a step to see
+its before and after values. Choose **Removed** to see steps that no longer
+appear on this canvas.
+
+**Changes** lists the full comparison. You can filter by step or change.
+Code, prompts and messages appear line by line, with a note when a value
+exceeds `AUTOMATION_VERSION_DIFF_TEXT_MAX_BYTES`.
 
 ## Reading a result and trying again
 
 1. Open **Runs**. Search by file, person or run link. Check whether the
    row represents a production run, test or dry run and which version ran.
-2. Open the result and find the affected step. A run that pauses and
-   continues appears as a single journey. Inspect the current pause before
-   approving, answering or stopping it.
+2. Open the run. The canvas shows the version that ran. Select the start
+   to see the starting values, or a step to inspect its input, output and
+   settings. **Steps** shows the timeline, including retries and pauses.
+   If the original canvas is unavailable, the timeline opens automatically.
+   Inspect the current pause before approving, answering or stopping it.
 3. If you see **Run incomplete** or **Test incomplete**, use **Review step**.
    A missing input or unavailable tool can leave a step without a result.
    A branch that a condition deliberately bypassed is expected.

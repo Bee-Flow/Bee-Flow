@@ -30,7 +30,7 @@ import { Divider, Icon, Text } from '@/shared/ui';
 import { StatusIcon } from './StatusPill';
 import { ValuePreview } from './ValuePreview';
 import { simulatedPauseOf, simulatedPauseText } from '../model/simulatedPause';
-import { simulatedLine, simulatedWriteKind } from '../model/simulatedStep';
+import { previewData, previewSource, simulatedLine, simulatedWriteKind } from '../model/simulatedStep';
 import { statusLabel, tokenForStep } from '../model/status';
 import { runStepNames, runStepTitle } from '../model/stepLabels';
 import { stepTypeName } from '../model/stepNames';
@@ -127,6 +127,13 @@ function StepError({ step }: { step: AutomationRunStep }) {
     );
 }
 
+function stepStatus(step: AutomationRunStep, t: TranslateFn) {
+    const token = tokenForStep(step);
+    const held = simulatedWriteKind(step);
+    const word = held ? simulatedLine(held, t) : previewSource(step.output, t) ?? statusLabel(t, token);
+    return { token, word };
+}
+
 function StepRow({
     step,
     index,
@@ -143,10 +150,7 @@ function StepRow({
     const styles = useThemedStyles(makeStyles);
     // The whole row, not just its status word: that is what separates a step
     // somebody switched off from one that ran and found nothing to do.
-    const token = tokenForStep(step);
-    // A dry run records a step it held back as a success (model/simulatedStep.ts): say what did not happen.
-    const held = simulatedWriteKind(step);
-    const word = held ? simulatedLine(held, t) : statusLabel(t, token);
+    const { token, word } = stepStatus(step, t);
     const failed = token.tone === 'error';
     // A failed step opens itself. Nobody taps a row to find out why something
     // broke when the answer could already be on screen.
@@ -214,7 +218,7 @@ function StepRow({
             {expanded && hasDetail ? (
                 <View style={[styles.detail, { paddingLeft: indent + 28 }]}>
                     <ValuePreview label={t('mobile.automations.timeline.sent', 'Sent')} value={step.input} />
-                    <ValuePreview label={t('mobile.automations.timeline.received', 'Received')} value={step.output} />
+                    <ValuePreview label={t('mobile.automations.timeline.received', 'Received')} value={previewData(step.output)} />
                 </View>
             ) : null}
         </View>

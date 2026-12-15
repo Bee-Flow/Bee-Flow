@@ -388,6 +388,28 @@ test('a run share sees their own results without the definition through history'
     assert.deepStrictEqual(viewer.body.definition, A1.definition);
 });
 
+test('a value preview checks edit access and the reviewed draft before reading the source', async t => {
+    const source = t.mock.method(automationStore, 'getRun', async () => null);
+    const body = { expectedRevision: '0'.repeat(64), valuesFromRunId: 'run-owner' };
+    for (const as of ['vic', 'ron']) {
+        assert.equal((await call('POST', '/a1/dry-run', { as, body })).status, 403);
+    }
+    const stale = await call('POST', '/a1/dry-run', { as: 'ed', body });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.code, 'automation_changed');
+    assert.equal(source.mock.callCount(), 0);
+});
+
+test('history never substitutes another draft for a missing snapshot', async t => {
+    t.mock.method(automationStore, 'getVersionDefinition', async () => null);
+    const inspect = async () => (await call('GET', '/runs/run-ron/steps', { as: 'vic' })).body.definition;
+    assert.equal(await inspect(), null);
+    t.mock.method(automationStore, 'getRun', async () => ({ ...RUNS['run-ron'], version: A1.version - 1 }));
+    assert.equal(await inspect(), null);
+    t.mock.method(automationStore, 'getRun', async () => ({ ...RUNS['run-ron'], version: A1.version }));
+    assert.deepEqual(await inspect(), A1.definition);
+});
+
 test('a live retry cannot start a draft that has no published version for a run-only user', async t => {
     t.mock.method(automationStore, 'getAutomation', async () => ({ ...A1, liveVersion: null }));
     seen.executed.length = 0;

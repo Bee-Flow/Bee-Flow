@@ -225,7 +225,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     });
     const {
         formTest, handleExecuteStep, handleRetryFromStep, onDryRun, onRunLive, onFormTestRun, onFollowRun, closeFormTest,
-        openFormOverlay, runBlocked, onRestartWithAnswers, onWebhookTest,
+        openFormOverlay, runBlocked, onRestartWithAnswers, onPreviewRun, onWebhookTest,
     } = useBuilderRuns({
         // Both drawer layouts leave the canvas and its outcome banner visible.
         canvasVisible: tab === 'build' && !scopeKey,
@@ -312,7 +312,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     const headerProps = buildHeaderProps({
         serverAutomation: pendingTitle && serverAutomation ? { ...serverAutomation, title: pendingTitle } : serverAutomation,
         effectiveDef, isStep, readOnly, viewOnly, managedPart, busy, tab, setTab, draftHistory, assistantOpen, askAssistant,
-        onBack: afterSave(onBack, true), backLabel, onOpenList: afterSave(onOpenList), onExportJson: afterSave(onExportJson), onActivate, onDeactivate, onDryRun, onRunLive, runBlocked: runBlocked || savingState === 'error', onDiagnose, onRename, mode,
+        onBack: afterSave(onBack, true), backLabel, onOpenList: afterSave(onOpenList), onExportJson: afterSave(onExportJson), onActivate, onDeactivate, onDryRun, onRunLive, onPreviewRun, runBlocked: runBlocked || savingState === 'error', onDiagnose, onRename, mode,
         orgGroups, onPublishStep, onSetStepSharing, onSetStepExpose, onSetStepIcon, onSetStepCategory, scope, onExitScope,
         onDeleteLayer, diagnoseAnchorRef, savingState: savingState === 'error' && !queue.dirty ? 'stale' : savingState, onPublish, triggers: secondaryTriggers,
         breadcrumbSlot: breadcrumbSlot({ appRef, isStep, persistedAutomationId, readOnly: readOnly && !viewOnly, managedPart, managedNotDeployed }),
@@ -376,6 +376,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
                 initialRunId,
                 initialRunStepId: runStep,
                 onRunStateChange: reportBuilderState,
+                onPreviewRun: readOnly || runBlocked || savingState === 'error' ? undefined : onPreviewRun,
                 onOpenEditor: (sid?: string | null) => { setTab('build'); if (sid) openNdv(sid); },
             })}
         />

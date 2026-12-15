@@ -64,6 +64,7 @@ const RunBody = bodyOf({
 
 const PAUSES_TEXT = 'pauses is "real".';
 const FROM_RUN_TEXT = 'answersFromRunId is the id of a run of this automation.';
+const VALUES_TEXT = 'valuesFromRunId is the id of a finished run of this automation.';
 const DryRunBody = bodyOf({
     expectedRevision: ExpectedRevision,
     ...RUN_SHAPE,
@@ -75,7 +76,12 @@ const DryRunBody = bodyOf({
     // "Restart with my answers": play the form answers and approval decisions
     // of an earlier run of this automation (routes/automation/dryRunAnswers.mts).
     answersFromRunId: worded(FROM_RUN_TEXT).trim().min(1, FROM_RUN_TEXT).max(200, FROM_RUN_TEXT).optional(),
-});
+    // Replay the original entry point and matching action receipts together.
+    valuesFromRunId: worded(VALUES_TEXT).trim().min(1, VALUES_TEXT).max(200, VALUES_TEXT).optional(),
+}).refine(
+    (body) => !body.valuesFromRunId || (body.triggerPayload === undefined && !body.triggerStepId && !body.answersFromRunId && !body.pauses),
+    { message: 'A preview with past values uses that run’s trigger and answers.' },
+);
 
 const SEED_TEXT = 'seedRunId is the id of a run of this automation.';
 const PARTIAL_TEXT = 'mode is "only", "from" or "upTo".';

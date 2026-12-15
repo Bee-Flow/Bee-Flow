@@ -1,14 +1,19 @@
-import { Check, ChevronDown, Eye, Play } from 'lucide-react';
-import { useState } from 'react';
+import { Check, ChevronDown, Eye, History, Play } from 'lucide-react';
+import { Suspense, useState } from 'react';
+import { lazyWithI18n } from '@/utils/lazyWithReload';
 import useTranslation from '@/hooks/useTranslation';
 import useHeaderMenu from './useHeaderMenu';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import AnchoredMenu from '@/components/shared/AnchoredMenu';
 import { viewOnlyRunHint } from '@/api/queries/automation/runAccess';
 
+const PastRunPicker = lazyWithI18n(() => import('../runs/PastRunPicker'));
+
 export interface RunTriggerOption { id: string; label: string; kind?: string }
 
 interface TestRunMenuProps {
+    automationId?: string | null;
+    onPreviewRun?: (id: string) => void;
     busy?: boolean;
     /** A run is starting or going, or the form overlay is open: nothing new starts until it is over (RUN-12). */
     runBlocked?: boolean;
@@ -32,14 +37,16 @@ const ITEM = 'w-full text-left px-3 py-2 text-[13px] hover:bg-[var(--bg-tertiary
  * handlers get the chosen trigger id (null = the primary), so the shell sends
  * that trigger's own sample. While a run is going both wait (`runBlocked`).
  */
-export default function TestRunMenu({ busy = false, draftBlocked, runBlocked = false, onDryRun, onRunLive, canRunLive = true, triggers = [], primaryLabel = 'Primary trigger' }: TestRunMenuProps) {
+export default function TestRunMenu({ automationId, onPreviewRun, busy = false, draftBlocked, runBlocked = false, onDryRun, onRunLive, canRunLive = true, triggers = [], primaryLabel = 'Primary trigger' }: TestRunMenuProps) {
     const { t } = useTranslation();
     const { open, setOpen, anchorRef, close } = useHeaderMenu();
+    const [picking, setPicking] = useState(false);
     const [fromId, setFromId] = useState<string | null>(null);
     // A removed trigger must not linger as the selection.
     const from = fromId && triggers.some(tr => tr.id === fromId) ? fromId : null;
     const fromLabel = from ? triggers.find(tr => tr.id === from)?.label ?? null : null;
-    const hasMenu = typeof onRunLive === 'function' || triggers.length > 0;
+    const canPick = !!automationId && !!onPreviewRun;
+    const hasMenu = canPick || typeof onRunLive === 'function' || triggers.length > 0;
 
     const disabled = busy || runBlocked || draftBlocked === true;
     useAdjustOnChange([disabled, hasMenu], close);
@@ -108,6 +115,15 @@ export default function TestRunMenu({ busy = false, draftBlocked, runBlocked = f
                         <span className="block text-xs text-[var(--text-secondary)]">{t('automation_testing.header.dry_run_hint', 'Writes are simulated; forms and approvals wait for you')}</span>
                     </span>
                 </button>
+                {canPick && (
+                    <button type="button" role="menuitem" className={ITEM} onClick={() => { close(); setPicking(true); }}>
+                        <History size={14} className="mt-0.5 shrink-0 text-[var(--text-secondary)]" />
+                        <span className="min-w-0">
+                            <span className="block text-[var(--text-primary)]">{t('automation_history.test', 'Test with past data')}</span>
+                            <span className="block text-xs text-[var(--text-secondary)]">{t('automation_history.test_hint', 'Choose a previous run. Reuse matching results without sending anything.')}</span>
+                        </span>
+                    </button>
+                )}
                 {typeof onRunLive === 'function' && (
                     <button
                         type="button"
@@ -147,6 +163,12 @@ export default function TestRunMenu({ busy = false, draftBlocked, runBlocked = f
                     </>
                 )}
             </AnchoredMenu>
+            {canPick && picking && !disabled && (
+                <Suspense fallback={null}>
+                    <PastRunPicker automationId={automationId} onClose={() => setPicking(false)}
+                        onStart={id => { setPicking(false); onPreviewRun(id); }} />
+                </Suspense>
+            )}
         </div>
     );
 }

@@ -1,0 +1,36 @@
+{
+  "translations": {
+    "automation_history.changed_start": "De oorspronkelijke start ontbreekt of is gewijzigd. Kies een uitvoering met dezelfde start als dit concept.",
+    "automation_history.changes": "Wijzigingen",
+    "automation_history.choose": "Kies een uitvoering om het huidige concept te testen. We gebruiken de oorspronkelijke invoer en de resultaten die nog passen. Gewijzigde acties worden gesimuleerd. Er worden geen berichten verstuurd.",
+    "automation_history.close_changes": "Details sluiten",
+    "automation_history.close_step": "Stapdetails sluiten",
+    "automation_history.empty": "Hier zijn geen afgeronde uitvoeringen met bruikbare gegevens. Je kunt wel de gewone proefrun gebruiken.",
+    "automation_history.expand": "Canvas vergroten",
+    "automation_history.inspect": "Kies een stap of een wijziging hieronder om de details te bekijken.",
+    "automation_history.missing_count": "Geen passend resultaat · {count}",
+    "automation_history.no_canvas": "Het oorspronkelijke canvas is niet beschikbaar. Je ziet de vastgelegde stappen.",
+    "automation_history.no_match": "Geen passend resultaat",
+    "automation_history.private": "Deze uitvoering gebruikte persoonlijke koppelingen. Kies een uitvoering met gedeelde koppelingen.",
+    "automation_history.production": "Testen met eerdere gegevens is niet beschikbaar in de productieomgeving.",
+    "automation_history.receipt": "Eerder resultaat · actie gesimuleerd",
+    "automation_history.reused": "Uit eerdere uitvoering",
+    "automation_history.reused_count": "Uit eerdere uitvoering · {count}",
+    "automation_history.run_canvas": "Canvas van de uitvoering",
+    "automation_history.saved_answer": "Opgeslagen antwoord",
+    "automation_history.start": "Startwaarden",
+    "automation_history.steps": "Stappen",
+    "automation_history.test": "Testen met eerdere gegevens",
+    "automation_history.test_hint": "Kies een eerdere uitvoering. Gebruik de resultaten die nog passen zonder iets te versturen.",
+    "automation_history.unavailable": "Deze waarden zijn niet beschikbaar. Kies een afgeronde uitvoering met echte gegevens.",
+    "automation_history.unchanged": "Deze stap is ongewijzigd.",
+    "automation_history.unrecorded": "Voor deze stap is geen resultaat vastgelegd tijdens deze uitvoering.",
+    "automation_history.use": "Testen met deze waarden",
+    "automation_history.use_hint": "Test het huidige concept met deze invoer en de resultaten die nog passen. Er wordt niets verstuurd.",
+    "automation_history.version_canvas": "Canvas van versie {version}",
+    "automation_history.view": "Weergave"
+  },
+  "sameAsEnglish": [
+    "automation_history.canvas"
+  ]
+}

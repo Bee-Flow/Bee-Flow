@@ -138,6 +138,8 @@ router.use(require('./callerNoticeRoutes.mts').makeCallerNoticeRouter());
  *                      the continuation stays a dry run (D1)
  *   (no pauses)        mobile, API: nobody is asked; approvals auto-approve
  *                      and pages are answered with blanks, both marked
+ *   valuesFromRunId    run local steps with the earlier trigger, typed answers
+ *                      and matching results. Never dispatch an app action on a miss.
  *   answersFromRunId   "restart with my answers": the form answers and the
  *                      approval decisions of that earlier run are played
  *                      (./dryRunAnswers.mts); a step they lack is synthesised

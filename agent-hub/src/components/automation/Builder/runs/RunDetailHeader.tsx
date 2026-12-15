@@ -1,8 +1,8 @@
-import { ArrowLeft, Link as LinkIcon, PenLine, RotateCcw } from 'lucide-react';
+import { ArrowLeft, History, Link as LinkIcon, PenLine, RotateCcw } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { RunRowData } from '@/api/queries/automation/runs';
 import useRepeatRun from './useRepeatRun';
-import { offersFullRetry } from './retryPrompt';
+import { canPreviewValues, offersFullRetry } from './retryPrompt';
 import { mayEditRun, mayStartRun, viewOnlyRunHint } from '@/api/queries/automation/runAccess';
 import { toast } from '@/components/shared/Toast';
 import { runMeta, runSentence, runTone } from './runOutcome';
@@ -27,6 +27,8 @@ interface RunDetailHeaderProps {
     onOpenRun: (runId: string) => void;
     onOpenEditor?: (stepId?: string | null) => void;
     onClose: () => void;
+    /** Run the working copy with data from this run. */
+    onPreviewRun?: (runId: string) => void;
     /** Open the compare view for this run and another one. */
     onCompare?: (otherRunId: string) => void;
     /** The run's data is hidden from this viewer: no golden, no compare. */
@@ -34,8 +36,20 @@ interface RunDetailHeaderProps {
     selectedStepId?: string | null;
 }
 
+function PreviewAction({ run, onPreviewRun, dataHidden }: Pick<RunDetailHeaderProps, 'run' | 'onPreviewRun' | 'dataHidden'>) {
+    const { t } = useTranslation();
+    if (!onPreviewRun || dataHidden || !canPreviewValues(run)) return null;
+    return (
+        <button type="button" onClick={() => onPreviewRun(run.id)}
+            title={t('automation_history.use_hint', 'Test the current draft with this input and matching results. Nothing is sent.')}
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 font-medium rounded-lg border border-[var(--border-default)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]">
+            <History size={14} aria-hidden />{t('automation_history.use', 'Test with these values')}
+        </button>
+    );
+}
+
 /** The run in one sentence, how it came about, and the next moves. */
-export default function RunDetailHeader({ automationId, run, onOpenRun, onOpenEditor, onClose, onCompare, dataHidden = false, selectedStepId }: RunDetailHeaderProps) {
+export default function RunDetailHeader({ automationId, run, onOpenRun, onOpenEditor, onClose, onCompare, onPreviewRun, dataHidden = false, selectedStepId }: RunDetailHeaderProps) {
     const { t, locale } = useTranslation();
     const { onRetry, repeatingId } = useRepeatRun(automationId, onOpenRun);
     const tone = runTone(run);
@@ -51,16 +65,17 @@ export default function RunDetailHeader({ automationId, run, onOpenRun, onOpenEd
     };
 
     return (
-        <header className="px-5 py-3.5 flex items-center gap-2.5 border-b border-[var(--border-default)] bg-[var(--bg-card)]">
+        <header className="px-5 py-3.5 flex flex-wrap items-center gap-2.5 border-b border-[var(--border-default)] bg-[var(--bg-card)]">
             <button type="button" onClick={onClose} aria-label={t('runs.tab.back', 'Back to the runs')} className="@[960px]/runs:hidden p-1 -ml-1 rounded text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]">
                 <ArrowLeft size={16} />
             </button>
             <RunStatusIcon tone={tone} size={18} />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 basis-52 grow">
                 <h2 className="font-semibold text-[15px] leading-5 text-[var(--text-primary)] line-clamp-2 [overflow-wrap:anywhere]">{runSentence(t, run)}</h2>
                 <div className="mt-1 text-[var(--text-secondary)] leading-4 line-clamp-2">{runMeta(t, run, locale)}</div>
             </div>
-            <div className="flex gap-1.5 shrink-0">
+            <div className="flex items-center flex-wrap gap-1.5">
+                <PreviewAction run={run} onPreviewRun={onPreviewRun} dataHidden={dataHidden} />
                 {finished && !dataHidden && onCompare && <CompareWithMenu automationId={automationId} run={run} onCompare={onCompare} />}
                 {finished && !dataHidden && mayEditRun(run) && <GoldenControl automationId={automationId} run={run} />}
                 <RunAction icon={LinkIcon} label={t('runs.tab.copy_link', 'Copy link')} onClick={copyLink} />

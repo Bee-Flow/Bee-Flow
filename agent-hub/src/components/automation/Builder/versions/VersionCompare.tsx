@@ -91,7 +91,7 @@ function VersionActions({ selected, restoring, readOnly, onOpen, onRestore, targ
     );
 }
 
-/** The right column: what this version changed, as a strip and a per-setting table. */
+/** The right column: what this version changed, on its saved canvas or in a per-setting table. */
 export default function VersionCompare({ automationId, rows, selected, restoring, readOnly, onRestore, onOpen }: Props) {
     const { t } = useTranslation();
     const selectId = useId();

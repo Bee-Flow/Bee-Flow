@@ -32,7 +32,7 @@ const { toolIdentity } = require('./toolIdentity');
 const { recordSimulatedWrite, isUnderSimulatedPath, isNotFoundError } = require('./simulatedPaths');
 const { planReuse, readReuse, rememberAnswer } = require('./integrationActionMemo');
 const { bestEffort } = require('../../utils/bestEffort');
-const { recordedIntegrationRead, answersFromRecordings } = require('./recordedReads.mts');
+const { recordedIntegrationRead, recordedWriteReceipt, answersFromRecordings } = require('./recordedReads.mts');
 
 /**
  * ── Safety: scan resolved inputs (toolInput scope) before anything leaves ──
@@ -65,6 +65,10 @@ function dryRunWithoutDispatch(step, ctx, runState, { mode, sideEffect, guardedI
         // No real dispatch in a side-effect dry-run, so nothing egresses — but
         // still surface a "would block" annotation for the builder preview.
         recordSimulatedWrite(ctx, step.tool, inputs);
+        if (ctx?.testHarness?.recordedReads?.previewValues && !guardedIn.wouldBlock && !stepInputsSynthetic(step, runState, ctx)) {
+            const receipt = recordedWriteReceipt(step, ctx, runState, mode);
+            if (receipt) return receipt;
+        }
         const out = synthesizeDryRunOutput(step.tool, inputs);
         if (guardedIn.wouldBlock) out._guardrailWouldBlock = guardedIn.categories;
         return { output: out, dryRunSynthesised: true };
@@ -246,7 +250,10 @@ async function execIntegrationAction(step, ctx, runState, mode, deps) {
     const sideEffect = isSideEffectCall(step.tool, inputs);
     // A replay reads nothing live: a read is answered from the earlier run's recording, before any gate or dispatch
     // (./recordedReads.mts; a dry run with recordedReads only).
-    const recorded = recordedIntegrationRead(step, ctx, runState, mode, { sideEffect, emptyOutput: () => emptyDryRunOutput(step.tool, {}) });
+    const recorded = recordedIntegrationRead(step, ctx, runState, mode, {
+        sideEffect, emptyOutput: () => emptyDryRunOutput(step.tool, {}),
+        syntheticInputs: () => stepInputsSynthetic(step, runState, ctx),
+    });
     if (recorded) return recorded;
     // A dry run fails a write on the same holes a live run does, except a
     // hole in data the dry run made up (./blankInputs, ./execCode.js header).

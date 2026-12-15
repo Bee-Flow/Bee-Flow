@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRightLeft, Info, Minus, Pencil, Plus, X } from 'lucide-react';
-import useTranslation from '@/hooks/useTranslation';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import type { FieldChange, FieldDiff, VersionRow } from '@/api/queries/automation/versions';
+import HistoryCanvas, { hasCanvas, HistoryViewSwitch } from '../history/HistoryCanvas';
+import type { Annotation } from '../flow/HistoryAnnotations';
 import FieldDiffTable from './FieldDiffTable';
 import VersionMiniCanvas from './VersionMiniCanvas';
 
@@ -28,14 +30,31 @@ const COLORS = {
     changed: 'text-[var(--warning-ink)]', moved: 'text-[var(--text-secondary)]',
 };
 
-function ChangeTypes({ changes, filter, onSelect }: { changes: FieldChange[]; filter: Filter; onSelect: (next: Filter) => void }) {
-    const { t } = useTranslation();
-    const names = {
+function changeNames(t: TranslateFn) {
+    return {
         added: t('automation_canvas.version_added', 'Added'),
         changed: t('automation_canvas.version_changed', 'Changed'),
         removed: t('automation_canvas.version_removed', 'Removed'),
         moved: t('automation_canvas.version_moved', 'Moved'),
     };
+}
+
+function annotations(changes: FieldChange[], t: TranslateFn) {
+    const names = changeNames(t);
+    const marks = new Map<string, Annotation>();
+    // A removed step exists only on the other side of the comparison. A
+    // change of settings carries more information than a move on its own.
+    for (const kind of ['moved', 'changed', 'added'] as const) {
+        for (const row of changes) {
+            if (row.change === kind) marks.set(row.stepId, { kind, label: names[kind] });
+        }
+    }
+    return marks;
+}
+
+function ChangeTypes({ changes, filter, onSelect }: { changes: FieldChange[]; filter: Filter; onSelect: (next: Filter) => void }) {
+    const { t } = useTranslation();
+    const names = changeNames(t);
     const byKind = filter && 'kind' in filter ? filter.kind : null;
     return (
         <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('automation_canvas.version_filter', 'Filter changes')}>
@@ -68,8 +87,30 @@ function Retry({ message, onClick }: { message: string; onClick: () => void }) {
     );
 }
 
-function ChangesBody({ selected, compare, diff, filter, onSelect }: Omit<Props, 'definition'> & {
-    filter: Filter; onSelect: (next: Filter) => void;
+function ChangeDetails({ filter, list, children }: { filter: Filter; list: boolean; children: React.ReactNode }) {
+    const details = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (filter && !list) details.current?.scrollIntoView?.({ block: 'nearest' });
+    }, [filter, list]);
+    return <div ref={details} className="scroll-my-3 min-w-0">{children}</div>;
+}
+
+function FilterSummary({ count, total, list, onClear }: { count: number; total: number; list: boolean; onClear: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <div className="flex items-center justify-between text-[var(--text-secondary)]" role="status">
+            <span>{count
+                ? t('automation_canvas.version_showing', 'Showing {shown} of {total} changes', { shown: count, total })
+                : t('automation_history.unchanged', 'This step has no changes.')}</span>
+            <button type="button" onClick={onClear} className="inline-flex items-center gap-1 text-[var(--text-primary)] font-medium hover:underline">
+                <X size={14} />{list ? t('automation_canvas.version_clear', 'Show all changes') : t('automation_history.close_changes', 'Close details')}
+            </button>
+        </div>
+    );
+}
+
+function ChangesBody({ selected, compare, diff, filter, onSelect, list }: Omit<Props, 'definition'> & {
+    filter: Filter; onSelect: (next: Filter) => void; list: boolean;
 }) {
     const { t } = useTranslation();
     const changes = diff.data?.changes ?? [];
@@ -92,36 +133,63 @@ function ChangesBody({ selected, compare, diff, filter, onSelect }: Omit<Props, 
                 </h3>
                 <ChangeTypes {...{ changes, filter, onSelect }} />
             </div>
-            {filter && <div className="flex items-center justify-between text-[var(--text-secondary)]" role="status">
-                <span>{t('automation_canvas.version_showing', 'Showing {shown} of {total} changes', { shown: rows.length, total: changes.length })}</span>
-                <button type="button" onClick={() => onSelect(null)} className="inline-flex items-center gap-1 text-[var(--text-primary)] font-medium hover:underline">
-                    <X size={14} />{t('automation_canvas.version_clear', 'Show all changes')}
-                </button>
-            </div>}
-            <FieldDiffTable changes={rows} from={compare.version} to={selected.version} />
+            {filter && <FilterSummary count={rows.length} total={changes.length} list={list} onClear={() => onSelect(null)} />}
+            {(list || filter) && rows.length > 0 && (
+                <ChangeDetails filter={filter} list={list}>
+                    <FieldDiffTable changes={rows} from={compare.version} to={selected.version} />
+                </ChangeDetails>
+            )}
         </>
+    );
+}
+
+function VersionGraph({ definition, diff, filter, onSelect, list, selected }: Omit<Props, 'compare'> & {
+    filter: Filter; onSelect: (filter: Filter) => void; list: boolean;
+}) {
+    const { t } = useTranslation();
+    const changes = diff.isError ? null : diff.data;
+    const marks = useMemo(() => annotations(changes?.changes ?? [], t), [changes, t]);
+    if (definition.isError) return <Retry message={t('automations.versions.loadFailed', 'This version could not be loaded.')} onClick={() => definition.refetch()} />;
+    if (definition.isLoading) return <p role="status">{t('common.loading', 'Loading…')}</p>;
+    const step = filter && 'stepId' in filter ? filter.stepId : undefined;
+    const pick = (id: string) => onSelect(step === id ? null : { stepId: id });
+    if (list || !hasCanvas(definition.data)) {
+        return <VersionMiniCanvas definition={definition.data} selected={step}
+            added={changes?.stepIds.added ?? []} changed={changes?.stepIds.changed ?? []} onFilter={pick} />;
+    }
+    return (
+        <div className="h-[clamp(340px,49vh,720px)] rounded-xl border border-[var(--border-default)] overflow-hidden">
+            <HistoryCanvas definition={definition.data} selection={step} onSelect={marks.size ? pick : undefined} marks={marks}
+                label={t('automation_history.version_canvas', 'Canvas for version {version}', { version: selected.version })} />
+        </div>
     );
 }
 
 export default function VersionChanges({ definition, diff, selected, compare }: Props) {
     const { t } = useTranslation();
     const [filter, setFilter] = useState<Filter>(null);
-    const step = filter && 'stepId' in filter ? filter.stepId : undefined;
-    const marks = diff.isError ? null : diff.data?.stepIds;
+    const [showList, setShowList] = useState(false);
+    const available = !definition.isError && hasCanvas(definition.data);
+    const list = showList || !available;
     return (
-        <>
-            {definition.isError
-                ? <Retry message={t('automations.versions.loadFailed', 'This version could not be loaded.')} onClick={() => definition.refetch()} />
-                : <VersionMiniCanvas definition={definition.data} selected={step}
-                    added={marks?.added ?? []} changed={marks?.changed ?? []}
-                    onFilter={id => setFilter(step === id ? null : { stepId: id })} />}
-            <div className="flex flex-col gap-3">
-                <ChangesBody {...{ selected, compare, diff, filter }} onSelect={setFilter} />
-                <div className="flex items-center gap-2 text-xs text-[var(--text-tertiary)]">
-                    <Info size={14} className="shrink-0" />
-                    {t('automations.versions.layoutNote', "Layout and position changes don't count as a version; they are merged into the next real change.")}
+        <div className="flex flex-col gap-3">
+            {available && (
+                <div className="flex flex-wrap gap-2 items-center justify-between">
+                    <HistoryViewSwitch list={list} label={t('automation_history.changes', 'Changes')}
+                        onChange={next => { setShowList(next); setFilter(null); }} />
+                    {!list && !diff.isError && !!diff.data?.changes.length && (
+                        <p className="text-xs text-[var(--text-secondary)]">
+                            {t('automation_history.inspect', 'Select a step or a change below to see the details.')}
+                        </p>
+                    )}
                 </div>
+            )}
+            <VersionGraph {...{ definition, selected, diff, filter, list }} onSelect={setFilter} />
+            <ChangesBody {...{ selected, compare, diff, filter, list }} onSelect={setFilter} />
+            <div className="flex items-center gap-2 text-xs text-[var(--text-tertiary)]">
+                <Info size={14} className="shrink-0" />
+                {t('automations.versions.layoutNote', "Layout and position changes don't count as a version; they are merged into the next real change.")}
             </div>
-        </>
+        </div>
     );
 }

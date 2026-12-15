@@ -1,6 +1,7 @@
 import { render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { previewCounts } from './PreviewSummary';
 import CanvasSouthBar from './CanvasSouthBar';
 import type { ComponentProps } from 'react';
 import { stub } from '@/test/mocks';
@@ -137,6 +138,22 @@ describe('CanvasSouthBar — the run banner', () => {
     it('renders nothing of the banner when there is no run at all', () => {
         render(<CanvasSouthBar runFocus={null} />);
         expect(screen.queryByTestId('canvas-run-banner')).toBeNull();
+    });
+
+    it('distinguishes reused results from missing ones before the user opens a step', () => {
+        const reused = { status: 'success', output: { _dryRunRecorded: true } };
+        const preview = previewCounts([
+            reused, { status: 'success', output: { _dryRunRecorded: 'receipt' } },
+            { status: 'success', output: { _dryRunFallback: 'no_recording' } },
+            { ...reused, dataHidden: true }, { ...reused, parentStepId: 'p' }, { ...reused, status: 'skipped' },
+        ]);
+        render(<CanvasSouthBar
+            runFocus={stub<ComponentProps<typeof CanvasSouthBar>['runFocus']>(focus({ state: 'dry_done' }))}
+            runIdentity={stub<ComponentProps<typeof CanvasSouthBar>['runIdentity']>({ dryFinished: true, preview })}
+        />);
+        expect(screen.getByText('From previous run · 2')).toBeVisible();
+        expect(screen.getByText('No matching result · 1')).toBeVisible();
+        expect(previewCounts([{ status: 'success', output: { count: 0 } }])).toBeNull();
     });
 
     it('a finished dry run says that nothing was sent, without a counter, a clock or a pulse', async () => {

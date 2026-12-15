@@ -208,6 +208,7 @@ No request schema.
 | `respond` | one of `"created"`, `"finished"` |  |  |
 | `pauses` | one of `"real"` |  |  |
 | `answersFromRunId` | string |  | min length 1; max length 200 |
+| `valuesFromRunId` | string |  | min length 1; max length 200 |
 
 ### `POST /api/automation/:id/duplicate`
 

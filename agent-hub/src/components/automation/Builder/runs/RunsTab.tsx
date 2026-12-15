@@ -23,6 +23,7 @@ export interface RunsTabProps {
     active?: boolean;
     initialRunId?: string | null;
     initialStepId?: string | null;
+    onPreviewRun?: (runId: string) => void;
     onRunStateChange?: RunStateReport;
     /** Back to the Editor; with a step id, open that step's drawer too. */
     onOpenEditor?: (stepId?: string | null) => void;
@@ -114,7 +115,7 @@ function displayedRun(list: ReturnType<typeof useRunList>, openRunId: string | n
 }
 
 function RunsTabBody({
-    automationId, active = true, initialRunId = null, initialStepId = null, onRunStateChange, onOpenEditor,
+    automationId, active = true, initialRunId = null, initialStepId = null, onRunStateChange, onOpenEditor, onPreviewRun,
 }: RunsTabProps) {
     const { t } = useTranslation();
     const [filters, setFilters] = useState<RunListFilters>(DEFAULT_FILTERS);
@@ -188,6 +189,7 @@ function RunsTabBody({
                             onOpenRun={openFromList}
                             onOpenEditor={onOpenEditor}
                             onViewCanvas={() => setCanvasRunId(shownRunId)}
+                            onPreviewRun={onPreviewRun}
                             onClose={closeRun}
                             onCompare={(other) => compareRuns(shownRunId, other)}
                         />

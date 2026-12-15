@@ -32,6 +32,7 @@ const DEF = {
         { id: 'ap', type: 'approval', title: 'Sign-off', prompt: 'OK?', approval: { fields: [{ name: 'budget', label: 'Budget', type: 'number' }] } },
         { id: 'fp', type: 'form_page', mode: 'input', title: 'Delivery', form: { title: 'Delivery', fields: [{ name: 'street', type: 'text', label: 'Street' }] } },
     ],
+    triggers: [{ id: 'secondary-event', kind: 'app_event', appEvent: { event: 'order.created' } }],
     edges: [{ from: 'trg', to: 'ap' }, { from: 'ap', to: 'fp' }],
 };
 const AUTOMATION = { id: 'a1', userId: 'user1', definition: DEF, liveVersion: 1 };
@@ -40,6 +41,13 @@ const SOURCE_RUNS = {
     'src-1': { id: 'src-1', automationId: 'a1', version: 1, userId: 'user1', status: 'error', rootRunId: 'src-1', parentRunId: null,
         triggerPayload: { email: 'person@example.test', doc: { kind: 'form_upload', fileId: 'f-secret' } } },
     'src-2': { id: 'src-2', automationId: 'a1', version: 1, userId: 'user1', status: 'error', rootRunId: 'src-1', parentRunId: 'src-1' },
+    'dry-source': { id: 'dry-source', automationId: 'a1', userId: 'user1', mode: 'dry_run', status: 'success' },
+    'partial': { id: 'partial', automationId: 'a1', userId: 'user1', triggerKind: 'manual_step', status: 'success' },
+    'running': { id: 'running', automationId: 'a1', userId: 'user1', status: 'running' },
+    'no-snapshot': { id: 'no-snapshot', automationId: 'a1', userId: 'user1', status: 'success', version: 99 },
+    'secondary': { id: 'secondary', automationId: 'a1', userId: 'user1', status: 'success', version: 1,
+        rootStepId: 'secondary-event', triggerPayload: { amount: 0, review: false } },
+    'lost-trigger': { id: 'lost-trigger', automationId: 'a1', userId: 'user1', rootStepId: 'gone', status: 'success' },
     'other-auto': { id: 'other-auto', automationId: 'a2', version: 1, userId: 'user1', status: 'success', rootRunId: 'other-auto' },
     'caller-run': { id: 'caller-run', automationId: 'a1', version: 1, userId: 'user1', status: 'success', rootRunId: 'caller-run', connectionsMode: 'caller', startedByUserId: 'user1' },
 };
@@ -56,9 +64,10 @@ const { swap, restore } = makeSwaps();
 before(() => {
     swap(automationStore, 'getAutomation', async (id) => (id === 'a1' ? { ...AUTOMATION } : null));
     swap(automationStore, 'getRun', async (id) => (SOURCE_RUNS[id] ? { ...SOURCE_RUNS[id] } : null));
+    swap(automationStore, 'getLatestRunInChain', async (id) => SOURCE_RUNS[id]);
     swap(automationStore, 'getRunsInChain', async (id) => (id === 'src-1' || id === 'src-2' ? [SOURCE_RUNS['src-1'], SOURCE_RUNS['src-2']] : [SOURCE_RUNS[id]]));
     swap(automationStore, 'getRunStepsForChain', async () => SOURCE_STEPS);
-    swap(automationStore, 'getVersionDefinition', async () => DEF);
+    swap(automationStore, 'getVersionDefinition', async (_id, version) => version === 99 ? null : DEF);
     swap(automationStore, 'getRunSteps', async () => replySteps);
     swap(runner, 'executeAutomation', async (_a, opts) => {
         calls.push(opts);
@@ -137,4 +146,62 @@ test('the body stays strict: an unknown pauses value or a stray key is a 400', a
         assert.strictEqual(res.statusCode, 400, JSON.stringify(body));
     }
     assert.strictEqual(calls.length, 0);
+});
+
+test('past values run the draft, with the original typed answers and no real pause or app dispatch', async () => {
+    const res = await dryRun(req({ valuesFromRunId: 'src-2' }), makeRes());
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    const [call] = calls;
+    assert.equal(call.mode, 'dry_run');
+    assert.equal(call.pausesRequested, false);
+    assert.deepEqual(call.triggerPayload, { email: 'person@example.test' });
+    assert.equal(call.harness.recordedReads.recordedOnly, true);
+    assert.equal(call.harness.recordedReads.previewValues, true);
+    assert.equal(call.harness.aiAnswers, 'cache');
+    assert.deepEqual(call.harness.formAnswers.pages.fp, { street: 'Main Street 1' });
+    assert.equal(call.harness.approvals.ap.answers.budget, 900);
+    assert.ok(!JSON.stringify(call).includes('f-secret'));
+});
+
+test('a preview may not mix another payload or entry point into saved data', async () => {
+    for (const extra of [{ triggerPayload: {} }, { triggerStepId: 'other' }, { pauses: 'real' }, { answersFromRunId: 'src-1' }]) {
+        const res = await dryRun(req({ valuesFromRunId: 'src-1', ...extra }), makeRes());
+        assert.equal(res.statusCode, 400, JSON.stringify(extra));
+    }
+    assert.equal(calls.length, 0);
+});
+
+test('never replay another automation, caller credentials, an unfinished or simulated run, or a stale trigger', async () => {
+    for (const [id, status] of [['nope', 404], ['other-auto', 404], ['caller-run', 409], ['dry-source', 409], ['partial', 409], ['running', 409], ['lost-trigger', 409], ['no-snapshot', 409]]) {
+        const res = await dryRun(req({ valuesFromRunId: id }), makeRes());
+        assert.equal(res.statusCode, status, id);
+    }
+    assert.equal(calls.length, 0);
+});
+
+test('the draft starts from the original secondary event and keeps zero and false', async () => {
+    const res = await dryRun(req({ valuesFromRunId: 'secondary' }), makeRes());
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.equal(calls[0].rootStepId, 'secondary-event');
+    assert.deepEqual(calls[0].triggerPayload, { amount: 0, review: false });
+});
+
+test('a managed production project refuses a preview before any step results are read', async t => {
+    t.mock.method(require('../../stores/managedPartsDefault'), 'managedInfo', async () => ({ stage: 'prd' }));
+    const rows = t.mock.method(automationStore, 'getRunStepsForChain', async () => []);
+    const res = await dryRun(req({ valuesFromRunId: 'src-2' }), makeRes());
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.body.code, 'test_data_not_on_prd');
+    assert.equal(rows.mock.callCount(), 0);
+    assert.equal(calls.length, 0);
+});
+
+test('a caller-owned continuation makes the complete journey ineligible', async t => {
+    t.mock.method(automationStore, 'getRunsInChain', async () => [
+        SOURCE_RUNS['src-1'], { ...SOURCE_RUNS['src-2'], connectionsMode: 'caller', startedByUserId: 'user1' },
+    ]);
+    const res = await dryRun(req({ valuesFromRunId: 'src-1' }), makeRes());
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.body.code, 'caller_run_not_capturable');
+    assert.equal(calls.length, 0);
 });

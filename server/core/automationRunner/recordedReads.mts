@@ -23,7 +23,7 @@
  * Any other step that would reach outside in a dry run is answered from `unchanged` when its own definition is the
  * same as then (the caller only lists those) and every step before it handed on what it handed on then; otherwise,
  * under `recordedOnly`, it is marked as having no recording too. A plain AI step is the exception: it asks the model
- * (that is reading nothing from an app), and so does a changed one.
+ * in a Cowork replay. A builder preview uses the recorded answer or marks it missing.
  *
  * Only in a dry run: ./testHarness.js hands every other mode a null harness, so a live run is never steered by this.
  */
@@ -49,6 +49,9 @@ export const NO_RECORDING = '_noRecording';
 
 export interface RecordedReads {
     recordedOnly: boolean;
+    /** A builder preview can use matching write receipts and must never ask a model on a miss. */
+    previewValues?: true;
+    triggerHash?: string;
     byKey: Readonly<Record<string, unknown>>;
     unchanged: Readonly<Record<string, unknown>>;
     outputHashes: Readonly<Record<string, string>>;
@@ -68,9 +71,9 @@ interface StepLike {
     tools?: unknown;
     skillIds?: unknown;
 }
-interface CtxLike { testHarness?: { recordedReads?: RecordedReads | null } | null; stepRecord?: { prefix?: string } | null }
-interface RunStateLike { steps?: Record<string, { output?: unknown; synthesised?: boolean } | undefined> }
-export interface RecordedResult { output: unknown; dryRunSynthesised?: true; dryRunFallback?: 'no_recording' }
+interface CtxLike { testHarness?: { recordedReads?: RecordedReads | null } | null; stepRecord?: { prefix?: string; parentStepId?: string | null; suppress?: boolean } | null }
+interface RunStateLike { trigger?: { output?: unknown }; steps?: Record<string, { output?: unknown; synthesised?: boolean } | undefined> }
+export interface RecordedResult { output: unknown; dryRunRecorded?: true | 'receipt'; dryRunSynthesised?: true; dryRunFallback?: 'no_recording' }
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const has = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
@@ -101,6 +104,8 @@ export function normalizeRecordedReads(raw: unknown): RecordedReads | null {
     for (const [k, v] of Object.entries(copiedRecord(raw.outputHashes))) if (typeof v === 'string') hashes[k] = v;
     return {
         recordedOnly: raw.recordedOnly === true,
+        ...(raw.recordedOnly === true && raw.previewValues === true ? { previewValues: true } : {}),
+        ...(typeof raw.triggerHash === 'string' && { triggerHash: raw.triggerHash }),
         byKey: copiedRecord(raw.byKey),
         unchanged: copiedRecord(raw.unchanged),
         outputHashes: hashes,
@@ -131,16 +136,39 @@ function noRecording(shape: unknown): RecordedResult {
     return { output: { ...base, [NO_RECORDING]: true }, dryRunSynthesised: true, dryRunFallback: 'no_recording' };
 }
 
+function nestedPreview(step: StepLike, ctx: CtxLike, reads: RecordedReads) {
+    return reads.previewValues && (step.forEach || ctx.stepRecord?.suppress || ctx.stepRecord?.parentStepId);
+}
+
+interface IntegrationReadOptions {
+    sideEffect: boolean;
+    emptyOutput: () => unknown;
+    syntheticInputs?: () => boolean;
+}
+
 /**
  * An integration read answered from the recording, before anything is dispatched: the recorded output, the marked
  * empty shape for a miss under `recordedOnly`, or null to go on as a dry run does (a write, or no recordings).
  */
-export function recordedIntegrationRead(step: StepLike, ctx: CtxLike, runState: unknown, mode: string, { sideEffect, emptyOutput }: { sideEffect: boolean; emptyOutput: () => unknown }): RecordedResult | null {
+export function recordedIntegrationRead(step: StepLike, ctx: CtxLike, runState: unknown, mode: string, { sideEffect, emptyOutput, syntheticInputs }: IntegrationReadOptions): RecordedResult | null {
     const reads = readsOf(ctx, mode);
     if (!reads || sideEffect) return null;
+    if (nestedPreview(step, ctx, reads) || (reads.previewValues && syntheticInputs?.())) return noRecording(emptyOutput());
     const key = recordingKey(recordedIdOf(ctx, step), String(step.tool ?? ''), persistedInputOfStep(step, runState));
-    if (has(reads.byKey, key)) return { output: copyOf(reads.byKey[key]) };
+    if (has(reads.byKey, key)) return recordedValue(reads, reads.byKey[key]);
     return reads.recordedOnly ? noRecording(emptyOutput()) : null;
+}
+
+function recordedValue(reads: RecordedReads, value: unknown): RecordedResult {
+    return { output: copyOf(value), ...(reads.previewValues ? { dryRunRecorded: true } : {}) };
+}
+
+/** A past receipt can feed later steps after the simulated write passed its input checks. */
+export function recordedWriteReceipt(step: StepLike, ctx: CtxLike, runState: RunStateLike, mode: string): RecordedResult | null {
+    const reads = readsOf(ctx, mode);
+    if (!reads?.previewValues || nestedPreview(step, ctx, reads)) return null;
+    const key = recordingKey(recordedIdOf(ctx, step), String(step.tool ?? ''), persistedInputOfStep(step, runState));
+    return has(reads.byKey, key) ? { output: copyOf(reads.byKey[key]), dryRunRecorded: 'receipt' } : null;
 }
 
 const nonEmptyList = (v: unknown): boolean => Array.isArray(v) && v.length > 0;
@@ -157,15 +185,25 @@ function readsOutside(step: StepLike): boolean {
 
 const isMissing = (output: unknown): boolean => isPlainObject(output) && output[NO_RECORDING] === true;
 
+// Form replays intentionally omit files and app picks. A previous AI
+// answer or table result may have depended on exactly that missing data.
+function triggerMatches(reads: RecordedReads, runState: RunStateLike) {
+    return !reads.previewValues || !reads.triggerHash || reads.triggerHash === canonicalHash(runState?.trigger?.output ?? {});
+}
+
 /**
  * Every step that already ran handed on what it handed on in the recorded run. A step this dry run simulated (a
  * write) is left out: it hands on the same sample in every replay, never what the live run got back. A step that had
  * no recording is not.
  */
 function upstreamSame(reads: RecordedReads, runState: RunStateLike, stepId: string): boolean {
+    if (!triggerMatches(reads, runState)) return false;
     for (const [id, entry] of Object.entries(runState?.steps ?? {})) {
         if (id === stepId || reads.skipUpstream.includes(id)) continue;
-        if (entry?.synthesised === true && !isMissing(entry.output)) continue;
+        if (entry?.synthesised === true && !isMissing(entry.output)) {
+            if (reads.previewValues) return false;
+            continue;
+        }
         const recorded = reads.outputHashes[id];
         if (!recorded || recorded !== canonicalHash(entry?.output ?? null)) return false;
     }
@@ -182,8 +220,11 @@ export function recordedStepResult(step: StepLike, ctx: CtxLike, runState: RunSt
     const reads = readsOf(ctx, mode);
     if (!reads || step.type === 'integration_action') return null;
     const outside = readsOutside(step);
-    if (!outside && step.type !== 'ai_step') return null;
+    if (!outside && step.type !== 'ai_step' && !(reads.previewValues && step.type === 'data_extraction')) return null;
     const id = recordedIdOf(ctx, step);
-    if (!step.forEach && has(reads.unchanged, id) && upstreamSame(reads, runState, id)) return { output: copyOf(reads.unchanged[id]) };
+    if (!step.forEach && !nestedPreview(step, ctx, reads) && has(reads.unchanged, id) && upstreamSame(reads, runState, id)) {
+        return recordedValue(reads, reads.unchanged[id]);
+    }
+    if (reads.previewValues && step.type === 'ai_step') return noRecording(null);
     return outside && reads.recordedOnly ? noRecording(null) : null;
 }

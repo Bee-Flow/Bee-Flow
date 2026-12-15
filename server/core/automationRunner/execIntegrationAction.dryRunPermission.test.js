@@ -90,3 +90,25 @@ test('a nextcloud_request read reaches the dispatcher in a dry run', async () =>
     const ctx = { userId: 'u1', allowedToolNames: new Set(['nextcloud_request', 'nextcloud_list_files']) };
     await assert.rejects(() => execIntegrationAction(ncRequest('get'), ctx, state(), 'dry_run', dispatchProbe()), /DISPATCHED/);
 });
+
+test('a value preview uses a matching receipt without sending, and simulates a changed write', async () => {
+    const { recordingKey } = require('./recordedReads.mts');
+    const key = recordingKey('send', 'gmail_send_email', { to: 'a@example.test' });
+    const ctx = { userId: 'u1', testHarness: { recordedReads: { recordedOnly: true, previewValues: true, byKey: { [key]: { id: 'old-receipt' } } } } };
+    const reused = anyOf(await execIntegrationAction(send(), ctx, state(), 'dry_run', deps()));
+    assert.deepEqual(reused.output, { id: 'old-receipt' });
+    assert.equal(reused.dryRunRecorded, 'receipt');
+    const synthetic = anyOf(await execIntegrationAction(send(), ctx, state(), 'dry_run', { ...deps(), stepInputsSynthetic: () => true }));
+    assert.equal(synthetic.dryRunSynthesised, true);
+    assert.equal(synthetic.dryRunRecorded, undefined);
+    const guarded = deps();
+    guarded.safety.guardToolInput = async (value) => ({ value, wouldBlock: true, categories: [] });
+    const blocked = anyOf(await execIntegrationAction(send(), ctx, state(), 'dry_run', guarded));
+    assert.equal(blocked.dryRunRecorded, undefined);
+    assert.deepEqual(blocked.output._guardrailWouldBlock, []);
+    const changed = send();
+    changed.inputs.to.value = 'b@example.test';
+    const result = anyOf(await execIntegrationAction(changed, ctx, state(), 'dry_run', deps()));
+    assert.equal(result.dryRunSynthesised, true);
+    assert.equal(result.output.id, 'sample-1');
+});

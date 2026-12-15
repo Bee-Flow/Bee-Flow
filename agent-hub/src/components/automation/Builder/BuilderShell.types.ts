@@ -106,6 +106,7 @@ export interface HistorySlotArgs {
     active: boolean;
     initialRunId: string | null;
     initialRunStepId: string | null;
+    onPreviewRun?: (runId: string) => void;
     onRunStateChange: (patch?: BuilderRunStatePatch, opts?: { replace?: boolean; }) => void;
     onOpenEditor: (stepId?: string | null) => void;
 }

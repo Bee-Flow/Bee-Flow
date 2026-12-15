@@ -140,6 +140,30 @@ describe('BuilderHeader: right cluster per view', () => {
         expect(screen.getByRole('button', { name: 'Test' }).textContent).toContain('from Label commands');
     });
 
+    it('offers only past runs whose data can be reused, separately from live and regular tests', async () => {
+        const user = userEvent.setup();
+        const p = props({ onPreviewRun: vi.fn(), onRunLive: vi.fn() });
+        authFetch.mockResolvedValue(ok({ runs: [
+            { id: 'real', version: 5, status: 'success', canEdit: true },
+            { id: 'waiting', version: 1, status: 'awaiting_form' },
+            { id: 'dry', version: 2, status: 'success', profile: { effects: 'simulated' } },
+            { id: 'private', version: 3, status: 'success', dataHidden: true },
+            { id: 'individual', version: 4, status: 'success', connectionsMode: 'caller' },
+            { id: 'view', version: 6, status: 'success', canEdit: false },
+            { id: 'partial', version: 7, status: 'success', profile: { stopAfterStepId: 'a' } },
+        ] }));
+        render(withQueryClient(<BuilderHeader {...p} />));
+        await user.click(screen.getByRole('button', { name: 'More ways to run' }));
+        await user.click(screen.getByRole('menuitem', { name: /Test with past data/ }));
+        const row = await screen.findByRole('button', { name: /version 5/ });
+        expect(screen.getAllByRole('button', { name: /version [1-7]/ })).toHaveLength(1);
+        await user.click(row);
+        expect(p.onPreviewRun).toHaveBeenCalledWith('real');
+        expect(p.onRunLive).not.toHaveBeenCalled();
+        expect(p.onDryRun).not.toHaveBeenCalled();
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
     it('shows no entry-point choice for a single-trigger automation', async () => {
         const user = userEvent.setup();
         render(withQueryClient(<BuilderHeader {...props({ onRunLive: vi.fn() })} />));

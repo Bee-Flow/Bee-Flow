@@ -231,13 +231,13 @@ router.get('/runs/:id/steps', async (req, res) => {
     const legs = await automationStore.getRunsInChain(run.id).catch((e) => fallback('routes/automation/webhooksAndRunOps:anon#3', e, []));   // unknown legs are hidden (callerRunVisibility)
     // Return the flow snapshot AS IT WAS at run time so run history renders
     // the steps that actually existed then, not the current definition.
-    // Falls back to the current definition for legacy runs whose version
-    // predates version snapshotting.
+    // A legacy run may predate snapshots. The working copy is a valid
+    // fallback only while it is still that very version.
     const maySeeFlow = roleSatisfies(access.role, 'view');
     let definition = maySeeFlow ? await automationStore.getVersionDefinition(run.automationId, run.version) : null;
     if (maySeeFlow && !definition) {
         const a = await automationStore.getAutomation(run.automationId);
-        definition = a?.definition || null;
+        definition = a && run.version != null && a.version === run.version ? a.definition : null;
     }
     res.json({ steps: redactChainStepsForViewer(run, legs, steps, req.session.user.id), definition, version: run.version });
 });

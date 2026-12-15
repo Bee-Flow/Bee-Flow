@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Crosshair, ExternalLink, FileText, History, Pause, Play, RotateCcw, ShieldQuestion, Square, X } from 'lucide-react';
 import { statusVar } from './nodeTypeColors';
+import PreviewSummary from './PreviewSummary';
 import { formatElapsed } from './runFocus';
 import type { RunFocus } from './runFocus';
 import { bannerElapsedEnd, bannerTitle, isParked, type RunPause } from './runPause';
@@ -101,7 +102,7 @@ function BannerSummary({ focus, identity, tone, now, ticking }: BannerSummaryPro
                 {total > 0 && !dryDone && <ProgressSlots total={total} done={done} failed={failed} tone={tone} />}
             </div>
             <div className="flex flex-wrap items-center gap-x-3 leading-[18px] text-[var(--text-secondary)] tabular-nums">
-                <ProgressText state={focus.state} total={total} done={done} />
+                <ProgressText state={focus.state} total={total} done={done} identity={identity} />
                 {failed && identity && <FailedRunTime identity={identity} />}
                 <RunElapsed focus={focus} identity={identity} now={now} ticking={ticking} />
             </div>
@@ -118,8 +119,14 @@ function RunDot({ active, tone }: { active: boolean; tone: string }) {
     );
 }
 
-function ProgressText({ state, total, done }: { state: RunFocus['state']; total: number; done: number }) {
+function ProgressText({ state, total, done, identity }: {
+    state: RunFocus['state'];
+    total: number;
+    done: number;
+    identity: RunIdentity | null;
+}) {
     const { t } = useTranslation();
+    if (state === 'dry_done' && identity?.preview) return <PreviewSummary counts={identity.preview} />;
     if (state === 'partial') return <span>{t('automation_canvas.incomplete_run', 'Some steps were skipped')}</span>;
     if (state === 'dry_done') return <span>{t('automation_canvas.inspect_result', 'Open a step to see its output.')}</span>;
     if (!total) return null;

@@ -69,6 +69,8 @@ export interface RunStartBody {
     pauses?: 'real';
     /** /dry-run only: play the form answers and decisions of that earlier run of this automation. */
     answersFromRunId?: string;
+    /** /dry-run only: also reuse matching results, with no live tool or AI fallback. */
+    valuesFromRunId?: string;
 }
 
 /** POST /:id/steps/:stepId/run ("Execute step"). */

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import DiagramPane from './DiagramPane';
+import HistoryCanvas, { hasCanvas } from './history/HistoryCanvas';
+import { previewData, previewStepLabel } from './flow/simulatedStep';
 import { buildRunStepLabelMap, runStepLabel } from './flow/displayHelpers';
 import OutputView from './OutputView';
 import type { DiagramDefinition, RunRow } from './flow/diagramPaneTypes';
@@ -27,6 +28,7 @@ import { useTranslation } from '@/hooks/useTranslation';
  *   emptyDefinitionMessage — text shown when no definition snapshot exists
  */
 interface RunRecord extends RunRow {
+    stepId?: string;
     stepType?: string;
     input?: unknown;
     error?: string;
@@ -51,6 +53,7 @@ export default function RunExecutionView({
     selectedStepId: controlledSelectedId = undefined,
     onSelectStep = null,
 }: RunExecutionViewProps) {
+    const { t } = useTranslation();
     const [localSelectedId, setLocalSelectedId] = useState<string | null>(null);
     const controlled = controlledSelectedId !== undefined;
     const selectedStepId = controlled ? controlledSelectedId : localSelectedId;
@@ -71,20 +74,10 @@ export default function RunExecutionView({
     return (
         <div className="flex-1 min-h-0 flex flex-col">
             <div className="flex-1 min-h-0 relative">
-                {definition ? (
-                    <DiagramPane
-                        definition={definition}
-                        runSteps={steps}
-                        onNodeClick={select}
-                        /* No catalog here: the Executions view never loads one,
-                           so its cards cannot name a table or a knowledge base.
-                           Since the name maps are now UNDEFINED rather than
-                           empty when absent, they degrade to "a table" instead
-                           of claiming it was deleted — the actual harm. Wiring
-                           a catalog fetch into this read-only view is its own
-                           piece of work. */
-                        readOnly
-                    />
+                {hasCanvas(definition) ? (
+                    <HistoryCanvas definition={definition} label={t('automation_history.run_canvas', 'Run canvas')}
+                        steps={steps.filter((s): s is RunRecord & { stepId: string } => !!s.stepId)}
+                        selection={selectedStepId} onSelect={select} />
                 ) : (
                     <div className="p-4 text-xs text-[var(--text-tertiary)]">{emptyDefinitionMessage}</div>
                 )}
@@ -124,7 +117,7 @@ function StepDataPanel({ attempts, label, onClose }: StepDataPanelProps) {
             <div className="flex items-center gap-2 text-xs mb-2">
                 <StatusIcon step={record} />
                 <span className="font-medium text-[var(--text-primary)] truncate" title={record.stepId}>{label}</span>
-                {record.stepType && <span className="text-[var(--text-tertiary)]">({record.stepType})</span>}
+                <span className="text-[var(--text-secondary)] empty:hidden">{previewStepLabel(record, t)}</span>
                 {attempts.length > 1 && (
                     <select
                         aria-label={t('automations.run_execution_view.attempt', 'Attempt')}
@@ -159,7 +152,7 @@ function StepDataPanel({ attempts, label, onClose }: StepDataPanelProps) {
                 <div className="min-w-0">
                     <div className="text-[10px] uppercase tracking-wide text-[var(--text-tertiary)] mb-1">{t('automations.run_execution_view.output', 'Output')}</div>
                     <OutputView
-                        value={record.output ?? null}
+                        value={previewData(record.output ?? null)}
                         basePath={`steps.${record.stepId}.output`}
                         emptyMessage="No output recorded."
                         // Read-only view, but a nested list still has to be

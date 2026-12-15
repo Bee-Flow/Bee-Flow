@@ -105,6 +105,25 @@ async function reviewedBody(input: StartInput, flush: UseBuilderRunsOptions['flu
     return body;
 }
 
+function startFailure(t: TranslateFn, input: StartInput, error: unknown) {
+    const fallback = (error as Error).message;
+    if (typeof input === 'function' || !input.valuesFromRunId) return fallback;
+    switch ((error as { code?: string }).code) {
+        case 'preview_trigger_changed':
+            return t('automation_history.changed_start', 'The original start is missing or has changed. Choose a run with the same start as this draft.');
+        case 'caller_run_not_capturable':
+            return t('automation_history.private', 'This run used personal connections. Choose a run with shared connections.');
+        case 'test_data_not_on_prd':
+            return t('automation_history.production', 'Testing with past data is unavailable in production.');
+        case 'preview_needs_live_run':
+        case 'run_not_finished':
+        case 'run_not_found':
+            return t('automation_history.unavailable', 'These values are unavailable. Choose a finished run that used real data.');
+        default:
+            return fallback;
+    }
+}
+
 function resolveTrigger(def: FlowDefinition | null, id: string | null, t: TranslateFn) {
     const tr = triggerById(def, id);
     if (id && !tr) throw new Error(t('automation_testing.start.trigger_removed', 'That start was removed. Choose a start again.'));
@@ -156,7 +175,7 @@ export default function useBuilderRuns({
     /** The start request itself: a dry run pauses for real; a live run is a test run of the working copy. */
     const sendStart = async (mode: FormRunMode, aid: string, body: RunStartBody, webhookId?: string): Promise<RunStartReply | null | 'declined'> => {
         if (mode === 'dry') {
-            const request = { ...body, pauses: 'real', respond: 'created' } as const;
+            const request = { ...body, ...(!body.valuesFromRunId && { pauses: 'real' as const }), respond: 'created' } as const;
             return webhookId ? api.dryRun<RunStartReply>(aid, request, webhookId) : api.dryRun<RunStartReply>(aid, request);
         }
         // `test: true` runs the working copy (what is on the canvas). The first
@@ -210,7 +229,9 @@ export default function useBuilderRuns({
             return reply === 'declined' ? { kind: 'declined' } : startedFrom(reply, mode);
         } catch (e: unknown) {
             if (noteManagedRefusal(e)) throw e;
-            setError((mode === 'live' && runStartRefusal(t, e)) || (e as Error).message);
+            const message = (mode === 'live' && runStartRefusal(t, e)) || startFailure(t, input, e);
+            if (!canvasVisible && typeof input !== 'function' && input.valuesFromRunId) toast.error(message);
+            else setError(message);
             throw e;
         } finally {
             startingRef.current = false;
@@ -315,16 +336,20 @@ export default function useBuilderRuns({
      * working copy that replays the answers and decisions of `runId`, so a fix
      * made while a test waited needs no retyping (POST /:id/dry-run answersFromRunId).
      */
-    const onRestartWithAnswers = async (runId: string) => {
+    const restart = async (runId: string, withValues: boolean) => {
         if (!runId || blocked()) return;
-        await startRun('dry', { answersFromRunId: runId }).catch(() => {});
+        const body = withValues ? { valuesFromRunId: runId } : { answersFromRunId: runId };
+        const result = await startRun('dry', body).catch(() => null);
+        if (withValues && result?.kind === 'started') setTab('build');
     };
 
     return {
         formTest, handleExecuteStep, handleRetryFromStep, onFormTestRun, onFollowRun,
         onDryRun: (fromTrigger: unknown = null) => fromHeader('dry', fromTrigger),
         onRunLive: (fromTrigger: unknown = null) => fromHeader('live', fromTrigger),
-        onRestartWithAnswers, onWebhookTest, closeFormTest, openFormOverlay, runBlocked,
+        onRestartWithAnswers: (id: string) => restart(id, false),
+        onPreviewRun: (id: string) => restart(id, true),
+        onWebhookTest, closeFormTest, openFormOverlay, runBlocked,
     };
 }
 

@@ -1654,6 +1654,7 @@ export interface ApiOperations {
         startRequestId?: string;
         triggerPayload?: unknown;
         triggerStepId?: string | null;
+        valuesFromRunId?: string;
     }>;
     'POST /api/automation/{id}/duplicate': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'GET /api/automation/{id}/export': Op<{ id: string | number }>;
