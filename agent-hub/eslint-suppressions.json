@@ -5714,13 +5714,13 @@
   },
   "src/components/automation/Builder/flow/nodes/TriggerNode.tsx": {
     "complexity": {
-      "count": 2
+      "count": 1
     },
     "max-lines-per-function": {
       "count": 1
     },
     "max-statements": {
-      "count": 2
+      "count": 1
     }
   },
   "src/components/automation/Builder/flow/nodes/stepNodeLook.ts": {

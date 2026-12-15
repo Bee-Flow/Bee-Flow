@@ -58,6 +58,7 @@ function SourceList({ providers, selected, active, onChange }: SourceListProps) 
             {providers.map(app => (
                 <button
                     key={app.id} type="button" role="option" aria-selected={active === app.id}
+                    aria-current={app.id === selected ? true : undefined}
                     tabIndex={active === app.id ? 0 : -1} onClick={() => onChange(app.id)}
                     className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-sm transition
                         focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] hover:bg-[var(--bg-tertiary)]
@@ -65,7 +66,11 @@ function SourceList({ providers, selected, active, onChange }: SourceListProps) 
                 >
                     <EventSourceIcon id={app.id} />
                     <span className="min-w-0 wrap-anywhere flex-1">{app.label}</span>
-                    {app.id === selected && <Check size={15} className="text-[var(--accent-primary)]" aria-label={t('automations.trigger_provider_picker.currently_used', 'currently used')} />}
+                    {app.id === selected && (
+                        <span aria-hidden title={t('automations.trigger_provider_picker.currently_used', 'currently used')}>
+                            <Check size={15} className="text-[var(--accent-primary)]" />
+                        </span>
+                    )}
                 </button>
             ))}
         </div>
