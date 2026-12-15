@@ -316,6 +316,21 @@ test('automation router loads and exposes the exact baseline route table in orde
     assert.deepStrictEqual(table, EXPECTED);
 });
 
+test('hosted form authentication covers each form path without authenticating the rest of the API twice', () => {
+    const { stack } = require('./automation/formPublic');
+    const auth = stack.find(layer => layer.handle?.name === 'requireAuth');
+    assert.ok(auth);
+    for (const layer of stack) {
+        if (layer.route) {
+            const url = layer.route.path.replace(/:\w+/g, 'example');
+            assert.ok(auth.match(url), url);
+        }
+    }
+    for (const url of ['/', '/forms', '/formulas', '/catalog', '/runs/example', '/example/form']) {
+        assert.equal(auth.match(url), false, url);
+    }
+});
+
 test('every relative require() across the facade + sub-routers resolves (catches the one-dir-deeper path break)', () => {
     // node --check / no-undef / the route-table walk all miss a wrong require()
     // PATH inside a handler body (it only throws when the handler runs). The

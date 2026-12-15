@@ -83,7 +83,9 @@ const router = express.Router();
 const { requireAuth } = require('../../auth/permissions');
 const { PUBLIC_FORMS_ENABLED } = require('./formPublic/access');
 
-if (!PUBLIC_FORMS_ENABLED) router.use(requireAuth);
+// This router is mounted before the main API login check. Limit its own
+// check to the hosted forms so unrelated requests authenticate only once.
+if (!PUBLIC_FORMS_ENABLED) router.use('/form', requireAuth);
 
 const formQueue = require('../../automation/formQueue');
 const { MAX_SUBMISSION_BYTES } = require('./formPublic/limits');
