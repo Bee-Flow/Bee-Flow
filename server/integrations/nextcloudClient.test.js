@@ -51,7 +51,7 @@ const userStoreMock = {
 };
 const configStoreMock = {
     getSecret: async (key) => state.secrets.get(key) || null,
-    getConfig: async () => ({}),
+    getConfig: async () => ({ nextcloudUrl: 'https://cloud.example.com' }),
 };
 const permissionsMock = {
     loadConfig: async () => ({}),
@@ -462,4 +462,44 @@ test('downloadBinary: a status only a proxy sends is worded as the proxy, any ot
     assert.match(proxied.err.message, /proxy in front of Nextcloud answered instead of Nextcloud \(522\)/);
     const plain = await download(new Response('', { status: 500 }));
     assert.equal(plain.err.message, 'Nextcloud download failed (500)');
+});
+
+test('simultaneous app-password lookups share one request per credential and respect a replacement', async () => {
+    const user = 'u-fanout';
+    const account = { username: 'login@example.org', password: 'first', url: 'https://cloud-a.example.com' };
+    state.appPasswords.set(user, account);
+    let calls = 0;
+    await withFetch(async () => {
+        const number = ++calls;
+        await new Promise(resolve => setImmediate(resolve));
+        return Response.json({ ocs: { data: { id: 'uid-' + number } } });
+    }, async () => {
+        const burst = await Promise.all(Array.from({ length: 50 }, () => ncClient.resolveAuth(standaloneSession(), user)));
+        assert.equal(calls, 1);
+        assert.ok(burst.every(result => result.uid === 'uid-1'));
+        state.appPasswords.set(user, { ...account, password: 'replacement' });
+        assert.equal((await ncClient.resolveAuth(standaloneSession(), user)).uid, 'uid-2');
+        assert.equal(calls, 2);
+    });
+});
+
+test('an unattended OAuth lookup shares only the current binding, and a failed request can be retried', async () => {
+    const user = 'u-oauth';
+    const resolve = accessToken => ncClient.resolveAuth({
+        user: { id: user }, automationProviders: { nextcloud: { accessToken } },
+    }, user);
+    let calls = 0;
+    await withFetch(async () => {
+        const number = ++calls;
+        await new Promise(resolve => setImmediate(resolve));
+        if (number === 1) return new Response('', { status: 503 });
+        return Response.json({ ocs: { data: { id: 'uid-' + number } } });
+    }, async () => {
+        await assert.rejects(resolve('original'), /503/);
+        const burst = await Promise.all(Array.from({ length: 50 }, () => resolve('original')));
+        assert.equal(calls, 2);
+        assert.ok(burst.every(result => result.uid === 'uid-2'));
+        assert.equal((await resolve('changed')).uid, 'uid-3');
+        assert.equal(calls, 3);
+    });
 });
