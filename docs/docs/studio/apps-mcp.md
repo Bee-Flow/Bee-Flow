@@ -20,15 +20,14 @@ It is off by default and has to be switched on deliberately.
 
 ## Turning it on
 
-Set the flag on the API server:
+As a platform administrator, open **Admin → Server → MCP access**, enable
+**Build apps in App Studio** and save. This applies to every organisation.
+Check existing tokens before enabling access, including legacy tokens.
+Turning access off blocks new requests and keeps tokens intact.
 
-```bash
-STUDIO_MCP_ENABLED=1
-```
-
-In the Docker stacks it is passed through already — put it in your `.env` and
-recreate the server container. While the variable is unset the route is never
-mounted and the module is never loaded, so `/mcp/studio` simply does not exist.
+For installations managed through the environment, `STUDIO_MCP_ENABLED=1`
+enables this endpoint. A saved dashboard value takes precedence. Reset it
+to use the installation setting again.
 
 Then create a token for the user whose apps you want to edit. In Bee Flow open
 **Settings → Account → Sign-in and security → Advanced → MCP tokens**, give the token a name, tick the `studio` server (level
@@ -126,13 +125,13 @@ kept for `STUDIO_APP_RUN_RETENTION_DAYS` (default 30).
 
 Four independent gates, all of which must pass:
 
-1. `STUDIO_MCP_ENABLED=1` on the server — the operator's switch.
+1. The platform administrator has enabled this server under **MCP access**.
 2. A valid bearer token (`bfmcp_…`, or a legacy `bfmcp.…`) — resolves to exactly one
    active Bee Flow user, carries the `studio` server in its scope, and comes from
    an address its own IP list and the organisation policy allow. Read-level tokens
    only ever see and call read-only tools.
-3. The `app_studio` licence capability for that user, re-checked on every call
-   so a lapsed licence stops an already-connected client.
+3. The user's `app_studio` licence capability and `manage_apps` permission.
+   Bee Flow checks both on every call.
 4. Write access to the target app — the same owner check the REST API uses.
 
 A token grants exactly what that user could do in the App Studio UI: no more, and

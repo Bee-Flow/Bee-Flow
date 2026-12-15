@@ -21,16 +21,14 @@ It is off by default and has to be switched on deliberately.
 
 ## Turning it on
 
-Set the flag on the API server:
+As a platform administrator, open **Admin → Server → MCP access**, enable
+**Build automations** and save. This applies to every organisation.
+Check existing tokens before enabling access, including legacy tokens.
+Turning access off blocks new requests and keeps tokens intact.
 
-```bash
-AUTOMATION_MCP_ENABLED=1
-```
-
-In the Docker stacks it is passed through already — put it in your `.env` and
-recreate the server container. While the variable is unset the route is never
-mounted and the module is never loaded, so `/mcp/automations` simply does not
-exist.
+For installations managed through the environment, `AUTOMATION_MCP_ENABLED=1`
+enables this endpoint. A saved dashboard value takes precedence. Reset it
+to use the installation setting again.
 
 Then create a token for the user whose automations you want to edit. In Bee Flow
 open **Settings → Account → Sign-in and security → Advanced → MCP tokens**, give the token a name, tick the `automations`
@@ -122,7 +120,7 @@ something finished; it cannot start it.
 
 Four independent gates, all of which must pass:
 
-1. `AUTOMATION_MCP_ENABLED=1` on the server — the operator's switch.
+1. The platform administrator has enabled this server under **MCP access**.
 2. A valid bearer token (`bfmcp_…`, or a legacy `bfmcp.…`) — resolves to exactly one
    active Bee Flow user, carries the `automations` server in its scope, and comes
    from an address its own IP list and the organisation policy allow. Read-level

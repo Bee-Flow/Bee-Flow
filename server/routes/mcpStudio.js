@@ -16,29 +16,17 @@
  * database of the instance you are pointed at, and the image never changes.
  *
  * ── Gate ────────────────────────────────────────────────────────────────────
- * Off unless STUDIO_MCP_ENABLED=1. index.js only requires and mounts this file
- * when appStudio/mcpBuilder.isEnabled() says so, so on a default install the
- * path does not exist and the module is never even loaded. Four more gates sit
- * behind it, and all five must pass:
+ * All access checks must pass.
  *
- *   1. STUDIO_MCP_ENABLED=1                          (operator, this file)
+ *   1. Server enabled in routes/mcpEndpoints.js      (platform admin)
  *   2. a valid `bfmcp.…` bearer token                (per user, mcpServer.js)
  *   3. the app_studio capability for that user       (licence/entitlements)
  *   4. the manage_apps authoring permission
  *   5. canWriteStudioApp on the target app           (per app, mcpBuilder.js)
  *
- * The env flag is what makes this safe to ship enabled-nowhere: an endpoint
- * that authors application logic with a static token is exactly the kind of
- * surface that should not appear on a self-host box because someone minted a
- * token for the Nextcloud assistant.
- *
- * ── Token ───────────────────────────────────────────────────────────────────
- * Deliberately the SAME token as /mcp (`bfmcp.<base64url(userId)>.<64 hex>`,
- * minted by routes/mcpServerTokens.js or server/scripts/mint-mcp-token.js).
- * A second token type would mean a second secret to rotate and a second way to
- * get revocation wrong, for no gain: both endpoints already grant exactly what
- * that one user can do, and the surfaces are separated by the env flag and the
- * capability check, not by the credential.
+ * Review legacy tokens before enabling this server. They can grant write
+ * access to an entitled owner even when originally issued for integrations.
+ * Named tokens must explicitly include Studio.
  *
  * ── Wiring it up ────────────────────────────────────────────────────────────
  *   claude mcp add --transport http beeflow-studio \

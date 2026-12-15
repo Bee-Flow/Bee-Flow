@@ -30,6 +30,7 @@ const PAGE_WORDS: Readonly<Record<string, readonly string[]>> = {
     support: ['support', 'tickets', 'inbox', 'klantvragen'],
     subscriptions: ['plans', 'abonnementen', 'promo', 'billing', 'facturering'],
     integrations: ['email', 'e-mail', 'smtp', 'transcription', 'transcriptie', 'maps', 'sanctions', 'sancties'],
+    'server-mcp-access': ['mcp', 'app studio', 'apps bouwen', 'automations', 'tokens', 'cms', 'integraties'],
     'server-settings': [
         'meeting notes', 'vergadernotities', 'templates', 'sjablonen', 'paper size', 'papierformaat', 'file size', 'bestandsgrootte',
         'chat usage', 'chatgebruik', 'web search', 'webzoeken', 'limits', 'limieten', 'time-outs', 'bewaartermijnen',

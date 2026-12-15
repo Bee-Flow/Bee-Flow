@@ -119,7 +119,7 @@ export class McpAccessError extends Error {
     }
 }
 
-const mcpAccessKeys = {
+export const mcpAccessKeys = {
     all: ['mcp-access'] as const,
     tokens: () => [...mcpAccessKeys.all, 'tokens'] as const,
     // The policy and the members are keyed by the organisation an AdminOrgScopeProvider names (null: the caller's own).

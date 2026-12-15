@@ -81,7 +81,7 @@ describe('adminRailView: the whole-server block', () => {
             'ai: ai-config agents/system',
             'identity: organisations roles security/sso security/guardrail-library',
             'connections: integrations mcp-servers nextcloud-instances',
-            'platform: licenses modules server-settings appearance languages',
+            'platform: licenses modules server-settings server-mcp-access appearance languages',
             'operations: support subscriptions',
             'website: product-website website-analytics release-notes',
         ]);

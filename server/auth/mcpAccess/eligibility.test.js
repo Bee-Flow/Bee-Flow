@@ -40,7 +40,17 @@ test('everything on offer for a fully entitled user', async () => {
     });
 });
 
-test('a server whose env flag is off is not_enabled, and its entitlement is not even asked', async () => {
+test('switching off integrations refuses that scope without blocking Studio', async t => {
+    const { install } = require('../../config/serverSettings/current.mts');
+    const { settings } = require('../../config/serverSettings/catalog.mts');
+    install(settings, { revision: 1, values: { INTEGRATIONS_MCP_ENABLED: 0 } });
+    t.after(() => install(settings, { revision: 0, values: {} }, true));
+    const eligibility = await eligibleServers(user, deps());
+    assert.equal(firstRefusedScope({ integrations: { level: 'read' } }, eligibility)?.why, 'not_enabled');
+    assert.equal(firstRefusedScope({ studio: { level: 'write' } }, eligibility), null);
+});
+
+test('a server whose switch is off is not_enabled, and its entitlement is not even asked', async () => {
     let asked = 0;
     const counting = async () => { asked += 1; return true; };
     const out = await eligibleServers(user, deps({ servers: {

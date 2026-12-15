@@ -2,7 +2,7 @@ import type { ServerSetting, ServerSettings } from '@/api/queries/serverSettings
 import { currentValue, inherited } from './values';
 
 interface Definition {
-    id: 'notes' | 'templates' | 'paper' | 'files' | 'chat' | 'search';
+    id: 'notes' | 'templates' | 'paper' | 'files' | 'chat' | 'search' | 'mcpIntegrations' | 'mcpStudio' | 'mcpAutomations' | 'mcpCms';
     fields: string[];
     options: Record<string, (number | 'default')[]>;
 }
@@ -12,6 +12,10 @@ const mib = 1024 ** 2;
 // Each option describes a complete, explicit set of targets. Opening the page
 // never normalises an installation's existing limits or writes a preset name.
 const definitions: Definition[] = [
+    { id: 'mcpIntegrations', fields: ['INTEGRATIONS_MCP_ENABLED'], options: toggle },
+    { id: 'mcpStudio', fields: ['STUDIO_MCP_ENABLED'], options: toggle },
+    { id: 'mcpAutomations', fields: ['AUTOMATION_MCP_ENABLED'], options: toggle },
+    { id: 'mcpCms', fields: ['CMS_MCP_ENABLED'], options: toggle },
     { id: 'notes', fields: ['ENABLE_MEETING_NOTES'], options: toggle },
     { id: 'templates', fields: ['ENABLE_TEMPLATES'], options: toggle },
     { id: 'paper', fields: ['DOCUMENT_PAGE_SIZE'], options: { A4: [0], Letter: [1] } },

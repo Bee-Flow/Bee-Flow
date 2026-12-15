@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { mcpAccessKeys } from './mcpAccess';
 import { type ApiBody, apiJson } from '../typedRequest';
 
 export interface ServerSetting {
@@ -48,7 +49,12 @@ export function useSaveServerSettings() {
     return useMutation({
         mutationFn: (body: ApiBody<typeof patch>) => apiJson<typeof patch, ServerSettings>(patch, { body }),
         onMutate: () => client.cancelQueries({ queryKey: key }),
-        onSuccess: data => { client.setQueryData(key, data); },
+        onSuccess: (data, body) => {
+            client.setQueryData(key, data);
+            if (body.changes.some(change => change.name.endsWith('_MCP_ENABLED'))) {
+                void client.invalidateQueries({ queryKey: mcpAccessKeys.tokens() });
+            }
+        },
         retry: false,
     });
 }

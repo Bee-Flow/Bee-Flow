@@ -50,12 +50,7 @@ const CreateBody = z.preprocess((v) => (v === undefined || v === null ? {} : v),
     expiresAt: z.string({ error: typeError({ invalid: 'The expiry must be a date.' }) }).nullable().optional(),
 }, { error: onUnknownKeys('Send only name, scopes, ipAllowlist and expiresAt.') }).strict());
 
-/**
- * The real per-server predicates: the very functions the three MCP routers
- * call per request. Loaded lazily (they pull in their builders), and only when
- * the operator's flag for that server is on, which index.js has already
- * required by then anyway.
- */
+// Use the same live server switches and entitlements as the endpoints.
 const serverChecks = () => ({
     automations: {
         enabled: () => require('../automation/mcpBuilder').isEnabled(),

@@ -83,7 +83,7 @@ async function main() {
     console.log('Wire App Studio into Claude Code:\n');
     console.log(`  claude mcp add --transport http beeflow-studio ${base}/mcp/studio \\`);
     console.log(`    --header "Authorization: Bearer ${token}"\n`);
-    console.log('That endpoint needs STUDIO_MCP_ENABLED=1 on the server. The same token also');
+    console.log('Enable App Studio under Admin → Server → MCP access. The same token also');
     console.log(`works against ${base}/mcp (integration tools), which is always mounted.\n`);
 }
 

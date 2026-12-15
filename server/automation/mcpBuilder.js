@@ -31,13 +31,11 @@
  * for the same reason: a browser tab open on the same automation cannot silently
  * lose work, and there is no server-side session to expire mid-build.
  *
- * GATING — see routes/mcpAutomations.js for the mount. This module is inert
- * unless AUTOMATION_MCP_ENABLED=1: isEnabled() is the single predicate both
- * the route and the tests read. Behind it sit the bearer token (mcpServer.js)
- * and the `automations` beta feature, which is what gates every authenticated
- * /api/automation route.
+ * Token creation and routes/mcpEndpoints.js share the live server switch.
  */
 'use strict';
+
+const { settingValue } = require('../config/serverSettings/current.mts');
 
 const {
     TOOL_SCHEMAS,
@@ -52,15 +50,9 @@ const { buildDatatableCatalogForUser } = require('./builderDatatableCatalog');
 const runTools = require('./mcpRunTools');
 const { fallback } = require('../utils/bestEffort');
 
-// ── The gate ────────────────────────────────────────────────────────────────
-//
-// Strict '1' rather than a truthiness helper, for the reason the App Studio
-// twin gives: this endpoint authors executable logic with a static token, so
-// it should be switched on by someone who meant to — not by an empty string or
-// a stray "false" that a tolerant parser waves through.
-
+// Preserve strict opt-in for existing installations.
 function isEnabled() {
-    return process.env.AUTOMATION_MCP_ENABLED === '1';
+    return settingValue('AUTOMATION_MCP_ENABLED') === '1';
 }
 
 // ── Tool surface ────────────────────────────────────────────────────────────

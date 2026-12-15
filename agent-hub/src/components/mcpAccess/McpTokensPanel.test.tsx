@@ -321,6 +321,15 @@ it('gives a revoked token no switch', async () => {
     expect(within(row('Old CI')).queryByRole('switch')).not.toBeInTheDocument();
 });
 
+it('explains why no server is available while existing tokens can still be revoked', async () => {
+    const off = { available: false, reason: 'not_enabled' };
+    listWith({ eligibility: { ...ELIGIBLE, integrations: off, automations: off, studio: off, cms: off } });
+    await renderLoaded();
+    expect(screen.getByText(/All MCP servers are off/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Create token' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Revoke Claude Code laptop' })).toBeEnabled();
+});
+
 it('does not offer a server the operator has not switched on, and disables one the user lacks access to', async () => {
     listWith({ eligibility: {
         ...ELIGIBLE,

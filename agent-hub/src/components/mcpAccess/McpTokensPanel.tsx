@@ -104,10 +104,28 @@ function TokenRow({ token, onRevoke, onToggle, busy, eligibility }: TokenRowProp
     );
 }
 
-function PolicyNotice() {
+function TokenHeader({ eligibility, onCreate }: { eligibility?: McpEligibility; onCreate: () => void }) {
     const { t } = useTranslation();
+    const allDisabled = MCP_SERVERS.every(s => eligibility?.[s.id]?.reason === 'not_enabled');
+    const policyBlocked = eligibility?.policy.allowed === false;
     return (
-        <Banner tone="warning" message={t('mcp_access.tokens.policy_blocked', 'Your organisation does not allow you to use MCP, so you cannot create tokens.')} />
+        <>
+            <div className="flex items-start gap-3">
+                <KeyRound className="mt-0.5 size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                    <h3 id="mcp-tokens-title" className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('mcp_access.tokens.title', 'MCP tokens')}</h3>
+                    <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                        {t('mcp_access.tokens.intro', 'Give each MCP client, such as a desktop assistant, a code editor or a command-line agent, its own token, limited to the servers and tools you choose. Each token can be revoked on its own.')}
+                    </p>
+                </div>
+                <Button variant="primary" icon={Plus} disabled={policyBlocked || allDisabled} onClick={onCreate}>
+                    {t('mcp_access.tokens.create', 'Create token')}
+                </Button>
+            </div>
+
+            {policyBlocked && <Banner tone="warning" message={t('mcp_access.tokens.policy_blocked', 'Your organisation does not allow you to use MCP, so you cannot create tokens.')} />}
+            {!policyBlocked && allDisabled && <Banner message={t('server_settings.mcp.disabled')} />}
+        </>
     );
 }
 
@@ -144,24 +162,10 @@ export default function McpTokensPanel() {
 
     const tokens = query.data?.tokens ?? [];
     const eligibility = query.data?.eligibility;
-    const policyBlocked = eligibility?.policy.allowed === false;
 
     return (
         <section aria-labelledby="mcp-tokens-title" className="flex flex-col gap-4">
-            <div className="flex items-start gap-3">
-                <KeyRound className="mt-0.5 size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                    <h3 id="mcp-tokens-title" className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('mcp_access.tokens.title', 'MCP tokens')}</h3>
-                    <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_SM)}>
-                        {t('mcp_access.tokens.intro', 'Give each MCP client, such as a desktop assistant, a code editor or a command-line agent, its own token, limited to the servers and tools you choose. Each token can be revoked on its own.')}
-                    </p>
-                </div>
-                <Button variant="primary" icon={Plus} disabled={policyBlocked} onClick={() => setCreating(true)}>
-                    {t('mcp_access.tokens.create', 'Create token')}
-                </Button>
-            </div>
-
-            {policyBlocked && <PolicyNotice />}
+            <TokenHeader eligibility={eligibility} onCreate={() => setCreating(true)} />
 
             {query.data?.legacy.exists && (
                 <div className={ALERT_INFO} role="note">

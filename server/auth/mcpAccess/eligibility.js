@@ -15,7 +15,7 @@
  *     cms:          { available, canPublish, reason? },
  *   }
  *
- * reason: 'not_enabled' (the operator's env flag is off; the UI hides the
+ * reason: 'not_enabled' (the server switch is off; the UI hides the
  * server) or 'no_access' (the user lacks the right to it). For the policy:
  * 'disabled' (the org switched MCP off), 'user_not_allowed' or 'unavailable'
  * (the policy or the user's orgs could not be read: refused, never waved
@@ -32,9 +32,14 @@
 
 'use strict';
 
+const { settingValue } = require('../../config/serverSettings/current.mts');
 const { resolveMcpOrgs } = require('./orgResolve');
 const { getOrgMcpPolicy, userAllowedByPolicy } = require('./orgPolicy');
 const log = require('../../telemetry/log');
+
+function integrationsEnabled() {
+    return (settingValue('INTEGRATIONS_MCP_ENABLED') || '1') === '1';
+}
 
 /**
  * @typedef {{ enabled: () => boolean, entitled?: (userId: string) => Promise<boolean>, isAdmin?: (user: any) => Promise<boolean> }} ServerCheck
@@ -116,9 +121,9 @@ async function eligibleServers(user, deps = {}) {
         })(),
     ]);
 
-    // The integration tools (mail, calendar, ...) check each tool's own
-    // connection when called; the server itself is open to any account.
-    return { policy, integrations: { available: true }, automations, studio, cms };
+    // When enabled, each integration still checks its own connection on use.
+    const integrations = integrationsEnabled() ? { available: true } : off;
+    return { policy, integrations, automations, studio, cms };
 }
 
 /** @type {Readonly<Record<string, string>>} */
@@ -153,4 +158,4 @@ function firstRefusedScope(scopes, eligibility) {
     return null;
 }
 
-module.exports = { eligibleServers, firstRefusedScope, SERVER_LABELS };
+module.exports = { integrationsEnabled, eligibleServers, firstRefusedScope, SERVER_LABELS };
