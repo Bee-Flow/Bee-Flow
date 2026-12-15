@@ -200,7 +200,7 @@ function makeRunNow(overrides = {}) {
 
         // MCP starts are always live. An active flag without a published
         // copy must never make the editor's draft callable by a token.
-        require('../usecases/automation/runStart.mts').refuseUnpublished(stored, { role: 'run' }, false);
+        require('./publicationAccess.mts').refuseUnpublished(stored, { role: 'run' }, false);
         let a;
         try {
             a = automationForRun(stored, { mode: 'live', triggerKind: 'manual', isTest: false });

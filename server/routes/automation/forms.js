@@ -19,6 +19,7 @@ const { registerFormTestLinkRoutes, editorFormFacts } = require('./formTestLink'
 const { StyleAssistBody } = require('./formStyleAssistBody.mts');
 const { DraftBody } = require('./formDraftBody.mts');
 const { tagGate } = require('../../auth/gateMeta');
+const { HttpError } = require('../../core/http/errors');
 
 /**
  * The role leg of the Forms directory: "Use Forms" on the organisation's Roles
@@ -43,7 +44,7 @@ const canBrowseForms = tagGate(
             res.locals.formAuthor = !actor.orgId || actor.holds('use_automations');
         } catch (err) {
             log.error('[automation forms] cannot resolve permissions', err);
-            return res.status(503).json({ code: 'auth_unavailable', error: 'Could not check your permissions. Try again shortly.' });
+            throw new HttpError(503, 'auth_unavailable', 'Could not check your permissions. Try again shortly.');
         }
         return next();
     }),
