@@ -1,6 +1,7 @@
 import { ReactFlow, MarkerType } from '@xyflow/react';
 import type { ReactFlowProps } from '@xyflow/react';
 import type { ReactNode } from 'react';
+import { HistoryCamera, useHistoryView } from './HistoryAnnotations';
 
 // Stable default edge options — direction arrowhead at the target end so
 // the user can read flow direction at a glance, plus the labelled-edge
@@ -50,6 +51,7 @@ export function DiagramReactFlow({
     nodes, edges, fitViewOptions, nodeTypes, edgeTypes, readOnly, editable, structuralEditsBlocked, hasNodeClickHandler,
     onMoveStart, onMoveEnd, onNodeClick, handlers, children,
 }: DiagramReactFlowProps) {
+    const history = useHistoryView();
     const interactive = !readOnly;
     const allowDrag = editable && !structuralEditsBlocked;
     const allowConnect = editable && !structuralEditsBlocked;
@@ -75,6 +77,7 @@ export function DiagramReactFlow({
             onMoveStart={onMoveStart}
             onMoveEnd={onMoveEnd}
             fitView
+            minZoom={history ? 0.1 : undefined}
             // Was 0.18 — an 18% margin on every side of a canvas that is
             // usually far wider than it is tall. On a long left-to-right
             // flow that margin is spent where there is nothing to show,
@@ -108,8 +111,11 @@ export function DiagramReactFlow({
             // all of it — both fall out of React Flow once a selection
             // exists, since onNodesDelete and commitNodePositions already
             // take arrays.
-            panOnDrag={interactive ? [1] : false}
-            selectionOnDrag={interactive}
+            // In a viewer a drag on the background pans. A press on a card
+            // must reach the step inspector without also starting a pan.
+            noPanClassName={history ? 'react-flow__node' : 'nopan'}
+            panOnDrag={interactive && (history ? true : [1])}
+            selectionOnDrag={interactive && !history}
             // Selection must NOT lift a note out of its background layer
             // (BFSF-479): with the default elevation a selected note would
             // pop +1000 over the nodes and connectors it is supposed to sit
@@ -127,6 +133,7 @@ export function DiagramReactFlow({
             deleteKeyCode={editable ? ['Backspace', 'Delete'] : null}
             {...editHandlers}
         >
+            {history && <HistoryCamera selection={history.selection} />}
             {children}
         </ReactFlow>
     );

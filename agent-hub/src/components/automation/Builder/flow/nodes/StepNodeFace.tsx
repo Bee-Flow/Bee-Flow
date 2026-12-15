@@ -1,7 +1,7 @@
 import React from 'react';
 import type { CSSProperties } from 'react';
 import { StepIcon } from '../stepIcons';
-import { simulatedResultText, type SimulatedKind } from '../simulatedStep';
+import { previewSource, simulatedResultText, type SimulatedKind } from '../simulatedStep';
 import { describeStepResult } from '../stepResultChip';
 import useTranslation from '@/hooks/useTranslation';
 import type { NodeRunStep } from './nodeProps';
@@ -86,7 +86,8 @@ export function StepNodeText({
     // and near LOD — the card keeps its 72px, the summary truncates beside it.
     // Null while running (the badge already says so) and with no row at all,
     // so a card without a run renders exactly as before.
-    const resultText = simulatedKind ? simulatedResultText(simulatedKind, t) : describeStepResult(runStep, t);
+    const resultText = simulatedKind ? simulatedResultText(simulatedKind, t)
+        : previewSource(runStep?.output, t) ?? describeStepResult(runStep, t);
     // Keyed on its text: a new result remounts the chip and its wipe plays
     // again (`.bf-result-chip`, index.css). Wraps the summary line in a row
     // only when there IS a chip, so the card's markup is untouched otherwise.

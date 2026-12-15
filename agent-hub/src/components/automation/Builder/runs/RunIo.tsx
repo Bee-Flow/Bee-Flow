@@ -4,6 +4,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import type { RunStepRecord } from '@/api/queries/automation/runs';
 import { STATUS_BADGE } from '../flow/nodeTypeColors';
 import ErrorCard from '../output/ErrorCard';
+import { previewData, previewStepLabel } from '../flow/simulatedStep';
 import OutputView from '../OutputView';
 import type { IoField } from './runIo';
 import { configFields, ioFields } from './runIo';
@@ -112,6 +113,18 @@ function SettingsList({ fields }: { fields: IoField[] }) {
     );
 }
 
+function paneValue(pane: Exclude<Pane, 'settings'>, step: RunStepRecord) {
+    return pane === 'output' ? previewData(step.output) : step.input;
+}
+
+function statusText(t: ReturnType<typeof useTranslation>['t'], step: RunStepRecord) {
+    const source = previewStepLabel(step, t);
+    if (source) return source;
+    const descriptor = STATUS_BADGE[step.status || ''];
+    if (descriptor && !step.status?.startsWith('awaiting')) return t(descriptor.key, descriptor.en);
+    return null;
+}
+
 /** Full values stay available even when a step produced both a table and metadata. */
 function StepData(props: VisibleProps) {
     const { step, label, stepDef, labelById, typeById, automationId } = props;
@@ -121,13 +134,13 @@ function StepData(props: VisibleProps) {
     const pane = choice ?? (step.output == null && step.input != null ? 'input' : 'output');
     const misses = useMemo(() => stepBindingWarnings(step), [step]);
     const id = useId();
-    const descriptor = STATUS_BADGE[step.status || ''];
+    const status = statusText(t, step);
     const waiting = step.status?.startsWith('awaiting');
     return (
         <section className="flex min-h-[360px] @[670px]/rundetail:min-h-0 min-w-0 flex-col gap-3 p-4 overflow-y-auto custom-scrollbar text-xs">
             <div className="flex shrink-0 items-center gap-2 flex-wrap">
                 <h3 className="text-[15px] leading-5 font-semibold text-[var(--text-primary)] [overflow-wrap:anywhere]">{label}</h3>
-                {descriptor && !waiting && <span className="rounded-md bg-[var(--bg-secondary)] px-2 py-1 text-[var(--text-secondary)]">{t(descriptor.key, descriptor.en)}</span>}
+                {status && <span className="rounded-md bg-[var(--bg-secondary)] px-2 py-1 text-[var(--text-secondary)]">{status}</span>}
                 <SaveAsTestCaseAction automationId={automationId ?? null} step={step} stepDef={stepDef ?? null} />
             </div>
             <div className="shrink-0 flex flex-col gap-2 empty:hidden">
@@ -144,7 +157,7 @@ function StepData(props: VisibleProps) {
                 {pane === 'settings' ? (
                     <SettingsList fields={settings} />
                 ) : (
-                    <OutputView key={pane} value={step[pane]} stepLabel={label} fill
+                    <OutputView key={pane} value={paneValue(pane, step)} stepLabel={label} fill
                         skipExplained={explained(t, pane, step)}
                         emptyMessage={pane === 'input'
                             ? t('automation_canvas.no_input', 'This step received no input.')

@@ -7,6 +7,7 @@ import { finalStepAttempts } from './stepAttempts';
 import type { RunStepRecord } from '@/api/queries/automation/runs';
 import { skipInfo } from './stepSkip';
 import { nounFor } from './runOutcome';
+import { previewSource } from '../flow/simulatedStep';
 import { stepPayload } from '../flow/stepPayload';
 import { humanizeExpression as humanizeExpressionJs, humanizeTemplate, humanizeToolName } from '../flow/displayHelpers';
 
@@ -95,7 +96,7 @@ export function stepResult(t: TranslateFn, step: RunStepRecord): string {
     if (step.errorInfo?.title) return step.errorInfo.title;
     if (step.error) return String(step.error).replace(/\s+/g, ' ').slice(0, 120);
     if (step.status === 'skipped') return skipInfo(t, step)?.title ?? t('run_status.skipped', 'Skipped');
-    return outputResult(t, step);
+    return previewSource(step.output, t) ?? outputResult(t, step);
 }
 
 function outputResult(t: TranslateFn, step: RunStepRecord): string {

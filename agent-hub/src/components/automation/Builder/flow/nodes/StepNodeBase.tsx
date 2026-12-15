@@ -6,6 +6,7 @@ import { AddAfterButton, BadgeSlot, StepActionToolbar, ValidationDot } from './S
 import { StepNodeText, StepNodeTile } from './StepNodeFace';
 import { SourcePorts, ToolPort } from './StepNodePorts';
 import { useStepNodeRuntime } from './useStepNodeRuntime';
+import { ChangeBadge } from '../HistoryAnnotations';
 import { simulatedWriteKind } from '../simulatedStep';
 import { useZoomLod, LOD_FAR, LOD_NEAR } from '../useZoomLod';
 import useTranslation from '@/hooks/useTranslation';
@@ -109,7 +110,7 @@ export default function StepNodeBase({
     const errorTone = tone === 'error';
     const status = runStep?.status;
     const r = useStepNodeRuntime({ nodeId, issues, familyProp, stepTypeProp });
-    const { rt, family, stepNumber, isSource, errCount, warnCount } = r;
+    const { annotation, rt, family, stepNumber, isSource, errCount, warnCount } = r;
     // A dry run records a step it only simulated as `success` (flow/simulatedStep.ts).
     const simulatedKind = simulatedWriteKind({ stepType: r.stepType, status, output: runStep?.output });
     const { chrome, tileStyle, glyphStyle, familyColor, cardStyle } = stepNodeLook({
@@ -182,13 +183,14 @@ export default function StepNodeBase({
             onBlur={(e: React.FocusEvent<HTMLDivElement>) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
             onPointerUp={(e: React.PointerEvent<HTMLDivElement>) => { if (e.pointerType === 'touch') setTapped((v: boolean) => !v); }}
         >
+            {annotation && <ChangeBadge mark={annotation} />}
             {/* The native button opens the step through React Flow's onNodeClick.
                 Tile, toolbar and handles are siblings with independent actions.
                 Keep the drag surface available to React Flow. */}
             <button
                 type="button"
                 data-step-open={nodeId || undefined}
-                aria-label={a11yLabel}
+                aria-label={annotation ? `${a11yLabel}, ${annotation.label}` : a11yLabel}
                 className="absolute inset-0 w-full h-full rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus-ring)]"
             />
             <Handle type="target" position={Position.Left} className={handleClass} style={{ left: -6 }} />

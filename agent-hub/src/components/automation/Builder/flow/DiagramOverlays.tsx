@@ -7,6 +7,7 @@ import useTranslation from '@/hooks/useTranslation';
 import FloatingValidationPill from '../FloatingValidationPill';
 import ArrangeMenu from './ArrangeMenu';
 import CanvasLegend, { LegendToggle } from './CanvasLegend';
+import { previewCounts } from './PreviewSummary';
 import CanvasSouthBar from './CanvasSouthBar';
 import CanvasZoomStack from './CanvasZoomStack';
 import FlowSummaryChip from './FlowSummaryChip';
@@ -76,6 +77,11 @@ export interface DiagramOverlaysProps {
  * south-east minimap. A short canvas keeps only the furniture that serves the
  * step being edited (see `shortCanvas` in DiagramPane).
  */
+function bannerIdentity({ runIdentity, runByStep }: DiagramOverlaysProps) {
+    if (!runIdentity?.dryFinished || runIdentity.replaying) return runIdentity;
+    return { ...runIdentity, preview: previewCounts(runByStep.values()) };
+}
+
 export default function DiagramOverlays(p: DiagramOverlaysProps) {
     const { t } = useTranslation();
     const { definition, allowEdgeEdits, handleArrange, shortCanvas, editingStepId } = p;
@@ -137,7 +143,7 @@ export default function DiagramOverlays(p: DiagramOverlaysProps) {
                 <AnySouthBar
                     runFocus={p.runFocus}
                     onDismissRun={p.onDismissRunBanner}
-                    runIdentity={p.runIdentity}
+                    runIdentity={bannerIdentity(p)}
                     onShowRun={p.focusRunStep}
                     formUrl={p.formUrl}
                     onOpenFormOverlay={p.onOpenFormOverlay}

@@ -47,6 +47,7 @@ export interface BuilderHeaderProps {
     onDeactivate?: Fn;
     /** "Make vN live": POST /:id/publish. */
     onPublish?: Fn;
+    onPreviewRun?: (id: string) => void;
     onDryRun?: ((from: string | null) => void) | null;
     onRunLive?: ((from: string | null) => void) | null;
     /** A run is starting or going (or the form overlay is open): Dry run and Run live wait for it. */
@@ -100,7 +101,7 @@ export default function BuilderHeader(props: BuilderHeaderProps) {
     const {
         title = '', triggerKind, automation = null, isActive = false, isDraft = false, canActivate = true,
         canDiagnose = false, busy = false, onBack, backLabel = null, onOpenList, onExportJson, onActivate, onDeactivate, onPublish,
-        onDryRun, onRunLive, runBlocked = false, triggers = [], primaryTriggerLabel = 'Primary trigger', onDiagnose, onRename,
+        onDryRun, onRunLive, onPreviewRun, runBlocked = false, triggers = [], primaryTriggerLabel = 'Primary trigger', onDiagnose, onRename,
         scope = null, onExitScope, onDeleteLayer, diagnoseAnchorRef, savingState = 'idle', tab = 'build', onTabChange,
         onUndo, onRedo, canUndo = false, canRedo = false, mode = 'automation', step = null, orgGroups = [],
         onPublishStep, onSetStepSharing, onSetStepExpose, onSetStepIcon, onSetStepCategory,
@@ -248,7 +249,7 @@ export default function BuilderHeader(props: BuilderHeaderProps) {
                                     <Stethoscope size={15} />
                                 </button>
                             )}
-                            <TestRunMenu busy={busy} draftBlocked={needsReview(savingState)} runBlocked={runBlocked} onDryRun={onDryRun} onRunLive={onRunLive} canRunLive={mayStartRun(automation)} triggers={triggers} primaryLabel={primaryTriggerLabel} />
+                            <TestRunMenu automationId={automation?.id} onPreviewRun={onPreviewRun} busy={busy} draftBlocked={needsReview(savingState)} runBlocked={runBlocked} onDryRun={onDryRun} onRunLive={onRunLive} canRunLive={mayStartRun(automation)} triggers={triggers} primaryLabel={primaryTriggerLabel} />
                             <LiveActions
                                 live={live}
                                 busy={busy}

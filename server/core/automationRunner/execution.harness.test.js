@@ -100,3 +100,55 @@ test('normalizeHarness: unknown values fall back to the defaults and the caller 
     assert.strictEqual(pageAnswersFor({ testHarness: h }, 'toString'), null, 'own properties only');
     assert.strictEqual(pageAnswersFor({}, 'a'), null);
 });
+
+test('a preview reuses values through the actual runner, executes the edited step and keeps markers out of bindings', async () => {
+    const { previewValues } = require('../../automation/testing/previewValues.mts');
+    const flow = automation();
+    const ref = path => ({ kind: 'ref', path });
+    const read = { id: 'list', type: 'integration_action', tool: 'nextcloud_list_files', inputs: { path: ref('trigger.output.path') } };
+    const ai = { id: 'ask', type: 'ai_step', prompt: 'Summarize {{steps.list.output.files}}' };
+    const edit = { id: 'local', type: 'set', fields: { answer: ref('steps.ask.output') } };
+    const missing = { id: 'missing', type: 'ai_step', prompt: 'New question' };
+    const rows = [
+        { stepId: 'list', stepType: read.type, status: 'success', input: { path: '/Invoices' }, output: { files: [{ name: 'invoice.pdf' }] } },
+        { stepId: 'ask', stepType: ai.type, status: 'success', output: { text: 'One invoice' } },
+    ];
+    flow.definition.steps = [read, ai, edit, missing];
+    flow.definition.edges = [{ from: 'trig', to: 'list' }, { from: 'list', to: 'ask' }, { from: 'ask', to: 'local' }, { from: 'local', to: 'missing' }];
+    const recordedReads = previewValues({ steps: [read, ai] }, flow.definition, rows, { path: '/Invoices' });
+    const run = await runner.executeAutomation(flow, {
+        triggerKind: 'dry_run', mode: 'dry_run', triggerPayload: { path: '/Invoices' },
+        harness: { source: { kind: 'run', id: 'past' }, recordedReads, aiAnswers: 'cache' },
+    });
+    assert.equal(run.status, 'success', JSON.stringify(stepsByRun.get(run.id)));
+    assert.deepStrictEqual(outputOf(run.id, 'list'), { ...rows[0].output, _dryRunRecorded: true });
+    assert.deepStrictEqual(outputOf(run.id, 'ask'), { ...rows[1].output, _dryRunRecorded: true });
+    assert.deepStrictEqual(outputOf(run.id, 'local'), { answer: rows[1].output });
+    assert.equal(outputOf(run.id, 'missing')._dryRunFallback, 'no_recording');
+});
+
+test('a different invoice limit routes the recorded amount down a new branch and holds its write', async () => {
+    const { previewValues } = require('../../automation/testing/previewValues.mts');
+    const flow = automation();
+    const lookup = { id: 'invoice', type: 'integration_action', tool: 'nextcloud_list_files', inputs: {} };
+    const limit = { id: 'limit', type: 'condition', expr: 'steps.invoice.output.amount > 500' };
+    const send = { id: 'send', type: 'integration_action', tool: 'gmail_send_email',
+        inputs: { to: { kind: 'literal', value: 'billing@example.test' } } };
+    const original = { steps: [lookup, { ...limit, expr: 'steps.invoice.output.amount > 1000' }, send] };
+    const steps = [
+        { stepId: 'invoice', stepType: lookup.type, status: 'success', input: {}, output: { amount: 750 } },
+        { stepId: 'limit', stepType: limit.type, status: 'success', output: { branch: 'else' } },
+        { stepId: 'send', stepType: send.type, status: 'skipped' },
+    ];
+    flow.definition.steps = [lookup, limit, send];
+    flow.definition.edges = [{ from: 'trig', to: 'invoice' }, { from: 'invoice', to: 'limit' }, { from: 'limit', to: 'send', label: 'then' }];
+    const run = await runner.executeAutomation(flow, {
+        triggerKind: 'dry_run', mode: 'dry_run', triggerPayload: {},
+        harness: { source: { kind: 'run', id: 'older' }, recordedReads: previewValues(original, flow.definition, steps) },
+    });
+    assert.equal(run.status, 'success', JSON.stringify(stepsByRun.get(run.id)));
+    assert.equal(outputOf(run.id, 'invoice').amount, 750);
+    assert.equal(outputOf(run.id, 'limit').branch, 'then');
+    assert.equal(outputOf(run.id, 'send')._dryRunSynthesised, true);
+    assert.equal(outputOf(run.id, 'send')._dryRunRecorded, undefined);
+});

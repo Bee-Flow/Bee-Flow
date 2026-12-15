@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Copy as CopyIcon } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { previewData, previewSource } from '../flow/simulatedStep';
 import OutputView from '../OutputView';
 import ErrorCard, { type ErrorFix, type StepErrorInfo } from '../output/ErrorCard';
 import ExpectedFields from '../output/ExpectedFields';
@@ -94,7 +95,7 @@ export default function StepOutputTab({
     // the panel shows its outputs instead, at their own path, and the route
     // note above says the counts (P2).
     const outputs = useMemo(() => routeOutputsOf(liveOutput, route), [liveOutput, route]);
-    const shown = outputs ?? liveOutput;
+    const shown = outputs ?? previewData(liveOutput);
     const shownPath = outputs && basePath ? appendKey(basePath, 'matchesByCase') : basePath;
 
     // `flex-1` so this sizes as a flex ITEM of its (flex) parent: in the
@@ -110,6 +111,7 @@ export default function StepOutputTab({
                     output that looks wrong, and often the error above it. */}
                 <BindingWarnings warnings={misses} labelById={stepLabelById} typeById={stepTypeById} />
                 <RouteNoteLine value={liveOutput} route={route} />
+                <p className="text-xs font-medium text-[var(--text-secondary)] empty:hidden">{previewSource(liveOutput, t)}</p>
                 {hasOutput && (
                     <div className="flex-1 min-h-[160px] flex flex-col">
                         <OutputView

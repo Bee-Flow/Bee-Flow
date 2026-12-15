@@ -102,6 +102,23 @@ describe('BuilderShell — the trigger sample rides along with every run', () =>
 
     afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+    it('starts a historical preview by id without sending pins, live pauses or starting a live run', async () => {
+        await mount(defWithPin(ANSWERS));
+        await act(async () => { await header.onPreviewRun('previous'); });
+        expect(bodyOf('/api/automation/a1/dry-run')).toEqual({
+            valuesFromRunId: 'previous', respond: 'created', startRequestId: expect.any(String),
+        });
+        expect(posts.some(p => p.url === '/api/automation/a1/run')).toBe(false);
+    });
+
+    it('explains why the original start cannot be replayed and never retries live', async () => {
+        await mount(defWithPin(ANSWERS));
+        authFetch.mockResolvedValueOnce(json({ code: 'preview_trigger_changed', error: 'unavailable' }, { ok: false, status: 409 }));
+        await act(async () => { await header.onPreviewRun('previous'); });
+        expect(buildTab.fatalError).toContain('Choose a run with the same start');
+        expect(posts.some(p => p.url === '/api/automation/a1/run')).toBe(false);
+    });
+
     it('sends it on dry-run, on a live run, and on a single-step execute', async () => {
         await mount(defWithPin(ANSWERS));
 

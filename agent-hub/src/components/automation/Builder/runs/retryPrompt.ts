@@ -18,6 +18,12 @@ export function offersFullRetry(run: RunRowData, hidden = false) {
     return !(runPhase(run).isTest || run.isTest || isPreview(run)) || mayEditRun(run);
 }
 
+/** A preview starts from a complete, readable run. The server checks every leg again. */
+export function canPreviewValues(run: RunRowData) {
+    return mayEditRun(run) && offersFullRetry(run) && !isPreview(run)
+        && run.connectionsMode !== 'caller' && runPhase(run).terminal;
+}
+
 /** A real test still writes data. The starter needs to know what could repeat. */
 export async function confirmRetry(t: TranslateFn, ask: (options: RetryOptions) => Promise<unknown>, run: RunRowData) {
     if (!mayStartRun(run) || !offersFullRetry(run) || !runPhase(run).terminal) return false;

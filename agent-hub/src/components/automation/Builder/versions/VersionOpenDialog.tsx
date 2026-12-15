@@ -1,11 +1,8 @@
 import { X } from 'lucide-react';
 import Modal from '@/components/shared/Modal';
-import DiagramPaneJs from '../DiagramPane';
+import HistoryCanvas, { hasCanvas } from '../history/HistoryCanvas';
 import useTranslation from '@/hooks/useTranslation';
 import { useVersionDefinitionQuery } from '@/api/queries/automation/versions';
-
-// DiagramPane is JavaScript; say which props this read-only use passes.
-const DiagramPane = DiagramPaneJs;
 
 interface Props {
     automationId: string;
@@ -37,7 +34,7 @@ export default function VersionOpenDialog({ automationId, versionId, version, ti
             className="max-w-[1600px] w-[94vw]"
         >
             <div className="h-[70vh] min-h-[320px] rounded-lg border border-[var(--border-default)] overflow-hidden">
-                {def.isError ? (
+                {def.isError || (def.data && !hasCanvas(def.data)) ? (
                     <div role="alert" className="p-4 text-[13px] text-[var(--error-ink)]">
                         {t('automations.versions.loadFailed', 'This version could not be loaded.')}
                         <button type="button" className="ml-2 underline" onClick={() => def.refetch()}>
@@ -45,7 +42,7 @@ export default function VersionOpenDialog({ automationId, versionId, version, ti
                         </button>
                     </div>
                 ) : def.data ? (
-                    <DiagramPane definition={def.data} editable={false} />
+                    <HistoryCanvas definition={def.data} label={t('automation_history.version_canvas', 'Canvas for version {version}', { version })} />
                 ) : (
                     <div className="p-4 text-[12px] text-[var(--text-tertiary)]">{t('common.loading', 'Loading…')}</div>
                 )}

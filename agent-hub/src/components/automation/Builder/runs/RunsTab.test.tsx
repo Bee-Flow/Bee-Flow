@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { withQueryClient } from '@/test/queryWrapper';
 import { authFetch } from '@/utils/helpers';
@@ -45,6 +45,7 @@ type Call = { url: string; method: string; body?: string };
 let calls: Call[] = [];
 let paged = false;
 let mayEdit = true;
+let withSnapshot = false;
 
 function respond(body: unknown, ok = true) {
     return Promise.resolve({ ok, status: ok ? 200 : 500, json: async () => body });
@@ -54,6 +55,7 @@ beforeEach(() => {
     calls = [];
     mayEdit = true;
     paged = false;
+    withSnapshot = false;
     vi.mocked(authFetch).mockImplementation(((url: string, init?: RequestInit) => {
         calls.push({ url, method: init?.method || 'GET', body: init?.body as string | undefined });
         if (/\/a1\/runs\?/.test(url)) {
@@ -70,7 +72,14 @@ beforeEach(() => {
         if (url.endsWith('/steps')) {
             return respond({
                 steps: [{ stepId: 'step-1', status: 'success', durationMs: 8700, input: { folder: '/' }, output: { count: 23, files: [{ name: 'Documents' }] } }],
-                definition: { steps: [{ id: 'step-1', label: 'List files in a folder' }] },
+                definition: withSnapshot ? {
+                    trigger: { id: 'start', kind: 'manual', label: 'Start here' },
+                    steps: [
+                        { id: 'step-1', type: 'set', label: 'Files at the time' },
+                        { id: 'step-2', type: 'set', label: 'Unreached', pinnedOutput: { files: ['unused'] } },
+                    ],
+                    edges: [{ from: 'start', to: 'step-1' }, { from: 'step-1', to: 'step-2' }],
+                } : { steps: [{ id: 'step-1', label: 'List files in a folder' }] },
             });
         }
         if (/\/runs\/[^/]+$/.test(url)) {
@@ -99,6 +108,47 @@ function renderTab(props: Partial<React.ComponentProps<typeof RunsTab>> = {}) {
 }
 
 describe('RunsTab: the list', () => {
+    it('opens the stored graph first, inspects exact steps and keeps the timeline available', async () => {
+        const user = userEvent.setup();
+        withSnapshot = true;
+        const onPreviewRun = vi.fn();
+        const { onRunStateChange } = renderTab({ onPreviewRun });
+        const canvas = await screen.findByRole('region', { name: 'Run canvas' });
+        expect(screen.queryByText('What happened')).toBeNull();
+        expect(screen.queryByTestId('output')).toBeNull();
+        const step = (id: string) => canvas.querySelector<HTMLButtonElement>(`button[data-step-open="${id}"]`)!;
+        expect(step('step-1').closest('[data-status]')).toHaveAttribute('data-status', 'success');
+        expect(step('step-2').closest('[data-status]')).toBeNull();
+        await user.click(step('step-1'));
+        expect(screen.getByTestId('output')).toHaveTextContent('Documents');
+        expect(onRunStateChange).toHaveBeenCalledWith({ runId: 'run-ok', stepId: 'step-1' }, { replace: true });
+        act(() => { step('step-2').focus(); });
+        await user.keyboard('{Enter}');
+        expect(screen.queryByTestId('output')).toBeNull();
+        expect(screen.getByText(/no recorded result/)).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Close step details' })).toHaveFocus();
+        await user.keyboard('{Escape}');
+        expect(step('step-2')).toHaveFocus();
+        expect(screen.queryByText(/no recorded result/)).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Steps' }));
+        expect(screen.getByText('What happened')).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Test with these values' }));
+        expect(onPreviewRun).toHaveBeenCalledWith('run-ok');
+    });
+
+    it('shows the starting values and avoids inventing results on the original canvas', async () => {
+        const user = userEvent.setup();
+        withSnapshot = true;
+        renderTab({ initialRunId: 'run-fail' });
+        const canvas = await screen.findByRole('region', { name: 'Run canvas' });
+        // React Flow hides unmeasured cards in jsdom until the first layout.
+        await user.click(within(canvas).getByLabelText('Start here, Trigger'));
+        expect(screen.getByText('Starting values')).toBeVisible();
+        expect(screen.getByTestId('output')).toHaveTextContent('Invoice-2026-001.pdf');
+        await user.click(screen.getByRole('button', { name: 'Close step details' }));
+        expect(screen.queryByTestId('output')).toBeNull();
+    });
+
     it('renders nothing and fetches nothing until first shown', () => {
         renderTab({ active: false });
         expect(calls).toHaveLength(0);

@@ -14,6 +14,7 @@ import { mayEditRun } from '@/api/queries/automation/runAccess';
 import RunLoadFailure from './RunLoadFailure';
 import RunDetailHeader from './RunDetailHeader';
 import RunTimeline from './RunTimeline';
+import RunSnapshot from './RunSnapshot';
 import RunIo from './RunIo';
 
 interface RunDetailProps {
@@ -26,6 +27,7 @@ interface RunDetailProps {
     onOpenRun: (runId: string) => void;
     onOpenEditor?: (stepId?: string | null) => void;
     onViewCanvas: () => void;
+    onPreviewRun?: (runId: string) => void;
     onClose: () => void;
     onCompare?: (otherRunId: string) => void;
 }
@@ -49,7 +51,7 @@ function hiddenRunData(run: RunRowData, steps: RunStepsPayload | undefined) {
 
 /** One run: the sentence, how it came about, and every step's in and out. */
 export default function RunDetail({
-    automationId, runId, seed, active, selectedStepId, onSelectStep, onOpenRun, onOpenEditor, onViewCanvas, onClose, onCompare,
+    automationId, runId, seed, active, selectedStepId, onSelectStep, onOpenRun, onOpenEditor, onViewCanvas, onClose, onCompare, onPreviewRun,
 }: RunDetailProps) {
     const runQuery = useRun(runId, active);
     const stepsQuery = useRunSteps(runId, active);
@@ -74,12 +76,13 @@ export default function RunDetail({
                 onOpenEditor={onOpenEditor}
                 onClose={onClose}
                 onCompare={onCompare}
+                onPreviewRun={onPreviewRun}
                 dataHidden={hidden || !runQuery.data}
                 selectedStepId={selectedStepId}
             />
             {stepsQuery.error ? <RunLoadFailure issue={stepsQuery.error} onRetry={() => { void stepsQuery.refetch(); }} />
                 : !stepsQuery.data || !runQuery.data ? <p role="status" className="p-5 text-[var(--text-secondary)]">{t('automation_canvas.loading_run', 'Loading run details…')}</p>
-                : <RunSteps run={run} automationId={automationId} data={stepsQuery.data}
+                : <RunSteps key={run.id} run={run} automationId={automationId} data={stepsQuery.data}
                     canEdit={!hidden && mayEditRun(run)} selectedStepId={selectedStepId}
                     onSelectStep={onSelectStep} onOpenRun={onOpenRun} onViewCanvas={onViewCanvas} onOpenEditor={onOpenEditor} />}
         </div>
@@ -133,20 +136,23 @@ function RunSteps({ run, data, canEdit, automationId, selectedStepId, onSelectSt
     const pickStep = useCallback((sid: string | null) => { clearError(); onSelectStep(sid); }, [clearError, onSelectStep]);
 
     const resume = canEdit && !isPreview(run) && runPhase(run).terminal ? (sid: string) => { void rerun(sid, runId); } : undefined;
+    const timeline = (
+        <RunTimeline
+            key={run.id}
+            run={run}
+            steps={steps}
+            definition={definition}
+            selectedStepId={step?.stepId || null}
+            onSelectStep={pickStep}
+            onViewCanvas={onViewCanvas}
+            onRerunFromStep={resume}
+            rerunBusyStepId={busyStepId}
+            rerunError={rerunError}
+        />
+    );
     return (
-        <div className="flex-1 min-h-0 grid grid-cols-1 @[670px]/rundetail:grid-cols-[clamp(240px,32%,320px)_minmax(0,1fr)] overflow-y-auto @[670px]/rundetail:overflow-visible">
-            <RunTimeline
-                key={run.id}
-                run={run}
-                steps={steps}
-                definition={definition}
-                selectedStepId={step?.stepId || null}
-                onSelectStep={pickStep}
-                onViewCanvas={onViewCanvas}
-                onRerunFromStep={resume}
-                rerunBusyStepId={busyStepId}
-                rerunError={rerunError}
-            />
+        <RunSnapshot run={run} definition={definition} steps={rows} timeline={timeline}
+            selection={selectedStepId} onSelect={pickStep} onExpand={onViewCanvas} rerunError={rerunError}>
             <RunIo
                 key={`${run.id}:${step?.stepId}`}
                 automationId={canEdit ? automationId : null}
@@ -154,12 +160,12 @@ function RunSteps({ run, data, canEdit, automationId, selectedStepId, onSelectSt
                 onRetry={resume}
                 busy={!!busyStepId}
                 readOnly={!canEdit}
-                step={step}
+                step={run.dataHidden && step ? { ...step, dataHidden: true } : step}
                 label={step ? String(runStepLabel(labelById, step.stepId)) : ''}
                 stepDef={step ? stepById.get(step.stepId) ?? null : null}
                 labelById={labelById}
                 typeById={typeById}
             />
-        </div>
+        </RunSnapshot>
     );
 }

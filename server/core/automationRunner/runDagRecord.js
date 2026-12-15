@@ -174,6 +174,9 @@ async function recordStepFinished(step, dispatched, recordedStatus, { ctx, runSt
         && recordedOutput && typeof recordedOutput === 'object' && !Array.isArray(recordedOutput)) {
         recordedOutput = { ...recordedOutput, _dryRunSynthesised: true, _dryRunFallback: dispatched.dryRunFallback || null };
     }
+    if (mode === 'dry_run' && dispatched.dryRunRecorded && recordedOutput && typeof recordedOutput === 'object' && !Array.isArray(recordedOutput)) {
+        recordedOutput = { ...recordedOutput, _dryRunRecorded: dispatched.dryRunRecorded };
+    }
     // Which images an AI step showed the model, and why the others went as
     // their OCR text (aiStepImages.mts). Like the dry-run keys above it rides
     // on the RECORDED output only; the binding source stays as it was.

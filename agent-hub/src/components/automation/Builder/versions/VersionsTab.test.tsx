@@ -10,7 +10,11 @@ const { client } = vi.hoisted(() => ({
 }));
 vi.mock('@/api/client', () => ({ apiClient: client, default: client }));
 vi.mock('../DiagramPane', () => ({
-    default: ({ definition }: { definition: { steps?: unknown[] } }) => <div data-testid="readonly-canvas">{definition.steps?.length ?? 0} steps</div>,
+    default: ({ definition, editable, onNodeClick }: import('../DiagramPane').DiagramPaneProps) => (
+        <div data-testid="readonly-canvas" data-editable={editable}>{definition.steps?.length ?? 0} steps
+            {onNodeClick && <button type="button" onClick={() => onNodeClick('s1')}>Inspect invoice</button>}
+        </div>
+    ),
 }));
 
 import VersionsTab from './VersionsTab';
@@ -98,6 +102,10 @@ describe('VersionsTab', () => {
         expect(screen.getByLabelText('Compared with')).toHaveDisplayValue('v3 · live');
         expect(await screen.findByText('2 changes since the live version')).toBeInTheDocument();
         expect(client.get).toHaveBeenCalledWith('/api/automation/a1/versions/5/fielddiff/3', expect.anything());
+        expect(await screen.findByRole('region', { name: 'Canvas for version 5' })).toBeVisible();
+        expect(screen.getByTestId('readonly-canvas')).toHaveAttribute('data-editable', 'false');
+        expect(screen.queryByRole('table')).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: 'Changes' }));
         expect(screen.getByRole('columnheader', { name: 'Was (v3)' })).toBeInTheDocument();
         expect(screen.getByRole('columnheader', { name: 'Becomes (v5)' })).toBeInTheDocument();
         expect(screen.getByText('Nextcloud · bee-bot')).toHaveClass('line-through');
@@ -192,6 +200,7 @@ describe('VersionsTab', () => {
     it('filters a diff by affected step or change, and clears both on a different comparison', async () => {
         renderTab();
         const user = userEvent.setup();
+        await user.click(await screen.findByRole('button', { name: 'Changes' }));
         const table = await screen.findByRole('table');
         const index = await screen.findByTestId('version-mini-canvas');
         await user.click(await within(index).findByRole('button', { name: /Read invoice/ }));
@@ -205,6 +214,8 @@ describe('VersionsTab', () => {
         await user.click(screen.getByRole('button', { name: /^Changed/ }));
         await user.selectOptions(screen.getByLabelText('Compared with'), 'r2');
         expect(screen.queryByRole('button', { name: 'Show all changes' })).toBeNull();
+        expect(await screen.findByRole('button', { name: 'Canvas' })).toHaveAttribute('aria-pressed', 'true');
+        await user.click(screen.getByRole('button', { name: 'Changes' }));
         expect(await screen.findByRole('columnheader', { name: 'Was (v2)' })).toBeVisible();
     });
 
@@ -214,7 +225,23 @@ describe('VersionsTab', () => {
         renderTab();
         expect(await screen.findByRole('alert')).toHaveTextContent('The versions could not be loaded.');
         await user.click(screen.getByRole('button', { name: 'Try again' }));
-        expect(await screen.findByRole('table')).toBeVisible();
+        expect(await screen.findByRole('region', { name: 'Canvas for version 5' })).toBeVisible();
+    });
+
+    it('opens the actual field differences for the selected canvas step and offers removed changes', async () => {
+        client.get.mockImplementation(path => path.includes('/fielddiff/') ? Promise.resolve({
+            ...DIFF, changes: [...DIFF.changes, { stepId: 'old', stepLabel: 'Old action', change: 'removed' }],
+        }) : routeGet(path));
+        renderTab();
+        const user = userEvent.setup();
+        await user.click(await screen.findByRole('button', { name: 'Inspect invoice' }));
+        expect(screen.getByText('Nextcloud · bee-bot')).toBeVisible();
+        expect(screen.queryByText('New step')).toBeNull();
+        await user.click(screen.getByRole('button', { name: /^Removed/ }));
+        expect(screen.getByText('Old action')).toBeVisible();
+        expect(screen.queryByText('Nextcloud · bee-bot')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Close details' }));
+        expect(screen.queryByRole('table')).toBeNull();
     });
 
     it('protects the working copy from a stale restore', async () => {

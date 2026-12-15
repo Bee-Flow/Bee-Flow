@@ -7,6 +7,7 @@ describe('simulatedWriteKind', () => {
     it.each([
         ['notification', { _dryRun: true, wouldNotify: ['bell'] }, 'send'],
         ['http_request', { status: 200, ok: true, body: '{}', data: {}, _dryRun: true, _dryRunSynthesised: true, _dryRunFallback: null }, 'send'],
+        ['integration_action', { id: 'previous', _dryRunRecorded: 'receipt' }, 'act'],
         ['integration_action', { id: 'sample', _dryRunSynthesised: true, _dryRunFallback: null }, 'act'],
         ['knowledge_write', { written: false, wouldWrite: true, _dryRunSynthesised: true, _dryRunFallback: null }, 'write'],
         ['datatable', { row: { a: 1 }, id: null, created: true, updated: 0, _dryRunSynthesised: true }, 'write'],

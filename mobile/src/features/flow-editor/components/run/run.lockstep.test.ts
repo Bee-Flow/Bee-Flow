@@ -3,8 +3,8 @@
  *
  *   runStatus.ts ↔ flow/runStatus.js  (effectiveRunByStep)
  *   runFocus.ts  ↔ flow/runFocus.js   (computeRunFocus, formatElapsed)
- *   runRows.ts   ↔ DryRunPanel.tsx    (friendlyStepName, buildNameMap and
- *                                       stripDryRunMeta, evaluated from the
+ *   runRows.ts   ↔ DryRunPanel.tsx    (friendlyStepName and buildNameMap,
+ *                                       evaluated from the
  *                                       component file's own source: they are
  *                                       module-private there)
  *
@@ -22,7 +22,7 @@ import type { FlowDefinition } from '@/features/flow-editor/model';
 import { clone, FIXTURES, templateDefinitions } from '@/features/flow-editor/model/testing/fixtures';
 
 import { computeRunFocus, formatElapsed } from './runFocus';
-import { buildNameMap, DRY_RUN_META_KEYS, friendlyStepName, stripDryRunMeta } from './runRows';
+import { buildNameMap, friendlyStepName, stripDryRunMeta } from './runRows';
 import { effectiveRunByStep } from './runStatus';
 
 jest.mock('../../../../../../agent-hub/src/components/automation/Builder/flow/inlineFlowlets', () => ({
@@ -33,6 +33,7 @@ const BUILDER = path.resolve(__dirname, '../../../../../../agent-hub/src/compone
 /* eslint-disable @typescript-eslint/no-require-imports */
 const webStatus = require(`${BUILDER}/flow/runStatus.ts`);
 const webFocus = require(`${BUILDER}/flow/runFocus.ts`);
+const webSimulation = require(`${BUILDER}/flow/simulatedStep.ts`);
 const webDisplay = require(`${BUILDER}/flow/displayHelpers.ts`);
 const TEMPLATES_JS = path.resolve(__dirname, '../../../../../../server/automation/templates.js');
 const TEMPLATES = templateDefinitions(fs.readFileSync(TEMPLATES_JS, 'utf8'), require(TEMPLATES_JS).getTemplate);
@@ -48,11 +49,9 @@ function panelFunction(name: string, deps: Record<string, unknown> = {}): (...ar
     return new Function(...Object.keys(deps), `${body}\nreturn ${name};`)(...Object.values(deps));
 }
 
-const META_LINE = /const DRY_RUN_META_KEYS = (\[[^\]]*\]);/.exec(PANEL)?.[1] ?? '[]';
-const webMetaKeys: string[] = new Function(`return ${META_LINE};`)();
 const webFriendly = panelFunction('friendlyStepName', { humanizeToolName: webDisplay.humanizeToolName });
 const webNameMap = panelFunction('buildNameMap', { friendlyStepName: webFriendly });
-const webStrip = panelFunction('stripDryRunMeta', { DRY_RUN_META_KEYS: webMetaKeys });
+const webStrip = webSimulation.previewData;
 
 /** The web writes English; the port asks for words — the fallback is the English. */
 const english = (_key: string, fallback: string) => fallback;
@@ -145,9 +144,11 @@ describe('computeRunFocus', () => {
 
 describe('the result sheet', () => {
     it('strips the same plumbing flags', () => {
-        expect([...DRY_RUN_META_KEYS]).toEqual(webMetaKeys);
         const values: unknown[] = [null, 3, 'x', [1], { a: 1 }, { _dryRun: true, wouldHaveCalled: 't' }, { _dryRunSynthesised: true, _dryRunFallback: 'live_empty', rows: [] }];
         for (const v of values) expect(stripDryRunMeta(v)).toEqual(webStrip(v));
+        const result = { id: 'real receipt', _dryRunRecorded: 'receipt' };
+        expect(stripDryRunMeta(result)).toEqual(webStrip(result));
+        expect(stripDryRunMeta(result)).toEqual({ id: 'real receipt' });
     });
 
     it('names every step as the web does', () => {

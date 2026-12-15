@@ -4,6 +4,7 @@ import { computeRunFocus } from './runFocus';
 import type { FocusDefinition, RunFocus } from './runFocus';
 import type { RunRow } from './diagramPaneTypes';
 import type { RunPhaseName } from '../runs/runPhase';
+import type { PreviewCounts } from './PreviewSummary';
 import type { RunPause } from './runPause';
 
 /** Which run the banner talks about, as the host knows it (the run row, not the merged step rows). */
@@ -15,6 +16,7 @@ export interface RunIdentity {
     finishedAt?: string | null;
     /** A dry run that has finished: the canvas says that nothing was sent or written. */
     dryFinished?: boolean;
+    preview?: PreviewCounts | null;
     incomplete?: boolean;
     phase?: RunPhaseName;
     replaying?: boolean;

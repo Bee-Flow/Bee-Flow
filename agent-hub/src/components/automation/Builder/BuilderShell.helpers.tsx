@@ -24,7 +24,7 @@ const RunsTab = lazyWithI18n(() => import('./runs/RunsTab'));
 // The Step execution list pulls in the whole run viewer: load it only when a Step's history opens.
 const ExecutionsPanel = lazyWithI18n(() => import('../../admin/Studio/Executions/ExecutionsPanel'));
 
-export function historySlot({ automationId, isStep, active, initialRunId, initialRunStepId, onRunStateChange, onOpenEditor }: HistorySlotArgs) {
+export function historySlot({ automationId, isStep, active, initialRunId, initialRunStepId, onRunStateChange, onOpenEditor, onPreviewRun }: HistorySlotArgs) {
     if (!automationId) return null;
     if (!isStep) {
         return (
@@ -36,6 +36,7 @@ export function historySlot({ automationId, isStep, active, initialRunId, initia
                     initialStepId={initialRunStepId}
                     onRunStateChange={onRunStateChange}
                     onOpenEditor={onOpenEditor}
+                    onPreviewRun={onPreviewRun}
                 />
             </Suspense>
         );

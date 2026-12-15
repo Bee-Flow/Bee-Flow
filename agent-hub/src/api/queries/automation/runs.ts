@@ -30,6 +30,8 @@ export interface RunRowData {
     mode?: string | null;
     triggerKind?: string | null;
     triggerPayload?: unknown;
+    rootStepId?: string | null;
+    connectionsMode?: string | null;
     startedAt?: string | null;
     finishedAt?: string | null;
     durationMs?: number | null;

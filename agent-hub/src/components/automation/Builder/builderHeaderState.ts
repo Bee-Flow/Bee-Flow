@@ -40,7 +40,7 @@ type HeaderRow = NonNullable<BuilderHeaderProps['automation']> & StepRow & {
 /** What the shell hands over for the header; the rest is derived here. */
 export interface HeaderInputs extends Pick<BuilderHeaderProps,
     | 'busy' | 'onBack' | 'backLabel' | 'onOpenList' | 'onExportJson' | 'onActivate' | 'onDeactivate'
-    | 'onDryRun' | 'onRunLive' | 'runBlocked' | 'onDiagnose' | 'onRename' | 'mode' | 'orgGroups' | 'onPublishStep'
+    | 'onDryRun' | 'onRunLive' | 'onPreviewRun' | 'runBlocked' | 'onDiagnose' | 'onRename' | 'mode' | 'orgGroups' | 'onPublishStep'
     | 'onSetStepSharing' | 'onSetStepExpose' | 'onSetStepIcon' | 'onSetStepCategory' | 'scope'
     | 'onExitScope' | 'onDeleteLayer' | 'diagnoseAnchorRef' | 'savingState' | 'onPublish'
     | 'breadcrumbSlot' | 'triggers' | 'tab'> {
@@ -87,6 +87,7 @@ export function buildHeaderProps(i: HeaderInputs, t?: TranslateFn): BuilderHeade
         isActive, isDraft, statusLabel, statusBadgeClass, canActivate,
         canDiagnose: isAppEventTrigger, busy: i.busy, onBack: i.onBack, backLabel: i.backLabel, onOpenList: i.onOpenList,
         onExportJson: isStep ? null : i.onExportJson, onActivate: i.onActivate, onDeactivate: i.onDeactivate,
+        onPreviewRun: readOnly || isStep ? undefined : i.onPreviewRun,
         onDryRun: i.onDryRun, onRunLive: i.onRunLive, runBlocked: i.runBlocked, onDiagnose: i.onDiagnose, onRename: readOnly ? null : i.onRename, mode: i.mode,
         onAssistant: isStep || readOnly ? null : () => i.askAssistant(), assistantOpen: i.assistantOpen && !readOnly,
         // The "Start from" choice in the run menu: every additional trigger by

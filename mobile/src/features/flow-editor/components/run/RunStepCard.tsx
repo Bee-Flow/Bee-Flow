@@ -116,7 +116,8 @@ export function RunStepCard({ row, onOpenStep }: { row: RunRowModel; onOpenStep:
                     {simulatedLine(row.held, t)}
                 </Text>
             ) : null}
-            {row.sample ? (
+            {row.provenance ? <Text variant="caption" tone="secondary">{row.provenance}</Text> : null}
+            {row.sample && !row.provenance ? (
                 <Text variant="caption" tone="tertiary">
                     {sampleHint(row.sample, t)}
                 </Text>

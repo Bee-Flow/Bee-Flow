@@ -1,6 +1,6 @@
 /**
  * The rows of a test run's result sheet — the pure half of the web builder's
- * DryRunPanel.tsx, pinned by run.lockstep.test.ts (the three helpers are
+ * DryRunPanel.tsx, pinned by run.lockstep.test.ts (the naming helpers are
  * evaluated from the web file's own source and run beside these):
  *
  *   - every step is named as the author knows it (its label, the flowlet's
@@ -16,28 +16,16 @@
  *   - the runner's plumbing flags on a synthesised output are stripped.
  */
 
-import { buildNameMap, friendlyStepName, nameFor, simulatedWriteKind, type AutomationRunStep, type SimulatedKind } from '@/features/automations';
+import { buildNameMap, friendlyStepName, nameFor, previewSource, previewData as stripDryRunMeta, simulatedWriteKind, type AutomationRunStep, type SimulatedKind } from '@/features/automations';
 import type { DefinitionInput, Translate } from '@/features/flow-editor/model';
 
 // The naming half lives with the run vocabulary in features/automations, whose
 // run screens name steps the same way; re-exported here for the sheet and its lockstep.
-export { buildNameMap, friendlyStepName, nameFor };
-
-/** Flags the runner puts on a synthesised output; the "sample data" badge says them already. */
-export const DRY_RUN_META_KEYS = ['_dryRun', '_dryRunSynthesised', '_dryRunFallback'] as const;
+export { buildNameMap, friendlyStepName, nameFor, stripDryRunMeta };
 
 type Obj = Record<string, unknown>;
 
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
-
-/** The value without the runner's plumbing flags (top level only, where they are put). */
-export function stripDryRunMeta(value: unknown): unknown {
-    if (!isObj(value)) return value;
-    if (!DRY_RUN_META_KEYS.some((k) => k in value)) return value;
-    const cleaned: Obj = { ...value };
-    for (const k of DRY_RUN_META_KEYS) delete cleaned[k];
-    return cleaned;
-}
 
 /** Why an output is a sample: the live read failed, came back empty, or there was none. */
 export type SampleReason = 'live_failed' | 'live_empty' | 'not_connected' | 'simulated_upstream' | 'auto_approved' | 'form_blank' | 'sample';
@@ -57,6 +45,7 @@ export interface RunRowModel {
     status: string;
     durationMs: number | null;
     sample: SampleReason | null;
+    provenance?: string | null;
     /** The dry run held this step back (it would have sent, written or acted): its `success` row did nothing. */
     held: SimulatedKind | null;
     notify: { channels: string[]; title: string } | null;
@@ -98,6 +87,7 @@ export function runRowModel(row: AutomationRunStep, index: number, names: Readon
         status: row.status,
         durationMs: durationOf(row),
         sample: sampleOf(out),
+        provenance: out?._dryRunRecorded || out?._dryRunFallback === 'no_recording' ? previewSource(out, t) : null,
         held: simulatedWriteKind(row),
         notify,
         call,
