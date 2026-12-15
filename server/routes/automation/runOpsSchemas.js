@@ -5,7 +5,7 @@ const { z, typeError } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
 // When to answer a request that continues a run: see runSchemas.js.
 const { Respond, StartRequestId } = require('./runSchemas');
-const { ExpectedRevision } = require('./editorDraft');
+const { ExpectedRevision } = require('../../usecases/automation/editorDraft');
 const { bodyOf: namedBody } = require('../../core/http/schemaParts');
 
 // ── What a caller may send ──────────────────────────────────────────

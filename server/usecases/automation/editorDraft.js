@@ -1,6 +1,6 @@
 // @typecheck strict
 const { z } = require('../../utils/zod');
-const { draftRevision } = require('../../automation/draftRevision');
+const { draftRevision } = require('../../shared/automation/draftRevision');
 const { projectForViewer, roleSatisfies } = require('../../automation/access');
 
 const ExpectedRevision = z.string().regex(/^[a-f0-9]{64}$/, 'Use the draftRevision returned with this automation.').optional();
@@ -15,7 +15,7 @@ function editorDraft(automation, access) {
     const row = projectForViewer(automation, access);
     if (roleSatisfies(access?.role, 'edit')) row.draftRevision = draftRevision(automation);
     if (row.builderSession) {
-        const { clientSnapshot } = require('../../usecases/ai/automationBuilder/proposalPayload');
+        const { clientSnapshot } = require('../ai/automationBuilder/proposalPayload');
         row.builderSession = clientSnapshot(row.builderSession);
     }
     return row;

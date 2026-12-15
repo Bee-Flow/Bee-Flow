@@ -6,7 +6,7 @@ const { redactorFor, persistedInputOf, stripNulDeep } = require('./persistedInpu
 const { persistableOutput } = require('./runFullOutputs');
 const { persistableBindingWarnings } = require('./bindingWarnings');
 const log = require('../../telemetry/log');
-const { storedSkipReason } = require('../../automation/stepSkips.mts');
+const { storedSkipReason } = require('../../shared/automation/stepSkips.mts');
 
 async function recordRunStep(args) {
     await initDB();

@@ -5,7 +5,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { commitLive } = require('../automation/commitLive');
-const { draftRevision } = require('../automation/draftRevision');
+const { draftRevision } = require('../shared/automation/draftRevision');
 const enabled = process.env.REQUIRE_POSTGRES === '1';
 const owner = randomUUID();
 let pool, store;
@@ -143,7 +143,7 @@ test('an ownership change switches event accounts without copying a cursor, and 
 
 test('two simultaneous grants to an empty list never merge, and one batch can hold 200 principals', { skip: !enabled }, async t => {
     const a = await fixture(t);
-    const { shareRevision } = require('../automation/shareRevision.mts');
+    const { shareRevision } = require('../shared/automation/shareRevision.mts');
     const initial = shareRevision(a, []);
     const save = (grants, revision) => store.replaceSharesForAutomation(a.id, grants, owner, revision);
     const wanted = Array.from({ length: 200 }, () => ({ principalType: 'user', principalId: randomUUID(), role: 'view' }));

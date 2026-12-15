@@ -1,6 +1,6 @@
 // @typecheck
 // §WS5 #4 — run execution + run listing/facets/stream endpoints, extracted
-// verbatim from routes/automation.js. parseRunFilters co-located.
+const { parseRunFilters } = require('../../usecases/automation/runFilters.mts');
 const express = require('express');
 const log = require('../../telemetry/log');
 const router = express.Router();
@@ -10,7 +10,7 @@ const holidays = require('../../automation/holidays');
 require('../../automation/triggerBus');
 const { perUserRateLimit } = require('../../utils/perUserRateLimit');
 const { validate } = require('../../core/http/validate');
-const { assertCurrentDraft } = require('../../automation/draftRevision');
+const { assertCurrentDraft } = require('../../shared/automation/draftRevision');
 const { HttpError } = require('../../core/http/errors');
 const { entryDefinitionOf, resolveTriggerStepId } = require('../../usecases/automation/runEntry');
 const { resolveRunPolicy } = require('../../core/automationRunner/runPolicy');
@@ -21,7 +21,7 @@ const automationAccess = makeAutomationAccess({ store: automationStore });
 
 const { startCapped, pendingRunBody } = require('../../core/automationRunner/startCapped.mts');
 const { refuseUnpublished, sampleTriggerPayload, eventIsFor } = require('../../usecases/automation/runStart.mts');
-const { runStartId } = require('../../automation/runStartId.mts');
+const { runStartId } = require('../../shared/automation/runStartId.mts');
 const { RunStartQuery, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody } = require('./runSchemas');
 const { runDry } = require('./runDry');
 const { envInt } = require('../../utils/envNumber.mts');
@@ -300,27 +300,6 @@ router.post('/_schedule/preview', schedulePreviewLimiter, validate({ body: Sched
     res.json({ valid: true, cron: cronExpr, tz, next, skipHolidays, skipped });
 });
 
-// Parse the executions-table filters off a query string. Arrays are
-// comma-separated (status, triggerKind, mode); since/until are ISO timestamps
-// on started_at. Shared by /:id/runs, /_runs/recent and /_runs/facets so the
-// list and the filter chips always agree.
-function parseRunFilters(req) {
-    const q = req.query;
-    const csv = (v) => (v && v.trim()) ? v.split(',').map(s => s.trim()).filter(Boolean) : undefined;
-    const filters = {};
-    const status = csv(q.status); if (status) filters.status = status;
-    const triggerKind = csv(q.triggerKind || q.trigger); if (triggerKind) filters.triggerKind = triggerKind;
-    const mode = csv(q.mode); if (mode) filters.mode = mode;
-    if (q.automationId) filters.automationId = q.automationId;
-    if (q.kind) filters.kind = q.kind;
-    if (q.since) filters.sinceTs = q.since;
-    if (q.until) filters.untilTs = q.until;
-    if (q.q) filters.q = q.q;
-    if (q.startedBy) filters.startedBy = q.startedBy === 'me' ? req.session.user.id : q.startedBy;
-    if (q.tests && q.tests !== 'include') filters.tests = q.tests;
-    return filters;
-}
-
 // Handoff 5: the Runs tab's row fields (automation/runListRows.js), in one
 // batched read per kind of fact per page.
 const { makeRunRowDecorator, segmentCounts } = require('../../automation/runListRows');
@@ -341,7 +320,7 @@ router.get('/:id/runs', validate({ query: RunsQuery }), async (req, res) => {
     // every run; `run` reads only the runs they started. The same
     // cursor/filter machinery as the global list narrows it further.
     const filters = {
-        ...parseRunFilters(req), cursor: req.query.cursor, limit: req.query.limit,
+        ...parseRunFilters(req.query, req.session.user.id), cursor: req.query.cursor, limit: req.query.limit,
         viewerUserId: userId,
         ...(access.role === 'run' ? { startedByUserId: userId } : {}),
     };
@@ -382,7 +361,7 @@ router.get('/_runs/recent', validate({ query: RunsQuery }), async (req, res) => 
     const userId = req.session.user.id;
     // Cursor-paginated + filterable. `limit` kept for back-compat (old
     // callers read `runs`); `nextCursor` is additive.
-    const filters = { ...parseRunFilters(req), cursor: req.query.cursor, limit: req.query.limit || 50 };
+    const filters = { ...parseRunFilters(req.query, req.session.user.id), cursor: req.query.cursor, limit: req.query.limit || 50 };
     const { runs, nextCursor } = await automationStore.listRunsForUser(userId, filters);
     res.json({ runs: await runRows.decorate(runs, { viewerId: userId, canStartFor: (id) => automationAccess.canStartById(id, userId, req.session) }), nextCursor });
 });
@@ -400,7 +379,7 @@ router.get('/_runs/facets', validate({ query: FacetsQuery }), async (req, res) =
     const userId = req.session.user.id;
     const range = Math.min(Math.max(req.query.range || 24, 1), 720);
     const sinceTs = new Date(Date.now() - range * 3600 * 1000).toISOString();
-    const base = parseRunFilters(req);
+    const base = parseRunFilters(req.query, req.session.user.id);
     const facets = await automationStore.getRunFacetsForUser(userId, {
         sinceTs, automationId: base.automationId, kind: base.kind, mode: base.mode, tests: base.tests,
     });
@@ -484,7 +463,7 @@ router.get('/_runs/org', validate({ query: RunsQuery }), async (req, res) => {
     if (req.query.startedBy) {
         throw new HttpError(400, 'filter_not_available', 'startedBy is not available on the organisation run log.');
     }
-    const filters = { ...parseRunFilters(req), cursor: req.query.cursor, limit: req.query.limit || 50, viewerUserId: viewer.userId };
+    const filters = { ...parseRunFilters(req.query, req.session.user.id), cursor: req.query.cursor, limit: req.query.limit || 50, viewerUserId: viewer.userId };
     const { runs, nextCursor } = await automationStore.listRunsForOrg(viewer.orgId, filters, {
         viewerUserId: viewer.userId,
     });
@@ -506,7 +485,7 @@ router.get('/_runs/org/facets', validate({ query: FacetsQuery }), async (req, re
     if (refusal) return res.status(refusal.status).json({ error: refusal.error });
     const range = Math.min(Math.max(req.query.range || 24, 1), 720);
     const sinceTs = new Date(Date.now() - range * 3600 * 1000).toISOString();
-    const base = parseRunFilters(req);
+    const base = parseRunFilters(req.query, req.session.user.id);
     const facets = await automationStore.getRunFacetsForOrg(viewer.orgId, {
         sinceTs, automationId: base.automationId, kind: base.kind, mode: base.mode, tests: base.tests,
     });

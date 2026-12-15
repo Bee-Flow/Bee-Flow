@@ -32,8 +32,8 @@
 'use strict';
 
 const express = require('express');
-const { ExpectedRevision } = require('./editorDraft');
-const { assertCurrentDraft } = require('../../automation/draftRevision');
+const { ExpectedRevision } = require('../../usecases/automation/editorDraft');
+const { assertCurrentDraft } = require('../../shared/automation/draftRevision');
 const { HttpError } = require('../../core/http/errors');
 const { validate } = require('../../core/http/validate');
 const { z, worded, typeError } = require('../../core/http/schemaParts');

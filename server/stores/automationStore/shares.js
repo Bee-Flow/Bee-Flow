@@ -13,8 +13,8 @@
 
 const crypto = require('crypto');
 const { AUTOMATION_SELECT, librarySelect, makeStageLookup } = require('./lifecycle');
-const { checkShareRevision } = require('../../automation/shareRevision.mts');
-const { HttpError } = require('../../core/http/errors');
+const { checkShareRevision } = require('../../shared/automation/shareRevision.mts');
+const { HttpError } = require('../../shared/httpErrors');
 const { PERSON_FACING_SQL } = require('./personFacing.mts');
 
 const ROLE_RANK_SQL = `CASE s.role WHEN 'edit' THEN 3 WHEN 'view' THEN 2 WHEN 'run' THEN 1 ELSE 0 END`;

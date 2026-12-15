@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { issueCsrf, verifyCsrf } from '../../../auth/publicShareToken.js';
+import { issueCsrf, verifyCsrf } from '../../auth/publicShareToken.js';
 
 type Form = { token: string; visitorId?: string | null; automation: { version?: number | null } };
 type Page = { session: { id: string }; run: { id: string }; stepId: string };

@@ -58,37 +58,8 @@ const DEFAULT_DEPS = {
 };
 let _deps = { ...DEFAULT_DEPS };
 
-/**
- * Gmail-aware mail.new filter. The shallow `matchFilter` above is fine
- * for app events with stable scalar payloads (msgraph webhooks, GitHub
- * push events) but Gmail's enriched payload — `from` is a header like
- * `"Boss Smith <boss@example.com>"`, `labelIds` is an array, `subject`
- * needs substring match — needs richer semantics.
- *
- * Supported filter fields (all optional; ALL specified fields must
- * match — AND across keys, OR within an array on a single key):
- *
- *   from              string, substring (case-insensitive). Matches the
- *                     raw From header so "boss@example.com" hits when
- *                     the header is "Boss Smith <boss@example.com>".
- *   to                same, against the To header.
- *   cc                same, against the Cc header.
- *   subjectContains   string, substring on Subject (case-insensitive).
- *   subjectRegex      string, JS regex against Subject. Capped at 200
- *                     chars; invalid patterns silently fail-closed (no
- *                     match), so a typo can't fire on every email.
- *   labelIds          string[]; match if the message has ANY of these.
- *   excludeLabelIds   string[]; match only if the message has NONE.
- *   hasAttachment     boolean; matches when the enriched payload has at
- *                     least one entry in `attachments[]`. Falls back to the
- *                     HAS_ATTACHMENT system label for legacy payloads.
- *   excludeFromSelf   boolean; drops messages the user sent themselves
- *                     (uses the SENT system label).
- *   maxAgeMinutes     number; drops messages whose Date header is older
- *                     than N minutes. Useful as a freshness cap so a
- *                     paused poller doesn't flood the user with backlog
- *                     when it resumes.
- */
+// Provider-specific matching, including the Gmail header and label rules,
+// belongs to triggerBus/filters. Every delivery path uses that registry.
 
 // ── Polling pass (Gmail history, Calendar syncToken) ────
 

@@ -11,7 +11,7 @@
  * require.cache before routes/automation/formPublic.js is required.
  */
 const assert = require('node:assert');
-const jobs = require('../../../testUtils/formQueueRows');
+const jobs = require('../../../testUtils/formQueueRows.mts');
 const path = require('path');
 const Module = require('module');
 const SERVER = path.resolve(__dirname, '..', '..', '..');
@@ -47,20 +47,18 @@ const PAGE_2 = {
 
 // One object for the whole process, refilled in place, so every test file
 // that imports it sees the same state the mocks below write into.
+const emptyQueue = () => ({ receipts: new Map(), uploads: new Map(), sessions: new Map(), runs: new Map(), touched: 0 });
 const state = {};
+const queueState = Object.assign(state, emptyQueue());
 function resetState() {
     for (const k of Object.keys(state)) delete state[k];
     Object.assign(state, {
         executions: [],
         resumes: [],
-        receipts: new Map(),
-        uploads: new Map(),
-        sessions: new Map(),
-        runs: new Map(),
+        ...emptyQueue(),
         runSteps: new Map(),
         runUpdates: [],
         usage: { files: 0, bytes: 0 },
-        touched: 0,
         active: true,
         triggerKind: 'form',
         // Who the form belongs to. The default caller is a colleague in the
@@ -151,7 +149,7 @@ mock(path.join(SERVER, 'stores/automationStore'), {
         definition: state.definitionOverride || { trigger: { id: 'trg', type: 'trigger', kind: state.triggerKind, form: FORM } },
         ...(state.liveDefinition ? { liveVersion: 1, liveDefinition: state.liveDefinition } : {}),
     }),
-    ...jobs.receiptsFor(state),
+    ...jobs.receiptsFor(queueState),
     touchFormPage: async () => { state.touched += 1; },
     // Forms are signed-in only now; loadForm asks who the form belongs to.
     formPageAudience: async (id) => (id === TOKEN ? state.audience : (state.pages?.[id]?.who || null)),
@@ -306,12 +304,12 @@ mock(path.join(SERVER, 'core/automationRunner'), {
     executeAutomation: async (automation, opts) => {
         state.executions.push({ automation, opts });
         if (state.resolveRun) await state.resolveRun();
-        return jobs.linkedRun(state, nextRun(), opts);
+        return jobs.linkedRun(queueState, nextRun(), opts);
     },
     resumeFromStep: async (runId, stepId, opts) => {
         state.resumes.push({ runId, stepId, opts });
         if (state.resolveRun) await state.resolveRun();
-        return jobs.linkedRun(state, nextRun(), opts, runId);
+        return jobs.linkedRun(queueState, nextRun(), opts, runId);
     },
 });
 

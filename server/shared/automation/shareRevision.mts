@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 
-const { HttpError } = createRequire(import.meta.url)('../core/http/errors') as typeof import('../core/http/errors.js');
+const { HttpError } = createRequire(import.meta.url)('../httpErrors') as typeof import('../httpErrors.js');
 
 interface Subject { id: string; userId: string; organizationId?: string | null }
 interface Grant { principalType: string; principalId: string; role: string }

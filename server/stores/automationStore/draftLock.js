@@ -1,5 +1,5 @@
 // @typecheck strict
-const { assertCurrentDraft } = require('../../automation/draftRevision');
+const { assertCurrentDraft } = require('../../shared/automation/draftRevision');
 const { rowToAutomation } = require('./rowMappers');
 
 /**

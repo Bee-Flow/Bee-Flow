@@ -24,7 +24,6 @@ const { buildLinearEdges } = require('./engine');
 const { seedReplayState } = require('./replaySeeding');
 const { planPartialExecution, seedOptions, emptyPlan, executePartial: runSeeded } = require('./partialRunPlan');
 const execution = require('./execution');
-const { resolveTriggerPayload } = execution;
 const { automationForRun } = require('./definitionForRun');
 const { runTriggerOnly } = require('./partialTriggerRun');
 // How a root partial run enters: which trigger, and with which payload (RM-8).
@@ -166,7 +165,7 @@ async function runPartialInLoopBody(automation, { chain, prefix, localId, body }
     // trigger, exactly as a root-level builder run does. A body step that binds
     // `trigger.output.*` is the same step whether you run it from inside the
     // loop or from the canvas root, so it must see the same payload either way.
-    if (payload == null) payload = resolveTriggerPayload({ trigger: def.trigger, triggerKind, mode: 'live' });
+    if (payload == null) payload = execution.resolveTriggerPayload({ trigger: def.trigger, triggerKind, mode: 'live' });
     const runVars = await runVarsFor(automation);
 
     // ── rebuild the iteration ──
@@ -319,7 +318,7 @@ async function runPartialInLayer(automation, { layerKey, layer }, stepId, { mode
     // supplied anything — so it is resolved through the same gate. Applied
     // before the input-only branch below so both it and the full layer run see
     // the sample; a real caller's input, replayed above, still wins.
-    layerInput = resolveTriggerPayload({ trigger: layer.trigger, triggerPayload: layerInput, triggerKind, mode: 'live' });
+    layerInput = execution.resolveTriggerPayload({ trigger: layer.trigger, triggerPayload: layerInput, triggerKind, mode: 'live' });
 
     // Trigger-only run on the flowlet input: synthesize a run whose single
     // recorded step IS the input (its payload is its output), mirroring the

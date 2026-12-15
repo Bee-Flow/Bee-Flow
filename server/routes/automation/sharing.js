@@ -35,10 +35,10 @@ const log = require('../../telemetry/log');
 const { validate } = require('../../core/http/validate');
 const { HttpError } = require('../../core/http/errors');
 const { isActiveAccount } = require('../../auth/accountStatusGate');
-const { editorDraft } = require('./editorDraft');
+const { editorDraft } = require('../../usecases/automation/editorDraft');
 const { commitLive } = require('../../automation/commitLive');
-const { checkShareRevision, shareRevision } = require('../../automation/shareRevision.mts');
-const { draftRevision } = require('../../automation/draftRevision');
+const { checkShareRevision, shareRevision } = require('../../shared/automation/shareRevision.mts');
+const { draftRevision } = require('../../shared/automation/draftRevision');
 const { makeAutomationAccess } = require('../../automation/access');
 const { fallback } = require('../../utils/bestEffort');
 

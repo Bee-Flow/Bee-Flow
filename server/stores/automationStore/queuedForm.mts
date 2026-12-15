@@ -23,11 +23,11 @@ type Start = {
 /** Reserve the actual waiting leg, which can follow a separate approval.
  * Keep the step on the run so a cancellation or an expiry still closes it.
  * All contenders lock the run before the session. */
-export async function acceptFormWork(db: PoolClient, id: string, work: Work, leaseMs: number, delivery?: Delivery): Promise<boolean> {
+export async function acceptFormWork(client: PoolClient, id: string, work: Work, leaseMs: number, delivery?: Delivery): Promise<boolean> {
     if (!work.claimId || !work.automationId || !work.ownerId) return false;
     const resume = work.kind === 'resume';
     if (resume) {
-        const page = await db.query(
+        const page = await client.query(
             `SELECT id FROM automation_runs
               WHERE id = $1 AND automation_id = $2 AND user_id = $3 AND status = 'awaiting_form'
                 AND awaiting_step_id = $4 AND cancel_requested IS NOT TRUE
@@ -38,7 +38,7 @@ export async function acceptFormWork(db: PoolClient, id: string, work: Work, lea
     }
     // A visitor can answer immediately after the run pauses, while the
     // previous submission's worker is still returning from executeAutomation.
-    const saved = await db.query(
+    const saved = await client.query(
         `UPDATE automation_form_sessions SET run_id = COALESCE($1, run_id),
                 pending_work = $2::jsonb, pending_attempts = 0, updated_at = NOW(),
                 pending_lease_until = clock_timestamp() + ($3::bigint * INTERVAL '1 millisecond')
@@ -50,12 +50,12 @@ export async function acceptFormWork(db: PoolClient, id: string, work: Work, lea
         [resume ? work.parentRunId : null, JSON.stringify(work), leaseMs, id, work.automationId]);
     if (!saved.rows.length) return false;
     const pageId = saved.rows[0].form_page_id;
-    if (delivery?.uploadIds?.length) await claimUploadIds(db, pageId, delivery.uploadIds);
+    if (delivery?.uploadIds?.length) await claimUploadIds(client, pageId, delivery.uploadIds);
     if (!resume && !saved.rows[0].is_test) {
-        await db.query(`UPDATE automation_form_pages SET last_seen_at = NOW(), submissions = submissions + 1
+        await client.query(`UPDATE automation_form_pages SET last_seen_at = NOW(), submissions = submissions + 1
                          WHERE id = $1 AND is_test = FALSE`, [pageId]);
     }
-    if (delivery?.receipt) await confirmFormReceipt(db, delivery.receipt, id);
+    if (delivery?.receipt) await confirmFormReceipt(client, delivery.receipt, id);
     return true;
 }
 

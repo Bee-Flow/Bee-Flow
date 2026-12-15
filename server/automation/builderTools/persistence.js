@@ -6,7 +6,7 @@
  * facade.
  */
 
-const { rememberDraftRevision } = require('../draftRevision');
+const { rememberDraftRevision } = require('../../shared/automation/draftRevision');
 const automationStore = require('../../stores/automationStore');
 const { validateDefinition } = require('../validate');
 const { getDeliverableEvents } = require('../deliverableEvents');

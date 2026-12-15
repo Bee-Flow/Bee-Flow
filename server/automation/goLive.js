@@ -320,7 +320,7 @@ function writers(deps) {
  * `actorId` is who switches it on (the write's actor, and the owner fallback);
  * `session` and `organizationId` feed checkBeforeLiveCore.
  *
- * @param {{ automation: GoLiveAutomation & import('./draftRevision').Draft, actorId: string, session?: Express.Session | null, organizationId?: string | null, deps?: Record<string, any> }} input
+ * @param {{ automation: GoLiveAutomation & import('../shared/automation/draftRevision').Draft, actorId: string, session?: Express.Session | null, organizationId?: string | null, deps?: Record<string, any> }} input
  * @returns {Promise<GoLiveResult>}
  */
 async function activateCore({ automation, actorId, session = null, organizationId = null, deps = {} }) {
@@ -353,7 +353,7 @@ async function activateCore({ automation, actorId, session = null, organizationI
     // First-run confirmation gate removed — activation runs live immediately.
     const updates = { isActive: true, needsFirstRunConfirm: false, ...plan.columns };
 
-    const revision = { expectedRevision: deps.expectedRevision ?? require('./draftRevision').draftRevision(a) };
+    const revision = { expectedRevision: deps.expectedRevision ?? require('../shared/automation/draftRevision').draftRevision(a) };
     const publish = neverLive && (a.kind || 'automation') === 'automation' && typeof store.publishWorkingCopy === 'function';
     const { automation: u, registered } = await commitLive(store,
         { id: a.id, owner: ownerId, action: 'activate', definition: def },
@@ -392,7 +392,7 @@ async function deactivateCore({ automation, actorId, deps = {} }) {
     const a = automation;
     const { store, wake } = writers(deps);
     const owner = a.userId || actorId;
-    const expectedRevision = deps.expectedRevision ?? require('./draftRevision').draftRevision(a);
+    const expectedRevision = deps.expectedRevision ?? require('../shared/automation/draftRevision').draftRevision(a);
     const { automation: u, registered } = await commitLive(store,
         { id: a.id, owner, action: 'pause' },
         db => db.updateAutomation(a.id, { isActive: false }, actorId, { expectedRevision }));

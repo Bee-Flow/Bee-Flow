@@ -75,7 +75,7 @@ function makeTrashHandlers(deps) {
         });
         const owner = a.userId || userId;
         const { commitLive } = require('../../automation/commitLive');
-        const { draftRevision } = require('../../automation/draftRevision');
+        const { draftRevision } = require('../../shared/automation/draftRevision');
         const { automation: trashed, registered } = await commitLive(store,
             { id: a.id, owner, action: 'pause', expectedRevision: draftRevision(a) },
             db => db.trashAutomation(a.id, userId));

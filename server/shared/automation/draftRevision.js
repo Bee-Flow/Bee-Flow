@@ -1,6 +1,6 @@
 // @typecheck strict
 const { createHash } = require('node:crypto');
-const { HttpError } = require('../core/http/errors');
+const { HttpError } = require('../httpErrors');
 
 /**
  * A version excludes layout edits. updated_at also changes on unrelated
@@ -34,7 +34,7 @@ function assertCurrentDraft(draft, expectedRevision) {
 /**
  * Keep a server-side cursor on a builder turn without exposing it through
  * serialized tool state, prompts, conversations or API responses.
- * @template {object} T
+ * @template {{ def?: unknown }} T
  * @param {T} wrapper
  * @param {Draft} draft
  */

@@ -23,7 +23,7 @@
  * failure degrades to "less detail on the row", never to a failed list.
  */
 
-const { missedStep } = require('./stepSkips.mts');
+const { missedStep } = require('../shared/automation/stepSkips.mts');
 const { finalRows } = require('./runOutcome');
 const { redactRunRowForViewer } = require('../auth/callerRunVisibility');
 

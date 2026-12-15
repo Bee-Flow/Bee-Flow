@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { HttpError } from '../../core/http/errors.js';
+import { HttpError } from '../../shared/httpErrors.js';
 import { initDB, getOne, run } from './core.js';
 
 export type FormReceipt = { requestHash: string; claimId: string };

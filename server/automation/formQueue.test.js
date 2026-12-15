@@ -33,7 +33,7 @@ const session = (id, extra = {}) => {
 };
 
 // The store and the runner, injected through createFormQueue's seam.
-const jobs = require('../testUtils/formQueueRows');
+const jobs = require('../testUtils/formQueueRows.mts');
 const store = {
     setFormSessionPending: async (id, work, leaseMs) => jobs.reserve(state.sessions.get(id), work, leaseMs),
     clearFormSessionPending: async (id, claimId) => jobs.clear(state.sessions.get(id), claimId),

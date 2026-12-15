@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { HttpError } from '../../core/http/errors.js';
+import { HttpError } from '../../shared/httpErrors.js';
 
 export type UploadScope = { visitorId: string | null; sessionId?: string | null };
 export type UploadAnswer = { fileId: string; field: string };

@@ -42,8 +42,8 @@ const { ownerOnlyRefusal } = require('../../automation/ownerOnlyFields');
 // Handoff 5, sharing and roles: one answer to "may this caller do that with
 // this automation" (automation/access.js). Owner first and free; org admins with
 // manage_automations and people/groups the automation is shared with after.
-const { editorDraft, ExpectedRevision } = require('./editorDraft');
-const { draftRevision, assertCurrentDraft } = require('../../automation/draftRevision');
+const { editorDraft, ExpectedRevision } = require('../../usecases/automation/editorDraft');
+const { draftRevision, assertCurrentDraft } = require('../../shared/automation/draftRevision');
 const { projectForViewer, roleSatisfies, shareAudience } = require('../../automation/access');
 const trashHandlers = makeTrashHandlers({
     store: automationStore,

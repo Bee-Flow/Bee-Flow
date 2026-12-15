@@ -163,18 +163,9 @@ async function buildCeiling({ mode, tier, orgTier: _orgTier, orgId, orgIds, user
     await registry.refreshModuleCapabilityFilter();
     const caps = registry.listCapabilities();
 
-    // Super-admin (global/platform admin) bypasses per-org licensing for all
-    // FEATURE capabilities — every core feature and every beta — mirroring the
-    // licence middleware's tier:'full' bypass and getUserBetaFeatures' "admins
-    // get all betas". Without this a cloud admin whose org plan omits a beta
-    // (e.g. webpages) hits feature_locked even though the frontend shows it.
-    // INTEGRATIONS are deliberately NOT force-granted: MCP servers stay opt-in
-    // per plan even for admins (anti-leak — a newly installed server must be
-    // added to a plan before anyone, admin included, can use it), so the
-    // integration ceiling below still governs them.
-
-    // One coherent plan per organisation for this resolution. Do not keep it
-    // on the session or share a lookup with any other request or background run.
+    // Platform admins bypass core and beta limits. Integrations still need
+    // an explicit plan grant, including newly installed MCP servers.
+    // Reuse each organisation's grants only during this ceiling calculation.
     const planGrants = new Map();
 
     // CORE — admin: all; else tier feature OR plan-additive grant (plan.allowed_features).

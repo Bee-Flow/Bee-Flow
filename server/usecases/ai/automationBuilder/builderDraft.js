@@ -6,7 +6,7 @@
  * mutation goes through.
  */
 
-const { rememberDraftRevision } = require('../../../automation/draftRevision');
+const { rememberDraftRevision } = require('../../../shared/automation/draftRevision');
 const automationStore = require('../../../stores/automationStore');
 const { emptyDefinition } = require('../../../automation/builderTools');
 const { UNTITLED_AUTOMATION, MAX_TITLE } = require('../../../automation/builderTools/deriveTitle');

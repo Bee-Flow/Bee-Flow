@@ -21,8 +21,8 @@ const { syncSchedules } = require('../../automation/scheduleSync');
 const { syncAppEventSubscription } = require('../../automation/subscriptionSync');
 const { definitionForRun } = require('../../core/automationRunner/definitionForRun');
 const { isManagedAutomation } = require('../../core/automationRunner/stageVars');
-const { editorDraft } = require('./editorDraft');
-const { assertCurrentDraft, draftRevision } = require('../../automation/draftRevision');
+const { editorDraft } = require('../../usecases/automation/editorDraft');
+const { assertCurrentDraft, draftRevision } = require('../../shared/automation/draftRevision');
 const { activateCore, checkBeforeLiveCore, convergeAfterPublish, planGoLive, refusalError } = require('../../automation/goLive');
 
 /**

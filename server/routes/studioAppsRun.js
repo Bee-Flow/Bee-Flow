@@ -378,7 +378,10 @@ router.post('/:id/actions/:actionId/run', requireAuth, actionRunLimiter, jsonBod
         });
         // Logging survives a 202 or a disconnect. Only the logging path
         // maps a failed start to null; the route propagates the refusal.
-        const settled = started.catch(() => null);
+        const settled = started.catch(() => {
+            log.warn('[StudioAppsRun] Automation start rejected before completion');
+            return null;
+        });
         logAutomationRun(signedInClick(app, actionId, userId, wantDraft, null), settled, t0);
         void settled.then(settledRun => {
             logActionUsage(app, { actorUserId: userId, runId: settledRun?.id ?? null, startedAt: t0, tag: 'routes/studioAppsRun:anon#2' });

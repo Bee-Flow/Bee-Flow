@@ -1,7 +1,7 @@
 // @typecheck strict
 // The bodies and queries of the run endpoints (routes/automation/runs.js),
 // split out of it. Every schema is `.strict()`.
-const { ExpectedRevision } = require('./editorDraft');
+const { ExpectedRevision } = require('../../usecases/automation/editorDraft');
 const { z, worded, orEmpty, typeError } = require('../../core/http/schemaParts');
 
 // ── What a caller may send ──────────────────────────────────────────

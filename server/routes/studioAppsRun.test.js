@@ -679,8 +679,8 @@ test('a refused or missing run never answers with an unpollable 202', async () =
 
 function actionRun(app, id, extra = {}) {
     return {
-        id, userId: OWNER, status: 'running', automationId: RUN_ACTION.automationId,
-        startedByUserId: 'viewer-1', triggerKind: 'studio_app',
+        id, userId: OWNER, status: 'running', triggerKind: 'studio_app',
+        automationId: RUN_ACTION.automationId, startedByUserId: 'viewer-1',
         triggerPayload: { _studioAppId: app.id, _viewerUserId: 'viewer-1', _actionId: 'act1' },
         ...extra,
     };
@@ -786,8 +786,7 @@ test('poll: payload fields cannot turn a manual run or someone else’s click in
     const app = makeApp({ actionsPub: { act1: RUN_ACTION } });
     for (const override of [{ triggerKind: 'manual' }, { startedByUserId: 'viewer-2' }, { startedByUserId: null }, { automationId: 'auto-other' }]) {
         runsById.set('run-m', actionRun(app, 'run-m', override));
-        const reply = await dispatch({ method: 'GET', url: `/${app.id}/actions/runs/run-m`, orgIds: [ORG] });
-        assert.strictEqual(reply.statusCode, 403);
+        assert.strictEqual((await dispatch({ method: 'GET', url: `/${app.id}/actions/runs/run-m`, orgIds: [ORG] })).statusCode, 403);
     }
 });
 

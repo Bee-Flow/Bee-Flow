@@ -8,7 +8,7 @@
 
 const automationStore = require('../../../stores/automationStore');
 const { verifyCsrf } = require('../../../auth/publicShareToken');
-const { matchesPage, uploadScope } = require('./pageToken.mts');
+const { matchesPage, uploadScope } = require('../../../usecases/automation/formPageToken.mts');
 const { normalizeFields, coerceSubmission } = require('../../../automation/formTriggerContract');
 const formQueue = require('../../../automation/formQueue');
 const { acceptSubmission, describeUploads, profileForFound, submissionErrors } = require('../../../automation/formSubmission.mts');

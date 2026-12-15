@@ -4,7 +4,7 @@
  */
 
 const crypto = require('crypto');
-const { HttpError } = require('../../core/http/errors');
+const { HttpError } = require('../../shared/httpErrors');
 const { initDB, run, getOne, getAll } = require('./core');
 const { rowToAutomation } = require('./rowMappers');
 const { bestEffort } = require('../../utils/bestEffort');

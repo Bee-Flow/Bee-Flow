@@ -212,14 +212,13 @@ async function loadDraft(automationId, userId) {
         userId,
         orgId: a.organizationId || null,
         automationId: a.id,
-        // Distinct prefix so a build driven from an editor is identifiable
-        // in logs next to the in-product `bs_…` sessions.
+        // MCP edits have a distinct log prefix from in-product builder sessions.
         builderSessionId: `mcp_${a.id}`,
         title: a.title,
         description: a.description,
         def: a.definition && Object.keys(a.definition).length ? a.definition : emptyDefinition(),
     };
-    require('./draftRevision').rememberDraftRevision(draftWrap, a);
+    require('../shared/automation/draftRevision').rememberDraftRevision(draftWrap, a);
     // The tables this user may address, for builder_add_datatable's id/key/
     // column check — the same list the chat route puts on its draftWrap.
     // Re-read per call, like the draft itself: there is no session to cache

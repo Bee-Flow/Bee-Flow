@@ -80,7 +80,7 @@ const { postgresSkipReason } = require('../testUtils/requirePostgres');
 
     // Eight tabs opened on the same row. Only the first write can win,
     // including where the public version does not move (renames, layout).
-    const { draftRevision } = require('../automation/draftRevision');
+    const { draftRevision } = require('../shared/automation/draftRevision');
     await withRow(null, async ({ id, userId }) => {
         const original = { trigger: { kind: 'manual', id: 'm' }, steps: [], edges: [] };
         const before = await store.updateAutomation(id, { definition: original }, userId);

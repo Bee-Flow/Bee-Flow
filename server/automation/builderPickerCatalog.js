@@ -50,7 +50,7 @@ function defaultDeps() {
             .resolveAdminOrgIds({ session: { user: { id: userId } } }),
         hasFeature: (userId, feature, session) => require('../core/entitlements/betaFeatures').userHasBetaFeature(userId, feature, session),
         listInboxes: (/** @type {string} */ orgId) => require('../stores/supportInboxStore').listInboxes(orgId),
-        publicBaseUrl: () => require('./triggerBus').getPublicBaseUrl(),
+        publicBaseUrl: () => require('./publicUrl').getPublicBaseUrl(),
         availableMcpServerIds: (names, userId) => require('../core/integrations/integrationTools').availableMcpServerIds(names, userId),
         stepStore: () => require('../stores/automationStore'),
         resolveIntegration: (/** @type {string} */ tool) => require('../core/integrations/integrationToolMap').resolveIntegration(tool),

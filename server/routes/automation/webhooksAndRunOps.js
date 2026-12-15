@@ -1,7 +1,7 @@
 // §WS5 #4 — webhook management + run details/retry/approve/cancel/agent-invoke,
 // extracted verbatim from routes/automation.js.
 const express = require('express');
-const { assertCurrentDraft } = require('../../automation/draftRevision');
+const { assertCurrentDraft } = require('../../shared/automation/draftRevision');
 const { liveHasTrigger } = require('../../core/automationRunner/definitionForRun');
 const { runDry } = require('./runDry');
 const { Respond } = require('./runSchemas');
