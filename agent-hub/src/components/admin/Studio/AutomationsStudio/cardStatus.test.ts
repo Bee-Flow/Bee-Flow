@@ -46,6 +46,19 @@ describe('triggerShortOf', () => {
         expect(triggerShortOf({ id: 'a', triggerType: 'form' }, t)).toBe('Form');
     });
 
+    it('keeps the library and the editor in the same language for app events', () => {
+        const labels: Record<string, string> = {
+            'automations.trigger_event.nextcloud.file.new': 'Nieuw bestand (Nextcloud)',
+            'automations.source_event.calendar.event.created': 'Afspraak gemaakt',
+            'automations.source_app.nextcloud': 'Nextcloud',
+        };
+        const caption = (event: string) => triggerShortOf({
+            id: 'a', triggerType: 'app_event', definition: { trigger: { kind: 'app_event', appEvent: { provider: 'nextcloud', event } } },
+        }, (key, fallback) => labels[key ?? ''] ?? fallback ?? key ?? '');
+        expect(caption('file.new')).toBe('Nieuw bestand (Nextcloud)');
+        expect(caption('calendar.event.created')).toBe('Nextcloud: Afspraak gemaakt');
+    });
+
     it('checks the cron shape', () => {
         expect(isCronShapeValid('*/5 * * * *')).toBe(true);
         expect(isCronShapeValid('0 9 * *')).toBe(false);

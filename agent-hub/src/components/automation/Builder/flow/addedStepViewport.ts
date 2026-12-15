@@ -36,15 +36,32 @@ export function addedStepViewport(view: Viewport, pane: Pane, step: Rect, firstP
     };
 }
 
-/** In a short workflow keep the start and its connection in view while
- * editing the first action. On very small panes the selected step wins. */
-export function initialPairViewport(pane: Pane, pair: Rect): Viewport | null {
-    if (!pair.width || !pair.height) return null;
-    const zoom = Math.min(1, (pane.width - 56) / pair.width, (pane.height - 128) / pair.height);
-    if (zoom < 0.68) return null;
+type Connection = { source: string; target: string };
+
+/** Keep the context of a short chain when the settings drawer opens. For
+ * larger graphs only include the immediate neighbours of the selection.
+ * Do not zoom far out to fit a wide fork or a distant step. */
+export function focusGroup(ids: string[], selected: string, edges: Connection[]): string[] {
+    if (!ids.includes(selected) || ids.length < 2) return [];
+    if (ids.length <= 3) return ids;
+    const connected = new Set([selected]);
+    for (const { source, target } of edges) {
+        if (source === selected) connected.add(target);
+        if (target === selected) connected.add(source);
+    }
+    const group = ids.filter(id => connected.has(id));
+    return group.length >= 2 && group.length <= 3 ? group : [];
+}
+
+export function stepFocusViewport(pane: Pane, group: Rect, count: number): Viewport | null {
+    if (!group.width || !group.height) return null;
+    const minZoom = count === 2 ? 0.68 : 0.8;
+    const margin = count === 2 ? 28 : Math.min(28, Math.max(12, (pane.width - group.width * minZoom) / 2));
+    const zoom = Math.min(1, (pane.width - 2 * margin) / group.width, (pane.height - 128) / group.height);
+    if (zoom < minZoom) return null;
     return {
-        x: pane.width / 2 - (pair.x + pair.width / 2) * zoom,
-        y: pane.height / 2 - (pair.y + pair.height / 2) * zoom,
+        x: pane.width / 2 - (group.x + group.width / 2) * zoom,
+        y: pane.height / 2 - (group.y + group.height / 2) * zoom,
         zoom,
     };
 }

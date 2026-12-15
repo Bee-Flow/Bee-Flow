@@ -24,6 +24,8 @@
  * addresses use the reserved `.example` domain.
  */
 
+import { sampleLabel } from './automationsLanguage';
+import { pick } from '../lang';
 import { minutesAgo } from './common';
 import { ME } from './automationsPeople';
 import { MAILBOX } from './automationsNestedOutputs';
@@ -34,7 +36,7 @@ export { NESTED_STEP_RESULTS } from './automationsNestedOutputs';
 type Obj = Record<string, unknown>;
 
 const NESTED_AUTOMATION_ID = 'auto_demo_nested_mapping';
-const NESTED_AUTOMATION_TITLE = 'Nested data mapping';
+const NESTED_AUTOMATION_TITLE = sampleLabel('Nested data mapping');
 
 // ── The definition ───────────────────────────────────────────────────────
 
@@ -53,7 +55,7 @@ const VERDICT = `${PAYLOAD}.items[0].meta.ai.verdict`;
 const listMail = (): Obj => ({
     id: 'list_mail',
     type: 'integration_action',
-    label: 'Read the purchasing inbox',
+    label: sampleLabel('Read the purchasing inbox'),
     tool: 'outlook_list_messages',
     appId: 'outlook',
     inputs: {
@@ -69,7 +71,7 @@ const listMail = (): Obj => ({
 const fetchOrder = (): Obj => ({
     id: 'fetch_order',
     type: 'http_request',
-    label: 'Look up the order in the ERP',
+    label: sampleLabel('Look up the order in the ERP'),
     method: 'POST',
     url: 'https://erp.fabrikam.example/api/v2/orders/search',
     headers: {
@@ -89,7 +91,7 @@ const fetchOrder = (): Obj => ({
 const saveAttachments = (): Obj => ({
     id: 'save_attachments',
     type: 'integration_action',
-    label: 'Download each attachment',
+    label: sampleLabel('Download each attachment'),
     tool: 'outlook_get_attachment',
     appId: 'outlook',
     // One run per attachment of every message: the list is the
@@ -106,7 +108,7 @@ const saveAttachments = (): Obj => ({
 const extractTerms = (): Obj => ({
     id: 'extract_terms',
     type: 'ai_step',
-    label: 'Compare invoice and order',
+    label: sampleLabel('Compare invoice and order'),
     modelTier: 'fast',
     prompt: [
         'Compare the invoice with the order. Answer with JSON only: the invoice number, total, currency and due date,',
@@ -121,7 +123,7 @@ const extractTerms = (): Obj => ({
 const replySupplier = (): Obj => ({
     id: 'reply_supplier',
     type: 'integration_action',
-    label: 'Reply to the supplier',
+    label: sampleLabel('Reply to the supplier'),
     tool: 'outlook_send_mail',
     appId: 'outlook',
     inputs: {
@@ -155,7 +157,7 @@ const replySupplier = (): Obj => ({
 const notifyMe = (): Obj => ({
     id: 'notify_me',
     type: 'notification',
-    label: 'Tell me about differences',
+    label: sampleLabel('Tell me about differences'),
     title: `Order {{ ${ORDER}.order_number }}: {{ steps.extract_terms.output.differences.length }} difference(s)`,
     body: [
         '{{ steps.extract_terms.output.differences[0].sku }}: ordered {{ steps.extract_terms.output.differences[0].order }}, '
@@ -169,7 +171,7 @@ const notifyMe = (): Obj => ({
 function nestedDefinition(): Obj {
     return {
         title: NESTED_AUTOMATION_TITLE,
-        trigger: { id: 'trg', kind: 'manual', label: 'Manual trigger' },
+        trigger: { id: 'trg', kind: 'manual', label: sampleLabel('Manual trigger') },
         steps: [listMail(), fetchOrder(), saveAttachments(), extractTerms(), replySupplier(), notifyMe()],
         edges: [
             { from: 'trg', to: 'list_mail' },
@@ -187,7 +189,10 @@ export function nestedAutomationFields(): Obj {
     return {
         id: NESTED_AUTOMATION_ID,
         title: NESTED_AUTOMATION_TITLE,
-        description: 'Reads supplier mail the way Microsoft Graph sends it, looks the order up in the ERP and replies with the differences.',
+        description: pick({
+            en: 'Reads supplier mail the way Microsoft Graph sends it, looks the order up in the ERP and replies with the differences.',
+            nl: 'Vergelijkt facturen uit de inkoopmail met de bestelling en meldt verschillen.',
+        }),
         definition: nestedDefinition(),
         version: 2,
         liveVersion: 2,
@@ -208,7 +213,7 @@ export function seedNestedRuns(): DemoRun[] {
         id: 'run_demo_nm_01', automationId: NESTED_AUTOMATION_ID, version: 2, status: 'success', isTest: false,
         triggerKind: 'manual', howStarted: 'manual', startedBy: ME, startedAt: minutesAgo(14), durationMs: 18_400,
         steps: 'SSSSSS',
-        outcome: { code: 'success', params: { step: 'Tell me about differences', stepId: 'notify_me', kind: 'text' }, text: 'Finished with "Tell me about differences"' },
+        outcome: { code: 'success', params: { step: sampleLabel('Tell me about differences'), stepId: 'notify_me', kind: 'text' }, text: 'Finished with "Tell me about differences"' },
         triggerPayload: { mailbox: MAILBOX, since: '2026-10-01T00:00:00Z' },
     }];
 }

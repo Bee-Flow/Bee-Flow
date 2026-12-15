@@ -6,6 +6,8 @@
  * Everyone here is invented. Addresses use example.com.
  */
 
+import { sampleLabel } from './automationsLanguage';
+
 export interface DemoPerson {
     id: string;
     name: string;
@@ -19,7 +21,7 @@ export interface DemoGroup {
 }
 
 /** The visitor: the same id and name as DEMO_USER in common.js. */
-export const ME: DemoPerson = { id: 'demo-user', name: 'Demo user', email: 'demo@example.com' };
+export const ME: DemoPerson = { id: 'demo-user', name: sampleLabel('Demo user'), email: 'demo@example.com' };
 export const CASEY: DemoPerson = { id: 'usr_demo_shayes', name: 'S. Hayes', email: 's.hayes@example.com' };
 export const MARK: DemoPerson = { id: 'usr_demo_abrooks', name: 'A. Brooks', email: 'a.brooks@example.com' };
 export const LOTTE: DemoPerson = { id: 'usr_demo_lrivera', name: 'L. Rivera', email: 'l.rivera@example.com' };

@@ -12,6 +12,8 @@
  * demo transport answers every call from this file.
  */
 
+import { sampleLabel } from './automationsLanguage';
+import { pick } from '../lang';
 import { COMMON_ROUTES, daysAgo, minutesAgo } from './common';
 import { AI_ACT_ROUTES, seedAiAct } from './automationsAiAct';
 import { REPEATING_ROUTES } from './automationsRepeating';
@@ -123,13 +125,13 @@ function emailAction(id: string, label: string, to: string, subject: string, sou
 
 function spendReportDefinition() {
     return {
-        title: 'Weekly AI/SaaS spend report',
-        trigger: { id: 'trg', kind: 'manual', label: 'Manual trigger' },
+        title: sampleLabel('Weekly AI/SaaS spend report'),
+        trigger: { id: 'trg', kind: 'manual', label: sampleLabel('Manual trigger') },
         steps: [
             {
                 id: 'search_invoices',
                 type: 'integration_action',
-                label: 'Search AI/SaaS billing emails (last 7 days)',
+                label: sampleLabel('Search AI/SaaS billing emails (last 7 days)'),
                 appId: 'gmail',
                 tool: 'gmail_search',
                 inputs: {
@@ -140,7 +142,7 @@ function spendReportDefinition() {
             {
                 id: 'read_each',
                 type: 'loop',
-                label: 'Read & extract each invoice',
+                label: sampleLabel('Read & extract each invoice'),
                 overRef: 'steps.search_invoices.output.results',
                 itemVar: 'message',
                 maxIterations: 100,
@@ -148,7 +150,7 @@ function spendReportDefinition() {
                     {
                         id: 'read_message',
                         type: 'integration_action',
-                        label: 'Read message',
+                        label: sampleLabel('Read message'),
                         appId: 'gmail',
                         tool: 'gmail_read',
                         inputs: { messageId: { kind: 'ref', path: 'loop.message.id' } },
@@ -156,9 +158,9 @@ function spendReportDefinition() {
                     {
                         id: 'extract_lines',
                         type: 'ai_step',
-                        label: 'Extract invoice total',
+                        label: sampleLabel('Extract invoice total'),
                         modelTier: 'fast',
-                        prompt: 'Extract the vendor and total on this invoice in euros. Return zero if there is no invoice.\n\n{{ steps.read_message.output.body }}',
+                        prompt: sampleLabel('Extract the vendor and total on this invoice in euros. Return zero if there is no invoice.') + '\n\n{{ steps.read_message.output.body }}',
                         outputSchema: { type: 'object', properties: { vendor: { type: 'string' }, total: { type: 'number' } }, required: ['vendor', 'total'] },
                     },
                 ],
@@ -166,7 +168,7 @@ function spendReportDefinition() {
             {
                 id: 'total_per_vendor',
                 type: 'aggregate',
-                label: 'Collect invoice totals',
+                label: sampleLabel('Collect invoice totals'),
                 arrayRef: 'steps.read_each.output.results',
                 field: 'output',
             },
@@ -176,18 +178,18 @@ function spendReportDefinition() {
             {
                 id: 'over_budget',
                 type: 'condition',
-                label: 'Above €2,000 this week?',
+                label: sampleLabel('Above €2,000 this week?'),
                 expr: 'steps.to_euros.output.result.total > 2000',
             },
             {
                 id: 'write_summary',
                 type: 'ai_step',
-                label: 'Write the summary',
+                label: sampleLabel('Write the summary'),
                 modelTier: 'fast',
-                prompt: 'Summarize weekly spend by vendor in short bullet points.\n\n{{ steps.to_euros.output.result }}',
+                prompt: sampleLabel('Summarize weekly spend by vendor in short bullet points.') + '\n\n{{ steps.to_euros.output.result }}',
                 outputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
             },
-            emailAction('notify_finance', 'Post to finance', 'finance-team@example.com', 'Weekly AI/SaaS spend', 'write_summary'),
+            emailAction('notify_finance', sampleLabel('Post to finance'), 'finance-team@example.com', sampleLabel('Weekly AI/SaaS spend'), 'write_summary'),
         ],
         edges: [
             { from: 'trg', to: 'search_invoices' },
@@ -210,34 +212,34 @@ function spendReportDefinition() {
 
 function onboardingDefinition() {
     return {
-        title: 'New client intake',
+        title: sampleLabel('New client intake'),
         trigger: {
             id: 'trg',
             kind: 'app_event',
-            appEvent: { provider: 'nextcloud', event: 'file.new', filter: { pathPrefix: '/Clients/' } },
-            label: 'On new file in /Clients',
+            appEvent: { provider: 'nextcloud', event: 'file.new', filter: { inFolder: '/Clients' } },
+            label: sampleLabel('On new file in /Clients'),
         },
         steps: [
             {
                 id: 'classify',
                 type: 'ai_step',
-                label: 'Classify the document',
+                label: sampleLabel('Classify the document'),
                 modelTier: 'fast',
-                prompt: 'Classify this file name as contract, id_document, invoice or other.\n\n{{ trigger.output.name }}',
+                prompt: sampleLabel('Classify this file name as contract, id_document, invoice or other.') + '\n\n{{ trigger.output.name }}',
                 outputSchema: { type: 'object', properties: { category: { type: 'string' } }, required: ['category'] },
             },
             {
                 id: 'route',
                 type: 'switch',
-                label: 'Route by type',
+                label: sampleLabel('Route by type'),
                 cases: ['contract', 'id_document', 'invoice'].map(name => ({ name, expr: `steps.classify.output.category == "${name}"` })),
             },
             {
                 id: 'ask_review',
                 type: 'approval',
-                label: 'Ask the account manager to confirm',
+                label: sampleLabel('Ask the account manager to confirm'),
                 assignee: 'demo@example.com',
-                prompt: 'A new contract arrived. File it under the client folder?',
+                prompt: sampleLabel('A new contract arrived. File it under the client folder?'),
             },
         ],
         edges: [
@@ -278,8 +280,11 @@ const automationRow = (fields: Obj): DemoAutomation => ({
 const AUTOMATIONS = (): DemoAutomation[] => ([
     automationRow({
         id: AUTOMATION_ID,
-        title: 'Weekly AI/SaaS spend report',
-        description: 'Reads last week’s billing emails, totals them per vendor and posts a summary.',
+        title: sampleLabel('Weekly AI/SaaS spend report'),
+        description: pick({
+            en: 'Reads last week’s billing emails, totals them per vendor and posts a summary.',
+            nl: 'Telt de factuurbedragen per leverancier op en stuurt het team een weekoverzicht.',
+        }),
         definition: spendReportDefinition(),
         version: 5,
         liveVersion: 3,
@@ -297,8 +302,11 @@ const AUTOMATIONS = (): DemoAutomation[] => ([
     }),
     automationRow({
         id: 'auto_demo_intake',
-        title: 'New client intake',
-        description: 'Classifies documents dropped in /Clients and asks for a human OK before filing.',
+        title: sampleLabel('New client intake'),
+        description: pick({
+            en: 'Classifies documents dropped in /Clients and asks for a human OK before filing.',
+            nl: 'Herkent documenten in Nextcloud en vraagt om akkoord voordat ze naar het dossier gaan.',
+        }),
         definition: onboardingDefinition(),
         version: 3,
         liveVersion: 3,
@@ -313,14 +321,17 @@ const AUTOMATIONS = (): DemoAutomation[] => ([
     }),
     automationRow({
         id: 'auto_demo_digest',
-        title: 'Monday morning digest',
-        description: 'Every Monday at 08:00: open actions, upcoming renewals and last week’s decisions.',
+        title: sampleLabel('Monday morning digest'),
+        description: pick({
+            en: 'Every Monday at 08:00: open actions, upcoming renewals and last week’s decisions.',
+            nl: 'Zet elke maandag de open acties, contractverlengingen en besluiten op een rij.',
+        }),
         definition: {
-            title: 'Monday morning digest',
-            trigger: { id: 'trg', kind: 'schedule', schedule: { cron: '0 8 * * 1', tz: 'Europe/Amsterdam' }, label: 'Mondays at 08:00' },
+            title: sampleLabel('Monday morning digest'),
+            trigger: { id: 'trg', kind: 'schedule', schedule: { cron: '0 8 * * 1', tz: 'Europe/Amsterdam' }, label: sampleLabel('Mondays at 08:00') },
             steps: [
-                { id: 'gather', type: 'ai_step', label: 'Gather open actions', modelTier: 'fast', prompt: 'List the open action items from last week.' },
-                emailAction('send', 'Email the team', 'team@example.com', 'Monday digest', 'gather'),
+                { id: 'gather', type: 'ai_step', label: sampleLabel('Gather open actions'), modelTier: 'fast', prompt: sampleLabel('List the open action items from last week.') },
+                emailAction('send', sampleLabel('Email the team'), 'team@example.com', sampleLabel('Monday digest'), 'gather'),
             ],
             edges: [{ from: 'trg', to: 'gather' }, { from: 'gather', to: 'send' }],
         },
@@ -341,13 +352,16 @@ const AUTOMATIONS = (): DemoAutomation[] => ([
     automationRow({
         id: 'auto_demo_supplier',
         userId: 'usr_demo_shayes',
-        title: 'Supplier onboarding',
-        description: 'Adds a new supplier to the register and sends them a welcome email with our invoicing rules.',
+        title: sampleLabel('Supplier onboarding'),
+        description: pick({
+            en: 'Adds a new supplier to the register and sends them a welcome email with our invoicing rules.',
+            nl: 'Stuurt een nieuwe leverancier de afspraken over het indienen van facturen.',
+        }),
         definition: {
-            title: 'Supplier onboarding',
-            trigger: { id: 'trg', kind: 'manual', label: 'Manual trigger' },
+            title: sampleLabel('Supplier onboarding'),
+            trigger: { id: 'trg', kind: 'manual', label: sampleLabel('Manual trigger') },
             steps: [
-                { id: 'draft_welcome', type: 'ai_step', label: 'Draft the welcome email', modelTier: 'fast', prompt: 'Write a short welcome email for {{ trigger.output.supplier }} that explains how to send us invoices.' },
+                { id: 'draft_welcome', type: 'ai_step', label: sampleLabel('Draft the welcome email'), modelTier: 'fast', prompt: 'Write a short welcome email for {{ trigger.output.supplier }} that explains how to send us invoices.' },
                 emailAction('email_supplier', 'Email the supplier', 'trigger.output.email', 'Welcome', 'draft_welcome'),
             ],
             edges: [{ from: 'trg', to: 'draft_welcome' }, { from: 'draft_welcome', to: 'email_supplier' }],
@@ -368,12 +382,12 @@ const AUTOMATIONS = (): DemoAutomation[] => ([
     // A draft that never went live: its one step still lacks a recipient.
     automationRow({
         id: 'auto_demo_vat',
-        title: 'Quarterly VAT reminder',
+        title: sampleLabel('Quarterly VAT reminder'),
         description: '',
         definition: {
-            title: 'Quarterly VAT reminder',
-            trigger: { id: 'trg', kind: 'schedule', schedule: { cron: '0 9 1 1,4,7,10 *', tz: 'Europe/Amsterdam' }, label: 'First day of each quarter at 09:00' },
-            steps: [{ id: 'remind', type: 'notification', label: 'Remind me', channels: ['email'], title: 'VAT return due this month', body: 'Prepare the quarterly VAT return.' }],
+            title: sampleLabel('Quarterly VAT reminder'),
+            trigger: { id: 'trg', kind: 'schedule', schedule: { cron: '0 9 1 1,4,7,10 *', tz: 'Europe/Amsterdam' }, label: sampleLabel('First day of each quarter at 09:00') },
+            steps: [{ id: 'remind', type: 'notification', label: sampleLabel('Remind me'), channels: ['email'], title: sampleLabel('VAT return due this month'), body: sampleLabel('Prepare the quarterly VAT return.') }],
             edges: [{ from: 'trg', to: 'remind' }],
         },
         version: 1,
@@ -452,14 +466,17 @@ const STEPS = (): DemoStep[] => ([
     {
         id: STEP_LIBRARY_ID,
         kind: 'block',
-        title: 'Vendor lookup',
-        description: 'Takes a vendor name and returns the contract owner, renewal date and monthly spend.',
+        title: sampleLabel('Vendor lookup'),
+        description: pick({
+            en: 'Takes a vendor name and returns the contract owner, renewal date and monthly spend.',
+            nl: 'Zoekt de contractbeheerder, verlengdatum en maandelijkse kosten op.',
+        }),
         definition: {
-            title: 'Vendor lookup',
+            title: sampleLabel('Vendor lookup'),
             trigger: { id: 'trg', kind: 'manual' },
             steps: [
-                { id: 'find', type: 'ai_step', label: 'Find the vendor record', modelTier: 'fast', prompt: 'Look up {{ input.vendor }} in the contracts knowledge base.' },
-                { id: 'out', type: 'layer_output', label: 'Return the record', value: '{{ steps.find.text }}' },
+                { id: 'find', type: 'ai_step', label: sampleLabel('Find the vendor record'), modelTier: 'fast', prompt: 'Look up {{ input.vendor }} in the contracts knowledge base.' },
+                { id: 'out', type: 'layer_output', label: sampleLabel('Return the record'), value: '{{ steps.find.text }}' },
             ],
             edges: [{ from: 'trg', to: 'find' }, { from: 'find', to: 'out' }],
         },
@@ -604,14 +621,14 @@ const STEP_RESULTS: Record<string, StepResult> = {
     },
     write_summary: {
         stepType: 'ai_step',
-        input: { modelTier: 'fast', prompt: 'Summarize weekly spend by vendor…' },
+        input: { modelTier: 'fast', prompt: sampleLabel('Summarize weekly spend by vendor…') },
         output: { text: SUMMARY_TEXT },
     },
     notify_finance: {
         stepType: 'integration_action',
-        input: { to: 'finance-team@example.com', subject: 'Weekly AI/SaaS spend', body: SUMMARY_TEXT },
+        input: { to: 'finance-team@example.com', subject: sampleLabel('Weekly AI/SaaS spend'), body: SUMMARY_TEXT },
         // The one place the demo must not look like it did something real.
-        output: { delivered: false, to: 'finance-team@example.com', subject: 'Weekly AI/SaaS spend', demo: 'No email was sent — the demo has no network access.' },
+        output: { delivered: false, to: 'finance-team@example.com', subject: sampleLabel('Weekly AI/SaaS spend'), demo: 'No email was sent — the demo has no network access.' },
     },
     ...NESTED_STEP_RESULTS,
     ...MAIL_FANOUT_STEP_RESULTS,
@@ -674,6 +691,7 @@ export const ROUTES = {
     'GET /api/automation/catalog': ({ state }: Ctx) => ({
         tools: [], apps: [...NESTED_CATALOG_APPS, MAIL_FANOUT_CATALOG_APP], steps: state.steps, flags: { code: true, codeReason: null },
         triggers: [{ kind: 'app_event', providers: [
+            { id: 'nextcloud', label: 'Nextcloud', events: [{ id: 'file.new', label: 'New file' }, { id: 'file.changed', label: 'File changed' }] },
             { id: 'gmail', label: 'Gmail', events: [{ id: 'mail.new', label: 'New email' }, { id: 'label.added', label: 'Label added' }] },
         ] }],
     }),

@@ -4,6 +4,8 @@
 // parser and flags a few obvious patterns, "Try it" answers a fixed result,
 // and the assistant answers a scripted turn that visibly edits the code.
 
+import { sampleLabel } from './automationsLanguage';
+
 type Obj = Record<string, unknown>;
 
 const CODE_TO_EUROS = `/**
@@ -28,7 +30,7 @@ async function main(inputs, ctx) {
 export const CODE_STEP = {
     id: 'to_euros',
     type: 'code',
-    label: 'Convert totals to euros',
+    label: sampleLabel('Convert totals to euros'),
     language: 'javascript',
     code: CODE_TO_EUROS,
     inputs: {

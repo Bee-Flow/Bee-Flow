@@ -22,6 +22,7 @@
  * Everything is invented; addresses use the reserved `.example` domain.
  */
 
+import { sampleLabel } from './automationsLanguage';
 import { minutesAgo } from './common';
 import { ME } from './automationsPeople';
 import { opaqueId } from './automationsMailFanout';
@@ -32,7 +33,7 @@ type Obj = Record<string, unknown>;
 type StepResult = { stepType: string; input: unknown; output: unknown };
 
 const MAIL_FLATTEN_AUTOMATION_ID = 'auto_demo_mail_flatten';
-const MAIL_FLATTEN_AUTOMATION_TITLE = 'Fabrikam invoices as one table';
+const MAIL_FLATTEN_AUTOMATION_TITLE = sampleLabel('Fabrikam invoices as one table');
 
 /** The sample copy of this demo, per demo language (see demo/lang.ts). */
 const L = pick({
@@ -169,7 +170,7 @@ const chain = (ids: string[]) => ids.slice(1).map((to, i) => ({ from: ids[i], to
 export function mailFlattenDefinition(): Obj {
     return {
         title: MAIL_FLATTEN_AUTOMATION_TITLE,
-        trigger: { id: 'trg', kind: 'manual', label: 'Manual trigger' },
+        trigger: { id: 'trg', kind: 'manual', label: sampleLabel('Manual trigger') },
         steps: [
             gmailStep('mf_find', 'Search', 'gmail_search', {
                 inputs: { query: literal(QUERY), maxResults: literal(4) }, pinnedOutput: SEARCH, pinnedAt: minutesAgo(60 * 26),
@@ -191,7 +192,10 @@ export function mailFlattenAutomationFields(): Obj {
     return {
         id: MAIL_FLATTEN_AUTOMATION_ID,
         title: MAIL_FLATTEN_AUTOMATION_TITLE,
-        description: 'Turns the attachments of the invoice mails into one table, keeps the PDF and XML invoices and reads them.',
+        description: pick({
+            en: 'Turns the attachments of the invoice mails into one table, keeps the PDF and XML invoices and reads them.',
+            nl: 'Zet alle bijlagen in één tabel en verwerkt facturen in pdf en XML.',
+        }),
         definition: mailFlattenDefinition(),
         version: 1, liveVersion: null, liveAt: null, neverLive: true, isDraft: true, isActive: false,
         triggerType: 'manual', lastRunAt: minutesAgo(3), lastStatus: 'success', icon: 'Mail',
@@ -210,7 +214,7 @@ const recordedRun = ({ id, automationId, steps, step, stepId, count, at }: RunSe
 // ── Second automation: Contoso orders as lines (spec J2) ─────────────────
 
 const ORDERS_FLATTEN_AUTOMATION_ID = 'auto_demo_orders_flatten';
-const ORDERS_FLATTEN_AUTOMATION_TITLE = 'Contoso orders as lines';
+const ORDERS_FLATTEN_AUTOMATION_TITLE = sampleLabel('Contoso orders as lines');
 export const ORDERS_FLATTEN_ROUTE = 'steps.of_http.output.body.orders[*].lines';
 
 const line = (id: string, sku: string, description: string, quantity: number, price: number) => ({ id, sku, description, quantity, price, status: 'open' });
@@ -264,7 +268,7 @@ export const ORDERS_FLATTEN_STEP_RESULTS: Record<string, StepResult> = {
 export function ordersFlattenDefinition(): Obj {
     return {
         title: ORDERS_FLATTEN_AUTOMATION_TITLE,
-        trigger: { id: 'trg', kind: 'manual', label: 'Manual trigger' },
+        trigger: { id: 'trg', kind: 'manual', label: sampleLabel('Manual trigger') },
         steps: [
             { id: 'of_http', type: 'http_request', label: 'Get orders', method: 'GET', url: 'https://shop.contoso.example/api/orders', pinnedOutput: HTTP_OUT, pinnedAt: minutesAgo(60 * 5) },
             { ...ORDERS_FLATTEN_STEP, parents: ORDERS_FLATTEN_STEP.parents.map(p => ({ ...p, fields: p.fields.map(f => ({ ...f })) })) },
@@ -278,7 +282,10 @@ export function ordersFlattenAutomationFields(): Obj {
         ...mailFlattenAutomationFields(),
         id: ORDERS_FLATTEN_AUTOMATION_ID,
         title: ORDERS_FLATTEN_AUTOMATION_TITLE,
-        description: 'Turns the lines of the webshop orders into one table, with each order\'s number and customer on every line.',
+        description: pick({
+            en: 'Turns the lines of the webshop orders into one table, with each order\'s number and customer on every line.',
+            nl: 'Maakt één tabel met voor elke bestelregel het ordernummer en de klant.',
+        }),
         definition: ordersFlattenDefinition(),
         icon: 'Globe', lastRunAt: minutesAgo(2), updatedAt: minutesAgo(2),
     };

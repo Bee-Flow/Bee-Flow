@@ -77,3 +77,16 @@ export function normalizeDefinitionShape(def: FlowDefinition | null | undefined)
 export function emptyGraph(): NormalizedDefinition {
     return { trigger: null, steps: [], edges: [] };
 }
+
+/**
+ * The stored trigger shape only needs a kind. The inspector selects its
+ * editor by type. Keep this view-only adaptation out of saved definitions:
+ * opening a node must never create an edit or a new version.
+ */
+export function inspectorSteps(def?: FlowDefinition | null): FlowStep[] {
+    if (!def) return [];
+    const starts = [def.trigger, ...(def.triggers || [])]
+        .filter((node): node is FlowStep => !!node)
+        .map(node => node.type ? node : { ...node, type: 'trigger' });
+    return [...starts, ...(def.steps || [])].filter(Boolean);
+}

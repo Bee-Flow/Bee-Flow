@@ -11,7 +11,7 @@ import DraftRecovery from './DraftRecovery';
 import CoworkOwnedNotice from './CoworkOwnedNotice';
 import { isEmptyDraft } from './emptyDraft';
 import { triggerAppRef } from './flow/appRefLabel';
-import { isBlankDefinition } from './flow/normalizeDefinition';
+import { inspectorSteps, isBlankDefinition } from './flow/normalizeDefinition';
 import { unwrapRow } from './unwrapRow';
 import useAutoLabelSteps from './useAutoLabelSteps';
 import useAutomationPersistence, { makeBlockSkeleton } from './useAutomationPersistence';
@@ -35,7 +35,7 @@ import useAutomationApi from '@/hooks/useAutomationApi';
 import useAutomationBuilderStream from '@/hooks/useAutomationBuilderStream';
 import useTranslation from '@/hooks/useTranslation';
 import useConfirm from '../../shared/useConfirm';
-import type { FlowDefinition, FlowStep } from './flow/types';
+import type { FlowDefinition } from './flow/types';
 import { type CanAutoSendArgs, type BuilderShellProps } from './BuilderShell.types';
 import { breadcrumbSlot, historySlot } from './BuilderShell.helpers';
 
@@ -156,13 +156,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
         effectiveDef, initialScopeKey, onScopeChange, setNdvStepId,
     });
 
-    const allSteps = useMemo(() => {
-        if (!scopedDef) return [];
-        // definition.triggers[] (scoped multi-trigger slice — webhook/app_event
-        // additional entry points) must resolve here too, or clicking a
-        // secondary trigger node opens an empty inspector.
-        return [scopedDef.trigger, ...(scopedDef.triggers || []), ...(scopedDef.steps || [])].filter(Boolean) as FlowStep[];
-    }, [scopedDef]);
+    const allSteps = useMemo(() => inspectorSteps(scopedDef), [scopedDef]);
 
     // Per-id lookups for the node-attached panels (settings / output).
     const stepById = useCallback((id: string | null | undefined) => allSteps.find(s => s.id === id) || null, [allSteps]);

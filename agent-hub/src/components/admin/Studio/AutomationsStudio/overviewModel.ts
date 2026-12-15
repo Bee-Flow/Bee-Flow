@@ -105,13 +105,15 @@ export function triggerKindOf(a: AutomationRecord | null | undefined) {
 const words = (s: string) => String(s || '').replace(/[-_.]+/g, ' ').trim();
 
 /** "New email (Gmail)" when the catalogue knows the event, else "Meeting notes: meeting processed". */
-function appEventText(ev: { provider: string; event: string }) {
-    const known = APP_EVENT_TYPE_LABEL[`${ev.provider}.${ev.event}`];
-    if (known) return known;
+function appEventText(ev: { provider: string; event: string }, t?: TranslateFn | null) {
+    const key = `${ev.provider}.${ev.event}`;
+    const known = APP_EVENT_TYPE_LABEL[key];
+    if (known) return t ? t(`automations.trigger_event.${key}`, known) : known;
     const provider = words(ev.provider);
-    const event = words(ev.event);
+    const event = t && ev.event ? t(`automations.source_event.${ev.event}`, words(ev.event)) : words(ev.event);
     if (!provider) return event;
-    const name = provider.charAt(0).toUpperCase() + provider.slice(1);
+    const fallback = provider.charAt(0).toUpperCase() + provider.slice(1);
+    const name = t ? t(`automations.source_app.${ev.provider}`, fallback) : fallback;
     return event ? `${name}: ${event}` : name;
 }
 
@@ -119,7 +121,7 @@ function appEventText(ev: { provider: string; event: string }) {
 export function triggerTextOf(a: AutomationRecord | null | undefined, t: TranslateFn | null | undefined) {
     const { kind, appEvent, cron, tz } = triggerOf(a);
     if (kind === 'schedule' && cron) return describeCron(cron, { t, tz });
-    if (kind === 'app_event' && (appEvent?.provider || appEvent?.event)) return appEventText(appEvent);
+    if (kind === 'app_event' && (appEvent?.provider || appEvent?.event)) return appEventText(appEvent, t);
     if (kind === 'manual') return t ? t('studio_misc.overview.trigger_by_hand', 'Started by hand') : 'Started by hand';
     if (kind === 'layer_input') return t ? t('studio_misc.overview.trigger_layer_input', 'Flowlet input') : 'Flowlet input';
     return triggerLabelOf(TRIGGER_KINDS.includes(kind) ? kind : 'other', t);

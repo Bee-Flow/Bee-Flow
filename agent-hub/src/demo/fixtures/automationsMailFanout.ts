@@ -17,6 +17,7 @@
  * Everything is invented; addresses use the reserved `.example` domain.
  */
 
+import { sampleLabel } from './automationsLanguage';
 import { minutesAgo } from './common';
 import { ME } from './automationsPeople';
 import type { DemoRun } from './automationsRuns';
@@ -25,7 +26,7 @@ import { pick } from '../lang';
 type Obj = Record<string, unknown>;
 
 export const MAIL_FANOUT_AUTOMATION_ID = 'auto_demo_mail_fanout';
-const MAIL_FANOUT_AUTOMATION_TITLE = 'Fabrikam invoice mails';
+const MAIL_FANOUT_AUTOMATION_TITLE = sampleLabel('Fabrikam invoice mails');
 
 // ── The mails ────────────────────────────────────────────────────────────
 
@@ -319,7 +320,7 @@ const gmailStep = (id: string, label: string, tool: string, extra: Obj): Obj => 
 function mailFanoutDefinition(): Obj {
     return {
         title: MAIL_FANOUT_AUTOMATION_TITLE,
-        trigger: { id: 'trg', kind: 'manual', label: 'Manual trigger' },
+        trigger: { id: 'trg', kind: 'manual', label: sampleLabel('Manual trigger') },
         steps: [
             gmailStep('mf_search', 'Search', 'gmail_search', {
                 inputs: { query: literal(QUERY), maxResults: literal(4) },
@@ -342,7 +343,7 @@ function mailFanoutDefinition(): Obj {
             {
                 id: 'mf_extract',
                 type: 'ai_step',
-                label: 'Extract invoice lines',
+                label: sampleLabel('Extract invoice lines'),
                 modelTier: 'fast',
                 forEach: { overRef: PDF_TEXTS_REF, itemVar: 'invoiceText' },
                 prompt: 'Read this invoice. Answer with its number, total and currency, and every line with its sku, description, quantity, unit price and taxes.\n\n{{ loop.invoiceText }}',
@@ -363,7 +364,10 @@ export function mailFanoutAutomationFields(): Obj {
     return {
         id: MAIL_FANOUT_AUTOMATION_ID,
         title: MAIL_FANOUT_AUTOMATION_TITLE,
-        description: 'Reads every Fabrikam invoice mail and each of its attachments, and extracts the lines of the PDF invoices.',
+        description: pick({
+            en: 'Reads every Fabrikam invoice mail and each of its attachments, and extracts the lines of the PDF invoices.',
+            nl: 'Haalt de factuurregels uit de pdf-bestanden in de inkoopmail.',
+        }),
         definition: mailFanoutDefinition(),
         version: 1,
         liveVersion: 1,
@@ -384,7 +388,7 @@ export function seedMailFanoutRuns(): DemoRun[] {
         id: 'run_demo_mf_01', automationId: MAIL_FANOUT_AUTOMATION_ID, version: 1, status: 'success', isTest: false,
         triggerKind: 'manual', howStarted: 'manual', startedBy: ME, startedAt: minutesAgo(9), durationMs: 97_400,
         steps: 'SSSS',
-        outcome: { code: 'success', params: { step: 'Extract invoice lines', stepId: 'mf_extract', kind: 'list', count: 4, noun: 'items', where: null }, text: 'Extract invoice lines: 4 items found' },
+        outcome: { code: 'success', params: { step: sampleLabel('Extract invoice lines'), stepId: 'mf_extract', kind: 'list', count: 4, noun: 'items', where: null }, text: 'Extract invoice lines: 4 items found' },
         triggerPayload: null,
     }];
 }

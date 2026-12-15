@@ -29,6 +29,7 @@
  * invented; addresses use the reserved `.example` domain.
  */
 
+import { sampleLabel } from './automationsLanguage';
 import { minutesAgo } from './common';
 import { ME } from './automationsPeople';
 import { opaqueId } from './automationsMailFanout';
@@ -38,7 +39,7 @@ import type { DemoRun } from './automationsRuns';
 type Obj = Record<string, unknown>;
 
 const MAIL_CONDITION_AUTOMATION_ID = 'auto_demo_mail_condition';
-const MAIL_CONDITION_AUTOMATION_TITLE = 'Fabrikam attachments by type';
+const MAIL_CONDITION_AUTOMATION_TITLE = sampleLabel('Fabrikam attachments by type');
 
 const PDF = 'application/pdf';
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -183,7 +184,7 @@ const searchAndReadMany = (prefix: string): Obj[] => [
 export function mailConditionDefinition(): Obj {
     return {
         title: MAIL_CONDITION_AUTOMATION_TITLE,
-        trigger: { id: 'trg', kind: 'manual', label: 'Manual trigger' },
+        trigger: { id: 'trg', kind: 'manual', label: sampleLabel('Manual trigger') },
         steps: [
             ...searchAndReadMany('mc'),
             // The Condition as the editor saves a one-output node in list mode
@@ -208,7 +209,10 @@ export function mailConditionAutomationFields(): Obj {
     return {
         id: MAIL_CONDITION_AUTOMATION_ID,
         title: MAIL_CONDITION_AUTOMATION_TITLE,
-        description: 'Reads the mails with attachments, keeps the ones with a PDF and reads their attachments.',
+        description: pick({
+            en: 'Reads the mails with attachments, keeps the ones with a PDF and reads their attachments.',
+            nl: 'Selecteert e-mails met een pdf en leest de bijlagen uit.',
+        }),
         definition: mailConditionDefinition(),
         version: 1,
         liveVersion: null,
@@ -239,7 +243,7 @@ export function seedMailConditionRuns(): DemoRun[] {
 // ── Second automation: the attachments split by type ─────────────────────
 
 const MAIL_SPLIT_AUTOMATION_ID = 'auto_demo_mail_split';
-const MAIL_SPLIT_AUTOMATION_TITLE = 'Fabrikam attachments split by type';
+const MAIL_SPLIT_AUTOMATION_TITLE = sampleLabel('Fabrikam attachments split by type');
 
 /** The outputs, in case order, and the file type each one keeps. */
 export const SPLIT_CASES = ['pdf', 'word', 'powerpoint'] as const;
@@ -275,7 +279,7 @@ export const MAIL_SPLIT_STEP_RESULTS: Record<string, { stepType: string; input: 
 export function mailSplitDefinition(): Obj {
     return {
         title: MAIL_SPLIT_AUTOMATION_TITLE,
-        trigger: { id: 'trg', kind: 'manual', label: 'Manual trigger' },
+        trigger: { id: 'trg', kind: 'manual', label: sampleLabel('Manual trigger') },
         steps: [
             ...searchAndReadMany('ms'),
             // Several outputs in list mode: a switch with `arrayRef` whose cases are rules.
@@ -302,7 +306,10 @@ export function mailSplitAutomationFields(): Obj {
         ...mailConditionAutomationFields(),
         id: MAIL_SPLIT_AUTOMATION_ID,
         title: MAIL_SPLIT_AUTOMATION_TITLE,
-        description: 'Splits the attachments of the mails into PDF, Word and PowerPoint, and reads the PDFs.',
+        description: pick({
+            en: 'Splits the attachments of the mails into PDF, Word and PowerPoint, and reads the PDFs.',
+            nl: 'Sorteert bijlagen op bestandstype en leest alleen de pdf-bestanden uit.',
+        }),
         definition: mailSplitDefinition(),
         lastRunAt: minutesAgo(4),
         updatedAt: minutesAgo(4),
