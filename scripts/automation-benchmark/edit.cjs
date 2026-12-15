@@ -10,9 +10,9 @@ module.exports = async function edit(ctx) {
     const timings = { saved: [], conflict: [], denied: [] };
     const ids = Array.from({ length: users }, (_, i) => aid(i + 1, 8));
 
-    async function request(user, id, change) {
+    async function request(user, id, change, route = user) {
         const start = performance.now();
-        const reply = await pool.request({
+        const reply = await pool.request(route, {
             path: '/api/automation/' + id,
             method: change ? 'PUT' : 'GET',
             headers: {
@@ -43,7 +43,7 @@ module.exports = async function edit(ctx) {
             const definition = structuredClone(original.definition);
             definition.steps[0].label = label;
             const change = { title: label, definition, expectedRevision: original.draftRevision };
-            const reply = await request(user, id, change);
+            const reply = await request(user, id, change, tab === 'A' ? user : user + 1);
             return { ...reply, label };
         };
         const replies = await Promise.all([writeTab('A'), writeTab('B')]);

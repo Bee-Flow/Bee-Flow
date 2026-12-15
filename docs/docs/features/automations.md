@@ -10,9 +10,25 @@ Building and running automations for yourself needs no licence key. Sharing an a
 
 :::
 
-Automations (also called **automations**) are trigger-based workflows. When something happens — a cron tick, an inbound webhook, a Nextcloud event, or a button press — Bee Flow runs a graph of steps end-to-end and logs every input/output along the way.
+In **Studio → Automations** (`/app/studio/automations`), choose what starts a
+workflow and what Bee Flow should do next. A workflow can read a file from a
+Nextcloud folder, ask someone to approve it and record their decision in a table.
+The steps and sources available to you depend on your access.
 
-The same toolbox the chat assistant uses is available to automations: ~30 integrations, AI steps, generated media (image / video / audio / transcription), and a set of utility nodes for shaping data without code.
+## Try a first workflow
+
+1. Create an automation, give it a name and choose the manual trigger.
+2. Add **Edit data**. Set a field called `subject` to `Invoice received`.
+3. Start a **Dry run**. Open the step on the canvas and check its output.
+4. Add the next step and pick `subject` from the first step's output. Try a
+   second value so you know the field follows the input.
+5. Review the checklist before publishing. For a schedule, check the next
+   dates in the chosen time zone. For an app event, check the selected
+   account and resource. Use a test folder or calendar for the first run.
+
+A dry run can read real data and use metered services. A test with live actions
+can send messages or change data. See [Testing automations](automation-testing.md)
+before using a real connection.
 
 ## Anatomy
 
@@ -29,9 +45,10 @@ Every step has a stable `id`, a `type`, an optional `label`, and a set of `input
 
 | Type | When it fires | Config |
 |------|---------------|--------|
-| `schedule` | A cron expression in the org timezone. | `schedule_cron`, `schedule_tz` |
-| `webhook` | A signed POST to `/api/automation/webhook/{slug}` lands. | Create the URL and its signing secret in the trigger's Webhook panel; see [Webhook trigger format](#webhook-trigger-format). |
-| `event` | A subscribed app event happens (Nextcloud event poller every 30 s, Microsoft Graph subscription, integration webhooks). | Pick the event in the builder. GitHub events arrive on their own webhook and are scoped to an organisation by the secret that signs them: see [GitHub → GitHub events](../integrations/github.md#webhook). |
+| `schedule` | A cron expression in the selected time zone. | `schedule_cron`, `schedule_tz` |
+| `webhook` | An authenticated POST reaches `/api/automation/webhook/{slug}`. | Create the URL and its signing secret in the trigger's Webhook panel; see [Webhook trigger format](#webhook-trigger-format). |
+| `app_event` | A connected app reports a matching event. Polling checks for due subscriptions every 30 seconds. Delivery time also depends on the provider and the queue. | Pick the event in the builder. GitHub events arrive on their own webhook and are scoped to an organisation by the secret that signs them: see [GitHub → GitHub events](../integrations/github.md#webhook). |
+| `form` | A visitor submits the opening page. | Set the audience and review the questions in the form editor. |
 | `manual` | A user clicks "Run now" in the UI, or calls `POST /api/automation/{id}/run`. | None. |
 
 The next-run time for cron triggers is computed by [`server/automation/cron.js`](https://github.com/Bee-Flow/Bee-Flow/blob/main/server/automation/cron.js). Due jobs are claimed atomically by the runner with `SELECT … FOR UPDATE SKIP LOCKED` so multiple server replicas can share the load without double-firing.
@@ -167,17 +184,21 @@ Run row fields (`automation_runs` table):
 | Field | Notes |
 |-------|-------|
 | `id`, `automation_id`, `version` | The version of the automation definition that ran. |
-| `user_id` | Who triggered it (or system, for schedules). |
-| `trigger_kind` | `schedule` / `webhook` / `event` / `manual`. |
+| `user_id` | The account that owned the automation at the time of the run. |
+| `started_by_user_id` | The person who started it, when recorded. A colleague with a run share can start it. |
+| `submitted_by_user_id` | The signed-in person who submitted a form, when available. |
+| `trigger_kind` | How the run started, such as `schedule`, `webhook`, `app_event`, `form` or `manual`. |
 | `trigger_payload` | The exact payload the trigger received. Available to steps as `trigger.output.<…>`. |
 | `mode` | `dry_run` (side effects simulated) or `live`. |
 | `run_profile` | What kind of run this is (production, test or dry) and what it may do: which copy, real or simulated writes, who decides approvals, where form answers go, where a partial run stops. See [Run modes](automation-testing.md#run-modes). |
 | `is_test` | True for every run that is not a production run. The Runs filters read it. |
-| `status` | See diagram. |
+| `status` | State of this run or leg of a longer journey. |
+| `outcome_json` | The result shown in history. A code of `partial` flags a missed step even if the engine reached `success`. |
 | `started_at`, `finished_at`, `duration_ms` | Timing. |
 | `error` | Error message, if any. |
 | `summary` | Short LLM-generated one-liner. |
-| `parent_run_id` | Set when a run was retried from a step. |
+| `parent_run_id` | The previous run for a retry or continuation. |
+| `root_run_id` | Links the legs of a paused workflow to its first run. |
 | `awaiting_step_id` | Set when paused at an approval or a form page. |
 | `cancel_requested` | Boolean cancellation flag. |
 
@@ -210,33 +231,60 @@ The side-effect map ([`server/core/automationModel/sideEffectMap.js`](https://gi
 
 ## Validation flow
 
-1. Author drafts the automation (`is_draft=true`). Saves are debounced + versioned.
-2. Live runs honour `run_timeout_ms` (default 5 minutes, max 1 hour).
-3. A reaper job resets stuck runs older than `REAPER_FLOOR_MS` (6 minutes).
-4. Failed runs can be **retried from a specific step** via `resumeFromStep()`. The retry creates a child run linked via `parent_run_id`.
+### Save and review a draft
 
-The validator runs on every save and surfaces issues as red/yellow chips on the affected nodes:
+Changes save automatically in order. The header shows whether your latest
+edits have reached the server. Saving the working copy leaves the published
+version in place. A test uses the saved working copy, subject to the
+[run mode rules](automation-testing.md#run-modes).
 
-- Disconnected outputs (a step that nothing references and that has no outgoing edge)
-- Tools the user doesn't have access to (integration not connected, or org-disabled)
-- Steps with missing required config (e.g. a `loop` with no `overRef`)
-- Cyclic graphs (not allowed)
-- Refs pointing at step IDs that don't exist
-- Switch cases that all fall through to the same branch
+If another tab or colleague saves first, Bee Flow keeps your changes in the
+current tab. Leave it open while deciding which copy to keep.
+
+- **Save as a separate draft**, when available, keeps your edits in another
+  automation. Review its connections and settings before using it.
+- **Load saved version** opens the newer copy after you confirm. This
+  discards your unsaved changes.
+
+If access changes, check your role with the owner. Closing or reloading a tab
+can lose changes that the server has yet to accept.
+
+### Check the version that will go live
+
+The checklist links to settings that need attention and to the last test.
+A test from an older version or a single step cannot verify the current
+workflow. Test the entire draft again after making changes. Remove edited
+samples before activation.
+
+A shared workflow may use the owner's connections. The server checks the
+owner's access to the configured apps, tools and resources. If the draft
+or live version changes during review, load the current version and review
+it before trying again.
 
 ## The visual builder
 
-Automations are authored in a React Flow graph at **Studio → Automations** (URL: `/app/automations`).
-
 ### Palette
 
-The left palette lists every node type the user can use right now: a category per integration the org has enabled (and the user has connected, or has org-key access to), plus the utility / control-flow nodes. Apps the user can see but hasn't connected get an amber "Connect" chip — they're still draggable, and the inspector links to the connect flow.
-
-Brand artwork is shared with the chat sidebar so the same Nextcloud / Gmail / GitHub / etc. logos appear in both places. A bundled brand letter-mark falls back when no SVG is registered.
+Choose a step in the ribbon or use the insertion control on a connection.
+The list reflects your available tools and building blocks. Search by name,
+then use the arrow keys and Enter to choose a result. For an app event,
+choose a connected source and event, then narrow it to a resource such as
+a folder, mailbox or calendar. If a source is missing, check **Settings →
+Connections** and your organisation's grants.
 
 ### Inspector
 
-Click a node → the right-hand inspector shows its config. Inputs render as the right widget per binding kind (text input for literals, dropdown of upstream refs for `ref`, two-line text area for `template`, expression editor for `expr`). Saves are debounced and serialised through a single in-flight request so rapid edits don't stomp each other.
+Open a step to edit its settings. You can enter a value, insert an output
+from an earlier step, combine text and fields, or write an expression.
+Choosing an issue takes you to the relevant trigger or step, including
+steps inside a loop. A missing input, a broken reference or a disconnected
+branch can each need attention.
+
+Choose **Find a step** or press **Ctrl+F** (**⌘F** on macOS) on the canvas.
+Search by name, app or step number. Switch on **Needs attention** to narrow
+the results. Use **↑** and **↓** to move, **Enter** to open the step and
+**Esc** to close the search. In text fields and dialogs the shortcut
+remains available to the browser.
 
 ### Variable tree
 
@@ -388,20 +436,45 @@ coloured line thickens, and only a failed step turns its line red.
 
 ## Organising the library
 
-With nothing open, the right pane shows **All automations** — the whole library
-in the shape you prefer, switched at the top right:
+Use the search field and filters together. **Owned by me** and **Shared
+with me** separate your own work from workflows a colleague shared. Narrow
+the results by state, trigger or folder. **Running** refers to current work.
+**Live**, **Paused** and **Draft** describe whether an automation can start
+automatically. Check the last result separately.
 
-- **List** — one automation per row with its trigger, Live/Paused/Draft state,
-  last-run outcome and next run. Click a column header to sort by it.
-- **Cards** — a gallery with the description on each card, for browsing by name.
-- **Board** — lanes by **status** (Live · Paused · Draft), by **trigger** kind,
-  or by **folder**, so the shape of the library is visible at a glance.
+- **List** shows the trigger, state and run times. Use a column header to sort.
+- **Cards** give more space to the description.
+- **Board** groups workflows by state, trigger or folder.
 
-The pills above the view narrow it: *Live · Paused · Draft · Failing · Running*
-and, when more than one kind is in use, the trigger kind. Each pill's number is
-what clicking it will show. The sidebar's filter box applies here too. The
-view, sort and grouping are remembered per person; every row, card and lane
-tile carries the same actions menu as the sidebar (⋮ or right-click).
+Ungrouped lists and cards show up to 50 results per page. Filtering and
+sorting cover the full set. In grouped views, expand the group you want to
+see more entries. Use **Show all automations** to clear filters.
+
+### Sharing and access
+
+**Use Automations** lets you build workflows in your current organisation. You also need the corresponding role on a shared workflow. Creating a draft, changing steps, running a test, and publishing each check these rights on the server. People with only **Run** access can use a published workflow without access to the builder.
+
+| Access | What the person can do |
+|---|---|
+| Run | Start the published version and follow their own runs. The working copy and step configuration stay private. |
+| View | Inspect the workflow and its history. A separate Run grant lets the same person start it too. |
+| Edit | Change and test the working copy and start runs. |
+| Owner | Manage sharing and ownership. An organisation administrator who also holds `manage_automations` here can manage it too. |
+
+`manage_automations` alone allows access to the organisation's execution log. It does not confer ownership of the workflows. Permissions granted by another organisation do not apply here.
+
+Direct and group shares count together. If a colleague can still run a
+workflow after a direct share was removed, check their group memberships.
+The owner's private builder conversation stays with the owner. Run data
+that uses a starter's own connections is private to that starter.
+
+When sharing with a large team, search for a person or group and review
+their role. Filtering the list preserves the other grants. If someone else
+changes the list, review the refreshed version before saving again. After
+an ownership transfer, check the new owner's connections and trigger
+settings before relying on automatic starts.
+
+### Folders
 
 The sidebar groups automations into **folders**, shared across the organisation,
 so everyone sees the same names. A folder can hold **subfolders**: use the folder

@@ -3,10 +3,12 @@
 # loopback. No published ports, externally supplied service URLs or host writes.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+replicas=1
+if [[ "${1:-}" = --two-servers ]]; then replicas=2; shift; fi
 case "${1:-}" in
     --smoke) people=5 ;;
     "") people=500 ;;
-    *) echo "Usage: bash scripts/automation-benchmark/run.sh [--smoke]" >&2; exit 2 ;;
+    *) echo "Usage: bash scripts/automation-benchmark/run.sh [--two-servers] [--smoke]" >&2; exit 2 ;;
 esac
 [[ $# -le 1 && "$(uname -s)" = Linux && -d server/node_modules/pg && ! -e server/.env ]] ||
     { echo "Use a Linux checkout with server dependencies installed and without server/.env." >&2; exit 2; }
@@ -32,5 +34,5 @@ docker run --rm --init --network "container:$db" --read-only --user "$user" \
     --mount "type=bind,source=$PWD/server,target=/app,readonly" \
     --mount "type=bind,source=$PWD/scripts/automation-benchmark,target=/scenario,readonly" \
     --tmpfs /app/data:mode=1777 --tmpfs /components:mode=1777 --tmpfs /tmp:mode=1777 \
-    -e HOME=/tmp -e POSTGRES_PASSWORD -w /app --entrypoint node "$image" /scenario/main.cjs "$people" |\
+    -e HOME=/tmp -e POSTGRES_PASSWORD -w /app --entrypoint node "$image" /scenario/main.cjs "$people" "$replicas" |\
     grep --line-buffered '^{"phase"'

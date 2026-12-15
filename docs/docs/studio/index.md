@@ -113,9 +113,9 @@ have none of their own yet; those link to the closest page.
 
 </div>
 
-Automations answer to `/app/studio/automations`; the older `/app/studio/automations` and
-`/app/studio/ai-tasks` addresses still resolve there, and the legacy standalone page at
-`/app/automations` still opens the same builder.
+Open Automations at `/app/studio/automations`. The earlier addresses
+`/app/studio/routines`, `/app/studio/ai-tasks` and `/app/automations` still open the
+same builder.
 
 ### Nearby, but not Studio sections
 

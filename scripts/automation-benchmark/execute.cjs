@@ -33,7 +33,7 @@ async function execute(ctx, kind, i, inflight) {
     }
     async function subscribe(client) {
         const start = performance.now();
-        const { body, statusCode } = await sse.request({
+        const { body, statusCode } = await sse.request(client.n, {
             path: '/api/automation/_runs/stream',
             method: 'GET',
             headers: { ...headers(ctx, client.n), accept: 'text/event-stream' },
@@ -69,7 +69,7 @@ async function execute(ctx, kind, i, inflight) {
         });
         client.start = performance.now();
         try {
-            const reply = await http.request({
+            const reply = await http.request(n, {
                 path: '/api/automation/' + aid(n, i) + (kind === 'dry' ? '/dry-run' : '/run'),
                 method: 'POST',
                 headers: {
@@ -115,7 +115,7 @@ async function execute(ctx, kind, i, inflight) {
     );
     assert.equal(check.rows[0].valid, users, 'only inert synthetic workflows may be tested');
     for (let n = 1; n <= users; n++) clients.push({ n, ac: new AbortController(), events: [], unauthorised: 0 });
-    const monitor = sampleMemory(ctx.serverPid);
+    const monitor = sampleMemory(ctx.serverPids);
     try {
         const s0 = performance.now();
         await workers(Math.min(users, 32), subscribe);

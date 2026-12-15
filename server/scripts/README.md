@@ -20,7 +20,7 @@ anything (exit 1).
 
 | Script | Role | Flags |
 |--------|------|-------|
-| `rotateMasterKey.js` | Rotate `MASTER_ENCRYPTION_KEY` (env `MASTER_ENCRYPTION_KEY` + `_NEW`) | none |
+| `rotateMasterKey.js` | Rotate `MASTER_ENCRYPTION_KEY` during a maintenance window. [Stop producers and workers](../automation/README.md#rotate-the-master-key) and keep both keys until verification. | none |
 | `backfill-encryption.js` | Encrypt rows written before an encryption tier was switched on | `--org`/`--all-orgs`, `--dry-run`, `--surface`, `--limit` |
 | `backfillSavedAudioKeys.js` | Upload saved recordings to object storage | `--apply` (opsArgs), `--batch` |
 | `check-legacy-dek.js` | Count accounts still on legacy encryption paths (read-only) | `--json` |

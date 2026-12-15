@@ -8,11 +8,14 @@ function stats(values) {
     return { n: times.length, p50: p(0.5), p95: p(0.95), p99: p(0.99), max: p(1) };
 }
 
-function sampleMemory(pid) {
+function sampleMemory(pids) {
     let peak = 0;
     function measure() {
-        const info = readFileSync('/proc/' + pid + '/status', 'utf8');
-        peak = Math.max(peak, Math.round(Number(/VmRSS:\s*(\d+)/.exec(info)?.[1]) / 1024));
+        const kib = pids.reduce((sum, pid) => {
+            const info = readFileSync('/proc/' + pid + '/status', 'utf8');
+            return sum + Number(/VmRSS:\s*(\d+)/.exec(info)?.[1]);
+        }, 0);
+        peak = Math.max(peak, Math.round(kib / 1024));
     }
     measure();
     const timer = setInterval(measure, 100);
@@ -29,7 +32,16 @@ async function parallelFor(limit, total, op) {
 
 function clientPool(ctx, connections) {
     const { Pool } = ctx.fromServer('undici');
-    return new Pool(ctx.base, { connections, pipelining: 1, headersTimeout: 90000, bodyTimeout: 240000 });
+    const pools = ctx.bases.map((origin) => new Pool(origin, {
+        connections: Math.ceil(connections / ctx.replicas),
+        pipelining: 1, headersTimeout: 90000, bodyTimeout: 240000,
+    }));
+    // Model sticky event streams. Pass a different route for the second
+    // editor tab to check that revision enforcement is shared across APIs.
+    return {
+        request: (route, options) => pools[(route - 1) % pools.length].request(options),
+        destroy: () => Promise.all(pools.map((pool) => pool.destroy())),
+    };
 }
 
 function headers(ctx, n) {

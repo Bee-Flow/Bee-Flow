@@ -82,7 +82,7 @@ module.exports = async function reads(ctx) {
     async function read(name, n) {
         const url = '/api/automation' + routes[name](n);
         const t = performance.now();
-        const { statusCode, body } = await http.request({ path: url, method: 'GET', headers: headers(ctx, n) });
+        const { statusCode, body } = await http.request(n, { path: url, method: 'GET', headers: headers(ctx, n) });
         const txt = await body.text();
         const dt = performance.now() - t;
         const expected = name === 'deny' ? 403 : 200;
@@ -102,7 +102,7 @@ module.exports = async function reads(ctx) {
     async function measure(concurrency, samples) {
         http = clientPool(ctx, concurrency);
         const results = [];
-        const monitor = sampleMemory(ctx.serverPid);
+        const monitor = sampleMemory(ctx.serverPids);
         try {
             // Warm each route once and verify permissions before the timed pass.
             for (const [index, name] of kinds.entries()) await read(name, (index % N) + 1);

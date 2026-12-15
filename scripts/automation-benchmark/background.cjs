@@ -55,6 +55,7 @@ async function enqueue(ctx, ids, stream, batch) {
 
 async function drain(ctx, ids, scheduled) {
     let peak = 0;
+    const instances = new Set();
     const until = performance.now() + 300_000;
     while (performance.now() < until) {
         const {
@@ -62,6 +63,7 @@ async function drain(ctx, ids, scheduled) {
         } = await ctx.query(
             `SELECT
             count(*) FILTER(where running_instance_id is not null)::int AS running,
+            array_agg(DISTINCT split_part(running_instance_id, ':', 1)) FILTER(where running_instance_id is not null) AS instances,
             count(*) FILTER(where running_instance_id is null and last_status='success'
                 and (not $2::boolean or next_run_at > now()))::int AS released,
             (SELECT count(*)::int FROM automation_event_deliveries) AS pending
@@ -69,7 +71,10 @@ async function drain(ctx, ids, scheduled) {
             [ids, scheduled],
         );
         peak = Math.max(peak, state.running);
-        if (!state.running && !state.pending && state.released === ids.length) return peak;
+        for (const id of state.instances || []) instances.add(id);
+        if (!state.running && !state.pending && state.released === ids.length) {
+            return { peak, sampledWorkers: instances.size };
+        }
         await ctx.delay(250);
     }
     throw new Error('Worker did not drain its queue within five minutes');
@@ -101,7 +106,7 @@ async function run(ctx, slot, batch) {
     );
     assert.equal(update.rowCount, users, 'only inert fixture workflows may run');
     const enqueued = scheduled ? {} : await enqueue(ctx, ids, stream, batch);
-    const peak = await drain(ctx, ids, scheduled);
+    const { peak, sampledWorkers } = await drain(ctx, ids, scheduled);
     const { rows } = await query(
         `SELECT r.id,r.automation_id,r.user_id,r.status,r.duration_ms,r.is_test,
         r.trigger_payload,r.root_step_id,r.started_at,r.finished_at,
@@ -132,7 +137,8 @@ async function run(ctx, slot, batch) {
     }
     assert.equal(positions.size, users);
     assert.ok([...positions.values()].every((n) => n === (batch || 1)));
-    assert.ok(peak <= (scheduled ? 5 : 6), 'default worker concurrency exceeded');
+    assert.ok(peak <= (scheduled ? 5 : 6) * ctx.replicas, 'default worker concurrency exceeded');
+    assert.ok(sampledWorkers <= ctx.replicas, 'unexpected queue worker');
     const first = rows[0].started_at;
     const last = Math.max(...rows.map((r) => Number(r.finished_at)));
     write({
@@ -142,6 +148,7 @@ async function run(ctx, slot, batch) {
         successful: rows.length,
         ...enqueued,
         peakSampledActive: peak,
+        sampledWorkers,
         waitForTickMs: first - start,
         processingMs: last - first,
         totalMs: last - start,

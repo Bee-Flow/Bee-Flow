@@ -40,7 +40,18 @@ async function seed({ pg, users: N }) {
             `INSERT INTO organizations (id, name) VALUES ($1, 'Benchmark customer'),('bench_other','Other customer')`,
             [org],
         );
-        await q(`INSERT INTO groups (id,"organizationId",name) VALUES ($1,$2,'Benchmark members')`, [group, org]);
+        await q(
+            `INSERT INTO groups (id,"organizationId",name,permissions) VALUES ($1,$2,'Benchmark authors',$3)`,
+            [group, org, JSON.stringify(['use_automations'])],
+        );
+        // A directory can have hundreds of unrelated groups. Neither
+        // their grants nor the cost of loading their metadata should grow
+        // with the number of active requests from the benchmark group.
+        await q(
+            `INSERT INTO groups (id,"organizationId",name,permissions)
+              SELECT 'bench_directory_'||i,$1,'Team '||i,$2 FROM generate_series(1,500) AS i`,
+            [org, JSON.stringify(['manage_automations'])],
+        );
         await q(
             `INSERT INTO users(id,username,"displayName",role,"organizationId","orgRole",groups,status)
  SELECT 'bench_u_'||n,'bench_u_'||n,'Test user '||n,'user',CASE WHEN n>$1 THEN 'bench_other' ELSE $2 END,'member',CASE WHEN n BETWEEN 1 AND $1 THEN $3 ELSE '[]' END,'active'
