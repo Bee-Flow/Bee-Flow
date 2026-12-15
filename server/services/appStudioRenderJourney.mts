@@ -37,6 +37,7 @@ function field(frame: FrameLocator, name: string) {
 function targetOf(step: ProbeStep): string {
     if ('click' in step) return step.click;
     if ('fill' in step) return step.fill;
+    if (!('waitFor' in step)) return '';
     return step.waitFor.node || step.waitFor.text || '';
 }
 
@@ -50,6 +51,7 @@ async function interact(frame: FrameLocator, step: ProbeStep) {
         } else await input.fill(step.value, { timeout });
         return;
     }
+    if (!('waitFor' in step)) throw new Error('File steps are only supported on native screens.');
     const { node, text } = step.waitFor;
     if (node) await clickable(frame, node).or(field(frame, node)).waitFor({ state: 'visible', timeout });
     if (text) await frame.getByText(text).filter({ visible: true }).first().waitFor({ state: 'visible', timeout });

@@ -31,9 +31,9 @@ export const screenOf = (def: Obj, id: string): Obj | null => {
 };
 
 /** The ids of the nodes a screen holds. */
-function nodeIdsOf(def: Obj, screenId: string): Set<string> {
-    const out = new Set<string>();
-    walkNodes(def, ({ screenId: at, node }) => { if (at === screenId && typeof node.id === 'string') out.add(node.id); });
+function nodesOf(def: Obj, screenId: string): Map<string, Obj> {
+    const out = new Map<string, Obj>();
+    walkNodes(def, ({ screenId: at, node }) => { if (at === screenId && typeof node.id === 'string') out.set(node.id, node); });
     return out;
 }
 
@@ -89,9 +89,22 @@ function readSettings(args: Obj, mode: Mode): { settings: Obj } | SpecProblem {
     return { settings };
 }
 
+function fileControl(node: Obj | undefined, picker: boolean): boolean {
+    const props = isObject(node?.props) ? node.props : {};
+    if (picker) return node?.type === 'file_dropzone' && (props.process ?? 'collect') === 'collect';
+    return node?.type === 'file_batch_queue' && props.allowDownload !== false && props.downloadMode === 'originals';
+}
+
 /** The first step that names a part the screen does not have, as the problem to say. */
-function missingNode(journey: ProbeStep[], ids: Set<string>): SpecProblem | null {
+function missingNode(journey: ProbeStep[], ids: Map<string, Obj>): SpecProblem | null {
     for (const [i, s] of journey.entries()) {
+        if ('pickFiles' in s || 'download' in s) {
+            const node = 'pickFiles' in s ? s.pickFiles : s.download;
+            if (!fileControl(ids.get(node), 'pickFiles' in s)) {
+                return bad('Choose a local file picker in collect mode or a file queue with originals enabled.', 'studio_files.fixture_target', {});
+            }
+            continue;
+        }
         const node = 'click' in s ? s.click : ('fill' in s ? s.fill : null);
         if (node && !ids.has(node)) return bad(`journey[${i}] names the node "${node}", which is not on the screen.`, 'studio_tests.err_screen_node', { n: i + 1, node });
     }
@@ -110,7 +123,7 @@ export function checkScreenSpec(def: Obj, target: Obj, args: Obj, mode: Mode): C
     if ('error' in settings) return settings;
     const journey = readJourney(args.journey);
     if ('error' in journey) return journey;
-    const gone = missingNode(journey, nodeIdsOf(def, screenId));
+    const gone = missingNode(journey, nodesOf(def, screenId));
     if (gone) return gone;
     const expect = readExpect(args.expect, args.baseline !== true);
     if (!Array.isArray(expect)) return expect;

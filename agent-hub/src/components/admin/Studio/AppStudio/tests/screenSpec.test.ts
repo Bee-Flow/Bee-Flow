@@ -31,6 +31,15 @@ describe('the form of a screen test', () => {
         });
     });
 
+    it('preserves local selection and download assertions when saving a screen test', () => {
+        const journey = [{ pickFiles: 'files', files: ['one.txt', 'two.csv'] }, { download: 'queue', name: 'documents.zip' }];
+        const spec = { journey, expect: [{ path: 'dom.text', op: 'contains', value: 'two.csv' }] };
+        const form = screenFormOf('scr_1', spec);
+        expect(withScreenForm(spec, form)).toEqual({ spec });
+        form.journey[0].value = ' ';
+        expect(withScreenForm(spec, form)).toEqual({ missing: 'journey' });
+    });
+
     it('leaves the default window size and the unchecked comparisons out of the spec', () => {
         const out = withScreenForm({}, { ...FORM, as: '', shows: 'x' });
         expect(out).toEqual({ spec: { journey: [], expect: [{ path: 'dom.text', op: 'contains', value: 'x' }] } });

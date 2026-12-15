@@ -118,7 +118,7 @@ export function StepField({
                         disabled={disabled}
                         aria-label={label}
                     >
-                        {(fs.values || []).map((v) => <option key={String(v)} value={v}>{humanize(String(v))}</option>)}
+                        {(fs.values || []).map((v) => <option key={String(v)} value={v}>{text?.valueLabelKey ? t(text.valueLabelKey + '.' + v, humanize(String(v))) : humanize(String(v))}</option>)}
                     </select>
                 </FormField>
             );

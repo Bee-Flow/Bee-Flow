@@ -283,7 +283,7 @@ test('over MCP a call that lets a code event send data out is refused and not sa
     }
 });
 
-test('the builder and MCP save and read all version 6 run and source options without changing older definitions', async () => {
+test('the builder and MCP save and read all version 7 run and source options without changing older definitions', async () => {
     const { emptyDefinition } = require('./componentSpecs');
     const { canonicalizeAppDefinition } = require('./canonicalize');
     const { requiredSchemaVersion } = require('./schemaSince.mts');
@@ -311,7 +311,7 @@ test('the builder and MCP save and read all version 6 run and source options wit
         assert.ok(result.actionId, JSON.stringify(result));
         assert.equal(saves.length, 1);
         const stored = canonicalizeAppDefinition(saves[0][2]).def;
-        assert.equal(stored.schemaVersion, 6);
+        assert.equal(stored.schemaVersion, 7);
         Object.assign(definition, stored);
         const read = await call('app_get_action', { ids: [result.actionId] });
         assert.ifError(read.result.error);

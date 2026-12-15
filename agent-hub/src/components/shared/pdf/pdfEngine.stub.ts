@@ -10,3 +10,7 @@ export async function openPdf(_data: ArrayBuffer): Promise<PdfDocHandle> {
 }
 
 export const isRenderCancelled = (_err: unknown): boolean => false;
+
+export async function loadEngine(): Promise<typeof import('pdfjs-dist')> {
+    throw new Error('PDF analysis is unavailable in this environment');
+}

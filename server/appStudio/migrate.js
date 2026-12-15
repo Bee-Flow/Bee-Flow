@@ -64,6 +64,8 @@ const MIGRATIONS = Object.freeze([
     { from: 4, to: 5, run: (def) => def },
     // v5 → v6 adds optional analysis steps and a result component.
     { from: 5, to: 6, run: (def) => def },
+    // Browser file tools are opt-in. The shape of existing apps is unchanged.
+    { from: 6, to: 7, run: (def) => def },
 ]);
 
 /**

@@ -514,6 +514,7 @@ builder with a prompt prefilled, so you can adapt it by describing the changes.
 ## Where to next
 
 - [Layout and look](./apps-look.md) — spans per screen size, style settings, themes, fonts, the shell, your own stylesheet.
+- [Review files on this device](./apps-local-files.md) — local file queues, PDF review, recognition and ZIP downloads.
 - [More components](./apps-components.md) — accordion, wizard, gauge, tree and more, chart types, paging.
 - [Logic and steps](./apps-logic.md) — control flow, code, web-service calls, variables, triggers in the app.
 - [Data in apps](./apps-data.md) — richer reads, field types and rules, access per operation and per column.

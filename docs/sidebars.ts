@@ -124,6 +124,7 @@ const sidebars: SidebarsConfig = {
             'studio/apps',
             'studio/apps-look',
             'studio/apps-components',
+            'studio/apps-local-files',
             'studio/apps-logic',
             'studio/apps-code',
             'studio/apps-data',

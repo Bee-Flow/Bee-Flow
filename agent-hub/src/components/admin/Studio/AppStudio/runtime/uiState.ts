@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { QueueSummary } from './localFiles/types';
 import type { ReportFilter } from './reportClauses';
 
 /**
@@ -24,6 +25,8 @@ import type { ReportFilter } from './reportClauses';
 export type UiStateName = 'activeTab' | 'open' | 'selection';
 
 export interface UiScope {
+    /** Counts only. File names, bytes and detected text never go into the automatic UI scope. */
+    files?: Readonly<Record<string, QueueSummary>>;
     tabs: Readonly<Record<string, { active: unknown }>>;
     modals: Readonly<Record<string, { open: boolean }>>;
     selection: Readonly<Record<string, readonly unknown[]>>;
@@ -192,6 +195,11 @@ export class UiStore {
             if (state === 'open' && value) break;
         }
     };
+
+    publishFileSummary(name: string, value: QueueSummary) {
+        this.snapshot = { ...this.snapshot, files: { ...this.snapshot.files, [name]: value } };
+        this.notify();
+    }
 
     /** The current `ui` scope (stable until something changes). */
     getUiSnapshot = (): UiScope => {

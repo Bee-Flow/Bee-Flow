@@ -1,5 +1,18 @@
 {
   "translations": {
+    "studio_spec_hints.file_dropzone.workspace": "Gebruik dezelfde naam bij alle gekoppelde onderdelen en acties. Begin met een letter en gebruik letters, cijfers of onderstrepingstekens.",
+    "studio_spec_hints.file_batch_queue.workspace": "Gebruik dezelfde naam bij alle gekoppelde onderdelen en acties. Begin met een letter en gebruik letters, cijfers of onderstrepingstekens.",
+    "studio_spec_hints.pdf_redaction_editor.workspace": "Gebruik dezelfde naam bij alle gekoppelde onderdelen en acties. Begin met een letter en gebruik letters, cijfers of onderstrepingstekens.",
+    "studio_spec_hints.file_dropzone.accept": "Scheid extensies of MIME-typen met komma’s. Gebruik * voor alle typen.",
+    "studio_spec_hints.file_dropzone.language": "Kies de taal van de gescande tekst.",
+    "studio_spec_hints.file_dropzone.scanMode": "Automatisch controleert scans en pagina’s zonder tekst. Kies elke pagina voor gemengde inhoud.",
+    "studio_spec_hints.file_dropzone.contacts": "Markeer mogelijke e-mailadressen, webadressen en telefoonnummers voor controle.",
+    "studio_spec_hints.file_dropzone.terms": "Letterlijke termen gescheiden door komma’s of nieuwe regels, of een lijst met teksten.",
+    "studio_spec_hints.file_dropzone.regions": "Lijst met x, y, width en height als fracties vanaf linksboven. Beperk met page (vanaf 1) of anchor.",
+    "studio_spec_hints.file_batch_queue.allowDownload": "Bied één ZIP-download voor deze wachtrij aan.",
+    "studio_spec_hints.file_batch_queue.downloadMode": "Originelen vereisen bevestiging en zijn alleen beschikbaar bij verzamelen.",
+    "studio_spec_hints.pdf_redaction_editor.allowTemplates": "Bewaar en gebruik handmatig gemarkeerde gebieden binnen deze sessie.",
+    "studio_spec_hints.pdf_redaction_editor.showText": "Toon paginatekst en posities op dit apparaat.",
     "studio_spec_hints.stat.captionSegments": "Vervangt het onderschrift: delen van één regel, elk in de kleur van zijn toon."
   },
   "sameAsEnglish": []
