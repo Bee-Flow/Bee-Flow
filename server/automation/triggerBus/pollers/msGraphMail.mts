@@ -8,10 +8,8 @@
  * notifications on items in shared or delegated folders", Create subscription,
  * Graph v1.0). Bee Flow acts with the user's own delegated token, so a shared
  * mailbox is read on the polling tick instead: the inbox, newest first, since
- * the cursor. The same poller also serves an own-mailbox subscription that
- * fell back to polling (no PUBLIC_BASE_URL, or Graph refused or let lapse the
- * subscription); while one is live, the push owns the inbox and this poller
- * reads nothing.
+ * the cursor. For automation inboxes it also checks for gaps when Graph
+ * notifications are enabled. Push and poll share a per-subscription receipt.
  *
  * Access is checked at every tick, never cached: the connection's scopes, then
  * Graph itself (Full Access). A refusal throws, so the polling pass escalates
@@ -58,6 +56,7 @@ interface MsSessionLike {
 }
 
 export interface PolledSub {
+    automationId?: string | null;
     id: string;
     userId: string;
     lastCursor?: string | null;
@@ -141,12 +140,9 @@ const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
 export function createMsGraphPollers(ctx: MsGraphPollerCtx) {
     return {
         'mail.new': async (sub: PolledSub, session: unknown) => {
-            // The own inbox with a live Graph subscription: the push delivers each mail. This row
-            // still reaches the poller (a webhook row is due for the crash-recovery poll), and
-            // reading the inbox here as well would start the automation twice for one mail. The
-            // cursor is dropped, so polling that resumes after the subscription lapsed anchors at
-            // the newest mail instead of replaying what the push already fired.
-            if (hasLivePush(sub, Date.now())) {
+            // Cowork feeds use a different handoff, without automation receipts.
+            // Preserve their push-only behaviour while a subscription is live.
+            if (!sub.automationId && hasLivePush(sub, Date.now())) {
                 if (sub.lastCursor) await ctx.store().updateSubscription(sub.id, { lastCursor: null });
                 return [];
             }

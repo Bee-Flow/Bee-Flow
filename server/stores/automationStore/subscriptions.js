@@ -176,8 +176,9 @@ async function deleteSubscriptionsForAutomation(automationId, keep = [], client)
  *  2. mode='webhook'  → poll as crash-recovery when last_push_at is stale
  *                       (push pipeline may be down — connector crashed,
  *                        AppAPI events_listener silently dropped, etc.).
- *     Healthy webhook subs are skipped entirely; this only kicks in
- *     after `webhookStaleMs` of silence.
+ *     Nextcloud Mail and Outlook automations also reconcile at that
+ *     interval after a successful push. A newer push may hide a gap.
+ *     Per-source receipts suppress overlapping deliveries.
  * A subscription that keeps failing (an expired sign-in until its owner
  * reconnects) is due at the longer interval $4: every tick it would only ask
  * the provider again with credentials that were just refused and log the same
@@ -210,7 +211,8 @@ const POLLING_SUBSCRIPTIONS_SQL = `${CURRENT_SOURCES}
           AND (s.mode = 'polling' OR (
               s.mode = 'webhook'
               AND (s.last_push_at IS NULL OR s.last_push_at < NOW() - ($2::bigint * INTERVAL '1 millisecond')
-                   OR (s.provider = 'nextcloud' AND s.event_type = 'mail.new'
+                   OR ((s.provider = 'nextcloud' OR (s.provider = 'msgraph' AND s.automation_id IS NOT NULL))
+                       AND s.event_type = 'mail.new'
                        AND (s.last_polled_at IS NULL OR s.last_polled_at < NOW() - ($2::bigint * INTERVAL '1 millisecond'))))
           ))
           AND (s.last_polled_at IS NULL OR s.last_polled_at < NOW() - (

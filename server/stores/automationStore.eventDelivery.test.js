@@ -265,3 +265,41 @@ test('Graph and Gmail suppress the same new mail, while legitimate repeated chan
         assert.deepEqual(await deliver(), { queued: sub === drive ? 1 : 0 });
     }
 });
+
+test('a live Outlook inbox fills a missed push without repeating delivered mail', { skip: !enabled }, async t => {
+    const { createMsGraphPollers } = require('../automation/triggerBus/pollers/msGraphMail.mts');
+    const { stagePoll } = require('../automation/triggerBus/pollBatch.mts');
+    const initial = JSON.stringify({ t: '2026-11-01T09:00:00Z', ids: [], m: 'own' });
+    const s = await stream(t, { provider: 'msgraph', filter: null, mode: 'webhook', lastCursor: initial,
+        externalRef: randomUUID(), expiresAt: new Date(Date.now() + 30 * 60_000) });
+    const notification = { mailbox: 'me', resourceData: { id: 'delivered' } };
+    assert.deepEqual(await store.commitEventBatch(s, null, [notification], 'push'), { queued: 1 });
+    const [pushed] = await store.claimEventDeliveries(1);
+    const args = argsFor(pushed);
+    assert.ok(await store.createRun(args));
+    assert.ok(await store.releaseAutomation(s.automationId, args.eventLease.marker, { lastStatus: 'success' }));
+    const [due] = await store.getPollingSubscriptions();
+    assert.equal(due?.id, s.id);
+    assert.ok(due.lastPushAt);
+    assert.equal(due.lastCursor, initial);
+    const staged = stagePoll(due, store.getSubscription);
+    const inbox = [{ id: 'missing', receivedDateTime: '2026-11-01T09:01:00Z' },
+        { id: 'delivered', receivedDateTime: '2026-11-01T09:02:00Z' }];
+    const poll = createMsGraphPollers({
+        store: () => staged.store,
+        microsoftSession: async () => ({ accessToken: 'inert', oauthProvider: 'microsoft' }),
+        msGraphClient: () => ({ graphFetch: async () => ({ value: inbox }) }),
+    })['mail.new'];
+    const found = await poll(due, {});
+    assert.deepEqual(found.map(e => e.resourceData.id), ['missing', 'delivered']);
+    assert.deepEqual(await store.commitEventBatch(due, staged.cursor(), found), { queued: 1 });
+    const [recovered] = await store.claimEventDeliveries(2);
+    assert.equal(store.openEventDelivery(recovered).resourceData.id, 'missing');
+    assert.deepEqual(JSON.parse((await store.getSubscription(s.id)).lastCursor).ids, ['delivered']);
+    const run = argsFor(recovered);
+    assert.ok(await store.createRun(run));
+    assert.ok(await store.releaseAutomation(s.automationId, run.eventLease.marker, { lastStatus: 'success' }));
+    assert.deepEqual(await store.getPollingSubscriptions(), []);
+    assert.deepEqual(await store.commitEventBatch(s, null, [notification], 'push'), { queued: 0 });
+    assert.equal((await runs(s)).length, 2);
+});

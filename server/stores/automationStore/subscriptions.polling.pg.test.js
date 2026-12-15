@@ -148,3 +148,14 @@ test('Nextcloud Mail reconciles gaps even when newer pushes keep arriving', asyn
     await pg.exec("UPDATE automation_event_subscriptions SET provider = 'nextcloud'");
     assert.deepStrictEqual(await due(), ['0', '3']);
 });
+
+test('active Outlook automations reconcile a missing push without polling healthy inboxes every minute', async () => {
+    for (const [i, minutes] of [null, 1, 14, 16].entries()) {
+        await seed(String(i), { mode: 'webhook', pushedMinutesAgo: 1, polledMinutesAgo: minutes });
+    }
+    await pg.exec(`INSERT INTO automations VALUES ('a', 'u', 'org', TRUE, FALSE, NULL);
+        UPDATE automation_event_subscriptions SET automation_id = 'a', cowork_schedule_id = NULL, provider = 'msgraph'`);
+    await seed('separate', { mode: 'webhook', pushedMinutesAgo: 1 });
+    await pg.exec("UPDATE automation_event_subscriptions SET provider = 'msgraph' WHERE id = 'separate'");
+    assert.deepStrictEqual(await due(), ['0', '3']);
+});

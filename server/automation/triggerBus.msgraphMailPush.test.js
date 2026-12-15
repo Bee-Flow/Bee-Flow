@@ -2,14 +2,9 @@
 'use strict';
 
 /**
- * Own Outlook inbox, "New email", with a live Graph subscription: one mail,
- * one run. The push (routes/automation/events.js → dispatchEvent) and the
- * polling pass both reach this row: the Graph route does not stamp
- * lastPushAt, so a webhook row is due for the crash-recovery poll on every
- * tick (stores/automationStore/subscriptions.polling.pg.test.js, the
- * never-pushed webhook row). The poller must leave the mail to the push.
- * Without a live subscription (never created, or expired) the poller is the
- * only path and fires it.
+ * Outlook pushes reach the automation immediately. A later recovery pass
+ * must still be able to find a missed delivery. The durable cross-channel
+ * receipt is exercised in automationStore.eventDelivery.test.js.
  *
  * Run: node --test automation/triggerBus.msgraphMailPush.test.js
  */
@@ -27,7 +22,8 @@ const automationStore = require('../stores/automationStore'); // the testkit's s
 const store = {
     ...automationStore,
     commitEventBatch: require('../testUtils/observedPoll.mts').observePoll(triggerBus.dispatchToSubscription),
-    getPollingSubscriptions: async () => SUBS,
+    // The due query itself (including the interval) runs in subscriptions.polling.pg.test.js.
+    getPollingSubscriptions: async () => SUBS.filter(row => !('lastPolledAt' in row)),
     incrementSubscriptionFailures: async () => ({ consecutiveFailures: 1, errorNotifiedAt: null }),
     resetSubscriptionFailures: async () => {},
 };
@@ -74,8 +70,10 @@ const pushM1 = () => triggerBus.dispatchEvent({
     payload: { subscriptionId: 'graph-1', changeType: 'created', resource: "Users('x')/Messages('M1')", resourceData: { id: 'M1' }, mailbox: 'me' },
 });
 
-test('a live subscription: the push runs the automation once and the polling pass does not run it again', async () => {
-    SUBS.push(ownInboxRow({ externalRef: 'graph-1', expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() }));
+test('a recently reconciled live inbox delivers immediately and is not polled again on the next tick', async () => {
+    const now = new Date().toISOString();
+    SUBS.push({ ...ownInboxRow({ externalRef: 'graph-1', expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() }),
+        lastPushAt: now, lastPolledAt: now });
     await pushM1();
     await tick();
     assert.deepStrictEqual(dispatchedRuns, ['auto-orgA'], 'the push runs it');
@@ -86,10 +84,15 @@ test('a live subscription: the push runs the automation once and the polling pas
     assert.deepStrictEqual(graphUrls, [], 'the inbox is not read while the push delivers');
 });
 
-test('the cursor of a row the push serves is dropped, so polling that resumes later anchors anew instead of replaying pushed mail', async () => {
+test('a due inbox still finds missed mail during a live Graph subscription and keeps its new cursor', async () => {
     SUBS.push(ownInboxRow({ externalRef: 'graph-1', expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() }));
     await triggerBus.runPollingPass();
-    assert.ok(subscriptionUpdates.some((u) => u.id === 'sub-orgA' && u.patch.lastCursor === null));
+    await tick();
+    assert.deepStrictEqual(dispatchedRuns, ['auto-orgA']);
+    assert.ok(subscriptionUpdates.some(u => u.patch.lastCursor && JSON.parse(u.patch.lastCursor).ids[0] === 'M1'));
+    await triggerBus.runPollingPass();
+    await tick();
+    assert.deepStrictEqual(dispatchedRuns, ['auto-orgA']);
 });
 
 test('no live subscription (refused, or expired): the polling pass is the path and runs it once', async () => {
