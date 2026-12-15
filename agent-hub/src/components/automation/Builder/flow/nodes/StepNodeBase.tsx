@@ -193,7 +193,7 @@ export default function StepNodeBase({
             />
             <Handle type="target" position={Position.Left} className={handleClass} style={{ left: -6 }} />
             <SourcePorts branchHandles={branchHandles} handleClass={handleClass} far={far} familyColor={familyColor} sourceConnectable={sourceConnectable} />
-            {bottomPort && nodeId && (
+            {(bottomPort || portsRow) && nodeId && (
                 <ToolPort bottomPort={bottomPort} nodeId={nodeId} far={far} familyColor={familyColor} portsRow={portsRow} />
             )}
             <StepActionToolbar

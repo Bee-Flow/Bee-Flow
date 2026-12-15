@@ -80,7 +80,7 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
             <span className="inline-flex items-center gap-1">
                 <NodeChip title={t('automations.trigger_node.tool_name', 'Tool name')}><span className="font-mono">{truncate(toolName, 22)}</span></NodeChip>
                 {names.slice(0, 3).map((n) => (
-                    <NodeChip key={n} title={required.includes(n) ? `${n} (required)` : n}>
+                    <NodeChip key={n} title={required.includes(n) ? `${n} (${t('automation_canvas.param_required', 'required')})` : n}>
                         {n}{required.includes(n) ? '*' : ''}
                     </NodeChip>
                 ))}
@@ -144,7 +144,7 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
             onMouseDown={(e) => e.stopPropagation()}
             aria-label={t('automations.trigger_node.diagnose', 'Diagnose')}
             title={t('automations.trigger_node.probe_the_trigger_pipeline_subscription_credentials', 'Probe the trigger pipeline (subscription, credentials, filter match)')}
-            className="nodrag nopan size-6 rounded-md flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="nodrag nopan size-6 rounded-md flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
         >
             <Stethoscope size={14} aria-hidden />
         </button>
