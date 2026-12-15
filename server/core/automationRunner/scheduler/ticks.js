@@ -154,8 +154,8 @@ async function processDueAutomations({ waitForRuns = true } = {}) {
 const {
     processPollingAndRenewals,
     processRunRetention,
-    processDatatableRetention,
-    processQueuedFormWork,
+    processPrivacyRetention,
+    processQueuedFormWork, processQueuedWork,
     processNotificationDigest,
     NOTIFICATION_DIGEST_INTERVAL_MS,
 } = require('./passes');
@@ -236,18 +236,18 @@ async function start() {
     // The meeting-notes passes (Talk, Google Meet, Teams, the transcription
     // reaper) start from their own boot phase: core/meetingNotes/backgroundTicks.mts.
     const retentionTick = nonOverlapping(moduleGatedTick('automation', processRunRetention, 'processRunRetention'), 'processRunRetention');
-    const datatableRetentionTick = nonOverlapping(processDatatableRetention, 'processDatatableRetention');
+    const privacyRetentionTick = nonOverlapping(processPrivacyRetention, 'processPrivacyRetention');
     const digestTick = nonOverlapping(moduleGatedTick('automation', processNotificationDigest, 'processNotificationDigest'), 'processNotificationDigest');
-    const formQueueTick = nonOverlapping(moduleGatedTick('automation', processQueuedFormWork, 'processQueuedFormWork'), 'processQueuedFormWork');
+    const queueTick = nonOverlapping(moduleGatedTick('automation', processQueuedWork, 'processQueuedWork'), 'processQueuedWork');
     _tickHandles.push(setInterval(dueTick, RUNNER_INTERVAL_MS).unref());
     _tickHandles.push(setInterval(pollingTick, POLLING_INTERVAL_MS).unref());
     _tickHandles.push(setInterval(reapTick, REAPER_INTERVAL_MS).unref());
     // §WS3.1 — run-history retention. Hourly is plenty (it batch-drains a
     // platform-wide age window); the job no-ops when retention is disabled.
     _tickHandles.push(setInterval(retentionTick, RETENTION_INTERVAL_MS).unref());
-    _tickHandles.push(setInterval(datatableRetentionTick, RETENTION_INTERVAL_MS).unref());
+    _tickHandles.push(setInterval(privacyRetentionTick, RETENTION_INTERVAL_MS).unref());
     _tickHandles.push(setInterval(digestTick, NOTIFICATION_DIGEST_INTERVAL_MS).unref());
-    _tickHandles.push(setInterval(formQueueTick, REAPER_INTERVAL_MS).unref());
+    _tickHandles.push(setInterval(queueTick, REAPER_INTERVAL_MS).unref());
     // Boot kickoffs. The first interval fire is a whole period away, and for
     // retention that period is an HOUR — longer than plenty of pods live, so
     // this timeout is the only retention pass a short-lived replica ever runs.
@@ -261,7 +261,7 @@ async function start() {
     // Their handles go into _tickHandles too, so a SIGTERM inside the first
     // minute cancels the pending sweep instead of racing it. stop() needs no
     // special case for them: Node's clearInterval IS clearTimeout.
-    for (const [fn, delay] of /** @type {Array<[() => any, number]>} */ ([[dueTick, 10_000], [reapTick, 15_000], [formQueueTick, 20_000], [retentionTick, 60_000], [datatableRetentionTick, 90_000]])) {
+    for (const [fn, delay] of /** @type {Array<[() => any, number]>} */ ([[dueTick, 10_000], [reapTick, 15_000], [queueTick, 20_000], [retentionTick, 60_000], [privacyRetentionTick, 90_000]])) {
         const t = setTimeout(fn, delay);
         t.unref?.();
         _tickHandles.push(t);
@@ -290,10 +290,16 @@ async function stop({ timeoutMs = 25_000 } = {}) {
     } catch (e) {
         log.warn('[AutomationRunner] form-queue hand-back failed:', e.message);
     }
+    let pendingEvents = () => 0;
+    try {
+        const queue = runnerPort('eventQueue');
+        await queue.stop();
+        pendingEvents = queue.active;
+    } catch { log.warn('[AutomationRunner] event lease release failed'); }
     const deadline = Date.now() + Math.max(0, timeoutMs);
     // A scheduled run may still be checking its owner or writing its
     // terminal status, outside ACTIVE_RUNS. It counts until that finishes.
-    const outstanding = () => Math.max(ACTIVE_RUNS.size, schedulePool.active);
+    const outstanding = () => Math.max(ACTIVE_RUNS.size, schedulePool.active, pendingEvents());
     while (outstanding() > 0 && Date.now() < deadline) {
         log.info(`[AutomationRunner] draining — ${outstanding()} run(s) still in flight…`);
         await new Promise(r => setTimeout(r, 500));

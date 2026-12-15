@@ -152,7 +152,7 @@ function acquireRunMarker(automationId, triggerKind, opts) {
     return heartbeat.acquireRunMarker(RUN_DEPS, automationId, triggerKind, opts);
 }
 
-async function executeAutomation(automation, /** @type {ExecuteOptions} */ { triggerKind = 'manual', triggerPayload = null, triggerHeaders = null, mode = 'live', handoff = null, formLease = null, webhookAdmission = null, parentRunId = null, rootRunId = null, onRunCreated = null, onRunFinished = null, onDryRunStep, replayState = null, replayGaps = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, loopVars = null, stepRecord = null, schedule = null, isTest = false, startRequestId = null, startedByUserId = null, callerAgentId = null, callerConversationId = null, lockedConnectionsMode = null, harness = null, partial = null, origin = null, pausesRequested = false, profileOverride = null, markerClaimed = false } = {}) {
+async function executeAutomation(automation, /** @type {ExecuteOptions} */ { triggerKind = 'manual', triggerPayload = null, triggerHeaders = null, mode = 'live', handoff = null, formLease = null, eventLease = null, webhookAdmission = null, parentRunId = null, rootRunId = null, onRunCreated = null, onRunFinished = null, onDryRunStep, replayState = null, replayGaps = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, loopVars = null, stepRecord = null, schedule = null, isTest = false, startRequestId = null, startedByUserId = null, callerAgentId = null, callerConversationId = null, lockedConnectionsMode = null, harness = null, partial = null, origin = null, pausesRequested = false, profileOverride = null, markerClaimed = false } = {}) {
     const startedAt = Date.now();
     // ── Live or working copy (handoff 5) ── decided once, here, for every
     // caller (runSetup.selectRunCopy). From this line on `automation` is the
@@ -198,6 +198,12 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     }
     triggerPayload = resolveTriggerPayload({ trigger: enteredTrigger, triggerPayload, triggerKind, mode: effectiveMode });
 
+    // A serial event reserves its running slot in the transaction accepting
+    // the event. A competing trigger cannot make an admitted event time out
+    // waiting for its slot. Explicitly parallel runs use the ordinary path.
+    const eventMarker = eventLease && runPolicy.concurrency !== 'parallel'
+        ? `${engine.INSTANCE_ID}:event:${eventLease.claimId}:${eventLease.id}` : null;
+
     // Create a run row (queued → running).
     const run = await automationStore.createRun({
         automationId: automation.id,
@@ -221,6 +227,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
         runProfile: profile,
         ...(handoff ? { handoff } : {}),
         ...(formLease ? { formLease } : {}),
+        ...(eventLease ? { eventLease: { ...eventLease, marker: eventMarker } } : {}),
         ...(webhookAdmission ? { webhookAdmission } : {}),
     });
     if (!run) throw new HttpError(409, 'run_changed', 'This wait has ended or the automation changed. Reload the run.');
@@ -255,12 +262,12 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     const scheduleClaimed = markerClaimed && triggerKind === 'schedule';
     // A fresh run id separates successive acquisitions on this process.
     // The scheduler already stamped its own unique claim in the database.
-    const token = scheduleClaimed ? automation.runningInstanceId : `${engine.INSTANCE_ID}:${run.id}`;
+    const token = scheduleClaimed ? automation.runningInstanceId : eventMarker || `${engine.INSTANCE_ID}:${run.id}`;
     let ownership;
     try {
         ownership = await heartbeat.claimRunMarker(RUN_DEPS, {
             automation, run, runPolicy, triggerKind, effectiveMode, isResume, startedAt, emitLifecycle,
-            holdsMarker: profile.holdsMarker, markerClaimed: scheduleClaimed, token, signal: cancelSignal,
+            holdsMarker: profile.holdsMarker, markerClaimed: scheduleClaimed || !!eventMarker, token, signal: cancelSignal,
         });
     } catch (e) {
         log.error(`[AutomationRunner] Could not acquire run claim for ${automation.id}: ${/** @type {Error} */ (e).message}`);
@@ -352,6 +359,7 @@ module.exports = { runOrgFor, isManagedAutomation, disabledPassThroughBranch, re
  *   mode?: string,
  *   confirmFirstRun?: boolean,
  *   webhookAdmission?: import('../../usecases/automation/webhookReceive.mts').WebhookAdmission | null,
+ *   eventLease?: import('../../stores/automationStore/eventDeliveries').EventLease | null,
  *   formLease?: import('../../stores/automationStore/queuedForm.mts').FormLease | null,
  *   handoff?: import('../../stores/automationStore/runHandoff').Handoff | null,
  *   parentRunId?: string | null,

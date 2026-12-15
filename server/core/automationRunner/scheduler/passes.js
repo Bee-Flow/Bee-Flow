@@ -3,9 +3,9 @@
  * The runner's lock-guarded background passes (extracted from ./ticks.js,
  * which mounts them): event polling and subscription renewal, Talk
  * auto-record, Teams auto-import, run-history and datatable retention, the
- * notification digest and the queued form-work sweep.
+ * notification digest and the queued form and event sweeps.
  *
- * Every pass but the form-work sweep runs on at most one pod per tick: it
+ * Work queues use SKIP LOCKED. Each other pass runs on at most one pod: it
  * holds its own Postgres advisory lock (underAdvisoryLock) and backs off
  * cleanly when another pod owns it. Errors are logged, never thrown, so a
  * failing pass never ends the tick.
@@ -146,6 +146,21 @@ async function processDatatableRetention() {
     });
 }
 
+// Keep the same ungated hourly cadence, with independent error handling.
+// The delivery cleanup uses row locks and needs no session lock.
+async function processPrivacyRetention() {
+    await Promise.all([processDatatableRetention(), purgeExpiredEvents()]);
+}
+
+async function purgeExpiredEvents() {
+    try {
+        const count = await require('../../../stores/automationStore').purgeExpiredEventDeliveries();
+        if (count) log.warn(`[AutomationRunner] expired ${count} undelivered event(s)`);
+    } catch {
+        log.warn('[AutomationRunner] event cleanup failed');
+    }
+}
+
 // Automation notifications that wait: throttled messages bundled into one
 // "n more", and the daily summary (jobs/automationDigest.js, handoff 5).
 // Five minutes keeps a 17:00 summary within minutes of 17:00. One pod.
@@ -156,6 +171,17 @@ const NOTIFICATION_DIGEST_INTERVAL_MS = 5 * 60_000;
 // run started: the work is on the session row, and a lapsed lease means no
 // live pod holds it. Every pod sweeps — the claim is atomic (SKIP LOCKED), so
 // no lock is needed. See automation/formQueue.js.
+async function processQueuedWork() {
+    // Event recovery must make progress even when the polling leader is
+    // waiting on a provider. Each pod claims only work it can start now.
+    await Promise.all([processQueuedFormWork(), recoverEvents()]);
+}
+
+async function recoverEvents() {
+    try { await runnerPort('eventQueue').recoverPending(); }
+    catch { log.warn('[AutomationRunner] event-queue recovery failed'); }
+}
+
 async function processQueuedFormWork() {
     try {
         await runnerPort('formQueue').recoverPending();
@@ -175,8 +201,8 @@ module.exports = {
     processTalkAutoRecord,
     processTeamsAutoImport,
     processRunRetention,
-    processDatatableRetention,
-    processQueuedFormWork,
+    processDatatableRetention, processPrivacyRetention,
+    processQueuedFormWork, processQueuedWork,
     processNotificationDigest,
     NOTIFICATION_DIGEST_INTERVAL_MS,
 };

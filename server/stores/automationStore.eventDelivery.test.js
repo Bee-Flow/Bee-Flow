@@ -1,0 +1,157 @@
+'use strict';
+
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { startGuardedRun } = require('./automationStore/runHandoff');
+const { up } = require('../migrations/automation-event-deliveries-2026-12');
+const enabled = process.env.REQUIRE_POSTGRES === '1';
+let db, store;
+
+before(async () => {
+    if (!enabled) return;
+    process.env.MASTER_ENCRYPTION_KEY ||= randomUUID();
+    db = require('../db').pool;
+    store = require('./automationStore');
+    await store.initDB();
+    // Exercise both installation and replay, even with a warm schema ledger.
+    await up();
+    await up();
+});
+
+after(async () => { if (db) await db.end(); });
+
+async function stream(t, overrides = {}) {
+    const automationId = randomUUID();
+    const userId = randomUUID();
+    await db.query(`INSERT INTO automations(id, user_id, title, version, definition_json, is_active, is_draft)
+        VALUES ($1, $2, 'Delivery test', 1, '{}', TRUE, FALSE)`, [automationId, userId]);
+    t.after(() => db.query('DELETE FROM automations WHERE id = $1', [automationId]));
+    return store.createSubscription({
+        userId, automationId, provider: 'nextcloud', eventType: 'mail.new', triggerStepId: 'mail',
+        mode: 'polling', filter: { mailboxId: 22 }, ...overrides,
+    });
+}
+
+const rows = async s => (await db.query('SELECT * FROM automation_event_deliveries WHERE subscription_id = $1 ORDER BY id', [s.id])).rows;
+const runs = async s => (await db.query('SELECT * FROM automation_runs WHERE automation_id = $1', [s.automationId])).rows;
+const argsFor = job => ({
+    userId: job.source.userId, automationId: job.source.automationId, version: 1,
+    rootStepId: job.source.triggerStepId, triggerKind: 'app_event',
+    triggerPayload: store.openEventDelivery(job), eventLease: { ...job.lease, marker: 'test:' + job.lease.claimId },
+});
+
+test('a poll and a push competing for one cursor enqueue only the winning observation', { skip: !enabled }, async t => {
+    const s = await stream(t);
+    const message = { subject: 'private test subject', provider: 'other', event: 'ignored', messageId: 29 };
+    const outcomes = await Promise.all(Array.from({ length: 12 }, (_, i) =>
+        store.commitEventBatch(s, String(i), [message], i % 2 ? 'poll' : 'push')));
+    assert.equal(outcomes.filter(Boolean).length, 1);
+    const fresh = await store.getSubscription(s.id);
+    assert.equal(fresh.lastCursor, String(outcomes.findIndex(Boolean)));
+    const pending = await rows(s);
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].sealed_payload.includes(message.subject), false);
+    const [job] = await store.claimEventDeliveries(1);
+    assert.deepEqual(store.openEventDelivery(job), { ...message, provider: s.provider, event: s.eventType });
+    assert.throws(() => store.openEventDelivery({ ...job, source: { ...job.source, userId: randomUUID() } }));
+    assert.throws(() => store.openEventDelivery({ ...job, sealed: JSON.stringify(message) }));
+    assert.equal(await store.commitEventBatch(fresh, 'skip ahead', []), null, 'another poll cannot outrun a pending batch');
+});
+
+test('a lost cursor write or a failed run insert leaves recoverable work', { skip: !enabled }, async t => {
+    const s = await stream(t);
+    await assert.rejects(store.commitEventBatch(s, 'broken', [{ id: 1n }]));
+    assert.equal((await store.getSubscription(s.id)).lastCursor, null);
+    assert.equal((await rows(s)).length, 0);
+    assert.deepEqual(await store.commitEventBatch(s, 'a', [{ id: 1 }]), { queued: 1 });
+    const [job] = await store.claimEventDeliveries(1);
+    await assert.rejects(startGuardedRun(argsFor(job), async () => { throw new Error('insert failed'); }), /insert failed/);
+    assert.equal((await rows(s)).length, 1);
+    assert.equal((await runs(s)).length, 0);
+    await db.query("UPDATE automation_event_deliveries SET available_at = NOW() - INTERVAL '1 second' WHERE id = $1", [job.lease.id]);
+    assert.equal(await store.createRun(argsFor(job)), null, 'already expired before another claim');
+    assert.equal(await store.finishEventDelivery(job.lease, 'discard'), false, 'expired worker cannot discard the next attempt');
+    const [again] = await store.claimEventDeliveries(1);
+    assert.notEqual(again.lease.claimId, job.lease.claimId);
+    assert.equal(await store.finishEventDelivery(job.lease, 'discard'), false);
+    assert.equal(await store.createRun(argsFor(job)), null);
+    const started = await Promise.all(Array.from({ length: 12 }, () => store.createRun(argsFor(again))));
+    assert.equal(started.filter(Boolean).length, 1);
+    assert.equal((await rows(s)).length, 0);
+    assert.equal((await runs(s)).length, 1);
+    assert.equal(await store.finishEventDelivery(again.lease, 'retry'), false, 'a lost reply cannot duplicate the admitted run');
+});
+
+test('one head per subscription with ordered work, bounded retries and no double claim', { skip: !enabled }, async t => {
+    const [a, b] = await Promise.all([stream(t), stream(t)]);
+    await store.commitEventBatch(a, '4', [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }]);
+    await store.commitEventBatch(b, '1', [{ n: 9 }]);
+    const jobs = (await Promise.all(Array.from({ length: 8 }, () => store.claimEventDeliveries(4)))).flat();
+    assert.deepEqual(jobs.map(j => store.openEventDelivery(j).n).sort(), [1, 9]);
+    const head = jobs.find(j => j.source.id === a.id);
+    assert.equal(await store.finishEventDelivery(head.lease, 'retry'), true);
+    assert.deepEqual(await store.claimEventDeliveries(8), []);
+    await db.query('UPDATE automation_event_deliveries SET available_at = NOW() WHERE id = $1', [head.lease.id]);
+    for (const n of [1, 2, 3, 4]) {
+        const [job] = await store.claimEventDeliveries(1);
+        assert.equal(store.openEventDelivery(job).n, n);
+        const args = argsFor(job);
+        assert.ok(await store.createRun(args));
+        assert.deepEqual(await store.claimEventDeliveries(2), [], 'waiting events cannot take an occupied slot');
+        assert.equal(await store.releaseAutomation(a.automationId, args.eventLease.marker, { lastStatus: 'success' }), true);
+    }
+    assert.equal((await runs(a)).length, 4);
+});
+
+test('retired, paused, invalidated and changed sources never create a run', { skip: !enabled }, async t => {
+    const s = await stream(t);
+    for (const wrong of [{ userId: 'other' }, { automationId: 'other' }, { filter: null }, { eventType: 'other' },
+        { provider: 'other' }, { triggerStepId: null }, { organizationId: 'other' }, { lastCursor: 'changed' }]) {
+        assert.equal(await store.commitEventBatch({ ...s, ...wrong }, '1', [{}]), null);
+    }
+    await store.commitEventBatch(s, '2', [{ n: 2 }]);
+    const [job] = await store.claimEventDeliveries(1);
+    for (const forged of [{ userId: 'other' }, { version: 2 }, { rootStepId: 'other' },
+        { triggerKind: 'manual' }, { triggerPayload: { provider: 'nextcloud', event: 'other' } }]) {
+        assert.equal(await store.createRun({ ...argsFor(job), ...forged }), null);
+    }
+    await db.query('UPDATE automations SET is_active = FALSE WHERE id = $1', [s.automationId]);
+    assert.equal(await store.createRun(argsFor(job)), null);
+    await store.deleteSubscriptionsForAutomation(s.automationId);
+    assert.equal((await rows(s)).length, 0);
+    await db.query('UPDATE automations SET is_active = TRUE WHERE id = $1', [s.automationId]);
+    assert.equal(await store.createRun(argsFor(job)), null);
+    assert.equal((await runs(s)).length, 0);
+});
+
+test('a serial admission competes for the slot before consuming, while parallel execution stays available', { skip: !enabled }, async t => {
+    const s = await stream(t);
+    await store.commitEventBatch(s, '1', [{ id: 7 }]);
+    const [job] = await store.claimEventDeliveries(1);
+    const args = argsFor(job);
+    assert.ok(await store.markRunning(s.automationId, 'another-run'));
+    assert.equal(await store.createRun(args), null, 'busy serial slot leaves the event in the queue');
+    assert.equal((await rows(s)).length, 1);
+    assert.equal((await runs(s)).length, 0);
+    const parallel = { ...args, eventLease: { ...args.eventLease, marker: null } };
+    assert.equal(await store.createRun({ ...parallel, handoff: { kind: 'confirm', id: 'other' } }), null);
+    assert.equal(await store.createRun({ ...parallel, formLease: {} }), null);
+    assert.equal(await store.createRun({ ...parallel, webhookAdmission: {} }), null);
+    assert.equal(await store.createRun({ ...parallel, mode: 'dry_run' }), null);
+    assert.ok(await store.createRun(parallel));
+    assert.equal((await runs(s)).length, 1);
+    assert.equal(await store.releaseAutomation(s.automationId, 'another-run', { lastStatus: 'success' }), true);
+});
+
+test('retention expires even leased work, retaining new payloads during concurrent cleanup', { skip: !enabled }, async t => {
+    const s = await stream(t);
+    await store.commitEventBatch(s, '2', [{ id: 1 }, { id: 2 }]);
+    const [job] = await store.claimEventDeliveries(1);
+    await db.query("UPDATE automation_event_deliveries SET queued_at = NOW() - INTERVAL '25 hours' WHERE id = $1", [job.lease.id]);
+    assert.equal(await store.createRun(argsFor(job)), null);
+    const counts = await Promise.all([store.purgeExpiredEventDeliveries(), store.purgeExpiredEventDeliveries()]);
+    assert.equal(counts[0] + counts[1], 1);
+    const [fresh] = await store.claimEventDeliveries(1);
+    assert.equal(store.openEventDelivery(fresh).id, 2);
+});

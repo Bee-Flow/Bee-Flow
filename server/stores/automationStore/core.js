@@ -170,6 +170,7 @@ const MIGRATIONS = [
     'automation-form-delivery-2026-12',
     'automation-webhook-run-2026-12',
     'automation-run-step-skip-2026-12',
+    'automation-event-deliveries-2026-12',
 ];
 
 const initDB = makeStoreInit('AutomationStore', _initDB);

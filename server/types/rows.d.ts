@@ -450,6 +450,16 @@ declare namespace DbRow {
         step_id: string;
         updated_at: Date;
     }
+    /** Row of `automation_event_deliveries`. */
+    interface AutomationEventDeliveries {
+        attempts: number;
+        available_at: Date;
+        claim_id: string | null;
+        id: string;
+        queued_at: Date;
+        sealed_payload: string;
+        subscription_id: string;
+    }
     /** Row of `automation_event_subscriptions`. */
     interface AutomationEventSubscriptions {
         automation_id: string | null;

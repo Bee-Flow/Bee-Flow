@@ -49,6 +49,11 @@ registerRunnerPorts({
         /** @type {typeof import('./triggerBus').dispatchEvent} */ dispatchEvent: (...args) => triggerBus().dispatchEvent(...args),
         /** @type {typeof import('./triggerBus/filters').pickMatcher} */ pickMatcher: (...args) => require('./triggerBus/filters').pickMatcher(...args),
     },
+    eventQueue: {
+        recoverPending: () => require('./triggerBus/eventWorker').wake(),
+        active: () => require('./triggerBus/eventWorker').active(),
+        stop: () => require('./triggerBus/eventWorker').stop(),
+    },
     formQueue: {
         /** @type {typeof import('./formQueue').recoverPending} */ recoverPending: (...args) => formQueue().recoverPending(...args),
         /** @type {typeof import('./formQueue').stop} */ stop: (...args) => formQueue().stop(...args),

@@ -145,10 +145,9 @@ async function claimRunMarker(deps, { automation, run, runPolicy, triggerKind, e
     if (!holdsMarker) return { ownsMarker: false, skipped: false, row: null };
     const parallel = runPolicy.concurrency === 'parallel';
     let ownsMarker = effectiveMode === 'live';
-    // Only the scheduler's own claim (`markerClaimed`, set by the tick) stands in
-    // for the acquisition. The trigger KIND does not: a retry or a resume of a
-    // scheduled run carries 'schedule' too, with no claim behind it, and would
-    // otherwise own — and at its end release — a marker another run holds.
+    // Only an actual claim from the scheduler or serial event admission can
+    // stand in for acquisition. A retry retains the original trigger kind,
+    // but must never release another run's marker.
     if (!markerClaimed && effectiveMode === 'live') {
         // Event/webhook runs wait (bounded) for a busy automation instead of
         // being dropped — see acquireRunMarker. A resume never waits.

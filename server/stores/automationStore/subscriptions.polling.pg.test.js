@@ -41,6 +41,7 @@ before(async () => {
     await pg.exec(`CREATE TABLE automations (
         id TEXT PRIMARY KEY, user_id TEXT, organization_id TEXT, is_active BOOLEAN, is_draft BOOLEAN, deleted_at TIMESTAMPTZ
     );
+    CREATE TABLE automation_event_deliveries (subscription_id TEXT NOT NULL);
     CREATE TABLE automation_event_subscriptions (
         provider TEXT DEFAULT 'gmail', event_type TEXT DEFAULT 'mail.new', user_id TEXT DEFAULT 'u',
         cowork_schedule_id TEXT DEFAULT 'cowork', automation_id TEXT,
@@ -48,7 +49,7 @@ before(async () => {
         consecutive_failures INTEGER NOT NULL DEFAULT 0)`);
 });
 after(async () => { await pg.close(); });
-beforeEach(async () => { await pg.exec('TRUNCATE automation_event_subscriptions'); });
+beforeEach(async () => { await pg.exec('TRUNCATE automation_event_subscriptions, automation_event_deliveries'); });
 
 test('a healthy polling subscription is due after the poll interval, a never-polled one at once', async () => {
     await seed('new');
@@ -111,4 +112,13 @@ test('two bounded batches reach 500 due subscriptions without overlap', async ()
     const second = await due();
     assert.equal(second.length, 250);
     assert.equal(new Set([...first, ...second]).size, 500);
+});
+
+test('a pending batch waits without taking a polling slot from the next account', async () => {
+    await seed('alice');
+    await seed('bob');
+    await pg.query("INSERT INTO automation_event_deliveries VALUES ('alice')");
+    assert.deepStrictEqual(await due(), ['bob']);
+    await pg.exec('DELETE FROM automation_event_deliveries');
+    assert.deepStrictEqual(await due(), ['alice', 'bob']);
 });

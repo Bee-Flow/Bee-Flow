@@ -196,6 +196,7 @@ const POLLING_SUBSCRIPTIONS_SQL = `${CURRENT_SOURCES}
           AND (s.last_polled_at IS NULL OR s.last_polled_at < NOW() - (
               GREATEST($1::bigint, CASE WHEN s.consecutive_failures >= $3::int THEN $4::bigint ELSE 0 END) * INTERVAL '1 millisecond'))
           AND NOT ((s.provider || ':' || s.event_type) = ANY($6::text[]))
+          AND NOT EXISTS (SELECT 1 FROM automation_event_deliveries d WHERE d.subscription_id = s.id)
          ORDER BY s.last_polled_at ASC NULLS FIRST, s.id
          LIMIT $5::int`;
 
