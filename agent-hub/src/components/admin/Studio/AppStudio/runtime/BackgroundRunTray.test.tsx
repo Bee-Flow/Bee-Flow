@@ -110,6 +110,20 @@ describe('BackgroundRunTray', () => {
         expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
     });
 
+    it('offers one resume button for a committed step and no replay for an unknown result', async () => {
+        const sendResume = vi.fn(async () => ({ ok: true }));
+        const paused = (jobId: string, kind: string) => ({
+            status: 'running' as const, result: undefined, error: null, jobId, waiting: { kind, wakeAt: null },
+        });
+        render(<BackgroundRunTray appId="app1" sendResume={sendResume} actionState={{
+            a: paused('j1', 'checkpoint'), b: paused('j2', 'checkpoint_review'),
+        }} />);
+        expect(screen.getByText(/Check its result before starting again/)).toBeTruthy();
+        await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+        expect(sendResume).toHaveBeenCalledWith('app1', 'j1');
+        expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+    });
+
     it('a cancel the server did not take leaves the job as it was, with Cancel still there', async () => {
         const sendCancel = vi.fn(async () => false);
         const state: ActionState = { a: { status: 'running', result: undefined, error: null, jobId: 'j1', progress: progress({ executed: 2 }), waiting: { kind: null, wakeAt: null } } };

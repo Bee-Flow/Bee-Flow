@@ -43,11 +43,12 @@ function check(actions) {
 test('canonicalize keeps background / lockKey / progressVar, and a plain sequence is unchanged', () => {
     const lockKey = { kind: 'formula', expr: "'order:' + form.id" };
     const { def: definition } = canonicalizeAppDefinition(app({
-        act_main01: { kind: 'sequence', steps: [status('go'), gen], background: true, lockKey, progressVar: 'status' },
+        act_main01: { kind: 'sequence', steps: [status('go'), gen], background: true, recoverable: true, lockKey, progressVar: 'status' },
         act_plain1: { kind: 'sequence', steps: [gen] },
     }));
     const bg = definition.actions.act_main01;
     assert.equal(bg.background, true);
+    assert.equal(bg.recoverable, true);
     assert.deepEqual(bg.lockKey, lockKey);
     assert.equal(bg.progressVar, 'status');
     const plain = definition.actions.act_plain1;

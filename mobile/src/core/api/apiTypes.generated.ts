@@ -5627,6 +5627,8 @@ export interface ApiOperations {
     'POST /api/studio-apps/{id}/actions/jobs/{jobId}/resume': Op<{ id: string | number; jobId: string | number }, UndeclaredQuery, {
         payload?: unknown;
         token: string;
+    } | {
+        checkpoint: true;
     }>;
     'GET /api/studio-apps/{id}/actions/runs/{runId}': Op<{ id: string | number; runId: string | number }>;
     'POST /api/studio-apps/{id}/actions/{actionId}/background': Op<{ id: string | number; actionId: string | number }, {

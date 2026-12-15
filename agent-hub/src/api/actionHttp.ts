@@ -3,6 +3,7 @@
  * /step and /step/stream POSTs, and an attachment download. The callers own
  * what a status or a body means; this module only speaks to the server.
  */
+import { apiFetch } from './typedRequest';
 import { API_BASE, authFetch } from '../utils/helpers';
 
 /** The base URL of one app's action routes. */
@@ -108,4 +109,9 @@ export interface JobView {
 /** Cancel a job: a running one stops before its next step, one on hold ends at once. Answers the job. */
 export function cancelJob(appId: string | null, jobId: string): Promise<Response> {
     return authFetch(`${jobsUrl(appId, jobId)}/cancel`, { method: 'POST' });
+}
+
+/** Continue only from the last result the server committed. No caller-supplied payload. */
+export function resumeJob(appId: string, jobId: string): Promise<Response> {
+    return apiFetch('POST /api/studio-apps/{id}/actions/jobs/{jobId}/resume', { params: { id: appId, jobId }, body: { checkpoint: true } });
 }

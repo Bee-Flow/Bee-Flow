@@ -33,12 +33,29 @@ const notResumed = (status: number, code: Exclude<ResumeResult, { ok: true }>['c
 const NOT_FOUND = notResumed(404, 'not_found', 'Run not found');
 const ALREADY = notResumed(409, 'already_resumed', 'This run was already resumed.');
 
+function withinRecoveryWindow(row: ActionRunRow, state: Record<string, unknown>): boolean {
+    const ms = Number(state.recoveryMaxMs);
+    return state.checkpoint === 'saved' && (!ms || (row.pausedAt !== null && Date.parse(row.pausedAt) + ms > Date.now()));
+}
+
+function checkpointGate(row: ActionRunRow): ResumeResult | null {
+    return row.waitKind === 'checkpoint' && row.origin === 'background' && !!row.lockKey && !row.hasResumeToken
+        ? null : notResumed(409, 'wait_mismatch', 'This step cannot safely be repeated.');
+}
+
+function canSee(row: ActionRunRow | null, how: ResumeBy): row is ActionRunRow {
+    if (!row || !SERVER_RUN_ORIGINS.includes(row.origin)) return false;
+    if ('appId' in how && how.appId !== row.appId) return false;
+    return how.by !== 'checkpoint' || row.viewerUserId === how.userId;
+}
+
 /**
  * May `how` resume this paused row at all? The timer only once the wake time passed; server code
  * only for the wait it names; a token only in the hands of the starter or the owner, for the app
  * the request was gated on, and only when it is the row's token. Null: go on to the claim.
  */
 async function resumeGate(row: ActionRunRow, how: ResumeBy, deps: RunnerDeps): Promise<ResumeResult | null> {
+    if (how.by === 'checkpoint') return checkpointGate(row);
     if (how.by === 'timer') {
         const due = row.wakeAt ? Date.parse(row.wakeAt) : NaN;
         return Number.isFinite(due) && due <= deps.now() ? null : notResumed(409, 'not_due', 'This run is not due yet.');
@@ -61,7 +78,7 @@ function resumedJob(row: ActionRunRow, record: PausedRecord, how: ResumeBy, inpu
     const job = newJob(row.id, input, action, deps, limits);
     const left = limits.maxRunMs ? Math.max(0, limits.maxRunMs - record.run.activeMs) : 0;
     return {
-        ...job, w, actions: record.actions, deadline: limits.maxRunMs ? job.startedAt + left : 0, activeMs: record.run.activeMs, written: record.run.written,
+        ...job, w, resumeSeq: row.resumeSeq, actions: record.actions, deadline: limits.maxRunMs ? job.startedAt + left : 0, activeMs: record.run.activeMs, written: record.run.written,
         seenEffects: new Set(w.deferred.map(effectKey)),
         progress: { ...job.progress, executed: w.executed, message: typeof row.progress.message === 'string' ? row.progress.message : null },
     };
@@ -80,20 +97,25 @@ export async function resumeBackgroundRun(runId: string, how: ResumeBy, given: P
     if (isShuttingDown()) return notResumed(503, 'shutting_down', 'The server is restarting. Try again in a minute.');
     const store = deps.store();
     const row = await store.getRunById(runId);
-    if (!row || !SERVER_RUN_ORIGINS.includes(row.origin) || (how.by === 'token' && row.appId !== how.appId)) return NOT_FOUND;
+    if (!canSee(row, how)) return NOT_FOUND;
     if (row.status !== 'paused') return row.status === 'running' ? ALREADY : notResumed(409, 'not_paused', 'This run is not on hold.');
     const gated = await resumeGate(row, how, deps);
     if (gated) return gated;
     const peek = await store.pausedStateOf(row.id, row.resumeSeq);
     if (!peek) return ALREADY;
-    const before = readPausedRecord(peek);
+    if (how.by === 'checkpoint' && !withinRecoveryWindow(row, peek)) return NOT_FOUND;
+    return claimAndLaunch(row, how, readPausedRecord(peek), deps);
+}
+
+async function claimAndLaunch(row: ActionRunRow, how: ResumeBy, before: PausedRecord | null, deps: RunnerDeps): Promise<ResumeResult> {
+    const store = deps.store();
     const ctx = before ? unknownKindRefusal(before) ?? await deps.loadResumeContext(row, before.run) : null;
     const claimed = await store.claimResume(row.id, row.resumeSeq, deps.instanceId);
     if (!claimed) return ALREADY;
     // From here the row is `running` and this process owns it.
     const record = readPausedRecord(claimed.state);
     const job = ctx?.ok && record ? resumedJob(claimed.row, record, how, ctx.input, deps) : null;
-    if (!job) return endUnresumed(row, ctx && !ctx.ok ? ctx : null, record, deps);
+    if (!job) return endUnresumed(claimed.row, ctx && !ctx.ok ? ctx : null, record, deps);
     launch(job);
     return { ok: true, jobId: row.id };
 }
@@ -108,7 +130,7 @@ function unknownKindRefusal(record: PausedRecord): { ok: false; code: string; er
 async function endUnresumed(row: ActionRunRow, refused: { code: string; error: string } | null, record: PausedRecord | null, deps: RunnerDeps): Promise<ResumeResult> {
     const why = refused ?? { code: 'resume_lost', error: 'The run could not continue where it paused.' };
     await deps.store().finishRun(row.id, {
-        status: refused ? 'refused' : 'error', error: why.error, errorCode: why.code, durationMs: record ? record.run.activeMs : null,
+        resumeSeq: row.resumeSeq, status: refused ? 'refused' : 'error', error: why.error, errorCode: why.code, durationMs: record ? record.run.activeMs : null,
         stepCount: row.stepCount, truncated: true, endedBy: 'resume',
     });
     deps.log.info(`[StudioBackground] ${row.id} app=${row.appId} action=${row.actionId} not resumed (${why.code})`);

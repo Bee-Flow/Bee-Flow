@@ -28,6 +28,7 @@ import { activityWriter, trimToBytes, writtenVars } from './backgroundRunParts.m
 import { runsUnattended } from './triggers/unattendedPolicy.mts';
 import { triggerCtx } from './triggers/runTriggerCtx.mts';
 import type { JobView, RunnerDeps, StartInput } from './backgroundRunParts.mts';
+import { executeWithReceipt, tracked, versionedStep } from './backgroundRunCheckpoint.mts';
 import { webSearchOn } from './aiWebSearch.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -70,6 +71,7 @@ export type Job = {
     /** A resumed run: the milliseconds it ran before its pauses, and the variables it wrote before them. */
     activeMs: number; written: string[];
     cancelled: boolean; lastCancelPoll: number;
+    resumeSeq: number; lostStep: boolean; initialVars: Obj;
 };
 
 export function baseCtx(input: StartInput, w: WalkState, ownerActionId: string): Obj {
@@ -104,8 +106,13 @@ export function launch(job: Job): void {
     const { jobId, deps, input } = job;
     const promise = executeRun(job).catch(async (e) => {
         deps.log.error(`[StudioBackground] ${jobId} app=${input.app.id} action=${input.actionId} crashed (${(e as Error)?.name || 'error'})`);
-        try { await deps.store().finishRun(jobId, { status: 'error', error: 'The run stopped unexpectedly.', errorCode: 'internal', durationMs: activeMsOf(job) }); } catch { /* the sweep marks it interrupted */ }
-    }).finally(() => { registry.delete(jobId); running.delete(jobId); });
+        try {
+            if (tracked(job)) await interruptJob(job);
+            else await deps.store().finishRun(jobId, { status: 'error', error: 'The run stopped unexpectedly.', errorCode: 'internal', durationMs: activeMsOf(job), resumeSeq: job.resumeSeq });
+        } catch { /* the sweep marks it interrupted */ }
+    }).finally(() => {
+        if (running.get(jobId) === job) { registry.delete(jobId); running.delete(jobId); }
+    });
     registry.set(jobId, promise);
     running.set(jobId, job);
 }
@@ -124,6 +131,7 @@ export function newJob(jobId: string, input: StartInput, action: Obj, deps: Runn
         progressVar: readRunOptions(action).progressVar,
         progress: { stepIndex: null, kind: null, executed: 0, message: null, loop: null, waiting: null },
         lastWrite: 0, seenEffects: new Set(), activeMs: 0, written: [], cancelled: false, lastCancelPoll: 0,
+        resumeSeq: 0, lostStep: false, initialVars: {},
         actions: isObject(input.def.actions) ? input.def.actions : {},
     };
 }
@@ -134,7 +142,7 @@ async function writeProgress(job: Job, force: boolean): Promise<void> {
     const now = job.deps.now();
     if (!force && now - job.lastWrite < PROGRESS_EVERY_MS) return;
     job.lastWrite = now;
-    try { await job.deps.store().updateProgress(job.jobId, { ...job.progress }); } catch { /* progress is best effort */ }
+    try { await job.deps.store().updateProgress(job.jobId, { ...job.progress }, job.resumeSeq); } catch { /* progress is best effort */ }
 }
 
 /** A toast's text: its `messageExpr` worked out in the run's scope (since 3), else the literal `message`. */
@@ -220,7 +228,8 @@ async function executeFor(job: Job, step: Step, f: StepEvent, w: WalkState): Pro
     // The owner pays; the viewer who started the job is the actor of every
     // ledger row of this step, and the job's id is the run (usageAttribution.js).
     const attribution = { actorUserId: input.viewer.id || null, runId: job.jobId };
-    const res = await withUsageAttribution(attribution, () => deps.executeStep(input.app, input.model, step, ctx));
+    const res = await executeWithReceipt(job, f.path, () =>
+        withUsageAttribution(attribution, () => deps.executeStep(input.app, input.model, versionedStep(job, step), ctx)));
     deps.logUsage({
         user_id: input.app.userId, organization_id: input.app.organizationId || null, agent_id: input.app.id,
         agent_name: `App: ${input.app.name || 'Untitled app'}`, agent_type: 'studio_app',
@@ -235,6 +244,7 @@ function stopReason(job: Job, w: WalkState): string | null {
     const { limits, deps } = job;
     if (isShuttingDown()) return 'The server restarted while this ran.';
     if (job.cancelled) return CANCELLED;
+    if (job.lostStep) return 'The last step needs review.';
     if (job.deadline && deps.now() > job.deadline) {
         return `Stopped after ${Math.round(limits.maxRunMs / 1000)} s, the limit for a background run (${limitLabel(limits, 'maxRunMs')}).`;
     }
@@ -355,21 +365,22 @@ async function holdRun(job: Job, vars: Obj): Promise<string> {
     const run = { role: input.role, activeMs: activeMsOf(job), written: Object.keys(vars) };
     const kept = { walk: paused.state, actions: actionsSnapshot(job.actions, input.actionId) };
     const held = await store.pauseRun(jobId, {
+        resumeSeq: job.resumeSeq,
         state: { ...pausedRecord(kept, run, paused.request, plan) }, wakeAt: plan.wakeAt, ...waitOf(paused.request),
         progress: { ...job.progress, executed: w.executed, waiting: waitingLabel(paused.request), ...waitingForOf(paused.request) },
     });
     if (held) return 'paused';
     // Not put on hold: a cancel was asked while the step ran (or the row is no longer this job's).
     await releaseWait(job, paused.request, 'The run that asked was cancelled.');
-    await store.finishRun(jobId, { status: 'cancelled', error: CANCELLED, errorCode: 'cancelled', durationMs: activeMsOf(job), stepCount: w.executed, truncated: true, endedBy: 'user' });
+    await store.finishRun(jobId, { resumeSeq: job.resumeSeq, status: 'cancelled', error: CANCELLED, errorCode: 'cancelled', durationMs: activeMsOf(job), stepCount: w.executed, truncated: true, endedBy: 'user' });
     return 'cancelled';
 }
 
 async function executeRun(job: Job): Promise<void> {
     const { deps, input, jobId } = job;
     const store = deps.store();
-    const initialVars = { ...job.w.vars };
-    const beat = deps.setInterval(() => { store.heartbeat([jobId]).catch(() => {}); }, Math.max(1000, Math.floor(job.limits.staleMs / 3)));
+    job.initialVars = { ...job.w.vars };
+    const beat = deps.setInterval(() => { store.heartbeat([jobId], job.resumeSeq).catch(() => {}); }, Math.max(1000, Math.floor(job.limits.staleMs / 3)));
     // The run log writes its step rows onto the job's own row (no second row).
     const recorder = deps.runLog
         ? await startRun({
@@ -387,17 +398,27 @@ async function executeRun(job: Job): Promise<void> {
     const w = job.w;
     const view = outcomeView(w);
     const durationMs = activeMsOf(job);
-    const vars = writtenBy(job, initialVars);
+    const vars = writtenBy(job, job.initialVars);
     const effects = w.deferred.length ? w.deferred : null;
     const status = w.paused ? await holdRun(job, vars) : await endRun(job, { vars, effects, durationMs, result: view.result });
     deps.log.info(`[StudioBackground] ${jobId} app=${input.app.id} action=${input.actionId} ${status} in ${durationMs} ms (${w.executed} steps)`);
+}
+
+function shouldInterrupt(job: Job): boolean {
+    return tracked(job) && (job.lostStep || (isShuttingDown() && !!(job.w.stopped || job.w.failed)));
+}
+
+async function interruptJob(job: Job) {
+    await job.deps.store().markInterrupted([job.jobId], 'The run was interrupted before the next step.', job.resumeSeq);
+    return 'interrupted';
 }
 
 /** Write how a walk that did not pause ended, and answer the status. */
 async function endRun(job: Job, o: { vars: Obj; effects: Obj[] | null; durationMs: number; result: unknown }): Promise<string> {
     const { w, jobId } = job;
     const store = job.deps.store();
-    const base = { vars: o.vars, durationMs: o.durationMs, stepCount: w.executed };
+    const base = { vars: o.vars, durationMs: o.durationMs, stepCount: w.executed, resumeSeq: job.resumeSeq };
+    if (shouldInterrupt(job)) return interruptJob(job);
     if (w.failed && !job.cancelled) {
         await store.finishRun(jobId, {
             ...base, status: 'error', error: w.failed.error.slice(0, 1000), errorCode: w.failed.code ?? null,

@@ -115,6 +115,7 @@ const ACTION_SPECS = {
             steps: { type: 'steps', required: true },
             background: { type: 'boolean' },
             lockKey: { type: 'binding' },
+            recoverable: { type: 'boolean' },
             progressVar: { type: 'string', maxLen: 60 },
         },
     },

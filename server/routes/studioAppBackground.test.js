@@ -372,6 +372,8 @@ test('resume with a token: in the body, by the starter or the owner only, once; 
     waitWith = () => pauseUntilResumed({ tokenHash: hash });
     const app = await makeApp({ act_wait: WAITING });
     const jobId = await startOnHold(app);
+    assert.equal((await resume(app, jobId, { checkpoint: true })).status, 409, 'a checkpoint must never replace a token');
+    assert.equal((await resume(app, jobId, { checkpoint: true, payload: 1 })).status, 400, 'no invented result');
     const wrong = await resume(app, jobId, { token: newResumeToken().token });
     assert.equal(wrong.status, 403);
     assert.equal(wrong.body.code, 'token_invalid');
@@ -388,4 +390,28 @@ test('resume with a token: in the body, by the starter or the owner only, once; 
     const twice = await resume(app, jobId, { token });
     assert.equal(twice.status, 409);
     assert.equal(twice.body.code, 'not_paused');
+});
+
+test('checkpoint resume requires the starter, accepts no payload and only executes the remaining steps', async () => {
+    const { setShuttingDown } = require('../appStudio/backgroundRunJob.mts');
+    waitWith = () => { setShuttingDown(true); return { ok: true, result: { id: 'done' } }; };
+    const action = { ...LOCKED, recoverable: true, steps: [step('tbl_wait'), step('tbl_after')] };
+    const app = await makeApp({ act_batch: action });
+    const body = { formValues: { orderId: 'batch-1' } };
+    const started = await start(app, 'act_batch', body);
+    assert.equal(started.status, 202, started.text);
+    const { jobId } = started.body;
+    try {
+        await BG._settled(jobId);
+        assert.equal((await job(app, jobId)).body.waitKind, 'checkpoint');
+    } finally { BG._resetForTests(); }
+    assert.equal((await resume(app, jobId, { checkpoint: true }, OWNER)).status, 404);
+    assert.equal((await resume(app, jobId, { checkpoint: true, payload: 9 })).status, 400);
+    assert.equal((await resume(app, jobId, { checkpoint: true })).status, 202);
+    await BG._settled(jobId);
+    assert.equal((await job(app, jobId)).body.status, 'success');
+    assert.equal((await start(app, 'act_batch', body)).body.jobId, jobId);
+    assert.deepEqual(tables(), ['tbl_wait', 'tbl_after']);
+    const direct = await api.call('POST', `/api/studio-apps/${app.id}/actions/act_batch/step`, { user: VIEWER, body: { ...body, stepIndex: 0 } });
+    assert.equal(direct.body.code, 'background_required');
 });
