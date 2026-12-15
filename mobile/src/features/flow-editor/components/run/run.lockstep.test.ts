@@ -114,6 +114,10 @@ describe('computeRunFocus', () => {
         { runSteps: [{ stepId: 's1', status: 'error' }], definition: PINNED, runInFlight: true },
         { runSteps: [{ stepId: 'ghost', status: 'error' }], definition: PINNED },
         { runSteps: [{ stepId: 's1', status: 'success' }, { stepId: 's2', status: 'pinned' }, { stepId: 's6', status: 'skipped' }], definition: PINNED, runInFlight: true },
+        { runSteps: [{ stepId: 's1', status: 'skipped', skippedReason: 'synthetic_source' }], definition: PINNED, dryFinished: true },
+        { runSteps: [{ stepId: 's1', status: 'skipped', skippedReason: 'disabled' }], definition: PINNED, dryFinished: true },
+        { runSteps: [{ stepId: 's1', status: 'skipped', skippedReason: 'arrayref_unresolved', dataHidden: true }], definition: PINNED, dryFinished: true },
+        { runSteps: [{ stepId: 's1', status: 'skipped', output: { skipped: 'legacy' } }], definition: PINNED, dryFinished: true },
         // A finished dry run: a notice of its own ('dry_done'), unless something failed or is still going.
         { runSteps: [{ stepId: 's1', status: 'success' }, { stepId: 's2', status: 'skipped' }], definition: PINNED, dryFinished: true },
         { runSteps: [{ stepId: 's1', status: 'error' }], definition: PINNED, dryFinished: true },

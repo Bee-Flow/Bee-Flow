@@ -1,6 +1,7 @@
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { RunStepRecord } from '@/api/queries/automation/runs';
-import { skipGroupOfStep } from '@/components/shared/statusTokens';
+import { skippedAction } from '@/components/shared/statusTokens/statusTokens.helpers';
+export { skippedAction } from '@/components/shared/statusTokens/statusTokens.helpers';
 
 interface SkipInfo {
     title: string;
@@ -8,11 +9,6 @@ interface SkipInfo {
 }
 
 type RecordedStep = Pick<RunStepRecord, 'status' | 'skippedReason' | 'output' | 'dataHidden'>;
-
-export function skippedAction(step: RecordedStep): boolean {
-    return step.status === 'skipped' && !step.dataHidden && step.skippedReason !== 'knowledge_write_empty'
-        && skipGroupOfStep(step) === 'no_work';
-}
 
 const INFO: Record<string, (t: TranslateFn) => SkipInfo> = {
     list: t => ({

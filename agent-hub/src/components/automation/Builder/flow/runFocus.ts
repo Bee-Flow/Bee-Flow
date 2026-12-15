@@ -26,7 +26,7 @@
  * once, and makes `done > total` unrepresentable rather than merely unlikely.
  */
 
-import { skippedAction } from '../runs/stepSkip';
+import { skippedAction } from '@/components/shared/statusTokens/statusTokens.helpers';
 import { finalStepAttempts } from '../runs/stepAttempts';
 import type { RunPhaseName } from '../runs/runPhase';
 import type { RunRow } from './diagramPaneTypes';

@@ -50,36 +50,4 @@ export interface StatusToken {
     labelEn: string;
 }
 
-/**
- * What a skip MEANS, per reason code.
- *
- *   configured  the step never ran because someone switched it off. A
- *               configuration fact. Grey, always: colouring it would put
- *               every automation that has one disabled node permanently on
- *               amber, and a warning that is always on is not a warning.
- *   no_work     the step ran and had nothing to do — an empty summary, a
- *               source list that did not resolve, a column that is not
- *               there. An OUTCOME, and the one the run view should show in
- *               amber: it used to pass as a green success with an empty
- *               result, which is how an automation could report "done" for
- *               weeks while writing nothing.
- *   pinned      not a skip at all in the UI — the step was replaced by
- *               frozen data and gets its own status. Listed so this table
- *               covers every code the runner can emit.
- *
- * These are the codes `server/core/automationRunner/*` sets as
- * `skippedReason`; execCollections.js calls them "the stable code tests and
- * run-history facets match on", which is exactly what makes them safe to key
- * a colour off. The runner's English sentence on `output.skipped` is NOT
- * consulted — a colour decided by parsing prose breaks the first time the
- * sentence is reworded or translated.
- */
-export type SkipGroup = 'configured' | 'no_work' | 'pinned';
-
-/** A recorded run-step row, as much of it as this module reads. */
-export interface RunStepLike {
-    status?: string | null;
-    /** The runner's code. Legacy rows may not have one. */
-    skippedReason?: string | null;
-    output?: unknown;
-}
+export type { SkipGroup, RunStepLike } from './statusTokens.helpers';
