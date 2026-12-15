@@ -169,6 +169,28 @@ export function messagePage(rows: unknown[], query: string | undefined, limit: n
     return ordered.slice(0, limit);
 }
 
+function mailboxRequests(args: MailSearchArgs, ctx: Mailbox, filter: string, polling: boolean) {
+    const sync = (init: boolean) => () => ctx.fetch(api(ctx.baseUrl, `/mailboxes/${encodeURIComponent(String(args.mailboxId))}/sync`), {
+        method: 'POST',
+        headers: { ...baseHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            ids: !init && args.pollAfterId ? [args.pollAfterId] : [],
+            lastMessageTimestamp: null, init, sortOrder: 'newest',
+            ...(polling ? { view: 'singleton' } : { query: filter || undefined }),
+        }),
+    });
+    const params = new URLSearchParams({ mailboxId: String(args.mailboxId), limit: String(args.limit), view: 'singleton' });
+    if (filter) params.set('filter', filter);
+    const cacheRead = () => ctx.fetch(api(ctx.baseUrl, `/messages?${params}`), { headers: baseHeaders });
+    return { sync, cacheRead };
+}
+
+// Only a successful, complete, empty sync may fall back to the cached page.
+// Busy, failed and unrecognised responses carry information the caller needs.
+function emptySync(response: ReadResponse): boolean {
+    return response.ok && response.status !== 202 && messagesOf(response.body)?.length === 0;
+}
+
 /**
  * Searches one mailbox. Answers the last response, its body already read
  * (`body`, and `text()` again for the shared error mapping). Throws what the
@@ -183,18 +205,7 @@ export async function fetchMailSearch(
     const wait = opts.wait ?? sleep;
     const filter = toMailFilter(args.query);
     const polling = args.pollAfterId !== undefined;
-    const sync = (init: boolean) => () => ctx.fetch(api(ctx.baseUrl, `/mailboxes/${encodeURIComponent(String(args.mailboxId))}/sync`), {
-        method: 'POST',
-        headers: { ...baseHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            ids: !init && args.pollAfterId ? [args.pollAfterId] : [],
-            lastMessageTimestamp: null, init, sortOrder: 'newest',
-            ...(polling ? { view: 'singleton' } : { query: filter || undefined }),
-        }),
-    });
-    const params = new URLSearchParams({ mailboxId: String(args.mailboxId), limit: String(args.limit), view: 'singleton' });
-    if (filter) params.set('filter', filter);
-    const cacheRead = () => ctx.fetch(api(ctx.baseUrl, `/messages?${params}`), { headers: baseHeaders });
+    const { sync, cacheRead } = mailboxRequests(args, ctx, filter, polling);
     if (filter) {
         const cached = await retryWhileBusy(cacheRead, delays, wait);
         if (!isNotCached(cached)) return cached;
@@ -204,7 +215,7 @@ export async function fetchMailSearch(
     const cold = firstPage && isNotCached(initial);
     const synced = cold ? await retryWhileBusy(sync(true), delays, wait) : initial;
     // Older versions supply the messages here. Never hide a failed or malformed sync behind a stale cache.
-    if (!synced.ok || synced.status === 202 || messagesOf(synced.body)?.length !== 0) return synced;
+    if (!emptySync(synced)) return synced;
     // An empty incremental poll is authoritative. Reading the default page
     // here would throw away the anchor and could skip a pending change.
     if (polling && !cold) return synced;

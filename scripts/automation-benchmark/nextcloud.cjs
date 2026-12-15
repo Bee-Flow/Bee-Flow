@@ -125,7 +125,7 @@ async function files() {
     select('watch', 'nextcloud', '/Allowed');
     assert.deepEqual(await poll('watch', event), []);
     const before = Number(cursors.get('watch:' + event));
-    await write('Private/secret.txt', 'hidden');
+    await write('Private/draft.txt', 'hidden');
     assert.deepEqual(await poll('watch', event), []);
     assert.ok(Number(cursors.get('watch:' + event)) > before, 'position moved beyond the hidden-only page');
     await write('Private/confidential.txt', 'hidden');

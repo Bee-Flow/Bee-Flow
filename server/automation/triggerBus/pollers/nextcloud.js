@@ -73,7 +73,9 @@ const NC_ACTIVITY_CACHE_TTL_MS = 5_000;
 // Activity IDs are offsets, not times. An invalid page must leave the
 // position alone or the next poll might skip a row with a broken id.
 function numericId(value, minimum) {
-    const n = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+    // A positive safe integer has at most sixteen decimal digits.
+    const n = typeof value === 'string' && value.length > 0 && value.length <= 16 && !/[^0-9]/.test(value)
+        ? Number(value) : value;
     if (!Number.isSafeInteger(n) || n < minimum) throw new Error('Invalid Nextcloud feed position');
     return n;
 }

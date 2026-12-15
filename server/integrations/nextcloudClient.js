@@ -7,6 +7,7 @@
  * the session is in OAuth mode; the Basic-auth (app-password) path bypasses this module entirely.
  */
 
+const { timingSafeEqual } = require('node:crypto');
 const { loadConfig } = require('../auth/permissions');
 const configStore = require('../stores/configStore');
 const { assertAllowedNextcloudHost, isMetadataHost, nextcloudFetch, nextcloudOAuthUrl } = require('./nextcloudTarget');
@@ -191,7 +192,11 @@ async function resolveUid(session, baseUrl) {
     if (!creds?.accessToken) throw new Error('No Nextcloud access token available');
     const token = creds.accessToken;
     const uid = await resolveBearerUid(session?.user?.id, baseUrl, token, REQUEST_TIMEOUT_MS);
-    if (token !== creds.accessToken) throw new Error('Nextcloud account changed during uid lookup');
+    const original = Buffer.from(token);
+    const current = Buffer.from(creds.accessToken || '');
+    if (original.length !== current.length || !timingSafeEqual(original, current)) {
+        throw new Error('Nextcloud account changed during uid lookup');
+    }
     if (creds.uid !== uid) {
         creds.uid = uid;
         creds.persist();
