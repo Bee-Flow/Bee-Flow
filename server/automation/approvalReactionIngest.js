@@ -152,6 +152,22 @@ async function nudgeToApp({ delivery, approval, reason }) {
 }
 
 /**
+ * Only a pending, real request in the room's organisation and current stage
+ * can be decided from a Talk card. A person can hold seats in two stages.
+ * @param {Approval} approval
+ * @param {Delivery} delivery
+ * @param {string} orgId
+ */
+function cardRefusal(approval, delivery, orgId) {
+    if (approval.status !== 'pending') return { outcome: 'already_decided', status: approval.status };
+    if (approval.isTest) return { outcome: 'sandbox_approval' };
+    if (approval.source === 'app_golive') return { outcome: 'studio_decision_required' };
+    if (approval.organizationId && approval.organizationId !== orgId) return { outcome: 'org_mismatch' };
+    if ((approval.stage ?? null) !== (delivery.stage ?? null)) return { outcome: 'stage_changed' };
+    return null;
+}
+
+/**
  * Handle one inbound `talk.reaction.added`.
  *
  * Never throws — the caller is a webhook ack path. Returns a small verdict
@@ -199,14 +215,8 @@ async function handleTalkReaction({ orgId, ncUid = null, payload = {} }) {
         // (2) Is the row still open?
         const approval = /** @type {Approval|null} */ (await automationStore.getApproval(delivery.approvalId));
         if (!approval) return verdict('approval_gone');
-        if (approval.status !== 'pending') return verdict('already_decided', { status: approval.status });
-
-        if (approval.isTest) return verdict('sandbox_approval');
-        if (approval.source === 'app_golive') return verdict('studio_decision_required');
-        if (approval.organizationId && approval.organizationId !== orgId) return verdict('org_mismatch');
-        // One person can have a seat in two stages. A reaction visible on
-        // the first card must never approve the second stage as well.
-        if ((approval.stage ?? null) !== (delivery.stage ?? null)) return verdict('stage_changed');
+        const refused = cardRefusal(approval, delivery, orgId);
+        if (refused) return { counted: false, ...refused };
 
         // (3) Who reacted?
         const uid = ncUid || payload?.actor || null;

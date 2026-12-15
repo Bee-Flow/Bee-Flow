@@ -98,6 +98,21 @@ function findStepInLoopBody(def, stepId) {
     return { chain, prefix: `${parts.slice(0, -1).join('/')}/`, localId, body: steps };
 }
 
+/**
+ * All partial executions honour the same pins. False, zero and empty
+ * strings are legitimate outputs. A pin supersedes the old run version.
+ * @param {DefStep[]} steps
+ * @param {Record<string, unknown>} replayState
+ * @param {Record<string, unknown>} staleFrom
+ */
+function applyPinnedOutputs(steps, replayState, staleFrom) {
+    for (const step of steps) {
+        if (step?.pinnedOutput == null) continue;
+        replayState[step.id] = { output: step.pinnedOutput, status: 'success' };
+        delete staleFrom[step.id];
+    }
+}
+
 /** Cheap heuristic: does anything in these steps bind a `loop.<var>` value? */
 function _referencesLoopVar(steps) {
     try { return /\bloop\.[A-Za-z_]/.test(JSON.stringify(steps || [])); }
@@ -150,12 +165,7 @@ async function runPartialInLoopBody(automation, { chain, prefix, localId, body }
         { viewerUserId: startedByUserId, seedRunId: seed.seedRunId },
     );
     // Pins win over history — on the steps around the loop and inside the body.
-    for (const s of [...(def.steps || []), ...body]) {
-        if (s?.pinnedOutput !== undefined && s?.pinnedOutput !== null) {
-            replayState[s.id] = { output: s.pinnedOutput, status: 'success' };
-            delete staleFrom[s.id];
-        }
-    }
+    applyPinnedOutputs([...(def.steps || []), ...body], replayState, staleFrom);
 
     // The trigger payload of the most recent real run, so a body step that binds
     // `trigger.output.*` resolves to something real rather than to undefined.
@@ -368,12 +378,7 @@ async function runPartialInLayer(automation, { layerKey, layer }, stepId, { mode
     }
 
     // Pinned outputs on the layer's steps override historical replay.
-    for (const s of (layer.steps || [])) {
-        if (s?.pinnedOutput !== undefined && s?.pinnedOutput !== null) {
-            replayState[s.id] = { output: s.pinnedOutput, status: 'success' };
-            delete staleFrom[s.id];
-        }
-    }
+    applyPinnedOutputs(layer.steps || [], replayState, staleFrom);
 
     // The layer becomes the top-level definition; keep nested flowlets
     // resolvable and document-level vars visible.
@@ -570,12 +575,7 @@ async function runPartial(automation, stepId, { mode = 'only', triggerKind = 'ma
         { viewerUserId: startedByUserId, seedRunId: seed.seedRunId },
     );
     // Pinned outputs override historical replay so the user's "Pin" wins.
-    for (const s of steps) {
-        if (s.pinnedOutput !== undefined && s.pinnedOutput !== null) {
-            replayState[s.id] = { output: s.pinnedOutput, status: 'success' };
-            delete staleFrom[s.id];
-        }
-    }
+    applyPinnedOutputs(steps, replayState, staleFrom);
 
     const replayed = replayedTriggerPayload({ triggerPayload, seedRunId: seed.seedRunId, runsWindow, enteredTrigger: enteredTriggerOf(def, root) });
     const opts = {

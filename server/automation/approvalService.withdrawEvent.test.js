@@ -24,7 +24,6 @@ const { decide, withdraw } = require('./approvalService');
 
 after(() => { setImmediate(() => process.exit(process.exitCode || 0)); });
 
-const later = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 const APPROVAL = {
     id: 'apr_1', source: 'run', status: 'pending',
     organizationId: 'org1', ownerId: 'owner', runId: 'leg2', rootRunId: 'head', stepId: 'ap_1',
@@ -39,8 +38,11 @@ const RUN = {
 /** @type {{ updateRun: any[], closeStep: any[], resume: any[] }} */
 const calls = { updateRun: [], closeStep: [], resume: [] };
 
-/** @param {() => Promise<void>} fn */
-async function withPatched(fn) {
+/**
+ * @param {() => Promise<void>} fn
+ * @param {Promise<unknown>} [resumeGate] Holds the continuation after its run row exists.
+ */
+async function withPatched(fn, resumeGate) {
     for (const k of Object.keys(calls)) calls[/** @type {keyof typeof calls} */ (k)].length = 0;
     /** @type {Record<string, any>} */
     const saved = {};
@@ -67,11 +69,14 @@ async function withPatched(fn) {
     d.dispatchOrgScopedEvent = () => Promise.resolve([]);
     d.dispatchEvent = () => Promise.resolve([]);
     const r = /** @type {Record<string, any>} */ (runner);
+    const users = require('../stores/userStore');
+    const savedUser = users.getUser;
+    users.getUser = async id => ({ id, displayName: 'Test member', organizationId: 'org1' });
     const savedResume = r.resumeFromStep;
     r.resumeFromStep = async (/** @type {string} */ runId, /** @type {string} */ stepId, /** @type {any} */ opts) => {
         calls.resume.push({ runId, stepId, opts });
         await opts.onRunCreated?.({ id: 'leg3' });
-        await later(200);
+        await resumeGate;
         return { id: 'leg3', status: 'success' };
     };
     /** @type {any[]} */
@@ -83,6 +88,7 @@ async function withPatched(fn) {
         d.dispatchOrgScopedEvent = so;
         d.dispatchEvent = su;
         r.resumeFromStep = savedResume;
+        users.getUser = savedUser;
     }
 }
 
@@ -115,19 +121,24 @@ test('reject fails the run, marks its paused step row rejected and emits run.fai
     }));
 });
 
-test('approve with respond "created" answers 202 with the continuation\'s id at once', async () => {
-    await withPatched(async () => {
-        const started = Date.now();
-        const { code, body } = await decide({ approval: APPROVAL, run: { ...RUN }, deciderId: 'owner', decision: 'approve', source: 'builder', respond: 'created' });
-        assert.strictEqual(code, 202, JSON.stringify(body));
-        assert.strictEqual(body.runId, 'leg3');
-        assert.strictEqual(body.pending, true);
-        assert.ok(Date.now() - started < 150, 'did not wait for the continuation');
-        const parent = calls.updateRun.filter((c) => c.id === 'leg2').at(-1);
-        assert.strictEqual(parent.u.status, 'success');
-        assert.match(parent.u.summary, /leg3/);
-        await later(250);
-    });
+test('approve with respond "created" answers 202 with the continuation\'s id at once', { timeout: 10_000 }, async () => {
+    // A loaded host can spend longer than a timer threshold before it
+    // reaches the continuation. Prove the order by holding it open.
+    const gate = Promise.withResolvers();
+    try {
+        await withPatched(async () => {
+            const { code, body } = await decide({ approval: APPROVAL, run: { ...RUN }, deciderId: 'owner', decision: 'approve', source: 'builder', respond: 'created' });
+            assert.strictEqual(code, 202, JSON.stringify(body));
+            assert.strictEqual(body.runId, 'leg3');
+            assert.strictEqual(body.pending, true);
+            assert.strictEqual(calls.resume.length, 1);
+            const parent = calls.updateRun.filter((c) => c.id === 'leg2').at(-1);
+            assert.strictEqual(parent.u.status, 'success');
+            assert.match(parent.u.summary, /leg3/);
+        }, gate.promise);
+    } finally {
+        gate.resolve(undefined);
+    }
 });
 
 test('approve without respond answers with the finished continuation, as before', async () => {
