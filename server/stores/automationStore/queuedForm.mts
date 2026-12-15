@@ -1,4 +1,4 @@
-import type { PoolClient } from 'pg';
+import type { FormTransaction } from './formTransaction.mts';
 import { confirmFormReceipt, type FormReceipt } from './formReceipts.mts';
 import { claimUploadIds } from './formUploadClaims.mts';
 import { JOURNEY_RUN_IDS } from './journeyScope.mts';
@@ -23,7 +23,7 @@ type Start = {
 /** Reserve the actual waiting leg, which can follow a separate approval.
  * Keep the step on the run so a cancellation or an expiry still closes it.
  * All contenders lock the run before the session. */
-export async function acceptFormWork(client: PoolClient, id: string, work: Work, leaseMs: number, delivery?: Delivery): Promise<boolean> {
+export async function acceptFormWork(client: FormTransaction, id: string, work: Work, leaseMs: number, delivery?: Delivery): Promise<boolean> {
     if (!work.claimId || !work.automationId || !work.ownerId) return false;
     const resume = work.kind === 'resume';
     if (resume) {
@@ -38,7 +38,7 @@ export async function acceptFormWork(client: PoolClient, id: string, work: Work,
     }
     // A visitor can answer immediately after the run pauses, while the
     // previous submission's worker is still returning from executeAutomation.
-    const saved = await client.query(
+    const saved = await client.query<{ form_page_id: string; is_test: boolean }>(
         `UPDATE automation_form_sessions SET run_id = COALESCE($1, run_id),
                 pending_work = $2::jsonb, pending_attempts = 0, updated_at = NOW(),
                 pending_lease_until = clock_timestamp() + ($3::bigint * INTERVAL '1 millisecond')
@@ -62,7 +62,7 @@ export async function acceptFormWork(client: PoolClient, id: string, work: Work,
 /** The same transaction inserts the run and attaches it to the form.
  * A submission can get another attempt only after a genuine marker collision.
  * A resume must still own the specific page the visitor answered. */
-export async function ownsFormWork(db: PoolClient, lease: FormLease, start: Start): Promise<boolean> {
+export async function ownsFormWork(db: FormTransaction, lease: FormLease, start: Start): Promise<boolean> {
     const parent = start.handoff;
     const result = await db.query(
         `SELECT s.id FROM automation_form_sessions s
@@ -86,7 +86,7 @@ export async function ownsFormWork(db: PoolClient, lease: FormLease, start: Star
 
 /** Called only with the checked session locked. Keep the first submission
  * available for marker collision retries. A continuation needs no new marker. */
-export async function attachQueuedRun(db: PoolClient, lease: FormLease, id: string, resume: boolean): Promise<void> {
+export async function attachQueuedRun(db: FormTransaction, lease: FormLease, id: string, resume: boolean): Promise<void> {
     const changed = await db.query(
         `UPDATE automation_form_sessions SET run_id = $3, updated_at = NOW(),
                 pending_work = CASE WHEN $4 THEN NULL ELSE pending_work END,

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
+import type { FormTransaction } from './formTransaction.mts';
 import { HttpError } from '../../shared/httpErrors.js';
 import { initDB, getOne, run } from './core.js';
 
@@ -65,7 +65,7 @@ export async function releaseFormReceipt(receipt: FormReceipt): Promise<void> {
 }
 
 /** Confirm in the transaction which makes this work durable, before HTTP 202. */
-export async function confirmFormReceipt(db: PoolClient, receipt: FormReceipt, id: string) {
+export async function confirmFormReceipt(db: FormTransaction, receipt: FormReceipt, id: string) {
     const changed = await db.query(
         `UPDATE automation_form_receipts SET session_id = $3, claim_id = NULL, created_at = NOW()
           WHERE request_hash = $1 AND claim_id = $2 RETURNING request_hash`,
