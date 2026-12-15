@@ -307,8 +307,13 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
         expect(studioLine()).toBeNull();
     });
 
-    it('someone who builds automations gets Datatables with them', () => {
+    it('an automation author with Datatables sees no form editor without the Forms grant', () => {
         renderSidebar({ ...member(['use_datatables', 'use_automations']), currentPage: 'studio', studioRoute: { section: 'datatables', id: null } });
+        expect(railSections().sort()).toEqual(['aiTasks', 'datatables', 'documents', 'runs']);
+    });
+
+    it('the Forms grant adds the form editor to the same author’s Studio', () => {
+        renderSidebar({ ...member(['use_datatables', 'use_automations', 'use_forms']), currentPage: 'studio', studioRoute: { section: 'datatables', id: null } });
         expect(railSections().sort()).toEqual(['aiTasks', 'datatables', 'documents', 'forms', 'runs']);
     });
 
