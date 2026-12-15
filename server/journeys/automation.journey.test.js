@@ -41,7 +41,19 @@ after(() => world?.close());
 test('create → dry run → activate → run → read the run steps; another organisation sees none of it', { timeout: 60_000 }, async () => {
     const maker = await world.login('auto-maker', PW);
 
-    const created = await maker.call('POST', '/api/automation', { body: { title: 'Greeter', definition: DEFINITION, triggerType: 'manual' } });
+    const draft = { title: 'Greeter', definition: DEFINITION, triggerType: 'manual' };
+    const denied = await maker.call('POST', '/api/automation', { body: draft });
+    assert.equal(denied.status, 403, denied.text);
+    assert.equal(denied.body.code, 'automation_author_required');
+
+    // An ordinary member can become an author without signing in again.
+    // Exercise the real permission path, including withdrawal on this session.
+    await world.pg.exec(`
+        INSERT INTO groups (id, name, "organizationId", permissions)
+        VALUES ('automation-authors', 'Authors', 'org-auto-a', '["use_automations"]');
+        UPDATE users SET groups='["automation-authors"]' WHERE id='auto-maker';
+    `);
+    const created = await maker.call('POST', '/api/automation', { body: draft });
     assert.equal(created.status, 200, created.text);
     const id = created.body.automation.id;
 
@@ -69,6 +81,11 @@ test('create → dry run → activate → run → read the run steps; another or
     assert.equal(runs.status, 200, runs.text);
     const runRows = Array.isArray(runs.body) ? runs.body : runs.body.runs;
     assert.ok(runRows.some((/** @type {{ id: string }} */ r) => r.id === runId), 'the live run is in the run list');
+
+    await world.pg.exec(`UPDATE users SET groups='[]' WHERE id='auto-maker'`);
+    const revoked = await maker.call('POST', `/api/automation/${id}/dry-run`, { body: {} });
+    assert.equal(revoked.status, 403, revoked.text);
+    assert.equal(revoked.body.code, 'automation_author_required');
 
     const outsider = await world.login('auto-outsider', PW);
     for (const url of [`/api/automation/${id}`, `/api/automation/runs/${runId}/steps`, `/api/automation/runs/${runId}`]) {
