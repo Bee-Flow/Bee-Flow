@@ -78,4 +78,24 @@ function calendarUidReport(eventUid) {
 </c:calendar-query>`;
 }
 
-module.exports = { PROPFIND_CALENDARS, calendarQueryReport, calendarUidReport };
+/** @typedef {Pick<Awaited<ReturnType<typeof import('./nextcloudClient').resolveAuth>>, 'fetch'> & { calRoot: string }} CalendarCtx */
+
+/** @param {CalendarCtx} c @param {string} slug @param {string | null} start @param {string | null} end */
+function reportEvents(c, slug, start, end) {
+    return c.fetch(`${c.calRoot}/${encodeURIComponent(slug)}/`, {
+        method: 'REPORT',
+        headers: { 'Depth': '1', 'Content-Type': 'application/xml; charset=utf-8' },
+        body: calendarQueryReport(start, end),
+    });
+}
+
+/** @param {CalendarCtx} c */
+function propfindCalendars(c) {
+    return c.fetch(`${c.calRoot}/`, {
+        method: 'PROPFIND',
+        headers: { 'Depth': '1', 'Content-Type': 'application/xml; charset=utf-8' },
+        body: PROPFIND_CALENDARS,
+    });
+}
+
+module.exports = { reportEvents, propfindCalendars, PROPFIND_CALENDARS, calendarQueryReport, calendarUidReport };

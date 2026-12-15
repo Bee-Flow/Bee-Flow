@@ -240,8 +240,7 @@ async function resolveDatatablePrincipal(req) {
     // reach that org's tables.
     let orgId = homeOrgId;
     if (!orgId) {
-        const groups = Array.isArray(user?.groups) ? user.groups
-            : (() => { try { return JSON.parse(user?.groups || '[]'); } catch { return []; } })();
+        const groups = parseSharedGroups(user?.groups);
         if (groups.length > 0) {
             try {
                 const rows = await userStore.getAllGroups({ accessIds: groups });
@@ -250,9 +249,7 @@ async function resolveDatatablePrincipal(req) {
                 const byId = new Map((rows || []).filter(Boolean).map(g => [g.id, g.organizationId]));
                 orgId = groups.map(id => byId.get(id)).find(Boolean) || null;
             } catch (e) {
-                // Here too: tolerate and report. This branch is the only way
-                // an org-less account finds its organisation, so a failure
-                // here makes it count as tenantless.
+                // Report the read error so callers can distinguish it from a tenantless account.
                 identityError = identityError || `the groups could not be read (${e && e.message})`;
             }
         }

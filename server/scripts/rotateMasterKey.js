@@ -106,7 +106,7 @@ const {
     encryptTagged,
     tryDecrypt,
     encrypt,
-    isMissingSchemaError,
+    rotationHelpers,
     createPassRunner,
     rotateAutomationEvents,
 } = require('./lib/masterKeyEnvelopes');
@@ -397,17 +397,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = {
-    deriveKey,
-    deriveOrgVaultKey,
-    deriveAppPwdKey,
-    deriveLegacyAppPwdKey,
-    encryptTagged,
-    tryDecrypt,
-    ORG_VAULT_TAG,
-    APP_PWD_TAG,
-    DEFAULT_ORG_SENTINEL,
-    isMissingSchemaError,
-    createPassRunner,
-    rotateAutomationEvents,
-};
+module.exports = rotationHelpers;

@@ -167,20 +167,20 @@ function createPassRunner(logger = console) {
     return { runPass, state };
 }
 
-module.exports = {
-    inferOrgIdFromKey,
+// The CLI exposes only the helpers that are part of its tested public API.
+const rotationHelpers = {
     deriveKey,
-    ORG_VAULT_TAG,
-    DEFAULT_ORG_SENTINEL,
     deriveOrgVaultKey,
-    deriveMisderivedOrgVaultKey,
-    APP_PWD_TAG,
     deriveAppPwdKey,
     deriveLegacyAppPwdKey,
     encryptTagged,
     tryDecrypt,
-    encrypt,
+    ORG_VAULT_TAG,
+    APP_PWD_TAG,
+    DEFAULT_ORG_SENTINEL,
     isMissingSchemaError,
     createPassRunner,
     rotateAutomationEvents,
 };
+
+module.exports = { ...rotationHelpers, rotationHelpers, inferOrgIdFromKey, deriveMisderivedOrgVaultKey, encrypt };

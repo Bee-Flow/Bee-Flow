@@ -4,7 +4,7 @@
 
 const { run, getOne, getAll } = require('../../db');
 const { initDB } = require('./schema');
-const { dynamicUpdate, parseJSON } = require('./shared');
+const { dynamicUpdate, parseJSON, userOfRow } = require('./shared');
 const log = require('../../telemetry/log');
 const { eraseSuggestionTraces, stagesRunBy, assertNotStageRunAs, eraseCmsUploadTickets, deleteUser } = require('./usersDelete');
 const { sanitizeUserNames, isNewCredential, createUser, SeatCapExceededError, createUserWithSeatCheck } = require('./usersCreate');
@@ -120,22 +120,6 @@ async function getOrgMembersForDirectory(organizationId, limit = 500) {
         ORDER BY COALESCE(NULLIF("displayName", ''), username) ASC
         LIMIT $2
     `, [organizationId, capped]);
-}
-
-/**
- * A whole users row as getUser and getUserByEmail hand it out: the JSON columns parsed, the counters defaulted, and
- * the account language under the name its readers use (updateUser writes preferredLocale to preferred_locale).
- */
-function userOfRow(u) {
-    return {
-        ...u, groups: parseJSON(u.groups, []), appPassword: parseJSON(u.appPassword, u.appPassword),
-        masterWrappedDEK: parseJSON(u.masterWrappedDEK, u.masterWrappedDEK), wrappedDEK: parseJSON(u.wrappedDEK, u.wrappedDEK),
-        recoveryWrappedDEK: parseJSON(u.recoveryWrappedDEK, u.recoveryWrappedDEK),
-        dekUnwrapFailures: u.dekUnwrapFailures || 0, ssoEncryptionSetup: u.ssoEncryptionSetup || 0,
-        recoveryUnwrapFailures: u.recoveryUnwrapFailures || 0,
-        passwordResetRequired: u.passwordResetRequired || 0,
-        preferredLocale: u.preferred_locale ?? null,
-    };
 }
 
 // The session, licence and sharing gates run on every request. Read the

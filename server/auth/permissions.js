@@ -30,6 +30,7 @@
  *   - permissionsCache.js       permission / user-exists caches, Redis pub/sub
  *                               invalidation (all cache state)
  *   - permissionsRequireAuth.js the session gate and the last-seen throttle
+ *   - permissionsCollect.js     reads the grants used by all permission checks
  *   - permissionsResolve.js     getUserPermissions, hasPermission, the RBAC
  *                               gates, resolveUserOrgIds
  *   - permissionsOrgGates.js    org-lifecycle, org-admin and super-admin gates

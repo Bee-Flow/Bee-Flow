@@ -18,7 +18,7 @@ const { hasWritePrivilege } = require('./nextcloudDavProps');
 const { extractReason } = require('./nextcloudHttpError');
 const { CalendarInputError, buildVCalendarEvent, updateVCalendarEvent } = require('./nextcloudCalendarIcs');
 const { fallback } = require('../utils/bestEffort');
-const { PROPFIND_CALENDARS, calendarQueryReport } = require('./nextcloudCalDavQueries');
+const { propfindCalendars, reportEvents } = require('./nextcloudCalDavQueries');
 const { calendarsRoot, eventHref, fetchEventByUid } = require('./nextcloudCalendarLookup');
 
 const xmlParser = new XMLParser({
@@ -338,24 +338,6 @@ function readOnlyError(calendar) {
  * @typedef {Awaited<ReturnType<typeof ncClient.resolveAuth>> & { calRoot: string, upcoming?: boolean }} CalendarCtx
  * @typedef {(args: CalendarArgs, c: CalendarCtx) => Promise<Record<string, any>>} CalendarHandler
  */
-
-/** @param {CalendarCtx} c @param {string} slug @param {string | null} start @param {string | null} end */
-function reportEvents(c, slug, start, end) {
-    return c.fetch(`${c.calRoot}/${encodeURIComponent(slug)}/`, {
-        method: 'REPORT',
-        headers: { 'Depth': '1', 'Content-Type': 'application/xml; charset=utf-8' },
-        body: calendarQueryReport(start, end),
-    });
-}
-
-/** @param {CalendarCtx} c */
-function propfindCalendars(c) {
-    return c.fetch(`${c.calRoot}/`, {
-        method: 'PROPFIND',
-        headers: { 'Depth': '1', 'Content-Type': 'application/xml; charset=utf-8' },
-        body: PROPFIND_CALENDARS,
-    });
-}
 
 /** @type {CalendarHandler} */
 async function listCalendars(_args, c) {

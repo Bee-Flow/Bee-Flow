@@ -44,4 +44,22 @@ function grantIds(values) {
     return [...new Set(values.filter(id => typeof id === 'string' && id.length))];
 }
 
-module.exports = { dynamicUpdate, parseJSON, escapeLike, grantIds };
+/**
+ * A whole users row as getUser and getUserByEmail hand it out: the JSON columns parsed, the counters defaulted, and
+ * the account language under the name its readers use (updateUser writes preferredLocale to preferred_locale).
+ * @template {Record<string, any>} T
+ * @param {T} u
+ */
+function userOfRow(u) {
+    return {
+        ...u, groups: parseJSON(u.groups, []), appPassword: parseJSON(u.appPassword, u.appPassword),
+        masterWrappedDEK: parseJSON(u.masterWrappedDEK, u.masterWrappedDEK), wrappedDEK: parseJSON(u.wrappedDEK, u.wrappedDEK),
+        recoveryWrappedDEK: parseJSON(u.recoveryWrappedDEK, u.recoveryWrappedDEK),
+        dekUnwrapFailures: u.dekUnwrapFailures || 0, ssoEncryptionSetup: u.ssoEncryptionSetup || 0,
+        recoveryUnwrapFailures: u.recoveryUnwrapFailures || 0,
+        passwordResetRequired: u.passwordResetRequired || 0,
+        preferredLocale: u.preferred_locale ?? null,
+    };
+}
+
+module.exports = { userOfRow, dynamicUpdate, parseJSON, escapeLike, grantIds };
