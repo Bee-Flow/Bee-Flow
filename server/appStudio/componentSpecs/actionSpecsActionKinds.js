@@ -89,6 +89,7 @@ const AI_EXTRACT_FIELDS = require('./aiLookupTablesField').withAiLookupTables(re
     // of being handed two anonymous arrays and left to guess which is which.
     contextSources: { type: 'contextSources' },
     documentMode: { type: 'enum', values: AI_DOCUMENT_MODES, default: 'auto' },
+    publicWebQueries: { type: 'binding', since: 3, description: 'For sourceReport with webSearch, explicitly select up to six public query strings. Only these queries may leave the app.' },
     sourceReport: { type: 'boolean', since: 3, description: 'Return {value, sourceReport} with measured file, context and web coverage.' },
     modelTier: { type: 'tierChoice', maxLen: 60 }, // tier name | formula/static binding (not a tier name → default, with a note)
     knowledgeBaseIds: { type: 'stringList' },
@@ -121,6 +122,7 @@ const AI_GENERATE_FIELDS = require('./aiLookupTablesField').withAiLookupTables(r
     attachments: { type: 'binding' },                // optional File-upload input value(s)
     sourceBatches: { type: 'boolean', since: 3, description: 'Plan batches of attachments and promptContext rows without making a model call.' },
     documentMode: { type: 'enum', values: AI_DOCUMENT_MODES, default: 'auto' },
+    publicWebQueries: { type: 'binding', since: 3, description: 'For sourceReport with webSearch, explicitly select up to six public query strings. Only these queries may leave the app.' },
     sourceReport: { type: 'boolean', since: 3, description: 'Return {value, sourceReport} with measured file, context and web coverage.' },
     output: { type: 'enum', values: ['text', 'structured'], default: 'text' },
     // Let the model write MARKDOWN and hand back HTML. Models are markedly

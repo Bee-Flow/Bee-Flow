@@ -255,8 +255,8 @@ async function askService(query, { fetchUrl, headers, timeoutMs, settings }, ctx
         const images = searchMode === 'web' ? await keepServiceImages(results, data, ctx) : new Map();
         return { query, modeUsed, results, data, images };
     } catch (err) {
-        log.error(`[AgentSearch] ERROR: ${/** @type {Error} */ (err).message}`);
-        log.error(`[AgentSearch] Stack:`, /** @type {Error} */ (err).stack);
+        // A provider error can echo the query or the response body.
+        log.error(`[AgentSearch] request failed (${/** @type {Error} */ (err).name || 'error'})`);
         const failure = searchFailure(err, timeoutMs);
         return failed(failure, failure.error.slice('Search failed: '.length));
     }

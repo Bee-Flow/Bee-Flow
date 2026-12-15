@@ -592,3 +592,13 @@ test('an oversized native PDF sends its text but reports the excluded binary blo
         assert.deepEqual(report.sources.documents[0].reasons, ['native_byte_limit']);
     } finally { state.fileBytes = saved; }
 });
+
+test('a requested search blocked by the application switch produces a receipt without a model answer', async () => {
+    const step = { prompt: 'Check the public page', sourceReport: true, webSearch: true, publicWebQueries: literal('public catalogue') };
+    const run = await aiGenerateStep(APP, {}, step, sourceCtx);
+    assert.equal(run.result.value, null);
+    assert.equal(run.result.sourceReport.modelCalled, false);
+    assert.equal(run.result.sourceReport.web.reason, 'web_search_not_enabled');
+    assert.equal(run.result.sourceReport.web.status, 'disabled');
+    assert.deepEqual(run.result.sourceReport.web.calls, []);
+});

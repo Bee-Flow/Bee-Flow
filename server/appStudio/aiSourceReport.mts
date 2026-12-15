@@ -4,6 +4,7 @@
  * file is different from a readable file with no matching content.
  */
 import { createHash } from 'node:crypto';
+import type { WebReport } from './aiWebEvidence.mts';
 
 type Obj = Record<string, unknown>;
 type DocumentReceipt = {
@@ -17,14 +18,14 @@ type ContextReceipt = {
     characters: number; omittedCharacters: number; atRowLimit: boolean;
     status: 'empty' | 'included' | 'partial' | 'skipped';
 };
-type Receipt = { documents: DocumentReceipt[]; contexts: ContextReceipt[] };
+type Receipt = { documents: DocumentReceipt[]; contexts: ContextReceipt[]; web: WebReport };
 type Report = { sources?: Receipt };
 type Extraction = { kind: string; text?: string; images?: unknown[]; meta?: Obj };
 type Counts = { chars: number; images: number; nativeBytes: number; nativeOmitted: boolean };
 const tracked = new WeakMap<object, DocumentReceipt>();
 
 export function sourceReport(): Receipt {
-    return { documents: [], contexts: [] };
+    return { documents: [], contexts: [], web: { status: 'disabled', calls: [], citations: [], rejectedCitations: 0 } };
 }
 
 const keyOf = (d: Obj) => d.kind === 'mailbox_attachment' && d.attachmentId ? d.attachmentId : d.fileId || d.id;
@@ -162,7 +163,9 @@ export function sourceOutput<T>(value: T, report: Report) {
     const sources = report.sources;
     if (!sources) return value;
     const documents = sources.documents;
-    const partial = documents.some((d) => d.status !== 'read') || sources.contexts.some((c) => c.status === 'partial' || c.status === 'skipped');
+    const partial = documents.some((d) => d.status !== 'read') || sources.contexts.some((c) => c.status === 'partial' || c.status === 'skipped')
+        || !!sources.web.reason || sources.web.status === 'not_executed' || !!sources.web.rejectedCitations
+        || sources.web.calls.some((c) => c.status === 'excluded' || c.status === 'failed' || !!c.excludedSources);
     const count = (status: DocumentReceipt['status']) => documents.filter((d) => d.status === status).length;
     return { value, sourceReport: {
         ...sources, partial, modelCalled: value !== null, selected: documents.length, read: count('read'), partiallyRead: count('partial'),
