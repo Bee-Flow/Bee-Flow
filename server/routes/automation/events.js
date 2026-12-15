@@ -313,21 +313,14 @@ router.post('/events/msgraph', eventsLimiter, express.json({ limit: '128kb' }), 
             const sub = n.subscriptionId
                 ? await automationStore.getSubscriptionByExternalRef('msgraph', n.subscriptionId).catch((e) => fallback('routes/automation/events:anon#5', e, null))
                 : null;
-            // Constant-time, and a clientState that is not text never matches.
-            if (sub && sub.clientState && !(typeof n.clientState === 'string' && sameSignature(n.clientState, sub.clientState))) {
+            // Graph sends one notification per remote subscription. Neither
+            // a missing row nor an unverified legacy subscription can deliver.
+            if (!sub?.userId || !sub.eventType || !sub.clientState) continue;
+            if (typeof n.clientState !== 'string' || !sameSignature(n.clientState, sub.clientState)) {
                 log.warn(`[automation/events/msgraph] clientState mismatch for sub ${sub.id} — dropping`);
                 continue;
             }
-            // The event name subscriptions are stored/matched under is the
-            // friendly `sub.eventType` (e.g. 'mail.new') set at provisioning
-            // time via MSGRAPH_RESOURCE_MAP — NOT derivable from the
-            // notification's own `resource` field, whose canonical path
-            // shape (e.g. "Users/{id}/Messages/{id}") doesn't match the
-            // subscription-time resource string. Without a resolved `sub`
-            // there is no subscription to match against anyway (dropped
-            // below by the user-scoped fail-closed check), so fall back to
-            // a diagnostic-only label.
-            if (sub?.eventType === 'file.new' || sub?.eventType === 'file.changed') {
+            if (sub.eventType === 'file.new' || sub.eventType === 'file.changed') {
                 // A drive notification only says "something in the drive
                 // changed" (Graph sends `updated` for a drive root) and names no
                 // file; which files are new or changed is read from the delta
@@ -336,16 +329,14 @@ router.post('/events/msgraph', eventsLimiter, express.json({ limit: '128kb' }), 
                 await automationStore.updateSubscription(sub.id, { lastPolledAt: null })
                     .catch((e) => bestEffort('routes/automation/events:msgraphDriveDue', e));
             } else {
-                await triggerBus.dispatchEvent({
-                    provider: 'msgraph',
-                    event: sub?.eventType || 'change',
-                    // Graph subscriptions exist for the OWN mailbox only (a shared
-                    // one is polled), so a pushed new mail is always "me". Set here,
-                    // never taken from the body: the mail.new matcher keeps an own-
-                    // inbox push away from an automation that watches a shared one.
-                    payload: sub?.eventType === 'mail.new' ? { ...n, mailbox: 'me' } : n,
-                    userId: sub?.userId,
-                });
+                // This delivery belongs to exactly one subscription. Broad
+                // fan-out would fire N inbox triggers N times each. Authentication
+                // material never belongs in trigger samples, runs or step output.
+                const payload = { ...n };
+                delete payload.clientState;
+                delete payload.validationTokens;
+                if (sub.eventType === 'mail.new') payload.mailbox = 'me';
+                triggerBus.dispatchToSubscription(sub, { provider: 'msgraph', event: sub.eventType, payload });
             }
             // A OneDrive drive subscription (a `file.*` automation trigger of
             // this user) is also the only push a spreadsheet mirror in that

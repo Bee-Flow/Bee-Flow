@@ -110,13 +110,21 @@ async function createAutomation({ userId, organizationId = null, title, descript
  * asks for it (`includeDeleted`) — the trash and restore routes are the only
  * ones that do, so nothing can run, schedule or open a deleted automation.
  * @param {string} id
- * @param {{ includeDeleted?: boolean }} [opts]
+ * A trigger bus delivery is valid only if the same subscription still belongs
+ * to this owner and automation in the snapshot that supplied the live copy.
+ * Re-publishing changed filters or transferring the flow replaces the row.
+ * @param {{ includeDeleted?: boolean, subscription?: { id: string, userId: string, provider: string, event: string } }} [opts]
  */
-async function getAutomation(id, { includeDeleted = false } = {}) {
+async function getAutomation(id, { includeDeleted = false, subscription } = {}) {
     await initDB();
+    const source = subscription ? ` AND a.user_id = $2 AND EXISTS (
+        SELECT 1 FROM automation_event_subscriptions s
+        WHERE s.id = $3 AND s.automation_id = a.id AND s.user_id = a.user_id
+          AND s.provider = $4 AND s.event_type = $5
+    )` : '';
     const r = await getOne(
-        `${AUTOMATION_SELECT} WHERE a.id = $1${includeDeleted ? '' : ' AND a.deleted_at IS NULL'}`,
-        [id],
+        `${AUTOMATION_SELECT} WHERE a.id = $1${includeDeleted ? '' : ' AND a.deleted_at IS NULL'}${source}`,
+        subscription ? [id, subscription.userId, subscription.id, subscription.provider, subscription.event] : [id],
     );
     return rowToAutomation(r);
 }

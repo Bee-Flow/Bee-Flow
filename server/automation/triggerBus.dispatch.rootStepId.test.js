@@ -66,3 +66,10 @@ test('dispatchToSubscription forwards the given subscription\'s triggerStepId', 
     assert.strictEqual(executeCalls.length, 1);
     assert.strictEqual(executeCalls[0].opts.rootStepId, 'trg2');
 });
+
+test('payload fields cannot change the event identity passed to the runner', async () => {
+    executeCalls.length = 0;
+    dispatchToSubscription(SUBS[0], { provider: 'gmail', event: 'mail.new', payload: { provider: 'other', event: 'other', marker: 1 } });
+    await tick();
+    assert.deepStrictEqual(executeCalls.map(c => c.opts.triggerPayload), [{ provider: 'gmail', event: 'mail.new', marker: 1 }]);
+});

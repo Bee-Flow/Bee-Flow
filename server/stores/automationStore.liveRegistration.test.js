@@ -41,6 +41,11 @@ const pause = a => require('../automation/goLive').deactivateCore({
     automation: a, actorId: owner, deps: { store, wakeComplianceReview: () => {} },
 });
 
+function delivery(sub, extra = {}) {
+    const subscription = { id: sub.id, userId: sub.userId, provider: sub.provider, event: sub.eventType, ...extra };
+    return store.getAutomation(sub.automationId, { subscription });
+}
+
 async function rows(id) {
     return {
         active: (await store.getAutomation(id)).isActive,
@@ -98,6 +103,9 @@ test('publishing preserves polling position for the same owner and leaves unrela
         db => db.publishWorkingCopy(a.id, { expectedVersion: updated.version, expectedRevision: draftRevision(updated) }));
     const [after] = await store.getSubscriptionsForAutomation(a.id);
     assert.notEqual(after.id, sub.id);
+    assert.equal(await delivery(sub), null, 'a queued event matched by an old filter must not run the new graph');
+    assert.equal((await delivery(after)).id, a.id);
+    assert.equal(await delivery(after, { event: 'mail.new' }), null);
     assert.equal(after.lastCursor, 'file-20');
     assert.equal(after.filter.path, '/Review');
     assert.deepEqual(await store.listSchedulesForAutomation(a.id), [slot]);
@@ -117,6 +125,9 @@ test('an ownership change switches event accounts without copying a cursor, and 
     assert.equal(automation.userId, newOwner);
     const [changed] = await store.getSubscriptionsForAutomation(a.id);
     assert.equal(changed.userId, newOwner);
+    assert.equal(await delivery(sub), null, 'a message for the former owner stays with that account');
+    assert.equal(await delivery(changed, { userId: owner }), null);
+    assert.equal((await delivery(changed)).userId, newOwner);
     assert.equal(changed.lastCursor, null);
     assert.deepEqual(await store.listSchedulesForAutomation(a.id), [slot]);
     const trash = row => commitLive(store, {

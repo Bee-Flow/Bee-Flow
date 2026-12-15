@@ -81,7 +81,12 @@ test('the msgraph hook: only a notification carrying the subscription\'s own cli
     const realLookup = automationStore.getSubscriptionByExternalRef;
     automationStore.getSubscriptionByExternalRef = async () => ({ id: 'sub1', userId: 'u1', eventType: 'mail.new', clientState: 'expected-state' });
     const seen = [];
-    triggerBus.dispatchEvent = async (e) => { seen.push(e.payload.tag); return []; };
+    const direct = triggerBus.dispatchToSubscription;
+    triggerBus.dispatchToSubscription = (sub, e) => {
+        seen.push({ id: sub.id, ...e });
+        return [];
+    };
+    triggerBus.dispatchEvent = async () => { seen.push('wrong: sibling fan-out'); return []; };
     try {
         const res = await api.call('POST', '/api/automation/events/msgraph', { body: { value: [
             { subscriptionId: 's', clientState: 'expected-state', tag: 'match' },
@@ -91,8 +96,14 @@ test('the msgraph hook: only a notification carrying the subscription\'s own cli
             { subscriptionId: 's', tag: 'absent' },
         ] } });
         assert.strictEqual(res.status, 202, res.text);
-        assert.deepStrictEqual(seen, ['match']);
+        const missing = { id: 'old', userId: 'u1', eventType: 'mail.new', clientState: null };
+        automationStore.getSubscriptionByExternalRef = async () => missing;
+        await api.call('POST', '/api/automation/events/msgraph', { body: { value: [{ subscriptionId: 'old' }] } });
+        assert.deepStrictEqual(seen, [{
+            id: 'sub1', provider: 'msgraph', event: 'mail.new', payload: { subscriptionId: 's', tag: 'match', mailbox: 'me' },
+        }]);
     } finally {
+        triggerBus.dispatchToSubscription = direct;
         automationStore.getSubscriptionByExternalRef = realLookup;
     }
 });

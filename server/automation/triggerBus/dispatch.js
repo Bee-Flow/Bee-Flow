@@ -124,7 +124,9 @@ function runMatchedSubscription(sub, matcher, provider, event, payload) {
     }
     setImmediate(async () => {
         try {
-            const automation = await automationStore.getAutomation(sub.automationId);
+            const automation = await automationStore.getAutomation(sub.automationId, {
+                subscription: { id: sub.id, userId: sub.userId, provider, event },
+            });
             if (!automation) { log.warn(`[TriggerBus] sub ${sub.id} — automation ${sub.automationId} not found`); return; }
             if (!automation.isActive) { log.info(`[TriggerBus] sub ${sub.id} — automation ${automation.id} is inactive; skipping`); return; }
             if (automation.isDraft)   { log.info(`[TriggerBus] sub ${sub.id} — automation ${automation.id} is still a draft; skipping`); return; }
@@ -132,7 +134,7 @@ function runMatchedSubscription(sub, matcher, provider, event, payload) {
             log.info(`[TriggerBus] dispatch automation=${automation.id} via sub ${sub.id} (${provider}.${event})`);
             await runner.executeAutomation(automation, {
                 triggerKind: 'app_event',
-                triggerPayload: { provider, event, ...payload },
+                triggerPayload: { ...payload, provider, event },
                 // Seed the DAG walk from the SPECIFIC trigger node this
                 // subscription belongs to (definition.trigger or one of
                 // definition.triggers[] — scoped multi-trigger slice).
