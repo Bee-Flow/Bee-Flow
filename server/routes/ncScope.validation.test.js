@@ -38,6 +38,7 @@ function inject(rel, exportsObj) {
     require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports: exportsObj };
 }
 inject('../stores/configStore.js', {
+    ...require('../testUtils/ncScopeConfig.testkit').scopeReadsAndEdits(store),
     getConfig: async (k) => store.get(k) ?? null,
     setConfig: async (k, v) => { touched.push({ what: 'setConfig', args: [k, v] }); store.set(k, v); },
     deleteConfig: async (k) => { touched.push({ what: 'deleteConfig', args: [k] }); store.delete(k); },

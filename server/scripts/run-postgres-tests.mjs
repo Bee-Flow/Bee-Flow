@@ -53,6 +53,7 @@ export const FILES = [
     'stores/automationStore.liveRegistration.test.js',
     'stores/automationStore.webhookAdmission.test.js',
     'stores/automationStore.eventDelivery.test.js',
+    'core/integrations/ncScope.automation.test.js',
     // Upload/ingest state machine: exclusive ingest claims, the quota sum.
     'stores/datasetFileStore.test.js',
     // Knowledge-base sources: claimDue, stuck and stale claims, cascades.

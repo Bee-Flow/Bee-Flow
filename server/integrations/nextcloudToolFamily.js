@@ -90,7 +90,7 @@ async function executeGuardedNextcloudTool(toolName, toolArgs, context) {
     // No family matched (a nextcloud_-prefixed tool owned elsewhere) — the
     // dispatcher falls through to the families and fallbacks after this one.
     if (raw === undefined) return NOT_HANDLED;
-    return await ncScopeGuard.filterResult({ toolName, result: raw, userId, orgId, session });
+    return await ncScopeGuard.filterResult({ toolName, toolArgs, result: raw, userId, orgId, session });
 }
 
 /**

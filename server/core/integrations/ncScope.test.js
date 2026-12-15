@@ -28,8 +28,8 @@ function inject(rel, exports) {
     require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
 }
 inject('../../stores/configStore.js', {
+    ...require('../../testUtils/ncScopeConfig.testkit').scopeReadsAndEdits(store),
     getConfig: async (k) => store.get(k) ?? null,
-    setConfig: async (k, v) => { store.set(k, v); },
     deleteConfig: async (k) => { store.delete(k); },
     getSecret: async () => null,
 });
@@ -156,4 +156,15 @@ test('every write is audited with a per-integration diff', async () => {
     assert.match(audits[0].action_taken, /nextcloud: all→selected\(1\)/);
     assert.match(audits[1].action_taken, /revoke-all/);
     assert.match(audits[2].action_taken, /reset-to-default/);
+});
+
+test('folder selections intersect on complete ancestor segments regardless of layer order', async () => {
+    const allowed = ['/Projects', '/Admin/Work', '/Public', '/One'];
+    const requested = ['/Projects/X', '/Projects2', '/Admin', '/Public', '/Others'];
+    for (const [first, second] of [[allowed, requested], [requested, allowed]]) {
+        store.set(ncScope._orgKey(ORG), { v: 1, integrations: { nextcloud: { mode: 'selected', selected: first } } });
+        await ncScope.saveUserScope(USER, { integrations: { nextcloud: { mode: 'selected', selected: second } } });
+        const scope = await ncScope.resolveNcScope({ userId: USER, orgId: ORG });
+        assert.deepEqual([...scope.nextcloud.selected].sort(), ['/Admin/Work', '/Projects/X', '/Public']);
+    }
 });

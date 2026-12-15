@@ -89,7 +89,7 @@ async function fakeFetch(url, opts = {}) {
 }
 
 stub('../stores/transcriptionStore', { getTranscription: async () => null });
-stub('../stores/configStore', { getConfig: async () => null, getSecret: async () => null });
+stub('../stores/configStore', { getConfigsByKeys: async () => ({}), getConfig: async () => null, getSecret: async () => null });
 stub('../core/llm/llmClient', {});
 stub('../core/meetingNotes/summaryHelpers', {
     resolveSmartModel: () => 'model',

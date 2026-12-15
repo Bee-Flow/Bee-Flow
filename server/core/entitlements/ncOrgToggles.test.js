@@ -44,8 +44,8 @@ stub('../../stores/userStore', {
     getAllUsers: async () => [],
 });
 stub('../../stores/configStore', {
+    ...require('../../testUtils/ncScopeConfig.testkit').scopeReadsAndEdits(configs),
     getConfig: async (k) => configs.get(k) ?? null,
-    setConfig: async (k, v) => { configs.set(k, v); },
     deleteConfig: async (k) => { configs.delete(k); },
     getSecret: async () => null,
 });

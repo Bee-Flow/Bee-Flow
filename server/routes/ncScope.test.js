@@ -30,8 +30,8 @@ function inject(rel, exports) {
     require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
 }
 inject('../stores/configStore.js', {
+    ...require('../testUtils/ncScopeConfig.testkit').scopeReadsAndEdits(store),
     getConfig: async (k) => store.get(k) ?? null,
-    setConfig: async (k, v) => { store.set(k, v); },
     deleteConfig: async (k) => { store.delete(k); },
 });
 inject('../stores/guardrailEventStore.js', {

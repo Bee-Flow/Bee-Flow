@@ -4436,7 +4436,7 @@
   },
   "core/integrations/ncScope.js": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "core/integrations/ncScopeFilter.js": {
@@ -4449,9 +4449,6 @@
   },
   "core/integrations/ncScopeGuard.js": {
     "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },

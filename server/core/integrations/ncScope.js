@@ -12,8 +12,7 @@
  *
  * Storage (configStore, no migration):
  *   user_nc_scope_<userId>  — the user's own narrowing (this module's API)
- *   org_nc_scope_<orgId>    — RESERVED org ceiling, same shape; composed by
- *                             the resolver already, no UI writes it yet
+ *   org_nc_scope_<orgId>    — organisation-wide ceiling set by an administrator
  *   agent_nc_scope_<agentId> — RESERVED for a scope per agent identity;
  *                             the resolver signature accepts agentId now so
  *                             the layer can slot in without call-site churn
@@ -40,6 +39,7 @@
  */
 
 const configStore = require('../../stores/configStore');
+const { storedLayer, intersectSelections } = require('./ncScopeLayers.mts');
 const { NC_INTEGRATIONS, NC_INTEGRATION_ID_SET } = require('./ncIntegrationCatalog');
 const { bestEffort } = require('../../utils/bestEffort');
 
@@ -143,6 +143,36 @@ function sanitizeIntegrations(patch) {
     return out;
 }
 
+async function readScopeDoc(key) {
+    const docs = await configStore.getConfigsByKeys([key]);
+    if (!Object.hasOwn(docs, key)) return null;
+    storedLayer(docs[key], sanitizeIntegrations, NC_INTEGRATION_ID_SET);
+    return docs[key];
+}
+
+// Serialize edits of the same account across workers. Always merge into the
+// locked row. A different integration may have been revoked in the meantime.
+async function mergeScope(key, patch, updatedBy) {
+    const updatedAt = new Date().toISOString();
+    let before = {};
+    const doc = await configStore.mutateConfig(key, current => {
+        before = current === null ? {} : storedLayer(current, sanitizeIntegrations, NC_INTEGRATION_ID_SET);
+        // Keep unrecognised integration ids during a rolling upgrade.
+        const integrations = { ...current?.integrations };
+        for (const [id, entry] of Object.entries(patch?.integrations || {})) {
+            if (!NC_INTEGRATION_ID_SET.has(id)) continue;
+            if (entry == null || entry.mode === 'all') {
+                delete integrations[id];
+                continue;
+            }
+            const clean = sanitizeIntegrations({ [id]: entry })[id];
+            if (clean) integrations[id] = clean;
+        }
+        return { v: 1, integrations, updatedAt, updatedBy };
+    });
+    return { before, doc };
+}
+
 /**
  * @param {string | undefined} orgId
  */
@@ -150,7 +180,7 @@ async function getOrgScopeDoc(orgId) {
     if (!orgId) return null;
     // Deliberately uncaught — see resolveNcScope: "store is down" must stay
     // distinguishable from "nothing configured".
-    return await configStore.getConfig(orgKey(orgId));
+    return readScopeDoc(orgKey(orgId));
 }
 
 /**
@@ -167,27 +197,8 @@ async function getOrgScopeDoc(orgId) {
  */
 async function saveOrgScope(orgId, patch, { updatedBy = null } = {}) {
     if (!orgId) throw new Error('orgId required');
-    const current = (await getOrgScopeDoc(orgId)) || { v: 1, integrations: {} };
-    const before = sanitizeIntegrations(current.integrations);
-    const merged = { ...before };
-    const incoming = patch?.integrations || {};
-    for (const [id, entry] of Object.entries(incoming)) {
-        if (!NC_INTEGRATION_ID_SET.has(id)) continue;
-        if (entry === null || entry === undefined || entry?.mode === 'all') {
-            delete merged[id];
-        } else {
-            const clean = sanitizeIntegrations({ [id]: entry })[id];
-            if (clean) merged[id] = clean;
-        }
-    }
-    const doc = {
-        v: 1,
-        integrations: merged,
-        updatedAt: new Date().toISOString(),
-        updatedBy: updatedBy || null,
-    };
-    await configStore.setConfig(orgKey(orgId), doc);
-    await _audit({ userId: updatedBy, orgId, updatedBy, summary: _diffSummary(before, merged), scope: 'org' });
+    const { before, doc } = await mergeScope(orgKey(orgId), patch, updatedBy);
+    await _audit({ userId: updatedBy, orgId, updatedBy, summary: _diffSummary(before, doc.integrations), scope: 'org' });
     return doc;
 }
 
@@ -218,7 +229,7 @@ async function getUserScopeDoc(userId) {
     // swallowed error here would resolve to allow-all (fail-open) in the
     // guard, and in saveUserScope it would silently overwrite the stored
     // scope with a merge against nothing.
-    return await configStore.getConfig(userKey(userId));
+    return readScopeDoc(userKey(userId));
 }
 
 /** @typedef {{ orgId?: string | null, userId?: string | null | undefined, agentId?: string | null }} ResolveNcScopeArgs */
@@ -233,16 +244,15 @@ async function getUserScopeDoc(userId) {
  * @param {ResolveNcScopeArgs} [param0]
  */
 async function resolveNcScope({ orgId = null, userId = null, agentId = null } = {}) {
-    // No catch on these reads: "the store is down" and "no scope stored"
-    // must stay distinguishable. ncScopeGuard catches the throw and DENIES
-    // (fail-closed); swallowing here would quietly resolve to allow-all.
-    const [orgDoc, userDoc, agentDoc] = await Promise.all([
-        orgId ? configStore.getConfig(orgKey(orgId)) : null,
-        userId ? configStore.getConfig(userKey(userId)) : null,
-        agentId ? configStore.getConfig(agentKey(agentId)) : null,
-    ]);
-    const layers = [orgDoc, userDoc, agentDoc]
-        .map(d => sanitizeIntegrations(d?.integrations));
+    // One uncached query gets one snapshot for all three layers, including
+    // changes made on another worker. Errors must propagate to the guard.
+    const keys = [];
+    if (orgId) keys.push(orgKey(orgId));
+    if (userId) keys.push(userKey(userId));
+    if (agentId) keys.push(agentKey(agentId));
+    const docs = await configStore.getConfigsByKeys(keys);
+    const layers = keys.filter(key => Object.hasOwn(docs, key))
+        .map(key => storedLayer(docs[key], sanitizeIntegrations, NC_INTEGRATION_ID_SET));
 
     const effective = {};
     for (const { id } of NC_INTEGRATIONS) {
@@ -256,7 +266,7 @@ async function resolveNcScope({ orgId = null, userId = null, agentId = null } = 
                 const set = new Set(entry.selected || []);
                 if (mode === 'selected') {
                     // intersection of the two narrowings
-                    selected = new Set([...selected].filter(x => set.has(x)));
+                    selected = intersectSelections(id, selected, set);
                 } else {
                     mode = 'selected';
                     selected = set;
@@ -277,6 +287,9 @@ function _diffSummary(before, after) {
         const b = before?.[id]; const a = after?.[id];
         const show = (e) => !e ? 'all' : e.mode === 'selected' ? `selected(${(e.selected || []).length})` : e.mode;
         if (show(b) !== show(a)) parts.push(`${id}: ${show(b)}→${show(a)}`);
+        else if (b?.mode === 'selected' && b.selected?.some(value => !a?.selected?.includes(value))) {
+            parts.push(`${id}: selection changed`);
+        }
     }
     return parts.join(', ') || 'no-op';
 }
@@ -306,27 +319,8 @@ async function _audit({ userId, orgId, updatedBy: _updatedBy, summary, scope = '
  */
 async function saveUserScope(userId, patch, { orgId = null, updatedBy = null } = {}) {
     if (!userId) throw new Error('userId required');
-    const current = (await getUserScopeDoc(userId)) || { v: 1, integrations: {} };
-    const before = sanitizeIntegrations(current.integrations);
-    const merged = { ...before };
-    const incoming = patch?.integrations || {};
-    for (const [id, entry] of Object.entries(incoming)) {
-        if (!NC_INTEGRATION_ID_SET.has(id)) continue;
-        if (entry === null || entry === undefined || entry?.mode === 'all') {
-            delete merged[id];
-        } else {
-            const clean = sanitizeIntegrations({ [id]: entry })[id];
-            if (clean) merged[id] = clean;
-        }
-    }
-    const doc = {
-        v: 1,
-        integrations: merged,
-        updatedAt: new Date().toISOString(),
-        updatedBy: updatedBy || userId,
-    };
-    await configStore.setConfig(userKey(userId), doc);
-    await _audit({ userId, orgId, updatedBy, summary: _diffSummary(before, merged) });
+    const { before, doc } = await mergeScope(userKey(userId), patch, updatedBy || userId);
+    await _audit({ userId, orgId, updatedBy, summary: _diffSummary(before, doc.integrations) });
     return doc;
 }
 
@@ -336,13 +330,8 @@ async function saveUserScope(userId, patch, { orgId = null, updatedBy = null } =
  */
 async function revokeAll(userId, { orgId = null, updatedBy = null } = {}) {
     if (!userId) throw new Error('userId required');
-    const current = (await getUserScopeDoc(userId)) || { v: 1, integrations: {} };
-    const before = sanitizeIntegrations(current.integrations);
-    /** @type {Record<string, { mode: string; }>} */
-    const integrations = {};
-    for (const { id } of NC_INTEGRATIONS) integrations[id] = { mode: 'off' };
-    const doc = { v: 1, integrations, updatedAt: new Date().toISOString(), updatedBy: updatedBy || userId };
-    await configStore.setConfig(userKey(userId), doc);
+    const integrations = Object.fromEntries(NC_INTEGRATIONS.map(({ id }) => [id, { mode: 'off' }]));
+    const { before, doc } = await mergeScope(userKey(userId), { integrations }, updatedBy || userId);
     await _audit({ userId, orgId, updatedBy, summary: `revoke-all (${_diffSummary(before, integrations)})` });
     return doc;
 }

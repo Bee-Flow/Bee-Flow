@@ -47,10 +47,10 @@
  * unclassified, so the gap is caught in CI, not production.
  */
 
-const { RESOURCE_KINDS } = require('./ncScope');
-const { resolveScopeOrg, clearOrgMemo } = require('./ncScopeOrg');
+const { RESOURCE_KINDS, resolveNcScope } = require('./ncScope');
+const { resolveScopeOrg } = require('./ncScopeOrg');
 const { PREFIX_TO_INTEGRATION, integrationIdForTool, FAMILY_POLICIES, MAIL_ARG_POLICIES, CROSS_FAMILY_ARGS, RESULT_ID_FIELDS, deniedError } = require('./ncScopePolicies');
-const { pathAllowed, pathIsAncestorOfAllowed, idAllowed, _scopeCache, _mailMemoKey, _effectiveScope, _mailMemo, MAIL_MEMO_TTL_MS, filterResult } = require('./ncScopeFilter');
+const { pathAllowed, pathIsAncestorOfAllowed, idAllowed, _mailMemoKey, _mailMemo, MAIL_MEMO_TTL_MS, filterScopedResult } = require('./ncScopeFilter');
 
 // ── Per-family tool policies under mode 'selected' ──────────────────────────
 
@@ -64,14 +64,10 @@ function invalidateScopeCache(userId) {
     // The Mail memory is derived from a scope that just changed, so it goes
     // with it — otherwise a mailbox learned under the old selection would keep
     // vouching for itself after the user narrowed things down.
-    if (!userId) { _scopeCache.clear(); _mailMemo.clear(); clearOrgMemo(); return; }
-    for (const key of _scopeCache.keys()) {
-        if (key.split('|')[1] === String(userId)) _scopeCache.delete(key);
-    }
+    if (!userId) { _mailMemo.clear(); return; }
     for (const key of _mailMemo.keys()) {
-        if (key.split('|')[1] === String(userId)) _mailMemo.delete(key);
+        if (JSON.parse(key)[1] === String(userId)) _mailMemo.delete(key);
     }
-    clearOrgMemo(userId);
 }
 
 /**
@@ -89,12 +85,37 @@ async function checkToolCall({ toolName, toolArgs = {}, userId, orgId = null, ag
         // The org ceiling is resolved HERE so every caller gets it; an explicit
         // orgId stays authoritative. A failed lookup denies (fail closed).
         orgId = await resolveScopeOrg({ orgId, session, userId });
-        scope = await _effectiveScope({ userId, orgId, agentId });
+        scope = await resolveNcScope({ userId, orgId, agentId });
     } catch (e) {
         // Fail closed: a privacy boundary that cannot be read must deny.
         return { error: 'Nextcloud access settings are temporarily unavailable — this call was not executed. Please retry.', nc_scope_denied: true };
     }
 
+    return checkWithScope({ toolName, toolArgs, userId, orgId, agentId, integrationId, scope });
+}
+
+// A remote operation can outlive the selection under which it started.
+// Check the original arguments again before revealing the result, using
+// the same fresh snapshot for both the arguments and row-level filtering.
+async function filterResult({ toolName, toolArgs = undefined, result, userId, orgId = null, agentId = null, session = null }) {
+    const integrationId = integrationIdForTool(toolName);
+    if (!integrationId) return result;
+    let scope;
+    try {
+        orgId = await resolveScopeOrg({ orgId, session, userId });
+        scope = await resolveNcScope({ userId, orgId, agentId });
+    } catch (_) {
+        return { error: 'Nextcloud access settings are temporarily unavailable — the result was withheld.', nc_scope_denied: true };
+    }
+    const checked = { toolName, userId, orgId, agentId, integrationId, scope };
+    if (toolArgs !== undefined || scope[integrationId]?.mode === 'off') {
+        const denial = checkWithScope({ ...checked, toolArgs: toolArgs || {} });
+        if (denial) return denial;
+    }
+    return filterScopedResult({ ...checked, result });
+}
+
+function checkWithScope({ toolName, toolArgs, userId, orgId, agentId, integrationId, scope }) {
     // Arguments owned by another family are checked FIRST and independently of
     // this tool's own family mode: a Talk scope of 'all' must not wave through
     // a file the Files scope excludes.
@@ -268,7 +289,7 @@ async function guardedNcCall(toolName, toolArgs, /** @type {{ userId: string, se
     if (denial) return denial;
     const raw = await run();
     if (raw === undefined) return raw;
-    return await filterResult({ toolName, result: raw, userId, orgId, agentId, session });
+    return await filterResult({ toolName, toolArgs, result: raw, userId, orgId, agentId, session });
 }
 
 module.exports = {
