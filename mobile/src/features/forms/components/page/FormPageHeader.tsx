@@ -9,7 +9,7 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 
 import { useTranslation, type TranslateFn } from '@/core/i18n';
-import { formLiveness, type FormTab } from '@/features/forms/model/formPage';
+import { canOpenAutomation, formLiveness, type FormTab } from '@/features/forms/model/formPage';
 import type { FormDetail } from '@/features/forms/model/types';
 import { ActionMenu, Badge, Button, Icon, IconButton, ObjectHeader, type ActionMenuItem, type TabBarItem } from '@/shared/ui';
 
@@ -40,7 +40,7 @@ export function FormPageHeader({ form, tabs, tab, onTab, onRename, onShare }: Fo
     const fill = () => router.push(`/forms/fill/${encodeURIComponent(form.id)}`);
     const items: ActionMenuItem[] = [
         { id: 'share', label: t('forms.share.link_title', 'Link to the form'), icon: 'Share2', onPress: onShare },
-        ...(form.mine
+        ...(canOpenAutomation(form)
             ? [{ id: 'automation', label: t('forms.studio.open_automation', 'Open the automation'), icon: 'Workflow' as const, onPress: () => router.push(`/automations/${form.automationId}/build`) }]
             : []),
     ];

@@ -120,7 +120,7 @@ export function FormRenderer({ form, onSubmit, actions = {}, onDirtyChange }: Fo
             ))}
             {formError ? <Banner tone="error">{formError}</Banner> : null}
             <SubmitButton
-                label={form.submitLabel || t('mobile.forms.fill.submit', 'Submit')}
+                label={form.submitLabel || t('automations.form_builder_fields.submit_label', 'Submit')}
                 look={look}
                 busy={busy}
                 disabled={preview}

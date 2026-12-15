@@ -64,6 +64,16 @@ describe('ApprovalEditor', () => {
         expect(h.patch()).toEqual({});
     });
 
+    it('limits reminders to times before the selected deadline', async () => {
+        const h = await renderEditor(step);
+        await fireEvent.press(await screen.findByTestId('approval-deadline-select'));
+        await fireEvent.press(screen.getByTestId('approval-deadline-option-4'));
+        await fireEvent.press(screen.getByTestId('approval-reminder-select'));
+        expect(screen.queryByTestId('approval-reminder-option-4')).toBeNull();
+        await fireEvent.press(screen.getByTestId('approval-reminder-option-1'));
+        expect(h.patch().approval).toMatchObject({ expiresInHours: 4, remindAfterHours: 1 });
+    });
+
     it('sets a deadline, and offers escalation only to a single approver', async () => {
         const h = await renderEditor(step);
         await fireEvent.press(await screen.findByTestId('approval-deadline-select'));

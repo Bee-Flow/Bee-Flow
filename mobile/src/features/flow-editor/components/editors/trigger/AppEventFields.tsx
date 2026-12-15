@@ -3,15 +3,16 @@
  * filter — the web's AppEventFields and its per-event filter forms
  * (triggerEditors.jsx, triggerFilters.jsx). The app picker names what each
  * app can trigger on before you commit to it, as the web's provider picker
- * does; a fresh trigger snaps to the first app the catalog offers, once.
+ * does. Loading a catalog never chooses a source or changes a saved filter.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import { View, type ViewStyle } from 'react-native';
 
 import { useTranslation } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { SelectField, type SelectOption } from '@/features/flow-editor/components/fields';
+import type { EventProvider, TriggerEvent } from '@/features/flow-editor/model/triggerCatalog';
 import { Text } from '@/shared/ui';
 
 import { say } from '../declarative/runtime';
@@ -19,25 +20,28 @@ import { Note } from '../shared/Note';
 import { SpecFields } from '../shared/SpecFields';
 import { Warn } from '../shared/Warn';
 import type { StepEditorProps } from '../types';
-import { currentEvent, pickEvent, pickProvider, providerDefs, providerLabel, type ProviderDef } from './appEvent';
+import { eventSelection, pickEvent, pickProvider, providerLabel } from './appEvent';
 import { filterFormFor } from './filters';
 
-function providerOptions(defs: readonly ProviderDef[], provider: string, t: ReturnType<typeof useTranslation>): SelectOption[] {
-    const rows: SelectOption[] = defs.map((p) => ({
+type Translate = ReturnType<typeof useTranslation>;
+
+function providerOptions(sources: EventProvider[], provider: string, previous: EventProvider | null, t: Translate): SelectOption[] {
+    const rows: SelectOption[] = sources.map((p) => ({
         value: p.id,
         label: p.label,
-        description: p.events.map((e) => e.label).join(', ') || undefined,
+        description: p.events.map((e) => e.label).join(', '),
     }));
-    if (provider && !defs.some((p) => p.id === provider)) {
-        rows.unshift({ value: provider, label: t('mobile.flow.trigger.provider_unavailable', '{name} (not available)', { name: providerLabel(provider, null) }) });
+    if (provider && !sources.some((p) => p.id === provider)) {
+        const name = providerLabel(provider, previous);
+        rows.unshift({ value: provider, label: `${name} ${t('automations.trigger_editors.unavailable', '(not available)')}`, disabled: true });
     }
     return rows;
 }
 
-function eventOptions(def: ProviderDef | null, event: string, t: ReturnType<typeof useTranslation>): SelectOption[] {
-    const rows: SelectOption[] = (def?.events ?? []).map((e) => ({ value: e.id, label: e.label }));
+function eventOptions(events: TriggerEvent[], event: string, previous: TriggerEvent | undefined, t: Translate): SelectOption[] {
+    const rows: SelectOption[] = events.map((e) => ({ value: e.id, label: e.label }));
     if (event && !rows.some((r) => r.value === event)) {
-        rows.unshift({ value: event, label: def ? t('mobile.flow.trigger.event_unknown', '{event} (unknown event)', { event }) : event });
+        rows.unshift({ value: event, label: `${previous?.label || event} ${t('automations.trigger_editors.unavailable', '(not available)')}`, disabled: true });
     }
     return rows;
 }
@@ -46,64 +50,42 @@ export function AppEventFields(editor: StepEditorProps) {
     const t = useTranslation();
     const styles = useThemedStyles(makeStyles);
     const { draft, setMany, ctx } = editor;
-    const defs = providerDefs(ctx.catalog);
-    const provider = typeof draft.appProvider === 'string' ? draft.appProvider : '';
-    const def = defs.find((p) => p.id === provider) ?? null;
-    const event = currentEvent(draft, def);
-    const selected = def?.events.find((e) => e.id === event) ?? null;
-    const form = filterFormFor(provider, event);
+    const { provider, event, sources, current, events, selected, previous } = eventSelection(ctx.catalog, draft);
+    const form = selected ? filterFormFor(provider, event) : null;
 
-    // One-shot snap: a fresh trigger starts with no app; take the first one the
-    // catalog offers, once — a later clear back to nothing must not re-trigger it.
-    const snapped = useRef(false);
-    const firstId = defs[0]?.id;
-    useEffect(() => {
-        if (snapped.current || provider || !firstId || ctx.disabled) return;
-        snapped.current = true;
-        setMany(pickProvider(defs, firstId));
-    });
-
-    if (!provider && defs.length === 0) {
-        return (
-            <Note>
-                {t(
-                    'automations.trigger_editors.no_event_sources_are_available_to',
-                    'No event sources are available to you yet. Connect an app (e.g. Gmail or Nextcloud) in Settings → Connections first.',
-                )}
-            </Note>
-        );
+    if (!provider && !sources.length) {
+        return <Note>{t('automations.trigger_editors.no_sources', 'No event sources are available to you yet. Check your connections and app access.')}</Note>;
     }
     return (
         <>
             <SelectField
                 label={t('automations.versions.setting.provider', 'App')}
                 value={provider}
-                options={providerOptions(defs, provider, t)}
-                onChange={(next) => setMany(pickProvider(defs, next))}
+                options={providerOptions(sources, provider, current, t)}
+                onChange={(next) => setMany(pickProvider(sources, next))}
                 prompt={t('automations.form_builder_fields.choose_an_app', 'Choose an app…')}
                 disabled={ctx.disabled}
                 testID="trigger-app"
             />
-            {provider && !def ? (
-                <Warn>
-                    {t(
-                        'mobile.flow.trigger.app_unavailable',
-                        "This app isn't available to you right now (integration not connected or not permitted for your account). The trigger is kept as configured, but it may not fire.",
-                    )}
-                </Warn>
+            {provider && !current ? (
+                <Warn>{t('automations.trigger_editors.unavailable_app', 'This app is unavailable. We kept your settings. Restore access or choose another app before going live.')}</Warn>
             ) : null}
-            <SelectField
-                label={t('automation_editor.trigger.event', 'Event')}
-                value={event}
-                options={eventOptions(def, event, t)}
-                onChange={(next) => setMany(pickEvent(next))}
-                disabled={ctx.disabled}
-                testID="trigger-event"
-            />
-            {selected?.deliverability === 'connector' ? (
+            {provider ? (
+                <SelectField
+                    label={t('automation_editor.trigger.event', 'Event')}
+                    value={event}
+                    prompt={t('automations.trigger_editors.choose_event', 'Choose an event…')}
+                    options={eventOptions(events, event, previous, t)}
+                    onChange={(next) => setMany(pickEvent(next))}
+                    disabled={ctx.disabled || !events.length}
+                    testID="trigger-event"
+                />
+            ) : null}
+            {current && event && !selected ? (
                 <Warn>
-                    {selected.deliverabilityNote ||
-                        t('mobile.flow.trigger.needs_connector', 'This event needs an extra connector that isn’t available yet — it will not fire.')}
+                    {previous?.deliverability === 'connector'
+                        ? t('automations.trigger_editors.connector_required', 'This event needs a connector that is unavailable. Choose another event to start runs.')
+                        : t('automations.trigger_editors.unavailable_event', 'You cannot use this event right now. Check access or choose another event.')}
                 </Warn>
             ) : null}
             {form ? (

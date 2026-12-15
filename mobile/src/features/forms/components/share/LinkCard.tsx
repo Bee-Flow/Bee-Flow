@@ -19,6 +19,7 @@ import { useTranslation } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { publicFormUrl } from '@/features/forms/api/endpoints';
 import { useFormLinkActions } from '@/features/forms/hooks/mutations';
+import { canOpenAutomation } from '@/features/forms/model/formPage';
 import type { FormDetail } from '@/features/forms/model/types';
 import { LinkActions } from '@/features/webpages';
 import { Button, Card, ConfirmSheet, Section, Text, useToast } from '@/shared/ui';
@@ -69,7 +70,7 @@ export function LinkCard({ form }: { form: FormDetail }) {
                             {t('forms.share.link_generating', 'The link is being created — save the form once and it appears here.')}
                         </Text>
                     )}
-                    {form.mine && url ? (
+                    {canOpenAutomation(form) && url ? (
                         <View style={styles.row}>
                             <Button size="sm" variant="secondary" iconName="RefreshCw" label={t('forms.share.link_rotate', 'New link')} onPress={() => setAsking('rotate')} loading={links.busy} testID="form-link-rotate" />
                             <Button size="sm" variant="ghost" iconName="Unlink" label={t('mobile.forms.link_remove', 'Take the link down')} onPress={() => setAsking('remove')} disabled={links.busy} />

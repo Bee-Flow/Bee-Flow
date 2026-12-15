@@ -12,7 +12,7 @@ import {
     SET_STEP_NAME, SET_STEP_KEYWORDS,
     ROUTE_STEP_NAME, ROUTE_STEP_KEYWORDS,
 } from './stepDisplayName';
-import { offersAppStart } from '@/api/queries/automation/triggerCatalog';
+import { offersAppStart } from '../../../../api/queries/automation/triggerCatalog';
 import { defaultTriggerLabel } from './triggerLabels';
 import { resolveIntegrationFromTool } from '../../../../utils/integrationIcons';
 import { INTEGRATION_CATALOG, CATEGORY_ORDER as INTEGRATION_CATEGORY_ORDER } from '../../../../config/integrationCatalog';

@@ -110,6 +110,7 @@ export function useSchedulePreview(cron: string, tz: string) {
     return useQuery({
         queryKey: automationKeys.schedulePreview(cron, tz),
         queryFn: () => previewSchedule(cron, tz, 3),
+        enabled: !!cron.trim(),
         // Cheap on the server but rate-limited with the run endpoints, so it is
         // not worth re-asking for a cron we already resolved this session.
         staleTime: 5 * 60_000,

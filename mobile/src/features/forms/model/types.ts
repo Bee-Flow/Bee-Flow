@@ -71,6 +71,7 @@ export interface FormSummary {
     createdAt: string | null;
     /** Whether the caller owns the automation. The automation endpoints are per-user. */
     mine: boolean;
+    canManage?: boolean;
     /** Whether the caller may FILL IT IN: the visitor gate's own verdict. */
     canOpen: boolean;
     audience: FormAudience;

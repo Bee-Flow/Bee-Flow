@@ -1,19 +1,18 @@
 /**
  * A schedule trigger: the schedule, its timezone, and the next firing times
  * as the SERVER computes them (POST /api/automation/_schedule/preview, the
- * scheduler's own `nextRunAt`) — the web's ScheduleBuilder. Like the web
- * builder, a trigger with no cron yet is given the default one the moment
- * the band opens, so a schedule trigger never saves empty.
+ * scheduler's own `nextRunAt`). Opening the editor alone
+ * must never set a schedule.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import { View, type ViewStyle } from 'react-native';
 
 import { useTranslation } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { useSchedulePreview, type SchedulePreview } from '@/features/automations';
 import { CronField, SelectField } from '@/features/flow-editor/components/fields';
-import { cronFromPreset, presetFromCron, timezoneOptions } from '@/features/flow-editor/model';
+import { timezoneOptions } from '@/features/flow-editor/model';
 import { Icon, Spinner, Text } from '@/shared/ui';
 
 import { useSettled } from '../shared/useSettled';
@@ -46,7 +45,7 @@ function NextRuns({ preview, fetching, tz }: { preview: SchedulePreview | null |
     return (
         <View style={styles.runs}>
             <Text variant="caption" tone="tertiary">
-                {t('mobile.flow.schedule.next_runs_in', 'Next runs in {tz}:', { tz })}
+                {t('automations.schedule_builder.next_runs_in', 'Next runs in')} {tz}
             </Text>
             {fetching && !next.length ? <Spinner /> : null}
             {next.map((iso, i) => (
@@ -73,13 +72,6 @@ export function ScheduleFields({ draft, setMany, ctx }: StepEditorProps) {
     const settledTz = useSettled(tz);
     const preview = useSchedulePreview(settledCron, settledTz);
 
-    const seeded = useRef(false);
-    useEffect(() => {
-        if (seeded.current || cron || ctx.disabled) return;
-        seeded.current = true;
-        setMany({ scheduleCron: cronFromPreset(presetFromCron('')), scheduleTz: tz });
-    });
-
     const zones = timezoneOptions();
     const options = (zones.includes(tz) ? zones : [tz, ...zones]).map((z) => ({ value: z, label: z }));
     return (
@@ -100,7 +92,7 @@ export function ScheduleFields({ draft, setMany, ctx }: StepEditorProps) {
                 testID="trigger-tz"
             />
             <View style={styles.box} accessibilityLiveRegion="polite">
-                {settledCron ? <NextRuns preview={preview.data} fetching={preview.isFetching} tz={settledTz} /> : null}
+                {settledCron.trim() ? <NextRuns preview={preview.data} fetching={preview.isFetching} tz={settledTz} /> : null}
             </View>
         </>
     );

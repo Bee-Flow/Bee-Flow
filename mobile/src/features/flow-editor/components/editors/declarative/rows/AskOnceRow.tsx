@@ -54,7 +54,7 @@ export function AskOnceRow({
     const reason = ownReason
         ? ownReason
         : blocked === 'writes'
-            ? t('mobile.flow.ask_once.writes', 'This action changes something in {app}, so its answer cannot be reused.', { app: appLabel || t('mobile.flow.ask_once.the_app', 'the app') })
+            ? t('automations.ask_once_row.cannot_write', 'This action changes something in {app}, so its answer cannot be reused.', { app: appLabel || t('automations.ask_once_row.app_fallback', 'the app') })
             : blocked === 'fresh'
               ? t('mobile.flow.ask_once.fresh', 'This look-up is checked fresh every time — either it changes by the minute, or its permissions are checked as it runs.')
               : null;
@@ -64,7 +64,7 @@ export function AskOnceRow({
                 value={on}
                 onChange={(next) => onChange(next ? true : undefined)}
                 disabled={disabled || !!blocked}
-                label={label ?? t('mobile.flow.ask_once.label', 'Ask this app only once per run')}
+                label={label ?? t('automations.ask_once_row.once', 'Ask this app only once per run')}
                 description={
                     reason ??
                     t('mobile.flow.ask_once.hint', 'If this step asks the same thing more than once in a run — inside a loop, say — the first answer is used again instead of asking every time.')

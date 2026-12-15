@@ -9,6 +9,7 @@
  */
 
 import { columnsAfterOps, suggestKeyFromPath, type VariableGroup } from '@/features/flow-editor/bindings';
+import { reservedFieldNames } from '@/features/flow-editor/bindings/fieldNames';
 import { jsonPickBinding } from '@/features/flow-editor/bindings/valueParts';
 import { humanizeFieldKey } from '@/features/flow-editor/model';
 import { appendKey } from '@/shared/expr';
@@ -110,7 +111,7 @@ export function suggestFieldName(path: string, existingNames: readonly string[] 
     let base = suggestKeyFromPath(path);
     if (!/^[A-Za-z_]/.test(base)) base = `_${base}`;
     if (!FIELD_NAME_RE.test(base)) base = 'field';
-    const taken = new Set(existingNames.filter(Boolean));
+    const taken = new Set([...reservedFieldNames, ...existingNames.filter(Boolean)]);
     if (!taken.has(base)) return base;
     let i = 2;
     while (taken.has(`${base}_${i}`)) i++;

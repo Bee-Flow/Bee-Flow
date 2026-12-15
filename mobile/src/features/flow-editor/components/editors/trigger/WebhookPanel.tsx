@@ -4,15 +4,11 @@
  * where to POST. Scoped to THIS trigger node, so an automation with several
  * webhook triggers shows each its own URL.
  *
- * Once the automation exists, a trigger with no URL gets one on first open,
- * exactly once — there is no reason to make someone press "create" before a
- * webhook trigger has an address. The create saves the draft first
- * (ensureDraftSaved), because the server checks the node against the STORED
- * definition. An automation that does not exist yet is created by the explicit
- * "Generate" instead, never by opening an editor.
+ * Only an explicit request creates a credential. The create saves the
+ * draft first because the server checks the stored definition.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 
 import { describeError } from '@/core/api/errors';
 import { useTranslation } from '@/core/i18n';
@@ -35,7 +31,7 @@ function useSecrets() {
     return { secrets, remember };
 }
 
-/** Under the URLs: "Generate" while there is none, "Add a second URL" once there is. */
+/** Create the first address or request another one. */
 function Footer({ empty, busy, onMake, disabled }: { empty: boolean; busy: boolean; onMake: () => void; disabled: boolean }) {
     const t = useTranslation();
     if (empty && busy) return <Spinner />;
@@ -52,7 +48,7 @@ function Footer({ empty, busy, onMake, disabled }: { empty: boolean; busy: boole
             />
         );
     }
-    return <AddButton label={t('mobile.flow.webhook.add', 'Add a second URL')} onPress={onMake} disabled={disabled || busy} />;
+    return <AddButton label={t('automations.settings.webhook_create', 'Create webhook')} onPress={onMake} disabled={disabled || busy} />;
 }
 
 export function WebhookPanel({ step, ctx }: StepEditorProps) {
@@ -67,25 +63,19 @@ export function WebhookPanel({ step, ctx }: StepEditorProps) {
     const error = create.error ?? rotate.error ?? remove.error ?? list.error;
 
     const make = () => create.mutate(stepId, { onSuccess: remember });
-    const provisioned = useRef(false);
-    useEffect(() => {
-        if (provisioned.current || !id || !list.isSuccess || rows.length || create.isPending || ctx.disabled) return;
-        provisioned.current = true;
-        make();
-    });
 
     const onRotate = async (wh: FlowWebhook) => {
         const ok = await confirm({
-            title: t('mobile.flow.webhook.rotate_title', 'Rotate the secret?'),
-            message: t('mobile.flow.webhook.rotate_message', 'Callers must switch to the new secret. The previous one keeps working for a short changeover period, or stops at once when none is set.'),
-            confirmLabel: t('mobile.flow.webhook.rotate_confirm', 'Rotate'),
+            title: t('automation_webhook_log.rotate.title', 'Renew this secret?'),
+            message: t('automation_webhook_log.rotate.hint', 'Update the sender with the new secret. Depending on your settings the previous secret may stop working immediately.'),
+            confirmLabel: t('automations.settings.webhook_renew', 'Renew secret'),
         });
         if (ok) rotate.mutate(wh.id, { onSuccess: remember });
     };
     const onDelete = async (wh: FlowWebhook) => {
         const ok = await confirm({
-            title: t('mobile.flow.webhook.delete_title', 'Delete this webhook?'),
-            message: t('mobile.flow.webhook.delete_message', 'Any caller using it is refused immediately.'),
+            title: t('automation_webhook_log.delete.title', 'Revoke this webhook?'),
+            message: t('automation_webhook_log.delete.hint', 'This URL will stop accepting requests immediately. Its delivery log will be removed.'),
             confirmLabel: t('common.delete', 'Delete'),
         });
         if (ok) remove.mutate(wh.id);

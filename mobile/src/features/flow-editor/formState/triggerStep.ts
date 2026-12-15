@@ -23,7 +23,7 @@ export const extractTrigger: Extractor = (step, base) => {
         kind,
         scheduleCron: or(get(step.schedule, 'cron'), ''),
         scheduleTz: or(get(step.schedule, 'tz'), 'Europe/Amsterdam'),
-        // Empty: a fresh app_event trigger snaps to the first AVAILABLE provider.
+        scheduleSkipHolidays: get(step.schedule, 'skipHolidays'),
         appProvider: or(get(step.appEvent, 'provider'), ''),
         appEventName: or(get(step.appEvent, 'event'), ''),
         filter: or(get(step.appEvent, 'filter'), {}),
@@ -52,7 +52,12 @@ function clearSchedules(patch: StepPatch): void {
 }
 
 function patchScheduleKind(patch: StepPatch, step: Step, draft: FormDraft): void {
-    patch.schedule = { ...((step.schedule as object) || {}), cron: or(draft.scheduleCron, ''), tz: or(draft.scheduleTz, 'Europe/Amsterdam') };
+    patch.schedule = {
+        ...((step.schedule as object) || {}),
+        cron: or(draft.scheduleCron, ''),
+        tz: or(draft.scheduleTz, 'Europe/Amsterdam'),
+        ...(draft.scheduleSkipHolidays != null && { skipHolidays: draft.scheduleSkipHolidays }),
+    };
     patch.appEvent = null;
 }
 

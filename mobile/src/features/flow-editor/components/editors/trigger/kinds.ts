@@ -13,6 +13,7 @@
 
 import type { FormDraft } from '@/features/flow-editor/formState';
 import { CAN_BE_SECONDARY, defaultTriggerLabel, isGeneratedTriggerLabel, type FlowDefinition } from '@/features/flow-editor/model';
+import { offersAppStart } from '@/features/flow-editor/model/triggerCatalog';
 
 import { msg, type Msg, type OptionSpec } from '../declarative/spec';
 
@@ -28,14 +29,17 @@ export const TRIGGER_KINDS: readonly KindRow[] = [
     { value: 'form', label: msg('automations.trigger_editors.form_a_public_page_people_fill', 'Form — a public page people fill in'), primaryOnly: true },
     { value: 'schedule', label: msg('automations.trigger_editors.schedule_runs_on_a_timer', 'Schedule — runs on a timer'), primaryOnly: false },
     { value: 'webhook', label: msg('automations.trigger_editors.webhook_inbound_https_post', 'Webhook — inbound HTTPS POST'), primaryOnly: false },
-    { value: 'app_event', label: msg('automations.trigger_editors.app_event_e_g_new_gmail', 'App event — e.g. new Gmail email'), primaryOnly: false },
+    { value: 'app_event', label: msg('automation_library.app_event', 'App event'), primaryOnly: false },
     { value: 'agent_call', label: msg('automations.trigger_editors.agent_callable_from_chat', 'Agent — callable from chat'), primaryOnly: true },
     { value: 'app_trigger', label: msg('automations.trigger_editors.studio_app_called_by_an_app', 'Studio App — called by an app action'), primaryOnly: true },
 ];
 
 /** The kinds this node may be switched to; a stored kind it may not be stays, disabled. */
-export function kindOptions(secondary: boolean, current: string): OptionSpec[] {
-    const rows: OptionSpec[] = TRIGGER_KINDS.filter((k) => !secondary || !k.primaryOnly).map((k) => ({ value: k.value, label: k.label }));
+export function kindOptions(secondary: boolean, current: string, catalog?: unknown): OptionSpec[] {
+    const allowEvents = current === 'app_event' || offersAppStart(catalog);
+    const rows: OptionSpec[] = TRIGGER_KINDS
+        .filter((k) => (!secondary || !k.primaryOnly) && (allowEvents || k.value !== 'app_event'))
+        .map((k) => ({ value: k.value, label: k.label }));
     if (secondary && !CAN_BE_SECONDARY.has(current)) {
         rows.push({ value: current, label: msg('mobile.flow.trigger.kind_unsupported', '(unsupported here) {kind}', { kind: current }), disabled: true });
     }
@@ -60,20 +64,10 @@ export function hasKindForm(kind: string): boolean {
 
 /** The band's name: the web's `kindTitle`. */
 export function kindTitle(kind: string): Msg {
-    switch (kind) {
-        case 'agent_call':
-            return msg('mobile.flow.trigger.title_agent_tool', 'Agent tool');
-        case 'schedule':
-            return msg('mobile.flow.trigger.title_schedule', 'Schedule');
-        case 'app_trigger':
-            return msg('automations.trigger_editors.app_inputs', 'App inputs');
-        case 'webhook':
-            return msg('mobile.flow.trigger.title_endpoint', 'Endpoint');
-        case 'form':
-            return msg('mobile.flow.trigger.title_form', 'Form');
-        default:
-            return msg('automations.trigger_editors.event', 'Event');
-    }
+    if (kind === 'app_trigger') return msg('automations.trigger_editors.app_inputs', 'App inputs');
+    if (kind === 'agent_call') return msg('automations.trigger_name.agent', 'Agent');
+    if (TRIGGER_KINDS.some((row) => row.value === kind)) return msg(`automation_library.${kind}`, defaultTriggerLabel(kind));
+    return msg('automations.trigger_editors.event', 'Event');
 }
 
 /** Is this node one of the automation's ADDITIONAL triggers (definition.triggers[])? */

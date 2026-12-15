@@ -90,7 +90,7 @@ export const WEB_ONLY_ORG_SECTIONS: readonly string[] = ['org_mcp', 'org_mcp_acc
 
 /** The phone's extra rows, listed after the web's. */
 export const MOBILE_ORG_SECTIONS: readonly OrgSection[] = [
-    { id: 'theme', labelKey: 'mobile.org.section_theme', labelFallback: 'Theme', icon: 'Palette', color: '#ec4899', href: '/org/theme' },
+    { id: 'theme', labelKey: 'settings.appearance.theme', labelFallback: 'Theme', icon: 'Palette', color: '#ec4899', href: '/org/theme' },
     { id: 'knowledge_bases', labelKey: 'mobile.org.section_knowledge_bases', labelFallback: 'System knowledge bases', icon: 'Library', color: '#0d9488', href: '/org/knowledge-bases' },
 ];
 

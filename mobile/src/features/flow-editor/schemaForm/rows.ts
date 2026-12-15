@@ -9,6 +9,7 @@
 import { translate as t } from '@/core/i18n';
 
 import { canonicalRefPath, suggestKeyFromPath } from '../bindings/bindingHelpers';
+import { freeFieldName, replaceField, reservedFieldNames } from '../bindings/fieldNames';
 import { isEmptyBinding } from '../bindings/partitionInputs';
 import type { Binding, BindingValue } from '../bindings/types';
 
@@ -32,10 +33,9 @@ export function updateInput(inputs: Inputs | null | undefined, key: string, bind
 /** Rename a key in place, keeping the map's order; a blank or unchanged name is a no-op (null). */
 export function renameInput(inputs: Inputs | null | undefined, oldKey: string, newKey: unknown): Inputs | null {
     const cleaned = String(newKey || '').trim();
-    if (!cleaned || cleaned === oldKey) return null;
-    const next: Inputs = {};
-    for (const [k, v] of Object.entries(inputs || {})) next[k === oldKey ? cleaned : k] = v;
-    return next;
+    const current = inputs ?? {};
+    if (!cleaned || cleaned === oldKey || Object.hasOwn(current, cleaned) || reservedFieldNames.has(cleaned)) return null;
+    return replaceField(current, oldKey, cleaned, current[oldKey]);
 }
 
 export function removeInput(inputs: Inputs | null | undefined, key: string): Inputs {
@@ -46,11 +46,7 @@ export function removeInput(inputs: Inputs | null | undefined, key: string): Inp
 
 /** `base`, `base2`, `base3`, … — the first not in `taken`. */
 export function uniqueKey(taken: Iterable<string>, base = 'field'): string {
-    const used = new Set(taken);
-    let k = base;
-    let n = 1;
-    while (used.has(k)) k = `${base}${++n}`;
-    return k;
+    return freeFieldName(base, new Set(taken));
 }
 
 export interface PendingRow {
@@ -77,11 +73,8 @@ export function addInputField(
 /** A pending row joins the map once it has a key and a value (a taken key gets a suffix); null = keep editing. */
 export function commitPendingRow(inputs: Inputs | null | undefined, row: PendingRow | null | undefined): Inputs | null {
     const key = String(row?.key || '').trim();
-    if (!row || !key || isEmptyBinding(row.binding)) return null;
-    let finalKey = key;
-    let n = 1;
-    const taken = new Set(Object.keys(inputs || {}));
-    while (taken.has(finalKey)) finalKey = `${key}${++n}`;
+    if (!row || !key || reservedFieldNames.has(key) || isEmptyBinding(row.binding)) return null;
+    const finalKey = uniqueKey(Object.keys(inputs || {}), key);
     return { ...(inputs || {}), [finalKey]: row.binding };
 }
 
@@ -98,17 +91,12 @@ export function addFieldFromPath(inputs: Inputs | null | undefined, path: unknow
  */
 export function adoptPathIntoRow(inputs: Inputs | null | undefined, rowKey: string, path: string, suggested: string): Inputs {
     const current = inputs || {};
-    const nextKey = suggested && !Object.prototype.hasOwnProperty.call(current, suggested) ? suggested : `${suggested || 'field'}_2`;
-    const next: Inputs = {};
-    for (const [k, v] of Object.entries(current)) {
-        if (k === rowKey) next[nextKey] = isEmptyBinding(current[rowKey]) ? { kind: 'ref', path: canonicalRefPath(path) } : v;
-        else next[k] = v;
-    }
-    return next;
+    const binding = isEmptyBinding(current[rowKey]) ? { kind: 'ref', path: canonicalRefPath(path) } : current[rowKey];
+    return replaceField(current, rowKey, suggested, binding);
 }
 
 // Names JS never assigns as own keys — a field so named vanishes from the output.
-export const RESERVED_FIELD_NAMES: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+export const RESERVED_FIELD_NAMES: ReadonlySet<string> = reservedFieldNames;
 
 /** Does this look like a binding path rather than a field name? */
 export const looksLikePath = (s: string): boolean => /[.\s[\]]/.test(s);
@@ -127,17 +115,16 @@ export type NameCommit =
  * `canAdopt` — becomes the row's binding.
  */
 export function commitFieldName(raw: unknown, { fieldKey, siblingKeys = [], canAdopt = false }: { fieldKey: string; siblingKeys?: readonly string[]; canAdopt?: boolean }): NameCommit {
-    let cleaned = String(raw ?? '').trim();
-    if (cleaned === fieldKey) return { action: 'keep' };
-    if (!cleaned) return { action: 'revert' };
-    if (looksLikePath(cleaned)) {
-        const suggested = suggestKeyFromPath(cleaned);
-        if (canAdopt && /^(trigger|steps|vars|secrets|loop)[.[]/.test(cleaned)) return { action: 'adopt', path: cleaned, suggested };
-        cleaned = suggested;
+    const entered = String(raw ?? '').trim();
+    if (entered === fieldKey) return { action: 'keep' };
+    if (!entered) return { action: 'revert' };
+    const name = looksLikePath(entered) ? suggestKeyFromPath(entered) : entered;
+    if (reservedFieldNames.has(name)) return { action: 'reserved', name };
+    if (canAdopt && /^(trigger|steps|vars|secrets|loop|item)[.[]/.test(entered)) {
+        return { action: 'adopt', path: entered, suggested: freeFieldName(name, new Set(siblingKeys), fieldKey) };
     }
-    if (RESERVED_FIELD_NAMES.has(cleaned)) return { action: 'reserved', name: cleaned };
-    if (siblingKeys.includes(cleaned)) return { action: 'duplicate', name: cleaned };
-    return cleaned === fieldKey ? { action: 'keep' } : { action: 'rename', name: cleaned };
+    if (name === fieldKey) return { action: 'keep' };
+    return siblingKeys.includes(name) ? { action: 'duplicate', name } : { action: 'rename', name };
 }
 
 /** The sentence under a name box after a commit, or null. */

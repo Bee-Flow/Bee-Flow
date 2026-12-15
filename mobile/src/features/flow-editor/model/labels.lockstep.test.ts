@@ -73,6 +73,7 @@ describe('schedule builder', () => {
     const CRONS = [
         undefined, 42, '', '   ', '* * * * *', '*/5 * * * *', '*/0 * * * *', '*/60 * * * *', '15 * * * *', '75 * * * *',
         '0 9 * * *', '30 23 * * *', '0 25 * * *', '0 9 * * 1,3,5', '0 9 * * 7', '99 99 * * 1', '0 9 1 * *', '0 9 31 * *',
+        '0 9 * * 1-5', '0 9 * * 1,1,2,3,4,5', '0 9 * * 0,7',
         '0 9 32 * *', '0 9 1 1 *', '0 9 * * MON', '0 0 1 1 * 2026', 'nonsense', '0 9 1-5 * *',
         '75 9 * * 1', '0 24 * * 1,2', '60 9 15 * *', '0 99 15 * *', '59 23 * * 1', '59 23 15 * *',
     ];
@@ -105,7 +106,8 @@ describe('schedule builder', () => {
 
     it('the constant lists are the web\'s', () => {
         expect(schedule.WEEKDAYS).toEqual(webSchedule.WEEKDAYS);
-        expect([...schedule.SCHEDULE_MODES]).toEqual(webSchedule.SCHEDULE_MODES);
+        const examples = ['*/5 * * * *', '0 * * * *', '0 9 * * *', '0 9 * * 1-5', '0 9 * * 1', '0 9 1 * *', '0 0 1 1 *'];
+        expect(schedule.SCHEDULE_MODES).toEqual(examples.map((cron) => webSchedule.frequencyOf(cron, webSchedule.presetFromCron(cron))));
         expect(schedule.timezoneOptions()).toEqual(webSchedule.TIMEZONE_OPTIONS);
     });
 

@@ -70,11 +70,22 @@ describe('FormPageStepEditor', () => {
         const h = await renderEditor({ id: 'p1', type: 'form_page', label: 'More', mode: 'input', form: null } as unknown as FlowNode);
         expect(await screen.findByText('This asks the visitor one more thing, on the same link they are already on.')).toBeTruthy();
         await fireEvent.press(screen.getByTestId('form-page-create'));
+        expect(screen.getByText('Automatic')).toBeTruthy();
+        expect(h.patch().waitSeconds).toBeUndefined();
         await fireEvent.press(screen.getByTestId('form-page-wait-select'));
         await fireEvent.press(screen.getByTestId('form-page-wait-option-86400'));
         const patch = h.patch();
         expect(patch.waitSeconds).toBe(86400);
         expect((patch.form as { fields?: unknown[] }).fields?.length).toBeGreaterThan(0);
+    });
+
+    it('displays a stored custom wait and allows returning to the automatic limit', async () => {
+        const h = await renderEditor({ id: 'p3', type: 'form_page', label: 'More', mode: 'input', waitSeconds: 1800, form: { title: 'More', fields: [] } } as unknown as FlowNode);
+        expect(await screen.findByText('30 minutes')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('form-page-wait-select'));
+        await fireEvent.press(screen.getByTestId('form-page-wait-option-none'));
+        expect(screen.getByText('Automatic')).toBeTruthy();
+        expect(h.patch()).toHaveProperty('waitSeconds', undefined);
     });
 
     it('has no waiting for a closing page', async () => {

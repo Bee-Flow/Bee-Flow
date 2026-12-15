@@ -86,6 +86,12 @@ const plain = <T,>(v: T): T =>
 const SCOPES: Record<string, Record<string, unknown>> = {
     empty: {},
     trigger: { mode: 'trigger', catalog: CATALOG },
+    noSources: { mode: 'trigger', catalog: { triggers: [] } },
+    unavailable: { catalog: { ...CATALOG, triggers: [{ kind: 'app_event', providers: [
+        { id: 'hidden', hidden: true, events: [{ id: 'a' }] },
+        { id: 'limited', events: [{ id: 'b', deliverability: 'connector' }, { id: 'c', available: false }] },
+    ] }] } },
+    allowed: { catalog: { triggers: [{ kind: 'app_event', providers: [{ id: 'gmail', events: [{ id: 'mail.new' }] }] }] } },
     full: { catalog: CATALOG, layers: LAYERS, hasFormTrigger: true },
     noForm: { catalog: CATALOG, hasFormTrigger: false, canCreateLayer: false },
     inLayer: { catalog: CATALOG, inLayer: true, canAddLayerOutput: true, layers: LAYERS },
@@ -152,7 +158,7 @@ describe('search', () => {
         for (const q of QUERIES) expect({ q, r: plain(palette.buildSearchResults(q, scope)) }).toEqual({ q, r: web.buildSearchResults(q, scope) });
     });
 
-    const KEYS = [null, 7, 'nocolon', 'trigger:webhook', 'trigger:manual', 'trigger:nope', 'step:loop', 'step:switch', 'step:filter_route',
+    const KEYS = [null, 7, 'nocolon', 'trigger:webhook', 'trigger:manual', 'trigger:app_event', 'trigger:nope', 'step:loop', 'step:switch', 'step:filter_route',
         'step:parse_json', 'step:untokenize', 'step:code', 'step:set', 'step:ai_step', 'step:form_page', 'step:nope', 'layer:create',
         'layer:other', 'flowlet:enrich', 'flowlet:gone', 'block:b1', 'block:3', 'block:b4', 'action:gmail_send', 'action:hidden_x',
         'action:nope', 'weird:x'];

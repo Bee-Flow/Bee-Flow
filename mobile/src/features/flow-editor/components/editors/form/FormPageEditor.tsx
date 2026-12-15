@@ -87,10 +87,10 @@ export function FormPageEditor(props: FormPageEditorProps) {
     );
     return (
         <View style={styles.page}>
-            {slot('title', ending ? t('mobile.flow.form.heading', 'Heading') : t('mobile.flow.form.title', 'Form title'), varsHint)}
+            {slot('title', ending ? t('automations.form_builder_fields.heading', 'Heading') : t('automations.form_builder_fields.form_title', 'Form title'), varsHint)}
             {ending
-                ? slot('description', t('mobile.flow.form.message', 'Message'), t('mobile.flow.form.message_hint', 'Tell the visitor what happened.'), true)
-                : slot('description', t('mobile.flow.form.intro', 'Intro text'), t('mobile.flow.form.intro_hint', 'Shown under the title. Optional.'), true)}
+                ? slot('description', t('mobile.flow.form.message', 'Message'), t('automations.form_builder_fields.ending_tip', 'Tell the visitor what happened.'), true)
+                : slot('description', t('automations.form_builder_fields.intro_text', 'Intro text'), t('automations.form_builder_fields.intro_tip', 'Optional text shown under the title.'), true)}
             <Text variant="label" tone="tertiary">
                 {ending ? t('automations.form_builder_fields.downloads', 'Downloads') : t('forms.page.tab_questions', 'Questions')}
             </Text>
@@ -113,7 +113,7 @@ export function FormPageEditor(props: FormPageEditorProps) {
                     {fields.map(card)}
                     <AddButton label={t('automations.form_builder_fields.add_a_question', 'Add a question')} onPress={() => setFields(addQuestion(fields, NEW_QUESTION))} disabled={disabled} />
                     {slot('submitLabel', t('automations.form_builder_fields.button_text', 'Button text'), null)}
-                    {slot('successMessage', t('automations.form_builder_fields.thank_you_message', 'Thank-you message'), t('mobile.flow.form.thank_you_hint', 'Replaces the form after a successful submission.'), true)}
+                    {slot('successMessage', t('automations.form_builder_fields.thank_you_message', 'Thank-you message'), t('automations.form_builder_fields.thanks_tip', 'Replaces the form after a successful submission.'), true)}
                 </>
             )}
             <ThemeEditor

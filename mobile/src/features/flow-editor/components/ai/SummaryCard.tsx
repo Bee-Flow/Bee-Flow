@@ -23,7 +23,7 @@ export function SummaryCard({ summary }: { summary: string }) {
         <Pressable style={styles.card} onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
             <View style={styles.head}>
                 <Icon name="Info" size={14} color={styles.open.color} />
-                <Text variant="label" tone="tertiary">{t('mobile.flow.ai.summary', 'What this automation does').toUpperCase()}</Text>
+                <Text variant="label" tone="tertiary">{t('automations.header.summary_automation', 'What this automation does').toUpperCase()}</Text>
             </View>
             {open ? <Markdown value={summary} /> : <Text variant="caption" tone="secondary" numberOfLines={2}>{summary}</Text>}
         </Pressable>

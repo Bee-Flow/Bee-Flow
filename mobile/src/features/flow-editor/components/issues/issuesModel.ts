@@ -108,6 +108,6 @@ export function pillSummary(rows: readonly IssueRow[], t: Translate): PillSummar
     if (only) return { total, tone, text: only.stepLabel ? `${only.message} · ${only.stepLabel}` : only.message };
     const text = hasErrors
         ? t('mobile.flow.issues.count_problems', '{n} problems', { n: total })
-        : t('mobile.flow.issues.count_warnings', '{n} warnings', { n: total });
+        : t('automations.issue.warnings', '{n} warnings', { n: total });
     return { total, tone, text };
 }

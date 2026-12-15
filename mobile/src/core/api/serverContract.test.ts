@@ -267,8 +267,10 @@ describe('automation payloads (server/stores/automationStore/rowMappers.js)', ()
         // still starts, which only the server's roleFor can see.
         const access = read('automation/access.js');
         expect(functionSlice(access, 'projectForViewer')).toContain('canStart: mayStartRun(access)');
-        expect(read('routes/automation/webhooksAndRunOps.js')).toContain('canStart: (await automationAccess.canStartById(');
-        expect(read('routes/automation/webhooksAndRunOps.js')).toContain('canStartById(run.automationId');
+        const runDetails = read('routes/automation/webhooksAndRunOps.js');
+        expect(runDetails).toContain("const canStart = access.via === 'owner'");
+        expect(runDetails).toContain('canStartById(run.automationId, viewerId, req.session)');
+        expect(runDetails).toContain('...runControls(run, access, viewerId), canStart }');
         expect(access).toContain("'automation_run_forbidden'");
     });
 
@@ -1112,23 +1114,25 @@ describe('the flow editor (server/routes/automation/*, routes/ai/automationBuild
     it('a save and an activation still answer { automation, warnings } or 400 { details }', () => {
         const put = routeSlice(crud, "router.put('/:id'");
         expect(put).toContain("res.status(400).json({ error: 'Invalid definition', details:");
-        // The saved row goes out through projectForViewer (automation/access.js):
-        // the same row plus the caller's role on it, still under `automation`.
-        expect(put).toContain('res.json({ automation: projectForViewer(updated, access), warnings: saveWarnings');
-        expect(routeSlice(crud, "router.post('/',")).toContain('res.json({ automation: a, answers');
+        // The editor receives the caller's projection and the revision needed to save again.
+        const editor = functionSlice(read('usecases/automation/editorDraft.js'), 'editorDraft');
+        expect(editor).toContain('projectForViewer(automation, access)');
+        expect(editor).toContain('row.draftRevision = draftRevision(automation)');
+        expect(put).toContain('res.json({ automation: editorDraft(updated, access), warnings: saveWarnings');
+        expect(routeSlice(crud, "router.post('/',")).toContain('res.json({ automation: { ...a, draftRevision: draftRevision(a) }, answers');
         // Activation checks in checkBeforeLive and answers with its verdict.
         // The checks themselves moved to automation/goLive.js
         // (checkBeforeLiveCore); the route passes the refusal's status and
         // body through, and an invalid definition is still 400 { error, details }.
         expect(functionSlice(activate, 'checkBeforeLive')).toContain('return { ok: false, status: r.status, body: r.body };');
-        expect(read('automation/goLive.js')).toContain("refuse(400, 'invalid_definition', 'Invalid definition', { error: 'Invalid definition', details: v.errors })");
+        expect(read('automation/goLive.js')).toContain("refuse(400, 'invalid_definition', 'Invalid definition', { error: 'Invalid definition', details: errors })");
         // A refusal goes out as its own status and body (answerRefusal), a
         // success as { automation, warnings }.
         const activation = functionSlice(activate, 'activateAutomation');
         expect(activation).toContain('if (!r.ok) return answerRefusal(res, r);');
         expect(functionSlice(activate, 'answerRefusal')).toContain('return res.status(r.status).json(r.body);');
         expect(activation).toContain('res.json({ automation: forViewer(r.automation, access), warnings: r.warnings });');
-        expect(routeSlice(versions, "router.post('/:id/versions/:versionId/restore'")).toContain('res.json({ automation: projectForViewer(updated, access), restoredFromVersion: version.version');
+        expect(routeSlice(versions, "router.post('/:id/versions/:versionId/restore'")).toContain('res.json({ automation: editorDraft(updated, access), restoredFromVersion: version.version');
         expect(routeSlice(importExport, "router.get('/:id/export'")).toContain('res.json({ envelope, warnings })');
         // The gates and the write live in usecases/automation/importEnvelope.mts;
         // the route still answers { automation, warnings }.
@@ -1166,7 +1170,8 @@ describe('the flow editor (server/routes/automation/*, routes/ai/automationBuild
         for (const mode of ['only', 'from', 'upTo']) expect(partial).toContain(`'${mode}'`);
         expect(missingFrom(declSlice(runSchemas, 'RUN_SHAPE'), ['triggerPayload', 'triggerStepId'])).toEqual([]);
         // The dry run's run carries the run-level warnings too; the phone still reads run and steps.
-        expect(routeSlice(runs, "router.post('/:id/dry-run'")).toContain('res.json({ run: { ...outcome.run, warnings }, steps })');
+        expect(routeSlice(runs, "router.post('/:id/dry-run'")).toContain('return runDry(req, res, a, req.session.user.id)');
+        expect(functionSlice(read('routes/automation/runDry.js'), 'runDry')).toContain('res.json({ run: { ...outcome.run, warnings }, steps })');
         expect(routeSlice(runs, "router.post('/:id/steps/:stepId/run'")).toContain('{ run, steps, stepRecord }');
     });
 

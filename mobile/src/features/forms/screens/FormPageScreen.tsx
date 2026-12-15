@@ -23,7 +23,7 @@ import { AnswersTab } from '../components/answers/AnswersTab';
 import { FormPageHeader } from '../components/page/FormPageHeader';
 import { OwnerFormPage, useFormTabs } from '../components/page/OwnerFormPage';
 import { useFormDetail, useResolvedFormRef } from '../hooks/queries';
-import { canOpenForm, TABS_VIEWER } from '../model/formPage';
+import { canOpenAutomation, canOpenForm, TABS_VIEWER } from '../model/formPage';
 import type { FormDetail } from '../model/types';
 
 export interface FormPageScreenProps {
@@ -61,7 +61,7 @@ function FormPage({ automationId, tab }: { automationId: string; tab?: string | 
     const router = useRouter();
     const detail = useFormDetail(automationId);
     const form = detail.data ?? null;
-    const sendToFill = !!form && !form.mine && !canOpenForm(form) && form.canOpen && !!form.id;
+    const sendToFill = !!form && !canOpenForm(form) && form.canOpen && !!form.id;
     useEffect(() => {
         if (sendToFill && form) router.replace(`/forms/fill/${encodeURIComponent(form.id)}`);
     }, [sendToFill, form, router]);
@@ -75,7 +75,7 @@ function FormPage({ automationId, tab }: { automationId: string; tab?: string | 
         );
     }
     if (sendToFill) return <Frame><LoadingState /></Frame>;
-    return form.mine ? <OwnerFormPage form={form} asked={tab} /> : <ViewerFormPage form={form} />;
+    return canOpenAutomation(form) ? <OwnerFormPage form={form} asked={tab} /> : <ViewerFormPage form={form} />;
 }
 
 export function FormPageScreen({ formRef, tab = null }: FormPageScreenProps) {

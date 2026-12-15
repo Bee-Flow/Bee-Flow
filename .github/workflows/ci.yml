@@ -270,11 +270,12 @@ jobs:
               - 'server/routes/*'
               - 'server/routes/admin/*'
               - 'server/routes/automation/*'
+              - 'server/usecases/automation/editorDraft.js'
               # read as text by src/features/forms/api/serverShapes.lockstep.test.ts:
               # formPublic.js's route modules, the queue that answers the 202,
               # the submission that hands it the session id, and the answers dashboard
               - 'server/routes/automation/formPublic/{page,submit,session,results}.js'
-              - 'server/automation/{formQueue.js,formSubmission.mts,formAnswers/summary.js}'
+              - 'server/automation/{formQueue.js,formAnswers/summary.js}'
               # require()d by src/features/forms/model/contract.lockstep.test.ts (requireServer),
               # and what those require in turn
               - 'server/automation/{formTriggerContract,formFieldTypes,formFieldRules,formDynamicFields,formCoerce}.js'
@@ -469,12 +470,12 @@ jobs:
               - 'agent-hub/src/components/forms/fields/*'
               - 'agent-hub/src/utils/lazyWithReload.*'
               - 'agent-hub/src/components/shared/{AnchoredMenu.tsx,illustrations.tsx}'
-              - 'agent-hub/src/hooks/{useAutomationApi.ts,useAutomationApi.types.ts,useAutomationApi.types2.ts,useAutomationApi.helpers.ts,useTranslation.tsx}'
+              - 'agent-hub/src/hooks/{useAutomationApi.ts,useAutomationApi.types.ts,useAutomationApi.types2.ts,useAutomationApi.helpers.ts,useTranslation.tsx,automationBuilder/useRunStartPost.ts}'
               # required by useTranslation.tsx, and what those require in turn
               - 'agent-hub/src/hooks/demoLang.ts'
               - 'agent-hub/src/i18n/{loadEnglishDefaults,enNamespaces,interpolate}.ts'
               - 'agent-hub/src/demo/demoNamespaces.ts'
-              - 'agent-hub/src/utils/{appVersion.ts,cmsPublicRouting.ts,copyText.ts,helpers.ts,helpers.types.ts,sessionRecovery.ts,sseStream.ts,storageMigrations.ts}'
+              - 'agent-hub/src/utils/{appVersion.ts,cmsPublicRouting.ts,copyText.ts,helpers.ts,helpers.types.ts,messageId.ts,sessionRecovery.ts,sseStream.ts,storageMigrations.ts}'
               # required by Builder/flow/stepPalette.ts, BindingField.tsx and dataSummary.ts (now TypeScript, so followed), and what those require in turn
               - 'agent-hub/src/utils/{integrationIcons,integrationMeta}.ts'
               - 'agent-hub/src/config/integrationCatalog.ts'
@@ -483,7 +484,7 @@ jobs:
               - 'agent-hub/src/api/queries/coreIconPack.ts'
               - 'agent-hub/src/components/automation/Builder/chat/AssistantFieldContext.tsx'
               - 'agent-hub/src/components/automation/Builder/{useBuilderShellState,useBuilderTabUrl}.ts'
-              - 'agent-hub/src/api/queries/automation/{runs,http}.ts'
+              - 'agent-hub/src/api/queries/automation/{runs,runFailure,http,triggerCatalog}.ts'
               # Web files mobile tests load through a path helper (loadWeb, requireWeb,
               # loadWebModule, webSourceText, readWeb) or read as text. serverClosure.test.ts
               # checks every file named at a call site; the imports of a web module loaded
@@ -505,7 +506,7 @@ jobs:
               - 'agent-hub/src/components/admin/Studio/{studioApps.tsx,studioGates.ts,studioRoutes.ts,studioSections.ts}'
               - 'agent-hub/src/components/admin/Studio/Datatables/{RetentionPanel.tsx,datatableDisplay.ts,formAnswers.ts,sourceMirrors.ts}'
               - 'agent-hub/src/components/admin/Studio/Executions/runLanguage.ts'
-              - 'agent-hub/src/components/admin/Studio/Forms/{FormPage.tsx,FormsStudio.tsx}'
+              - 'agent-hub/src/components/admin/Studio/Forms/{FormPage.tsx,formDirectory.ts}'
               - 'agent-hub/src/components/admin/Studio/Forms/answers/answersRange.ts'
               - 'agent-hub/src/components/admin/Studio/Forms/form/AiDraftPanel.tsx'
               - 'agent-hub/src/components/admin/Studio/KnowledgeStudio/{ScheduleMenu.tsx,SourceDetail.tsx,sourceKinds.ts}'
@@ -529,7 +530,7 @@ jobs:
               - 'agent-hub/src/components/automation/Builder/runs/runPhase.ts'
               - 'agent-hub/src/components/automation/Builder/settings/{NotificationEventEditor.tsx,NotificationsSection.tsx,notificationSettings.ts}'
               - 'agent-hub/src/components/automation/Builder/versions/{VersionList.tsx,versionText.ts}'
-              - 'agent-hub/src/components/automation/Builder/webhooks/{TriggerWebhookPanel.tsx,useWebhooks.ts}'
+              - 'agent-hub/src/components/automation/Builder/webhooks/{TriggerWebhookPanel.tsx,useWebhooks.ts,webhookExamples.ts}'
               - 'agent-hub/src/components/chat/{ElevenLabsSettings.tsx,ImageGenSettings.tsx,MusicGenSettings.tsx,VideoGenSettings.tsx,answerTrace.helpers.ts,answerTrace.ts,composerClaims.ts,imageModelChoice.ts,knowledgeBaseClaim.ts}'
               - 'agent-hub/src/components/chat/InputArea/{KnowledgeBasePanel.tsx,index.tsx}'
               - 'agent-hub/src/components/chat/MessageItem/{MessageContentBody.tsx,ThinkingPanel.tsx,answerChips.ts,chatToolCallDisplay.ts,citationGroups.ts,privacyLine.ts,stepRecovery.ts,timelineParts.tsx,toolConfirmStatus.ts}'

@@ -11,6 +11,7 @@ import path from 'node:path';
 import ts from 'typescript';
 
 import type { FlowNode } from '@/features/flow-editor/bindings';
+import { BUILDER, requireWeb } from '@/features/flow-editor/bindings/testing/web';
 import { buildPatch, extractFormState } from '@/features/flow-editor/formState';
 
 import { flip, pickRows } from './jsonPick';
@@ -30,11 +31,12 @@ function cut(src: string, name: string): string {
 }
 
 const re = /const FIELD_NAME_RE = (\/.+\/);/.exec(parseJsonSrc)?.[1] as string;
+const webNames = requireWeb(`${BUILDER}/mapping/toolInput/fieldNames.ts`);
 const web = new Function(
-    'suggestKeyFromPath',
+    'suggestKeyFromPath', 'reservedFieldNames',
     // The web source is TypeScript: transpile the cut to plain JavaScript before running it.
     ts.transpileModule(`const FIELD_NAME_RE = ${re};\n${cut(parseJsonSrc, 'suggestFieldName')}\n${cut(parseJsonSrc, 'parseSampleSource')}\nreturn { suggestFieldName, parseSampleSource };`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText,
-)(bindingHelpers.suggestKeyFromPath);
+)(bindingHelpers.suggestKeyFromPath, webNames.reservedFieldNames);
 
 describe('the table tools against setOperations.ts', () => {
     it('offers the web’s six tools, in order, with its words and defaults', () => {
@@ -67,7 +69,7 @@ describe('the table tools against setOperations.ts', () => {
 });
 
 describe('JSON text, against ParseJsonFields.jsx', () => {
-    it.each([['body.id', []], ['items[0].name', ['name']], ['["content-type"]', []], ['2nd', []], ['a.b', ['b', 'b_2']]] as const)('suggestFieldName(%j, %j)', (p, taken) => {
+    it.each([['body.id', []], ['item.constructor', ['constructor_2']], ['prototype', []], ['items[0].name', ['name']], ['["content-type"]', []], ['2nd', []], ['a.b', ['b', 'b_2']]] as const)('suggestFieldName(%j, %j)', (p, taken) => {
         expect(suggestFieldName(p, taken)).toBe(web.suggestFieldName(p, taken));
     });
 

@@ -12,6 +12,7 @@ import { ScrollView, View, type ViewStyle } from 'react-native';
 import { useTranslation } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { publicFormUrl } from '@/features/forms/api/endpoints';
+import { canOpenAutomation } from '@/features/forms/model/formPage';
 import type { FormDetail } from '@/features/forms/model/types';
 import { Button, Card, Text } from '@/shared/ui';
 
@@ -30,7 +31,7 @@ function NoTable({ form }: { form: FormDetail }) {
                 <Text variant="caption" tone="secondary" center>
                     {t('forms.answers.no_table_body', 'This form starts an automation and does not collect answers in a table.')}
                 </Text>
-                {form.mine ? (
+                {canOpenAutomation(form) ? (
                     <Button size="sm" variant="secondary" iconName="History" label={t('automation_editor.run_history', 'Run history')} onPress={() => router.push(`/automations/${form.automationId}/runs`)} />
                 ) : null}
             </View>
@@ -44,7 +45,7 @@ export function AnswersTab({ form }: { form: FormDetail }) {
     return (
         <ScrollView contentContainerStyle={styles.content}>
             {datatableId ? (
-                <AnswersDashboard datatableId={datatableId} runsOf={form.mine ? form.automationId : null} link={publicFormUrl(form)} />
+                <AnswersDashboard datatableId={datatableId} runsOf={canOpenAutomation(form) ? form.automationId : null} link={publicFormUrl(form)} />
             ) : (
                 <NoTable form={form} />
             )}

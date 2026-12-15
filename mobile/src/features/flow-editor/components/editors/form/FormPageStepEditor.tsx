@@ -17,17 +17,12 @@ import { Button } from '@/shared/ui';
 
 import { FormPageEditor } from './FormPageEditor';
 import { say } from '../declarative/runtime';
-import { msg } from '../declarative/spec';
 import { Band } from '../shared/Band';
+import { durationMessage } from '../shared/duration';
 import { Note } from '../shared/Note';
 import type { StepEditorProps } from '../types';
 
-export const FORM_WAIT_CHOICES = [
-    { value: 900, label: msg('mobile.flow.form_page.m15', '15 minutes') },
-    { value: 3600, label: msg('mobile.flow.form_page.h1', '1 hour') },
-    { value: 86400, label: msg('mobile.flow.form_page.h24', '24 hours') },
-    { value: 7 * 24 * 3600, label: msg('mobile.flow.form_page.d7', '7 days') },
-] as const;
+export const FORM_WAIT_CHOICES = [900, 3600, 86400, 7 * 24 * 3600];
 
 export function FormPageStepEditor(editor: StepEditorProps) {
     const t = useTranslation();
@@ -56,8 +51,12 @@ export function FormPageStepEditor(editor: StepEditorProps) {
             </Band>
         );
     }
-    const wait = Number(draft.waitSeconds ?? 3600);
-    const choices = FORM_WAIT_CHOICES.map((c) => ({ value: String(c.value), label: say(t, c.label) }));
+    const wait = draft.waitSeconds == null ? undefined : Number(draft.waitSeconds);
+    const values = wait && !FORM_WAIT_CHOICES.includes(wait) ? [...FORM_WAIT_CHOICES, wait].sort((a, b) => a - b) : FORM_WAIT_CHOICES;
+    const choices = [
+        { value: '', label: t('automations.trigger_editors.wait_default', 'Automatic') },
+        ...values.map((value) => ({ value: String(value), label: say(t, durationMessage(value)) })),
+    ];
     return (
         <>
             <Band editor={editor} sectionKey="config" title={title} defaultOpen>
@@ -76,10 +75,12 @@ export function FormPageStepEditor(editor: StepEditorProps) {
                 <Band editor={editor} sectionKey="waiting" title={t('automations.trigger_editors.waiting', 'Waiting')} defaultOpen>
                     <SelectField
                         label={t('automations.trigger_editors.wait_for_an_answer', 'Wait for an answer')}
-                        hint={t('automations.trigger_editors.after_this_the_automation_gives_up', 'After this the automation gives up and the run fails.')}
-                        value={String(wait)}
+                        hint={wait == null
+                            ? t('automations.trigger_editors.wait_default_hint', 'Usually 1 hour. After approval, the workspace can allow more time.')
+                            : t('automations.trigger_editors.after_this_the_automation_gives_up', 'After this the automation gives up and the run fails.')}
+                        value={String(wait ?? '')}
                         options={choices}
-                        onChange={(v) => set('waitSeconds', Number(v))}
+                        onChange={(v) => set('waitSeconds', v ? Number(v) : undefined)}
                         disabled={ctx.disabled}
                         testID="form-page-wait"
                     />

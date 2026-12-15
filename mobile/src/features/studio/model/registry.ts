@@ -159,7 +159,7 @@ export const STUDIO_SECTIONS: readonly StudioSection[] = [
         id: 'forms', segment: 'forms', category: 'build', icon: 'ClipboardList', kind: 'form', countKey: 'forms',
         labelKey: 'sidebar.forms', labelFallback: 'Forms',
         descKey: 'studio.tab.forms_desc', descFallback: 'Published forms, and what they start',
-        requires: { ...AUTOMATIONS, perms: ['use_automations'] },
+        requires: { ...AUTOMATIONS, perms: ['use_forms', 'use_automations'] },
         gateCapability: 'automations', lockOn: 'disable',
         create: create('form', 'Form', route('/forms/new')),
         // The web's `/studio/forms/<id>` is the AUTOMATION's id, and so is the

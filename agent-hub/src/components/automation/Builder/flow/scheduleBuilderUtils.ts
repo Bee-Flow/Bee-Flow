@@ -190,9 +190,9 @@ export function cronFromPreset(preset: SchedulePreset | null | undefined): strin
  * view models) keep working. `options.tz` appends the time zone:
  * "Every weekday at 07:00 · Europe/Amsterdam".
  */
-export function describeCron(cron: string, { t = null, tz = null }: DescribeCronOptions = {}): string {
+export function describeCron(cron: unknown, { t = null, tz = null }: DescribeCronOptions = {}): string {
     const tr: CronTranslate = (key: string, fallback: string, params?: Record<string, unknown>) => (typeof t === 'function' ? t(key, fallback, params) : fillParams(fallback, params));
-    if (!cron.trim()) return tr('automations.schedule.choose', 'Choose when to run');
+    if (typeof cron !== 'string' || !cron.trim()) return tr('automations.schedule.choose', 'Choose when to run');
     const sentence = describeCronSentence(presetFromCron(cron), tr);
     return tz ? tr('automations.schedule.with_tz', '{sentence} · {tz}', { sentence, tz }) : sentence;
 }

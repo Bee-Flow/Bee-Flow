@@ -14,7 +14,7 @@ import { codeItemFor, gated, localised, NOT_INSIDE_A_LAYER } from './gating';
 import { blockItem, inlineLayerItem, prettifyToolName, scopeBlocks } from './groups';
 import {
     additionalTriggerItems, AI_ITEMS, ALL_STATIC_ITEMS, COLLECTION_ITEMS, CREATE_LAYER_ITEM, DATA_ITEMS,
-    EDIT_DATA_ITEM, FILTER_LIST_ITEM, INTEGRATION_ITEMS, LAYER_OUTPUT_ITEM, LOGIC_ITEMS, PRIVACY_SHIELD_ITEM, ROUTE_ITEM, TRIGGERS,
+    EDIT_DATA_ITEM, FILTER_LIST_ITEM, INTEGRATION_ITEMS, LAYER_OUTPUT_ITEM, LOGIC_ITEMS, PRIVACY_SHIELD_ITEM, ROUTE_ITEM, triggersFor,
 } from './items';
 import type { Translate } from '../types';
 import type { PaletteCatalog, PaletteItem, PaletteLayer, PaletteResult, PaletteScope } from './types';
@@ -72,7 +72,7 @@ function actionForKey(rest: string, catalog: PaletteCatalog | null): PaletteResu
 type KeyScope = { catalog: PaletteCatalog | null; layers: PaletteLayer[]; t: Translate | null };
 
 const KEY_RESOLVERS: Record<string, (rest: string, s: KeyScope) => PaletteResult | null> = {
-    trigger: (rest, s) => asResult(additionalTriggerItems().find((it) => it.payload.triggerKind === rest), s.t),
+    trigger: (rest, s) => asResult(additionalTriggerItems(s.catalog).find((it) => it.payload.triggerKind === rest), s.t),
     step: (rest, s) => stepForKey(rest, s),
     layer: (rest, s) => (rest === 'create' ? asResult(CREATE_LAYER_ITEM, s.t) : null),
     flowlet: (rest, s) => {
@@ -111,13 +111,13 @@ function wordMatcher(q: string): (hay: string) => boolean {
 
 function bucketOf(c: PaletteResult, q: string, byWord: (hay: string) => boolean): number {
     const label = (c.label || '').toLowerCase();
-    const desc = (c.secondary || c.description || '').toLowerCase();
+    const desc = `${c.secondary || ''} ${c.description || ''}`.toLowerCase();
     const tool = (c.tool || '').toLowerCase();
     const kw = (c.keywords || '').toLowerCase();
-    if (label === q) return 0;
+    if (label === q || tool === q || (c.key === q && c.payload.kind === q)) return 0;
     if (label.startsWith(q)) return 1;
     if (label.includes(q)) return 2;
-    if (desc.includes(q) || kw.includes(q) || tool.includes(q)) return 3;
+    if ([desc, kw, tool].some((text) => text.includes(q))) return 3;
     return byWord(`${label} ${desc} ${kw} ${tool}`) ? 4 : -1;
 }
 
@@ -150,11 +150,11 @@ function appCandidates(catalog: PaletteCatalog | null): PaletteResult[] {
 }
 
 /** The built-in steps, in the web's order, each tagged with its context. */
-function staticCandidates({ inLayer = false, isBlockRoot = false, hasFormTrigger = null, t = null }: PaletteScope): PaletteResult[] {
+function staticCandidates({ catalog, inLayer = false, isBlockRoot = false, hasFormTrigger = null, t = null }: PaletteScope): PaletteResult[] {
     const tagged = (items: readonly PaletteItem[], context: string) => items.map((it) => toCandidate(localised(it, t), context));
     const logic = LOGIC_ITEMS.filter((it) => !inLayer || !NOT_INSIDE_A_LAYER.has(it.payload.kind)).map((it) => gated(it, hasFormTrigger));
     return [
-        ...(!inLayer && !isBlockRoot ? tagged(additionalTriggerItems(), 'Trigger') : []),
+        ...(!inLayer && !isBlockRoot ? tagged(additionalTriggerItems(catalog), 'Trigger') : []),
         ...tagged(AI_ITEMS, 'AI'),
         ...tagged(DATA_ITEMS, 'Data'),
         ...tagged(INTEGRATION_ITEMS, 'Flow'),
@@ -183,6 +183,6 @@ export function buildSearchResults(query: unknown, scope: PaletteScope = {}): Pa
     const q = String(query || '').trim().toLowerCase();
     if (!q) return [];
     const head = scope.canAddLayerOutput ? [toCandidate(localised(LAYER_OUTPUT_ITEM, scope.t), 'Flowlet')] : [];
-    if (scope.mode === 'trigger') return rank([...head, ...TRIGGERS.map((tr) => toCandidate(localised(tr, scope.t), 'Trigger'))], q);
+    if (scope.mode === 'trigger') return rank([...head, ...triggersFor(scope.catalog).map((tr) => toCandidate(localised(tr, scope.t), 'Trigger'))], q);
     return rank([...head, ...stepCandidates(scope)], q);
 }

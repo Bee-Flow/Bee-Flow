@@ -27,7 +27,7 @@ export function LocalDraftBanner({ local }: { local: LocalDraft }) {
             </Banner>
             <View style={styles.actions}>
                 <Button size="sm" variant="ghost" label={t('mobile.flow.local.discard', 'Discard them')} onPress={() => local.resolve(false)} testID="local-draft-discard" />
-                <Button size="sm" label={t('mobile.flow.local.keep', 'Keep my changes')} onPress={() => local.resolve(true)} testID="local-draft-keep" />
+                <Button size="sm" label={t('forms.conflict.keep', 'Keep my changes')} onPress={() => local.resolve(true)} testID="local-draft-keep" />
             </View>
         </View>
     );

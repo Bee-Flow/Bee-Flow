@@ -1,6 +1,6 @@
 /**
  * The Form page's rules — from the web's Studio/Forms/FormPage.jsx and
- * FormsStudio.jsx (formPage.lockstep.test.ts reads both):
+ * formDirectory.ts (formPage.lockstep.test.ts reads both):
  *
  *   - the OWNER sees Questions · Share · Answers · Settings; a colleague the
  *     answers table is shared with sees Answers only;
@@ -31,12 +31,12 @@ export function initialTab(mine: boolean, asked: string | null | undefined): For
 }
 
 /** Whether THIS caller can open the automation behind a form. True, never "not false". */
-export function canOpenAutomation(form: Pick<FormSummary, 'mine' | 'automationId'> | null | undefined): boolean {
-    return form?.mine === true && typeof form?.automationId === 'string' && !!form.automationId;
+export function canOpenAutomation(form: Pick<FormSummary, 'mine' | 'canManage' | 'automationId'> | null | undefined): boolean {
+    return form?.mine === true && form.canManage === true && typeof form?.automationId === 'string' && !!form.automationId;
 }
 
 /** Whether THIS caller may open the Form page: the owner, or a reader of its answers table. */
-export function canOpenForm(form: Pick<FormSummary, 'mine' | 'automationId' | 'answers'> | null | undefined): boolean {
+export function canOpenForm(form: Pick<FormSummary, 'mine' | 'canManage' | 'automationId' | 'answers'> | null | undefined): boolean {
     return canOpenAutomation(form) || (!!form?.answers?.grade && typeof form?.automationId === 'string' && !!form.automationId);
 }
 
@@ -49,10 +49,10 @@ export function formLiveness(form: { live?: unknown } | null | undefined): Liven
 
 /** The form's address path (`/f/<token>`), or null. */
 export function publicFormPath(form: { url?: unknown; id?: unknown } | null | undefined): string | null {
-    const url = form?.url;
-    if (typeof url === 'string' && url.startsWith('/') && !url.startsWith('//')) return url;
     const id = form?.id;
-    return typeof id === 'string' && id ? `/f/${id}` : null;
+    if (typeof id === 'string' && /^[a-z0-9_-]+$/i.test(id)) return `/f/${id}`;
+    const url = form?.url;
+    return typeof url === 'string' && /^\/f\/[a-z0-9_-]+$/i.test(url) ? url : null;
 }
 
 /** The owner's one-glance answer to "who can fill this in". */

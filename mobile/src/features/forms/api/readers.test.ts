@@ -12,20 +12,20 @@ describe('the directory and one form', () => {
             forms: [
                 {
                     id: TOKEN, url: `/f/${TOKEN}`, automationId: 'a1', triggerStepId: null, title: 'Intake', description: null,
-                    live: true, submissions: 3, lastSeenAt: '2026-09-01T10:00:00Z', createdAt: null, mine: true, canOpen: true,
+                    live: true, submissions: 3, lastSeenAt: '2026-09-01T10:00:00Z', createdAt: null, mine: true, canManage: true, canOpen: true,
                     audience: { mode: 'restricted', groups: ['g1'], users: ['u1', 7] },
                     answers: { collecting: true, datatableId: 't1', grade: 'owner', rowCount: '12', linked: true, lastWriteError: { code: 'x', message: 'Nope' } },
                 },
             ],
         });
-        expect(row).toMatchObject({ id: TOKEN, automationId: 'a1', mine: true, canOpen: true, submissions: 3 });
+        expect(row).toMatchObject({ id: TOKEN, automationId: 'a1', mine: true, canManage: true, canOpen: true, submissions: 3 });
         expect(row?.audience).toEqual({ mode: 'restricted', groups: ['g1'], users: ['u1'] });
         expect(row?.answers).toEqual({ collecting: true, datatableId: 't1', grade: 'owner', rowCount: 12, linked: true, lastWriteError: { code: 'x', message: 'Nope' } });
     });
 
     it('reads a colleague’s row fail-closed, and an older row as fillable', () => {
         const [row] = readForms({ forms: [{ id: 'x', automationId: 'a2', audience: { mode: 'odd' } }] });
-        expect(row).toMatchObject({ mine: false, canOpen: true, answers: null, audience: { mode: 'org', groups: [], users: [] } });
+        expect(row).toMatchObject({ mine: false, canManage: false, canOpen: true, answers: null, audience: { mode: 'org', groups: [], users: [] } });
         expect(readForms({ nope: true })).toEqual([]);
     });
 
