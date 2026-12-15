@@ -3,6 +3,7 @@
  * The runner's periodic ticks and the boot/drain lifecycle that mounts them
  * (extracted verbatim from automationRunner.js).
  *
+ *   - 5s: recover waiting app events on this pod.
  *   - 60s: schedule trigger pickup (next_run_at <= NOW()), Talk auto-record.
  *   - 30s: app-event subscription renewal + polling.
  *   - 120s: Google Meet auto-import discovery + ingest.
@@ -155,7 +156,7 @@ const {
     processPollingAndRenewals,
     processRunRetention,
     processPrivacyRetention,
-    processQueuedFormWork, processQueuedWork,
+    processQueuedFormWork, recoverEvents,
     processNotificationDigest,
     NOTIFICATION_DIGEST_INTERVAL_MS,
 } = require('./passes');
@@ -238,7 +239,9 @@ async function start() {
     const retentionTick = nonOverlapping(moduleGatedTick('automation', processRunRetention, 'processRunRetention'), 'processRunRetention');
     const privacyRetentionTick = nonOverlapping(processPrivacyRetention, 'processPrivacyRetention');
     const digestTick = nonOverlapping(moduleGatedTick('automation', processNotificationDigest, 'processNotificationDigest'), 'processNotificationDigest');
-    const queueTick = nonOverlapping(moduleGatedTick('automation', processQueuedWork, 'processQueuedWork'), 'processQueuedWork');
+    const queueTick = nonOverlapping(moduleGatedTick('automation', processQueuedFormWork, 'processQueuedFormWork'), 'processQueuedFormWork');
+    const eventTick = nonOverlapping(moduleGatedTick('automation', recoverEvents, 'recoverEvents'), 'recoverEvents');
+    const recoveryMs = require('../../../utils/envNumber.mts').envInt('AUTOMATION_EVENT_RECOVERY_MS', 5_000, { min: 1_000, max: 60_000 });
     _tickHandles.push(setInterval(dueTick, RUNNER_INTERVAL_MS).unref());
     _tickHandles.push(setInterval(pollingTick, POLLING_INTERVAL_MS).unref());
     _tickHandles.push(setInterval(reapTick, REAPER_INTERVAL_MS).unref());
@@ -248,6 +251,7 @@ async function start() {
     _tickHandles.push(setInterval(privacyRetentionTick, RETENTION_INTERVAL_MS).unref());
     _tickHandles.push(setInterval(digestTick, NOTIFICATION_DIGEST_INTERVAL_MS).unref());
     _tickHandles.push(setInterval(queueTick, REAPER_INTERVAL_MS).unref());
+    _tickHandles.push(setInterval(eventTick, recoveryMs).unref());
     // Boot kickoffs. The first interval fire is a whole period away, and for
     // retention that period is an HOUR — longer than plenty of pods live, so
     // this timeout is the only retention pass a short-lived replica ever runs.

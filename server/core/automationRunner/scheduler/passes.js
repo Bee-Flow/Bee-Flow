@@ -171,12 +171,8 @@ const NOTIFICATION_DIGEST_INTERVAL_MS = 5 * 60_000;
 // run started: the work is on the session row, and a lapsed lease means no
 // live pod holds it. Every pod sweeps — the claim is atomic (SKIP LOCKED), so
 // no lock is needed. See automation/formQueue.js.
-async function processQueuedWork() {
-    // Event recovery must make progress even when the polling leader is
-    // waiting on a provider. Each pod claims only work it can start now.
-    await Promise.all([processQueuedFormWork(), recoverEvents()]);
-}
-
+// Event recovery runs independently of the form sweep and the polling
+// leader. Each worker claims only what it can start immediately.
 async function recoverEvents() {
     try { await runnerPort('eventQueue').recoverPending(); }
     catch { log.warn('[AutomationRunner] event-queue recovery failed'); }
@@ -202,7 +198,7 @@ module.exports = {
     processTeamsAutoImport,
     processRunRetention,
     processDatatableRetention, processPrivacyRetention,
-    processQueuedFormWork, processQueuedWork,
+    processQueuedFormWork, recoverEvents,
     processNotificationDigest,
     NOTIFICATION_DIGEST_INTERVAL_MS,
 };
