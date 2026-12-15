@@ -31,7 +31,7 @@
 
 import { createRequire } from 'node:module';
 import {
-    LIMIT_ENV, isObject, limitText, readScope, resetRunWindows, runLimits, takeFreeBudget, takeRunBudget, trimValue,
+    LIMIT_ENV, TEST_MOCK_KINDS, isObject, limitText, readScope, resetRunWindows, runLimits, takeFreeBudget, takeRunBudget, trimValue,
 } from './mcpRunActionPolicy.mts';
 import type { Obj, RunScope } from './mcpRunActionPolicy.mts';
 import { newWalkState, outcomeView, walkAction } from './sequenceWalk.mts';
@@ -40,6 +40,7 @@ import type { RunRecorder } from './runLog/recorder.mts';
 import type { OutcomeView } from './sequenceWalk.mts';
 import type { ReadData } from './runBindings.mts';
 import { checkMock } from './appTests/mockStep.mts';
+import { testJobRequest, startTestJob, inspectTestJob } from './mcpTestJob.mts';
 import { ownAction } from './actionCalls.mts';
 import { mcpToolRefusal, roleOfApp } from './mcpOwnerOnly.mts';
 import { dryRunNote } from './mcpRunReport.mts';
@@ -164,6 +165,9 @@ export async function runAction(args: unknown, userId: string, given: RunDeps = 
     if ('error' in target) return target;
     const { app, def } = target;
 
+    const test = testJobRequest(args, dryRun);
+    if (test && 'error' in test) return test;
+    if (test && test.op !== 'start') return inspectTestJob(test, app, actionId, userId, given);
     const stale = versionMismatch(app, parsed.expectVersion);
     if (stale) return stale;
     const actions = isObject(def.actions) ? def.actions : {};
@@ -171,12 +175,16 @@ export async function runAction(args: unknown, userId: string, given: RunDeps = 
     if (!isObject(action)) {
         return { error: `The app has no action "${actionId}".`, _fixHint: `Actions: ${Object.keys(actions).slice(0, 50).join(', ') || '(none)'}.` };
     }
-    const mock = checkMock(parsed.mock, action, { resolveCallee: (id) => ownAction(actions, id), rootId: actionId });
+    const mock = checkMock(parsed.mock, action, { resolveCallee: (id) => ownAction(actions, id), rootId: actionId, ...(test ? { kinds: TEST_MOCK_KINDS } : {}) });
     if ('error' in mock) return mock;
 
     const refused = takeCallBudgets(given, userId, !dryRun);
     if (refused) return refused;
 
+    if (test) {
+        const opts = { actionId, userId, dryRun: true, test: true, scope, mock: mock.mock, chargeUpFront: false };
+        return startTestJob({ target, action, opts, given: test.given, deps: given, runOnce });
+    }
     const bg = readRunOptions(action);
     let lock: { store: ActionRunStore; id: string } | null = null;
     let lockKey: string | null = null;

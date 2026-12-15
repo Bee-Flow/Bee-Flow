@@ -52,7 +52,8 @@ A sequence with background: true runs as a server job when it is clicked: the cl
 - progressVar: "status" shows vars.status (written by set_variable steps) as the progress text.
 - A called action (call_action) runs inline in its caller; its own background/lockKey are ignored (warning action.background_in_called_action).
 - Formulas in a job see form, vars, item, index, value, params, currentUser, now, today; screen, forms and actions are empty there, as in any server step.
-- app_run_action runs a background action inline within its time budget and reports background: { lockKey, progressVar }. A live run (dryRun false) with a lockKey takes the lock like a click and is refused while a job holds it; a dry run takes no lock.
+- Optional isolated sequence test with app_run_action {appId, actionId, testJob: "start", given?, mock?} (owner only, dryRun true). Group synthetic rows by table key in given. Requires a test twin. Writes are visible to later steps there and reset afterwards. Supply mocks for external reads and models. Sending is suppressed. No live fallback. Poll with the same appId, actionId, testJob: "status" and jobId, or use testJob: "cancel". The background time and step limits apply. Use summary.issues for failing or handled paths. The report holds counts and codes only.
+- By default app_run_action runs a background action inline within its time budget and reports background: { lockKey, progressVar }. A live run (dryRun false) with a lockKey takes the lock like a click and is refused while a job holds it; a dry run takes no lock.
 - Every AI call has a time-out (STUDIO_AI_CALL_TIMEOUT_MS, default 120 s) and one retry; then the step fails with "The AI gave no answer within N s" (code ai_timeout), which a step onError can handle.`;
 
 const BULK_WRITES = `## Changing many rows, idempotent writes

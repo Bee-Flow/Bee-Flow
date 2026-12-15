@@ -103,7 +103,10 @@ const PAUSE_OUTLIVED = 'The run waited longer than runs are kept and was ended.'
 const PAUSE_ORPHANED = 'The run was on hold for someone whose account no longer exists and was ended.';
 /** A server run: a job row a process of ours walks (a background action, or a run a trigger started). */
 export const SERVER_RUN_ORIGINS: readonly string[] = Object.freeze(['background', 'trigger']);
-const SERVER_RUN = `origin IN ('background', 'trigger')`;
+/** One isolated test walker per app, in addition to the test twin's own lease. */
+export const TEST_JOB_LOCK = 'studio:isolated-test';
+const TEST_JOB = `origin = 'test' AND dry_run = TRUE AND lock_key = '${TEST_JOB_LOCK}'`;
+const SERVER_RUN = `(origin IN ('background', 'trigger') OR (${TEST_JOB}))`;
 /** A row that holds its lockKey: running, or on hold. */
 const HOLDS_LOCK = `status IN ('running', 'paused')`;
 
@@ -178,7 +181,7 @@ export function makeActionRunStore(db: RunDb, { ready = async () => {} }: { read
         await ready();
         const { rows } = await db.query(
             `SELECT COUNT(*)::int AS n FROM studio_app_action_runs
-              WHERE app_id = $1 AND status = 'running' AND origin = 'background' AND NOT (${STALE('$3')})
+              WHERE app_id = $1 AND status = 'running' AND (origin = 'background' OR (${TEST_JOB})) AND NOT (${STALE('$3')})
                 AND ($2::text IS NULL OR viewer_user_id = $2)`,
             [appId, viewerUserId ?? null, staleMs],
         );
@@ -193,6 +196,15 @@ export function makeActionRunStore(db: RunDb, { ready = async () => {} }: { read
               WHERE id = $1 AND status = 'running' AND resume_seq = $2 AND cancel_requested = FALSE
                 AND origin = 'background' AND lock_key IS NOT NULL`,
             [id, resumeSeq, JSON.stringify(state)],
+        )) > 0;
+    }
+
+    async function cancelTestJob(appId: string, id: string, userId: string): Promise<boolean> {
+        await ready();
+        return changed(await db.query(
+            `UPDATE studio_app_action_runs SET cancel_requested = TRUE
+              WHERE app_id = $1 AND id = $2 AND viewer_user_id = $3 AND owner_user_id = $3 AND status = 'running' AND ${TEST_JOB}`,
+            [appId, id, userId],
         )) > 0;
     }
 
@@ -219,7 +231,7 @@ export function makeActionRunStore(db: RunDb, { ready = async () => {} }: { read
         await ready();
         return changed(await db.query(
             `UPDATE studio_app_action_runs
-                SET status = $2, result = $3::jsonb, vars = $4::jsonb, effects = $5::jsonb, error = $6, error_code = $7,
+                SET status = CASE WHEN cancel_requested AND ${TEST_JOB} THEN 'cancelled' ELSE $2 END, result = $3::jsonb, vars = $4::jsonb, effects = $5::jsonb, error = $6, error_code = $7,
                     error_step = $8::jsonb, duration_ms = $9, step_count = $10, truncated = $11, ended_by = $12,
                     ended_at = NOW(), last_activity_at = NOW(), paused_state = NULL
               WHERE id = $1 AND status = 'running' AND ($13::int IS NULL OR resume_seq = $13)`,
@@ -331,7 +343,7 @@ export function makeActionRunStore(db: RunDb, { ready = async () => {} }: { read
     }
 
     return {
-        insertRunningRun, countRunning, checkpoint, updateProgress, heartbeat, finishRun, getRun, listRunsForViewer, isLockHeld,
+        insertRunningRun, countRunning, checkpoint, cancelTestJob, updateProgress, heartbeat, finishRun, getRun, listRunsForViewer, isLockHeld,
         markStaleInterrupted, markInterrupted, pruneRuns, ...pausedQueries,
     };
 }

@@ -16,7 +16,7 @@ import { newWalkState, outcomeView, walkAction } from './sequenceWalk.mts';
 import type { Obj, PauseRequest, Step, StepEvent, StepResult, WalkHost, WalkState } from './sequenceWalk.mts';
 import { resolveRunBinding } from './runBindings.mts';
 import { withViewerAttributes } from './viewerAttributes.mts';
-import { currentStepTrace, pushTraceEvent } from './runLog/runTrace.mts';
+import { CANCELLED, chargeBudgets, readCancel, writeProgress } from './backgroundRunBudget.mts';
 import { NOOP_RECORDER, startRun, withRunLog } from './runLog/recorder.mts';
 import { ownAction } from './actionCalls.mts';
 import { BACKGROUND_DEFERRED_KINDS, BACKGROUND_REFUSED_KINDS, MAX_DEFERRED_EFFECTS, leadingConfirmCount, limitLabel, progressText, readRunOptions } from './backgroundRunPolicy.mts';
@@ -41,10 +41,6 @@ export const effectKey = (effect: Obj): string => stableJson.stableStringify(eff
 
 const isObject = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
 const LOOP_ROWS = 200;
-const PROGRESS_EVERY_MS = 1000;
-const CANCEL_POLL_MS = 1000;
-export const CANCELLED = 'The run was cancelled.';
-
 // ── This process's runs ─────────────────────────────────────────────────────
 
 /** The jobs this process is running, by id: the promise each settles with. */
@@ -102,9 +98,9 @@ export async function resolveWith(input: StartInput, deps: RunnerDeps, binding: 
 }
 
 /** Run `job` detached from whoever started or resumed it, registered as one of this process's jobs. */
-export function launch(job: Job): void {
+export function launch(job: Job, work: (job: Job) => Promise<void> = executeRun): void {
     const { jobId, deps, input } = job;
-    const promise = executeRun(job).catch(async (e) => {
+    const promise = work(job).catch(async (e) => {
         deps.log.error(`[StudioBackground] ${jobId} app=${input.app.id} action=${input.actionId} crashed (${(e as Error)?.name || 'error'})`);
         try {
             if (tracked(job)) await interruptJob(job);
@@ -138,13 +134,6 @@ export function newJob(jobId: string, input: StartInput, action: Obj, deps: Runn
 
 // ── The host ────────────────────────────────────────────────────────────────
 
-async function writeProgress(job: Job, force: boolean): Promise<void> {
-    const now = job.deps.now();
-    if (!force && now - job.lastWrite < PROGRESS_EVERY_MS) return;
-    job.lastWrite = now;
-    try { await job.deps.store().updateProgress(job.jobId, { ...job.progress }, job.resumeSeq); } catch { /* progress is best effort */ }
-}
-
 /** A toast's text: its `messageExpr` worked out in the run's scope (since 3), else the literal `message`. */
 function toastMessage(job: Job, step: Step, ownerActionId: string): string {
     const literal = typeof step.message === 'string' ? step.message : '';
@@ -169,58 +158,13 @@ function deferEffect(job: Job, step: Step, ownerActionId: string): void {
     job.w.deferred.push(effect);
 }
 
-async function waitForBudget(job: Job, until: number) {
-    job.progress.waiting = 'budget';
-    job.progress.retryAt = until;
-    try {
-        await writeProgress(job, true);
-        while (job.deps.now() < until && !job.cancelled && !isShuttingDown()) {
-            await job.deps.sleep(Math.min(until - job.deps.now(), 10_000));
-            await readCancel(job);
-        }
-    } finally {
-        job.progress.waiting = null;
-        delete job.progress.retryAt;
-        await writeProgress(job, true);
-    }
-}
-
-/** Charge the budgets of a step; a full per-minute bucket is waited out within the run's deadline. */
-async function chargeBudgets(job: Job, step: Step): Promise<StepResult | null> {
-    const { deps, input } = job;
-    const key = `${input.viewer.id}:${input.app.id}`;
-    for (const budget of deps.budgetsFor(String(step.kind), step)) {
-        if (!budget.limiter || typeof budget.limiter.take !== 'function') continue;
-        for (;;) {
-            if (isShuttingDown()) return { ok: false, error: 'The server is restarting.', code: 'shutting_down', retryable: false };
-            const got = await budget.limiter.take(key);
-            if (got.ok) break;
-            const trace = currentStepTrace();
-            if (trace) pushTraceEvent(trace, { type: 'budget', limiter: budget.name, correlationId: job.jobId,
-                retryAfterSecs: got.retryAfterSecs, daily: budget.daily });
-            if (budget.daily) {
-                return { ok: false, error: `The daily e-mail limit of this app is reached (${budget.name}). Try again tomorrow.`, code: 'rate_limited', retryable: false };
-            }
-            const waitMs = got.retryAfterSecs * 1000;
-            if (job.deadline && deps.now() + waitMs >= job.deadline) {
-                return { ok: false, error: `The step budget (${budget.name}) stayed full until the run's time limit.`, code: 'rate_limited', retryable: false };
-            }
-            await waitForBudget(job, deps.now() + waitMs);
-            if (job.cancelled || (job.deadline && deps.now() >= job.deadline)) {
-                return { ok: false, error: job.cancelled ? CANCELLED : 'The run reached its time limit.', code: 'run_limit', retryable: false };
-            }
-        }
-    }
-    return null;
-}
-
 async function executeFor(job: Job, step: Step, f: StepEvent, w: WalkState): Promise<StepResult> {
     const { deps, input } = job;
     const kind = String(step.kind);
     if (!input.isOwner && !input.role && deps.heavyKinds.includes(kind)) {
         return { ok: false, error: 'You do not have access to this app yet', code: 'forbidden', retryable: false };
     }
-    const refused = await chargeBudgets(job, step);
+    const refused = await chargeBudgets(job, step, isShuttingDown);
     if (refused) return refused;
     // canPause: this host can put the run on hold, so the executor lets a step's wait through (actionExecutor/dispatch.js); onAiActivity: what an AI step does, in the progress.
     const ctx = { ...baseCtx(input, w, f.ownerActionId), ...deps.stepDocumentContext(step, input.def, input.role), canPause: true, onAiActivity: activityWriter(job, () => writeProgress(job, true)) };
@@ -240,7 +184,7 @@ async function executeFor(job: Job, step: Step, f: StepEvent, w: WalkState): Pro
     return res;
 }
 
-function stopReason(job: Job, w: WalkState): string | null {
+export function stopReason(job: Job, w: WalkState): string | null {
     const { limits, deps } = job;
     if (isShuttingDown()) return 'The server restarted while this ran.';
     if (job.cancelled) return CANCELLED;
@@ -304,15 +248,6 @@ function hostFor(job: Job): WalkHost {
         sleep: (ms) => deps.sleep(ms),
         now: () => deps.now(),
     };
-}
-
-/** Before a step: was a cancel asked? The row's flag is read at most once a second (another instance may have set it). */
-async function readCancel(job: Job): Promise<void> {
-    if (job.cancelled) return;
-    const now = job.deps.now();
-    if (job.lastCancelPoll && now - job.lastCancelPoll < CANCEL_POLL_MS) return;
-    job.lastCancelPoll = now || 1;
-    try { if (await job.deps.store().cancelRequested(job.jobId)) job.cancelled = true; } catch { /* a missed read is made up for at the next step */ }
 }
 
 /** A `wait` step of this run, in the run's scope. */

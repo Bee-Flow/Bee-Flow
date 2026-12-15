@@ -10,7 +10,7 @@ import {
     decideStep, isObject, limitText, short, testAnswerOf,
 } from './mcpRunActionPolicy.mts';
 import type { Obj, RunLimits, RunScope, Step } from './mcpRunActionPolicy.mts';
-import type { Decision, StepEvent, StepResult, WalkHost, WalkState } from './sequenceWalk.mts';
+import type { Decision, StepEndEvent, StepEvent, StepResult, WalkHost, WalkState } from './sequenceWalk.mts';
 import { BindingRefusal, resolveRunBinding } from './runBindings.mts';
 import type { ReadData } from './runBindings.mts';
 import { defaultMockOf, mockStepResult } from './appTests/mockStep.mts';
@@ -87,6 +87,11 @@ export type RunOnceOptions = {
      * are listed in `wouldWrite` all the same, so a check on what an action writes holds in both places.
      */
     twin?: { viewer: Obj };
+    /** Detached, isolated tests retain counts and codes only, across all iterations. */
+    monitor?: {
+        beforeStep: () => Promise<void>; start: (e: StepEvent, executed: number) => Promise<void>;
+        end: (e: StepEndEvent) => void; stop: (w: WalkState) => string | null;
+    };
 };
 
 /** What a saved test recorded instead of doing it: mails, writes (records and files) and other effects. */
@@ -304,6 +309,16 @@ function forbiddenMail(step: Step, f: StepEvent, dryRun: boolean | undefined) {
     return step.kind === 'send_email' && (dryRun || f.loop !== null || step.mode !== 'draft');
 }
 
+/**
+ * Local code is bounded by the test round, each walk and each sandbox.
+ * Charge its first execution once per round, including a refusal. A fully
+ * mocked round remains free. Never cache across separate MCP calls.
+ */
+export function withRoundBudget(run: RunDeps, userId: string): RunDeps {
+    let admitted: boolean | undefined;
+    return { ...run, takeCodeBudget: () => (admitted ??= run.takeBudget(userId, run.now())) };
+}
+
 function admitRun(run: Run, step: Step, userId: string): boolean {
     const take = run.opts.test && step.kind === 'code' ? run.deps.takeCodeBudget ?? run.deps.takeBudget : run.deps.takeBudget;
     return take(userId, run.deps.now());
@@ -361,12 +376,15 @@ export function hostFor(run: Run): WalkHost {
         buildScope: (ctx) => deps.buildScope(ctx),
         ctxFor: (w) => ctxFor(run, w),
         promptOf: (step, ctx) => (step.kind === 'ai_generate' ? deps.promptOf(step, ctx) : undefined),
-        onStepStart: (e) => { run.current = e.path; },
+        ...(opts.monitor ? { beforeStep: opts.monitor.beforeStep } : {}),
+        onStepStart: (e) => { run.current = e.path; return opts.monitor?.start(e, run.w.executed); },
         onStepEnd: (e) => {
+            if (opts.monitor) { opts.monitor.end(e); return; }
             if (run.reports.length >= MAX_REPORT_STEPS) { run.reportTruncated = true; return; }
             run.reports.push(reportOf(e));
         },
         shouldStop: (w) => {
+            if (opts.monitor) return opts.monitor.stop(w);
             if (run.deadline && deps.now() > run.deadline) return 'time budget used up';
             if (run.limits.maxExecuted && w.executed >= run.limits.maxExecuted) return `step limit of ${run.limits.maxExecuted} executed steps reached (${limitText(run.limits, 'maxExecuted')})`;
             return null;

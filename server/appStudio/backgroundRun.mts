@@ -81,6 +81,19 @@ export async function resolveLockKey(input: StartInput, action: Obj, given: Part
     }
 }
 
+/* Isolated test jobs and background jobs share the same viewer and app caps. */
+export async function capacityRefusal(appId: string, viewerUserId: string, store: ReturnType<RunnerDeps['store']>, limits: ReturnType<RunnerDeps['limits']>) {
+    const mine = limits.perUser ? await store.countRunning(appId, { viewerUserId: viewerUserId, staleMs: limits.staleMs }) : 0;
+    if (limits.perUser && mine >= limits.perUser) {
+        return { ok: false as const, status: 429, code: 'background_limit', error: `You already have ${mine} runs of this app going (limit ${limits.perUser}, ${limitLabel(limits, 'perUser')}). Wait for one to finish.` };
+    }
+    const all = limits.perApp ? await store.countRunning(appId, { staleMs: limits.staleMs }) : 0;
+    if (limits.perApp && all >= limits.perApp) {
+        return { ok: false as const, status: 429, code: 'background_limit', error: `This app already has ${all} runs going (limit ${limits.perApp}, ${limitLabel(limits, 'perApp')}). Wait for one to finish.` };
+    }
+    return null;
+}
+
 /** Start the job, or say why not. Never throws for a refusal. */
 export async function startBackgroundRun(input: StartInput, given: Partial<RunnerDeps> = {}): Promise<StartResult> {
     const deps = withDefaults(given);
@@ -95,14 +108,8 @@ export async function startBackgroundRun(input: StartInput, given: Partial<Runne
     if (problems.length) return { ok: false, status: 400, code: 'background_not_runnable', error: problems[0].message };
 
     const store = deps.store();
-    const mine = limits.perUser ? await store.countRunning(input.app.id, { viewerUserId: input.viewer.id, staleMs: limits.staleMs }) : 0;
-    if (limits.perUser && mine >= limits.perUser) {
-        return { ok: false, status: 429, code: 'background_limit', error: `You already have ${mine} runs of this app going (limit ${limits.perUser}, ${limitLabel(limits, 'perUser')}). Wait for one to finish.` };
-    }
-    const all = limits.perApp ? await store.countRunning(input.app.id, { staleMs: limits.staleMs }) : 0;
-    if (limits.perApp && all >= limits.perApp) {
-        return { ok: false, status: 429, code: 'background_limit', error: `This app already has ${all} runs going (limit ${limits.perApp}, ${limitLabel(limits, 'perApp')}). Wait for one to finish.` };
-    }
+    const busy = await capacityRefusal(input.app.id, input.viewer.id, store, limits);
+    if (busy) return busy;
 
     const lockKey = await resolveLockKey(input, action, deps);
     const recoverable = action.recoverable === true;

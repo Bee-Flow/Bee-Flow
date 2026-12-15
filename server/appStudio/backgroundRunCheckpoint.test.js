@@ -76,7 +76,8 @@ test('one batch, 12 files, one model call, 70 labels: budget wait, restart after
     const labels = (await pg.query('SELECT * FROM labels')).rows;
     assert.equal(labels.filter((v) => v.name === 'automatic').length, 69);
     assert.equal(labels.find((v) => v.id === 'item-3').name, 'manual');
-    assert.equal((await pg.query('SELECT paused_state FROM studio_app_action_runs')).rows[0].paused_state, null);
+    const stored = await pg.query('SELECT paused_state FROM studio_app_action_runs WHERE id = $1', [row.id]);
+    assert.equal(stored.rows[0].paused_state, null);
 });
 
 test('a write whose reply never arrives holds its key for review, even on a stale worker and a new start', async () => {
