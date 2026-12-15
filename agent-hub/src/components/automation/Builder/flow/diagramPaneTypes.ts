@@ -46,6 +46,7 @@ export type Sidecar = Map<string, SidecarEntry>;
 export interface RunRow {
     stepId?: StepId;
     status?: string;
+    skippedReason?: string | null;
     output?: unknown;
     finishedAt?: string;
     piiSummary?: { categories?: Record<string, number>; groups?: Record<string, unknown> | null; degraded?: boolean } | null;

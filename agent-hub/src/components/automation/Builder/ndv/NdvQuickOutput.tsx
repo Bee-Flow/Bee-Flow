@@ -13,6 +13,7 @@ type RunStepProp = Parameters<typeof RunTabContainer>[0]['runStep'];
  * (`running` is --type-ai there, so here too).
  */
 const QUICK_STATUS: Record<string, { key: string; en: string; color: string }> = {
+    skipped: { key: 'run_status.skipped', en: 'Skipped', color: 'text-[var(--text-secondary)]' },
     success: { key: 'automations.ndv.quick_success', en: 'Success', color: 'text-[var(--text-tertiary)]' },
     error: { key: 'automations.ndv.quick_failed', en: 'Failed', color: 'text-[var(--error-ink)]' },
     failed: { key: 'automations.ndv.quick_failed', en: 'Failed', color: 'text-[var(--error-ink)]' },
@@ -70,7 +71,7 @@ export default function NdvQuickOutput({
                     {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                     {t('automations.ndv.output', 'Output')}
                     {s && <span className={`normal-case font-normal tracking-normal ${s.color}`}>· {t(s.key, s.en)}</span>}
-                    {outSummary && (
+                    {outSummary && runStep?.status !== 'skipped' && (
                         <span className="normal-case font-normal tracking-normal text-[var(--text-tertiary)] truncate">· {outSummary.label}</span>
                     )}
                 </button>

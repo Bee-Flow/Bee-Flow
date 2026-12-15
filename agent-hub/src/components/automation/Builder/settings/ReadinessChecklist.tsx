@@ -60,6 +60,10 @@ function testResult(test: Readiness['lastTest'], t: T, version?: number | null):
             label: t('automation_canvas.test_current', 'Test v{version} before publishing', { version }) };
     }
     const ago = agoText(test.at, t);
+    if (test.status === 'partial') {
+        const title = t('automation_canvas.incomplete_test', 'Last test incomplete');
+        return { key: 'test', target, hint, state: 'todo', label: ago ? `${title} · ${ago}` : title };
+    }
     const base = test.ok ? t('automations.ready.test_ok', 'Last test passed') : t('automations.ready.test_failed', 'Last test failed');
     return { key: 'test', target, hint, state: test.ok ? 'ok' : 'failed', label: ago ? `${base} · ${ago}` : base };
 }

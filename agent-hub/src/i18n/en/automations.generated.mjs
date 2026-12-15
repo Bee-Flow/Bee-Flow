@@ -3635,4 +3635,10 @@ export default {
     "automations.trigger_event.nextcloud.share.received": "Share received (Nextcloud)",
     "automations.trigger_event.nextcloud.activity.new": "Nextcloud activity",
     "automations.trigger_event.nextcloud.notification.new": "Nextcloud notification",
+    "automations.issue.list_source": "Choose a source list.",
+    "automations.issue.list_source_hint": "Select a list from the trigger or an earlier step.",
+    "automations.issue.list_field": "Select a field in each item.",
+    "automations.issue.list_field_hint": "For example, select the email address of each contact.",
+    "automations.issue.list_level": "Choose which list to expand.",
+    "automations.issue.list_level_hint": "Select a list inside each item.",
 };

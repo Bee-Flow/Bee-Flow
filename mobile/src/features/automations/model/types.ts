@@ -23,6 +23,7 @@ export type RunStatus =
     | 'queued'
     | 'running'
     | 'success'
+    | 'partial'
     | 'error'
     | 'failed'
     | 'cancelled'
@@ -137,6 +138,7 @@ export interface AutomationRun {
     /** 'live' | 'dry_run'. A dry run keeps its status word AND this flag. */
     mode: string | null;
     status: RunStatus;
+    outcome?: { code?: string; params?: { step?: string } | null } | null;
     startedAt: string | null;
     finishedAt: string | null;
     durationMs: number | null;
@@ -222,6 +224,7 @@ export interface AutomationRunStep {
     parentStepId: string | null;
     stepType: string | null;
     attempts: number | null;
+    skippedReason?: string | null;
     status: RunStatus;
     startedAt: string | null;
     finishedAt: string | null;

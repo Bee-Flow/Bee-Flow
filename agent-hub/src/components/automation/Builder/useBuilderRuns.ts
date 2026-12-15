@@ -342,8 +342,12 @@ function useRunNotice(visible: boolean, effectiveDef: FlowDefinition | null, t: 
         const row = run as ToastRun;
         const { isDry, phase } = runPhase(row);
         const definition = visibleCanvas.current;
-        if (isDry && phase === 'done' && definition && Array.isArray(steps)
-            && computeRunFocus({ definition, runSteps: steps, dryFinished: true, phase })?.state === 'dry_done') return;
+        if (phase === 'done' && definition && Array.isArray(steps)) {
+            const focus = computeRunFocus({
+                definition, runSteps: steps, dryFinished: isDry, incomplete: row?.outcome?.code === 'partial', phase,
+            });
+            if (focus?.state === 'dry_done' || focus?.state === 'partial') return;
+        }
         runOutcomeToast(t, row, { stepLabel: toastStepLabel(effectiveDef, row, steps) });
     };
 }

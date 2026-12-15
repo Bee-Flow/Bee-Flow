@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, CircleCheck, CircleX, Loader2, Maximize2, Minimize2, Play, RotateCcw, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CircleCheck, CircleMinus, CircleX, Loader2, Maximize2, Minimize2, Pin, Play, RotateCcw, TriangleAlert, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import SaveStatus from '@/components/shared/SaveStatus';
@@ -54,6 +54,8 @@ export interface NdvHeaderProps {
     onClose: () => void;
 }
 
+const PILL_ICON = { success: CircleCheck, running: Loader2, error: CircleX, warning: TriangleAlert, muted: CircleMinus, pinned: Pin };
+
 const outline = 'inline-flex items-center gap-1.5 h-[30px] px-3 rounded-lg border border-[var(--border-default)] text-[12px] font-medium transition';
 const iconBtn = 'w-[30px] h-[30px] shrink-0 grid place-items-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition';
 const pagerBtn = 'w-7 h-7 grid place-items-center rounded-lg border border-[var(--border-default)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-30 disabled:hover:bg-transparent transition';
@@ -62,6 +64,7 @@ const seg = (on: boolean) => `px-2.5 py-1 rounded-md transition ${on ? 'bg-[var(
 export default function NdvHeader(p: NdvHeaderProps) {
     const { t } = useTranslation();
     const famVar = familyVarClass(p.family);
+    const StatusIcon = p.pill && PILL_ICON[p.pill.tone];
     const { quick, inputOpen, outputOpen } = p.columns;
     const inputOn = !quick && inputOpen;
     const outputOn = !quick && outputOpen;
@@ -74,7 +77,7 @@ export default function NdvHeader(p: NdvHeaderProps) {
             {/* Identity: the name is the focal point (it is how you check you
                 opened the node you meant to, BFSF-333); the family and the
                 position sit above it as the kicker. */}
-            <div className="min-w-0">
+            <div className="min-w-0 @max-[700px]/ndv:flex-1 @max-[700px]/ndv:basis-0">
                 <div className="text-[10px] uppercase tracking-[.06em] font-semibold truncate text-[var(--fam)]" data-testid="ndv-kicker">
                     {p.kicker}
                     {p.position.total > 1 && (
@@ -98,13 +101,13 @@ export default function NdvHeader(p: NdvHeaderProps) {
                     </button>
                 </div>
             )}
-            {p.pill && (
+            {p.pill && StatusIcon && (
                 <span className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-[3px] rounded-full font-semibold whitespace-nowrap ${PILL_CLASS[p.pill.tone]} @max-[760px]/ndvhead:hidden`} data-testid="ndv-status-pill" data-tone={p.pill.tone}>
-                    {p.pill.tone === 'error' ? <CircleX size={12} /> : p.pill.tone === 'running' ? <Loader2 size={12} className="animate-spin" /> : <CircleCheck size={12} />}
+                    <StatusIcon size={12} aria-hidden className={p.pill.tone === 'running' ? 'motion-safe:animate-spin' : undefined} />
                     {p.pill.label}
                 </span>
             )}
-            <div className="flex-1" />
+            <div className="flex-1 @max-[700px]/ndv:hidden" />
             {p.modeToggle && <span className="@max-[1500px]/ndvhead:hidden">{p.modeToggle}</span>}
             <div className="contents @max-[700px]/ndv:flex @max-[700px]/ndv:items-center @max-[700px]/ndv:gap-2 @max-[700px]/ndv:order-last @max-[700px]/ndv:basis-full @max-[700px]/ndv:min-w-0">
                 {/* Which columns are open (design 1h): two independent booleans.

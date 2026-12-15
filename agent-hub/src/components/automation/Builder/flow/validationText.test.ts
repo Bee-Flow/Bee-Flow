@@ -14,3 +14,13 @@ describe('validation messages for the editor', () => {
         expect(known.message).toBe('Missing');
     });
 });
+
+it('speaks about lists while keeping the original diagnostic and target path', () => {
+    const issues = [
+        { path: 'steps[a].arrayRef', code: 'aggregate.arrayRef_missing', message: 'arrayRef' },
+        { path: 'steps[a].field', code: 'aggregate.field_missing', message: 'field' },
+    ];
+    const result = validationText({ warnings: issues }, (_key, fallback) => String(fallback));
+    expect(result?.warnings?.map(r => r.message)).toEqual(['Choose a source list.', 'Select a field in each item.']);
+    expect(result?.warnings?.map(r => [r.code, r.path])).toEqual(issues.map(r => [r.code, r.path]));
+});

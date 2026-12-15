@@ -1,7 +1,8 @@
-import { CircleCheck, CircleSlash, CircleX, Hourglass, Loader2 } from 'lucide-react';
+import { CircleCheck, CircleSlash, CircleX, Hourglass, Loader2, TriangleAlert } from 'lucide-react';
 import type { RunTone } from './runOutcome';
 
 const ICONS = {
+    partial: { Icon: TriangleAlert, cls: 'text-[var(--warning-ink)]' },
     success: { Icon: CircleCheck, cls: 'text-[var(--success)]' },
     error: { Icon: CircleX, cls: 'text-[var(--error)]' },
     waiting: { Icon: Hourglass, cls: 'text-[var(--warning)]' },
@@ -18,6 +19,7 @@ export default function RunStatusIcon({ tone, size = 16 }: { tone: RunTone; size
 const BAR_CLS: Record<string, string> = {
     success: 'bg-[var(--success)]',
     pinned: 'bg-[var(--success)]',
+    partial: 'bg-[var(--warning)]',
     handled_error: 'bg-[var(--warning)]',
     skipped: 'bg-[var(--border-default)]',
     error: 'bg-[var(--error)]',
@@ -38,7 +40,7 @@ function strip(statuses: string[]): string[] {
         const batch = statuses.slice(Math.floor(i * statuses.length / size), Math.floor((i + 1) * statuses.length / size));
         return batch.find(s => s === 'error' || s === 'failed')
             || batch.find(s => s.startsWith('awaiting') || s === 'waiting' || s === 'running')
-            || batch.find(s => s === 'handled_error')
+            || batch.find(s => s === 'partial' || s === 'handled_error')
             || batch[batch.length - 1];
     });
 }

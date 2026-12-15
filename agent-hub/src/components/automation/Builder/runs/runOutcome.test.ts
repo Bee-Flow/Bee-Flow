@@ -145,3 +145,18 @@ describe('runIo', () => {
         expect(stepResult(t, { stepId: 's', stepType: 'code', output: { result: 'ok', logs: ['x'] } })).toBe('ok');
     });
 });
+
+it('shows incomplete runs as warnings even when the engine finished normally', () => {
+    const a = { id: 'r1', status: 'success', outcome: { code: 'partial', params: { step: 'Select', count: 2 } } };
+    expect(runTone(a)).toBe('partial');
+    expect(runSentence(t, a)).toBe('2 steps skipped, including “Select”');
+    expect(runSentence(t, { ...a, outcome: { code: 'partial' } })).toBe('Some steps were skipped');
+    const plan = { id: 'r', status: 'success', summary: '**Trigger:** When started. **Steps:** 1 incomplete (step_2).' };
+    expect(runSentence(t, plan)).toBe('Finished');
+    expect(runSentence(t, { ...plan, outcome: { code: 'success' }, stepStatuses: ['skipped'] })).toBe('No actions ran');
+    const skipped = { status: 'skipped', stepId: 's', skippedReason: 'arrayref_unresolved', output: { values: [] } };
+    expect(stepResult(t, skipped)).toBe('Source list missing');
+    expect(stepResult(t, { ...skipped, skippedReason: 'disabled' })).toBe('Skipped');
+    expect(stepResult(t, { ...skipped, dataHidden: true })).toBe('Data hidden');
+    expect(stepResult(t, { ...skipped, status: 'success' })).toBe('0 values');
+});

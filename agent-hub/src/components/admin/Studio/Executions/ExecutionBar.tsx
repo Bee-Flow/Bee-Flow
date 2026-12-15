@@ -8,6 +8,7 @@ import type { PendingApproval } from '@/components/automation/Builder/formRunApi
 import type { RunLogRow } from './runLogSentence';
 import { isWaitingRun, stopDiscards } from './runStop';
 import { useRunClipboard } from './useRunClipboard';
+import { runStatusOf } from '@/components/automation/Builder/runs/runOutcome';
 import { offersFullRetry } from '@/components/automation/Builder/runs/retryPrompt';
 import { mayStartRun, runStartRefusal, viewOnlyRunHint } from '@/api/queries/automation/runAccess';
 
@@ -103,7 +104,7 @@ export default function ExecutionBar({ run, definition = null, onBack, onRetry, 
                 <>
                     <span className="text-[var(--text-tertiary)]">·</span>
                     <span className="text-sm font-medium text-[var(--text-primary)]" title={run.id}>{runTitle(run, undefined, t)}</span>
-                    <RunStatusBadge status={run.status} />
+                    <RunStatusBadge status={runStatusOf(run)} />
                     {isDry && <DryRunBadge />}
 
                     {formatDuration(run.durationMs) && (

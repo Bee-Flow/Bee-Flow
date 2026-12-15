@@ -20,13 +20,7 @@ export function own<T>(table: Readonly<Record<string, T>>, key: string): T | und
 /**
  * Which group a recorded skip belongs to, or null when the row cannot say.
  *
- * `skippedReason` is the answer whenever it is there, and one day it always
- * will be: the runner sets it on every skip, but `recordRunStep`
- * (server/stores/automationStore/runs.js) has no parameter for it and
- * `automation_run_steps` has no column, so today it never reaches a client.
- *
- * Until it does, the row's SHAPE carries the same fact without anyone having
- * to read a sentence:
+ * Prefer the stored code. Older rows use the shape of their output:
  *   - `output.disabled === true` is what execution.js emits for a switched-off
  *     step, and only for that;
  *   - `output.skipped` is a string on every one of the fifteen `no_work` codes

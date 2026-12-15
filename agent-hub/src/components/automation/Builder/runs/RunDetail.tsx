@@ -33,7 +33,8 @@ interface RunDetailProps {
 /** The step the right side shows: the picked one, else the last that produced something. */
 function focusStep(rows: RunStepRecord[], selectedStepId: string | null, run: RunRowData): RunStepRecord | null {
     const stopped = run.status === 'error' || run.status === 'failed';
-    const target = run.awaitingStepId || (stopped ? run.outcome?.params?.stepId : null);
+    const needsReview = stopped || run.outcome?.code === 'partial';
+    const target = run.awaitingStepId || (needsReview ? run.outcome?.params?.stepId : null);
     return rows.find(s => s.stepId === selectedStepId)
         || rows.find(s => s.stepId === target)
         || rows.find(s => s.status?.startsWith('awaiting'))

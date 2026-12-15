@@ -54,7 +54,6 @@ export function VariableChoice({
                 onDragStart={e => startPathDrag(e, path)}
                 data-field-path={tree ? path : undefined}
                 title={title || path}
-                aria-label={tree ? name : undefined}
                 aria-current={current || undefined}
                 onClick={e => onPick?.(path, { raw: e.altKey })}
                 onKeyDown={e => {

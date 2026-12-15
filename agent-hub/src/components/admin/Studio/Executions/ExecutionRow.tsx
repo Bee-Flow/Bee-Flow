@@ -7,7 +7,7 @@ import { formatRelative, formatDuration, absoluteTime } from '../AutomationsStud
 import type useAutomationApi from '@/hooks/useAutomationApi';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
-import { howStartedText, stepBars, stepsText } from '@/components/automation/Builder/runs/runOutcome';
+import { howStartedText, runStatusOf, stepBars, stepsText } from '@/components/automation/Builder/runs/runOutcome';
 import { StepBars } from '@/components/automation/Builder/runs/RunStatusIcon';
 import { runPhase } from '@/components/automation/Builder/runs/runPhase';
 import { enteredTriggerLabel, runTitle } from './runLanguage';
@@ -149,11 +149,11 @@ function useRowActions({ run, api, confirmRetry, patchRow, refresh, onOpen, onOp
 /** Outcome: the dot reads the row's own token, one answer for "running". */
 function OutcomeCell({ run, running }: { run: RunLogRow; running: boolean }) {
     const { t } = useTranslation();
-    const token = tokenFor(run.status);
+    const token = tokenFor(runStatusOf(run));
     return (
         <span className="inline-flex items-center gap-1.5 min-w-0">
             {running ? <span className={`w-1.5 h-1.5 rounded-full bg-current animate-pulse flex-shrink-0 ${token.solid}`} /> : null}
-            <RunStatusIcon status={run.status} size={14} />
+            <RunStatusIcon status={runStatusOf(run)} size={14} />
             <span className={`text-xs font-medium truncate ${token.solid}`}>{statusLabel(t, token)}</span>
         </span>
     );

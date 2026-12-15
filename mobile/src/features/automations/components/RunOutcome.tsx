@@ -14,6 +14,7 @@ import { InlineMarkdown, Markdown } from '@/shared/markdown';
 import { Banner, Card, Icon, Text } from '@/shared/ui';
 
 import { errorClassText } from '../model/runWords';
+import { runStatusOf } from '../model/status';
 import type { AutomationRun } from '../model/types';
 
 const makeStyles = (theme: Theme) =>
@@ -57,7 +58,13 @@ export function RunOutcome({ run, failed }: { run: AutomationRun; failed: boolea
         <>
             {failed && run.error ? <FailureCard run={run} /> : null}
 
-            {run.summary && !failed ? (
+            {runStatusOf(run) === 'partial' ? (
+                <Banner tone="warning" icon="TriangleAlert">
+                    {run.outcome?.params?.step
+                        ? t('automation_canvas.incomplete_step', 'Skipped “{step}”', { step: run.outcome.params.step })
+                        : t('automation_canvas.incomplete_run', 'Some steps were skipped')}
+                </Banner>
+            ) : run.summary && !failed ? (
                 <Card>
                     <Markdown value={run.summary} streaming={false} />
                 </Card>

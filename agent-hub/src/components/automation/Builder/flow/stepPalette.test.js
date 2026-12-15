@@ -538,3 +538,12 @@ describe('the plain-language rename', () => {
         }
     });
 });
+
+it('carries a translated catalog default to a new step without changing shared entries or saved names', () => {
+    const t = (key, fallback) => key.endsWith('.defaultLabel') ? 'Eén veld verzamelen' : fallback;
+    const find = (scope) => buildSearchResults('aggregate', scope).find(r => r.payload.kind === 'aggregate');
+    expect(find({ t }).payload.label).toBe('Eén veld verzamelen');
+    expect(find({}).payload.label).toBe('Collect one field');
+    expect(itemForKey('step:aggregate', { t }).payload.label).toBe('Eén veld verzamelen');
+    expect(itemForKey('block:b1', { t, catalog }).payload.label).toBe('Send Invoice');
+});

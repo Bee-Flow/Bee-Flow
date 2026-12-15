@@ -35,4 +35,5 @@ module.exports = {
     // Not a status: the badge that says a run was a test, shown NEXT to the
     // status word rather than instead of it.
     "run_status.dry_run": "dry-run",
+    "run_status.partial": "Incomplete",
 };

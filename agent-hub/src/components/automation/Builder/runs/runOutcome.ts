@@ -9,13 +9,18 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import type { RunRowData } from '@/api/queries/automation/runs';
 import { runPhase } from './runPhase';
 
-export type RunTone = 'success' | 'error' | 'waiting' | 'running' | 'neutral';
+export type RunTone = 'partial' | 'success' | 'error' | 'waiting' | 'running' | 'neutral';
 
 const WAITING = new Set(['awaiting_approval', 'awaiting_confirm', 'awaiting_form']);
 
-/** Which of the five looks a run gets: icon, colour, row actions. */
+export function runStatusOf(run: Pick<RunRowData, 'status' | 'outcome'>) {
+    return run.status === 'success' && run.outcome?.code === 'partial' ? 'partial' : run.status;
+}
+
+/** Which of the looks a run gets: icon, colour, row actions. */
 export function runTone(run: RunRowData): RunTone {
-    const s = String(run.status || '').toLowerCase();
+    const s = String(runStatusOf(run) || '').toLowerCase();
+    if (s === 'partial') return 'partial';
     if (s === 'error' || s === 'failed') return 'error';
     if (WAITING.has(s)) return 'waiting';
     if (s === 'running' || s === 'queued') return 'running';
@@ -130,17 +135,38 @@ function resultOf(run: RunRowData): string {
 }
 
 /** What a successful run produced. */
+function fallbackSummary(t: TranslateFn, run: RunRowData) {
+    // Old summaries can be the generated definition in Markdown. It
+    // describes the plan, and contains raw IDs rather than run results.
+    const text = oneLine(run.summary);
+    if (run.stepStatuses?.length && run.stepStatuses.every(s => s === 'skipped')) {
+        return t('automation_canvas.incomplete_older', 'No actions ran');
+    }
+    if (text && !/^\*\*(?:Trigger|Steps|Triggers)\b/i.test(text)) return text;
+    return t('runs.sentence.finished', 'Finished');
+}
+
+function incomplete(t: TranslateFn, run: RunRowData) {
+    const step = param(run, 'step');
+    const count = Number(param(run, 'count'));
+    if (!step) return t('automation_canvas.incomplete_run', 'Some steps were skipped');
+    return count > 1
+        ? t('automation_canvas.incomplete_many', '{count} steps skipped, including “{step}”', { count, step })
+        : t('automation_canvas.incomplete_step', 'Skipped “{step}”', { step });
+}
+
 function successCore(t: TranslateFn, run: RunRowData): string {
     if (param(run, 'kind') === 'list') return listSentence(t, run);
     const step = param(run, 'step');
     const result = resultOf(run);
     if (result) return step ? t('runs.sentence.step_result', '{step}: {result}', { step, result }) : result;
     if (step) return t('runs.sentence.finished_with', 'Finished with "{step}"', { step });
-    return oneLine(run.summary) || t('runs.sentence.finished', 'Finished');
+    return fallbackSummary(t, run);
 }
 
 /** One phrasing per outcome code; params come from the server. */
 const BY_CODE: Record<string, Sentence> = {
+    partial: incomplete,
     success: (t, run) => {
         const core = successCore(t, run);
         const handled = Number(run.outcome?.params?.handled) || 0;
@@ -170,10 +196,11 @@ const BY_CODE: Record<string, Sentence> = {
 
 /** Rows without an outcome: phrase the status instead. */
 const BY_TONE: Record<RunTone, Sentence> = {
+    partial: incomplete,
     error: (t, run) => (oneLine(run.error)
         ? t('runs.sentence.failed_because', 'Stopped: {cause}', { cause: oneLine(run.error) })
         : t('runs.sentence.stopped', 'Stopped before it finished')),
-    success: (t, run) => oneLine(run.summary) || t('runs.sentence.finished', 'Finished'),
+    success: (t, run) => fallbackSummary(t, run),
     running: (t) => t('runs.sentence.running', 'Still running'),
     waiting: (t, run) => {
         if (run.status === 'awaiting_form') return t('runs.sentence.waiting_form', 'Waiting for the next form page to be filled in');
@@ -182,13 +209,13 @@ const BY_TONE: Record<RunTone, Sentence> = {
     },
     neutral: (t, run) => (String(run.status) === 'cancelled'
         ? t('runs.sentence.cancelled', 'Stopped before it finished')
-        : oneLine(run.summary) || t('runs.sentence.finished', 'Finished')),
+        : fallbackSummary(t, run)),
 };
 
 /** The one sentence that says what a run did. */
 export function runSentence(t: TranslateFn, run: RunRowData): string {
     const code = run.outcome?.code;
-    const byCode = code ? BY_CODE[code] : undefined;
+    const byCode = code && Object.hasOwn(BY_CODE, code) ? BY_CODE[code] : undefined;
     if (byCode) return byCode(t, run);
     // A code this build does not know: the server's own sentence.
     const text = oneLine(run.outcome?.text);
@@ -261,6 +288,7 @@ export function stepBars(run: RunRowData): string[] {
     const tone = runTone(run);
     return Array.from({ length: total }, (_, i) => {
         if (i < done) return 'success';
+        if (i === done && tone === 'partial') return 'partial';
         if (i === done && tone === 'error') return 'error';
         if (i === done && tone === 'waiting') return 'waiting';
         if (i === done && tone === 'running') return 'running';

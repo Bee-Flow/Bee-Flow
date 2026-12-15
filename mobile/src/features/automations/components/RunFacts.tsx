@@ -10,6 +10,7 @@ import { Badge, Card } from '@/shared/ui';
 import { RunFact } from './RunFact';
 import { StatusBadge } from './StatusPill';
 import { triggerText } from '../model/runWords';
+import { runStatusOf } from '../model/status';
 import { absoluteTime, formatDuration } from '../model/time';
 import type { AutomationRun } from '../model/types';
 
@@ -21,7 +22,7 @@ export function RunFacts({ run, elapsed }: { run: AutomationRun; elapsed: number
     return (
         <Card>
             <View style={styles.body}>
-                <RunFact label={t('common.status', 'Status')} value={<StatusBadge status={run.status} />} />
+                <RunFact label={t('common.status', 'Status')} value={<StatusBadge status={runStatusOf(run)} />} />
                 <RunFact label={t('mobile.automations.fact.took', 'Took')} text={formatDuration(elapsed)} />
                 <RunFact label={t('mobile.automations.fact.started', 'Started')} text={absoluteTime(run.startedAt)} />
                 {run.finishedAt ? (

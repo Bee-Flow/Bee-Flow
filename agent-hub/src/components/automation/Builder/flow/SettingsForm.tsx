@@ -448,12 +448,15 @@ function StepFindings({ issues }: { issues: SettingsFormProps['stepIssues'] }) {
         { records: advice, title: t('automations.builder.worth_checking', 'Worth checking:'), ink: 'text-[var(--warning-ink)]' },
     ];
     return (
-        <div className="shrink-0 max-h-[30%] overflow-y-auto custom-scrollbar px-3 py-2 border-b border-[var(--border-default)]">
+        <div role="region" aria-label={t('automation_canvas.step_issues', 'Step checks')}
+            className="shrink-0 max-h-[30%] overflow-y-auto custom-scrollbar px-3 py-2 border-b border-[var(--border-default)]">
             {groups.map(({ records, title, ink }) => records.length > 0 && (
-                <div key={title} className="mt-1 first:mt-0">
-                    <div className={`text-xs font-semibold mb-0.5 ${ink}`}>{title}</div>
+                <details key={title} open className="mt-1 first:mt-0">
+                    <summary className={`text-xs font-semibold mb-0.5 cursor-pointer select-none rounded-sm ${ink}`}>
+                        {title} <span className="font-medium tabular-nums">({records.length})</span>
+                    </summary>
                     {records.map((record, i) => <ValidationLine key={i} record={record} />)}
-                </div>
+                </details>
             ))}
         </div>
     );

@@ -61,3 +61,18 @@ describe('Runs tab: a step\'s in and out', () => {
         expect(screen.queryByTestId('output-binding-warnings')).toBeNull();
     });
 });
+
+it('explains why a step did no work, opens its settings, and keeps the raw output in JSON', async () => {
+    const user = userEvent.setup();
+    const onOpenEditor = vi.fn();
+    const step = row({ status: 'skipped', skippedReason: 'arrayref_unresolved', output: { skipped: 'technical message', count: 0 } });
+    const view = render(<RunIo step={step} label="List" onOpenEditor={onOpenEditor} />);
+    expect(screen.getByText('Source list missing')).toBeTruthy();
+    expect(screen.queryByText(/technical message/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Review step' }));
+    expect(onOpenEditor).toHaveBeenCalledWith('mail');
+    await user.click(screen.getByText('JSON'));
+    expect(screen.getByText(/technical message/)).toBeTruthy();
+    view.rerender(<RunIo step={{ ...step, dataHidden: true }} label="List" onOpenEditor={onOpenEditor} />);
+    expect(screen.queryByText(/technical message|Source list missing|Review step/)).toBeNull();
+});

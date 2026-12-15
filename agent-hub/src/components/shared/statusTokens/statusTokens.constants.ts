@@ -37,6 +37,8 @@ export const SKIP_REASONS: Readonly<Record<string, SkipGroup>> = Object.freeze({
     knowledge_write_no_kb: 'no_work',
     knowledge_write_too_long: 'no_work',
     knowledge_write_refused: 'no_work',
+    kb_query_log_no_kb: 'no_work',
+    kb_query_log_unavailable: 'no_work',
     // execOutbound.js — a notification whose only channel was email, and the
     // mail was not sent (runNotifications.js emailSkipOf).
     no_service_email: 'no_work',

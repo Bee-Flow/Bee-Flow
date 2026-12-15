@@ -82,7 +82,7 @@ function classReason(t: TranslateFn, errorClass: string | null | undefined): str
 function toneOf(run: RunLogRow): LogTone {
     const tone = runTone(run);
     if (tone === 'error') return 'error';
-    if (tone === 'waiting') return 'warn';
+    if (tone === 'waiting' || tone === 'partial') return 'warn';
     return 'neutral';
 }
 

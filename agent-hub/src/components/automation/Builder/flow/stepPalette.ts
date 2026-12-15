@@ -111,7 +111,14 @@ function localised<T extends Localisable>(it: T, t?: TranslateFn | null): T {
     const kind = it.payload?.kind;
     const canonicalLabel = kind ? nodeLabel(kind) : '';
     if (!canonicalLabel || it.label !== canonicalLabel) return it;
-    return { ...it, label: (nodeLabel as NodeTextFn)(kind, t), desc: (nodeDesc as NodeTextFn)(kind, t) || it.desc };
+    // This entry also supplies the initial name on the canvas. Translate only
+    // the catalog default at insertion time, never saved or user-supplied names.
+    const payload = it.payload;
+    const useDefault = kind && payload?.label && payload.label === nodeDefaultLabel(kind);
+    return {
+        ...it, label: (nodeLabel as NodeTextFn)(kind, t), desc: (nodeDesc as NodeTextFn)(kind, t) || it.desc,
+        ...(useDefault ? { payload: { ...payload, label: (nodeDefaultLabel as NodeTextFn)(kind, t) } } : {}),
+    };
 }
 
 export const AI_STEP = {

@@ -241,3 +241,13 @@ describe('a run parked on a form, and how long it has been going', () => {
         });
     });
 });
+
+it('centres a completed dry run on the missing input and excludes a disabled action from warnings', () => {
+    const definition = { steps: [{ id: 'one', label: 'Select' }, { id: 'two', label: 'Review' }] };
+    const one = { stepId: 'one', status: 'skipped', skippedReason: 'arrayref_unresolved' };
+    const two = { stepId: 'two', status: 'skipped', skippedReason: 'disabled' };
+    const base = { phase: 'done' as const, dryFinished: true, definition };
+    expect(computeRunFocus({ ...base, runSteps: [one, two] })).toMatchObject({ state: 'partial', stepId: 'one', done: 1, total: 2 });
+    expect(computeRunFocus({ ...base, runSteps: [two] })).toMatchObject({ state: 'dry_done' });
+    expect(computeRunFocus({ ...base, runSteps: [two], incomplete: true })).toMatchObject({ state: 'partial', stepId: null });
+});

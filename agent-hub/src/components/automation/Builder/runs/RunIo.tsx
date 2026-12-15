@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react';
-import { ArrowDownToLine, ArrowUpFromLine, Hourglass, Settings2 } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Hourglass, Settings2, TriangleAlert } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { RunStepRecord } from '@/api/queries/automation/runs';
 import { STATUS_BADGE } from '../flow/nodeTypeColors';
@@ -11,6 +11,7 @@ import BindingWarnings from './BindingWarnings';
 import RunFileChips from './RunFileChips';
 import RunTableChips from './RunTableChips';
 import SaveAsTestCaseAction from './SaveAsTestCaseAction';
+import { skipInfo } from './stepSkip';
 import { stepBindingWarnings } from './bindingMisses';
 
 interface Props {
@@ -54,6 +55,28 @@ function Problem({ step, onRetry, onOpenEditor, busy, readOnly }: VisibleProps) 
             onFix={onOpenEditor ? () => { onOpenEditor(step.stepId); } : null}
             onRetry={onRetry ? () => onRetry(step.stepId) : null}
         />
+    );
+}
+
+function explained(t: ReturnType<typeof useTranslation>['t'], pane: Pane, step: RunStepRecord) {
+    return pane === 'output' && !!skipInfo(t, step);
+}
+
+function SkipNotice({ step, onOpenEditor }: VisibleProps) {
+    const { t } = useTranslation();
+    const info = skipInfo(t, step);
+    if (!info) return null;
+    return (
+        <div className="rounded-lg border border-[color-mix(in_srgb,var(--warning)_35%,transparent)] bg-[color-mix(in_srgb,var(--warning)_7%,transparent)] p-3 text-[13px] leading-5">
+            <div className="flex items-center gap-1.5 font-semibold text-[var(--warning-ink)]">
+                <TriangleAlert size={15} aria-hidden />{info.title}
+            </div>
+            <p className="mt-1 text-[var(--text-primary)]">{info.help}</p>
+            {onOpenEditor && <button type="button" onClick={() => onOpenEditor(step.stepId)}
+                className="mt-2 rounded-sm underline underline-offset-2 font-semibold text-[var(--text-primary)]">
+                {t('automation_canvas.incomplete_review', 'Review step')}
+            </button>}
+        </div>
     );
 }
 
@@ -109,6 +132,7 @@ function StepData(props: VisibleProps) {
             </div>
             <div className="shrink-0 flex flex-col gap-2 empty:hidden">
                 <Problem {...props} />
+                <SkipNotice {...props} />
                 <Waiting step={step} />
                 <BindingWarnings warnings={misses} labelById={labelById ?? null} typeById={typeById ?? null} />
                 <RunFileChips runId={step.runId} output={step.output} />
@@ -121,6 +145,7 @@ function StepData(props: VisibleProps) {
                     <SettingsList fields={settings} />
                 ) : (
                     <OutputView key={pane} value={step[pane]} stepLabel={label} fill
+                        skipExplained={explained(t, pane, step)}
                         emptyMessage={pane === 'input'
                             ? t('automation_canvas.no_input', 'This step received no input.')
                             : waiting ? t('automation_canvas.waiting_output', 'Output will appear when the step continues.')

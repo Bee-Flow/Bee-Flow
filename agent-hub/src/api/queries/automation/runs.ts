@@ -13,7 +13,7 @@ import type { StepErrorInfo } from './runFailure';
 import { AutomationRequestError } from './http';
 
 type RunOutcomeCode =
-    | 'success' | 'stopped_at' | 'waiting_approval' | 'waiting_form' | 'waiting_confirm' | 'cancelled';
+    | 'success' | 'partial' | 'stopped_at' | 'waiting_approval' | 'waiting_form' | 'waiting_confirm' | 'cancelled';
 
 interface RunOutcome {
     code: RunOutcomeCode | string;
@@ -67,6 +67,7 @@ export interface RunStepRecord {
     stepId: string;
     parentStepId?: string | null;
     stepType?: string | null;
+    skippedReason?: string | null;
     status?: string | null;
     startedAt?: string | null;
     finishedAt?: string | null;

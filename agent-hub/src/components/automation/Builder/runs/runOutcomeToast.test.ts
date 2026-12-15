@@ -96,3 +96,8 @@ describe('toastStepLabel', () => {
         expect(toastStepLabel(null, { status: 'error' }, undefined)).toBe('');
     });
 });
+
+it('does not claim success for a test that missed a required action', () => {
+    expect(runToastFor(t, { status: 'success', mode: 'dry_run', outcome: { code: 'partial', params: { step: 'Read invoice' } } }))
+        .toEqual({ tone: 'info', message: 'Skipped “Read invoice”' });
+});

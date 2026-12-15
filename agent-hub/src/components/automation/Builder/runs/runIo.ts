@@ -5,6 +5,7 @@
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { finalStepAttempts } from './stepAttempts';
 import type { RunStepRecord } from '@/api/queries/automation/runs';
+import { skipInfo } from './stepSkip';
 import { nounFor } from './runOutcome';
 import { stepPayload } from '../flow/stepPayload';
 import { humanizeExpression as humanizeExpressionJs, humanizeTemplate, humanizeToolName } from '../flow/displayHelpers';
@@ -93,6 +94,11 @@ export function stepResult(t: TranslateFn, step: RunStepRecord): string {
     if (step.errorInfo?.titleKey) return t(step.errorInfo.titleKey, step.errorInfo.title || step.error || '', step.errorInfo.params || {});
     if (step.errorInfo?.title) return step.errorInfo.title;
     if (step.error) return String(step.error).replace(/\s+/g, ' ').slice(0, 120);
+    if (step.status === 'skipped') return skipInfo(t, step)?.title ?? t('run_status.skipped', 'Skipped');
+    return outputResult(t, step);
+}
+
+function outputResult(t: TranslateFn, step: RunStepRecord): string {
     const list = mainList(step.output, step.stepType);
     if (list) {
         if (!list.key && list.rows.length === 1) return t('automation_canvas.item_one', '1 item');
@@ -154,6 +160,11 @@ function settingText(t: TranslateFn, v: unknown, labels: LabelMap): string {
  * those; any other step its own settings. References to secrets and keys that
  * hold one are never shown.
  */
+function isSetting(key: string, value: unknown) {
+    if (STRUCTURAL.has(key) || key === 'tool' || key.startsWith('_') || value == null || value === '') return false;
+    return typeof value !== 'object' || Array.isArray(value) || isBinding(value);
+}
+
 export function configFields(t: TranslateFn, stepDef: Record<string, unknown> | null | undefined, labels: LabelMap = null): IoField[] {
     if (!stepDef || typeof stepDef !== 'object') return [];
     const slots = ['inputs', 'fields'].map(k => stepDef[k]).find(m => m && typeof m === 'object' && !Array.isArray(m)) as Record<string, unknown> | undefined;
@@ -162,8 +173,7 @@ export function configFields(t: TranslateFn, stepDef: Record<string, unknown> | 
     if (slots) entries.push(...Object.entries(slots));
     else {
         for (const [k, v] of Object.entries(stepDef)) {
-            if (STRUCTURAL.has(k) || k === 'tool' || k.startsWith('_') || v == null || v === '') continue;
-            if (typeof v === 'object' && !Array.isArray(v) && !isBinding(v)) continue;
+            if (!isSetting(k, v)) continue;
             entries.push([k, v]);
         }
     }

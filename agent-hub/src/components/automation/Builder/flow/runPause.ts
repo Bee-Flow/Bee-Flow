@@ -59,8 +59,15 @@ export function isParked(focus: Pick<RunFocus, 'state' | 'awaitingForm' | 'await
  * whose decision or whose form it is.
  */
 export function bannerTitle(focus: RunFocus, pause: RunPause | null | undefined, t: TranslateFn): string {
+    if (focus.state === 'partial') return pause?.isTest
+        ? t('automation_canvas.incomplete_dry', 'Test incomplete')
+        : t('automation_canvas.incomplete_live', 'Run incomplete');
     if (focus.state === 'error') return t('automations.canvas.run_step_failed', 'Step failed');
     if (focus.state === 'dry_done') return t('automations.canvas.run_dry_done', 'Dry run: nothing was sent or written');
+    return runningTitle(focus, pause, t);
+}
+
+function runningTitle(focus: RunFocus, pause: RunPause | null | undefined, t: TranslateFn): string {
     if (focus.awaitingApproval) {
         if (!pause) return t('automations.canvas.run_waiting_decision_any', 'Waiting for a decision');
         if (pause.canDecide === false) return waitingOnText(pause.waitingOn, t);
@@ -88,7 +95,7 @@ export function bannerTitle(focus: RunFocus, pause: RunPause | null | undefined,
 export function bannerElapsedEnd(focus: RunFocus, now: number, ticking: boolean, finishedAt?: string | null): number | null {
     // A completed simulation is a static notice. Its identity can still
     // have a start date when it was restored from an earlier session.
-    if (focus.state === 'dry_done') return null;
+    if (focus.state === 'dry_done' || focus.state === 'partial') return null;
     if (focus.state === 'error') {
         const finished = Date.parse(finishedAt || focus.finishedAt || '');
         return Number.isFinite(finished) ? finished : null;

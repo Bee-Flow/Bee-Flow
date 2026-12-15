@@ -4,7 +4,18 @@ import type { StepIssue } from './nodes/nodeProps';
 
 // Only replace fixed, known diagnostics. The code, field path, blocking
 // stage and any additional evidence still belong to the original record.
+const listIssue: Record<string, string> = {
+    ...Object.fromEntries(['filter', 'switch', 'limit', 'dedupe', 'aggregate', 'summarize', 'flatten', 'datetime', 'set']
+        .map(type => [`${type}.arrayRef_missing`, 'list_source'])),
+    'aggregate.field_missing': 'list_field',
+    'summarize.field_missing': 'list_field',
+    'flatten.level_missing': 'list_level',
+};
+
 const fixes: Record<string, [string, string]> = {
+    list_source: ['Choose a source list.', 'Select a list from the trigger or an earlier step.'],
+    list_field: ['Select a field in each item.', 'For example, select the email address of each contact.'],
+    list_level: ['Choose which list to expand.', 'Select a list inside each item.'],
     'trigger.schedule_missing': ['Choose when to run.', 'Select a frequency and check the time zone.'],
     'trigger.schedule_cron_invalid': ['Check the timing pattern.', 'Use five fields with valid values or choose a frequency from the list.'],
     'trigger.schedule_never_fires': ['No runs are scheduled in the next year.', 'Check the day and month, including any holidays you skip.'],
@@ -24,7 +35,7 @@ const fixes: Record<string, [string, string]> = {
 export function validationText(validation: Validation | null, t: TranslateFn): Validation | null {
     if (!validation) return null;
     const translate = (record: StepIssue) => {
-        const code = record.code;
+        const code = record.code && Object.hasOwn(listIssue, record.code) ? listIssue[record.code] : record.code;
         if (!code || !Object.hasOwn(fixes, code)) return record;
         const [message, hint] = fixes[code];
         return {

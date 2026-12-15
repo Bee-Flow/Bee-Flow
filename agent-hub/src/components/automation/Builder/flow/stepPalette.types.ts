@@ -66,12 +66,12 @@ export interface Localisable {
     label: string;
     desc?: string;
     i18n?: { label: string; desc: string };
-    payload?: { kind?: string };
+    payload?: { kind?: string; label?: unknown };
 }
 
 /** The shape every item handed to the gate has. */
 export interface GateItem {
-    payload?: { kind?: string };
+    payload?: { kind?: string; label?: unknown };
 }
 
 /** One group of the Add-step menu. */

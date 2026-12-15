@@ -55,7 +55,7 @@ export default function RunBanner({
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 empty:hidden">
                     <StepButton focus={runFocus} pause={pause} onShowRun={onShowRun} />
                     <PauseActions runFocus={runFocus} runIdentity={runIdentity} formUrl={formUrl} onOpenFormOverlay={onOpenFormOverlay} />
-                    {runFocus.state !== 'running' && <ResultActions runIdentity={runIdentity} onDismissRun={onDismissRun} dryDone={runFocus.state === 'dry_done'} />}
+                    {runFocus.state !== 'running' && <ResultActions runIdentity={runIdentity} onDismissRun={onDismissRun} state={runFocus.state} />}
                 </div>
             </div>
             {parked && showVersionNotice(pause) && (
@@ -84,7 +84,7 @@ interface BannerSummaryProps {
 function BannerSummary({ focus, identity, tone, now, ticking }: BannerSummaryProps) {
     const { t } = useTranslation();
     const failed = focus.state === 'error';
-    const dryDone = focus.state === 'dry_done';
+    const dryDone = focus.state === 'dry_done' || focus.state === 'partial';
     const pause = identity?.pause;
     const visitorPage = focus.awaitingForm && pause && !pause.isTest;
     const total = Math.max(0, focus.total);
@@ -120,6 +120,7 @@ function RunDot({ active, tone }: { active: boolean; tone: string }) {
 
 function ProgressText({ state, total, done }: { state: RunFocus['state']; total: number; done: number }) {
     const { t } = useTranslation();
+    if (state === 'partial') return <span>{t('automation_canvas.incomplete_run', 'Some steps were skipped')}</span>;
     if (state === 'dry_done') return <span>{t('automation_canvas.inspect_result', 'Open a step to see its output.')}</span>;
     if (!total) return null;
     if (state !== 'error') return <span>{done}/{total}</span>;
@@ -161,7 +162,7 @@ function StepButton({ focus, pause, onShowRun }: {
     const { stepId } = focus;
     if (!stepId) return null;
     const review = pause?.onReview;
-    if (focus.state === 'error' && review) {
+    if ((focus.state === 'error' || focus.state === 'partial') && review) {
         return (
             <button type="button" onClick={() => review(stepId)} data-testid="canvas-run-open-step" className={PRIMARY_BUTTON}>
                 <ExternalLink size={14} aria-hidden="true" /> {t('automation_canvas.open_step', 'Open step')}
@@ -290,9 +291,10 @@ function StopButton({ pause, onStop, stopping, running = false }: {
 }
 
 /** A failure, or a finished dry run: open its run, or dismiss the notice. */
-function ResultActions({ runIdentity, onDismissRun, dryDone }: { runIdentity: RunIdentity | null; onDismissRun: RunBannerProps['onDismissRun']; dryDone: boolean }) {
+function ResultActions({ runIdentity, onDismissRun, state }: { runIdentity: RunIdentity | null; onDismissRun: RunBannerProps['onDismissRun']; state: RunFocus['state'] }) {
     const { t } = useTranslation();
-    const dismissText = dryDone ? t('automations.canvas.run_dry_dismiss', 'Dismiss the dry-run notice')
+    const dismissText = state === 'partial' ? t('automation_canvas.incomplete_dismiss', 'Dismiss warning')
+        : state === 'dry_done' ? t('automations.canvas.run_dry_dismiss', 'Dismiss the dry-run notice')
         : t('automations.canvas.run_dismiss', 'Dismiss the failed-run notice');
     const openRunId = runIdentity?.id || null;
     const openRun = runIdentity?.onOpen || null;

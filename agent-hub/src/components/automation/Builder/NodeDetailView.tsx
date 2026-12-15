@@ -109,7 +109,7 @@ export default function NodeDetailView({
     const effectiveMode = resolveMode({ mode, density });
     const { hiddenCount, densityValue } = useHiddenSections({ step, density, mode });
 
-    const panels = useNdvPanels(step?.id, !!runStep || step?.pinnedOutput != null);
+    const panels = useNdvPanels(step?.id, (!!runStep && runStep.status !== 'skipped') || step?.pinnedOutput != null);
     const { quickOutputOpen, setQuickOutputOpen, drawerH, onHResizeDown, onHResizeMove, onHResizeUp } = panels;
     // Which side columns fit, and how wide, by the drawer's OWN width (ndv/ndvLayout.ts).
     const { drawerRef, layout, onSide, sideProps, showOutputForTest, quickStacked } = useNdvLayout({ panels, quick, goFull });

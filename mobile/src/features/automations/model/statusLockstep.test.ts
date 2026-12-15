@@ -178,6 +178,7 @@ const TONE_MAP: Record<string, { webToken: string; tone: StatusTone }> = {
     awaiting_approval: { webToken: '--warning', tone: 'warning' },
     awaiting_form: { webToken: '--warning', tone: 'warning' },
     skipped: { webToken: '--text-tertiary', tone: 'neutral' },
+    partial: { webToken: '--warning', tone: 'warning' },
     nothing_to_do: { webToken: '--warning', tone: 'warning' },
     handled_error: { webToken: '--warning', tone: 'warning' },
     pinned: { webToken: '--pinned', tone: 'pinned' },

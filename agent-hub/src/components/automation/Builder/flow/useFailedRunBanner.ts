@@ -15,6 +15,7 @@ export interface RunIdentity {
     finishedAt?: string | null;
     /** A dry run that has finished: the canvas says that nothing was sent or written. */
     dryFinished?: boolean;
+    incomplete?: boolean;
     phase?: RunPhaseName;
     replaying?: boolean;
     cancelRequested?: boolean;
@@ -62,9 +63,10 @@ export function useFailedRunBanner({ runSteps, runInFlight, definition, runIdent
     const focus = useMemo(
         () => computeRunFocus({
             runSteps, runInFlight, definition, dryFinished: runIdentity?.dryFinished === true,
+            incomplete: runIdentity?.incomplete,
             phase: runIdentity?.replaying ? undefined : runIdentity?.phase,
         }),
-        [runSteps, runInFlight, definition, runIdentity?.dryFinished, runIdentity?.phase, runIdentity?.replaying],
+        [runSteps, runInFlight, definition, runIdentity?.dryFinished, runIdentity?.incomplete, runIdentity?.phase, runIdentity?.replaying],
     );
     const runKey = runIdentity?.id ?? runIdentity?.startedAt ?? focus?.startedAt ?? null;
     const banner = useBannerMark(focus, definition, runKey);
@@ -79,12 +81,17 @@ export function useFailedRunBanner({ runSteps, runInFlight, definition, runIdent
     return { runFocus: banner.runFocus, dismiss: dismissAndRestoreFocus };
 }
 
+function bannerKey(focus: RunFocus | null, runKey: string | null) {
+    if (!focus || focus.state === 'running') return null;
+    return `${focus.state}|${focus.stepId}|${runKey ?? focus.startedAt}`;
+}
+
 export function useBannerMark(runFocus: RunFocus | null, definition: FocusDefinition | undefined, runKey: string | null = null) {
-    const failed = runFocus?.state === 'error';
+    const failed = runFocus?.state === 'error' || runFocus?.state === 'partial';
     // The dry-run notice is about one run as well, and goes when it is dismissed.
     const dryDone = runFocus?.state === 'dry_done';
     const stepId = failed ? runFocus.stepId : null;
-    const key = failed ? `${stepId}|${runKey ?? runFocus.startedAt}` : (dryDone ? `dry|${runKey}` : null);
+    const key = bannerKey(runFocus, runKey);
     const sig = useMemo(() => (failed ? stepSignature(definition, stepId) : ''), [failed, definition, stepId]);
     const [mark, setMark] = useState<BannerMark>({ key, sig, dismissed: false });
     if (mark.key !== key) setMark({ key, sig, dismissed: false });

@@ -7,6 +7,7 @@ import { clockTime, formatSeconds, howStartedText } from './runOutcome';
 import { latestSteps, stepDuration, stepResult } from './runIo';
 import { simulatedResultText, simulatedWriteKind } from '../flow/simulatedStep';
 import { STATUS_BADGE } from '../flow/nodeTypeColors';
+import { skippedAction } from './stepSkip';
 import { stepBindingWarnings } from './bindingMisses';
 
 interface RunTimelineProps {
@@ -42,6 +43,7 @@ const DOTS = {
 function dotFor(status: string) {
     if (status.startsWith('awaiting')) return DOTS.waiting;
     if (RUNNING.has(status)) return DOTS.running;
+    if (status === 'partial') return DOTS.handled_error;
     if (status === 'pinned') return DOTS.success;
     if (status === 'failed') return DOTS.error;
     return Object.hasOwn(DOTS, status) ? DOTS[status as keyof typeof DOTS] : DOTS.other;
@@ -174,7 +176,8 @@ export default function RunTimeline({
                 {visible.map((step, i) => {
                     const selected = step.stepId === selectedStepId;
                     // A dry run records a step it held back as a success (flow/simulatedStep.ts).
-                    const held = simulatedWriteKind(step);
+                    const held = step.status !== 'skipped' && simulatedWriteKind(step);
+                    const status = held ? 'simulated' : skippedAction(step) ? 'partial' : String(step.status ?? '');
                     const result = step.errorInfo?.title ? t('automations.card.badge_failed', 'failed') : held
                         ? t('runs.timeline.simulated', 'Simulated: {what}', { what: simulatedResultText(held, t) })
                         : stepResult(t, step);
@@ -185,14 +188,14 @@ export default function RunTimeline({
                     return (
                         <li key={step.stepId} className="contents">
                             <span className="flex flex-col items-center">
-                                <Dot status={held ? "simulated" : String(step.status || "")} />
+                                <Dot status={status} />
                                 {!last && <span className="flex-1 w-0.5 bg-[var(--border-default)]" />}
                             </span>
                             <div className="mb-2 -mt-1.5 min-w-0 scroll-m-2">
                                 <StepCard
                                     label={String(runStepLabel(labelById, step.stepId))}
                                     result={result}
-                                    status={held ? "simulated" : String(step.status ?? "")}
+                                    status={status}
                                     failed={failed}
                                     misses={misses}
                                     duration={formatSeconds(t, stepDuration(step))}

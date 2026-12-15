@@ -62,6 +62,7 @@ function untestedReason(readiness: Readiness | undefined, failed: boolean, t: T,
     if (!saved) return t('automations.golive.anyway_none', 'This automation has not been tested yet.');
     if (failed || !readiness) return t('automations.golive.anyway_unknown', 'The checks could not be loaded, so this version counts as not tested.');
     if (!readiness.lastTest) return t('automations.golive.anyway_none', 'This automation has not been tested yet.');
+    if (readiness.lastTest.status === 'partial') return t('automation_canvas.incomplete_publish', 'The last test skipped one or more steps. Review the result before publishing.');
     if (!readiness.lastTest.ok) return t('automations.golive.anyway_failed', 'The last test failed.');
     if (version == null || version !== readiness.lastTest.version) {
         return t('automation_canvas.other_test', 'The last successful test does not cover this version.');

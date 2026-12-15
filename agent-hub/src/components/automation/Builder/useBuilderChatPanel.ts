@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { Dispatch, MouseEvent as ReactMouseEvent, RefObject, SetStateAction } from 'react';
+import useMediaQuery from '@/pages/meeting-notes/hooks/useMediaQuery';
 import useModelTierSelection from '@/hooks/useModelTierSelection';
 import type { ModelTierMap } from '@/hooks/useModelTierSelection';
 import useStickToBottom from '@/hooks/useStickToBottom';
@@ -34,6 +35,8 @@ export interface UseBuilderChatPanelOptions {
      * that is not the person's choice either, so it is not persisted.
      */
     emptyDraft?: boolean;
+    /** Editing a step leaves less space for the canvas on smaller desktops. */
+    editingStep?: boolean;
     initialChatInput?: string;
     /** A tier the host pins for every send of this mount. */
     forcedTier?: string | null;
@@ -44,7 +47,7 @@ export interface UseBuilderChatPanelOptions {
 }
 
 /** Whether the assistant column is open, and who decided it (see the hook below). */
-function useAssistantOpen(forceAssistantOpen: boolean | undefined, emptyDraft: boolean | undefined) {
+function useAssistantOpen(forceAssistantOpen: boolean | undefined, emptyDraft: boolean | undefined, yieldSpace: boolean) {
     // The AI assistant is a summonable, docked panel — on an automation that
     // already has steps the canvas is full-width by default (assistant
     // closed). Persisted so the person's own choice survives reload.
@@ -57,6 +60,10 @@ function useAssistantOpen(forceAssistantOpen: boolean | undefined, emptyDraft: b
     // during render because the definition of an opened draft loads late.
     const [openedForDraft, setOpenedForDraft] = useState(!!emptyDraft);
     if (emptyDraft && !openedForDraft && chosen === null) setOpenedForDraft(true);
+    // Only retire the automatic welcome. Explicit choices, a saved open
+    // panel and hosted sessions stay open. Closing the inspector does
+    // not pop the welcome back up while the person is editing the flow.
+    if (yieldSpace && !emptyDraft && openedForDraft) setOpenedForDraft(false);
     const assistantOpen = chosen ?? (!!forceAssistantOpen || openedForDraft || storedOpen);
     // A stable setter (the hotkeys and the ask-the-assistant hooks hold it):
     // a functional update reads what is on screen through a ref.
@@ -83,9 +90,12 @@ function useAssistantOpen(forceAssistantOpen: boolean | undefined, emptyDraft: b
  * an open or close by the person on this mount writes the preference.
  */
 export default function useBuilderChatPanel({
-    forceAssistantOpen, emptyDraft, initialChatInput, forcedTier, running, hasMessages = true,
+    forceAssistantOpen, emptyDraft, initialChatInput, forcedTier, running, hasMessages = true, editingStep = false,
 }: UseBuilderChatPanelOptions): BuilderChatPanel {
-    const { assistantOpen, setAssistantOpen } = useAssistantOpen(forceAssistantOpen, emptyDraft);
+    const [chatInput, setChatInput] = useState(initialChatInput || '');
+    const laptop = useMediaQuery('(max-width: 1399px)');
+    const giveSpace = laptop && editingStep && !hasMessages && !running && !chatInput && !initialChatInput;
+    const { assistantOpen, setAssistantOpen } = useAssistantOpen(forceAssistantOpen, emptyDraft, giveSpace);
 
     // Resizable chat column — drag the gutter between chat and diagram.
     // Persist the user's chosen width within the assistant column bounds.
@@ -120,7 +130,6 @@ export default function useBuilderChatPanel({
     }, [chatWidth]);
 
     // ── InputArea state (mirrors direct chat) ────────────────────────────
-    const [chatInput, setChatInput] = useState(initialChatInput || '');
     // taskType 'automation' (C27): the AI-step tier dropdown was fed the
     // direct-chat list, offering Flow/Swarm — tiers execAiStep silently
     // degrades to one plain chat call (and now refuses at run time).

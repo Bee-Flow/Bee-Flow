@@ -56,6 +56,7 @@ export interface FlowDefinition {
 
 /** One step's row in a run, as the builder keeps them in memory. */
 export interface RunStepRow {
+    skippedReason?: string | null;
     stepId?: string;
     status?: string;
     output?: unknown;

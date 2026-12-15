@@ -26,6 +26,7 @@
  * once, and makes `done > total` unrepresentable rather than merely unlikely.
  */
 
+import { skippedAction } from '../runs/stepSkip';
 import { finalStepAttempts } from '../runs/stepAttempts';
 import type { RunPhaseName } from '../runs/runPhase';
 import type { RunRow } from './diagramPaneTypes';
@@ -69,7 +70,7 @@ export interface RunFocus {
     done: number;
     total: number;
     /** 'dry_done': a dry run that finished without a failure. Nothing was sent, and the banner says so. */
-    state: 'running' | 'error' | 'dry_done';
+    state: 'running' | 'error' | 'dry_done' | 'partial';
     startedAt: string | null;
     finishedAt?: string;
     awaitingForm: boolean;
@@ -87,6 +88,7 @@ interface RunFocusParams {
     definition?: FocusDefinition;
     /** The run these rows belong to is a dry run that has finished (build/runIdentity.ts). */
     dryFinished?: boolean;
+    incomplete?: boolean;
     /** The current run takes precedence over rows retained from a previous leg. */
     phase?: RunPhaseName;
 }
@@ -138,15 +140,31 @@ function targetState(target: FocusRow | undefined): Pick<RunFocus, 'state' | 'fi
     };
 }
 
+function isDone(phase: RunPhaseName | undefined, dryFinished: boolean) {
+    return phase === 'done' || (dryFinished && !phase);
+}
+
+function firstMiss(rows: FocusRow[]) {
+    const skipped = rows.filter(skippedAction);
+    return skipped.find(s => !['synthetic_source', 'synthetic_input'].includes(s.skippedReason || '')) || skipped[0];
+}
+
 /** Returns null when there is nothing to show. */
-export function computeRunFocus({ runSteps, runInFlight = false, definition, dryFinished = false, phase }: RunFocusParams = {}): RunFocus | null {
+export function computeRunFocus({ runSteps, runInFlight = false, definition, dryFinished = false, incomplete = false, phase }: RunFocusParams = {}): RunFocus | null {
     const { graph, actions } = liveGraph(definition);
     const visible = (runSteps || []).filter(row => row?.stepId && graph.has(row.stepId) && !row.parentStepId);
     const rows = finalStepAttempts(visible);
     const target = focusTarget(rows, runInFlight, phase);
-    const done = rows.filter(row => row.stepId && actions.has(row.stepId) && DONE_STATES.has(row.status || '')).length;
+    const done = rows.filter(row => row.stepId && actions.has(row.stepId) && DONE_STATES.has(row.status || '') && !skippedAction(row)).length;
     const total = actions.size;
     if (!target?.stepId && !runInFlight) {
+        if (isDone(phase, dryFinished)) {
+            const first = firstMiss(rows);
+            if (first || incomplete) {
+                return { ...describeTarget(first, graph), done, total, state: 'partial',
+                    startedAt: earliestStart(visible), awaitingForm: false, awaitingApproval: false, pausedAt: null };
+            }
+        }
         if (!dryFinished || rows.length === 0) return null;
         return { stepId: null, label: '', done, total, state: 'dry_done', startedAt: null, awaitingForm: false, awaitingApproval: false, pausedAt: null };
     }

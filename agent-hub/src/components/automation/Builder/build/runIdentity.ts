@@ -10,6 +10,7 @@ export interface IdentifiableRun extends RunPhaseInput {
     durationMs?: number | null;
     cancelRequested?: boolean | null;
     canAct?: boolean | null;
+    outcome?: unknown;
     canStart?: boolean | null;
     /** A test of a version the working copy has moved past (server: pausedRunFacts.versionBehind). */
     versionBehind?: unknown;
@@ -36,6 +37,11 @@ function timestamp(value: string | number | null | undefined) {
     return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
+function incompleteResult(run: IdentifiableRun | null | undefined) {
+    const result = run?.outcome;
+    return !!result && typeof result === 'object' && 'code' in result && result.code === 'partial';
+}
+
 function currentPhase(run: IdentifiableRun | null | undefined, phase: RunIdentity['phase']) {
     return run?.status ? phase : undefined;
 }
@@ -59,8 +65,10 @@ export function runIdentityOf(run: IdentifiableRun | null | undefined, onOpen: (
     const known = run?.profile?.kind != null || run?.mode != null || run?.isTest != null;
     const isTest = !known || runPhase(run).isTest;
     const phase = runPhase(run);
+    const incomplete = incompleteResult(run);
     return {
         kind: isTest ? 'test' : 'run', id: run?.id || null, ...runTimes(run),
+        ...(incomplete ? { incomplete: true } : {}),
         dryFinished: phase.isDry && phase.phase === 'done', phase: currentPhase(run, phase.phase),
         cancelRequested: run?.cancelRequested === true, onOpen, pause: pauseOf(run, isTest, actions),
     };

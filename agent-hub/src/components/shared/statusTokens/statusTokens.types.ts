@@ -11,6 +11,7 @@ export const STATUS_KEYS = [
     'awaiting_form',
     'skipped',
     'nothing_to_do',
+    'partial',
     'handled_error',
     'pinned',
     'edited',
@@ -78,7 +79,7 @@ export type SkipGroup = 'configured' | 'no_work' | 'pinned';
 /** A recorded run-step row, as much of it as this module reads. */
 export interface RunStepLike {
     status?: string | null;
-    /** The runner's code. Not persisted yet — see skipGroupOfStep. */
+    /** The runner's code. Legacy rows may not have one. */
     skippedReason?: string | null;
     output?: unknown;
 }
