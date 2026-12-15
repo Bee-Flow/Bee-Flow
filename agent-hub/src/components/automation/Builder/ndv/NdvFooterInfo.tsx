@@ -16,9 +16,9 @@ import InOutParts from './InOutParts';
 /**
  * The line may shrink but never paint over its neighbours (it did, under
  * "Show advanced options" and "Undo changes"), and on a settings column
- * under 480px it folds away: the header and the output column say the same.
+ * under 700px it folds away: the header and the output column say the same.
  */
-const NARROW_FOLD = 'min-w-0 overflow-hidden @max-[480px]/ndvset:hidden';
+const NARROW_FOLD = 'min-w-0 overflow-hidden @max-[700px]/ndvset:hidden';
 
 export default function NdvFooterInfo({ quick, inSummary, outSummary, isTrigger, status, onGoFull, modeLink, hiddenCount }: {
     quick: boolean;

@@ -11,6 +11,7 @@ import {
     SET_STEP_NAME, SET_STEP_KEYWORDS,
     ROUTE_STEP_NAME, ROUTE_STEP_KEYWORDS,
 } from './stepDisplayName';
+import { offersAppStart } from '@/api/queries/automation/triggerCatalog';
 import { defaultTriggerLabel } from './triggerLabels';
 import { resolveIntegrationFromTool } from '../../../../utils/integrationIcons';
 import { INTEGRATION_CATALOG, CATEGORY_ORDER as INTEGRATION_CATEGORY_ORDER } from '../../../../config/integrationCatalog';
@@ -55,6 +56,10 @@ export const TRIGGERS = [
       keywords: 'studio app trigger form inputs file upload action start', payload: trigger('app_trigger') },
 ];
 
+export function triggersFor(catalog?: unknown) {
+    return offersAppStart(catalog) ? TRIGGERS : TRIGGERS.filter(entry => entry.id !== 'app_event');
+}
+
 // ─── Additional triggers (scoped multi-trigger slice) ───────────────────
 // Once an automation already has its one primary trigger, it can still gain
 // MORE entry points — webhook, app_event and (since automation_schedules,
@@ -81,8 +86,8 @@ export const SECONDARY_TRIGGERS = TRIGGERS
  * so, because a search result should never quietly throw away someone's
  * trigger. BuildTab.addStepAt asks before it does.
  */
-export function additionalTriggerItems() {
-    return TRIGGERS.map(t => (CAN_BE_SECONDARY.has(t.payload.triggerKind)
+export function additionalTriggerItems(catalog?: unknown) {
+    return triggersFor(catalog).map(t => (CAN_BE_SECONDARY.has(t.payload.triggerKind)
         ? { ...t, desc: 'Adds another way to start this automation', payload: { ...t.payload, asSecondaryTrigger: true } }
         : { ...t, desc: 'Replaces the current trigger' }));
 }
@@ -616,7 +621,7 @@ function canOfferTriggers(mode: string, inLayer: boolean, isBlockRoot: boolean) 
 }
 
 export function buildStepGroups({ catalog = null, mode = 'step', layers = [], inLayer = false, canAddLayerOutput = false, isBlockRoot = false, canCreateLayer = true, hasFormTrigger = null, t = null }: PaletteScope = {}): StepGroup[] {
-    if (mode === 'trigger') return [{ key: 'triggers', title: 'Trigger', items: TRIGGERS }];
+    if (mode === 'trigger') return [{ key: 'triggers', title: 'Trigger', items: triggersFor(catalog) }];
     const blocks = isBlockRoot ? [] : (catalog?.steps || []).filter(s => s && s.available !== false);
     // canCreateLayer:false (loop-body editor, B8): "Create flowlet" is a
     // scope-spanning meta-action only BuildTab.handleAddNode can perform —
@@ -652,7 +657,7 @@ export function buildStepGroups({ catalog = null, mode = 'step', layers = [], in
     const groups: StepGroup[] = [
         // Browsing has to find triggers too — search alone would still leave a
         // user who doesn't know the word "trigger" stuck (BFSF-325).
-        ...(canOfferTriggers(mode, inLayer, isBlockRoot) ? [{ key: 'triggers', title: 'Trigger', items: additionalTriggerItems() }] : []),
+        ...(canOfferTriggers(mode, inLayer, isBlockRoot) ? [{ key: 'triggers', title: 'Trigger', items: additionalTriggerItems(catalog) }] : []),
         { key: 'ai', title: 'AI', items: AI_ITEMS.map(it => localised(it, t)) },
         { key: 'action', title: 'Action', kind: 'apps', categories: orderedAppCategories(catalog) },
         { key: 'flow', title: 'Flow', kind: 'sections', sections: flowSections },
@@ -712,7 +717,7 @@ export function itemForKey(key?: unknown, { catalog = null, layers = [], t = nul
 
     // Triggers used to resolve to null here, so a trigger a user reaches for
     // every day could never come back as a suggestion (BFSF-325).
-    if (type === 'trigger') return asResult(additionalTriggerItems().find(t => t.payload.triggerKind === rest));
+    if (type === 'trigger') return asResult(additionalTriggerItems(catalog).find(t => t.payload.triggerKind === rest));
 
     if (type === 'step') {
         // The merged deciding steps keep their recorded usage: whichever of
@@ -792,7 +797,7 @@ export function buildSearchResults(query: unknown, { catalog = null, mode = 'ste
     if (mode === 'trigger') {
         // Empty canvas: the pick SEEDS the one primary trigger, so nothing
         // else is on offer yet.
-        for (const t of TRIGGERS) pushItem(t, 'Trigger');
+        for (const t of triggersFor(catalog)) pushItem(t, 'Trigger');
         return rank(candidates, q);
     }
 
@@ -801,7 +806,7 @@ export function buildSearchResults(query: unknown, { catalog = null, mode = 'ste
     // inside a flowlet (its trigger IS its input contract) or a loop body /
     // block root, where buildStepFromPayload rejects them anyway.
     if (canOfferTriggers(mode, inLayer, isBlockRoot)) {
-        for (const t of additionalTriggerItems()) pushItem(t, 'Trigger');
+        for (const t of additionalTriggerItems(catalog)) pushItem(t, 'Trigger');
     }
 
     for (const it of AI_ITEMS) pushItem(localised(it, t), 'AI');

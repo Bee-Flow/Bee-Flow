@@ -11,9 +11,7 @@ export const triggerExtractors: Record<string, TypeExtractor> = {
             scheduleCron: step.schedule?.cron || '',
             scheduleTz:   step.schedule?.tz || 'Europe/Amsterdam',
             scheduleSkipHolidays: step.schedule?.skipHolidays,
-            // Empty defaults: a fresh app_event trigger has no provider until
-            // AppEventFields auto-snaps to the first AVAILABLE one (dynamic,
-            // catalog-driven — a hardcoded 'gmail' could be unavailable).
+            // A fresh trigger stays blank until the author picks a source.
             appProvider:  step.appEvent?.provider || '',
             appEventName: step.appEvent?.event || '',
             filter:       step.appEvent?.filter || {},

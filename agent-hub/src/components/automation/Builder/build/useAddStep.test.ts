@@ -31,7 +31,7 @@ describe('Starting and extending a workflow', () => {
         expect(ui.revealAddedStep).toHaveBeenCalledWith(ui.save.mock.calls[0][0].trigger.id, 'add');
         expect(ui.configureStep).not.toHaveBeenCalled();
     });
-    it.each(['form', 'schedule', 'app_trigger', 'agent_call'])('opens a new %s start to configure it', kind => {
+    it.each(['form', 'schedule', 'app_trigger', 'agent_call', 'webhook', 'app_event'])('opens a new %s start to configure it', kind => {
         const ui = editor();
         ui.add({ ...manual, triggerKind: kind });
         expect(ui.configureStep).toHaveBeenCalledWith(ui.save.mock.calls[0][0].trigger.id);
@@ -75,6 +75,20 @@ describe('Starting and extending a workflow', () => {
         expect(graph.steps[0].position.y).toBe(second.position.y);
         expect(graph.edges).toEqual([{ from: second.id, to: graph.steps[0].id }]);
         expect(next.configureStep).toHaveBeenCalledWith(graph.steps[0].id);
+    });
+    it('adds the exact app source to both primary and additional starts', () => {
+        const appEvent = { provider: 'nextcloud', event: 'talk.message.received' };
+        const payload = { kind: 'trigger', triggerKind: 'app_event', appEvent };
+        const first = editor();
+        first.add(payload);
+        const primary = first.save.mock.calls[0][0].trigger;
+        expect(primary.appEvent).toEqual({ ...appEvent, filter: null });
+        const second = editor(existing);
+        second.add({ ...payload, asSecondaryTrigger: true });
+        const result = second.save.mock.calls[0][0];
+        expect(result.trigger).toEqual(existing.trigger);
+        expect(result.triggers[0].appEvent).toEqual(primary.appEvent);
+        expect(second.configureStep).toHaveBeenCalledWith(result.triggers[0].id);
     });
     it('does not move focus for an explicit drop', () => {
         const ui = editor(existing);

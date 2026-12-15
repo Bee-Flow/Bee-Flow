@@ -27,8 +27,9 @@ export { type AutomationApiError, type AutomationListFilter, type RunQuery, type
  */
 
 export default function useAutomationApi() {
-    const get = useCallback(async <T = unknown>(path: string): Promise<T> => {
-        const r = await authFetch(`${API_BASE}/api/automation${path}`);
+    const get = useCallback(async <T = unknown>(path: string, signal?: AbortSignal): Promise<T> => {
+        const url = `${API_BASE}/api/automation${path}`;
+        const r = signal ? await authFetch(url, { signal }) : await authFetch(url);
         if (!r.ok) {
             const { message, code, refusal, managed } = await errorBody(r);
             throw Object.assign(new Error(message || `GET ${path} failed`), { status: r.status, code, refusal, managed });
@@ -271,7 +272,7 @@ export default function useAutomationApi() {
         setFormAudience: (automationId: string, body: unknown) => send('PUT', `/forms/${automationId}/audience`, body),
         rotateFormPage: (id: string, token: string) => send('POST', `/${id}/form/${token}/rotate`),
         deleteFormPage: (id: string, token: string) => send('DELETE', `/${id}/form/${token}`),
-        getCatalog: <T = unknown>() => get<T>('/catalog'),
+        getCatalog: <T = unknown>(signal?: AbortSignal) => get<T>('/catalog', signal),
         // AI one-liner describing what a layer does. Opt-in (gated behind an
         // off-by-default checkbox in the Layers drawer) — stateless: we send
         // the layer mini-definition the user is looking at and get { summary }.

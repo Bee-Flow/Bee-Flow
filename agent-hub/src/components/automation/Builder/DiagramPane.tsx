@@ -305,6 +305,7 @@ const DiagramPaneInner = forwardRef(function DiagramPaneInner({
         // build cue lives here (flow/DiagramEmptyState.jsx).
         return (
             <DiagramEmptyState
+                catalog={catalog}
                 onRequestOpenPalette={onRequestOpenPalette}
                 onAddTrigger={onAddTrigger}
                 onOpenAssistant={onOpenAssistant}

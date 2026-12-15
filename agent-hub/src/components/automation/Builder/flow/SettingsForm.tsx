@@ -374,7 +374,7 @@ export default function SettingsForm({
 
 
 function SettingsFormSection({ footerLeft, emptySlots, t, compactFooter, reset, dirty, saving, onSave }: { footerLeft: ReactNode; emptySlots: { declared: number; empty: number; keys: string[]; unknown: boolean; }; t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; compactFooter: boolean; reset: () => void; dirty: boolean; saving: boolean | undefined; onSave: () => Promise<void>; }) {
-    return <div className="flex-shrink-0 flex items-center gap-3 px-3 py-2 border-t border-[var(--border-default)] bg-[var(--bg-secondary)] text-[11px] whitespace-nowrap">
+    return <div className="flex-shrink-0 flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 border-t border-[var(--border-default)] bg-[var(--bg-secondary)] text-[11px] whitespace-nowrap">
         {footerLeft}
         {/* "1 field still empty" (artboard 2b) — the INVERSE of
             boundPaths over the slots this step declares, counted on the
@@ -414,18 +414,21 @@ function SettingsFormSection({ footerLeft, emptySlots, t, compactFooter, reset, 
             {/* Quiet, so it is the first to go where the column is narrow:
             the header's save chip says the same. */}
             {!compactFooter && (
-                <span className={`${hintTextClass()} text-[var(--text-tertiary)] @max-[720px]/ndvset:hidden`}>
+                <span className={`${hintTextClass()} text-[var(--text-secondary)] @max-[950px]/ndvset:hidden`}>
                     {t('automations.builder.autosave_note', 'Changes save automatically.')}
                 </span>
             )}
             <button
+                type="button"
                 onClick={reset}
+                title={t('automations.builder.undo_changes', 'Undo changes')}
                 disabled={!dirty || saving}
                 className="flex items-center gap-1.5 px-3 py-1 text-xs rounded text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-40 transition"
             >
-                <RotateCcw size={12} /> <span className="@max-[480px]/ndvset:sr-only">{t('automations.builder.undo_changes', 'Undo changes')}</span>
+                <RotateCcw size={12} /> <span className="@max-[620px]/ndvset:sr-only">{t('automations.builder.undo_changes', 'Undo changes')}</span>
             </button>
             <button
+                type="button"
                 onClick={onSave}
                 disabled={!dirty || saving}
                 className={controlSurfaceClass('flex items-center gap-1.5 px-3 py-1 text-xs hover:bg-[var(--bg-tertiary)] disabled:opacity-40')}

@@ -1,172 +1,179 @@
-import { Search, X, Check } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { getIntegrationIcon } from '@/config/integrationIcons';
+import { Check, Search, X } from 'lucide-react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import type { EventProvider, TriggerEvent } from '@/api/queries/automation/triggerCatalog';
+import EventSourceIcon from './EventSourceIcon';
 import Modal from '@/components/shared/Modal';
 import { useTranslation } from '@/hooks/useTranslation';
 
-/** One app that can start an automation, with the events it can trigger on. */
-interface TriggerProvider {
-    id: string;
-    label: string;
-    defaultEvent?: string;
-    events?: { id: string; label?: string; deliverability?: string }[];
-}
-
 interface TriggerProviderPickerProps {
-    providers?: TriggerProvider[];
-    selected?: string | null;
-    onPick: (providerId: string) => void;
+    providers: EventProvider[];
+    selected?: string;
+    selectedEvent?: string;
+    onPick: (provider: string, event: string) => void;
     onClose: () => void;
 }
 
-/**
- * App picker for the "App event" trigger — the same overlay + search list +
- * detail pane the agent editor uses (AgentWizard/pickers/AppsPicker), so
- * choosing what starts an automation looks like choosing what an agent may use.
- *
- * A plain <select> of provider ids gave no logos, no search and no way to see
- * what an app can actually trigger on before picking it. The detail pane lists
- * the app's events for exactly that reason.
- *
- * Single-select: picking an app replaces the trigger's provider, so the primary
- * button reads "Use <app>" rather than the agent editor's Enable/Disable.
- *
- * Props:
- *   providers — [{ id, label, defaultEvent, events: [{ id, label, deliverability }] }]
- *               already availability-gated server-side.
- *   selected  — currently configured provider id (may not be in `providers`).
- *   onPick    — (providerId) => void
- *   onClose   — () => void
- */
-export default function TriggerProviderPicker({ providers = [], selected = null, onPick, onClose }: TriggerProviderPickerProps) {
+/** An event search narrows both panes, including the pending choice. */
+function searchSources(providers: EventProvider[], search: string) {
+    const query = search.trim().toLowerCase();
+    if (!query) return providers;
+    function matches(item: EventProvider | TriggerEvent) {
+        return item.label.toLowerCase().includes(query) || item.id.toLowerCase().includes(query);
+    }
+    return providers.flatMap(source => {
+        if (matches(source)) return [source];
+        const events = source.events.filter(matches);
+        return events.length ? [{ ...source, events }] : [];
+    });
+}
+
+interface SourceListProps {
+    providers: EventProvider[];
+    selected?: string;
+    active?: string;
+    onChange: (id: string) => void;
+}
+
+function SourceList({ providers, selected, active, onChange }: SourceListProps) {
     const { t } = useTranslation();
-    const [search, setSearch] = useState('');
-    const [focusedId, setFocusedId] = useState<string | null>(
-        () => (providers.some(p => p.id === selected) ? selected : providers[0]?.id) || null,
-    );
-
-    const filtered = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        if (!q) return providers;
-        return providers.filter(p =>
-            p.label.toLowerCase().includes(q)
-            || p.id.toLowerCase().includes(q)
-            || (p.events || []).some(e => (e.label || '').toLowerCase().includes(q) || e.id.toLowerCase().includes(q)),
-        );
-    }, [providers, search]);
-
-    // Keep the focus on a row that is still listed (during render: no extra pass).
-    if (filtered.length && !filtered.some(p => p.id === focusedId)) setFocusedId(filtered[0].id);
-
-    const focused = providers.find(p => p.id === focusedId) || filtered[0] || null;
-    const focusedEvents = focused?.events || [];
-
-    // Through the shared Modal, like the agent editor's AppsPicker it mirrors:
-    // Escape and a press beside the panel close it, Tab stays inside. The
-    // search field is the first control, so Modal's initial focus lands there.
+    const list = useRef<HTMLDivElement>(null);
+    function navigate(e: KeyboardEvent) {
+        if (e.altKey || e.metaKey || e.ctrlKey || !providers.length) return;
+        const index = providers.findIndex(p => p.id === active);
+        const last = providers.length - 1;
+        const at: Record<string, number> = {
+            ArrowDown: Math.min(index + 1, last), ArrowUp: Math.max(index - 1, 0), Home: 0, End: last,
+        };
+        const next = at[e.key];
+        if (typeof next !== 'number') return;
+        e.preventDefault();
+        onChange(providers[next].id);
+        list.current?.querySelectorAll<HTMLButtonElement>('[role="option"]')[next]?.focus();
+    }
     return (
-        <Modal
-            open
-            onClose={onClose}
-            variant="bare"
-            size="auto"
-            zIndex={1100}
-            label={t('automations.trigger_provider_picker.choose_an_app_to_trigger_on', 'Choose an app to trigger on')}
-            className="max-w-3xl"
+        <div
+            ref={list} tabIndex={-1} role="listbox" aria-label={t('automations.trigger_provider_picker.apps', 'Apps')}
+            onKeyDown={navigate} className="min-h-0 flex-1 overflow-y-auto p-2 custom-scrollbar space-y-1"
         >
-            <div className="w-full h-[560px] rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] shadow-2xl overflow-hidden flex">
-                {/* Left: search + app list */}
-                <div className="w-[40%] flex flex-col border-r border-[var(--border-default)]">
-                    <div className="p-3">
-                        <div className="relative">
-                            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]" />
-                            <input
-                                type="text"
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder={t('automations.trigger_provider_picker.search_apps', 'Search apps')}
-                                aria-label={t('automations.trigger_provider_picker.search_apps', 'Search apps')}
-                                className="w-full bg-[var(--bg-secondary)] rounded-full pl-9 pr-3 py-2 text-sm outline-none text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
-                                autoFocus
-                            />
-                        </div>
-                    </div>
-                    <div className="flex-1 overflow-y-auto px-2 pb-2 custom-scrollbar" role="listbox" aria-label={t('automations.trigger_provider_picker.apps', 'Apps')}>
-                        {filtered.length === 0 && (
-                            <div className="text-xs text-[var(--text-tertiary)] text-center py-6">{t('automations.trigger_provider_picker.no_apps_match_that_search', 'No apps match that search.')}</div>
-                        )}
-                        {filtered.map((p) => (
-                            <button
-                                key={p.id}
-                                type="button"
-                                role="option"
-                                aria-selected={p.id === focusedId}
-                                onClick={() => setFocusedId(p.id)}
-                                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left text-sm transition ${
-                                    p.id === focusedId ? 'bg-[var(--bg-secondary)]' : 'hover:bg-[var(--bg-secondary)]/60'
-                                }`}
-                            >
-                                <div className="w-6 h-6 flex items-center justify-center flex-shrink-0">{getIntegrationIcon(p.id)}</div>
-                                <span className="truncate flex-1 text-[var(--text-primary)]">{p.label}</span>
-                                {p.id === selected && (
-                                    <Check size={14} className="text-[var(--accent-primary)]" aria-label={t('automations.trigger_provider_picker.currently_used', 'currently used')} />
-                                )}
-                            </button>
-                        ))}
-                    </div>
-                </div>
+            {providers.map(app => (
+                <button
+                    key={app.id} type="button" role="option" aria-selected={active === app.id}
+                    tabIndex={active === app.id ? 0 : -1} onClick={() => onChange(app.id)}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-sm transition
+                        focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)] hover:bg-[var(--bg-tertiary)]
+                        aria-selected:bg-[var(--bg-card)] aria-selected:font-semibold aria-selected:shadow-xs aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-[var(--border-default)]"
+                >
+                    <EventSourceIcon id={app.id} />
+                    <span className="min-w-0 wrap-anywhere flex-1">{app.label}</span>
+                    {app.id === selected && <Check size={15} className="text-[var(--accent-primary)]" aria-label={t('automations.trigger_provider_picker.currently_used', 'currently used')} />}
+                </button>
+            ))}
+        </div>
+    );
+}
 
-                {/* Right: what this app can trigger on */}
-                <div className="flex-1 flex flex-col relative min-w-0">
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="absolute top-3 right-3 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] z-10"
-                        aria-label={t('automations.trigger_provider_picker.close', 'Close')}
+interface EventsProps {
+    provider: EventProvider;
+    selected?: string;
+    onChange: (event: string) => void;
+}
+
+function Events({ provider, selected, onChange }: EventsProps) {
+    const { t } = useTranslation();
+    const group = useId();
+    return (
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 custom-scrollbar">
+            <h3 className="flex items-center gap-2 font-semibold text-base wrap-anywhere">
+                <EventSourceIcon id={provider.id} size={23} />
+                {provider.label}
+            </h3>
+            <fieldset className="mt-3 min-w-0 flex flex-col gap-1.5">
+                <legend className="mb-3 text-[13px] text-[var(--text-secondary)]">
+                    {t('automations.trigger_provider_picker.choose_event', 'Which event should start this automation?')}
+                </legend>
+                {provider.events.map(event => (
+                    <label
+                        key={event.id}
+                        className="flex cursor-pointer items-center gap-3 rounded-lg border border-[var(--border-default)] text-sm p-3
+                            has-checked:border-[var(--accent-primary)] has-checked:bg-[color-mix(in_srgb,var(--accent-primary)_6%,var(--bg-card))]
+                            hover:bg-[var(--bg-tertiary)] focus-within:outline-2 focus-within:outline-[var(--focus-ring)]"
                     >
+                        <input
+                            type="radio" name={group} value={event.id} checked={event.id === selected}
+                            className="size-4 shrink-0 accent-[var(--accent-primary)]" onChange={() => onChange(event.id)}
+                        />
+                        <span className="min-w-0 wrap-anywhere">{event.label}</span>
+                    </label>
+                ))}
+            </fieldset>
+        </div>
+    );
+}
+
+function usePendingEvent({ providers, selected, selectedEvent }: TriggerProviderPickerProps) {
+    const [search, setSearch] = useState('');
+    const [focusId, setFocusId] = useState(selected);
+    const [choice, setChoice] = useState({ provider: selected, event: selectedEvent });
+    const visible = searchSources(providers, search);
+    const current = visible.find(p => p.id === focusId) || visible[0];
+    const pending = choice.provider === current?.id ? choice.event : undefined;
+    const event = current?.events.length === 1 ? current.events[0] : current?.events.find(e => e.id === pending);
+    const unchanged = current?.id === selected && event?.id === selectedEvent;
+    const pick = (id: string) => setChoice({ provider: current?.id, event: id });
+    return { search, setSearch, current, setFocusId, visible, event, pick, unchanged };
+}
+
+/** Confirm the provider and event together. Cancel never edits the underlying draft. */
+export default function TriggerProviderPicker(props: TriggerProviderPickerProps) {
+    const { t } = useTranslation();
+    const { onPick, onClose, selected } = props;
+    const searchRef = useRef<HTMLInputElement>(null);
+    const { search, setSearch, current, setFocusId, visible, event, pick, unchanged } = usePendingEvent(props);
+    const title = t('automations.trigger_provider_picker.pick_source', 'Choose an app and event');
+    const compact = props.providers.length <= 4 && props.providers.every(source => source.events.length <= 4);
+    const confirm = () => {
+        if (!current || !event || unchanged) return;
+        onPick(current.id, event.id);
+        onClose();
+    };
+    return (
+        <Modal open initialFocus={searchRef} onClose={onClose} variant="bare" size="auto" zIndex={1100} label={title} className="w-full max-w-3xl">
+            <div className={`flex flex-col w-full rounded-2xl overflow-hidden border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] shadow-2xl
+                ${compact ? 'h-[min(550px,88dvh)] sm:h-[min(436px,88dvh)]' : 'h-[min(600px,88dvh)]'}`}>
+                <div className="px-5 pt-4 pb-3 flex items-center justify-between border-b border-[var(--border-default)]">
+                    <h2 className="text-base font-semibold">{title}</h2>
+                    <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-[var(--bg-tertiary)]" aria-label={t('automations.trigger_provider_picker.close', 'Close')}>
                         <X size={18} />
                     </button>
-                    {focused ? (
-                        <>
-                            <div className="flex-1 overflow-y-auto px-8 pt-10 pb-4 custom-scrollbar">
-                                <div className="w-14 h-14 rounded-2xl border border-[var(--border-default)] flex items-center justify-center mb-5">
-                                    <div className="w-9 h-9 flex items-center justify-center">{getIntegrationIcon(focused.id)}</div>
-                                </div>
-                                <h3 className="text-2xl font-semibold text-[var(--text-primary)] mb-3">{focused.label}</h3>
-                                <p className="text-sm text-[var(--text-secondary)] leading-6 mb-5">
-                                    {focusedEvents.length === 1
-                                        ? 'Starts this automation when the event below happens.'
-                                        : `Starts this automation when one of these ${focusedEvents.length} events happens.`}
-                                </p>
-                                <ul className="space-y-1.5">
-                                    {focusedEvents.map(ev => (
-                                        <li key={ev.id} className="flex items-baseline gap-2 text-sm">
-                                            <span className="text-[var(--text-primary)]">{ev.label}</span>
-                                            {ev.deliverability === 'connector' && (
-                                                <span className="text-[10px] uppercase tracking-wide text-amber-600 dark:text-amber-400">
-                                                    {t('automations.trigger_provider_picker.needs_connector', 'needs connector')}
-                                                </span>
-                                            )}
-                                        </li>
-                                    ))}
-                                </ul>
-                            </div>
-                            <div className="px-8 pb-6 pt-3">
-                                <button
-                                    type="button"
-                                    onClick={() => { onPick(focused.id); onClose(); }}
-                                    disabled={focused.id === selected}
-                                    className="w-full py-3 rounded-full text-sm font-medium transition bg-[var(--text-primary)] text-[var(--text-on-ink)] hover:opacity-90 disabled:opacity-40"
-                                >
-                                    {focused.id === selected ? `Already using ${focused.label}` : `Use ${focused.label}`}
-                                </button>
-                            </div>
-                        </>
-                    ) : (
-                        <div className="flex-1 flex items-center justify-center text-sm text-[var(--text-tertiary)]">
-                            {t('automations.trigger_provider_picker.no_event_sources_are_available_to', 'No event sources are available to you yet.')}
+                </div>
+                <div className="flex flex-col sm:flex-row flex-1 min-h-0 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-default)]">
+                    <div className="flex flex-col min-w-0 min-h-0 h-2/5 sm:h-auto sm:w-[40%] bg-[var(--bg-secondary)]">
+                        <div className="relative m-3 mb-1">
+                            <Search size={15} aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" />
+                            <input
+                                type="text" ref={searchRef} value={search} onChange={e => setSearch(e.target.value)}
+                                placeholder={t('automations.trigger_provider_picker.search_sources', 'Search apps and events')}
+                                aria-label={t('automations.trigger_provider_picker.search_sources', 'Search apps and events')}
+                                className="w-full bg-[var(--bg-card)] rounded-lg pl-9 pr-3 py-2 text-sm border border-[var(--border-default)] placeholder:text-[var(--text-secondary)] focus-visible:outline-[var(--focus-ring)]"
+                            />
                         </div>
+                        {current && <SourceList providers={visible} selected={selected} active={current.id} onChange={setFocusId} />}
+                    </div>
+                    {current ? <Events key={current.id} provider={current} selected={event?.id} onChange={pick} /> : (
+                        <p role="status" className="m-auto text-sm p-5 text-[var(--text-secondary)]">
+                            {t('automations.trigger_provider_picker.no_apps_match_that_search', 'No apps match that search.')}
+                        </p>
                     )}
+                </div>
+                <div className="border-t border-[var(--border-default)] px-5 py-3 flex gap-3 items-center justify-end text-sm">
+                    <button type="button" onClick={onClose} className="px-3 py-2 rounded-lg hover:bg-[var(--bg-tertiary)]">{t('common.cancel', 'Cancel')}</button>
+                    <button
+                        type="button" onClick={confirm} disabled={!event || unchanged}
+                        className="px-4 py-2 rounded-lg font-medium bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90 disabled:opacity-50 wrap-anywhere"
+                    >
+                        {current ? t('automations.trigger_provider_picker.use_app', 'Use {app}', { app: current.label })
+                            : t('automations.trigger_provider_picker.use_event', 'Use event')}
+                    </button>
                 </div>
             </div>
         </Modal>

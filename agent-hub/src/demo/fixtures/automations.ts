@@ -671,7 +671,12 @@ export const ROUTES = {
     ...TEMPLATE_ROUTES,
     // Literal paths under /api/automation, so ahead of `/:id` like the rest.
     ...CODE_ROUTES,
-    'GET /api/automation/catalog': ({ state }: Ctx) => ({ tools: [], apps: [...NESTED_CATALOG_APPS, MAIL_FANOUT_CATALOG_APP], steps: state.steps, flags: { code: true, codeReason: null } }),
+    'GET /api/automation/catalog': ({ state }: Ctx) => ({
+        tools: [], apps: [...NESTED_CATALOG_APPS, MAIL_FANOUT_CATALOG_APP], steps: state.steps, flags: { code: true, codeReason: null },
+        triggers: [{ kind: 'app_event', providers: [
+            { id: 'gmail', label: 'Gmail', events: [{ id: 'mail.new', label: 'New email' }, { id: 'label.added', label: 'Label added' }] },
+        ] }],
+    }),
 
     // ── Scheduled agent work (Cowork items that run as an agent) ──
     'GET /api/cowork': ({ state }: Ctx) => ({ schedules: state.tasks, maxSchedules: 25 }),

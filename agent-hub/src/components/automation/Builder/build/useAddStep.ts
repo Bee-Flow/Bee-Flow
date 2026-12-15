@@ -97,7 +97,7 @@ function startEditing({ payload, finalDef, baseDef, sourceId, addedId }: {
     if (payload.kind !== 'trigger') return;
     const start = payload.asSecondaryTrigger ? addedTrigger(finalDef, baseDef) : finalDef.trigger;
     if (!start) return;
-    if (start.kind && ['schedule', 'form', 'app_trigger', 'agent_call', 'webhook'].includes(start.kind)) configureStep?.(start.id);
+    if (start.kind && ['schedule', 'form', 'app_trigger', 'agent_call', 'webhook', 'app_event'].includes(start.kind)) configureStep?.(start.id);
     else if (!baseDef.trigger) diagram?.revealAddedStep?.(start.id, 'add');
     else diagram?.revealAddedStep?.(start.id);
 }

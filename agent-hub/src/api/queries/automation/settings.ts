@@ -7,6 +7,7 @@
 // `authFetch` rather than `apiClient`, like the other automation reads: the
 // callers render a failure as a sentence, and the tests mock `authFetch`.
 
+import { eventProviders, selectableSources } from './triggerCatalog';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { API_BASE, authFetch } from '@/utils/helpers';
 import { logger } from '@/utils/logger';
@@ -16,7 +17,7 @@ const enc = encodeURIComponent;
 
 const automationSettingsKeys = {
     folders: ['automation', 'folders'] as const,
-    catalog: ['automation', 'catalog'] as const,
+    catalog: ['automation', 'catalog', 'start-dialog'] as const,
     schedulePreview: (cron: string, tz: string, skipHolidays: boolean) =>
         ['automation', 'schedule-preview', cron, tz, skipHolidays] as const,
 };
@@ -182,20 +183,22 @@ export function useSchedulePreviewQuery(cron: string, tz: string, skipHolidays: 
     });
 }
 
-// ── App-event catalog (which e-mail app can start an automation) ──────────────
+// ── Start choices derived from the user's live app and event grants ───────────
 
-export interface TriggerProvider { id: string; label: string; events: string[] }
+export interface TriggerProvider {
+    id: string;
+    label: string;
+    events: string[];
+    eventLabels: Record<string, string>;
+}
 
 function parseTriggerProviders(body: unknown): TriggerProvider[] {
-    const triggers = Array.isArray(obj(body).triggers) ? obj(body).triggers as unknown[] : [];
-    const appEvent = triggers.map(obj).find((t) => t.kind === 'app_event');
-    const providers = Array.isArray(appEvent?.providers) ? appEvent.providers as unknown[] : [];
-    return providers.map((p) => {
-        if (typeof p === 'string') return { id: p, label: p, events: [] };
-        const row = obj(p);
-        const events = Array.isArray(row.events) ? row.events.map((e) => text(obj(e).id)).filter((e): e is string => !!e) : [];
-        return { id: text(row.id) || '', label: text(row.label) || text(row.id) || '', events };
-    }).filter((p) => p.id);
+    const sources = eventProviders(body);
+    if (!sources) throw new Error('Incomplete trigger catalog');
+    return selectableSources(sources).map(({ id, label, events }) => ({
+        id, label, events: events.map(event => event.id),
+        eventLabels: Object.fromEntries(events.map(event => [event.id, event.label])),
+    }));
 }
 
 export function useTriggerProvidersQuery({ enabled = true }: { enabled?: boolean } = {}) {
@@ -207,6 +210,8 @@ export function useTriggerProvidersQuery({ enabled = true }: { enabled?: boolean
             return parseTriggerProviders(await res.json());
         },
         enabled,
-        staleTime: 5 * 60_000,
+        staleTime: 0,
+        gcTime: 0,
+        retry: false,
     });
 }

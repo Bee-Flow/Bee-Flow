@@ -1,6 +1,7 @@
 // Trigger + form-page step editors, extracted verbatim from SettingsForm.jsx
 // (same §WS5 decomposition as formPrimitives/triggerFilters). Rendered by the
 // SettingsForm dispatch; state stays in the parent's draft via `set`.
+import { offersAppStart } from '@/api/queries/automation/triggerCatalog';
 import TriggerWebhookPanel from '../../webhooks/TriggerWebhookPanel';
 import AccordionSection from '../AccordionSection';
 import ScheduleBuilder from '../ScheduleBuilder';
@@ -59,7 +60,9 @@ function TriggerFields({ draft, set, setNested, errorSections = new Set(), catal
                     {!isSecondaryTrigger && <option value="form">{t('automations.trigger_editors.form_a_public_page_people_fill', 'Form — a public page people fill in')}</option>}
                     <option value="schedule">{t('automations.trigger_editors.schedule_runs_on_a_timer', 'Schedule — runs on a timer')}</option>
                     <option value="webhook">{t('automations.trigger_editors.webhook_inbound_https_post', 'Webhook — inbound HTTPS POST')}</option>
-                    <option value="app_event">{t('automations.trigger_editors.app_event_e_g_new_gmail', 'App event — e.g. new Gmail email')}</option>
+                    {(kind === 'app_event' || offersAppStart(catalog)) && (
+                        <option value="app_event">{t('automation_library.app_event', 'App event')}</option>
+                    )}
                     {!isSecondaryTrigger && <option value="agent_call">{t('automations.trigger_editors.agent_callable_from_chat', 'Agent — callable from chat')}</option>}
                     {!isSecondaryTrigger && <option value="app_trigger">{t('automations.trigger_editors.studio_app_called_by_an_app', 'Studio App — called by an app action')}</option>}
                     {isSecondaryTrigger && !CAN_BE_SECONDARY.has(kind) && (

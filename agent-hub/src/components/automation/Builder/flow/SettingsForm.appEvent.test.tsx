@@ -56,7 +56,7 @@ function renderForm(step: Record<string, unknown>, { onPatch = vi.fn(), catalog 
 // The app is chosen through the same picker overlay the agent editor uses, so
 // it is a button + dialog rather than a <select>. The event stays a select.
 // Combobox order: [0] trigger kind, [1] event.
-const appButton = () => screen.getByLabelText('Choose the app to trigger on');
+const appButton = () => screen.getByRole('button', { name: /Choose the app to trigger on/ });
 const eventSelect = () => screen.getAllByRole('combobox')[1];
 const openPicker = async () => {
         const user = userEvent.setup();
@@ -94,22 +94,68 @@ describe('SettingsForm — app_event (dynamic availability-gated providers)', ()
         renderForm(trigger({ provider: 'gmail', event: 'mail.new', filter: null }));
         await openPicker();
         await user.click(screen.getAllByRole('option').find(o => o.textContent.includes('Nextcloud'))!);
-        expect(screen.getByText('New file')).toBeTruthy();
-        expect(screen.getByText('Deck card created')).toBeTruthy();
-        // A connector-gated event is flagged in the list, not silently offered.
-        expect(screen.getAllByText('needs connector').length).toBe(2);
+        expect(screen.getByRole('radio', { name: 'New file' })).toBeChecked();
+        expect(screen.queryByText('Deck card created')).toBeNull();
+        expect(screen.queryByText('Deck card moved')).toBeNull();
+    });
+
+    it('cannot confirm a stale app or event after searching for a missing event', async () => {
+        const user = userEvent.setup();
+        const { onPatch } = renderForm(trigger({ provider: 'nextcloud', event: 'file.new', filter: null }));
+        await openPicker();
+        const field = screen.getByLabelText('Search apps and events');
+        await user.type(field, 'ticket resolved');
+        expect(screen.getByRole('button', { name: 'Use Support Inbox' })).toBeEnabled();
+        await user.type(field, ' never');
+        expect(screen.getByRole('button', { name: 'Use event' })).toBeDisabled();
+        expect(screen.queryByRole('radio')).toBeNull();
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(appButton()).toHaveAccessibleName(/Nextcloud/);
+        expect(onPatch).not.toHaveBeenCalled();
+    });
+
+    it('supports navigating the list by keyboard and picking a non-default event', async () => {
+        const user = userEvent.setup();
+        const { onPatch } = renderForm(trigger());
+        await openPicker();
+        await user.tab();
+        expect(document.activeElement).toHaveTextContent('Gmail');
+        await user.keyboard('{ArrowDown}');
+        expect(document.activeElement).toHaveTextContent('Nextcloud');
+        await user.keyboard('{End}');
+        expect(document.activeElement).toHaveTextContent('Google Sheets');
+        expect(screen.getByRole('button', { name: 'Use Google Sheets' })).toBeDisabled();
+        await user.tab();
+        await user.keyboard('{ArrowDown}');
+        expect(screen.getByRole('radio', { name: 'New spreadsheet' })).toBeChecked();
+        await user.click(screen.getByRole('button', { name: 'Use Google Sheets' }));
+        await user.click(screen.getByText('Save'));
+        expect(onPatch.mock.calls[0][0].appEvent).toMatchObject({ provider: 'google-sheets', event: 'spreadsheet.new' });
+    });
+
+    it('does not change or clear the filter for an existing source on open or cancel', async () => {
+        const user = userEvent.setup();
+        const { onPatch } = renderForm(trigger({ provider: 'gmail', event: 'label.added', filter: { labelId: 'Label_3' } }));
+        await openPicker();
+        expect(screen.getByRole('radio', { name: 'Label added' })).toBeChecked();
+        expect(screen.getByRole('button', { name: 'Use Gmail' })).toBeDisabled();
+        await user.click(screen.getByRole('radio', { name: 'New email' }));
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(eventSelect()).toHaveValue('label.added');
+        expect(onPatch).not.toHaveBeenCalled();
     });
 
     it('the picker can be searched by app name', async () => {
         const user = userEvent.setup();
         renderForm(trigger({ provider: 'gmail', event: 'mail.new', filter: null }));
         await openPicker();
-        await user.clear(screen.getByLabelText('Search apps'));
-        await user.type(screen.getByLabelText('Search apps'), 'next');
+        await user.clear(screen.getByLabelText('Search apps and events'));
+        await user.type(screen.getByLabelText('Search apps and events'), 'next');
         expect(pickerApps()).toEqual(['Nextcloud']);
     });
 
-    it('switching provider snaps the event to its defaultEvent and clears the filter (via buildPatch)', async () => {
+    it('switching to an app with one available event chooses it and clears the filter (via buildPatch)', async () => {
         const user = userEvent.setup();
         const step = trigger({ provider: 'gmail', event: 'label.added', filter: { labelId: 'Label_3' } });
         const { onPatch } = renderForm(step);
@@ -124,24 +170,24 @@ describe('SettingsForm — app_event (dynamic availability-gated providers)', ()
     it('a configured-but-unlisted provider renders "(not available)" + warning and is never mutated', () => {
         const step = trigger({ provider: 'github', event: 'push', filter: null });
         renderForm(step);
-        expect(appButton().textContent).toContain('GitHub (not available)');
-        expect(screen.getByText(/This app isn't available to you right now/)).toBeTruthy();
+        expect(appButton()).toHaveAccessibleName(/GitHub \(not available\)/);
+        expect(screen.getByText(/This app is unavailable/)).toBeTruthy();
         // No edits → buildPatch emits no appEvent key, so the stored value is untouched.
         const patch = buildPatch(step, extractFormState(step));
         expect('appEvent' in patch).toBe(false);
     });
 
-    it('an unknown event on a known provider renders the "(unknown event)" option', () => {
+    it('an unknown event on a known provider renders a disabled option', () => {
         renderForm(trigger({ provider: 'gmail', event: 'weird.event', filter: null }));
         expect((eventSelect() as HTMLInputElement).value).toBe('weird.event');
-        expect(screen.getByRole('option', { name: 'weird.event (unknown event)' })).toBeTruthy();
+        expect(screen.getByRole('option', { name: 'weird.event (not available)' })).toBeDisabled();
     });
 
     it('a connector-deliverability event shows the connector hint; an ok event does not', () => {
         // The wording travels with the event now, so it names the right app —
         // it used to say "Nextcloud" whichever provider was selected.
         renderForm(trigger({ provider: 'nextcloud', event: 'deck.card.created', filter: null }));
-        expect(screen.getByText(/Requires the Bee Flow connector for Nextcloud/)).toBeTruthy();
+        expect(screen.getByText(/needs a connector that is unavailable/)).toBeTruthy();
 
         cleanup();
         renderForm(trigger({ provider: 'nextcloud', event: 'file.new', filter: null }));
@@ -150,7 +196,7 @@ describe('SettingsForm — app_event (dynamic availability-gated providers)', ()
 
     it('a connector event with no supplied wording still explains itself', () => {
         renderForm(trigger({ provider: 'nextcloud', event: 'deck.card.moved', filter: null }));
-        expect(screen.getByText(/needs an extra connector that isn’t available yet/)).toBeTruthy();
+        expect(screen.getByText(/needs a connector that is unavailable/)).toBeTruthy();
     });
 
     it('catalog=null keeps the configured provider selected (never blanked)', () => {
@@ -158,22 +204,22 @@ describe('SettingsForm — app_event (dynamic availability-gated providers)', ()
         expect(appButton().textContent).toContain('Gmail (not available)');
     });
 
-    it('normalizes a legacy string[] providers payload from a stale backend', async () => {
-        const user = userEvent.setup();
+    it('treats a legacy list of provider ids as insufficient to pick a new event', () => {
         const catalog = { triggers: [{ kind: 'app_event', providers: ['gmail', 'nextcloud'] }] };
         renderForm(trigger({ provider: 'gmail', event: 'mail.new', filter: null }), stub<Parameters<typeof renderForm>[1]>({ catalog }));
-        expect(appButton().textContent).toContain('gmail');
-        await openPicker();
-        expect(pickerApps()).toEqual(['gmail', 'nextcloud']);
-        await user.click(screen.getByLabelText('Close'));
-        // String defs carry no events — the configured one survives as unknown.
-        expect(screen.getByRole('option', { name: 'mail.new (unknown event)' })).toBeTruthy();
+        expect(appButton()).toHaveAccessibleName(/Gmail/);
+        expect(appButton()).toBeDisabled();
+        expect(eventSelect()).toHaveValue('mail.new');
+        expect(eventSelect()).toBeDisabled();
+        expect(screen.queryByText(/Gmail filter/)).toBeNull();
     });
 
-    it('a fresh trigger auto-selects the first available provider once', () => {
-        renderForm(trigger());
-        expect(appButton().textContent).toContain('Gmail');
-        expect((eventSelect() as HTMLInputElement).value).toBe('mail.new');
+    it('does not edit a fresh trigger when the catalog arrives', () => {
+        const { onPatch } = renderForm(trigger());
+        expect(appButton()).toHaveTextContent('Choose an app…');
+        expect(screen.getAllByRole('combobox')).toHaveLength(1);
+        expect(screen.queryByText(/Gmail filter/)).toBeNull();
+        expect(onPatch).not.toHaveBeenCalled();
     });
 
     it('renders an empty state when no providers are available and nothing is configured', () => {

@@ -1,6 +1,8 @@
 import { ChevronDown } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { getIntegrationIcon } from '@/config/integrationIcons';
+import { useState } from 'react';
+import { localizedSources } from '../eventNames';
+import { selectableSources, type TriggerEvent } from '@/api/queries/automation/triggerCatalog';
+import EventSourceIcon from '../EventSourceIcon';
 import TriggerProviderPicker from '../TriggerProviderPicker';
 import { FormRow, inputClass } from './formPrimitives';
 import { FILTER_FORM_BY_KEY } from './triggerFilters';
@@ -21,127 +23,99 @@ const LEGACY_PROVIDER_LABELS: Record<string, string> = {
     'github': 'GitHub',
 };
 
-/**
- * Provider + event selects with per-event filter sub-form. The provider list
- * is dynamic — only providers the backend catalog reports as available to
- * this user. A configured-but-unlisted provider renders as a preserved
- * "(not available)" option and is never blanked or mutated. Switching the
- * provider auto-snaps the event to that provider's default AND clears the
- * filter — different events have incompatible filter shapes, so carrying old
- * fields over would just produce validation warnings.
- */
-export function AppEventFields({ draft, set, setNested, catalog = null }: AppEventFieldsProps) {
+
+function useEventSelection({ draft, set, catalog }: AppEventFieldsProps) {
     const { t } = useTranslation();
-    // Normalizer: tolerate a stale/cached backend that still serves string[].
-    const rawProviders = catalog?.triggers?.find(t => t.kind === 'app_event')?.providers || [];
-    const providerDefs = rawProviders.map(p =>
-        typeof p === 'string' ? { id: p, label: p, defaultEvent: '', events: [] } : p);
-
-    const [pickerOpen, setPickerOpen] = useState(false);
+    const definitions = localizedSources(catalog, t);
+    const sources = selectableSources(definitions);
     const provider = draft.appProvider || '';
-    const currentDef = providerDefs.find(p => p.id === provider) || null;
-    const events = currentDef?.events || [];
-    const event = draft.appEventName || currentDef?.defaultEvent || '';
-    const knownEvent = events.some(ev => ev.id === event);
-    const selectedEvent = events.find(ev => ev.id === event) || null;
-
-    const onProviderChange = (next: string) => {
-        const def = providerDefs.find(p => p.id === next);
-        set('appProvider', next);
-        set('appEventName', def?.defaultEvent || def?.events?.[0]?.id || '');
-        set('filter', {});
-    };
-    const onEventChange = (next: string) => {
+    const event = draft.appEventName || '';
+    const current = definitions.find(source => source.id === provider);
+    const events = sources.find(source => source.id === provider)?.events || [];
+    const selected = events.find(option => option.id === event);
+    const previous = current?.events.find(option => option.id === event);
+    const choose = (app: string, next: string) => {
+        if (app === provider && event === next) return;
+        if (!sources.some(p => p.id === app && p.events.some(option => option.id === next))) return;
+        set('appProvider', app);
         set('appEventName', next);
         set('filter', {});
     };
+    return { sources, provider, event, current, events, selected, previous, choose };
+}
 
-    // One-shot auto-snap: a fresh trigger starts with no provider; pick the
-    // first available one once the catalog is present. Ref-guarded so a
-    // subsequent manual clear-to-'' can't retrigger it.
-    const snappedRef = useRef(false);
-    useEffect(() => {
-        if (snappedRef.current) return;
-        if (!draft.appProvider && providerDefs.length > 0) {
-            snappedRef.current = true;
-            onProviderChange(providerDefs[0].id);
-        }
-    });
+type Selection = ReturnType<typeof useEventSelection>;
 
-    if (!provider && providerDefs.length === 0) {
-        return (
-            <div className="text-[11px] text-[var(--text-tertiary)] leading-snug">
-                {t('automations.trigger_editors.no_event_sources_are_available_to', 'No event sources are available to you yet. Connect an app (e.g. Gmail or Nextcloud) in Settings → Connections first.')}
-            </div>
-        );
-    }
+function SourceButton({ selection }: { selection: Selection }) {
+    const { sources, provider, current, event, choose } = selection;
+    const [open, setOpen] = useState(false);
+    const { t } = useTranslation();
+    const name = current?.label || LEGACY_PROVIDER_LABELS[provider] || provider;
+    const title = provider ? name : t('automations.trigger_editors.choose_app', 'Choose an app…');
+    const unavailable = !!provider && !current;
+    return (
+        <FormRow label={t('automations.trigger_editors.app', 'App')}>
+            <button
+                type="button" onClick={() => setOpen(true)} disabled={!sources.length}
+                aria-haspopup="dialog" aria-expanded={open}
+                className={`${inputClass()} flex items-center gap-2 text-left hover:bg-[var(--bg-tertiary)]`}
+            >
+                {provider && <EventSourceIcon id={provider} />}
+                <span className="truncate flex-1">
+                    {title}{unavailable && ` ${t('automations.trigger_editors.unavailable', '(not available)')}`}
+                </span>
+                <span className="sr-only">{t('automations.trigger_editors.choose_the_app_to_trigger_on', 'Choose the app to trigger on')}</span>
+                <ChevronDown aria-hidden size={14} className="shrink-0 text-[var(--text-secondary)]" />
+            </button>
+            {open && (
+                <TriggerProviderPicker providers={sources} selected={provider} selectedEvent={event} onPick={choose} onClose={() => setOpen(false)} />
+            )}
+            {unavailable && (
+                <p role="status" className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
+                    {t('automations.trigger_editors.unavailable_app', 'This app is unavailable. We kept your settings. Restore access or choose another app before going live.')}
+                </p>
+            )}
+        </FormRow>
+    );
+}
 
-    const providerListed = !!currentDef;
+function EventSelect({ selection }: { selection: Selection }) {
+    const { provider, event, current, events, selected, previous, choose } = selection;
+    const { t } = useTranslation();
+    const missing = !!event && !selected;
+    return (
+        <FormRow label={t('automations.trigger_editors.event', 'Event')}>
+            <select value={event} disabled={!events.length} onChange={e => choose(provider, e.target.value)} className={inputClass()}>
+                {!event && <option value="" disabled>{t('automations.trigger_editors.choose_event', 'Choose an event…')}</option>}
+                {missing && <option disabled value={event}>{previous?.label || event} {t('automations.trigger_editors.unavailable', '(not available)')}</option>}
+                {events.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+            {missing && current && (
+                <p role="status" className="text-xs mt-1 leading-relaxed text-[var(--text-secondary)]">
+                    {previous?.deliverability === 'connector'
+                        ? t('automations.trigger_editors.connector_required', 'This event needs a connector that is unavailable. Choose another event to start runs.')
+                        : t('automations.trigger_editors.unavailable_event', 'You cannot use this event right now. Check access or choose another event.')}
+                </p>
+            )}
+        </FormRow>
+    );
+}
+
+/** Only mount editors that can read source data after the exact event is available. */
+function EventFilters({ draft, setNested, selectedEvent }: Pick<AppEventFieldsProps, 'draft' | 'setNested'> & { selectedEvent: TriggerEvent }) {
+    const { t } = useTranslation();
+    const provider = draft.appProvider;
+    const event = selectedEvent.id;
     const setF = (k: string, v: unknown) => setNested('filter', k, v);
     const filter = draft.filter || {};
     const FilterForm = FILTER_FORM_BY_KEY[`${provider}.${event}`] || null;
-
     return (
         <>
-            <FormRow label={t('automations.trigger_editors.app', 'App')}>
-                {/* An app picker rather than a dropdown of ids: same overlay the
-                    agent editor uses, so it carries the app's logo and shows
-                    what that app can trigger on before you commit to it. */}
-                <button
-                    type="button"
-                    onClick={() => setPickerOpen(true)}
-                    aria-label={t('automations.trigger_editors.choose_the_app_to_trigger_on', 'Choose the app to trigger on')}
-                    className={`${inputClass()} flex items-center gap-2 text-left hover:bg-[var(--bg-tertiary)]`}
-                >
-                    {provider && (
-                        <span className="w-5 h-5 flex items-center justify-center shrink-0">{getIntegrationIcon(provider)}</span>
-                    )}
-                    <span className="truncate flex-1">
-                        {provider
-                            ? (currentDef?.label || LEGACY_PROVIDER_LABELS[provider] || provider)
-                            : 'Choose an app…'}
-                        {provider && !providerListed && ' (not available)'}
-                    </span>
-                    <ChevronDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
-                </button>
-                {pickerOpen && (
-                    <TriggerProviderPicker
-                        providers={providerDefs}
-                        selected={provider}
-                        onPick={onProviderChange}
-                        onClose={() => setPickerOpen(false)}
-                    />
-                )}
-                {provider && !providerListed && (
-                    <div className="text-[11px] text-amber-600 dark:text-amber-400 mt-1 leading-snug">
-                        {t('automations.trigger_editors.this_app_isn_t_available_to', 'This app isn\'t available to you right now (integration not connected or not permitted for your account). The trigger is kept as configured, but it may not fire.')}
-                    </div>
-                )}
-            </FormRow>
-            <FormRow label={t('automations.trigger_editors.event', 'Event')}>
-                <select value={event} onChange={(e) => onEventChange(e.target.value)} className={inputClass()}>
-                    {event && !knownEvent && (
-                        <option value={event}>{event}{providerListed ? ' (unknown event)' : ''}</option>
-                    )}
-                    {events.map(ev => (
-                        <option key={ev.id} value={ev.id}>{ev.label}</option>
-                    ))}
-                </select>
-            </FormRow>
-            {/* The explanation travels with the event that needs it — this used
-                to name Nextcloud regardless of which provider was selected. */}
-            {selectedEvent?.deliverability === 'connector' && (
-                <div className="text-[11px] text-amber-600 dark:text-amber-400 leading-snug">
-                    {selectedEvent.deliverabilityNote
-                        || 'This event needs an extra connector that isn’t available yet — it will not fire.'}
-                </div>
-            )}
-
             {FilterForm && <FilterForm filter={filter} setFilter={setF} />}
             {/* Whose events start it (#191). Off by default: a colleague's event
                 only arrives after the server checked, as this automation's owner,
                 that they can see the room / board / table / form / file / calendar. */}
-            {selectedEvent?.colleagues === true && (
+            {selectedEvent.colleagues === true && (
                 <FormRow label={t('nc_trigger_scope.label', 'Colleagues')} hint={t('nc_trigger_scope.hint', 'Off: only what you do yourself starts this automation. On: a colleague\'s message, card, row, form submission, file change or calendar event starts it too, but only when it is about a room, board, table, form, file or calendar you can see in Nextcloud yourself.')}>
                     <label className="inline-flex items-center gap-2 text-sm">
                         <input type="checkbox" checked={filter.includeColleagues === true} onChange={(e) => setF('includeColleagues', e.target.checked || undefined)} />
@@ -152,6 +126,25 @@ export function AppEventFields({ draft, set, setNested, catalog = null }: AppEve
             {/* Outlook "New email": which inbox it watches. Kept out of FILTER_FORM_BY_KEY,
                 whose map the phone's flow editor ports one to one (mobile has no picker yet). */}
             {provider === 'msgraph' && event === 'mail.new' && <OutlookMailNewFilterFields filter={filter} setFilter={setF} />}
+        </>
+    );
+}
+
+export function AppEventFields(props: AppEventFieldsProps) {
+    const { t } = useTranslation();
+    const selection = useEventSelection(props);
+    if (!selection.provider && !selection.sources.length) {
+        return (
+            <p role="status" className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                {t('automations.trigger_editors.no_sources', 'No event sources are available to you yet. Check your connections and app access.')}
+            </p>
+        );
+    }
+    return (
+        <>
+            <SourceButton selection={selection} />
+            {selection.provider && <EventSelect selection={selection} />}
+            {selection.selected && <EventFilters draft={props.draft} setNested={props.setNested} selectedEvent={selection.selected} />}
         </>
     );
 }

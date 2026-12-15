@@ -2,6 +2,7 @@ import { Webhook } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { describeCron } from '../flow/scheduleBuilderUtils';
+import { eventCaption } from '../flow/eventNames';
 import { triggerTypeLabel } from '../flow/triggerLabels';
 import StartDialog, { START_CARD_ICON } from './StartDialog';
 import { SECONDARY_BTN, SectionHeading, withDefinition } from './settingsUi';
@@ -30,7 +31,8 @@ function startWords(trigger: TriggerStep | null, card: StartCard | null, t: T): 
     if (card === 'schedule') return { name, detail: describeCron(trigger?.schedule?.cron || '', { t, tz: trigger?.schedule?.tz || 'Europe/Amsterdam' }) };
     if (card === 'manual') return { name, detail: t('automations.settings.start_manual_only', 'Only when someone starts it') };
     if (card === 'form') return { name, detail: t('automations.settings.start_form_detail', 'Every answer to the form starts a run') };
-    return { name, detail: card ? triggerTypeLabel(trigger, t) : '' };
+    const source = trigger && eventCaption(trigger, t);
+    return { name, detail: source ? `${source.source} · ${source.name}` : card ? triggerTypeLabel(trigger, t) : '' };
 }
 
 /**

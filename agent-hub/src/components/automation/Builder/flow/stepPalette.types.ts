@@ -36,6 +36,7 @@ export interface CatalogStep {
 
 /** The tool catalog as far as the palette reads it. */
 export interface PaletteCatalog {
+    triggers?: unknown;
     flags?: { code?: boolean; codeReason?: string };
     apps?: CatalogApp[];
     steps?: CatalogStep[];

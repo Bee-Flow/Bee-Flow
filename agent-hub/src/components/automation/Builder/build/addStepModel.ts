@@ -21,6 +21,7 @@ export interface AddStepPayload {
     kind: string;
     triggerKind?: string;
     asSecondaryTrigger?: boolean;
+    appEvent?: { provider: string; event: string };
     /** Set on the second pass, after the user confirmed replacing the trigger. */
     __confirmedReplace?: boolean;
     title?: string;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { InlineButton } from './ribbon/jsComponents';
 import type { MutableRefObject } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { TRIGGERS } from './stepPalette';
+import { triggersFor } from './stepPalette';
 import { stepDragProps } from './stepDrag';
 import scopedStorage from '@/utils/scopedStorage';
 import useTranslation from '@/hooks/useTranslation';
@@ -116,7 +116,7 @@ export default function AddStepRibbon({
                 <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)] mr-1">
                     {t('automations.ribbon.start_with_trigger', 'Start with a trigger')}
                 </span>
-                {TRIGGERS.map(tr => (
+                {triggersFor(scope.catalog).map(tr => (
                     <InlineButton key={tr.id} icon={tr.icon} label={tr.label} onClick={() => add(tr.payload)} {...stepDragProps(tr.payload)} />
                 ))}
             </div>

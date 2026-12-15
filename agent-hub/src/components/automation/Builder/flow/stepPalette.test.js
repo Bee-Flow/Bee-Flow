@@ -13,6 +13,25 @@ const catalog = {
 };
 
 describe('stepPalette — trigger catalog', () => {
+    it.each([[], ['gmail'], [{ id: 'nextcloud', events: [{ id: 'share.created', deliverability: 'connector' }] }]])(
+        'does not suggest an app-event start without a granted event (%#)', (...providers) => {
+            const scoped = { ...catalog, triggers: [{ kind: 'app_event', providers }] };
+            for (const mode of ['trigger', 'step']) {
+                const scope = { catalog: scoped, mode };
+                const triggers = buildStepGroups(scope).find(group => group.key === 'triggers').items;
+                expect(triggers.some(entry => entry.id === 'app_event')).toBe(false);
+                expect(buildSearchResults('event', scope).some(row => row.payload.triggerKind === 'app_event')).toBe(false);
+                expect(itemForKey('trigger:app_event', scope)).toBeNull();
+            }
+        },
+    );
+
+    it('keeps the app-event start if another event is available', () => {
+        const providers = [{ id: 'nextcloud', events: [{ id: 'file.new' }] }];
+        const scoped = { triggers: [{ kind: 'app_event', providers }] };
+        expect(itemForKey('trigger:app_event', { catalog: scoped }).payload.triggerKind).toBe('app_event');
+    });
+
     it('offers the app_trigger ("From a Studio App") as a primary trigger', () => {
         const t = TRIGGERS.find(x => x.id === 'app_trigger');
         expect(t).toBeTruthy();

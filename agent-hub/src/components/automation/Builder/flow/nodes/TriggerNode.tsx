@@ -4,27 +4,13 @@ import IntegrationLogo from './IntegrationLogo';
 import StepNodeBase, { NodeChip } from './StepNodeBase';
 import useTranslation from '@/hooks/useTranslation';
 import { appRefDisplay, triggerAppRef, useAppRefLabel } from '../appRefLabel';
-import { humanizeFieldKey } from '../displayHelpers';
+import { eventCaption, sourceIntegration } from '../eventNames';
 import { nodeTypeLabel } from '../nodeDefs';
 import { describeCron } from '../scheduleBuilderUtils';
 import { TRIGGER_ICONS, triggerIconKey } from '../triggerIcons';
-import { APP_EVENT_TYPE_LABEL, triggerName, triggerTypeLabel } from '../triggerLabels';
+import { triggerName, triggerTypeLabel } from '../triggerLabels';
 import type { AppRef } from '@/components/admin/Studio/AppStudio/inspector/appDefinition';
 import type { AppEventConfig, AppEventFilter, StepNodeProps, SummaryText, TFn } from './nodeProps';
-
-/**
- * Trigger provider id → integration id used by INTEGRATION_META.
- * Map only providers whose event surface is a brand the user recognises;
- * `manual` / `schedule` / `webhook` triggers stay on lucide glyphs.
- */
-const PROVIDER_TO_INTEGRATION: Record<string, string> = {
-    'gmail':            'gmail',
-    'google-calendar':  'google_calendar',
-    'google-drive':     'google_drive',
-    'msgraph':          'outlook',
-    'github':           'github',
-    'nextcloud':        'nextcloud',
-};
 
 export default function TriggerNode({ id, data }: StepNodeProps) {
     const { step, runStep, issues, onAddAfter, onDiagnose } = data;
@@ -39,10 +25,11 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
     const appRef = triggerAppRef({ trigger: step });
     const appRefRecord = useAppRefLabel(kind === 'app_trigger' ? appRef : null);
 
-    const kindLabel = triggerTypeLabel(step, t);
+    const event = eventCaption(step, t);
+    const kindLabel = event?.full || triggerTypeLabel(step, t);
     const Icon = TRIGGER_ICONS[triggerIconKey({ kind, appEvent: step.appEvent })];
     const providerIntegration = (kind === 'app_event' && step.appEvent?.provider)
-        ? PROVIDER_TO_INTEGRATION[step.appEvent.provider] || null
+        ? sourceIntegration(step.appEvent.provider, step.appEvent.event)
         : null;
 
     const cron = step.schedule?.cron;
@@ -71,20 +58,9 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
         ) : { muted: t('automation_library.no_schedule', 'no schedule yet') };
     } else if (kind === 'app_event') {
         const chips = filter && Object.keys(filter).length > 0 ? summariseFilter(filter, step.appEvent).slice(0, 2) : [];
-        const eventId = step.appEvent ? `${step.appEvent.provider}.${step.appEvent.event}` : '';
-        sub = step.appEvent ? (
-            <span className="inline-flex items-center gap-1">
-                {/* "New email (Gmail)", not `gmail.mail.new`. The trigger card is
-                    the FIRST card anyone ever sees on a canvas, and it was
-                    opening with a dotted id in monospace — which reads as
-                    configuration the author is supposed to already understand,
-                    on the one card that should be telling them in plain words
-                    what starts this automation. Same move the schedule branch
-                    above makes with its cron pattern.
-                    The id is demoted, never deleted: it stays on the tooltip,
-                    because it is the string you need when a subscription
-                    misbehaves and the one you search the logs for. */}
-                <span title={eventId}>{appEventText(step.appEvent, t)}</span>
+        sub = event ? (
+            <span className="inline-flex max-w-full items-center gap-1">
+                <span className="min-w-0 truncate" title={event.key}>{event.automatic ? event.source : event.full}</span>
                 {chips.map(({ key, label }) => <NodeChip key={key} title={key}>{label}</NodeChip>)}
             </span>
         ) : { muted: t('automation_library.no_event', 'no event chosen yet') };
@@ -183,7 +159,7 @@ export default function TriggerNode({ id, data }: StepNodeProps) {
             // An unnamed trigger is called by its kind: triggerTypeLabel already
             // reads "Manual trigger", so appending the word gave "Manual trigger
             // trigger".
-            name={step.label ? triggerName(step, t) : kindLabel}
+            name={event?.automatic ? event.name : step.label ? triggerName(step, t) : kindLabel}
             sub={sub}
             badges={badges}
             runStep={runStep}
@@ -231,29 +207,6 @@ function AppRefPlace({ record, appRef, t }: { record: unknown; appRef: AppRef | 
             {d.appText} · {screen}{' · '}
         </span>
     );
-}
-
-/**
- * What this app event is CALLED, for the one summary line under the name.
- *
- * The curated names live in ../triggerLabels next to every other trigger
- * string (BFSF-339) — the very table the node-config header already reads —
- * so an event can never end up with two different names in two places.
- *
- * An event that table has never heard of (a provider added after it was last
- * touched) falls back to a humanised form of its OWN id rather than an
- * invented name: "Mail new (Gmail)" is clumsy, but it is true, and a
- * made-up label on a trigger is worse than a clumsy one — nobody can check it.
- */
-function appEventText(appEvent: AppEventConfig | null | undefined, t: TFn): string {
-    const provider = appEvent?.provider || '';
-    const event = appEvent?.event || '';
-    const curated = APP_EVENT_TYPE_LABEL[`${provider}.${event}`];
-    if (curated) return t(`automations.trigger_event.${provider}.${event}`, curated);
-    const eventWords = humanizeFieldKey(event);
-    const providerWords = humanizeFieldKey(provider);
-    if (eventWords && providerWords) return `${eventWords} (${providerWords})`;
-    return eventWords || providerWords || `${provider}.${event}`;
 }
 
 /**

@@ -58,6 +58,8 @@ export function buildStepFromPayload(payload: import('./applyAddNode.types').Add
             // A form trigger drops in already WORKING — title, three questions,
             // a thank-you message and a preset. Refining is optional; an empty
             // form would be a dead end that also blocks activation.
+            ...(payload.triggerKind === 'app_event' && payload.appEvent
+                ? { appEvent: { provider: payload.appEvent.provider, event: payload.appEvent.event, filter: null } } : null),
             ...(payload.triggerKind === 'form' ? { form: defaultFormDeclaration() } : null),
             position: position || { x: 0, y: 0 },
         };

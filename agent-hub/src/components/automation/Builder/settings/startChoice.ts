@@ -3,15 +3,15 @@
  *
  *   manual    → kind 'manual'
  *   schedule  → kind 'schedule'                     (schedule.cron/tz/skipHolidays)
- *   file      → kind 'app_event' nextcloud.file.new
+ *   file      → kind 'app_event' <file provider>.file.new
  *   form      → kind 'form'
- *   email     → kind 'app_event' <mail provider>.<mail event>
+ *   email     → kind 'app_event' <mail provider>.mail.new
  *   app       → kind 'app_event', any other provider/event
  */
 import { defaultTriggerLabel, isGeneratedTriggerLabel } from '../flow/triggerLabels';
 
 export type StartCard = 'manual' | 'schedule' | 'file' | 'form' | 'email' | 'app';
-export const START_CARDS: StartCard[] = ['manual', 'schedule', 'file', 'form', 'email', 'app'];
+export const START_CARDS: StartCard[] = ['manual', 'schedule', 'form', 'file', 'email', 'app'];
 
 export interface TriggerStep {
     id?: string;
@@ -24,47 +24,57 @@ export interface TriggerStep {
     [key: string]: unknown;
 }
 
-const isMailEvent = (event: string | undefined) => /mail/i.test(event || '');
+export type EventCard = 'file' | 'email' | 'app';
+
+export function isEventCard(card: StartCard | null): card is EventCard {
+    return card === 'file' || card === 'email' || card === 'app';
+}
+
+function eventCard(event?: string): EventCard {
+    if (event === 'file.new') return 'file';
+    if (event === 'mail.new') return 'email';
+    return 'app';
+}
 
 /** Which card a stored trigger belongs to; null for kinds no card offers (webhook, agent, app action). */
 export function cardFromTrigger(trigger: TriggerStep | null | undefined): StartCard | null {
     const kind = trigger?.kind || 'manual';
     if (kind === 'manual' || kind === 'schedule' || kind === 'form') return kind;
-    if (kind === 'app_event') {
-        const { provider, event } = trigger?.appEvent || {};
-        if (provider === 'nextcloud' && event === 'file.new') return 'file';
-        if (isMailEvent(event)) return 'email';
-        return 'app';
-    }
+    if (kind === 'app_event') return eventCard(trigger?.appEvent?.event);
     return null;
 }
 
-interface MailProvider { id: string; events: string[] }
+interface EventSource { id: string; events: string[] }
+export interface EventChoice { provider: string; event: string }
+
+export function eventChoices(card: EventCard, providers: EventSource[] = []): EventChoice[] {
+    return providers.flatMap(({ id: provider, events }) => events
+        .filter(event => provider && event && eventCard(event) === card)
+        .map(event => ({ provider, event })));
+}
+
+export function sameChoice(a: TriggerStep['appEvent'], b: EventChoice): boolean {
+    return a?.provider === b.provider && a.event === b.event;
+}
+
+/** Never silently replace a saved or explicitly chosen connection after a grant changes. */
+export function resolveChoice(
+    card: EventCard, options: EventChoice[], prev?: TriggerStep | null, selected?: EventChoice,
+): EventChoice | undefined {
+    const target = selected ?? (cardFromTrigger(prev) === card ? prev?.appEvent : null);
+    if (target) return options.find(option => sameChoice(target, option));
+    return options.length === 1 ? options[0] : undefined;
+}
 
 export interface ChoiceInput {
     card: StartCard;
     cron: string;
     tz: string;
     skipHolidays: boolean;
-    /** The app-event providers this user can use, for the e-mail card. */
-    providers?: MailProvider[];
+    providers?: EventSource[];
+    choice?: EventChoice;
     /** A fresh form declaration for the form card (injected: it lives in a React module). */
     defaultForm?: () => unknown;
-}
-
-type AppEvent = NonNullable<TriggerStep['appEvent']>;
-
-function mailEvent(prev: TriggerStep, providers: MailProvider[] = []): AppEvent | null | undefined {
-    if (cardFromTrigger(prev) === 'email') return prev.appEvent;
-    const p = providers.find((x) => x.events.some(isMailEvent));
-    return p
-        ? { provider: p.id, event: p.events.find(isMailEvent), filter: null }
-        : { provider: 'gmail', event: 'mail.new', filter: null };
-}
-
-function fileEvent(prev: TriggerStep): AppEvent {
-    const same = prev.appEvent?.provider === 'nextcloud' && prev.appEvent?.event === 'file.new';
-    return { provider: 'nextcloud', event: 'file.new', filter: same ? prev.appEvent?.filter ?? null : null };
 }
 
 /** The card-specific part of the trigger; everything else is nulled by the caller. */
@@ -75,13 +85,14 @@ function cardFields(prev: TriggerStep, input: ChoiceInput): Partial<TriggerStep>
         case 'form':
             return { form: prev.kind === 'form' && prev.form ? prev.form : (input.defaultForm?.() ?? null) };
         case 'file':
-            return { appEvent: fileEvent(prev) };
         case 'email':
-            return { appEvent: mailEvent(prev, input.providers) };
-        case 'app':
-            // The app and its event are picked on the start card itself; keep
-            // an app event that is already there.
-            return { appEvent: cardFromTrigger(prev) === 'app' ? prev.appEvent : { provider: '', event: '', filter: null } };
+        case 'app': {
+            const options = eventChoices(input.card, input.providers);
+            const chosen = resolveChoice(input.card, options, prev, input.choice);
+            if (!chosen) throw new Error('Choose an available app event.');
+            const keep = prev.kind === 'app_event' && sameChoice(prev.appEvent, chosen);
+            return { appEvent: keep ? prev.appEvent : { ...chosen, filter: null } };
+        }
         default:
             return {};
     }

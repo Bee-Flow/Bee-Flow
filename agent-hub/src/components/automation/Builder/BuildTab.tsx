@@ -4,6 +4,7 @@
 // (build/buildTabTypes.ts); what it computes lives in build/useBuildTabModel.ts
 // and the pieces it draws in build/.
 import { useState } from 'react';
+import TriggerProviderPicker from './flow/TriggerProviderPicker';
 import AssistantColumn from './build/AssistantColumn';
 import BuildDiagramColumn from './build/BuildCanvas';
 import type { BuildTabProps } from './build/buildTabTypes';
@@ -55,6 +56,7 @@ export default function BuildTab(props: BuildTabProps) {
             )}
             {/* Keep adding steps while editing. A new draft already shows
                 the trigger choices directly on the canvas. */}
+            {!readOnly && <CatalogStatus model={m} />}
             {!readOnly && <BuildRibbon p={props} m={m} />}
             <div className="relative flex flex-1 min-h-0">
                 {showChat && (
@@ -101,6 +103,22 @@ export default function BuildTab(props: BuildTabProps) {
                 />
             </div>
         </div>
+    );
+}
+
+function CatalogStatus({ model: m }: { model: BuildTabModel }) {
+    return (
+        <>
+            {m.catalogError && (
+                <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-[var(--border-default)] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-xs px-4 py-2">
+                    {m.t('automations.builder.catalog_failed', 'Could not load your apps and actions. Your steps are still here.')}
+                    <button type="button" onClick={m.retryCatalog} className="font-medium underline">
+                        {m.t('common.retry', 'Retry')}
+                    </button>
+                </div>
+            )}
+            {m.picker && <TriggerProviderPicker {...m.picker} />}
+        </>
     );
 }
 

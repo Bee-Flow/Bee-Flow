@@ -41,6 +41,12 @@ const appEventTrigger = (appEvent: unknown) => ({
 beforeEach(cleanup);
 
 describe('TriggerNode — app event readability', () => {
+    it('uses both lines on automatically named cards so the connected app stays visible', () => {
+        renderTrigger({ ...appEventTrigger({ provider: 'approvals', event: 'approval.requested' }), label: 'App event' });
+        expect(screen.getByText('Approval requested')).toBeInTheDocument();
+        expect(screen.getByText('Approvals')).toBeInTheDocument();
+    });
+
     it('names the event instead of printing its id', () => {
         const { container } = renderTrigger(appEventTrigger({ provider: 'gmail', event: 'mail.new' }));
         expect(screen.getByText('New email (Gmail)')).toBeTruthy();

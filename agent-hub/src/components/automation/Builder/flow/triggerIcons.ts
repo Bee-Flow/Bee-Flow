@@ -1,6 +1,6 @@
 import {
-    Activity, AppWindow, Bell, BellRing, Bot, Calendar, ClipboardList, Clock, FilePen, FilePlus, FileUp,
-    LogIn, Mail, MousePointer2, Share2, Tag, Webhook, Zap,
+    Activity, AppWindow, BadgeCheck, Bell, BellRing, Bot, Calendar, ClipboardList, Clock, FilePen, FilePlus, FileUp,
+    Headset, LogIn, Mail, MessageCircle, MousePointer2, NotebookPen, Share2, Tag, Webhook, Zap,
     type LucideIcon,
 } from 'lucide-react';
 import type { TriggerLike } from './triggerLabels';
@@ -24,6 +24,15 @@ const TRIGGER_KIND_ICON: Readonly<Record<string, LucideIcon>> = Object.freeze({
 
 /** Sub-icon per (provider, event): a Gmail-new-email trigger gets a Mail glyph, not the generic bolt. */
 const APP_EVENT_ICON: Readonly<Record<string, LucideIcon>> = Object.freeze({
+    'approvals.approval.decided':       BadgeCheck,
+    'approvals.approval.requested':     BadgeCheck,
+    'meeting-notes.meeting.processed':  NotebookPen,
+    'support.ticket.resolved':          Headset,
+    'msgraph.event.created':            Calendar,
+    'msgraph.event.changed':            Calendar,
+    'msgraph.file.new':                 FilePlus,
+    'msgraph.file.changed':             FilePen,
+    'nextcloud.talk.message.received':  MessageCircle,
     'gmail.mail.new':                  Mail,
     'gmail.label.added':               Tag,
     'google-calendar.event.changed':   Calendar,
