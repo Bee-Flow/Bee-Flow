@@ -74,7 +74,7 @@ const nameOf = u => {
  * @param {{ store?: typeof import('../../stores/automationStore'),
  *   getUser?: typeof import('../../stores/userStore').getUser,
  *   directoryNames?: typeof import('../../stores/userStore').directoryNamesByIds,
- *   hasPermission?: typeof import('../../auth/permissions').hasPermission,
+ *   hasPermissionInOrg?: typeof import('../../auth/permissions').hasPermissionInOrg,
  *   sharingGate?: import('express').RequestHandler, // for `automation_sharing`
  *   sharingAvailable?: (req: import('express').Request) => Promise<boolean>,
  *   subscriptions?: Pick<typeof import('../../automation/subscriptionSync'), 'revokeRemoteSubscriptions'|'syncAppEventSubscription'|'hasAppEventTrigger'>,
@@ -94,7 +94,7 @@ function makeSharingRouter(overrides = {}) {
     const access = makeAutomationAccess({
         store: overrides.store,
         getUser,
-        ...(overrides.hasPermission ? { hasPermission: overrides.hasPermission } : {}),
+        ...(overrides.hasPermissionInOrg ? { hasPermissionInOrg: overrides.hasPermissionInOrg } : {}),
     });
 
     let defaultGate = null;

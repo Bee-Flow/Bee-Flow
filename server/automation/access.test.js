@@ -54,7 +54,7 @@ const SHARES = [
 const A = { id: 'a1', userId: 'owner', organizationId: 'org1', definition: { trigger: { kind: 'manual', id: 't' }, steps: [{ id: 's1' }] }, builderSession: { turns: 3 } };
 
 function build({ shares = SHARES, users = USERS, admins = ['adm', 'otherAdmin'], failShares = false } = {}) {
-    const calls = { getUser: 0, hasPermission: 0, listShares: 0 };
+    const calls = { getUser: 0, hasPermissionInOrg: 0, listShares: 0 };
     const access = makeAutomationAccess({
         store: {
             getAutomation: async () => A,
@@ -65,7 +65,7 @@ function build({ shares = SHARES, users = USERS, admins = ['adm', 'otherAdmin'],
             },
         },
         getUser: async (/** @type {string} */ id) => { calls.getUser++; return /** @type {Record<string, unknown>} */ (users)[id] || null; },
-        hasPermission: async (id, perm) => { calls.hasPermission++; return perm === 'manage_automations' && admins.includes(id); },
+        hasPermissionInOrg: async (id, perm) => { calls.hasPermissionInOrg++; return perm === 'manage_automations' && admins.includes(id); },
     });
     return { access, calls };
 }
@@ -73,7 +73,7 @@ function build({ shares = SHARES, users = USERS, admins = ['adm', 'otherAdmin'],
 test('the owner is the owner, without a single lookup', async () => {
     const { access, calls } = build();
     assert.deepStrictEqual(await access.roleFor(A, 'owner'), { role: 'owner', via: 'owner' });
-    assert.deepStrictEqual(calls, { getUser: 0, hasPermission: 0, listShares: 0 });
+    assert.deepStrictEqual(calls, { getUser: 0, hasPermissionInOrg: 0, listShares: 0 });
 });
 
 test('user and group shares grant their role; the strongest share wins', async () => {
@@ -112,7 +112,7 @@ test('a lookup that fails is no role, never a guess', async () => {
         store: {
             getAutomation: async () => A, listSharesForAutomation: async () => SHARES },
         getUser: async () => { throw new Error('users down'); },
-        hasPermission: async () => true,
+        hasPermissionInOrg: async () => true,
     });
     assert.deepStrictEqual(await throwingUsers.roleFor(A, 'ed'), { role: null, via: null });
     assert.deepStrictEqual(await throwingUsers.roleFor(null, 'ed'), { role: null, via: null });

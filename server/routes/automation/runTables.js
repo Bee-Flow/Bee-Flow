@@ -80,7 +80,7 @@ function pageParams(query, limits) {
  * @param {typeof import('../../stores/storageStore')} [overrides.storage]  unused by the routes themselves; kept so a test can name the seam
  * @param {() => ReturnType<typeof import('../../core/automationRunner/tables/limits').tableLimits>} [overrides.limits]
  * @param {(id: string) => Promise<any>} [overrides.getUser]
- * @param {(userId: string, permission: string, session?: any) => Promise<boolean>} [overrides.hasPermission]
+ * @param {(userId: string, permission: string, organizationId: string) => Promise<boolean>} [overrides.hasPermissionInOrg]
  */
 function makeRunTablesRouter(overrides = {}) {
     const router = express.Router();

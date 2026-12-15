@@ -30,7 +30,7 @@ const api = useAutomationRoutes(() => [require('./webhooksAndRunOps')], ({ swap,
     swap(automationStore, 'getRunSteps', async () => [{ stepId: 'one' }]);
     swap(automationStore, 'listSharesForAutomation', async () => []);
     swap(userStore, 'getUser', async (id) => ({ id, organizationId: 'org1', groups: [] }));
-    swap(permissions, 'hasPermission', async () => false);
+    swap(permissions, 'hasPermissionInOrg', async () => false);
     swap(automationStore, 'getWebhooksForAutomation', async () => [
         { id: 'wh1', automationId: 'a1', lastSeenAt: null, triggerStepId: null, previousValidUntil: '2026-11-11T12:00:00.000Z' },
         { id: 'wh2', automationId: 'a1', lastSeenAt: null, triggerStepId: 't2', previousValidUntil: null },

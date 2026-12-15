@@ -73,7 +73,7 @@ before(() => {
         directoryNames: async (orgId, ids) => ids.map(id => USERS[id])
             .filter(u => u && u.organizationId === orgId && !u.status)
             .map(u => ({ id: u.id, name: u.displayName || u.username || u.id })),
-        hasPermission: async (id, perm) => perm === 'manage_automations' && id === 'adm',
+        hasPermissionInOrg: async (id, perm) => perm === 'manage_automations' && id === 'adm',
         sharingGate: (req, res, next) => {
             calls.gate++;
             if (licensed) return next();

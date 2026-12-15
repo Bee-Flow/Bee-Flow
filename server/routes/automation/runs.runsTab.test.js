@@ -62,7 +62,7 @@ before(() => {
     swap(automationStore, 'getRunSteps', async () => []);
     swap(userStore, 'getUser', async (id) => ({ id, organizationId: 'org1', groups: [] }));
     swap(userStore, 'getUserAvatarsByIds', async (ids) => ids.map(id => ({ id, displayName: id === 'owner' ? 'Olga' : id })));
-    swap(permissions, 'hasPermission', async () => false);
+    swap(permissions, 'hasPermissionInOrg', async () => false);
     swap(runner, 'executeAutomation', async (a, opts) => {
         seen.executed.push(opts);
         const created = { id: 'new-run' };
@@ -114,7 +114,7 @@ test('GET /:id/runs: a bad tests value or an over-long q is a 400', async () => 
 });
 
 test('GET /_runs/org: startedBy is refused (the org log carries no identity)', async () => {
-    const undo = swap(permissions, 'hasPermission', async () => true);
+    const undo = swap(permissions, 'hasPermissionInOrg', async () => true);
     try {
         const res = await call('GET', '/_runs/org?startedBy=someone');
         assert.strictEqual(res.status, 400);

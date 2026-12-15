@@ -60,7 +60,7 @@ before(() => {
         { principalType: 'user', principalId: 'ed', role: 'edit' },
         { principalType: 'user', principalId: 'tester', role: 'run' },
     ]);
-    swap(require('../../auth/permissions'), 'hasPermission', async () => false);
+    swap(require('../../auth/permissions'), 'hasPermissionInOrg', async () => false);
     swap(automationStore, 'getApprovalForRunStep', async (runId, stepId) => (APPROVAL && APPROVAL.runId === runId && APPROVAL.stepId === stepId ? { ...APPROVAL } : null));
     swap(automationStore, 'getFormSessionsForJourney', async () => SESSIONS);
     swap(automationStore, 'updateRun', async (id, updates) => { calls.updateRun.push({ id, updates }); if (RUNS[id]) Object.assign(RUNS[id], updates); return true; });

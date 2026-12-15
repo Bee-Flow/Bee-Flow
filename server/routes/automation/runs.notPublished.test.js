@@ -36,7 +36,7 @@ before(() => {
     ]);
     swap(automationStore, 'getCallerNoticeAck', async () => null);
     swap(userStore, 'getUser', async (id) => ({ id, organizationId: 'org1', groups: [] }));
-    swap(permissions, 'hasPermission', async () => false);
+    swap(permissions, 'hasPermissionInOrg', async () => false);
     swap(runner, 'executeAutomation', async (a, opts) => { calls.push(opts); return { id: `run-${calls.length}`, status: 'success' }; });
 });
 

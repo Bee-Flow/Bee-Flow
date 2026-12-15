@@ -9,6 +9,7 @@ const cron = require('../../automation/cron');
 const holidays = require('../../automation/holidays');
 require('../../automation/triggerBus');
 const { perUserRateLimit } = require('../../utils/perUserRateLimit');
+const { isActiveAccount } = require('../../auth/accountStatusGate');
 const { validate } = require('../../core/http/validate');
 const { assertCurrentDraft } = require('../../shared/automation/draftRevision');
 const { HttpError } = require('../../core/http/errors');
@@ -396,7 +397,7 @@ router.get('/_runs/facets', validate({ query: FacetsQuery }), async (req, res) =
  * Three rules, and each of them is a mistake this codebase has made before:
  *
  *  1. THE PERMISSION IS CHECKED, NOT INFERRED. `manage_automations`
- *     (auth/permissions.js) resolved through hasPermission, which reads the
+ *     (auth/permissions.js) resolved through hasPermissionInOrg, which reads the
  *     user's real groups and roles — not `req.session.user.orgRole`, which a
  *     stale session can still carry after a demotion.
  *
@@ -421,23 +422,25 @@ async function resolveOrgRunViewer(req) {
     const userId = req.session?.user?.id || null;
     if (!userId) return { userId: null, orgId: null, mayReadOrg: false };
     const userStore = require('../../stores/userStore');
-    const { hasPermission } = require('../../auth/permissions');
+    const { hasPermissionInOrg } = require('../../auth/permissions');
     // Both reads are independently fail-closed: an unreadable user row is no
     // organisation, and a failed permission probe is no permission. Neither
     // may fall back to "carry on with what the session claims".
     const user = await userStore.getUser(userId).catch((e) => fallback('routes/automation/runs:resolveOrgRunViewer', e, null));
-    const mayReadOrg = await hasPermission(userId, 'manage_automations', req.session).catch(() => false);
-    return { userId, orgId: user?.organizationId || null, mayReadOrg: !!mayReadOrg };
+    const orgId = user?.organizationId || null;
+    const mayReadOrg = !!orgId && isActiveAccount(user)
+        && await hasPermissionInOrg(userId, 'manage_automations', orgId).catch(() => false);
+    return { userId, orgId, mayReadOrg: !!mayReadOrg };
 }
 
 /** 403 + a reason, or null when the caller may read the organisation's runs. */
 function refuseOrgScope(viewer) {
     if (!viewer.userId) return { status: 401, error: 'Not signed in' };
-    if (!viewer.mayReadOrg) {
-        return { status: 403, error: "Reading the organisation's runs requires the manage_automations permission." };
-    }
     if (!viewer.orgId) {
         return { status: 403, error: 'This account is not part of an organisation, so there is no organisation-wide run log.' };
+    }
+    if (!viewer.mayReadOrg) {
+        return { status: 403, error: "Reading the organisation's runs requires the manage_automations permission." };
     }
     return null;
 }

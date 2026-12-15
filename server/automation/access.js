@@ -117,16 +117,16 @@ const NONE = Object.freeze({ role: null, via: null });
 
 /**
  * @param {{
- *   store?: { listSharesForAutomation: (id: string) => Promise<Array<{principalType: string, principalId: string, role: string}>>, getAutomation?: (id: string) => Promise<{ id?: string, userId?: string, organizationId?: string | null } | null> },
+ *   store?: { listSharesForAutomation: (id: string, viewer?: { userId: string, groupIds: string[] }) => Promise<Array<{principalType: string, principalId: string, role: string}>>, getAutomation?: (id: string) => Promise<{ id?: string, userId?: string, organizationId?: string | null } | null> },
  *   getUser?: (id: string) => Promise<any>,
- *   hasPermission?: (userId: string, permission: string, session?: any) => Promise<boolean>,
+ *   hasPermissionInOrg?: (userId: string, permission: string, organizationId: string) => Promise<boolean>,
  * }} [overrides]
  */
 function makeAutomationAccess(overrides = {}) {
     const store = () => overrides.store || require('../stores/automationStore');
     const getUser = overrides.getUser || ((id) => require('../stores/userStore').getUser(id));
-    const hasPermission = overrides.hasPermission
-        || ((id, perm, session) => require('../auth/permissions').hasPermission(id, perm, session));
+    const hasPermissionInOrg = overrides.hasPermissionInOrg
+        || ((id, perm, orgId) => require('../auth/permissions').hasPermissionInOrg(id, perm, orgId));
 
     /** Fresh membership for the library and its live indicators. */
     async function shareAudience(userId) {
@@ -148,10 +148,10 @@ function makeAutomationAccess(overrides = {}) {
      *
      * @param {{ id?: any, userId?: any, organizationId?: any }|null} automation  a store row (rowToAutomation shape)
      * @param {string|null} userId
-     * @param {{ session?: any }} [opts]
+     * @param {{ session?: any }} [_opts]
      * @returns {Promise<{ role: 'owner'|'edit'|'view'|'run'|null, via: 'owner'|'admin'|'share'|null, runShare?: true }>}
      */
-    async function roleFor(automation, userId, { session = null } = {}) {
+    async function roleFor(automation, userId, _opts = {}) {
         if (!automation || !userId) return NONE;
         if (automation.userId === userId) return { role: 'owner', via: 'owner' };
         try {
@@ -159,12 +159,13 @@ function makeAutomationAccess(overrides = {}) {
             if (!isActiveAccount(user)) return NONE;
             const orgId = await organisationOf(automation);
             if (!orgId || user.organizationId !== orgId) return NONE;
-            // Checked, not inferred: the real groups and roles, the same
-            // probe the org-wide run log uses (routes/automation/runs.js).
-            const admin = await Promise.resolve(hasPermission(userId, 'manage_automations', session)).catch(() => false);
+            // A manager in another organisation has only their own shares
+            // here. Resolve from stored roles, even for an old admin session.
+            const admin = await Promise.resolve(hasPermissionInOrg(userId, 'manage_automations', orgId)).catch(() => false);
             if (admin) return { role: 'owner', via: 'admin' };
-            const shares = await store().listSharesForAutomation(automation.id);
-            const groups = new Set(groupsOf(user));
+            const groupIds = groupsOf(user);
+            const shares = await store().listSharesForAutomation(automation.id, { userId, groupIds });
+            const groups = new Set(groupIds);
             const mine = (shares || [])
                 .filter(s => (s.principalType === 'user' && s.principalId === userId)
                     || (s.principalType === 'group' && groups.has(s.principalId)))

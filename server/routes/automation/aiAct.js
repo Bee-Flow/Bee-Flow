@@ -52,7 +52,7 @@ const AnswersBody = bodyOf({ usesAi: open, externalOutput: open, sensitiveUse: o
 /**
  * @param {{ store?: typeof import('../../stores/automationStore'), // automationStore surface (getAutomation, getLastTestForAutomation, listSharesForAutomation)
  *   getUser?: (id: string) => Promise<any>, // (id) => user row
- *   hasPermission?: (userId: string, permission: string, session?: any) => Promise<boolean>, // (userId, perm, session) => bool
+ *   hasPermissionInOrg?: (userId: string, permission: string, organizationId: string) => Promise<boolean>, // (userId, perm, organizationId) => bool
  *   assessments?: typeof import('../../stores/aiActAssessmentStore'), // aiActAssessmentStore surface (getLatest)
  *   isRequired?: (automation: { userId?: string|null }, orgId: string|null) => Promise<boolean>, // async (automation, orgId) => bool (the licence)
  *   liveSignals?: typeof import('../../compliance/aiAct/signals').signalsForAutomation, // async (orgId, automationId) => signals|null
@@ -70,7 +70,7 @@ function makeAiActRouter(overrides = {}) {
     const access = makeAutomationAccess({
         store: overrides.store,
         getUser,
-        ...(overrides.hasPermission ? { hasPermission: overrides.hasPermission } : {}),
+        ...(overrides.hasPermissionInOrg ? { hasPermissionInOrg: overrides.hasPermissionInOrg } : {}),
     });
     const validateDefinition = overrides.validateDefinition
         || ((def) => require('../../automation/validate').validateDefinition(def));

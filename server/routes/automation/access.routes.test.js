@@ -85,7 +85,10 @@ before(() => {
     swap(automationStore, 'listVersions', async () => []);
     swap(automationStore, 'getWebhooksForAutomation', async () => []);
     swap(userStore, 'getUser', async (id) => USERS[id] || null);
-    swap(permissions, 'hasPermission', async (id, perm) => perm === 'manage_automations' && id === 'adm');
+    // Both users manage something. Only one holds the grant in this organisation.
+    swap(permissions, 'hasPermission', async (id) => id === 'adm' || id === 'stranger');
+    swap(permissions, 'hasPermissionInOrg', async (id, perm, org) =>
+        perm === 'manage_automations' && org === (id === 'adm' ? 'org1' : 'org2'));
     swap(automationStore, 'getRunSteps', async () => []);
     swap(automationStore, 'getRunsInChain', async id => [RUNS[id]]);
     swap(automationStore, 'getRunStepsForChain', async id => [{ runId: id, stepId: 's1', status: 'success' }]);

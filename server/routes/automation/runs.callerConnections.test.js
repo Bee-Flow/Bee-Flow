@@ -41,7 +41,7 @@ mock('stores/automationStore', {
 });
 mock('automation/agentBinding', { ownerMayUseAgent: async (userId, agentId) => userId === 'agentUser' && agentId === 'agt1' });
 mock('stores/userStore', { getUser: async (id) => ({ id, organizationId: 'org1', groups: [] }) });
-mock('auth/permissions', { hasPermission: async () => false });
+mock('auth/permissions', { hasPermissionInOrg: async () => false });
 mock('core/automationRunner', {
     executeAutomation: async (a, opts) => { calls.execute.push(opts); return { id: 'run-1', status: 'success' }; },
 });

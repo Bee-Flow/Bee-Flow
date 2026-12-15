@@ -49,21 +49,29 @@ function makeSharesStore(db, { ready = async () => {}, managedParts = null } = {
     const stageOf = makeStageLookup();
 
     /**
+     * Omit viewer only for a full sharing list or revision comparison.
+     * A role lookup needs just this person's direct and group grants.
      * @param {Pick<typeof db, 'query'>} q
      * @param {string} automationId
+     * @param {{userId: string, groupIds: string[]}} [viewer]
      */
-    async function readShares(q, automationId) {
+    async function readShares(q, automationId, viewer) {
+        const scope = viewer ? `AND ((principal_type = 'user' AND principal_id = $2)
+                    OR (principal_type = 'group' AND principal_id = ANY($3::text[])))` : '';
         const r = await q.query(
-            `SELECT * FROM automation_shares WHERE automation_id = $1 ORDER BY created_at ASC, id ASC`,
-            [automationId],
+            `SELECT * FROM automation_shares WHERE automation_id = $1 ${scope} ORDER BY created_at ASC, id ASC`,
+            viewer ? [automationId, viewer.userId, viewer.groupIds] : [automationId],
         );
         return r.rows.map(rowToShare).filter(s => s !== null);
     }
 
-    /** @param {string} automationId */
-    async function listSharesForAutomation(automationId) {
+    /**
+     * @param {string} automationId
+     * @param {{userId: string, groupIds: string[]}} [viewer]
+     */
+    async function listSharesForAutomation(automationId, viewer) {
         await ready();
-        return readShares(db, automationId);
+        return readShares(db, automationId, viewer);
     }
 
     /**

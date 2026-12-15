@@ -43,7 +43,7 @@ before(() => {
         return Object.assign(RUNS[id], { status: 'cancelled', summary, awaitingStepId: null });
     });
     swap(userStore, 'getUser', async (id) => ({ id, organizationId: 'org2', groups: [] }));
-    swap(permissions, 'hasPermission', async () => false);
+    swap(permissions, 'hasPermissionInOrg', async () => false);
     swap(runner, 'requestCancel', async (id) => { calls.cancel.push(id); return null; });
 });
 

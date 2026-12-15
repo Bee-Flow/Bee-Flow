@@ -129,7 +129,7 @@ before(() => {
         runVarsFor: async (a) => ({ ...(a.definition?.vars || {}) }),
         limits: () => limits,
         getUser: async (id) => USERS[id] || null,
-        hasPermission: async () => false,
+        hasPermissionInOrg: async () => false,
     }));
 });
 after(async () => { await api.close(); });
@@ -304,7 +304,7 @@ test('a join takes its sample from joinSources, by operation id', async () => {
     let asked;
     const joined = makeTablePreviewRouter({
         store: fakeStore, tableStore, spec: fakeSpec, groupPolicy: fakePolicy, runVarsFor: async () => ({}), limits: () => limits,
-        getUser: async (id) => USERS[id] || null, hasPermission: async () => false,
+        getUser: async (id) => USERS[id] || null, hasPermissionInOrg: async () => false,
         engine: { runTableOps: async (args) => {
             asked = await args.resolveTable({ some: 'binding' }, 'j1');
             const lone = await args.resolveTable([{ k: 1 }], 'other');
@@ -330,7 +330,7 @@ test('two joins in one step each get their own sample; a lone source never stand
     const seen = [];
     const joined = makeTablePreviewRouter({
         store: fakeStore, tableStore, spec: fakeSpec, groupPolicy: fakePolicy, runVarsFor: async () => ({}), limits: () => limits,
-        getUser: async (id) => USERS[id] || null, hasPermission: async () => false,
+        getUser: async (id) => USERS[id] || null, hasPermissionInOrg: async () => false,
         engine: { runTableOps: async (args) => {
             seen.push(await args.resolveTable({ some: 'binding' }, 'j1'));
             try { seen.push(await args.resolveTable({ some: 'binding' }, 'j2')); } catch (e) { seen.push(e.errorClass); }
@@ -433,7 +433,7 @@ test('a preview never writes to storage or the ledger', async () => {
         store: guardedStore,
         tableStore: makeTableStore({ store: guardedStore, storage: throwing, limits: () => limits, journeyRunIds: async (s) => [s.runId] }),
         spec: fakeSpec, engine: fakeEngine, groupPolicy: fakePolicy, runVarsFor: async () => ({}), limits: () => limits,
-        getUser: async (id) => USERS[id] || null, hasPermission: async () => false,
+        getUser: async (id) => USERS[id] || null, hasPermissionInOrg: async () => false,
     }));
     try {
         const res = await own.call('POST', '/a1/table-preview', {

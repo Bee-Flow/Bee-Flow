@@ -147,6 +147,22 @@ test('replace writes the whole list, keeps unchanged rows, drops the rest', asyn
     assert.deepStrictEqual(rows, []);
 });
 
+test('a role check reads only shares for the viewer or one of their groups', async () => {
+    await seedAutomation('check');
+    const rows = await store.replaceSharesForAutomation('check', [
+        { principalType: 'user', principalId: 'vic', role: 'run' },
+        { principalType: 'group', principalId: 'g-fin', role: 'view' },
+        { principalType: 'group', principalId: 'g-ops', role: 'edit' },
+        { principalType: 'user', principalId: 'ed', role: 'edit' },
+    ], 'owner');
+    const mine = (userId, groupIds) => store.listSharesForAutomation('check', { userId, groupIds });
+    assert.deepEqual(await mine('vic', ['g-fin']), rows.slice(0, 2));
+    assert.deepEqual(await mine('vic', []), rows.slice(0, 1));
+    assert.deepEqual(await mine('nobody', ['ed']), []);
+    assert.deepEqual(await store.listSharesForAutomation('check'), rows);
+    await store.replaceSharesForAutomation('check', [], 'owner');
+});
+
 test('shared with me: direct and group shares, strongest role, owner named', async () => {
     await seedAutomation('s1', { updatedAt: '2026-09-02' });
     await seedAutomation('s2', { updatedAt: '2026-09-03' });

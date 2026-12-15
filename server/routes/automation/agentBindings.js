@@ -45,7 +45,7 @@ const BindingsBody = closedObject({
  *   userStore?: typeof import('../../stores/userStore'), // { getUser }
  *   agentAccess?: ReturnType<typeof import('../../core/agentRuntime/agentAccess').defaultAgentAccess>, // { buildCanModifyContext, canModifyAgent }
  *   getUser?: (id: string) => Promise<any>, // (id) => user row
- *   hasPermission?: (userId: string, permission: string, session?: any) => Promise<boolean> }} [overrides]  hasPermission: (userId, perm, session) => bool
+ *   hasPermissionInOrg?: (userId: string, permission: string, organizationId: string) => Promise<boolean> }} [overrides]  hasPermissionInOrg: (userId, perm, organizationId) => bool
  */
 function makeAgentBindingsRouter(overrides = {}) {
     const router = express.Router();
@@ -55,7 +55,7 @@ function makeAgentBindingsRouter(overrides = {}) {
         // The store's share rows are mapped one to one, so none is null.
         store: /** @type {NonNullable<Parameters<typeof makeAutomationAccess>[0]>['store']} */ (overrides.store),
         ...(overrides.getUser ? { getUser: overrides.getUser } : {}),
-        ...(overrides.hasPermission ? { hasPermission: overrides.hasPermission } : {}),
+        ...(overrides.hasPermissionInOrg ? { hasPermissionInOrg: overrides.hasPermissionInOrg } : {}),
     });
     // The binding module reads the caller's role itself; give it the same access
     // object this router guards with, so one set of overrides covers both.

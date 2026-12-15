@@ -72,8 +72,9 @@ mock(path.join(SERVER, 'stores/userStore'), {
     },
 });
 mock(path.join(SERVER, 'auth/permissions'), {
-    hasPermission: async (userId, permission, session) => {
-        calls.hasPermission.push({ userId, permission, session });
+    hasPermission: async () => true, // a role elsewhere, never sufficient
+    hasPermissionInOrg: async (userId, permission, orgId, session) => {
+        calls.hasPermission.push({ userId, permission, orgId, session });
         if (hasPermissionThrows) throw new Error('permission store unreachable');
         return permissionAnswer;
     },
@@ -175,6 +176,7 @@ test('GET /_runs/org asks for manage_automations by name, for the SESSION user',
     assert.equal(calls.hasPermission.length, 1);
     assert.equal(calls.hasPermission[0].permission, 'manage_automations');
     assert.equal(calls.hasPermission[0].userId, 'u1');
+    assert.equal(calls.hasPermission[0].orgId, 'org-1');
 });
 
 test('the organisation comes from the USER ROW, not from the session', async () => {
@@ -186,6 +188,17 @@ test('the organisation comes from the USER ROW, not from the session', async () 
     const res = await call(orgList, { session: { user: { id: 'u1', organizationId: 'org-stale', orgRole: 'org_admin' } } });
     assert.equal(res.statusCode, 200);
     assert.equal(calls.list[0].orgId, 'org-real');
+    assert.equal(calls.hasPermission[0].orgId, 'org-real');
+});
+
+test('neither org endpoint accepts a suspended account, even with a remembered admin flag', async () => {
+    reset();
+    userRow = { id: 'u1', organizationId: 'org-1', status: 'suspended' };
+    for (const handler of [orgList, orgFacets]) {
+        const res = await call(handler, { session: { user: { id: 'u1' }, isAdmin: true } });
+        assert.equal(res.statusCode, 403);
+    }
+    assert.equal(calls.list.length + calls.facets.length, 0);
 });
 
 test('no organisation is a refusal, never a scope over "org IS NULL"', async () => {

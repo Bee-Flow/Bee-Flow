@@ -77,7 +77,7 @@ const router = makeAiActRouter({
         getLastTestForAutomation: async (id) => state.runs[id]?.[0] || null,
     },
     getUser: async (id) => state.users[id] || null,
-    hasPermission: async () => false,
+    hasPermissionInOrg: async () => false,
     assessments: {
         getLatest: async (orgId, kind, id) => [...state.rows].reverse().find(r => r.organization_id === orgId && r.target_id === id) || null,
     },
