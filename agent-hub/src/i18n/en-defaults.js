@@ -48396,6 +48396,8 @@ const EN_DEFAULTS = {
     "studio_apps_step_document.hint_result_var": "The variable that gets the file, for a download, a preview or an e-mail attachment.",
     "studio_apps_step_document.hint_title": "Optional. The heading of the first page and the title of the file.",
     "studio_apps_step_document.label": "Make a PDF or Word file",
+    "studio_apps_step_fields.photo_details.label": "Include photo close-ups",
+    "studio_apps_step_fields.photo_details.hint": "For small print, add four overlapping views of the first large photo. Requires a vision model and Auto or Images mode. Extra images can increase cost.",
     "studio_apps_step_fields.context.add": "Add a source",
     "studio_apps_step_fields.context.hint": "Extra data the AI reads with the prompt, each under its own name, for example the conversation and the order lines. At most {max}.",
     "studio_apps_step_fields.context.label": "More context",

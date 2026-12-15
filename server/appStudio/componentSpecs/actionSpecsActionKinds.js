@@ -83,6 +83,7 @@ const AI_SOURCE_FIELDS = {
 };
 const AI_DOCUMENT_FIELDS = {
     documentMode: { type: 'enum', values: AI_DOCUMENT_MODES, default: 'auto' },
+    photoDetails: { type: 'boolean', since: 7, description: 'Four close-ups of the first large photo. Vision in auto or images mode. Off by default. May cost more.' },
     publicWebQueries: { type: 'binding', since: 7, description: 'Select public queries. With webSearch and sourceReport, bind up to six public strings. Only these queries may leave the app.' },
     sourceReport: { type: 'boolean', since: 7, description: 'Measure source coverage. Return {value, sourceReport} with file, context and web receipts.' },
 };

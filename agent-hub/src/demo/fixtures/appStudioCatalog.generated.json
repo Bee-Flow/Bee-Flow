@@ -3127,6 +3127,11 @@
                         ],
                         "default": "auto"
                     },
+                    "photoDetails": {
+                        "type": "boolean",
+                        "since": 7,
+                        "description": "Four close-ups of the first large photo. Vision in auto or images mode. Off by default. May cost more."
+                    },
                     "publicWebQueries": {
                         "type": "binding",
                         "since": 7,
@@ -3217,6 +3222,11 @@
                             "images"
                         ],
                         "default": "auto"
+                    },
+                    "photoDetails": {
+                        "type": "boolean",
+                        "since": 7,
+                        "description": "Four close-ups of the first large photo. Vision in auto or images mode. Off by default. May cost more."
                     },
                     "publicWebQueries": {
                         "type": "binding",
@@ -4033,6 +4043,11 @@
                         ],
                         "default": "auto"
                     },
+                    "photoDetails": {
+                        "type": "boolean",
+                        "since": 7,
+                        "description": "Four close-ups of the first large photo. Vision in auto or images mode. Off by default. May cost more."
+                    },
                     "publicWebQueries": {
                         "type": "binding",
                         "since": 7,
@@ -4138,6 +4153,11 @@
                             "images"
                         ],
                         "default": "auto"
+                    },
+                    "photoDetails": {
+                        "type": "boolean",
+                        "since": 7,
+                        "description": "Four close-ups of the first large photo. Vision in auto or images mode. Off by default. May cost more."
                     },
                     "publicWebQueries": {
                         "type": "binding",

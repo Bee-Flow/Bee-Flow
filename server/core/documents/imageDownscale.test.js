@@ -14,7 +14,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { downscaleClaudeMessages, MAX_IMAGE_BYTES, MAX_REQUEST_IMAGE_BYTES } = require('./imageDownscale');
+const { downscaleClaudeMessages, MAX_DIM, MAX_IMAGE_BYTES, MAX_REQUEST_IMAGE_BYTES } = require('./imageDownscale');
 
 let sharp = null;
 try { sharp = require('sharp'); } catch { /* covered by the skip below */ }
@@ -37,6 +37,24 @@ async function noisyPng(w, h) {
 function imageBlock(buf, mediaType = 'image/png') {
     return { type: 'image', source: { type: 'base64', media_type: mediaType, data: buf.toString('base64') } };
 }
+
+test('phone photos fit the full long edge after rotation, including a small sideways JPEG', { skip: !sharp && 'sharp unavailable' }, async () => {
+    for (const [width, height, orientation, expected] of [
+        [4032, 3024, 6, [1500, MAX_DIM]],
+        [4032, 2268, 8, [1125, MAX_DIM]],
+        [3024, 4032, 5, [MAX_DIM, 1500]],
+        [160, 120, 6, [120, 160]],
+        [4032, 3024, 1, [MAX_DIM, 1500]],
+    ]) {
+        const jpg = await sharp({ create: { width, height, channels: 3, background: '#2a7' } })
+            .withMetadata({ orientation }).jpeg().toBuffer();
+        const content = [imageBlock(jpg, 'image/jpeg')];
+        await downscaleClaudeMessages([{ role: 'user', content }]);
+        const meta = await sharp(Buffer.from(content[0].source.data, 'base64')).metadata();
+        assert.deepStrictEqual([meta.width, meta.height], expected, `EXIF ${orientation}`);
+        assert.ok(!meta.orientation || meta.orientation === 1);
+    }
+});
 
 test('a heavy PNG inside the dimension cap is still shrunk', { skip: !sharp && 'sharp unavailable' }, async () => {
     const png = await noisyPng(1900, 1900);   // under 2000px on both sides

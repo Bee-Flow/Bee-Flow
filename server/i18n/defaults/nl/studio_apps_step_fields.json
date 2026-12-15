@@ -1,5 +1,7 @@
 {
   "translations": {
+    "studio_apps_step_fields.photo_details.label": "Detailuitsneden van foto's meesturen",
+    "studio_apps_step_fields.photo_details.hint": "Voeg voor kleine tekst vier overlappende uitsneden van de eerste grote foto toe. Vereist een model dat afbeeldingen kan lezen en de stand Automatisch of Afbeeldingen. Extra afbeeldingen kunnen de kosten verhogen.",
     "studio_apps_step_fields.context.add": "Bron toevoegen",
     "studio_apps_step_fields.context.hint": "Extra gegevens die de AI naast de prompt leest, elk onder een eigen naam, bijvoorbeeld het gesprek en de orderregels. Hoogstens {max}.",
     "studio_apps_step_fields.context.label": "Meer context",
