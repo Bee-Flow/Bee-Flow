@@ -13,9 +13,9 @@ const { test, after } = require('node:test');
 const assert = require('node:assert');
 
 const h = require('../testUtils/routeHarness');
-const { coworkStoreOnPglite } = require('../stores/coworkStore.testkit');
+const { coworkOnEngine } = require('../core/cowork/coworkEngine.testkit');
 
-const { pg, store } = coworkStoreOnPglite();
+const { pg, store } = coworkOnEngine('u-setup');
 h.openGates();
 const api = h.serve('/api/cowork', require('./cowork'), { user: { id: 'u-setup', organizationId: null } });
 after(api.close);
