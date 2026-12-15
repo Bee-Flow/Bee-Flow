@@ -347,6 +347,27 @@ test('diagnosing a trigger takes no fields: one sent is refused by name before t
     assert.match(res.body.error, /Diagnosing a trigger does not take "provider"/);
 });
 
+test('Nextcloud diagnosis uses the owner’s app password identity, never an unrelated OAuth token', async t => {
+    const appEvent = { provider: 'nextcloud', event: 'notification.new' };
+    const definition = { trigger: { kind: 'app_event', appEvent } };
+    t.mock.method(automationStore, 'getAutomation', async () => ({ ...A1, definition }));
+    t.mock.method(automationStore, 'getSubscriptionsForAutomation', async () => [{ id: 's1', mode: 'poll', provider: appEvent.provider, eventType: appEvent.event }]);
+    t.mock.method(require('../../core/entitlements/entitlements'), 'hasCapability', async () => true);
+    t.mock.method(require('../../core/integrations/integrationTools'), 'resolveRuntimeAppGate', async () => ({
+        isAppOn: id => id === 'nextcloud-notifications', effectiveIntegrations: new Set(['nextcloud-notifications']),
+    }));
+    const { nextcloudAppIdentity } = require('../../core/integrations/nextcloudAppIdentity.mts');
+    const load = t.mock.method(require('../../automation/triggerBus'), 'loadSession', async id =>
+        nextcloudAppIdentity(id, { ...USERS.owner, appPassword: { encrypted: 'fixture' } }));
+    const diagnose = () => call('POST', '/a1/diagnose-trigger', { as: 'ed' });
+    const { body } = await diagnose();
+    assert.strictEqual(body.ok, true, JSON.stringify(body));
+    assert.deepStrictEqual(body.checks.find(c => c.name === 'auth_mode').detail, { source: 'app-password' });
+    load.mock.mockImplementation(async () => ({ accessToken: 'fixture', oauthProvider: 'google', _source: 'vault' }));
+    t.mock.method(userStore, 'getAppPassword', async () => null);
+    assert.strictEqual((await diagnose()).body.ok, false);
+});
+
 test('run controls distinguish reading, stopping an own run and promoting a first run', async () => {
     for (const [as, id, canAct, canConfirm, canOpenEditor] of [
         ['vic', 'run-owner', false, false, true],

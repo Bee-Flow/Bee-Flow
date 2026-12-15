@@ -67,16 +67,17 @@ router.post('/:id/diagnose-trigger', validate({ body: bodyOf({}, 'Diagnosing a t
         }
 
         // 2) Auth mode (observational — reports how NC tools authenticate)
-        /** @type {Record<string, any>|null} */
+        const ncClient = require('../../integrations/nextcloudClient');
         let session = null;
         try { session = await require('../../automation/triggerBus').loadSession(userId); } catch { session = null; }
-        const isConnector = !!(session && (session._source === 'connector' || session.connectorOrgId || session.user?.provider === 'nextcloud_connector'));
-        if (isConnector) {
-            checks.push({ name: 'auth_mode', status: 'ok', message: 'Connector identity present — NC tools route via the Bee Flow ExApp proxy.', detail: { source: /** @type {NonNullable<typeof session>} */ (session)._source || 'connector' } }); // isConnector holds only with a session
-        } else if (session && require('../../integrations/nextcloudClient').isNextcloudOAuthSession(session)) {
+        if (session && (session._source === 'connector' || ncClient.isConnectorSession(session))) {
+            checks.push({ name: 'auth_mode', status: 'ok', message: 'Connector identity present — NC tools route via the Bee Flow ExApp proxy.', detail: { source: session._source || 'connector' } });
+        } else if (session && ncClient.isNextcloudOAuthSession(session)) {
             checks.push({ name: 'auth_mode', status: 'ok', message: 'Nextcloud OAuth session found (bearer token).', detail: { source: session._source || 'oauth' } });
-        } else if (session?.accessToken) {
-            checks.push({ name: 'auth_mode', status: 'ok', message: 'Nextcloud session found.', detail: { source: session._source || 'session' } });
+        } else if (session?._source === 'app-password') {
+            checks.push({ name: 'auth_mode', status: 'ok', message: 'A Nextcloud app password is configured for offline runs.', detail: { source: session._source } });
+        } else if (session && await ncClient.isConnected(session, userId)) {
+            checks.push({ name: 'auth_mode', status: 'ok', message: 'A separate Nextcloud connection is configured for offline runs.' });
         } else {
             checks.push({ name: 'auth_mode', status: 'error', message: 'No Nextcloud credentials found for scheduled/offline runs.', detail: { remediation: 'Connect Nextcloud in Settings → Connections.' } });
         }
