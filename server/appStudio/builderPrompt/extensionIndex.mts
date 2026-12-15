@@ -134,6 +134,7 @@ export function renderExtensionEntry(item: ExtensionItem): string {
     const fallback = withNote(item.name, item.description);
     switch (item.family) {
         case 'componentTypes': return render.renderComponentEntry(item.name) || fallback;
+        case 'fileSteps':
         case 'stepKinds': return withNote(render.renderStepEntry(item.name) || item.name, item.description);
         case 'actionKinds': {
             const spec = (fullCatalogue().ACTION_SPECS as unknown as Record<string, { fields: Record<string, FieldSpec> } | undefined>)[item.name];

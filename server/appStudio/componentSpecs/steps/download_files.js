@@ -5,4 +5,4 @@ const { fileStep, files } = require('../fileTools');
 
 module.exports = fileStep('download_files', {
     ...files,
-}, 'Download one file or several files as a single ZIP. Source can be a zip_files or pdf_redact_regions handle or Studio file descriptors. Without source downloads the approved files in the queue. No upload is performed.');
+}, 'Save files. Download a single file or a ZIP. Pass a zip_files or pdf_redact_regions handle or Studio file descriptors as source. Omit source for approved copies in the queue.');

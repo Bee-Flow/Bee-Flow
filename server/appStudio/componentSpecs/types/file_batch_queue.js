@@ -4,7 +4,7 @@
 const { fileComponent } = require('../fileTools');
 
 module.exports = fileComponent('File queue',
-    'Search, select, cancel and retry files in a browser workspace. Shows per-file and overall progress. Use workspace to link a file_dropzone, pdf_redaction_editor and batch_process. onRowClick receives an id and position. ui.files.<workspace> has count, pending, ready, approved, failed, scans, cancelled, busy and selected.',
+    'Manage files. Search, select, cancel and retry items in a local queue. Shows per-file and overall progress. Use workspace to link a file_dropzone, pdf_redaction_editor and batch_process. onRowClick receives an id and position. ui.files.<workspace> has count, pending, ready, approved, failed, scans, cancelled, busy and selected.',
     {
         title: { type: 'string', maxLen: 120, default: null },
         allowRemove: { type: 'boolean', default: true },

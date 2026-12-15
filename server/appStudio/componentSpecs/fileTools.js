@@ -23,7 +23,7 @@ const files = {
 /** @param {string} kind @param {Record<string, unknown>} fields @param {string} description */
 function fileStep(kind, fields, description) {
     return {
-        kind, since: 7, side: 'client', childSlots: [], retrySafe: false, noLoop: true,
+        kind, since: 7, catalogFamily: 'fileSteps', side: 'client', childSlots: [], retrySafe: false, noLoop: true,
         policy: { click: 'browser', background: 'refuse', mailboxHook: 'refuse', unattended: 'refuse', mcpRun: 'skip', mcpDryRun: 'skip', public: 'browser', test: 'skip', egress: 'internal' },
         fields: {
             workspace, ...fields,

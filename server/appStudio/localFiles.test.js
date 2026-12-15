@@ -73,3 +73,18 @@ test('unsafe workspace names are rejected on both components and action steps', 
         assert.ok(errors.some(e => e.path.includes('steps') && e.path.includes('workspace')), name);
     }
 });
+
+test('the file step family preserves full named entries and rejected action hints', () => {
+    const { applyInspectCatalog } = require('./builderTools/inspectionTools');
+    const { addExtensionEntries } = require('./builderTools/extensionHints.mts');
+    const { extensions } = applyInspectCatalog({ family: 'fileSteps' });
+    const named = applyInspectCatalog({ extensions: steps });
+    for (const kind of steps) {
+        assert.match(extensions[kind], /workspace: string/);
+        assert.equal(extensions[kind], named.extensions[kind]);
+        const failure = { error: 'invalid' };
+        const action = { kind: 'sequence', steps: [{ kind }] };
+        addExtensionEntries('app_set_action', { action }, failure, {});
+        assert.ok(failure._fixHint.includes(extensions[kind]), kind);
+    }
+});

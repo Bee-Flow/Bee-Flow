@@ -44,7 +44,7 @@ function buildLookup(items: readonly ExtensionItem[]): Lookup {
     for (const item of items) {
         const field = item.key;
         if (item.family === 'componentTypes') lookup.types.set(item.name, item);
-        else if (item.family === 'stepKinds' || item.family === 'actionKinds' || item.family === 'bindingKinds') {
+        else if (item.family === 'stepKinds' || item.family === 'fileSteps' || item.family === 'actionKinds' || item.family === 'bindingKinds') {
             lookup.kinds.set(item.name, [...(lookup.kinds.get(item.name) || []), item]);
         } else if (item.ownerTable && field) {
             const owner = `${item.ownerTable}:${item.owner || ''}`;

@@ -36,7 +36,7 @@ export type TieredTables = Pick<SpecHub, 'COMPONENT_SPECS' | 'STYLE_KNOBS' | 'AC
 export const EXTENSION_FAMILIES = Object.freeze([
     'componentTypes', 'props', 'itemKeys', 'styleKnobs', 'enumValues',
     'screenKeys', 'sectionKeys', 'nodeKeys', 'themeKeys', 'designKeys', 'navKeys',
-    'stepKinds', 'stepFields', 'actionKinds', 'actionFields', 'bindingKinds', 'topLevelKeys', 'variableKeys', 'data',
+    'stepKinds', 'fileSteps', 'stepFields', 'actionKinds', 'actionFields', 'bindingKinds', 'topLevelKeys', 'variableKeys', 'data',
 ] as const);
 export type ExtensionFamily = typeof EXTENSION_FAMILIES[number];
 
@@ -75,7 +75,7 @@ const specs = nodeRequire('./componentSpecs.js') as SpecHub & {
     BINDING_KIND_DOCS: Record<string, { shape?: unknown; description?: unknown } | undefined>;
 };
 const { EXTENSION_STEP_ENTRIES } = nodeRequire('./componentSpecs/stepRegistry.js') as {
-    EXTENSION_STEP_ENTRIES: readonly { kind: string; description?: unknown }[];
+    EXTENSION_STEP_ENTRIES: readonly { kind: string; description?: unknown; catalogFamily?: unknown }[];
 };
 const dataVocabulary = nodeRequire('../core/dataEngine/dataModel/vocabulary.js') as Record<'FIELD_TYPES' | 'FILTER_OPS' | 'AGG_FNS' | 'DATE_BUCKETS', readonly string[]>;
 const { DATA_VOCABULARY_MARKS } = nodeRequire('../core/dataEngine/dataModel/vocabularySince.js') as { DATA_VOCABULARY_MARKS: Record<string, Record<string, Mark>> };
@@ -88,6 +88,8 @@ export interface CatalogueSource {
     definitionKeys?: readonly { key: string; since?: unknown; description?: unknown }[];
     /** A registry step kind's description: STEP_SPECS keeps only what the step executor reads. */
     stepDescriptions?: ReadonlyMap<string, string>;
+    /** File steps have their own inspection call so both families fit in full. */
+    fileSteps?: ReadonlySet<string>;
     /** componentSpecs/keyMarks.js: family → key → mark. */
     keyMarks?: Readonly<Record<string, Readonly<Record<string, Mark>> | undefined>>;
     /** core/dataEngine/dataModel/vocabularySince.js: family → word → mark. */
@@ -194,12 +196,13 @@ function fieldItems(table: 'component' | 'step' | 'action', owner: string, field
     }
 }
 
-function kindItems(table: 'step' | 'action', kinds: Record<string, KindSpec>, described: ReadonlyMap<string, string> | undefined, out: ExtensionItem[]): void {
+function kindItems(table: 'step' | 'action', kinds: Record<string, KindSpec>, source: CatalogueSource, out: ExtensionItem[]): void {
     for (const [kind, spec] of Object.entries(kinds)) {
         if (!spec || typeof spec !== 'object') continue;
         if (isExtensionSince(spec.since)) {
-            const description = text(spec.description) || described?.get(kind) || '';
-            out.push({ family: table === 'step' ? 'stepKinds' : 'actionKinds', name: kind, description });
+            const description = text(spec.description) || (table === 'step' && source.stepDescriptions?.get(kind)) || '';
+            const family = table === 'action' ? 'actionKinds' : source.fileSteps?.has(kind) ? 'fileSteps' : 'stepKinds';
+            out.push({ family, name: kind, description });
             continue;
         }
         fieldItems(table, kind, spec.fields, table === 'step' ? 'stepFields' : 'actionFields', `${table}.`, out);
@@ -233,8 +236,8 @@ function computeExtensions(source: CatalogueSource): ExtensionItem[] {
             out.push({ family: 'enumValues', name: `style.${knob}=${value}`, description: '', ownerTable: 'knob', key: knob, value });
         }
     }
-    kindItems('step', tables.STEP_SPECS as unknown as Record<string, KindSpec>, source.stepDescriptions, out);
-    kindItems('action', tables.ACTION_SPECS as unknown as Record<string, KindSpec>, undefined, out);
+    kindItems('step', tables.STEP_SPECS as unknown as Record<string, KindSpec>, source, out);
+    kindItems('action', tables.ACTION_SPECS as unknown as Record<string, KindSpec>, source, out);
     for (const [kind, since] of Object.entries(source.bindingKindSince || {})) {
         if (isExtensionSince(since)) out.push({ family: 'bindingKinds', name: kind, description: text(source.bindingKindDocs?.[kind]?.description) });
     }
@@ -289,6 +292,7 @@ function tiers(): { items: readonly ExtensionItem[]; base: TieredTables; full: T
             bindingKindSince: specs.BINDING_KIND_SINCE,
             bindingKindDocs: specs.BINDING_KIND_DOCS,
             definitionKeys: definitionKeys(),
+            fileSteps: new Set(EXTENSION_STEP_ENTRIES.filter(e => e.catalogFamily === 'fileSteps').map(e => e.kind)),
             stepDescriptions: new Map(EXTENSION_STEP_ENTRIES.map((e) => [e.kind, text(e.description)])),
             keyMarks: overlay?.keyMarks || specs.KEY_MARKS,
             dataMarks: overlay?.dataMarks || DATA_VOCABULARY_MARKS,

@@ -7,4 +7,4 @@ module.exports = fileStep('batch_process', {
     operation: { type: 'enum', values: ['review', 'ocr', 'cancel', 'retry', 'resume', 'select', 'clear'], default: 'review' },
     index: { type: 'binding', description: 'Zero-based queue position for select.' },
     ...detection,
-}, 'Process a local PDF batch, or control its queue. Review reads pages and suggests regions, ocr reads text, cancel stops remaining work, retry retries failures and resume continues cancelled files. Select changes the current item and clear asks before clearing. Processing runs serially and skips completed files. Returns queue counts.');
+}, 'Run a batch. Process collected PDFs one at a time and return counts. Use review to suggest regions or ocr to read pages. Cancel pending work, retry failures or resume cancelled files. Use select to change the current item and clear to ask before emptying the queue.');

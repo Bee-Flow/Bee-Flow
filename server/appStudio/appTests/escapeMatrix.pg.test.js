@@ -73,6 +73,12 @@ const SAMPLES = {
     close_modal: { step: () => ({ kind: 'close_modal', modalId: 'cmp_modal1' }) },
     reset_form: { step: () => ({ kind: 'reset_form', form: 'order' }) },
     download_file: { step: () => ({ kind: 'download_file', file: lit('file_escape') }) },
+    batch_process: { step: () => ({ kind: 'batch_process', operation: 'review', workspace: 'local' }) },
+    pdf_ocr: { step: () => ({ kind: 'pdf_ocr', shareText: true, resultVar: 'words' }) },
+    pdf_detect_regions: { step: () => ({ kind: 'pdf_detect_regions', terms: lit(['Sample']) }) },
+    pdf_redact_regions: { step: () => ({ kind: 'pdf_redact_regions', regions: lit([{ x: 0, y: 0, width: .3, height: .2 }]) }) },
+    zip_files: { step: () => ({ kind: 'zip_files', include: 'originals', resultVar: 'archive' }) },
+    download_files: { step: () => ({ kind: 'download_files', source: lit([{ fileId: 'file_escape' }]) }) },
     confirm: { step: () => ({ kind: 'confirm', message: 'Sure?' }) },
     set_variable: { step: () => structuredClone(NOTE) },
     refresh: { step: () => ({ kind: 'refresh', tableId: 'tbl_orders' }) },
@@ -150,7 +156,7 @@ function definition() {
         actions[actionIdOf(kind)] = { kind: 'sequence', steps: [sample.step()], ...(sample.server ? { runOn: 'server' } : {}) };
     }
     return {
-        schemaVersion: 6, meta: { name: 'Escape app' }, theme: {}, homeScreenId: 'scr_escape', aiBrowsing: { enabled: true },
+        schemaVersion: 7, meta: { name: 'Escape app' }, theme: {}, homeScreenId: 'scr_escape', aiBrowsing: { enabled: true },
         screens: [{ id: 'scr_escape', name: 'Home', sections: [{ id: 'sec_escape', children: [
             { id: 'cmp_form01', type: 'form', props: { name: 'order' }, children: [
                 { id: 'cmp_field1', type: 'input_number', props: { name: 'amount', label: 'Amount' } },
