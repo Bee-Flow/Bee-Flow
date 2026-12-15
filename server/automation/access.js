@@ -124,7 +124,7 @@ const NONE = Object.freeze({ role: null, via: null });
  */
 function makeAutomationAccess(overrides = {}) {
     const store = () => overrides.store || require('../stores/automationStore');
-    const getUser = overrides.getUser || ((id) => require('../stores/userStore').getUser(id));
+    const getUser = overrides.getUser || ((id) => require('../stores/userStore').getUser(id, { accessOnly: true }));
     const hasPermissionInOrg = overrides.hasPermissionInOrg
         || ((id, perm, orgId) => require('../auth/permissions').hasPermissionInOrg(id, perm, orgId));
 

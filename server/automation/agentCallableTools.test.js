@@ -417,7 +417,7 @@ test('caller mode: the real access check lets the owner and refuses an outsider'
     fakeStore.listSharesForAutomation = async () => [];
     const { makeAutomationAccess } = require('./access');
     const access = makeAutomationAccess({
-        store: fakeStore, hasPermission: async () => false,
+        store: fakeStore, hasPermissionInOrg: async () => false,
         getUser: async (id) => ({ id, organizationId: id === 'outsider' ? 'org_other' : 'org_1', groups: [] }),
     });
     const deps = { ...bindingDeps, automationAccess: access };
@@ -441,7 +441,7 @@ test('caller mode: the real access check refuses a view share and lets an edit o
     ];
     const { makeAutomationAccess } = require('./access');
     const access = makeAutomationAccess({
-        store: fakeStore, hasPermission: async () => false,
+        store: fakeStore, hasPermissionInOrg: async () => false,
         getUser: async (id) => ({ id, organizationId: 'org_1', groups: [] }),
     });
     const deps = { ...bindingDeps, automationAccess: access };

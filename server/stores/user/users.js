@@ -76,10 +76,11 @@ async function getAllUserAvatars() {
  * instead of the full-table scan above. Used by the monitoring endpoints,
  * which only ever need the handful of users appearing in the current page.
  */
-async function getUserAvatarsByIds(ids) {
+async function getUserAvatarsByIds(ids, { namesOnly = false } = {}) {
     const list = Array.from(new Set(ids || [])).filter(Boolean);
     if (list.length === 0) return [];
     await initDB();
+    if (namesOnly) return getAll('SELECT id, username, "displayName" FROM users WHERE id = ANY($1)', [list]);
     return getAll(`SELECT id, username, "displayName", "avatarType", avatar FROM users WHERE id = ANY($1)`, [list]);
 }
 
@@ -137,8 +138,16 @@ function userOfRow(u) {
     };
 }
 
-async function getUser(userId) {
+// The session, licence and sharing gates run on every request. Read the
+// current account each time, without moving a photo, keys or login records
+// from the database. These are also the identity fields a connector refreshes.
+async function getUser(userId, { accessOnly = false } = {}) {
     await initDB();
+    if (accessOnly) {
+        const member = await getOne(
+            'SELECT id, role, status, "organizationId", "orgRole", provider, groups FROM users WHERE id = $1', [userId]);
+        return member ? { ...member, groups: parseJSON(member.groups, []) } : null;
+    }
     const u = await getOne('SELECT * FROM users WHERE id = $1', [userId]);
     return u ? userOfRow(u) : null;
 }

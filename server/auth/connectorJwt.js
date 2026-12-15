@@ -204,7 +204,7 @@ async function _reuseCookieSession(req) {
     // SPA sits on the login form forever even though the connector is
     // sending valid headers.
     if (req.session?.isAuthenticated && req.session?.user?.id) {
-        const stillExists = await userStore.getUser(req.session.user.id).catch((err) => fallback('connectorJwt:session-user', err, null));
+        const stillExists = await userStore.getUser(req.session.user.id, { accessOnly: true }).catch((err) => fallback('connectorJwt:session-user', err, null));
         if (stillExists) {
             // Re-sync the mutable identity fields from the DB before reusing the
             // session. The embedded SPA lives in a long-lived Nextcloud iframe,

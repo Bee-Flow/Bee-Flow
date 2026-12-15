@@ -3,7 +3,7 @@
 
 const { run, getOne, getAll } = require('../../db');
 const { initDB } = require('./schema');
-const { dynamicUpdate, parseJSON } = require('./shared');
+const { dynamicUpdate, parseJSON, grantIds } = require('./shared');
 const log = require('../../telemetry/log');
 const { isMissingTable } = require('../../utils/isMissingTable');
 const { toImageLimits } = require('../../core/entitlements/imageLimit.mts');
@@ -17,8 +17,22 @@ async function getActiveGroupMemberships() {
         AND groups IS NOT NULL AND groups <> '[]' AND groups <> '' ORDER BY id`);
 }
 
-async function getAllGroups() {
+/** @param {{accessIds?: unknown}} [options] Only grants for the given memberships when resolving access. */
+async function getAllGroups(options = {}) {
     await initDB();
+    if (options && 'accessIds' in options) {
+        const ids = grantIds(options.accessIds);
+        if (!ids.length) return [];
+        const grants = await getAll(
+            `SELECT id, "organizationId", "orgRole", permissions, roles, granted_capabilities
+               FROM groups WHERE id = ANY($1::text[])`, [ids]);
+        return grants.map(g => ({
+            ...g,
+            permissions: parseJSON(g.permissions, []),
+            roles: parseJSON(g.roles, []),
+            granted_capabilities: parseJSON(g.granted_capabilities, []),
+        }));
+    }
     const rows = await getAll('SELECT * FROM groups');
     return rows.map(g => ({
         ...g,

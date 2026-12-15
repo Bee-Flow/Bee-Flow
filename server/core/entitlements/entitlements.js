@@ -520,7 +520,7 @@ async function resolveEntitlements(/** @type {import('./entitlementTypes').Entit
     if (!orgId && !isSuperAdmin(session, null)) {
         try {
             const u = (session?.user?.id === userId && session.user.organizationId)
-                ? session.user : await userStore().getUser(userId);
+                ? session.user : await userStore().getUser(userId, { accessOnly: true });
             orgId = u?.organizationId || null;
         } catch (err) { fallback('core/entitlements/entitlements:resolveEntitlements', err); /* genuine consumer / lookup failure → stay null */ }
     }
@@ -577,8 +577,8 @@ async function resolveEntitlements(/** @type {import('./entitlementTypes').Entit
         if (orgId) {
             try {
                 const user = session?.user?.id === userId && Array.isArray(session.user.groups)
-                    ? session.user : await userStore().getUser(userId);
-                allGroups = await userStore().getAllGroups();
+                    ? session.user : await userStore().getUser(userId, { accessOnly: true });
+                allGroups = await userStore().getAllGroups({ accessIds: parseGroupIds(user) });
                 groupGrant = buildGroupGrant({ orgId, user, ceiling: orgAvailable, allGroups });
             } catch (_) {
                 groupGrant = emptyKindSets();

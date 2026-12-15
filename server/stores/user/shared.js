@@ -37,4 +37,11 @@ function escapeLike(text) {
     return String(text).replace(/[\\%_]/g, '\\$&');
 }
 
-module.exports = { dynamicUpdate, parseJSON, escapeLike };
+// A malformed or empty membership must never broaden a grant query.
+/** @param {unknown} values */
+function grantIds(values) {
+    if (!Array.isArray(values)) return [];
+    return [...new Set(values.filter(id => typeof id === 'string' && id.length))];
+}
+
+module.exports = { dynamicUpdate, parseJSON, escapeLike, grantIds };

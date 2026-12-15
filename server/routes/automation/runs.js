@@ -307,7 +307,7 @@ const { makeRunRowDecorator, segmentCounts } = require('../../automation/runList
 const { fallback } = require('../../utils/bestEffort');
 const runRows = makeRunRowDecorator({
     store: automationStore,
-    getUsersByIds: (ids) => require('../../stores/userStore').getUserAvatarsByIds(ids),
+    getUsersByIds: (ids) => require('../../stores/userStore').getUserAvatarsByIds(ids, { namesOnly: true }),
 });
 
 router.get('/:id/runs', validate({ query: RunsQuery }), async (req, res) => {
@@ -426,7 +426,7 @@ async function resolveOrgRunViewer(req) {
     // Both reads are independently fail-closed: an unreadable user row is no
     // organisation, and a failed permission probe is no permission. Neither
     // may fall back to "carry on with what the session claims".
-    const user = await userStore.getUser(userId).catch((e) => fallback('routes/automation/runs:resolveOrgRunViewer', e, null));
+    const user = await userStore.getUser(userId, { accessOnly: true }).catch((e) => fallback('routes/automation/runs:resolveOrgRunViewer', e, null));
     const orgId = user?.organizationId || null;
     const mayReadOrg = !!orgId && isActiveAccount(user)
         && await hasPermissionInOrg(userId, 'manage_automations', orgId).catch(() => false);

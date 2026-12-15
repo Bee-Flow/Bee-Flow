@@ -83,7 +83,7 @@ async function getUserPermissions(userId, /** @type {import('../core/entitlement
     _metrics.recordCache('permissions', false);
 
     try {
-        const user = await userStore.getUser(userId);
+        const user = await userStore.getUser(userId, { accessOnly: true });
         if (!user) return ['page_chat']; // minimal fallback
 
         // Legacy: if user.role === 'admin', grant all
@@ -161,8 +161,11 @@ async function collectUserGrants(user) {
         if (!Array.isArray(groupIds)) groupIds = [];
     }
 
-    const allGroups = await userStore.getAllGroups();
-    const allRoles = await userStore.getAllRoles();
+    // Resolve grants in membership order as before. A request from a member
+    // of one group need not fetch every group's configuration in every tenant.
+    const allGroups = await userStore.getAllGroups({ accessIds: groupIds });
+    const roleIds = [user.role, ...allGroups.flatMap(g => Array.isArray(g?.roles) ? g.roles : [])];
+    const allRoles = await userStore.getAllRoles({ accessIds: roleIds });
 
     const { resolveOrgRolePermissions, getOrgRoleOverrides } = dep('orgRolePolicy');
     const ORG_ROLE_DEFAULTS = getOrgRolePermissions();
@@ -242,7 +245,7 @@ async function resolvePermissionsByOrg(userId, session = null) {
     if (session?.isAdmin) return HOLDS_EVERYWHERE;
     if (!userId) return HOLDS_NOWHERE;
     try {
-        const user = await userStore.getUser(userId);
+        const user = await userStore.getUser(userId, { accessOnly: true });
         if (!user) return HOLDS_NOWHERE;
         if (user.role === 'admin') return HOLDS_EVERYWHERE;
         const grants = await collectUserGrants(user);

@@ -3,13 +3,17 @@
 
 const { run, getOne, getAll } = require('../../db');
 const { initDB } = require('./schema');
-const { dynamicUpdate, parseJSON } = require('./shared');
+const { dynamicUpdate, parseJSON, grantIds } = require('./shared');
 const log = require('../../telemetry/log');
 
 // ── Roles ─────────────────────────────
-async function getAllRoles() {
+/** @param {{accessIds?: unknown}} [options] Only grants for the named roles when resolving access. */
+async function getAllRoles(options = {}) {
     await initDB();
-    const rows = await getAll('SELECT * FROM roles');
+    const ids = options && 'accessIds' in options ? grantIds(options.accessIds) : null;
+    if (ids && !ids.length) return [];
+    const rows = ids ? await getAll('SELECT id, permissions FROM roles WHERE id = ANY($1::text[])', [ids])
+        : await getAll('SELECT * FROM roles');
     return rows.map(r => ({ ...r, permissions: parseJSON(r.permissions, []) }));
 }
 
