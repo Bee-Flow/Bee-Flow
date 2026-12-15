@@ -33,7 +33,7 @@ const { sanitizeBag, flattenSteps, normalizeSequence } = require('../appStudio/a
 const { HEAVY_STEP_KINDS } = require('../appStudio/stepBudget.mts');
 const { HttpError } = require('../core/http/errors');
 
-/** @typedef {{ kind?: unknown, background?: unknown, runOn?: unknown, lockKey?: unknown, steps?: unknown }} RunAction  an action of the definition, as far as these routes read it */
+/** @typedef {{ kind?: unknown, background?: unknown, runOn?: unknown, lockKey?: unknown, recoverable?: unknown, steps?: unknown }} RunAction  an action of the definition, as far as these routes read it */
 /** @typedef {{ actions?: Record<string, RunAction>, [key: string]: unknown }} RunDef  the definition a request runs */
 /** @typedef {import('../appStudio/backgroundRunParts.mts').App & { definitionVersion?: number | null, publishedVersion?: number | null }} RunApp */
 
@@ -118,6 +118,11 @@ function hasLockKey(def, actionId) {
  * @param {Parameters<ReturnType<typeof backgroundRun>['lockHolderFor']>[0]} input
  */
 async function answerIfLocked(res, input) {
+    const actions = /** @type {RunDef} */ (input.def).actions;
+    if (actions?.[input.actionId]?.recoverable === true) {
+        res.status(409).json({ error: 'Start this action as a background job.', code: 'background_required' });
+        return true;
+    }
     const holder = await backgroundRun().lockHolderFor(input);
     if (!holder) return false;
     res.status(409).json({ error: backgroundRun().lockedMessage(holder, Date.now()), code: 'action_locked' });
@@ -259,7 +264,10 @@ function mountBackgroundRoutes(router, mw) {
     // The app and the job are gated BEFORE the body is looked at: a stranger reads 404, never what a token should look like.
     router.post('/:id/actions/jobs/:jobId/resume', mw.requireAuth, mw.actionRunLimiter, mw.jsonBody, mw.bodySizeGuard, validate({ params: R.JobParams }), gateOwnJob, validate({ body: R.ResumeBody }), /** @param {import('express').Request<{ id: string, jobId: string }>} req */ async (req, res) => {
         const { app, row } = /** @type {{ app: RunApp, row: import('../stores/studioAppData/actionRuns.mts').ActionRunRow }} */ (res.locals.ownJob);
-        const out = await backgroundRun().resumeBackgroundRun(row.id, { by: 'token', appId: app.id, userId: sessionUser(req).id, token: String(req.body.token), payload: req.body.payload });
+        const actor = { appId: app.id, userId: sessionUser(req).id };
+        const out = await backgroundRun().resumeBackgroundRun(row.id, req.body.checkpoint === true
+            ? { by: 'checkpoint', ...actor }
+            : { by: 'token', ...actor, token: String(req.body.token), payload: req.body.payload });
         if (!out.ok) {
             const refused = /** @type {{ status: number, code: string, error: string }} */ (out);
             throw new HttpError(refused.status, refused.code, refused.error);

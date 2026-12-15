@@ -134,7 +134,8 @@ const { fallback } = require('../utils/bestEffort');
 // Step kinds that cost what a /run costs (a full automation, a model call, a write into the
 // owner's storage envelope), the model calls among them, and the limiters per kind: one list
 // for this route and a background job (appStudio/stepBudget.mts, where the reasoning lives).
-const { HEAVY_STEP_KINDS, limitersForStepDef } = require('../appStudio/stepBudget.mts');
+const { stepAdmission, admitStep, endReportLimiter } = require('../appStudio/runLog/clickBudget.mts');
+const { HEAVY_STEP_KINDS } = require('../appStudio/stepBudget.mts');
 const { mountBackgroundRoutes, refuseLocked } = require('./studioAppBackground');
 // The run log of a browser run (package 8): the step envelope and the end report.
 const { loggedSignedInStep, logAutomationRun, signedInClick, endClickRun } = require('../appStudio/runLog/clickRuns.mts');
@@ -146,7 +147,7 @@ const { withUsageAttribution } = require('../appStudio/usageAttribution');
 // DEFINITION by index (never trusted from the body), must be a data-mutating
 // kind (client steps run in the browser and never reach here), and executes
 // acts-as-owner. Uniform 404 on an invisible app; generic errors otherwise.
-router.post('/:id/actions/:actionId/step', requireAuth, stepLimiter, jsonBody, bodySizeGuard, validate({ query: R.DraftQuery, body: R.StepBody }), /** @param {import('express').Request<{ id: string, actionId: string }>} req */ async (req, res) => {
+router.post('/:id/actions/:actionId/step', requireAuth, stepAdmission, jsonBody, bodySizeGuard, validate({ query: R.DraftQuery, body: R.StepBody }), /** @param {import('express').Request<{ id: string, actionId: string }>} req */ async (req, res) => {
     const userId = sessionUser(req).id;
     const actionId = req.params.actionId;
     const app = await loadVisibleApp(req, res);
@@ -202,18 +203,8 @@ router.post('/:id/actions/:actionId/step', requireAuth, stepLimiter, jsonBody, b
     // foreground): refused while a job holds the same key. Read only, before any budget is charged.
     if (await refuseLocked(req, res, { app, def, dataModel, actionId, role, isOwner })) return;
 
-    // The kind is only known once the step is resolved, so the heavy-step
-    // budget is charged here rather than as route middleware. Each limiter
-    // answers 429 itself when its bucket is empty (the Redis-backed path is
-    // asynchronous, so the check is awaited — BFSF-459). Model calls have their
-    // own bucket (an action loops them once per document), other heavy kinds the
-    // /run bucket; send_email is charged per minute and per day, file_intake and
-    // dataset_query on their own buckets (appStudio/stepBudget.mts).
-    // A bulk write (filter-mode update/delete, writeTo replaceWhere) costs a run, not a step
-    // (appStudio/bulkWritePolicy.mts).
-    for (const { limiter } of limitersForStepDef(step)) {
-        if (!(await limiter.check(req, res))) return;
-    }
+    const click = { app, actionId, userId, draft: isOwner && wantDraft, def, step, body: req.body, ownerActionId };
+    if (!(await admitStep(req, res, click))) return;
 
     const formValues = visibleFormValues(def, actionId, role, sanitizeBag(req.body?.formValues)); // without the fields this role does not see
     const vars = sanitizeBag(req.body?.vars);
@@ -290,7 +281,7 @@ router.post('/:id/actions/:actionId/step', requireAuth, stepLimiter, jsonBody, b
 // appStudio/runLog/clickRuns.mts): its verdict (an onError handler may have dealt with a
 // failing step; a declined confirm cancels). Same app gate as /step; only the caller's own
 // run of that key changes. No key: nothing to end (recorded: false).
-router.post('/:id/actions/:actionId/runs/end', requireAuth, stepLimiter, jsonBody, bodySizeGuard, validate({ query: R.DraftQuery, body: R.RunEndBody }), /** @param {import('express').Request<{ id: string, actionId: string }>} req */ async (req, res) => {
+router.post('/:id/actions/:actionId/runs/end', requireAuth, endReportLimiter, jsonBody, bodySizeGuard, validate({ query: R.DraftQuery, body: R.RunEndBody }), /** @param {import('express').Request<{ id: string, actionId: string }>} req */ async (req, res) => {
     const userId = sessionUser(req).id;
     const app = await loadVisibleApp(req, res);
     if (!app) return;

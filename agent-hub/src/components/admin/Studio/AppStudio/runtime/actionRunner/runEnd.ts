@@ -12,6 +12,7 @@ export interface RunTrack {
     runKey: string;
     /** Server steps sent; no step, no run row, no end report. */
     serverSteps: number;
+    budgetWaitMs?: number;
     /** An onError handler dealt with a failure. */
     handled: boolean;
 }

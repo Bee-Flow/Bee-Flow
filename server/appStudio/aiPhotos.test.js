@@ -79,9 +79,12 @@ test('full images and document pages take priority over optional views under bot
     assert.equal(batch.remaining, 2);
     assert.deepEqual(await batch.extra(Infinity), []);
     const tight = new VisionImages(5, true);
-    await tight.add([shot], shot.mimeType, 1);
+    const receipt = { sourceId: 'doc_a', index: 2, images: 1 };
+    const [label] = await tight.add([shot], shot.mimeType, 1, receipt);
+    assert.equal(label.text, '[doc_a] [Attachment 3, full image]');
     assert.deepEqual(await tight.extra(Buffer.byteLength(shot.base64, 'base64') + 1), []);
     assert.equal(tight.remaining, 4);
+    assert.equal(receipt.images, 1);
 });
 
 test('small, unreadable and animated images keep their original bytes without extra views', async () => {
@@ -121,15 +124,18 @@ test('both AI steps keep identically named photos in order and send the views in
     const app = { id: 'example', userId: 'owner' };
     const ctx = { viewerId: 'owner', role: 'owner', vars: {}, formValues: {} };
     const source = { kind: 'static', value: Array.from(files.keys(), fileId => ({ kind: 'studio_attachment', fileId, name: 'photo.jpg' })) };
-    const settings = { documentMode: 'images', photoDetails: true };
-    await aiGenerateStep(app, {}, { ...settings, attachments: source, prompt: 'Read the label.' }, ctx);
-    await aiExtractStep(app, {}, { ...settings, source, schema: [{ name: 'title', type: 'string' }] }, ctx);
-    for (const call of [generate, extract]) {
+    const settings = { documentMode: 'images', photoDetails: true, sourceReport: true };
+    const reply = await aiGenerateStep(app, {}, { ...settings, attachments: source, prompt: 'Read the label.' }, ctx);
+    const rows = await aiExtractStep(app, {}, { ...settings, source, schema: [{ name: 'title', type: 'string' }] }, ctx);
+    for (const [call, result] of [[generate, reply.result], [extract, rows.result]]) {
+        const { documents, selected, read, partial } = result.sourceReport;
+        assert.deepEqual([selected, read, partial], [3, 3, false]);
+        assert.deepEqual(documents.map(d => [d.fileId, d.images, d.pages]), [['400', 1, null], ['2100', 5, null], ['800', 1, null]]);
         assert.equal(call.mock.callCount(), 1);
         const { user } = call.mock.calls[0].arguments[2];
         const labels = user.flatMap((part, i) => part.type === 'image_url' ? [user[i - 1].text] : []);
         assert.equal(labels.length, 7);
-        assert.deepEqual(labels.slice(0, 3), [1, 2, 3].map(i => `[Attachment ${i}, full image]`));
-        assert.ok(labels.slice(3).every(label => label.includes('Attachment 2,') && label.includes('close-up')));
+        assert.deepEqual(labels.slice(0, 3), documents.map(d => `[${d.sourceId}] [Attachment ${d.index + 1}, full image]`));
+        assert.ok(labels.slice(3).every(label => label.startsWith(`[${documents[1].sourceId}] [Attachment 2,`) && label.includes('close-up')));
     }
 });

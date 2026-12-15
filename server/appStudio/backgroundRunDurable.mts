@@ -53,6 +53,7 @@ export type PausedRecord = {
 /** Who resumes a run: the wake job, server code that names what the run waits for, or the holder of its token. */
 export type ResumeBy =
     | { by: 'timer' }
+    | { by: 'checkpoint'; appId: string; userId: string }
     | { by: 'system'; waitKind: string; waitRef: string; payload?: unknown }
     | { by: 'token'; appId: string; userId: string; token: string; payload?: unknown };
 
@@ -168,6 +169,7 @@ export function readPausedRecord(state: unknown): PausedRecord | null {
 
 /** How the paused step ends for this resume. */
 export function resumeOutcome(how: ResumeBy, record: PausedRecord): ResumeOutcome {
+    if (how.by === 'checkpoint') return { result: record.wake.timeoutResult ?? null };
     if (how.by !== 'timer') return { result: how.payload ?? null };
     if (record.wake.expire) return { error: 'Nothing continued the run before its wait ended', code: 'pause_expired' };
     return { result: record.wake.timeoutResult ?? null };

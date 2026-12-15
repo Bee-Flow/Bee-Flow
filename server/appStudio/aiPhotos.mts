@@ -4,10 +4,12 @@
  * Optional close-ups come last, after every original has had its place.
  */
 import { encodedAs, MAX_CROP_INPUT_BYTES, MIME_OF, openRaster, stillImage } from '../core/media/imageCrop.mts';
+import type { receiptFor } from './aiSourceReport.mts';
 
 type Image = { mimeType: string; base64: string };
 type Block = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
-type Source = { bytes: Buffer; number: number; width: number; height: number };
+type Reference = { number: number; receipt?: ReturnType<typeof receiptFor> };
+type Source = Reference & { bytes: Buffer; width: number; height: number };
 
 const CORNERS = ['top left', 'top right', 'bottom left', 'bottom right'];
 const MAX_DETAIL_BYTES = 4 * 1024 * 1024;
@@ -16,6 +18,11 @@ const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 function imageBlock(photo: Image): Block {
     return { type: 'image_url', image_url: { url: `data:${photo.mimeType};base64,${photo.base64}` } };
+}
+
+function viewLabel(ref: Reference, view: string): Block {
+    const prefix = ref.receipt ? `[${ref.receipt.sourceId}] ` : '';
+    return { type: 'text', text: `${prefix}[Attachment ${ref.number}, ${view}]` };
 }
 
 /** Slight overlap keeps small print near either centre line together. */
@@ -33,7 +40,7 @@ async function closeUps(source: Source, budget: number): Promise<Block[]> {
             .flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer();
         budget -= data.length;
         if (budget < 0) return [];
-        out.push({ type: 'text', text: `[Attachment ${source.number}, ${corner} close-up. Overlaps adjacent views. Count objects only once.]` });
+        out.push(viewLabel(source, `${corner} close-up. Overlaps adjacent views. Count objects only once.`));
         out.push(imageBlock({ mimeType: 'image/jpeg', base64: data.toString('base64') }));
     }
     return out;
@@ -50,14 +57,14 @@ export class VisionImages {
         this.details = details;
     }
 
-    private async upright(photo: Image, number: number): Promise<Image> {
+    private async upright(photo: Image, ref: Reference): Promise<Image> {
         if (Buffer.byteLength(photo.base64, 'base64') > MAX_CROP_INPUT_BYTES) return photo;
         try {
             const bytes = Buffer.from(photo.base64, 'base64');
             const { input, width, height, format, orientation } = await stillImage(bytes);
             const upright = orientation === 1 ? null : await encodedAs(input, format).toBuffer();
             if (this.details && !this.source && Math.max(width, height) >= 2048) {
-                this.source = { bytes, number, width, height };
+                this.source = { ...ref, bytes, width, height };
             }
             return upright ? { mimeType: MIME_OF[format], base64: upright.toString('base64') } : photo;
         } catch {
@@ -66,14 +73,16 @@ export class VisionImages {
         }
     }
 
-    async add(images: Image[], mime: string, number: number): Promise<Block[]> {
+    async add(images: Image[], mime: string, number: number, receipt?: ReturnType<typeof receiptFor>): Promise<Block[]> {
         const blocks: Block[] = [];
+        // A selection that could not be redeemed still has a position in the report.
+        const ref = { number: receipt ? receipt.index + 1 : number, receipt };
         // Rendered PDF pages and drawing views already have their own legend.
         const photo = images.length === 1 && images[0].mimeType === mime && PHOTO_TYPES.has(mime);
         for (const image of images) {
             if (this.remaining <= 0) break;
-            const full = photo ? await this.upright(image, number) : image;
-            if (photo && this.details) blocks.push({ type: 'text', text: `[Attachment ${number}, full image]` });
+            const full = photo ? await this.upright(image, ref) : image;
+            if (photo && this.details) blocks.push(viewLabel(ref, 'full image'));
             this.bytes += Buffer.byteLength(full.base64, 'base64');
             this.remaining--;
             blocks.push(imageBlock(full));
@@ -86,7 +95,10 @@ export class VisionImages {
         if (!this.source || room <= 0 || this.remaining < CORNERS.length) return [];
         try {
             const views = await closeUps(this.source, room);
-            if (views.length) this.remaining -= CORNERS.length;
+            if (views.length) {
+                this.remaining -= CORNERS.length;
+                if (this.source.receipt) this.source.receipt.images += CORNERS.length;
+            }
             this.source = undefined;
             return views;
         } catch {

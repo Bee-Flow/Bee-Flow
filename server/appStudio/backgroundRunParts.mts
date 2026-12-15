@@ -88,6 +88,7 @@ export type JobView = {
         stepIndex: number | null; kind: string | null; executed: number; message: string | null; loop: { index: number; count: number } | null; waiting: string | null;
         /** A run on hold for an approval: who decides (await_approval). */
         waitingFor?: Obj;
+        retryAt?: number;
         /** What the running AI step does now: searching a table, or writing its answer (aiTableLookup.mts). */
         activity?: AiActivity | null;
     };
@@ -159,6 +160,7 @@ export function toJobView(row: ActionRunRow): JobView {
             kind: typeof p.kind === 'string' ? p.kind : null,
             executed: typeof p.executed === 'number' ? p.executed : 0,
             message: typeof p.message === 'string' ? p.message : null,
+            ...(row.status === 'running' && p.waiting === 'budget' && typeof p.retryAt === 'number' ? { retryAt: p.retryAt } : {}),
             loop, waiting: typeof p.waiting === 'string' ? p.waiting : null,
             ...(row.status === 'running' && aiActivityView(p.activity) ? { activity: aiActivityView(p.activity) } : {}),
             ...(row.status === 'paused' && isObject(p.waitingFor) ? { waitingFor: p.waitingFor } : {}),

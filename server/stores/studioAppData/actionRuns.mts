@@ -57,13 +57,13 @@ export type ActionRunRow = {
 export type InsertRun = {
     id: string; appId: string; ownerUserId: string; viewerUserId: string | null; actionId: string; origin: string;
     draft: boolean; definitionVersion: number | null; dryRun: boolean; lockKey: string | null; instanceId: string | null;
-    staleMs: number; triggerId?: string | null;
+    staleMs: number; triggerId?: string | null; recoverable?: boolean;
 };
 
 export type FinishRun = {
     status: Exclude<RunStatus, 'running' | 'paused'>; result?: unknown; vars?: Record<string, unknown> | null; effects?: unknown[] | null;
     error?: string | null; errorCode?: string | null; errorStep?: Record<string, unknown> | null; durationMs?: number | null;
-    stepCount?: number; truncated?: boolean; endedBy?: string | null;
+    stepCount?: number; truncated?: boolean; endedBy?: string | null; resumeSeq?: number;
 };
 
 const changed = (r: QueryResult): number => r.rowCount ?? r.affectedRows ?? 0;
@@ -103,9 +103,45 @@ const PAUSE_OUTLIVED = 'The run waited longer than runs are kept and was ended.'
 const PAUSE_ORPHANED = 'The run was on hold for someone whose account no longer exists and was ended.';
 /** A server run: a job row a process of ours walks (a background action, or a run a trigger started). */
 export const SERVER_RUN_ORIGINS: readonly string[] = Object.freeze(['background', 'trigger']);
-const SERVER_RUN = `origin IN ('background', 'trigger')`;
+/** One isolated test walker per app, in addition to the test twin's own lease. */
+export const TEST_JOB_LOCK = 'studio:isolated-test';
+const TEST_JOB = `origin = 'test' AND dry_run = TRUE AND lock_key = '${TEST_JOB_LOCK}'`;
+const SERVER_RUN = `(origin IN ('background', 'trigger') OR (${TEST_JOB}))`;
 /** A row that holds its lockKey: running, or on hold. */
 const HOLDS_LOCK = `status IN ('running', 'paused')`;
+
+// A saved result is a safe continuation. An in-flight step has an unknown
+// outcome, even when its worker died before it actually reached the provider.
+// Both keep the operation lock. Only the former offers a resume button.
+const SAVED = "paused_state->>'checkpoint' = 'saved'";
+const CHECKPOINT = "origin = 'background' AND lock_key IS NOT NULL AND cancel_requested = FALSE AND paused_state->>'checkpoint' IN ('saved','pending')";
+function interrupt(by: 'stale' | 'shutdown', reason: string): string {
+    return `UPDATE studio_app_action_runs SET
+        status = CASE WHEN ${CHECKPOINT} THEN 'paused' ELSE 'interrupted' END,
+        ended_at = CASE WHEN ${CHECKPOINT} THEN NULL ELSE NOW() END,
+        ended_by = CASE WHEN ${CHECKPOINT} THEN NULL ELSE '${by}' END,
+        paused_at = CASE WHEN ${CHECKPOINT} THEN NOW() ELSE paused_at END,
+        wait_kind = CASE WHEN ${CHECKPOINT} THEN CASE WHEN ${SAVED} THEN 'checkpoint' ELSE 'checkpoint_review' END ELSE wait_kind END,
+        instance_id = NULL,
+        error = CASE WHEN ${CHECKPOINT} AND NOT (${SAVED}) THEN 'The server stopped during a step. Check its result before starting another operation.' ELSE ${reason} END`;
+}
+
+/**
+ * The new running row has obtained the unique lock. Look back under that
+ * lock before launching a worker: a repeated start after a lost response
+ * must also reuse a job which finished between the two requests.
+ */
+async function previousRun(client: Queryable, r: InsertRun): Promise<ActionRunRow | null> {
+    if (!r.recoverable || !r.lockKey) return null;
+    const { rows } = await client.query(
+        `SELECT * FROM studio_app_action_runs WHERE app_id = $1 AND lock_key = $2 AND action_id = $3
+          AND draft = $4 AND origin = 'background' AND status NOT IN ('running', 'paused') ORDER BY started_at DESC LIMIT 1`,
+        [r.appId, r.lockKey, r.actionId, r.draft],
+    );
+    if (!rows[0]) return null;
+    await client.query('DELETE FROM studio_app_action_runs WHERE id = $1', [r.id]);
+    return toRun(rows[0]);
+}
 
 export function makeActionRunStore(db: RunDb, { ready = async () => {} }: { ready?: () => Promise<unknown> } = {}) {
     const paused = makePausedRunQueries(db, ready, toRun);
@@ -116,7 +152,7 @@ export function makeActionRunStore(db: RunDb, { ready = async () => {} }: { read
         return db.tx(async (client) => {
             if (r.lockKey) {
                 await client.query(
-                    `UPDATE studio_app_action_runs SET status = 'interrupted', ended_at = NOW(), ended_by = 'stale', error = $4
+                    `${interrupt('stale', '$4')}
                       WHERE app_id = $1 AND lock_key = $2 AND status = 'running' AND ${STALE('$3')}`,
                     [r.appId, r.lockKey, r.staleMs, RECLAIMED],
                 );
@@ -128,7 +164,10 @@ export function makeActionRunStore(db: RunDb, { ready = async () => {} }: { read
                  ON CONFLICT DO NOTHING RETURNING id`,
                 [r.id, r.appId, r.ownerUserId, r.viewerUserId, r.actionId, r.origin, r.draft, r.definitionVersion, r.dryRun, r.lockKey, r.instanceId, r.triggerId ?? null],
             );
-            if (ins.rows.length) return { ok: true as const };
+            if (ins.rows.length) {
+                const previous = await previousRun(client, r);
+                return previous ? { ok: false as const, holder: previous } : { ok: true as const };
+            }
             const { rows } = await client.query(
                 `SELECT * FROM studio_app_action_runs WHERE app_id = $1 AND lock_key = $2 AND ${HOLDS_LOCK} LIMIT 1`,
                 [r.appId, r.lockKey],
@@ -142,27 +181,48 @@ export function makeActionRunStore(db: RunDb, { ready = async () => {} }: { read
         await ready();
         const { rows } = await db.query(
             `SELECT COUNT(*)::int AS n FROM studio_app_action_runs
-              WHERE app_id = $1 AND status = 'running' AND origin = 'background' AND NOT (${STALE('$3')})
+              WHERE app_id = $1 AND status = 'running' AND (origin = 'background' OR (${TEST_JOB})) AND NOT (${STALE('$3')})
                 AND ($2::text IS NULL OR viewer_user_id = $2)`,
             [appId, viewerUserId ?? null, staleMs],
         );
         return Number(rows[0]?.n ?? 0);
     }
 
-    async function updateProgress(id: string, progress: Record<string, unknown>): Promise<void> {
+    /** Compare-and-set before and after each effect. A stale worker cannot advance a reclaimed run. */
+    async function checkpoint(id: string, resumeSeq: number, state: Record<string, unknown>): Promise<boolean> {
+        await ready();
+        return changed(await db.query(
+            `UPDATE studio_app_action_runs SET paused_state = $3::jsonb, last_activity_at = NOW()
+              WHERE id = $1 AND status = 'running' AND resume_seq = $2 AND cancel_requested = FALSE
+                AND origin = 'background' AND lock_key IS NOT NULL`,
+            [id, resumeSeq, JSON.stringify(state)],
+        )) > 0;
+    }
+
+    async function cancelTestJob(appId: string, id: string, userId: string): Promise<boolean> {
+        await ready();
+        return changed(await db.query(
+            `UPDATE studio_app_action_runs SET cancel_requested = TRUE
+              WHERE app_id = $1 AND id = $2 AND viewer_user_id = $3 AND owner_user_id = $3 AND status = 'running' AND ${TEST_JOB}`,
+            [appId, id, userId],
+        )) > 0;
+    }
+
+    async function updateProgress(id: string, progress: Record<string, unknown>, resumeSeq?: number): Promise<void> {
         await ready();
         await db.query(
-            `UPDATE studio_app_action_runs SET progress = $2::jsonb, last_activity_at = NOW() WHERE id = $1 AND status = 'running'`,
-            [id, JSON.stringify(progress)],
+            `UPDATE studio_app_action_runs SET progress = $2::jsonb, last_activity_at = NOW()
+              WHERE id = $1 AND status = 'running' AND ($3::int IS NULL OR resume_seq = $3)`,
+            [id, JSON.stringify(progress), resumeSeq ?? null],
         );
     }
 
-    async function heartbeat(ids: string[]): Promise<number> {
+    async function heartbeat(ids: string[], resumeSeq?: number): Promise<number> {
         if (!ids.length) return 0;
         await ready();
         return changed(await db.query(
-            `UPDATE studio_app_action_runs SET last_activity_at = NOW() WHERE id = ANY($1::text[]) AND status = 'running'`,
-            [ids],
+            `UPDATE studio_app_action_runs SET last_activity_at = NOW() WHERE id = ANY($1::text[]) AND status = 'running' AND ($2::int IS NULL OR resume_seq = $2)`,
+            [ids, resumeSeq ?? null],
         ));
     }
 
@@ -171,12 +231,12 @@ export function makeActionRunStore(db: RunDb, { ready = async () => {} }: { read
         await ready();
         return changed(await db.query(
             `UPDATE studio_app_action_runs
-                SET status = $2, result = $3::jsonb, vars = $4::jsonb, effects = $5::jsonb, error = $6, error_code = $7,
+                SET status = CASE WHEN cancel_requested AND ${TEST_JOB} THEN 'cancelled' ELSE $2 END, result = $3::jsonb, vars = $4::jsonb, effects = $5::jsonb, error = $6, error_code = $7,
                     error_step = $8::jsonb, duration_ms = $9, step_count = $10, truncated = $11, ended_by = $12,
-                    ended_at = NOW(), last_activity_at = NOW()
-              WHERE id = $1 AND status = 'running'`,
+                    ended_at = NOW(), last_activity_at = NOW(), paused_state = NULL
+              WHERE id = $1 AND status = 'running' AND ($13::int IS NULL OR resume_seq = $13)`,
             [id, f.status, toJson(f.result), toJson(f.vars), toJson(f.effects), f.error ?? null, f.errorCode ?? null,
-                toJson(f.errorStep), f.durationMs ?? null, f.stepCount ?? 0, f.truncated === true, f.endedBy ?? null],
+                toJson(f.errorStep), f.durationMs ?? null, f.stepCount ?? 0, f.truncated === true, f.endedBy ?? null, f.resumeSeq ?? null],
         )) > 0;
     }
 
@@ -206,7 +266,7 @@ export function makeActionRunStore(db: RunDb, { ready = async () => {} }: { read
         await ready();
         const { rows } = await db.query(
             `SELECT * FROM studio_app_action_runs
-              WHERE app_id = $1 AND lock_key = $2 AND (status = 'paused' OR (status = 'running' AND NOT (${STALE('$3')}))) LIMIT 1`,
+              WHERE app_id = $1 AND lock_key = $2 AND (status = 'paused' OR (status = 'running' AND (paused_state IS NOT NULL OR NOT (${STALE('$3')})))) LIMIT 1`,
             [appId, lockKey, staleMs],
         );
         return rows[0] ? toRun(rows[0]) : null;
@@ -216,22 +276,22 @@ export function makeActionRunStore(db: RunDb, { ready = async () => {} }: { read
     async function markStaleInterrupted(staleMs: number, limit = 200): Promise<number> {
         await ready();
         return changed(await db.query(
-            `UPDATE studio_app_action_runs SET status = 'interrupted', ended_at = NOW(), ended_by = 'stale', error = $3
+            `${interrupt('stale', '$3')}
               WHERE id IN (SELECT id FROM studio_app_action_runs
                             WHERE status = 'running' AND ${SERVER_RUN} AND ${STALE('$1')}
                             ORDER BY last_activity_at LIMIT $2)
-                AND status = 'running'`,
+                AND status = 'running' AND ${STALE('$1')}`,
             [staleMs, Math.max(1, Math.floor(limit)), RECLAIMED],
         ));
     }
 
-    async function markInterrupted(ids: string[], reason: string): Promise<number> {
+    async function markInterrupted(ids: string[], reason: string, resumeSeq?: number): Promise<number> {
         if (!ids.length) return 0;
         await ready();
         return changed(await db.query(
-            `UPDATE studio_app_action_runs SET status = 'interrupted', ended_at = NOW(), ended_by = 'shutdown', error = $2
-              WHERE id = ANY($1::text[]) AND status = 'running'`,
-            [ids, reason],
+            `${interrupt('shutdown', '$2')}
+              WHERE id = ANY($1::text[]) AND status = 'running' AND ($3::int IS NULL OR resume_seq = $3)`,
+            [ids, reason, resumeSeq ?? null],
         ));
     }
 
@@ -251,6 +311,10 @@ export function makeActionRunStore(db: RunDb, { ready = async () => {} }: { read
         // be resumed: it ends here and its state goes. So does a pause older than the retention.
         const ended = [
             ...await paused.endPauses(`viewer_user_id IS NULL`, [], PAUSE_ORPHANED, size),
+            ...await paused.endPauses(`wait_kind IN ('checkpoint','checkpoint_review')
+                AND (paused_state->>'recoveryMaxMs')::double precision > 0
+                AND paused_at < NOW() - make_interval(secs => (paused_state->>'recoveryMaxMs')::double precision / 1000)`,
+            [], PAUSE_OUTLIVED, size),
             ...(retentionDays > 0 ? await paused.endPauses(`started_at < NOW() - make_interval(days => $3::int)`, [retentionDays], PAUSE_OUTLIVED, size) : []),
         ];
         const expired = ended.length;
@@ -279,7 +343,7 @@ export function makeActionRunStore(db: RunDb, { ready = async () => {} }: { read
     }
 
     return {
-        insertRunningRun, countRunning, updateProgress, heartbeat, finishRun, getRun, listRunsForViewer, isLockHeld,
+        insertRunningRun, countRunning, checkpoint, cancelTestJob, updateProgress, heartbeat, finishRun, getRun, listRunsForViewer, isLockHeld,
         markStaleInterrupted, markInterrupted, pruneRuns, ...pausedQueries,
     };
 }

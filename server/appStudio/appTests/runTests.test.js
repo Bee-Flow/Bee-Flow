@@ -591,3 +591,26 @@ test('the flat shape refuses what it does not know too: a stray argument, a miss
     assert.deepEqual(both.values, { parts: 'scope' });
     assert.equal((await listTests({ appId: 'app_1' }, OWNER, deps())).tests.length, 0, 'nothing was stored');
 });
+
+test('one bounded suite of local code takes one admission, never one model charge per test', async () => {
+    setActions({ act_local: { kind: 'sequence', steps: [{ kind: 'code', code: 'return {ran:true};', resultVar: 'local' }] } });
+    for (let i = 0; i < 12; i++) {
+        const saved = await save({ actionId: 'act_local', name: `Local calculation ${i}`, expect: [{ path: 'vars.local.ran', op: 'is', value: true }] });
+        assert.ok(saved.ok, JSON.stringify(saved));
+    }
+    const first = await runAll({ tier: 'full' });
+    assert.ok(first.ok, JSON.stringify(first.tests[0]));
+    assert.equal(first.tests.length, 12);
+    assert.equal(executed.length, 12);
+    assert.equal(budgetCalls, 1);
+    const second = await runAll({ tier: 'full' });
+    assert.ok(second.ok);
+    assert.equal(budgetCalls, 2, 'admission belongs only to that round');
+    for (let i = 0; i < 8; i++) assert.ok(takeRunBudget(OWNER, Date.now(), 10));
+    const denied = await runAll({ tier: 'full' });
+    assert.equal(denied.ok, false);
+    assert.equal(budgetCalls, 3, 'a refusal bars every local execution in the same round');
+    assert.equal(executed.length, 24);
+    assert.ok(JSON.stringify(denied).includes('local code'));
+    assert.ok(!JSON.stringify(denied).includes('would call the model'));
+});

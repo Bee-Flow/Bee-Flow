@@ -38,7 +38,7 @@
   },
   "appStudio/actionExecutor/aiSteps.js": {
     "complexity": {
-      "count": 1
+      "count": 2
     },
     "max-lines-per-function": {
       "count": 1
@@ -252,11 +252,6 @@
     }
   },
   "appStudio/backgroundRunPolicy.mts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "appStudio/backgroundRunResume.mts": {
     "complexity": {
       "count": 1
     }

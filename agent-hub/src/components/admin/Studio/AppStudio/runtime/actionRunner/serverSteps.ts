@@ -3,6 +3,7 @@
  * dispatch, and ai_browse, which streams over its own SSE endpoint.
  */
 import { actionsUrl, postJson } from '@/api/actionHttp';
+import { postWhenAdmitted } from './stepAdmission';
 import { parseSseStream } from '../sseStream';
 import { BROWSE_STEP_DEADLINE_MS, STEP_DEADLINE_MS, quotaToast, readJson } from './core';
 import type { EffectObject, Translate, Vars } from './core';
@@ -151,13 +152,13 @@ export async function dispatchServerStep(ctx: RunnerContext, stepIndex: number |
     // wins when it has one. This is the backstop for the case where it does
     // not: a provider adapter that ignores timeoutMs would otherwise leave
     // the spinner up forever.
-    const res = await postStep(
-        `${actionsUrl(appId)}/${encodeURIComponent(st.actionId)}/step${qs}`,
-        stepBody(stepIndex, st, kind, wide),
-        STEP_DEADLINE_MS,
-        () => tr('studio_apps_runtime.actions.step_too_long', 'That took too long and was stopped. Try again, or with fewer documents.'),
-    );
-    const payload = await readJson(res);
+    const url = `${actionsUrl(appId)}/${encodeURIComponent(st.actionId)}/step${qs}`;
+    const body = stepBody(stepIndex, st, kind, wide);
+    const { res, payload } = await postWhenAdmitted(ctx, {
+        st, stepIndex, deadlineMs: STEP_DEADLINE_MS,
+        post: (remaining) => postStep(url, body, remaining,
+            () => tr('studio_apps_runtime.actions.step_too_long', 'That took too long and was stopped. Try again, or with fewer documents.')),
+    });
     throwOnFailure(res, payload, tr, draft);
     return payload && payload.result !== undefined ? payload.result : payload;
 }

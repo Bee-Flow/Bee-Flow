@@ -66,20 +66,32 @@ const TOAST_TONES = ['info', 'success', 'warning', 'danger'];
 // ---------------------------------------------------------------------------
 const AI_SCHEMA_FIELD_TYPES = ['string', 'number', 'boolean', 'date', 'array', 'object'];
 
-const AI_DOCUMENT_FIELDS = require('./aiDocumentFields');
+// How the step hands documents to the model.
+//   'auto'   — extracted text; page images only when the text layer fails;
+//              plus a native PDF document block when the provider takes one.
+//   'text'   — text only, never pictures. Cheap; right for a purchase order.
+//   'images' — FORCE page rendering even when the text layer is dense. A
+//              vector technical drawing has a rich text layer, so 'auto'
+//              never rasterises it and the model never sees the geometry —
+//              this mode exists for exactly that document.
+const AI_DOCUMENT_MODES = ['auto', 'text', 'images'];
+
+// Preserve the stored field order. On generate, attachments precedes documentMode.
+const AI_SOURCE_FIELDS = {
+    promptContext: { type: 'binding' },
+    contextSources: { type: 'contextSources' },
+};
+const AI_DOCUMENT_FIELDS = {
+    documentMode: { type: 'enum', values: AI_DOCUMENT_MODES, default: 'auto' },
+    photoDetails: { type: 'boolean', since: 6, description: 'Four close-ups of the first large photo. Vision in auto or images mode. Off by default. May cost more.' },
+    publicWebQueries: { type: 'binding', since: 6, description: 'Select public queries. With webSearch and sourceReport, bind up to six public strings. Only these queries may leave the app.' },
+    sourceReport: { type: 'boolean', since: 6, description: 'Measure source coverage. Return {value, sourceReport} with file, context and web receipts.' },
+};
 
 const AI_EXTRACT_FIELDS = require('./aiLookupTablesField').withAiLookupTables(require('./aiWebSearchField').withAiWebSearch(require('./aiReliabilityFields').withAiReliability({ // + temperature, checks, repairRounds, webSearch, lookupTables (v3)
     source: { type: 'binding', required: true },     // a File-upload input's value (descriptor or array)
     schema: { type: 'aiSchema', required: true },    // fields to extract per record/row
-    // Live rows appended to the extraction prompt. This is what lets one step
-    // read a drawing WHILE knowing the purchase order's quantities and the
-    // shop's operations vocabulary — the cross-document join.
-    promptContext: { type: 'binding' },
-    // ONE more source is never enough: an AI draft needs the conversation AND
-    // the order lines it is about, and a table can only be pointed at once.
-    // Each entry is labelled, so the model is told what it is reading instead
-    // of being handed two anonymous arrays and left to guess which is which.
-    contextSources: { type: 'contextSources' },
+    ...AI_SOURCE_FIELDS,
     ...AI_DOCUMENT_FIELDS,
     modelTier: { type: 'tierChoice', maxLen: 60 }, // tier name | formula/static binding (not a tier name → default, with a note)
     knowledgeBaseIds: { type: 'stringList' },
@@ -100,17 +112,10 @@ const AI_EXTRACT_FIELDS = require('./aiLookupTablesField').withAiLookupTables(re
 
 const AI_GENERATE_FIELDS = require('./aiLookupTablesField').withAiLookupTables(require('./aiWebSearchField').withAiWebSearch(require('./aiReliabilityFields').withAiReliability({ // + temperature, checks, repairRounds, webSearch, lookupTables (v3)
     prompt: { type: 'string', required: true, maxLen: LIMITS.MAX_AI_PROMPT_LEN },
-    // Live data appended to the prompt as context. Without it `prompt` is a
-    // fixed string, so an "AI draft" button has no ticket to draft ABOUT — point
-    // this at the open record or thread.
-    promptContext: { type: 'binding' },
-    // ONE more source is never enough: an AI draft needs the conversation AND
-    // the order lines it is about, and a table can only be pointed at once.
-    // Each entry is labelled, so the model is told what it is reading instead
-    // of being handed two anonymous arrays and left to guess which is which.
-    contextSources: { type: 'contextSources' },
+    ...AI_SOURCE_FIELDS,
     attachments: { type: 'binding' },                // optional File-upload input value(s)
     ...AI_DOCUMENT_FIELDS,
+    sourceBatches: { type: 'boolean', since: 6, description: 'Plan input batches. Group attachments and promptContext rows without a model call.' },
     output: { type: 'enum', values: ['text', 'structured'], default: 'text' },
     // Let the model write MARKDOWN and hand back HTML. Models are markedly
     // better at markdown than at hand-rolled HTML, and it costs far fewer

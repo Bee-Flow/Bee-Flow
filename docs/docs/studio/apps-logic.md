@@ -37,6 +37,7 @@ app schema version 6.
 
 The model sees the complete photos first. It then gets four overlapping views of the first
 eligible photo, labelled by attachment number and corner. The views show the same subject.
+When source reporting is enabled, the four views count as images of the same source.
 Use the full image for context and counts. Close-ups can make a scale easier to read, but a
 photo without a known reference cannot establish physical dimensions.
 

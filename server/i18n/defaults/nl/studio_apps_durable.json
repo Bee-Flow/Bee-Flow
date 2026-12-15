@@ -1,5 +1,7 @@
 {
   "translations": {
+    "studio_apps_durable.options.recover_hint": "Kies per opdracht een unieke sleutel. Dezelfde sleutel opent de bestaande uitvoering. Controleer een stap met een onbekende uitkomst voordat je opnieuw begint.",
+    "studio_apps_durable.options.recover_label": "Hervatten na een onderbreking toestaan",
     "studio_apps_durable.options.run_on_hint": "De pagina stuurt één verzoek en wacht op het resultaat, in plaats van de stappen één voor één te doen. De actie loopt dan ook door als de verbinding halverwege wegvalt. Navigatie en dialogen kunnen er geen deel van zijn; meldingen en verversingen verschijnen als de actie klaar is.",
     "studio_apps_durable.options.run_on_label": "De hele actie op de server uitvoeren",
     "studio_apps_durable.runs.cancel": "Run annuleren",

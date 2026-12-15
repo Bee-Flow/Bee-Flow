@@ -25,6 +25,8 @@ const { api } = h.routeUnderTest(test, '/api/public-app', () => {
                 { kind: 'kb_log_query', kbId: st('k'), resultVar: 'q' },
                 { kind: 'kb_log_review', kbId: st('k'), entryId: st('e'), status: st('reviewed') },
                 { kind: 'toast', message: 'x' },
+                { kind: 'ai_generate', prompt: 'Summarize', sourceReport: true },
+                { kind: 'ai_generate', prompt: 'Plan', sourceBatches: true },
             ] },
         },
     };
@@ -49,4 +51,8 @@ test('kb_log_query and kb_log_review are refused on a public app', async () => {
 test('a client-only step is stopped by the earlier server-kind gate, not by the KB log refusal', async () => {
     const res = await step(2);
     assert.strictEqual(res.status, 400, res.text);
+});
+
+test('anonymous viewers never receive source receipts or row plans', async () => {
+    for (const index of [3, 4]) assert.equal((await step(index)).status, 403);
 });

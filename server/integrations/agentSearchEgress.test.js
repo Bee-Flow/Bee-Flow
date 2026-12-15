@@ -61,3 +61,19 @@ test('read_url goes to the page reader, not the search provider, and still write
     assert.equal(d.rows.length, 1);
     assert.equal(d.rows[0].toolName, 'read_url');
 });
+
+test('structured receipts travel through the existing egress capture without appearing on its row', async () => {
+    const cards = [];
+    const egress = { ...EGRESS, onResults: (card) => cards.push(card) };
+    const d = deps(async (_name, _args, ctx) => {
+        ctx.onResults({ sources: [{ url: 'https://example.test/item', title: 'Sample' }] });
+        return 'public results';
+    });
+    const answer = await runAgentSearchWithEgress('agent_search', { query: 'items' }, egress, d);
+    assert.equal(answer, 'public results');
+    assert.equal(cards[0].sources[0].title, 'Sample');
+    assert.ok(!JSON.stringify(d.rows).includes('Sample'));
+    const failed = deps(async () => { throw new Error('private-response'); });
+    await assert.rejects(runAgentSearchWithEgress('agent_search', {}, egress, failed));
+    assert.equal(failed.rows[0].error, 'web_tool_failed');
+});

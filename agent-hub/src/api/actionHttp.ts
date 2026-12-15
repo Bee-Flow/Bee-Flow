@@ -3,6 +3,7 @@
  * /step and /step/stream POSTs, and an attachment download. The callers own
  * what a status or a body means; this module only speaks to the server.
  */
+import { apiFetch } from './typedRequest';
 import { API_BASE, authFetch } from '../utils/helpers';
 
 /** The base URL of one app's action routes. */
@@ -58,6 +59,8 @@ export interface JobProgress {
     loop: { index: number; count: number } | null;
     /** 'budget' while the job waits for the per-minute step budget; on a job on hold what it waits for ('timer', 'approval', 'resume'). */
     waiting: string | null;
+    /** Earliest retry of a pre-execution budget refusal (Unix milliseconds). */
+    retryAt?: number;
     /** A job on hold for an approval: who decides (the server's await_approval step). Display only. */
     waitingFor?: WaitingFor;
     /** What the running AI step does now: searching a table for some words, or writing its answer. */
@@ -106,4 +109,9 @@ export interface JobView {
 /** Cancel a job: a running one stops before its next step, one on hold ends at once. Answers the job. */
 export function cancelJob(appId: string | null, jobId: string): Promise<Response> {
     return authFetch(`${jobsUrl(appId, jobId)}/cancel`, { method: 'POST' });
+}
+
+/** Continue only from the last result the server committed. No caller-supplied payload. */
+export function resumeJob(appId: string, jobId: string): Promise<Response> {
+    return apiFetch('POST /api/studio-apps/{id}/actions/jobs/{jobId}/resume', { params: { id: appId, jobId }, body: { checkpoint: true } });
 }
