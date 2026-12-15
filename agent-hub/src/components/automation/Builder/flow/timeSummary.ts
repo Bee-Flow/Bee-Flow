@@ -14,6 +14,16 @@ export function durationLabel(n: number, unit: string, t: TFn) {
     }
 }
 
+export function formWaitDuration(seconds: number, t: TFn) {
+    if (seconds >= 86400 && seconds % 86400 === 0) return durationLabel(seconds / 86400, 'days', t);
+    const unit = waitUnitFor(seconds);
+    return durationLabel(seconds / WAIT_UNIT_FACTOR[unit], unit, t);
+}
+
+export function formWaitDefault(t: TFn) {
+    return t('automations.trigger_editors.wait_default_hint', 'Usually 1 hour. After approval, the workspace can allow more time.');
+}
+
 export function waitSummary(step: NodeStep, { t = english }: { t?: TFn } = {}) {
     const s = Number(step.seconds);
     if (!Number.isFinite(s) || s <= 0) return { muted: t('automation_canvas.no_wait', 'no wait set') };
@@ -22,7 +32,10 @@ export function waitSummary(step: NodeStep, { t = english }: { t?: TFn } = {}) {
 }
 
 export function approvalDeadline(step: NodeStep, { t = english }: { t?: TFn } = {}) {
-    const h = Number(step?.approval?.expiresInHours ?? step?.expiresInHours ?? 168);
+    return approvalDeadlineLabel(Number(step?.approval?.expiresInHours ?? step?.expiresInHours ?? 168), t);
+}
+
+export function approvalDeadlineLabel(h: number, t: TFn) {
     if (!Number.isFinite(h) || h <= 0) return t('automation_canvas.never', 'No deadline');
     return h % 24 ? durationLabel(h, 'hours', t) : durationLabel(h / 24, 'days', t);
 }

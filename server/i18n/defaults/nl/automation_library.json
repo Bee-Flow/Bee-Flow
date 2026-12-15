@@ -77,7 +77,6 @@
     "automation_library.line_colour": "Geef deze verbinding de kleur {colour}",
     "automation_library.line_display": "Geef verbindingen een kleur op basis van {mode}",
     "automation_library.lines": "Lijnen",
-    "automation_library.live_test": "Live test",
     "automation_library.manual": "Handmatig",
     "automation_library.manual_hint": "Start de automatisering zelf met een knop.",
     "automation_library.manual_summary": "Start met een knop",
@@ -164,6 +163,7 @@
     "automation_library.writes": "Voert een actie uit"
   },
   "sameAsEnglish": [
+    "automation_library.live_test",
     "automation_library.studio_app",
     "automation_library.webhook"
   ]

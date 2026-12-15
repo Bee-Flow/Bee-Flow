@@ -29,8 +29,9 @@
     "runs.rerun.running": "Opnieuw uitvoeren",
     "runs.tab.dry_chip": "Simulatie",
     "runs.tab.dry_detail": "simulatie zonder echte acties",
-    "runs.tab.live_chip": "Live test",
     "runs.tab.live_detail": "test met echte acties"
   },
-  "sameAsEnglish": []
+  "sameAsEnglish": [
+    "runs.tab.live_chip"
+  ]
 }

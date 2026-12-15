@@ -1,5 +1,6 @@
-import { Loader2, Sparkles, Undo2 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronDown, Loader2, Sparkles, Undo2 } from 'lucide-react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { deepEqual } from '@/utils/deepEqual';
 import useAutomationApi from '@/hooks/useAutomationApi';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import SegmentedControl from '@/components/shared/SegmentedControl';
@@ -59,7 +60,8 @@ interface DraftAnswer {
 interface DraftResult {
     count: number;
     notes: string | null;
-    before: FormDraft | null;
+    before: FormDraft;
+    applied: FormDraft;
 }
 
 function errorText(t: TranslateFn, err: DraftError | null | undefined) {
@@ -77,7 +79,7 @@ interface AiDraftPanelProps {
     seed?: string | null;
 }
 
-export default function AiDraftPanel({ form, onApply, seed = null }: AiDraftPanelProps) {
+function useFormSuggestions({ form, onApply, seed = null }: AiDraftPanelProps) {
     const { t } = useTranslation();
     const api = useAutomationApi();
     const blank = isBlankForm(form);
@@ -87,9 +89,16 @@ export default function AiDraftPanel({ form, onApply, seed = null }: AiDraftPane
     const [mode, setMode] = useState(blank ? 'create' : 'revise');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [result, setResult] = useState<DraftResult | null>(null); // { count, notes, before }
+    const [last, setResult] = useState<DraftResult | null>(null);
+    // Undo may only replace the draft we applied, never a subsequent manual edit.
+    const result = last && deepEqual(last.applied, form) ? last : null;
     const alive = useRef(true);
-    useEffect(() => () => { alive.current = false; }, []);
+    const latest = useRef(form);
+    useLayoutEffect(() => { latest.current = form; }, [form]);
+    useLayoutEffect(() => {
+        alive.current = true;
+        return () => { alive.current = false; };
+    }, []);
 
     const effectiveMode = blank ? 'create' : mode;
 
@@ -106,9 +115,12 @@ export default function AiDraftPanel({ form, onApply, seed = null }: AiDraftPane
             if (!alive.current) return;
             const next = res?.draft?.form;
             if (!next || !Array.isArray(next.fields)) throw Object.assign(new Error('unusable'), { code: 'ai_unusable' });
-            const before = form ? JSON.parse(JSON.stringify(form)) : null;
+            if (!deepEqual(latest.current, form)) {
+                setError(t('forms.ai.form_changed', 'The form changed while the draft was being prepared. Your edits are safe. Try again with the latest questions.'));
+                return;
+            }
             onApply(next);
-            setResult({ count: next.fields.length, notes: res?.draft?.notes || null, before });
+            setResult({ count: next.fields.length, notes: res?.draft?.notes || null, before: structuredClone(form), applied: next });
             // After a draft the form is no longer blank: the next ask is a change.
             setMode('revise');
             setText('');
@@ -134,72 +146,84 @@ export default function AiDraftPanel({ form, onApply, seed = null }: AiDraftPane
         setMode(isBlankForm(result.before) ? 'create' : 'revise');
     };
 
-    const isRevise = effectiveMode === 'revise';
+    return { t, blank, text, setText, mode, setMode, busy, error, setError, result, run, undo, isRevise: effectiveMode === 'revise' };
+}
+
+export default function AiDraftPanel(props: AiDraftPanelProps) {
+    const { t, blank, text, setText, mode, setMode, busy, error, setError, result, run, undo, isRevise } = useFormSuggestions(props);
+    const [expanded, setExpanded] = useState(blank || !!props.seed);
+    const id = useId();
     return (
-        <section className="rounded-xl border p-4 space-y-3 [border-color:var(--border-default)] [background:var(--bg-card)]" aria-labelledby="form-ai-title" data-testid="form-ai">
-            <div className="flex items-start gap-2">
-                <Sparkles className="w-4 h-4 mt-0.5 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                    <h3 id="form-ai-title" className="text-sm font-semibold text-[var(--text-primary)]">{t('forms.ai.title', 'Build it with AI')}</h3>
-                    <p className="text-xs mt-0.5 text-[var(--text-secondary)]">
-                        {isRevise
-                            ? t('forms.ai.intro_revise', 'Say what should change. The questions you keep stay as they are — and so do their answers.')
-                            : t('forms.ai.intro', 'Describe the form, or paste what it should be based on — an intake checklist, an e-mail, a policy. The questions are drafted below for you to review; nothing is saved until you save.')}
-                    </p>
-                </div>
-            </div>
-            {!blank && (
-                <SegmentedControl
-                    size="sm"
-                    ariaLabel={t('forms.ai.mode_label', 'What the AI does')}
-                    value={mode}
-                    onChange={(v) => { setMode(v); setError(null); }}
-                    options={[
-                        { value: 'revise', label: t('forms.ai.mode_revise', 'Change the current questions') },
-                        { value: 'create', label: t('forms.ai.mode_create', 'Start over from a description') },
-                    ]}
-                />
-            )}
-            <textarea
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); run(); } }}
-                rows={isRevise ? 2 : 5}
-                maxLength={12000}
-                placeholder={isRevise
-                    ? t('forms.ai.placeholder_revise', 'e.g. add a phone number, make the address optional, shorter labels')
-                    : t('forms.ai.placeholder', 'e.g. A vacation request: name, department, first and last day, a reason, and whether a colleague covers. Or paste the checklist the form should follow.')}
-                disabled={busy}
-                className="w-full px-3 py-2 rounded-lg text-sm border outline-none focus:ring-2 disabled:opacity-60 [background:var(--bg-primary)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
-                aria-label={t('forms.ai.title', 'Build it with AI')}
-                data-testid="form-ai-text"
-            />
-            <div className="flex flex-wrap items-center gap-2">
-                {error && <span role="alert" className="text-xs mr-auto text-[var(--error)]">{error}</span>}
-                {!error && result && (
-                    <span className="text-xs mr-auto text-[var(--success-ink)]" role="status" data-testid="form-ai-done">
-                        {nOf(t, 'forms.ai.done', result.count, '{count} question drafted — review it below, then Save.', '{count} questions drafted — review them below, then Save.')}
-                        {result.notes ? ` ${result.notes}` : ''}
-                    </span>
-                )}
-                {result?.before && (
-                    <button type="button" onClick={undo} disabled={busy} className={`${BTN} inline-flex items-center gap-1.5 [border-color:var(--border-subtle)] [color:var(--text-secondary)] [outline-color:var(--accent-primary)]`} data-testid="form-ai-undo">
-                        <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />{t('forms.ai.undo', 'Undo')}
-                    </button>
-                )}
-                <button
-                    type="button"
-                    onClick={() => run()}
-                    disabled={busy || !text.trim()}
-                    className={`${BTN} font-medium inline-flex items-center gap-1.5 ml-auto`}
-                    style={{ ...PRIMARY_ACTION_STYLE, borderColor: 'transparent', outlineColor: 'var(--accent-primary)' }}
-                    data-testid="form-ai-run"
-                >
-                    {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />}
-                    {busy
-                        ? t('forms.ai.running', 'Drafting…')
-                        : (isRevise ? t('forms.ai.run_revise', 'Change the questions') : t('forms.ai.run', 'Draft the questions'))}
+        <section className="rounded-xl border [border-color:var(--border-default)] [background:var(--bg-card)]" aria-labelledby={id} data-testid="form-ai">
+            <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                <button type="button" id={id} aria-expanded={expanded} aria-controls={`${id}-fields`}
+                    className="flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left hover:bg-[var(--bg-tertiary)] focus-visible:outline focus-visible:outline-[var(--accent-primary)]"
+                    onClick={() => setExpanded(v => !v)}>
+                    <Sparkles className="w-4 h-4 shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
+                    {t('forms.ai.title', 'Build it with AI')}
+                    {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                    <ChevronDown className={`ml-auto w-4 h-4 ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
                 </button>
+            </h3>
+            <div id={`${id}-fields`} hidden={!expanded} className="px-4 pb-4 space-y-3">
+                <p className="text-xs text-[var(--text-secondary)]">
+                    {isRevise
+                        ? t('forms.ai.intro_revise', 'Say what should change. The questions you keep stay as they are — and so do their answers.')
+                        : t('forms.ai.intro', 'Describe the form, or paste what it should be based on — an intake checklist, an e-mail, a policy. The questions are drafted below for you to review; nothing is saved until you save.')}
+                </p>
+                {!blank && (
+                    <SegmentedControl
+                        size="sm"
+                        ariaLabel={t('forms.ai.mode_label', 'What the AI does')}
+                        value={mode}
+                        onChange={(v) => { setMode(v); setError(null); }}
+                        options={[
+                            { value: 'revise', label: t('forms.ai.mode_revise', 'Change the current questions') },
+                            { value: 'create', label: t('forms.ai.mode_create', 'Start over from a description') },
+                        ]}
+                    />
+                )}
+                <textarea
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); run(); } }}
+                    rows={isRevise ? 2 : 5}
+                    maxLength={12000}
+                    placeholder={isRevise
+                        ? t('forms.ai.placeholder_revise', 'e.g. add a phone number, make the address optional, shorter labels')
+                        : t('forms.ai.placeholder', 'e.g. A vacation request: name, department, first and last day, a reason, and whether a colleague covers. Or paste the checklist the form should follow.')}
+                    disabled={busy}
+                    className="w-full px-3 py-2 rounded-lg text-sm border outline-none focus:ring-2 disabled:opacity-60 [background:var(--bg-primary)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
+                    aria-label={t('forms.ai.title', 'Build it with AI')}
+                    data-testid="form-ai-text"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                    {error && <span role="alert" className="text-xs mr-auto text-[var(--error)]">{error}</span>}
+                    {!error && result && (
+                        <span className="text-xs mr-auto text-[var(--success-ink)]" role="status" data-testid="form-ai-done">
+                            {nOf(t, 'forms.ai.done', result.count, '{count} question drafted — review it below, then Save.', '{count} questions drafted — review them below, then Save.')}
+                            {result.notes ? ` ${result.notes}` : ''}
+                        </span>
+                    )}
+                    {result?.before && (
+                        <button type="button" onClick={undo} disabled={busy} className={`${BTN} inline-flex items-center gap-1.5 [border-color:var(--border-subtle)] [color:var(--text-secondary)] [outline-color:var(--accent-primary)]`} data-testid="form-ai-undo">
+                            <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />{t('forms.ai.undo', 'Undo')}
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => run()}
+                        disabled={busy || !text.trim()}
+                        className={`${BTN} font-medium inline-flex items-center gap-1.5 ml-auto`}
+                        style={{ ...PRIMARY_ACTION_STYLE, borderColor: 'transparent', outlineColor: 'var(--accent-primary)' }}
+                        data-testid="form-ai-run"
+                    >
+                        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />}
+                        {busy
+                            ? t('forms.ai.running', 'Drafting…')
+                            : (isRevise ? t('forms.ai.run_revise', 'Change the questions') : t('forms.ai.run', 'Draft the questions'))}
+                    </button>
+                </div>
             </div>
         </section>
     );

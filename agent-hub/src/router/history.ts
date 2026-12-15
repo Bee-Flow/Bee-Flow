@@ -64,15 +64,28 @@ function publish(): void {
     for (const listener of listeners) listener();
 }
 
+// A browser can deliver popstate to window listeners in registration
+// order. Check an active editor before publishing, while it is still mounted.
+type TraversalGuard = (event: PopStateEvent) => boolean;
+let traversal: TraversalGuard | null = null;
+export function registerTraversalGuard(guard: TraversalGuard) {
+    traversal = guard;
+    return () => { if (traversal === guard) traversal = null; };
+}
+
+function onPopState(event: PopStateEvent): void {
+    if (!traversal || traversal(event)) publish();
+}
+
 export function subscribeLocation(listener: Listener): () => void {
     if (listeners.size === 0) {
-        window.addEventListener('popstate', publish);
+        window.addEventListener('popstate', onPopState);
         current = readLocation();
     }
     listeners.add(listener);
     return () => {
         listeners.delete(listener);
-        if (listeners.size === 0) window.removeEventListener('popstate', publish);
+        if (listeners.size === 0) window.removeEventListener('popstate', onPopState);
     };
 }
 

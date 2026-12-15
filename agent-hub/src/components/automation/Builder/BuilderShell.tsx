@@ -6,6 +6,7 @@ import BuildTab from './BuildTab';
 import BuilderLoading from './BuilderLoading';
 import { WebhookActions } from './webhooks/webhookContext';
 import { EditorQueue } from './EditorQueue';
+import useEditorNavigationGuard from '@/hooks/useEditorNavigationGuard';
 import DraftRecovery from './DraftRecovery';
 import CoworkOwnedNotice from './CoworkOwnedNotice';
 import { isEmptyDraft } from './emptyDraft';
@@ -26,6 +27,7 @@ import useFlowletActions from './useFlowletActions';
 import useFlowletScope from './useFlowletScope';
 import useManagedPart from './useManagedPart';
 import useNdvState from './useNdvState';
+import useEditorStepLink from './useEditorStepLink';
 import usePatternOrigin from './usePatternOrigin';
 import VersionsTab from './versions/VersionsTab';
 import { useOrgGroupsQuery } from '@/api/queries/orgGroups';
@@ -84,8 +86,10 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
      */
     const handleDismissFatal = useCallback(() => { setError(null); clearError(); }, [clearError]);
 
+    const editorStep = !initialRunId && (!initialTab || initialTab === 'build') ? initialRunStepId : null;
+    const runStep = editorStep ? null : initialRunStepId;
     const { tab, setTab, reportBuilderState, openRunInRuns } = useBuilderTabUrl({
-        initialTab, initialRunId, initialRunStepId, onBuilderStateChange,
+        initialTab, initialRunId, initialRunStepId: runStep, onBuilderStateChange,
     });
 
     const {
@@ -164,6 +168,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     const stepById = useCallback((id: string | null | undefined) => allSteps.find(s => s.id === id) || null, [allSteps]);
     const runStepById = useCallback((id: string) => (state.steps || []).find(s => s.stepId === id && !s.parentStepId) || null, [state.steps]);
 
+    useEditorStepLink(editorStep, tab === 'build' && !!effectiveDef, stepById, openNdv, reportBuilderState);
     useLayoutEffect(() => { stepByIdForAssistantRef.current = stepById; });
 
     const turnBaseRef = useRef(null);
@@ -299,8 +304,16 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
         cancelLabel: t('automation_canvas.leave_cancel', 'Keep editing'),
         destructive: true,
     });
+    const canLeave = useEditorNavigationGuard(target => {
+        if (!queue.hasChanges) return true;
+        // Switching views or opening a flowlet in the same editor keeps its queue mounted.
+        const id = state.automationId || automationId;
+        const root = id && `/app/studio/automations/${isStep ? 'steps/' : ''}${id}`;
+        if (root && target && (target.split('?')[0] === root || target.startsWith(`${root}/`))) return true;
+        return queue.canLeave(forceSaveNow, askLeave);
+    });
     const afterSave = (action: (() => void | Promise<void>) | null | undefined, leaving = false) => action && (async () => {
-        if (await queue.canLeave(forceSaveNow, leaving ? askLeave : undefined)) await action();
+        if (await (leaving ? canLeave() : queue.canLeave(forceSaveNow))) await action();
     });
     const headerProps = buildHeaderProps({
         serverAutomation: pendingTitle && serverAutomation ? { ...serverAutomation, title: pendingTitle } : serverAutomation,
@@ -367,7 +380,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
                 isStep,
                 active: tab === 'history',
                 initialRunId,
-                initialRunStepId,
+                initialRunStepId: runStep,
                 onRunStateChange: reportBuilderState,
                 onOpenEditor: (sid?: string | null) => { setTab('build'); if (sid) openNdv(sid); },
             })}

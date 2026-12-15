@@ -1,17 +1,9 @@
-import { durationLabel } from '../timeSummary';
-import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
+import { formWaitDefault, formWaitDuration } from '../timeSummary';
+import { useTranslation } from '@/hooks/useTranslation';
 import { ClipboardList, CheckCircle2, Clock } from 'lucide-react';
 import { nodeHelp, nodeTypeLabel } from '../nodeDefs';
 import StepNodeBase, { NodeChip } from './StepNodeBase';
 import type { StepNodeProps } from './nodeProps';
-
-/** 900 → "15 min", 3600 → "1 hour", 604800 → "7 days". */
-function humanWait(seconds: number | string | undefined, t: TranslateFn): string {
-    const s = Number(seconds) || 3600;
-    if (s < 60 || s % 60) return durationLabel(s, 'seconds', t);
-    if (s % 3600) return `${s / 60} min`;
-    return s % 86400 ? durationLabel(s / 3600, 'hours', t) : durationLabel(s / 86400, 'days', t);
-}
 
 /**
  * A further page of the automation's public form, shown on the SAME /f/<token>
@@ -31,7 +23,9 @@ export default function FormPageNode({ id, data }: StepNodeProps) {
     const sub = isEnding ? title : `${title} · ${fields.length === 1 ? t('automation_canvas.one_question', '1 question') : t('automation_canvas.questions', '{n} questions', { n: fields.length })}`;
 
     const badges = isEnding ? null : (
-        <NodeChip title={t('automation_canvas.form_wait', 'The automation waits up to {time} for the visitor to answer.', { time: humanWait(step.waitSeconds, t) })}>
+        <NodeChip title={Number(step.waitSeconds) > 0
+            ? t('automation_canvas.form_wait', 'The automation waits up to {time} for the visitor to answer.', { time: formWaitDuration(Number(step.waitSeconds), t) })
+            : formWaitDefault(t)}>
             <Clock size={10} />
         </NodeChip>
     );

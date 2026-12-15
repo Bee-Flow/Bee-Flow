@@ -564,13 +564,13 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
         kind: 'form',
         countKey: 'forms',
         category: 'build',
-        // The SAME gate as Automations and Datatables, because it mirrors the
-        // same mount: /api/automation is behind requireModule('automation') +
-        // requireLicenseFeature('automations'), and GET /forms carries no gate
-        // of its own. One entitlement, one lock, one hint.
+        // This Studio section combines the organisation's forms directory
+        // with creation and editing. The separate /app/forms directory
+        // for people filling one in does not require the builder.
         gate: ({ hasLicenseFeature, canUse, hasPermission }) =>
-            hasLicenseFeature('automations') && canUse('automations') && hasPermission('use_automations'),
-        permission: 'use_automations',
+            hasLicenseFeature('automations') && canUse('automations')
+            && hasPermission('use_forms') && hasPermission('use_automations'),
+        permission: ['use_forms', 'use_automations'],
         gateCapability: 'automations',
         lockOn: 'disable',
         // "New form" opens the section's own dialog (name + what happens

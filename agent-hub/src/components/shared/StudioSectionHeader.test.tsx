@@ -111,7 +111,9 @@ describe('StudioSectionHeader — back and rename', () => {
         const user = userEvent.setup();
         const onRename = vi.fn();
         renderHeader({ onRename });
+        expect(screen.getByRole('heading', { name: 'Offerte-kennis', level: 1 })).toBeTruthy();
         await user.click(screen.getByTestId('studio-section-title'));
+        expect(screen.getByRole('heading', { name: 'Offerte-kennis', level: 1 })).toBeTruthy();
         const input = screen.getByTestId('studio-section-title-input');
         expect((input as HTMLInputElement).value).toBe('Offerte-kennis');
         await user.clear(input);

@@ -2460,9 +2460,6 @@
     "complexity": {
       "count": 2
     },
-    "max-lines": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 2
     },
@@ -2502,9 +2499,6 @@
   "src/components/admin/Studio/Forms/form/AiDraftPanel.tsx": {
     "complexity": {
       "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/components/admin/Studio/Forms/form/FormAudienceCard.tsx": {

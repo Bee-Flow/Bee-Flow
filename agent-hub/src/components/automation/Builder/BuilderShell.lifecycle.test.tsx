@@ -37,6 +37,7 @@ vi.mock('./settings/AiActQuestionsDialog', () => ({ default: (p: any) => { aiAct
 vi.mock('./header/GoLiveDialog', () => ({ default: (p: any) => { goLive = p; return null; } }));
 
 import BuilderShellJsx from './BuilderShell';
+import { mayNavigate } from '@/utils/unsavedNavigation';
 import { queryWrapper } from '@/test/queryWrapper';
 import { authFetch } from '@/utils/helpers';
 
@@ -124,6 +125,17 @@ async function mountAutomation() {
 }
 
 describe('BuilderShell lifecycle (characterisation)', () => {
+    it('saves the latest visual change before the app shell may switch pages', async () => {
+        row.version = 3;
+        await mountAutomation();
+        await act(async () => { edit?.({ ...DEF, steps: [{ ...DEF.steps[0], prompt: 'Sidebar exit' }] }); });
+        expect(mayNavigate('/app/studio/automations/a1?view=runs')).toBe(true);
+        expect(calls.filter(c => c.method === 'PUT')).toHaveLength(0);
+        await act(async () => { expect(await mayNavigate('/app/studio/forms')).toBe(true); });
+        expect(row.definition.steps[0].prompt).toBe('Sidebar exit');
+        expect(calls.filter(c => c.method === 'PUT')).toHaveLength(1);
+    });
+
     it('Activate posts /activate and the header follows the answer; Pause posts /deactivate', async () => {
         await mountAutomation();
         expect(header.isActive).toBe(false);

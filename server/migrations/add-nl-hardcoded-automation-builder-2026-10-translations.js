@@ -33,7 +33,7 @@ const DATA = require(path.join(__dirname, 'data', 'hardcoded-automation-builder-
  * install that already ran this migration. Pinning the data's hash here makes
  * every data change a change to this file; the test fails until it is updated.
  */
-const DATA_SHA256 = 'a47bd8aacf7404acb838dbb4d89d63c3635009532234c24650b8a2bcede6a26d';
+const DATA_SHA256 = '6358fbf5bb2bbeeb87679f4a5352b041032d134c5d8f937cc3da4cb4a08950ca';
 
 const NL_TRANSLATIONS = Object.freeze({ ...DATA.translations });
 
@@ -46,27 +46,41 @@ const SAME_AS_ENGLISH = Object.freeze([...DATA.sameAsEnglish]);
  */
 function applyNl(merged) {
     let added = 0;
+    let reworded = 0;
+    // The test menu and schedule picker changed. Keep administrator overrides.
+    const previous = {
+        'automations.trigger_editors.manual_runs_only_when_you_click': 'Handmatig: draait alleen als je op Uitvoeren klikt',
+        'automations.trigger_editors.schedule_runs_on_a_timer': 'Schema: draait op een timer',
+    };
+    for (const [key, old] of Object.entries(previous)) {
+        if (merged[key] === old) {
+            merged[key] = NL_TRANSLATIONS[key];
+            reworded++;
+        }
+    }
     for (const [key, value] of Object.entries(NL_TRANSLATIONS)) {
         if (!merged[key]) {
             merged[key] = value;
             added++;
         }
     }
-    return { merged, added };
+    return { merged, added, reworded };
 }
 
 async function up() {
     const languageStore = require('../stores/languageStore');
     let added = 0;
+    let reworded = 0;
     await languageStore.mutateGUITranslations('nl', (/** @type {Record<string, string>} */ current) => {
         const result = applyNl(current);
         added = result.added;
+        reworded = result.reworded;
         return result.merged;
     });
-    if (added > 0) {
-        console.log(`[Migration] add-nl-hardcoded-automation-builder-2026-10-translations applied (+${added} keys)`);
+    if (added || reworded) {
+        console.log(`[Migration] add-nl-hardcoded-automation-builder-2026-10-translations applied (+${added} keys, ${reworded} reworded)`);
     }
-    return { added };
+    return { added, reworded };
 }
 
 module.exports = { up, applyNl, NL_TRANSLATIONS, SAME_AS_ENGLISH, DATA_SHA256 };

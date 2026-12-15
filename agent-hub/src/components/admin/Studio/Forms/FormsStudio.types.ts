@@ -75,7 +75,7 @@ export interface FormsHeaderProps {
     loading: boolean;
     creating: boolean;
     onRefresh: () => Promise<void>;
-    onCreate: () => void;
+    onCreate: (() => void) | null;
 }
 
 export interface FormsStudioProps {

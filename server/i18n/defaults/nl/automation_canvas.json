@@ -49,7 +49,6 @@
     "automation_canvas.editing_compact": "Stap {n} van {total} · Esc sluit",
     "automation_canvas.editor_denied": "Dit item is niet beschikbaar of je hebt geen toegang meer.",
     "automation_canvas.editor_offline": "Controleer je verbinding en probeer het opnieuw.",
-    "automation_canvas.editor_title": "Editor · {title}",
     "automation_canvas.empty": "leeg",
     "automation_canvas.empty_list": "nog geen lijst gekozen",
     "automation_canvas.empty_set": "Nog geen velden",
@@ -118,7 +117,6 @@
     "automation_canvas.inspect_previous": "Test van v{version} bekijken",
     "automation_canvas.inspect_result": "Open een stap om het resultaat te bekijken.",
     "automation_canvas.inspect_test": "Testresultaten bekijken",
-    "automation_canvas.item_one": "1 item",
     "automation_canvas.kb": "een kennisbank",
     "automation_canvas.kb_empty": "nog geen inhoud voor {name}",
     "automation_canvas.kb_save": "Opslaan in {name}",
@@ -355,7 +353,9 @@
     "automation_canvas.where": "waar {fields}"
   },
   "sameAsEnglish": [
+    "automation_canvas.editor_title",
     "automation_canvas.filter_count",
-    "automation_canvas.filter_tag"
+    "automation_canvas.filter_tag",
+    "automation_canvas.item_one"
   ]
 }

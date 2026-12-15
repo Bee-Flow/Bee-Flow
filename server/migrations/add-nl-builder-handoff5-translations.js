@@ -49,7 +49,7 @@ const DATA = require(path.join(__dirname, 'data', 'builder-handoff5-nl.json'));
  * install that already ran this migration. Pinning the data's hash here makes
  * every data change a change to this file; the test fails until it is updated.
  */
-const DATA_SHA256 = 'cf1b37be7415949397c292cd50f926fd5cd4b94a83102f80e1ced58e5153181d';
+const DATA_SHA256 = 'c33054c269ffa56bcfad5721653e07d477892333a27cdc7bab376705bb8a19e1';
 
 const NL_TRANSLATIONS = Object.freeze({ ...DATA.translations });
 
@@ -64,6 +64,9 @@ const SAME_AS_ENGLISH = Object.freeze([...DATA.sameAsEnglish]);
  * @type {Readonly<Record<string, { was: string }>>}
  */
 const NL_REWORDED = Object.freeze({
+    'automations.header.more_ways_to_run': { was: 'Meer manieren om te draaien' },
+    'automations.header.untitled': { was: 'Automation zonder naam' },
+    'automations.settings.next_runs': { was: 'Volgende keren: {list}' },
     'automations.step_error.nextcloud_no_access.cause': {
         was: 'Het account dat deze stap gebruikt kan {folder} niet openen. Deel de map met dat account, of kies een account dat hem wel kan openen.',
     },

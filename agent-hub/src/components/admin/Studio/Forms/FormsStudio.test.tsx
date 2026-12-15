@@ -57,7 +57,7 @@ const form = (over = {}) => ({
     submissions: 28,
     lastSeenAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
     createdAt: new Date().toISOString(),
-    mine: true,
+    mine: true, canManage: true,
     ...over,
 });
 
@@ -94,6 +94,10 @@ describe('publicFormPath — the token is a credential, so the path is checked',
         expect(publicFormPath({ url: 'javascript:alert(1)', id: 'tok' })).toBe('/f/tok');
         // …and with no id to fall back on there is simply no link.
         expect(publicFormPath({ url: 'https://evil.example/f/x' })).toBeNull();
+        expect(publicFormPath({ url: '/app/studio/forms' })).toBeNull();
+        expect(publicFormPath({ url: '/f/other', id: 'tok' })).toBe('/f/tok');
+        expect(publicFormPath({ url: '/f/valid-token_1' })).toBe('/f/valid-token_1');
+        expect(publicFormPath({ id: '../other' })).toBeNull();
         expect(publicFormPath({})).toBeNull();
         expect(publicFormPath(null)).toBeNull();
     });
@@ -103,6 +107,8 @@ describe('canOpenAutomation — TRUE, never "not false"', () => {
     it('opens only for the owner of the automation behind the form', () => {
         expect(canOpenAutomation(form({ mine: true }))).toBe(true);
         expect(canOpenAutomation(form({ mine: false }))).toBe(false);
+        expect(canOpenAutomation(form({ canManage: false }))).toBe(false);
+        expect(canOpenAutomation(form({ canManage: undefined }))).toBe(false);
         // The failure this pins: /api/automation/:id is still per-user, so an
         // absent or stringly-typed `mine` must not open a colleague's automation.
         expect(canOpenAutomation(form({ mine: undefined }))).toBe(false);
@@ -249,8 +255,49 @@ describe('<FormsStudio> — an empty list and a failed read are different screen
         expect(screen.getAllByTestId('form-row')).toHaveLength(2);
     });
 
+    it('a second start form opens its own step, never the primary form or the token', async () => {
+        const onNavigate = vi.fn();
+        const user = userEvent.setup();
+        listOrgForms.mockResolvedValue({ canBuild: true, forms: [
+            form({ id: 'd'.repeat(48), triggerStepId: 'second&from=bad', title: 'Second' }),
+            form(),
+        ] });
+        renderStudio({ onNavigate });
+        const titles = await screen.findAllByTestId('form-open');
+        await user.click(titles[0]);
+        expect(onNavigate).toHaveBeenLastCalledWith('studio/automations/au1?view=build&step=second%26from%3Dbad');
+        await user.click(screen.getByRole('button', { name: 'View this start step in the automation' }));
+        expect(onNavigate).toHaveBeenCalledTimes(2);
+        await user.click(titles[1]);
+        expect(onNavigate).toHaveBeenLastCalledWith('studio/forms/au1');
+        expect(screen.getByTestId('form-page-stub').getAttribute('data-form')).toBe('au1');
+        expect(JSON.stringify(onNavigate.mock.calls)).not.toContain(TOKEN);
+    });
+
+    it('a directory reader sees links and their answers without create or workflow editing controls', async () => {
+        listOrgForms.mockResolvedValue({ canBuild: false, forms: [form({
+            canManage: false, answers: { collecting: true, datatableId: 'tbl_a', grade: 'viewer', rowCount: 5 },
+        })] });
+        renderStudio({ initialFormId: 'new' });
+        await screen.findByTestId('forms-list');
+        expect(screen.getByTestId('form-answers')).toBeTruthy();
+        for (const id of ['forms-new', 'new-form-dialog', 'form-open-automation']) expect(screen.queryByTestId(id)).toBeNull();
+    });
+
+    it('withdrawal of access clears old links and author controls on refresh', async () => {
+        const user = userEvent.setup();
+        listOrgForms.mockResolvedValueOnce({ canBuild: true, forms: [form()] })
+            .mockRejectedValueOnce(Object.assign(new Error('Access revoked'), { status: 403 }));
+        renderStudio();
+        await screen.findByTestId('forms-list');
+        await user.click(screen.getByTestId('forms-refresh'));
+        await screen.findByText('Access revoked');
+        expect(screen.queryByTestId('forms-list')).toBeNull();
+        expect(screen.queryByTestId('forms-new')).toBeNull();
+    });
+
     it('an organisation with no forms gets the empty state and an honest 0', async () => {
-        listOrgForms.mockResolvedValue({ forms: [] });
+        listOrgForms.mockResolvedValue({ forms: [], canBuild: true });
         renderStudio();
         expect(await screen.findByText('No forms yet')).toBeTruthy();
         expect(screen.getByTestId('forms-count').textContent).toBe('0 forms');
@@ -259,7 +306,7 @@ describe('<FormsStudio> — an empty list and a failed read are different screen
 
     it('"New form" opens the dialog; "Collect answers in a table" creates a collecting form automation and lands on the Form page', async () => {
         const user = userEvent.setup();
-        listOrgForms.mockResolvedValue({ forms: [] });
+        listOrgForms.mockResolvedValue({ forms: [], canBuild: true });
         fetchMock.mockResolvedValue({ ok: true, json: async () => ({ automation: { id: 'au-form' }, answers: { datatableId: 'tbl_a', created: true } }) });
         const onNavigate = vi.fn();
         renderStudio({ onNavigate });
@@ -286,7 +333,7 @@ describe('<FormsStudio> — an empty list and a failed read are different screen
 
     it('a brief typed in the dialog is parked under the NEW form\'s id for its Questions tab — and only for a collecting form', async () => {
         const user = userEvent.setup();
-        listOrgForms.mockResolvedValue({ forms: [] });
+        listOrgForms.mockResolvedValue({ forms: [], canBuild: true });
         fetchMock.mockResolvedValue({ ok: true, json: async () => ({ automation: { id: 'au-form' } }) });
         const onNavigate = vi.fn();
         renderStudio({ onNavigate });
@@ -310,7 +357,7 @@ describe('<FormsStudio> — an empty list and a failed read are different screen
 
     it('"Form that starts an automation" creates the automation without a table and opens the builder', async () => {
         const user = userEvent.setup();
-        listOrgForms.mockResolvedValue({ forms: [] });
+        listOrgForms.mockResolvedValue({ forms: [], canBuild: true });
         fetchMock.mockResolvedValue({ ok: true, json: async () => ({ automation: { id: 'au-form' } }) });
         const onNavigate = vi.fn();
         renderStudio({ onNavigate });
@@ -326,7 +373,7 @@ describe('<FormsStudio> — an empty list and a failed read are different screen
 
     it('a refused create says so in the dialog instead of failing silently', async () => {
         const user = userEvent.setup();
-        listOrgForms.mockResolvedValue({ forms: [] });
+        listOrgForms.mockResolvedValue({ forms: [], canBuild: true });
         fetchMock.mockResolvedValue({ ok: false, status: 403, text: async () => 'feature_locked' });
         renderStudio();
         await user.click(await screen.findByTestId('forms-new'));
@@ -357,7 +404,7 @@ describe('the copy matches what the server actually allows', () => {
 
     it('public forms are still off on the server', () => {
         expect(serverSrc).toMatch(/const PUBLIC_FORMS_ENABLED = false;/);
-        expect(serverSrc).toMatch(/if \(!PUBLIC_FORMS_ENABLED\) router\.use\(requireAuth\)/);
+        expect(serverSrc).toMatch(/if \(!PUBLIC_FORMS_ENABLED\) router\.use\('\/form', requireAuth\)/);
     });
 
     it('…so nothing on this screen calls the address public', () => {
@@ -448,7 +495,7 @@ describe('<FormsStudio> — rows open the Form page by the automation id, by gra
 
     it('a form NEWER than the list (just created by the dialog) is looked up by itself and opens', async () => {
         // the list was fetched before the form existed
-        listOrgForms.mockResolvedValue({ forms: [] });
+        listOrgForms.mockResolvedValue({ forms: [], canBuild: true });
         getForm.mockResolvedValue({ form: form({ automationId: 'au-new', title: 'Fresh', answers: { collecting: true, datatableId: 'tbl_n', grade: 'owner', rowCount: 0 } }) });
         const onNavigate = vi.fn();
         renderStudio({ onNavigate, initialFormId: 'au-new', initialFormTab: 'questions' });

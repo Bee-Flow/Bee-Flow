@@ -1,12 +1,16 @@
 import { BarChart3, ClipboardList, ExternalLink, Link2, ListChecks, Loader2, Settings2, Share2, Workflow } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
+import useEditorNavigationGuard from '@/hooks/useEditorNavigationGuard';
 import AnswersDashboard from './answers/AnswersDashboard';
 import PendingChanges from './form/PendingChanges';
 import QuestionsTab from './form/QuestionsTab';
+import QuestionConflict from './form/QuestionConflict';
 import SettingsTab from './form/SettingsTab';
 import ShareTab from './form/ShareTab';
 import useFormDetail, { FormDraft } from './form/useFormDetail';
-import { formLiveness, publicFormPath, type FormListRow } from './FormsStudio';
+import { formLiveness, publicFormPath } from './formDirectory';
+import type { FormListRow } from './FormsStudio.types';
 import { useTranslation } from '@/hooks/useTranslation';
 import ManagedPartBanner from '@/components/shared/ManagedPartBanner';
 import StudioSectionHeader, { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
@@ -39,44 +43,60 @@ interface FormPageProps {
     onChanged?: (() => Promise<void>) | null;
 }
 
-export default function FormPage({ form, tab = null, onTab, onBack, onNavigate, user = null, onChanged = null }: FormPageProps) {
+function useFormNavigation({ saving, dirty, discard }: ReturnType<typeof useFormDetail>) {
     const { t } = useTranslation();
-    const mine = form?.mine === true;
-    const grade = form?.answers?.grade || null;
-    const allowed = mine ? TABS_OWNER : TABS_VIEWER;
-    const fallback = mine ? 'questions' : 'answers';
-    const [active, setActive] = useState(tab && allowed.includes(tab) ? tab : fallback);
-    useAdjustOnChange([tab], () => setActive(tab && allowed.includes(tab) ? tab : fallback));
-
-    const detailState = useFormDetail(form?.automationId);
-    const { detail, loading, error, reload, dirty } = detailState;
     const { confirm, confirmDialog } = useConfirm();
 
     // Leaving with unsaved questions asks first — on a tab switch here, and
     // on the browser's own leave.
     useEffect(() => {
-        if (!dirty) return undefined;
+        if (!dirty && !saving) return undefined;
         const handler = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
         window.addEventListener('beforeunload', handler);
         return () => window.removeEventListener('beforeunload', handler);
-    }, [dirty]);
+    }, [dirty, saving]);
 
+    const canLeave = useEditorNavigationGuard(() => {
+        if (saving) return false;
+        if (!dirty) return true;
+        return confirm({
+            title: t('forms.page.unsaved_title', 'Unsaved changes'),
+            description: t('forms.page.unsaved_body', 'The questions were changed and not saved. Leave and lose them?'),
+            confirmLabel: t('forms.page.unsaved_leave', 'Leave'),
+            cancelLabel: t('forms.page.unsaved_stay', 'Keep editing'),
+            destructive: true,
+        }).then(ok => {
+            // A local link immediately passes through the shell's guard too.
+            if (ok) flushSync(discard);
+            return !!ok;
+        });
+    });
+
+    return { canLeave, confirmDialog };
+}
+
+export default function FormPage({ form, tab = null, onTab, onBack, onNavigate, user = null, onChanged = null }: FormPageProps) {
+    const { t } = useTranslation();
+    const tabId = useId();
+    const detailState = useFormDetail(form?.automationId);
+    const { detail, loading, error, reload, dirty } = detailState;
+    const mine = form?.mine === true && form.canManage === true && detail?.canManage !== false;
+    const grade = form?.answers?.grade || null;
+    const allowed = mine ? TABS_OWNER : TABS_VIEWER;
+    const fallback = mine ? 'questions' : 'answers';
+    const [active, setActive] = useState(tab && allowed.includes(tab) ? tab : fallback);
+    useAdjustOnChange([tab, mine], () => setActive(tab && allowed.includes(tab) ? tab : fallback));
+
+    const { canLeave, confirmDialog } = useFormNavigation(detailState);
     const switchTab = useCallback(async (next: string) => {
-        if (next === active) return;
-        if (dirty) {
-            const ok = await confirm({
-                title: t('forms.page.unsaved_title', 'Unsaved changes'),
-                description: t('forms.page.unsaved_body', 'The questions were changed and not saved. Leave and lose them?'),
-                confirmLabel: t('forms.page.unsaved_leave', 'Leave'),
-                cancelLabel: t('forms.page.unsaved_stay', 'Keep editing'),
-                destructive: true,
-            });
-            if (!ok) return;
-            detailState.discard();
-        }
+        if (next === active || !await canLeave()) return;
         setActive(next);
         if (onTab) onTab(next);
-    }, [active, dirty, confirm, t, onTab, detailState]);
+    }, [active, canLeave, onTab]);
+
+    const leaveFor = async (path: string) => {
+        if (onNavigate && await canLeave()) onNavigate(path);
+    };
 
     const merged = (detail || form) as FormListRow;
     const title = merged?.title || t('forms.studio.untitled', 'Untitled form');
@@ -94,7 +114,7 @@ export default function FormPage({ form, tab = null, onTab, onBack, onNavigate, 
         return allowed.map(id => all[id]);
     }, [allowed, answersCount, t]);
 
-    const path = publicFormPath(merged);
+    const path = detail && publicFormPath(detail);
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const copyLink = useCallback(async () => {
         if (!path) return;
@@ -106,7 +126,7 @@ export default function FormPage({ form, tab = null, onTab, onBack, onNavigate, 
         }
     }, [origin, path, t]);
 
-    const rename = mine && detail?.definition && !detailState.readOnly ? async (next: string) => {
+    const rename = mine && detail?.definition && !detailState.readOnly && !dirty && !detailState.saving ? async (next: string) => {
         const name = String(next || '').trim();
         if (!name) return;
         try {
@@ -124,7 +144,7 @@ export default function FormPage({ form, tab = null, onTab, onBack, onNavigate, 
                 icon={ClipboardList}
                 title={title}
                 onRename={rename}
-                onBack={onBack}
+                onBack={async () => { if (await canLeave()) onBack(); }}
                 backLabel={t('forms.page.back', 'All forms')}
                 statusChip={chipLabel}
                 primary={path ? (
@@ -134,14 +154,14 @@ export default function FormPage({ form, tab = null, onTab, onBack, onNavigate, 
                 ) : null}
                 extras={(
                     <>
-                        {mine && <PendingChanges detail={detail} disabled={detailState.readOnly} onPublished={async () => { await reload({ keepDraft: true }); if (onChanged) onChanged(); }} />}
+                        {mine && <PendingChanges detail={detail} dirty={dirty} disabled={detailState.readOnly || detailState.saving} onPublished={async () => { await reload({ keepDraft: true }); if (onChanged) onChanged(); }} />}
                         {path && (
                             <a href={`${origin}${path}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border hover:bg-[var(--bg-tertiary)] border-[var(--border-subtle)] text-[var(--text-secondary)]" title={t('forms.page.open_new_tab', 'Open in a new tab')} data-testid="form-page-open">
                                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />{t('forms.page.open_form', 'Open the form')}
                             </a>
                         )}
-                        {mine && (
-                            <button type="button" onClick={() => onNavigate && onNavigate(`studio/automations/${form.automationId}`)} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border hover:bg-[var(--bg-tertiary)] border-[var(--border-subtle)] text-[var(--text-secondary)]" data-testid="form-page-open-automation">
+                        {mine && detail && (
+                            <button type="button" onClick={() => leaveFor(`studio/automations/${form.automationId}`)} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border hover:bg-[var(--bg-tertiary)] border-[var(--border-subtle)] text-[var(--text-secondary)]" data-testid="form-page-open-automation">
                                 <Workflow className="w-3.5 h-3.5" aria-hidden="true" />{t('forms.studio.open_automation', 'Open the automation')}
                             </button>
                         )}
@@ -156,53 +176,66 @@ export default function FormPage({ form, tab = null, onTab, onBack, onNavigate, 
             <div className="flex-1 overflow-y-auto">
                 <div className="mx-auto px-6 py-6 max-w-[900px]">
                     {detailState.managed && <ManagedPartBanner managed={detailState.managed} onNavigate={onNavigate} className="mb-5" />}
-                    <Tabs value={active} onChange={switchTab} items={tabs} size="sm" ariaLabel={t('forms.page.tabs_label', 'This form')} className="mb-5" />
-                    {loading && !detail && (
-                        <div className="flex items-center gap-2 py-8 text-xs text-[var(--text-tertiary)]" role="status">
-                            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />{t('forms.page.loading', 'Loading the form…')}
-                        </div>
-                    )}
-                    {error && !detail && (
-                        <p role="alert" className="text-xs text-[var(--error)]">{t('forms.page.load_failed', 'Could not load the form.')}</p>
-                    )}
-                    {active === 'questions' && detail && (
-                        <QuestionsTab
-                            detail={detail}
-                            draft={detailState.draft}
-                            setDraft={detailState.setDraft}
-                            dirty={dirty}
-                            save={async () => { await detailState.save(); toast.success(t('forms.page.saved', 'Saved.')); if (onChanged) onChanged(); }}
-                            discard={detailState.discard}
-                            saving={detailState.saving}
-                            saveError={detailState.saveError as { message?: string } | null}
-                            onNavigate={onNavigate}
-                            readOnly={detailState.readOnly}
-                        />
-                    )}
-                    {active === 'share' && detail && (
-                        <ShareTab detail={detail} canEdit={mine} onNavigate={onNavigate} onChanged={async () => { await reload({ keepDraft: true }); if (onChanged) onChanged(); }} />
-                    )}
-                    {active === 'answers' && (
-                        merged?.answers?.datatableId ? (
-                            <AnswersDashboard
-                                datatableId={merged.answers.datatableId}
-                                grade={grade}
-                                mine={mine}
-                                automationId={form.automationId}
-                                onNavigate={onNavigate}
-                                onCopyLink={path ? copyLink : null}
-                                testId="form-answers"
-                            />
-                        ) : (
-                            <div className="rounded-xl border p-6 text-center border-[var(--border-default)] bg-[var(--bg-card)]" data-testid="form-answers-none">
-                                <p className="text-sm font-semibold text-[var(--text-primary)]">{t('forms.answers.no_table_title', 'No answers table')}</p>
-                                <p className="text-xs mt-1 text-[var(--text-secondary)]">{t('forms.answers.no_table_body', 'This form starts an automation and does not collect answers in a table.')}</p>
+                    <Tabs idPrefix={tabId} value={active} onChange={switchTab} items={tabs} size="sm" ariaLabel={t('forms.page.tabs_label', 'This form')} className="mb-5" />
+                    <div role="tabpanel" id={`${tabId}-panel-${active}`} aria-labelledby={`${tabId}-tab-${active}`}>
+                        <h2 className="sr-only">{tabs.find(item => item.id === active)?.label}</h2>
+                        {loading && !detail && (
+                            <div className="flex items-center gap-2 py-8 text-xs text-[var(--text-tertiary)]" role="status">
+                                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />{t('forms.page.loading', 'Loading the form…')}
                             </div>
-                        )
-                    )}
-                    {active === 'settings' && detail && (
-                        <SettingsTab detail={detail} save={async (patch: FormDraft|null|undefined) => { await detailState.save(patch); if (onChanged) onChanged(); }} reload={async () => { await reload({ keepDraft: true }); if (onChanged) onChanged(); }} onNavigate={onNavigate} onBack={onBack} user={user} />
-                    )}
+                        )}
+                        {error && !detail && (
+                            <p role="alert" className="text-xs text-[var(--error)]">{t('forms.page.load_failed', 'Could not load the form.')}</p>
+                        )}
+                        {active === 'questions' && detail && (
+                            <QuestionsTab
+                                conflict={detailState.conflict && <QuestionConflict changes={detailState.conflict} resolve={detailState.resolve} />}
+                                detail={detail}
+                                draft={detailState.draft}
+                                setDraft={detailState.setDraft}
+                                dirty={dirty}
+                                save={async () => {
+                                    try {
+                                        await detailState.save();
+                                        toast.success(t('forms.page.saved', 'Saved.'));
+                                        if (onChanged) onChanged();
+                                    } catch {
+                                        // Keep the draft in place with the hook's error or comparison.
+                                        return;
+                                    }
+                                }}
+                                discard={detailState.discard}
+                                saving={detailState.saving}
+                                saveError={detailState.saveError as { message?: string } | null}
+                                onNavigate={leaveFor}
+                                readOnly={detailState.readOnly}
+                            />
+                        )}
+                        {active === 'share' && detail && (
+                            <ShareTab detail={detail} canEdit={mine} onNavigate={onNavigate} onChanged={async () => { await reload({ keepDraft: true }); if (onChanged) onChanged(); }} />
+                        )}
+                        {active === 'answers' && detail && (
+                            merged?.answers?.datatableId ? (
+                                <AnswersDashboard
+                                    datatableId={merged.answers.datatableId}
+                                    grade={grade}
+                                    mine={mine}
+                                    automationId={form.automationId}
+                                    onNavigate={onNavigate}
+                                    onCopyLink={path ? copyLink : null}
+                                    testId="form-answers"
+                                />
+                            ) : (
+                                <div className="rounded-xl border p-6 text-center border-[var(--border-default)] bg-[var(--bg-card)]" data-testid="form-answers-none">
+                                    <p className="text-sm font-semibold text-[var(--text-primary)]">{t('forms.answers.no_table_title', 'No answers table')}</p>
+                                    <p className="text-xs mt-1 text-[var(--text-secondary)]">{t('forms.answers.no_table_body', 'This form starts an automation and does not collect answers in a table.')}</p>
+                                </div>
+                            )
+                        )}
+                        {active === 'settings' && detail && (
+                            <SettingsTab detail={detail} managed={detailState.readOnly} save={async (patch: FormDraft|null|undefined) => { await detailState.save(patch); if (onChanged) onChanged(); }} reload={async () => { await reload({ keepDraft: true }); if (onChanged) onChanged(); }} onNavigate={onNavigate} onBack={onBack} user={user} />
+                        )}
+                    </div>
                 </div>
             </div>
             {confirmDialog}

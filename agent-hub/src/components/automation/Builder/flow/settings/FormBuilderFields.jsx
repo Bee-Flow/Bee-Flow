@@ -206,13 +206,13 @@ export default function FormBuilderFields({
 
     const addField = () => {
         const taken = new Set(fields.map(f => f.name));
-        const label = 'New question';
+        const label = t('automations.form_builder_fields.new_question', 'New question');
         setFields([...fields, { name: slugifyFieldName(label, taken), type: 'text', label, required: false, placeholder: '' }]);
         setOpenAt(fields.length, true);
     };
     const addFileField = (type) => {
         const taken = new Set(fields.map(f => f.name));
-        const label = type === 'notebook' ? 'Open in Notebooks' : 'Download';
+        const label = type === 'notebook' ? t('automations.form_builder_fields.type_notebook', 'Open in Notebooks') : t('automations.form_builder_fields.download_label', 'Download');
         setFields([...fields, { name: slugifyFieldName(label, taken), type, label, fileId: '' }]);
     };
     const addInfoField = () => {
@@ -274,7 +274,7 @@ export default function FormBuilderFields({
     );
 
     const varsHint = allowVariables
-        ? ' Drag a value from the Input panel (or use the {} button) to drop in something from an earlier step.'
+        ? ` ${t('automations.form_builder_fields.vars_tip', 'Drag a value from the Input panel or use the {} button to insert data from an earlier step.')}`
         : '';
 
     // The live preview, once. Two very different presentations of the SAME
@@ -306,7 +306,7 @@ export default function FormBuilderFields({
                     ? 'flex items-center gap-1.5 text-[12px] font-medium text-[var(--accent)] hover:opacity-80 px-1 py-0.5 rounded transition'
                     : 'flex items-center gap-1 text-[11px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] px-1 py-0.5 rounded transition'}
             >
-                <Eye size={onTestSubmit ? 13 : 12} /> {showPreview ? 'Hide preview' : 'Preview the form'}
+                <Eye size={onTestSubmit ? 13 : 12} /> {showPreview ? t('automations.form_builder_fields.hide_preview', 'Hide preview') : t('automations.form_builder_fields.preview', 'Preview the form')}
             </button>
             {showPreview && (
                 <div className="mt-2 p-3 rounded-md border border-[var(--border-default)] bg-[var(--bg-primary)] relative isolate overflow-hidden [contain:paint]" data-testid="form-preview">
@@ -347,14 +347,14 @@ export default function FormBuilderFields({
                     <Maximize2 size={13} /> {t('automations.form_builder_fields.open_form_editor', 'Open form editor')}
                 </button>
             )}
-            <FormRow label={isEnding ? 'Heading' : 'Form title'} hint={allowVariables ? varsHint.trim() : null}>
-                {textSlot({ slot: 'title', placeholder: isEnding ? 'All done' : 'Get in touch' })}
+            <FormRow label={isEnding ? t('automations.form_builder_fields.heading', 'Heading') : t('automations.form_builder_fields.form_title', 'Form title')} hint={allowVariables ? varsHint.trim() : null}>
+                {textSlot({ slot: 'title', placeholder: isEnding ? t('automations.form_builder_fields.title_done', 'All done') : t('automations.form_builder_fields.title_start', 'Get in touch') })}
             </FormRow>
             <FormRow
-                label={isEnding ? 'Message' : 'Intro text'}
+                label={isEnding ? t('automations.form_builder_fields.message', 'Message') : t('automations.form_builder_fields.intro_text', 'Intro text')}
                 hint={isEnding
-                    ? `Tell the visitor what happened.${varsHint || ' Use {{steps.…}} to show what the automation did — it is filled in when the page is shown.'}`
-                    : `Shown under the title. Optional.${varsHint}`}
+                    ? `${t('automations.form_builder_fields.ending_tip', 'Tell the visitor what happened.')}${varsHint}`
+                    : `${t('automations.form_builder_fields.intro_tip', 'Optional text shown under the title.')}${varsHint}`}
             >
                 {textSlot({ slot: 'description', rows: isEnding ? 4 : 2 })}
             </FormRow>
@@ -408,7 +408,7 @@ export default function FormBuilderFields({
                         <AddButton onClick={addInfoField}>{t('automations.form_wizard.add_a_text_block', 'Add a text block')}</AddButton>
                     </div>
 
-                    <FormRow label={t('automations.form_builder_fields.thank_you_message', 'Thank-you message')} hint={`Replaces the form after a successful submission.${varsHint}`}>
+                    <FormRow label={t('automations.form_builder_fields.thank_you_message', 'Thank-you message')} hint={`${t('automations.form_builder_fields.thanks_tip', 'Replaces the form after a successful submission.')}${varsHint}`}>
                         {textSlot({ slot: 'successMessage', rows: 2 })}
                     </FormRow>
                 </>
@@ -467,7 +467,7 @@ export default function FormBuilderFields({
                 canInherit={bindingBase !== 'trigger.output'}
                 isEnding={isEnding}
                 onChange={patch}
-                buttonText={isEnding ? null : textSlot({ slot: 'submitLabel', placeholder: 'Submit' })}
+                buttonText={isEnding ? null : textSlot({ slot: 'submitLabel', ariaLabel: t('automations.form_builder_fields.button_text', 'Button text'), placeholder: t('automations.form_builder_fields.submit_label', 'Submit') })}
                 onStyleAssist={onStyleAssist}
             />
             </Suspense>
@@ -529,17 +529,17 @@ function FieldCard({ field, index, count, bindingBase, expanded = true, collapsi
                         type="button"
                         onClick={onToggle}
                         aria-expanded={expanded}
-                        aria-label={expanded
-                            ? t('automations.form_builder_fields.collapse_question', 'Collapse question {n}', { n: index + 1 })
-                            : t('automations.form_builder_fields.expand_question', 'Expand question {n}', { n: index + 1 })}
                         className="flex-1 min-w-0 flex items-center gap-1.5 text-left rounded hover:bg-[var(--bg-tertiary)] px-0.5 py-0.5"
                     >
-                        <ChevronRight size={12} className={`shrink-0 text-[var(--text-tertiary)] transition-transform ${expanded ? 'rotate-90' : ''}`} />
-                        <span className="shrink-0 text-[10px] tabular-nums text-[var(--text-tertiary)]">{index + 1}</span>
-                        <span className="min-w-0 truncate text-xs font-medium text-[var(--text-primary)]">{field.label || field.name}</span>
+                        <span className="sr-only">{expanded
+                            ? t('automations.form_builder_fields.collapse_question', 'Collapse question {n}', { n: index + 1 })
+                            : t('automations.form_builder_fields.expand_question', 'Expand question {n}', { n: index + 1 })}</span>{' '}
+                        <ChevronRight aria-hidden="true" size={12} className={`shrink-0 text-[var(--text-tertiary)] transition-transform ${expanded ? 'rotate-90' : ''}`} />
+                        <span aria-hidden="true" className="shrink-0 text-[10px] tabular-nums text-[var(--text-tertiary)]">{index + 1}</span>
+                        <span className="min-w-0 truncate text-xs font-medium text-[var(--text-primary)]">{field.label || field.name}</span>{' '}
                         {!expanded && (
                             <>
-                                <span className="shrink-0 text-[10px] text-[var(--text-tertiary)]">{typeLabel}</span>
+                                <span className="shrink-0 text-[10px] text-[var(--text-tertiary)]">{typeLabel}</span>{' '}
                                 {!isDisplay && field.required && (
                                     <span className="shrink-0 text-[9px] uppercase tracking-wide px-1 rounded bg-[var(--accent)]/15 text-[var(--accent)]" data-testid="required-badge">
                                         {t('automations.form_builder_fields.required_badge', 'required')}
@@ -559,7 +559,7 @@ function FieldCard({ field, index, count, bindingBase, expanded = true, collapsi
                     className="p-1 rounded text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-30">
                     <ChevronDown size={12} />
                 </button>
-                <button type="button" onClick={onRemove} aria-label={`Remove ${field.label || field.name}`} title={t('automations.form_builder_fields.remove_this_question', 'Remove this question')}
+                <button type="button" onClick={onRemove} aria-label={t('automations.form_builder_fields.remove_field', 'Remove {label}', { label: field.label || field.name })} title={t('automations.form_builder_fields.remove_this_question', 'Remove this question')}
                     className="p-1 rounded text-[var(--text-tertiary)] hover:text-red-500 hover:bg-red-500/10">
                     <Trash2 size={12} />
                 </button>
@@ -643,7 +643,7 @@ function FieldCard({ field, index, count, bindingBase, expanded = true, collapsi
                 <div className="space-y-1.5">
                     <div className="space-y-0.5">
                         <div className="text-[10px] uppercase tracking-wide text-[var(--text-tertiary)]">{t('automations.form_builder_fields.placeholder', 'Placeholder')}</div>
-                        {slot('placeholder', `Question ${index + 1} placeholder`)}
+                        {slot('placeholder', t('automations.form_builder_fields.question_placeholder', 'Question {n} placeholder', { n: index + 1 }))}
                     </div>
                     <BindingNameField
                         field={field}
@@ -684,7 +684,7 @@ function AppPickEditor({ field, index, onChange }) {
             <div className="space-y-0.5">
                 <div className="text-[10px] uppercase tracking-wide text-[var(--text-tertiary)]">{t('automations.form_builder_fields.app_to_pick_from', 'App to pick from')}</div>
                 <select
-                    aria-label={`Question ${index + 1} app`}
+                    aria-label={t('automations.form_builder_fields.question_app', 'Question {n} app', { n: index + 1 })}
                     value={field.source || ''}
                     onChange={(e) => onChange({ source: e.target.value })}
                     className={denseInputClass('w-full')}
@@ -725,7 +725,7 @@ function AppPickEditor({ field, index, onChange }) {
                         <TypedNumberInput
                             min={1}
                             max={10}
-                            aria-label={`Question ${index + 1} maximum records`}
+                            aria-label={t('automations.form_builder_fields.question_max', 'Question {n} maximum records', { n: index + 1 })}
                             value={field.maxItems ?? 5}
                             fallback={5}
                             onNumber={(n) => onChange({ maxItems: n })}

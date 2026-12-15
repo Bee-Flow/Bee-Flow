@@ -1,11 +1,12 @@
 import { ArrowLeft, Check, ChevronDown, type LucideIcon } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
+import StudioSectionTitle from './StudioSectionTitle';
 import AnchoredMenu from './AnchoredMenu';
 import { kindIcon, kindOf, kindTileStyle } from './kindColors';
 import SegmentedControl, { resolveSegmentedBadge } from './SegmentedControl';
 import useTranslation from '../../hooks/useTranslation';
 import type { StudioSectionHeaderTab } from '../projects/workspace/studioParts';
-import type { KindTileProps, TitleProps, StatusChipProps, TabMenuProps, BackButtonProps, TabsSlotProps, ActionClusterProps, StudioSectionHeaderProps } from './StudioSectionHeader.types';
+import type { KindTileProps, StatusChipProps, TabMenuProps, BackButtonProps, TabsSlotProps, ActionClusterProps, StudioSectionHeaderProps } from './StudioSectionHeader.types';
 
 /**
  * StudioSectionHeader — THE 48px header of every Studio object (Bee Flow
@@ -140,77 +141,6 @@ function KindTile({ kind, icon }: KindTileProps) {
         <div style={tile} data-testid="studio-section-kind" data-kind={key ?? ''} aria-hidden="true">
             {renderGlyph(Glyph, glyph)}
         </div>
-    );
-}
-
-function Title({ title, onRename, renameRequest = 0, as: Heading = 'h1', t }: TitleProps) {
-    const display = (title || '').trim();
-    const shown = display || t('studio.header.untitled', 'Untitled');
-    const [editing, setEditing] = useState(false);
-    const [draft, setDraft] = useState(display);
-    const inputRef = useRef<HTMLInputElement>(null);
-
-    // A caller's "Rename…" menu item opens the SAME inline edit rather than
-    // growing a second rename UI: it bumps `renameRequest`, and the title
-    // enters editing on the change (never on mount).
-    const lastRequest = useRef(renameRequest);
-    useEffect(() => {
-        if (renameRequest !== lastRequest.current) {
-            lastRequest.current = renameRequest;
-            // eslint-disable-next-line react-hooks/set-state-in-effect
-            if (onRename) setEditing(true);
-        }
-    }, [renameRequest, onRename]);
-
-    useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        if (!editing) setDraft(display);
-    }, [display, editing]);
-
-    useEffect(() => {
-        if (editing) { inputRef.current?.focus(); inputRef.current?.select(); }
-    }, [editing]);
-
-    const commit = () => {
-        const next = (draft || '').trim();
-        setEditing(false);
-        if (!next || next === display) { setDraft(display); return; }
-        onRename?.(next);
-    };
-    const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') { e.preventDefault(); commit(); }
-        else if (e.key === 'Escape') { e.preventDefault(); setDraft(display); setEditing(false); }
-    };
-
-    const textClass = 'text-[14px] font-semibold text-[var(--text-primary)] truncate';
-
-    if (!onRename) {
-        return <Heading className={`${textClass} m-0`} data-testid="studio-section-title">{shown}</Heading>;
-    }
-    if (editing) {
-        return (
-            <input
-                ref={inputRef}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onBlur={commit}
-                onKeyDown={onKey}
-                aria-label={t('studio.header.rename', 'Rename')}
-                data-testid="studio-section-title-input"
-                className="flex-1 min-w-0 text-[14px] font-semibold bg-transparent border-b border-[var(--accent-primary)] outline-none text-[var(--text-primary)]"
-            />
-        );
-    }
-    return (
-        <button
-            type="button"
-            onClick={() => setEditing(true)}
-            title={t('studio.header.rename_hint', 'Click to rename')}
-            data-testid="studio-section-title"
-            className={`${textClass} hover:bg-[var(--bg-tertiary)] rounded px-1 -mx-1 transition text-left`}
-        >
-            {shown}
-        </button>
     );
 }
 
@@ -393,7 +323,7 @@ export default function StudioSectionHeader({
             {onBack && <BackButton onBack={onBack} label={backLabel || t('studio.header.back', 'Back')} />}
             <KindTile kind={kind} icon={icon} />
             <div className={`${titleMin ? 'shrink-0' : 'min-w-0'} ${tabList.length > 0 || titleMin ? 'max-w-[22rem] @max-[1440px]/objhead:max-w-[12rem]' : ''} flex items-center gap-2`}>
-                <Title title={title} as={titleAs} onRename={onRename} renameRequest={renameRequest} t={t} />
+                <StudioSectionTitle title={title} as={titleAs} onRename={onRename} renameRequest={renameRequest} t={t} />
             </div>
             <StatusChip chip={statusChip} />
             <div className="flex-1 min-w-0" aria-hidden="true" />

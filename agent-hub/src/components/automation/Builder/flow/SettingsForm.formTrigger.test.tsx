@@ -125,7 +125,7 @@ describe('SettingsForm — form trigger', () => {
         const user = userEvent.setup();
         render(<Harness />);
         await user.click(screen.getByText('Create the form'));
-        await user.click(screen.getByLabelText('Expand question 1'));
+        await user.click(screen.getByRole('button', { name: /^Expand question 1\b/ }));
         // The editor for the seeded declaration is on screen — no throw.
         expect(screen.getByDisplayValue('Get in touch')).toBeTruthy();
         expect(screen.getByDisplayValue('Your name')).toBeTruthy();
@@ -150,7 +150,7 @@ describe('SettingsForm — form trigger', () => {
     it('editing a label leaves the binding name alone', async () => {
         const { onPatch } = renderForm(trigger());
         const user = userEvent.setup();
-        await user.click(screen.getByLabelText('Expand question 1'));
+        await user.click(screen.getByRole('button', { name: /^Expand question 1\b/ }));
         await user.clear(screen.getByLabelText('Question 1 label'));
         await user.type(screen.getByLabelText('Question 1 label'), 'Full name');
         await user.click(screen.getByText('Save'));

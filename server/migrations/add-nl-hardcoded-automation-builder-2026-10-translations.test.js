@@ -34,6 +34,16 @@ test('a blob without the keys gets all of them, a workspace\'s own wording is ke
     assert.strictEqual(own.added, Object.keys(NL_TRANSLATIONS).length - 1);
 });
 
+test('a reworded trigger keeps the words chosen by the workspace', () => {
+    const manual = 'automations.trigger_editors.manual_runs_only_when_you_click';
+    const schedule = 'automations.trigger_editors.schedule_runs_on_a_timer';
+    const { merged, reworded } = applyNl({ [manual]: 'Handmatig: draait alleen als je op Uitvoeren klikt', [schedule]: 'Per rooster' });
+    assert.strictEqual(merged[manual], NL_TRANSLATIONS[manual]);
+    assert.strictEqual(merged[schedule], 'Per rooster');
+    assert.strictEqual(reworded, 1);
+    assert.strictEqual(applyNl(merged).reworded, 0);
+});
+
 test('a second run changes nothing', () => {
     const first = applyNl({});
     const second = applyNl({ ...first.merged });

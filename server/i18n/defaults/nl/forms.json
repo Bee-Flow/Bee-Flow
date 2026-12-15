@@ -1,10 +1,31 @@
 {
   "translations": {
+    "forms.ai.form_changed": "Het formulier is tijdens het opstellen gewijzigd. Je wijzigingen zijn behouden. Probeer het opnieuw met de laatste vragen.",
+    "forms.conflict.choose": "Vergelijk hieronder wat jullie allebei hebben gewijzigd. Als je je eigen wijzigingen behoudt, blijven de nieuwe workflowstappen en andere aanpassingen ook staan. Controleer het resultaat voordat je opslaat.",
+    "forms.conflict.combine": "Wijzigingen combineren",
+    "forms.conflict.description": "Inleiding",
+    "forms.conflict.discard": "Mijn wijzigingen verwijderen en opnieuw laden",
+    "forms.conflict.empty": "Niet ingesteld",
+    "forms.conflict.heading": "Dit formulier is ergens anders gewijzigd",
+    "forms.conflict.keep": "Mijn wijzigingen behouden",
+    "forms.conflict.list": "Als je je eigen wijzigingen behoudt, neem je de volledige vragenlijst uit dit tabblad over, inclusief de volgorde.",
+    "forms.conflict.merge": "Je kunt je wijzigingen combineren met de nieuwste workflow. Controleer het resultaat voordat je opslaat.",
+    "forms.conflict.mine": "In dit tabblad",
+    "forms.conflict.no": "Nee",
+    "forms.conflict.saved": "Opgeslagen versie",
+    "forms.conflict.style": "Weergave",
+    "forms.conflict.theme": "Thema",
+    "forms.conflict.title": "Formuliertitel",
+    "forms.conflict.yes": "Ja",
+    "forms.page.extra_page": "Pagina bewerken",
+    "forms.page.save_first": "Sla eerst op om te publiceren",
     "forms.public_file_failed": "Het bestand kon niet worden gedownload. Probeer het opnieuw.",
     "forms.public_no_session": "Je antwoorden zijn ontvangen. De volgende pagina kan niet worden geopend. Neem contact op met de eigenaar van het formulier.",
     "forms.public_offline_journey": "Je sessielink is bewaard. Controleer je verbinding en probeer het opnieuw.",
     "forms.public_offline_load": "Controleer je verbinding en probeer het opnieuw.",
-    "forms.public_unconfirmed": "We konden de ontvangst niet bevestigen. Je antwoorden staan hier nog. Probeer het opnieuw."
+    "forms.public_unconfirmed": "We konden de ontvangst niet bevestigen. Je antwoorden staan hier nog. Probeer het opnieuw.",
+    "forms.studio.edit_trigger": "Bekijk deze startstap in de automatisering",
+    "forms.studio.no_author": "Om dit formulier te bewerken heb je het recht nodig om automatiseringen te bouwen."
   },
   "sameAsEnglish": []
 }

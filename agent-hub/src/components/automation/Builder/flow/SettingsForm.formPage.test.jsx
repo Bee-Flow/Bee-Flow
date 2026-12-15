@@ -73,7 +73,7 @@ describe('SettingsForm — form page step', () => {
     it('an input page edits its questions', async () => {
         renderStep(inputPage());
         const user = userEvent.setup();
-        await user.click(screen.getByLabelText('Expand question 1'));
+        await user.click(screen.getByRole('button', { name: /^Expand question 1\b/ }));
         expect(editorWithValue(document.body, 'One more thing')).toBeTruthy();
         expect(editorWithValue(document.body, 'Your address')).toBeTruthy();
         expect(screen.getByLabelText('Question 1 type').value).toBe('text');
@@ -87,7 +87,7 @@ describe('SettingsForm — form page step', () => {
     it('editing a label leaves the binding name alone', async () => {
         const { onPatch } = renderStep(inputPage());
         const user = userEvent.setup();
-        await user.click(screen.getByLabelText('Expand question 1'));
+        await user.click(screen.getByRole('button', { name: /^Expand question 1\b/ }));
         typeInEditor(screen.getByLabelText('Question 1 label'), 'Delivery address');
         await user.click(screen.getByText('Save'));
 
@@ -103,6 +103,39 @@ describe('SettingsForm — form page step', () => {
         expect(screen.queryByText('Button text')).toBeNull();
         // …and no wait window: there is nothing to wait for.
         expect(screen.queryByRole('combobox', { name: 'Wait for an answer' })).toBeNull();
+    });
+
+    it('shows the stored wait even if it is not a preset', () => {
+        renderStep(inputPage({ waitSeconds: 1800 }));
+        const time = screen.getByRole('combobox', { name: 'Wait for an answer' });
+        expect(time).toHaveValue('1800');
+        expect(within(time).getByRole('option', { name: '30 minutes' }).selected).toBe(true);
+    });
+
+    it('renaming a page preserves the automatic wait after an approval', async () => {
+        const page = inputPage();
+        delete page.waitSeconds;
+        const draft = extractFormState(page);
+        const patch = buildPatch(page, { ...draft, form: { ...draft.form, title: 'Payment' } });
+        expect(patch).not.toHaveProperty('waitSeconds');
+        const user = userEvent.setup();
+        const { onPatch } = renderStep(page);
+        const time = screen.getByRole('combobox', { name: 'Wait for an answer' });
+        expect(time).toHaveValue('');
+        await user.selectOptions(time, '3600');
+        await user.click(screen.getByText('Save'));
+        expect(onPatch.mock.calls.at(-1)[0].waitSeconds).toBe(3600);
+    });
+
+    it('a chosen wait can be reset to the automatic duration', async () => {
+        const user = userEvent.setup();
+        const { onPatch } = renderStep(inputPage());
+        const time = screen.getByRole('combobox', { name: 'Wait for an answer' });
+        await user.selectOptions(time, '');
+        await user.click(screen.getByText('Save'));
+        const patch = onPatch.mock.calls.at(-1)[0];
+        expect(patch).toHaveProperty('waitSeconds', undefined);
+        expect(JSON.parse(JSON.stringify({ ...inputPage(), ...patch }))).not.toHaveProperty('waitSeconds');
     });
 
     it('the wait window is editable on an input page and clamped on save', async () => {
@@ -244,7 +277,7 @@ describe('SettingsForm — form page: values from earlier steps', () => {
     it('every text slot on a page offers the picker', async () => {
         renderStep(inputPage(), { groups: [TICKET_GROUP], previewSample: TICKET_SAMPLE });
         const user = userEvent.setup();
-        await user.click(screen.getByLabelText('Expand question 1'));
+        await user.click(screen.getByRole('button', { name: /^Expand question 1\b/ }));
         // title, intro, the one question's label, button text, thank-you text.
         expect(screen.getAllByLabelText('Insert variable')).toHaveLength(5);
     });
@@ -260,7 +293,7 @@ describe('SettingsForm — form page: values from earlier steps', () => {
     it('a question label can quote an earlier step without touching its binding name', async () => {
         const { onPatch } = renderStep(inputPage(), { groups: [TICKET_GROUP], previewSample: TICKET_SAMPLE });
         const user = userEvent.setup();
-        await user.click(screen.getByLabelText('Expand question 1'));
+        await user.click(screen.getByRole('button', { name: /^Expand question 1\b/ }));
         // Index 2: title, intro, then the first question's label.
         await pickInto(2, 'steps.t.output.number');
         await user.click(screen.getByText('Save'));
