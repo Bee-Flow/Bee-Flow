@@ -15,13 +15,13 @@ toc_max_heading_level: 2
 
 ### `GET /api/step`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · the handler also checks who the caller is
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `requireBuilderForWrites` · the handler also checks who the caller is
 
 No request schema.
 
 ### `POST /api/step`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `requireBuilderForWrites`
 
 **Body**
 
@@ -35,13 +35,13 @@ No request schema.
 
 ### `GET /api/step/:id`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `requireBuilderForWrites`
 
 No request schema.
 
 ### `PUT /api/step/:id`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `requireBuilderForWrites`
 
 **Body**
 
@@ -55,13 +55,13 @@ No request schema.
 
 ### `DELETE /api/step/:id`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `requireBuilderForWrites`
 
 No request schema.
 
 ### `PUT /api/step/:id/expose`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `requireBuilderForWrites`
 
 **Body**
 
@@ -71,13 +71,13 @@ No request schema.
 
 ### `POST /api/step/:id/publish`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `requireBuilderForWrites`
 
 **Body:** object (no other keys)
 
 ### `PUT /api/step/:id/sharing`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `requireBuilderForWrites`
 
 **Body**
 
@@ -88,7 +88,7 @@ No request schema.
 
 ### `POST /api/step/:id/test`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `requireBuilderForWrites`
 
 **Body**
 
@@ -98,7 +98,7 @@ No request schema.
 
 ### `GET /api/step/:id/versions`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `requireBuilderForWrites`
 
 No request schema.
 
@@ -106,7 +106,7 @@ No request schema.
 
 ### `GET /api/step/chat-tools`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `requireBuilderForWrites`
 
 No request schema.
 

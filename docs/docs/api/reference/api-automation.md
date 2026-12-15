@@ -15,7 +15,7 @@ toc_max_heading_level: 2
 
 ### `GET /api/automation`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query**
 
@@ -26,7 +26,7 @@ toc_max_heading_level: 2
 
 ### `POST /api/automation`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -43,13 +43,13 @@ toc_max_heading_level: 2
 
 ### `GET /api/automation/:id`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `PUT /api/automation/:id`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
 
 **Body**
 
@@ -68,13 +68,13 @@ No request schema.
 
 ### `DELETE /api/automation/:id`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `POST /api/automation/:id/activate`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -84,13 +84,13 @@ No request schema.
 
 ### `GET /api/automation/:id/agent-bindings`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `PUT /api/automation/:id/agent-bindings`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -100,7 +100,7 @@ No request schema.
 
 ### `POST /api/automation/:id/agent-invoke`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -110,13 +110,13 @@ No request schema.
 
 ### `GET /api/automation/:id/ai-act`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `PUT /api/automation/:id/ai-act`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -129,7 +129,7 @@ No request schema.
 
 ### `PUT /api/automation/:id/ai-act/answers`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -144,25 +144,25 @@ No request schema.
 
 ### `GET /api/automation/:id/ai-act/check`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/:id/ai-act/suggestion`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/:id/caller-notice`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `POST /api/automation/:id/caller-notice/seen`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -173,13 +173,13 @@ No request schema.
 
 ### `GET /api/automation/:id/counts`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query:** object (no other keys)
 
 ### `POST /api/automation/:id/deactivate`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -189,13 +189,13 @@ No request schema.
 
 ### `POST /api/automation/:id/diagnose-trigger`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body:** object (no other keys)
 
 ### `POST /api/automation/:id/dry-run`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -211,7 +211,7 @@ No request schema.
 
 ### `POST /api/automation/:id/duplicate`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query:** object (no other keys)
 
@@ -219,13 +219,13 @@ No request schema.
 
 ### `GET /api/automation/:id/export`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `POST /api/automation/:id/form`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -235,7 +235,7 @@ No request schema.
 
 ### `POST /api/automation/:id/form-pick`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -247,13 +247,13 @@ No request schema.
 
 ### `GET /api/automation/:id/form-scenarios`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `POST /api/automation/:id/form-scenarios`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -264,13 +264,13 @@ No request schema.
 
 ### `GET /api/automation/:id/form-scenarios/:scenarioId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `PUT /api/automation/:id/form-scenarios/:scenarioId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -280,13 +280,13 @@ No request schema.
 
 ### `DELETE /api/automation/:id/form-scenarios/:scenarioId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `POST /api/automation/:id/form-scenarios/:scenarioId/dry-run`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -296,7 +296,7 @@ No request schema.
 
 ### `POST /api/automation/:id/form-test`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -312,31 +312,31 @@ No request schema.
 
 ### `POST /api/automation/:id/form-test/upload`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `editGate`, `uploadGuardMiddleware`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `editGate`, `uploadGuardMiddleware`
 
 No request schema.
 
 ### `DELETE /api/automation/:id/form/:token`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `POST /api/automation/:id/form/:token/rotate`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body:** object (no other keys)
 
 ### `GET /api/automation/:id/forms`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `POST /api/automation/:id/forms/style-assist`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -350,13 +350,13 @@ No request schema.
 
 ### `GET /api/automation/:id/goldens`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `POST /api/automation/:id/goldens/replay`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -367,13 +367,13 @@ No request schema.
 
 ### `GET /api/automation/:id/import-report`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `POST /api/automation/:id/import-report/acknowledge`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -383,13 +383,13 @@ No request schema.
 
 ### `GET /api/automation/:id/notifications`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/:id/principals`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query**
 
@@ -399,7 +399,7 @@ No request schema.
 
 ### `POST /api/automation/:id/publish`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -410,19 +410,19 @@ No request schema.
 
 ### `GET /api/automation/:id/readiness`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `POST /api/automation/:id/restore`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body:** object (no other keys)
 
 ### `POST /api/automation/:id/run`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -437,7 +437,7 @@ No request schema.
 
 ### `GET /api/automation/:id/run-start`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query**
 
@@ -447,7 +447,7 @@ No request schema.
 
 ### `GET /api/automation/:id/runs`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query**
 
@@ -469,7 +469,7 @@ No request schema.
 
 ### `POST /api/automation/:id/runs/:runId/retry`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -479,7 +479,7 @@ No request schema.
 
 ### `POST /api/automation/:id/save-as-template`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query:** object (no other keys)
 
@@ -492,13 +492,13 @@ No request schema.
 
 ### `GET /api/automation/:id/shares`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `PUT /api/automation/:id/shares`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -512,7 +512,7 @@ No request schema.
 
 ### `GET /api/automation/:id/steps/:stepId/rerun-plan`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query**
 
@@ -524,7 +524,7 @@ No request schema.
 
 ### `POST /api/automation/:id/steps/:stepId/run`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -542,7 +542,7 @@ No request schema.
 
 ### `POST /api/automation/:id/suggest-description`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query:** object (no other keys)
 
@@ -554,7 +554,7 @@ No request schema.
 
 ### `POST /api/automation/:id/table-preview`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `previewLimiter` · the handler also checks who the caller is
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `previewLimiter` · the handler also checks who the caller is
 
 **Body**
 
@@ -568,7 +568,7 @@ No request schema.
 
 ### `GET /api/automation/:id/test-cases`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query**
 
@@ -578,7 +578,7 @@ No request schema.
 
 ### `POST /api/automation/:id/test-cases`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -596,13 +596,13 @@ No request schema.
 
 ### `GET /api/automation/:id/test-cases/:caseId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `PUT /api/automation/:id/test-cases/:caseId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -619,13 +619,13 @@ No request schema.
 
 ### `DELETE /api/automation/:id/test-cases/:caseId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `POST /api/automation/:id/test-cases/run`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -637,7 +637,7 @@ No request schema.
 
 ### `POST /api/automation/:id/transfer-owner`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -648,37 +648,37 @@ No request schema.
 
 ### `GET /api/automation/:id/usage`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/:id/versions`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query:** object (no other keys)
 
 ### `GET /api/automation/:id/versions/:versionId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query:** object (no other keys)
 
 ### `GET /api/automation/:id/versions/:versionId/diff/:otherVersionId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query:** object (no other keys)
 
 ### `GET /api/automation/:id/versions/:versionId/fielddiff/:other`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query:** object (no other keys)
 
 ### `PUT /api/automation/:id/versions/:versionId/name`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query:** object (no other keys)
 
@@ -690,7 +690,7 @@ No request schema.
 
 ### `POST /api/automation/:id/versions/:versionId/restore`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query:** object (no other keys)
 
@@ -702,7 +702,7 @@ No request schema.
 
 ### `POST /api/automation/:id/webhook`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -714,19 +714,19 @@ No request schema.
 
 ### `DELETE /api/automation/:id/webhook/:slug`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `POST /api/automation/:id/webhook/:slug/rotate`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body:** object (no other keys)
 
 ### `POST /api/automation/:id/webhook/:slug/test`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -740,7 +740,7 @@ No request schema.
 
 ### `GET /api/automation/:id/webhooks`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
@@ -748,13 +748,13 @@ No request schema.
 
 ### `GET /api/automation/_runs/active`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/_runs/facets`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query**
 
@@ -768,7 +768,7 @@ No request schema.
 
 ### `GET /api/automation/_runs/org`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
 
 **Query**
 
@@ -790,7 +790,7 @@ No request schema.
 
 ### `GET /api/automation/_runs/org/facets`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
 
 **Query**
 
@@ -804,7 +804,7 @@ No request schema.
 
 ### `GET /api/automation/_runs/recent`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query**
 
@@ -826,7 +826,7 @@ No request schema.
 
 ### `GET /api/automation/_runs/stream`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query**
 
@@ -838,7 +838,7 @@ No request schema.
 
 ### `POST /api/automation/_schedule/preview`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -853,7 +853,7 @@ No request schema.
 
 ### `GET /api/automation/_trash`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
@@ -861,13 +861,13 @@ No request schema.
 
 ### `GET /api/automation/_usage/steps`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
 
 No request schema.
 
 ### `GET /api/automation/_usage/values`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
 
 **Query**
 
@@ -956,7 +956,7 @@ No request schema.
 
 ### `POST /api/automation/builder/code/assist`
 
-**Access:** Licence feature `automations` · middleware `requireAuth`, `requireAutomationsBeta` · the handler also checks who the caller is
+**Access:** Signed-in user · Permission `use_automations` · Licence feature `automations` · middleware `requireAuth`, `requireAutomationsBeta` · the handler also checks who the caller is
 
 **Body**
 
@@ -975,7 +975,7 @@ No request schema.
 
 ### `POST /api/automation/builder/feedback`
 
-**Access:** Signed-in user · Licence feature `automations` · middleware `requireAutomationsBeta`
+**Access:** Signed-in user · Permission `use_automations` · Licence feature `automations` · middleware `requireAutomationsBeta`
 
 **Body**
 
@@ -995,7 +995,7 @@ No request schema.
 
 ### `POST /api/automation/builder/label-steps`
 
-**Access:** Signed-in user · Licence feature `automations`
+**Access:** Signed-in user · Permission `use_automations` · Licence feature `automations`
 
 **Body**
 
@@ -1006,7 +1006,7 @@ No request schema.
 
 ### `POST /api/automation/builder/layer-agent`
 
-**Access:** Signed-in user · Licence feature `automations`
+**Access:** Signed-in user · Permission `use_automations` · Licence feature `automations`
 
 **Body**
 
@@ -1020,7 +1020,7 @@ No request schema.
 
 ### `POST /api/automation/builder/map-json-fields`
 
-**Access:** Signed-in user · Licence feature `automations`
+**Access:** Signed-in user · Permission `use_automations` · Licence feature `automations`
 
 **Body**
 
@@ -1035,7 +1035,7 @@ No request schema.
 
 ### `POST /api/automation/builder/route-rules`
 
-**Access:** Signed-in user · Licence feature `automations` · middleware `requireAutomationsBeta`
+**Access:** Signed-in user · Permission `use_automations` · Licence feature `automations` · middleware `requireAutomationsBeta`
 
 **Body**
 
@@ -1051,13 +1051,13 @@ No request schema.
 
 ### `GET /api/automation/builder/session/:automationId`
 
-**Access:** Signed-in user · Licence feature `automations`
+**Access:** Signed-in user · Permission `use_automations` · Licence feature `automations`
 
 **Query:** object (no other keys)
 
 ### `POST /api/automation/builder/session/:automationId/review`
 
-**Access:** Signed-in user · Licence feature `automations`
+**Access:** Signed-in user · Permission `use_automations` · Licence feature `automations`
 
 **Query:** object (no other keys)
 
@@ -1070,7 +1070,7 @@ No request schema.
 
 ### `POST /api/automation/builder/stream`
 
-**Access:** Signed-in user · Licence feature `automations`
+**Access:** Signed-in user · Permission `use_automations` · Licence feature `automations`
 
 **Query**
 
@@ -1101,7 +1101,7 @@ No request schema.
 
 ### `POST /api/automation/builder/suggest`
 
-**Access:** Signed-in user · Licence feature `automations` · middleware `requireAutomationsBeta` · the handler also checks who the caller is
+**Access:** Signed-in user · Permission `use_automations` · Licence feature `automations` · middleware `requireAutomationsBeta` · the handler also checks who the caller is
 
 **Body**
 
@@ -1116,7 +1116,7 @@ No request schema.
 
 ### `POST /api/automation/builder/suggest-mappings`
 
-**Access:** Signed-in user · Licence feature `automations` · middleware `requireAutomationsBeta`
+**Access:** Signed-in user · Permission `use_automations` · Licence feature `automations` · middleware `requireAutomationsBeta`
 
 **Body**
 
@@ -1146,7 +1146,7 @@ No request schema.
 
 ### `GET /api/automation/builder/suggest/last`
 
-**Access:** Signed-in user · Licence feature `automations` · the handler also checks who the caller is
+**Access:** Signed-in user · Permission `use_automations` · Licence feature `automations` · the handler also checks who the caller is
 
 **Query**
 
@@ -1156,13 +1156,13 @@ No request schema.
 
 ### `GET /api/automation/builder/suggest/sources`
 
-**Access:** Signed-in user · Licence feature `automations` · middleware `requireAutomationsBeta`
+**Access:** Signed-in user · Permission `use_automations` · Licence feature `automations` · middleware `requireAutomationsBeta`
 
 No request schema.
 
 ### `POST /api/automation/builder/summarise-layer`
 
-**Access:** Signed-in user · Licence feature `automations`
+**Access:** Signed-in user · Permission `use_automations` · Licence feature `automations`
 
 **Body**
 
@@ -1172,7 +1172,7 @@ No request schema.
 
 ### `POST /api/automation/builder/topic-preview`
 
-**Access:** Signed-in user · Licence feature `automations` · middleware `requireAutomationsBeta`
+**Access:** Signed-in user · Permission `use_automations` · Licence feature `automations` · middleware `requireAutomationsBeta`
 
 **Body**
 
@@ -1185,7 +1185,7 @@ No request schema.
 
 ### `GET /api/automation/by-agent/:agentId/automation-ids`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
@@ -1193,13 +1193,13 @@ No request schema.
 
 ### `GET /api/automation/catalog`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
 
 No request schema.
 
 ### `GET /api/automation/catalog/agent/:agentId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
 
 **Query**
 
@@ -1214,25 +1214,25 @@ No request schema.
 
 ### `GET /api/automation/catalog/form-pick-sources`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/catalog/nextcloud-tables/:tableId/columns`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/catalog/sample/:tool`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/catalog/skill/:skillId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
 
 No request schema.
 
@@ -1240,7 +1240,7 @@ No request schema.
 
 ### `POST /api/automation/code/analyze`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -1254,7 +1254,7 @@ No request schema.
 
 ### `POST /api/automation/code/test`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -1288,7 +1288,7 @@ No request schema.
 
 ### `POST /api/automation/events/msgraph`
 
-**Access:** Licence feature `automations` · middleware `trainingGate`
+**Access:** Licence feature `automations` · middleware `trainingGate` · the handler also checks who the caller is
 
 No request schema.
 
@@ -1302,13 +1302,13 @@ No request schema.
 
 ### `GET /api/automation/folders`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `POST /api/automation/folders`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -1321,7 +1321,7 @@ No request schema.
 
 ### `PUT /api/automation/folders/:folderId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -1334,7 +1334,7 @@ No request schema.
 
 ### `DELETE /api/automation/folders/:folderId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
@@ -1423,25 +1423,25 @@ No request schema.
 
 ### `GET /api/automation/forms`
 
-**Access:** Signed-in user · Permission `use_forms` · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `use_forms` · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/forms/:automationId`
 
-**Access:** Signed-in user · Permission `use_forms` · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Permission `use_forms` · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `POST /api/automation/forms/:automationId/answers-table`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body:** object (no other keys)
 
 ### `PUT /api/automation/forms/:automationId/audience`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -1453,25 +1453,25 @@ No request schema.
 
 ### `GET /api/automation/forms/:automationId/test-link`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `editGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `editGate`
 
 No request schema.
 
 ### `POST /api/automation/forms/:automationId/test-link`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `editGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `editGate`
 
 **Body:** object (no other keys)
 
 ### `DELETE /api/automation/forms/:automationId/test-link`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `editGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `editGate`
 
 No request schema.
 
 ### `PUT /api/automation/forms/:automationId/test-link/audience`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `editGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `editGate`
 
 **Body**
 
@@ -1483,7 +1483,7 @@ No request schema.
 
 ### `POST /api/automation/forms/ai/draft`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -1498,13 +1498,13 @@ No request schema.
 
 ### `POST /api/automation/import`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/import/windmill/inventory`
 
-**Access:** Signed-in user · Admin of their own organisation · Licence feature `automations` · Licence feature `automation_import` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Admin of their own organisation · Licence feature `automations` · Licence feature `automation_import` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query**
 
@@ -1514,7 +1514,7 @@ No request schema.
 
 ### `POST /api/automation/import/windmill/remote`
 
-**Access:** Signed-in user · Licence feature `automations` · Licence feature `automation_import` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Licence feature `automation_import` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -1531,7 +1531,7 @@ No request schema.
 
 ### `POST /api/automation/import/windmill/upload`
 
-**Access:** Signed-in user · Licence feature `automations` · Licence feature `automation_import` · Capability `automations` · middleware `trainingGate`, `uploadGuardMiddleware`
+**Access:** Signed-in user · Licence feature `automations` · Licence feature `automation_import` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `uploadGuardMiddleware`
 
 **Body**
 
@@ -1544,13 +1544,13 @@ No request schema.
 
 ### `GET /api/automation/runs/:id`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `POST /api/automation/runs/:id/approve`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -1561,13 +1561,13 @@ No request schema.
 
 ### `GET /api/automation/runs/:id/steps`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/runs/:id/steps/:stepId/full-output`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query**
 
@@ -1577,7 +1577,7 @@ No request schema.
 
 ### `POST /api/automation/runs/:runId/approve-step`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
 
 **Body**
 
@@ -1593,7 +1593,7 @@ No request schema.
 
 ### `POST /api/automation/runs/:runId/cancel`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
 
 **Body**
 
@@ -1605,7 +1605,7 @@ No request schema.
 
 ### `GET /api/automation/runs/:runId/compare/:otherRunId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Query**
 
@@ -1615,31 +1615,31 @@ No request schema.
 
 ### `GET /api/automation/runs/:runId/files`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/runs/:runId/files/:fileId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/runs/:runId/files/:fileId/preview`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/runs/:runId/form`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
 
 No request schema.
 
 ### `POST /api/automation/runs/:runId/form`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
 
 **Body**
 
@@ -1651,7 +1651,7 @@ No request schema.
 
 ### `POST /api/automation/runs/:runId/golden`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body**
 
@@ -1662,19 +1662,19 @@ No request schema.
 
 ### `DELETE /api/automation/runs/:runId/golden`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/runs/:runId/tables/:tableId`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/runs/:runId/tables/:tableId/csv`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `csvLimiter`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `csvLimiter`
 
 No request schema.
 
@@ -1682,13 +1682,13 @@ No request schema.
 
 ### `GET /api/automation/templates`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
 ### `GET /api/automation/templates/:id`
 
-**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
 
