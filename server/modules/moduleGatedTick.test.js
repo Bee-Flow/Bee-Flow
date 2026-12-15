@@ -82,7 +82,10 @@ test('the schedulers actually use it — the gate is wired, not just available',
     const ticks = fs.readFileSync(
         path.join(__dirname, '..', 'core', 'automationRunner', 'scheduler', 'ticks.js'), 'utf8');
     assert.match(ticks, /moduleGatedTick\(/, 'automation ticks are not module-gated');
-    for (const fn of ['processDueAutomations', 'reapStuckAutomations']) {
+    // The timer must return after dispatch so the next sweep can fill free
+    // slots even when a long-running claim is still in progress.
+    assert.match(ticks, /moduleGatedTick\('automation', \(\) => processDueAutomations\(\{ waitForRuns: false \}\)/);
+    for (const fn of ['reapStuckAutomations', 'processPollingAndRenewals', 'processQueuedFormWork', 'recoverEvents']) {
         assert.ok(
             new RegExp(`moduleGatedTick\\('automation', ${fn}`).test(ticks),
             `${fn} is not behind the automation module gate`,
