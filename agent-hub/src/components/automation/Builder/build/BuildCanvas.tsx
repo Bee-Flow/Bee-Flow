@@ -125,7 +125,9 @@ function CanvasRow({ p, m: { diagramRef, ...m } }: { p: BuildTabProps; m: BuildT
     const hasPlan = Array.isArray(state.todos) && state.todos.length > 0;
     return (
         <div className="relative flex-1 min-w-0">
-            {showAssistantLauncher(p) && (
+            {/* The header keeps the assistant available while editing. Leave
+                the edge of the reduced canvas clear for the trigger card. */}
+            {!m.drawer.ndvStep && showAssistantLauncher(p) && (
                 <AssistantLauncher running={state.running} onOpen={() => p.setAssistantOpen(true)} />
             )}
             {/* The plan, ON the canvas (owner, 2026-09-16). Canvas furniture

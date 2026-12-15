@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useRef } from 'react';
 import type { ForwardedRef, RefObject } from 'react';
-import { addedStepViewport, focusGroup, stepFocusViewport } from './addedStepViewport';
+import { addedStepViewport, focusViewport } from './addedStepViewport';
 import type { Rf, StepId } from './diagramPaneTypes';
 
 /** What a host reaches on the canvas through its ref. */
@@ -79,9 +79,8 @@ export function useDiagramHandle(ref: ForwardedRef<DiagramPaneHandle>, wrapperRe
             if (!stepId || !rf.fitView) return;
             const pane = wrapperRef.current;
             const ids = measuredKey?.split('\n') || [];
-            const group = focusGroup(ids, stepId, ids.length > 3 ? rf.getEdges() : []);
-            const next = pane && group.length
-                ? stepFocusViewport(pane.getBoundingClientRect(), rf.getNodesBounds(group), group.length)
+            const next = pane && ids.length > 1
+                ? focusViewport(pane.getBoundingClientRect(), ids, stepId, rf.getEdges(), group => rf.getNodesBounds(group))
                 : null;
             const duration = reducedMotion ? 0 : 200;
             if (next) void rf.setViewport(next, { duration });

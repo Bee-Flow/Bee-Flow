@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addedStepViewport, focusGroup, stepFocusViewport } from './addedStepViewport';
+import { addedStepViewport, focusGroup, focusViewport, stepFocusViewport } from './addedStepViewport';
 
 const view = { x: 300, y: 210, zoom: 1 };
 const pane = { width: 850, height: 580 };
@@ -26,10 +26,24 @@ describe('addedStepViewport', () => {
         const ids = ['a', 'b', 'c', 'd'];
         const edges = [{ source: 'a', target: 'b' }, { source: 'b', target: 'c' }, { source: 'c', target: 'd' }];
         expect(focusGroup(ids, 'b', edges)).toEqual(['a', 'b', 'c']);
-        expect(focusGroup(ids, 'a', edges)).toEqual(['a', 'b']);
+        expect(focusGroup(ids, 'a', edges)).toEqual(['a', 'b', 'c']);
+        expect(focusGroup(ids, 'd', edges)).toEqual(['b', 'c', 'd']);
+        expect(focusGroup(ids, 'a', [...edges, { source: 'b', target: 'd' }])).toEqual(['a', 'b']);
+        expect(focusGroup(['a', 'b', 'd', 'f'], 'a', edges)).toEqual(['a', 'b']);
         expect(focusGroup(ids, 'e', edges)).toEqual([]);
         expect(focusGroup(ids, 'b', [...edges, { source: 'b', target: 'd' }])).toEqual([]);
         expect(focusGroup(ids.slice(0, 3), 'b', [])).toEqual(['a', 'b', 'c']);
+    });
+
+    it('falls back to the adjacent pair if a third step would make the labels too small', () => {
+        const ids = ['a', 'b', 'c', 'd'];
+        const edges = [{ source: 'a', target: 'b' }, { source: 'b', target: 'c' }];
+        const bounds = (group: string[]) => ({ ...step, x: 0, width: group.length === 3 ? 880 : 560 });
+        const narrow = { width: 615, height: 665 };
+        expect(focusViewport(narrow, ids, 'a', edges, bounds)?.zoom).toBeCloseTo(1);
+        expect(focusViewport(narrow, ids, 'b', edges, bounds)).toBeNull();
+        expect(focusViewport(narrow, ids, 'd', edges, bounds)).toBeNull();
+        expect(focusViewport(pane, ids, 'a', edges, bounds)?.zoom).toBeGreaterThan(0.8);
     });
 
     it('centres the first action and its trigger as soon as both have been measured', () => {
