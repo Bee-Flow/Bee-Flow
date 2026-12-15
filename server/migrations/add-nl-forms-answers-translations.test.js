@@ -11,17 +11,24 @@ const assert = require('node:assert');
 
 const { NL_TRANSLATIONS, SAME_AS_ENGLISH } = require('./add-nl-forms-answers-translations');
 const { GUI_DEFAULTS } = require('../i18n/defaults/en');
+const namespaces = require('./add-nl-namespace-files');
+const addedForms = Object.fromEntries(Object.entries(namespaces.NL_TRANSLATIONS).filter(([key]) => key.startsWith('forms.')));
+const dutch = { ...NL_TRANSLATIONS, ...addedForms };
+
+test('each form message is seeded by a single catalogue', () => {
+    assert.deepStrictEqual(Object.keys(addedForms).filter(k => Object.hasOwn(NL_TRANSLATIONS, k)), []);
+});
 
 test('every forms.*, sidebar.forms*, datatables.frm_* key has Dutch', () => {
-    const same = new Set(SAME_AS_ENGLISH);
+    const same = new Set([...SAME_AS_ENGLISH, ...namespaces.SAME_AS_ENGLISH]);
     const untranslated = Object.keys(GUI_DEFAULTS)
         .filter(k => /^(forms\.|sidebar\.(all_)?forms|studio\.tab\.forms_desc|datatables\.frm_|datatables\.managed_definition_owned)/.test(k))
-        .filter(k => !(k in NL_TRANSLATIONS) && !same.has(k));
+        .filter(k => !(k in dutch) && !same.has(k));
     assert.deepStrictEqual(untranslated, []);
 });
 
 test('"dit account", never "jij"; and the answers table is never threatened when the form goes', () => {
-    for (const [k, v] of Object.entries(NL_TRANSLATIONS)) {
+    for (const [k, v] of Object.entries(dutch)) {
         assert.doesNotMatch(v, /\bjij\b|\bjouw\b/i, `${k} addresses the reader as "jij"`);
     }
     // deleting the FORM keeps the table — the sentence must say so, not "verwijder" the table

@@ -55,7 +55,8 @@ test('the route answers the choices to the owner of the app; anyone else gets th
 
 test('over the real catalog: no offered action needs a value the wizard has no field for, and no label repeats its integration\'s id', () => {
     const catalog = require('../../routes/automation/catalogApps.js');
-    const names = new Set(catalog.buildApps({ userToolNames: new Set(), webpagesAvailable: false }).flatMap((a) => a.actions.map((x) => x.name)));
+    const { TOOL_REGISTRY, loadTools } = require('../../automation/toolRegistry');
+    const names = new Set(TOOL_REGISTRY.flatMap(entry => loadTools(entry).map(t => t.function?.name).filter(Boolean)));
     const apps = catalog.buildApps({ userToolNames: names, webpagesAvailable: false });
     const byName = new Map(apps.flatMap((a) => a.actions.map((x) => [x.name, x])));
     const offered = integrationChoices(apps, names).flatMap((c) => c.tools.map((t) => ({ ...t, id: c.id })));

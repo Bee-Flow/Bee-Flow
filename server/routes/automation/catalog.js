@@ -44,8 +44,8 @@ function resolveCodeStepGate() {
 // Catalog — auto-introspect existing TOOLS arrays.
 router.get('/catalog', async (req, res) => {
     const userId = sessionUser(req).id;
-    // Gather available apps for the user (best effort: present everything,
-    // mark `available: true` if integrationTools.js would expose it).
+    // Only provisioned actions belong in the operation picker, even
+    // for apps where a different operation is already available.
     const { userToolNames, userToolDefs } = await loadUserTools(req, userId);
 
     // Webpages availability is gated on the beta feature (see isWebpagesAvailable).

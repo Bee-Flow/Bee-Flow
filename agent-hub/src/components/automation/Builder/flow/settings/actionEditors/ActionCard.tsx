@@ -37,7 +37,7 @@ export default function ActionCard({ tool, appLabel, action, siblings, onSwitch,
     const anchorRef = useRef<HTMLButtonElement | null>(null);
     const actionLabel = action?.label || (tool ? humanize(tool) : '—');
     const title = appLabel ? `${appLabel} · ${actionLabel}` : actionLabel;
-    const canSwitch = siblings.length > 1;
+    const canSwitch = siblings.some(sibling => sibling.name !== tool);
     return (
         <div
             data-problem={problem ? 'true' : undefined}

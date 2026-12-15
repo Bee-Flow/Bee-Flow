@@ -49,6 +49,7 @@ mock(path.join(SERVER, 'automation/toolRegistry'), {
 });
 mock(path.join(SERVER, 'automation/sideEffectMap'), {
     isSideEffect: () => false,
+    isMemoisable: name => !name.startsWith('nextcloud'),
     // The catalog now carries the three-way effect next to the two-way
     // dry-run flag; the agent tool picker labels and defaults on it.
     effectOf: (name) => (String(name).includes('gmail') ? 'sends' : 'reads'),
@@ -67,6 +68,7 @@ mock(path.join(SERVER, 'core/integrations/integrationTools'), {
     getIntegrationTools: async () => ({
         tools: [...AVAILABLE_APPS].map(app => ({ function: { name: toolNameFor(app) } })),
     }),
+    availableMcpServerIds: async () => new Set(),
     getUserPermittedApps: () => { throw new Error('getUserPermittedApps must not be called — fails open'); },
 });
 mock(path.join(SERVER, 'core/entitlements/betaFeatures'), {
@@ -75,13 +77,26 @@ mock(path.join(SERVER, 'core/entitlements/betaFeatures'), {
         return BETA_FEATURES.has(featureId);
     },
 });
+mock(path.join(SERVER, 'auth'), {
+    resolveUserOrgIds: async () => new Set(['org1']),
+    resolvePermissionsByOrg: async () => ({ holds: () => false }),
+    resolveUserGroups: async () => [],
+});
+mock(path.join(SERVER, 'auth/datatableAccess'), {
+    resolveDatatablePrincipal: async () => ({ userId: 'user1', organizationId: 'org1' }),
+});
+mock(path.join(SERVER, 'automation/builderDatatableCatalog'), { buildDatatableCatalogForUser: async () => [] });
+mock(path.join(SERVER, 'core/kb/kbAccess'), { resolveAdminOrgIds: async () => new Set() });
+mock(path.join(SERVER, 'stores/knowledgeBases'), { listKBs: async () => [], filterByGroupAccess: () => [] });
+mock(path.join(SERVER, 'stores/agentStore'), { getAgents: async () => [], getPublishedAgentsForUser: async () => [] });
 mock(path.join(SERVER, 'auth/audience'), {
+    resolveUserGroups: async () => [],
     resolveAudienceContext: async () => ({ orgIds: [], userGroups: [] }),
 });
 mock(path.join(SERVER, 'stores/supportInboxStore'), {
     listInboxes: async () => SUPPORT_INBOXES,
 });
-mock(path.join(SERVER, 'automation/triggerBus'), {
+mock(path.join(SERVER, 'automation/publicUrl'), {
     getPublicBaseUrl: () => PUBLIC_BASE_URL,
 });
 // Real trigger-catalog data behind the builderTools facade (the facade itself
@@ -277,7 +292,7 @@ test('every action carries the three-way effect next to the dry-run sideEffect f
     // leave the building?) are different questions and must both survive: the
     // picker's "leest alleen" label and its default confirmation read `effect`,
     // the runner still reads `sideEffect`.
-    AVAILABLE_APPS = new Set(['gmail']);
+    AVAILABLE_APPS = new Set(['gmail', 'nextcloud-deck', 'youtrack']);
     const body = await fetchCatalog();
     const gmail = body.apps.find(a => a.id === 'gmail');
     assert.ok(gmail, 'gmail app present in the catalog');
@@ -285,11 +300,13 @@ test('every action carries the three-way effect next to the dry-run sideEffect f
     assert.strictEqual(gmail.actions[0].sideEffect, false);
     const deck = body.apps.find(a => a.id === 'nextcloud-deck');
     assert.strictEqual(deck.actions[0].effect, 'reads');
+    assert.equal(gmail.actions[0].askOnceable, true);
+    assert.equal(deck.actions[0].askOnceable, false, 'the runner always rechecks Nextcloud access');
 });
 
 test('an action reads as what it does, without the app name the card already shows', async () => {
     // It used to be the tool id with spaces: "nextcloud deck tool" next to "Nextcloud Deck".
-    AVAILABLE_APPS = new Set(['gmail']);
+    AVAILABLE_APPS = new Set(['gmail', 'nextcloud-deck', 'youtrack']);
     const body = await fetchCatalog();
     assert.strictEqual(body.apps.find(a => a.id === 'gmail').actions[0].label, 'Tool');
     assert.strictEqual(body.apps.find(a => a.id === 'nextcloud-deck').actions[0].label, 'Tool');
