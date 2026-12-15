@@ -99,6 +99,84 @@ test('notifications: limit applies to the oldest unseen rows, even in a newest-f
     assert.deepEqual(updates.map(u => u.lastCursor), ['126', '226', '326', '333']);
 });
 
+// Nextcloud 33 lists only the newest 25 pending notifications. IDs are
+// instance-wide, so only the signed-in user's confirmed IDs can be fetched.
+function cappedNotifications(ids, overrides = {}) {
+    const entry = n => ({ notification_id: n, subject: 'Status ' + n });
+    const ok = data => json(200, { ocs: { data } });
+    return installFakeNc(({ url, method, body }) => {
+        const path = new URL(url).pathname;
+        if (path.endsWith('/notifications')) return ok(ids.slice(-25).reverse().map(entry));
+        if (path.endsWith('/exists')) {
+            assert.equal(method, 'POST');
+            assert.ok(body.ids.length <= 200);
+            return overrides.exists ?? ok(body.ids.filter(id => ids.includes(id)).reverse());
+        }
+        assert.equal(method, 'GET');
+        const id = Number(path.split('/').at(-1));
+        assert.ok(ids.includes(id));
+        return overrides[id] ?? ok(entry(id));
+    });
+}
+
+test('notifications: catch up past the real OCS list cap without losing new arrivals or fetching another account’s rows', async () => {
+    const { poll, updates } = harness();
+    const ids = numbers(5, 120).filter(id => id % 3);
+    const calls = cappedNotifications(ids);
+    const seen = [];
+    for (let tick = 0; tick < 4; tick++) {
+        const batch = await poll('notification.new', updates.at(-1)?.lastCursor ?? '0');
+        seen.push(...batch.map(e => e.notificationId));
+        if (!tick) {
+            assert.equal(batch.length, 25);
+            assert.equal(calls.length, 27, 'one list, one confirmation and at most 25 detail reads per tick');
+            ids.push(125, 126);
+        }
+    }
+    assert.deepEqual(seen, ids);
+    assert.equal(updates.at(-1).lastCursor, '126');
+});
+
+test('notifications: an overlapping list already covers the gap between accounts', async () => {
+    const { poll } = harness();
+    const ids = [8, ...numbers(30, 30)];
+    const calls = installFakeNc(() => json(200, { ocs: { data: ids.map(notification_id => ({ notification_id })) } }));
+    assert.deepEqual((await poll('notification.new', '8')).map(e => e.notificationId), ids.slice(1));
+    assert.equal(calls.length, 1);
+});
+
+test('notifications: an empty confirmed range advances only that far, then resumes at the next pending ID', async () => {
+    const { poll, updates } = harness();
+    const calls = cappedNotifications(numbers(211, 26));
+    assert.deepEqual(await poll('notification.new', '0'), []);
+    assert.deepEqual(updates, [{ id: 's', lastCursor: '200' }]);
+    assert.equal(calls.length, 2);
+    assert.deepEqual((await poll('notification.new', '200')).map(e => e.notificationId), numbers(211, 26));
+    assert.equal(updates.at(-1).lastCursor, '236');
+});
+
+test('notifications: an unavailable or inconsistent gap cannot advance the cursor', async () => {
+    const { poll, updates } = harness();
+    for (const response of [
+        { exists: json(503, {}) }, { exists: json(200, { ocs: { data: [90] } }) },
+        { 1: json(500, {}) }, { 1: json(200, { ocs: { data: { notification_id: 2 } } }) },
+    ]) {
+        cappedNotifications(numbers(1, 26), response);
+        await assert.rejects(poll('notification.new', '0'));
+    }
+    assert.deepEqual(updates, []);
+});
+
+test('notifications: activation skips old rows and a dismissal during catch-up is not delivered', async () => {
+    const { poll, updates } = harness();
+    const calls = cappedNotifications(numbers(1, 27), { 1: json(404, {}) });
+    assert.deepEqual(await poll('notification.new', null), []);
+    assert.deepEqual(updates, [{ id: 's', lastCursor: '27' }]);
+    assert.equal(calls.length, 1);
+    const rows = await poll('notification.new', '0');
+    assert.deepEqual(rows.map(e => e.notificationId), numbers(2, 26));
+});
+
 test('notifications: no enabled notifiers is an explicit empty result', async () => {
     const { poll, updates } = harness();
     installFakeNc(() => json(204, null));
@@ -115,10 +193,23 @@ for (const name of ['notification.new', 'activity.new']) {
         assert.deepEqual(updates, [{ id: 's', lastCursor: '11' }]);
     });
 
+    test(`${name}: decimal positions keep their precision up to the largest safe id`, async () => {
+        const { poll, updates } = harness();
+        const max = Number.MAX_SAFE_INTEGER;
+        installFakeNc(() => json(200, { ocs: { data: [{ notification_id: max, activity_id: max }] } }));
+        const page = await poll(name, String(max - 1));
+        assert.deepEqual(page.map(e => e.notificationId ?? e.activityId), [max]);
+        assert.deepEqual(updates, [{ id: 's', lastCursor: String(max) }]);
+        assert.deepEqual(await poll(name, String(max)), []);
+        assert.equal(updates.length, 1);
+    });
+
     test(`${name}: invalid stored position does not fetch or advance`, async () => {
         const { poll, updates } = harness();
         const calls = feed(numbers(1, 10));
-        await assert.rejects(poll(name, 'corrupt'));
+        for (const cursor of ['corrupt', ' 1', '1\n', '+1', '-1', '1.0', '1e2', '0x10', '１', '00000000000000001', '9007199254740992']) {
+            await assert.rejects(poll(name, cursor), /Invalid Nextcloud feed position/);
+        }
         assert.equal(calls.length, 0);
         assert.deepEqual(updates, []);
     });

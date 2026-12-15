@@ -69,7 +69,8 @@ and trigger pollers against local OCS, WebDAV and CalDAV endpoints. The
 account directory, resource selections and subscription cursors are
 in-memory fixtures. The three named accounts exercise the following cases.
 
-- Three ordered notifications, an empty repeat poll and an unrelated user.
+- 51 notifications in order across Nextcloud's 25-item list limit, an empty
+  repeat poll and an unrelated user.
 - Two shared folders, a hidden-only page, a combined file activity, a
   restricted preview, a changed folder selection and a disabled connection.
 - Two calendars, a cancellation, a series that began yesterday and twelve

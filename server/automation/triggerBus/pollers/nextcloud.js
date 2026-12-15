@@ -15,6 +15,7 @@
 const log = require('../../../telemetry/log');
 const { UpcomingWindow } = require('./upcoming.mts');
 const { fallback } = require('../../../utils/bestEffort');
+const { nextcloudFeedId } = require('../../../core/integrations/nextcloudFeedId.mts');
 const { normaliseFilePayload, normaliseCalendarPayload } = require('../ncPayload.mts');
 const { classifyActivity, confirmReceivedShares, warnActivityRead } = require('./nextcloudActivityKind.mts');
 
@@ -73,10 +74,8 @@ const NC_ACTIVITY_CACHE_TTL_MS = 5_000;
 // Activity IDs are offsets, not times. An invalid page must leave the
 // position alone or the next poll might skip a row with a broken id.
 function numericId(value, minimum) {
-    // A positive safe integer has at most sixteen decimal digits.
-    const n = typeof value === 'string' && value.length > 0 && value.length <= 16 && !/[^0-9]/.test(value)
-        ? Number(value) : value;
-    if (!Number.isSafeInteger(n) || n < minimum) throw new Error('Invalid Nextcloud feed position');
+    const n = nextcloudFeedId(value, minimum);
+    if (n == null) throw new Error('Invalid Nextcloud feed position');
     return n;
 }
 
@@ -238,7 +237,9 @@ function createNextcloudPollers(ctx) {
             }
 
             const fresh = items.filter(n => Number(n.id || 0) > cursorId);
-            let highest = cursorId;
+            // A confirmed range can contain only dismissed items or IDs
+            // belonging to other accounts. Keep that progress on empty pages.
+            let highest = result.scannedThrough == null ? cursorId : numericId(result.scannedThrough, cursorId);
             const events = [];
             for (const n of fresh) {
                 if (Number(n.id || 0) > highest) highest = Number(n.id);

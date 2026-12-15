@@ -110,6 +110,11 @@ the persisted run to settle the result after a disconnect.
 - Polling commits matching encrypted payloads and the cursor together.
   Push notifications can enqueue independently. Removing a subscription
   removes its pending deliveries and receipts.
+- Nextcloud 33 lists the newest 25 pending notifications. When that list
+  leaves a gap after the cursor, each poll checks up to 200 IDs with the
+  account's `notifications/exists` endpoint and reads up to 25 older items
+  for that account. A backlog can take several polls. Dismissed notifications
+  are no longer available. A failed lookup leaves the cursor in place.
 - A worker reserves the oldest outstanding item of a subscription for two
   minutes. A run consumes the reservation when the run row is committed.
   An interrupted handoff before that point can be reclaimed. A pre-start

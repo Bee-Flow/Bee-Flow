@@ -28,7 +28,11 @@ for role in source watch other; do
     export "NC_PASS_${role^^}=$OC_PASS"
     docker exec -u www-data -e OC_PASS "$nc" php occ user:add --password-from-env "fixture$role"
 done
-for i in 1 2 3; do occ notification:generate fixturewatch "Synthetic status $i"; done
+# Exceed two list windows and leave a gap that belongs to another account.
+for i in {1..51}; do
+    if (( i == 12 )); then occ notification:generate fixturesource "Synthetic status for another account" >/dev/null; fi
+    occ notification:generate fixturewatch "Synthetic status $i" >/dev/null
+done
 docker run --rm --init --network "container:$nc" --read-only --user "$(id -u):$(id -g)" \
     --cap-drop ALL --security-opt no-new-privileges=true \
     --mount "type=bind,source=$binary,target=/usr/local/bin/node,readonly" \

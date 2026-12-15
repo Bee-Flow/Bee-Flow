@@ -85,15 +85,16 @@ async function notifications() {
     for (const role of ['watch', 'other']) cursors.set(role + ':notification.new', '0');
     const received = async (role) =>
         (await poll(role, 'notification.new')).filter((r) => r.subject?.startsWith('Synthetic status '));
-    const rows = await received('watch');
+    const rows = [];
+    for (let tick = 0; tick < 3 && rows.length < 51; tick++) rows.push(...await received('watch'));
     assert.deepEqual(
         rows.map((r) => r.subject),
-        [1, 2, 3].map((i) => 'Synthetic status ' + i),
+        Array.from({ length: 51 }, (_, i) => 'Synthetic status ' + (i + 1)),
     );
-    assert.equal(new Set(rows.map((x) => x.notificationId)).size, 3);
+    assert.equal(new Set(rows.map((x) => x.notificationId)).size, 51);
     assert.deepEqual(await received('watch'), []);
     assert.deepEqual(await received('other'), []);
-    console.log('OK three ordered notifications, no duplicate or unrelated delivery');
+    console.log('OK 51 ordered notifications across the list limit, no duplicate or unrelated delivery');
 }
 async function files() {
     const write = (path, body, method = 'PUT') =>
