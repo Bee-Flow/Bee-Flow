@@ -4,15 +4,18 @@
  * MASTER_ENCRYPTION_KEY rotation utility.
  *
  * Rotates the master key used by configStore (and any other helper that
- * derives from MASTER_ENCRYPTION_KEY) without downtime. Operationally:
+ * derives from MASTER_ENCRYPTION_KEY). Use a maintenance window. Quiesce
+ * all API writers and workers, including event producers and consumers.
+ * The rotation lock excludes other rotations only. Keep both keys until
+ * verification, and restart all processes with the promoted key together.
  *
  *   1. Generate a new key:
  *        openssl rand -hex 32
  *      Stage it as MASTER_ENCRYPTION_KEY_NEW in the orchestrator's secret
  *      store. DO NOT replace MASTER_ENCRYPTION_KEY yet.
  *
- *   2. Deploy a build of the server that has BOTH env vars set. Restart.
- *      The server still uses MASTER_ENCRYPTION_KEY for all reads.
+ *   2. Back up the database. Provide both variables to an isolated
+ *      maintenance process with the same database configuration.
  *
  *   3. Run this script on one app node:
  *        MASTER_ENCRYPTION_KEY=<old>  \
@@ -37,6 +40,7 @@
  *
  *     'config-v1'         configStore     — config.value, users.mfa_secret,
  *                                           webpage_public_shares.token_cipher,
+ *                                           automation_event_deliveries.sealed_payload,
  *                                           studio_app_webhook_endpoints.secret_cipher / prev_secret_cipher, automation_webhooks.secret / prev_secret
  *     'routine-vault-v1'  orgVault        — integration_connections.secret,
  *                                           automation_credentials.access_token,
@@ -104,6 +108,7 @@ const {
     encrypt,
     isMissingSchemaError,
     createPassRunner,
+    rotateAutomationEvents,
 } = require('./lib/masterKeyEnvelopes');
 
 // 32-bit advisory-lock key — `crc32('beeflow:master-key-rotation')`. Any
@@ -242,6 +247,13 @@ async function main() {
         const label = `${col.table}.${col.valueCol}`;
         await runPass(label, async () => { await rotateEnvelopeColumn({ ...col, label }); });
     }
+
+    const queuedEvents = 'automation_event_deliveries.sealed_payload';
+    await runPass(queuedEvents, async () => {
+        const stats = await rotateAutomationEvents(client, oldMaster, newMaster);
+        columnUnreadable += stats.unreadable;
+        console.log(`[rotate] ${queuedEvents} done — rotated=${stats.rotated} already_new=${stats.alreadyNew} unreadable=${stats.unreadable}`);
+    });
 
     // ── orgVault ('routine-vault-v1') columns ───────────────────────
     // Keyed per ORG, from the row's own org_id (empty → the same sentinel
@@ -397,4 +409,5 @@ module.exports = {
     DEFAULT_ORG_SENTINEL,
     isMissingSchemaError,
     createPassRunner,
+    rotateAutomationEvents,
 };
