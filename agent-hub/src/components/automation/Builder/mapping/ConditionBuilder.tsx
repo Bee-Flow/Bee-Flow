@@ -293,7 +293,7 @@ function JoinToggle({ join, onChange }: JoinToggleProps) {
                         key={j}
                         type="button"
                         onClick={() => onChange(j)}
-                        className={`px-2 py-0.5 text-[11px] ${join === j ? 'bg-[var(--accent)] text-white' : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'}`}
+                        className={`px-2 py-0.5 text-[11px] ${join === j ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]' : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'}`}
                     >
                         {lbl}
                     </button>

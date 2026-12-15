@@ -263,7 +263,7 @@ export function LayerAiComposer({ onSubmit, running = false, progress = '', plac
                     type="button"
                     onClick={submit}
                     disabled={running || !text.trim()}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-[var(--accent)] text-white hover:opacity-90 disabled:opacity-50 flex-shrink-0"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90 disabled:opacity-50 flex-shrink-0"
                 >
                     {running
                         ? <><Loader2 size={11} className="animate-spin" /> {t('automations.flowlets_panel.building', 'Building…')}</>

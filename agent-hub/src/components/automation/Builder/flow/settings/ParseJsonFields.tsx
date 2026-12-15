@@ -361,7 +361,7 @@ export default function ParseJsonFields({ step, draft, set, groups = [], onFocus
                         type="button"
                         onClick={runMapWithAi}
                         disabled={!usableSample || !instruction.trim() || mapping}
-                        className="flex items-center gap-1.5 px-3 py-1 text-xs rounded bg-[var(--accent)] text-white hover:opacity-90 disabled:opacity-40 transition"
+                        className="flex items-center gap-1.5 px-3 py-1 text-xs rounded bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90 disabled:opacity-40 transition"
                     >
                         <Sparkles size={12} /> {mapping ? 'Mapping…' : 'Map with AI'}
                     </button>

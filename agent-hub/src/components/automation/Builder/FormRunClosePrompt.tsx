@@ -41,7 +41,7 @@ export default function FormRunClosePrompt({ prompt, onClose, onDiscardRun, onBa
             <div className="flex flex-wrap gap-2">
                 {parked ? (
                     <>
-                        <button type="button" onClick={onClose} className={`${BUTTON} bg-[var(--accent)] text-white hover:opacity-90`}>
+                        <button type="button" onClick={onClose} className={`${BUTTON} bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90`}>
                             {t('automation_testing.overlay.keep_waiting', 'Keep it waiting')}
                         </button>
                         <button type="button" onClick={discard} disabled={busy} className={`${BUTTON} border border-red-500/40 text-red-700 dark:text-red-400 hover:bg-red-500/10 disabled:opacity-50`}>

@@ -79,7 +79,7 @@ export default function DescribeLookPanel({ assist, theme, style, customCss, onC
                     type="button"
                     onClick={ask}
                     disabled={!assist || busy || !prompt.trim()}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--accent)] text-white hover:opacity-90 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90 disabled:opacity-50"
                 >
                     {busy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
                     {busy ? t('forms.style.asking', 'Asking…') : t('forms.style.ask_ai', 'Ask AI')}

@@ -71,7 +71,7 @@ export function CurlImportDialog({ open, onClose, onApply }: Props) {
                         {t('http_query.curl_cancel', 'Cancel')}
                     </button>
                     <button type="button" disabled={!parsed} onClick={() => { if (parsed) { onApply(parsed); close(); } }}
-                        className="px-3 py-1.5 text-sm rounded bg-[var(--accent)] text-white disabled:opacity-50">
+                        className="px-3 py-1.5 text-sm rounded bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] disabled:opacity-50">
                         {t('http_query.curl_apply', 'Fill in step')}
                     </button>
                 </div>

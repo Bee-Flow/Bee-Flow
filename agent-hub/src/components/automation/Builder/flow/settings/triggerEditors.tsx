@@ -272,7 +272,7 @@ function FormPageFields({ draft, set, stepId, onFocusField, previewSample, error
                 <button
                     type="button"
                     onClick={() => set('form', isEnding ? defaultFormEndingDeclaration() : defaultFormPageDeclaration())}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--accent)] text-white hover:opacity-90"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90"
                 >
                     {t('automations.trigger_editors.create_the_page', 'Create the page')}
                 </button>

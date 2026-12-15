@@ -324,7 +324,7 @@ export default function FormBuilderFields({
             <button
                 type="button"
                 onClick={onTestForm}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--accent)] text-white hover:opacity-90"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90"
             >
                 <Play size={12} /> {t('automations.form_builder_fields.test_this_form_button', 'Test this form')}
             </button>

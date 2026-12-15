@@ -184,7 +184,7 @@ function InlineCredentialForm({ api, onCreated, onCancel }: InlineCredentialForm
                     type="button"
                     onClick={submit}
                     disabled={busy}
-                    className="flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded bg-[var(--accent)] text-white disabled:opacity-40"
+                    className="flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] disabled:opacity-40"
                 >
                     {busy ? <Loader2 size={12} className="animate-spin" /> : null} {t('automations.http_auth_picker.save_credential', 'Save credential')}
                 </button>

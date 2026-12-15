@@ -82,7 +82,9 @@ describe('FormBuilderFields: editor and test bar props', () => {
         const onTestForm = vi.fn();
         render(<FormBuilderFields form={form([q('a', 'Alpha')])} onChange={() => {}} onTestSubmit={async () => {}} onTestForm={onTestForm} />);
         expect(screen.queryByTestId('form-preview')).toBeNull();
-        await user.click(screen.getByText('Test this form'));
+        const testButton = screen.getByRole('button', { name: 'Test this form' });
+        expect(testButton.className).toContain('text-[var(--accent-primary-fg)]');
+        await user.click(testButton);
         expect(onTestForm).toHaveBeenCalled();
     });
 });
