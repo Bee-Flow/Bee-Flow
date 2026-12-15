@@ -5,7 +5,7 @@ const { assertCurrentDraft } = require('../../shared/automation/draftRevision');
 const { liveHasTrigger } = require('../../core/automationRunner/definitionForRun');
 const { runDry } = require('./runDry');
 const { Respond } = require('./runSchemas');
-const { refuseUnpublished } = require('../../usecases/automation/runStart.mts');
+const { assertStartAccess } = require('../../usecases/automation/runStart.mts');
 const router = express.Router();
 const automationStore = require('../../stores/automationStore');
 const { webhookUrlForSlug, formUrlForToken } = require('../../automation/publicUrl');
@@ -298,7 +298,7 @@ router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: bodyOf
     if (replay.partial || replay.harness) {
         throw new HttpError(409, 'run_requires_context', 'Repeat this step or scenario from the editor to keep its original scope.');
     }
-    refuseUnpublished(a, access, replay.isTest);
+    await assertStartAccess(a, access, replay.isTest, userId);
     await assertJourneyFinished(original);
 
     const runner = require('../../core/automationRunner');
@@ -650,7 +650,7 @@ router.post('/:id/agent-invoke', runTriggerLimiter, validate({ body: AgentInvoke
     if (!automation) throw new HttpError(404, 'automation_not_found', 'Automation not found.');
     const access = await automationAccess.guard(req, res, automation, 'start');
     if (!access) return;
-    refuseUnpublished(automation, access, false);
+    await assertStartAccess(automation, access, false, userId);
     const trigger = automation.definition?.trigger;
     if (!trigger || trigger.kind !== 'agent_call') {
         throw new HttpError(409, 'not_agent_callable', 'Automation is not declared as agent-callable. Set trigger.kind = "agent_call".');

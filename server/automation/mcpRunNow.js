@@ -198,6 +198,9 @@ function makeRunNow(overrides = {}) {
             throw new HttpError(409, 'automation_not_active', 'This automation is not active. Activating is a human decision made in the product; ask the owner to activate it, then run it again. This tool never activates or edits an automation.');
         }
 
+        // MCP starts are always live. An active flag without a published
+        // copy must never make the editor's draft callable by a token.
+        require('../usecases/automation/runStart.mts').refuseUnpublished(stored, { role: 'run' }, false);
         let a;
         try {
             a = automationForRun(stored, { mode: 'live', triggerKind: 'manual', isTest: false });

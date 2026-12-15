@@ -115,6 +115,7 @@ const EXPECTED = [
     // Handoff 5: the Runs tab's "send reminder".
     'POST /approvals/:id/remind',
     'GET /approvals/:id/files/:fileId',
+    'USE:requireAuthorForAutomationWrites',
     'GET /catalog',
     // The `app_pick` source list on its own — the form editor asks for this
     // rather than the whole catalog above. A literal, so it must precede

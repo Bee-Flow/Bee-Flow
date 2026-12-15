@@ -45,6 +45,7 @@ const USERS = {
 const A1 = {
     id: 'a1', userId: 'owner', organizationId: 'org1', title: 'Invoices', kind: 'automation',
     definition: { trigger: { kind: 'manual', id: 't' }, steps: [{ id: 's1', type: 'note' }] },
+    liveDefinition: { trigger: { kind: 'manual', id: 't' }, steps: [{ id: 'live', type: 'note' }] },
     builderSession: { turns: 2 }, version: 3, liveVersion: 2, isActive: true, updatedAt: '2026-09-01T00:00:00.000Z',
 };
 const SHARES = [
@@ -87,6 +88,7 @@ before(() => {
     swap(userStore, 'getUser', async (id) => USERS[id] || null);
     // Both users manage something. Only one holds the grant in this organisation.
     swap(permissions, 'hasPermission', async (id) => id === 'adm' || id === 'stranger');
+    swap(permissions, 'resolveFreshAccountPermissions', require('../../testUtils/automationAuthor.testkit').resolveFreshAccountPermissions);
     swap(permissions, 'hasPermissionInOrg', async (id, perm, org) =>
         perm === 'manage_automations' && org === (id === 'adm' ? 'org1' : 'org2'));
     swap(automationStore, 'getRunSteps', async () => []);

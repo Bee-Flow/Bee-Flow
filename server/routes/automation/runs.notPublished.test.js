@@ -36,6 +36,7 @@ before(() => {
     ]);
     swap(automationStore, 'getCallerNoticeAck', async () => null);
     swap(userStore, 'getUser', async (id) => ({ id, organizationId: 'org1', groups: [] }));
+    swap(permissions, 'resolveFreshAccountPermissions', require('../../testUtils/automationAuthor.testkit').resolveFreshAccountPermissions);
     swap(permissions, 'hasPermissionInOrg', async () => false);
     swap(runner, 'executeAutomation', async (a, opts) => { calls.push(opts); return { id: `run-${calls.length}`, status: 'success' }; });
 });
@@ -67,6 +68,18 @@ test('the owner and an editor still run it; an editor\'s test run is unchanged',
     assert.strictEqual(test.statusCode, 200);
     assert.strictEqual(calls.at(-1).isTest, true);
     assert.strictEqual(calls.length, 3);
+});
+
+test('a version number without the published copy never executes the draft', async () => {
+    draft();
+    AUTOMATION.liveVersion = 2;
+    calls.length = 0;
+    for (const user of ['runner2', 'owner1']) {
+        const res = await run(req(user), makeRes());
+        assert.strictEqual(res.statusCode, 409);
+        assert.strictEqual(res.body.code, 'not_published');
+    }
+    assert.equal(calls.length, 0);
 });
 
 test('once published, the run-only colleague starts it', async () => {

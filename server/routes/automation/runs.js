@@ -21,7 +21,7 @@ const { makeAutomationAccess, roleSatisfies, mayStartRun, runControls } = requir
 const automationAccess = makeAutomationAccess({ store: automationStore });
 
 const { startCapped, pendingRunBody } = require('../../core/automationRunner/startCapped.mts');
-const { refuseUnpublished, sampleTriggerPayload, eventIsFor } = require('../../usecases/automation/runStart.mts');
+const { assertStartAccess, sampleTriggerPayload, eventIsFor } = require('../../usecases/automation/runStart.mts');
 const { runStartId } = require('../../shared/automation/runStartId.mts');
 const { RunStartQuery, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody } = require('./runSchemas');
 const { runDry } = require('./runDry');
@@ -70,7 +70,7 @@ router.post('/:id/run', runTriggerLimiter, validate({ body: RunBody }), async (r
     const access = await automationAccess.guard(req, res, a, isTest ? 'edit' : 'start');
     if (!access) return;
     if (isTest) assertCurrentDraft(stored, req.body.expectedRevision);
-    refuseUnpublished(stored, access, isTest);
+    await assertStartAccess(stored, access, isTest, userId);
     const ownerId = a.userId || userId;
     // The first time somebody other than the owner runs an automation that uses
     // THEIR OWN connections, they are told which apps it will act in and must

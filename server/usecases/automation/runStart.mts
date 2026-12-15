@@ -22,12 +22,25 @@ type Row = Record<string, any>;
  * and a kind other than 'automation' always runs its working copy.
  */
 export function refuseUnpublished(stored: Row | null | undefined, access: { role?: string | null }, isTest: boolean): void {
-    if (isTest || stored?.liveVersion != null) return;
-    if ((stored?.kind || 'automation') !== 'automation') return;
+    if (isTest || (stored?.kind || 'automation') !== 'automation') return;
+    if (stored?.liveVersion != null && stored.liveDefinition && typeof stored.liveDefinition === 'object' && !Array.isArray(stored.liveDefinition)) return;
     const { roleSatisfies } = nodeRequire('../../automation/access') as { roleSatisfies: (role: unknown, need: string) => boolean };
-    if (roleSatisfies(access.role, 'edit')) return;
+    // A broken publication must never fall back to a newer working copy.
+    if (stored?.liveVersion == null && roleSatisfies(access.role, 'edit')) return;
     const { HttpError } = nodeRequire('../../core/http/errors') as { HttpError: new (status: number, code: string, message: string) => Error };
     throw new HttpError(409, 'not_published', 'This automation has not been published yet.');
+}
+
+/** A normal start may use an explicit Run grant. A test, including a
+ * replay of a previous test, or a start of a never-published workflow uses
+ * the working copy. Both workflow edit rights and authorisation to use the
+ * builder are then required. */
+export async function assertStartAccess(stored: Row | null | undefined, access: { role?: string | null }, isTest: boolean, userId: string): Promise<void> {
+    refuseUnpublished(stored, access, isTest);
+    if (isTest || (stored?.liveVersion == null && (stored?.kind || 'automation') === 'automation')) {
+        const { assertAutomationAuthor } = nodeRequire('../../automation/builderAccess') as typeof import('../../automation/builderAccess.js');
+        await assertAutomationAuthor(userId);
+    }
 }
 
 /** `skipped` (with the message to show) when there is nothing to test against; `payload` is then null. */

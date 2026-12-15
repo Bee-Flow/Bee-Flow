@@ -102,6 +102,24 @@ function sanitizePermissions(/** @type {unknown} */ list) {
 }
 
 /**
+ * A request that authorises a write cannot use another replica's old role
+ * policy. A missing row means defaults. A failed read or corrupt entry must
+ * reach that caller instead of silently restoring a permission it removed.
+ * @param {string} orgId
+ * @returns {Promise<Record<string, string[]>>}
+ */
+async function readOrgRoleOverridesFresh(orgId) {
+    if (!orgId) return {};
+    const value = await configStore.getConfigFresh(`${CONFIG_KEY_PREFIX}${orgId}`);
+    if (value == null) return {};
+    if (typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid organisation role policy');
+    return Object.fromEntries(Object.entries(value).map(([role, list]) => {
+        if (!Array.isArray(list)) throw new Error('Invalid organisation role permissions');
+        return [role, sanitizePermissions(list)];
+    }));
+}
+
+/**
  * The org's stored overrides, `{ role: string[] }`, or `{}` when it has never
  * changed anything. Never throws — an unreadable config row means "no
  * override", which is the shipped default, not an empty role.
@@ -197,6 +215,7 @@ module.exports = {
     sanitizePermissions,
     mergeRolePermissions,
     getOrgRoleOverrides,
+    readOrgRoleOverridesFresh,
     resolveOrgRolePermissions,
     setOrgRolePermissions,
     invalidateOrgRoleCache,

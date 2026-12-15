@@ -77,5 +77,5 @@ test('damaged or unsealed events count against promotion and are never converted
     const counts = await rotateAutomationEvents(db, oldKey, newKey);
     assert.deepEqual(counts, { rotated: 0, alreadyNew: 0, unreadable: invalid.length });
     const { rows } = await db.query('SELECT sealed_payload FROM automation_event_deliveries ORDER BY id');
-    assert.deepEqual(rows.map(row => row.sealed_payload), invalid);
+    assert.deepEqual(rows.map((/** @type {{sealed_payload: string}} */ row) => row.sealed_payload), invalid);
 });

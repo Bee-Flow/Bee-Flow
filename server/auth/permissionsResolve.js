@@ -150,7 +150,7 @@ async function getUserPermissions(userId, /** @type {import('../core/entitlement
  * @param {import('./permissionGrants.mts').GrantUser & { id?: unknown, groups?: unknown }} user  a userStore.getUser row
  * @returns {Promise<import('./permissionGrants.mts').PermissionGrant[]>}
  */
-async function collectUserGrants(user) {
+async function collectUserGrants(user, { freshRoles = false } = {}) {
     // user.groups may already be parsed to an array by getUser()
     /** @type {unknown[]} */
     let groupIds = [];
@@ -168,6 +168,8 @@ async function collectUserGrants(user) {
     const allRoles = await userStore.getAllRoles({ accessIds: roleIds });
 
     const { resolveOrgRolePermissions, getOrgRoleOverrides } = dep('orgRolePolicy');
+    /** @type {ReturnType<typeof import('./orgRoleCatalog.mts').freshRoleLookup> | null} */
+    const fresh = freshRoles ? dep('orgRoleCatalog').freshRoleLookup() : null;
     const ORG_ROLE_DEFAULTS = getOrgRolePermissions();
     // Cached per org for a few seconds inside orgRolePolicy, and the flat
     // answer is itself behind the per-user permission cache, so a group in a
@@ -185,6 +187,7 @@ async function collectUserGrants(user) {
             return r === OrgRoles.LEGACY_ADMIN ? OrgRoles.ORG_ADMIN : r;
         },
         permsForRoleInOrg: async (role, orgId) => {
+            if (fresh) return fresh.rolePermissionsInOrg(role, orgId);
             if (isCustomRoleId(role)) return dep('orgRoleCatalog').rolePermissionsInOrg(role, orgId);
             const key = String(orgId || '');
             let byRole = permsForOrg.get(key);
@@ -198,7 +201,7 @@ async function collectUserGrants(user) {
         // the org's Roles screen has not decided this role (precedence: see
         // orgWideGrantImpliedPermissions).
         orgWideGrants: async (orgId, orgRole) => {
-            const overrides = await getOrgRoleOverrides(orgId);
+            const overrides = fresh ? await fresh.getOverrides(String(orgId || '')) : await getOrgRoleOverrides(orgId);
             const roleDecided = !!orgRole && Object.prototype.hasOwnProperty.call(overrides, orgRole);
             return roleDecided ? [] : orgWideGrantImpliedPermissions(/** @type {string} */ (orgId));
         },
@@ -206,6 +209,27 @@ async function collectUserGrants(user) {
             ? userStore.getOrgRoleAssignmentsFor(String(user.id || ''), groupIds)
             : []),
     });
+}
+
+/**
+ * A decision for an active account's current organisation. Unlike the
+ * navigation list, it never combines grants across organisations and reads
+ * both the membership and the organisation's role policy for this request.
+ * The caller decides whether a genuine personal account may use the feature.
+ * Missing/inactive accounts return null. Read failures propagate.
+ *
+ * @param {string | null | undefined} userId
+ * @returns {Promise<{orgId:string|null, holds:(permission:string) => boolean}|null>}
+ */
+async function resolveFreshAccountPermissions(userId) {
+    if (!userId) return null;
+    const user = await userStore.getUser(userId, { accessOnly: true });
+    if (!require('./accountStatusGate').isActiveAccount(user)) return null;
+    const orgId = user.organizationId
+        || (await orgScope({ session: { user: { id: userId } } }, { strict: true })).orgId;
+    if (user.role === 'admin') return { orgId, holds: () => true };
+    const grants = await collectUserGrants(user, { freshRoles: true });
+    return { orgId, holds: permission => grantsHoldInOrg(grants, permission, orgId) };
 }
 
 /**
@@ -388,5 +412,6 @@ module.exports = {
     requirePluginAdmin,
     resolveUserOrgIds,
     resolvePermissionsByOrg,
+    resolveFreshAccountPermissions,
     hasPermissionInOrg,
 };

@@ -21,7 +21,7 @@ const automationBuilder = require('../automation/mcpBuilder');
 const { FLAGGED_TOOLS } = require('../auth/mcpAccess/scopes');
 // Entitlements are not what is under test; they say yes. The builders and the
 // tool classification are the real ones.
-const deps = { entitled: async () => true };
+const deps = { entitled: async () => true, canBuild: async () => true };
 const access = (scopes) => ({ token: { id: 't1', name: 'test', scopes, legacy: false } });
 const list = async (surface, scopes) => (await surface.handleRpc({ id: 1, method: 'tools/list' }, 'u1', access(scopes), deps)).result.tools;
 const call = (surface, name, scopes) => surface.handleRpc({ id: 2, method: 'tools/call', params: { name, arguments: {} } }, 'u1', access(scopes), deps);

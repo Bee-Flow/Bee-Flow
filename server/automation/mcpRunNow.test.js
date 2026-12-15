@@ -34,8 +34,9 @@ function setup({
         id: 'auto_1', userId: 'u1', organizationId: 'org_a', kind: 'automation', isActive: true, version: 3,
         definition: { trigger: { id: 'trg', kind: 'manual' }, steps: [], edges: [] }, ...automation,
     };
+    const published = { liveVersion: 3, liveDefinition: stored.definition, ...stored };
     const runNow = makeRunNow({
-        store: { getAutomation: async (id) => (id === stored.id ? stored : null) },
+        store: { getAutomation: async (id) => (id === stored.id ? published : null) },
         access: { roleFor: async () => ({ role }) },
         roleSatisfies,
         getUser: async (id) => ({ id, organizationId: 'org_a' }),
@@ -54,11 +55,19 @@ function setup({
         audit: async (...args) => { calls.audit.push(args); },
         ...(validate ? { validate } : {}),
     });
-    return { calls, runNow, stored };
+    return { calls, runNow, stored: published };
 }
 
 const ctx = { userId: 'u1', tokenId: 'tok_1' };
 const run = (s, args, c = ctx) => s.runNow.call('automations_run', { automationId: 'auto_1', ...args }, c);
+
+test('an active flag alone never gives a token access to a draft', async () => {
+    for (const role of ['run', 'owner']) {
+        const s = setup({ role, automation: { liveVersion: null, liveDefinition: null } });
+        assert.equal((await run(s, {})).code, 'not_published');
+        assert.equal(s.calls.run.length, 0);
+    }
+});
 
 test('starts the run through executeAutomation, as the product does, and returns the runId', async () => {
     const s = setup();
@@ -127,7 +136,7 @@ test('an automation of an organisation the caller is not in is not found, and a 
 
 test('a group-only member (no home organisation) reaches the automation of a group organisation', async () => {
     const s = makeRunNow({
-        store: { getAutomation: async () => ({ id: 'auto_1', userId: 'u2', organizationId: 'org_g', isActive: true, definition: { trigger: { id: 't', kind: 'manual' } } }) },
+        store: { getAutomation: async () => ({ id: 'auto_1', userId: 'u2', organizationId: 'org_g', isActive: true, liveVersion: 1, liveDefinition: { trigger: { id: 't', kind: 'manual' } }, definition: { trigger: { id: 't', kind: 'manual' } } }) },
         access: { roleFor: async () => ({ role: 'run' }) },
         roleSatisfies,
         getUser: async () => ({ id: 'u1', organizationId: '', groups: ['g1'] }),

@@ -46,7 +46,7 @@ const MOCKS = {
     '../auth/audience': { resolveAudienceContext: async () => ({ userId: 'u1', orgIds: new Set(['org1']), userGroups: [] }) },
     '../automation/datatableUsageSync': { syncDatatableUsage: async () => {}, purgeDatatableUsage: async () => {} },
     '../core/kb/kbSourceSync': { syncKbSources: async () => {} },
-    '../auth/permissions': { requireAuth: pass },
+    '../auth/permissions': { requireAuth: pass, ...require('../testUtils/automationAuthor.testkit') },
     '../core/entitlements/betaFeatures': { requireBetaFeature: () => pass },
     '../auth': { requireActiveOrgForMutations: () => pass },
     '../core/automationRunner': {
@@ -62,7 +62,8 @@ for (const [request, exportsObj] of Object.entries(MOCKS)) {
 }
 const originalResolve = Module._resolveFilename;
 Module._resolveFilename = function (request, parent, ...rest) {
-    if (parent && /routes[\\/]step\.js$/.test(parent.filename)
+    if (parent && (/routes[\\/]step\.js$/.test(parent.filename)
+        || (request === '../auth/permissions' && /automation[\\/]builderAccess\.js$/.test(parent.filename)))
         && Object.prototype.hasOwnProperty.call(MOCK_IDS, request)) {
         return MOCK_IDS[request];
     }

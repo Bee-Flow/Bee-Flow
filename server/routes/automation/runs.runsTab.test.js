@@ -28,6 +28,7 @@ const runner = require('../../core/automationRunner');
 
 const A1 = {
     id: 'a1', userId: 'owner', organizationId: 'org1', title: 'Invoices', version: 5, liveVersion: 3,
+    liveDefinition: { trigger: { id: 't', kind: 'manual' }, steps: [] },
     definition: { trigger: { id: 't', kind: 'manual' }, steps: [{ id: 's1', type: 'integration_action' }, { id: 's2', type: 'notification' }] },
 };
 const RUNS = {
@@ -62,6 +63,7 @@ before(() => {
     swap(automationStore, 'getRunSteps', async () => []);
     swap(userStore, 'getUser', async (id) => ({ id, organizationId: 'org1', groups: [] }));
     swap(userStore, 'getUserAvatarsByIds', async (ids) => ids.map(id => ({ id, displayName: id === 'owner' ? 'Olga' : id })));
+    swap(permissions, 'resolveFreshAccountPermissions', require('../../testUtils/automationAuthor.testkit').resolveFreshAccountPermissions);
     swap(permissions, 'hasPermissionInOrg', async () => false);
     swap(runner, 'executeAutomation', async (a, opts) => {
         seen.executed.push(opts);

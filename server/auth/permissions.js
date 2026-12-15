@@ -134,6 +134,7 @@ module.exports = {
     // A permission IN one organisation (auth/permissionGrants.mts), for a
     // decision about a resource that lives in that organisation.
     resolvePermissionsByOrg: resolve.resolvePermissionsByOrg,
+    resolveFreshAccountPermissions: resolve.resolveFreshAccountPermissions,
     hasPermissionInOrg: resolve.hasPermissionInOrg,
     // The organisations the caller administers (the _evalOrgAdmin rule).
     resolveAdminOrgIds: orgGates.resolveAdminOrgIds,

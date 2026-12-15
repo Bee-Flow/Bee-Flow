@@ -161,8 +161,29 @@ export type OrgRoleCatalog = ReturnType<typeof createOrgRoleCatalog>;
 
 // ── The default instance ────────────────────────────────────────────────────
 
+const listCustomRoles = (orgId: string) => (nodeRequire('../stores/orgRoleStore.mts') as typeof import('../stores/orgRoleStore.mts')).listCustomRoles(orgId);
+
+/** A bounded lifetime for authorisation. Each organisation is read once
+ * per decision, even when several groups or additional roles refer to it.
+ * Never reuse a previous request's built-in policy or custom roles. */
+export function freshRoleLookup() {
+    const policy = nodeRequire('./orgRolePolicy') as typeof import('./orgRolePolicy.js');
+    const overrides = new Map<string, Promise<Record<string, string[]>>>();
+    const getOverrides = (id: string | null) => {
+        const key = String(id || '');
+        const read = overrides.get(key) ?? policy.readOrgRoleOverridesFresh(key);
+        overrides.set(key, read);
+        return read;
+    };
+    const local = createOrgRoleCatalog({
+        listCustomRoles,
+        resolveBuiltin: async (id) => policy.mergeRolePermissions(permissionsCatalog().getOrgRolePermissions(), await getOverrides(id)),
+    });
+    return { getOverrides, rolePermissionsInOrg: local.rolePermissionsInOrg };
+}
+
 const catalog = createOrgRoleCatalog({
-    listCustomRoles: (orgId) => (nodeRequire('../stores/orgRoleStore.mts') as typeof import('../stores/orgRoleStore.mts')).listCustomRoles(orgId),
+    listCustomRoles,
     resolveBuiltin: (orgId) => (nodeRequire('./orgRolePolicy') as OrgRolePolicy)
         .resolveOrgRolePermissions(orgId, permissionsCatalog().getOrgRolePermissions()),
 });

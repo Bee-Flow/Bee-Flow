@@ -117,33 +117,26 @@ function groupsOf(user) {
 const NONE = Object.freeze({ role: null, via: null });
 
 /**
- * @param {{
+ * @typedef {{
  *   store?: { listSharesForAutomation: (id: string, viewer?: { userId: string, groupIds: string[] }) => Promise<Array<{principalType: string, principalId: string, role: string}>>, getAutomation?: (id: string) => Promise<{ id?: string, userId?: string, organizationId?: string | null } | null> },
  *   getUser?: (id: string) => Promise<any>,
  *   getAccessGroups?: (ids: string[]) => Promise<unknown[]>,
  *   hasPermissionInOrg?: (userId: string, permission: string, organizationId: string) => Promise<boolean>,
- * }} [overrides]
+ * }} AccessLookups
  */
-function makeAutomationAccess(overrides = {}) {
-    const store = () => overrides.store || require('../stores/automationStore');
-    const getUser = overrides.getUser || ((id) => require('../stores/userStore').getUser(id, { accessOnly: true }));
+
+/** @param {AccessLookups} overrides */
+function adminCheck(overrides) {
     const getAccessGroups = overrides.getAccessGroups
         || ((ids) => require('../stores/userStore').getAllGroups({ accessIds: ids }));
     const hasPermissionInOrg = overrides.hasPermissionInOrg
         || ((id, perm, orgId) => require('../auth/permissions').hasPermissionInOrg(id, perm, orgId));
 
-    /** Fresh membership for the library and its live indicators. */
-    async function shareAudience(userId) {
-        const user = await getUser(userId);
-        if (!isActiveAccount(user) || !user.organizationId) return null;
-        return { orgId: user.organizationId, groupIds: groupsOf(user) };
-    }
-
     // A log reader may also have an ordinary run/view/edit share. Elevate
     // only a current administrator of this organisation, using the same
     // direct/group rule as the organisation settings. A lookup failure
     // leaves the independently checked shares intact.
-    async function mayAdminister(user, userId, orgId, groupIds) {
+    return async function mayAdminister(user, userId, orgId, groupIds) {
         try {
             if (!await hasPermissionInOrg(userId, 'manage_automations', orgId)) return false;
             if (user.role === 'admin') return true;
@@ -153,6 +146,20 @@ function makeAutomationAccess(overrides = {}) {
         } catch (e) {
             return fallback('automation/access:admin', e, false);
         }
+    };
+}
+
+/** @param {AccessLookups} [overrides] */
+function makeAutomationAccess(overrides = {}) {
+    const store = () => overrides.store || require('../stores/automationStore');
+    const getUser = overrides.getUser || ((id) => require('../stores/userStore').getUser(id, { accessOnly: true }));
+    const mayAdminister = adminCheck(overrides);
+
+    /** Fresh membership for the library and its live indicators. */
+    async function shareAudience(userId) {
+        const user = await getUser(userId);
+        if (!isActiveAccount(user) || !user.organizationId) return null;
+        return { orgId: user.organizationId, groupIds: groupsOf(user) };
     }
 
     /** The organisation an automation belongs to: its own, else its owner's. */

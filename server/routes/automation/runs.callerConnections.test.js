@@ -27,8 +27,8 @@ const DEF = {
     runPolicy: { connections: 'caller' },
 };
 // Published (liveVersion): a run-only colleague may only start a published automation (RM-11).
-const AUTOMATION = { id: 'a1', userId: 'owner1', organizationId: 'org1', definition: DEF, liveVersion: 0 };
-const grow = () => { AUTOMATION.definition = { ...DEF, steps: [...DEF.steps, { id: 's2', type: 'knowledge_write' }] }; };
+const AUTOMATION = { id: 'a1', userId: 'owner1', organizationId: 'org1', definition: DEF, liveDefinition: DEF, liveVersion: 0 };
+const grow = () => { AUTOMATION.liveDefinition = AUTOMATION.definition = { ...DEF, steps: [...DEF.steps, { id: 's2', type: 'knowledge_write' }] }; };
 
 mock('stores/automationStore', {
     getAutomation: async (id) => (id === 'a1' ? { ...AUTOMATION } : null),
@@ -41,7 +41,7 @@ mock('stores/automationStore', {
 });
 mock('automation/agentBinding', { ownerMayUseAgent: async (userId, agentId) => userId === 'agentUser' && agentId === 'agt1' });
 mock('stores/userStore', { getUser: async (id) => ({ id, organizationId: 'org1', groups: [] }) });
-mock('auth/permissions', { hasPermissionInOrg: async () => false });
+mock('auth/permissions', { ...require('../../testUtils/automationAuthor.testkit'), hasPermissionInOrg: async () => false });
 mock('core/automationRunner', {
     executeAutomation: async (a, opts) => { calls.execute.push(opts); return { id: 'run-1', status: 'success' }; },
 });
