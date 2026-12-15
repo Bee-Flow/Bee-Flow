@@ -153,10 +153,29 @@ async function setEnabled(userId, id, enabled) {
 
 /**
  * @param {string} id
+ * @param {string} userId
+ * @param {{ scopes: object, ipAllowlist: string[] }} previous
+ * @param {{ scopes: object, ipAllowlist: string[] }} next
  */
+async function updateAccess(id, userId, previous, next) {
+    await initDB();
+    // Compare the rights the owner saw so a stale editor cannot undo a restriction.
+    const row = await getOne(
+        `UPDATE mcp_tokens SET scopes = $3::jsonb, ip_allowlist = $4::jsonb
+          WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
+            AND (expires_at IS NULL OR expires_at > NOW())
+            AND scopes = $5::jsonb AND ip_allowlist = $6::jsonb
+          RETURNING ${COLUMNS}`,
+        [id, userId, JSON.stringify(next.scopes), JSON.stringify(next.ipAllowlist),
+            JSON.stringify(previous.scopes), JSON.stringify(previous.ipAllowlist)],
+    );
+    return toRecord(row);
+}
+
+/** @param {string} id */
 async function touch(id) {
     await initDB();
     await run('UPDATE mcp_tokens SET last_used_at = NOW() WHERE id = $1', [id]);
 }
 
-module.exports = { initDB, insert, listByUser, countActiveByUser, getWithHash, revoke, setEnabled, touch, toRecord };
+module.exports = { initDB, insert, listByUser, countActiveByUser, getWithHash, revoke, setEnabled, updateAccess, touch, toRecord };

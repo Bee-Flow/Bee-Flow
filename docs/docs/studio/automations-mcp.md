@@ -38,6 +38,11 @@ token is shown **once**; revoke it from the same list. Several named tokens can
 exist side by side, so each editor or CI job gets its own and can be revoked on
 its own.
 
+Select **Edit permissions** beside a named token to change its servers, access
+levels, tools or IP restrictions. Sign in again if prompted. Changes apply to
+every client using this token on its next request. The secret and expiry stay
+the same. To prevent access altogether, switch the token off or revoke it.
+
 The older single token from `scripts/mint-mcp-token.js --email you@example.com`
 still works (it is what the mobile app and the Nextcloud assistant use). It has
 full access to the three surfaces and is labelled *legacy* in the list. An
@@ -112,9 +117,11 @@ in-product SSE route and there is no turn here to implement it against:
 ## Finalise is not activate
 
 `builder_finalize` takes an automation out of draft. It does **not** switch it on.
-Activation stays a human decision made in the product, and that is deliberate: a
-live automation sends real mail and writes to real systems. An agent can hand you
-something finished; it cannot start it.
+Activate the automation in Bee Flow yourself. To let a client start an active
+automation, select **May start automation runs** on its named token. If the
+token only has read access, confirm that it may also write. If you limit the
+tools, include `automations_run`. Save the permissions. A run can send mail
+and change data in connected systems.
 
 ## Access control
 

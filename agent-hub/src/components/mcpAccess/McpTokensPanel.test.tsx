@@ -154,9 +154,9 @@ it('grants starting runs only when ticked, only with write access, and shows it 
     await user.type(form.getByLabelText('Name'), 'Runner');
     await user.click(form.getByRole('switch', { name: 'Automations' }));
     const automations = within(form.getByRole('group', { name: 'Automations' }));
-    // Off by default, and not offered on read-only access.
+    // Starting runs always needs a separate opt-in.
     expect(automations.getByRole('checkbox', { name: /May start automation runs/ })).not.toBeChecked();
-    expect(automations.getByRole('checkbox', { name: /May start automation runs/ })).toBeDisabled();
+    expect(automations.getByRole('checkbox', { name: /May start automation runs/ })).toBeEnabled();
     await user.click(automations.getByRole('radio', { name: 'Read and write' }));
     expect(automations.getByRole('checkbox', { name: /May start automation runs/ })).not.toBeChecked();
     expect(form.getByText(/can never activate one/)).toBeInTheDocument();
@@ -380,4 +380,59 @@ it('warns on a token whose server its owner has lost access to', async () => {
     listWith({ eligibility: { ...ELIGIBLE, cms: { available: false, reason: 'no_access', canPublish: false } } });
     await renderLoaded();
     expect(within(row('Claude Code laptop')).getByText('You no longer have access to Website (CMS), so this token cannot use it.')).toBeInTheDocument();
+});
+
+it('asks before granting write access from the run checkbox and clears run on downgrade', async () => {
+    const user = await renderLoaded();
+    const form = await openCreate(user);
+    await user.click(form.getByRole('switch', { name: 'Automations' }));
+    const group = within(form.getByRole('group', { name: 'Automations' }));
+    const run = group.getByRole('checkbox', { name: /May start automation runs/ });
+    const write = group.getByRole('radio', { name: 'Read and write' });
+    await user.click(run);
+    const dialog = await screen.findByRole('dialog', { name: 'Allow automation runs?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(write).not.toBeChecked();
+    expect(run).not.toBeChecked();
+    await user.click(run);
+    await user.click(await screen.findByRole('button', { name: 'Allow writing and starting runs' }));
+    await waitFor(() => expect(run).toBeChecked());
+    expect(write).toBeChecked();
+    await user.click(group.getByRole('radio', { name: 'Read only' }));
+    await user.click(write);
+    expect(run).not.toBeChecked();
+    expect(api.bodies('POST', PATH)).toHaveLength(0);
+});
+
+it('edits the existing token with its tool and IP restrictions without minting another', async () => {
+    const url = PATH + '/tok-1';
+    const original = record({ scopes: { automations: { level: 'write', tools: ['automations_list'] } } });
+    listWith({ tokens: [original, OLD] });
+    const user = await renderLoaded();
+    expect(within(row('Old CI')).queryByRole('button', { name: /Edit permissions/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Edit permissions for Claude/ }));
+    const form = within(await screen.findByRole('dialog', { name: /Edit permissions for Claude/ }));
+    expect(form.getByLabelText(/Allowed IP addresses/)).toHaveValue('203.0.113.0/24');
+    expect(form.queryByLabelText('Expires')).toBeNull();
+    const group = within(form.getByRole('group', { name: 'Automations' }));
+    expect(group.getByRole('radio', { name: 'Read and write' })).toBeChecked();
+    await user.click(group.getByRole('checkbox', { name: /May start automation runs/ }));
+    const save = form.getByRole('button', { name: 'Save permissions' });
+    await user.click(save);
+    expect(form.getByText(/Add automations_run/)).toBeVisible();
+    expect(api.bodies('PATCH', url)).toHaveLength(0);
+    const tools = group.getByRole('textbox');
+    expect(tools).toHaveValue('automations_list');
+    await user.type(tools, ', automations_run');
+    const scopes = { automations: { level: 'write', tools: ['automations_list', 'automations_run'], run: true } } as const;
+    const updated = { ...original, scopes };
+    api.on('PATCH', url, { body: { record: updated } });
+    listWith({ tokens: [updated, OLD] });
+    await user.click(save);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.bodies('PATCH', url)).toEqual([{
+        scopes, ipAllowlist: original.ipAllowlist, previous: { scopes: original.scopes, ipAllowlist: original.ipAllowlist },
+    }]);
+    expect(api.bodies('POST', PATH)).toHaveLength(0);
+    expect(within(row('Claude Code laptop')).getByText(/may start runs/)).toBeVisible();
 });

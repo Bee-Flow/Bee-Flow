@@ -19,6 +19,7 @@ const fmtDate = (iso: string) => new Date(iso).toLocaleDateString();
 
 interface TokenRowProps {
     token: McpTokenRecord;
+    onEdit: (token: McpTokenRecord) => void;
     onRevoke: (token: McpTokenRecord) => void;
     onToggle: (token: McpTokenRecord, enabled: boolean) => void;
     busy: boolean;
@@ -36,7 +37,7 @@ function tokenState(token: McpTokenRecord, eligibility?: McpEligibility) {
     return { revoked, expired, off, granted, lost };
 }
 
-function TokenRow({ token, onRevoke, onToggle, busy, eligibility }: TokenRowProps) {
+function TokenRow({ token, onEdit, onRevoke, onToggle, busy, eligibility }: TokenRowProps) {
     const { t } = useTranslation();
     const serverName = useServerName();
     const { revoked, expired, off, granted, lost } = tokenState(token, eligibility);
@@ -53,6 +54,12 @@ function TokenRow({ token, onRevoke, onToggle, busy, eligibility }: TokenRowProp
                 {!revoked && (
                     <Switch checked={!off} onChange={on => onToggle(token, on)}
                         label={t('mcp_access.tokens.switch_named', 'Token {name} on or off', { name: token.name })} />
+                )}
+                {!revoked && !expired && (
+                    <Button variant="secondary" size="sm" disabled={busy} onClick={() => onEdit(token)}
+                        aria-label={t('mcp_permissions.edit_named', { name: token.name })}>
+                        {t('mcp_permissions.edit')}
+                    </Button>
                 )}
                 {!revoked && (
                     <Button variant="secondary" size="sm" disabled={busy} onClick={() => onRevoke(token)}
@@ -140,7 +147,7 @@ export default function McpTokensPanel() {
     const query = useMcpTokensQuery();
     const revoke = useRevokeMcpToken();
     const setEnabled = useSetMcpTokenEnabled();
-    const [creating, setCreating] = useState(false);
+    const [editor, setEditor] = useState<McpTokenRecord | 'new' | null>(null);
 
     const onRevoke = async (token: McpTokenRecord) => {
         const ok = await confirm({
@@ -165,7 +172,7 @@ export default function McpTokensPanel() {
 
     return (
         <section aria-labelledby="mcp-tokens-title" className="flex flex-col gap-4">
-            <TokenHeader eligibility={eligibility} onCreate={() => setCreating(true)} />
+            <TokenHeader eligibility={eligibility} onCreate={() => setEditor('new')} />
 
             {query.data?.legacy.exists && (
                 <div className={ALERT_INFO} role="note">
@@ -198,13 +205,13 @@ export default function McpTokensPanel() {
 
             {tokens.length > 0 && (
                 <ul className="m-0 list-none divide-y divide-[var(--ui-border)] rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-0">
-                    {tokens.map(tok => <TokenRow key={tok.id} token={tok} onRevoke={onRevoke} onToggle={onToggle} busy={revoke.isPending} eligibility={eligibility} />)}
+                    {tokens.map(tok => <TokenRow key={tok.id} token={tok} onEdit={setEditor} onRevoke={onRevoke} onToggle={onToggle} busy={revoke.isPending} eligibility={eligibility} />)}
                 </ul>
             )}
 
             {revoke.isError && <Banner tone="danger" message={revoke.error.message} />}
 
-            {creating && <McpTokenCreateModal onClose={() => setCreating(false)} />}
+            {editor && <McpTokenCreateModal token={editor === 'new' ? undefined : editor} onClose={() => setEditor(null)} />}
             {confirmDialog}
         </section>
     );

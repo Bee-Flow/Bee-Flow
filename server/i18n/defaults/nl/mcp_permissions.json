@@ -1,0 +1,16 @@
+{
+  "translations": {
+    "mcp_permissions.edit": "Rechten aanpassen",
+    "mcp_permissions.edit_named": "Rechten aanpassen voor {name}",
+    "mcp_permissions.explain": "De nieuwe rechten gelden voor alle koppelingen die dit token gebruiken. Het token en de vervaldatum blijven gelijk.",
+    "mcp_permissions.confirm_title": "Automation-runs toestaan?",
+    "mcp_permissions.confirm_body": "Voor het starten van runs is lees- en schrijftoegang tot Automatiseringen nodig. De client mag dan ook automatiseringen bewerken met de toegestane tools. Een run kan e-mail versturen en gegevens wijzigen.",
+    "mcp_permissions.allow": "Schrijven en runs starten toestaan",
+    "mcp_permissions.save": "Rechten opslaan",
+    "mcp_permissions.saved": "Tokenrechten opgeslagen.",
+    "mcp_permissions.missing_tool": "Voeg automations_run toe aan de toegestane tools bij Automatiseringen om runs te kunnen starten.",
+    "mcp_permissions.removed": "Bij het opslaan vervalt de toegang tot de volgende niet-beschikbare servers — {servers}.",
+    "mcp_permissions.reauth": "Log opnieuw in voordat je deze rechten opslaat."
+  },
+  "sameAsEnglish": []
+}

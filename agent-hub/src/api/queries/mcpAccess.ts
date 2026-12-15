@@ -9,6 +9,7 @@
 // Mutations never retry: a retried POST would mint a second token.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ApiBody } from '../typedRequest';
 import { ApiError, apiClient } from '../client';
 import { useAdminOrgScope, withOrgIdParam } from '../adminOrgScope';
 
@@ -163,6 +164,20 @@ export function useCreateMcpToken() {
     return useMutation<McpTokenCreated, McpAccessError, McpTokenCreateInput>({
         mutationFn: (input) => call(() => apiClient.post<McpTokenCreated>('/api/mcp-tokens', input, NO_RETRY), 'The token could not be created.'),
         onSuccess: () => qc.invalidateQueries({ queryKey: mcpAccessKeys.tokens() }),
+    });
+}
+
+type PermissionChange = Exclude<ApiBody<'PATCH /api/mcp-tokens/{id}'>, { enabled: boolean }>;
+
+export function useEditMcpToken() {
+    const qc = useQueryClient();
+    return useMutation<{ record: McpTokenRecord }, McpAccessError, { id: string; body: PermissionChange }>({
+        mutationFn: ({ id, body }) => call(
+            () => apiClient.patch<{ record: McpTokenRecord }>('/api/mcp-tokens/' + encodeURIComponent(id), body, NO_RETRY),
+            'The token permissions could not be saved.',
+        ),
+        onSettled: () => qc.invalidateQueries({ queryKey: mcpAccessKeys.tokens() }),
+        retry: false,
     });
 }
 
