@@ -140,7 +140,7 @@ export default function NodeDetailView({
         onOpened: () => setQuickOutputOpen(true),
     });
 
-    const { settingsRef, onFixError } = useSettingsFocus(step?.id);
+    const { settingsRef, onFixError } = useSettingsFocus(step?.id, !!catalog);
 
     if (!step) return null;
     if (typeof document === 'undefined') return null;

@@ -87,6 +87,7 @@ function StepCard({ label, result, failed, status, misses, duration, selected, o
 }) {
     const { t } = useTranslation();
     const descriptor = STATUS_BADGE[failed ? 'error' : status];
+    const statusText = descriptor && t(descriptor.key, descriptor.en);
     return (
         <button
             type="button"
@@ -101,7 +102,7 @@ function StepCard({ label, result, failed, status, misses, duration, selected, o
         >
             <span className="block text-[13px] leading-[18px] font-semibold text-[var(--text-primary)] line-clamp-2 [overflow-wrap:anywhere]">{label}</span>
             <span className="mt-1 flex gap-1.5 items-baseline">
-                {descriptor && <span className="sr-only">{t(descriptor.key, descriptor.en)}</span>}
+                {statusText && statusText !== result && <span className="sr-only">{statusText}</span>}
                 <span className={`min-w-0 flex-1 ${failed ? 'text-[var(--error-ink)] line-clamp-2' : 'text-[var(--text-secondary)] truncate'} [overflow-wrap:anywhere]`}>{result}</span>
                 <span className="shrink-0 tabular-nums text-[var(--text-secondary)]">{duration}</span>
             </span>

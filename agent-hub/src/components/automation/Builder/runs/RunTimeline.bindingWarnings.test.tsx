@@ -16,6 +16,17 @@ const steps = [
 
 beforeEach(() => cleanup());
 
+it('announces a failure once, retaining the status when the result describes the problem', () => {
+    const failed: RunStepRecord[] = [
+        { stepId: 'read', status: 'failed', error: 'Inbox unavailable' },
+        { stepId: 'mail', status: 'error', errorInfo: { title: 'Address rejected' }, durationMs: 610 },
+    ];
+    render(<RunTimeline run={{ id: 'r1', status: 'error' }} steps={failed} definition={definition}
+        selectedStepId="mail" onSelectStep={vi.fn()} onViewCanvas={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /^Read the purchasing inbox\s*failed\s*Inbox unavailable$/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Send the reply\s*failed\s*610 ms$/ })).toBeTruthy();
+});
+
 describe('What happened: a step whose mappings found nothing says so on its card', () => {
     it('finds a step in a long run and moves keyboard focus between matching steps only', async () => {
         const user = userEvent.setup();
