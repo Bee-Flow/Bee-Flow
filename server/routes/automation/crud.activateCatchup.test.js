@@ -39,7 +39,12 @@ mock(path.join(SERVER, 'core/scheduling/cron'), { nextRunAt: () => null });
 mock(path.join(SERVER, 'automation/validate'), { validateDefinition: () => ({ ok: true, warnings: [] }) });
 mock(path.join(SERVER, 'automation/summarise'), { summariseDefinition: () => ({ summary: '' }) });
 mock(path.join(SERVER, 'automation/deliverableEvents'), { getDeliverableEvents: () => [] });
-mock(path.join(SERVER, 'automation/toolRegistry'), { TOOL_REGISTRY: [], loadTools: () => [] });
+const granted = ['gmail', 'nextcloud'];
+const toolFor = app => ({ function: { name: app + '_list' } });
+mock(path.join(SERVER, 'automation/toolRegistry'), {
+    TOOL_REGISTRY: granted.map(app => ({ app, label: app })),
+    loadTools: entry => [toolFor(entry.app)],
+});
 mock(path.join(SERVER, 'automation/triggerBus'), {
     getPublicBaseUrl: () => null,
     loadSession: async () => null,
@@ -62,7 +67,11 @@ mock(path.join(SERVER, 'automation/portability'), {
     rekeyDefinition: (d) => ({ definition: d }),
     collectPinnedNodes: realPortability.collectPinnedNodes,
 });
-mock(path.join(SERVER, 'core/integrations/integrationTools'), { getUserPermittedApps: async () => new Set() });
+mock(path.join(SERVER, 'core/integrations/integrationTools'), {
+    getIntegrationTools: async () => ({ tools: granted.map(toolFor) }),
+    getUserPermittedApps: async () => new Set(granted),
+    availableMcpServerIds: async () => new Set(),
+});
 
 const crudRouter = require('./crud');
 

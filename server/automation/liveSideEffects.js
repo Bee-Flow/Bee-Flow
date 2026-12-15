@@ -9,9 +9,8 @@
  * agent catalog, a knowledge-base finding or an organisation differently
  * depending on which path asked.
  *
- * Every function here is best-effort or fail-open, exactly as it was in the
- * route file: none of them may turn a successful save or activation into an
- * error.
+ * Drafts can be saved when a lookup is temporarily unavailable. Activation
+ * requires a verified agent catalog and completed knowledge-base check.
  *
  * `makeLiveSideEffects(deps)` builds the same set over injected modules (tests,
  * no module mocking). The module exports the default set, whose dependencies
@@ -97,6 +96,7 @@ function makeLiveSideEffects(deps = {}) {
             const resolvedOrg = typeof orgId === 'function' ? await orgId() : orgId;
             return await kbStepFindings()(definition, { orgId: resolvedOrg, userId, stage: /** @type {'activate' | 'draft'} */ (stage) });
         } catch (e) {
+            if (stage === 'activate') throw e;
             log.warn('[automation/crud] knowledge-base check unavailable:', /** @type {Error} */ (e).message);
             return [];
         }

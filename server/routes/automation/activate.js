@@ -28,14 +28,13 @@ const { activateCore, checkBeforeLiveCore, convergeAfterPublish, planGoLive, ref
 /**
  * The core's dependencies for a request: the route's own, with the
  * request-shaped `kbFindingsFor(def, req, userId, stage)` adapted to the
- * core's `(def, { userId, stage })` — the route's helper resolves the
- * organisation from the request itself.
+ * core's owner and organisation context.
  */
 function coreDeps(/** @type {import('express').Request} */ req, deps) {
     const { kbFindingsFor } = deps;
     return {
         ...deps,
-        kbFindingsFor: (def, { userId, stage }) => kbFindingsFor(def, req, userId, stage),
+        kbFindingsFor: (def, { userId, stage, orgId }) => kbFindingsFor(def, req, userId, stage, orgId),
     };
 }
 

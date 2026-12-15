@@ -55,7 +55,7 @@ function harness(a, { required = true, latest = null } = {}) {
         store,
         agentsFor: async () => null,
         kbFindingsFor: async () => [],
-        permittedApps: async () => new Set(),
+        getIntegrationTools: async () => ({ tools: [] }),
         wakeComplianceReview: () => {},
         ensureFormPages: async () => {},
         syncAppEventSubscription: async () => {},

@@ -43,7 +43,7 @@ function harness(a, row, { withImports = true } = {}) {
         } : {}),
     };
     const deps = {
-        store, agentsFor: async () => null, kbFindingsFor: async () => [], permittedApps: async () => new Set(),
+        store, agentsFor: async () => null, kbFindingsFor: async () => [], getIntegrationTools: async () => ({ tools: [] }),
         wakeComplianceReview: () => {}, syncAppEventSubscription: async () => {}, syncSchedules: async () => {},
         // The validator refuses a stop step on activation; this test is about the import gate only.
         validate: { validateDefinition: () => ({ ok: true, errors: [], warnings: [] }) },
