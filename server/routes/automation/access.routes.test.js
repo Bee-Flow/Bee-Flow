@@ -38,7 +38,7 @@ const USERS = {
     ed: { id: 'ed', organizationId: 'org1', groups: [] },
     vic: { id: 'vic', organizationId: 'org1', groups: ['g-fin'] },
     ron: { id: 'ron', organizationId: 'org1', groups: [] },
-    adm: { id: 'adm', organizationId: 'org1', groups: [] },
+    adm: { id: 'adm', orgRole: 'org_admin', organizationId: 'org1', groups: [] },
     stranger: { id: 'stranger', organizationId: 'org1', groups: [] },
     outsider: { id: 'outsider', organizationId: 'org2', groups: [] },
 };

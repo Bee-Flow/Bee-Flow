@@ -38,11 +38,11 @@ const USERS = {
     vic: { id: 'vic', organizationId: 'org1', groups: '["g-fin"]' },
     ron: { id: 'ron', organizationId: 'org1', groups: [] },
     both: { id: 'both', organizationId: 'org1', groups: ['g-fin'] },
-    adm: { id: 'adm', organizationId: 'org1', groups: [] },
+    adm: { id: 'adm', orgRole: 'org_admin', organizationId: 'org1', groups: [] },
     stranger: { id: 'stranger', organizationId: 'org1', groups: [] },
     disabled: { id: 'disabled', organizationId: 'org1', groups: ['g-fin'], status: 'suspended' },
     outsider: { id: 'outsider', organizationId: 'org2', groups: ['g-fin'] },
-    otherAdmin: { id: 'otherAdmin', organizationId: 'org2', groups: [] },
+    otherAdmin: { id: 'otherAdmin', orgRole: 'org_admin', organizationId: 'org2', groups: [] },
 };
 const SHARES = [
     { principalType: 'user', principalId: 'ed', role: 'edit' },
@@ -89,6 +89,29 @@ test('an org admin with manage_automations has owner-level access, in their own 
     const { access } = build();
     assert.deepStrictEqual(await access.roleFor(A, 'adm'), { role: 'owner', via: 'admin' });
     assert.deepStrictEqual(await access.roleFor(A, 'otherAdmin'), { role: null, via: null });
+});
+
+test('the run log grant alone never turns a reader into an owner or widens a share', async () => {
+    const { access } = build({ admins: ['stranger', 'ron'] });
+    assert.deepStrictEqual(await access.roleFor(A, 'stranger', { session: { isAdmin: true } }), { role: null, via: null });
+    assert.deepStrictEqual(await access.roleFor(A, 'ron'), { role: 'run', via: 'share' });
+    assert.deepStrictEqual(await access.roleFor(A, 'adm'), { role: null, via: null }, 'both rights required');
+});
+
+test('a group must confer administration here as well as log access', async () => {
+    let org = 'org2';
+    const access = makeAutomationAccess({
+        getUser: async () => USERS.vic,
+        hasPermissionInOrg: async () => true,
+        getAccessGroups: async (ids) => {
+            assert.deepStrictEqual(ids, ['g-fin']);
+            return [{ id: 'g-fin', organizationId: org, orgRole: 'org_admin' }];
+        },
+        store: { listSharesForAutomation: async () => SHARES },
+    });
+    assert.deepStrictEqual(await access.roleFor(A, 'vic'), { role: 'view', via: 'share' });
+    org = 'org1';
+    assert.deepStrictEqual(await access.roleFor(A, 'vic'), { role: 'owner', via: 'admin' });
 });
 
 test('a share never crosses organisations', async () => {

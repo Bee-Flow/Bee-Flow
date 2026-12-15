@@ -30,7 +30,7 @@ const USERS = {
     ed: { id: 'ed', username: 'ed', organizationId: 'org1', groups: [] },
     vic: { id: 'vic', displayName: 'Vic', organizationId: 'org1', groups: ['g-fin'] },
     ron: { id: 'ron', displayName: 'Ron', organizationId: 'org1', groups: [] },
-    adm: { id: 'adm', displayName: 'Ada', organizationId: 'org1', groups: [] },
+    adm: { id: 'adm', orgRole: 'org_admin', displayName: 'Ada', organizationId: 'org1', groups: [] },
     newbie: { id: 'newbie', displayName: 'New', organizationId: 'org1', groups: [] },
     disabled: { id: 'disabled', status: 'suspended', organizationId: 'org1', groups: [] },
     outsider: { id: 'outsider', displayName: 'Out', organizationId: 'org2', groups: [] },

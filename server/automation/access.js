@@ -17,7 +17,8 @@
  *          runs they started themselves.
  *
  * Org admins holding `manage_automations` in the automation's organisation keep
- * full (owner-level) access; the answer says so (`via: 'admin'`).
+ * full (owner-level) access; the answer says so (`via: 'admin'`). That
+ * permission by itself opens the organisation's log only.
  *
  * THREE RULES, each one a mistake that is easy to make:
  *
@@ -119,12 +120,15 @@ const NONE = Object.freeze({ role: null, via: null });
  * @param {{
  *   store?: { listSharesForAutomation: (id: string, viewer?: { userId: string, groupIds: string[] }) => Promise<Array<{principalType: string, principalId: string, role: string}>>, getAutomation?: (id: string) => Promise<{ id?: string, userId?: string, organizationId?: string | null } | null> },
  *   getUser?: (id: string) => Promise<any>,
+ *   getAccessGroups?: (ids: string[]) => Promise<unknown[]>,
  *   hasPermissionInOrg?: (userId: string, permission: string, organizationId: string) => Promise<boolean>,
  * }} [overrides]
  */
 function makeAutomationAccess(overrides = {}) {
     const store = () => overrides.store || require('../stores/automationStore');
     const getUser = overrides.getUser || ((id) => require('../stores/userStore').getUser(id, { accessOnly: true }));
+    const getAccessGroups = overrides.getAccessGroups
+        || ((ids) => require('../stores/userStore').getAllGroups({ accessIds: ids }));
     const hasPermissionInOrg = overrides.hasPermissionInOrg
         || ((id, perm, orgId) => require('../auth/permissions').hasPermissionInOrg(id, perm, orgId));
 
@@ -133,6 +137,22 @@ function makeAutomationAccess(overrides = {}) {
         const user = await getUser(userId);
         if (!isActiveAccount(user) || !user.organizationId) return null;
         return { orgId: user.organizationId, groupIds: groupsOf(user) };
+    }
+
+    // A log reader may also have an ordinary run/view/edit share. Elevate
+    // only a current administrator of this organisation, using the same
+    // direct/group rule as the organisation settings. A lookup failure
+    // leaves the independently checked shares intact.
+    async function mayAdminister(user, userId, orgId, groupIds) {
+        try {
+            if (!await hasPermissionInOrg(userId, 'manage_automations', orgId)) return false;
+            if (user.role === 'admin') return true;
+            const { _evalOrgAdmin } = require('../auth/permissions');
+            const groups = groupIds.length ? await getAccessGroups(groupIds) : [];
+            return _evalOrgAdmin({ ...user, groups: groupIds }, groups, orgId);
+        } catch (e) {
+            return fallback('automation/access:admin', e, false);
+        }
     }
 
     /** The organisation an automation belongs to: its own, else its owner's. */
@@ -161,9 +181,8 @@ function makeAutomationAccess(overrides = {}) {
             if (!orgId || user.organizationId !== orgId) return NONE;
             // A manager in another organisation has only their own shares
             // here. Resolve from stored roles, even for an old admin session.
-            const admin = await Promise.resolve(hasPermissionInOrg(userId, 'manage_automations', orgId)).catch(() => false);
-            if (admin) return { role: 'owner', via: 'admin' };
             const groupIds = groupsOf(user);
+            if (await mayAdminister(user, userId, orgId, groupIds)) return { role: 'owner', via: 'admin' };
             const shares = await store().listSharesForAutomation(automation.id, { userId, groupIds });
             const groups = new Set(groupIds);
             const mine = (shares || [])

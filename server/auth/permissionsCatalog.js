@@ -128,7 +128,7 @@ const SYSTEM_PERMISSIONS = [
     { id: 'manage_components', name: 'Manage Components', description: 'Create and edit workflow components', group: 'actions' },
     { id: 'manage_knowledge', name: 'Manage Knowledge', description: 'Create, edit, delete, and ingest knowledge bases', group: 'actions' },
     { id: 'manage_apps', name: 'Manage Apps', description: 'Create and publish apps', group: 'actions' },
-    { id: 'manage_automations', name: 'Manage Automations', description: "Org: see every automation's runs in the organisation's run log (Studio → Runs & log). Does not grant access to the automations themselves — those stay private to their owner.", group: 'actions' },
+    { id: 'manage_automations', name: 'Manage Automations', description: "Org: see every automation's runs in the organisation's run log (Studio → Runs & log). This alone grants no access to individual workflows. Organisation administrators with this permission can also manage workflows in their own organisation.", group: 'actions' },
     { id: 'support_inbox', name: 'Support Inbox', description: 'Org: connect a support mailbox and triage, reply to, and resolve customer tickets in the Studio Support tab', group: 'actions' },
     { id: 'use_notebooks', name: 'Use Notebooks', description: 'Create, edit, and delete personal notebooks', group: 'actions' },
     { id: 'use_datatables', name: 'Use Datatables', description: 'Read and write rows in datatables shared with you, and run automation steps that use them', group: 'actions' },
