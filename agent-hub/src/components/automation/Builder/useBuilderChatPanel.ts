@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { Dispatch, MouseEvent as ReactMouseEvent, RefObject, SetStateAction } from 'react';
-import useMediaQuery from '@/pages/meeting-notes/hooks/useMediaQuery';
+import useMediaQuery from '@/hooks/useMediaQuery';
 import useModelTierSelection from '@/hooks/useModelTierSelection';
 import type { ModelTierMap } from '@/hooks/useModelTierSelection';
 import useStickToBottom from '@/hooks/useStickToBottom';

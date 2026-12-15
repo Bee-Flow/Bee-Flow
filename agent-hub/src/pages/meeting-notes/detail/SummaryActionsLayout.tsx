@@ -7,7 +7,7 @@ import ExtractedPanel from './ExtractedPanel';
 import InsightsPanel from './InsightsPanel';
 import TranscriptView from './TranscriptView';
 import { TABS } from './meetingTabs';
-import useMediaQuery from '../hooks/useMediaQuery';
+import useMediaQuery from '@/hooks/useMediaQuery';
 import useContainerWidth from '@/components/shared/useContainerWidth';
 import type { MeetingNote, MeetingActionItem } from './meetingDetailTypes';
 import type { DestinationRecord } from '../lib/actionDestinations';

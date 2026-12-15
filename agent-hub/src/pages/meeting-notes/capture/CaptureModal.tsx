@@ -11,7 +11,7 @@ import GoogleMeetImportPanel from './GoogleMeetImportPanel';
 import TeamsImportPanel from './TeamsImportPanel';
 import { useCapture } from './CaptureContext';
 import { useRecorder } from '../hooks/RecorderContext';
-import useMediaQuery from '../hooks/useMediaQuery';
+import useMediaQuery from '@/hooks/useMediaQuery';
 import useNextcloudConnected from '../hooks/useNextcloudConnected';
 import useGoogleMeetConnected from '../hooks/useGoogleMeetConnected';
 import { useTeamsNotesUserSettings } from '@/api/queries/teamsMeetingNotes';

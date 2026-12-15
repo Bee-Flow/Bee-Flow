@@ -7,11 +7,14 @@ function parseSample(text: string, t: TranslateFn): { value: object } | { error:
     if (new TextEncoder().encode(text).length > 256 * 1024) {
         return { error: t('automation_webhook_log.sample.size', 'Use at most 256 KiB of JSON.') };
     }
+    const invalid = () => ({ error: t('automation_webhook_log.sample.invalid', 'Enter a valid JSON object or array.') });
     try {
         const value: unknown = JSON.parse(text);
-        if (value && typeof value === 'object') return { value };
-    } catch { /* Point to the input without echoing potentially sensitive data. */ }
-    return { error: t('automation_webhook_log.sample.invalid', 'Enter a valid JSON object or array.') };
+        return value && typeof value === 'object' ? { value } : invalid();
+    } catch {
+        // A parser error can quote part of the body. Keep it out of logs and alerts.
+        return invalid();
+    }
 }
 
 export default function WebhookSample({ id, disabled }: { id: string; disabled: boolean }) {

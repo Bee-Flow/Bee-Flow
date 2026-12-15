@@ -43,7 +43,7 @@ describe('AITasksDesigner — the list', () => {
         expect(screen.queryByTestId('builder')).toBeNull();
         expect(sent('GET', '/api/automation/')).toHaveLength(1);
         expect(sent('GET', '/api/automation/folders')).toHaveLength(1);
-        expect(sent('GET', '/api/step/')).toHaveLength(1);
+        expect(sent('GET', '/api/step')).toHaveLength(1);
         expect(sent('GET', '/api/automation/_runs/active')).toHaveLength(1);
         expect(screen.getByTestId('automation-blocks')).toHaveTextContent('Building blocks');
         expect(await screen.findByText('Send to Slack')).toBeInTheDocument();
@@ -98,7 +98,7 @@ describe('AITasksDesigner — the list', () => {
         scenario.steps = () => res(200, { steps: [{ id: 's1', title: 'Send to Slack' }] });
         await user.click(screen.getByRole('button', { name: 'Try again' }));
         expect(await screen.findByText('Send to Slack')).toBeVisible();
-        expect(sent('GET', '/api/step/')).toHaveLength(2);
+        expect(sent('GET', '/api/step')).toHaveLength(2);
         expect(sent('GET', '/api/automation/')).toHaveLength(1);
     });
 
@@ -496,7 +496,7 @@ describe('AITasksDesigner — building blocks (reusable Steps)', () => {
         const b = await screen.findByTestId('builder');
         expect(b).toHaveAttribute('data-mode', 'step');
         expect(b).toHaveAttribute('data-id', 'null');
-        expect(sent('GET', '/api/step/').length).toBeGreaterThanOrEqual(1);
+        expect(sent('GET', '/api/step').length).toBeGreaterThanOrEqual(1);
     });
 
     it('the launcher\'s New building block opens the same Step builder', async () => {

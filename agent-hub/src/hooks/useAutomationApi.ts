@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
-import { useRunStartPost } from '@/api/automationRunStart';
+import { useRunStartPost } from './automationBuilder/useRunStartPost';
+import { reusableStepRequests } from '@/api/queries/automation/reusableStepRequests';
 import { API_BASE, authFetch } from '../utils/helpers';
 import { readEventStream } from '../utils/sseStream';
 import type { HttpConnection } from './useAutomationApi.types';
@@ -57,37 +58,6 @@ export default function useAutomationApi() {
             if (code) err.code = code;
             if (details) err.details = details;
             if (refusal) err.refusal = refusal;
-            if (managed) err.managed = managed;
-            throw err;
-        }
-        return r.json();
-    }, []);
-
-    // Reusable Steps (kind='block') live under a sibling /api/step router.
-    const stepGet = useCallback(async <T = unknown>(path: string): Promise<T> => {
-        const r = await authFetch(`${API_BASE}/api/step${path}`);
-        if (!r.ok) {
-            // Attach status so callers can tell a 404 (feature flag off / server
-            // without the /api/step routes yet) from a real failure and hide the
-            // Steps tab cleanly instead of letting saves fail later.
-            const err: AutomationApiError = new Error((await safeText(r)) || `GET ${path} failed`);
-            err.status = r.status;
-            throw err;
-        }
-        return r.json();
-    }, []);
-    const stepSend = useCallback(async <T = unknown>(method: string, path: string, body?: unknown): Promise<T> => {
-        const r = await authFetch(`${API_BASE}/api/step${path}`, {
-            method,
-            headers: { 'Content-Type': 'application/json' },
-            body: body ? JSON.stringify(body) : undefined,
-        });
-        if (!r.ok) {
-            const { message, code, details, managed } = await errorBody(r);
-            const err: AutomationApiError = new Error(message || `${method} ${path} failed`);
-            err.status = r.status;
-            if (code) err.code = code;
-            if (details) err.details = details;
             if (managed) err.managed = managed;
             throw err;
         }
@@ -327,20 +297,7 @@ export default function useAutomationApi() {
         importAutomation: <T = unknown>(body: unknown) => send<T>('POST', '/import', body),
         listTemplates: () => get('/templates'),
         getTemplate: (templateId: string) => get(`/templates/${templateId}`),
-        // ── Reusable Steps (kind='block') — the /api/step router ──────
-        // A Step is a standalone Flowlet (one input contract + output) built in
-        // the same builder, published, then added to automations (call_block)
-        // or exposed in chat. publishStep rolls the draft out to consumers.
-        listSteps: <T = unknown>() => stepGet<T>('/'),
-        getStep: (id: string) => stepGet(`/${id}`),
-        createStep: (body: unknown) => stepSend('POST', '/', body),
-        updateStep: <T = unknown>(id: string, body: unknown) => stepSend<T>('PUT', `/${id}`, body),
-        deleteStep: (id: string) => stepSend('DELETE', `/${id}`),
-        publishStep: <T = unknown>(id: string) => stepSend<T>('POST', `/${id}/publish`),
-        setStepSharing: <T = unknown>(id: string, body: unknown) => stepSend<T>('PUT', `/${id}/sharing`, body),
-        setStepExpose: <T = unknown>(id: string, exposeAsTool: boolean) => stepSend<T>('PUT', `/${id}/expose`, { exposeAsTool }),
-        listStepVersions: (id: string) => stepGet(`/${id}/versions`),
-        testStep: (id: string, inputs: unknown) => stepSend('POST', `/${id}/test`, { inputs }),
+        ...reusableStepRequests,
         // "Find repeating work" — runs a read-only scan of the user's
         // connected tools and returns automation suggestions (specs only).
         // The caller feeds a chosen suggestion's buildPrompt into the builder.
@@ -398,6 +355,6 @@ export default function useAutomationApi() {
                 });
             } catch (err) { logger.debug('best-effort — never surface', err); }
         },
-    }), [get, send, start, stepGet, stepSend]);
+    }), [get, send, start]);
 }
 

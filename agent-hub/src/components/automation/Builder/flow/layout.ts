@@ -367,13 +367,8 @@ export function buildLayout(def: DiagramDefinition, { runByStep, issuesByStep, o
 }
 
 /**
- * Returns a copy of `def` with `position: {x, y}` populated on every
- * step + trigger via dagre. Cheap to call repeatedly — used by the
- * editable canvas to backfill missing positions on first edit so users
- * don't snap a single node and have everything else fly to (0,0).
- *
- * On a FLAT graph (expanded flowlets folded in) the inline steps are skipped:
- * their coordinates belong to another graph and dagre must not mix the two.
+ * Seed missing positions with the canvas row layout. Preserve dragged nodes
+ * and leave embedded steps in their own flowlet's coordinate system.
  */
 export function seedPositions(def: DiagramDefinition, dims: { width: number; height: number; } = { width: 240, height: 96 }) {
     if (!def || !def.trigger) return def;

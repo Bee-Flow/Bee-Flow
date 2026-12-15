@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import useMediaQuery from '@/pages/meeting-notes/hooks/useMediaQuery';
+import useMediaQuery from '@/hooks/useMediaQuery';
 import { useTranslation } from '@/hooks/useTranslation';
 import { humanizeFieldKey } from '../displayHelpers';
 import {

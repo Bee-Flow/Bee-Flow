@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { runPhase } from './runs/runPhase';
 import { lazyWithI18n } from '@/utils/lazyWithReload';
 import { buildStepLabelMap } from './flow/displayHelpers';
@@ -21,7 +21,7 @@ import useNdvLayout from './ndv/useNdvLayout';
 import useOutputEditor from './ndv/useOutputEditor';
 import useStepPatchSave from './ndv/useStepPatchSave';
 import useHiddenSections from './useHiddenSections';
-import { focusProblemSetting } from './ndv/focusProblemSetting';
+import useSettingsFocus from './ndv/useSettingsFocus';
 import useNdvNavigation from './useNdvNavigation';
 import useNdvPanels from './useNdvPanels';
 import useNodeDetailData from './useNodeDetailData';
@@ -140,29 +140,7 @@ export default function NodeDetailView({
         onOpened: () => setQuickOutputOpen(true),
     });
 
-    // A fix on the error card that means "change a setting" (other account,
-    // pick another, open the setting) shows that setting: the one column 2
-    // rings red from runStep.errorInfo.settingKey. False when nothing is
-    // ringed, so the card explains in words instead.
-    const settingsRef = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        // Wait for the insert menu to hand back focus. A drawer is not a
-        // modal: do not take the cursor from chat, the ribbon or another field.
-        const frame = requestAnimationFrame(() => {
-            const settings = settingsRef.current;
-            const doc = settings?.ownerDocument;
-            const active = doc?.activeElement;
-            if (!settings || !doc || doc.querySelector('[aria-modal=true]')) return;
-            if (active !== doc.body && !active?.closest('[data-step-open],[data-add-after],.react-flow__node')) return;
-            const initial = settings.querySelector<HTMLElement>('[data-editor-entry]:enabled')
-                ?? settings.closest<HTMLElement>('[role=dialog]');
-            initial?.focus({ preventScroll: true });
-        });
-        return () => cancelAnimationFrame(frame);
-    }, [step?.id]);
-    const onFixError = useCallback(() => {
-        return focusProblemSetting(settingsRef.current);
-    }, []);
+    const { settingsRef, onFixError } = useSettingsFocus(step?.id);
 
     if (!step) return null;
     if (typeof document === 'undefined') return null;

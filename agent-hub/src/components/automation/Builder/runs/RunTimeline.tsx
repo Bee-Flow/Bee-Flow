@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Check, TriangleAlert, Search, FlaskConical, Hourglass, Loader2, Minus, RotateCcw, SearchX, Workflow, X } from 'lucide-react';
+import { Check, TriangleAlert, FlaskConical, Hourglass, Loader2, Minus, RotateCcw, SearchX, Workflow, X } from 'lucide-react';
+import { SearchField } from '@/ui/fields';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { RunRowData, RunStepRecord } from '@/api/queries/automation/runs';
 import { buildRunStepLabelMap, runStepLabel } from '../flow/displayHelpers';
@@ -95,7 +96,7 @@ function StepCard({ label, result, failed, status, misses, duration, selected, o
             title={label}
             onKeyDown={navigateSteps}
             className={`w-full text-left px-2.5 py-2 rounded-lg border transition-colors ${selected
-                ? 'bg-[var(--bg-card)] border-[var(--border-strong,var(--border-default))] shadow-sm'
+                ? 'bg-[var(--bg-card)] border-[var(--ui-border-strong)] shadow-sm'
                 : 'border-transparent hover:bg-[var(--bg-card)]' }`}
         >
             <span className="block text-[13px] leading-[18px] font-semibold text-[var(--text-primary)] line-clamp-2 [overflow-wrap:anywhere]">{label}</span>
@@ -249,13 +250,10 @@ function TimelineSearch({ count, query, setQuery }: { count: number; query: stri
                 {t('runs.tab.what_happened', 'What happened')}
             </h3>
             {(count > 10 || query) && (
-                <label className="mt-2 flex items-center rounded-lg border border-[var(--border-default)] gap-2 px-2.5 h-8 bg-[var(--bg-card)] focus-within:border-[var(--text-secondary)]">
-                    <Search size={14} className="text-[var(--text-secondary)]" />
-                    <input type="search" value={query} onChange={e => setQuery(e.target.value)}
-                        aria-label={t('automation_canvas.find_run_step', 'Find a step in this run')}
-                        placeholder={t('automation_library.find_step', 'Find a step')}
-                        className="min-w-0 w-full bg-transparent outline-none" />
-                </label>
+                <SearchField value={query} onChange={setQuery}
+                    label={t('automation_canvas.find_run_step', 'Find a step in this run')}
+                    placeholder={t('automation_library.find_step', 'Find a step')}
+                    wrapperClassName="mt-2" className="h-8 text-xs" />
             )}
         </div>
     );
