@@ -5,6 +5,7 @@ import { inputClass, textareaClass, FormRow } from './formPrimitives';
 import useAutomationApi from '@/hooks/useAutomationApi';
 import { walkPath, previewValue, suggestKeyFromPath, walkRelativePath } from '@/utils/bindingHelpers';
 import { appendFields } from './ParseJsonFields.helpers';
+import { reservedFieldNames } from '../../mapping/toolInput/fieldNames';
 import JsonTreePicker from '../../mapping/JsonTreePicker';
 import PathField from '../../mapping/PathField';
 import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
@@ -28,7 +29,7 @@ export function suggestFieldName(path: string, existingNames: string[] = []) {
     let base = suggestKeyFromPath(path);
     if (!/^[A-Za-z_]/.test(base)) base = `_${base}`;
     if (!FIELD_NAME_RE.test(base)) base = 'field';
-    const taken = new Set((existingNames || []).filter(Boolean));
+    const taken = new Set([...reservedFieldNames, ...existingNames.filter(Boolean)]);
     if (!taken.has(base)) return base;
     let i = 2;
     while (taken.has(`${base}_${i}`)) i++;

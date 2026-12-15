@@ -6,6 +6,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { walkPath } from '@/utils/bindingHelpers';
 import { skipGroupOfStep } from '@/components/shared/statusTokens/statusTokens.helpers';
 import { type RunStepLike } from '@/components/shared/statusTokens/statusTokens.types';
+import { useBuilderConfirm } from '../../BuilderConfirmContext';
 import JsonTreePicker from '../../mapping/JsonTreePicker';
 import PathField from '../../mapping/PathField';
 import { sampleToFields } from '../../mapping/upstream';
@@ -22,8 +23,6 @@ import SetOperationsEditor from './SetOperationsEditor';
 import type { AutoMapStep } from '../../mapping/autoMapInputs.types';
 import type { FormRecord } from './formState/types';
 import type { InputGroup } from '../../mapping/InputNodeSection';
-
-const DETECTED_SOURCE_HINT = 'Detected from the step above. The fields are computed for each row of this list.';
 
 /**
  * The "Edit data" (set) editor. Two modes, derived — never stored — from the
@@ -70,7 +69,7 @@ function SetFields({ step, draft, set, groups = [], onFocusField, previewSample,
         const isObj = typeof elementSample === 'object' && !Array.isArray(elementSample);
         const itemGroup = {
             id: '__set_item',
-            label: 'Current row',
+            label: t('automation_canvas.current_row', 'Current row'),
             kind: 'loop',
             basePath: 'item',
             sample: elementSample,
@@ -80,7 +79,7 @@ function SetFields({ step, draft, set, groups = [], onFocusField, previewSample,
             groups: [itemGroup, ...(pickerCtx.groups || [])],
             previewSample: { ...(previewSample || {}), item: elementSample, _index: 0 },
         };
-    }, [listMode, elementSample, pickerCtx.groups, previewSample]);
+    }, [listMode, elementSample, pickerCtx.groups, previewSample, t]);
     const effectivePreview = itemScope ? itemScope.previewSample : previewSample;
 
     // Columns BEFORE any table tool runs: the source row's own keys (a scalar
@@ -109,14 +108,32 @@ function SetFields({ step, draft, set, groups = [], onFocusField, previewSample,
     ) : node);
 
     const ops = Array.isArray(draft.operations) ? draft.operations : [];
+    const confirm = useBuilderConfirm();
+    const listHint = t('automation_canvas.list_hint', 'This step calculates the fields for each row in the list.');
+    const changeMode = async (items: boolean) => {
+        if (items === listMode) return;
+        if (!items && ops.length && !await confirm({
+            title: t('automation_canvas.remove_tools_title', 'Remove table tools?'),
+            description: t('automation_canvas.remove_tools_body', 'This step will run once for the whole input. Saving it will remove the table tools. Check any fields that use the current row.'),
+            confirmLabel: t('automation_canvas.remove_tools_action', 'Remove table tools'),
+            destructive: true,
+        })) return;
+        if (items && draft.forEach && !await confirm({
+            title: t('automation_canvas.replace_each_title', 'Replace the current loop?'),
+            description: t('automation_canvas.replace_each_body', 'The new list will replace “Run once per item” when you save. Check fields that use the old item.'),
+            confirmLabel: t('automation_canvas.replace_each_action', 'Use a list'),
+            destructive: true,
+        })) return;
+        set('arrayRef', items ? (step.arrayRef ?? '') : null);
+    };
 
     return (
         <>
             {sourceOnTop && (
                 <SourceSummaryRow
                     hint={unresolved
-                        ? DETECTED_SOURCE_HINT
-                        : 'This step has no list to work through yet — pick the step whose results it should edit.'}
+                        ? listHint
+                        : t('automation_canvas.pick_source', 'Choose a list from a previous step to edit its rows.')}
                     warning={unresolved
                         ? t('automations.ndv.set_source_unresolved', 'This list was not found in the latest data, so this step had nothing to work through. Pick the list again, or re-run the step that produces it.')
                         : null}
@@ -133,18 +150,18 @@ function SetFields({ step, draft, set, groups = [], onFocusField, previewSample,
                     draft={draft}
                     set={set}
                     stepType="set"
-                    title={listMode ? 'Fields added to each row' : 'Fields'}
+                    title={listMode ? t('automation_canvas.row_fields', 'Fields added to each row') : t('automations.output.mode_fields', 'Fields')}
                     hint={listMode
-                        ? 'Every row keeps its own data. The fields below are worked out for each row — reuse a name to overwrite that column.'
-                        : 'One record, built field by field.'}
+                        ? t('automation_canvas.row_fields_hint', 'Each row keeps its data. Reuse a column name to replace its value.')
+                        : t('automation_canvas.single_fields_hint', 'Build one record by adding fields.')}
                     onFocusField={onFocusField}
                     previewSample={effectivePreview}
                     errorSections={errorSections}
                     inputProps={{
-                        nameLabel: listMode ? 'Column name' : 'Field name',
-                        valueLabel: 'What goes in it',
-                        namePlaceholder: listMode ? 'e.g. status' : 'e.g. customer',
-                        valuePlaceholder: 'Type a value…',
+                        nameLabel: listMode ? t('automation_canvas.column_name', 'Column name') : t('automations.parse_json_fields.field_name', 'Field name'),
+                        valueLabel: t('automation_canvas.what_goes_in', 'What goes in it'),
+                        namePlaceholder: listMode ? t('automation_canvas.example_status', 'e.g. status') : t('automation_canvas.example_customer', 'e.g. customer'),
+                        valuePlaceholder: t('automations.builder.type_a_value', 'Type a value…'),
                         allowRawValues: !compact,
                     }}
                     footer={(
@@ -160,7 +177,7 @@ function SetFields({ step, draft, set, groups = [], onFocusField, previewSample,
             )}
             {listMode && (
                 <AccordionSection stepType="set" sectionKey="table" title={t('automations.set_editors.table_tools', 'Table tools')} defaultOpen forceOpen={errorSections.has('table')}>
-                    <p className="text-[11px] text-[var(--text-tertiary)] mb-2">
+                    <p className="text-xs text-[var(--text-secondary)] mb-2">
                         {t('automations.set_editors.applied_to_the_whole_table_top', 'Applied to the whole table, top to bottom, after the fields above.')}
                     </p>
                     <SetOperationsEditor
@@ -176,14 +193,15 @@ function SetFields({ step, draft, set, groups = [], onFocusField, previewSample,
                 <FormRow label={t('automations.set_editors.works_on', 'Works on')} hint={t('automations.set_editors.detected_from_the_step_above_override', 'Detected from the step above — override it here if the guess is wrong.')}>
                     <select
                         value={listMode ? 'items' : 'single'}
-                        onChange={(e) => set('arrayRef', e.target.value === 'items' ? (draft.arrayRef ?? '') : null)}
+                        aria-label={t('automations.set_editors.works_on', 'Works on')}
+                        onChange={(e) => void changeMode(e.target.value === 'items')}
                         className={inputClass()}
                     >
                         <option value="items">{t('automations.set_editors.each_row_of_a_list', 'Each row of a list')}</option>
                         <option value="single">{t('automations.set_editors.the_whole_run', 'The whole run')}</option>
                     </select>
                     {listMode && ops.length > 0 && (
-                        <div className="mt-1 text-[10px] text-[var(--text-tertiary)]">
+                        <div className="mt-1 text-xs text-[var(--text-secondary)]">
                             {t('automations.set_editors.switching_to_the_whole_run_also', 'Switching to “The whole run” also removes the table tools.')}
                         </div>
                     )}
@@ -195,7 +213,7 @@ function SetFields({ step, draft, set, groups = [], onFocusField, previewSample,
                     same path editor the other collection steps use. */}
                 {listMode && !sourceOnTop && (
                     <SourceSummaryRow
-                        hint={DETECTED_SOURCE_HINT}
+                        hint={listHint}
                         source={draft.arrayRef}
                         maxItems={draft.maxItems}
                         onPatch={(p) => ('source' in p ? set('arrayRef', p.source) : set('maxItems', p.maxItems))}
@@ -206,7 +224,7 @@ function SetFields({ step, draft, set, groups = [], onFocusField, previewSample,
                 )}
                 {!listMode && <ForEachSection draft={draft} set={set} groups={groups} onFocusField={onFocusField} />}
                 {listMode && step?.forEach && (
-                    <div className="text-[11px] text-amber-600 dark:text-amber-400">
+                    <div className="text-xs text-amber-800 dark:text-amber-400">
                         {t('automations.set_editors.list_mode_replaces_run_once_per', 'List mode replaces “Run once per item” — saving removes the old per-item setting.')}
                     </div>
                 )}
@@ -286,7 +304,7 @@ function JsonExtractSection({ draft, set, listMode, elementSample, previewSample
                 for (const [k, v] of Object.entries(elementSample)) {
                     // The row's key written canonically: `item["raw-json"]`, not
                     // `item.raw-json`, which a formula reads as a subtraction.
-                    if (jsonish(v)) found.push({ path: appendKey('item', k), label: `each row · ${humanizeFieldKey(k)}`, preferred: PREFERRED_KEY.test(k) });
+                    if (jsonish(v)) found.push({ path: appendKey('item', k), label: t('automation_canvas.each_row_label', 'each row · {name}', { name: humanizeFieldKey(k) }), preferred: PREFERRED_KEY.test(k) });
                 }
             }
         } else {
@@ -303,7 +321,7 @@ function JsonExtractSection({ draft, set, listMode, elementSample, previewSample
             }
         }
         return found.sort((a, b) => (b.preferred ? 1 : 0) - (a.preferred ? 1 : 0));
-    }, [listMode, elementSample, pickerCtx.groups]);
+    }, [listMode, elementSample, pickerCtx.groups, t]);
 
     const sourcePath = customSource ?? candidates[0]?.path ?? '';
     const sourceLabel = candidates.find(c => c.path === sourcePath)?.label || sourcePath;
@@ -320,9 +338,9 @@ function JsonExtractSection({ draft, set, listMode, elementSample, previewSample
 
     if (!open) {
         return (
-            <div className="mt-2 text-[11px] text-[var(--text-secondary)]">
+            <div className="mt-2 text-xs text-[var(--text-secondary)]">
                 {t('automations.set_editors.some_of_this_data_is_json', 'Some of this data is JSON text ·')}{' '}
-                <button type="button" onClick={() => setOpen(true)} className="text-[var(--accent)] hover:underline">
+                <button type="button" onClick={() => setOpen(true)} className="min-h-7 text-[var(--accent)] hover:underline">
                     {t('automations.set_editors.pick_fields_from_it', 'Pick fields from it')}
                 </button>
             </div>
@@ -331,12 +349,12 @@ function JsonExtractSection({ draft, set, listMode, elementSample, previewSample
 
     return (
         <div className="mt-2 rounded border border-[var(--border-default)] bg-[var(--bg-secondary)]/40 p-2 space-y-2">
-            <div className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">
+            <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
                 <span className="truncate">{t('automations.set_editors.from', 'From')} <span className="text-[var(--text-primary)]">{sourceLabel}</span></span>
-                <button type="button" onClick={() => setChanging(c => !c)} className="ml-auto shrink-0 text-[10px] text-[var(--accent)] hover:underline">
-                    {changing ? 'done' : 'change'}
+                <button type="button" aria-expanded={changing} onClick={() => setChanging(c => !c)} className="ml-auto min-h-7 shrink-0 text-xs text-[var(--accent)] hover:underline">
+                    {changing ? t('automations.card.badge_done', 'done') : t('automations.builder.change_word', 'change')}
                 </button>
-                <button type="button" onClick={() => setOpen(false)} className="shrink-0 text-[10px] text-[var(--text-tertiary)] hover:underline">
+                <button type="button" onClick={() => setOpen(false)} className="min-h-7 shrink-0 text-xs text-[var(--text-secondary)] hover:underline">
                     {t('automations.set_editors.hide', 'hide')}
                 </button>
             </div>
@@ -351,12 +369,12 @@ function JsonExtractSection({ draft, set, listMode, elementSample, previewSample
             {parsed !== undefined ? (
                 <>
                     <JsonTreePicker value={parsed} onPick={addField} />
-                    <div className="text-[10px] text-[var(--text-tertiary)]">
+                    <div className="text-xs text-[var(--text-secondary)]">
                         {t('automations.set_editors.click_a_value_to_add_it', 'Click a value to add it as a field. Extraction is exact and free — no AI involved.')}
                     </div>
                 </>
             ) : (
-                <div className="text-[11px] italic text-[var(--text-tertiary)]">
+                <div className="text-xs italic text-[var(--text-secondary)]">
                     {t('automations.set_editors.this_doesn_t_look_like_json', 'This doesn’t look like JSON text — pick another source.')}
                 </div>
             )}

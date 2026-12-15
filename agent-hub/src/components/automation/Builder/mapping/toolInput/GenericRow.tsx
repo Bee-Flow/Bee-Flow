@@ -1,5 +1,5 @@
 import { Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentType } from 'react';
 import { suggestKeyFromPath } from '../../../../../utils/bindingHelpers';
 import { rowInputClass, cardClass, subLabelClass } from '../../flow/settings/formStyles';
 import BindingFieldJs from '../BindingField';
@@ -7,22 +7,15 @@ import { onBindingDragOver, getBindingDropPath } from '../bindingDnd';
 import { AutoMappedPill as AutoMappedPillJs } from '../fieldChrome';
 import ValueBuilderJs from '../ValueBuilder';
 import { useTranslation } from '../../../../../hooks/useTranslation';
+import { freeFieldName, reservedFieldNames } from './fieldNames';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 
 // The two value editors are untyped JS; their props are checked there.
 const BindingField = BindingFieldJs as unknown as ComponentType<Record<string, unknown>>;
 const ValueBuilder = ValueBuilderJs as unknown as ComponentType<Record<string, unknown>>;
 const AutoMappedPill = AutoMappedPillJs;
-const toKey = suggestKeyFromPath as (path: string) => string;
 const dropPath = getBindingDropPath as (e: unknown) => string | null;
 const rowInput = rowInputClass as (extra?: string, opts?: { invalid?: boolean }) => string;
-
-/**
- * Names JavaScript must never see as assigned object keys: `__proto__`
- * assignment does not create an own property, so the field silently vanishes
- * from the step output. Mirrors the server's parse_json name guard.
- */
-const RESERVED_FIELD_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
 
 /** Does this look like a binding path rather than a field name? */
 const looksLikePath = (s: string) => /[.\s[\]]/.test(s);
@@ -34,14 +27,18 @@ const looksLikePath = (s: string) => /[.\s[\]]/.test(s);
  * Dropping or typing a path now does what the user meant: the name becomes
  * the path's last segment and, on an empty row, the VALUE binds to the path.
  */
-function FieldNameInput({ fieldKey, siblingKeys = [], onCommit, onAdoptPath = null, placeholder = 'field name', autoFocus = false }: {
+function FieldNameInput({ fieldKey, siblingKeys, onCommit, onNameError, onAdoptPath = null, placeholder, label, autoFocus = false }: {
     fieldKey: string;
-    siblingKeys?: string[];
+    siblingKeys: ReadonlySet<string>;
+    onNameError?: (invalid: boolean) => void;
     onCommit: (key: string) => void;
     onAdoptPath?: ((path: string, suggested: string) => void) | null;
-    placeholder?: string;
+    placeholder: string;
+    label: string;
     autoFocus?: boolean;
 }) {
+    const { t } = useTranslation();
+    const errorId = useId();
     const [text, setText] = useState(fieldKey);
     const [error, setError] = useState<string | null>(null);
     const ref = useRef<HTMLInputElement | null>(null);
@@ -50,24 +47,30 @@ function FieldNameInput({ fieldKey, siblingKeys = [], onCommit, onAdoptPath = nu
     // keystroke replaces it instead of appending to it.
     useEffect(() => { if (autoFocus) ref.current?.select(); }, [autoFocus]);
 
+    const report = (message: string | null) => {
+        setError(message);
+        onNameError?.(!!message);
+    };
+    const revert = () => { setText(fieldKey); report(null); };
     const commit = (raw?: string) => {
-        let cleaned = String(raw ?? text ?? '').trim();
-        if (cleaned === fieldKey) { setText(fieldKey); setError(null); return; }
-        if (!cleaned) { setText(fieldKey); setError('Name required — reverted.'); return; }
-        if (looksLikePath(cleaned)) {
-            const suggested = toKey(cleaned);
-            if (onAdoptPath && /^(trigger|steps|vars|secrets|loop)[.[]/.test(cleaned)) {
-                onAdoptPath(cleaned, suggested);
-                setError(null);
-                return;
-            }
-            cleaned = suggested;
+        const entered = (raw ?? text).trim();
+        if (entered === fieldKey) return revert();
+        if (!entered) {
+            setText(fieldKey);
+            return report(t('automation_canvas.field_required', 'Name required. The previous name was restored.'));
         }
-        if (RESERVED_FIELD_NAMES.has(cleaned)) { setError(`“${cleaned}” is a reserved name.`); return; }
-        if (siblingKeys.includes(cleaned)) { setError(`A field named “${cleaned}” already exists.`); return; }
-        setError(null);
-        if (cleaned !== fieldKey) onCommit(cleaned);
-        setText(cleaned);
+        const key = looksLikePath(entered) ? suggestKeyFromPath(entered) : entered;
+        if (reservedFieldNames.has(key)) return report(t('automation_canvas.field_reserved', '“{name}” is a reserved name.', { name: key }));
+        if (onAdoptPath && /^(trigger|steps|vars|secrets|loop|item)[.[]/.test(entered)) {
+            const next = freeFieldName(key, siblingKeys, fieldKey);
+            onAdoptPath(entered, next);
+            setText(next);
+            return report(null);
+        }
+        if (key !== fieldKey && siblingKeys.has(key)) return report(t('automation_canvas.field_duplicate', 'A field named “{name}” already exists.', { name: key }));
+        report(null);
+        if (key !== fieldKey) onCommit(key);
+        setText(key);
     };
 
     return (
@@ -78,24 +81,31 @@ function FieldNameInput({ fieldKey, siblingKeys = [], onCommit, onAdoptPath = nu
                 value={text}
                 onChange={(e) => { setText(e.target.value); if (error) setError(null); }}
                 onBlur={() => commit()}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
+                onKeyDown={e => {
+                    if (e.nativeEvent.isComposing) return;
+                    if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+                    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); revert(); }
+                }}
                 onDragOver={onBindingDragOver}
                 onDrop={(e) => {
                     const path = dropPath(e);
                     if (path) commit(path);
                 }}
                 placeholder={placeholder}
+                aria-label={label}
                 aria-invalid={!!error}
+                aria-describedby={error ? errorId : undefined}
                 className={rowInput('w-full font-mono', { invalid: !!error })}
             />
-            {error && <div className="mt-0.5 text-[10px] text-red-500">{error}</div>}
+            {error && <div id={errorId} role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">{error}</div>}
         </div>
     );
 }
 
 export interface GenericRowProps {
     fieldKey: string;
-    siblingKeys?: string[];
+    siblingKeys: ReadonlySet<string>;
+    onNameError?: (invalid: boolean) => void;
     value: unknown;
     onChange: (binding: unknown) => void;
     onRename: (key: string) => void;
@@ -116,13 +126,14 @@ export interface GenericRowProps {
 
 /** One user-named row: a field name and its value. */
 export default function GenericRow({
-    fieldKey, siblingKeys = [], value, onChange, onRename, onAdoptPath = null, onRemove,
+    fieldKey, siblingKeys, value, onChange, onRename, onNameError, onAdoptPath = null, onRemove,
     onFocusField, previewSample, autoMapped = false,
     visual = false, nameLabel = null, valueLabel = null,
-    namePlaceholder = 'field name', valuePlaceholder = 'value',
+    namePlaceholder, valuePlaceholder,
     allowRaw = true, autoFocusName = false,
 }: GenericRowProps) {
     const { t } = useTranslation();
+    const valueHint = valuePlaceholder ?? t('automation_canvas.field_value_hint', 'value');
     const slotLabel = (text: string) => (
         <div className={`${subLabelClass()} mb-0.5`}>{text}</div>
     );
@@ -136,7 +147,9 @@ export default function GenericRow({
                         siblingKeys={siblingKeys}
                         onCommit={onRename}
                         onAdoptPath={onAdoptPath}
-                        placeholder={namePlaceholder}
+                        onNameError={onNameError}
+                        label={nameLabel || t('automations.parse_json_fields.field_name', 'Field name')}
+                        placeholder={namePlaceholder ?? t('automation_canvas.field_name_hint', 'field name')}
                         autoFocus={autoFocusName}
                     />
                     {autoMapped && <AutoMappedPill kind={autoMapped} title={t('automations.generic_row.auto_mapped', 'Auto-mapped')} />}
@@ -145,9 +158,9 @@ export default function GenericRow({
                         onClick={onRemove}
                         title={t('automations.generic_row.remove_field', 'Remove field')}
                         aria-label={t('automations.generic_row.remove_field', 'Remove field')}
-                        className="shrink-0 p-1 rounded text-[var(--text-tertiary)] hover:text-red-500 hover:bg-[var(--bg-secondary)]"
+                        className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-red-600 hover:bg-[var(--bg-secondary)] focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
                     >
-                        <Trash2 size={12} />
+                        <Trash2 size={15} />
                     </button>
                 </div>
             </div>
@@ -157,7 +170,7 @@ export default function GenericRow({
                     <ValueBuilder
                         value={value}
                         onChange={onChange}
-                        placeholder={valuePlaceholder}
+                        placeholder={valueHint}
                         onFocusField={onFocusField}
                         previewSample={previewSample}
                         allowRaw={allowRaw}
@@ -167,7 +180,7 @@ export default function GenericRow({
                     <BindingField
                         value={value}
                         onChange={onChange}
-                        placeholder={valuePlaceholder}
+                        placeholder={valueHint}
                         onFocusField={onFocusField}
                         previewSample={previewSample}
                     />

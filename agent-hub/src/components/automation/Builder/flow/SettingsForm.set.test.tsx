@@ -1,6 +1,7 @@
 import { render, screen, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { BuilderConfirmProvider } from '../BuilderConfirmContext';
 import { FormDensityContext } from './settings/formDensity';
 import { extractFormState, buildPatch } from './settings/formState';
 import SettingsForm from './SettingsForm';
@@ -26,19 +27,21 @@ const GMAIL_GROUP = {
 };
 const SAMPLE_ROOT = { steps: { g: { output: { results: RESULTS } } } };
 
-function renderForm(step: Record<string, unknown>, { onPatch = vi.fn(), groups = [GMAIL_GROUP], previewSample = SAMPLE_ROOT, density = 'full', runStep = null } = {}) {
+function renderForm(step: Record<string, unknown>, { onPatch = vi.fn(), confirm = vi.fn().mockResolvedValue(true), groups = [GMAIL_GROUP], previewSample = SAMPLE_ROOT, density = 'full', runStep = null } = {}) {
     render(
         <FormDensityContext.Provider value={{ density, onHiddenSection: null }}>
             <VariablePickerProvider groups={groups} previewSample={previewSample} stepLabelById={new Map([['g', 'gmail search']])}>
-                <SettingsForm
-                    step={partial<ComponentProps<typeof SettingsForm>['step']>(step)} modelTiers={{}} stepIssues={noIssues} saving={false} saveError={null}
-                    onPatch={onPatch} catalog={null} groups={groups} previewSample={previewSample}
-                    runStep={runStep}
-                />
+                <BuilderConfirmProvider value={confirm}>
+                    <SettingsForm
+                        step={partial<ComponentProps<typeof SettingsForm>['step']>(step)} modelTiers={{}} stepIssues={noIssues} saving={false} saveError={null}
+                        onPatch={onPatch} catalog={null} groups={groups} previewSample={previewSample}
+                        runStep={runStep}
+                    />
+                </BuilderConfirmProvider>
             </VariablePickerProvider>
         </FormDensityContext.Provider>,
     );
-    return { onPatch };
+    return { onPatch, confirm };
 }
 
 const save = async () => {
@@ -251,11 +254,40 @@ describe('SettingsForm — Edit data (set)', () => {
         ]);
     });
 
+    it('cancelling a switch keeps the source and table tools without dirtying the draft', async () => {
+        const user = userEvent.setup();
+        const { confirm, onPatch } = renderForm(LIST_STEP, { confirm: vi.fn().mockResolvedValue(false) });
+        await user.selectOptions(screen.getByDisplayValue('Each row of a list'), 'single');
+        expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ destructive: true }));
+        expect(screen.getByDisplayValue('Each row of a list')).toBeTruthy();
+        expect(screen.getByText('Table tools')).toBeTruthy();
+        expect(onPatch).not.toHaveBeenCalled();
+    });
+
+    it('lets users change the mode without a prompt when there are no table tools', async () => {
+        const user = userEvent.setup();
+        const { confirm } = renderForm({ ...LIST_STEP, operations: [] });
+        await user.selectOptions(screen.getByDisplayValue('Each row of a list'), 'single');
+        expect(screen.getByDisplayValue('The whole run')).toBeTruthy();
+        expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it('cancelling a replacement of a per-item loop leaves the original scope intact', async () => {
+        const user = userEvent.setup();
+        const step = { ...SINGLE_STEP, forEach: { overRef: 'steps.g.output.results', itemVar: 'item' } };
+        const { confirm, onPatch } = renderForm(step, { confirm: vi.fn().mockResolvedValue(false) });
+        await user.selectOptions(screen.getByDisplayValue('The whole run'), 'items');
+        expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ destructive: true }));
+        expect(screen.getByDisplayValue('The whole run')).toBeTruthy();
+        expect(onPatch).not.toHaveBeenCalled();
+    });
+
     it('the Advanced "Works on" select flips modes; leaving list mode warns about table tools', async () => {
         const user = userEvent.setup();
-        const { onPatch } = renderForm(LIST_STEP);
+        const { onPatch, confirm } = renderForm(LIST_STEP);
         expect(screen.getByText(/also removes the table tools/)).toBeTruthy();
         await user.selectOptions(screen.getByDisplayValue('Each row of a list'), 'single');
+        expect(confirm).toHaveBeenCalledOnce();
         await save();
         await waitFor(() => expect(onPatch).toHaveBeenCalled());
         const patch = onPatch.mock.calls[0][0];
