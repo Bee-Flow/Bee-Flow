@@ -32,7 +32,8 @@ test('author actions require the current role even with old admin flags or a dif
         ['POST', '/'], ['POST', '/import'], ['POST', '/code/test'], ['POST', '/a/steps/s/run'],
         ['POST', '/a/dry-run'], ['POST', '/a/publish'], ['POST', '/a/activate/'], ['POST', '/a/form-test'],
         ['PUT', '/a'], ['PUT', '/a/shares'], ['DELETE', '/a'], ['DELETE', '/a/run'],
-        ['POST', '/a/run/nested'], ['POST', '/future-write'],
+        ['POST', '/a/run/nested'], ['POST', '/future-write'], ['POST', '/runs//cancel'],
+        ['POST', '/a/run//'], ['POST', '/a/runs//retry'], ['POST', '/a/runs/r/retry/subroute'],
     ]) {
         const res = await api.call(method, '/api/automation' + path, { user: user('member'), body: { organizationId: 'other' } });
         assert.equal(res.status, 403, path);
@@ -46,7 +47,7 @@ test('author actions require the current role even with old admin flags or a dif
 
 test('run participants reach their separate per-resource checks without authoring privileges', async () => {
     for (const path of ['/a/run', '/a/runs/r/retry', '/a/caller-notice/seen', '/a/agent-invoke', '/a/form-pick',
-        '/runs/r/approve', '/runs/r/approve-step', '/runs/r/form', '/runs/r/cancel']) {
+        '/runs/r/approve', '/runs/r/approve-step', '/runs/r/form', '/runs/r/cancel', '/Runs/R/Cancel/', '/a/Run/', '/A/Runs/R/Retry/']) {
         assert.equal((await api.call('POST', '/api/automation' + path, { user: user('member') })).status, 200, path);
     }
     assert.equal((await api.call('GET', '/api/automation/forms')).status, 200);

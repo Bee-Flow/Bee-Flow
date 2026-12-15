@@ -7,11 +7,13 @@ type Scope = { kind?: string; callStepId?: string; layerKey?: string | null; chi
 type Records<T> = { errors?: T[]; warnings?: T[] };
 
 const INDEXED = /^(?:steps|triggers)\[([^\]]+)\](?:\.|$)/;
-const PRIMARY = /^trigger(?:\.|$)/;
+function primaryTrigger(path: string) {
+    return path === 'trigger' || path.startsWith('trigger.');
+}
 
 function pathOwner(path: unknown, triggerId?: string | null) {
     if (typeof path !== 'string') return null;
-    if (PRIMARY.test(path)) return triggerId || null;
+    if (primaryTrigger(path)) return triggerId || null;
     return INDEXED.exec(path)?.[1] || null;
 }
 
@@ -21,7 +23,8 @@ function localOwner(path: string, base: string, trigger?: string | null) {
     const tail = path.slice(base.length);
     const owner = pathOwner(tail, trigger);
     if (owner || !base.endsWith('.body.')) return owner;
-    return /^([^\[\].]+)(?:\.|$)/.exec(tail)?.[1] ?? null;
+    const [local] = tail.split('.', 1);
+    return local && !local.includes('[') && !local.includes(']') ? local : null;
 }
 
 export function fieldTail(path: unknown, stepId?: string) {
@@ -40,14 +43,15 @@ export function fieldTail(path: unknown, stepId?: string) {
         const trigger = path.lastIndexOf('.trigger.');
         if (trigger >= 0) return path.slice(trigger + '.trigger.'.length);
     }
-    return path.replace(INDEXED, '').replace(PRIMARY, '');
+    const tail = path.replace(INDEXED, '');
+    return primaryTrigger(tail) ? tail.slice('trigger.'.length) : tail;
 }
 
 export function issueOwner(path: unknown, def: Graph | null | undefined) {
     if (!def || typeof path !== 'string') return null;
     const id = pathOwner(path, def.trigger?.id);
     if (!id) return null;
-    if (PRIMARY.test(path)) return id;
+    if (primaryTrigger(path)) return id;
     const nodes = path.startsWith('triggers[') ? def.triggers : def.steps;
     return nodes?.some(s => s?.id === id) || def.trigger?.id === id ? id : null;
 }

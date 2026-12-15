@@ -50,12 +50,27 @@ function requireBuilderForWrites(req, res, next) {
 // the caller, the particular grant and the run state. Starts and retries that
 // would run a working copy check the author right in assertStartAccess too.
 // Approvals and hosted forms have their own routers, mounted before this one.
-const RUN_ACTION = /^\/runs\/[^/]+\/(?:approve-step|form|cancel|approve)\/?$/i;
-const WORKFLOW_ACTION = /^\/[^/]+\/(?:run|runs\/[^/]+\/retry|caller-notice\/seen|agent-invoke|form-pick)\/?$/i;
+const RUN_ACTIONS = new Set(['approve-step', 'form', 'cancel', 'approve']);
+const WORKFLOW_ACTIONS = new Set(['run', 'agent-invoke', 'form-pick']);
+
+/** @param {string} path */
+function isParticipantAction(path) {
+    // Match complete path segments, including at most one trailing slash.
+    // Never collapse empty segments into an allowed path.
+    const parts = (path.endsWith('/') ? path.slice(0, -1) : path).toLowerCase().split('/', 6);
+    const [root, first, second, third, fourth] = parts;
+    if (root || !first || !second) return false;
+    if (parts.length === 3) return WORKFLOW_ACTIONS.has(second);
+    if (parts.length === 4) {
+        if (first === 'runs' && RUN_ACTIONS.has(third)) return true;
+        return second === 'caller-notice' && third === 'seen';
+    }
+    return parts.length === 5 && second === 'runs' && !!third && fourth === 'retry';
+}
 
 /** @type {import('express').RequestHandler} */
 function requireAuthorForAutomationWrites(req, res, next) {
-    if (req.method === 'POST' && (RUN_ACTION.test(req.path) || WORKFLOW_ACTION.test(req.path))) return next();
+    if (req.method === 'POST' && isParticipantAction(req.path)) return next();
     return requireBuilderForWrites(req, res, next);
 }
 
