@@ -106,7 +106,7 @@ function createUserAppGate({ configStore, resolveOrgAllowList, webpageToolsAllow
         let identityUnknown = false;
         try {
             const userStore = lazy.userStore();
-            const currentUser = await userStore.getUser(userId);
+            const currentUser = await userStore.getUser(userId, { accessOnly: true });
             if (currentUser?.organizationId) webpageOrgId = currentUser.organizationId;
             else if (isAdmin || session?.user?.role === 'admin') webpageOrgId = '__system__';
             if (currentUser?.organizationId) {
@@ -124,8 +124,8 @@ function createUserAppGate({ configStore, resolveOrgAllowList, webpageToolsAllow
                     : (() => { try { return JSON.parse(currentUser.groups || '[]'); } catch { return []; } })();
                 webpageGroupIds = userGroupIds;
                 if (userGroupIds.length > 0) {
-                    const allGroups = await userStore.getAllGroups();
-                    const groupById = new Map(allGroups.map(g => [g.id, g]));
+                    const groups = await userStore.getAllGroups({ integrationGroupIds: userGroupIds });
+                    const groupById = new Map(groups.map(g => [g.id, g]));
                     userGroupDisableLists = userGroupIds
                         .map(gid => groupById.get(gid))
                         .filter(Boolean)

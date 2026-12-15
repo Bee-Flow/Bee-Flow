@@ -70,7 +70,7 @@ function createRuntimeAppGate({ configStore, resolveOrgAllowList, resolveOrgActi
         } catch (_) { fallback('core/integrations/runtimeAppGate:resolveRuntimeAppGate', _); /* integration catalog unavailable, no Nextcloud ids to gate */ }
         try {
             const userStore = lazy.userStore();
-            const currentUser = await userStore.getUser(userId);
+            const currentUser = await userStore.getUser(userId, { accessOnly: true });
             const isSuperAdmin = isAdmin || session?.user?.role === 'admin';
             if (currentUser?.organizationId) {
                 userOrgId = currentUser.organizationId;
@@ -88,8 +88,8 @@ function createRuntimeAppGate({ configStore, resolveOrgAllowList, resolveOrgActi
                     : (() => { try { return JSON.parse(currentUser.groups || '[]'); } catch { return []; } })();
                 resolvedUserGroupIds = userGroupIds;
                 if (userGroupIds.length > 0) {
-                    const allGroups = await userStore.getAllGroups();
-                    const groupById = new Map(allGroups.map(g => [g.id, g]));
+                    const groups = await userStore.getAllGroups({ integrationGroupIds: userGroupIds });
+                    const groupById = new Map(groups.map(g => [g.id, g]));
                     userGroupDisableLists = userGroupIds
                         .map(gid => groupById.get(gid))
                         .filter(Boolean)

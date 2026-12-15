@@ -17,9 +17,20 @@ async function getActiveGroupMemberships() {
         AND groups IS NOT NULL AND groups <> '[]' AND groups <> '' ORDER BY id`);
 }
 
-/** @param {{accessIds?: unknown}} [options] Only grants for the given memberships when resolving access. */
+/**
+ * @param {{accessIds?: unknown, integrationGroupIds?: unknown}} [options]
+ * Project grants or integration restrictions for the current memberships.
+ * An empty selection must never fall through to a directory read.
+ */
 async function getAllGroups(options = {}) {
     await initDB();
+    if (options && 'integrationGroupIds' in options) {
+        const ids = grantIds(options.integrationGroupIds);
+        if (!ids.length) return [];
+        const rows = await getAll(
+            'SELECT id, disabled_integrations FROM groups WHERE id = ANY($1::text[])', [ids]);
+        return rows.map(g => ({ id: g.id, disabled_integrations: parseJSON(g.disabled_integrations, []) }));
+    }
     if (options && 'accessIds' in options) {
         const ids = grantIds(options.accessIds);
         if (!ids.length) return [];

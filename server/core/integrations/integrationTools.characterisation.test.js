@@ -292,3 +292,32 @@ for (const key of ['googleFull', 'microsoftSimple', 'degradedLegacyGate', 'desig
         assert.deepEqual(actual[key], golden[key]);
     });
 }
+
+test('the picker and execution gate scope group reads to the current membership on every check', async t => {
+    const appId = 'nextcloud-deck';
+    const args = { userId: 'u1', session: { user: { id: 'u1', role: 'user', groups: ['unrelated'] } }, isAdmin: false };
+    reset({
+        snapshot: snap(['nextcloud', appId]),
+        groups: [
+            { id: 'g1', disabled_integrations: [appId] },
+            { id: 'g2', disabled_integrations: [] },
+            { id: 'unrelated', disabled_integrations: [] },
+        ],
+    });
+    const users = t.mock.method(userStore, 'getUser');
+    const groups = t.mock.method(userStore, 'getAllGroups');
+    async function check(permitted) {
+        assert.equal(await mod.isIntegrationPermittedForUser({ ...args, appId }), permitted);
+        assert.equal((await mod.resolveRuntimeAppGate(args)).isAppOn(appId), permitted);
+    }
+    await check(false);
+    S.user.groups = ['g1', 'g2'];
+    await check(true);
+    S.user.groups = ['g1'];
+    await check(false);
+    groups.mock.mockImplementation(async () => { throw new Error('directory unavailable'); });
+    await check(false);
+    assert.deepEqual(users.mock.calls.map(c => c.arguments), Array.from({ length: 8 }, () => ['u1', { accessOnly: true }]));
+    assert.deepEqual(groups.mock.calls.map(c => c.arguments), [['g1'], ['g1', 'g2'], ['g1'], ['g1']]
+        .flatMap(ids => Array(2).fill([{ integrationGroupIds: ids }])));
+});

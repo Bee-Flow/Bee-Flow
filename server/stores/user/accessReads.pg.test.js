@@ -53,3 +53,19 @@ test('the run history can name a starter without loading their avatar', async ()
         [{ id: 'reader', username: 'demo', displayName: 'Demo' }]);
     assert.equal((await getUserAvatarsByIds(['reader']))[0]?.avatar, 'picture');
 });
+
+test('integration gates fetch only current group restrictions, even in a large directory', async () => {
+    await pg.exec(`
+        INSERT INTO groups (id, name)
+          SELECT 'separate-' || n, 'Separate ' || n FROM generate_series(1, 500) AS n;
+        UPDATE groups SET disabled_integrations='["nextcloud-deck"]' WHERE id='team';
+    `);
+    const read = () => getAllGroups({ integrationGroupIds: ['team', 'team', null, 'missing'] });
+    const scoped = await read();
+    assert.equal(scoped.length, 1);
+    assert.deepEqual(scoped, [{ id: 'team', disabled_integrations: ['nextcloud-deck'] }]);
+    await pg.exec("UPDATE groups SET disabled_integrations='[]' WHERE id='team'");
+    assert.deepEqual(await read(), [{ id: 'team', disabled_integrations: [] }]);
+    assert.deepEqual(await getAllGroups({ integrationGroupIds: [] }), []);
+    assert.deepEqual(await getAllGroups({ integrationGroupIds: null }), []);
+});
