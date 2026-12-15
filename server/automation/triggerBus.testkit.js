@@ -30,7 +30,8 @@ function installDispatchStubs() {
     /** @type {{ id: string, patch: Record<string, unknown> }[]} */
     const subscriptionUpdates = [];
     cacheStub(storePath, {
-        getSubscriptionsForProvider: async () => SUBS,
+        getSubscriptionsForProvider: async (_provider, _event, /** @type {{ userId?: string, orgId?: string }} */ scope = {}) => SUBS.filter(s =>
+            (!scope.userId || scope.userId === s.userId) && (!scope.orgId || USERS[s.userId]?.organizationId === scope.orgId)),
         getAutomation: async (id) => ({ id, isActive: true, isDraft: false }),
         getSubscription: async (/** @type {string} */ id) => SUBS.find((s) => s.id === id) || null,
         // Recorded, and a new cursor kept on the synthetic row (the mail.new cursor).
@@ -59,6 +60,7 @@ function installDispatchStubs() {
         },
     });
 
+    require('./triggerBus/dispatch')._setDepsForTests({ readSource: async () => true });
     return { SUBS, USERS, dispatchedRuns, dispatchedPayloads, subscriptionUpdates, storePath };
 }
 

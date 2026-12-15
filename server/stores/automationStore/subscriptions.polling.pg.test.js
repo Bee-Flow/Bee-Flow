@@ -11,7 +11,7 @@
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert');
 const { pgliteDb } = require('../../testUtils/pgliteDb');
-const { POLLING_SUBSCRIPTIONS_SQL } = require('./subscriptions');
+const { POLLING_SUBSCRIPTIONS_SQL, PROVIDER_SUBSCRIPTIONS_SQL } = require('./subscriptions');
 
 const { pg } = pgliteDb();
 
@@ -41,6 +41,7 @@ before(async () => {
     await pg.exec(`CREATE TABLE automations (
         id TEXT PRIMARY KEY, user_id TEXT, organization_id TEXT, is_active BOOLEAN, is_draft BOOLEAN, deleted_at TIMESTAMPTZ
     );
+    CREATE TABLE users (id TEXT PRIMARY KEY, "organizationId" TEXT);
     CREATE TABLE automation_event_deliveries (subscription_id TEXT NOT NULL);
     CREATE TABLE automation_event_subscriptions (
         provider TEXT DEFAULT 'gmail', event_type TEXT DEFAULT 'mail.new', user_id TEXT DEFAULT 'u',
@@ -49,7 +50,7 @@ before(async () => {
         consecutive_failures INTEGER NOT NULL DEFAULT 0)`);
 });
 after(async () => { await pg.close(); });
-beforeEach(async () => { await pg.exec('TRUNCATE automation_event_subscriptions, automation_event_deliveries'); });
+beforeEach(async () => { await pg.exec('TRUNCATE automation_event_subscriptions, automation_event_deliveries, users, automations'); });
 
 test('a healthy polling subscription is due after the poll interval, a never-polled one at once', async () => {
     await seed('new');
@@ -121,4 +122,21 @@ test('a pending batch waits without taking a polling slot from the next account'
     assert.deepStrictEqual(await due(), ['bob']);
     await pg.exec('DELETE FROM automation_event_deliveries');
     assert.deepStrictEqual(await due(), ['alice', 'bob']);
+});
+
+test('push candidates are scoped to the live definition and the actual account in one query', async () => {
+    await pg.exec(`INSERT INTO users VALUES ('anna', 'red'), ('bo', 'blue');
+        INSERT INTO automations VALUES
+            ('ok', 'anna', 'red', true, false, NULL),
+            ('moved', 'anna', 'blue', true, false, NULL),
+            ('paused', 'anna', 'red', false, false, NULL),
+            ('other', 'bo', 'blue', true, false, NULL);
+        INSERT INTO automation_event_subscriptions (id, automation_id, user_id, cowork_schedule_id)
+            SELECT id, id, user_id, NULL FROM automations WHERE user_id IN ('anna', 'bo')`);
+    const select = async (/** @type {string} */ org, /** @type {string | null} */ user = null) =>
+        (await pg.query(PROVIDER_SUBSCRIPTIONS_SQL, ['gmail', 'mail.new', user, org])).rows.map((/** @type {{id:string}} */ r) => r.id);
+    assert.deepStrictEqual(await select('red'), ['ok']);
+    assert.deepStrictEqual(await select('blue'), ['other']);
+    assert.deepStrictEqual(await select('blue', 'anna'), []);
+    assert.deepStrictEqual(await select('red', 'bo'), []);
 });

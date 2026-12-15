@@ -99,3 +99,46 @@ test('the filter still applies to the owner: without a mailboxId only the inbox 
     await tick();
     assert.deepStrictEqual(runs, []);
 });
+
+test('500 members, sibling triggers and a revoked source are checked in bounded groups, fresh for each delivery', async t => {
+    const { _setDepsForTests } = require('./triggerBus/dispatch');
+    const ids = Array.from({ length: 500 }, (_, n) => 'member-' + n);
+    const membership = ids.map((userId, n) => {
+        USERS[userId] = { id: userId, organizationId: 'org-A' };
+        return { userId, automationId: 'flow-' + n, id: 'sub-' + n, filter: null };
+    });
+    SUBS.splice(0, SUBS.length, ...membership, { ...membership[0], id: 'sibling' });
+    let active = 0, peak = 0, grants = 0;
+    const asked = new Set();
+    _setDepsForTests({
+        readSource: async ({ userId }) => {
+            grants++;
+            if (userId === ids[7]) throw new Error('unavailable');
+            return userId !== ids[8];
+        },
+    });
+    t.after(() => {
+        for (const id of ids) delete USERS[id];
+        _setDepsForTests({ readSource: async () => true });
+    });
+    const ncVisibility = {
+        check: async (/** @type {string} */ id) => {
+            active++;
+            peak = Math.max(peak, active);
+            asked.add(id);
+            await tick();
+            active--;
+            return { visible: false };
+        },
+        tagNames: async () => [],
+    };
+    for (let n = 1; n <= 2; n++) {
+        const delivered = await dispatchEvent({ provider: 'nextcloud', event: 'mail.new', payload: PUSHED, orgId: 'org-A', ncVisibility });
+        assert.deepStrictEqual(delivered, []);
+        assert.strictEqual(grants, n * 500);
+        assert.strictEqual(asked.size, 498);
+        assert.ok(!asked.has(ids[7]) && !asked.has(ids[8]));
+        assert.strictEqual(peak, 8);
+        asked.clear();
+    }
+});

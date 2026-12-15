@@ -86,13 +86,11 @@ async function getSubscriptionByExternalRef(provider, externalRef) {
 /**
  * @param {string} provider
  * @param {string} eventType
+ * @param {{userId?: string | null, orgId?: string | null}} [scope]
  */
-async function getSubscriptionsForProvider(provider, eventType) {
+async function getSubscriptionsForProvider(provider, eventType, { userId = null, orgId = null } = {}) {
     await initDB();
-    const rows = await getAll(
-        'SELECT * FROM automation_event_subscriptions WHERE provider = $1 AND event_type = $2',
-        [provider, eventType],
-    );
+    const rows = await getAll(PROVIDER_SUBSCRIPTIONS_SQL, [provider, eventType, userId, orgId]);
     return rows.map(rowToSubscription);
 }
 
@@ -187,6 +185,17 @@ const CURRENT_SOURCES = `SELECT s.*, a.organization_id AS source_org_id
          LEFT JOIN automations a ON a.id = s.automation_id
          WHERE (s.cowork_schedule_id IS NOT NULL OR
              (a.user_id = s.user_id AND a.is_active AND NOT a.is_draft AND a.deleted_at IS NULL))`;
+
+// Resolve the actual owner's current organisation in the same snapshot
+// as the subscription. A moved account must not receive an old tenant's
+// event, and an unrelated tenant's watchers never leave the database.
+const PROVIDER_SUBSCRIPTIONS_SQL = `${CURRENT_SOURCES}
+          AND s.provider = $1 AND s.event_type = $2
+          AND ($3::text IS NULL OR s.user_id = $3)
+          AND ($4::text IS NULL OR (
+              (a.organization_id IS NULL OR a.organization_id = $4)
+              AND EXISTS (SELECT 1 FROM users u WHERE u.id = s.user_id AND u."organizationId" = $4)
+          ))`;
 
 const POLLING_SUBSCRIPTIONS_SQL = `${CURRENT_SOURCES}
           AND (s.mode = 'polling' OR (
@@ -294,4 +303,4 @@ async function deleteSubscription(id) {
     return rowCount > 0;
 }
 
-module.exports = { createSubscription, getSubscription, getSubscriptionByExternalRef, getSubscriptionsForProvider, getSubscriptionsForUserAndEvent, getSubscriptionsForAutomation, deleteSubscriptionsForAutomation, getSubscriptionsForCoworkSchedule, deleteSubscriptionsForCoworkSchedule, getPollingSubscriptions, POLLING_SUBSCRIPTIONS_SQL, getExpiringSubscriptions, updateSubscription, incrementSubscriptionFailures, resetSubscriptionFailures, deleteSubscription };
+module.exports = { createSubscription, getSubscription, getSubscriptionByExternalRef, getSubscriptionsForProvider, getSubscriptionsForUserAndEvent, getSubscriptionsForAutomation, deleteSubscriptionsForAutomation, getSubscriptionsForCoworkSchedule, deleteSubscriptionsForCoworkSchedule, getPollingSubscriptions, POLLING_SUBSCRIPTIONS_SQL, PROVIDER_SUBSCRIPTIONS_SQL, getExpiringSubscriptions, updateSubscription, incrementSubscriptionFailures, resetSubscriptionFailures, deleteSubscription };
