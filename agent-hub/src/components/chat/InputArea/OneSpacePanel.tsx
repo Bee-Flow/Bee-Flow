@@ -58,15 +58,16 @@ function OneSpacePrivacy({ page, onRemove }: { page: OneSpacePage; onRemove: () 
 // Only static, localised questions. Never put words from the shared page into
 // a draft, or offer to change something the user may have shared read-only.
 function fileQuestions(name: string, t: TranslateFn, summary: string) {
-    if (/\.xlsx$/i.test(name)) return [
+    const filename = name.toLowerCase();
+    if (filename.endsWith('.xlsx')) return [
         t('chat.onespace.cells', 'What stands out in the selected cells?'),
         t('chat.onespace.check', 'Which values should I check?'),
     ];
-    if (/\.pptx$/i.test(name)) return [
+    if (filename.endsWith('.pptx')) return [
         t('chat.onespace.slide', 'What is the main point of this slide?'),
         t('chat.onespace.title', 'Suggest a shorter slide title.'),
     ];
-    if (/\.(?:docx|odt|md|txt)$/i.test(name)) return [
+    if (['.docx', '.odt', '.md', '.txt'].some(ext => filename.endsWith(ext))) return [
         summary, t('chat.onespace.rewrite', 'How could I make this text clearer?'),
     ];
     return [t('chat.onespace.files', 'Which files can you see?'), summary];

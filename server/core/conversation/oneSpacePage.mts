@@ -5,6 +5,9 @@
  */
 import { createRequire } from 'node:module';
 import { z } from 'zod';
+import { actionMode, oneSpaceAvailable } from './oneSpaceCapabilities.mts';
+
+export { actionMode, connectorOf, oneSpaceCapabilities } from './oneSpaceCapabilities.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const unsafe = /(?:[a-z][a-z0-9+.-]*:\/\/|\b(?:www\.|mailto:|data:|javascript:|blob:|file:|tel:)|(?:^|\s)\/\/|<\/?[a-z!][^>]*>|[\p{Cc}\u200b\u202a-\u202e\u2066-\u2069\ufeff])/iu;
@@ -45,36 +48,6 @@ export type Decision = z.infer<typeof OneSpaceDecision>;
 export type Result = z.infer<typeof OneSpaceResult>;
 export type ToolPage = z.infer<typeof toolPageShape> & { sessionId: string };
 export type Page = z.infer<typeof pageShape> | ToolPage;
-type Connector = { orgId: string; ncUid: string };
-
-export function connectorOf(req: unknown): Connector | null {
-    if (!oneSpaceAvailable(req)) return null;
-    return (req as { connectorAuth: Connector }).connectorAuth;
-}
-
-/** Set only by establishConnectorSession after verifying the connector JWT. */
-export function oneSpaceAvailable(req: unknown): boolean {
-    const session = (req as { connectorAuth?: { orgId?: unknown; ncUid?: unknown } })?.connectorAuth;
-    return typeof session?.orgId === 'string' && !!session.orgId && typeof session.ncUid === 'string' && !!session.ncUid;
-}
-
-// Standalone installations work offline. In a cluster, live operations
-// require a shared receipt channel. Never silently fall back to local tickets.
-export function actionMode(): 'single' | 'shared' | 'read-only' {
-    const mode = process.env.ONESPACE_ACTIONS || (process.env.KUBERNETES_SERVICE_HOST ? 'shared' : 'single');
-    if (mode === 'single') return mode;
-    if (mode === 'shared' && process.env.REDIS_URL && process.env.SESSION_SECRET) {
-        const { getRedis } = nodeRequire('../../db.js') as typeof import('../../db.js');
-        if (getRedis()?.status === 'ready') return mode;
-    }
-    return 'read-only';
-}
-
-export function oneSpaceCapabilities(req: unknown) {
-    if (!oneSpaceAvailable(req)) return {};
-    return actionMode() === 'read-only' ? { oneSpacePageVersion: 1 }
-        : { oneSpacePageVersion: 2, oneSpaceScreenOnly: true, oneSpaceFlow: true, oneSpaceDocument: true };
-}
 
 // Only the verified request can opt out of integration discovery. Keep the
 // page itself out of the request and prevent later chat turns inheriting it.

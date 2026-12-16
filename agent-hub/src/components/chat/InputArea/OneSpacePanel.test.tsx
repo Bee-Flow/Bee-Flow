@@ -53,6 +53,19 @@ describe('OneSpace compact side panel', () => {
         expect(props.sendMessage).not.toHaveBeenCalled();
     });
 
+    it('matches only complete file extensions, ignoring case', () => {
+        const { emit } = open();
+        for (const [title, question] of [
+            ['Plan.XlSX', 'selected cells'], ['Deck.pPtX', 'this slide'],
+            ['Notes.DOCx', 'text clearer'], ['Notes.oDT', 'text clearer'],
+            ['Notes.Md', 'text clearer'], ['Notes.txt', 'text clearer'],
+            ['Plan.xlsx.bak', 'Which files'], ['Deckpptx', 'Which files'], ['Notes.txt ', 'Which files'],
+        ]) {
+            emit({ ...page, title });
+            expect(screen.getByTestId('onespace-questions')).toHaveTextContent(question);
+        }
+    });
+
     it('keeps the web preference unchanged, reports effective privacy and can stop from within the chat', async () => {
         const { emit, post } = open();
         const web = () => screen.queryByTestId('composer-pill-web-search');

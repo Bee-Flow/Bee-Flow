@@ -20,9 +20,50 @@ export type OneSpacePage = InteractivePage | (Outline & { pageId?: never; screen
 
 export const oneSpaceId = (v: unknown): v is string => typeof v === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(v);
 
-const unsafe = /(?:[a-z][a-z0-9+.-]*:\/\/|\b(?:www\.|mailto:|data:|javascript:|blob:|file:|tel:)|(?:^|\s)\/\/|<\/?[a-z!][^>]*>|[\p{Cc}\u200b\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff])/iu;
+const linkPrefixes = ['www.', 'mailto:', 'data:', 'javascript:', 'blob:', 'file:', 'tel:'];
+const letter = (c: string) => c >= 'a' && c <= 'z';
+const digit = (c: string) => c >= '0' && c <= '9';
+
+// Unicode case-insensitive ASCII letters also match long s and the Kelvin sign.
+function foldLetter(c: string): string {
+    if (c === '\u017f') return 's';
+    if (c === '\u212a') return 'k';
+    return c >= 'A' && c <= 'Z' ? c.toLowerCase() : c;
+}
+
+function forbiddenCode(code: number): boolean {
+    return code <= 0x1f || (code >= 0x7f && code <= 0x9f)
+        || code === 0x200b || (code >= 0x2028 && code <= 0x202e)
+        || (code >= 0x2066 && code <= 0x2069) || code === 0xfeff;
+}
+
+function linkAt(text: string, index: number, scheme: boolean): boolean {
+    if (scheme && text.startsWith('://', index)) return true;
+    const previous = text[index - 1];
+    if (text.startsWith('//', index) && (!previous || !previous.trim())) return true;
+    if (previous && (letter(previous) || digit(previous) || previous === '_')) return false;
+    return linkPrefixes.some(prefix => text.startsWith(prefix, index));
+}
+
+function unsafeText(value: string): boolean {
+    const text = Array.from(value, foldLetter).join('');
+    const lastClose = text.lastIndexOf('>');
+    let scheme = false;
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (forbiddenCode(text.charCodeAt(i)) || linkAt(text, i, scheme)) return true;
+        if (c === '<' && i < lastClose) {
+            const start = text[i + 1] === '/' ? text[i + 2] : text[i + 1];
+            if (start === '!' || letter(start)) return true;
+        }
+        // A scheme starts with a letter and may continue with digits, +, - or dot.
+        scheme = letter(c) || (scheme && (digit(c) || '+.-'.includes(c)));
+    }
+    return false;
+}
+
 export const plainOneSpaceText = (value: unknown, limit: number): value is string =>
-    typeof value === 'string' && value.length <= limit && !!value.trim() && !unsafe.test(value);
+    typeof value === 'string' && value.length <= limit && !!value.trim() && !unsafeText(value);
 
 export function oneSpaceRecord(value: unknown, names: string[]): value is Record<string, unknown> {
     return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => names.includes(key));
