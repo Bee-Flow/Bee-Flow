@@ -1,5 +1,6 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as nc from '@/utils/ncDraft';
 import scopedStorage from '../utils/scopedStorage';
 import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
 import useHubStartup from './useHubStartup';
@@ -36,7 +37,20 @@ function open(adoptProject: (id: string | null) => void, row: typeof ROW | (Omit
 }
 
 beforeEach(() => { localStorage.clear(); scopedStorage.setCurrentUser('u1'); });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+it('opens an empty composer for an explicit Nextcloud draft without replacing the preferred agent', async () => {
+    const frame = document.createElement('iframe');
+    vi.spyOn(nc, 'ncDraftSurface').mockReturnValue({ kind: 'onespace', frame, top: window });
+    scopedStorage.setItem('defaultAgentMode', 'specific');
+    scopedStorage.setItem('defaultAgentId', 'ag1');
+    const setSelectedAgent = vi.fn();
+    const setDirectChatMode = vi.fn();
+    startup({ setDirectChatMode, setSelectedAgent, refreshAgents: async () => [{ id: 'ag1' }] });
+    await waitFor(() => expect(setDirectChatMode).toHaveBeenCalledWith(true));
+    expect(setSelectedAgent).not.toHaveBeenCalled();
+    expect(scopedStorage.getItem('defaultAgentId')).toBe('ag1');
+});
 
 describe('opening a chat from its address', () => {
     it('makes the project it is filed in the chat context', async () => {

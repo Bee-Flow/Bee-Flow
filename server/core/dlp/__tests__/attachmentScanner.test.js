@@ -406,6 +406,17 @@ test('overflow flag set past maxPages', async () => {
     assert.ok(!r.text.includes('page 55'), 'a page beyond the cap must not appear in the outgoing text');
 });
 
+test('a one-turn scan neither retains nor reads detection spans from the process cache', async () => {
+    const input = { text: 'One-time outline: item@example.invalid', filename: 'OneSpace', orgShield: SHIELD_TOKENIZE };
+    const ephemeral = () => scanAttachmentText({ ...input, cacheDetection: false });
+    const first = await ephemeral();
+    assert.strictEqual(first.action, 'tokenize');
+    assert.doesNotMatch(first.text, /item@example/);
+    assert.ok(!(await scanAttachmentText(input)).summary.cacheHit);
+    assert.ok(!(await ephemeral()).summary.cacheHit);
+    assert.strictEqual((await scanAttachmentText(input)).summary.cacheHit, true);
+});
+
 test('cache hit reuses prior scan + merges tokens to new conv', async () => {
     const text = 'Repeat scan: zoe@cache.com';
     const filename = 'cache.txt';

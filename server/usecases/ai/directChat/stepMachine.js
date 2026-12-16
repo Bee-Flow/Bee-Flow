@@ -163,7 +163,25 @@ async function callAdapterWithFallback(fn, currentToolChoice) {
     }
 }
 
+/**
+ * Step-machine bookkeeping: activation resets the in-step counter (new step
+ * started); completion reset happens inside handleSessionSkillCompleteResult
+ * after dispatch. Any other tool-only round advances the counter toward the
+ * soft cap that force-requires complete_session_skill.
+ * @template T
+ * @param {Turn} turn
+ * @param {T[]} toolCalls
+ * @param {(tc: T) => string | undefined} nameOf
+ */
+function countStepRound(turn, toolCalls, nameOf) {
+    const calledActivation = toolCalls.some(tc => nameOf(tc) === ACTIVATE_SESSION_SKILL_TOOL_NAME);
+    const calledCompletion = toolCalls.some(tc => nameOf(tc) === COMPLETE_SESSION_SKILL_TOOL_NAME);
+    if (calledActivation) turn.roundsInCurrentStep = 0;
+    else if (!calledCompletion) turn.roundsInCurrentStep += 1;
+}
+
 module.exports = {
+    countStepRound,
     computeStepMachineGuard,
     pipelineNeedsWrapUp,
     handleSessionSkillCompleteResult,

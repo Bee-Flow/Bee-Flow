@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2246 operations. */
+/** 2248 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -327,6 +327,38 @@ export interface ApiOperations {
     'POST /ai/avatar/generate': Op<NoParams, UndeclaredQuery, {
         description?: string;
         style: 'illustration' | 'pixel' | 'watercolour' | '3d' | 'line';
+    }>;
+    'POST /ai/chat/direct/onespace/decision': Op<NoParams, UndeclaredQuery, {
+        approved: boolean;
+        conversationId: string;
+        id: string;
+        oneSpaceSessionId: string;
+        pageId: string;
+    }>;
+    'POST /ai/chat/direct/onespace/result': Op<NoParams, UndeclaredQuery, {
+        conversationId: string;
+        id: string;
+        oneSpacePage?: {
+            app: string;
+            approval?: 'always' | 'safe' | 'remember' | 'all';
+            controls: Array<{
+                id: string;
+                kind: 'focus' | 'fill' | 'activate';
+                label: string;
+            }>;
+            flow?: true;
+            label: string;
+            pageId: string;
+            screenOnly?: true;
+            sections: Array<{
+                items: Array<string>;
+                label: string;
+            }>;
+            title?: string;
+        };
+        oneSpaceSessionId: string;
+        pageId: string;
+        status: 'applied' | 'denied' | 'stale' | 'busy' | 'failed';
     }>;
     'POST /ai/chat/direct/stream': Op<NoParams, UndeclaredQuery, {
         a2uiAction?: unknown;

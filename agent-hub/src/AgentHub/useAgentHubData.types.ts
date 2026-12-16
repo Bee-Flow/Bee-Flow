@@ -30,6 +30,10 @@ export interface AgentLike {
 
 /** The signed-in user, with the fields the hub reads beyond AppUserLike. */
 export interface HubUser extends AppUserLike {
+    oneSpacePageVersion?: number;
+    oneSpaceScreenOnly?: boolean;
+    oneSpaceFlow?: boolean;
+    oneSpaceDocument?: boolean;
     memoryEnabled?: boolean;
     orgMemoryEnabled?: boolean;
     simpleMode?: boolean;

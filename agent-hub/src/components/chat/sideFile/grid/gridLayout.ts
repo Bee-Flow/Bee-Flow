@@ -3,7 +3,7 @@
 // formatting reads as CSS. Pure, so the grid component only draws.
 import type { CSSProperties } from 'react';
 import type { GridCell, GridStyle, GridWindow } from '@/api/queries/filePreviews';
-import { parseRange, type CellRange } from './cellRefs';
+import { MAX_COL, MAX_ROW, parseRange, type CellRange } from './cellRefs';
 
 export const ROW_H = 22;
 export const HEADER_H = 22;
@@ -15,11 +15,9 @@ const OVERSCAN = 10;
 const FALLBACK_VIEW_H = 600;
 /** Empty rows and columns shown past the used part, and the least shown. */
 const EXTRA_ROWS = 20;
-const MIN_ROWS = 40;
+const MIN_ROWS = 100;
 const EXTRA_COLS = 3;
-const MIN_COLS = 8;
-/** Columns drawn at most (no sideways virtualising). */
-const MAX_COLS_SHOWN = 260;
+const MIN_COLS = 52; // AZ. A blank sheet still needs room to pick where a table goes.
 
 export type GridMeta = Omit<GridWindow, 'from' | 'to' | 'rows'>;
 
@@ -71,8 +69,8 @@ function rowGeometry(meta: GridMeta): Pick<GridGeometry, 'height' | 'top' | 'row
 }
 
 export function geometryOf(meta: GridMeta): GridGeometry {
-    const rows = Math.max(meta.size.rows + EXTRA_ROWS, MIN_ROWS);
-    const columns = Math.min(MAX_COLS_SHOWN, Math.max(meta.size.columns + EXTRA_COLS, MIN_COLS));
+    const rows = Math.min(MAX_ROW, Math.max(meta.size.rows + EXTRA_ROWS, MIN_ROWS));
+    const columns = Math.min(MAX_COL, Math.max(meta.size.columns + EXTRA_COLS, MIN_COLS));
     const set = new Map(meta.columns.map((c) => [c.column, c.width]));
     const widths = [0];
     const lefts = [0];

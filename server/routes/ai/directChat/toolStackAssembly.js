@@ -35,6 +35,21 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
         const toolDisclosure = require('../../../core/tools/toolDisclosure');
         let activatedToolGroups = new Set();
         let disclosureLazyByGroup = null;
+        // A shared screen works even without a configured integration. Do
+        // not discover credentials, contact apps, or advertise old tool groups
+        // to the model. The checked page supplies its own tools after DLP.
+        const document = await require('../../../usecases/ai/directChat/oneSpaceOffice.mts').checkOfficeConversation(req, userId, conversationId, loadConversation);
+        if (document || require('../../../core/conversation/oneSpacePage.mts').screenOnlyTurn(req)) {
+            return {
+                imageSwitchedOff: true, toolDisclosure, activatedToolGroups, disclosureLazyByGroup,
+                activatedLibrarySkillIds: /** @type {string[]} */ ([]),
+                skillApps: { allowedApps: /** @type {string[]} */ ([]), dynamicSkillApps: new Map(), mergedIds: [] },
+                directChatTools: /** @type {Awaited<ReturnType<typeof buildDirectChatToolStack>>['tools']} */ ([]),
+                baseDirectToolNames: new Set(), n8nOrgId: null,
+                notebooksEnabled: false, canUseNotebooks: false, toolCatalogText: '',
+                notebookWriteGate: { allowed: false, reason: 'Screen controls only' }, richVisuals: false,
+            };
+        }
         if (conversationId) {
             try {
                 // The turn's one read of the conversation (usecases/ai/directChat/conversationLoad.mts), shared with the history and the skill setup.
@@ -92,6 +107,11 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
             extraEnabledApps: skillApps.allowedApps,
         });
         let directChatTools = builtTools;
+        // OneSpace Planner owns its cards. Deck is a different application.
+        // Remove it before composing capability hints and lazy tool groups.
+        if (require('../../../core/conversation/oneSpacePage.mts').plannerTurn(req)) {
+            directChatTools = builtTools.filter(t => !t.function?.name?.startsWith('nextcloud_deck_'));
+        }
         // First-pass tool names — the mid-turn skill-activation refresh diffs
         // against this so tools stripped or replaced after assembly can never
         // re-enter through a skill activation.

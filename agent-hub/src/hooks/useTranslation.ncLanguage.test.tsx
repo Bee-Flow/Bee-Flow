@@ -9,10 +9,11 @@ import { TranslationProvider, useTranslation } from './useTranslation';
 import { resetNcLanguage, takeNcLanguage } from '../utils/ncLanguage';
 
 function Probe() {
-    const { locale, setLocale } = useTranslation();
+    const { locale, setLocale, t } = useTranslation();
     return (
         <>
             <span data-testid="locale">{locale}</span>
+            <span data-testid="privacy">{t('chat.onespace.privacy', 'Web and memory off')}</span>
             <button type="button" onClick={() => setLocale('en')}>switch</button>
         </>
     );
@@ -44,6 +45,21 @@ describe('TranslationProvider inside Nextcloud', () => {
         expect(localStorage.getItem('beeflow_locale')).toBeNull();
         expect(urls().some((u) => u.includes('/api/languages/user/locales'))).toBe(false);
         expect(window.location.hash).toBe('');
+    });
+
+    it.each([
+        [200, 'Webzoeken en geheugen uit'],
+        [404, 'Web and memory off'],
+    ] as const)('uses the OneSpace translation or its English fallback on HTTP %i', async (status, expected) => {
+        fetchMock.mockImplementation(async (url: string) => {
+            if (url.endsWith('/locales')) return Response.json([{ code: 'nl' }]);
+            return Response.json({ 'chat.onespace.privacy': 'Webzoeken en geheugen uit' }, { status });
+        });
+        window.history.replaceState({}, '', '/#ncLang=nl');
+        takeNcLanguage();
+        await act(async () => { render(<TranslationProvider><Probe /></TranslationProvider>); });
+        expect(urls().some(u => u.endsWith('/strings/nl'))).toBe(true);
+        expect(screen.getByTestId('privacy')).toHaveTextContent(expected);
     });
 
     it('the language picked in Bee Flow wins', async () => {

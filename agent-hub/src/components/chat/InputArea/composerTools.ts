@@ -90,6 +90,8 @@ export interface ComposerToolsProps {
     appsOpen?: boolean;
     setAppsOpen?: (open: boolean) => void;
     canWebSearch: boolean;
+    /** A OneSpace page turn always excludes search, browsing and memory. */
+    sharedPage?: boolean;
     webSearchEnabled: boolean;
     webSearchBlocked: boolean;
     webSearchUnavailable?: string | null;
@@ -328,6 +330,7 @@ function reachRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
 
 /** Web search and memory: how the next turn behaves. */
 function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
+    if (p.sharedPage) return [];
     const { t, webSearchEnabled, webSearchBlocked, webSearchUnavailable = null, memoryMode, memoryLock = null } = p;
     const webOn = webSearchEnabled && !webSearchBlocked && !webSearchUnavailable;
     return [

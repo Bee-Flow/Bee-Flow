@@ -1,3 +1,4 @@
+import { activeOffice } from '../../utils/oneSpaceOffice';
 /**
  * Phase 0 of a chat turn: the user's message and the assistant placeholder go
  * on screen, and the turn's bookkeeping starts.
@@ -83,6 +84,7 @@ export function openTurn({ text, attachments, isHidden, isDirectMode, keeper, pr
     const newMessage = {
         id: userMsgId,
         role: 'user',
+        ...(activeOffice() ? { oneSpaceDocument: true } : {}),
         content: text,
         attachments,
         timestamp: new Date().toISOString(),

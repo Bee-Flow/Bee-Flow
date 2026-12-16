@@ -232,6 +232,13 @@ test('OPENAI_RESPONSES_STORE=1 opts back in to server-side storage and chaining'
         assert.strictEqual(captured.responses.store, true);
         assert.strictEqual(captured.responses.previous_response_id, 'resp_prev');
 
+        // One private, page-aware turn opts out without changing the adapter.
+        const privateReply = await provider.chat('k', null, 'gpt-6-astra', MSGS, { previousResponseId: 'resp_prev', store: false });
+        assert.strictEqual(captured.responses.store, false);
+        assert.strictEqual(captured.responses.previous_response_id, undefined);
+        assert.strictEqual(privateReply.responseId, null);
+        assert.strictEqual(provider.responsesStore, true);
+
         const AzureProvider = require('./azure');
         assert.strictEqual(new AzureProvider().responsesStore, false, 'Azure stays stateless whatever the switch says');
     } finally {

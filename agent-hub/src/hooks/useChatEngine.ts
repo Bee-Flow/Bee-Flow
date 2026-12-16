@@ -9,7 +9,7 @@ import { buildTurnRequest } from './useChatEngine/turnRequest';
 import { markResendImage, takeImageRequest, type ResendOptions } from './useChatEngine/imageRequest';
 import { editPlan, retryPlan, takeResent, type ResendPlan } from './useChatEngine/resend';
 import { noteServerClock, openTurn, TAB_QUESTION, turnTarget } from './useChatEngine/turnStart';
-import { closeTurn, readTurnStream } from './useChatEngine/turnStream';
+import { closeTurn, directCallbacks, readTurnStream } from './useChatEngine/turnStream';
 import { takeA2uiAction, takeFormAnswers, type FormReply } from './useChatEngine/formAnswers';
 import useTurnOwner from './useChatEngine/turnOwner';
 import type { ChatMessage, SseDispatchIds, SseEventData } from './useChatEngine/types';
@@ -33,8 +33,8 @@ export type { FormReply } from './useChatEngine/formAnswers';
  * Receives agent/conversation context and workspace state via params.
  */
 /** What the memory chip's watch needs to know about a turn (see turnMemoryWatch). */
-function memoryInputFor(getMemoryLock: MemoryWatchInput['getMemoryLock'], isTestChat: boolean, isIncognito: boolean, customEndpoint?: string): MemoryWatchInput {
-    return { getMemoryLock, isTestChat, isIncognito, customEndpoint, memoryWriteEnabled: () => readStoredMemoryFlags().memoryWriteEnabled };
+function memoryInputFor(getMemoryLock: MemoryWatchInput['getMemoryLock'], isTestChat: boolean, isIncognito: boolean, customEndpoint?: string, pageShared = false): MemoryWatchInput {
+    return { getMemoryLock, isTestChat, isIncognito, customEndpoint, memoryWriteEnabled: () => !pageShared && readStoredMemoryFlags().memoryWriteEnabled };
 }
 
 export default function useChatEngine({
@@ -305,7 +305,7 @@ export default function useChatEngine({
         };
 
         try {
-            const { url, payload } = buildTurnRequest({
+            const { url, payload, oneSpaceOpening, onOneSpaceEvent, endOneSpaceFlow } = buildTurnRequest({
                 text, attachments, isHidden, historyOverride, overrideTier, isDirectMode, directMode, chatProjectId, activeSkillIds,
                 messages: messagesRef.current,
                 agentId: selectedAgent?.id,
@@ -332,13 +332,13 @@ export default function useChatEngine({
             }
             if (!response.ok) throw await httpTurnErrorFrom(response);
 
-            const memoryInput = memoryInputFor(getMemoryLockRef.current, !!testChatRef.current?.enabled, !!incognitoTurn, directMode?.customEndpoint);
+            const memoryInput = memoryInputFor(getMemoryLockRef.current, !!testChatRef.current?.enabled, !!incognitoTurn, directMode?.customEndpoint, !!payload.oneSpacePage);
             await readTurnStream(response, controller.signal, turn, {
                 dispatch: (event, data, ids) => { if (!owner.detached) handleSSEEventRef.current(event, data, ids); },
-                isDirectMode,
+                isDirectMode, endOneSpaceFlow,
                 // The answer is done: the turn stops looking busy now, not when the server closes the stream (title).
                 onDone: () => { if (!owner.detached) finishStreamEnd(turn, endDeps, memoryInput); },
-                onDirectConversation: (info) => { if (!owner.detached) onDirectConversationCreated?.(info); },
+                ...directCallbacks(owner, controller.signal, oneSpaceOpening, onOneSpaceEvent, onDirectConversationCreated),
                 incognito: !!incognitoTurn, // drops every conversation id before the callbacks see one
             });
             if (!owner.detached) finishStreamEnd(turn, endDeps, memoryInput);

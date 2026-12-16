@@ -23,6 +23,9 @@ import useFileIntake from './useFileIntake';
 import useKnowledgeBaseSelection from './useKnowledgeBaseSelection';
 import usePasteAttachments from './usePasteAttachments';
 import useComposerHandle from './useComposerHandle';
+import { OneSpaceContext, OneSpaceSuggestions } from './OneSpacePanel';
+import useNextcloudDraft, { useOfficeMode } from './useNextcloudDraft';
+import { askBeeWithFiles } from '../composerHandoff';
 import { composerPlaceholderOf } from './composerPlaceholder';
 import useTemplateFill from './useTemplateFill';
 import { isImeEnter } from '@/components/projects/workspace/chat/ime';
@@ -61,66 +64,24 @@ const InputArea = ({
     directSessionSkills = [],
     directActivatedSessionSkillIds = [],
     directConversationId = null,
+    oneSpacePageVersion, oneSpaceScreenOnly, oneSpaceFlow, oneSpaceFiles, oneSpaceCompact, onOfficeMode,
     onToggleSkill,
-    // Direct-chat KB picker (only shown in direct mode).
-    //
-    // `availableKBs` defaults to null, and null is NOT an empty list: it means
-    // GET /api/kb has not answered — lazily unfetched, failed, or refused. The
-    // pill and its picker both disappear there rather than show "nothing
-    // attached", which would be a claim about where answers come from that
-    // nothing in this session can support. A call site passes an array only
-    // once it really holds the server's list.
     availableKBs = null,
     selectedKBIds = [],
     onChangeKBIds,
-    // Voice mode wiring — parent passes its live messages list so voice
-    // turns use the real chat history as context, and injects completed
-    // turns back via onVoiceTurnComplete so they render as chat bubbles.
     messages,
     onVoiceTurnComplete,
-    // ── Cowork mode ──────────────────────────────────────────────────────
-    // Opt-in per call site: pass `cowork` (a useCoworkComposer() result) plus
-    // the mode + setter and the Tools menu grows "Hand it to Cowork". A send in
-    // Cowork mode does NOT go to the conversation — it creates something that
-    // runs on its own. Surfaces that don't pass `cowork` are untouched.
     cowork = null,
     coworkMode = 'chat',
     onCoworkModeChange = null,
-    // ── Compact variant (NB-8) ───────────────────────────────────────────
-    // The notebook and webpage panels have been passing these two since they
-    // were built; the composer simply ignored them, so a 320px drawer got the
-    // full-width chat box and the generic "Message AI..." placeholder. They
-    // are props now, which means implementing them changes those two screens
-    // immediately — that is the point, and both are covered by tests.
     placeholder = null,
     compact = false,
     toolbarExtra = null,
-    // Why the route this composer feeds refused web search on its last turn
-    // (the builder chat's `web_search` event), or null. Set, the switch is
-    // shown disabled with this text instead of on and doing nothing.
     webSearchUnavailable = null,
-    // How many sources this chat can actually draw on — a notebook counts its
-    // READY sources. `null` means "this surface has no such thing", which is
-    // not the same as zero and shows no pill at all.
     sourceCount = null,
-    // C5 — does the send route this composer feeds ACTUALLY apply the shield?
-    // Default FALSE on purpose: a privacy claim is opt-in per call site, never
-    // a side effect of having a logged-in user. `user` only says the status
-    // route can be queried; it says nothing about what happens to the text on
-    // its way out. The Builder composer (BuildTab) posts to
-    // routes/ai/automationBuilder/chatStream.js, which applies no shield at
-    // all — gating on `user` alone put a green "Personal data is replaced
-    // before sending" under a box that replaces nothing.
     shieldApplies = false,
-    // Chat signals: the notice for the endpoint this composer posts to (from
-    // useChatSignals in the host), and the person's "don't count me" switch.
-    // Null everywhere else, so no other composer announces anything.
     chatSignalsNotice = null,
     onChatSignalsCounted = null, kbNoticeIds = null, incognito = false,
-    // ── The chat's state (redesign 5.2) ──────────────────────────────────
-    // The source bar above the box (every file of this chat and its state),
-    // what a chip opens, the page's own "Add" rows, and the handle the page
-    // uses to reach the box (a starter chip, "Add again").
     sources = null, onOpenSources = null, addRows = [], handleRef, teamChat = null, useProject = null, onMentionDocument = null, imageSwitch = null,
 }: InputAreaProps) => {
     const { t } = useTranslation();
@@ -141,8 +102,11 @@ const InputArea = ({
     // Only direct chat picks a tier — an agent runs on the tier it was saved
     // with. Where the model choice isn't rendered, the memory switch stays in
     // the Tools menu instead of moving into its panel.
-    const showTierSlider = !!directMode && !!modelTiers;
     const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+    // The private Office route accepts a single linked file. Do not offer
+    // unrelated tools, extra uploads or a tier that would leave that route.
+    const officeOnly = useOfficeMode(attachments, messages, onOfficeMode);
+    const showTierSlider = !!directMode && !!modelTiers && !officeOnly;
     const [isDragOver, setIsDragOver] = useState(false);
     const [drivePickerOpen, setDrivePickerOpen] = useState(false);
     const [gmailPickerOpen, setGmailPickerOpen] = useState(false);
@@ -217,7 +181,7 @@ const InputArea = ({
     const {
         processFiles, handleFileSelect,
         handleDragEnter, handleDragLeave, handleDragOver, handleDrop,
-    } = useFileIntake({ attachments, setAttachments, setIsDragOver, fileInputRef, dropZoneRef, refuse: incognito || !!teamChat, handoff: directMode ? { setInput } : null });
+    } = useFileIntake({ attachments, setAttachments, setIsDragOver, fileInputRef, dropZoneRef, refuse: incognito || !!teamChat || officeOnly, handoff: directMode ? { setInput } : null });
 
     // ---- Paste (Ctrl+V) ----
     // The textarea's own paste AND the document-level one, with every browser
@@ -232,7 +196,8 @@ const InputArea = ({
     // flipped the switch — everything below falls back to plain chat otherwise.
     const coworkEnabled = !!cowork && !!onCoworkModeChange;
     const inCoworkMode = coworkEnabled && coworkMode === 'cowork';
-    const handleSend = () => {
+    const handleSend = (event?: React.SyntheticEvent) => {
+        if (!oneSpace.canSend(attachments, event)) return;
         if (inCoworkMode) {
             // A brief with no text is nothing to run; attachments aren't part
             // of a scheduled run, so they're left alone for the chat send.
@@ -252,7 +217,7 @@ const InputArea = ({
         // Image on: the words go out as typed, and the request says separately that they describe an image. The switch
         // stays on (the pill says so) until the person switches it off.
         if (imageOn) markImageRequest();
-        onSendMessage(input, attachments, activeThreadParent);
+        oneSpace.send(attachments, () => onSendMessage(input, attachments, activeThreadParent));
         setInput('');
         setAttachments([]);
         if (textareaRef.current) textareaRef.current.style.height = 'auto';
@@ -263,7 +228,7 @@ const InputArea = ({
         // button). The Enter that confirms an IME candidate belongs to the IME and never sends.
         if (e.key === 'Enter' && !e.shiftKey && !isTouchDevice && !isImeEnter(e)) {
             e.preventDefault();
-            handleSend();
+            handleSend(e);
         }
     };
 
@@ -362,7 +327,7 @@ const InputArea = ({
 
     // Nothing typed and nothing attached: Send has no work to do, which is what
     // lets the mic take its place when voice chat is available.
-    const nothingToSend = !input.trim() && attachments.length === 0;
+    const nothingToSend = !input.trim() && (officeOnly || attachments.length === 0);
 
     // ── Dictation ────────────────────────────────────────────────────────
     // A ref, not `input` straight from the closure: the transcription comes
@@ -381,14 +346,27 @@ const InputArea = ({
     // The attach row opens the hidden <input type="file"> — handed over as a
     // callback rather than as the ref itself, so nothing outside the composer
     // can read `.current` while it renders.
-    const openFilePicker = () => { if (!incognito) fileInputRef.current?.click(); };
+    const openFilePicker = () => { if (!incognito && !officeOnly) fileInputRef.current?.click(); };
     const fill = useTemplateFill({ t, directMode, simpleMode: false, signedIn: !!user, incognito, isLoading, send: (text) => onSendMessage(text, [], activeThreadParent) });
     const { seed, meetingPickerOpen, openMeetingPicker, closeMeetingPicker, plusOpenRequest, openPlus } = useComposerHandle({
         handleRef, textareaRef, setInput, openFilePicker, incognito, fill,
         startImage: () => (imageSwitch ? imageSwitch.onChange(true) : setInput(t('chat_state.seed_image', 'Create an image of '))),
     });
+    const oneSpace = useNextcloudDraft({
+        documents: oneSpaceFiles ? { panel: oneSpaceFiles, attachments, setAttachments, messages } : null,
+        owner: user?.id && (oneSpacePageVersion === 1 || oneSpacePageVersion === 2) && !incognito && !activeThreadParent && !inCoworkMode && !imageOn && selectedTier !== 'swarm'
+            ? {
+                userId: user.id, conversationId: directConversationId || null, tools: oneSpacePageVersion === 2,
+                screenSupport: oneSpaceScreenOnly, flowSupport: oneSpaceFlow,
+            } : null,
+        enabled: !!(directMode && user?.id && !compact && !teamChat && !selectedAgent),
+        busy: !!(attachments.length || isLoading || incognito || activeThreadParent || coworkMode !== 'chat'),
+        input, put: directConversationId || messages?.length ? text => askBeeWithFiles([], text) : seed,
+    });
     const canCreate = !!user && !incognito;
+    const panelHome = oneSpaceCompact && !messages?.length && !inCoworkMode && !officeOnly && !voiceMode && !imageOn;
     const composerTools = buildComposerTools({
+        sharedPage: !!oneSpace.page,
         t, onAttachClick: openFilePicker, incognito,
         addRows,
         meetingPicker: user && directMode ? {
@@ -411,7 +389,7 @@ const InputArea = ({
         team: teamChat ? { onMention: mention.start, toolRows: teamChat.toolRows } : null,
     });
     // "@" in a private chat picks from the "+" menu: a row, a knowledge base, an app. A team chat keeps its own.
-    const atMenu = useToolMentions(teamChat ? mention : null, toolKeysRef, { input, setInput, textareaRef }, { t, rows: composerTools, openPlus, apps: canPickApps ? availableApps : [], isAppEnabled, toggleApp, knowledge: canShowPills && canPickKBs ? kbClaim : null, attachKnowledge: (ids) => { void commitKBIds(ids); }, skills: canShowPills && canPickSkills && onToggleSkill ? { active: activeSkillIds, attached: agentAttachedSkillIds, toggle: onToggleSkill } : null, documents: onMentionDocument && !incognito ? { open: onMentionDocument } : null });
+    const atMenu = useToolMentions(teamChat || officeOnly ? mention : null, toolKeysRef, { input, setInput, textareaRef }, { t, rows: composerTools, openPlus, apps: canPickApps ? availableApps : [], isAppEnabled, toggleApp, knowledge: canShowPills && canPickKBs ? kbClaim : null, attachKnowledge: (ids) => { void commitKBIds(ids); }, skills: canShowPills && canPickSkills && onToggleSkill ? { active: activeSkillIds, attached: agentAttachedSkillIds, toggle: onToggleSkill } : null, documents: onMentionDocument && !incognito ? { open: onMentionDocument } : null });
 
     /**
      * The picker itself — anchored under the pill that opens it, and built only
@@ -470,14 +448,16 @@ const InputArea = ({
                 onDragOver={handleDragOver}
                 onDrop={handleDrop}
             >
-                {isDragOver && !incognito && !teamChat && <DropOverlay />}
+                {isDragOver && !incognito && !officeOnly && !teamChat && <DropOverlay />}
                 {/* C9: the same reading column as the message list (CHAT_COLUMN, ../chatColumn.ts). */}
                 <div className={compact ? 'w-full' : `${CHAT_COLUMN} mx-auto`} data-testid="composer-column">
+                    {panelHome && <h1 className="mb-3 text-xl font-semibold tracking-tight text-[var(--ui-text)]">{t('chat_state.greeting_ask', 'How can I help?')}</h1>}
                     {activeThreadParent && <ThreadBanner title={threadTitle} onExit={onExitThread} />}
                     {/* The chat's sources: every file of this conversation and its state */}
                     {sources && sources.length > 0 && onOpenSources && (
-                        <SourceBar sources={sources} onOpen={onOpenSources} onAdd={teamChat ? mention.start : incognito ? null : openFilePicker} />
+                        <SourceBar sources={sources} onOpen={onOpenSources} onAdd={teamChat ? mention.start : incognito || officeOnly ? null : openFilePicker} />
                     )}
+                    <OneSpaceContext session={oneSpace} compact={oneSpaceCompact} officeOnly={officeOnly} focusInput={() => textareaRef.current?.focus()} />
                     {/* Attachment Preview */}
                     <AttachmentTray
                         attachments={attachments}
@@ -531,7 +511,7 @@ const InputArea = ({
                         handleKeyDown={handleKeyDown}
                         handlePaste={handlePaste}
                         composerPlaceholder={composerPlaceholder} onCaret={atMenu.onCaret} textareaProps={atMenu.textareaProps} overlay={atMenu.overlay} label={teamChat?.label} textareaLabel={teamChat ? t('project_chat.message_label', 'Message') : undefined}
-                        tools={toolbarExtra ? <div className="flex items-center gap-1 min-w-0">{chatToolsGroup}{toolbarExtra}</div> : chatToolsGroup}
+                        tools={officeOnly ? <span aria-hidden="true" /> : toolbarExtra ? <div className="flex items-center gap-1 min-w-0">{chatToolsGroup}{toolbarExtra}</div> : chatToolsGroup}
                         actions={(
                             <ComposerActions
                                 shieldClaim={shieldClaim}
@@ -557,19 +537,21 @@ const InputArea = ({
                             warningText={warningText}
                             footerLine={footerLine}
                             isTouchDevice={isTouchDevice}
-                            chatSignalsNotice={chatSignalsNotice}
-                            onChatSignalsCounted={onChatSignalsCounted} kbNoticeIds={kbNoticeIds ?? (directMode ? selectedKBIds : null)}
+                            chatSignalsNotice={officeOnly || oneSpace.page ? null : chatSignalsNotice}
+                            onChatSignalsCounted={onChatSignalsCounted} kbNoticeIds={officeOnly ? null : kbNoticeIds ?? (directMode ? selectedKBIds : null)}
                         />
                     )}
+                    {panelHome && oneSpace.page && !input && !attachments.length && !isLoading && !oneSpace.approval &&
+                        <OneSpaceSuggestions page={oneSpace.page} onPick={seed} />}
                 </div>
             </div>
-            <ExternalFilePickers
+            {!officeOnly && <ExternalFilePickers
                 driveOpen={drivePickerOpen}
                 onDriveClose={() => setDrivePickerOpen(false)}
                 gmailOpen={gmailPickerOpen}
                 onGmailClose={() => setGmailPickerOpen(false)}
                 onAdd={(newAttachments) => { if (!incognito) setAttachments(prev => [...prev, ...newAttachments]); }}
-            />
+            />}
         </>
     );
 };

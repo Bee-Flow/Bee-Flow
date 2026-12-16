@@ -2,11 +2,13 @@
  * Phase 1 of a chat turn: what goes on the wire. Builds the URL and the JSON
  * body for the direct and the agent endpoint; the hook only posts it.
  */
+import { activeOffice, officeConversation, takeDocumentOpening } from '../../utils/oneSpaceOffice';
+import { takeOneSpacePage, type PageOpening, type PageTurn } from '../../utils/oneSpacePage';
 import { API_BASE } from '../../utils/helpers';
 import scopedStorage from '../../utils/scopedStorage';
 import { readStoredMemoryFlags } from '../../utils/memoryMode';
 import { toHistoryAttachment, type ChatAttachment, type HistoryAttachment } from './historyAttachment';
-import { chatSignalsSurfaceFor, resolveTurnEndpoint, type ChatSignalsTurnSurface } from './turnEndpoint';
+import { DIRECT_TURN_PATH, chatSignalsSurfaceFor, resolveTurnEndpoint, type ChatSignalsTurnSurface } from './turnEndpoint';
 import type { ChatMessage } from './types';
 
 /** One message of the history a turn may carry. */
@@ -141,6 +143,9 @@ function askFormFields(input: TurnRequestInput): Record<string, unknown> {
 export interface TurnRequest {
     url: string;
     payload: Record<string, unknown>;
+    oneSpaceOpening?: PageOpening;
+    onOneSpaceEvent?: PageTurn['receive'];
+    endOneSpaceFlow?: PageTurn['end'];
 }
 
 /**
@@ -276,6 +281,58 @@ function agentPayload(input: TurnRequestInput, reasoningEffort: string | null): 
     };
 }
 
+// Only the actual composer can mark this submit. Background messages, forms,
+// regenerations and custom endpoints never inherit the currently visible page.
+function isComposerTurn(input: TurnRequestInput) {
+    return !input.isHidden && !input.incognito && !input.testChat && !input.historyOverride && !input.resent
+        && !input.createImage && !input.formAnswers && !input.a2uiAction && !!input.text.trim();
+}
+
+function pageForTurn(input: TurnRequestInput, path: string) {
+    const submission = takeOneSpacePage(input.attachments);
+    if (!submission || path !== DIRECT_TURN_PATH || !input.isDirectMode || input.directMode?.customEndpoint) return;
+    if (!isComposerTurn(input)) return;
+    if (submission.page.pageId && (!submission.tools || submission.tools.conversationId !== (input.conversationId ?? null))) return;
+    return submission;
+}
+
+function pageRequest(turnPath: string, payload: TurnRequest['payload'], submission: NonNullable<ReturnType<typeof pageForTurn>>): TurnRequest {
+    delete payload.chatSignalsNotice;
+    const tools = submission.page.pageId ? submission.tools : undefined;
+    Object.assign(payload, {
+        oneSpacePageVersion: tools ? 2 : 1, oneSpacePage: submission.page,
+        ...(tools ? { oneSpaceSessionId: tools.sessionId } : {}),
+        memoryReadEnabled: false, memoryWriteEnabled: false,
+        webSearchEnabled: false, browseWebEnabled: false, chatSignalsOptOut: true,
+    });
+    return { url: `${API_BASE}${turnPath}`, payload, oneSpaceOpening: submission.opening, onOneSpaceEvent: tools?.receive, endOneSpaceFlow: tools?.end };
+}
+
+function officeComposer(input: TurnRequestInput, path: string) {
+    return path === DIRECT_TURN_PATH && !input.directMode?.customEndpoint && input.isDirectMode
+        && isComposerTurn(input) && !input.chatProjectId;
+}
+
+function officeRequest(input: TurnRequestInput, path: string, payload: TurnRequest['payload']): TurnRequest | undefined {
+    const guard = activeOffice();
+    if (guard || officeConversation(input.messages)) {
+        const opening = takeDocumentOpening(input.attachments);
+        const permitted = guard ? guard.permits(input.conversationId ?? null, input.attachments)
+            : !!input.conversationId && !input.attachments.length;
+        if (!permitted || !officeComposer(input, path) || payload.modelTier === 'swarm') {
+            throw new Error('The Office document requires its own private conversation.');
+        }
+        // Keep only the document inputs. Account switches, hidden sends, and
+        // unsupported modes must never downgrade to a generic tool request.
+        const { message, conversationId, modelTier, attachments, timezone, fileSelection } = payload;
+        return { url: `${API_BASE}${path}`, oneSpaceOpening: opening, payload: {
+            message, conversationId, modelTier, attachments, timezone, fileSelection, oneSpaceDocument: true,
+            memoryReadEnabled: false, memoryWriteEnabled: false, chatSignalsOptOut: true,
+            webSearchEnabled: false, browseWebEnabled: false,
+        } };
+    }
+}
+
 /** URL and body of one turn, chat-signals marker included. */
 export function buildTurnRequest(input: TurnRequestInput): TurnRequest {
     // Thinking-effort override from the composer (persisted in scopedStorage so
@@ -293,6 +350,12 @@ export function buildTurnRequest(input: TurnRequestInput): TurnRequest {
         agentId: input.agentId,
     });
     const payload = input.isDirectMode ? directPayload(input, reasoningEffort) : agentPayload(input, reasoningEffort);
+
+    const document = officeRequest(input, turnPath, payload);
+    if (document) return document;
+
+    const submission = pageForTurn(input, turnPath);
+    if (submission) return pageRequest(turnPath, payload, submission);
 
     // Chat signals: only a counted endpoint asks for the marker, and a test
     // chat is never counted, so it carries none.
