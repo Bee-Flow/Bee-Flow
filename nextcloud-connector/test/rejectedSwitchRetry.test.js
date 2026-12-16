@@ -44,8 +44,7 @@ async function connectedInstall() {
 test.after(() => {
     require('../src/taskProcessing').stopPolling();
     require('../src/webhookListeners').stopRetry();
-    // A final state write can finish while the temporary directory is being removed.
-    fs.rmSync(storage, { recursive: true, force: true, maxRetries: 3 });
+    fs.rmSync(storage, { recursive: true, force: true });
 });
 
 test('a switch that does not happen arms no retry: the server in use gets no bootstrap request and keeps a clean record', async () => {
@@ -122,6 +121,9 @@ test('an install without a key still retries a first connect that got no answer'
         up = true;
         for (let i = 0; i < 600 && !config.tenantKey; i++) await tick(5);
         assert.equal(config.tenantKey, 'first-key');
+        // Join the successful retry so its state write finishes before test cleanup.
+        await bootstrap.bootstrapIfNeeded();
+        assert.equal(JSON.parse(fs.readFileSync(path.join(storage, 'tenant-key.json'), 'utf8')).tenantKey, 'first-key');
         assert.equal(bootstrap.connectFailed(), false);
     } finally {
         world.restore();
