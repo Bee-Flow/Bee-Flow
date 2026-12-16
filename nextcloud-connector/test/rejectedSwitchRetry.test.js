@@ -44,7 +44,8 @@ async function connectedInstall() {
 test.after(() => {
     require('../src/taskProcessing').stopPolling();
     require('../src/webhookListeners').stopRetry();
-    fs.rmSync(storage, { recursive: true, force: true });
+    // A final state write can finish while the temporary directory is being removed.
+    fs.rmSync(storage, { recursive: true, force: true, maxRetries: 3 });
 });
 
 test('a switch that does not happen arms no retry: the server in use gets no bootstrap request and keeps a clean record', async () => {

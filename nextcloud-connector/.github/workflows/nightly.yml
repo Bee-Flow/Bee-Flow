@@ -61,7 +61,7 @@ jobs:
             echo "::error::Invalid Bee Flow source commit."
             exit 1
           fi
-          c7=$(echo "${{ github.sha }}" | cut -c1-7)
+          c7="${GITHUB_SHA:0:7}"
           source7=$(echo "$source_sha" | cut -c1-7)
           {
             echo "source_sha=$source_sha"
@@ -71,7 +71,7 @@ jobs:
             echo "ident=nightly-$c7-$source7"
             echo "datestamp=nightly-$(date -u +%Y%m%d)"
           } >> "$GITHUB_OUTPUT"
-          echo "connector ${{ github.sha }} + source $source_sha"
+          echo "connector $GITHUB_SHA + source $source_sha"
 
       - name: Log in to GHCR
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
@@ -82,13 +82,16 @@ jobs:
 
       - name: Skip when nothing moved
         id: skip
+        env:
+          FORCE_BUILD: ${{ inputs.force }}
+          NIGHTLY_TAG: ${{ steps.ids.outputs.ident }}
         run: |
           set -uo pipefail
-          if [ "${{ inputs.force }}" = "true" ]; then
+          if [ "$FORCE_BUILD" = "true" ]; then
             echo "forced"; echo "should_build=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          if docker buildx imagetools inspect "${IMAGE}:${{ steps.ids.outputs.ident }}" >/dev/null 2>&1; then
-            echo "${IMAGE}:${{ steps.ids.outputs.ident }} already exists — neither repo moved."
+          if docker buildx imagetools inspect "${IMAGE}:${NIGHTLY_TAG}" >/dev/null 2>&1; then
+            echo "${IMAGE}:${NIGHTLY_TAG} already exists — neither repo moved."
             echo "should_build=false" >> "$GITHUB_OUTPUT"
           else
             echo "should_build=true" >> "$GITHUB_OUTPUT"
@@ -187,22 +190,25 @@ jobs:
       # check reads. :nightly-<date> is for humans reporting "the 12 Aug build".
       - name: Create manifest list and push
         working-directory: /tmp/digests
+        env:
+          NIGHTLY_TAG: ${{ needs.prepare.outputs.ident }}
+          DATE_TAG: ${{ needs.prepare.outputs.datestamp }}
         run: |
           set -euo pipefail
           docker buildx imagetools create \
-            -t ${{ env.IMAGE }}:nightly \
-            -t ${{ env.IMAGE }}:${{ needs.prepare.outputs.ident }} \
-            -t ${{ env.IMAGE }}:${{ needs.prepare.outputs.datestamp }} \
-            $(printf '${{ env.IMAGE }}@sha256:%s ' *)
+            -t "$IMAGE:nightly" \
+            -t "$IMAGE:$NIGHTLY_TAG" \
+            -t "$IMAGE:$DATE_TAG" \
+            $(printf "$IMAGE@sha256:%s " *)
 
       # A single-arch :nightly that silently breaks every arm64 tester is the
       # exact failure this channel exists to catch early, not to cause.
       - name: Inspect manifest
         run: |
           set -euo pipefail
-          docker buildx imagetools inspect ${{ env.IMAGE }}:nightly
+          docker buildx imagetools inspect "$IMAGE:nightly"
           for plat in linux/amd64 linux/arm64; do
-            if ! docker buildx imagetools inspect ${{ env.IMAGE }}:nightly \
+            if ! docker buildx imagetools inspect "$IMAGE:nightly" \
                 --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}} {{end}}' \
                 | grep -qw "$plat"; then
               echo "::error::nightly manifest is missing $plat"; exit 1
@@ -210,17 +216,21 @@ jobs:
           done
 
       - name: Summary
+        env:
+          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
+          NIGHTLY_TAG: ${{ needs.prepare.outputs.ident }}
+          DATE_TAG: ${{ needs.prepare.outputs.datestamp }}
         run: |
           {
             echo "### Nightly published"
             echo
             echo "| | |"
             echo "|---|---|"
-            echo "| connector | \`${{ github.sha }}\` |"
-            echo "| Bee Flow source | \`${{ needs.prepare.outputs.source_sha }}\` |"
-            echo "| moving tag | \`${{ env.IMAGE }}:nightly\` |"
-            echo "| pinned tag | \`${{ env.IMAGE }}:${{ needs.prepare.outputs.ident }}\` |"
-            echo "| dated tag | \`${{ env.IMAGE }}:${{ needs.prepare.outputs.datestamp }}\` |"
+            echo "| connector | \`$GITHUB_SHA\` |"
+            echo "| Bee Flow source | \`$SOURCE_SHA\` |"
+            echo "| moving tag | \`$IMAGE:nightly\` |"
+            echo "| pinned tag | \`$IMAGE:$NIGHTLY_TAG\` |"
+            echo "| dated tag | \`$IMAGE:$DATE_TAG\` |"
             echo
             echo "Install by overriding the image tag in AppAPI's deploy options —"
             echo "an App Store install pulls \`latest\`, which only a tagged release moves."
@@ -243,6 +253,6 @@ jobs:
             echo "### Nightly skipped"
             echo
             echo "Neither the connector nor its Bee Flow source has moved since"
-            echo "\`${{ env.IMAGE }}:${{ needs.prepare.outputs.ident }}\` was built."
+            echo "\`$IMAGE:$NIGHTLY_TAG\` was built."
             echo "Re-run with **force** to rebuild anyway."
           } >> "$GITHUB_STEP_SUMMARY"
