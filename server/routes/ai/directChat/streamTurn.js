@@ -40,6 +40,9 @@ const { spendLimiter } = require('../../../utils/perUserRateLimit');
 // The turn's pipeline phases. They share one mutable TurnState instead of
 // the handler's own bindings.
 const { createTurnState } = require('./turnState');
+const { takeOneSpacePage } = require('../../../core/conversation/oneSpacePage.mts');
+const { takeOfficeRequest, limitToOffice, markOfficeRow } = require('../../../usecases/ai/directChat/oneSpaceOffice.mts');
+const { addOneSpaceContext } = require('../../../usecases/ai/directChat/oneSpaceContext.mts');
 const { resolveTurnSetup } = require('./turnSetup');
 const { runSetupPhases } = require('./turnPhases');
 const { nameNewChat } = require('./finalizeAftercare');
@@ -101,6 +104,7 @@ function makeInterruptedTurnPersister(turn) {
                 files: turn.generatedFiles,
             });
             if (!rows) return null;
+            markOfficeRow(req, turn.convId, rows[0]);
             // Incognito: there is no conversation to record it in, and none is made for it.
             if (turn.incognito) return visibleLine;
             // Saved under the row lock like a finished turn
@@ -255,13 +259,20 @@ async function startTurn(turn, body) {
 }
 
 /**
- * The chat options, then for Investigate the research phase before the tool loop writes the answer.
- * False when the research phase ended the response.
+ * Add shared context only after privacy checks, title generation and compaction.
+ * Investigate runs separately and can end its own response before the tool loop.
  * @param {Turn} turn
+ * @param {ReturnType<typeof takeOneSpacePage>} page
  * @returns {Promise<boolean>}
  */
-async function chatOptionsAndResearch(turn) {
+async function chatOptionsAndResearch(turn, page) {
+    if (page) await addOneSpaceContext(turn, page);
+    const document = limitToOffice(turn);
     buildChatOptions(turn);
+    if (page || document) {
+        Object.assign(turn.chatOptions, { store: false });
+        return true;
+    }
     if (!research.isResearchTurn(turn)) return true;
     return (await research.runResearchPhase(turn, { makeToolContext: createToolContextFactory(turn) })) !== 'ended';
 }
@@ -272,10 +283,14 @@ async function chatOptionsAndResearch(turn) {
 // it (0 = no limit); the default is far above what a person types.
 const directChatLimiter = spendLimiter({ env: 'DIRECT_CHAT_RPM', fallback: 60, name: 'direct-chat' });
 
+router.use(require('./oneSpaceReceipts'));
+
 router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ body: DirectTurnBody }), async (req, res) => {
     const requestStartedAt = Date.now();
     // Incognito: refused combinations are a 400 before anything runs; memory
     // is switched off on the request itself (core/conversation/incognito.mts).
+    await takeOfficeRequest(req);
+    const oneSpacePage = takeOneSpacePage(req);
     incognitoRules.assertIncognitoRequest(req.body, 'direct');
     incognitoRules.applyIncognitoPolicy(req.body, 'direct');
     const incognito = incognitoRules.isIncognito(req.body);
@@ -346,13 +361,13 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
         await nameNewChat(turn, { createdThisTurn: !conversationId });
         await compactConversation(turn);
         // ─── Tool calling loop via unified adapter.chat() ──────────
-        if (!(await chatOptionsAndResearch(turn))) return;
+        if (!(await chatOptionsAndResearch(turn, oneSpacePage))) return;
 
         const loop = await prepareToolLoop(turn, {
             notebookspaceContent,
             armInterruptedTurnHook: () => { _persistInterruptedTurn = makeInterruptedTurnPersister(turn); },
         });
-        if (!(await runToolLoop(turn, loop, () => _persistInterruptedTurn))) return;
+        if (!(await runToolLoop(turn, loop, () => _persistInterruptedTurn, !!oneSpacePage))) return;
         // Investigate: the citations checked and the run stored as done (nothing without a run).
         research.finishResearch(turn);
 

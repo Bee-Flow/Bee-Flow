@@ -215,4 +215,18 @@ function createStreamCallbacks(turn) {
     return { primary, follow };
 }
 
-module.exports = { createUntokeniserSink, createStreamCallbacks, snapshotThinkingParts };
+/**
+ * Never stream a tool argument to a notebook or persist an unsolicited image
+ * or response ID from a read-only request. Only answer and usage events remain.
+ * @param {ReturnType<typeof createStreamCallbacks>['primary']} primary
+ * @param {boolean} [withTools]
+ * @returns {ReturnType<typeof createStreamCallbacks>['primary']}
+ */
+function pageStreamCallback(primary, withTools = false) {
+    return (event, data) => {
+        if (event === 'image' || (event.startsWith('tool_') && !(withTools && (event === 'tool_use' || event === 'tool_call')))) return;
+        primary(event, event === 'done' ? { usage: data?.usage, timings: data?.timings } : data);
+    };
+}
+
+module.exports = { pageStreamCallback, createUntokeniserSink, createStreamCallbacks, snapshotThinkingParts };

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import scopedStorage from '@/utils/scopedStorage';
 import { buildTurnRequest, toHistory, type TurnRequestInput } from './turnRequest';
 import type { ChatMessage } from './types';
+import { withOneSpacePage } from '@/utils/oneSpacePage';
 
 vi.mock('../../utils/helpers', () => ({ API_BASE: '/base' }));
 
@@ -231,5 +232,34 @@ describe('the Image switch on a direct turn', () => {
         const marked = buildTurnRequest(base({ text: 'a bee on a sunflower', isDirectMode: true, directMode: {}, createImage: true })).payload;
         expect(marked).toMatchObject({ message: 'a bee on a sunflower', createImage: true });
         expect(buildTurnRequest(base({ text: 'and now a question', isDirectMode: true, directMode: {} })).payload).toMatchObject({ createImage: false });
+    });
+});
+
+describe('explicit OneSpace page context', () => {
+    const page = { app: 'tasks', label: 'Tasks', sections: [{ label: 'Today', items: ['Book a room'] }] };
+    it('belongs to exactly this composer submit, and keeps content out of history and signals', () => {
+        const getChatSignalsPayload = vi.fn(() => ({ chatSignalsNotice: 'direct@v' }));
+        const turn = base({ isDirectMode: true, getChatSignalsPayload });
+        withOneSpacePage(page, turn.attachments, () => {
+            expect(buildTurnRequest(base({ isDirectMode: true })).payload).not.toHaveProperty('oneSpacePage');
+            const { payload } = buildTurnRequest(turn);
+            expect(payload).toMatchObject({
+                message: turn.text, history: [], oneSpacePage: page, oneSpacePageVersion: 1, chatSignalsOptOut: true,
+                webSearchEnabled: false, browseWebEnabled: false, memoryReadEnabled: false, memoryWriteEnabled: false,
+            });
+            expect(payload).not.toHaveProperty('chatSignalsNotice');
+            expect(getChatSignalsPayload).not.toHaveBeenCalled();
+            expect(buildTurnRequest(turn).payload).not.toHaveProperty('oneSpacePage');
+        });
+        withOneSpacePage(page, turn.attachments, () => {});
+        expect(buildTurnRequest(turn).payload).not.toHaveProperty('oneSpacePage');
+    });
+
+    it.each([
+        { isHidden: true }, { isDirectMode: false }, { historyOverride: [] }, { incognito: { sessionId: 'demo' } },
+        { directMode: { customEndpoint: '/ai/chat/webpage/stream' } }, { createImage: true }, { a2uiAction: {} }, { formAnswers: {} },
+    ])('does not pass through an unrelated turn %#', overrides => {
+        const turn = base({ isDirectMode: true, ...overrides });
+        withOneSpacePage(page, turn.attachments, () => expect(buildTurnRequest(turn).payload).not.toHaveProperty('oneSpacePage'));
     });
 });

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, type Dispatch, type SetStateAction } from 'react';
 import { RefusedError } from '../api/mutate';
+import { ncDraftSurface } from '@/utils/ncDraft';
 import { loadWorkspaceNotebook } from '../api/workspaceNotebook';
 import type { ChatMessage } from '../hooks/useChatEngine/types';
 import { normalizeLoadedMessages, type ShapedMessage } from '../utils/messageShape';
@@ -103,7 +104,7 @@ export function useRememberLastChat(selectedAgentId: string | null, directChatMo
         mountedWith.current ??= sent;
         if (!moved.current && sent === mountedWith.current) return;
         moved.current = true;
-        if (!chat) return;
+        if (!chat || ncDraftSurface()) return;
         if (scopedStorage.getItem('lastUsedChatSynced') === sent) return;
         scopedStorage.setItem('lastUsedChatSynced', sent);
         saveLastUsedChat(chat);
@@ -224,7 +225,9 @@ export default function useHubStartup({
     // (in parallel with the agents) where this person left off.
     const runStartup = useEffectEvent(async () => {
         const addressNamesChat = !!(initialAgentId || initialDirectConvId);
-        const local = addressNamesChat ? null : storedStart();
+        // A Nextcloud action opens its own empty chat, leaving the person's
+        // preferred agent and previously open conversation out of the draft.
+        const local = addressNamesChat ? null : ncDraftSurface() ? COMPOSER : storedStart();
         const remote = local && !local.known ? fetchLastUsedChat() : null;
         const data = await refreshAgents();
         if (!data) return;

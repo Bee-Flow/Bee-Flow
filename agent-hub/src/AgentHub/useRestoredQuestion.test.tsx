@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import * as nc from '@/utils/ncDraft';
 import { clearUser, setCurrentUser } from '@/utils/scopedStorage';
 import { peekUnsentProject, peekUnsentQuestion, rememberUnsentQuestion } from '@/utils/unsentQuestion';
 import { useRestoredQuestion } from './useRestoredQuestion';
@@ -19,7 +20,17 @@ beforeEach(() => {
     setCurrentUser(null);
 });
 
+afterEach(() => { vi.restoreAllMocks(); });
+
 describe('useRestoredQuestion', () => {
+    it('does not consume another question when a Nextcloud draft opens', () => {
+        const frame = document.createElement('iframe');
+        vi.spyOn(nc, 'ncDraftSurface').mockReturnValue({ kind: 'onespace', frame, top: window });
+        render(<Composer userId="u1" />);
+        expect(screen.getByLabelText('Message')).toHaveValue('');
+        expect(peekUnsentQuestion('u1')).toBe('Failing question one');
+    });
+
     it('offers the question of a failed turn back after a reload, before the account is registered', () => {
         render(<Composer userId="u1" />);
         expect(screen.getByLabelText('Message')).toHaveValue('Failing question one');

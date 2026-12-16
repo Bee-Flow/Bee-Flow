@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/ai`
 
-137 routes, 76 with a request schema. Back to the [endpoint reference](../reference.md).
+139 routes, 78 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `agent-search`
 
@@ -53,6 +53,49 @@ No request schema.
 | `description` | string |  | max length 300 |
 
 ## `chat`
+
+### `POST /ai/chat/direct/onespace/decision`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | pattern `^[a-f0-9]{32}$` |
+| `pageId` | string | yes | pattern `^[A-Za-z0-9_-]{1,64}$` |
+| `conversationId` | string | yes | pattern `^[A-Za-z0-9_-]{1,128}$` |
+| `oneSpaceSessionId` | string | yes | pattern `^[a-f0-9]{32}$` |
+| `approved` | boolean | yes |  |
+
+### `POST /ai/chat/direct/onespace/result`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | pattern `^[a-f0-9]{32}$` |
+| `pageId` | string | yes | pattern `^[A-Za-z0-9_-]{1,64}$` |
+| `conversationId` | string | yes | pattern `^[A-Za-z0-9_-]{1,128}$` |
+| `oneSpaceSessionId` | string | yes | pattern `^[a-f0-9]{32}$` |
+| `status` | one of `"applied"`, `"denied"`, `"stale"`, `"busy"`, `"failed"` | yes |  |
+| `oneSpacePage` | object |  | no other keys |
+| `oneSpacePage.app` | string | yes | pattern `^[a-zA-Z0-9_-]{1,64}$` |
+| `oneSpacePage.label` | string | yes | max length 100 |
+| `oneSpacePage.title` | string |  | max length 200 |
+| `oneSpacePage.sections` | array of object | yes | max items 12 |
+| `oneSpacePage.sections[].label` | string | yes | max length 100 |
+| `oneSpacePage.sections[].items` | array of string | yes | max items 25 |
+| `oneSpacePage.pageId` | string | yes | pattern `^[A-Za-z0-9_-]{1,64}$` |
+| `oneSpacePage.screenOnly` | `true` |  |  |
+| `oneSpacePage.flow` | `true` |  |  |
+| `oneSpacePage.approval` | one of `"always"`, `"safe"`, `"remember"`, `"all"` |  | default `"always"` |
+| `oneSpacePage.controls` | array of object | yes | max items 50 |
+| `oneSpacePage.controls[].id` | string | yes | pattern `^[A-Za-z0-9_-]{1,64}$` |
+| `oneSpacePage.controls[].label` | string | yes | max length 100 |
+| `oneSpacePage.controls[].kind` | one of `"focus"`, `"fill"`, `"activate"` | yes |  |
 
 ### `POST /ai/chat/direct/stream`
 

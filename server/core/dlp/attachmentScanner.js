@@ -371,6 +371,7 @@ async function applyAttachmentRedactionChoice({ text, findings, conversationId, 
  * @param {number} [params.maxScanMs]         Absolute wall-clock ceiling for the whole scan.
  * @param {number} [params.perPageBudgetMs]   Allowance per page; the effective budget is
  *                                            min(pages x this, maxScanMs).
+ * @param {boolean} [params.cacheDetection] Disable reading and storing detection spans for one-turn input.
  * @param {boolean} [params.allowAsk]         Opt-in: this caller can pause on `action:'ask'`
  *                                            and later call applyAttachmentRedactionChoice.
  *                                            Default false — every non-interactive caller
@@ -380,7 +381,7 @@ async function applyAttachmentRedactionChoice({ text, findings, conversationId, 
  *                                            Pages (or windows) scanned so far, for a
  *                                            chat's "part 2/5" line. Never throws into the scan.
  */
-async function scanAttachmentText({ text, pages, filename, orgShield, conversationId, maxPages = MAX_PAGES_DEFAULT, concurrency = SCAN_CONCURRENCY_DEFAULT, maxScanMs = MAX_SCAN_MS_DEFAULT, perPageBudgetMs = PER_PAGE_BUDGET_MS, allowAsk = false, onProgress = undefined }) {
+async function scanAttachmentText({ text, pages, filename, orgShield, conversationId, maxPages = MAX_PAGES_DEFAULT, concurrency = SCAN_CONCURRENCY_DEFAULT, maxScanMs = MAX_SCAN_MS_DEFAULT, perPageBudgetMs = PER_PAGE_BUDGET_MS, allowAsk = false, onProgress = undefined, cacheDetection = true }) {
     /** @param {{ done: number, total: number }} p */
     const reportProgress = (p) => {
         if (typeof onProgress !== 'function') return;
@@ -410,7 +411,7 @@ async function scanAttachmentText({ text, pages, filename, orgShield, conversati
     // re-tokenise it against THIS conversation's map (never replay the stored
     // one — see the cache comment above).
     const cacheKey = _cacheKey(text, orgShield);
-    const cached = _cacheGet(cacheKey);
+    const cached = cacheDetection ? _cacheGet(cacheKey) : null;
     if (cached) {
         log.info(`[AttachmentScanner] cache hit for ${log.nameForLog(filename)} (${cached.findings.length} finding(s))`);
         return _finaliseCompleteScan({
@@ -644,7 +645,7 @@ async function scanAttachmentText({ text, pages, filename, orgShield, conversati
     // Cache the DETECTION (a pure function of the key), then finalise through
     // the same helper the cache-hit path uses, so a hit and a miss differ only
     // in whether the guard was called.
-    _cacheSet(cacheKey, { findings, summary });
+    if (cacheDetection) _cacheSet(cacheKey, { findings, summary });
     return _finaliseCompleteScan({ text, findings, summary, action, conversationId, filename });
 }
 

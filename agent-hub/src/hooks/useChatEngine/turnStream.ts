@@ -6,6 +6,7 @@
  */
 import { readEventStream } from '../../api/readEventStream';
 import { logger } from '../../utils/logger';
+import type { PageOpening, PageTurn } from '../../utils/oneSpacePage';
 import type { QuestionKeeper } from '../../utils/questionKeeper';
 import type { ContentFlusher } from './contentFlusher';
 import { WORK_EVENT_KINDS, extractMdHeading, type WorkItem } from './workSummary';
@@ -63,6 +64,8 @@ export interface TurnStreamHandlers {
     /** The SSE dispatcher (handleSSEEventRef.current). */
     dispatch: (event: string, data: SseEventData, ids: SseDispatchIds) => void;
     isDirectMode: boolean;
+    onOneSpaceEvent?: PageTurn['receive'];
+    endOneSpaceFlow?: PageTurn['end'];
     /**
      * The terminal `done` arrived: the answer is complete and stored. The stream may stay open a little longer for
      * background extras (the chat title), which must not keep the turn looking busy.
@@ -77,6 +80,22 @@ export interface TurnStreamHandlers {
      * created-callback, URL change or list reload can follow.
      */
     incognito?: boolean;
+}
+
+// The ID is bound to the exact first request. A failed send followed by a
+// navigation to an existing conversation can never transfer consent to it.
+export function directCallbacks(owner: { detached: boolean }, signal: AbortSignal, opening: PageOpening | undefined,
+    receive: PageTurn['receive'] | undefined, report: TurnStreamHandlers['onDirectConversation']): Partial<TurnStreamHandlers> {
+    return {
+        onOneSpaceEvent(event, data) {
+            if (!owner.detached && !signal.aborted) receive?.(event, data);
+        },
+        onDirectConversation(info) {
+            if (owner.detached) return;
+            if (opening && info.conversationId) opening.id ??= info.conversationId;
+            report?.(info);
+        },
+    };
 }
 
 /** An incognito event without any conversation id; `conversation_created` is dropped whole (null). */
@@ -119,8 +138,22 @@ function noteDirectConversation(event: string, data: SseEventData, handlers: Tur
     }
 }
 
+function privatePageEvent(turn: ChatTurn, event: string, raw: SseEventData, handlers: TurnStreamHandlers) {
+    // These are private, one-use capabilities for the sending composer.
+    // They never enter messages, diagnostics, generic SSE handlers or history.
+    if (event === 'onespace_action' || event === 'onespace_confirm') {
+        if (handlers.isDirectMode && !handlers.incognito && !turn.sawDone
+            && turn.conversationId && raw?.conversationId === turn.conversationId) {
+            handlers.onOneSpaceEvent?.(event, raw);
+        }
+        return true;
+    }
+    return false;
+}
+
 /** Book-keep one event on the turn, then dispatch it. */
 export function applyTurnEvent(turn: ChatTurn, event: string, raw: SseEventData, handlers: TurnStreamHandlers): void {
+    if (privatePageEvent(turn, event, raw, handlers)) return;
     const data = handlers.incognito ? incognitoEvent(event, raw) : raw;
     if (!data) return;
     if (WORK_EVENTS.has(event)) turn.producedWork = true;
@@ -170,11 +203,25 @@ export async function readTurnStream(
         defaultEvent: '',
         onInvalidData: (event, _raw, err) => logger.debug('[useChatEngine] SSE event parse skipped', event, err),
     });
-    for await (const { event, data } of events) {
-        try {
-            applyTurnEvent(turn, event, data, handlers);
-        } catch (e) {
-            logger.debug('[useChatEngine] SSE event parse skipped', event, e);
+    let end = handlers.endOneSpaceFlow;
+    const finish = () => {
+        if (!end) return;
+        signal.removeEventListener('abort', finish);
+        const release = end;
+        end = undefined;
+        release();
+    };
+    if (end) signal.addEventListener('abort', finish, { once: true });
+    try {
+        for await (const { event, data } of events) {
+            try {
+                if (event === 'done') finish();
+                applyTurnEvent(turn, event, data, handlers);
+            } catch (e) {
+                logger.debug('[useChatEngine] SSE event parse skipped', event, e);
+            }
         }
+    } finally {
+        finish();
     }
 }

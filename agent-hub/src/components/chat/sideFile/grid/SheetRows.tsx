@@ -7,12 +7,14 @@ import type { CSSProperties, ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { onRovingKeyDown } from '@/ui/rovingFocus';
 import type { GridCell, GridStyle } from '@/api/queries/filePreviews';
+import { rowColumns, type ColumnWindow } from './gridViewport';
 import { columnName, inRange, type CellRange, type Cell } from './cellRefs';
 import { cellCss, cellKey, HEADER_H, ROW_H, ROWNUM_W, type GridGeometry, type Merges } from './gridLayout';
 import { fitNumber, isNumberText, spillOf, type Spill } from './cellOverflow';
 
 export interface RowLook {
     g: GridGeometry;
+    columns: ColumnWindow;
     merges: Merges;
     styles: readonly GridStyle[];
     ranges: readonly CellRange[];
@@ -32,17 +34,30 @@ const fontPx = (size: number | undefined) => (size ? Math.round((size * 12) / 11
 /** The box of text that runs on over its neighbours, in the cell's own px. */
 const spillBox = (spill: Spill, width: number, height: number): CSSProperties => ({ left: -spill.left, width: width + spill.left + spill.right, height, lineHeight: `${height}px` });
 
+/** Cells are flex items. Reserve the exact space of columns outside the viewport. */
+function drawColumns(g: GridGeometry, cols: number[], cell: (col: number) => ReactNode) {
+    const nodes: ReactNode[] = [];
+    let left = ROWNUM_W;
+    for (const col of cols) {
+        const x = g.lefts[col] ?? left;
+        if (x > left) nodes.push(<div key={-col} className="shrink-0" style={{ width: x - left }} aria-hidden="true" />);
+        nodes.push(cell(col));
+        left = x + (g.widths[col] ?? 0);
+    }
+    return nodes;
+}
+
 export function HeaderRow({ look }: { look: RowLook }) {
     const { t } = useTranslation();
     const { g } = look;
-    const cols = Array.from({ length: g.columns }, (_, i) => i + 1).filter((c) => (g.widths[c] ?? 0) > 0);
+    const cols = [...look.columns.fixed, ...look.columns.body];
     const picked = (c: number) => look.ranges.some((r) => c >= r.left && c <= r.right);
     return (
         <div role="row" className="sticky top-0 z-30 flex" style={rowBox(g.totalWidth, 0)} data-grid-header>
             <div role="columnheader" data-corner aria-label={t('chat_file_grid.select_sheet', 'Select the whole sheet')}
                 className={`${HEAD} sticky left-0 z-10 cursor-pointer hover:bg-[#e5e7eb]`} style={sized(ROWNUM_W, HEADER_H, 0)} />
-            {cols.map((c) => (
-                <div key={c} role="columnheader" data-colhead={c} aria-label={t('chat_file_viewer.column_header', 'Column {column}', { column: columnName(c) })}
+            {drawColumns(g, cols, (c) => (
+                <div key={c} role="columnheader" aria-colindex={c + 1} data-colhead={c} aria-label={t('chat_file_viewer.column_header', 'Column {column}', { column: columnName(c) })}
                     className={`${HEAD} cursor-pointer ${picked(c) ? 'bg-[#dbeafe] text-[#1e3a8a]' : ''} ${c <= g.frozenCols ? 'sticky z-10' : ''}`}
                     style={sized(g.widths[c], HEADER_H, c <= g.frozenCols ? g.lefts[c] ?? 0 : undefined)}>
                     {columnName(c)}
@@ -72,6 +87,8 @@ function cellBox(look: RowLook, row: number, col: number, cell: GridCell | undef
     const width = merge ? g.widths.slice(merge.left, merge.right + 1).reduce((a, b) => a + b, 0) : g.widths[col] ?? 0;
     const height = merge ? g.top(merge.bottom + 1) - g.top(merge.top) : g.height(row);
     const css = cellCss(cell?.style === undefined ? undefined : look.styles[cell.style], { width, height }, { bar: cell?.bar });
+    // A wide merge occupies only the anchor's slot. The covered slots follow it.
+    if (merge) css.marginRight = (g.widths[col] ?? 0) - width;
     const frozen = col <= g.frozenCols;
     // A formula the server could not compute shows its formula in grey, not in the cell's own colour.
     if (cell?.pending) css.color = undefined;
@@ -90,6 +107,7 @@ function shownText(look: RowLook, cell: GridCell | undefined, width: number): st
 function cellContent(look: RowLook, row: number, col: number, cells: ReadonlyMap<number, GridCell> | undefined, css: CSSProperties) {
     const cell = cells?.get(col);
     const text = cell?.text ?? '';
+    if (!text) return { body: null, text, shown: text, open: false };
     const active = look.active?.row === row && look.active?.col === col;
     const width = Number(css.width) || 0;
     if (active && text) return { body: <span className="relative z-[3] w-max min-w-full bg-inherit pr-1">{text}</span>, text, shown: text, open: true };
@@ -117,7 +135,7 @@ function CellView({ look, row, col, cells }: { look: RowLook; row: number; col: 
     const classes = [cellClass(look, row, col, open), frozen ? 'sticky z-10' : lifted, merged ? 'relative z-[5] self-start' : '', css.backgroundColor ? '' : 'bg-[#ffffff]', pending ? 'italic text-[#6b7280]' : ''];
     const title = pending ? t('chat_file_grid.pending_formula', 'Calculated when the file is opened in Excel') : c.text || undefined;
     return (
-        <div role="gridcell" aria-selected={look.ranges.some((r) => inRange(r, row, col))} data-row={row} data-col={col}
+        <div role="gridcell" aria-colindex={col + 1} aria-selected={look.ranges.some((r) => inRange(r, row, col))} data-row={row} data-col={col}
             title={title} aria-label={c.shown !== c.text ? c.text : undefined}
             className={classes.filter(Boolean).join(' ')} style={css}>
             {c.body}
@@ -129,14 +147,14 @@ export function GridRow({ look, row, cells, stickyTop }: { look: RowLook; row: n
     const { t } = useTranslation();
     const { g } = look;
     const picked = look.ranges.some((r) => row >= r.top && row <= r.bottom);
-    const cols = Array.from({ length: g.columns }, (_, i) => i + 1).filter((c) => (g.widths[c] ?? 0) > 0);
+    const cols = rowColumns(look.columns, g, look.merges, row, cells);
     return (
-        <div role="row" className={`flex overflow-hidden ${stickyTop === null ? '' : 'sticky z-20'}`} style={rowBox(g.totalWidth, stickyTop, g.height(row))}>
+        <div role="row" aria-rowindex={row + 1} className={`flex ${stickyTop === null ? '' : 'sticky z-20'}`} style={rowBox(g.totalWidth, stickyTop, g.height(row))}>
             <div role="rowheader" data-rowhead={row} aria-label={t('chat_file_viewer.row_header', 'Row {row}', { row })}
                 className={`${HEAD} sticky left-0 z-10 cursor-pointer ${picked ? 'bg-[#dbeafe] text-[#1e3a8a]' : ''}`} style={sized(ROWNUM_W, g.height(row), 0)}>
                 {row}
             </div>
-            {cols.map((c) => (look.merges.covered.has(cellKey(row, c))
+            {drawColumns(g, cols, (c) => (look.merges.covered.has(cellKey(row, c))
                 ? <div key={c} className="shrink-0" style={sized(g.widths[c], g.height(row))} aria-hidden="true" />
                 : <CellView key={c} look={look} row={row} col={c} cells={cells} />))}
         </div>

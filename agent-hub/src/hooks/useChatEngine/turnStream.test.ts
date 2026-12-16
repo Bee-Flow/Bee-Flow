@@ -73,6 +73,29 @@ describe('readTurnStream', () => {
         start(c) { c.enqueue(new TextEncoder().encode(text)); c.close(); },
     }));
 
+    it('ends a live OneSpace review once, before the next turn can start', async () => {
+        const stop = vi.fn();
+        const controller = new AbortController();
+        const onDone = vi.fn(() => expect(stop).toHaveBeenCalledTimes(1));
+        await readTurnStream(response('event: done\ndata: {}\n\n'), controller.signal, newTurn(), handlers({ endOneSpaceFlow: stop, onDone }));
+        controller.abort();
+        expect(onDone).toHaveBeenCalledOnce();
+        expect(stop).toHaveBeenCalledOnce();
+    });
+
+    it('revokes an unanswered step immediately on Stop, without waiting for SSE cleanup', async () => {
+        const stop = vi.fn();
+        const controller = new AbortController();
+        let writer!: ReadableStreamDefaultController<Uint8Array>;
+        const stream = new ReadableStream<Uint8Array>({ start(c) { writer = c; } });
+        const reading = readTurnStream(new Response(stream), controller.signal, newTurn(), handlers({ endOneSpaceFlow: stop }));
+        controller.abort();
+        expect(stop).toHaveBeenCalledOnce();
+        writer.close();
+        await reading.catch(() => {});
+        expect(stop).toHaveBeenCalledOnce();
+    });
+
     it('applies every event and survives a bad line and a throwing handler', async () => {
         const turn = newTurn();
         const dispatch = vi.fn((event: string) => { if (event === 'content') throw new Error('boom'); });
@@ -96,5 +119,24 @@ describe('applyTurnEvent: incognito', () => {
         expect(turn.conversationId).toBeUndefined();
         expect(turn.sawDone).toBe(true);
         expect((h.dispatch as ReturnType<typeof vi.fn>).mock.calls.map(c => [c[0], c[1]])).toEqual([['title', { title: 'T' }], ['done', {}]]);
+    });
+});
+
+describe('Private OneSpace instructions', () => {
+    it.each(['onespace_action', 'onespace_confirm'])('keeps %s strictly on its own direct stream', event => {
+        const turn = newTurn();
+        turn.conversationId = 'c1';
+        const receive = vi.fn();
+        const listener = handlers({ isDirectMode: true, onOneSpaceEvent: receive });
+        const proposal = { conversationId: 'c1' };
+        applyTurnEvent(turn, event, proposal, { ...listener, incognito: true });
+        applyTurnEvent(turn, event, proposal, { ...listener, isDirectMode: false });
+        applyTurnEvent(turn, event, { conversationId: 'c2' }, listener);
+        applyTurnEvent(turn, event, {}, listener);
+        applyTurnEvent({ ...turn, sawDone: true }, event, proposal, listener);
+        expect(receive).not.toHaveBeenCalled();
+        applyTurnEvent(turn, event, proposal, listener);
+        expect(receive.mock.calls).toEqual([[event, proposal]]);
+        expect(listener.dispatch).not.toHaveBeenCalled();
     });
 });

@@ -1,3 +1,4 @@
+import type { DocumentPanel } from './oneSpaceDocument';
 import type { ComposerAttachment } from './useFileIntake';
 import type { SkillsPopoverProps } from '../../skills/SkillsPopover';
 import type { VoiceTurn } from '../Voice/useVoiceSession.types';
@@ -74,20 +75,36 @@ export interface InputAreaProps {
     isMobile?: boolean;
     agentAttachedSkillIds?: string[];
     directConversationId?: string | null;
+    /** Advertised by a signed-in connector, on the ordinary private chat only. */
+    oneSpacePageVersion?: number;
+    /** The verified, compact OneSpace host provides the source and permission controls. */
+    oneSpaceCompact?: boolean;
+    oneSpaceScreenOnly?: boolean;
+    oneSpaceFlow?: boolean;
+    oneSpaceFiles?: DocumentPanel | null;
+    onOfficeMode?: (active: boolean) => void;
     onToggleSkill?: (id: string) => void;
     /** "@" with a document's name opens it beside the chat (a reference: a document id, or a notebook's). */
     onMentionDocument?: ((ref: string) => void) | null;
+    /** Direct chat shows the knowledge picker only once the server has supplied its list. Null means the list is unavailable. */
     availableKBs?: KnowledgeBase[] | null;
     selectedKBIds?: string[] | null;
     onChangeKBIds?: (ids: string[]) => void;
+    /** The current conversation also supplies the voice history. */
     messages?: ChatMessage[] | null;
+    /** Pass the mode and its setter with the Cowork composer. A Cowork send creates an independent run. */
     cowork?: UseCoworkComposerReturn | null;
     coworkMode?: CoworkMode;
     placeholder?: string | null;
+    /** Use the smaller notebook and webpage composer with the caller’s placeholder. */
     compact?: boolean;
+    /** If the server refused a search, show its reason on the disabled search switch. */
     webSearchUnavailable?: string | null;
+    /** Number of ready sources. Omit the pill entirely when the count is unknown. */
     sourceCount?: number | null;
+    /** Opt in only on a route that applies the privacy shield. Authentication alone cannot establish that. */
     shieldApplies?: boolean;
+    /** The host supplies the notice and opt-out for the exact route that receives this question. */
     chatSignalsNotice?: NoticeModel | null;
     /** Knowledge bases whose query-log notice sits under the box. Omitted: the bases picked in a direct chat. */
     kbNoticeIds?: readonly string[] | null;

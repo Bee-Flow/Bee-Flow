@@ -15,7 +15,7 @@ const { readJsonSafe, v1, COMMON_HEADERS } = require('./nextcloudTalkHttp');
 /**
  * @typedef {import('./nextcloudClient.types').NcAuth} NcAuth
  * @typedef {{
- *   token?: string, limit?: number, lookIntoFuture?: number, query?: unknown, message?: string, replyTo?: number,
+ *   token?: string, limit?: number, lookIntoFuture?: number, setReadMarker?: false, query?: unknown, message?: string, replyTo?: number,
  *   silent?: unknown, messageId?: string | number, reaction?: string, question?: string, options?: unknown,
  *   resultMode?: unknown, maxVotes?: unknown, pollId?: string | number, optionIds?: unknown,
  * }} TalkArgs  the arguments of the chat tools, as the model sent them
@@ -33,7 +33,8 @@ async function listMessages(args, ctx) {
     const { baseUrl, fetch: ncFetch, authError } = ctx;
     if (!args.token) return { error: 'token is required' };
     const limit = Math.min(Math.max(args.limit || 50, 1), 200);
-    const url = `${v1(baseUrl)}/chat/${encodeURIComponent(args.token)}?lookIntoFuture=${args.lookIntoFuture || 0}&limit=${limit}&format=json`;
+    const marker = args.setReadMarker === false ? '&setReadMarker=0' : '';
+    const url = `${v1(baseUrl)}/chat/${encodeURIComponent(args.token)}?lookIntoFuture=${args.lookIntoFuture || 0}&limit=${limit}&format=json${marker}`;
     const res = await ncFetch(url, { headers: COMMON_HEADERS });
     if (res.status === 401) return { error: authError };
     if (res.status === 404) return { error: `Room not found: ${args.token}` };

@@ -72,6 +72,7 @@ async function persistTurn(t, conv) {
     // The late pictures of this turn's web searches, so the stored answer has them (each search has its own deadline).
     await webSearchesSettled(t.webSearches);
     const userSave = buildUserRow(t);
+    require('../../../usecases/ai/directChat/oneSpaceOffice.mts').markOfficeRow(req, convId, userSave);
     const tokenisationInfo = resolveTokenisationInfo(t);
     // `lengthLimited`: the answer stopped at the output cap, and the notice under it survives a reload.
     const turnRows = [userSave, { ...buildAssistantRow({ ...t, tokenisationInfo }), ...(t.lengthLimited ? { lengthLimited: true } : {}) }];

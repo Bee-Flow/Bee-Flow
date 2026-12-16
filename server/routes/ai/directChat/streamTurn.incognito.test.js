@@ -35,69 +35,14 @@
 
 'use strict';
 
-process.env.NODE_ENV = 'test';
-
 const test = require('node:test');
 const assert = require('node:assert');
-const h = require('../../../testUtils/routeHarness');
 const { makeSwaps } = require('../../../testUtils/swaps');
-const { parseSse } = require('../../../testUtils/builderStreamHarness');
-const { ladderPglite } = require('../../../testUtils/pgliteTemplate');
 const { WRITING_TOOL_SAMPLE, writersIn } = require('../../../testUtils/incognitoWritingTools');
-const { tool, swapFakeProvider } = require('../../../testUtils/directChatRoute.testkit');
-
-/** What the fake provider saw, per stream call; every memory extraction asked for. */
-const seen = { streams: [], extractions: 0 };
-/** The chunks the fake provider streams back; a test may set its own, and a tool call for its first round. */
-const reply = { chunks: ['Hello from the model.'], toolUse: /** @type {{ name: string, input: object } | null} */ (null), image: /** @type {{ data: string, mimeType: string } | null} */ (null) };
-
-const fakeAdapter = {
-    name: 'fake',
-    async stream(_key, _url, _model, messages, options, cb) {
-        seen.streams.push({ messages, tools: (options?.tools || []).map((t) => t.function?.name || t.name) });
-        if (reply.toolUse) {
-            const { name, input } = reply.toolUse;
-            reply.toolUse = null;
-            cb('tool_use', { id: 'call_1', name, input });
-            cb('done', { usage: { input_tokens: 11, output_tokens: 5 } });
-            return;
-        }
-        if (reply.image) cb('image', reply.image);
-        for (const text of reply.chunks) cb('text', { text });
-        cb('done', { usage: { input_tokens: 11, output_tokens: 5 } });
-    },
-    async chat() { return { content: 'Hello from the model.' }; },
-};
-
-/** Tools a test adds to the offered stack (the stack builder is swapped once, before the route loads). */
-const extraTools = /** @type {object[]} */ ([]);
-
-const swaps = makeSwaps();
-test.after(() => swaps.restore());
-
-/**
- * Swapped on the shared module objects (testUtils/swaps), after the database
- * is recorded and BEFORE the route loads: the turn's modules destructure
- * these when they are required.
- */
-function swapSeams() {
-    swapFakeProvider(swaps, fakeAdapter);
-    swaps.swap(require('../../../core/tools/directChatToolStack'), 'buildDirectChatToolStack', async () => ({
-        tools: [tool('agent_search'), tool('memory_search'), tool('memory_remember'), tool('notebook_read'), ...WRITING_TOOL_SAMPLE.map(tool), ...extraTools],
-        n8nOrgId: null,
-    }));
-    // The extractor makes its own model call; counted, never run.
-    swaps.swap(require('../../../agents/memory/extractor'), 'extractFromConversation', async () => { seen.extractions++; return []; });
-}
-
-const pg = ladderPglite();
-const { db, api } = h.routeUnderTest(test, '/ai', () => { swapSeams(); return require('./streamTurn'); }, { pg });
-/** @param {string} sql */
-const count = async (sql) => Number((await pg.query(sql)).rows[0].n);
-const post = (body) => api.call('POST', '/ai/chat/direct/stream', { body });
-
-/** The SSE events of a response, in order. */
-const eventsOf = (text) => parseSse(String(text || ''));
+const {
+    db, pg, count, post, seen, reply,
+    settled, eventsOf, extraTools,
+} = require('../../../testUtils/directChatStream.testkit');
 
 const WRITE = /^\s*(INSERT|UPDATE|DELETE|UPSERT|MERGE)\b/i;
 const CONTENT_TABLES = /\b(direct_conversations|agent_conversations|conversation_messages|user_memories|message_feedback|project_conversations)\b/i;
@@ -105,11 +50,6 @@ const CONTENT_TABLES = /\b(direct_conversations|agent_conversations|conversation
 const contentWrites = () => db.queries.filter((q) => WRITE.test(q) && CONTENT_TABLES.test(q));
 /** Statements that read a stored conversation or memory. */
 const contentReads = () => db.queries.filter((q) => /^\s*SELECT\b/i.test(q) && /\b(direct_conversations|conversation_messages|user_memories)\b/i.test(q));
-
-/** Usage rows are written fire-and-forget; give them a moment to land. */
-const settled = () => new Promise((resolve) => setTimeout(resolve, 200));
-
-test.beforeEach(() => { seen.streams.length = 0; seen.extractions = 0; reply.chunks = ['Hello from the model.']; reply.toolUse = null; reply.image = null; });
 
 test('incognito refusals: a conversation id, attachments and Swarm are a 400 with their code, before anything is read', async () => {
     const cases = [

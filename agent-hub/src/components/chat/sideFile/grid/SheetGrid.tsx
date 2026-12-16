@@ -7,20 +7,22 @@
 // the panel's. "Ask" sits beside the last selected block where it covers no data, else in the column-letter row
 // (askPlace.ts); the ranges a change touched are outlined, the grid scrolls to the first of them, and a sheet changed
 // as a whole (or a change on another sheet) outlines its tab.
-import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { Sparkles } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { GridCell } from '@/api/queries/filePreviews';
 import type { SelectedItem } from '../fileSelection';
 import { ASK_BUTTON_CLASS } from '../overlayParts';
 import { cellRange, columnName, inRange, parseSheetRef, type Cell, type CellRange } from './cellRefs';
-import { clickCell, clickColumn, clickRow, dragTo, itemsOf, rangesOf, type GridSel, type Mods } from './gridSelection';
+import { itemsOf, rangesOf, type GridSel } from './gridSelection';
 import { fittedGeometry } from './displayFit';
 import { HEADER_H, mergesOf, ROW_H, visibleRows, type GridGeometry, type GridMeta } from './gridLayout';
 import { GridRow, HeaderRow, SheetTabs, type RowLook } from './SheetRows';
-import { flashedSheets, keyScrollTop, scrollToBlock } from './gridFlash';
-import { navKey, originOf, selectSheet, type NavContext } from './gridKeys';
-import { askPlace, type AskPlace } from './askPlace';
+import { flashedSheets, keyScrollTop, scrollToBlock, type GridView } from './gridFlash';
+import { navKey, originOf, type NavContext } from './gridKeys';
+import { askPlace, ASK_BOX, type AskPlace } from './askPlace';
+import { visibleColumns } from './gridViewport';
+import { useGridPointer } from './useGridPointer';
 
 export interface SheetGridProps {
     meta: GridMeta;
@@ -40,43 +42,19 @@ export interface SheetGridProps {
 const box = (width: number, height: number): CSSProperties => ({ width, height });
 const askAt = (left: number, top: number): CSSProperties => ({ left, top });
 
-type Hit = { row: number; col: number } | { colHead: number } | { rowHead: number } | { corner: true };
-
-function cellOf(target: EventTarget | null): Hit | null {
-    const el = target instanceof Element ? target.closest('[data-row][data-col],[data-colhead],[data-rowhead],[data-corner]') : null;
-    if (!el) return null;
-    const d = (el as HTMLElement).dataset;
-    if (d.corner !== undefined) return { corner: true };
-    if (d.colhead) return { colHead: Number(d.colhead) };
-    if (d.rowhead) return { rowHead: Number(d.rowhead) };
-    return { row: Number(d.row), col: Number(d.col) };
-}
-
-/** The pointer: pressing picks, moving with the button down drags a block. */
-function usePointer(apply: (fn: (sel: GridSel) => GridSel) => void) {
-    const dragging = useRef(false);
-    const down = (e: ReactPointerEvent<HTMLDivElement>, scroller: HTMLDivElement | null) => {
-        const hit = cellOf(e.target);
-        if (!hit || e.button !== 0) return;
-        e.preventDefault();
-        scroller?.focus({ preventScroll: true });
-        const mods: Mods = { shift: e.shiftKey, add: e.ctrlKey || e.metaKey };
-        if ('corner' in hit) apply((s) => selectSheet(s));
-        else if ('colHead' in hit) apply((s) => clickColumn(s, hit.colHead, mods));
-        else if ('rowHead' in hit) apply((s) => clickRow(s, hit.rowHead, mods));
-        else { dragging.current = !mods.add; apply((s) => clickCell(s, hit, mods)); }
-    };
-    const move = (e: ReactPointerEvent<HTMLDivElement>) => {
-        if (!dragging.current) return;
-        const hit = cellOf(e.target);
-        if (hit && 'row' in hit) apply((s) => (s.active?.row === hit.row && s.active?.col === hit.col ? s : dragTo(s, hit)));
-    };
+function useViewport(scroller: RefObject<HTMLDivElement | null>) {
+    const [view, setView] = useState<GridView>({ top: 0, left: 0, height: 0, width: 0 });
     useEffect(() => {
-        const up = () => { dragging.current = false; };
-        window.addEventListener('pointerup', up);
-        return () => window.removeEventListener('pointerup', up);
-    }, []);
-    return { down, move };
+        const el = scroller.current;
+        if (!el) return;
+        const measure = () => setView({ top: el.scrollTop, left: el.scrollLeft, height: el.clientHeight, width: el.clientWidth });
+        measure();
+        const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+        resize?.observe(el);
+        el.addEventListener('scroll', measure);
+        return () => { resize?.disconnect(); el.removeEventListener('scroll', measure); };
+    }, [scroller]);
+    return view;
 }
 
 /** After a change, the first changed block on this sheet is scrolled into view. */
@@ -110,9 +88,15 @@ function keepInView(el: HTMLDivElement | null, g: GridGeometry, cell: Cell): voi
 }
 
 /** Where "ask" goes for the last selected block: never over a selected cell or a cell with something in it. */
-function askAtBlock(g: GridGeometry, ranges: readonly CellRange[], textAt: (row: number, col: number) => string): AskPlace | null {
+function askAtBlock(g: GridGeometry, view: GridView, ranges: readonly CellRange[], textAt: (row: number, col: number) => string): AskPlace | null {
     const block = ranges[ranges.length - 1];
-    return block ? askPlace(g, block, (r, c) => Boolean(textAt(r, c)) || ranges.some((x) => inRange(x, r, c))) : null;
+    if (!block) return null;
+    const place = askPlace(g, block, (r, c) => Boolean(textAt(r, c)) || ranges.some((x) => inRange(x, r, c)));
+    if (!view.width || !view.height) return place;
+    const x = place.left - view.left;
+    const y = place.top - view.top;
+    if (x < 0 || y < HEADER_H || x + ASK_BOX.w > view.width || y + ASK_BOX.h > view.height) return { ...place, where: 'header' };
+    return place;
 }
 
 /** "Ask about this" beside the block; for a block surrounded by data it stands in the bar under the sheet instead. */
@@ -139,22 +123,30 @@ function useAnnounce(textAt: (row: number, col: number) => string): [string, (c:
     return [said, say];
 }
 
+/** Fetch only currently visible row windows. Frozen rows stay above the scrolling body. */
+function useRows(g: GridGeometry, view: GridView, onRows: SheetGridProps['onRows']) {
+    const { first, last } = visibleRows(g, view.top, view.height);
+    useEffect(() => { onRows(first, last); }, [onRows, first, last]);
+    const frozenCount = Math.min(g.frozenRows, g.rowAt(view.height || 600));
+    const frozen = Array.from({ length: frozenCount }, (_, i) => i + 1);
+    const body = Array.from({ length: last - first + 1 }, (_, i) => first + i);
+    return { first, frozen, body };
+}
+
 export default function SheetGrid(p: SheetGridProps) {
     const { t } = useTranslation();
     const { meta } = p;
     // Dates and amounts that do not fit are drawn in a wider column, a cut header on two lines (display only).
-    const { g, wrapRows } = fittedGeometry(meta, p.cells);
+    const { g, wrapRows } = useMemo(() => fittedGeometry(meta, p.cells), [meta, p.cells]);
     const scroller = useRef<HTMLDivElement>(null);
     const flash = rangesOf(meta.sheet, p.flash);
     useScrollToChange(scroller, g, flash[0]);
-    const [scroll, setScroll] = useState({ top: 0, height: 0 });
+    const scroll = useViewport(scroller);
     const [cursor, setCursor] = useCursor(meta.sheet);
     const textAt = (row: number, col: number) => p.cells.get(row)?.get(col)?.text ?? '';
     const [said, say] = useAnnounce(textAt);
     const ranges = rangesOf(meta.sheet, p.selected.map((i) => i.ref));
-    const { first, last } = visibleRows(g, scroll.top, scroll.height);
-    const onRows = p.onRows;
-    useEffect(() => { onRows(first, last); }, [onRows, first, last]);
+    const { first, frozen, body } = useRows(g, scroll, p.onRows);
 
     const apply = (fn: (sel: GridSel) => GridSel) => {
         if (!p.selectable) return;
@@ -164,7 +156,7 @@ export default function SheetGrid(p: SheetGridProps) {
         const elsewhere = p.selected.filter((i) => parseSheetRef(i.ref)?.sheet !== meta.sheet);
         p.onSelect([...elsewhere, ...itemsOf(meta.sheet, next.ranges)]);
     };
-    const pointer = usePointer(apply);
+    const pointer = useGridPointer(apply, g, meta.sheet, p.selectable);
     const onFocus = (e: FocusEvent<HTMLDivElement>) => {
         if (e.target !== e.currentTarget) return;
         const active = cursor.active ?? originOf(p.cells);
@@ -187,19 +179,18 @@ export default function SheetGrid(p: SheetGridProps) {
         apply(() => next);
         if (next.active) keepInView(scroller.current, g, next.active);
     };
-    const look: RowLook = { g, merges: mergesOf(meta.merges), styles: meta.styles, ranges, flash, active: cursor.active, wrapRows };
-    const frozen = Array.from({ length: g.frozenRows }, (_, i) => i + 1);
-    const body = Array.from({ length: last - first + 1 }, (_, i) => first + i);
-    const place = p.floatingAsk !== false && p.selected.length > 0 ? askAtBlock(g, ranges, textAt) : null;
+    const columns = visibleColumns(g, scroll.left, scroll.width);
+    const merges = useMemo(() => mergesOf(meta.merges), [meta.merges]);
+    const look: RowLook = { g, columns, merges, styles: meta.styles, ranges, flash, active: cursor.active, wrapRows };
+    const place = p.floatingAsk !== false && p.selected.length > 0 ? askAtBlock(g, scroll, ranges, textAt) : null;
     const ask: ReactNode = place ? <AskButton place={place} onAsk={p.onAsk} label={t('chat_file_panel.ask_about', 'Ask about this')} /> : null;
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="sheet-grid">
             <div className="relative flex min-h-0 flex-1 flex-col">
-                <div ref={scroller} role="grid" tabIndex={0} aria-multiselectable="true"
+                <div ref={scroller} role="grid" aria-rowcount={g.rows + 1} aria-colcount={g.columns + 1} tabIndex={0} aria-multiselectable="true"
                     aria-label={t('chat_file_viewer.grid_label', 'Sheet {sheet}. Arrow keys move, Shift extends, Enter asks about it.', { sheet: meta.sheet })}
                     className="peer relative min-h-0 flex-1 select-none overflow-auto bg-[#ffffff] text-[12px] text-[#111827] outline-none custom-scrollbar"
-                    onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })} onFocus={onFocus}
-                    onPointerDown={(e) => pointer.down(e, scroller.current)} onPointerMove={pointer.move} onKeyDown={onKeyDown}>
+                    onFocus={onFocus} onPointerDown={pointer} onKeyDown={onKeyDown}>
                     <div className="relative" style={box(g.totalWidth, HEADER_H + g.top(g.rows + 1))}>
                         <HeaderRow look={look} />
                         {frozen.map((row) => <GridRow key={row} look={look} row={row} cells={p.cells.get(row)} stickyTop={HEADER_H + g.top(row)} />)}

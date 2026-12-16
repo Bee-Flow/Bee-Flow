@@ -5,10 +5,12 @@
  */
 
 import { createRequire } from 'node:module';
+import { officeToolAllowed } from './oneSpaceOffice.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
 interface GateCtx {
+    req?: object;
     getOfferedToolNames?: () => Set<string | undefined>;
     send: (event: string, data: Record<string, unknown>) => void;
 }
@@ -20,8 +22,8 @@ export interface RefusedToolMessage {
 }
 
 /** The refusal for a name not offered this turn, or null when it may run. */
-export function refuseUnofferedTool(toolCall: { id?: string }, toolName: string | undefined, ctx: GateCtx): RefusedToolMessage | null {
-    if (typeof ctx.getOfferedToolNames !== 'function' || ctx.getOfferedToolNames().has(toolName)) return null;
+export function refuseUnofferedTool(toolCall: { id?: string; function?: { arguments?: string } }, toolName: string | undefined, ctx: GateCtx): RefusedToolMessage | null {
+    if (officeToolAllowed(ctx.req, toolName, toolCall.function?.arguments) && (typeof ctx.getOfferedToolNames !== 'function' || ctx.getOfferedToolNames().has(toolName))) return null;
     const log = nodeRequire('../../../telemetry/log.js');
     log.warn(`[DirectChat] Refused tool '${toolName}': not offered this turn`);
     ctx.send('tool_start', { name: toolName, args: {} });

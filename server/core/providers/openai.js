@@ -317,7 +317,8 @@ class OpenAIProvider extends BaseProvider {
 
     /** Shared Responses request body for both the streaming and non-streaming paths. */
     _buildResponsesParams(model, messages, options = {}) {
-        const params = { model, store: this.responsesStore };
+        // A private page shared for one question must not join a stored response chain.
+        const params = { model, store: this.responsesStore && options.store !== false };
         const caps = describeOpenAIModel(model);
         const persistent = options.reasoningEffort === 'persistent';
         const video = hasVideo(messages);
@@ -328,7 +329,7 @@ class OpenAIProvider extends BaseProvider {
 
         // Chain from a prior response only when storage is enabled (chaining
         // requires server-side state). Azure runs store:false → always full history.
-        if (!persistent && !video && this.responsesStore && options.previousResponseId) {
+        if (!persistent && !video && params.store && options.previousResponseId) {
             params.previous_response_id = options.previousResponseId;
             // Send everything from the last user message onward — the new turn
             // AND any tool results that followed it. Sending only the user

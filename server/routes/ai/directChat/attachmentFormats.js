@@ -21,6 +21,7 @@ const { importUploadedSpreadsheet, isSpreadsheetUpload, opensInFilePanel } = req
 const { base64Of, safeName, uniquePrefix, uploadOriginal } = require('../../../usecases/ai/directChat/attachmentUpload');
 const { readState, pushScanPages, pushUnreadable, handleVideo, handleExtractable, handleStoredSidecar, isStoredSidecar } = require('../../../usecases/ai/directChat/attachmentReading');
 
+const { officeOnly } = require('../../../usecases/ai/directChat/oneSpaceOffice.mts');
 const IMAGE_FALLBACK_MAX_BASE64 = 300 * 1024;
 
 /**
@@ -31,9 +32,9 @@ const IMAGE_FALLBACK_MAX_BASE64 = 300 * 1024;
  * @param {string} name
  * @param {{ extracted: string; failed: string; }} kindLabel
  */
-async function extractOfficeText(buffer, mime, name, kindLabel) {
+async function extractOfficeText(buffer, mime, name, kindLabel, localOnly = false) {
     let text = '';
-    const useAzureDoc = !!(await configStore.getConfig('use_azure_doc_processing'));
+    const useAzureDoc = !localOnly && !!(await configStore.getConfig('use_azure_doc_processing'));
     if (useAzureDoc) {
         try {
             const { extractWithAzure, isAzureDocIntelligenceConfigured } = require('../../../core/documents/azureDocIntelligence');
@@ -269,7 +270,7 @@ async function handleOffice(att, ctx) {
     const { isDeck, officeMime, parseMime, officeLabel } = officeParseInfo(att);
     try {
         const docxBuffer = Buffer.from(base64Of(att.content), 'base64');
-        const docxText = await extractOfficeText(docxBuffer, parseMime, att.name, { extracted: 'DOCX', failed: 'DOCX' });
+        const docxText = await extractOfficeText(docxBuffer, parseMime, att.name, { extracted: 'DOCX', failed: 'DOCX' }, officeOnly(ctx.req));
         const stored = await uploadOriginal({
             userId, filename: () => `${uniquePrefix()}_${safeName(att.name)}`, buffer: () => docxBuffer, contentType: att.type || officeMime, label: 'DOCX',
         });
@@ -304,7 +305,7 @@ async function handleSpreadsheet(att, ctx) {
     try {
         const spreadsheetBuffer = Buffer.from(base64Of(att.content), 'base64');
         const mime = att.type || 'application/octet-stream';
-        const sheetText = await extractOfficeText(spreadsheetBuffer, mime, att.name, { extracted: 'Spreadsheet', failed: 'spreadsheet' });
+        const sheetText = await extractOfficeText(spreadsheetBuffer, mime, att.name, { extracted: 'Spreadsheet', failed: 'spreadsheet' }, officeOnly(req));
         const stored = await uploadOriginal({
             userId, filename: () => `${uniquePrefix()}_${safeName(att.name)}`, buffer: () => spreadsheetBuffer, contentType: mime, label: 'spreadsheet',
         });
@@ -313,7 +314,8 @@ async function handleSpreadsheet(att, ctx) {
 
         // Also imported as a spreadsheet document: beside the chat only when the file itself cannot be shown (spreadsheetImportIntake.js)
         const beside = !opensInFilePanel(original.kept);
-        const { base: importedBase, note: importedNote } = await importUploadedSpreadsheet({ req, send, userId, buffer: spreadsheetBuffer, att, documentScope, beside });
+        const { base: importedBase, note: importedNote } = officeOnly(req) ? { base: {}, note: '' }
+            : await importUploadedSpreadsheet({ req, send, userId, buffer: spreadsheetBuffer, att, documentScope, beside });
 
         if (sheetText && !sheetText.startsWith('[Spreadsheet:')) {
             const safeSheetText = await scan(`${sheetText}${original.line}`, undefined, att.name);

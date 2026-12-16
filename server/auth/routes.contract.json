@@ -5159,6 +5159,12 @@
     "POST /ai/avatar/generate": {
       "gate": "auth"
     },
+    "POST /ai/chat/direct/onespace/decision": {
+      "gate": "auth"
+    },
+    "POST /ai/chat/direct/onespace/result": {
+      "gate": "auth"
+    },
     "POST /ai/chat/direct/stream": {
       "gate": "auth"
     },

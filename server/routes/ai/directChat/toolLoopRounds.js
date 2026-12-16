@@ -7,7 +7,6 @@
  */
 
 const log = require('../../../telemetry/log');
-const { ACTIVATE_SESSION_SKILL_TOOL_NAME, COMPLETE_SESSION_SKILL_TOOL_NAME } = require('../../../core/tools/sessionSkillRuntime');
 const { applyTokenMapToMessages } = require('../../../core/dlp/applyTokenMapToOutbound');
 const { executeDirectChatToolCall } = require('../../../usecases/ai/directChat/toolExec');
 const { skipToolPrecheck } = require('../../../usecases/ai/directChat/volatileLayout');
@@ -18,8 +17,8 @@ const orgHealth = require('../../../services/orgHealth');
 const { _resolveChatProblemsThrottled } = require('./shared');
 const { emitPhase } = require('../../../core/agentRuntime/phaseEvents');
 const { getUserAuth } = require('../../../utils/routeHelpers');
-const { computeStepMachineGuard, pipelineNeedsWrapUp, callAdapterWithFallback } = require('../../../usecases/ai/directChat/stepMachine');
-const { createStreamCallbacks, snapshotThinkingParts } = require('../../../usecases/ai/directChat/streamCallbacks');
+const { countStepRound, computeStepMachineGuard, pipelineNeedsWrapUp, callAdapterWithFallback } = require('../../../usecases/ai/directChat/stepMachine');
+const { pageStreamCallback, createStreamCallbacks, snapshotThinkingParts } = require('../../../usecases/ai/directChat/streamCallbacks');
 const { emitToolResultEvents } = require('../../../usecases/ai/directChat/toolResultEvents');
 const { logTurnUsage } = require('../../../usecases/ai/directChat/turnUsage');
 const { bestEffort } = require('../../../utils/bestEffort');
@@ -54,23 +53,6 @@ function streamRound(turn, options, callback) {
             onRetry: (attempt, waitMs) => log.warn(`[DirectChat] Provider busy or connection dropped, trying this round again in ${waitMs} ms (attempt ${attempt})`),
         },
     ));
-}
-
-/**
- * Step-machine bookkeeping: activation resets the in-step counter (new step
- * started); completion reset happens inside handleSessionSkillCompleteResult
- * after dispatch. Any other tool-only round advances the counter toward the
- * soft cap that force-requires complete_session_skill.
- * @template T
- * @param {Turn} turn
- * @param {T[]} toolCalls
- * @param {(tc: T) => string | undefined} nameOf
- */
-function countStepRound(turn, toolCalls, nameOf) {
-    const calledActivation = toolCalls.some(tc => nameOf(tc) === ACTIVATE_SESSION_SKILL_TOOL_NAME);
-    const calledCompletion = toolCalls.some(tc => nameOf(tc) === COMPLETE_SESSION_SKILL_TOOL_NAME);
-    if (calledActivation) turn.roundsInCurrentStep = 0;
-    else if (!calledCompletion) turn.roundsInCurrentStep += 1;
 }
 
 /**
@@ -324,6 +306,11 @@ async function streamFollowUp(turn, loop, toolRound, followStreamCallback, { wit
     }
 }
 
+/** @param {Turn} turn */
+function stopAfterInput(turn) {
+    return turn.askForm || require('../../../usecases/ai/directChat/oneSpaceFlow.mts').flowEnded(turn.req);
+}
+
 /**
  * Tool calls received during streaming (Google SDK path and the self-hosted
  * runtimes). Loops to support multi-round tool calling (e.g. list →
@@ -334,11 +321,12 @@ async function streamFollowUp(turn, loop, toolRound, followStreamCallback, { wit
  * @param {Partial<Parameters<typeof executeToolRound>[3]>} [seams] test seams of the round's tools
  */
 async function runStreamedToolRounds(turn, loop, followStreamCallback, seams = {}) {
+    const maxRounds = require('../../../usecases/ai/directChat/oneSpaceFlow.mts').liveLimit(turn.req) ?? MAX_STREAM_TOOL_ROUNDS;
     let toolRound = 0;
     while (
         !turn.clientGone &&
         (turn.streamToolCalls.length > 0 || pipelineNeedsWrapUp(turn)) &&
-        toolRound < MAX_STREAM_TOOL_ROUNDS
+        toolRound < maxRounds
     ) {
         if (turn.streamToolCalls.length === 0) {
             if (!(await kickstartWrapUp(turn, loop, toolRound, followStreamCallback))) break;
@@ -366,14 +354,18 @@ async function runStreamedToolRounds(turn, loop, followStreamCallback, seams = {
         // plan card). No further file edits run this turn.
         if (turn.webpagePlanProposedThisTurn) break;
         // ask_user: one closing round without tools (a short line above the card), then the person answers.
-        if (turn.askForm) { await streamFollowUp(turn, loop, toolRound, followStreamCallback, { withoutTools: true }); turn.streamToolCalls = []; break; }
+        if (stopAfterInput(turn)) {
+            if (!turn.clientGone) await streamFollowUp(turn, loop, toolRound, followStreamCallback, { withoutTools: true });
+            turn.streamToolCalls = [];
+            break;
+        }
         // Only cards, under text the answer already has: the turn ends here, no further model round (cardTurnEnd.mts).
         if (!pipelineNeedsWrapUp(turn) && require('../../../usecases/ai/directChat/cardTurnEnd.mts').endTurnOnCards(turn, toolResults)) break;
         await streamFollowUp(turn, loop, toolRound, followStreamCallback);
     }
     // The rounds are used up while a tool is still asked for: one closing round without tools (closingRound.mts).
     await require('../../../usecases/ai/directChat/closingRound.mts').answerIfOwed(turn, loop, {
-        rounds: toolRound, maxRounds: MAX_STREAM_TOOL_ROUNDS, stepGuard: () => computeStepMachineGuard(turn).systemAppend,
+        rounds: toolRound, maxRounds, stepGuard: () => computeStepMachineGuard(turn).systemAppend,
         closeRound: () => closeVisibleRound(turn), stream: (options) => streamRound(turn, /** @type {Parameters<typeof streamRound>[1]} */ (options), followStreamCallback),
     });
 }
@@ -384,14 +376,20 @@ async function runStreamedToolRounds(turn, loop, followStreamCallback, seams = {
  * @param {Turn} turn
  * @param {ToolLoop} loop
  * @param {() => ((reason: string, error?: unknown) => Promise<string | null>) | null | undefined} persistInterruptedTurn
+ * @param {boolean} [pageTurn] A page can only use its own explicitly scoped tool runner.
  */
-async function runToolLoop(turn, loop, persistInterruptedTurn) {
-    if (!(await runPrecheckLoop(turn, loop, persistInterruptedTurn))) return false;
+async function runToolLoop(turn, loop, persistInterruptedTurn, pageTurn = false) {
+    if (!pageTurn && !(await runPrecheckLoop(turn, loop, persistInterruptedTurn))) return false;
     // Both callbacks are built up front: they are pure factories over the
     // TurnState, and the follow-up one must survive the primary round.
-    const { primary: streamCallback, follow: followStreamCallback } = createStreamCallbacks(turn);
+    const { primary, follow: followStreamCallback } = createStreamCallbacks(turn);
+    const run = pageTurn ? require('../../../usecases/ai/directChat/oneSpaceTools.mts').pageRunner(turn.req) : undefined;
+    const streamCallback = pageTurn ? pageStreamCallback(primary, !!run) : primary;
     await require('../../../usecases/ai/directChat/cutOffContinuation.mts').primaryToTheEnd(turn, { primary: () => streamPrimary(turn, loop, streamCallback), stream: (o) => streamRound(turn, /** @type {Parameters<typeof streamRound>[1]} */ (o), streamCallback), logUsage: () => logTurnUsage(turn) });
-    await runStreamedToolRounds(turn, loop, followStreamCallback);
+    if (pageTurn) {
+        if (run) await runStreamedToolRounds(turn, loop, pageStreamCallback(followStreamCallback, true), { run });
+        turn.lastResponseId = null;
+    } else await runStreamedToolRounds(turn, loop, followStreamCallback);
     return true;
 }
 

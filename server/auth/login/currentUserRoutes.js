@@ -200,6 +200,7 @@ router.get('/user', async (req, res) => {
             authenticated: true,
             user: {
                 id: req.session.user.id,
+                ...require('../../core/conversation/oneSpacePage.mts').oneSpaceCapabilities(req),
                 displayName: freshUser?.displayName || req.session.user.displayName || req.session.user['display-name'] || req.session.user.displayname || req.session.user.id,
                 firstName: freshUser?.firstName || req.session.user.firstName || '',
                 lastName: freshUser?.lastName || req.session.user.lastName || '',

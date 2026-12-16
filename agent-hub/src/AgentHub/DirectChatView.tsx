@@ -1,3 +1,4 @@
+import { usePrivateChatMode } from './usePrivateChatMode';
 import { Menu } from 'lucide-react';
 import React, { Suspense, useMemo, useRef, useState } from 'react';
 import DocumentPickerPopover from './DocumentPickerPopover';
@@ -21,7 +22,7 @@ import SourcesDrawer from '../components/chat/sources/SourcesDrawer';
 import SourcesMenu from '../components/chat/sources/SourcesMenu';
 import { projectSourceOf, UseProjectDialog } from '../components/chat/sources/UseProject';
 import IncognitoBanner from '../components/chat/incognito/IncognitoBanner';
-import { INCOGNITO_FRAME_CLASS, incognitoModelTiers } from '../components/chat/incognito/incognitoChat';
+import { INCOGNITO_FRAME_CLASS } from '../components/chat/incognito/incognitoChat';
 import IncognitoToggle from '../components/chat/incognito/IncognitoToggle';
 import { lazy } from '../utils/lazyWithReload';
 import { useTranslation } from '../hooks/useTranslation';
@@ -51,15 +52,8 @@ import type { FormReply } from '../hooks/useChatEngine';
 
 const WebpagePickerPopover = lazy(() => import('../components/webpages/WebpagePickerPopover'));
 
-// The direct-chat pane (redesign 5.1/5.2): a quiet toolbar (the phone menu,
-// the project a chat belongs to, the title and home chip of an open chat, a
-// labelled Incognito switch), the chat home
-// (greeting, composer, starter chips, Continue) or the conversation, the
-// source bar and the Sources drawer, the webpage selection chip and the side
-// panels. Opening a document or a webpage next to the chat moved from the
-// header into the composer's "+" menu. All chat state stays in AgentHub and
-// arrives via props.
-interface DirectChatViewProps {
+/** AgentHub owns the chat state and passes it to the home and conversation composers. */
+export interface DirectChatViewProps {
     isMobile: boolean;
     setSidebarOpen: (value: boolean) => void;
     user: HubUser | null;
@@ -130,34 +124,31 @@ interface DirectChatViewProps {
     addChatMessage?: (message: Record<string, unknown>) => void;
 }
 
-const DirectChatView = ({
-    isMobile, setSidebarOpen, user,
-    conversationStarted, coworkMode, setCoworkMode, coworkComposer = null,
-    openDocumentInSidePanel, sidePanelDocumentId, canUseWebpagesSide, sidePanelWebpageId,
-    webpagePickerOpen, setWebpagePickerOpen, openWebpageInSidePanel,
-    messagesContainerRef, messagesEndRef, shouldForceScrollRef,
-    messages, chatInput, setChatInput, sendMessage, stopGenerating, isLoading,
-    modelTiers, selectedTier, setSelectedTier,
-    activeSkillIds, handleToggleSkill, handleVoiceTurnComplete,
-    directSessionSkills, directActivatedSessionSkillIds, directCompletedSessionSkillIds,
-    currentDirectConversation, currentDirectConversationRow = null, directChatKbs, directChatKBIds, setDirectChatKBIds,
-    attachedWebpageSelection, setAttachedWebpageSelection, sideFile = null,
-    retryMessage, editAndRegenerate, answerForm, renderSidePanels,
-    activeProject = null, onOpenActiveProject, onLeaveActiveProject, onUseProject,
-    // useChatSignals() from useAgentHubData: the chat-signals notice for the
-    // endpoint this chat posts to, and the person's own switch. Both composers
-    // below get it, so the empty state and the conversation say the same.
-    chatSignals = null,
-    incognito = false, onIncognitoChange, onLeaveIncognito,
-    chatHome, addChatMessage,
-}: DirectChatViewProps) => {
+const DirectChatView = (props: DirectChatViewProps) => {
+    const {
+        isMobile, setSidebarOpen, user,
+        conversationStarted, coworkMode, setCoworkMode, coworkComposer = null,
+        openDocumentInSidePanel, sidePanelDocumentId, canUseWebpagesSide, sidePanelWebpageId,
+        webpagePickerOpen, setWebpagePickerOpen, openWebpageInSidePanel,
+        messagesContainerRef, messagesEndRef, shouldForceScrollRef,
+        messages, chatInput, setChatInput, sendMessage, stopGenerating, isLoading,
+        selectedTier, setSelectedTier,
+        activeSkillIds, handleToggleSkill, handleVoiceTurnComplete,
+        directSessionSkills, directActivatedSessionSkillIds, directCompletedSessionSkillIds,
+        currentDirectConversation, currentDirectConversationRow = null, directChatKbs, directChatKBIds, setDirectChatKBIds,
+        attachedWebpageSelection, setAttachedWebpageSelection, sideFile = null,
+        retryMessage, editAndRegenerate, answerForm, renderSidePanels,
+        activeProject = null, onOpenActiveProject, onLeaveActiveProject, onUseProject,
+        // useChatSignals() from useAgentHubData: the chat-signals notice for the
+        // endpoint this chat posts to, and the person's own switch. Both composers
+        // below get it, so the empty state and the conversation say the same.
+        chatSignals = null,
+        incognito = false, onIncognitoChange, onLeaveIncognito,
+        chatHome, addChatMessage,
+    } = props;
     const { t } = useTranslation();
     useLeaveOnUnmount(onLeaveIncognito);
-    // A saved chat that is open has a title and a home; a new or an incognito chat has neither yet.
-    // A saved chat counts as open even without messages (its first answer may have failed before anything was stored).
-    const openChatId = !incognito ? currentDirectConversation?.id || null : null;
-    // Incognito offers no tier that runs something stored (Swarm).
-    const tiers = (incognito ? incognitoModelTiers(modelTiers) : modelTiers) as RetryModelTiers;
+    const { tiers, officeMode, openChatId, oneSpaceCompact, oneSpace } = usePrivateChatMode(props);
     // The page's handle on its composer: the starter chips and "Add again" reach the box through it.
     const composerRef = useRef<ComposerHandle>(null);
     // The chat's files (one row per file with its versions, and the pictures) and where one stopped being usable.
@@ -229,6 +220,7 @@ const DirectChatView = ({
         onStopGenerating: stopGenerating,
         isLoading,
         directMode: true,
+        ...oneSpace,
         imageSwitch: { on: imageOn, onChange: setImageOn },
         modelTiers: tiers,
         selectedTier,
@@ -264,7 +256,7 @@ const DirectChatView = ({
                             switch for a new chat. Always there, without a line (GUI review 2026-11-30): absent between
                             sending and the chat getting its id, it made the first message jump. */}
                         {(
-                            <div className={`relative h-12 shrink-0 flex items-center justify-between gap-2 ${isMobile ? 'px-3' : 'px-4'} bg-[var(--bg-primary)]`} data-testid="chat-top-bar">
+                            <div className={`relative shrink-0 flex items-center justify-between gap-2 ${oneSpaceCompact ? 'min-h-9 px-2 pointer-coarse:min-h-11' : isMobile ? 'h-12 px-3' : 'h-12 px-4'} bg-[var(--bg-primary)]`} data-testid="chat-top-bar">
                                 <div className="flex min-w-0 items-center gap-2">
                                     {isMobile && (
                                         <button
@@ -288,9 +280,9 @@ const DirectChatView = ({
                                     )}
                                 </div>
                                 <div className="flex shrink-0 items-center gap-2">
-                                    <SourcesMenu files={chatFiles} others={otherSources} onOpen={openSource} onAdd={incognito ? null : () => composerRef.current?.openFilePicker()} />
+                                    <SourcesMenu files={chatFiles} others={otherSources} onOpen={openSource} onAdd={incognito || officeMode ? null : () => composerRef.current?.openFilePicker()} />
                                     {onIncognitoChange && (
-                                        <IncognitoToggle on={incognito} onChange={onIncognitoChange} locked={conversationStarted} />
+                                        <IncognitoToggle on={incognito} onChange={onIncognitoChange} locked={conversationStarted || officeMode} />
                                     )}
                                     {isMobile && <PhoneSearchButton />}
                                 </div>
@@ -306,7 +298,11 @@ const DirectChatView = ({
                                 <div ref={messagesContainerRef} className={`flex-1 overflow-y-auto overflow-x-hidden ${isMobile ? 'p-2' : 'p-4'} custom-scrollbar`}>
                                     {incognito && <IncognitoBanner />}
                                     {messages.length === 0 && openChatId && !isLoading && <NoSavedMessagesNotice />}
-                                    {messages.length === 0 ? (
+                                    {messages.length === 0 && oneSpaceCompact && !sidePanelDocumentId ? (
+                                        <div className="mx-auto w-full max-w-[560px] pt-[clamp(0.5rem,calc(25dvh-5.5rem),8rem)]" data-testid="onespace-home">
+                                            <HomeComposer composerProps={composerProps} composerRef={composerRef} onSend={sendFromHome} sideFile={sideFile} />
+                                        </div>
+                                    ) : messages.length === 0 ? (
                                         <EmptyChatState>
                                             {sidePanelDocumentId && !isMobile ? (
                                                 // "Ask Bee" on a page: the chat names the page beside it instead of the general home.
@@ -317,15 +313,15 @@ const DirectChatView = ({
                                             <ChatHome
                                                 userName={(user?.displayName as string | undefined) ?? user?.name ?? null}
                                                 onChip={onChip}
-                                                disabledChips={incognito ? ['document', 'meeting', 'template'] : []}
-                                                disabledReason={t('chat_state.chip_off_incognito', 'Not in an incognito chat: files and templates have to be stored.')}
+                                                disabledChips={officeMode ? ['document', 'meeting', 'template', 'image'] : incognito ? ['document', 'meeting', 'template'] : []}
+                                                disabledReason={officeMode ? t('chat.composer.nextcloud_document', 'Office only · Web and memory off') : t('chat_state.chip_off_incognito', 'Not in an incognito chat: files and templates have to be stored.')}
                                             >
                                                 <HomeComposer composerProps={composerProps} composerRef={composerRef} onSend={sendFromHome} sideFile={sideFile} />
                                             </ChatHome>
                                             )}
                                         </EmptyChatState>
                                     ) : (
-                                        <div className="max-w-full px-6 mx-auto space-y-6 pb-4">
+                                        <div className={`max-w-full mx-auto ${oneSpaceCompact ? 'px-1.5 space-y-4 pb-3' : 'px-6 space-y-6 pb-4'}`}>
                                             {messages.filter(m => !m.parentId).map((msg, idx) => (
                                                 <React.Fragment key={msg.id || idx}>
                                                 <MessageItem
@@ -388,7 +384,7 @@ const DirectChatView = ({
                             open={sourcesFocus.open}
                             onClose={() => setSourcesFocus(f => ({ ...f, open: false }))}
                             files={chatFiles}
-                            onAdd={incognito ? null : () => composerRef.current?.openFilePicker()}
+                            onAdd={incognito || officeMode ? null : () => composerRef.current?.openFilePicker()}
                             focusName={sourcesFocus.name}
                         />
                         {pickingProject && onUseProject && <UseProjectDialog onPick={onUseProject} onClose={() => setPickingProject(false)} />}

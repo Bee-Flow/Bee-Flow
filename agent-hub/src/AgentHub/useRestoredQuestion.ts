@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, type Dispatch, type SetStateAction } from 'react';
 import { forgetUnsentQuestion, peekUnsentProject, peekUnsentQuestion } from '@/utils/unsentQuestion';
+import { ncDraftSurface } from '@/utils/ncDraft';
 
 /**
  * A question left unanswered by a reload or a failed first turn comes back in the
@@ -9,7 +10,7 @@ import { forgetUnsentQuestion, peekUnsentProject, peekUnsentQuestion } from '@/u
 export function useRestoredQuestion(userId: string | undefined, setInput: Dispatch<SetStateAction<string>>, adoptProject?: (projectId: string) => void): void {
     const adopt = useEffectEvent((projectId: string) => adoptProject?.(projectId));
     useEffect(() => {
-        if (!userId) return;
+        if (!userId || ncDraftSurface()) return;
         const question = peekUnsentQuestion(userId);
         const projectId = peekUnsentProject(userId);
         if (question) setInput(current => current || question);
