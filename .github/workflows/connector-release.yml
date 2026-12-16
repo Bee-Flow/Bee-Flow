@@ -3,7 +3,7 @@
 #
 # The connector's source lives here in nextcloud-connector/, but the release
 # machinery lives in Bee-Flow/connector: its release.yml builds the multi-arch
-# image, cosign-signs it (keyless via OIDC), generates an SBOM, signs the App
+# image with provenance and an SBOM, signs the App
 # Store tarball with NC_APP_SIGNING_KEY and posts the release to
 # apps.nextcloud.com. That key is deliberately NOT duplicated here — a
 # code-signing key should exist in exactly one place.
@@ -252,6 +252,7 @@ jobs:
           rsync -a --exclude '.git' --exclude 'node_modules' --exclude 'coverage' \
             --exclude '.env' --exclude '.env.*' \
             nextcloud-connector/ "$WORK/"
+          printf '%s\n' "$GITHUB_SHA" > "$WORK/BEEFLOW_SOURCE_COMMIT"
           cd "$WORK"
           git config user.name  "bee-flow-ci"
           git config user.email "ci@beeflow.nl"
@@ -264,7 +265,7 @@ jobs:
           fi
 
       # Pushing the tag is the handoff: the mirror's release.yml triggers on
-      # v*.*.* and takes it from here (image → cosign → SBOM → signed tarball →
+      # v*.*.* and takes it from here (image → SBOM → signed tarball →
       # App Store).
       - name: Tag ${{ steps.pre.outputs.tag }} — hands off to the connector pipeline
         if: ${{ !inputs.dry_run }}
@@ -280,7 +281,7 @@ jobs:
           {
             echo ""
             echo "🚀 Tagged \`$TAG\` on [${MIRROR_REPO}](https://github.com/${MIRROR_REPO}/releases/tag/${TAG})."
-            echo "Its release workflow now builds and signs the image, the SBOM and the App Store tarball:"
+            echo "Its release workflow now builds the image with an SBOM and signs the App Store tarball:"
             echo "https://github.com/${MIRROR_REPO}/actions"
           } >> "$GITHUB_STEP_SUMMARY"
 
