@@ -232,6 +232,18 @@ const FAMILY_POLICIES = {
         // anyway — list_accounts' own description says "Always call this
         // first" — so nothing is lost, and an id that never passed through an
         // in-scope result is still refused.
+        nextcloud_mail_create_folder: { args: ['accountId'], allowMissing: false },
+        nextcloud_mail_sieve: { args: ['accountId'], allowMissing: false },
+        // Global tags and draft replacement cannot prove account ownership by id.
+        nextcloud_mail_tag: 'deny',
+        nextcloud_mail_draft: 'deny',
+        nextcloud_mail_stats: 'mail',
+        nextcloud_mail_folder: 'mail',
+        nextcloud_mail_copy: 'mail',
+        nextcloud_mail_thread: 'mail',
+        nextcloud_mail_label: 'mail',
+        nextcloud_mail_bulk: 'mail',
+        nextcloud_mail_undo: 'mail',
         nextcloud_mail_search: 'mail',
         nextcloud_mail_read: 'mail',
         nextcloud_mail_read_attachment: 'mail',
@@ -277,6 +289,13 @@ const FAMILY_POLICIES = {
 // learned from an account-gated list_mailboxes; `message` ids from a
 // mailbox-gated search. Anything not learned is refused.
 const MAIL_ARG_POLICIES = {
+    nextcloud_mail_stats: { mailbox: ['mailboxId'] },
+    nextcloud_mail_folder: { mailbox: ['mailboxId'] },
+    nextcloud_mail_copy: { message: ['messageId'] },
+    nextcloud_mail_thread: { message: ['messageId'] },
+    nextcloud_mail_label: { message: ['messageId'] },
+    nextcloud_mail_bulk: { mailbox: ['mailboxId', 'destMailboxId'] },
+    nextcloud_mail_undo: { mailbox: ['mailboxId', 'destMailboxId'] },
     nextcloud_mail_search: { mailbox: ['mailboxId'] },
     nextcloud_mail_read: { message: ['messageId'] },
     nextcloud_mail_read_attachment: { message: ['messageId'] },
@@ -305,6 +324,7 @@ const MAIL_ARG_POLICIES = {
 // is checked (a mail attachment from Files).
 const CROSS_FAMILY_ARGS = {
     nextcloud_talk_share_file: { path: 'nextcloud' },
+    nextcloud_mail_copy: { targetPath: 'nextcloud' },
     nextcloud_mail_save_attachment: { targetPath: 'nextcloud' },
     // A file id cannot be placed in a folder without the lookup itself, so
     // under a narrowed Files scope it is refused (ncScopeGuard: an id-like key),

@@ -69,9 +69,9 @@ export const NEXTCLOUD: Record<string, Prose> = {
         summary: 'Search and read mail and attachments, file messages, send mail.',
         intro: ['The Nextcloud Mail integration works with the mail accounts you have set up in the Nextcloud Mail app. An assistant searches and reads messages, reads attachments, files mail and sends messages and replies.'],
         groups: {
-            read: 'List your mail accounts and folders, search messages and read one with its attachments, and read the text of an attachment.',
-            send: 'Send a message or a reply after you approve it.',
-            sort: 'Mark mail read, flagged or junk, move it to another folder, and save an attachment straight into Nextcloud Files.',
+            read: 'List folders, search mail, read conversations and attachments, and count messages by sender.',
+            send: 'Save a draft or send a message or reply after approval.',
+            sort: 'Manage folders, tags and Sieve rules. Preview bulk moves and flag changes, undo eligible batches and save messages or attachments to Files.',
         },
         connect: [NC_CONNECT, 'The mail account passwords stay in Nextcloud. Bee Flow never sees them.'],
         limits: [ncApp('Mail'), 'Set up the mail account in Nextcloud Mail first.', 'Message bodies and attachments pass through the Privacy Shield.'],

@@ -169,8 +169,7 @@ async function replyHeader(replyTo, ctx) {
         return { error: 'replyTo must be the messageId of the mail being answered (from nextcloud_mail_search or the trigger), or its Message-ID header.' };
     }
     const res = await ctx.fetch(api(ctx.baseUrl, `/messages/${id}`), { headers: baseHeaders });
-    if (res.status === 401) return { error: ctx.authError };
-    if (!res.ok) return { error: `Could not read the message to reply to (${res.status}), so nothing was sent.` };
+    if (!res.ok) return mailError(res, ctx.authError, 'read message to reply to');
     const original = /** @type {{ messageId?: unknown } | null} */ (await readJsonSafe(res));
     const header = messageIdHeader(original && typeof original === 'object' ? original.messageId : null);
     return header ? { header } : { error: 'The message to reply to has no Message-ID header, so nothing was sent.' };
@@ -191,15 +190,13 @@ async function createOutboxDraft(draftBody, ctx) {
         headers: { ...baseHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify(draftBody),
     });
-    if (draftRes.status === 401) return { error: authError };
     if (!draftRes.ok && draftRes.status !== 200 && draftRes.status !== 201) {
-        const detail = await readJsonSafe(draftRes);
-        return { error: `Mail draft failed (${draftRes.status})`, detail };
+        return mailError(draftRes, authError, 'draft');
     }
     const draft = await readJsonSafe(draftRes);
     const message = draft?.data && typeof draft.data === 'object' ? draft.data : draft;
     const outboxId = draft?.id ?? draft?.data?.id;
-    if (!outboxId) return { error: 'Mail draft created but no outbox id returned', detail: draft };
+    if (!outboxId) return { error: 'Mail draft created but no outbox id returned' };
     return { outboxId, attached: Array.isArray(message?.attachments) ? message.attachments.length : null };
 }
 
@@ -215,7 +212,7 @@ async function sendMail(args, ctx) {
         return { error: 'accountId, to, subject, and body are required' };
     }
     const reply = await replyHeader(args.replyTo, ctx);
-    if ('error' in reply) return { error: reply.error };
+    if ('error' in reply) return reply;
     const resolved = await resolveMailAttachments(args.attachments, ctx);
     if ('error' in resolved) return { error: resolved.error };
     const draft = await createOutboxDraft(mailDraftBody(args, resolved.attachments, reply.header), ctx);
@@ -238,10 +235,9 @@ async function sendMail(args, ctx) {
         headers: baseHeaders,
     });
     if (!sendRes.ok && sendRes.status !== 200 && sendRes.status !== 202) {
-        const detail = await readJsonSafe(sendRes);
-        return { error: `Mail send failed (${sendRes.status})`, detail, outboxId };
+        return { ...await mailError(sendRes, ctx.authError, 'send'), outboxId };
     }
     return { success: true, outboxId, to: args.to, subject: args.subject, attachments: resolved.names };
 }
 
-module.exports = { readMailAttachment, sendMail, ATTACHMENTS_PARAMETER };
+module.exports = { mailDraftBody, readMailAttachment, sendMail, ATTACHMENTS_PARAMETER };

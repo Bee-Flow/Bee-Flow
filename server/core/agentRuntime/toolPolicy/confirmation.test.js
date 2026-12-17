@@ -43,3 +43,10 @@ for (const [appId, draft, reply, compose] of [
         assert.strictEqual(confirmForTool(draft, { [appId]: { confirm: 'ask' } }, { unattended: true }), 'ask');
     });
 }
+
+test('Nextcloud Mail requires a decision for batch and destructive tools even under direct grants', () => {
+    for (const suffix of ['folder', 'tag', 'sieve', 'bulk', 'undo']) {
+        assert.equal(confirmForTool('nextcloud_mail_' + suffix, { 'nextcloud-mail': { confirm: 'direct' } }), 'ask');
+    }
+    assert.equal(confirmForTool('nextcloud_mail_stats', {}), 'direct');
+});

@@ -71,9 +71,9 @@ export const NEXTCLOUD: Record<string, Prose> = {
         summary: 'Mail en bijlagen zoeken en lezen, berichten ordenen, mail versturen.',
         intro: ['De koppeling met Nextcloud Mail werkt met de mailaccounts die je in de app Nextcloud Mail hebt ingesteld. Een assistent zoekt en leest berichten, leest bijlagen, ordent mail en verstuurt berichten en antwoorden.'],
         groups: {
-            read: 'Je mailaccounts en mappen opvragen, berichten zoeken en één bericht met bijlagen lezen, en de tekst van een bijlage lezen.',
-            send: 'Een bericht of antwoord versturen nadat je het hebt goedgekeurd.',
-            sort: 'Mail als gelezen, gemarkeerd of ongewenst aanmerken, naar een andere map verplaatsen, en een bijlage direct in Nextcloud Bestanden bewaren.',
+            read: 'Mappen bekijken, mail doorzoeken, gesprekken en bijlagen lezen en berichten per afzender tellen.',
+            send: 'Een concept opslaan of na goedkeuring een bericht of antwoord versturen.',
+            sort: 'Mappen, tags en Sieve-regels beheren. Bekijk vooraf welke berichten je verplaatst of markeert. Draai waar mogelijk een reeks wijzigingen terug en bewaar berichten of bijlagen in Bestanden.',
         },
         connect: [NC_CONNECT, 'De wachtwoorden van je mailaccounts blijven in Nextcloud. Bee Flow ziet ze nooit.'],
         limits: [ncApp('Mail'), 'Stel het mailaccount eerst in Nextcloud Mail in.', 'De inhoud van berichten en bijlagen gaat door het Privacy Shield.'],

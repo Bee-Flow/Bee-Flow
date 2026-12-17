@@ -3,25 +3,49 @@
 
 const MAX_RAW_BODY = 400 * 1024; // the tool trims to 200 KB of text; never strip more than twice that
 
-const { nextcloudHttpError } = require('./nextcloudHttpError');
+const { nextcloudHttpError, extractReason } = require('./nextcloudHttpError');
 const { stripHtmlToText } = require('../core/text/emailTextUtils');
 
 /**
  * A failed Mail answer as a tool error. The shared mapping covers 401/403/404/5xx;
  * Mail adds 400 (a bad id) and 409 (the mailbox is still syncing).
- * @param {Response} res
+ * @param {{status: number, headers?: Headers, text: () => Promise<string>}} res
  * @param {string} authError
  * @param {string} what
  */
 async function mailError(res, authError, what) {
-    if (res.status === 409) {
-        return { error: `Mail ${what} conflicted (409): the mailbox may still be syncing. Wait a moment and retry.` };
-    }
-    if (res.status === 400) {
-        const e = await nextcloudHttpError(res, { authError, what: `mail ${what}`, app: 'Mail' });
-        return { error: `${e.error}${e.error.endsWith('.') ? '' : '.'} Check the accountId / mailboxId / messageId (take them from the Mail list tools).` };
-    }
-    return nextcloudHttpError(res, { authError, what: `mail ${what}`, app: 'Mail' });
+    const status = res.status;
+    const raw = status >= 500 || status === 401 ? '' : await res.text().catch(() => '');
+    const data = parseBody(raw);
+    const meta = data?.ocs?.meta ?? data?.data ?? data;
+    const mapped = await nextcloudHttpError({ status, headers: res.headers, text: async () => raw },
+        { authError, what: `mail ${what}`, app: 'Mail' });
+    const error = status === 409 ? `Mail ${what} conflicted (409). The mailbox may still be syncing. Check before retrying.`
+        : status === 400 ? `${mapped.error} Check the accountId / mailboxId / messageId (take them from the Mail list tools).`
+            : mapped.error;
+    return { error, status, ...details(res.headers, data, meta, status),
+        apiResponse: mapped.error === authError ? null : extractReason(raw) || extractReason(JSON.stringify({ message: meta?.message })) || null,
+    };
+}
+
+/** @param {Headers | undefined} headers @param {{ requestId?: unknown, reqId?: unknown, code?: unknown } | null} data @param {{ statuscode?: unknown, code?: unknown, type?: unknown } | null} meta @param {number} status */
+function details(headers, data, meta, status) {
+    const code = meta?.statuscode ?? meta?.code ?? meta?.type ?? data?.code;
+    return { code: validCode(code) ? code : status, requestId: requestId(headers, data) };
+}
+
+/** @param {unknown} code */
+function validCode(code) {
+    return typeof code === 'number' || (typeof code === 'string' && /^[\w.\\-]{1,120}$/.test(code));
+}
+
+/** @param {Headers | undefined} headers @param {{ requestId?: unknown, reqId?: unknown, code?: unknown } | null} data */
+function requestId(headers, data) {
+    const id = headers?.get?.('x-request-id') || data?.requestId || data?.reqId;
+    if (typeof id !== 'string' || !id.length || id.length > 128) return null;
+    const allowed = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-';
+    for (const char of id) if (!allowed.includes(char)) return null;
+    return id;
 }
 
 /** A database id, never an IMAP name or an RFC Message-ID header. @param {unknown} value */
@@ -30,7 +54,8 @@ function isMailId(value) {
     return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
-/** @param {unknown} m */
+/** @param {unknown} m
+ * @returns {m is Record<string, unknown>} */
 function hasMessageId(m) {
     if (!m || typeof m !== 'object' || ('error' in m && m.error)) return false;
     return isMailId(('databaseId' in m ? m.databaseId : null) ?? ('id' in m ? m.id : null));
@@ -78,7 +103,11 @@ const MAX_BODY_BYTES = 200 * 1024;
  * @param {{ text: () => Promise<string> }} res
  */
 async function readJsonSafe(res) {
-    const text = await res.text().catch(() => '');
+    return parseBody(await res.text().catch(() => ''));
+}
+
+/** @param {string} text */
+function parseBody(text) {
     try { return JSON.parse(text); } catch { return text; }
 }
 
