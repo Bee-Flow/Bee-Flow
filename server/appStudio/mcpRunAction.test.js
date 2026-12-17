@@ -306,7 +306,10 @@ test('the per-user rate limit: the eleventh live call within a minute is refused
     const eleventh = await run({ kind: 'toast' }, { dryRun: false });
     assert.match(eleventh.error, /Too many app_run_action calls/);
     assert.match(eleventh.error, /STUDIO_MCP_RUN_ACTION_PER_MINUTE=10/);
-    clock += 61_000;
+    assert.equal(eleventh.retryAfterSecs, 60);
+    clock += 42_500;
+    assert.equal((await run({ kind: 'toast' }, { dryRun: false })).retryAfterSecs, 18);
+    clock += 17_500;
     assert.equal((await run({ kind: 'toast' }, { dryRun: false })).ok, true, 'the window moves on');
     assert.equal(takeRunBudget('someone_else', clock, 10), true);
 });
@@ -324,6 +327,7 @@ test('the MCP tool list advertises app_run_action with appId required, as a writ
     assert.ok(tool);
     assert.deepEqual(tool.inputSchema.required, ['appId', 'actionId']);
     assert.equal(tool.annotations.readOnlyHint, false);
+    assert.deepEqual(tool.inputSchema.properties.modelPreview.required, ['allowLiveModels', 'maxModelSteps']);
     assert.match(tool.description, /only the app owner/i);
     assert.match(tool.description, /never executed/i);
     assert.match(tool.description, /AI budget/);
@@ -523,6 +527,7 @@ test('budget: fully mocked dry runs are free, an unmocked AI step pays, a live r
     for (let i = 0; i < 3; i += 1) assert.equal((await run({ kind: 'toast' }, {}, OWNER, { limits })).ok, true);
     const fourth = await run({ kind: 'toast' }, {}, OWNER, { limits });
     assert.match(fourth.error, /limit 3 per minute per user, STUDIO_MCP_RUN_ACTION_FREE_PER_MINUTE=3/);
+    assert.equal(fourth.retryAfterSecs, 60);
 });
 
 test('the default free window is 120 calls a minute', async () => {

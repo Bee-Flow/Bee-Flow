@@ -31,7 +31,7 @@
 
 import { createRequire } from 'node:module';
 import {
-    LIMIT_ENV, TEST_MOCK_KINDS, isObject, limitText, readScope, resetRunWindows, runLimits, takeFreeBudget, takeRunBudget, trimValue,
+    LIMIT_ENV, TEST_MOCK_KINDS, isObject, limitText, readScope, resetRunWindows, retryAfterSecs, runLimits, takeFreeBudget, takeRunBudget, trimValue,
 } from './mcpRunActionPolicy.mts';
 import type { Obj, RunScope } from './mcpRunActionPolicy.mts';
 import { newWalkState, outcomeView, walkAction } from './sequenceWalk.mts';
@@ -121,16 +121,18 @@ export async function loadRunTarget(given: RunDeps, appId: string, userId: strin
 }
 
 /** The free window, then (live only) the paid budget. A refusal names the variable. */
-export function takeCallBudgets(deps: RunDeps, userId: string, live: boolean, tool = 'app_run_action'): { error: string } | null {
+export function takeCallBudgets(deps: RunDeps, userId: string, live: boolean, tool = 'app_run_action') {
     const d = withDefaults(deps);
     const limits = { ...runLimits(), ...d.limits() };
-    if (!d.takeFreeBudget(userId, d.now())) {
-        return { error: `Too many ${tool} calls (limit ${limits.freePerMinute} per minute per user, ${limitText(limits, 'freePerMinute')}), mocked or not. Wait a minute and run fewer.` };
-    }
-    if (live && !d.takeBudget(userId, d.now())) {
-        return { error: `Too many ${tool} calls (limit ${limits.perMinute} per minute per user, ${limitText(limits, 'perMinute')}). Wait a minute and run fewer.` };
-    }
-    return null;
+    const now = d.now();
+    const free = !d.takeFreeBudget(userId, now);
+    if (!free && (!live || d.takeBudget(userId, now))) return null;
+    const key = free ? 'freePerMinute' : 'perMinute';
+    const wait = retryAfterSecs(userId, now, free);
+    return {
+        error: `Too many ${tool} calls (limit ${limits[key]} per minute per user, ${limitText(limits, key)}). Retry after ${wait} s.`,
+        code: 'rate_limited', retryAfterSecs: wait,
+    };
 }
 
 function versionMismatch(app: App, expect: unknown): { error: string; _fixHint: string } | null {
@@ -178,12 +180,12 @@ export async function runAction(args: unknown, userId: string, given: RunDeps = 
     const mock = checkMock(parsed.mock, action, { resolveCallee: (id) => ownAction(actions, id), rootId: actionId, ...(test ? { kinds: TEST_MOCK_KINDS } : {}) });
     if ('error' in mock) return mock;
 
-    const refused = takeCallBudgets(given, userId, !dryRun);
+    const refused = takeCallBudgets(given, userId, !dryRun || !!test?.modelSteps);
     if (refused) return refused;
 
     if (test) {
-        const opts = { actionId, userId, dryRun: true, test: true, scope, mock: mock.mock, chargeUpFront: false };
-        return startTestJob({ target, action, opts, given: test.given, deps: given, runOnce });
+        const opts = { actionId, userId, dryRun: true, test: !test.modelSteps, scope, mock: mock.mock, chargeUpFront: !!test.modelSteps };
+        return startTestJob({ target, action, opts, given: test.given, modelSteps: test.modelSteps, deps: withDefaults(given), runOnce });
     }
     const bg = readRunOptions(action);
     let lock: { store: ActionRunStore; id: string } | null = null;

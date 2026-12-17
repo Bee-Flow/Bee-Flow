@@ -7,7 +7,7 @@
 
 import {
     MAX_LOOP_ITERATIONS, MAX_REPORT_STEPS, RECORD_WRITES,
-    decideStep, isObject, limitText, short, testAnswerOf,
+    decideStep, isObject, limitText, retryAfterSecs, short, testAnswerOf,
 } from './mcpRunActionPolicy.mts';
 import type { Obj, RunLimits, RunScope, Step } from './mcpRunActionPolicy.mts';
 import type { Decision, StepEndEvent, StepEvent, StepResult, WalkHost, WalkState } from './sequenceWalk.mts';
@@ -53,6 +53,8 @@ export type RunDeps = {
     limits: () => Partial<RunLimits>;
     /** The run table (a live run of a background action with a lockKey takes its lock); default actionRunStore(). */
     actionRuns?: () => import('../stores/studioAppData/actionRuns.mts').ActionRunStore;
+    /** Same per-step admission as a background click for an opted-in model preview. */
+    previewBudgets?: import('./backgroundRunParts.mts').RunnerDeps['budgetsFor'];
     /** The run log (runLog/recorder.mts); absent: the run is not logged (defaultDeps sets it). */
     runLog?: () => import('../stores/studioAppData/runLogStore.mts').RunLogStore;
 };
@@ -286,12 +288,13 @@ function needsMock(f: StepEvent): StepResult {
 
 function rateLimitedStep(run: Run, f: StepEvent): StepResult {
     const { limits, opts } = run;
+    const wait = retryAfterSecs(opts.userId, run.deps.now());
     const why = f.kind === 'code'
         ? 'is local code. Wait for the next run window and try again.'
         : 'is not mocked and would call the model; mock it to run for free.';
     return {
         ok: false, code: 'rate_limited', retryable: false,
-        error: `Too many ${opts.tool || 'app_run_action'} calls (limit ${limits.perMinute} per minute per user, ${limitText(limits, 'perMinute')}). ${f.path} (${f.kind}) ${why}`,
+        error: `Too many ${opts.tool || 'app_run_action'} calls (limit ${limits.perMinute} per minute per user, ${limitText(limits, 'perMinute')}). Retry after ${wait} s. ${f.path} (${f.kind}) ${why}`,
     };
 }
 

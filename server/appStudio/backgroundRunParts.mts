@@ -88,6 +88,8 @@ export type JobView = {
         stepIndex: number | null; kind: string | null; executed: number; message: string | null; loop: { index: number; count: number } | null; waiting: string | null;
         /** A run on hold for an approval: who decides (await_approval). */
         waitingFor?: Obj;
+        /** Aggregate source counters for a detached model preview. */
+        coverage?: Obj;
         retryAt?: number;
         /** What the running AI step does now: searching a table, or writing its answer (aiTableLookup.mts). */
         activity?: AiActivity | null;

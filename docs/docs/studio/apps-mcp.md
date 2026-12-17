@@ -121,6 +121,50 @@ no one: a run's actor is a kind (`owner`, `user`, `visitor`, `system`), `isYou` 
 reference that is stable within the app. No values, results or prompts are kept. Runs are
 kept for `STUDIO_APP_RUN_RETENTION_DAYS` (default 30).
 
+### Testing a long sequence
+
+The app owner can start a detached run with `app_run_action`. Both modes use the server's
+background time and step limits. The per-request model timeout and normal budgets still
+apply. A full MCP rate window returns `retryAfterSecs` on admission.
+
+Use `testJob: "start"` with `dryRun: true` for an **isolated test**. Pass sample rows in
+`given`, grouped by table, and mock models and integrations by step path. A test copy
+lets later steps read earlier writes. Its rows are restored afterwards. An unavailable
+copy stops the test.
+
+Only with the owner's explicit approval to send real data to the configured model and
+spend the owner's AI budget, use a **read-only model preview**. Replace the IDs and
+version below with the saved draft's values.
+
+```json
+{
+  "appId": "<app-id>",
+  "actionId": "<sequence-id>",
+  "testJob": "start",
+  "dryRun": true,
+  "expectVersion": 7,
+  "modelPreview": { "allowLiveModels": true, "maxModelSteps": 2 }
+}
+```
+
+Omit `given` and `mock`. The preview reads the owner's rows and stored files, skips
+writes and mail, and refuses web tools, knowledge bases, datasets and external integrations.
+Pending mailbox attachments stay unresolved. The allowance of 1–50 AI step attempts
+includes step retries. A single attempt may make several provider requests. Planning
+source batches consumes no model attempts.
+
+Poll with the same app and action IDs, `testJob: "status"` and the returned `jobId`.
+Use `testJob: "cancel"` to stop before the next step. A running provider request may
+still finish. The job tracks counts and error codes without retaining inputs or answers.
+
+To check source coverage, use `sourceBatches: true` on a planning step and
+`sourceReport: true` on the AI steps that process those groups. Read `progress.coverage`
+during a preview and `summary.coverage` afterwards. A group counts as verified when a
+complete report for the matching sources confirms a model call. The same selection
+planned twice needs two reports. Check `incomplete`, `batchesUnverified`, `plannedOmissions`
+and `missingReports` even after a successful run. Coverage measures the inputs delivered
+to the model. Review the answer separately for accuracy.
+
 ## Access control
 
 Four independent gates, all of which must pass:

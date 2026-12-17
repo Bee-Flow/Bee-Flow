@@ -105,7 +105,9 @@ const PAUSE_ORPHANED = 'The run was on hold for someone whose account no longer 
 export const SERVER_RUN_ORIGINS: readonly string[] = Object.freeze(['background', 'trigger']);
 /** One isolated test walker per app, in addition to the test twin's own lease. */
 export const TEST_JOB_LOCK = 'studio:isolated-test';
-const TEST_JOB = `origin = 'test' AND dry_run = TRUE AND lock_key = '${TEST_JOB_LOCK}'`;
+export const PREVIEW_JOB_LOCK = 'studio:model-preview';
+const TEST_JOB = `dry_run = TRUE AND ((origin = 'test' AND lock_key = '${TEST_JOB_LOCK}')
+    OR (origin = 'mcp' AND lock_key = '${PREVIEW_JOB_LOCK}'))`;
 const SERVER_RUN = `(origin IN ('background', 'trigger') OR (${TEST_JOB}))`;
 /** A row that holds its lockKey: running, or on hold. */
 const HOLDS_LOCK = `status IN ('running', 'paused')`;
