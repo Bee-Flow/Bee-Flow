@@ -71,8 +71,9 @@ test('a scan without an OS package result is refused, so an OS the scanner does 
     assert.throws(() => inspectContainer(blind, image, []), /no OS package result/);
 });
 
+const { accepted } = JSON.parse(readFileSync(new URL('../.github/security/container-exceptions.json', import.meta.url), 'utf8'));
+
 test('the December dpkg and SQLite reviews require the exact runtime, package and Debian status', () => {
-    const { accepted } = JSON.parse(readFileSync(new URL('../.github/security/container-exceptions.json', import.meta.url), 'utf8'));
     const reviews = accepted.filter(e => e.reviewedAt === '2026-12-17' && ['dpkg', 'sqlite3'].includes(e.debianTracker?.source));
     for (const id of ['CVE-2026-91094', 'CVE-2026-119586', 'CVE-2026-119374', 'CVE-2026-119379']) {
         const dpkg = id === 'CVE-2026-91094';
@@ -94,4 +95,19 @@ test('the December dpkg and SQLite reviews require the exact runtime, package an
             assert.equal(check(mismatch), 1, id);
         }
     }
+});
+
+test('the Noble feed discrepancy only covers the patched browser packages for one week', () => {
+    const ref = image.replace('/guard@', '/pwt-runner@');
+    const check = (version, date = '2026-12-17', runtimeVerified = true) => {
+        const findings = ['login', 'passwd'].map(PkgName => ({ Severity: 'HIGH', VulnerabilityID: 'CVE-2026-150246', PkgName, InstalledVersion: version }));
+        const scan = { ...report, ArtifactName: ref, Metadata: { ImageConfig: { config: { User: 'pwuser' } } },
+            Results: [{ Class: 'os-pkgs', Vulnerabilities: findings }] };
+        return inspectContainer(scan, ref, accepted, date, { runtimeVerified }).unreviewed;
+    };
+    const patched = '1:4.13+dfsg1-4ubuntu3.4';
+    assert.equal(check(patched), 0);
+    assert.equal(check('1:4.13+dfsg1-4ubuntu3.2'), 2);
+    assert.equal(check(patched, '2026-12-25'), 2);
+    assert.equal(check(patched, '2026-12-17', false), 2);
 });

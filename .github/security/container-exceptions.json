@@ -1484,6 +1484,29 @@
       "references": [
         "https://security-tracker.debian.org/tracker/CVE-2026-119379"
       ]
+    },
+    {
+      "images": [
+        "pwt-runner"
+      ],
+      "reviewedAt": "2026-12-17",
+      "expires": "2026-12-24",
+      "requiredUser": "pwuser",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-150246",
+      "packages": [
+        "login",
+        "passwd"
+      ],
+      "versions": [
+        "1:4.13+dfsg1-4ubuntu3.4"
+      ],
+      "reason": "Ubuntu USN-9867-1 and the Noble CVE tracker mark this exact build as fixed. Trivy DB 2026-12-17 07:10 UTC still reports it as affected without a fixed version. Review expires in seven days to allow the scanner feed to catch up.",
+      "reachability": "Both packages are upgraded during the build. The runtime check verifies both installed versions against the Ubuntu fix and requires the unprivileged pwuser. The runner launches Playwright and does not provide an account management API.",
+      "references": [
+        "https://ubuntu.com/security/notices/USN-9867-1",
+        "https://ubuntu.com/security/CVE-2026-150246"
+      ]
     }
   ]
 }
