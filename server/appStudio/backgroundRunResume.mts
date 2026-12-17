@@ -15,7 +15,8 @@
 
 import { resumedWalkState } from './sequenceWalk.mts';
 import { ownAction } from './actionCalls.mts';
-import { readPausedRecord, resumeOutcome, unknownStepKind } from './backgroundRunDurable.mts';
+import { resumeOutcome, unknownStepKind } from './backgroundRunDurable.mts';
+import { readRunState } from './backgroundRunCheckpointState.mts';
 import type { PausedRecord, ResumeBy } from './backgroundRunDurable.mts';
 import { resumeTokenMatches } from './runPause.mts';
 import { effectKey, isShuttingDown, launch, newJob, running } from './backgroundRunJob.mts';
@@ -104,7 +105,7 @@ export async function resumeBackgroundRun(runId: string, how: ResumeBy, given: P
     const peek = await store.pausedStateOf(row.id, row.resumeSeq);
     if (!peek) return ALREADY;
     if (how.by === 'checkpoint' && !withinRecoveryWindow(row, peek)) return NOT_FOUND;
-    return claimAndLaunch(row, how, readPausedRecord(peek), deps);
+    return claimAndLaunch(row, how, await readRunState(peek), deps);
 }
 
 async function claimAndLaunch(row: ActionRunRow, how: ResumeBy, before: PausedRecord | null, deps: RunnerDeps): Promise<ResumeResult> {
@@ -113,7 +114,7 @@ async function claimAndLaunch(row: ActionRunRow, how: ResumeBy, before: PausedRe
     const claimed = await store.claimResume(row.id, row.resumeSeq, deps.instanceId);
     if (!claimed) return ALREADY;
     // From here the row is `running` and this process owns it.
-    const record = readPausedRecord(claimed.state);
+    const record = await readRunState(claimed.state);
     const job = ctx?.ok && record ? resumedJob(claimed.row, record, how, ctx.input, deps) : null;
     if (!job) return endUnresumed(claimed.row, ctx && !ctx.ok ? ctx : null, record, deps);
     launch(job);

@@ -147,3 +147,58 @@ test('the pause policy expires recovery state and never replays an old receipt',
     assert.equal(await store.pausedStateOf(row.id, 0), null);
     assert.equal(s.executed.length, 1);
 });
+
+test('a large source list and acknowledged result survive a restart within the original row budget', async () => {
+    const source = items(100).map((item) => ({ ...item, text: 'sample 💡 '.repeat(300) }));
+    const first = recoverable([{ kind: 'ai_generate', prompt: 'Summarize', resultVar: 'summary' }, create('next')]);
+    s.execute = async () => {
+        setShuttingDown(true);
+        return { ok: true, result: { count: source.length, text: 'a'.repeat(30_000) } };
+    };
+    const row = await startAndSettle(first, { scope: { formValues: { id: 'group' }, vars: { source } } });
+    assert.equal(row.waitKind, 'checkpoint');
+    const state = await store.pausedStateOf(row.id, 0);
+    assert.equal(state.v, 2);
+    assert.equal(state.checkpoint, 'saved');
+    assert.equal(state.recoveryMaxMs, s.limits.maxPauseMs);
+    assert.ok(state.bytes > s.limits.pauseStateMaxBytes);
+    assert.ok(Buffer.byteLength(JSON.stringify(state)) <= s.limits.pauseStateMaxBytes);
+    assert.equal(JSON.stringify(BG.toJobView(row)).includes(state.gzip), false);
+    BG._resetForTests();
+    s.execute = async (_app, _model, step, ctx) => {
+        assert.equal(step.tableId, 'next');
+        assert.deepEqual(ctx.vars.source, source);
+        assert.equal(ctx.vars.summary.text.length, 30_000);
+        return { ok: true, result: 1 };
+    };
+    assert.ok((await resume(row)).ok);
+    await BG._settled(row.id);
+    assert.equal((await store.getRunById(row.id)).status, 'success');
+    assert.equal(s.executed.length, 2);
+    const stored = await pg.query('SELECT paused_state FROM studio_app_action_runs WHERE id = $1', [row.id]);
+    assert.equal(stored.rows[0].paused_state, null);
+});
+
+test('a corrupt packed receipt cannot replay the step or dispatch the next one', async () => {
+    s.execute = async () => { setShuttingDown(true); return { ok: true, result: 'private'.repeat(50_000) }; };
+    const row = await startAndSettle(recoverable([create('first'), create('after')]));
+    assert.equal(row.waitKind, 'checkpoint');
+    BG._resetForTests();
+    await pg.query("UPDATE studio_app_action_runs SET paused_state = jsonb_set(paused_state, '{bytes}', '12') WHERE id = $1", [row.id]);
+    assert.equal((await resume(row)).code, 'resume_refused');
+    assert.equal((await store.getRunById(row.id)).errorCode, 'resume_lost');
+    assert.equal(s.executed.length, 1);
+});
+
+test('the expansion ceiling refuses excessive input before work and leaves excessive replies for review', async () => {
+    const large = 'a'.repeat(4 * 1024 * 1024);
+    const action = recoverable([create('first'), create('next')]);
+    const refused = await startAndSettle(action, { scope: { formValues: { id: 'large' }, vars: { large } } });
+    assert.equal(refused.errorCode, 'pause_state_too_large');
+    assert.equal(s.executed.length, 0);
+    s.execute = async () => ({ ok: true, result: large });
+    const row = await startAndSettle(action);
+    assert.equal(row.waitKind, 'checkpoint_review');
+    assert.equal((await resume(row)).code, 'wait_mismatch');
+    assert.equal(s.executed.length, 1);
+});

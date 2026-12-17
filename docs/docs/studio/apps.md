@@ -235,10 +235,10 @@ leave or close the page; when you come back the run is shown again.
   can have 3 runs of an app going at once (20 per app). Every AI call has a time-out
   (120 seconds) with one retry. On self-hosted these are environment variables
   (`STUDIO_APP_BACKGROUND_*`, `STUDIO_AI_CALL_TIMEOUT_MS`, see `server/.env.example`).
-- **Restarts**: when the server restarts during a run, the run ends as *interrupted*.
-  It does not continue by itself, because its steps may already have written rows or
-  sent mail; start it again when that is safe. A run that is *waiting* (a long wait or an
-  approval) is on hold, not running, and goes on by itself.
+- **Restarts** normally interrupt an active run. Check for completed writes before starting
+  again. For a signed-in background sequence with a stable operation key, see
+  [Recovering a background run](./apps-server-runs.md#recovering-a-background-run).
+  A run waiting for a timer or approval continues when its condition is met.
 
 Results and variables of a finished run are kept for 24 hours, the run itself for 30
 days.
