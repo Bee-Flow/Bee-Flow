@@ -43,9 +43,11 @@ export const NEXTCLOUD: Record<string, IntegrationFacts> = {
         g('board', 'nextcloud_deck_create_stack', 'nextcloud_deck_update_stack', 'nextcloud_deck_delete_stack'),
     ], 'deck.', ['nextcloud-tasks', 'nextcloud-talk', 'youtrack']),
     'nextcloud-mail': nc('NEXTCLOUD_MAIL_TOOLS', [
-        g('read', 'nextcloud_mail_list_accounts', 'nextcloud_mail_list_mailboxes', 'nextcloud_mail_search', 'nextcloud_mail_read', 'nextcloud_mail_read_attachment'),
-        g('send', 'nextcloud_mail_send'),
-        g('sort', 'nextcloud_mail_set_flags', 'nextcloud_mail_move', 'nextcloud_mail_save_attachment'),
+        g('read', 'nextcloud_mail_list_accounts', 'nextcloud_mail_list_mailboxes', 'nextcloud_mail_search', 'nextcloud_mail_read', 'nextcloud_mail_read_attachment', 'nextcloud_mail_thread', 'nextcloud_mail_stats'),
+        g('send', 'nextcloud_mail_send', 'nextcloud_mail_draft'),
+        g('sort', 'nextcloud_mail_set_flags', 'nextcloud_mail_move', 'nextcloud_mail_save_attachment',
+            'nextcloud_mail_create_folder', 'nextcloud_mail_folder', 'nextcloud_mail_bulk', 'nextcloud_mail_undo',
+            'nextcloud_mail_label', 'nextcloud_mail_tag', 'nextcloud_mail_sieve', 'nextcloud_mail_copy'),
     ], null, ['nextcloud-contacts', 'nextcloud', 'gmail', 'outlook']),
     'nextcloud-notifications': nc('NEXTCLOUD_NOTIFICATIONS_TOOLS', [
         g('read', 'nextcloud_notifications_list'),

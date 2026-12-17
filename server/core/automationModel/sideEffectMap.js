@@ -24,9 +24,7 @@
  */
 // @typecheck
 const READ_ONLY = new Set([
-    // Gmail
     'gmail_search', 'gmail_read', 'gmail_read_attachment', 'gmail_list_labels', 'gmail_read_many',
-    // Calendar
     'calendar_list_events', 'calendar_search_events', 'calendar_get_event',
     // Drive / Docs / Sheets / Slides
     'drive_search', 'drive_list_files', 'drive_list_recent', 'drive_get_file', 'drive_get_content', 'drive_read_file',
@@ -144,6 +142,7 @@ const READ_ONLY = new Set([
     // Nextcloud Mail (read-only)
     'nextcloud_mail_list_accounts', 'nextcloud_mail_list_mailboxes',
     'nextcloud_mail_search', 'nextcloud_mail_read', 'nextcloud_mail_read_attachment',
+    'nextcloud_mail_stats', 'nextcloud_mail_thread',
     // Webpages (read-only)
     'webpages_list', 'webpage_db_schema', 'webpage_db_query', 'webpage_file_read',
 ]);
@@ -241,6 +240,7 @@ const SIDE_EFFECTS = new Set([
     'nextcloud_convert_file',
     // Nextcloud Mail / Notifications / Status
     'nextcloud_mail_save_attachment', 'nextcloud_mail_send', 'nextcloud_mail_set_flags', 'nextcloud_mail_move',
+    'nextcloud_mail_create_folder', 'nextcloud_mail_folder', 'nextcloud_mail_bulk', 'nextcloud_mail_undo', 'nextcloud_mail_draft', 'nextcloud_mail_sieve', 'nextcloud_mail_copy', 'nextcloud_mail_label', 'nextcloud_mail_tag',
     'nextcloud_notifications_dismiss', 'nextcloud_notifications_dismiss_all', 'nextcloud_notifications_send',
     'nextcloud_status_set', 'nextcloud_status_clear', 'nextcloud_status_set_predefined',
     // n8n (writes / executions)

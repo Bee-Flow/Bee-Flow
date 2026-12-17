@@ -26,7 +26,25 @@ Read, draft and send mail through the [Nextcloud Mail app](https://apps.nextclou
 | `nextcloud_mail_send` | Send a draft (or a freshly composed message). |
 | `nextcloud_mail_set_flags` | Mark a message read/unread, flagged/unflagged, or junk. |
 | `nextcloud_mail_save_attachment` | Save an email attachment directly to a folder in Nextcloud Files (no download/re-upload — handled server-side by the Mail app). |
-| `nextcloud_mail_move` | Move to another folder. |
+| `nextcloud_mail_move` | Move to another folder. Move to Trash for soft deletion, then move out of Trash to restore. |
+| `nextcloud_mail_create_folder`, `nextcloud_mail_folder` | Create, rename, move or delete a folder. Use the full path with the mailbox delimiter. Deleting a folder can remove all its contents. |
+| `nextcloud_mail_stats` | Get mailbox totals and count matching cached messages by sender. |
+| `nextcloud_mail_bulk`, `nextcloud_mail_undo` | Preview and execute moves or read/star flag changes. Reverse eligible changes. |
+| `nextcloud_mail_thread` | Read conversation bodies, up to ten at a time. Continue with `nextOffset`. |
+| `nextcloud_mail_draft` | Save an unsent local draft. Updating by draft ID replaces the entire draft, including recipients and attachments. Use for text drafts without attachments. |
+| `nextcloud_mail_copy` | Save a complete .eml copy in a Nextcloud Files folder. Mail has no mailbox-to-mailbox copy route. |
+| `nextcloud_mail_tag`, `nextcloud_mail_label` | Manage tag definitions and apply or remove a tag by IMAP label. |
+| `nextcloud_mail_sieve` | Read or replace the entire active filter script on a Sieve-enabled account. Review and retain the previous script before replacing it. |
+
+## Organising a large mailbox
+
+1. List mailboxes and pick the numeric source and destination IDs. For recent changes refresh the mailbox with an unfiltered search first. Statistics and batches use the Mail cache.
+2. Ask for statistics with an optional search query. Bee Flow scans up to 50 pages of 100 messages and returns the top 100 senders per window. Pass `nextCursor` as `cursor` for another window. Ordinary search accepts the same parameter and uses Mail's strict timestamp cursor. Messages sharing the boundary second can be skipped in ordinary search. Batches and statistics overlap that second and reject ambiguous full pages.
+3. Preview a batch with `mailboxId`, `action` and an optional `query`. Omitting the query selects the whole window. Use `destMailboxId` for moves or a boolean `value` for `seen` and `flagged`. Review the counts and senders. A batch spans up to ten pages.
+4. Repeat the same arguments with `dryRun: false` and the preview's `planId`. A changed selection requires a new preview. Bee Flow issues up to four concurrent writes. After 45 seconds or four failures it stops starting new groups. Check `changed`, `failures` and `skipped` before continuing. On partial failure preview the same window again. After success use the preview's next cursor.
+5. For undo supply the original mailbox IDs and `undoToken` on the same server process within 15 minutes. Only the last 128 receipts are retained. Moves require a complete destination scan within 50 pages and a unique new Message-ID and timestamp match. Check `undoCandidates` against `changed`. Missing or ambiguous matches stop undo. A worker restart loses receipts.
+
+The server logs the operation, user, mailbox IDs when supplied, outcome and batch counts. It omits message content, queries, scripts and undo tokens. Global tag management and draft replacement are unavailable under a selected-account scope. Files copies also require access to the destination folder.
 
 ## Checking recent mail
 
@@ -57,7 +75,19 @@ POST /index.php/apps/mail/api/messages/{id}/attachment/{attachmentId}
 POST /index.php/apps/mail/api/outbox
 POST /index.php/apps/mail/api/outbox/{id}
 PUT  /index.php/apps/mail/api/messages/{id}/flags
-POST /index.php/apps/mail/api/messages/{id}/move
+POST /index.php/apps/mail/api/messages/{id}/move   (body field destFolderId)
+POST /index.php/apps/mail/api/messages/{id}/file
+GET  /index.php/apps/mail/api/messages/{id}/thread
+GET  /index.php/apps/mail/api/mailboxes/{id}/stats
+POST /index.php/apps/mail/api/mailboxes
+PATCH, DELETE /index.php/apps/mail/api/mailboxes/{id}
+POST /index.php/apps/mail/api/drafts
+PUT  /index.php/apps/mail/api/drafts/{id}
+POST /index.php/apps/mail/api/tags
+PUT  /index.php/apps/mail/api/tags/{id}
+DELETE /index.php/apps/mail/api/tags/{accountId}/delete/{id}
+PUT, DELETE /index.php/apps/mail/api/messages/{id}/tags/{imapLabel}
+GET, PUT /index.php/apps/mail/api/sieve/active/{accountId}
 ```
 
 ## Privacy Shield
@@ -65,6 +95,8 @@ POST /index.php/apps/mail/api/messages/{id}/move
 Email bodies and attachments pulled via these tools go through the Privacy Shield before reaching the model. With Strict mode, recipient names and addresses are redacted; the assistant still works in placeholder-space and your screen un-redacts.
 
 ## Common errors
+
+HTTP errors include the status, provider code when available, request ID when supplied and a short API reason. Authentication failures and server errors omit the response body. Use the request ID to correlate with Nextcloud logs.
 
 | Error | Cause | Fix |
 |-------|-------|-----|

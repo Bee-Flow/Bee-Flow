@@ -63,6 +63,9 @@ function mailRunDraftIsDirect(toolName, toolsConfig) {
  * @param {string} toolName
  */
 function confirmForTool(toolName, toolsConfig, { legacyDefault = 'direct', mailTrigger = false, unattended = false } = {}) {
+    // These tools can delete folders or tags, change many messages or
+    // redirect future mail. A model-provided confirm flag cannot grant consent.
+    if (['nextcloud_mail_folder', 'nextcloud_mail_tag', 'nextcloud_mail_sieve', 'nextcloud_mail_bulk', 'nextcloud_mail_undo'].includes(toolName)) return 'ask';
     const effect = effectOf(toolName);          // sideEffectMap — no registry involved
     if (effect === 'reads') return 'direct';
     if (effect === 'sends') return mailTrigger && replyInThreadIsDirect(toolName, toolsConfig) ? 'direct' : 'ask';

@@ -183,15 +183,20 @@ test('a draft that came back short of an attachment is deleted, not sent', async
 });
 
 test('sendMail stops at a failed or id-less draft', async () => {
-    assert.deepEqual(await sendMail(SEND, fakeCtx([{ status: 401, body: '' }]).ctx), { error: 'Nextcloud is not connected.' });
-    assert.deepEqual(await sendMail(SEND, fakeCtx([{ status: 500, body: { message: 'boom' } }]).ctx), { error: 'Mail draft failed (500)', detail: { message: 'boom' } });
-    assert.deepEqual(await sendMail(SEND, fakeCtx([{ status: 200, body: {} }]).ctx), { error: 'Mail draft created but no outbox id returned', detail: {} });
+    assert.deepEqual(await sendMail(SEND, fakeCtx([{ status: 401, body: '' }]).ctx), { error: 'Nextcloud is not connected.', status: 401, code: 401, requestId: null, apiResponse: null });
+    const failure = await sendMail(SEND, fakeCtx([{ status: 500, body: { message: 'boom' } }]).ctx);
+    assert.equal(failure.status, 500);
+    assert.ok(!JSON.stringify(failure).includes('boom'));
+    assert.deepEqual(await sendMail(SEND, fakeCtx([{ status: 200, body: {} }]).ctx), { error: 'Mail draft created but no outbox id returned' });
     assert.deepEqual(await sendMail({ accountId: 1, to: 'a@example.test' }, fakeCtx([]).ctx), { error: 'accountId, to, subject, and body are required' });
 });
 
 test('sendMail reports a failed dispatch with the outbox id', async () => {
     const { ctx } = fakeCtx([{ status: 201, body: { data: { id: 7 } } }, { status: 503, body: 'busy' }]);
-    assert.deepEqual(await sendMail(SEND, ctx), { error: 'Mail send failed (503)', detail: 'busy', outboxId: 7 });
+    const failure = await sendMail(SEND, ctx);
+    assert.equal(failure.status, 503);
+    assert.equal(failure.outboxId, 7);
+    assert.equal(failure.apiResponse, null);
 });
 
 test('readMailAttachment returns a text attachment as UTF-8 and refuses a binary one', async () => {

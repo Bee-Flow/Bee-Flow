@@ -218,7 +218,7 @@ const OUTPUT_SCHEMAS_NEXTCLOUD_GROUPWARE = {
         sample: { count: 2, mailboxes: [{ id: 3, name: 'INBOX', displayName: 'Inbox', unreadMessages: 4, specialRole: 'inbox' }, { id: 4, name: 'Archive', displayName: 'Archive', unreadMessages: 0, specialRole: 'archive' }] },
     },
     nextcloud_mail_search: {
-        shape: { mailboxId: 'integer', count: 'integer', messages: `array of ${MAIL_SUMMARY}` },
+        shape: { mailboxId: 'integer', count: 'integer', nextCursor: 'integer|undefined', messages: `array of ${MAIL_SUMMARY}` },
         sample: { mailboxId: 3, count: 1, messages: [SAMPLE_MAIL] },
         echo: { mailboxId: 'mailboxId' },
     },
@@ -247,6 +247,33 @@ const OUTPUT_SCHEMAS_NEXTCLOUD_GROUPWARE = {
         sample: { success: true, messageId: 1201, destMailboxId: 4 },
         echo: { messageId: 'messageId', destMailboxId: 'destMailboxId' },
     },
+
+    nextcloud_mail_stats: {
+        shape: { mailbox: 'object', count: 'integer', unread: 'integer', distinctSenders: 'integer', senders: 'array of { sender, count }', nextCursor: 'integer|null' },
+        sample: { mailbox: { messages: 1 }, count: 1, unread: 0, distinctSenders: 1, senders: [{ sender: 'bob@example.com', count: 1 }], nextCursor: null },
+    },
+    nextcloud_mail_bulk: {
+        shape: { planId: 'string|undefined', nextCursor: 'integer|null|undefined', count: 'integer|undefined', senders: 'array|undefined', changed: 'integer|undefined', failures: 'array|undefined', undoToken: 'string|null|undefined' },
+        sample: { planId: 'preview', count: 1, senders: [{ sender: 'bob@example.com', count: 1 }] },
+    },
+    nextcloud_mail_undo: {
+        shape: { success: 'boolean', changed: 'integer', failures: 'array', skipped: 'integer' },
+        sample: { success: true, changed: 1, failures: [], skipped: 0 },
+    },
+    nextcloud_mail_thread: {
+        shape: { total: 'integer', messages: 'array of message bodies', nextOffset: 'integer|null' },
+        sample: { total: 1, messages: [{ id: 1201, body: 'Hello' }], nextOffset: null },
+    },
+    nextcloud_mail_draft: {
+        shape: { success: 'boolean', draftId: 'integer' },
+        sample: { success: true, draftId: 31 },
+    },
+    nextcloud_mail_folder: { shape: { success: 'boolean', data: 'object|array|null' }, sample: { success: true, data: [] } },
+    nextcloud_mail_create_folder: { shape: { success: 'boolean', data: 'object|array|null' }, sample: { success: true, data: { databaseId: 5, name: 'Receipts' } } },
+    nextcloud_mail_label: { shape: { success: 'boolean', data: 'object|array|null' }, sample: { success: true, data: [] } },
+    nextcloud_mail_tag: { shape: { success: 'boolean', data: 'object|array|null' }, sample: { success: true, data: { id: 9, imapLabel: 'Receipts' } } },
+    nextcloud_mail_sieve: { shape: { success: 'boolean', data: 'object|array|null' }, sample: { success: true, data: { script: 'keep;' } } },
+    nextcloud_mail_copy: { shape: { success: 'boolean', data: 'object|array|null' }, sample: { success: true, data: [] } },
 
     // ── Notes ─────────────────────────────────────────────────────
     nextcloud_notes_list: {

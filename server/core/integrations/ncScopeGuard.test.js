@@ -674,6 +674,11 @@ test('mail: move is checked at BOTH ends', async () => {
 
     assert.ok((await guard.checkToolCall({ toolName: 'nextcloud_mail_move', toolArgs: { messageId: 500, destMailboxId: 99 }, userId: USER }))?.nc_scope_denied,
         'a destination outside the shared accounts is refused');
+    for (const toolName of ['nextcloud_mail_bulk', 'nextcloud_mail_undo']) {
+        for (const toolArgs of [{ mailboxId: 31, destMailboxId: 99 }, { mailboxId: 99, destMailboxId: 31 }]) {
+            assert.ok((await guard.checkToolCall({ toolName, toolArgs, userId: USER }))?.nc_scope_denied);
+        }
+    }
     assert.equal(await guard.checkToolCall({ toolName: 'nextcloud_mail_move', toolArgs: { messageId: 500, destMailboxId: 31 }, userId: USER }), null);
 });
 

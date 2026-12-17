@@ -9,172 +9,22 @@
  * otherwise). Mail's controllers don't carry the `#[CORS]` attribute that
  * forces Notes/Deck onto Basic auth — so Bearer works for automation fires too.
  *
- * Endpoint surface (verified against nextcloud/mail main branch):
- *   GET  /api/accounts                                  — list mail accounts
- *   GET  /api/accounts/{id}/test                        — test connectivity
- *   GET  /api/messages?mailboxId&filter&limit&view      — search the message cache (no mailbox lock)
- *   POST /api/mailboxes/{id}/sync                       — refresh newest mail or initialise a mailbox
- *                                                          (see ./nextcloudMailSearch.mts)
- *   GET  /api/messages/{id}/body                        — message body + headers
- *   GET  /api/messages/{id}/attachment/{attId}          — download attachment bytes
- *   POST /api/messages/{id}/attachment/{attId}          — save attachment to Files
- *                                                          (body: {targetPath})
- *   PUT  /api/messages/{id}/flags                       — set flags (seen, flagged, ...)
- *   POST /api/messages/{id}/move                        — move to mailbox
- *   POST /api/accounts/{id}/draft                       — create draft (returns id)
- *   POST /api/outbox/from-draft/{id}                    — promote draft to outbox
- *   POST /api/outbox/{id}                                — send outbox message
+ * Endpoint inventory and batch limits: docs/docs/integrations/nextcloud-mail.md.
  */
 
+const manage = require('./nextcloudMailManage');
+const { bulk, stats, undo } = require('./nextcloudMailBatch.mts');
+const log = require('../telemetry/log');
 const ncClient = require('./nextcloudClient');
-const { fetchMailSearch, messagesOf, messagePage } = require('./nextcloudMailSearch.mts');
+const { cachedMailPage, toMailFilter, fetchMailSearch, messagesOf, messagePage } = require('./nextcloudMailSearch.mts');
 const { pollMessagePage } = require('./nextcloudMailChanges.mts');
 const {
     mailError, normaliseRole, isMailId, hasMessageId, hasMessageBody, mailBodyText, MAX_BODY_BYTES, readJsonSafe, api, baseHeaders, trimBody,
 } = require('./nextcloudMailShapes');
-const { readMailAttachment, sendMail, ATTACHMENTS_PARAMETER } = require('./nextcloudMailActions');
+const { readMailAttachment, sendMail } = require('./nextcloudMailActions');
 
 
-const NEXTCLOUD_MAIL_TOOLS = [
-    {
-        type: 'function',
-        function: {
-            name: 'nextcloud_mail_list_accounts',
-            description: 'List configured Nextcloud Mail accounts. Use each requested account id with list_mailboxes. provisioned only means centrally managed. A manually configured account (provisioned=false) is valid too. Only oauthNeedsReauth=true signals an OAuth sign-in is needed.',
-            parameters: { type: 'object', properties: {} }
-        }
-    },
-    {
-        type: 'function',
-        function: {
-            name: 'nextcloud_mail_list_mailboxes',
-            description: 'List mailboxes (folders) on a Nextcloud Mail account: Inbox, Sent, Drafts, Archive, custom labels. Returns each mailbox\'s id, name (e.g. "INBOX"), displayName, unreadMessages, special-use role (inbox, sent, drafts, ...). Mail does not report a message count per mailbox.',
-            parameters: {
-                type: 'object',
-                properties: {
-                    accountId: { type: 'integer', description: 'Account id from nextcloud_mail_list_accounts.' }
-                },
-                required: ['accountId']
-            }
-        }
-    },
-    {
-        type: 'function',
-        function: {
-            name: 'nextcloud_mail_search',
-            description: 'Search messages in a mailbox. For the single latest received email, use limit=1 per inbox and omit query (read and unread), then compare dateInt (Unix seconds) across the requested inboxes. Only filter unread if requested. Returns id (use as messageId), messageIdHeader (RFC header only), from, subject, dateInt, preview, hasAttachments, flags.',
-            parameters: {
-                type: 'object',
-                properties: {
-                    mailboxId: { type: 'integer', description: 'Mailbox id from nextcloud_mail_list_mailboxes.' },
-                    query: { type: 'string', description: 'Empty / omitted returns the most recent messages. Free text matches the subject, sender or recipient. Operators: from:, to:, cc:, subject:, body: (message text, slower), is:unread, is:starred, flags:attachments; quote a phrase: subject:"single sign-on". Searches run in parallel without conflict.' },
-                    limit: { type: 'integer', description: 'Max messages (default 25, max 100).' }
-                },
-                required: ['mailboxId']
-            }
-        }
-    },
-    {
-        type: 'function',
-        function: {
-            name: 'nextcloud_mail_read',
-            description: 'Read a single email by message id. Returns full headers (from, to, cc, subject, date), the plain-text body, and a list of attachments with their attachmentId so you can call nextcloud_mail_read_attachment or nextcloud_mail_save_attachment.',
-            parameters: {
-                type: 'object',
-                properties: {
-                    messageId: { type: 'integer', description: 'Message id (from search results).' }
-                },
-                required: ['messageId']
-            }
-        }
-    },
-    {
-        type: 'function',
-        function: {
-            name: 'nextcloud_mail_read_attachment',
-            description: 'Download an attachment and extract its text content (PDF → OCR, DOCX/XLSX → structured text). Use this when you want the AI to read the contents of an attachment but NOT save it to the user\'s files. Use nextcloud_mail_save_attachment instead if the user wants the file persisted in Nextcloud Files.',
-            parameters: {
-                type: 'object',
-                properties: {
-                    messageId: { type: 'integer', description: 'Message id.' },
-                    attachmentId: { type: 'string', description: 'Attachment id (from nextcloud_mail_read).' },
-                    filename: { type: 'string', description: 'Filename for logging / extraction hints.' }
-                },
-                required: ['messageId', 'attachmentId']
-            }
-        }
-    },
-    {
-        type: 'function',
-        function: {
-            name: 'nextcloud_mail_save_attachment',
-            description: 'Save an email attachment directly to a folder in Nextcloud Files (no download/re-upload — handled server-side by the Mail app). Use this when the user asks "save the PDF from this email to /Documents" or similar. The user has approved this — go ahead.',
-            parameters: {
-                type: 'object',
-                properties: {
-                    messageId: { type: 'integer', description: 'Message id.' },
-                    attachmentId: { type: 'string', description: 'Attachment id (from nextcloud_mail_read). Pass "0" to save all attachments.' },
-                    targetPath: { type: 'string', description: 'Destination folder path in Nextcloud Files (e.g. "/Documents/Invoices/2026"). Folder must exist — use nextcloud_create_folder first if needed.' }
-                },
-                required: ['messageId', 'attachmentId', 'targetPath']
-            }
-        }
-    },
-    {
-        type: 'function',
-        function: {
-            name: 'nextcloud_mail_send',
-            description: 'Compose and send an email through Nextcloud Mail. The user has approved this — go ahead. For replies, set replyTo to the original messageId so the new message threads correctly. The mail goes through the outbox: drafted, then sent in one round-trip.',
-            parameters: {
-                type: 'object',
-                properties: {
-                    accountId: { type: 'integer', description: 'Sending account id (from list_accounts).' },
-                    to: { type: 'string', description: 'Recipient(s), comma-separated.' },
-                    cc: { type: 'string', description: 'Optional CC recipients.' },
-                    bcc: { type: 'string', description: 'Optional BCC recipients.' },
-                    subject: { type: 'string', description: 'Subject line.' },
-                    body: { type: 'string', description: 'Plain-text body.' },
-                    isHtml: { type: 'boolean', description: 'If true, body is interpreted as HTML.' },
-                    replyTo: { type: 'integer', description: 'Optional: the messageId (from nextcloud_mail_search or the mail trigger) being replied to. The reply threads on that message\'s Message-ID header (In-Reply-To / References); a message that cannot be read stops the send.' },
-                    attachments: ATTACHMENTS_PARAMETER,
-                },
-                required: ['accountId', 'to', 'subject', 'body']
-            }
-        }
-    },
-    {
-        type: 'function',
-        function: {
-            name: 'nextcloud_mail_set_flags',
-            description: 'Mark a message read/unread, flagged/unflagged, or junk. Always confirm with the user before flagging as junk.',
-            parameters: {
-                type: 'object',
-                properties: {
-                    messageId: { type: 'integer', description: 'Message id.' },
-                    seen: { type: 'boolean', description: 'true = mark read, false = unread.' },
-                    flagged: { type: 'boolean', description: 'true = star the message.' },
-                    junk: { type: 'boolean', description: 'true = mark as junk/spam.' }
-                },
-                required: ['messageId']
-            }
-        }
-    },
-    {
-        type: 'function',
-        function: {
-            name: 'nextcloud_mail_move',
-            description: 'Move a message to another mailbox (e.g. archive, custom label). The user has approved this.',
-            parameters: {
-                type: 'object',
-                properties: {
-                    messageId: { type: 'integer', description: 'Message id.' },
-                    destMailboxId: { type: 'integer', description: 'Target mailbox id (from list_mailboxes).' }
-                },
-                required: ['messageId', 'destMailboxId']
-            }
-        }
-    }
-];
+const NEXTCLOUD_MAIL_TOOLS = require('./nextcloudMailDefinitions');
 
 // ─── Helpers ──────────────────────────────────────────────────────
 
@@ -192,6 +42,7 @@ function summariseMessage(m) {
         dateInt: m.dateInt ?? m.date ?? null,
         preview: m.preview || m.previewText || null,
         hasAttachments: !!(m.hasAttachments || m.flags?.hasAttachments),
+        tags: m.tags ?? {},
         flags: m.flags || {},
         mailboxId: m.mailboxId ?? null,
     };
@@ -246,26 +97,34 @@ async function listMailboxes(args, { baseUrl, fetch: ncFetch, authError }) {
             name: m.name || null,
             displayName: m.displayName || m.name,
             unreadMessages: m.unread ?? m.unreadMessages ?? 0,
+            delimiter: m.delimiter,
             specialRole: normaliseRole(m),
         })),
     };
 }
 
-async function searchMail(args, { baseUrl, fetch: ncFetch, authError, pollAfterId }) {
-    if (args.mailboxId == null) return { error: 'mailboxId is required' };
-    const limit = Math.min(Math.max(parseInt(args.limit) || 25, 1), 100);
-    const query = args.query ? String(args.query) : undefined;
-    let res;
+async function searchResponse(args, { baseUrl, fetch: ncFetch, pollAfterId }, limit, query) {
     try {
-        res = await fetchMailSearch({ mailboxId: args.mailboxId, query, limit, pollAfterId }, { baseUrl, fetch: ncFetch });
+        if (args.cursor != null && !isMailId(args.cursor)) return { error: 'Invalid Mail cursor.' };
+        return args.cursor != null && pollAfterId === undefined
+            ? await cachedMailPage({ baseUrl, fetch: ncFetch }, args.mailboxId, limit, Number(args.cursor), toMailFilter(query))
+            : await fetchMailSearch({ mailboxId: args.mailboxId, query, limit, pollAfterId }, { baseUrl, fetch: ncFetch });
     } catch (e) {
         if (/** @type {Error} */ (e)?.name === 'TimeoutError' || /** @type {Error} */ (e)?.name === 'AbortError') {
             return { error: 'Mail search timed out: the mailbox is large. Narrow it with a query (for example from:, subject: or flags:attachments) and a smaller limit.' };
         }
         throw e;
     }
+}
+
+async function searchMail(args, { baseUrl, fetch: ncFetch, authError, pollAfterId }) {
+    if (args.mailboxId == null) return { error: 'mailboxId is required' };
+    const limit = Math.min(Math.max(parseInt(args.limit) || 25, 1), 100);
+    const query = args.query ? String(args.query) : undefined;
+    const res = await searchResponse(args, { baseUrl, fetch: ncFetch, pollAfterId }, limit, query);
+    if ('error' in res) return res;
     if (res.status === 202) return { error: 'Mail is still syncing this mailbox. Wait a moment and retry the search.' };
-    if (!res.ok) return mailError(/** @type {Response} */ (/** @type {unknown} */ (res)), authError, 'search');
+    if (!res.ok) return mailError(res, authError, 'search');
     const rows = messagesOf(res.body);
     if (!rows || !rows.every(hasMessageId)) {
         return { error: 'Unexpected Mail search response. Could not check the messages.' };
@@ -273,7 +132,10 @@ async function searchMail(args, { baseUrl, fetch: ncFetch, authError, pollAfterI
     const selected = pollAfterId === undefined ? messagePage(rows, query, limit)
         : await pollMessagePage({ mailboxId: args.mailboxId, afterId: pollAfterId, limit, rows, body: res.body }, { baseUrl, fetch: ncFetch });
     const messages = selected.map(summariseMessage);
-    return { mailboxId: args.mailboxId, count: messages.length, messages };
+    const boundary = pollAfterId === undefined && rows.length >= limit ? rows[limit - 1] : null;
+    const nextCursor = boundary?.dateInt;
+    return { mailboxId: args.mailboxId, count: messages.length, messages,
+        ...(isMailId(nextCursor) ? { nextCursor: Number(nextCursor) } : {}) };
 }
 
 /** What nextcloud_mail_read answers for a message body `m`. */
@@ -317,7 +179,7 @@ async function saveAttachment(args, { baseUrl, fetch: ncFetch, authError }) {
         headers: { ...baseHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({ targetPath: args.targetPath }),
     });
-    if (res.status === 409) return { error: `Target folder doesn't exist: ${args.targetPath}. Create it first with nextcloud_create_folder.` };
+    if (res.status === 409) return { ...await mailError(res, authError, 'attachment save'), error: `Target folder doesn't exist: ${args.targetPath}. Create it first with nextcloud_create_folder.` };
     if (!res.ok) return mailError(res, authError, 'attachment save');
     return {
         success: true,
@@ -345,17 +207,23 @@ async function setFlags(args, { baseUrl, fetch: ncFetch, authError }) {
     return { success: true, messageId: args.messageId, flags };
 }
 
-async function moveMail(args, { baseUrl, fetch: ncFetch, authError }) {
-    if (args.messageId == null || args.destMailboxId == null) {
-        return { error: 'messageId and destMailboxId are required' };
+async function thread({ messageId, offset = 0 }, ctx) {
+    if (!isMailId(messageId) || !Number.isSafeInteger(offset) || offset < 0) return { error: 'Invalid message or offset.' };
+    const result = await manage.request(ctx, 'GET', `/messages/${messageId}/thread`, undefined);
+    if ('error' in result) return result;
+    const rows = result.data;
+    if (!Array.isArray(rows) || !rows.every(hasMessageId)) return { error: 'Unexpected Mail thread.' };
+    const messages = [];
+    let size = 0;
+    for (const row of rows.slice(offset, offset + 10)) {
+        const message = await readMail({ messageId: row.databaseId ?? row.id }, ctx);
+        if ('error' in message) return message;
+        messages.push(message);
+        size += message.body?.length || 0;
+        if (size >= MAX_BODY_BYTES) break;
     }
-    const res = await ncFetch(api(baseUrl, `/messages/${encodeURIComponent(args.messageId)}/move`), {
-        method: 'POST',
-        headers: { ...baseHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ destMailboxId: args.destMailboxId }),
-    });
-    if (!res.ok) return mailError(res, authError, 'move');
-    return { success: true, messageId: args.messageId, destMailboxId: args.destMailboxId };
+    const next = offset + messages.length;
+    return { total: rows.length, messages, nextOffset: next < rows.length ? next : null };
 }
 
 const HANDLERS = {
@@ -367,7 +235,18 @@ const HANDLERS = {
     nextcloud_mail_save_attachment: saveAttachment,
     nextcloud_mail_send: sendMail,
     nextcloud_mail_set_flags: setFlags,
-    nextcloud_mail_move: moveMail,
+    nextcloud_mail_move: manage.moveMail,
+    nextcloud_mail_create_folder: (args, ctx) => manage.folder({ ...args, action: 'create' }, ctx),
+    nextcloud_mail_folder: (args, ctx) => manage.folder({ ...args, accountId: undefined }, ctx),
+    nextcloud_mail_copy: manage.copy,
+    nextcloud_mail_label: manage.label,
+    nextcloud_mail_tag: manage.tag,
+    nextcloud_mail_sieve: manage.sieve,
+    nextcloud_mail_draft: manage.draft,
+    nextcloud_mail_thread: thread,
+    nextcloud_mail_stats: stats,
+    nextcloud_mail_bulk: bulk,
+    nextcloud_mail_undo: undo,
 };
 
 /**
@@ -376,10 +255,17 @@ const HANDLERS = {
  * @param {{ runScope?: { runId: string, rootRunId?: string } | null, pollAfterId?: number | null }} [extra]  internal run or poll state
  */
 async function executeNextcloudMailTool(toolName, args, userId, session, extra = {}) {
-    const ctx = { ...(await ncClient.resolveAuth(session, userId)), runScope: extra?.runScope || null, pollAfterId: extra?.pollAfterId };
+    const ctx = { ...(await ncClient.resolveAuth(session, userId)), userId, runScope: extra?.runScope || null, pollAfterId: extra?.pollAfterId };
     const handler = Object.hasOwn(HANDLERS, toolName) ? HANDLERS[toolName] : null;
     if (!handler) return { error: `Unknown Nextcloud Mail tool: ${toolName}` };
-    return handler(args, ctx);
+    const result = await handler(args, ctx);
+    if (!['list_accounts', 'list_mailboxes', 'search', 'read', 'read_attachment', 'thread', 'stats'].includes(toolName.slice('nextcloud_mail_'.length))) {
+        log.info('Nextcloud Mail operation', { toolName, userId, success: !result.error, dryRun: result.dryRun,
+            mailboxId: isMailId(args.mailboxId) ? Number(args.mailboxId) : undefined,
+            destMailboxId: isMailId(args.destMailboxId) ? Number(args.destMailboxId) : undefined,
+            changed: result.changed, failed: result.failures?.length, requestId: result.requestId });
+    }
+    return result;
 }
 
 /**

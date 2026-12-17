@@ -33,11 +33,11 @@ const { api, baseHeaders } = nodeRequire('./nextcloudMailShapes') as {
     baseHeaders: Record<string, string>,
 };
 
-type NcResponse = { ok: boolean, status: number, text: () => Promise<string> };
+type NcResponse = { ok: boolean, status: number, headers?: Headers, text: () => Promise<string> };
 export type NcFetch = (url: string, options?: Record<string, unknown>) => Promise<NcResponse>;
 
 /** A response whose body was read once and can be read again. */
-export type ReadResponse = { ok: boolean, status: number, text: () => Promise<string>, body: unknown };
+export type ReadResponse = { ok: boolean, status: number, headers?: Headers, text: () => Promise<string>, body: unknown };
 
 type Mailbox = { baseUrl: string, fetch: NcFetch };
 export type MailSearchArgs = { mailboxId: number | string, query?: string, limit: number, pollAfterId?: number | null };
@@ -53,7 +53,7 @@ async function readOnce(res: NcResponse): Promise<ReadResponse> {
     const raw = await res.text().catch(() => '');
     let body: unknown = raw;
     try { body = JSON.parse(raw); } catch { /* not JSON: keep the text */ }
-    return { ok: res.ok, status: res.status, text: async () => raw, body };
+    return { ok: res.ok, status: res.status, headers: res.headers, text: async () => raw, body };
 }
 
 /** A locked mailbox (409) and an unfinished sync (202) are both temporary. */
@@ -150,7 +150,15 @@ export async function cachedMailPage(ctx: Mailbox, mailboxId: string | number, l
     const params = new URLSearchParams({ mailboxId: String(mailboxId), limit: String(limit), view: 'singleton' });
     if (cursor !== null) params.set('cursor', String(cursor));
     if (filter) params.set('filter', filter);
-    return retryWhileBusy(() => ctx.fetch(api(ctx.baseUrl, `/messages?${params}`), { headers: baseHeaders }), LOCK_RETRY_DELAYS_MS, sleep);
+    const read = () => ctx.fetch(api(ctx.baseUrl, `/messages?${params}`), { headers: baseHeaders });
+    const cached = await retryWhileBusy(read, LOCK_RETRY_DELAYS_MS, sleep);
+    if (!isNotCached(cached) || cursor !== null) return cached;
+    // Newly created folders may have no cache yet. Only use singleton GET
+    // results for a batch, even when sync returned a threaded first page.
+    const { sync } = mailboxRequests({ mailboxId, limit }, ctx, '', false);
+    const initial = await retryWhileBusy(sync(true), LOCK_RETRY_DELAYS_MS, sleep);
+    if (!initial.ok || initial.status === 202) return initial;
+    return retryWhileBusy(read, LOCK_RETRY_DELAYS_MS, sleep);
 }
 
 function messageTime(row: unknown): number {
