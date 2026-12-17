@@ -3,7 +3,7 @@ import useAutomationApi from '@/hooks/useAutomationApi';
 import { logger } from '@/utils/logger';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 
-/** How the updates are arriving: SSE, the 5 s polling fallback, or not at all. */
+/** An open stream can also be checking history during a server-side gap. */
 export type RunStreamState = 'connecting' | 'live' | 'polling' | 'paused';
 
 /** What the polling fallback reads from a recent run. */
@@ -43,6 +43,34 @@ function polledEvent(r: PolledRun): [type: string, data: unknown] {
 type Api = ReturnType<typeof useAutomationApi>;
 type Emit = (type: string, data: unknown) => void;
 type Report = (state: RunStreamState) => void;
+
+// Redis can reconnect while the browser socket stays healthy. Refresh the
+// actual selection, spreading readers out across replicas after an outage.
+// The library already checks /active while it is in the polling state.
+function watchDelivery(report: Report, resume: () => void, poll: boolean) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let online = true;
+    const stop = () => {
+        clearTimeout(timer);
+        timer = undefined;
+    };
+    const refresh = () => {
+        timer = !online && poll ? setTimeout(refresh, 15_000) : undefined;
+        resume();
+    };
+    return {
+        stop,
+        update(data: unknown) {
+            const live = (data as { live?: boolean } | null)?.live === true;
+            if (timer && online === live) return;
+            stop();
+            online = live;
+            // nosemgrep: ajinabraham.njsscan.crypto.crypto_node.node_insecure_random_generator -- reconnect jitter
+            timer = setTimeout(refresh, 500 + Math.random() * 4000);
+            report(live ? 'live' : 'polling');
+        },
+    };
+}
 
 function pollRuns(api: Api, automationId: string | null, emit: Emit, report: Report, resume: () => void) {
     let retired = false;
@@ -88,6 +116,7 @@ export function subscribeRunEvents(streamRuns: Api['streamRuns'], id: string | n
     resume: () => void;
 }, pollApi?: Api) {
     const { emit, report, resume } = callbacks;
+    const delivery = watchDelivery(report, resume, !!pollApi);
     let connection: AbortController | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let stopPolling: (() => void) | null = null;
@@ -96,6 +125,7 @@ export function subscribeRunEvents(streamRuns: Api['streamRuns'], id: string | n
 
     const stop = () => {
         if (timer) clearTimeout(timer);
+        delivery.stop();
         stopPolling?.();
         stopPolling = null;
         const previous = connection;
@@ -134,6 +164,7 @@ export function subscribeRunEvents(streamRuns: Api['streamRuns'], id: string | n
         };
         const onEvent = (type: string, data: unknown) => {
             if (connection !== current) return;
+            if (type === 'runs.delivery') return delivery.update(data);
             failures = 0;
             emit(type, data);
         };
@@ -145,6 +176,7 @@ export function subscribeRunEvents(streamRuns: Api['streamRuns'], id: string | n
         }
         // Both a rejected request and a stream closed without data count.
         if (connection !== current) return;
+        delivery.stop();
         connection = null;
         schedule();
     };

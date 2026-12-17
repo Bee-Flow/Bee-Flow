@@ -95,6 +95,44 @@ describe('useRunStream — while the stream is healthy', () => {
         expect(onEvent).toHaveBeenNthCalledWith(2, 'run.finished', { runId: 'r1', status: 'success' });
     });
 
+    it('reconciles a Redis gap on the open socket and keeps local progress separate', async () => {
+        const { fn, calls } = deferredStream();
+        apiMock.streamRuns = fn;
+        const onResume = vi.fn();
+        const { result, onEvent } = mount({ onResume });
+        act(() => {
+            calls[0].onEvent('runs.delivery', { live: false });
+            calls[0].onEvent('step.started', { runId: 'r1' });
+        });
+        expect(result.current.state).toBe('polling');
+        expect(onEvent).toHaveBeenCalledTimes(1);
+        expect(onEvent).toHaveBeenCalledWith('step.started', { runId: 'r1' });
+        await tick(2500);
+        expect(onResume).toHaveBeenCalledTimes(1);
+        await tick(15000);
+        expect(onResume).toHaveBeenCalledTimes(2);
+        act(() => {
+            calls[0].onEvent('runs.delivery', { live: true });
+            calls[0].onEvent('runs.delivery', { live: true });
+        });
+        expect(result.current.state).toBe('live');
+        await tick(60000);
+        expect(onResume).toHaveBeenCalledTimes(3);
+        expect(fn).toHaveBeenCalledTimes(1);
+        expect(apiMock.listRecentRuns).not.toHaveBeenCalled();
+    });
+
+    it('retires pending server gap refreshes along with the stream', async () => {
+        const { fn, calls } = deferredStream();
+        apiMock.streamRuns = fn;
+        const onResume = vi.fn();
+        const { unmount } = mount({ onResume });
+        act(() => calls[0].onEvent('runs.delivery', { live: false }));
+        unmount();
+        await tick(60000);
+        expect(onResume).not.toHaveBeenCalled();
+    });
+
     it('adopts a new onEvent identity without tearing the stream down', () => {
         const { fn, calls } = deferredStream();
         apiMock.streamRuns = fn;

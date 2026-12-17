@@ -192,8 +192,15 @@ refused on the second pod in the same way.
 
 :::
 
-Sessions are stored in Postgres, so multiple server replicas work without sticky sessions or
-Redis. The guard needs a generous readiness window (it loads its model before `/ready` goes
+Postgres stores sessions, so logins can reach any replica. For immediate
+automation progress across replicas, configure the same `REDIS_URL`,
+`MASTER_ENCRYPTION_KEY` and `SESSION_SECRET` on every pod. Allow Redis
+`PUBLISH` and `SUBSCRIBE` on `bf:runs:v1:*`. Budget one extra subscriber
+connection per process. If Redis is unavailable, the interface rechecks
+stored progress and continues to show local events. Keep the configured
+`DB_POOL_PROCESSES` consistent with the maximum replica count.
+
+The guard needs a generous readiness window (it loads its model before `/ready` goes
 green) — and note it [fails closed](env.md#service-to-service-sidecars): chat is blocked while no guard replica
 is ready, so run two guard replicas if a restart must not interrupt service.
 

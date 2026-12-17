@@ -100,11 +100,34 @@ count including rollout overlap. The core pool cap (`DB_POOL_MAX`) shares
 the [deployment budget](../../docs/docs/self-hosting/env.md#database)
 with any Studio pool. Measure pool wait and provider throttling after each change.
 
-The live event stream uses a process-local event bus. Use session affinity
-for interactive starts, allow long-lived responses and disable buffering
-for the stream at the reverse proxy. A background worker may run on another
-replica. The client reconciles with stored activity and run history. Use
-the persisted run to settle the result after a disconnect.
+### Live progress on multiple servers
+
+For immediate progress on any replica, give every process the same Redis
+service (`REDIS_URL`), PostgreSQL database, `SESSION_SECRET` and
+`MASTER_ENCRYPTION_KEY`. Allow Redis Pub/Sub on `bf:runs:v1:*`. Each
+process adds one subscriber connection. Redis Pub/Sub spans database
+numbers. Use a different master key for each independent installation.
+Disable reverse proxy buffering for
+`GET /api/automation/_runs/stream` and allow long-lived responses. Starts
+and streams can reach different servers. Keep affinity during a rolling
+upgrade until every server supports the relay.
+
+The originating server sends local progress first. It publishes encrypted
+metadata, omitting inputs, outputs, summaries and raw error messages. Each
+receiving server forwards the event only to the owner and the person who
+started the run, subject to the stream's workflow filter. Only the origin
+can trigger internal follow-up work and project feed writes.
+
+PostgreSQL holds the authoritative result. Redis Pub/Sub has no replay.
+Studio refreshes the selected view after reconnects or detected message gaps.
+If Redis drops, local events keep flowing. The affected API sends a named
+`runs.delivery` frame with `live: false`. Studio spreads refreshes over
+the next few seconds and checks stored progress every 15 seconds in the
+run list until delivery resumes. An isolated publisher can only notify
+healthy peers of its missed updates once it reconnects. A declared
+multi-process installation without Redis uses the same fallback. A
+single server needs no Redis for its own live updates.
+To verify a deployment pattern, run the [two-server test](../../scripts/automation-benchmark/README.md#check-live-progress-across-servers).
 
 ## Delivery and recovery
 

@@ -781,7 +781,7 @@ tests and organisation-wide import do.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `REDIS_URL` | (none) | Read-through cache over the PG session store, e.g. `redis://redis:6379`. Optional — with it unset the server falls back to PG-only sessions, and a failed Redis connect degrades to the same rather than taking logins down. |
+| `REDIS_URL` | (none) | Shared Redis for session caching and live updates across servers, e.g. `redis://redis:6379`. PostgreSQL keeps sessions and run history available during a Redis outage. Local progress continues while Redis reconnects. |
 | `ONESPACE_ACTIONS` | `shared` in Kubernetes, `single` elsewhere | Choose `single` for one server process, `shared` for multiple processes or `read-only` for page reading alone. Shared mode needs Redis 6.2 or newer and the same `REDIS_URL` and `SESSION_SECRET` on all workers. Without a ready Redis connection, shared mode offers read-only access. Drain active turns before changing the mode or rotating secrets. |
 
 ## Service-to-service (sidecars)

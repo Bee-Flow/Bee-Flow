@@ -7,7 +7,7 @@ const { Socket } = require('node:net');
 const { Client, Pool } = require('pg');
 const { MeterProvider, PeriodicExportingMetricReader, InMemoryMetricExporter, AggregationTemporality } =
     require('@opentelemetry/sdk-metrics');
-const { enableCapacity, observeStreams, observeCheckouts, observeModelStream, recordJobAge } = require('./capacity.mts');
+const { enableCapacity, observeStreams, observeCheckouts, observeModelStream, recordJobAge, recordRunRelay } = require('./capacity.mts');
 const { createTurnTiming, timedSend } = require('../usecases/ai/directChat/turnTiming.mts');
 const { withBusyRetry } = require('../usecases/ai/directChat/busyRetry.mts');
 const { createProviderLimiter } = require('../core/llm/providerLimiter');
@@ -44,6 +44,14 @@ test('telemetry off leaves connect and writeHead untouched', () => {
 
 describe('OpenTelemetry capacity metrics', () => {
     before(() => enableCapacity(provider.getMeter('capacity-test')));
+
+    test('Redis run counts distinguish missed publishes without user or workflow identifiers', async () => {
+        recordRunRelay('dropped');
+        recordRunRelay('dropped');
+        recordRunRelay('received');
+        const counts = await points('automation.run.relay');
+        assert.deepEqual(counts.map(c => [c.attributes, c.value]), [[{ result: 'dropped' }, 2], [{ result: 'received' }, 1]]);
+    });
 
     test('one open SSE response per stream, including writeHead and flushHeaders, released exactly once', async () => {
         const [normal, finished, aborted, failed] = [response(), response(), response(), response()];

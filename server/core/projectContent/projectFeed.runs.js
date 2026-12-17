@@ -4,12 +4,9 @@
  *
  * ── Why a bridge rather than a second bus ───────────────────────────────────
  *
- * runEventBus is a bare in-process EventEmitter with no cross-replica story:
- * an SSE client attached to pod A never hears about a run that executed on
- * pod B. projectEventBus already solved exactly that half — Postgres assigns
- * the order, Redis rings the doorbell, and a client that drops reconnects by
- * cursor and misses nothing. So automation runs reach a project by being
- * re-emitted through the project feed, and inherit all of it for free.
+ * Only the process executing the run calls onAny. Other servers receive the
+ * personal stream separately. Recording the project entry here keeps one
+ * durable copy with the project cursor, even when several servers are live.
  *
  * ── The naming trap ─────────────────────────────────────────────────────────
  *

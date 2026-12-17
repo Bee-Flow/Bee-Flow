@@ -209,6 +209,7 @@ There is no **public** `/metrics` endpoint. Metrics are exposed on two admin/opt
 | `llm.first_text.duration` | histogram, ms | Direct chat handler entry to first non-blank `content` sent. Excludes turns with no visible text. |
 | `db.pool.wait` | histogram, ms | Checkout through acquisition or failure, including opening a connection and excluding the SQL itself. Labels are `pool=core\|studio` and `status=ok\|error`. |
 | `job.queue.age` | histogram, ms | Time since the original enqueue at each claim, by `queue=automation_event\|studio_data`. A retry counts again. |
+| `automation.run.relay` | counter | Redis messages for personal automation progress, including refresh requests. `result=published` counts successful publishes, `received` counts accepted messages on other replicas, and `dropped` counts failed or skipped publishes. |
 
 Sum the active counts across server processes. Merge histogram buckets across
 replicas before calculating percentiles. A high first-text time can include

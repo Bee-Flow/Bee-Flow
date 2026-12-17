@@ -118,13 +118,18 @@ function _redisOptions(url) {
  * on every request. Every caller falls back (Postgres, memory, the
  * in-process bus), so failing fast is what degrades; waiting hangs the app.
  *
- * The queue stays on until the first connection is up, so what boot sends
- * waits for it. A duplicated client (a pub/sub subscriber) keeps its own
- * queue: it subscribes before it has connected.
+ * Queue commands only for the first connection attempt. A duplicated client
+ * can opt into queueing its initial SUBSCRIBE independently.
  * @param {import('ioredis').Redis} client an ioredis client
  */
 function _failFastWhenDisconnected(client) {
-    client.once('ready', () => { client.options.enableOfflineQueue = false; });
+    const failFast = () => {
+        client.options.enableOfflineQueue = false;
+        client.off('ready', failFast);
+        client.off('close', failFast);
+    };
+    client.once('ready', failFast);
+    client.once('close', failFast);
     const duplicate = client.duplicate.bind(client);
     client.duplicate = (/** @type {Partial<import('ioredis').RedisOptions>} */ override) => duplicate({ enableOfflineQueue: true, ...(override || {}) });
     return client;
@@ -136,13 +141,10 @@ if (process.env.REDIS_URL) {
         _redis.client.on('error', (err) => {
             log.warn('[DB] Redis error:', err.message);
         });
-        const client = _redis.client;
-        client.connect().catch(err => {
+        _redis.client.connect().catch(err => {
+            // A replica can start before Redis. Keep retrying in the background
+            // so the session cache and live feeds recover without a restart.
             log.warn('[DB] Redis connection failed:', err.message);
-            // Not reachable at boot: run without it (as before), and stop the
-            // background reconnects of a client nothing references any more.
-            try { client.disconnect(); } catch (err) { ignoreGone('db:redisDisconnect', err); }
-            if (_redis.client === client) _redis.client = null;
         });
     } catch (err) {
         log.warn('[DB] Redis unavailable:', err.message);
@@ -160,7 +162,10 @@ function redisHealthy() { return _redis.client?.status === 'ready'; }
 /** Gracefully disconnect Redis (call during shutdown). */
 async function disconnectRedis() {
     if (_redis.client) {
-        try { await _redis.client.quit(); } catch (err) { bestEffort('db:disconnectRedis', err); /* ignore */ }
+        try {
+            if (redisHealthy()) await _redis.client.quit();
+            else _redis.client.disconnect();
+        } catch (err) { bestEffort('db:disconnectRedis', err); }
         _redis.client = null;
     }
 }
@@ -171,7 +176,7 @@ async function disconnectRedis() {
 // logs slow queries. We log ONLY a sanitized SQL prefix + the param COUNT —
 // never param values, which can contain PII or secrets.
 const metrics = require('./telemetry/httpMetrics');
-const { bestEffort, ignoreGone } = require('./utils/bestEffort');
+const { bestEffort } = require('./utils/bestEffort');
 const DB_SLOW_MS = metrics.DB_SLOW_MS;
 
 function _sanitizeSql(sql) {

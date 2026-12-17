@@ -32,6 +32,8 @@ function configure() {
     assert.ok(users === 5 || users === (seconds ? 1000 : 500));
     const replicas = Number(process.argv[3]);
     assert.ok(replicas === 1 || replicas === 2);
+    const cross = process.argv[5] === '1';
+    assert.ok(!cross || (replicas === 2 && seconds === 0));
     Object.assign(process.env, {
         LOG_FORMAT: 'json',
         LOG_LEVEL: 'error',
@@ -55,16 +57,17 @@ function configure() {
         DATABASE_URL: url,
         MONITORING_DATABASE_URL: url,
     });
-    return { users, url, replicas, seconds };
+    return { users, url, replicas, seconds, cross };
 }
 
-function service(script, port = 3031, scenario = null) {
+function service(script, port = 3031, scenario = null, redisUrl = '') {
     // Isolate product logs from machine-readable results and session data.
     // Never print request headers, server configuration or tokens on failure.
     const args = scenario ? ['--require', '/scenario/provider.cjs', script] : [script];
     const child = spawn(process.execPath, args, {
         stdio: scenario ? ['ignore', 'ignore', 'ignore', 'ipc'] : 'ignore',
-        env: { ...process.env, SERVER_PORT: String(port), BENCH_STREAM_MS: String(scenario?.streamMs || 0) },
+        env: { ...process.env, SERVER_PORT: String(port), BENCH_STREAM_MS: String(scenario?.streamMs || 0),
+            ...(redisUrl ? { REDIS_URL: redisUrl } : {}) },
     });
     if (scenario) child.on('message', scenario.providerEvent);
     const exited = once(child, 'exit');
@@ -90,7 +93,7 @@ async function stop({ child, exited }) {
 }
 
 async function main() {
-    const { users, url, replicas, seconds } = configure();
+    const { users, url, replicas, seconds, cross } = configure();
     const fromServer = createRequire('/app/package.json');
     const { Pool } = fromServer('pg');
     const pg = new Pool({ connectionString: url, max: 10 });
@@ -109,12 +112,13 @@ async function main() {
     const ctx = { ...fixture, users, fromServer, pg, query, replicas, write, delay, parallel: Math.min(users, 16) };
     await fixture.seed(ctx);
     const mixed = seconds ? await require('./mixed.cjs').prepare(ctx, seconds) : null;
-    const servers = Array.from({ length: replicas }, (_, i) => service('index.js', 3031 + i, mixed));
+    const link = cross ? await require('./replicas.cjs').redisLink() : null;
+    const servers = Array.from({ length: replicas }, (_, i) => service('index.js', 3031 + i, mixed, link?.urls[i]));
     try {
         await Promise.all(servers.map(ready));
         const cookies = await fixture.sessions(ctx);
         const client = {
-            ...ctx, cookies,
+            ...ctx, cookies, link,
             bases: servers.map((s) => base(s.port)),
             serverPids: servers.map((s) => s.child.pid),
         };
@@ -125,7 +129,9 @@ async function main() {
             history: fixture.history * users,
             sharedWaiting: users + 1,
         });
-        if (mixed) {
+        if (link) {
+            await require('./execute.cjs')(client);
+        } else if (mixed) {
             await mixed.run(client);
         } else {
             await require('./reads.cjs')(client);
@@ -138,6 +144,7 @@ async function main() {
         write({ phase: 'passed', users, replicas });
     } finally {
         await Promise.all(servers.map(stop));
+        if (link) await link.close();
         await pg.end();
     }
 }

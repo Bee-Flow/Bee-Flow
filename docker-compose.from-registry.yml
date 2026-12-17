@@ -311,9 +311,8 @@ services:
       - UMAMI_URL=${UMAMI_URL:-}
       # No Redis runs in the `core` profile, so default to empty — the server
       # then uses Postgres-backed sessions and skips Redis entirely (graceful).
-      # Pointing at a missing host instead causes a connect-retry storm that
-      # exhausts the PG pool. Set REDIS_URL to enable caching (with
-      # --profile guard, redis://guard-redis:6379/0 works: the guard uses db 1).
+      # Share Redis for session caching and live progress across replicas.
+      # With --profile guard use redis://guard-redis:6379/0 (guard uses db 1).
       - REDIS_URL=${REDIS_URL:-}
       - RUSTFS_ENDPOINT=http://rustfs:9000
       - RUSTFS_ACCESS_KEY=${RUSTFS_ACCESS_KEY:-beeflow}

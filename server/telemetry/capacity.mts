@@ -25,6 +25,7 @@ function instruments(meter: Meter) {
         first: timer('llm.first_text.duration', 'Direct chat turn start to first visible content'),
         checkout: timer('db.pool.wait', 'Postgres checkout including connection setup, excluding SQL execution'),
         age: timer('job.queue.age', 'Age since enqueue at each successful worker claim'),
+        relay: meter.createCounter('automation.run.relay', { description: 'Run feed messages via Redis', unit: '{message}' }),
     };
 }
 
@@ -49,6 +50,10 @@ export function recordFirstText(ms: number): void {
 
 export function recordJobAge(queue: 'automation_event' | 'studio_data', ms: number): void {
     if (Number.isFinite(ms)) record(m => m.age.record(Math.max(0, ms), { queue }));
+}
+
+export function recordRunRelay(result: 'published' | 'received' | 'dropped'): void {
+    record(m => m.relay.add(1, { result }));
 }
 
 // Count individual attempts. The SSE response stays open across retry waits.

@@ -1,5 +1,8 @@
 # Check Automations before a rollout
 
+See the [measured results](results.md) for the two-server comparison,
+test conditions and limits.
+
 Run from a clean Linux checkout with Node 22, Bash, Docker and the server
 dependencies installed. Use a local Docker engine that can run the host's
 Node binary in the Debian-based PostgreSQL image. Keep `server/.env` out of
@@ -27,6 +30,38 @@ database pool budget stays at 40 connections, split equally. The two tabs
 saving each revision go to different servers. Each event stream stays with
 the server handling that user's starts. Both servers run the background
 workers. Use `--two-servers --smoke` for a short check.
+
+## Check live progress across servers
+
+Use this scenario when requests and long-lived responses can reach different
+servers. It starts two APIs, PostgreSQL and a disposable `redis:7.4.11-alpine`
+on the isolated loopback network. It accepts no external Redis address.
+
+```bash
+bash scripts/automation-benchmark/run.sh --cross-replica --smoke
+bash scripts/automation-benchmark/run.sh --cross-replica
+```
+
+First a run and its stream share an API to check that the publisher's echo
+produces no duplicates. Then the harness cuts only the second API's Redis
+connection and starts one run per account. Each session watches the opposite
+server. The disconnected subscriber must signal a gap and recovery. The
+returning publisher must request a refresh on the healthy server. All
+streams must stay open and each session must read its own completed run
+during and after the interruption. Look for `redis_recovery` with 1,000
+confirmed reads in a full run, or ten in smoke mode. The harness issues up
+to 16 history requests at a time.
+
+In `shared_test` one editor tests a colleague's workflow. The owner and
+starter should see 18 events each. Another editor and the starter's second
+tab scoped to a different workflow should receive zero events.
+
+The load rounds use five streams in smoke mode or 500 in the full run.
+Each start goes to the opposite server from the session's stream.
+For both tests and live runs, every stream must see its own start, eight pairs
+of step events in order and one end. A simulation must emit nothing. Check
+`crossAudience` is zero, `sseComplete` equals `users` in each round, and
+the final phase is `passed`. Run the mixed scenario separately.
 
 ## Chat, knowledge retrieval and traffic from a large organisation
 

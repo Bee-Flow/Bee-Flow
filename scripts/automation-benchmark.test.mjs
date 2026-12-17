@@ -59,6 +59,7 @@ test('invalid benchmark targets and durations are rejected before Docker starts'
         ['https://example.invalid'], ['--seconds', '60'], ['--mixed', '--seconds', '-1'],
         ['--mixed', '--seconds', '3601'], ['--mixed', '--seconds', '30.5'],
         ['--mixed', '--seconds', '60', '--smoke'], ['--mixed', '--seconds'],
+        ['--cross-replica', '--mixed'], ['--cross-replica', '--seconds', '60'],
     ]) {
         const res = spawnSync('bash', ['scripts/automation-benchmark/run.sh', ...args], { encoding: 'utf8' });
         assert.equal(res.status, 2);

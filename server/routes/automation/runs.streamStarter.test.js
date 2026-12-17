@@ -135,3 +135,23 @@ test('a very slow receiver is disconnected so its event queue cannot grow withou
         assert.deepStrictEqual(slow.events(), []);
     } finally { slow.close(); }
 });
+
+test('a multi-process server without Redis signals reconciliation and still serves scoped local runs', async () => {
+    const bus = require('../../core/runEventBus');
+    const previous = process.env.DB_POOL_PROCESSES;
+    process.env.DB_POOL_PROCESSES = '2';
+    bus.startRunRelay(null, undefined);
+    try {
+        const view = await subscribe('editor', { automationId: 'a' });
+        try {
+            assert.deepStrictEqual(view.res.chunks, ['event: runs.delivery\ndata: {"live":false}\n\n']);
+            emitRunEvent('step.started', { runId: 'other', userId: 'editor', automationId: 'b' });
+            emitRunEvent('step.started', { runId: 'visible', userId: 'owner', startedByUserId: 'editor', automationId: 'a' });
+            assert.deepStrictEqual(view.events().map(e => e.runId), ['visible']);
+        } finally { view.close(); }
+    } finally {
+        bus.stopRunRelay();
+        if (previous === undefined) delete process.env.DB_POOL_PROCESSES;
+        else process.env.DB_POOL_PROCESSES = previous;
+    }
+});
