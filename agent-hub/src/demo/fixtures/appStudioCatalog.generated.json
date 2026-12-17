@@ -60,7 +60,7 @@
         "MAX_RECORD_DETAIL_FIELDS": 30,
         "MAX_FILTER_BAR_FIELDS": 8,
         "MAX_STEPPER_STEPS": 10,
-        "MAX_VARIABLES": 30,
+        "MAX_VARIABLES": 100,
         "MAX_VARIABLE_DEFAULT_BYTES": 2048,
         "MAX_PARALLEL_BRANCHES": 8,
         "MAX_CODE_STEP_CHARS": 20000,
@@ -6392,7 +6392,7 @@
             "null"
         ],
         "namePattern": "^[A-Za-z_][A-Za-z0-9_]{0,59}$",
-        "max": 30
+        "max": 100
     },
     "mailboxTables": {
         "message": {

@@ -81,6 +81,15 @@ test('dropping a variable a formula still reads warns rather than refusing', asy
     assert.ok(res._hints && res._hints.some((h) => /vars\.kept/.test(h)), JSON.stringify(res._hints));
 });
 
+test('a full set of shared variables survives the builder round trip with its last value intact', async () => {
+    const wrap = draft();
+    const variables = Array.from({ length: 100 }, (_, i) => ({ name: `v${i}`, type: 'number', default: i }));
+    const saved = await call(wrap, { variables });
+    assert.equal(saved.error, undefined);
+    assert.deepEqual(saved.variables, variables);
+    assert.equal(wrap.def.variables.at(-1).default, 99);
+});
+
 test('a non-array argument is a plain error', async () => {
     const res = await call(draft(), { variables: 'nope' });
     assert.match(res.error, /array/);
