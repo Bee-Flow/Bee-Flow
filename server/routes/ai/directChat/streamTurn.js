@@ -2,19 +2,10 @@
 /**
  * Direct Chat — the streaming turn (POST /chat/direct/stream).
  *
- * This file holds the route handler's spine: the SSE lifecycle, the input
- * gates and their chat-signal count, the interrupted-turn hook, and the outer
- * catch/finally that releases the shared-thread turn lock. Everything else is
- * a phase beside it in this folder, called in pipeline order and sharing one
- * TurnState: turnSetup, turnPhases (toolStackAssembly,
- * promptAssembly, sharedThreadLock, sessionSkillSetup, stageModelSwap,
- * attachmentIntake), inputGates, compactionPhase, chatOptions, toolLoopSetup
- * and toolLoopRounds (the two tool-calling loops, the volatile-block layout,
- * stepMachine, toolRefresh, toolContext, streamCallbacks, toolResultEvents,
- * turnUsage) and finalizeTurn. An Investigate turn (the `swarm` tier) runs the
- * same pipeline with a research phase between the chat options and the tool
- * loop (usecases/ai/directChat/research/researchPhase.mts); the tool loop then
- * writes the answer.
+ * This handler manages the SSE lifecycle, input gates, chat signals and
+ * interrupted turns. Its finally block releases the shared-thread lock.
+ * The adjacent phases share one TurnState. Investigate (the swarm tier)
+ * runs researchPhase.mts after chat options and before the tool loop.
  */
 
 /** @typedef {ReturnType<typeof import('./turnState').createTurnState>} Turn */
