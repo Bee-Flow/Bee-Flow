@@ -23,6 +23,7 @@ import useFileIntake from './useFileIntake';
 import useKnowledgeBaseSelection from './useKnowledgeBaseSelection';
 import usePasteAttachments from './usePasteAttachments';
 import useComposerHandle from './useComposerHandle';
+import ChatGreeting from '../home/ChatGreeting';
 import { OneSpaceContext, OneSpaceSuggestions } from './OneSpacePanel';
 import useNextcloudDraft, { useOfficeMode } from './useNextcloudDraft';
 import { askBeeWithFiles } from '../composerHandoff';
@@ -451,7 +452,7 @@ const InputArea = ({
                 {isDragOver && !incognito && !officeOnly && !teamChat && <DropOverlay />}
                 {/* C9: the same reading column as the message list (CHAT_COLUMN, ../chatColumn.ts). */}
                 <div className={compact ? 'w-full' : `${CHAT_COLUMN} mx-auto`} data-testid="composer-column">
-                    {panelHome && <h1 className="mb-3 text-xl font-semibold tracking-tight text-[var(--ui-text)]">{t('chat_state.greeting_ask', 'How can I help?')}</h1>}
+                    {panelHome && <ChatGreeting compact name={user?.displayName ?? user?.name} />}
                     {activeThreadParent && <ThreadBanner title={threadTitle} onExit={onExitThread} />}
                     {/* The chat's sources: every file of this conversation and its state */}
                     {sources && sources.length > 0 && onOpenSources && (

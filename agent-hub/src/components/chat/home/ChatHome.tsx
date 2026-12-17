@@ -13,11 +13,11 @@
  * request. "Fill in a template" shows once there is a template to fill in.
  */
 import { FilePen, FileText, ImagePlus, Mic, type LucideIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { ListRow } from '@/ui/ListRow';
-import { dayPartOf, firstNameOf, greetingFor } from './greeting';
+import ChatGreeting from './ChatGreeting';
 
 export type StarterChipId = 'document' | 'meeting' | 'template' | 'image';
 
@@ -66,16 +66,10 @@ export interface ChatHomeProps {
 
 export default function ChatHome({ userName = null, children, onChip, disabledChips = [], disabledReason, waiting = [], now = () => new Date(), canCreateImage = true, canFillTemplate = true }: ChatHomeProps) {
     const { t } = useTranslation();
-    // Read once per visit: the greeting does not change while the page is open.
-    const [part] = useState(() => dayPartOf(now()));
     const chips = STARTER_CHIPS.filter((chip) => (chip.id !== 'image' || canCreateImage) && (chip.id !== 'template' || canFillTemplate));
     return (
         <div className="mx-auto flex w-full max-w-[760px] flex-col items-center gap-5 px-0 py-4" data-testid="chat-home">
-            <h1 className="mb-2 text-center font-medium leading-[1.2] tracking-[-0.02em] text-[var(--ui-text)] [font-size:clamp(24px,5vw,34px)] [text-wrap:balance]">
-                {greetingFor(t, part, firstNameOf(userName))}
-                {' '}
-                <span className="text-[var(--ui-text-subtle)]">{t('chat_state.greeting_ask', 'How can I help?')}</span>
-            </h1>
+            <ChatGreeting name={userName} now={now} />
             <div className="w-full">{children}</div>
             <ul className="m-0 flex w-full list-none flex-wrap justify-center gap-2 p-0" aria-label={t('chat_state.chips_label', 'Start with')}>
                 {chips.map(chip => {
