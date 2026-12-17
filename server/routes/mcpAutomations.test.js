@@ -84,8 +84,9 @@ test('revoking builder rights narrows the tools while the account keeps its publ
     assert.ok(visible.includes('automations_run'));
     assert.ok(visible.includes('automations_list_runs'));
     assert.ok(!visible.includes('automations_create'));
+    assert.ok(!visible.includes('automations_get_definition'));
     assert.ok(!visible.some(tool => tool.startsWith('builder_')));
-    for (const name of ['automations_create', 'builder_finalize']) {
+    for (const name of ['automations_create', 'builder_finalize', 'automations_get_definition', 'builder_get_step']) {
         const call = { id: 2, method: 'tools/call', params: { name, arguments: {} } };
         const res = await automations.handleRpc(call, 'u1', null, deps);
         assert.equal(res.result.isError, true);

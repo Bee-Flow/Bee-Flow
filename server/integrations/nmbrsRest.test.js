@@ -64,3 +64,27 @@ test('the document read retries a 429 too', async () => {
     assert.strictEqual(answer.status, 202);
     assert.strictEqual(calls.length, 2);
 });
+
+function page(number, total = 2, data = [{ id: number }]) {
+    return { json: { pagination: { pageNumber: number, totalPages: total }, data } };
+}
+
+test('a transient list failure retries only the affected upstream page with bounded backoff', async () => {
+    script([page(1), { status: 503 }, { status: 502 }, page(2)]);
+    assert.deepStrictEqual(await rest.restGetAll(CREDS, 'debtors'), [{ id: 1 }, { id: 2 }]);
+    assert.deepStrictEqual(calls.map(url => new URL(url).searchParams.get('pageNumber')), ['1', '2', '2', '2']);
+    assert.deepStrictEqual(sleeps, [rest.rateLimit.defaultWaitMs, rest.rateLimit.defaultWaitMs * 2]);
+    script([page(1), ...Array.from({ length: 4 }, () => ({ status: 504 }))]);
+    await assert.rejects(rest.restGetAll(CREDS, 'debtors'));
+    assert.strictEqual(calls.length, 2 + rest.rateLimit.maxRetries);
+});
+
+test('rejects gaps, changed metadata, repeated pages and a list that exceeds the existing budget', async () => {
+    for (const second of [page(1), page(2, 3), page(2, 2, []), page(2, 2, [{ id: 1 }]), { json: { data: [] } }]) {
+        script([page(1), second]);
+        await assert.rejects(rest.restGetAll(CREDS, 'debtors'), /NMBRS returned/);
+    }
+    script([page(1)]);
+    await assert.rejects(rest.restGetAll(CREDS, 'debtors', null, 1), /longer than/);
+    assert.strictEqual(calls.length, 1);
+});

@@ -31,7 +31,7 @@ const WIRE_KEYS = ['thenStepId', 'elseStepId'];
 // httpCache.js, and the AI step via aiStepCache.js), so accepting it anywhere
 // else would let the builder agent set a field the runtime never reads.
 const PATCHABLE_FIELDS = {
-    integration_action: ['tool', 'inputs', 'label', 'forEach', 'askOnce'],
+    integration_action: ['tool', 'inputs', 'pagination', 'label', 'forEach', 'askOnce'],
     // `agentId` is FILL-ONLY, for the reason `datatableId` and
     // `knowledgeBaseId` are (see their entries below) and one of its own:
     // which agent a step runs on is exactly what the save-time and run-time

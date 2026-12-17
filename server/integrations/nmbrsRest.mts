@@ -24,6 +24,7 @@
  * built here from encodeURIComponent'd, validated ids.
  */
 
+import { createHash } from 'node:crypto';
 import { settingValue } from '../config/serverSettings/current.mts';
 import { mapNmbrsError, nmbrsFetch, safeText, type NmbrsResponse } from './nmbrsTransport.mts';
 
@@ -88,11 +89,12 @@ function retryDelayMs(response: NmbrsResponse, attempt: number): number {
     return Math.min(wait, rateLimit.maxWaitMs);
 }
 
-/** One GET; a 429 is retried a few times, any other answer is returned as it is. */
-async function getWithRetry(url: string, headers: Record<string, string>): Promise<NmbrsResponse> {
+/** Retry a transient gateway failure on the affected list page only, never restart a list or a document job. */
+async function getWithRetry(url: string, headers: Record<string, string>, listPage = false): Promise<NmbrsResponse> {
     for (let attempt = 0; ; attempt += 1) {
         const response = await nmbrsFetch(url, { method: 'GET', headers });
-        if (response.status !== 429 || attempt >= rateLimit.maxRetries) return response;
+        const retryable = response.status === 429 || (listPage && [502, 503, 504].includes(response.status));
+        if (!retryable || attempt >= rateLimit.maxRetries) return response;
         await safeText(response); // drain the body before the next try
         await rateLimit.sleep(retryDelayMs(response, attempt));
     }
@@ -100,7 +102,7 @@ async function getWithRetry(url: string, headers: Record<string, string>): Promi
 
 /** One GET, parsed as JSON. */
 export async function restGet(creds: RestCreds, path: string, query: Query | null = null): Promise<unknown> {
-    const response = await getWithRetry(withQuery(buildRestUrl(path), query), restHeaders(creds));
+    const response = await getWithRetry(withQuery(buildRestUrl(path), query), restHeaders(creds), !!query?.pageNumber);
     if (!response.ok) throw mapNmbrsError(response.status, await safeText(response));
     try {
         return await response.json();
@@ -119,7 +121,7 @@ export async function restGetText(creds: RestCreds, path: string): Promise<{ sta
 
 interface PagedBody {
     data?: unknown;
-    pagination?: { totalPages?: unknown };
+    pagination?: { totalPages?: unknown; pageNumber?: unknown };
 }
 
 /** The rows of a REST body: the paged `data` array, or a bare array / object. */
@@ -131,22 +133,44 @@ export function restRows(body: unknown): unknown[] {
     return [];
 }
 
-/**
- * Every page of a paged list, concatenated. Stops at the last page Nmbrs reports
- * (`pagination.totalPages`) or at an empty page. A list longer than the page
- * budget is an error, never a silently cut list.
- */
+function checkPageNumber(meta: PagedBody['pagination'], page: number, expected?: number): number {
+    const total = Number(meta?.totalPages);
+    if (meta?.totalPages == null || !Number.isSafeInteger(total) || total < 0 || (expected !== undefined && total !== expected)) {
+        throw new Error('NMBRS returned missing or inconsistent pagination metadata.');
+    }
+    if (meta.pageNumber !== undefined && Number(meta.pageNumber) !== page) throw new Error('NMBRS returned an unexpected page number.');
+    return total;
+}
+
+/** A single unpaged response is legal. Once pagination starts, all pages must be accounted for. */
+function listPage(body: PagedBody, page: number, expected?: number) {
+    if (!body?.pagination && page === 1) return { items: restRows(body), total: 1 };
+    const total = checkPageNumber(body?.pagination, page, expected);
+    if (!Array.isArray(body.data) || (!body.data.length && total > 1) || (body.data.length && !total)) {
+        throw new Error('NMBRS returned an incomplete list page.');
+    }
+    return { items: body.data, total };
+}
+
+/** Every page of a list, or an explicit error. Do not cache a partial result. */
 export async function restGetAll(creds: RestCreds, path: string, query: Query | null = null, maxPages: number = readMaxPages()): Promise<unknown[]> {
     const rows: unknown[] = [];
+    let expected: number | undefined;
+    const seen = new Set<string>();
     for (let page = 1; ; page += 1) {
         if (maxPages > 0 && page > maxPages) {
             throw new Error(`NMBRS list is longer than ${maxPages} pages of ${REST_PAGE_SIZE}; raise NMBRS_REST_MAX_PAGES to read it.`);
         }
         const body = await restGet(creds, path, { ...query, pageNumber: String(page), pageSize: String(REST_PAGE_SIZE) });
-        const pageRows = restRows(body);
-        rows.push(...pageRows);
-        const totalPages = Number((body as PagedBody | null)?.pagination?.totalPages);
-        if (pageRows.length === 0 || !Number.isFinite(totalPages) || page >= totalPages) return rows;
+        const { items, total } = listPage(body as PagedBody, page, expected);
+        expected = total;
+        if (total > 1) {
+            const hash = createHash('sha256').update(JSON.stringify(items)).digest('hex');
+            if (seen.has(hash)) throw new Error('NMBRS returned a repeated list page.');
+            seen.add(hash);
+        }
+        rows.push(...items);
+        if (page >= total) return rows;
     }
 }
 

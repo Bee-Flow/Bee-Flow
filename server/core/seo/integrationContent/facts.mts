@@ -211,7 +211,7 @@ const BUSINESS: Record<string, IntegrationFacts> = {
         groups: [
             g('structure', 'nmbrs_list_debtors', 'nmbrs_list_companies', 'nmbrs_list_employees', 'nmbrs_get_employee'),
             g('employee', 'nmbrs_list_employee_contracts', 'nmbrs_list_employee_salaries', 'nmbrs_list_employee_wage_components', 'nmbrs_list_payslips'),
-            g('company', 'nmbrs_list_company_employments', 'nmbrs_list_company_contracts', 'nmbrs_list_company_salaries', 'nmbrs_list_company_personal_info', 'nmbrs_list_company_lease_cars', 'nmbrs_list_company_svw_settings'),
+            g('company', 'nmbrs_list_company_employments', 'nmbrs_list_company_contracts', 'nmbrs_list_company_salaries', 'nmbrs_list_company_wage_components', 'nmbrs_list_company_personal_info', 'nmbrs_list_company_lease_cars', 'nmbrs_list_company_svw_settings'),
             g('runs', 'nmbrs_list_company_runs', 'nmbrs_get_company_run_payslips'),
         ],
         related: ['afas-profit', 'vplan'],

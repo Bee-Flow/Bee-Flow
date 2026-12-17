@@ -52,6 +52,7 @@ const { z } = require('../utils/zod');
 // through it, DB-backed stores). Required lazily so importing this module in a
 // unit test does not stand up that machinery.
 const { isSideEffect } = require('../automation/sideEffectMap');
+const { getOutputSchema } = require('../automation/outputSchemas');
 const log = require('../telemetry/log');
 const { SECRET_KEY, mintToken, parseToken, authenticateToken } = require('../auth/mcpToken');
 // Imported as authenticateMcp...: the access-registry sweep recognises a handler
@@ -64,6 +65,7 @@ const { NOTEBOOK_TOOLS } = require('../core/integrations/notebookToolNames');
 const { fallback } = require('../utils/bestEffort');
 // The datatable row tools live in their own module; this file only lists and dispatches them.
 const datatableTools = require('../usecases/mcpDatatableTools');
+const integrationStatus = require('../usecases/mcpIntegrationStatus.mts');
 
 const router = express.Router();
 
@@ -107,8 +109,10 @@ function toMcpTool(fn) {
     // isSideEffect is fail-closed: an unclassified tool counts as
     // side-effecting, so a new tool is never advertised as safe by omission.
     const readOnly = !isSideEffect(fn.name);
+    const outputSchema = getOutputSchema(fn.name)?.outputSchema;
     return {
         name: fn.name,
+        ...(outputSchema ? { outputSchema } : {}),
         description: fn.description || '',
         inputSchema: fn.parameters && typeof fn.parameters === 'object'
             ? fn.parameters
@@ -213,8 +217,31 @@ function parseToolCall(params) {
     return { error: 'Missing tool name' };
 }
 
+async function callLocalTool({ name, args, userId, scopes, deps, tokenId }) {
+    const status = name === integrationStatus.tool.name;
+    const readOnly = status || !datatableTools.WRITE_TOOL_NAMES.has(name);
+    if (scopes && !scopeAllowsTool(scopes, 'integrations', name, { readOnly })) {
+        return { content: [{ type: 'text', text: `Tool "${name}" is not available to this token.` }], isError: true };
+    }
+    const canCall = tool => !scopes || scopeAllowsTool(scopes, 'integrations', tool, { readOnly: !isSideEffect(tool) });
+    const result = status
+        ? await (deps.getStatus || integrationStatus.getStatus)(userId, args, canCall)
+        : await (deps.datatableTools || datatableTools.makeDatatableTools()).call(name, args, { userId, tokenId });
+    return toolAnswer(result, status);
+}
+
+/** Keep the text representation for older clients. Errors never pretend to match the success schema. */
+function toolAnswer(result, structured) {
+    const text = typeof result === 'string' ? result : JSON.stringify(result ?? null);
+    const isError = !!(result && typeof result === 'object' && result.error);
+    return {
+        content: [{ type: 'text', text }], isError,
+        ...(structured && !isError && result && typeof result === 'object' ? { structuredContent: result } : {}),
+    };
+}
+
 /**
- * @param {{ toolsForUser?: typeof toolsForUser, datatableTools?: ReturnType<typeof datatableTools.makeDatatableTools> }} [deps]  test seam. The real one needs
+ * @param {{ toolsForUser?: typeof toolsForUser, getStatus?: typeof integrationStatus.getStatus, datatableTools?: ReturnType<typeof datatableTools.makeDatatableTools> }} [deps]  test seam. The real one needs
  *                         Postgres, and this router's tests run without it.
  * @param {{ token?: { id?: string|null, name?: string, legacy?: boolean, scopes?: any } }|null} [access]  what the access gate
  *                         resolved for this request. Its token's scopes narrow
@@ -249,7 +276,7 @@ async function handleRpc(message, userId, deps = {}, access = null) {
                 .map(t => t.function)
                 .filter(Boolean)
                 .map(toMcpTool);
-            const all = [...listed, ...datatableTools.DATATABLE_TOOLS];
+            const all = [...listed, integrationStatus.tool, ...datatableTools.DATATABLE_TOOLS];
             return rpcResult(id, {
                 tools: scopes ? filterToolsByScope(scopes, 'integrations', all) : all,
             });
@@ -260,21 +287,9 @@ async function handleRpc(message, userId, deps = {}, access = null) {
             if (toolCall.error) return rpcError(id, -32602, toolCall.error);
             const { name, args } = toolCall;
 
-            // Datatable rows: their own tools, the token's scope first, the table's
-            // access decision inside the tool at the moment of the write.
-            if (datatableTools.DATATABLE_TOOL_NAMES.has(name)) {
-                if (scopes && !scopeAllowsTool(scopes, 'integrations', name, { readOnly: !datatableTools.WRITE_TOOL_NAMES.has(name) })) {
-                    return rpcResult(id, {
-                        content: [{ type: 'text', text: `Tool "${name}" is not available to this token.` }],
-                        isError: true,
-                    });
-                }
-                const run = deps.datatableTools || datatableTools.makeDatatableTools();
-                const result = await run.call(name, args, { userId, tokenId: access?.token?.id || null });
-                return rpcResult(id, {
-                    content: [{ type: 'text', text: JSON.stringify(result ?? null) }],
-                    isError: !!(result && typeof result === 'object' && result.error),
-                });
+            // Local tools stay reachable before a provider is configured. Each enforces its own access rules.
+            if (name === integrationStatus.tool.name || datatableTools.DATATABLE_TOOL_NAMES.has(name)) {
+                return rpcResult(id, await callLocalTool({ name, args, userId, scopes, deps, tokenId: access?.token?.id || null }));
             }
 
             // Re-resolve on every call rather than trusting a cached list: a
@@ -303,12 +318,7 @@ async function handleRpc(message, userId, deps = {}, access = null) {
                         ids: { organization_id: session?.user?.organizationId || null, user_id: userId },
                     },
                 });
-                const text = typeof result === 'string' ? result : JSON.stringify(result ?? null);
-                // A tool that returns {error} is a failure the model must see as
-                // one — the same soft-error trap that made automations report
-                // success while doing nothing.
-                const isError = !!(result && typeof result === 'object' && result.error);
-                return rpcResult(id, { content: [{ type: 'text', text }], isError });
+                return rpcResult(id, toolAnswer(result, !!getOutputSchema(name)?.outputSchema));
             } catch (err) {
                 return rpcResult(id, {
                     content: [{ type: 'text', text: `Tool execution failed: ${/** @type {Error} */ (err).message}` }],

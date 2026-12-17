@@ -183,13 +183,14 @@ function unknownToolError(tool, draftWrap, { label = null } = {}) {
  * @param {DupGraph} graph
  * @param {string} tool
  * @param {unknown} inputs
- * @param {{ anchorId?: string|null }} [opts]
+ * @param {{ anchorId?: string|null, pagination?: string }} [opts]
  */
 function findDuplicateAction(graph, tool, inputs, opts = {}) {
     const target = JSON.stringify(inputs || {});
-    const anchorId = typeof opts.anchorId === 'string' && opts.anchorId ? opts.anchorId : null;
+    const { anchorId, pagination } = opts;
     for (const s of (graph?.steps || [])) {
         if (!s || s.type !== 'integration_action' || s.tool !== tool) continue;
+        if (s.pagination !== pagination) continue;
         if (JSON.stringify(s.inputs || {}) !== target) continue;
         if (anchorId && sideEffectBetween(graph, s.id, anchorId)) continue;
         return s;

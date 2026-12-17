@@ -290,6 +290,40 @@ function soapResponse(method, innerXml) {
         assert.strictEqual(new URL(fetchCalls[1].url).pathname, '/api/companies/9/employees/variablewagecomponents');
     }
 
+    // A company read pages across both kinds. The same period and kind share a snapshot.
+    {
+        const tool = 'nmbrs_list_company_wage_components';
+        const args = { companyId: '9', year: 2026, period: 5, limit: 1 };
+        const data = (id) => ({ json: { pagination: { totalPages: 1 }, data: [{ employeeId: id }] } });
+        scriptFetch([data('1'), data('2')]);
+        const page = await executeNmbrsTool(tool, args, 'restU');
+        assert.deepStrictEqual(page, { items: [{ employeeId: '1', kind: 'fixed' }], count: 1, total: 2, offset: 0, hasMore: true, nextOffset: 1 });
+        const more = await executeNmbrsTool(tool, { ...args, kind: 'all', offset: page.nextOffset }, 'restU');
+        assert.deepStrictEqual(more.items, [{ employeeId: '2', kind: 'variable' }]);
+        assert.strictEqual(more.nextOffset, null);
+        assert.strictEqual(fetchCalls.length, 2);
+        for (const { url } of fetchCalls) {
+            const query = new URL(url).searchParams;
+            assert.deepStrictEqual(['employeeId', 'year', 'period'].map(k => query.get(k)), [null, '2026', '5']);
+        }
+        for (const [kind, path] of [['fixed', 'fixedWageComponents'], ['variable', 'variablewagecomponents']]) {
+            scriptFetch([data('3')]);
+            const other = await executeNmbrsTool(tool, { ...args, kind, offset: 1 }, 'restU');
+            assert.strictEqual(other.total, 1);
+            assert.deepStrictEqual(fetchCalls.map(c => new URL(c.url).pathname), ['/api/companies/9/employees/' + path]);
+        }
+        scriptFetch([data('4'), data('5')]);
+        const next = await executeNmbrsTool(tool, { ...args, period: 6, offset: 1 }, 'restU');
+        assert.deepStrictEqual(next.items, [{ employeeId: '5', kind: 'variable' }]);
+        scriptFetch([]);
+        assert.match((await executeNmbrsTool(tool, args, 'soapU')).error, /REST/);
+        for (const bad of [{ companyId: '..' }, { year: undefined }, { period: 1.5 }, { year: '2026x' },
+            { period: 0 }, { period: 14 }, { kind: 'unknown' }, { offset: -1 }, { limit: 501 }]) {
+            assert.match((await executeNmbrsTool(tool, { ...args, ...bad }, 'restU')).error, /Invalid/);
+        }
+        assert.strictEqual(fetchCalls.length, 0);
+    }
+
     // ── SSRF / validation guards reject bad IDs before any fetch ──────
     for (const [tool, args] of [
         ['nmbrs_list_employees', { companyId: '../x' }],

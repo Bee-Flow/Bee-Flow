@@ -123,7 +123,7 @@ test('tools/list advertises every tool the user can use, with safety annotations
     const res = await mcp.handleRpc({ jsonrpc: '2.0', id: 11, method: 'tools/list' }, 'user-1', withTools);
     // The datatable row tools follow the integration tools (mcpDatatableTools.test.js).
     const names = res.result.tools.map(t => t.name).filter(n => !n.startsWith('datatables_'));
-    assert.deepEqual(names, ['gmail_search', 'gmail_send']);
+    assert.deepEqual(names, ['gmail_search', 'gmail_send', 'integrations_get_status']);
     const search = res.result.tools[0];
     assert.equal(search.description, 'Search mail');
     assert.deepEqual(search.inputSchema.properties.q, { type: 'string' });
@@ -145,4 +145,53 @@ test('toolListFrom hides the conversation-bound notebook tools', () => {
     const tools = names.map(name => ({ type: 'function', function: { name } }));
     const kept = mcp.toolListFrom({ tools }).map(t => t.function.name);
     assert.deepEqual(kept, ['gmail_search']);
+});
+
+test('status is available without a connected app and re-checks the token allow-list on every call', async () => {
+    const name = 'integrations_get_status';
+    const args = { provider: 'nmbrs' };
+    let hits = 0;
+    const deps = {
+        toolsForUser: async () => ({ tools: [], session: null }),
+        getStatus: async (id, input, canCall) => {
+            assert.equal(id, 'user-1');
+            assert.deepEqual(input, args);
+            assert.equal(canCall('nmbrs_list_companies'), false);
+            hits++;
+            return { integrations: [] };
+        },
+    };
+    const rpc = (message, tools) => mcp.handleRpc({ id: 1, method: 'tools/call', params: { name, arguments: args }, ...message },
+        'user-1', deps, { token: { scopes: { integrations: { level: 'read', tools } } } });
+    const listed = await rpc({ method: 'tools/list' }, [name]);
+    assert.deepEqual(listed.result.tools.map(tool => tool.name), [name]);
+    assert.equal(listed.result.tools[0].annotations.readOnlyHint, true);
+    assert.ok(listed.result.tools[0].outputSchema.properties.integrations);
+    const ok = await rpc({}, [name]);
+    assert.equal(ok.result.isError, false);
+    assert.deepEqual(ok.result.structuredContent, { integrations: [] });
+    assert.equal((await rpc({}, ['nmbrs_list_companies'])).result.isError, true);
+    assert.equal(hits, 1);
+});
+
+test('Nmbrs reads publish a structured MCP result alongside text, with errors kept outside the schema', async t => {
+    const name = 'nmbrs_list_company_wage_components';
+    const page = { items: [], count: 0, total: 0, offset: 0, hasMore: false, nextOffset: null };
+    /** @type {typeof page | { error: string }} */
+    let answer = page;
+    t.mock.method(require('../core/tools/toolDispatcher'), 'executeTool', async () => answer);
+    const deps = { toolsForUser: async () => ({ tools: [{ function: { name } }], session: null }) };
+    const rpc = method => mcp.handleRpc({ id: 1, method, params: { name } }, 'user-1', deps, { token: { scopes: {
+        integrations: { level: 'read', tools: [name] },
+    } } });
+    const descriptor = (await rpc('tools/list')).result.tools[0];
+    assert.equal(descriptor.outputSchema.properties.items.type, 'array');
+    assert.deepEqual(descriptor.outputSchema.required.sort(), Object.keys(page).sort());
+    const success = (await rpc('tools/call')).result;
+    assert.deepEqual(success.structuredContent, page);
+    assert.deepEqual(JSON.parse(success.content[0].text), page);
+    answer = { error: 'Connection required.' };
+    const failed = (await rpc('tools/call')).result;
+    assert.ok(failed.isError);
+    assert.ok(!('structuredContent' in failed));
 });

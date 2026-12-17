@@ -30,6 +30,7 @@ const log = require('../telemetry/log');
 const { nmbrsFetch, safeText, mapNmbrsError, extractNmbrsErrorMessage, soapFaultMessage } = require('./nmbrsTransport.mts');
 const rest = require('./nmbrsRest.mts');
 const { accessTokenFor, subscriptionKeyFor } = require('./nmbrsOAuth.mts');
+const { apiModeFor } = require('./nmbrsStatus.mts');
 const { RUN_PAYSLIPS_TOOL, RUN_PAYSLIPS_TOOL_DEF, executeRunPayslips } = require('./nmbrsPayslips.mts');
 
 // Environment → SOAP host. A fixed map: the env value never reaches the hostname.
@@ -44,7 +45,7 @@ const SOAP_NS_BASE = 'https://api.nmbrs.nl/soap/v3';
 const SOAP_SERVICES = new Set(['DebtorService', 'CompanyService', 'EmployeeService', 'ReportService']);
 
 const { NMBRS_TOOLS: BASE_TOOLS } = require('./nmbrsToolDefs');
-const { NMBRS_BULK_TOOLS, isBulkTool, executeBulkTool, pickFieldsDeep, EMPLOYEE_FIELDS } = require('./nmbrsBulkTools');
+const { NMBRS_BULK_TOOLS, wageComponentRows, isBulkTool, executeBulkTool, pickFieldsDeep, EMPLOYEE_FIELDS } = require('./nmbrsBulkTools');
 const { truncateRows, shapeList, parsePaging, shapePage } = require('./nmbrsPaging');
 const { cachedRowsFor, clearNmbrsPageCacheForUser } = require('./nmbrsPageCacheBinding');
 const { validId, parseYear, parsePeriod } = require('./nmbrsArgs');
@@ -295,18 +296,13 @@ async function fetchSalaries(creds, employeeId, year, period, companyId) {
  * @param {NmbrsCreds} creds @param {string} employeeId @param {number} year @param {number} period @param {string} companyId
  */
 async function fetchWageComponents(creds, employeeId, year, period, companyId) {
-    let fixed;
-    let variable;
     if (creds.mode === 'rest') {
-        const filter = { employeeId, year, period };
-        fixed = await rest.companyEmployeeRows(restCreds(creds), companyId, 'fixedWageComponents', filter);
-        variable = await rest.companyEmployeeRows(restCreds(creds), companyId, 'variablewagecomponents', filter);
-    } else {
-        /** @type {Record<string, unknown>} */
-        const params = { EmployeeId: employeeId, Period: period, Year: year };
-        fixed = coerceArray(await soapRequest(creds, 'EmployeeService', 'WageComponentFixed_Get', params));
-        variable = coerceArray(await soapRequest(creds, 'EmployeeService', 'WageComponentVar_Get', params));
+        return wageComponentRows((list, id, filter) => rest.companyEmployeeRows(restCreds(creds), id, list, filter),
+            companyId, { employeeId, year, period }, 'all');
     }
+    const params = { EmployeeId: employeeId, Period: period, Year: year };
+    const fixed = coerceArray(await soapRequest(creds, 'EmployeeService', 'WageComponentFixed_Get', params));
+    const variable = coerceArray(await soapRequest(creds, 'EmployeeService', 'WageComponentVar_Get', params));
     return [
         ...fixed.map((c) => ({ kind: 'fixed', .../** @type {Record<string, unknown>} */ (c) })),
         ...variable.map((c) => ({ kind: 'variable', .../** @type {Record<string, unknown>} */ (c) })),
@@ -322,7 +318,7 @@ async function fetchWageComponents(creds, employeeId, year, period, companyId) {
  * @returns {Promise<NmbrsCreds | { error: string } | null>}
  */
 async function getNmbrsCredentials(userId) {
-    const mode = (await configStore.getSecret(`nmbrs_api_mode_user_${userId}`)) === 'rest' ? 'rest' : 'soap';
+    const mode = await apiModeFor(userId);
     if (mode === 'rest') {
         const subscriptionKey = await subscriptionKeyFor(userId);
         if (!subscriptionKey) return null;

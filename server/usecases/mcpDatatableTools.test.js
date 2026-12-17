@@ -370,8 +370,8 @@ test('scope: a read token lists and calls only the read tools; a write token get
     const seen = [];
     const fake = { call: async (name, args, c) => { seen.push({ name, c }); return { ok: true }; } };
     const listOf = async (scopes) => (await rpc({ id: 1, method: 'tools/list' }, scopes, fake)).result.tools.map((x) => x.name);
-    assert.deepEqual((await listOf({ integrations: { level: 'read' } })).sort(), ['datatables_get_schema', 'datatables_list', 'datatables_query_rows']);
-    assert.equal((await listOf({ integrations: { level: 'write' } })).length, 5);
+    assert.deepEqual((await listOf({ integrations: { level: 'read' } })).sort(), ['datatables_get_schema', 'datatables_list', 'datatables_query_rows', 'integrations_get_status']);
+    assert.equal((await listOf({ integrations: { level: 'write' } })).length, 6);
     assert.deepEqual(await listOf({ automations: { level: 'write' } }), []);
     assert.deepEqual(await listOf({ integrations: { level: 'write', tools: ['datatables_list'] } }), ['datatables_list']);
 

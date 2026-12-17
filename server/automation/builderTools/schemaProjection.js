@@ -144,7 +144,7 @@ const LEAN = Object.freeze({
     builder_add_action: {
         description: 'Append one integration action. tool = the exact catalog name (inspect it first with builder_inspect_tool). inputs = {<param>: binding} — every value a binding object (Binding rules). EXAMPLE: {tool:"gmail_search",inputs:{query:{kind:"literal",value:"is:unread"}},label:"Find mail"}.',
         props: {
-            tool: { description: 'Exact tool name from the catalog.' },
+            tool: { description: 'Exact tool name from the catalog.' }, pagination: null,
             inputs: { description: 'Map of input name → binding object.' },
         },
     },

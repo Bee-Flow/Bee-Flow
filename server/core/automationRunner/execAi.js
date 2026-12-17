@@ -35,6 +35,7 @@ const { groundAiStep, markNoKnowledge } = require('./aiStepGrounding');
 const { trackAnswer } = require('../kb/queryLog/hook.mts');
 const { envFlagOn } = require('./integrationCachePolicy');
 const {
+    COLLECTION_OP_MAX_ITEMS,
     isEmptyToolResult,
     isToolErrorResult,
     isEnvironmentToolError,
@@ -58,6 +59,7 @@ const { withVerdict, splitVerdict } = require('./aiStepVerdict.mts');
 const integrationActionDeps = {
     safety,
     envFlagOn,
+    COLLECTION_OP_MAX_ITEMS,
     isEmptyToolResult,
     isToolErrorResult,
     isEnvironmentToolError,

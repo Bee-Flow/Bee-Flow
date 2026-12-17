@@ -74,6 +74,69 @@ The same tools the in-product builder agent uses — `builder_propose_trigger`,
 | `automations_list` | The automations this token's user owns. |
 | `automations_create` | A new, empty draft automation. |
 
+### Inspect saved code and bindings
+
+Use `automations_get_definition` with `automationId` to read the saved graph, including
+triggers, steps, edges, layers, input bindings and JavaScript. For one step or trigger,
+`builder_get_step` takes the same ID plus `stepId` and an optional `layerKey`. It returns
+the node together with its incoming and outgoing edges. Both tools require ownership
+and current organisation access. A read-level automations token is sufficient.
+
+The response includes the saved `revision`. For a large response, concatenate the
+`chunk` strings in order and parse the combined JSON. Repeat the original call with
+`offset` set to `nextOffset` and the same `revision` until `nextOffset` is null.
+If the revision changes, start again at offset zero. Captured test data and pinned
+outputs are omitted. Recognised secrets are masked. Preserve those fields when
+editing by sending only the changes you intend to make.
+
+### Check a connection and inspect its output
+
+Call `integrations_get_status` on the **integrations** endpoint (`/mcp`) with
+`{"provider":"nmbrs"}`, or omit the provider to check all supported integrations.
+The tool works before connection and requires read access to that endpoint.
+Each entry in `integrations` reports whether the app is enabled and available
+to the token and lists missing requirements. Enabled apps also report their
+mode, configuration, connection and reauthorization state. These are local
+checks. For SOAP, connected means the three required settings are present.
+A successful provider request is the way to verify remote access. The status tool
+and Nmbrs tools advertise an MCP `outputSchema`. Successful responses include
+`structuredContent` alongside the text representation.
+
+On the **automations** endpoint, `builder_inspect_tool` shows input fields, the
+expected output shape and iterable fields for every Nmbrs tool in your catalog
+before its first run. Inspect one tool at a time for a synthetic sample.
+For example, `nmbrs_list_company_wage_components` requires a REST connection,
+`companyId`, `year` and `period` (1–13). Select `fixed`, `variable` or `all`
+(default) with `kind`. Each result row includes its kind.
+
+### Read all pages in one action
+
+For a tool that advertises pagination in `builder_inspect_tool`, set
+`pagination` to `"all"` on the action. Keep `limit` in the input bindings
+to control the page size. For example, these arguments add an action that
+collects employees.
+
+```json
+{
+  "automationId": "example-automation",
+  "tool": "nmbrs_list_employees",
+  "pagination": "all",
+  "inputs": {
+    "companyId": { "kind": "literal", "value": "example-company" },
+    "limit": { "kind": "literal", "value": 100 }
+  }
+}
+```
+
+The runner starts at zero and follows contiguous pages. Bind the combined
+`output.items` list downstream. A missing, repeated or inconsistent page,
+a skipped record, or an exceeded limit fails the step. The collection limit
+defaults to 10,000 rows (`AUTOMATION_COLLECTION_MAX_ITEMS`) and the combined
+pages have a 16 MiB size limit. The Nmbrs REST page budget still applies.
+Leave `askOnce` and `offset` unset. To return to single-page reads, patch the
+step with `{"pagination":null}`. Existing steps and direct MCP calls keep their
+usual paging behaviour.
+
 ### Folders
 
 Automations can be filed in folders, and folders can hold subfolders. Four tools manage them:
