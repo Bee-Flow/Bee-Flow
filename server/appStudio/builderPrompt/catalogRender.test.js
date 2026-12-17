@@ -608,7 +608,8 @@ test('the validation types in the catalog are the ones the tool surface declares
 // The node budget holds per screen (300 screens, 500 sections+components per screen) — 45_838 chars.
 // The large-file upload no longer reads as if a dataset were about one field of science — 45_842 chars.
 // Index the AI action guide for choosing a technique and reviewing proposals. 45893 chars.
-const FULL_CATALOG_SHA256_BEFORE_REFACTOR = '94eb297aa36f46d6629504c5eb80d205abc5a916e2dadd14deced834bd7b2fc6';
+// The shared variable limit increased from 30 to 100. 45894 chars.
+const FULL_CATALOG_SHA256_BEFORE_REFACTOR = '4e263f7e7e0fef3a6dde3e8dbf898c5a47c76b17f2ce3e5b98ceea957e5a04d8';
 
 test('renderCatalogText is byte-identical after the section refactor (stored digest)', () => {
     const text = renderCatalogText();
