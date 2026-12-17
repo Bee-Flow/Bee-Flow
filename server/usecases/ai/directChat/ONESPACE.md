@@ -18,6 +18,27 @@ The page and tool results are untrusted evidence. The page goes through the orga
 
 `onespace_find` searches the visible snapshot. `onespace_action` emits a proposal with `id`, `conversationId`, `pageId`, `controlId`, `kind`, `label`, `requiresApproval` and, for fill, a plain `value` of 1–500 characters. The host validates that the same control is still visible and obtains any required approval before acting. The server cannot execute scripts, selectors or arbitrary requests in the host. A displayed choice, tab or scroll button is an activation. Text fields take a fill. Without a live flow, a second step needs a new question and updated screen.
 
+## Several fields in one form
+
+A live host can assign opaque IDs such as `field_12_3` to visible draft fields and individual options. The first number identifies an editor instance. The second identifies a field or choice within it. Keep the IDs stable while an edit enables a button or rearranges neighbouring controls. Replace them when the form, target or meaning changes. Never use these IDs for navigation, posting, saving or an immediate operation.
+
+For a live `onespace_action` the first field may include up to eleven additional fields in the same form. For example, a title, description and visible choice use this input.
+
+```json
+{
+  "controlId": "field_12_3",
+  "value": "Review feedback",
+  "nextFields": [
+    { "controlId": "field_12_4", "value": "Identify the three most frequent issues." },
+    { "controlId": "field_12_7" }
+  ]
+}
+```
+
+All fields must be available on the initial screen. Each counts towards the question limit and receives its own privacy and permission checks, browser action, acknowledgement and refreshed screen. A request for approval on the first field applies to the whole sequence. Each later step can also request review. The host can always require review. Concurrent field calls for the same editor wait for one another.
+
+Stopping, denial, a changed target or an unverified result interrupts the sequence. Earlier edits can remain in the draft. Report only acknowledged changes. When the request includes saving, issue a separate action using the **current** save control after the last result. A completed field sequence alone does not confirm a save. Older hosts with positional control IDs continue to use individual actions.
+
 ## Approval in a live flow
 
 The model may set the optional boolean `askApproval` on a screen action or one of the 19 reviewed native writes. It should request fresh confirmation if an action might have unintended effects, including under Full access. An unclear destination calls for clarification first. The server validates this flag and removes it before passing arguments to Nextcloud.

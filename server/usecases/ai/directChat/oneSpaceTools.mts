@@ -10,6 +10,7 @@ import type { ScreenStep } from './oneSpaceCalendar.mts';
 import { excelDefinitions, excelKey, excelSheet, runExcel } from './oneSpaceExcel.mts';
 import { EDIT, INSPECT } from './oneSpaceExcelPlan.mts';
 import { LIVE_TOOL_LIMIT, LiveFlow } from './oneSpaceFlow.mts';
+import { fillFields, planFields, type FieldPlan } from './oneSpaceFields.mts';
 import { liveOffice, officeControls, officeDefinitions, officeTool, runOffice } from './oneSpaceLiveOffice.mts';
 import { nativeCall, type Change, type Rooms } from './oneSpaceNative.mts';
 import { nativeCatalog, pageDefinitions, type Tool } from './oneSpaceCatalog.mts';
@@ -213,24 +214,60 @@ function canRun(toolState: ToolState, ctx: Parameters<Runner>[1], name: string) 
         && ctx.userId === toolState.owner.userId;
 }
 
+function runFields(toolState: ToolState, plan: FieldPlan, ctx: Parameters<Runner>[1]) {
+    const halt = (reason: string) => stop(toolState, reason);
+    return fillFields(plan, () => toolState.page, input => {
+        if (toolState.flow?.signal.aborted || officeControls(toolState.page)) return Promise.resolve(halt('Stopped.'));
+        return action(toolState, input, ctx.send, ctx.orgShield);
+    }, halt);
+}
+
+function confirmed(result: unknown) {
+    return !!result && typeof result === 'object' && 'status' in result && result.status === 'applied'
+        && 'latestScreen' in result && !('stopped' in result);
+}
+
+async function checkQueue(toolState: ToolState, plan?: FieldPlan, ready?: Promise<boolean>) {
+    // canRun already counted the first field. Reserve the entire remaining
+    // cost before dispatch, including when several calls arrive together.
+    if (plan) toolState.calls += plan.steps.length - 1;
+    if (toolState.calls > LIVE_TOOL_LIMIT) return JSON.stringify(stop(toolState, 'This question has reached its action limit.'));
+    if (ready && !await ready) return 'Stopped. A previous edit was not confirmed.';
+    if (toolState.flow?.signal.aborted) return 'Stopped. Do not take another step.';
+}
+
+async function dispatch(toolState: ToolState, name: string, args: unknown, ctx: Parameters<Runner>[1]) {
+    const { flow } = toolState;
+    const plan = flow && name === 'onespace_action' ? planFields(toolState.page, args) : undefined;
+    if (plan === null) return 'No change requested. Use listed fields in one form, each with a plain line of up to 500 characters. Never group a submit or navigation control.';
+    const slot = flow?.reserve(plan?.scope);
+    if (flow && !slot) return 'Wait for the result of the previous control and inspect the new screen before acting.';
+    let applied = false;
+    try {
+        const blocked = await checkQueue(toolState, plan, slot?.ready);
+        if (blocked) return blocked;
+        const result = plan ? await runFields(toolState, plan, ctx)
+            : await invoke(toolState, name, args, { req: ctx.req, send: ctx.send, shield: ctx.orgShield });
+        const content = await resultForModel(name, result, ctx.orgShield, toolState);
+        applied = confirmed(result);
+        return content;
+    } finally {
+        slot?.release(applied);
+    }
+}
+
 function runner(toolState: ToolState): Runner {
     return async (call, ctx) => {
         const name = call.function?.name ?? '';
         const respond = (content: string) => ({ role: 'tool' as const, tool_call_id: call.id, content });
         if (!canRun(toolState, ctx, name)) return respond('Unavailable for this question.');
-        const flow = toolState.flow;
-        if (flow?.signal.aborted) return respond('Stopped. Do not take another step.');
-        if (flow?.busy) return respond('Wait for the result of the previous control and inspect the new screen before acting.');
-        if (flow) flow.busy = true;
+        if (toolState.flow?.signal.aborted) return respond('Stopped. Do not take another step.');
         try {
             const args: unknown = JSON.parse(call.function?.arguments ?? '{}');
-            const result = await invoke(toolState, name, args, { req: ctx.req, send: ctx.send, shield: ctx.orgShield });
-            return respond(await resultForModel(name, result, ctx.orgShield, toolState));
+            return respond(await dispatch(toolState, name, args, ctx));
         } catch {
-            flow?.stop();
+            toolState.flow?.stop();
             return respond('This request could not be verified. Check the current page and permissions before trying again.');
-        } finally {
-            if (flow) flow.busy = false;
         }
     };
 }

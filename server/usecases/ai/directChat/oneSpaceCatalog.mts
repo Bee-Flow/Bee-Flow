@@ -4,6 +4,7 @@
 import { createRequire } from 'node:module';
 import { z } from 'zod';
 import { prerequisites } from './oneSpaceDestination.mts';
+import { EXTRA_FIELDS } from './oneSpaceFields.mts';
 import { pageLine, type ToolPage } from '../../../core/conversation/oneSpacePage.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -142,10 +143,16 @@ export function checkedArguments(tool: Tool, value: unknown): Record<string, unk
     return result.data;
 }
 
+const nextFields = {
+    type: 'array', minItems: 1, maxItems: EXTRA_FIELDS,
+    description: 'Optional additional visible field_ controls from the same form, in order. Never include submit, navigation or a different form. Each change uses a separate host decision.',
+    items: { type: 'object', additionalProperties: false, required: ['controlId'], properties: { controlId: text, value: text, askApproval } },
+};
+
 export function pageDefinitions(hasControls: boolean, flow = false): Tool[] {
     const tools = [definition('onespace_find', 'Find visible items and controls on the latest shared screen, including unfamiliar apps. For a card or task, locate its exact title and editor before editing or verifying. Omit query to inspect controls.', { query: text })];
     if (hasControls) tools.push(definition('onespace_action',
-        'Use one current controlId. Activate a button, tab, scroll control or choice. For fill give one plain line up to 500 characters, one checklist item, an exact visible option label, or a YYYY-MM-DD date as instructed. Omit value for focus and activate. Recheck the latest screen before editing again or claiming success.',
-        { controlId: text, value: text, ...(flow ? { askApproval } : {}) }, ['controlId']));
+        'Start with a current controlId. Activate a button, tab, scroll control or choice. For fill give one plain line up to 500 characters, one checklist item, an exact visible option label, or a YYYY-MM-DD date as instructed. Omit value for focus and activate. Recheck the latest screen before editing again or claiming success.',
+        { controlId: text, value: text, ...(flow ? { askApproval, nextFields } : {}) }, ['controlId']));
     return tools;
 }

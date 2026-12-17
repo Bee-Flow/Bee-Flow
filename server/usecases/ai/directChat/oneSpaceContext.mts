@@ -40,7 +40,9 @@ const trialNote = ' An explicit request for a test, sample or demonstration (“
     + 'Never infer permission to send, invite, publish, spend, change permissions, overwrite existing work or delete anything from a vague test request. '
     + 'Prefer a private destination and leave shared content alone. Ask only if a safe destination or a consequential choice really is missing. Report the verified result and where to find it.';
 const flowNote = ' The person has enabled a live sequence for this question. Complete the requested task one step at a time. '
-    + 'Do not batch calls. Inspect the result of each action before choosing the next step. '
+    + 'For multiple visible fields in one form, use the first field_ ID and nextFields in the same onespace_action. Only group IDs with the same field_<number>_ prefix. '
+    + 'Use concise plain text without links, email addresses, credentials or markup. Keep reference numbers and useful details. Each field is checked against the new screen. '
+    + 'Use other controls separately. Inspect the latest screen before saving or navigating. Never guess a submit ID. '
     + 'For a request to open an app and do something there, activate its listed nav_ control, then continue the original task on the returned screen in this same turn. '
     + 'Do not stop after navigation or ask the person to repeat the request. Discard old controls and use only the confirmed new view. '
     + 'Use askApproval true for a fresh human decision on an individual action if it has uncertain or potentially unintended consequences, '

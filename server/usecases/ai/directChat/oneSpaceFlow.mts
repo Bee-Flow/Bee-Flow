@@ -31,7 +31,24 @@ export class LiveFlow {
     readonly signal = this.abort.signal;
     readonly completed = new Set<string>();
     readonly calendar = new CalendarSequence();
-    busy = false;
+    private tail?: { scope?: string; done: Promise<boolean> };
+
+    // The provider may emit several tool calls in a single round. Only
+    // previously offered fields in the same form may wait for one another.
+    reserve(scope?: string) {
+        const previous = this.tail;
+        if (previous && (!scope || scope !== previous.scope)) return;
+        let finish!: (ok: boolean) => void;
+        const slot = { scope, done: new Promise<boolean>(resolve => { finish = resolve; }) };
+        this.tail = slot;
+        return {
+            ready: previous?.done,
+            release: (ok: boolean) => {
+                if (this.tail === slot) this.tail = undefined;
+                finish(ok && !this.signal.aborted);
+            },
+        };
+    }
 
     readonly req: Request;
     readonly owner: Identity;
