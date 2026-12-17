@@ -125,6 +125,14 @@ the signal reaches the server instead of a wrapper.
 App Studio keeps the records of each app in its own Postgres schema in `beeflow_core`
 (`STUDIO_APP_ENGINE=pg`, the default), so any number of replicas can serve the same app.
 
+Set `DB_POOL_PROCESSES` on every pod to the maximum number of simultaneous server
+processes, including autoscaling, rollout overlap and any separate processes opening
+the same pools. Three replicas with one extra pod during updates and one process per
+pod need at least `4`. Set `DB_MAX_CONNECTIONS` to the PostgreSQL capacity assigned
+to Bee Flow. With `100`, the combined pools use at most 20 connections per pod in
+this example. Apply the smaller per-process limits before adding replicas.
+See the [database budget](env.md#database).
+
 **Upgrading an install whose apps are on SQLite.** Earlier versions kept each app in one SQLite
 file in object storage. A server on the default engine moves those apps to Postgres by itself
 when it starts; there is no command to run:

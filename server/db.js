@@ -7,9 +7,8 @@
  *
  * All stores should import { pool, getRedis, ... } from '../db';
  *
- * Pool size: DB_POOL_MAX (default 40) per process. A query holds a connection
- * only while it runs (chat streaming holds none), so it caps parallel queries,
- * not users; keep replicas x DB_POOL_MAX below Postgres' max_connections.
+ * DB_POOL_MAX caps parallel core queries per process. The deployment budget
+ * in stores/lib/poolBudget.mts also accounts for replicas and the Studio pool.
  */
 // @typecheck
 const { Pool } = require('pg');
@@ -24,6 +23,8 @@ const log = require('./telemetry/log');
 // schema creation, and migrateDb reads it from this facade.
 const { makeStoreInit } = require('./stores/lib/storeInit');
 const { throughLedger } = require('./stores/lib/ddlLedger');
+const { poolBudget } = require('./stores/lib/poolBudget.mts');
+const { DEFAULT_CORE_URL } = require('./stores/lib/databaseAddress.mts');
 
 // ── PostgreSQL ──────────────────────────────────────────
 // Core database for users, agents, configs, conversations, etc.
@@ -37,16 +38,9 @@ const { throughLedger } = require('./stores/lib/ddlLedger');
 if (process.env.NODE_ENV === 'production' && !process.env.CORE_DATABASE_URL) {
     throw new Error('CORE_DATABASE_URL must be set in production; there is no development default to fall back to. The docker-compose files wire it from DB_USER/DB_PASSWORD/DB_NAME.');
 }
-/** @returns {number} DB_POOL_MAX, or 40 when unset or not a positive number */
-function poolMax() {
-    const n = Number(process.env.DB_POOL_MAX);
-    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 40;
-}
-
 const pool = new Pool({
-    connectionString: process.env.CORE_DATABASE_URL
-        || 'postgresql://beeflow:beeflow@localhost:5432/beeflow_core',
-    max: poolMax(),
+    connectionString: process.env.CORE_DATABASE_URL || DEFAULT_CORE_URL,
+    max: poolBudget().core,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 5000,
     // Kill queries that run longer than 30 s — prevents stuck queries
@@ -58,6 +52,7 @@ const pool = new Pool({
     // Visible in pg_stat_activity so you can identify beeflow connections.
     application_name: 'beeflow-server',
 });
+require('./telemetry/capacity.mts').observeCheckouts(pool, 'core');
 
 pool.on('error', (err) => {
     log.error('[DB] Unexpected PG pool error:', err.message);

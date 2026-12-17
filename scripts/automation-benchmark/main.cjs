@@ -27,7 +27,9 @@ function configure() {
     const url = 'postgresql://bench:' + process.env.POSTGRES_PASSWORD + '@127.0.0.1:5432/bf_automation_bench';
     const secret = (bytes) => randomBytes(bytes).toString('hex');
     const users = Number(process.argv[2]);
-    assert.ok(users === 5 || users === 500);
+    const seconds = Number(process.argv[4] ?? 0);
+    assert.ok(Number.isInteger(seconds) && (seconds === 0 || (users === 5 ? seconds === 8 : seconds >= 30 && seconds <= 3600)));
+    assert.ok(users === 5 || users === (seconds ? 1000 : 500));
     const replicas = Number(process.argv[3]);
     assert.ok(replicas === 1 || replicas === 2);
     Object.assign(process.env, {
@@ -35,6 +37,7 @@ function configure() {
         LOG_LEVEL: 'error',
         SERVER_PORT: '3031',
         DB_POOL_MAX: String(40 / replicas),
+        DB_POOL_PROCESSES: String(replicas),
         CLIENT_PORT: '3002',
         CORS_ORIGIN: 'http://localhost:3002',
         APP_URL: 'http://localhost:3002',
@@ -52,16 +55,18 @@ function configure() {
         DATABASE_URL: url,
         MONITORING_DATABASE_URL: url,
     });
-    return { users, url, replicas };
+    return { users, url, replicas, seconds };
 }
 
-function service(script, port = 3031) {
+function service(script, port = 3031, scenario = null) {
     // Isolate product logs from machine-readable results and session data.
     // Never print request headers, server configuration or tokens on failure.
-    const child = spawn(process.execPath, [script], {
-        stdio: 'ignore',
-        env: { ...process.env, SERVER_PORT: String(port) },
+    const args = scenario ? ['--require', '/scenario/provider.cjs', script] : [script];
+    const child = spawn(process.execPath, args, {
+        stdio: scenario ? ['ignore', 'ignore', 'ignore', 'ipc'] : 'ignore',
+        env: { ...process.env, SERVER_PORT: String(port), BENCH_STREAM_MS: String(scenario?.streamMs || 0) },
     });
+    if (scenario) child.on('message', scenario.providerEvent);
     const exited = once(child, 'exit');
     return { child, exited, port };
 }
@@ -85,7 +90,7 @@ async function stop({ child, exited }) {
 }
 
 async function main() {
-    const { users, url, replicas } = configure();
+    const { users, url, replicas, seconds } = configure();
     const fromServer = createRequire('/app/package.json');
     const { Pool } = fromServer('pg');
     const pg = new Pool({ connectionString: url, max: 10 });
@@ -103,7 +108,8 @@ async function main() {
     const fixture = require('./fixture.cjs');
     const ctx = { ...fixture, users, fromServer, pg, query, replicas, write, delay, parallel: Math.min(users, 16) };
     await fixture.seed(ctx);
-    const servers = Array.from({ length: replicas }, (_, i) => service('index.js', 3031 + i));
+    const mixed = seconds ? await require('./mixed.cjs').prepare(ctx, seconds) : null;
+    const servers = Array.from({ length: replicas }, (_, i) => service('index.js', 3031 + i, mixed));
     try {
         await Promise.all(servers.map(ready));
         const cookies = await fixture.sessions(ctx);
@@ -119,11 +125,15 @@ async function main() {
             history: fixture.history * users,
             sharedWaiting: users + 1,
         });
-        await require('./reads.cjs')(client);
-        await require('./edit.cjs')(client);
-        await require('./execute.cjs')(client);
-        await require('./background.cjs')(ctx);
-        await require('./membership.cjs')(client);
+        if (mixed) {
+            await mixed.run(client);
+        } else {
+            await require('./reads.cjs')(client);
+            await require('./edit.cjs')(client);
+            await require('./execute.cjs')(client);
+            await require('./background.cjs')(ctx);
+            await require('./membership.cjs')(client);
+        }
         assert.ok(servers.every(({ child }) => child.exitCode === null && !child.signalCode));
         write({ phase: 'passed', users, replicas });
     } finally {

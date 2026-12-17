@@ -22,10 +22,14 @@
 
 import { createRequire } from 'node:module';
 
+import { appDatabaseUrl, isSeparate } from './lib/databaseAddress.mts';
+import { poolBudget } from './lib/poolBudget.mts';
+import { observeCheckouts } from '../telemetry/capacity.mts';
 import { allowOwnEndpoint } from '../utils/socketFence.mts';
 
+export { appDatabaseUrl, databaseUsers, isSeparate } from './lib/databaseAddress.mts';
+
 const nodeRequire = createRequire(import.meta.url);
-const { envInt } = nodeRequire('../utils/envNumber.mts') as { envInt: (name: string, dflt: number, o?: { min?: number }) => number };
 const { TransactionRollback } = nodeRequire('../utils/txRollback') as { TransactionRollback: new (value: unknown) => object };
 const { bestEffort } = nodeRequire('../utils/bestEffort') as { bestEffort: (where: string, err: unknown) => void };
 
@@ -35,50 +39,10 @@ export type PoolLike = {
     query: (sql: string, params?: unknown[]) => Promise<QueryResult>;
     connect: () => Promise<TxClient>;
     end?: () => Promise<void>;
-    on?: (event: string, fn: (err: Error) => void) => unknown;
+    on?: (event: 'error', fn: (err: Error) => void) => unknown;
 };
 /** Where an app's data is: the core database, or the separate app database. */
 export type DataLocation = 'core' | 'app';
-
-const DEFAULT_CORE_URL = 'postgresql://beeflow:beeflow@localhost:5432/beeflow_core';
-const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1']);
-
-/** The configured address of the app database, trimmed; '' when none is set. */
-export function appDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string {
-    return String(env.STUDIO_APP_DATABASE_URL || '').trim();
-}
-
-type DbAddress = { host: string; port: number; database: string; user: string };
-
-function addressOf(raw: string): DbAddress | null {
-    try {
-        const url = new URL(raw);
-        const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-        return {
-            host: LOOPBACK.has(host) ? 'localhost' : host,
-            port: url.port ? Number(url.port) : 5432,
-            database: decodeURIComponent(url.pathname.replace(/^\//, '')),
-            user: decodeURIComponent(url.username || ''),
-        };
-    } catch {
-        return null;
-    }
-}
-
-/**
- * True when app data has a database of its own: STUDIO_APP_DATABASE_URL names a database other
- * than the core one. The same host, port and database name (whatever the user) is the core
- * database; an address that cannot be read counts as separate, so the server reports it as
- * unreachable instead of quietly writing app data into the core database.
- */
-export function isSeparate(env: NodeJS.ProcessEnv = process.env): boolean {
-    const raw = appDatabaseUrl(env);
-    if (!raw) return false;
-    const app = addressOf(raw);
-    const core = addressOf(env.CORE_DATABASE_URL || DEFAULT_CORE_URL);
-    if (!app || !core) return true;
-    return !(app.host === core.host && app.port === core.port && app.database === core.database);
-}
 
 /**
  * Where this server keeps app data, and so where a new app's data goes. It is also the database the
@@ -89,14 +53,6 @@ export function dataLocation(env: NodeJS.ProcessEnv = process.env): DataLocation
     return isSeparate(env) ? 'app' : 'core';
 }
 
-/** The user names of the two addresses, for the check that the app database has its own user. */
-export function databaseUsers(env: NodeJS.ProcessEnv = process.env): { core: string; app: string } {
-    return {
-        core: addressOf(env.CORE_DATABASE_URL || DEFAULT_CORE_URL)?.user || '',
-        app: addressOf(appDatabaseUrl(env))?.user || '',
-    };
-}
-
 // The saved-app-test world (utils/testWorld.mts) lets the app database through like the core one.
 allowOwnEndpoint(() => (isSeparate() ? appDatabaseUrl() : undefined));
 
@@ -105,10 +61,10 @@ allowOwnEndpoint(() => (isSeparate() ? appDatabaseUrl() : undefined));
 const state: { pool: PoolLike | null; testPool: PoolLike | null } = { pool: null, testPool: null };
 
 function newPool(): PoolLike {
-    const { Pool } = nodeRequire('pg') as { Pool: new (opts: Record<string, unknown>) => PoolLike };
+    const { Pool } = nodeRequire('pg') as typeof import('pg');
     const pool = new Pool({
         connectionString: appDatabaseUrl(),
-        max: envInt('STUDIO_APP_DB_POOL_MAX', 20, { min: 1 }),
+        max: poolBudget().app,
         idleTimeoutMillis: 30000,
         connectionTimeoutMillis: 5000,
         // The pool's own limits, as db.js: every app transaction sets the time-out of its kind on top.
@@ -116,6 +72,7 @@ function newPool(): PoolLike {
         idle_in_transaction_session_timeout: 60000,
         application_name: 'beeflow-server-app-data',
     });
+    observeCheckouts(pool, 'studio');
     pool.on?.('error', (err: Error) => {
         (nodeRequire('../telemetry/log') as { error: (...a: unknown[]) => void }).error('[AppDataDB] Unexpected pool error:', err.message);
     });

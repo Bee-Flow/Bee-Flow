@@ -14,7 +14,7 @@ test('orphan filter: a document check that could not run filters nothing', async
     const client = {
         query: async (/** @type {string} */ sql) => {
             if (/FROM documents/.test(sql)) throw new Error('invalid input syntax for type uuid');
-            return { rows: [] };
+            return { rows: [{ document_id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' }] };
         },
     };
     const out = await queryCandidates(client, {

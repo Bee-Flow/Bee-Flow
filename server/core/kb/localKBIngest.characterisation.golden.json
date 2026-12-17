@@ -353,15 +353,6 @@
    },
    {
     "via": "client",
-    "sql": "SELECT id::text FROM documents WHERE knowledge_base_id = ANY($1::uuid[])",
-    "params": [
-     [
-      "kb1"
-     ]
-    ]
-   },
-   {
-    "via": "client",
     "sql": "SELECT id, title, content, source_uri, document_id, chunk_id, chunk_type, page_start, GREATEST( ts_rank_cd(tsv, websearch_to_tsquery('dutch', $1)) * 1.5, ts_rank_cd(tsv, websearch_to_tsquery('simple', $1)) ) AS fts_score FROM kb_chunks WHERE knowledge_base_id = ANY($2::text[]) AND ( tsv @@ websearch_to_tsquery('dutch', $1) OR tsv @@ websearch_to_tsquery('simple', $1) ) ORDER BY fts_score DESC LIMIT 15",
     "params": [
      "salaris OR schalen OR tabel",
@@ -372,7 +363,19 @@
    },
    {
     "via": "client",
-    "sql": "SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id FROM kb_chunks c INNER JOIN ( SELECT document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[]) ) h ON c.document_id = h.document_id AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1 WHERE c.id != ALL($1::bigint[]) LIMIT 10",
+    "sql": "SELECT id::text FROM documents WHERE knowledge_base_id = ANY($1::uuid[]) AND id = ANY($2::uuid[])",
+    "params": [
+     [
+      "kb1"
+     ],
+     [
+      "11111111-2222-3333-4444-555555555555"
+     ]
+    ]
+   },
+   {
+    "via": "client",
+    "sql": "SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id FROM kb_chunks c INNER JOIN ( SELECT tenant_id, knowledge_base_id, document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[]) ) h ON c.tenant_id = h.tenant_id AND c.knowledge_base_id = h.knowledge_base_id AND c.document_id = h.document_id AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1 WHERE c.id != ALL($1::bigint[]) LIMIT 10",
     "params": [
      [
       1,
@@ -529,15 +532,6 @@
    },
    {
     "via": "client",
-    "sql": "SELECT id::text FROM documents WHERE knowledge_base_id = ANY($1::uuid[])",
-    "params": [
-     [
-      "kb1"
-     ]
-    ]
-   },
-   {
-    "via": "client",
     "sql": "SELECT id, title, content, source_uri, document_id, chunk_id, chunk_type, page_start, GREATEST( ts_rank_cd(tsv, websearch_to_tsquery('dutch', $1)) * 1.5, ts_rank_cd(tsv, websearch_to_tsquery('simple', $1)) ) AS fts_score FROM kb_chunks WHERE knowledge_base_id = ANY($2::text[]) AND ( tsv @@ websearch_to_tsquery('dutch', $1) OR tsv @@ websearch_to_tsquery('simple', $1) ) ORDER BY fts_score DESC LIMIT 15",
     "params": [
      "salaris OR schalen OR tabel",
@@ -548,7 +542,19 @@
    },
    {
     "via": "client",
-    "sql": "SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id FROM kb_chunks c INNER JOIN ( SELECT document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[]) ) h ON c.document_id = h.document_id AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1 WHERE c.id != ALL($1::bigint[]) LIMIT 10",
+    "sql": "SELECT id::text FROM documents WHERE knowledge_base_id = ANY($1::uuid[]) AND id = ANY($2::uuid[])",
+    "params": [
+     [
+      "kb1"
+     ],
+     [
+      "11111111-2222-3333-4444-555555555555"
+     ]
+    ]
+   },
+   {
+    "via": "client",
+    "sql": "SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id FROM kb_chunks c INNER JOIN ( SELECT tenant_id, knowledge_base_id, document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[]) ) h ON c.tenant_id = h.tenant_id AND c.knowledge_base_id = h.knowledge_base_id AND c.document_id = h.document_id AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1 WHERE c.id != ALL($1::bigint[]) LIMIT 10",
     "params": [
      [
       1,
@@ -695,16 +701,19 @@
    },
    {
     "via": "client",
-    "sql": "SELECT id::text FROM documents WHERE knowledge_base_id = ANY($1::uuid[])",
+    "sql": "SELECT id::text FROM documents WHERE knowledge_base_id = ANY($1::uuid[]) AND id = ANY($2::uuid[])",
     "params": [
      [
       "kb1"
+     ],
+     [
+      "11111111-2222-3333-4444-555555555555"
      ]
     ]
    },
    {
     "via": "client",
-    "sql": "SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id FROM kb_chunks c INNER JOIN ( SELECT document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[]) ) h ON c.document_id = h.document_id AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1 WHERE c.id != ALL($1::bigint[]) LIMIT 10",
+    "sql": "SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id FROM kb_chunks c INNER JOIN ( SELECT tenant_id, knowledge_base_id, document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[]) ) h ON c.tenant_id = h.tenant_id AND c.knowledge_base_id = h.knowledge_base_id AND c.document_id = h.document_id AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1 WHERE c.id != ALL($1::bigint[]) LIMIT 10",
     "params": [
      [
       1,
@@ -894,16 +903,19 @@
    },
    {
     "via": "client",
-    "sql": "SELECT id::text FROM documents WHERE knowledge_base_id = ANY($1::uuid[])",
+    "sql": "SELECT id::text FROM documents WHERE knowledge_base_id = ANY($1::uuid[]) AND id = ANY($2::uuid[])",
     "params": [
      [
       "kb1"
+     ],
+     [
+      "11111111-2222-3333-4444-555555555555"
      ]
     ]
    },
    {
     "via": "client",
-    "sql": "SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id FROM kb_chunks c INNER JOIN ( SELECT document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[]) ) h ON c.document_id = h.document_id AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1 WHERE c.id != ALL($1::bigint[]) LIMIT 10",
+    "sql": "SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id FROM kb_chunks c INNER JOIN ( SELECT tenant_id, knowledge_base_id, document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[]) ) h ON c.tenant_id = h.tenant_id AND c.knowledge_base_id = h.knowledge_base_id AND c.document_id = h.document_id AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1 WHERE c.id != ALL($1::bigint[]) LIMIT 10",
     "params": [
      [
       1,
@@ -1085,16 +1097,19 @@
    },
    {
     "via": "client",
-    "sql": "SELECT id::text FROM documents WHERE knowledge_base_id = ANY($1::uuid[])",
+    "sql": "SELECT id::text FROM documents WHERE knowledge_base_id = ANY($1::uuid[]) AND id = ANY($2::uuid[])",
     "params": [
      [
       "kb1"
+     ],
+     [
+      "11111111-2222-3333-4444-555555555555"
      ]
     ]
    },
    {
     "via": "client",
-    "sql": "SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id FROM kb_chunks c INNER JOIN ( SELECT document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[]) ) h ON c.document_id = h.document_id AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1 WHERE c.id != ALL($1::bigint[]) LIMIT 10",
+    "sql": "SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id FROM kb_chunks c INNER JOIN ( SELECT tenant_id, knowledge_base_id, document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[]) ) h ON c.tenant_id = h.tenant_id AND c.knowledge_base_id = h.knowledge_base_id AND c.document_id = h.document_id AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1 WHERE c.id != ALL($1::bigint[]) LIMIT 10",
     "params": [
      [
       1,
@@ -1225,16 +1240,19 @@
    },
    {
     "via": "client",
-    "sql": "SELECT id::text FROM documents WHERE knowledge_base_id = ANY($1::uuid[])",
+    "sql": "SELECT id::text FROM documents WHERE knowledge_base_id = ANY($1::uuid[]) AND id = ANY($2::uuid[])",
     "params": [
      [
       "kb1"
+     ],
+     [
+      "11111111-2222-3333-4444-555555555555"
      ]
     ]
    },
    {
     "via": "client",
-    "sql": "SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id FROM kb_chunks c INNER JOIN ( SELECT document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[]) ) h ON c.document_id = h.document_id AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1 WHERE c.id != ALL($1::bigint[]) LIMIT 10",
+    "sql": "SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id FROM kb_chunks c INNER JOIN ( SELECT tenant_id, knowledge_base_id, document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[]) ) h ON c.tenant_id = h.tenant_id AND c.knowledge_base_id = h.knowledge_base_id AND c.document_id = h.document_id AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1 WHERE c.id != ALL($1::bigint[]) LIMIT 10",
     "params": [
      [
       1,
@@ -1381,16 +1399,19 @@
    },
    {
     "via": "client",
-    "sql": "SELECT id::text FROM documents WHERE knowledge_base_id = ANY($1::uuid[])",
+    "sql": "SELECT id::text FROM documents WHERE knowledge_base_id = ANY($1::uuid[]) AND id = ANY($2::uuid[])",
     "params": [
      [
       "kb1"
+     ],
+     [
+      "11111111-2222-3333-4444-555555555555"
      ]
     ]
    },
    {
     "via": "client",
-    "sql": "SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id FROM kb_chunks c INNER JOIN ( SELECT document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[]) ) h ON c.document_id = h.document_id AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1 WHERE c.id != ALL($1::bigint[]) LIMIT 10",
+    "sql": "SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id FROM kb_chunks c INNER JOIN ( SELECT tenant_id, knowledge_base_id, document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[]) ) h ON c.tenant_id = h.tenant_id AND c.knowledge_base_id = h.knowledge_base_id AND c.document_id = h.document_id AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1 WHERE c.id != ALL($1::bigint[]) LIMIT 10",
     "params": [
      [
       1,

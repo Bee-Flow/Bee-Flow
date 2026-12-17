@@ -7,7 +7,7 @@ const { stats, parallelFor } = require('./metrics.cjs');
 const provider = 'approvals';
 const eventType = 'approval.decided';
 
-async function enqueue(ctx, ids, stream, batch) {
+async function enqueue(ctx, ids, stream, batch, pace) {
     const { query, uid, org, users, fromServer } = ctx;
     const store = fromServer('./stores/automationStore');
     await store.initDB();
@@ -22,7 +22,7 @@ async function enqueue(ctx, ids, stream, batch) {
     );
     assert.equal(insert.rowCount, users);
     const start = performance.now();
-    await parallelFor(12, users, async (idx) => {
+    async function push(idx, offset) {
         const sub = {
             id: subIds[idx],
             provider,
@@ -32,14 +32,26 @@ async function enqueue(ctx, ids, stream, batch) {
             organizationId: org,
             triggerStepId: 'start',
         };
-        const events = Array.from({ length: batch }, (_, seq) => ({
-            approvalId: stream + '_' + idx + '_' + seq,
+        const events = Array.from({ length: batch }, (_, i) => ({
+            approvalId: stream + '_' + idx + '_' + (offset + i),
             decision: 'approved',
             idx,
-            seq,
+            seq: offset + i,
         }));
         assert.deepEqual(await store.commitEventBatch(sub, null, events, 'push'), { queued: batch });
-    });
+    }
+    if (pace) {
+        // Feed one real event per second while chats and API reads continue.
+        // Lease recovery is tested separately by the automation-only run.
+        for (let i = 0; i < pace.seconds; i++) {
+            const wait = pace.start + 1000 * i - performance.now();
+            if (wait > 0) await ctx.delay(wait);
+            pace.sent[i] = Date.now();
+            await push(i % users, Math.floor(i / users));
+        }
+        return {};
+    }
+    await parallelFor(12, users, (idx) => push(idx, 0));
     // Claim with the production SQL, then simulate lease expiry before
     // admission. Every one of these events must still reach exactly one run.
     const claims = await store.claimEventDeliveries(lost);
@@ -80,11 +92,11 @@ async function drain(ctx, ids, scheduled) {
     throw new Error('Worker did not drain its queue within five minutes');
 }
 
-async function run(ctx, slot, batch) {
+async function run(ctx, slot, batch, pace) {
     const { users, query, aid, uid, def, size, write } = ctx;
     const scheduled = batch === 0;
     const kind = scheduled ? 'schedule' : 'app_event';
-    const expected = users * (batch || 1);
+    const expected = pace?.seconds || users * (batch || 1);
     const ids = Array.from({ length: users }, (_, idx) => aid(idx + 1, slot));
     const stream = 'bench_job_' + randomUUID();
     const cron = '0 1 1 ' + (((new Date().getUTCMonth() + 3) % 12) + 1) + ' *';
@@ -105,7 +117,7 @@ async function run(ctx, slot, batch) {
         [ids, JSON.stringify(spec), kind, scheduled ? cron : null, scheduled, JSON.stringify(def)],
     );
     assert.equal(update.rowCount, users, 'only inert fixture workflows may run');
-    const enqueued = scheduled ? {} : await enqueue(ctx, ids, stream, batch);
+    const enqueued = scheduled ? {} : await enqueue(ctx, ids, stream, batch, pace);
     const { peak, sampledWorkers } = await drain(ctx, ids, scheduled);
     const { rows } = await query(
         `SELECT r.id,r.automation_id,r.user_id,r.status,r.duration_ms,r.is_test,
@@ -119,6 +131,7 @@ async function run(ctx, slot, batch) {
     );
     assert.equal(rows.length, expected);
     const positions = new Map();
+    const queueMs = [];
     for (const row of rows) {
         const number = Number(row.user_id.slice('bench_u_'.length));
         assert.equal(row.user_id, uid(number));
@@ -133,10 +146,15 @@ async function run(ctx, slot, batch) {
             assert.equal(row.root_step_id, 'start');
             assert.equal(row.trigger_payload.approvalId, stream + '_' + (number - 1) + '_' + seq);
             assert.equal(row.trigger_payload.seq, seq);
+            if (pace) {
+                const pushedAt = pace.sent[seq * users + number - 1];
+                assert.ok(Number.isFinite(pushedAt));
+                queueMs.push(row.started_at - pushedAt);
+            }
         }
     }
     assert.equal(positions.size, users);
-    assert.ok([...positions.values()].every((n) => n === (batch || 1)));
+    if (!pace) assert.ok([...positions.values()].every((n) => n === (batch || 1)));
     assert.ok(peak <= (scheduled ? 5 : 6) * ctx.replicas, 'default worker concurrency exceeded');
     assert.ok(sampledWorkers <= ctx.replicas, 'unexpected queue worker');
     const first = rows[0].started_at;
@@ -144,7 +162,7 @@ async function run(ctx, slot, batch) {
     write({
         phase: kind,
         users,
-        perAccount: batch || 1,
+        ...(pace ? { eventsPerSecond: 1, queueMs: stats(queueMs) } : { perAccount: batch || 1 }),
         successful: rows.length,
         ...enqueued,
         peakSampledActive: peak,
@@ -168,3 +186,5 @@ module.exports = async function background(ctx) {
     await run(ctx, 18, 3);
     await run(ctx, 19, 0);
 };
+module.exports.duringLoad = (ctx, start, seconds) =>
+    run({ ...ctx, users: Math.min(ctx.users, seconds) }, 17, 1, { start, seconds, sent: [] });

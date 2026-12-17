@@ -22,7 +22,7 @@
  * bounds one wait, so a hostile `Retry-After: 86400` cannot park a worker.
  *
  * A leaf module on purpose: it requires only the retry helpers, the status
- * reader of the tool loop and the logger, so it cannot join an import cycle.
+ * reader of the tool loop and telemetry, so it cannot join an import cycle.
  */
 
 const { settingValue } = require('../../config/serverSettings/current.mts');
@@ -30,6 +30,7 @@ const crypto = require('crypto');
 const retryAfter = require('../http/retryAfter');
 const { providerErrorStatus } = require('./toolLoop');
 const log = require('../../telemetry/log');
+const { recordLlmWait } = require('../../telemetry/capacity.mts');
 
 const IDLE_KEY_MS = 10 * 60 * 1000;
 const SWEEP_EVERY_MS = 60 * 1000;
@@ -226,7 +227,8 @@ function createProviderLimiter({ now = Date.now, sleep = retryAfter.sleep, env =
      */
     async function acquire(key, { tokens = 0, signal = null } = {}) {
         if (signal && signal.aborted) throw cancelled();
-        const e = entryFor(key, caps(), now());
+        const start = now();
+        const e = entryFor(key, caps(), start);
         const before = e.tail;
         /** @type {(value?: any) => void} */
         let release = () => {};
@@ -251,6 +253,7 @@ function createProviderLimiter({ now = Date.now, sleep = retryAfter.sleep, env =
             e.pending -= 1;
             e.lastUsed = now();
             release();
+            recordLlmWait('admission', e.lastUsed - start);
         }
     }
 

@@ -95,9 +95,10 @@ where possible. Reserve database and provider capacity for interactive work.
 For example, 500 eligible subscriptions at 250 per pass require at least
 two passes. Slow network calls, retry intervals and the source call budget
 can extend this. Raising concurrency increases demand on PostgreSQL,
-Nextcloud and other providers. Count all replicas and other clients when
-setting `DB_POOL_MAX` and the PostgreSQL connection budget. Measure pool
-wait and provider throttling after each change.
+Nextcloud and other providers. Set `DB_POOL_PROCESSES` to the peak process
+count including rollout overlap. The core pool cap (`DB_POOL_MAX`) shares
+the [deployment budget](../../docs/docs/self-hosting/env.md#database)
+with any Studio pool. Measure pool wait and provider throttling after each change.
 
 The live event stream uses a process-local event bus. Use session affinity
 for interactive starts, allow long-lived responses and disable buffering

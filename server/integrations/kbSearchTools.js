@@ -14,6 +14,7 @@ const { envNumber } = require('../utils/envNumber.mts');
 const { getServiceHeaders } = require('../core/serviceAuth');
 const { recordSidecarCall } = require('../telemetry/metrics');
 const { toCitation } = require('../core/kb/citation');
+const { candidateDocuments, keepDocument } = require('../core/kb/documentCandidates.mts');
 const { withOriginalFlags } = require('../core/kb/originals.mts');
 const { KB_GET_ORIGINAL_TOOL, executeKbGetOriginal, agentVisibleKbIds } = require('./kbOriginalTool');
 const log = require('../telemetry/log');
@@ -212,10 +213,9 @@ async function searchViaService(userId, kbIds, query, topK) {
 async function dropOrphanChunks(chunks, kbIds) {
     try {
         const { getAll } = require('../db');
-        const dbDocs = await getAll('SELECT id FROM documents WHERE knowledge_base_id = ANY($1::uuid[])', [kbIds]);
-        const validDocIds = new Set(dbDocs.map(d => String(d.id).toLowerCase()));
+        const dbDocs = await candidateDocuments(getAll, kbIds, chunks);
         const before = chunks.length;
-        const kept = chunks.filter(c => !c.document_id || validDocIds.has(String(c.document_id).toLowerCase()));
+        const kept = chunks.filter(keepDocument(dbDocs));
         if (kept.length < before) {
             log.info(`[KBSearch] Orphan filter: removed ${before - kept.length} orphaned chunks`);
         }

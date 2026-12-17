@@ -2,6 +2,7 @@
 'use strict';
 
 const { randomUUID, createHash } = require('node:crypto');
+const { recordJobAge } = require('../../telemetry/capacity.mts');
 const { initDB, getAll, getOne, run } = require('./core');
 const { encryptValue, decryptValue } = require('../configEncryption');
 
@@ -156,8 +157,10 @@ async function claimEventDeliveries(limit) {
           FROM due
          WHERE d.id = due.id
          RETURNING d.id::text, d.subscription_id, d.sealed_payload, d.attempts, due.user_id, due.automation_id,
-                   due.organization_id, due.trigger_step_id, due.provider, due.event_type, due.expired`,
+                   due.organization_id, due.trigger_step_id, due.provider, due.event_type, due.expired,
+                   EXTRACT(EPOCH FROM (NOW() - d.queued_at))::float8 * 1000 AS age_ms`,
     [Math.min(32, limit), claimId]);
+    for (const row of rows) recordJobAge('automation_event', row.age_ms);
     return rows.map(row => ({
         lease: { id: row.id, claimId, subscriptionId: row.subscription_id, organizationId: row.organization_id ?? null },
         source: {

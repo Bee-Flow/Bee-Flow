@@ -2,9 +2,8 @@
 const assert = require('node:assert/strict');
 const { stats, sampleMemory, parallelFor, clientPool, headers } = require('./metrics.cjs');
 
-module.exports = async function reads(ctx) {
-    const { query, users: N, uid, aid, count, history, shared, write } = ctx;
-    let http;
+function readRoutes(ctx) {
+    const { users: N, uid, aid, count, history, shared } = ctx;
     const routes = {
         list: () => '',
         active: () => '/_runs/active',
@@ -17,7 +16,6 @@ module.exports = async function reads(ctx) {
         shared: (n) => '/' + aid(0, (n % shared) + 1),
         permissions: () => '/' + aid(0, 1) + '/runs?limit=50',
     };
-    const kinds = Object.keys(routes);
     const roles = ['run', 'view', 'edit', 'view', 'run'];
 
     const checks = {
@@ -79,19 +77,27 @@ module.exports = async function reads(ctx) {
             assert.equal(j.runs[0].id, 'bench_wait_' + n);
         },
     };
-    async function read(name, n) {
+    async function read(http, name, n) {
         const url = '/api/automation' + routes[name](n);
         const t = performance.now();
-        const { statusCode, body } = await http.request(n, { path: url, method: 'GET', headers: headers(ctx, n) });
+        const { statusCode, body } = await http.request(n, {
+            path: url, method: 'GET', headers: headers(ctx, n), signal: AbortSignal.timeout(90000),
+        });
         const txt = await body.text();
         const dt = performance.now() - t;
         const expected = name === 'deny' ? 403 : 200;
-        if (statusCode !== expected) throw Error(name + ' unexpected HTTP ' + statusCode);
+        if (statusCode !== expected) throw Object.assign(Error(name + ' unexpected HTTP status'), { code: 'HTTP_' + statusCode });
         const json = JSON.parse(txt);
         checks[name](json, n);
         return { dt, name, statusCode };
     }
 
+    return { read, kinds: Object.keys(routes) };
+}
+
+module.exports = async function reads(ctx) {
+    const { query, users: N, write } = ctx;
+    const { read, kinds } = readRoutes(ctx);
     async function sqlTotals() {
         const {
             rows: [{ calls, ms }],
@@ -100,18 +106,18 @@ module.exports = async function reads(ctx) {
         return { calls, ms };
     }
     async function measure(concurrency, samples) {
-        http = clientPool(ctx, concurrency);
+        const http = clientPool(ctx, concurrency);
         const results = [];
         const monitor = sampleMemory(ctx.serverPids);
         try {
             // Warm each route once and verify permissions before the timed pass.
-            for (const [index, name] of kinds.entries()) await read(name, (index % N) + 1);
+            for (const [index, name] of kinds.entries()) await read(http, name, (index % N) + 1);
             const before = await sqlTotals();
             const start = performance.now();
             await parallelFor(concurrency, samples, async (idx) => {
                 const n = (idx % N) + 1;
                 const name = kinds[(n - 1 + Math.floor(idx / N)) % kinds.length];
-                results.push(await read(name, n));
+                results.push(await read(http, name, n));
             });
             const ms = performance.now() - start;
             const after = await sqlTotals();
@@ -141,3 +147,4 @@ module.exports = async function reads(ctx) {
     await measure(ctx.parallel, N * kinds.length);
     if (N > ctx.parallel) await measure(N, N);
 };
+module.exports.readRoutes = readRoutes;

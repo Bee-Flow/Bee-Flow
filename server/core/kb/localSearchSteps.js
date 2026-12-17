@@ -8,6 +8,7 @@
  */
 
 const log = require('../../telemetry/log');
+const { candidateDocuments, keepDocument } = require('./documentCandidates.mts');
 const { bestEffort } = require('../../utils/bestEffort');
 
 // Cosine similarity floor — chunks below 0.35 are guaranteed noise.
@@ -86,8 +87,8 @@ function vectorSearch(client, params) {
 }
 
 /**
- * Vector search, FTS and the orphan-filter data, in parallel on `client`;
- * then the FTS OR-join fallback when the AND-join found nothing.
+ * Vector search and FTS on the same connection. Check documents only
+ * after the FTS fallback so its candidates are covered too.
  *
  * System-managed KBs write chunks under tenant_id='system'; org-managed KBs
  * write under the caller's tenant_id. Access is already gated by `kbIds`
@@ -108,18 +109,7 @@ async function queryCandidates(client, { kbIds, topK, vectorStr, pgvector, fts }
             .catch(e => { log.warn('[LocalKBSearch] FTS query failed:', e.message); return { rows: [] }; })
         : Promise.resolve({ rows: [] });
 
-    // Also fetch orphan filter data in parallel with searches
-    const orphanPromise = client.query(
-        `SELECT id::text FROM documents WHERE knowledge_base_id = ANY($1::uuid[])`,
-        [kbIds]
-    // `rows: null` on failure, so the orphan filter can tell "the check could not
-    // run" (skip it) from "these knowledge bases hold no documents" (every chunk
-    // that names a document is an orphan).
-    ).catch(e => { log.warn('[LocalKBSearch] Document validation query failed:', e.message); return { rows: null }; });
-
-    let [vectorResults, ftsResults, { rows: validDocIds }] = await Promise.all([
-        vectorSearchPromise, ftsSearchPromise, orphanPromise,
-    ]);
+    let [vectorResults, ftsResults] = await Promise.all([vectorSearchPromise, ftsSearchPromise]);
 
     // FTS AND-join fallback: if AND returned 0 results but OR might find some, retry
     if (ftsResults.rows.length === 0 && ftsOrQuery !== ftsAndQuery && ftsOrQuery.length > 0) {
@@ -130,6 +120,12 @@ async function queryCandidates(client, { kbIds, topK, vectorStr, pgvector, fts }
             log.warn('[LocalKBSearch] FTS OR fallback failed:', /** @type {Error} */ (e).message);
         }
     }
+    const validDocIds = await candidateDocuments(
+        async (sql, params) => (await client.query(sql, params)).rows, kbIds, [...vectorResults.rows, ...ftsResults.rows]
+    ).catch(e => {
+        log.warn('[LocalKBSearch] Document validation query failed:', e.message);
+        return null;
+    });
     return { vectorResults, ftsResults, validDocIds };
 }
 
@@ -138,13 +134,8 @@ async function queryCandidates(client, { kbIds, topK, vectorStr, pgvector, fts }
  * @param {{ id: string; }[] | null} validDocIds  null when the document check could not run
  */
 function makeOrphanFilter(validDocIds) {
-    const validDocIdSet = Array.isArray(validDocIds)
-        ? new Set(validDocIds.map((/** @type {{ id: string; }} */ r) => r.id.toLowerCase()))
-        : null;
-    return (rows) => {
-        if (!validDocIdSet) return rows; // skip filter if query failed
-        return rows.filter(r => !r.document_id || validDocIdSet.has(String(r.document_id).toLowerCase()));
-    };
+    const keep = validDocIds && keepDocument(validDocIds);
+    return (rows) => keep ? rows.filter(keep) : rows;
 }
 
 /**
@@ -227,8 +218,8 @@ async function expandContextWindow(client, results, filterOrphans) {
             `SELECT DISTINCT ON (c.id) c.id, c.title, c.content, c.source_uri, c.document_id, c.chunk_id
              FROM kb_chunks c
              INNER JOIN (
-                 SELECT document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[])
-             ) h ON c.document_id = h.document_id
+                 SELECT tenant_id, knowledge_base_id, document_id, chunk_id FROM kb_chunks WHERE id = ANY($1::bigint[])
+             ) h ON c.tenant_id = h.tenant_id AND c.knowledge_base_id = h.knowledge_base_id AND c.document_id = h.document_id
                 AND c.chunk_id BETWEEN h.chunk_id - 1 AND h.chunk_id + 1
              WHERE c.id != ALL($1::bigint[])
              LIMIT 10`,

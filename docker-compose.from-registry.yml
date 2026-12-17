@@ -206,6 +206,11 @@ services:
       # App data in a Postgres database of its own (empty: in beeflow_core). See
       # docs/docs/self-hosting/env.md, STUDIO_APP_DATABASE_URL.
       - STUDIO_APP_DATABASE_URL=${STUDIO_APP_DATABASE_URL:-}
+      # Count every server process using this installation, including rollout overlap.
+      - DB_POOL_PROCESSES=${DB_POOL_PROCESSES:-1}
+      - DB_MAX_CONNECTIONS=${DB_MAX_CONNECTIONS:-100}
+      - DB_POOL_MAX=${DB_POOL_MAX:-40}
+      - STUDIO_APP_DB_POOL_MAX=${STUDIO_APP_DB_POOL_MAX:-20}
       # App Studio parts that are off until switched on (docs/docs/self-hosting/env.md):
       # loading data at scale, code components, building with several agents, report
       # delivery, and the assistant in the query editor.

@@ -28,6 +28,60 @@ saving each revision go to different servers. Each event stream stays with
 the server handling that user's starts. Both servers run the background
 workers. Use `--two-servers --smoke` for a short check.
 
+## Chat, knowledge retrieval and traffic from a large organisation
+
+The optional mixed scenario uses the same isolated database and server launcher.
+It replaces the automation-only phases for this invocation. Run the following
+commands separately on an otherwise idle host.
+
+```bash
+bash scripts/automation-benchmark/run.sh --two-servers --mixed --smoke
+bash scripts/automation-benchmark/run.sh --two-servers --mixed
+bash scripts/automation-benchmark/run.sh --two-servers --mixed --seconds 3600
+```
+
+| Workload | Smoke | Mixed |
+| --- | ---: | ---: |
+| Independent authenticated sessions | 5 | 1,000 |
+| Shared documents / chunks | 100 / 110 | 100,000 / 110,000 |
+| Concurrent direct chats requested | 4 | 100 |
+| Ordinary API reads per second | 5 | 60 |
+| Extra knowledge searches and app events per second | 1 each | 1 each |
+| Chat ramp and simulated stream duration | 1 s | 20 s |
+| Steady load interval | 8 s | 60 s by default, configurable from 30 to 3,600 s |
+
+The harness seeds a published knowledge base belonging to the fixture organisation.
+Each synthetic manual has one exact term and a deterministic 17-dimensional
+embedding. One in ten has an adjacent passage. The preload in `provider.cjs`
+runs only in the isolated benchmark server. It simulates the model adapter
+and embedding inference, with a first text chunk due at 200 ms and another
+chunk every 200 ms. CPU reranking is off. The actual session middleware,
+access checks, chat route, streaming, storage, pgvector, full-text queries
+and queue workers run normally. No paid inference or external endpoint is used.
+
+The `search` phase checks a known match through `POST /api/kb/search` and reports
+the number of document IDs returned per validation query from `pg_stat_statements`.
+The `chat` phase warms a plain turn and a turn with an attached knowledge base.
+In `mixed`, a quarter of chat requests attach the base. Each must produce a
+matching source card. The client also checks actual streamed text and a final
+`done` event. Chat timings cover all turns initiated during ramp and steady
+load. Already started turns finish during drain. Ordinary reads use a fixed
+schedule across list, detail, history, sharing, permissions and readiness.
+One real app event per second runs eight inert steps. Every event must finish
+once, in order, for the right owner. The harness waits for the queue to drain.
+
+Read `apiMs`, `kbMs`, `chats.firstTextMs` and `withKb.firstTextMs` separately.
+`firstTextExcludingProviderMs` subtracts each turn's measured synthetic
+provider delay before computing percentiles. It still includes local transport
+and client parsing. `queueMs` measures submission to actual run start.
+`sampledModelStreams` counts active provider calls every 100 ms during steady
+load. Check dispatch lag and delivered rate beside latency. A high lag means
+the generator struggled to offer the intended load. Dropped requests,
+timeouts, malformed streams and failed content checks count as failures.
+The benchmark exits unsuccessfully on any unexpected failure. A passing run
+checks correctness and reports measurements. Capacity depends on deployment
+hardware, query distribution, document sizes and the actual model provider.
+
 ## Read the result
 
 `run.sh` writes one JSON object per phase. Check the exit status **and** the

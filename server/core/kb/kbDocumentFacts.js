@@ -6,6 +6,7 @@
 
 const { getClient } = require('../../db');
 const log = require('../../telemetry/log');
+const { documentIds } = require('./documentCandidates.mts');
 
 /**
  * Source types a citation is allowed to learn from `documents`.
@@ -18,9 +19,6 @@ const log = require('../../telemetry/log');
  * generic one), which is a visible change nobody asked for.
  */
 const CITED_SOURCE_TYPES = new Set(['meeting', 'datatable', 'webpage']);
-
-/** `documents.id` is a uuid column; `kb_chunks.document_id` is free text. */
-const UUID_RX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * What the chunk row cannot say, read from the document it belongs to.
@@ -50,11 +48,7 @@ async function enrichWithDocumentFacts(rows, { client: borrowed = null } = {}) {
     // every search. A document_id that is not a uuid simply gets no extra
     // detail, which is the same "renders as it did before" this whole function
     // falls back to.
-    const ids = [...new Set((rows || [])
-        .map(r => r?.document_id)
-        .filter(Boolean)
-        .map(id => String(id).toLowerCase())
-        .filter(id => UUID_RX.test(id)))];
+    const ids = documentIds(rows || []);
     if (ids.length === 0) return rows;
 
     let client = borrowed;
