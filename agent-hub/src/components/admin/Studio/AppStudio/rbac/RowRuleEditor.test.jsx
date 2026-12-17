@@ -10,8 +10,8 @@ import RowRuleEditor from './RowRuleEditor';
 import useAppRoles from './useAppRoles';
 
 // The gateway that has to accept whatever the pickers produce.
-const require = createRequire(import.meta.url);
-const gateway = require('../../../../../../../server/appStudio/rlsGateway.js');
+const requireServer = createRequire(import.meta.url);
+const gateway = requireServer('../../../../../../../server/appStudio/rlsGateway.js');
 
 let saveTableAccess;
 
