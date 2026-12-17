@@ -1,5 +1,6 @@
 {
   "translations": {
+    "chat.connection_lost": "De verbinding met Bee Flow is verbroken. Opnieuw verbinden is niet gelukt. Controleer het gesprek en eventuele acties voordat je het opnieuw probeert.",
     "chat.activity.taking_long": "Dit duurt langer dan normaal. Bee is nog bezig; je kunt wachten, of stoppen en minder tegelijk vragen.",
     "chat.activity.thinking_long": "Nog bezig. Een lang antwoord of een bestand duurt iets langer.",
     "chat.activity.writing": "Het antwoord schrijven…",

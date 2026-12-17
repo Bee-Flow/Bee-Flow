@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/ai`
 
-139 routes, 78 with a request schema. Back to the [endpoint reference](../reference.md).
+140 routes, 79 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `agent-search`
 
@@ -53,6 +53,18 @@ No request schema.
 | `description` | string |  | max length 300 |
 
 ## `chat`
+
+### `POST /ai/chat/direct/control`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `token` | string | yes | min length 64; max length 64 |
+| `action` | one of `"stop"`, `"resume"` | yes |  |
+| `after` | integer | yes | min 0; max 9007199254740991 |
 
 ### `POST /ai/chat/direct/onespace/decision`
 
@@ -105,6 +117,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `resumeStream` | boolean |  |  |
 | `message` | string or null |  |  |
 | `conversationId` | string or null |  |  |
 | `modelTier` | string or null |  |  |

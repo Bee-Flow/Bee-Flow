@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2248 operations. */
+/** 2249 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -328,6 +328,11 @@ export interface ApiOperations {
         description?: string;
         style: 'illustration' | 'pixel' | 'watercolour' | '3d' | 'line';
     }>;
+    'POST /ai/chat/direct/control': Op<NoParams, UndeclaredQuery, {
+        action: 'stop' | 'resume';
+        after: number;
+        token: string;
+    }>;
     'POST /ai/chat/direct/onespace/decision': Op<NoParams, UndeclaredQuery, {
         approved: boolean;
         conversationId: string;
@@ -403,6 +408,7 @@ export interface ApiOperations {
         notebookspaceSelection?: string | null;
         projectId?: string | null;
         reasoningEffort?: string | null;
+        resumeStream?: boolean;
         sidePanelDocument?: unknown;
         systemPrompt?: string | null;
         timezone?: string | null;

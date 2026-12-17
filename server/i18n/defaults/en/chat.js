@@ -62,6 +62,7 @@ module.exports = {
     "chat.activity.writing": "Writing the answer…",
     "chat.activity.writing_long": "Writing the answer. A long answer or a file takes a little longer.",
     "chat.activity.taking_long": "This takes longer than usual. Bee is still working; you can wait, or stop and ask for less at once.",
+    "chat.connection_lost": "The connection to Bee Flow was interrupted. We could not reconnect. Check the conversation and any actions before trying again.",
     "chat.interrupted_generic": "_⚠️ The response was interrupted before it finished. Any work already started (e.g. a webpage or notebook) may have been saved — check the relevant panel, or resend if needed._",
     "chat.interrupted_with_work": "✅ {workSummary}\n\n_⚠️ The response stream was interrupted before the reply finished — but the work above was already applied. Check the panel first; only resend if something is missing, to avoid duplicates._",
     "chat.phase.building_prompt": "Preparing context…",

@@ -40,7 +40,7 @@ const assert = require('node:assert');
 const { makeSwaps } = require('../../../testUtils/swaps');
 const { WRITING_TOOL_SAMPLE, writersIn } = require('../../../testUtils/incognitoWritingTools');
 const {
-    db, pg, count, post, seen, reply,
+    api, db, pg, count, post, seen, reply, openLiveStream,
     settled, eventsOf, extraTools,
 } = require('../../../testUtils/directChatStream.testkit');
 
@@ -68,7 +68,7 @@ test('incognito refusals: a conversation id, attachments and Swarm are a 400 wit
 
 test('an incognito turn answers and stores nothing of the conversation', async () => {
     const res = await post({
-        message: 'What is the capital of France?', incognito: true, modelTier: 'fast',
+        message: 'What is the capital of France?', incognito: true, modelTier: 'fast', resumeStream: true,
         history: [{ role: 'user', content: 'Earlier question' }, { role: 'assistant', content: 'Earlier answer' }],
         // The client asking for memory changes nothing: incognito switches it off.
         memoryReadEnabled: true, memoryWriteEnabled: true,
@@ -243,4 +243,53 @@ test('a streamed image whose upload is slow: the turn ends (done) without waitin
         finishUpload();
         turnSwaps.restore();
     }
+});
+
+test('resuming a completed direct turn reads only missed events and never calls the model again', async () => {
+    const original = await post({ message: 'Hello', modelTier: 'fast', resumeStream: true });
+    const events = eventsOf(original.text);
+    const token = events.find(e => e.event === 'turn_ready')?.data.token;
+    assert.ok(token);
+    const frames = events.filter(e => e.event === 'turn_frame').map(e => e.data);
+    const after = frames.find(e => e.event === 'content').seq;
+    const resume = body => api.call('POST', '/ai/chat/direct/control', { body });
+    const resumed = await resume({ token, action: 'resume', after });
+    assert.equal(resumed.status, 200);
+    const replay = eventsOf(resumed.text).filter(e => e.event === 'turn_frame').map(e => e.data);
+    assert.deepEqual(replay, frames.filter(frame => frame.seq > after));
+    assert.ok(replay.some(frame => frame.event === 'done'));
+    const unknown = await resume({ token: '0'.repeat(64), action: 'resume', after: 0 });
+    assert.equal((await resume({ token, action: 'resume', after, message: 'Do not execute' })).status, 400);
+    assert.equal(unknown.status, 410);
+    assert.equal(seen.streams.length, 1);
+});
+
+test('disconnecting before the first token still delivers one answer from one model call', async () => {
+    const client = new AbortController();
+    const gate = Promise.withResolvers();
+    reply.waitFor = gate.promise;
+    let token;
+    try {
+        const response = await openLiveStream({ message: 'A slow answer', modelTier: 'fast', resumeStream: true }, client);
+        let text = '';
+        for await (const chunk of response.body) {
+            text += Buffer.from(chunk).toString();
+            token = eventsOf(text).find(e => e.event === 'turn_ready')?.data.token;
+            if (token) {
+                break;
+            }
+        }
+        assert.ok(token);
+        await settled();
+    } finally {
+        gate.resolve();
+        delete reply.waitFor;
+    }
+    const replay = await api.call('POST', '/ai/chat/direct/control', {
+        headers: { 'x-test-connector': 'yes' }, body: { token, action: 'resume', after: 0 },
+    });
+    const data = eventsOf(replay.text).map(e => e.data);
+    assert.ok(data.some(e => e.event === 'done'));
+    assert.equal(data.filter(e => e.event === 'content').map(e => e.data.text).join(''), 'Hello from the model.');
+    assert.equal(seen.streams.length, 1);
 });

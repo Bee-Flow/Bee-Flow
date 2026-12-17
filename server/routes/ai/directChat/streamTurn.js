@@ -29,13 +29,12 @@ const agentStore = require('../../../stores/agentStore');
 const orgHealth = require('../../../services/orgHealth');
 const { encryptionOpts, emitThreadEvent } = require('./shared');
 const { emitPhase, emitPhaseEnd } = require('../../../core/agentRuntime/phaseEvents');
-const { openSse } = require('../../../core/http/sseHelpers');
 const { browserZone } = require('../../../core/llm/clock');
 
 // requireAuth is the canonical gate from auth/permissions (verifies the
 // user still exists in the DB, cached 5s, and destroys deleted-user sessions).
 const { requireAuth } = require('../../../auth/permissions');
-const { spendLimiter } = require('../../../utils/perUserRateLimit');
+const { spendLimiter, perUserRateLimit } = require('../../../utils/perUserRateLimit');
 
 // The turn's pipeline phases. They share one mutable TurnState instead of
 // the handler's own bindings.
@@ -62,8 +61,9 @@ const { endWithCalmLine } = require('../../../usecases/ai/directChat/interrupted
 const { finishTurnLogs, failTurnLogs } = require('../../../core/kb/queryLog/hook.mts');
 const { validate } = require('../../../core/http/validate');
 // Typed, not closed: see the header of ./turnSchema.js.
-const { DirectTurnBody } = require('./turnSchema');
+const { DirectTurnBody, DeliveryBody } = require('./turnSchema');
 const { fallback, ignoreGone } = require('../../../utils/bestEffort');
+const { controlTurn, delivery } = require('./turnDelivery.mts');
 const { sessionUser } = require('../../../core/http/sessionUser');
 const incognitoRules = require('../../../core/conversation/incognito.mts');
 
@@ -283,9 +283,14 @@ async function chatOptionsAndResearch(turn, page) {
 // it (0 = no limit); the default is far above what a person types.
 const directChatLimiter = spendLimiter({ env: 'DIRECT_CHAT_RPM', fallback: 60, name: 'direct-chat' });
 
+const controlLimiter = perUserRateLimit({ name: 'direct-chat-delivery', windowMs: 60000, max: 90 });
 router.use(require('./oneSpaceReceipts'));
 
+router.post('/chat/direct/control', requireAuth, controlLimiter, validate({ body: DeliveryBody }),
+    (req, res) => controlTurn(sessionUser(req), req.body, res));
+
 router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ body: DirectTurnBody }), async (req, res) => {
+    const user = sessionUser(req);
     const requestStartedAt = Date.now();
     // Incognito: refused combinations are a 400 before anything runs; memory
     // is switched off on the request itself (core/conversation/incognito.mts).
@@ -295,7 +300,7 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
     incognitoRules.applyIncognitoPolicy(req.body, 'direct');
     const incognito = incognitoRules.isIncognito(req.body);
     const { message, conversationId, modelTier, history, attachments, imageGenSettings, nanoBananaSettings, disabledMedia, webSearchEnabled = true, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable, sidePanelWebpage, sidePanelDocument, projectId, timezone, systemPrompt: requestSystemPrompt, activeSkillIds, reasoningEffort: requestReasoningEffort, knowledgeBaseIds: requestedKbIds, planExecution: webpagePlanExecution, createImage, browseWebEnabled, fileSelection, askFormUi, formAnswers, a2uiUi, a2uiAction } = req.body;
-    const userId = sessionUser(req).id;
+    const userId = user.id;
 
     if (!message && (!attachments || attachments.length === 0)) {
         return res.status(400).json({ error: 'Message or attachments required' });
@@ -310,16 +315,11 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
     // (title generation, memory extraction) outlive the turn; openSse's send is
     // a no-op after end(), because a write after end() raises on the response
     // and, unhandled, takes the process down.
-    const { send } = turnSetup.sse || openSse(res, { heartbeat: true });
-    // STOP. The composer's stop button aborts the browser's fetch, which closes
-    // this response — and until 2026-09-16 nothing here listened, so the turn
-    // ran to the end: every tool round, every token. On a single-slot local
-    // llama.cpp that is the worst case, because the slot stays busy and the
-    // NEXT message queues behind the answer the user just cancelled.
-    //
-    // `writableEnded` tells a normal completion apart from a cancel: the close
-    // that follows our own res.end() must not be reported as a client stop.
+    const stream = turnSetup.sse;
     const clientAbort = new AbortController();
+    const transport = await delivery(user, res, stream.send, incognito ? false : req.body.resumeStream === true, () => {
+        clientAbort.abort();
+    });
     const body = {
         message, conversationId, modelTier, history, attachments, imageGenSettings, nanoBananaSettings,
         disabledMedia, webSearchEnabled, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable,
@@ -332,14 +332,11 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
         a2uiUi: a2uiUi === true, a2uiAction,
     };
     // The schema leaves the lists' items open; createTurnState reads them as it always has.
-    const turn = createTurnState(/** @type {Parameters<typeof createTurnState>[0]} */ ({ req, res, send, clientAbort, userId, requestStartedAt, ...body }));
+    const turn = createTurnState(/** @type {Parameters<typeof createTurnState>[0]} */ ({ req, res, send: transport.send, clientAbort, userId, requestStartedAt, ...body }));
     Object.assign(turn, turnSetup);
-    res.on('close', () => {
-        if (res.writableEnded) return;
-        turn.clientGone = true;
-        log.info('[DirectChat] client disconnected — aborting the generation');
-        try { clientAbort.abort(); } catch (err) { ignoreGone('routes/ai/directChat/streamTurn:abortOnClose', err); }
-    });
+    clientAbort.signal.addEventListener('abort', () => { turn.clientGone = true; }, { once: true });
+    const send = transport.send;
+    turn.clientGone = clientAbort.signal.aborted;
 
     // Emit on every turn so the "How I got this answer" panel always knows
     // which concrete model produced this reply, including for fixed tiers.
@@ -355,6 +352,7 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
     let _persistInterruptedTurn = null;
 
     try {
+        clientAbort.signal.throwIfAborted();
         if (!(await startTurn(turn, body))) return;
         if (!(await runGates(turn, { message, attachments }))) return;
         // A chat this turn created is named after its first message now, not after a model answered.
@@ -390,6 +388,7 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
     } finally {
         // A turn that ended without an answer (blocked by a gate, interrupted): idempotent after a finished turn.
         finishTurnLogs(turn.queryLogs, { outcome: 'error', errorCode: 'not_answered', model: turn.modelId });
+        transport.finish();
         await releaseTurn(turn);
         // Where the time of the turn went, in numbers and tool names only.
         logTurnTiming(turn.timing);

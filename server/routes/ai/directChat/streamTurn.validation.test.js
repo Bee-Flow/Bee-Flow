@@ -76,3 +76,10 @@ test('an attachment carries no server file path, and a non-object attachment is 
     assert.deepStrictEqual(parsed.attachments, [{ name: 'a.mp3', type: 'audio/mpeg', content: 'AAAA' }]);
     h.assertRefused(assert, await post({ message: 'hi', attachments: ['/etc/passwd'] }), 'body.attachments.0', /attachment is an object/);
 });
+
+test('delivery controls require authentication and a separate rate limit', async () => {
+    const path = '/ai/chat/direct/control';
+    assert.equal((await api.call('POST', path, { body: {}, user: null })).status, 401);
+    assert.equal((await api.call('POST', path, { body: { action: 'resume', after: -1 } })).status, 400);
+    assert.deepStrictEqual(h.limitersOn(require('./streamTurn'), 'post', '/chat/direct/control'), ['direct-chat-delivery']);
+});

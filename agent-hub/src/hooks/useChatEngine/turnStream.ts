@@ -4,7 +4,7 @@
  * stream produce work, did it finish with `done`, which conversation, what
  * was produced).
  */
-import { readEventStream } from '../../api/readEventStream';
+import { turnEvents } from './turnReconnect';
 import { logger } from '../../utils/logger';
 import type { PageOpening, PageTurn } from '../../utils/oneSpacePage';
 import type { QuestionKeeper } from '../../utils/questionKeeper';
@@ -198,11 +198,7 @@ export async function readTurnStream(
     turn: ChatTurn,
     handlers: TurnStreamHandlers,
 ): Promise<void> {
-    const events = readEventStream<SseEventData>(response, {
-        signal,
-        defaultEvent: '',
-        onInvalidData: (event, _raw, err) => logger.debug('[useChatEngine] SSE event parse skipped', event, err),
-    });
+    const events = turnEvents(response, signal);
     let end = handlers.endOneSpaceFlow;
     const finish = () => {
         if (!end) return;
