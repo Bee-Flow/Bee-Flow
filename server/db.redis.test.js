@@ -45,6 +45,28 @@ test('the retry strategy never gives up and backs off to 30 s', () => {
     assert.strictEqual(retryStrategy(1000), 30_000);
 });
 
+test('a failed first connection goes fail-fast and can recover when Redis starts later', async () => {
+    const reserve = await standInRedis();
+    const url = `redis://127.0.0.1:${reserve.port}`;
+    await reserve.stop();
+    const client = _failFastWhenDisconnected(new Redis(url, { ..._redisOptions(url), enableReadyCheck: false }));
+    client.on('error', () => {});
+    let later;
+    try {
+        await assert.rejects(client.connect());
+        assert.equal(client.options.enableOfflineQueue, false);
+        await assert.rejects(client.get('unavailable'));
+        later = await standInRedis(reserve.port);
+        const deadline = Date.now() + 5000;
+        while (client.status !== 'ready' && Date.now() < deadline) await new Promise(r => setTimeout(r, 20));
+        assert.equal(client.status, 'ready');
+        assert.equal(await client.get('recovered'), null);
+    } finally {
+        client.disconnect();
+        await later?.stop();
+    }
+});
+
 test('while Redis is down a command fails at once; before the first connection it waits', async () => {
     const redis = await standInRedis();
     const url = `redis://127.0.0.1:${redis.port}`;

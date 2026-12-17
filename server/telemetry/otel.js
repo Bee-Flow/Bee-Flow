@@ -88,7 +88,7 @@ if (!ENABLED) {
         const {
             ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION,
         } = require('@opentelemetry/semantic-conventions');
-        const { diag, DiagConsoleLogger, DiagLogLevel } = require('@opentelemetry/api');
+        const { diag, DiagConsoleLogger, DiagLogLevel, metrics } = require('@opentelemetry/api');
         const {
             CompositePropagator, W3CTraceContextPropagator, W3CBaggagePropagator,
         } = require('@opentelemetry/core');
@@ -179,6 +179,7 @@ if (!ENABLED) {
 
         _sdk.start();               // synchronous in this SDK line
         _started = true;
+        require('./capacity.mts').enableCapacity(metrics.getMeter('beeflow-server', process.env.APP_BUILD_SHA || 'dev'));
         log.info(`[otel] started → ${base || '(default OTLP env)'} `
             + `service=${process.env.OTEL_SERVICE_NAME || 'beeflow-server'}`);
     } catch (err) {

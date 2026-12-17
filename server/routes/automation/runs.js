@@ -498,37 +498,30 @@ router.get('/_runs/org/facets', validate({ query: FacetsQuery }), async (req, re
 });
 
 /**
- * §9 SSE stream of run lifecycle events for the CURRENT USER. Subscribes to
- * runEventBus (which the runner now emits to) and pushes events as they fire,
- * dropping any event that is neither the subscriber's (`userId`) nor started
- * by them (`startedByUserId`). An optional
- * `?automationId=` further scopes the stream to one automation/Step surface.
- *
- * Consumed via fetch streaming (authFetch), so the normal X-Session-Token /
- * cookie auth applies — no query-string token needed.
+ * Personal SSE updates for the owner and starter, optionally narrowed by
+ * automationId. The streaming fetch uses normal session authentication.
  */
 router.get('/_runs/stream', validate({ query: StreamQuery }), async (req, res) => {
     const me = req.session.user.id;
     const scopeAutomationId = req.query.automationId || null;
-    const { onUserRunEvent } = require('../../core/runEventBus');
+    const { onUserRunEvent, isLive } = require('../../core/runEventBus');
     const { openSse } = require('../../core/http/sseHelpers');
-    // The head Express's res.set wrote (it appends the charset), and a 25 s
-    // `: keepalive` comment: unref'd, and it self-stops on res
-    // close/finish/error — a bare setInterval would leak if
-    // 'close' never fired.
+    // The heartbeat stops on response close, finish or error.
     const { sendRaw, stopHeartbeat } = openSse(res, {
         charset: 'utf-8', viaSetHeader: true, flush: true,
         heartbeat: { intervalMs: 25_000, frame: ': keepalive\n\n', onDead: cleanup },
     });
+    // Named control frames carry no run data. A client can still receive
+    // local progress while it reconciles a gap against stored history.
+    const delivery = (/** @type {boolean} */ live) => write(`event: runs.delivery\ndata: ${JSON.stringify({ live })}\n\n`);
     const unsubscribe = onUserRunEvent(me, (event) => {
-        // Per-user scoping — never leak another user's run activity. The
-        // run's owner (userId) and the person who started it get it: an
-        // editor's test of a shared automation runs AS THE OWNER, and its
-        // starter must still see it move (run-watch F8). A run on its
-        // starter's own connections carries no data on its events either way
-        // (runHeartbeat.makeLifecycleEmitter, runEventBus.emitRunClosed).
+        // Check both local and relayed events. An editor's test runs as
+        // the owner. The lifecycle emitter strips data for caller credentials.
         if (!eventIsFor(event, me)) return;
         if (scopeAutomationId && event.automationId !== scopeAutomationId) return;
+        write(`data: ${JSON.stringify(event)}\n\n`);
+    }, delivery);
+    function write(/** @type {string} */ frame) {
         // Bound the queue for a stalled receiver. On reconnect Studio
         // refreshes from the store, including the event it could not receive.
         if (res.writableLength > 256 * 1024) {
@@ -536,8 +529,8 @@ router.get('/_runs/stream', validate({ query: StreamQuery }), async (req, res) =
             res.end();
             return;
         }
-        sendRaw(`data: ${JSON.stringify(event)}\n\n`);
-    });
+        sendRaw(frame);
+    }
     function cleanup() {
         stopHeartbeat();
         unsubscribe();
@@ -546,10 +539,7 @@ router.get('/_runs/stream', validate({ query: StreamQuery }), async (req, res) =
     res.once('close', cleanup);
     res.once('finish', cleanup);
     res.once('error', cleanup);
+    if (!isLive()) delivery(false);
 });
-
-// Templates routes were moved to the top of this file (just before `/:id`)
-// to avoid Express matching `/:id` first against the literal "templates".
-
 
 module.exports = router;

@@ -11,13 +11,14 @@
  * about a turn: a turn built without a timing runs the same and logs nothing.
  *
  *   createTurnTiming(startedAt)   the turn's record (routes/ai/directChat/turnState.js)
- *   timedSend(timing, send)       the turn's `send`, noting the first `content` event
+ *   timedSend(timing, send, response)   the turn's `send`, noting the first visible `content` event
  *   timedRound(timing, run)       one model call
  *   timedTool(timing, call)       one tool call of the round that just ended
  *   logTurnTiming(timing)         the line, at the end of the turn (routes/ai/directChat/streamTurn.js)
  */
 
 import { createRequire } from 'node:module';
+import { recordFirstText } from '../../../telemetry/capacity.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -34,11 +35,20 @@ export function createTurnTiming(startedAt?: number, now: () => number = Date.no
     return { startedAt: typeof startedAt === 'number' ? startedAt : now(), firstTextAt: null, rounds: [], now };
 }
 
-export function timedSend<S extends (event: string, ...rest: never[]) => unknown>(timing: MaybeTiming, send: S): S {
+export function timedSend<S extends (event: string, ...rest: never[]) => unknown>(
+    timing: MaybeTiming, send: S, response?: { destroyed: boolean; writableEnded: boolean },
+): S {
     if (!timing) return send;
     const noting = (event: string, ...rest: never[]): unknown => {
-        if (event === 'content' && timing.firstTextAt === null) timing.firstTextAt = timing.now();
-        return send(event, ...rest);
+        const result = send(event, ...rest);
+        if (event === 'content' && timing.firstTextAt === null && !response?.destroyed && !response?.writableEnded) {
+            const text = (rest[0] as { text?: unknown } | undefined)?.text;
+            if (typeof text === 'string' && text.trim()) {
+                timing.firstTextAt = timing.now();
+                recordFirstText(timing.firstTextAt - timing.startedAt);
+            }
+        }
+        return result;
     };
     return noting as S;
 }

@@ -3,9 +3,9 @@ import { createRequire } from 'node:module';
 import { describe, it, expect } from 'vitest';
 import { listVariables, removeVariable, renameVariable, setVariable } from './definitionOps';
 
-const require = createRequire(import.meta.url);
-const { canonicalizeAppDefinition } = require('../../../../../../../server/appStudio/canonicalize.js');
-const { validateAppDefinition } = require('../../../../../../../server/appStudio/validate.js');
+const requireServer = createRequire(import.meta.url);
+const { canonicalizeAppDefinition } = requireServer('../../../../../../../server/appStudio/canonicalize.js');
+const { validateAppDefinition } = requireServer('../../../../../../../server/appStudio/validate.js');
 
 /**
  * These ops feed straight into autosave, so two contracts matter as much as the

@@ -2,9 +2,9 @@ import { createRequire } from 'node:module';
 import { describe, it, expect } from 'vitest';
 import { STEP_CATALOG, STEP_GROUPS, newStep, paletteGroups, stepMeta } from './stepCatalog';
 
-const require = createRequire(import.meta.url);
-const baseKinds = require('../../../../../../../server/appStudio/componentSpecs/actionSpecsActionKinds.js');
-const allSpecs = require('../../../../../../../server/appStudio/componentSpecs.js');
+const requireServer = createRequire(import.meta.url);
+const baseKinds = requireServer('../../../../../../../server/appStudio/componentSpecs/actionSpecsActionKinds.js');
+const allSpecs = requireServer('../../../../../../../server/appStudio/componentSpecs.js');
 // stepCatalog.ts dresses the BASE kinds; a kind of the step registry brings its own file
 // (flow/steps/<kind>.ts), which stepKinds.lockstep.test.ts holds to the server's registry.
 const specs = { ...allSpecs, STEP_KINDS: baseKinds.BASE_STEP_KINDS, DATA_MUTATING_STEP_KINDS: baseKinds.BASE_DATA_MUTATING_STEP_KINDS };
@@ -89,7 +89,7 @@ describe('newStep — a fresh step is valid the moment it lands', () => {
  * hand-built switch fell through to "Otherwise", for every input, silently.
  */
 describe('newStep(switch) — a case the runtime can actually match', () => {
-    const { canonicalizeAppDefinition } = require('../../../../../../../server/appStudio/canonicalize.js');
+    const { canonicalizeAppDefinition } = requireServer('../../../../../../../server/appStudio/canonicalize.js');
 
     /** One switch action, through the real canonicalizer, back out again. */
     function stored(step) {

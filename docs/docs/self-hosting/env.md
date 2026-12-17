@@ -53,12 +53,27 @@ get effectively published.
 |----------|---------|---------|
 | **`CORE_DATABASE_URL`** | `postgresql://beeflow:beeflow@localhost:5432/beeflow_core` | Connection string for the primary (`beeflow_core`) database — the server's runtime pool. |
 | **`DATABASE_URL`** | `postgresql://beeflow:beeflow@localhost:5432/beeflow_tasks` | Connection string for the productivity-tasks database. |
-| `DB_POOL_MAX` | `40` | Maximum Postgres connections of the core pool, per server process. A query holds a connection only while it runs, so this limits parallel queries, not users. With several replicas keep replicas × `DB_POOL_MAX` below Postgres' `max_connections` (100 in the Compose stack), or put PgBouncer in front. |
+| `DB_MAX_CONNECTIONS` | `100` | Connection budget for this installation, before the 20% reserve. Use at most the value of `SHOW max_connections` on PostgreSQL. Lower it if other applications share the server. This setting does not reconfigure PostgreSQL. |
+| `DB_POOL_PROCESSES` | `1` | Peak number of processes with a Bee Flow pool, including extra replicas during rollouts. Set the same positive integer on all replicas. |
+| `DB_POOL_MAX` | `40` | Per-process cap for the core pool. A query holds a connection only while it runs. The deployment budget can lower this cap. |
 | `CONFIG_CACHE_MAX` | `5000` | Most settings a server process keeps in memory (each for 60 seconds) in front of the `config` table. Above it the expired and then the oldest entries are dropped; a dropped entry costs one extra read. At least `100`. |
 | `MONITORING_DATABASE_URL` | derived by Compose | Monitoring database. The Compose files build all three from `DB_USER` / `DB_PASSWORD` / `DB_NAME` — see [Docker Compose → Three databases](docker-compose.md#three-databases-not-one). |
 
 The Compose stack also creates `beeflow_tasks` and `monitoring_db` on the same
-Postgres instance.
+Postgres instance. Bee Flow reserves at least 20% of the declared connections for
+administration, dedicated configuration listeners and bursts. If the listeners
+(one per process unless `CONFIG_INVALIDATION_LISTENER=0`) and one administration
+slot need more, it reserves that larger number. Each process gets an equal
+share of the remaining connections, rounded down. Check that the reserve also
+fits your maintenance clients and PostgreSQL's reserved slots. Reduce the caps
+or the declared budget to leave more room if needed.
+
+With four processes and 100 connections the limit is 20 per process. If App Studio
+uses the core pool, all 20 go there. A second pool shares that limit in proportion
+to the configured caps (40 and 20 give 13 core and 7 Studio connections). This
+conservative rule also covers database aliases that point to the same server.
+Each enabled pool needs at least one slot. Invalid deployment counts or a budget
+too small for the pools prevent startup. The server reads these settings at startup.
 
 ## HTTP listener and public URLs
 
@@ -766,7 +781,7 @@ tests and organisation-wide import do.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `REDIS_URL` | (none) | Read-through cache over the PG session store, e.g. `redis://redis:6379`. Optional — with it unset the server falls back to PG-only sessions, and a failed Redis connect degrades to the same rather than taking logins down. |
+| `REDIS_URL` | (none) | Shared Redis for session caching and live updates across servers, e.g. `redis://redis:6379`. PostgreSQL keeps sessions and run history available during a Redis outage. Local progress continues while Redis reconnects. |
 | `ONESPACE_ACTIONS` | `shared` in Kubernetes, `single` elsewhere | Choose `single` for one server process, `shared` for multiple processes or `read-only` for page reading alone. Shared mode needs Redis 6.2 or newer and the same `REDIS_URL` and `SESSION_SECRET` on all workers. Without a ready Redis connection, shared mode offers read-only access. Drain active turns before changing the mode or rotating secrets. |
 
 ## Service-to-service (sidecars)

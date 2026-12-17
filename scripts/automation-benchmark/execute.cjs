@@ -2,12 +2,16 @@
 const assert = require('node:assert/strict');
 const { stats, sampleMemory, parallelFor, clientPool, headers } = require('./metrics.cjs');
 
-async function execute(ctx, kind, i, inflight) {
+async function execute(ctx, kind, i, inflight, outage = false) {
     const { users, aid, uid, def, pg, delay, write, size } = ctx;
     const series = 'synthetic-' + kind;
     const http = clientPool(ctx, inflight);
-    const sse = clientPool(ctx, users);
+    const sse = clientPool(ctx, ctx.starter ? 8 : users);
     const clients = [];
+    const viewer = (n, account = n, scope = null) => ({
+        n, account, scope, ac: new AbortController(), events: [], unauthorised: 0,
+    });
+    const peers = ctx.starter ? require('./replicas.cjs').sharingViews(ctx, i, viewer) : [];
     const round = (x) => Math.round(x * 10) / 10;
     const counts = (keys) =>
         keys.reduce((out, key) => {
@@ -20,7 +24,9 @@ async function execute(ctx, kind, i, inflight) {
         const data = raw.replace(/^data:\s*/, '');
         const event = JSON.parse(data);
         const n = client.n;
-        if (event.userId !== uid(n) || event.automationId !== aid(n, i) || event.startedByUserId !== uid(n))
+        if (event.userId !== uid(n) || event.automationId !== aid(n, i) || event.startedByUserId !== uid(ctx.starter ?? n))
+            client.unauthorised++;
+        if (ctx.link && ['error', 'input', 'output', 'summary'].some((key) => key in event))
             client.unauthorised++;
         client.events.push({
             type: event.type,
@@ -33,10 +39,10 @@ async function execute(ctx, kind, i, inflight) {
     }
     async function subscribe(client) {
         const start = performance.now();
-        const { body, statusCode } = await sse.request(client.n, {
-            path: '/api/automation/_runs/stream',
+        const { body, statusCode } = await sse.request(client.n + (ctx.link ? 1 : 0), {
+            path: '/api/automation/_runs/stream' + (client.scope ? '?automationId=' + encodeURIComponent(client.scope) : ''),
             method: 'GET',
-            headers: { ...headers(ctx, client.n), accept: 'text/event-stream' },
+            headers: { ...headers(ctx, client.account), accept: 'text/event-stream' },
             signal: client.ac.signal,
         });
         if (statusCode !== 200) {
@@ -52,6 +58,9 @@ async function execute(ctx, kind, i, inflight) {
                 while ((j = buf.indexOf('\n\n')) >= 0) {
                     const frame = buf.slice(0, j).trim();
                     if (frame.startsWith('data:')) onFrame(client, frame);
+                    if (frame.startsWith('event: runs.delivery\n')) {
+                        client.live = JSON.parse(frame.split('\ndata: ')[1]).live;
+                    }
                     buf = buf.slice(j + 2);
                 }
             }
@@ -73,7 +82,7 @@ async function execute(ctx, kind, i, inflight) {
                 path: '/api/automation/' + aid(n, i) + (kind === 'dry' ? '/dry-run' : '/run'),
                 method: 'POST',
                 headers: {
-                    ...headers(ctx, n),
+                    ...headers(ctx, ctx.starter ?? n),
                     'content-type': 'application/json',
                     origin: 'http://localhost:3002',
                 },
@@ -114,14 +123,17 @@ async function execute(ctx, kind, i, inflight) {
         [aids, JSON.stringify(def)],
     );
     assert.equal(check.rows[0].valid, users, 'only inert synthetic workflows may be tested');
-    for (let n = 1; n <= users; n++) clients.push({ n, ac: new AbortController(), events: [], unauthorised: 0 });
+    for (let n = 1; n <= users; n++) clients.push(viewer(n));
+    const streams = [...clients, ...peers];
     const monitor = sampleMemory(ctx.serverPids);
     try {
         const s0 = performance.now();
         await workers(Math.min(users, 32), subscribe);
+        await Promise.all(peers.map(subscribe));
         const t0 = performance.now();
         const opened = round((t0 - s0) / 1000);
 
+        if (outage) await require('./replicas.cjs').interrupt(ctx, clients);
         await workers(inflight, start);
         const afterDispatch = performance.now();
         const ids = clients.filter((c) => c.runId).map((c) => c.runId);
@@ -131,7 +143,7 @@ async function execute(ctx, kind, i, inflight) {
             result = await rows();
             if (performance.now() > deadline) break;
             const done = result.filter((r) => !['queued', 'running'].includes(r.status)).length;
-            if (done === ids.length && (kind === 'dry' || clients.every((c) => c.end || !c.runId || c.network)))
+            if (done === ids.length && (outage || kind === 'dry' || clients.every((c) => c.end || !c.runId || c.network)))
                 break;
             await delay(300);
         }
@@ -145,12 +157,14 @@ async function execute(ctx, kind, i, inflight) {
             [aids, series],
         );
         assert.equal(actual, users, 'each submitted run was created exactly once');
+        if (outage) await require('./replicas.cjs').recover(ctx, clients, http);
+        if (peers.length) await require('./replicas.cjs').checkSharing(ctx, clients[0], peers);
         for (const c of clients) {
             const r = indexed.get(c.runId);
             if (!r) continue;
             c.persisted =
                 r.user_id === uid(c.n) &&
-                r.started_by_user_id === uid(c.n) &&
+                r.started_by_user_id === uid(ctx.starter ?? c.n) &&
                 r.automation_id === aid(c.n, i) &&
                 r.person === String(c.n) &&
                 r.fixture === series;
@@ -174,7 +188,7 @@ async function execute(ctx, kind, i, inflight) {
                 );
             });
             c.complete =
-                kind === 'dry'
+                kind === 'dry' || outage
                     ? !types.length
                     : types[0] === 'run.started' &&
                       types.at(-1) === 'run.finished' &&
@@ -185,6 +199,7 @@ async function execute(ctx, kind, i, inflight) {
         }
         const summary = {
             series,
+            ...(ctx.link ? { crossReplica: true, outage } : {}),
             kind,
             users,
             inflight,
@@ -226,13 +241,21 @@ async function execute(ctx, kind, i, inflight) {
     } finally {
         monitor.stop();
         retiring = true;
-        for (const c of clients) c.ac.abort();
-        await Promise.all(clients.map((c) => c.pump));
+        for (const c of streams) c.ac.abort();
+        await Promise.all(streams.map((c) => c.pump));
         await Promise.all([sse.destroy(), http.destroy()]);
     }
 }
 
 module.exports = async function executions(ctx) {
+    if (ctx.link) {
+        // First prove that an echo from Redis never doubles an event on the
+        // originating API. Then isolate API 2 for both directions of delivery.
+        await execute({ ...ctx, link: null, users: 1 }, 'live', 15, 1);
+        await execute(ctx, 'live', 14, ctx.parallel, true);
+        await require('./replicas.cjs').share(ctx, 16);
+        await execute({ ...ctx, users: 1, starter: 2 }, 'test', 16, 1);
+    }
     await execute(ctx, 'test', 11, ctx.parallel);
     await execute(ctx, 'live', 12, Math.min(64, ctx.users));
     await execute(ctx, 'dry', 13, ctx.parallel);

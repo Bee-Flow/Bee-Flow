@@ -5,6 +5,7 @@
  */
 
 const { bestEffort } = require('../utils/bestEffort');
+const { observeStreams } = require('../telemetry/capacity.mts');
 
 const UNMATCHED_ROUTE = '__unmatched__';
 
@@ -38,6 +39,7 @@ function mountRequestTiming(app) {
     const httpMetrics = require('../telemetry/httpMetrics');
     app.use((/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res, /** @type {import('express').NextFunction} */ next) => {
         const start = process.hrtime.bigint();
+        observeStreams(res);
         res.on('finish', () => {
             try {
                 const ct = res.getHeader('Content-Type');

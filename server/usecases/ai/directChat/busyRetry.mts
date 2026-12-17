@@ -12,6 +12,7 @@
  * longest single wait.
  */
 import { envInt } from '../../../utils/envNumber.mts';
+import { recordLlmWait } from '../../../telemetry/capacity.mts';
 
 interface BusyInfo { status: number | null; retryAfterMs: number | null }
 
@@ -82,7 +83,12 @@ export async function withBusyRetry<T>(attempt: () => Promise<T>, deps: BusyRetr
             const waitMs = nextWait(err, state, deps, limits);
             if (waitMs === null) throw err;
             deps.onRetry?.(state.busyTries + state.reconnects, waitMs, err);
-            await wait(waitMs);
+            const start = performance.now();
+            try {
+                await wait(waitMs);
+            } finally {
+                recordLlmWait('chat_retry', performance.now() - start);
+            }
         }
     }
 }

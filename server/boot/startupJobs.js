@@ -197,10 +197,8 @@ function startRunnersAndFeeds() {
     } catch (err) {
         log.warn('[Server] Nextcloud mirror sync load failed:', err.message);
     }
-    // Automation runs → project feed. runEventBus is in-process only; re-emitting
-    // through the project feed is what gives a run cross-replica delivery and
-    // reconnect-by-cursor, which projectEventBus already solved. No-ops for every
-    // automation that is not in a project, which is most of them.
+    // Only the process running the automation writes its project feed entry.
+    // The project cursor handles replay independently of personal notifications.
     if (isModuleAvailable('projects')) try {
         require('../core/projectContent/projectFeed.runs').start();
     } catch (err) {

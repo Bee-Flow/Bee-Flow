@@ -30,7 +30,7 @@ const KB2 = '5d2e9b10-7f4a-4c3b-8e21-9a0d6c4b7f02';
 // Every store and engine call lands in `touched`. A refused request must leave
 // it empty — in particular, it must never become a search of everything.
 const touched = [];
-const fx = { provider: 'local', upstream: null };
+const fx = { provider: 'local', upstream: null, documents: [] };
 const pass = (req, res, next) => next();
 
 const MOCKS = {
@@ -54,6 +54,7 @@ const MOCKS = {
         getAll: async (sql, params) => {
             touched.push({ what: 'getAll', args: [sql, params] });
             if (/FROM knowledge_bases/.test(sql)) return params[0].map((id) => ({ id }));
+            if (/FROM documents/.test(sql)) return fx.documents;
             return [];
         },
     },
@@ -120,6 +121,7 @@ test.beforeEach(() => {
     touched.length = 0;
     fx.provider = 'local';
     fx.upstream = null;
+    fx.documents = [];
 });
 
 /** Assert: refused with 400, the named field is in `details`, nothing searched. */
@@ -246,6 +248,27 @@ test('the search service gets the validated values on the remote path', async ()
     assert.strictEqual(res.statusCode, 200);
     const [, sent] = touched.find((t) => t.what === 'fetch').args;
     assert.deepStrictEqual(sent, { tenant_id: 'u1', kb_ids: [KB1], query: 'verlof', top_k: 5, rerank: true });
+});
+
+test('one candidate lookup covers both remote result lists and keeps only live or documentless chunks', async () => {
+    const live = 'abcdef01-2222-3333-4444-555555555555';
+    const removed = '98765432-2222-3333-4444-555555555555';
+    const passage = { document_id: live.toUpperCase(), content: 'handbook' };
+    const other = { content: 'no document' };
+    fx.provider = 'remote';
+    fx.documents = [{ id: live }];
+    fx.upstream = {
+        ok: true, json: async () => ({
+            chunks: [passage, { document_id: 'legacy' }],
+            results: [{ document_id: removed }, { document_id: live }, other],
+        }),
+    };
+    const res = await dispatch({ body: { query: 'verlof', kb_ids: [KB1] } });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(res.body.chunks, [passage]);
+    assert.deepStrictEqual(res.body.results, [{ document_id: live }, other]);
+    const reads = touched.filter(t => t.what === 'getAll');
+    assert.deepStrictEqual(reads.map(t => t.args[1]), [[[KB1]], [[KB1], [live, removed]]]);
 });
 
 test('a failing search service is a 502 in words, without its own error text', async () => {

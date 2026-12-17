@@ -7,8 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 import ActionsSection from './ActionsSection';
 import StudioScopeProvider from './logic/StudioScopeProvider';
 
-const require = createRequire(import.meta.url);
-const { canonicalizeAppDefinition } = require('../../../../../../../server/appStudio/canonicalize.js');
+const requireServer = createRequire(import.meta.url);
+const { canonicalizeAppDefinition } = requireServer('../../../../../../../server/appStudio/canonicalize.js');
 
 /**
  * "Add a row" as a top-level action, end to end through the editor.

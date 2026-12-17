@@ -80,7 +80,7 @@ function createTurnState({
     const timing = turnTiming.createTurnTiming(requestStartedAt);
     return {
         // ── The request and its SSE side channel ──────────────────────
-        req, res, send: turnTiming.timedSend(timing, send), clientAbort, userId, timing,
+        req, res, send: turnTiming.timedSend(timing, send, res), clientAbort, userId, timing,
         message, conversationId, modelTier, history, attachments, imageGenSettings, nanoBananaSettings,
         disabledMedia, webSearchEnabled, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable,
         sidePanelWebpage, sidePanelDocument, projectId, timezone, requestSystemPrompt, activeSkillIds, requestReasoningEffort,

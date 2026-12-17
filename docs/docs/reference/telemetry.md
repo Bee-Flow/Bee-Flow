@@ -203,6 +203,21 @@ There is no **public** `/metrics` endpoint. Metrics are exposed on two admin/opt
 | `agent.runs`, `mcp.calls`, `sidecar.calls`, `embed.calls`, `job.runs` | counters | agent/tooling activity |
 | `auth.events`, `feature.gate` | counters | login/entitlement events |
 | `db.pool.connections`, `nodejs.eventloop.delay` | observable gauges | runtime health |
+| `sse.streams.active` | up/down counter | Open HTTP event streams, including progress and live feeds. Finishing, disconnecting or failing closes a stream once. |
+| `llm.streams.active` | up/down counter | Direct chat model calls currently streaming. Excludes the pause between retries. |
+| `llm.queue.wait` | histogram, ms | Time waiting for the local limiter (`kind=admission`, including cooldown) or a direct chat retry (`kind=chat_retry`). |
+| `llm.first_text.duration` | histogram, ms | Direct chat handler entry to first non-blank `content` sent. Excludes turns with no visible text. |
+| `db.pool.wait` | histogram, ms | Checkout through acquisition or failure, including opening a connection and excluding the SQL itself. Labels are `pool=core\|studio` and `status=ok\|error`. |
+| `job.queue.age` | histogram, ms | Time since the original enqueue at each claim, by `queue=automation_event\|studio_data`. A retry counts again. |
+| `automation.run.relay` | counter | Redis messages for personal automation progress, including refresh requests. `result=published` counts successful publishes, `received` counts accepted messages on other replicas, and `dropped` counts failed or skipped publishes. |
+
+Sum the active counts across server processes. Merge histogram buckets across
+replicas before calculating percentiles. A high first-text time can include
+retrieval, retries and model execution. The mixed benchmark separately measures
+the simulated provider delay and the time until a client receives visible text.
+Queue age includes deliberate deferrals. If workers stop claiming jobs there
+are no new samples, so check the rate of `job.runs` as well. These instruments
+do not include conversation, organisation or provider identifiers.
 
 Because the meter is exported via OTLP, you consume these in whatever OTLP-compatible backend you point the exporter at (OpenObserve, an OTel Collector, Grafana/Tempo/Mimir, etc.) rather than by scraping.
 

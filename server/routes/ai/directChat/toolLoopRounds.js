@@ -25,6 +25,7 @@ const { bestEffort } = require('../../../utils/bestEffort');
 const roundPictures = require('../../../usecases/ai/directChat/roundPictures.mts');
 const { attachReasoningReplay } = require('../../../core/providers/reasoningReplay.mts');
 const { timedRound, timedTool } = require('../../../usecases/ai/directChat/turnTiming.mts');
+const { observeModelStream } = require('../../../telemetry/capacity.mts');
 const { brakeSearchRound, lookupAnswered } = require('../../../core/webSearch/searchBrake.mts');
 
 const MAX_STREAM_TOOL_ROUNDS = 15;
@@ -45,7 +46,10 @@ function streamRound(turn, options, callback) {
     // What this round has streamed so far is measured against where it started (usecases/ai/directChat/busyRetry.mts).
     const before = { text: turn.fullContent.length, thinking: turn.thinkingContent.length };
     return timedRound(turn.timing, () => require('../../../usecases/ai/directChat/busyRetry.mts').withBusyRetry(
-        () => turn.adapter.stream(turn.apiKey, turn.apiUrl, turn.modelId, applyTokenMapToMessages({ conversationId: turn.convId, messages: turn.messages }), options, callback),
+        () => observeModelStream(() => turn.adapter.stream(
+            turn.apiKey, turn.apiUrl, turn.modelId,
+            applyTokenMapToMessages({ conversationId: turn.convId, messages: turn.messages }), options, callback,
+        )),
         {
             busyInfo: require('../../../core/llm/providerLimiter').rateLimitInfo,
             streamed: () => turn.fullContent.length > before.text || turn.thinkingContent.length > before.thinking || turn.streamToolCalls.length > 0,

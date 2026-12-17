@@ -55,6 +55,15 @@ test('a turn without text or rounds, a failed round and a failed tool', async ()
     assert.equal(timingLine(timing), '[DirectChat] timing firstText=- total=200ms rounds=1 roundMs=[120] tools=[[?:30]]');
 });
 
+test('a late token after disconnect or end is never timed as visible text', () => {
+    for (const response of [{ destroyed: true, writableEnded: false }, { destroyed: false, writableEnded: true }]) {
+        const timing = createTurnTiming(0, () => 10);
+        const send = timedSend(timing, (/** @type {string} */ _event, /** @type {unknown} */ _data) => undefined, response);
+        send('content', { text: 'late' });
+        assert.strictEqual(timing.firstTextAt, null);
+    }
+});
+
 test('the line carries tool names and numbers only, never what the person or the model wrote', async () => {
     const c = clock();
     const timing = createTurnTiming(c.now(), c.now);

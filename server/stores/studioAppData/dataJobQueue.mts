@@ -19,6 +19,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { recordJobAge } from '../../telemetry/capacity.mts';
 
 import type { Queryable } from './actionRuns.mts';
 
@@ -158,9 +159,12 @@ function claimPart(db: Queryable, ready: Ready) {
             const res = await db.query(
                 `UPDATE studio_app_table_jobs SET status = 'running', claim_token = $2, attempt = attempt + 1,
                         started_at = CASE WHEN attempt = 0 THEN NOW() ELSE started_at END, heartbeat_at = NOW()
-                  WHERE id = $1 AND status = 'queued' RETURNING *`,
+                  WHERE id = $1 AND status = 'queued' RETURNING *,
+                        EXTRACT(EPOCH FROM (NOW() - queued_at))::float8 * 1000 AS age_ms`,
                 [jobId, token],
             );
+            const age = res.rows[0]?.age_ms;
+            if (typeof age === 'number') recordJobAge('studio_data', age);
             return res.rows[0] ? claimedOf(res.rows[0]) : null;
         } catch (e) {
             if (isUniqueViolation(e)) return null;

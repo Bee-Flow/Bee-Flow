@@ -35,6 +35,7 @@ const { HttpError } = require('../../core/http/errors');
 const { z, typeError } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
 const { logSearch } = require('../../core/kb/queryLog/hook.mts');
+const { candidateDocuments, keepDocument } = require('../../core/kb/documentCandidates.mts');
 const {
     SEARCH_SERVICE_URL,
     getUserId,
@@ -172,10 +173,8 @@ router.post('/search', requireAuth, validate({ body: SearchBody }), async (req, 
         try {
             /** @type {{ getAll: typeof import('../../db').getAll }} */
             const { getAll } = require('../../db');
-            const dbDocs = await getAll('SELECT id FROM documents WHERE knowledge_base_id = ANY($1::uuid[])', [effectiveKbIds]);
-            const validDocIds = new Set(dbDocs.map(d => String(d.id).toLowerCase()));
-            const filterFn = /** @param {Record<string, unknown>} c */ c => !c.document_id || validDocIds.has(String(c.document_id).toLowerCase());
-            
+            const filterFn = keepDocument(await candidateDocuments(getAll, effectiveKbIds, allChunks));
+
             if (results.chunks && Array.isArray(results.chunks)) {
                 results.chunks = results.chunks.filter(filterFn);
             }

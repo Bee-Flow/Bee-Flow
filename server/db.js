@@ -7,9 +7,8 @@
  *
  * All stores should import { pool, getRedis, ... } from '../db';
  *
- * Pool size: DB_POOL_MAX (default 40) per process. A query holds a connection
- * only while it runs (chat streaming holds none), so it caps parallel queries,
- * not users; keep replicas x DB_POOL_MAX below Postgres' max_connections.
+ * DB_POOL_MAX caps parallel core queries per process. The deployment budget
+ * in stores/lib/poolBudget.mts also accounts for replicas and the Studio pool.
  */
 // @typecheck
 const { Pool } = require('pg');
@@ -24,6 +23,8 @@ const log = require('./telemetry/log');
 // schema creation, and migrateDb reads it from this facade.
 const { makeStoreInit } = require('./stores/lib/storeInit');
 const { throughLedger } = require('./stores/lib/ddlLedger');
+const { poolBudget } = require('./stores/lib/poolBudget.mts');
+const { DEFAULT_CORE_URL } = require('./stores/lib/databaseAddress.mts');
 
 // ── PostgreSQL ──────────────────────────────────────────
 // Core database for users, agents, configs, conversations, etc.
@@ -37,16 +38,9 @@ const { throughLedger } = require('./stores/lib/ddlLedger');
 if (process.env.NODE_ENV === 'production' && !process.env.CORE_DATABASE_URL) {
     throw new Error('CORE_DATABASE_URL must be set in production; there is no development default to fall back to. The docker-compose files wire it from DB_USER/DB_PASSWORD/DB_NAME.');
 }
-/** @returns {number} DB_POOL_MAX, or 40 when unset or not a positive number */
-function poolMax() {
-    const n = Number(process.env.DB_POOL_MAX);
-    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 40;
-}
-
 const pool = new Pool({
-    connectionString: process.env.CORE_DATABASE_URL
-        || 'postgresql://beeflow:beeflow@localhost:5432/beeflow_core',
-    max: poolMax(),
+    connectionString: process.env.CORE_DATABASE_URL || DEFAULT_CORE_URL,
+    max: poolBudget().core,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 5000,
     // Kill queries that run longer than 30 s — prevents stuck queries
@@ -58,6 +52,7 @@ const pool = new Pool({
     // Visible in pg_stat_activity so you can identify beeflow connections.
     application_name: 'beeflow-server',
 });
+require('./telemetry/capacity.mts').observeCheckouts(pool, 'core');
 
 pool.on('error', (err) => {
     log.error('[DB] Unexpected PG pool error:', err.message);
@@ -123,13 +118,18 @@ function _redisOptions(url) {
  * on every request. Every caller falls back (Postgres, memory, the
  * in-process bus), so failing fast is what degrades; waiting hangs the app.
  *
- * The queue stays on until the first connection is up, so what boot sends
- * waits for it. A duplicated client (a pub/sub subscriber) keeps its own
- * queue: it subscribes before it has connected.
+ * Queue commands only for the first connection attempt. A duplicated client
+ * can opt into queueing its initial SUBSCRIBE independently.
  * @param {import('ioredis').Redis} client an ioredis client
  */
 function _failFastWhenDisconnected(client) {
-    client.once('ready', () => { client.options.enableOfflineQueue = false; });
+    const failFast = () => {
+        client.options.enableOfflineQueue = false;
+        client.off('ready', failFast);
+        client.off('close', failFast);
+    };
+    client.once('ready', failFast);
+    client.once('close', failFast);
     const duplicate = client.duplicate.bind(client);
     client.duplicate = (/** @type {Partial<import('ioredis').RedisOptions>} */ override) => duplicate({ enableOfflineQueue: true, ...(override || {}) });
     return client;
@@ -141,13 +141,10 @@ if (process.env.REDIS_URL) {
         _redis.client.on('error', (err) => {
             log.warn('[DB] Redis error:', err.message);
         });
-        const client = _redis.client;
-        client.connect().catch(err => {
+        _redis.client.connect().catch(err => {
+            // A replica can start before Redis. Keep retrying in the background
+            // so the session cache and live feeds recover without a restart.
             log.warn('[DB] Redis connection failed:', err.message);
-            // Not reachable at boot: run without it (as before), and stop the
-            // background reconnects of a client nothing references any more.
-            try { client.disconnect(); } catch (err) { ignoreGone('db:redisDisconnect', err); }
-            if (_redis.client === client) _redis.client = null;
         });
     } catch (err) {
         log.warn('[DB] Redis unavailable:', err.message);
@@ -165,7 +162,10 @@ function redisHealthy() { return _redis.client?.status === 'ready'; }
 /** Gracefully disconnect Redis (call during shutdown). */
 async function disconnectRedis() {
     if (_redis.client) {
-        try { await _redis.client.quit(); } catch (err) { bestEffort('db:disconnectRedis', err); /* ignore */ }
+        try {
+            if (redisHealthy()) await _redis.client.quit();
+            else _redis.client.disconnect();
+        } catch (err) { bestEffort('db:disconnectRedis', err); }
         _redis.client = null;
     }
 }
@@ -176,7 +176,7 @@ async function disconnectRedis() {
 // logs slow queries. We log ONLY a sanitized SQL prefix + the param COUNT —
 // never param values, which can contain PII or secrets.
 const metrics = require('./telemetry/httpMetrics');
-const { bestEffort, ignoreGone } = require('./utils/bestEffort');
+const { bestEffort } = require('./utils/bestEffort');
 const DB_SLOW_MS = metrics.DB_SLOW_MS;
 
 function _sanitizeSql(sql) {

@@ -30,9 +30,14 @@ function listen(app, terminalErrorHandler) {
     const lifecycle = require('./lifecycle');
     const { runStartupChecks, runStartupTasks } = require('./startupTasks');
     const port = process.env.SERVER_PORT || process.env.PORT || 3001;
+    const { getRedis, disconnectRedis } = require('../db');
+    const { startRunRelay, stopRunRelay } = require('../core/runEventBus');
+    startRunRelay(getRedis(), process.env.MASTER_ENCRYPTION_KEY);
     const { server } = lifecycle.startServer({ app, port, terminalErrorHandler, runStartupChecks, runStartupTasks });
-    const { disconnectRedis } = require('../db');
-    lifecycle.installGracefulShutdown({ otel: require('../telemetry/otel'), disconnectRedis, server });
+    lifecycle.installGracefulShutdown({
+        otel: require('../telemetry/otel'), server,
+        disconnectRedis: async () => { stopRunRelay(); await disconnectRedis(); },
+    });
 }
 
 module.exports = { installMiddleware, listen };
