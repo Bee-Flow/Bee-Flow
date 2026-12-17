@@ -15,7 +15,7 @@ if [[ "$service" == server ]]; then
     [[ "$(docker image inspect --format '{{.Config.User}}' "$image")" == node ]]
     docker run --rm --network none --read-only --entrypoint /bin/sh "$image" -ec '
         test "$(id -u)" = 1000
-        for binary in mount umount nsenter infocmp curl wget getfacl setfacl systemd-homed dockerd; do
+        for binary in mount umount nsenter infocmp curl wget getfacl setfacl systemd-homed dockerd dpkg-source sqlite3; do
             path="$(command -v "$binary" 2>/dev/null || true)"
             [ -z "$path" ] && continue
             # The one allowed wget: the localhost-only healthcheck stand-in (server/scripts/healthcheck-wget.js).
@@ -23,7 +23,7 @@ if [[ "$service" == server ]]; then
             echo "Unexpected advisory entry point: $binary" >&2; exit 1
         done
         test -z "$(find /usr -xdev -type f \( -perm -4000 -o -perm -2000 \) -print)"
-        test -z "$(find /usr -type f -path "*/Archive/Tar*" -print)"
+        test -z "$(find /usr -type f \( -path "*/Archive/Tar*" -o -path "*/Dpkg/Source*" \) -print)"
         test ! -e /usr/lib/systemd/systemd-homed
         # The system libssl reachability reviews depend on Node bundling OpenSSL.
         node -e '\''require("assert/strict").equal(process.config.variables.node_shared_openssl, false)'\''
@@ -36,7 +36,7 @@ if [[ "$service" == server ]]; then
         '\''
         node -e '\''const a=require("assert/strict");a.equal(process.version,"v22.23.5");a.equal(require("/usr/local/lib/node_modules/npm/package.json").version,"12.2.1");a.equal(require("/usr/local/lib/node_modules/npm/node_modules/brace-expansion/package.json").version,"5.0.12");a.equal(require("/usr/local/lib/node_modules/npm/node_modules/http-cache-semantics/package.json").version,"4.3.0");a.equal(require("/usr/local/lib/node_modules/npm/node_modules/undici/package.json").version,"6.29.1");const vm=require("isolated-vm");const isolate=new vm.Isolate({memoryLimit:16});a.equal(isolate.createContextSync().evalSync("6*7"),42);isolate.dispose();'\''
         npm --version
-        docker --version | grep -q "version 29.9.2,"
+        docker --version | grep -Fq "version 29.10.2,"
         docker buildx version
     '
 elif [[ "$service" == classify || "$service" == guard ]]; then
@@ -45,11 +45,11 @@ elif [[ "$service" == classify || "$service" == guard ]]; then
     [[ "$(docker image inspect --format '{{.Config.User}}' "$image")" == app ]]
     docker run --rm --network none --read-only --tmpfs /tmp -e SERVICE="$service" --entrypoint /bin/sh "$image" -ec '
         test "$(id -u)" = 1000
-        for binary in mount umount nsenter infocmp getfacl setfacl systemd-homed gcc cc; do
+        for binary in mount umount nsenter infocmp getfacl setfacl systemd-homed gcc cc dpkg-source sqlite3; do
             if command -v "$binary" >/dev/null 2>&1; then echo "Unexpected advisory entry point: $binary" >&2; exit 1; fi
         done
         test -z "$(find /usr -xdev -type f \( -perm -4000 -o -perm -2000 \) -print)"
-        test -z "$(find /usr -type f -path "*/Archive/Tar*" -print)"
+        test -z "$(find /usr -type f \( -path "*/Archive/Tar*" -o -path "*/Dpkg/Source*" \) -print)"
         test ! -e /usr/lib/systemd/systemd-homed
         # pip is removed after the installs (its vendored packages carry advisories).
         if python -c "import pip" 2>/dev/null; then echo "Unexpected advisory entry point: pip" >&2; exit 1; fi
@@ -85,6 +85,10 @@ elif [[ "$service" == pwt-runner ]]; then
         test ! -e /usr/lib/node_modules/npm
         node -e '\''require("assert/strict").equal(process.version,"v24.22.3")'\''
         cd /runner && node -e '\''require("playwright"); require("@playwright/test")'\''
+        for package in login passwd; do
+            version="$(dpkg-query -W -f="\${Version}" "$package")"
+            dpkg --compare-versions "$version" ge "1:4.13+dfsg1-4ubuntu3.4"
+        done
         # Only WebKit loads the system GStreamer; the image runs Chromium alone.
         ! dpkg-query -W gstreamer1.0-plugins-bad libgstreamer-plugins-bad1.0-0 >/dev/null 2>&1
         node /runner/node_modules/@playwright/test/cli.js --version

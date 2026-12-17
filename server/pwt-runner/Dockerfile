@@ -27,11 +27,8 @@ COPY --from=node /usr/local/bin/node /usr/bin/node
 
 WORKDIR /runner
 
-# openssl, brotli, apt, dbus (CVE-2026-143951, noble 1.14.10-4ubuntu4.2) and libc6 (CVE-2026-136270, noble 2.39-0ubuntu8.13) only, not a full upgrade: the base's other OS packages are the ones
-# Playwright tested its browsers against. Ubuntu shipped the fixes for
-# CVE-2026-45447, CVE-2026-84782, (libbrotli1, CVE-2026-111497) and (apt/libapt-pkg6.0t64,
-# CVE-2026-109518, noble 2.8.4ubuntu0.1) after the pinned base digest, and the
-# release container gate fails on a fixable HIGH/CRITICAL finding.
+# Upgrade only affected packages to preserve Playwright's tested browser stack.
+# Include Noble's login and passwd fixes for CVE-2026-150246 (USN-9867-1).
 #
 # gstreamer1.0-plugins-bad goes: only WebKit loads the system GStreamer, and
 # both modes start Chromium alone (entrypoint.js), which decodes media with its
@@ -39,7 +36,7 @@ WORKDIR /runner
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade openssl libssl3t64 libbrotli1 apt libapt-pkg6.0t64 \
        dbus dbus-bin dbus-daemon dbus-session-bus-common dbus-system-bus-common dbus-user-session libdbus-1-3 \
-       libc6 libc-bin \
+       libc6 libc-bin login passwd \
     && apt-get purge -y gstreamer1.0-plugins-bad libgstreamer-plugins-bad1.0-0 \
     && rm -rf /var/lib/apt/lists/*
 

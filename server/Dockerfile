@@ -107,10 +107,9 @@ RUN set -eu; \
     fi; \
     ls -l /geo
 
-# Buildx 0.38.0 with the corrected archive extractor, golang.org/x/net 0.62.0 (CVE-2026-78661),
-# containerd 2.4.2 (CVE-2026-95839) and klauspost/compress 1.20.2 (CVE-2026-116591), built with
-# Go 1.27.2 (CVE-2026-78667/78669/97031); API/CLI stays unchanged.
-FROM golang:1.27.3-alpine@sha256:d200d2dd76b03a99b52651fd1325aff7dcd35422c35c01bac56571b0507f3deb AS buildx-build
+# Buildx 0.38.0 with patched archive handling and x/net (GO-2026-7051/7052).
+# Compile both Go binaries with the same patched standard library.
+FROM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS buildx-build
 RUN apk add --no-cache git
 WORKDIR /src
 RUN git init -q . \
@@ -118,7 +117,7 @@ RUN git init -q . \
     && git fetch --depth=1 origin 0dbe87f36ed472fe36b6796c3f70b4210a731fc5 \
     && git checkout -q FETCH_HEAD \
     && go get github.com/moby/go-archive@v0.3.0 \
-    && go get golang.org/x/net@v0.62.0 \
+    && go get golang.org/x/net@v0.64.0 \
     && go get github.com/containerd/containerd/v2@v2.4.2 \
     && go get github.com/klauspost/compress@v1.20.2 \
     && go mod tidy \
@@ -127,7 +126,7 @@ RUN git init -q . \
 # TypeScript 7.0.2's npm binary embeds Go 1.26.4 and x/text 0.38.0.
 # Build its exact source revision with patched dependencies. Keep the npm
 # package's external declaration files (-tags=noembed) and executable path.
-FROM golang:1.27.3-alpine@sha256:d200d2dd76b03a99b52651fd1325aff7dcd35422c35c01bac56571b0507f3deb AS tsc-build
+FROM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS tsc-build
 RUN apk add --no-cache git
 WORKDIR /src
 RUN git init -q . \
@@ -162,8 +161,7 @@ WORKDIR /app
 
 # Buildx is pinned separately because the distribution plugin embeds an older
 # archive extractor. The CLI is pinned so a cached layer cannot keep an older
-# build: 29.9.2 is built with Go 1.26.10, which fixes the net/http and
-# crypto/tls advisories of 1.26.8. Health checks use Node's built-in HTTP client.
+# build. Docker CLI 29.10.2 ships with Go 1.27.5 on amd64 and arm64.
 # OS_PATCH_DATE (YYYY-MM-DD) is the cache key of the OS upgrade: the pinned base digest
 # and this instruction never change, so without it a cached layer would keep serving
 # packages with fixed CVEs. CI passes the build date, so the layer is refreshed daily.
@@ -178,7 +176,7 @@ RUN echo "os patch ${OS_PATCH_DATE}" \
     && . /etc/os-release \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian $VERSION_CODENAME stable" > /etc/apt/sources.list.d/docker.list \
     && apt-get update \
-    && apt-get install -y --no-install-recommends docker-ce-cli=5:29.9.2-1~debian.13~trixie \
+    && apt-get install -y --no-install-recommends docker-ce-cli=5:29.10.2-1~debian.13~trixie \
     && apt-get purge -y --auto-remove gnupg curl \
     && rm -rf /var/lib/apt/lists/*
 
