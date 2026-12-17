@@ -51,10 +51,10 @@ import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import ChevronUp from 'lucide-react-native/icons/chevron-up';
 import ChevronsDown from 'lucide-react-native/icons/chevrons-down';
 import Circle from 'lucide-react-native/icons/circle';
-import CircleAlert from 'lucide-react-native/icons/circle-alert';
 import CircleCheck from 'lucide-react-native/icons/circle-check';
 import CircleCheckBig from 'lucide-react-native/icons/circle-check-big';
 import CircleDollarSign from 'lucide-react-native/icons/circle-dollar-sign';
+import CircleExclamationPoint from 'lucide-react-native/icons/circle-exclamation-point';
 import CircleMinus from 'lucide-react-native/icons/circle-minus';
 import CircleQuestionMark from 'lucide-react-native/icons/circle-question-mark';
 import CircleX from 'lucide-react-native/icons/circle-x';
@@ -192,7 +192,7 @@ import MousePointerClick from 'lucide-react-native/icons/mouse-pointer-click';
 import Network from 'lucide-react-native/icons/network';
 import Newspaper from 'lucide-react-native/icons/newspaper';
 import NotebookPen from 'lucide-react-native/icons/notebook-pen';
-import OctagonAlert from 'lucide-react-native/icons/octagon-alert';
+import OctagonExclamationPoint from 'lucide-react-native/icons/octagon-exclamation-point';
 import OctagonX from 'lucide-react-native/icons/octagon-x';
 import Package from 'lucide-react-native/icons/package';
 import Palette from 'lucide-react-native/icons/palette';
@@ -241,8 +241,8 @@ import Settings from 'lucide-react-native/icons/settings';
 import Settings2 from 'lucide-react-native/icons/settings-2';
 import Share2 from 'lucide-react-native/icons/share-2';
 import Shield from 'lucide-react-native/icons/shield';
-import ShieldAlert from 'lucide-react-native/icons/shield-alert';
 import ShieldCheck from 'lucide-react-native/icons/shield-check';
+import ShieldExclamationPoint from 'lucide-react-native/icons/shield-exclamation-point';
 import ShieldOff from 'lucide-react-native/icons/shield-off';
 import ShieldQuestionMark from 'lucide-react-native/icons/shield-question-mark';
 import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
@@ -278,7 +278,7 @@ import Ticket from 'lucide-react-native/icons/ticket';
 import Timer from 'lucide-react-native/icons/timer';
 import Trash from 'lucide-react-native/icons/trash';
 import TrendingUp from 'lucide-react-native/icons/trending-up';
-import TriangleAlert from 'lucide-react-native/icons/triangle-alert';
+import TriangleExclamationPoint from 'lucide-react-native/icons/triangle-exclamation-point';
 import Truck from 'lucide-react-native/icons/truck';
 import Type from 'lucide-react-native/icons/type';
 import Undo2 from 'lucide-react-native/icons/undo-2';
@@ -308,7 +308,7 @@ import { Github, Linkedin } from './brandIcons';
 export const ICON_REGISTRY = {
     Activity,
     AlarmClock,
-    AlertTriangle: TriangleAlert,
+    AlertTriangle: TriangleExclamationPoint,
     AppWindow,
     Archive,
     ArrowDown,
@@ -353,7 +353,7 @@ export const ICON_REGISTRY = {
     ChevronUp,
     ChevronsDown,
     Circle,
-    CircleAlert,
+    CircleAlert: CircleExclamationPoint,
     CircleCheck,
     CircleCheckBig,
     CircleDollarSign,
@@ -503,7 +503,7 @@ export const ICON_REGISTRY = {
     Network,
     Newspaper,
     NotebookPen,
-    OctagonAlert,
+    OctagonAlert: OctagonExclamationPoint,
     OctagonX,
     Package,
     Palette,
@@ -552,7 +552,7 @@ export const ICON_REGISTRY = {
     Settings2,
     Share2,
     Shield,
-    ShieldAlert,
+    ShieldAlert: ShieldExclamationPoint,
     ShieldCheck,
     ShieldOff,
     ShieldQuestionMark,
@@ -589,7 +589,7 @@ export const ICON_REGISTRY = {
     Timer,
     Trash2: Trash,
     TrendingUp,
-    TriangleAlert,
+    TriangleAlert: TriangleExclamationPoint,
     Truck,
     Type,
     Undo2,
