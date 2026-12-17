@@ -26,7 +26,7 @@ export const VARIABLE_TYPE_DEFAULTS: Readonly<Record<VariableType, unknown>> = {
 
 export const VARIABLE_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,59}$/;
 export const RESERVED_VARIABLE_NAMES = ['filters', 'true', 'false', 'null'];
-export const MAX_VARIABLES = 30;
+export const MAX_VARIABLES = 100;
 export const MAX_VARIABLE_DEFAULT_BYTES = 2048;
 export const MAX_VARIABLE_NAME_LEN = 60;
 export const MAX_VARIABLE_LABEL_LEN = 80;

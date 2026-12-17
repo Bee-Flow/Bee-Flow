@@ -553,3 +553,38 @@ test('a missing external mock fails closed and never reaches the executor', asyn
     assert.equal(done.summary.issues[0].code, 'needs_mock');
     assert.equal(executions, 0);
 });
+
+test('a pinned model preview measures the application rows, leaves writes and triggers alone, and attributes the call', async (t) => {
+    const runtime = require('../aiRuntime');
+    const before = await appRows();
+    const version = (await appStore.getStudioApp(appId)).definitionVersion;
+    let sent;
+    let attribution;
+    t.mock.method(runtime, 'resolveOwnerModel', async () => ({ modelId: 'sample', tierName: 'standard' }));
+    t.mock.method(runtime, 'runTextWithTools', async (_app, _model, args) => {
+        sent = args.user;
+        attribution = require('../usageAttribution').usageAttributionFields();
+        return { text: 'private answer' };
+    });
+    const call = isolatedJob([
+        { kind: 'create_record', tableId: 'tbl_orders', values: { customer: lit('never inserted') } },
+        { kind: 'ai_generate', prompt: 'Summarize', sourceReport: true, promptContext: { kind: 'records', tableId: 'tbl_orders' } },
+        { kind: 'delete_record', tableId: 'tbl_orders', recordId: lit('any') },
+        { kind: 'send_email', mode: 'draft' },
+    ], { previewBudgets: () => [] });
+    const done = await finishIsolated(call, await call({
+        testJob: 'start', dryRun: true, expectVersion: version,
+        modelPreview: { allowLiveModels: true, maxModelSteps: 1 },
+    }));
+    assert.equal(done.status, 'success', JSON.stringify(done));
+    assert.deepEqual(attribution, { actor_user_id: OWNER, run_id: done.jobId });
+    assert.ok(sent.includes(before[0].customer));
+    assert.ok(!sent.includes('never inserted'));
+    assert.equal(done.summary.coverage.rowsIncluded, before.length);
+    assert.equal(done.summary.writeSteps, 0);
+    assert.equal(done.summary.skipped, 3);
+    assert.ok(!JSON.stringify(done).includes(before[0].customer));
+    assert.deepEqual(await appRows(), before);
+    const { rows } = await require('../../db').run('SELECT COUNT(*)::int AS n FROM studio_app_record_events');
+    assert.equal(rows[0].n, 0);
+});

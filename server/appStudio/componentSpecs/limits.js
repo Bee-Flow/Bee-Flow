@@ -13,6 +13,7 @@ const { STEP_RETRY, MAX_TRANSACTION_STEPS } = require('../../shared/appDefinitio
 const { MAX_PARALLEL_BRANCHES } = require('../../shared/appDefinition/parallelRules.mjs');
 // The client trigger bounds (schema 3) live with their shapes, for the same reason.
 const { CLIENT_TRIGGER_LIMITS } = require('../../shared/appDefinition/clientTriggers.mjs');
+const { MAX_VARIABLES, MAX_VARIABLE_DEFAULT_BYTES } = require('../../shared/appDefinition/variables.mjs');
 // The budgets per screen and the screen count are settings of the installation (appBudgets.mts):
 // the numbers here are their defaults, for the catalogue the editor reads.
 const { BUDGET_DEFAULTS, appBudgets, definitionByteCeiling, assertWithinBudgets } = require('../appBudgets.mts');
@@ -105,12 +106,8 @@ const LIMITS = {
     MAX_FILTER_BAR_FIELDS: 8,          // filter_bar fields entries
     MAX_STEPPER_STEPS: 10,             // stepper steps entries
     // v2.2 — declared variables (definition.variables)
-    MAX_VARIABLES: 30,                 // between MAX_ROLES (20) and MAX_ACTIONS (200):
-                                       // a 40-screen app with per-screen filter
-                                       // state plausibly wants 20-25.
-    MAX_VARIABLE_DEFAULT_BYTES: 2048,  // one seeded record/list. Exists so the
-                                       // error can name the variable instead of
-                                       // "your app is too big" at 512KB.
+    MAX_VARIABLES,
+    MAX_VARIABLE_DEFAULT_BYTES,
     MAX_PARALLEL_BRANCHES,             // branches of one parallel step
     // The code step (schema 3): its source and its named inputs.
     MAX_CODE_STEP_CHARS: 20000,        // code: the JavaScript source

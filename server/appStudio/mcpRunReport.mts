@@ -30,7 +30,7 @@ export type RunReport = {
      */
     wroteRows?: true;
 };
-export type RunOutcome = RunReport | { error: string; _fixHint?: string };
+export type RunOutcome = RunReport | { error: string; _fixHint?: string; code?: string; retryAfterSecs?: number };
 
 export function reportOf(e: StepEndEvent): StepReport {
     const error = e.error ?? e.note;

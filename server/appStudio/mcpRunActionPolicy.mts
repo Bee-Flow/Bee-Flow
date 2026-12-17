@@ -133,6 +133,12 @@ const RATE_WINDOW_MS = 60_000;
 const windows = new Map<string, number[]>();
 const freeWindows = new Map<string, number[]>();
 
+/** When the next slot in the refused rolling window can open. A custom limiter may keep its own clock. */
+export function retryAfterSecs(userId: string, now: number, free = false): number {
+    const first = (free ? freeWindows : windows).get(userId)?.[0] ?? now;
+    return Math.max(1, Math.ceil((first + RATE_WINDOW_MS - now) / 1000));
+}
+
 function takeFrom(store: Map<string, number[]>, userId: string, now: number, perMinute: number): boolean {
     if (perMinute === 0) return true;
     const recent = (store.get(userId) || []).filter((t) => now - t < RATE_WINDOW_MS);

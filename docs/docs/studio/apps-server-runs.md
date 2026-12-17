@@ -59,14 +59,32 @@ A run can be **cancelled** with **Cancel run** in the run log or on the page's p
 person who started it or the app owner. A run on hold ends as cancelled at once. A running one
 stops before its next step. Steps that already ran are not undone.
 
-A run on hold survives a server restart: it is kept in the database and goes on at its time, or
-when its decision lands, as if nothing happened. A run that was running when the server restarts
-ends as interrupted and does not continue, because its steps may already have written rows or
-sent mail.
+A run on hold survives a server restart. It continues at the scheduled time or when its
+decision arrives. Active runs normally end as interrupted when their worker stops.
 
 On self-hosted, the limits are environment variables (`STUDIO_APP_PAUSE_MAX_MS`,
 `STUDIO_APP_PAUSED_PER_APP`, `STUDIO_APP_PAUSE_STATE_MAX_BYTES` and the wake job settings; see
 `server/.env.example`). `0` means unlimited where the variable says so.
+
+### Recovering a background run
+
+For a signed-in sequence with `background: true`, set `recoverable: true` and supply a
+`lockKey` that identifies one operation. Use a fresh key for a new operation. A repeated
+start with the same key can return the previous run. Parallel branches cannot be recovered.
+
+The server records intent before a step and the acknowledged result afterwards. If a
+worker stops between steps, the person who started the run can resume from the last
+confirmed result. Access is checked again. If a step's outcome is uncertain, check the
+effect manually before starting a new operation. The server keeps the key locked for
+review and will never replay that step automatically.
+
+Recovery data includes the sequence, called actions, inputs, variables and remaining loop
+rows. When this exceeds the saved-state limit, the server tries to compress up to 4 MiB
+of serialized data. The whole stored record must fit `STUDIO_APP_PAUSE_STATE_MAX_BYTES`
+(256 KiB by default). Smaller records retain their original format. A record that still
+exceeds the limit stops the step before execution. If the result itself prevents a save,
+the run needs review. Keep IDs in variables where possible and split large selections
+into smaller batches.
 
 ## Triggers
 

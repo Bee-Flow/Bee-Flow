@@ -196,7 +196,11 @@ async function resolveDataBinding(app, model, binding, { viewer, role, resolveVa
         const { result: res } = await queryWithComputed(plan.query, compiled);
         rows = Array.isArray(res) ? res : (res?.rows || []);
         // The probe row goes first; then the related rows a binding expands, under their own row rules.
-        if (binding.kind !== 'aggregate') rows = await finishRecords(compiled, rows.slice(0, binding.kind === 'record' ? 1 : maxRows), plan.query);
+        if (binding.kind !== 'aggregate') {
+            // The extra row is a pagination probe, also when the binding requested
+            // fewer rows than the host permits. Drop it before expanding relations.
+            rows = await finishRecords(compiled, rows.slice(0, compiled.limit), plan.query);
+        }
     } catch (e) {
         return timeoutNote && isQueryTimeout(e) ? DATA_TIMEOUT_NOTE : null;
     }

@@ -64,6 +64,8 @@ export type Job = {
      * hold, the snapshot its pause kept (a later edit of the app does not reach a run under way).
      */
     actions: Obj;
+    /** The reachable actions are immutable for this stretch of the run. */
+    checkpointActions?: Obj;
     /** A resumed run: the milliseconds it ran before its pauses, and the variables it wrote before them. */
     activeMs: number; written: string[];
     cancelled: boolean; lastCancelPoll: number;

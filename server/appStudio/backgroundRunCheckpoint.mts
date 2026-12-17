@@ -6,7 +6,9 @@
  * replay, even when the provider does not implement idempotency keys.
  */
 import type { Job } from './backgroundRunJob.mts';
-import { actionsSnapshot, pausedRecord, pauseRefusal } from './backgroundRunDurable.mts';
+import { actionsSnapshot, pausedRecord } from './backgroundRunDurable.mts';
+import { checkpointState } from './backgroundRunCheckpointState.mts';
+import { limitLabel } from './backgroundRunPolicy.mts';
 import { snapshotWalk } from './sequenceWalkPause.mts';
 import { writtenVars } from './backgroundRunParts.mts';
 import type { Obj, Step, StepResult } from './sequenceWalkTypes.mts';
@@ -20,14 +22,15 @@ const uncertain: StepResult = {
     error: 'Could not verify the last step. Check its result before starting another operation.',
 };
 
-function receipt(job: Job, path: string, result: unknown) {
+function receipt(job: Job, path: string) {
     const { input, w } = job;
     const run = {
         role: input.role, activeMs: job.activeMs + job.deps.now() - job.startedAt,
         written: [...new Set([...job.written, ...Object.keys(writtenVars(job.initialVars, w.vars))])],
     };
-    const kept = { walk: snapshotWalk(w, path), actions: actionsSnapshot(job.actions, input.actionId) };
-    return { ...pausedRecord(kept, run, { timeoutResult: result }, { expire: false }), checkpoint: 'saved' };
+    job.checkpointActions ??= actionsSnapshot(job.actions, input.actionId);
+    const kept = { walk: snapshotWalk(w, path), actions: job.checkpointActions };
+    return pausedRecord(kept, run, { timeoutResult: null }, { expire: false });
 }
 
 async function persist(job: Job, state: Obj): Promise<boolean> {
@@ -51,17 +54,24 @@ export async function executeWithReceipt(job: Job, path: string, run: () => Prom
     if (!tracked(job)) return run();
     if (job.lostStep || job.cancelled) return uncertain;
     const { limits, deps } = job;
-    const check = (state: Obj) => pauseRefusal({ kind: 'checkpoint' }, { ...state, recoveryMaxMs: limits.maxPauseMs }, deps.now(), limits);
     try {
-        const refused = check(receipt(job, path, null));
-        if (refused) return { ok: false, ...refused, retryable: false };
+        // The walker is stopped at this step until the executor returns. Snapshot it once.
+        const record = receipt(job, path);
+        if (!await checkpointState(record, limits)) {
+            return {
+                ok: false, code: 'pause_state_too_large', retryable: false,
+                error: `The recovery state is too large (${limitLabel(limits, 'pauseStateMaxBytes')}). Keep IDs instead of large results in variables or process fewer rows at a time.`,
+            };
+        }
         if (!await persist(job, { checkpoint: 'pending' })) return uncertain;
         const res = await run();
         // An ordinary pause takes over the row. Explicit failures can be
         // handled by try/onError, but never retry an uncertain effect here.
         if (res.pause || !res.ok) return { ...res, retryable: false };
-        const saved = receipt(job, path, res.result);
-        if (!check(saved) && await persist(job, saved)) return res;
+        record.run.activeMs = job.activeMs + deps.now() - job.startedAt;
+        record.wake.timeoutResult = res.result ?? null;
+        const saved = await checkpointState(record, limits);
+        if (saved && await persist(job, saved)) return res;
     } catch {
         // Lost storage or executor acknowledgement. Do not copy the provider
         // error, which may contain a request or result, into a generic log.

@@ -47,9 +47,9 @@ export const VARIABLE_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,59}$/;
  */
 export const RESERVED_VARIABLE_NAMES = ['filters', 'true', 'false', 'null'];
 
-// The ceilings (server/appStudio/componentSpecs/limits.js carries the same
-// numbers; variables.test.mjs holds them equal).
-export const MAX_VARIABLES = 30;
+// Shared by the editor and server catalogue. The per-value and definition
+// byte budgets still apply across larger sets of screen and action state.
+export const MAX_VARIABLES = 100;
 export const MAX_VARIABLE_DEFAULT_BYTES = 2048;
 export const MAX_VARIABLE_NAME_LEN = 60;
 export const MAX_VARIABLE_LABEL_LEN = 80;

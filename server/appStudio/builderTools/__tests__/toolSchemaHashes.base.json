@@ -20,7 +20,7 @@
         "app_upsert_table": "d862c18ba61cd7bab0f088f6705bf89ed9766f92e1b2357fe97c27037db15a4c",
         "app_remove_table": "962d66fca0db077c3f60aad5b3bcf0b18b2bfe58655021616deb3e2c83e560ce",
         "app_set_roles": "c9c6fc60075d0361d6051f47279b4aa2e5f810bea6328e30058f1beaeecfe087",
-        "app_set_variables": "868822a0caaca5a9551e532a13bcc03c1dbbfeff7e2e56912f34ba701f7c1f58",
+        "app_set_variables": "ea92e2e4275243217e0c2042ce54b07b257c9d18ef55e90dbf92ea92713bc814",
         "app_set_public_access": "b8be2f8ebd247364ea3ca50c5e01310f4d56397c73343489c58b0053c5ddba60",
         "app_seed_records": "e00982cf32dc6b34c4d2df2881163c4ec6c4771360ad625eb1231eb13a394c27",
         "app_upsert_dataset": "c889dd9abcbf485d5e17dd8dd406f210a19d8d7badaa19e1b685dc48bfaeeb30",
