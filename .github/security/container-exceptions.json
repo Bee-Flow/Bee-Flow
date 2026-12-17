@@ -1330,6 +1330,183 @@
       "references": [
         "https://github.com/isaacs/node-tar/security/advisories"
       ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-17",
+      "expires": "2027-01-16",
+      "debianTracker": {
+        "source": "dpkg",
+        "release": "trixie"
+      },
+      "requiredUser": "node",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-91094",
+      "packages": [
+        "dpkg"
+      ],
+      "versions": [
+        "1.22.22"
+      ],
+      "reason": "Debian trixie has no fixed build and marks this issue no-dsa. The affected operation is unpacking a 3.0 (quilt) source package with dpkg-source.",
+      "reachability": "The binary package manager is present. The runtime check rejects dpkg-source and the Dpkg/Source Perl modules that unpack quilt sources. The service runs as UID 1000 and does not unpack Debian source packages.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-91094"
+      ]
+    },
+    {
+      "images": [
+        "server"
+      ],
+      "reviewedAt": "2026-12-17",
+      "expires": "2027-01-16",
+      "debianTracker": {
+        "source": "sqlite3",
+        "release": "trixie"
+      },
+      "requiredUser": "node",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-119586",
+      "packages": [
+        "libsqlite3-0"
+      ],
+      "versions": [
+        "3.46.1-7+deb13u2"
+      ],
+      "reason": "Debian trixie has no fixed build and marks this issue no-dsa. The .recover command belongs to the SQLite command-line shell.",
+      "reachability": "The runtime check rejects the sqlite3 executable. The server uses the SQLite library bundled with better-sqlite3, which does not implement shell dot-commands.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-119586"
+      ]
+    },
+    {
+      "images": [
+        "classify",
+        "guard"
+      ],
+      "reviewedAt": "2026-12-17",
+      "expires": "2027-01-16",
+      "debianTracker": {
+        "source": "dpkg",
+        "release": "trixie"
+      },
+      "requiredUser": "app",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-91094",
+      "packages": [
+        "dpkg"
+      ],
+      "versions": [
+        "1.22.22"
+      ],
+      "reason": "Debian trixie has no fixed build and marks this issue no-dsa. The affected operation is unpacking a 3.0 (quilt) source package with dpkg-source.",
+      "reachability": "The binary package manager is present. The runtime check rejects dpkg-source and the Dpkg/Source Perl modules that unpack quilt sources. The service runs as UID 1000 and does not unpack Debian source packages.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-91094"
+      ]
+    },
+    {
+      "images": [
+        "classify",
+        "guard"
+      ],
+      "reviewedAt": "2026-12-17",
+      "expires": "2027-01-16",
+      "debianTracker": {
+        "source": "sqlite3",
+        "release": "trixie"
+      },
+      "requiredUser": "app",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-119586",
+      "packages": [
+        "libsqlite3-0"
+      ],
+      "versions": [
+        "3.46.1-7+deb13u2"
+      ],
+      "reason": "Debian trixie has no fixed build and marks this issue no-dsa. The .recover command belongs to the SQLite command-line shell.",
+      "reachability": "The runtime check rejects the sqlite3 executable. The system library backs the Python sqlite3 module, which does not implement shell dot-commands. Neither inference API runs database recovery.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-119586"
+      ]
+    },
+    {
+      "images": [
+        "classify",
+        "guard"
+      ],
+      "reviewedAt": "2026-12-17",
+      "expires": "2027-01-16",
+      "debianTracker": {
+        "source": "sqlite3",
+        "release": "trixie"
+      },
+      "requiredUser": "app",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-119374",
+      "packages": [
+        "libsqlite3-0"
+      ],
+      "versions": [
+        "3.46.1-7+deb13u2"
+      ],
+      "reason": "Debian trixie has no fixed build and marks this issue no-dsa. Reassessed the November review after Debian triage. The affected path processes a corrupt FTS5 index with secure-delete enabled.",
+      "reachability": "Guard and Classify process text and labels. Neither application imports sqlite3, opens a user-provided database or operates on FTS5 tables. The presence of the system library for Python does not expose an FTS5 database input through either API.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-119374"
+      ]
+    },
+    {
+      "images": [
+        "classify",
+        "guard"
+      ],
+      "reviewedAt": "2026-12-17",
+      "expires": "2027-01-16",
+      "debianTracker": {
+        "source": "sqlite3",
+        "release": "trixie"
+      },
+      "requiredUser": "app",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-119379",
+      "packages": [
+        "libsqlite3-0"
+      ],
+      "versions": [
+        "3.46.1-7+deb13u2"
+      ],
+      "reason": "Debian trixie has no fixed build and marks this issue no-dsa. Reassessed the November review after Debian triage. The affected session extension function applies a crafted changeset.",
+      "reachability": "Neither inference API accepts SQLite changesets or calls sqlite3changeset_apply. The system library backs Python sqlite3, which does not expose the session extension. Both services run as UID 1000.",
+      "references": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-119379"
+      ]
+    },
+    {
+      "images": [
+        "pwt-runner"
+      ],
+      "reviewedAt": "2026-12-17",
+      "expires": "2026-12-24",
+      "requiredUser": "pwuser",
+      "runtimeCheck": "scripts/check-release-container.sh",
+      "id": "CVE-2026-150246",
+      "packages": [
+        "login",
+        "passwd"
+      ],
+      "versions": [
+        "1:4.13+dfsg1-4ubuntu3.4"
+      ],
+      "reason": "Ubuntu USN-9867-1 and the Noble CVE tracker mark this exact build as fixed. Trivy DB 2026-12-17 07:10 UTC still reports it as affected without a fixed version. Review expires in seven days to allow the scanner feed to catch up.",
+      "reachability": "Both packages are upgraded during the build. The runtime check verifies both installed versions against the Ubuntu fix and requires the unprivileged pwuser. The runner launches Playwright and does not provide an account management API.",
+      "references": [
+        "https://ubuntu.com/security/notices/USN-9867-1",
+        "https://ubuntu.com/security/CVE-2026-150246"
+      ]
     }
   ]
 }

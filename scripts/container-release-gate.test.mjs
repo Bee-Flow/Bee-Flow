@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { inspectContainer, explainContainer, debianStillUnfixed } from './container-release-gate.mjs';
 const image = `ghcr.io/bee-flow/guard@sha256:${'a'.repeat(64)}`;
@@ -68,4 +69,45 @@ test('the notes never change the verdict', () => {
 test('a scan without an OS package result is refused, so an OS the scanner does not know never passes blind', () => {
     const blind = { SchemaVersion: 2, ArtifactName: image, Results: [{ Class: 'lang-pkgs', Target: 'Node.js', Vulnerabilities: [] }] };
     assert.throws(() => inspectContainer(blind, image, []), /no OS package result/);
+});
+
+const { accepted } = JSON.parse(readFileSync(new URL('../.github/security/container-exceptions.json', import.meta.url), 'utf8'));
+
+test('the December dpkg and SQLite reviews require the exact runtime, package and Debian status', () => {
+    const reviews = accepted.filter(e => e.reviewedAt === '2026-12-17' && ['dpkg', 'sqlite3'].includes(e.debianTracker?.source));
+    for (const id of ['CVE-2026-91094', 'CVE-2026-119586', 'CVE-2026-119374', 'CVE-2026-119379']) {
+        const dpkg = id === 'CVE-2026-91094';
+        const source = dpkg ? 'dpkg' : 'sqlite3';
+        const finding = { Severity: 'HIGH', VulnerabilityID: id, PkgName: dpkg ? 'dpkg' : 'libsqlite3-0', InstalledVersion: dpkg ? '1.22.22' : '3.46.1-7+deb13u2' };
+        const status = trixie => ({ [source]: { [id]: { releases: { trixie } } } });
+        const check = ({ service = 'guard', user = 'app', change = {}, runtimeVerified = true, debianTracker = status(noDsa), date = '2026-12-17' } = {}) => {
+            const ref = image.replace('/guard@', '/' + service + '@');
+            const scan = { ...report, ArtifactName: ref, Metadata: { ImageConfig: { config: { User: user } } },
+                Results: [{ Class: 'os-pkgs', Vulnerabilities: [{ ...finding, ...change }] }] };
+            return inspectContainer(scan, ref, reviews, date, { runtimeVerified, debianTracker }).unreviewed;
+        };
+        assert.equal(check(), 0, id);
+        assert.equal(check({ service: 'classify' }), 0, id);
+        assert.equal(check({ service: 'server', user: 'node' }), dpkg || id === 'CVE-2026-119586' ? 0 : 1, id);
+        for (const mismatch of [{ service: 'agent-hub' }, { user: 'node' }, { user: 'root' }, { runtimeVerified: false },
+            { change: { PkgName: 'other' } }, { change: { InstalledVersion: 'other' } }, { debianTracker: null },
+            { debianTracker: status({ ...noDsa, fixed_version: 'fixed' }) }, { date: '2027-01-17' }]) {
+            assert.equal(check(mismatch), 1, id);
+        }
+    }
+});
+
+test('the Noble feed discrepancy only covers the patched browser packages for one week', () => {
+    const ref = image.replace('/guard@', '/pwt-runner@');
+    const check = (version, date = '2026-12-17', runtimeVerified = true) => {
+        const findings = ['login', 'passwd'].map(PkgName => ({ Severity: 'HIGH', VulnerabilityID: 'CVE-2026-150246', PkgName, InstalledVersion: version }));
+        const scan = { ...report, ArtifactName: ref, Metadata: { ImageConfig: { config: { User: 'pwuser' } } },
+            Results: [{ Class: 'os-pkgs', Vulnerabilities: findings }] };
+        return inspectContainer(scan, ref, accepted, date, { runtimeVerified }).unreviewed;
+    };
+    const patched = '1:4.13+dfsg1-4ubuntu3.4';
+    assert.equal(check(patched), 0);
+    assert.equal(check('1:4.13+dfsg1-4ubuntu3.2'), 2);
+    assert.equal(check(patched, '2026-12-25'), 2);
+    assert.equal(check(patched, '2026-12-17', false), 2);
 });
