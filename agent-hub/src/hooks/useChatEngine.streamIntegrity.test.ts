@@ -209,3 +209,60 @@ describe('useChatEngine — a turn never ends silently', () => {
         expect(reloadConversation).toHaveBeenCalled();
     }, 15000);
 });
+
+describe('resuming a direct chat', () => {
+    const token = 'a'.repeat(64);
+    const ready = `event: turn_ready\ndata: ${JSON.stringify({ token })}\n\n`;
+    const frame = (seq: number, event: string, text = '') =>
+        `event: turn_frame\ndata: ${JSON.stringify({ seq, event, data: { text } })}\n\n`;
+
+    it('reconnects after a truncated frame and applies each token once without sending the question twice', async () => {
+        const fetch = authFetch as Mock;
+        fetch.mockResolvedValueOnce(streamResponse([ready, frame(1, 'content', 'Hello'), 'event: turn_frame\ndata: {"seq":2']))
+            .mockResolvedValueOnce(streamResponse([frame(1, 'content', 'Hello'), frame(2, 'content', ' world'), frame(3, 'done')]));
+        const { result } = setup();
+        await act(async () => { await result.current.sendMessage('question'); });
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(JSON.parse(fetch.mock.calls[0][1].body).resumeStream).toBe(true);
+        expect(fetch.mock.calls[1][0]).toMatch(/direct\/control$/);
+        expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ action: 'resume', token, after: 1 });
+        expect(lastAssistant(result).content).toBe('Hello world');
+    });
+
+    it('recovers a network error before the first answer and retries only the resume request', async () => {
+        const fetch = authFetch as Mock;
+        const response = streamResponse([ready]);
+        const reader = response.body.getReader();
+        const first = await reader.read();
+        response.body.getReader = () => ({ ...reader, read: vi.fn().mockResolvedValueOnce(first).mockRejectedValue(new TypeError('network error')) });
+        fetch.mockResolvedValueOnce(response).mockRejectedValueOnce(new TypeError('offline'))
+            .mockResolvedValueOnce(streamResponse([frame(1, 'content', 'Recovered'), frame(2, 'done')]));
+        const { result } = setup();
+        await act(async () => { await result.current.sendMessage('question'); });
+        expect(fetch).toHaveBeenCalledTimes(3);
+        expect(lastAssistant(result).content).toBe('Recovered');
+    });
+
+    it('explains an expired stream without treating it as a model failure', async () => {
+        (authFetch as Mock).mockResolvedValueOnce(streamResponse([ready])).mockResolvedValueOnce(streamResponse([], { status: 410 }));
+        const { result } = setup();
+        await act(async () => { await result.current.sendMessage('question'); });
+        expect(lastAssistant(result)).toMatchObject({ isInterrupted: true, content: 'chat.connection_lost' });
+    });
+});
+
+it('stopping during a reconnect delay sends only a stop for the existing turn', async () => {
+    const fetch = authFetch as Mock;
+    const token = 'b'.repeat(64);
+    fetch.mockResolvedValueOnce(streamResponse([`event: turn_ready\ndata: ${JSON.stringify({ token })}\n\n`]))
+        .mockResolvedValueOnce(streamResponse([]));
+    const { result } = setup();
+    await act(async () => {
+        const pending = result.current.sendMessage('question');
+        await new Promise(resolve => setTimeout(resolve, 30));
+        result.current.stopGenerating();
+        await pending;
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ token, after: 0, action: 'stop' });
+});

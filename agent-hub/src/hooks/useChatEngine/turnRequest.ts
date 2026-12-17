@@ -351,6 +351,7 @@ export function buildTurnRequest(input: TurnRequestInput): TurnRequest {
     });
     const payload = input.isDirectMode ? directPayload(input, reasoningEffort) : agentPayload(input, reasoningEffort);
 
+    if (turnPath === DIRECT_TURN_PATH && !input.incognito) payload.resumeStream = true;
     const document = officeRequest(input, turnPath, payload);
     if (document) return document;
 

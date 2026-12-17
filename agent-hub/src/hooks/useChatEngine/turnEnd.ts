@@ -8,6 +8,7 @@ import { logger } from '../../utils/logger';
 import type { TranslateFn } from '../useTranslation';
 import { summarizeWorkItem } from './workSummary';
 import { withResearchEnded } from './research/researchEnd';
+import { TurnDisconnected } from './turnReconnect';
 import type { ChatTurn } from './turnStream';
 import type { ChatMessage } from './types';
 
@@ -143,7 +144,7 @@ export function stoppedMessage(m: ChatMessage, now: number): ChatMessage {
 }
 
 /** The message after a stream that ended without completing the turn. */
-function abnormalEnd(message: ChatMessage, turn: ChatTurn, interrupted: boolean, t: TranslateFn): ChatMessage {
+function abnormalEnd(message: ChatMessage, turn: ChatTurn, interrupted: boolean, t: TranslateFn, disconnected: boolean): ChatMessage {
     // The stream is gone: an Investigate view on it cannot finish any more.
     const m = withResearchEnded(message, 'stopped', Date.now());
     // An explicit terminal event already told the user what happened (a
@@ -157,7 +158,7 @@ function abnormalEnd(message: ChatMessage, turn: ChatTurn, interrupted: boolean,
     // confirmation so users don't retry and duplicate.
     const wi = turn.workRef.current;
     const summary = summarizeWorkItem(t, wi);
-    const notice = summary
+    const notice = disconnected ? t('chat.connection_lost') : summary
         ? t('chat.interrupted_with_work', { workSummary: summary })
         : t('chat.interrupted_generic');
     return { ...m, isStreaming: false, isInterrupted: true, workItem: wi || null, content: prior + notice };
@@ -206,9 +207,9 @@ export async function recoverPersistedReply(
  * surface a non-fatal "interrupted" notice instead of a hard failure
  * (BFSF-221), and start the recovery poll.
  */
-export function finishAbnormally(turn: ChatTurn, deps: TurnEndDeps): void {
-    const interrupted = turn.producedWork || !!turn.contentRef.current?.trim();
-    patchMessage(deps, turn.assistantMsgId, m => abnormalEnd(m, turn, interrupted, deps.t()));
+export function finishAbnormally(turn: ChatTurn, deps: TurnEndDeps, disconnected = false): void {
+    const interrupted = disconnected || turn.producedWork || !!turn.contentRef.current?.trim();
+    patchMessage(deps, turn.assistantMsgId, m => abnormalEnd(m, turn, interrupted, deps.t(), disconnected));
     deps.setIsLoading(false);
 
     const reload = deps.reloadConversation();
@@ -254,6 +255,6 @@ export function finishWithError(e: unknown, turn: ChatTurn, deps: TurnEndDeps): 
         finishAfterDone(turn, deps);
     } else {
         console.error("Chat error", err);
-        finishAbnormally(turn, deps);
+        finishAbnormally(turn, deps, err instanceof TurnDisconnected);
     }
 }

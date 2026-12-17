@@ -106,8 +106,15 @@ const FileSelection = z.object({
     pageCount: pageNumber('fileSelection.pageCount is a whole number from 1.').nullish(),
 }, { error: onUnknownKeys(FILE_SELECTION_TEXT, typeError({ invalid: FILE_SELECTION_TEXT })) }).strict();
 
+const DeliveryBody = z.strictObject({
+    token: z.string().length(64),
+    action: z.enum(['stop', 'resume']),
+    after: z.number().int().nonnegative(),
+});
+
 /** The direct chat's own additions. */
 const DirectTurnBody = orEmpty(z.object({
+    resumeStream: z.boolean().optional(),
     ...TURN_SHAPE,
     imageGenSettings: bag('imageGenSettings').nullish(),
     nanoBananaSettings: bag('nanoBananaSettings').nullish(),
@@ -190,4 +197,4 @@ const WebpageTurnBody = orEmpty(z.object({
     chatMode: z.enum(['ask', 'auto', 'plan'], { error: () => 'chatMode is ask, auto or plan.' }).nullish(),
 }, { error: typeError({ invalid: 'A chat turn is a JSON object.' }) }).passthrough());
 
-module.exports = { TURN_SHAPE, FileSelection, DirectTurnBody, NotebookTurnBody, NotebookSelection, WebpageTurnBody };
+module.exports = { DeliveryBody, TURN_SHAPE, FileSelection, DirectTurnBody, NotebookTurnBody, NotebookSelection, WebpageTurnBody };

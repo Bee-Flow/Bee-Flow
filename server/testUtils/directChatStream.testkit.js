@@ -39,6 +39,7 @@ const fakeAdapter = {
             cb('done', { usage: { input_tokens: 11, output_tokens: 5 } });
             return;
         }
+        if (reply.waitFor) await reply.waitFor;
         if (reply.image) cb('image', reply.image);
         for (const text of reply.chunks) cb('text', { text });
         cb('done', { usage: { input_tokens: 11, output_tokens: 5 } });
@@ -179,13 +180,18 @@ const report = (card, fields, headers = {}) => api.call('POST', '/ai/chat/direct
     body: { ...bindingFor(card), status: 'applied', ...fields }, headers: { 'x-test-connector': 'yes', ...headers },
 });
 
-async function liveTurn(body, handle, client = new AbortController()) {
+async function openLiveStream(body, client) {
     if (!fixturePort) await api.call('POST', '/ai/chat/direct/onespace/result', { body: {} });
     const res = await fetch('http://127.0.0.1:' + fixturePort + '/ai/chat/direct/stream', {
         method: 'POST', headers: { 'content-type': 'application/json', 'x-test-connector': 'yes' },
         body: JSON.stringify(body), signal: AbortSignal.any([client.signal, AbortSignal.timeout(15000)]),
     });
     assert.strictEqual(res.status, 200);
+    return res;
+}
+
+async function liveTurn(body, handle, client = new AbortController()) {
+    const res = await openLiveStream(body, client);
     const decoder = new TextDecoder();
     const events = [];
     let buffer = '';
@@ -206,6 +212,6 @@ async function liveTurn(body, handle, client = new AbortController()) {
 module.exports = {
     api, bindingFor, callTool, confirm, count, db, decision,
     eventsOf, extraTools, fakeDav, frameId, fromConnector, livePage, liveQuestion,
-    liveTurn, newTask, newEvent, page, pageBody, pageTools, pg, post,
+    liveTurn, openLiveStream, newTask, newEvent, page, pageBody, pageTools, pg, post,
     readEvent, reply, report, screenBody, scriptedCalls, seen, settled,
 };
