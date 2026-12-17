@@ -11,6 +11,9 @@ type Plan = {
     rowBatches: { rows: unknown[]; sourceIds: string[] }[];
     omitted: { index: number; sourceId: string; reason: string }[];
     atRowLimit: boolean;
+    fileRowsAtLimit: boolean;
+    fileReadFailed: boolean;
+    contextReadFailed: boolean;
 };
 
 function packRows(plan: Plan, rows: unknown[], maxChars: number) {
@@ -35,10 +38,14 @@ function packRows(plan: Plan, rows: unknown[], maxChars: number) {
     if (batch.rows.length) plan.rowBatches.push(batch);
 }
 
-type Options = { maxChars: number; textBatch: number; mode?: string; records: boolean };
+type Options = {
+    maxChars: number; textBatch: number; mode?: string;
+    atRowLimit: boolean; fileRowsAtLimit: boolean; fileReadFailed: boolean; contextReadFailed: boolean;
+};
 
 export function planBatches(files: Obj[], context: unknown, opts: Options): Plan {
-    const plan: Plan = { fileBatches: [], rowBatches: [], omitted: [], atRowLimit: false };
+    const { atRowLimit, fileRowsAtLimit, fileReadFailed, contextReadFailed } = opts;
+    const plan: Plan = { fileBatches: [], rowBatches: [], omitted: [], atRowLimit, fileRowsAtLimit, fileReadFailed, contextReadFailed };
     // A picture or native PDF may consume an entire request. In text
     // mode the worst-case extracted prefixes of a batch fit together.
     const count = opts.mode === 'text' ? Math.max(1, opts.textBatch) : 1;
@@ -46,9 +53,8 @@ export function planBatches(files: Obj[], context: unknown, opts: Options): Plan
         const batch = files.slice(i, i + count);
         plan.fileBatches.push({ files: batch, sourceIds: batch.map(documentId) });
     }
-    if (context == null) return plan;
+    if (context == null || contextReadFailed) return plan;
     if (!Array.isArray(context)) throw Object.assign(new Error('Batch planning needs promptContext to be a list of rows.'), { status: 400 });
-    plan.atRowLimit = opts.records && context.length >= 200;
     packRows(plan, context, opts.maxChars);
     return plan;
 }

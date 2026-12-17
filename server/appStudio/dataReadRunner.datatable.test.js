@@ -342,6 +342,41 @@ function withLines(fn) {
 }
 const recordBinding = (item) => ({ kind: 'record', tableId: LINES.id, filter: [{ field: 'item', op: 'eq', value: item }] });
 
+test('a step binding with its own limit never includes the pagination probe in a batch', withLines(async () => {
+    const binding = { kind: 'records', tableId: LINES.id, sort: { field: 'item', dir: 'asc' }, limit: 1 };
+    const ctx = { viewer: { id: OWNER }, viewerId: OWNER, role: 'owner' };
+    const rows = await resolveDataBinding(LINES_APP, LINES_MODEL, binding, { ...ctx, maxRows: 200 });
+    assert.deepEqual(rows.map((row) => row.item), ['desk']);
+    const { aiGenerateStep } = require('./actionExecutor/aiSteps');
+    const step = { sourceBatches: true, promptContext: binding, attachments: binding };
+    const { result } = await aiGenerateStep(LINES_APP, LINES_MODEL, step, ctx);
+    assert.equal(result.atRowLimit, true);
+    assert.equal(result.fileRowsAtLimit, true);
+    assert.deepEqual(result.rowBatches.flatMap((batch) => batch.rows.map((row) => row.item)), ['desk']);
+}));
+
+test('a document plan reaches beyond one screen of rows without redeeming any files', withLines(async () => {
+    const { aiGenerateStep } = require('./actionExecutor/aiSteps');
+    const binding = { kind: 'records', tableId: LINES.id, filter: [{ field: 'qty', op: 'eq', value: 23 }] };
+    const ctx = { viewer: { id: OWNER }, viewerId: OWNER, role: 'owner' };
+    memdb.exec('SAVEPOINT batch');
+    try {
+        for (let i = 0; i < 60; i++) {
+            const item = JSON.stringify({ kind: 'studio_attachment', fileId: 'sample-' + i });
+            const ins = queryCompiler.compileInsert(LINES, { item, qty: 23 }, { createdBy: OWNER, dialect: 'sqlite' });
+            memdb.prepare(ins.sql).run(...ins.params);
+        }
+        const step = { sourceBatches: true, documentMode: 'text', attachments: binding };
+        const { result } = await aiGenerateStep(LINES_APP, LINES_MODEL, step, ctx);
+        assert.equal(result.fileRowsAtLimit, false);
+        assert.equal(result.fileBatches.length, 20);
+        assert.equal(new Set(result.fileBatches.flatMap((group) => group.sourceIds)).size, 60);
+        const member = { viewer: { id: 'u-member' }, viewerId: 'u-member', role: 'member' };
+        const restricted = await aiGenerateStep(LINES_APP, LINES_MODEL, step, member);
+        assert.deepEqual(restricted.result.fileBatches, []);
+    } finally { memdb.exec('ROLLBACK TO batch; RELEASE batch'); }
+}));
+
 test('read-time computed: the records list evaluates the field and names the one that reads empty', withLines(async () => {
     const out = await dataReadRunner.runRecordList(linesCtx('owner', OWNER), LINES, { sort: { field: 'item', dir: 'asc' } });
     assert.deepEqual(out.records.map((r) => [r.item, r.total, r.legacy]), [['desk', 120, null], ['pen', 10, null]]);
@@ -402,6 +437,12 @@ test('timeout: an AI step gets a note instead of nothing; other step reads still
     const note = await resolveDataBinding(LINES_APP, LINES_MODEL, binding, { viewer: { id: OWNER }, role: 'owner', timeoutNote: true });
     assert.equal(note, DATA_TIMEOUT_NOTE);
     assert.equal(await resolveDataBinding(LINES_APP, LINES_MODEL, binding, { viewer: { id: OWNER }, role: 'owner' }), null);
+    const { aiGenerateStep } = require('./actionExecutor/aiSteps');
+    const step = { sourceBatches: true, promptContext: binding, attachments: binding };
+    const { result } = await aiGenerateStep(LINES_APP, LINES_MODEL, step, { viewer: { id: OWNER }, viewerId: OWNER, role: 'owner' });
+    assert.equal(result.contextReadFailed, true);
+    assert.equal(result.fileReadFailed, true);
+    assert.deepEqual(result.rowBatches, []);
 }));
 
 // ── Paging: the cursor round-trip and the total ─────────────────────

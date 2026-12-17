@@ -88,6 +88,20 @@ function normalizeFileDescriptors(value) {
             && (d.fileId || d.id || (d.kind === 'mailbox_attachment' && d.attachmentId)));
 }
 
+const AI_CONTEXT_ROWS = 200;
+
+/** Reaching the selected limit is reason to check for more rows. No count query or extra row in the model input. */
+function atRowLimit(binding, rows, ceiling) {
+    if (binding?.kind !== 'records' || !Array.isArray(rows)) return false;
+    const limit = Number.isFinite(binding.limit) && binding.limit > 0 ? Math.min(binding.limit, ceiling) : ceiling;
+    return rows.length >= limit;
+}
+
+function missingContext(binding, value) {
+    if (!require('../stepDataSource').isDataBinding(binding)) return false;
+    return value === require('../stepDataSource').DATA_TIMEOUT_NOTE || (value == null && binding.kind !== 'record');
+}
+
 /**
  * Resolve an AI step's file binding — `ai_generate.attachments` or
  * `ai_extract.source` — into descriptors.
@@ -102,15 +116,29 @@ function normalizeFileDescriptors(value) {
  * the JSON text a `file` column stores and drops everything that is not one.
  */
 async function resolveFileBinding(app, model, binding, ctx, scope) {
+    return readFileSelection(app, model, binding, ctx, { scope });
+}
+
+async function readFileSelection(app, model, binding, ctx, { scope, sources = undefined, maxRows = undefined }) {
     const stepDataSource = require('../stepDataSource');
     if (!stepDataSource.isDataBinding(binding)) {
         return normalizeFileDescriptors(resolveBinding(binding, ctx, scope));
     }
+    const ceiling = maxRows ?? stepDataSource.MAX_CONTEXT_ROWS;
     const rows = await stepDataSource.resolveDataBinding(app, model, binding, {
+        maxRows: ceiling,
         viewer: writeViewer(ctx),
         role: ctx.role ?? null,
         resolveValue: (b) => resolveBinding(b, ctx, scope),
     });
+    if (sources) {
+        sources.fileRowsAtLimit = atRowLimit(binding, rows, ceiling);
+        sources.fileReadFailed = missingContext(binding, rows);
+    }
+    return filesInRows(rows);
+}
+
+function filesInRows(rows) {
     const list = Array.isArray(rows) ? rows : (rows ? [rows] : []);
     const candidates = [];
     for (const row of list) {
@@ -135,13 +163,16 @@ async function resolveFileBinding(app, model, binding, ctx, scope) {
  * way around your own access.
  */
 async function redeemPendingDescriptors(app, model, descriptors, ctx, report = newReport(true)) {
-    const { materializeAttachment } = require('../mailboxAttachments');
     const viewer = { ...viewerAttributesOf(ctx.viewer), id: ctx.viewerId ?? null, role: ctx.role ?? null, organizationId: app.organizationId || null };
     // Per file: one that cannot be redeemed is a note in `report`, not a failed step.
     // `asText`: an xml file or a forwarded mail is handed over as text, never stored.
-    return redeemEach(descriptors, async (d) => ((d.kind !== 'mailbox_attachment' || d.fileId)
-        ? d
-        : materializeAttachment(app, model, { attachmentId: /** @type {string} */ (d.attachmentId), viewer, asText: !report.strict })), report);
+    return redeemEach(descriptors, async (d) => {
+        if (d.kind !== 'mailbox_attachment' || d.fileId) return d;
+        // Redeeming a pending pointer may contact a mailbox and persist the file.
+        if (ctx.modelPreview === true) throw Object.assign(new Error('Preview requires a stored file.'), { status: 400 });
+        const { materializeAttachment } = require('../mailboxAttachments');
+        return materializeAttachment(app, model, { attachmentId: /** @type {string} */ (d.attachmentId), viewer, asText: !report.strict });
+    }, report);
 }
 
 /**
@@ -289,13 +320,13 @@ async function readStepFiles(app, model, step, ctx, { descriptors, aiModel, repo
 async function aiExtractStep(app, model, step, ctx) {
     const aiRuntime = require('../aiRuntime');
     const scope = buildServerScope(ctx);
-    const descriptors = await resolveFileBinding(app, model, step.source, ctx, scope);
+    const report = newReport(false, step.sourceReport === true);
+    const descriptors = await readFileSelection(app, model, step.source, ctx, { scope, sources: report.sources });
     if (!descriptors.length) { const e = new Error('No file was provided to extract from'); e.status = 400; throw e; }
     const fields = aiRuntime.normalizeSchemaFields(step.schema);
     if (!fields.length) { const e = new Error('No output fields are configured for extraction'); e.status = 400; throw e; }
 
     const { aiModel, tierNote } = await resolveStepModel(aiRuntime, app, step.modelTier, (b) => resolveBinding(b, ctx, scope));
-    const report = newReport(false, step.sourceReport === true);
     const docBlocks = await readStepFiles(app, model, step, ctx, { descriptors, aiModel, report });
     if (report.sources && report.total && !report.read) return { ok: true, result: sourceOutput(null, report) };
     assertSomethingRead(report);
@@ -367,14 +398,21 @@ async function aiExtractStep(app, model, step, ctx) {
     if (checked) rows = checked.rows;
     rows = verifiedAnswer(rows, report.sources?.web);
 
+    return finishExtraction(app, model, step, ctx, { scope, report, rows, fields, aiModel, tierNote, checked, datasetTools });
+}
+
+function incompleteRows(rows, fields) {
     // `required` in the schema is advisory to the provider and never re-checked:
     // coerceRowToFields fills a missing field with null. Counting them is what
     // lets an action say "read, but incomplete" instead of pretending.
     const requiredNames = fields.filter((f) => f.required).map((f) => f.name);
-    const incomplete = requiredNames.length
+    return requiredNames.length
         ? rows.filter((r) => requiredNames.some((n) => r[n] === null || r[n] === undefined || r[n] === '')).length
         : 0;
+}
 
+async function finishExtraction(app, model, step, ctx, { scope, report, rows, fields, aiModel, tierNote, checked, datasetTools }) {
+    const incomplete = incompleteRows(rows, fields);
     let written = 0;
     /** @type {string[]} */
     let unmatched = [];
@@ -488,25 +526,30 @@ async function writeExtractedRows(app, model, table, rows, { writeTo, constants,
     return { ok: true, written: res.written, unmatched: res.unmatched, ...(replaced === undefined ? {} : { replaced }) };
 }
 
+async function sourcePlan(app, model, step, ctx, scope) {
+    const aiRuntime = require('../aiRuntime');
+    const { planBatches } = require('../aiSourceBatches.mts');
+    if (step.contextSources?.length) throw Object.assign(new Error('Plan each context source separately in promptContext.'), { status: 400 });
+    const sources = { fileRowsAtLimit: false, fileReadFailed: false };
+    const files = await readFileSelection(app, model, step.attachments, ctx, { scope, maxRows: AI_CONTEXT_ROWS, sources });
+    const context = await resolvePromptContext(app, model, step.promptContext, ctx, scope);
+    const textBatch = Math.min(aiRuntime.MAX_DOCS, Math.floor(aiRuntime.MAX_TOTAL_DOC_CHARS / aiRuntime.MAX_DOC_CHARS));
+    return { ok: true, result: planBatches(files, context, {
+        mode: step.documentMode, maxChars: MAX_PROMPT_CONTEXT_CHARS, textBatch, ...sources,
+        atRowLimit: atRowLimit(step.promptContext, context, AI_CONTEXT_ROWS), contextReadFailed: missingContext(step.promptContext, context),
+    }) };
+}
+
 async function aiGenerateStep(app, model, step, ctx) {
     const aiRuntime = require('../aiRuntime');
     const scope = buildServerScope(ctx);
-    if (step.sourceBatches === true) {
-        const { planBatches } = require('../aiSourceBatches.mts');
-        if (step.contextSources?.length) throw Object.assign(new Error('Plan each context source separately in promptContext.'), { status: 400 });
-        const files = await resolveFileBinding(app, model, step.attachments, ctx, scope);
-        const context = await resolvePromptContext(app, model, step.promptContext, ctx, scope);
-        const textBatch = Math.min(aiRuntime.MAX_DOCS, Math.floor(aiRuntime.MAX_TOTAL_DOC_CHARS / aiRuntime.MAX_DOC_CHARS));
-        return { ok: true, result: planBatches(files, context, {
-            mode: step.documentMode, maxChars: MAX_PROMPT_CONTEXT_CHARS, textBatch, records: step.promptContext?.kind === 'records',
-        }) };
-    }
+    if (step.sourceBatches === true) return sourcePlan(app, model, step, ctx, scope);
     const prompt = interpolatePrompt(typeof step.prompt === 'string' ? step.prompt : '', ctx);
     if (!prompt.trim()) { const e = new Error('The prompt is empty'); e.status = 400; throw e; }
 
     const { aiModel, tierNote } = await resolveStepModel(aiRuntime, app, step.modelTier, (b) => resolveBinding(b, ctx, scope));
-    const descriptors = await resolveFileBinding(app, model, step.attachments, ctx, scope);
     const report = newReport(false, step.sourceReport === true);
+    const descriptors = await readFileSelection(app, model, step.attachments, ctx, { scope, sources: report.sources });
     const docBlocks = await readStepFiles(app, model, step, ctx, { descriptors, aiModel, report });
     const ground = await aiRuntime.groundWithKB(app, {
         knowledgeBaseIds: step.knowledgeBaseIds, query: prompt,
@@ -542,6 +585,10 @@ async function aiGenerateStep(app, model, step, ctx) {
     // step always made, with the same model and arguments, and its output.
     const rel = readAppReliability(step);
     const call = { rt: /** @type {import('./aiChecks.mts').Runtime} */ (/** @type {unknown} */ (aiRuntime)), app, model: withStepTemperature(aiModel, rel), rel, scope };
+    return generateAnswer(step, call, { system, user }, { aiRuntime, aiModel, ground, report, queryLogHandle, notes, datasetTools });
+}
+
+async function generateAnswer(step, call, { system, user }, { aiRuntime, aiModel, ground, report, queryLogHandle, notes, datasetTools }) {
     const tracked = { model: aiModel.modelId, citationsOf: () => ground.chunks };
     if (step.output === 'structured') {
         const fields = aiRuntime.normalizeSchemaFields(step.schema);
@@ -576,8 +623,9 @@ async function aiGenerateStep(app, model, step, ctx) {
 }
 
 function reportedContext(value, id, binding, report) {
-    const atRowLimit = binding?.kind === 'records' && Array.isArray(value) && value.length === 200;
-    return contextText(report, id, value, serializePromptContext(value), atRowLimit);
+    return contextText(report, id, value, serializePromptContext(value), {
+        atRowLimit: atRowLimit(binding, value, AI_CONTEXT_ROWS), unavailable: missingContext(binding, value),
+    });
 }
 
 async function primaryContext(app, model, step, ctx, { scope, report }) {
@@ -635,7 +683,7 @@ async function resolvePromptContext(app, model, binding, ctx, scope) {
             // makes the model "invent" the missing entries' absence. Rows
             // this size are a few thousand tokens at worst. A read that ran out
             // of time says so in the prompt (timeoutNote) instead of nothing.
-            maxRows: 200, timeoutNote: true,
+            maxRows: AI_CONTEXT_ROWS, timeoutNote: true,
         });
     }
     return resolveBinding(binding, ctx, scope);

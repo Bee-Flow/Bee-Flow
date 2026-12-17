@@ -18,7 +18,7 @@ type ContextReceipt = {
     characters: number; omittedCharacters: number; atRowLimit: boolean;
     status: 'empty' | 'included' | 'partial' | 'skipped';
 };
-type Receipt = { documents: DocumentReceipt[]; contexts: ContextReceipt[]; web: WebReport };
+type Receipt = { documents: DocumentReceipt[]; contexts: ContextReceipt[]; web: WebReport; fileRowsAtLimit?: boolean; fileReadFailed?: boolean };
 type Report = { sources?: Receipt };
 type Extraction = { kind: string; text?: string; images?: unknown[]; meta?: Obj };
 type Counts = { chars: number; images: number; nativeBytes: number; nativeOmitted: boolean };
@@ -140,9 +140,17 @@ function serializedSize(value: unknown) {
     return { chars, empty };
 }
 
+function contextStatus(text: string, empty: boolean, partial: boolean, unavailable?: boolean): ContextReceipt['status'] {
+    if (unavailable) return 'skipped';
+    if (empty) return 'empty';
+    if (!text) return 'skipped';
+    return partial ? 'partial' : 'included';
+}
+
 /** Counts come from the actual serialization, including the row-preserving shrinker. */
-export function contextText(report: Report, id: string, value: unknown, text: string, atRowLimit = false): string {
+export function contextText(report: Report, id: string, value: unknown, text: string, selection: { atRowLimit?: boolean; unavailable?: boolean } = {}): string {
     if (!report.sources) return text;
+    const { atRowLimit = false, unavailable } = selection;
     const selectedRows = rowCount(value);
     const { chars, empty } = serializedSize(value);
     const includedRows = included(text, value, chars > text.length || !text);
@@ -153,7 +161,7 @@ export function contextText(report: Report, id: string, value: unknown, text: st
     const partial = !!omittedRows || !!omittedCharacters || atRowLimit;
     report.sources.contexts.push({
         sourceId: id, rowSourceIds: rows?.map(rowSource) ?? [], selectedRows, includedRows, omittedRows, characters: text.length, omittedCharacters, atRowLimit,
-        status: empty ? 'empty' : !text ? 'skipped' : partial ? 'partial' : 'included',
+        status: contextStatus(text, empty, partial, unavailable),
     });
     return text ? '[' + id + ']\n' + text : text;
 }
@@ -163,7 +171,8 @@ export function sourceOutput<T>(value: T, report: Report) {
     const sources = report.sources;
     if (!sources) return value;
     const documents = sources.documents;
-    const partial = documents.some((d) => d.status !== 'read') || sources.contexts.some((c) => c.status === 'partial' || c.status === 'skipped')
+    const partial = !!sources.fileRowsAtLimit || !!sources.fileReadFailed ||
+        documents.some((d) => d.status !== 'read') || sources.contexts.some((c) => c.status === 'partial' || c.status === 'skipped')
         || !!sources.web.reason || sources.web.status === 'not_executed' || !!sources.web.rejectedCitations
         || sources.web.calls.some((c) => c.status === 'excluded' || c.status === 'failed' || !!c.excludedSources);
     const count = (status: DocumentReceipt['status']) => documents.filter((d) => d.status === status).length;
