@@ -30,6 +30,7 @@ const orgHealth = require('../../../services/orgHealth');
 const { encryptionOpts, emitThreadEvent } = require('./shared');
 const { emitPhase, emitPhaseEnd } = require('../../../core/agentRuntime/phaseEvents');
 const { browserZone } = require('../../../core/llm/clock');
+const { openSse } = require('../../../core/http/sseHelpers');
 
 // requireAuth is the canonical gate from auth/permissions (verifies the
 // user still exists in the DB, cached 5s, and destroys deleted-user sessions).
@@ -315,7 +316,7 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
     // (title generation, memory extraction) outlive the turn; openSse's send is
     // a no-op after end(), because a write after end() raises on the response
     // and, unhandled, takes the process down.
-    const stream = turnSetup.sse;
+    const stream = turnSetup.sse ?? openSse(res, { heartbeat: true });
     const clientAbort = new AbortController();
     const transport = await delivery(user, res, stream.send, incognito ? false : req.body.resumeStream === true, () => {
         clientAbort.abort();
