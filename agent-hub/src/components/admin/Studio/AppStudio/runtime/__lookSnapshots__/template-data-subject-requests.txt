@@ -36,7 +36,7 @@
           <div class="app-node app-span-3 min-w-0" data-app-type="stat" data-node-id="cmp_rgs2" style="color: rgb(239, 68, 68); grid-column: span 3 / span 3">
             <div class="app-stat app-stat--tinted flex gap-2.5 items-start" style="background: var(--app-primary-soft); border-radius: var(--app-radius, 8px); padding: calc(16px * var(--app-space, 1))">
               <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-8 inline-flex items-center justify-center mt-0.5 rounded-md shrink-0 w-8">
-                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert lucide-triangle-exclamation-point w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <div class="flex-1 min-w-0">
                 <div class="font-medium text-[var(--text-secondary)] text-xs">
                   "Overdue"
@@ -160,7 +160,7 @@
                     "Six fields and a date. Everything else can be filled in on the case file."
           <div class="app-node app-span-12 min-w-0" data-app-type="callout" data-node-id="cmp_innote" style="grid-column: span 12 / span 12">
             <div class="flex gap-2.5 items-start px-3 py-2.5 text-sm" data-app-callout="warning" style="background: rgba(245, 158, 11, 0.1); border-left: 3px solid rgb(245, 158, 11); border-radius: var(--app-radius); color: var(--text-primary)">
-              <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert mt-0.5 shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg" style="color: rgb(245, 158, 11)">
+              <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert lucide-triangle-exclamation-point mt-0.5 shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg" style="color: rgb(245, 158, 11)">
               <div class="min-w-0">
                 <div class="font-medium">
                   "Received, not noticed"
@@ -288,7 +288,7 @@
               <hr class="[background:var(--border-default)] border-0 h-px mt-3 w-full" aria-hidden="true">
           <div class="app-node app-span-12 min-w-0" data-app-type="callout" data-node-id="cmp_cswarn" style="grid-column: span 12 / span 12">
             <div class="flex gap-2.5 items-start px-3 py-2.5 text-sm" data-app-callout="danger" style="background: rgba(239, 68, 68, 0.1); border-left: 3px solid rgb(239, 68, 68); border-radius: var(--app-radius); color: var(--text-primary)">
-              <svg class="h-4 lucide lucide-alert-circle lucide-circle-alert mt-0.5 shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg" style="color: rgb(239, 68, 68)">
+              <svg class="h-4 lucide lucide-alert-circle lucide-circle-alert lucide-circle-exclamation-point mt-0.5 shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg" style="color: rgb(239, 68, 68)">
               <div class="min-w-0">
                 <div class="font-medium">
                   "Do not disclose anything yet"

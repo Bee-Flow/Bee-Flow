@@ -30,7 +30,7 @@
           <div class="app-node app-span-3 min-w-0" data-app-type="stat" data-node-id="cmp_rgstat2" style="color: rgb(239, 68, 68); grid-column: span 3 / span 3">
             <div class="app-stat app-stat--accent flex gap-2.5 items-start" style="background: var(--bg-card); border-left: 3px solid var(--app-primary); border-radius: var(--app-radius, 8px); box-shadow: var(--app-shadow-1); padding: calc(16px * var(--app-space, 1))">
               <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-8 inline-flex items-center justify-center mt-0.5 rounded-md shrink-0 w-8">
-                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert lucide-triangle-exclamation-point w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <div class="flex-1 min-w-0">
                 <div class="font-medium text-[var(--text-secondary)] text-xs">
                   "Past review, still answering"
@@ -65,7 +65,7 @@
                   "closed in the register, live in the index"
           <div class="app-node app-span-12 min-w-0" data-app-type="callout" data-node-id="cmp_rgwarn" style="grid-column: span 12 / span 12">
             <div class="flex gap-2.5 items-start px-3 py-2.5 text-sm" data-app-callout="danger" style="background: rgba(239, 68, 68, 0.1); border-left: 3px solid rgb(239, 68, 68); border-radius: var(--app-radius); color: var(--text-primary)">
-              <svg class="h-4 lucide lucide-alert-circle lucide-circle-alert mt-0.5 shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg" style="color: rgb(239, 68, 68)">
+              <svg class="h-4 lucide lucide-alert-circle lucide-circle-alert lucide-circle-exclamation-point mt-0.5 shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg" style="color: rgb(239, 68, 68)">
               <div class="min-w-0">
                 <div class="font-medium">
                   "Why this list is the point"
@@ -203,7 +203,7 @@
           <div class="app-node app-span-4 min-w-0" data-app-type="stat" data-node-id="cmp_sostat1" style="grid-column: span 4 / span 4">
             <div class="app-stat app-stat--accent flex gap-2.5 items-start" style="background: var(--bg-card); border-left: 3px solid var(--app-primary); border-radius: var(--app-radius, 8px); box-shadow: var(--app-shadow-1); padding: calc(16px * var(--app-space, 1))">
               <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-8 inline-flex items-center justify-center mt-0.5 rounded-md shrink-0 w-8">
-                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert lucide-triangle-exclamation-point w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <div class="flex-1 min-w-0">
                 <div class="font-medium text-[var(--text-secondary)] text-xs">
                   "Open findings"
@@ -430,7 +430,7 @@
                   "nobody said why we may use it"
           <div class="app-node app-span-12 min-w-0" data-app-type="callout" data-node-id="cmp_quwarn" style="grid-column: span 12 / span 12">
             <div class="flex gap-2.5 items-start px-3 py-2.5 text-sm" data-app-callout="warning" style="background: rgba(245, 158, 11, 0.1); border-left: 3px solid rgb(245, 158, 11); border-radius: var(--app-radius); color: var(--text-primary)">
-              <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert mt-0.5 shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg" style="color: rgb(245, 158, 11)">
+              <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert lucide-triangle-exclamation-point mt-0.5 shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg" style="color: rgb(245, 158, 11)">
               <div class="min-w-0">
                 <div class="font-medium">
                   "Before you approve"
@@ -475,7 +475,7 @@
           <div class="app-node app-span-4 min-w-0" data-app-type="stat" data-node-id="cmp_rtstat1" style="color: rgb(239, 68, 68); grid-column: span 4 / span 4">
             <div class="app-stat app-stat--accent flex gap-2.5 items-start" style="background: var(--bg-card); border-left: 3px solid var(--app-primary); border-radius: var(--app-radius, 8px); box-shadow: var(--app-shadow-1); padding: calc(16px * var(--app-space, 1))">
               <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-8 inline-flex items-center justify-center mt-0.5 rounded-md shrink-0 w-8">
-                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert lucide-triangle-exclamation-point w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <div class="flex-1 min-w-0">
                 <div class="font-medium text-[var(--text-secondary)] text-xs">
                   "Already overdue"
@@ -530,7 +530,7 @@
             <header class="app-pageheader--split min-w-0 w-full" data-app-pageheader="true" data-app-pageheader-look="split">
               <div class="flex flex-wrap items-start" style="gap: calc(12px * var(--app-space, 1))">
                 <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-9 inline-flex items-center justify-center rounded-md shrink-0 w-9" aria-hidden="true">
-                  <svg class="h-4.5 lucide lucide-alert-triangle lucide-triangle-alert w-4.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                  <svg class="h-4.5 lucide lucide-alert-triangle lucide-triangle-alert lucide-triangle-exclamation-point w-4.5" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
                 <h1 class="basis-48 font-semibold grow min-w-0 text-[var(--text-primary)] text-xl truncate" title="Personal-data findings">
                   "Personal-data findings"
                 <p class="[color:var(--text-muted)]! line-clamp-2 max-w-[45%] min-w-0 mt-0.5 text-right text-sm" title="Decision and rationale are editable inline. A finding is never deleted — an accepted one is a decision on the record, not an absence.">
@@ -680,7 +680,7 @@
           <div class="app-node app-span-4 min-w-0" data-app-type="stat" data-node-id="cmp_acstat2" style="color: rgb(239, 68, 68); grid-column: span 4 / span 4">
             <div class="app-stat app-stat--accent flex gap-2.5 items-start" style="background: var(--bg-card); border-left: 3px solid var(--app-primary); border-radius: var(--app-radius, 8px); box-shadow: var(--app-shadow-1); padding: calc(16px * var(--app-space, 1))">
               <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-8 inline-flex items-center justify-center mt-0.5 rounded-md shrink-0 w-8">
-                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert lucide-triangle-exclamation-point w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <div class="flex-1 min-w-0">
                 <div class="font-medium text-[var(--text-secondary)] text-xs">
                   "Expired but still active"
@@ -738,7 +738,7 @@
           <div class="app-node app-span-4 min-w-0" data-app-type="stat" data-node-id="cmp_rrstat1" style="color: rgb(239, 68, 68); grid-column: span 4 / span 4">
             <div class="app-stat app-stat--accent flex gap-2.5 items-start" style="background: var(--bg-card); border-left: 3px solid var(--app-primary); border-radius: var(--app-radius, 8px); box-shadow: var(--app-shadow-1); padding: calc(16px * var(--app-space, 1))">
               <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-8 inline-flex items-center justify-center mt-0.5 rounded-md shrink-0 w-8">
-                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert lucide-triangle-exclamation-point w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <div class="flex-1 min-w-0">
                 <div class="font-medium text-[var(--text-secondary)] text-xs">
                   "Awaiting removal"
@@ -773,7 +773,7 @@
                   "sources, however they got there"
           <div class="app-node app-span-12 min-w-0" data-app-type="callout" data-node-id="cmp_rrwarn" style="grid-column: span 12 / span 12">
             <div class="flex gap-2.5 items-start px-3 py-2.5 text-sm" data-app-callout="danger" style="background: rgba(239, 68, 68, 0.1); border-left: 3px solid rgb(239, 68, 68); border-radius: var(--app-radius); color: var(--text-primary)">
-              <svg class="h-4 lucide lucide-alert-circle lucide-circle-alert mt-0.5 shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg" style="color: rgb(239, 68, 68)">
+              <svg class="h-4 lucide lucide-alert-circle lucide-circle-alert lucide-circle-exclamation-point mt-0.5 shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg" style="color: rgb(239, 68, 68)">
               <div class="min-w-0">
                 <div class="font-medium">
                   "A retired source that is still indexed is the failure this register exists to prevent"

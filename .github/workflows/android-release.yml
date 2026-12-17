@@ -235,7 +235,7 @@ jobs:
       # React Native 0.86's Gradle plugin and AGP 8.x both require JDK 17.
       # Temurin because it is what the Android toolchain is tested against.
       - name: Set up JDK 17
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
@@ -527,7 +527,7 @@ jobs:
           subject-path: dist/*.aab
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ needs.build.outputs.tag }}
           # "Latest" stays with the product release: the self-host download

@@ -184,6 +184,8 @@ test('the identifier reaches the throttle exactly as it was typed', async () => 
 // ── argon2id migration ─────────────────────────────────────────────────────────
 
 const login = (username, password) => dispatch({ method: 'POST', url: '/admin-login', body: { username, password } });
+// node-argon2 0.45.2 writes the PHC parameters in the standard m,t,p order.
+const ARGON2ID_PREFIX = /^\$argon2id\$v=19\$m=19456,t=2,p=1\$/;
 
 test.beforeEach(() => {
     users.clear();
@@ -208,7 +210,7 @@ test('an old bcrypt hash signs in and is replaced by an argon2id hash of the sam
 
     assert.equal(writes.rows.length, 1);
     const stored = users.get('anna').passwordHash;
-    assert.match(stored, /^\$argon2id\$v=19\$m=19456,p=1,t=2\$/);
+    assert.match(stored, ARGON2ID_PREFIX);
     assert.equal(await realPasswords.verify('Old-Bcrypt-1', stored), true);
     assert.equal(writes.updateUser, 0, 'no updateUser: the password date must not move');
 
@@ -252,13 +254,25 @@ test('an argon2id hash signs in and is left as it is', async () => {
     assert.equal(wrong.statusCode, 401);
 });
 
+test('a hash written in the old m,p,t order still signs in without a rewrite', async () => {
+    const current = await realPasswords.hash('New-Argon-1');
+    const legacy = current.replace('m=19456,t=2,p=1', 'm=19456,p=1,t=2');
+    assert.notEqual(legacy, current);
+    users.set('cleo', { id: 'cleo', role: 'user', passwordHash: legacy });
+
+    assert.equal((await login('cleo', 'nope')).statusCode, 401);
+    assert.equal((await login('cleo', 'New-Argon-1')).statusCode, 200);
+    assert.equal(users.get('cleo').passwordHash, legacy);
+    assert.equal(writes.rows.length, 0);
+});
+
 test('an unknown name spends a compare against an argon2id dummy with the same parameters', async () => {
     const res = await login('nobody-here', 'Whatever-1');
     assert.equal(res.statusCode, 401);
     assert.deepEqual(res.body, { error: 'Invalid credentials' });
     assert.equal(verifiedAgainst.length, 1, 'exactly one compare, as for a real account');
     const dummy = verifiedAgainst[0];
-    assert.match(dummy, /^\$argon2id\$v=19\$m=19456,p=1,t=2\$/);
+    assert.match(dummy, ARGON2ID_PREFIX);
     assert.equal(realPasswords.needsRehash(dummy), false, 'same parameters as a stored hash');
 
     // A real (argon2id) account with a wrong password costs one compare too,
