@@ -42,7 +42,10 @@ function validCode(code) {
 /** @param {Headers | undefined} headers @param {{ requestId?: unknown, reqId?: unknown, code?: unknown } | null} data */
 function requestId(headers, data) {
     const id = headers?.get?.('x-request-id') || data?.requestId || data?.reqId;
-    return typeof id === 'string' && /^[\w.:-]{1,128}$/.test(id) ? id : null;
+    if (typeof id !== 'string' || !id.length || id.length > 128) return null;
+    const allowed = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-';
+    for (const char of id) if (!allowed.includes(char)) return null;
+    return id;
 }
 
 /** A database id, never an IMAP name or an RFC Message-ID header. @param {unknown} value */

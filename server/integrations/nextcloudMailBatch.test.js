@@ -128,3 +128,15 @@ test('flag batches skip unchanged mail and undo restores only the flags Bee Flow
     assert.equal((await call('undo', { mailboxId: 2, undoToken: out.undoToken }, mail)).out.changed, 1);
     assert.deepEqual(writes, [{ flags: { seen: true } }, { flags: { seen: false } }]);
 });
+
+test('Mail errors retain only bounded request IDs from headers or the response body', async () => {
+    const valid = 'Az0_.:-'.padEnd(128, 'x');
+    for (const id of [valid, valid + 'x', 'bad id', 'a/b', 'é', '']) {
+        const { out } = await call('read', { messageId: 7 }, async () => ({
+            ...json(400, {}), headers: new Headers({ 'x-request-id': id }),
+        }));
+        assert.equal(out.requestId, id === valid ? valid : null);
+    }
+    const { out } = await call('read', { messageId: 7 }, async () => json(400, { reqId: 'bad\nid' }));
+    assert.equal(out.requestId, null);
+});
