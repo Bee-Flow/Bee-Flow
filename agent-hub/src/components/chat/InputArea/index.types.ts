@@ -52,7 +52,7 @@ export interface ComposerHandle {
 export interface InputAreaProps {
     onSendMessage: (input: string, attachments: ComposerAttachment[], activeThreadParent?: { id: string }) => unknown;
     selectedAgent?: { id?: string; name?: string; model?: unknown; config?: { disableExternalTools?: boolean; [key: string]: unknown } | null } | null;
-    user?: { id?: string; name?: string; betaFeatures?: string[]; simpleMode?: boolean; username?: string; permissions?: string[] | null; isAdmin?: boolean; memoryEnabled?: boolean; orgMemoryEnabled?: boolean } | null;
+    user?: { id?: string; name?: string; displayName?: unknown; betaFeatures?: string[]; simpleMode?: boolean; username?: string; permissions?: string[] | null; isAdmin?: boolean; memoryEnabled?: boolean; orgMemoryEnabled?: boolean } | null;
     activeSkillIds?: string[];
     directSessionSkills?: SkillsPopoverProps['directSessionSkills'];
     directActivatedSessionSkillIds?: string[];

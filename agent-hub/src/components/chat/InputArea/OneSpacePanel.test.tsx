@@ -18,7 +18,7 @@ function open({ compact = true, input = '', started = false, incognito = false }
     });
     const props = directChatViewProps(started ? [{ id: 'u1', role: 'user', content: 'Tell me more' }] : [], started ? { id: 'c1' } : null);
     renderDirectChatView({
-        ...props, isMobile: true, incognito, chatInput: input, user: { ...props.user, id: 'u1', oneSpacePageVersion: 2 },
+        ...props, isMobile: true, incognito, chatInput: input, user: { ...props.user, id: 'u1', displayName: 'Riley Example', oneSpacePageVersion: 2 },
     });
     return { emit, post, props };
 }
@@ -26,6 +26,13 @@ function open({ compact = true, input = '', started = false, incognito = false }
 describe('OneSpace compact side panel', () => {
     stubEmptyFetch();
     afterEach(() => vi.restoreAllMocks());
+
+    it.each([true, false])('keeps the personal chat greeting with compact host %s', compact => {
+        open({ compact });
+        const home = screen.getByTestId(compact ? 'onespace-home' : 'chat-home');
+        const greeting = within(home).getByRole('heading', { level: 1 });
+        expect(greeting).toHaveTextContent(/^Good (morning|afternoon|evening), Riley\. How can I help\?$/);
+    });
 
     it('only offers the new UI to the marked host and keeps old removal controls intact', () => {
         const { emit, post } = open({ compact: false });
