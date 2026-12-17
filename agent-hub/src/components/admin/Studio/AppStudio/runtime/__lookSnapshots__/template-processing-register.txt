@@ -35,7 +35,7 @@
           <div class="app-node app-span-3 min-w-0" data-app-type="stat" data-node-id="cmp_rgst2" style="grid-column: span 3 / span 3">
             <div class="app-stat flex gap-2.5 items-start">
               <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-8 inline-flex items-center justify-center mt-0.5 rounded-md shrink-0 w-8">
-                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert lucide-triangle-exclamation-point w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <div class="flex-1 min-w-0">
                 <div class="font-medium text-[var(--text-secondary)] text-xs">
                   "Reviews overdue"
@@ -618,7 +618,7 @@
                   "Chapter V GDPR — every transfer outside the EEA and the safeguard it relies on: an adequacy decision, standard contractual clauses, binding corporate rules or a derogation."
           <div class="app-node app-span-12 min-w-0" data-app-type="callout" data-node-id="cmp_trnote" style="grid-column: span 12 / span 12">
             <div class="flex gap-2.5 items-start px-3 py-2.5 text-sm" data-app-callout="warning" style="background: rgba(245, 158, 11, 0.1); border-left: 3px solid rgb(245, 158, 11); border-radius: var(--app-radius); color: var(--text-primary)">
-              <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert mt-0.5 shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg" style="color: rgb(245, 158, 11)">
+              <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert lucide-triangle-exclamation-point mt-0.5 shrink-0 w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg" style="color: rgb(245, 158, 11)">
               <div class="min-w-0">
                 <div class="font-medium">
                   "Clauses alone are not the answer"
@@ -655,7 +655,7 @@
           <div class="app-node app-span-4 min-w-0" data-app-type="stat" data-node-id="cmp_dpst1" style="grid-column: span 4 / span 4">
             <div class="app-stat flex gap-2.5 items-start">
               <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-8 inline-flex items-center justify-center mt-0.5 rounded-md shrink-0 w-8">
-                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                <svg class="h-4 lucide lucide-alert-triangle lucide-triangle-alert lucide-triangle-exclamation-point w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <div class="flex-1 min-w-0">
                 <div class="font-medium text-[var(--text-secondary)] text-xs">
                   "Not screened"

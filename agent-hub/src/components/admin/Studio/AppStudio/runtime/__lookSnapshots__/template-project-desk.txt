@@ -36,7 +36,7 @@
           <div class="app-node app-span-3 app-span-md-6 app-span-sm-6 cursor-pointer min-w-0" data-app-click="true" data-app-type="stat" data-node-id="cmp_pdprio" role="button" tabindex="0" style="grid-column: span 3 / span 3">
             <div class="app-stat app-stat--tile flex gap-2.5 items-start" style="background: var(--bg-card); border-radius: var(--app-radius, 8px); border: 1px solid var(--app-hairline, var(--border-default)); box-shadow: var(--app-shadow-1); padding: calc(16px * var(--app-space, 1))">
               <span class="[background:var(--app-primary-soft)] [color:var(--app-primary)] h-8 inline-flex items-center justify-center mt-0.5 rounded-md shrink-0 w-8">
-                <svg class="h-4 lucide lucide-alert-circle lucide-circle-alert w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+                <svg class="h-4 lucide lucide-alert-circle lucide-circle-alert lucide-circle-exclamation-point w-4" aria-hidden="true" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <div class="flex-1 min-w-0">
                 <div class="font-medium text-[var(--text-secondary)] text-xs">
                   "Spoed"
