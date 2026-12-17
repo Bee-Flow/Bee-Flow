@@ -278,6 +278,16 @@ async function chatOptionsAndResearch(turn, page) {
     return (await research.runResearchPhase(turn, { makeToolContext: createToolContextFactory(turn) })) !== 'ended';
 }
 
+/**
+ * Reuse the stream opened before classification. If setup did not open
+ * one, create it once so legacy and resumable delivery use the same sender.
+ * @param {import('express').Response} res
+ * @param {ReturnType<typeof openSse> | undefined} sse
+ */
+function turnSender(res, sse) {
+    return (sse ?? openSse(res, { heartbeat: true })).send;
+}
+
 // ─── Streaming Direct Chat ───────────────────────────────────────
 
 // Turns per user per minute: every one is a model call. DIRECT_CHAT_RPM sets
@@ -311,14 +321,8 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
     const turnSetup = await resolveTurnSetup({ req, res, userId, message, modelTier, conversationId, attachments });
     if (!turnSetup) return;
 
-    // resolveTurnSetup opened the stream (with its keep-alive, BFSF-221) before
-    // the slow classification and provider lookup. Best-effort side channels
-    // (title generation, memory extraction) outlive the turn; openSse's send is
-    // a no-op after end(), because a write after end() raises on the response
-    // and, unhandled, takes the process down.
-    const stream = turnSetup.sse ?? openSse(res, { heartbeat: true });
     const clientAbort = new AbortController();
-    const transport = await delivery(user, res, stream.send, incognito ? false : req.body.resumeStream === true, () => {
+    const transport = await delivery(user, res, turnSender(res, turnSetup.sse), incognito ? false : req.body.resumeStream === true, () => {
         clientAbort.abort();
     });
     const body = {
