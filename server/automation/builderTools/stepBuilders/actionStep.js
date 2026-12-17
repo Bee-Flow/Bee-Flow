@@ -5,6 +5,7 @@
  * step sent here by mistake, and refuses a second identical call.
  */
 
+const { paginationError } = require('../../../core/automationModel/integrationPaging.mts');
 const { isSideEffect } = require('../../sideEffectMap');
 const { newId, appendAfter, lastStepId } = require('../draftGraph');
 const { fieldsAtRef, checkLoopRef, describeItem } = require('../outputFields');
@@ -168,7 +169,7 @@ function duplicateRefusal(draft, args, inputs) {
         || (anchor && (anchor.type === 'condition' || anchor.type === 'guard' || anchor.type === 'switch'));
     const hasInputs = inputs && Object.keys(inputs).length > 0;
     if (onOwnBranch || !hasInputs) return null;
-    const dup = findDuplicateAction(draft, args.tool, inputs, { anchorId: args.afterStepId || (draft.trigger ? lastStepId(draft) : null) });
+    const dup = findDuplicateAction(draft, args.tool, inputs, { pagination: args.pagination, anchorId: args.afterStepId || (draft.trigger ? lastStepId(draft) : null) });
     if (!dup) return null;
     return { error: `This draft already has step "${dup.id}" calling ${args.tool} with identical inputs, and nothing between the two changes anything — adding it again would run the same call twice. Reference "${dup.id}" downstream (steps.${dup.id}.output.…) instead. A re-read after a step that writes is allowed: append it after that step (afterStepId).` };
 }
@@ -206,12 +207,15 @@ function applyAddAction(draft, rawArgs, draftWrap) {
     if ('refusal' in required) return required.refusal;
     const inputs = checkLoopInputs(draft, draftWrap, { inputs: required.inputs, forEach, warnings });
     warnings.push(...undeclaredInputWarnings(args.tool, inputs, draftWrap));
+    const error = paginationError({ ...args, inputs });
+    if (error) return { error };
     const dup = duplicateRefusal(draft, args, inputs);
     if (dup) return dup;
     const step = {
         id: newId('a'),
         type: 'integration_action',
         tool: args.tool,
+        ...(args.pagination ? { pagination: args.pagination } : {}),
         inputs,
         label: args.label || args.tool,
         sideEffect: isSideEffect(args.tool),
@@ -226,7 +230,7 @@ module.exports = { applyAddAction };
 /**
  * @typedef {import('../draftGraph').DraftGraph} DraftGraph
  * @typedef {import('../refCheck').BuilderWrap} BuilderWrap
- * @typedef {{ tool?: string, inputs?: import('./inputBindings').Inputs, forEach?: import('./inputBindings').ForEachSpec, label?: string, afterStepId?: string,
+ * @typedef {{ tool?: string, pagination?: string, inputs?: import('./inputBindings').Inputs, forEach?: import('./inputBindings').ForEachSpec, label?: string, afterStepId?: string,
  *   branch?: string, caseName?: string, splice?: boolean, datatableId?: string, datatableKey?: string,
  *   type?: unknown }} ActionArgs
  */

@@ -48,6 +48,7 @@ const {
 // module still costs no database.
 const { buildDatatableCatalogForUser } = require('./builderDatatableCatalog');
 const runTools = require('./mcpRunTools');
+const definitionReads = require('./mcpDefinitionReads.mts');
 const { fallback } = require('../utils/bestEffort');
 
 // Preserve strict opt-in for existing installations.
@@ -166,6 +167,7 @@ const AUTOMATION_TOOLS = [
             required: ['title'],
         },
     },
+    ...definitionReads.tools,
 ].concat(runTools.RUN_TOOLS);
 
 /** The advertised tool list. Pure — no I/O, safe to call per request. */
@@ -347,7 +349,7 @@ async function runGetGuide(userId) {
     // lost its userTimezone parameter). Ship the note once, appended.
     const turnNote = renderTurnPreferences({ userTimezone: 'Europe/Amsterdam' });
     const pickers = renderPickerContextMessage({ catalog });
-    return { guide: [guide, runTools.guideSection(), pickers, turnNote].filter(Boolean).join('\n\n') };
+    return { guide: [guide, definitionReads.guide, runTools.guideSection(), pickers, turnNote].filter(Boolean).join('\n\n') };
 }
 
 /**
@@ -447,6 +449,9 @@ async function callTool(name, rawArgs, { userId, tokenId = null }) {
         return { result: { error: `${name} needs an automationId. Call automations_list to find one, or automations_create to make one.` } };
     }
 
+    if (definitionReads.names.has(name)) {
+        return { result: await definitionReads.call(name, { ...args, automationId }, { userId }) };
+    }
     const loaded = await loadDraft(automationId, userId);
     if (loaded.error) return { result: { error: loaded.error } };
     const { draftWrap } = loaded;

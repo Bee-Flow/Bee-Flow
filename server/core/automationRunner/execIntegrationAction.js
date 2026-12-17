@@ -14,6 +14,8 @@
  * (lint:scc-ratchet) and nothing loads earlier than before.
  */
 
+const { paginationError } = require('../automationModel/integrationPaging.mts');
+const { collectOffsetPages, checkRecordedPage } = require('./collectOffsetPages.mts');
 const { resolveInputs } = require('../automationModel/bind');
 const { failOnBlankInputs, missesThatFail } = require('./blankInputs');
 const { captureBindingMisses } = require('../automationModel/bindCapture');
@@ -241,10 +243,12 @@ function checkResult(step, ctx, mode, { result, inputs, resolvedInputs, deps }) 
 async function execIntegrationAction(step, ctx, runState, mode, deps) {
     // Safety/monitoring backbone — PII + regex guardrails + egress logging, mirroring
     // the agent/direct-chat pipeline so automations stop bypassing those controls.
-    const { safety, stepInputsSynthetic } = deps;
+    const error = paginationError(step);
+    if (error) throw new Error(error);
+    const { stepInputsSynthetic } = deps;
     // Tool arguments are data, not prose: a list in a `{{…}}` stays JSON.
     const resolved = captureBindingMisses(() => resolveInputs(step.inputs || {}, runState, { allowSecrets: true, listAs: 'json' }));
-    let inputs = resolved.value;
+    const inputs = resolved.value;
     // Per call, not per name: a tool whose effect follows its method
     // (nextcloud_request) is a read for a GET and dispatches for real in a dry run.
     const sideEffect = isSideEffectCall(step.tool, inputs);
@@ -254,10 +258,25 @@ async function execIntegrationAction(step, ctx, runState, mode, deps) {
         sideEffect, emptyOutput: () => emptyDryRunOutput(step.tool, {}),
         syntheticInputs: () => stepInputsSynthetic(step, runState, ctx),
     });
-    if (recorded) return recorded;
+    if (recorded) {
+        if (step.pagination === 'all' && !recorded.dryRunSynthesised) checkRecordedPage(recorded.output, deps.COLLECTION_OP_MAX_ITEMS);
+        return recorded;
+    }
     // A dry run fails a write on the same holes a live run does, except a
     // hole in data the dry run made up (./blankInputs, ./execCode.js header).
     if (sideEffect) failOnBlankInputs(step, missesThatFail(resolved.misses, runState, ctx, mode));
+    const read = pageInputs => execIntegrationPage(step, ctx, runState, mode, { deps, sideEffect, inputs: pageInputs });
+    if (step.pagination !== 'all') return read(inputs);
+    if (sideEffect) throw new Error('Only read-only tools can be paginated.');
+    return collectOffsetPages(offset => read({ ...inputs, offset }), {
+        maxItems: deps.COLLECTION_OP_MAX_ITEMS, signal: ctx.cancelSignal,
+    });
+}
+
+// Every page goes through the normal permission, egress and output guards.
+// Replay above consumes the recorded answer once and never fetches a continuation.
+async function execIntegrationPage(step, ctx, runState, mode, { deps, sideEffect, inputs }) {
+    const { safety, stepInputsSynthetic } = deps;
     const { policy, auditBase, guardedIn } = await guardInputs(step, ctx, mode, inputs, safety);
     const { resolveIntegration } = require('../integrations/integrationToolMap');
     // Under a replay even the permission catalog is not asked: it can reach the app to list its tools.

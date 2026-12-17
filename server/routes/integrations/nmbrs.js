@@ -30,6 +30,7 @@ const router = express.Router();
 const { requireAuth } = require('../../auth/permissions');
 const { fallback } = require('../../utils/bestEffort');
 const oauth = require('../../integrations/nmbrsOAuth.mts');
+const { apiModeFor, restStatus } = require('../../integrations/nmbrsStatus.mts');
 const { clearNmbrsPageCacheForUser } = require('../../integrations/nmbrsPageCacheBinding');
 
 /**
@@ -115,18 +116,10 @@ router.get('/callback', async (req, res) => {
 router.get('/status', requireAuth, async (req, res) => {
     const userId = req.session?.user?.id;
     if (!userId) return res.status(401).json({ error: 'Not authenticated' });
-    const client = await oauth.clientConfigFor(userId);
     const cred = await routeDeps.vault().getCredential(userId, oauth.PROVIDER).catch((e) => fallback('routes/integrations/nmbrs:status', e, null));
-    const mode = (await oauth.oauthDeps.configStore().getSecret(`nmbrs_api_mode_user_${userId}`)) === 'rest' ? 'rest' : 'soap';
-    const hasSubscriptionKey = !!(await oauth.subscriptionKeyFor(userId));
-    const hasClient = !!(client.clientId && client.clientSecret);
     res.json({
-        mode,
-        configured: hasSubscriptionKey && hasClient,
-        hasSubscriptionKey,
-        hasClient,
-        connected: cred?.status === 'active',
-        needsReauth: cred?.status === 'needs_reauth',
+        mode: await apiModeFor(userId),
+        ...await restStatus(userId, cred?.status),
         // The address to register as redirect URI in the Nmbrs developer portal.
         redirectUri: buildRedirectUri(req),
         soapSunset: SOAP_SUNSET,

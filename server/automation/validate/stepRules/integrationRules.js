@@ -8,6 +8,7 @@
  * is the silent no-op those rules exist to report.
  */
 
+const { paginationError } = require('../../../core/automationModel/integrationPaging.mts');
 const { isObject } = require('../helpers');
 const { isSideEffect, isMemoisable } = require('../../sideEffectMap');
 const { aiStepCanCallTools } = require('../../../core/automationModel/aiStepReliability');
@@ -20,6 +21,8 @@ const {
  */
 function checkIntegrationAction(ctx, step, at) {
     const { pushE, availableTools, toolRequiredParams } = ctx;
+    const error = step.type === 'integration_action' && paginationError(step);
+    if (error) pushE({ code: 'integration_action.pagination', severity: 'error', path: at + '.pagination', message: error });
     if (step.type === 'integration_action') {
         if (!step.tool || typeof step.tool !== 'string') pushE({ code: 'integration_action.tool_missing', severity: 'error', path: at + '.tool', message: `Step ${step.id}: integration_action requires \`tool\`.`, hint: 'Pick a tool from the catalog and pass it as a string.' });
         else if (availableTools && !availableTools.has(step.tool)) pushE({ code: 'integration_action.tool_unknown', severity: 'error', path: at + '.tool', message: `Step ${step.id}: tool "${step.tool}" not in user\'s catalog.`, hint: 'Either pick a tool the user has connected or ask them to connect the integration.' });

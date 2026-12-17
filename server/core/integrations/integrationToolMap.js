@@ -194,9 +194,7 @@ const INTEGRATION_TOOL_MAP = {
         dataCategories: 'erp_business_data, hr, finance',
     },
 
-    // ── NMBRS (read-only payroll/HR) ─────────────────────────
-    // Payroll/HR records are highly sensitive (names, salaries, contracts) —
-    // tag the categories so the egress dashboard and PII scan reflect that.
+    // Nmbrs reads. Tag payroll and personal data for the egress dashboard and PII scan.
     nmbrs_list_debtors: { integration: 'nmbrs', label: 'NMBRS', serverFn: () => null, direction: 'received', dataCategories: 'hr' },
     nmbrs_list_companies: { integration: 'nmbrs', label: 'NMBRS', serverFn: () => null, direction: 'received', dataCategories: 'hr' },
     nmbrs_list_employees: { integration: 'nmbrs', label: 'NMBRS', serverFn: () => null, direction: 'received', dataCategories: 'hr, pii' },
@@ -211,6 +209,7 @@ const INTEGRATION_TOOL_MAP = {
     nmbrs_list_company_runs: { integration: 'nmbrs', label: 'NMBRS', serverFn: () => null, direction: 'received', dataCategories: 'hr, payroll' },
     nmbrs_list_company_personal_info: { integration: 'nmbrs', label: 'NMBRS', serverFn: () => null, direction: 'received', dataCategories: 'hr, payroll, pii' },
     nmbrs_list_company_contracts: { integration: 'nmbrs', label: 'NMBRS', serverFn: () => null, direction: 'received', dataCategories: 'hr, pii' },
+    nmbrs_list_company_wage_components: { integration: 'nmbrs', label: 'NMBRS', serverFn: () => null, direction: 'received', dataCategories: 'hr, payroll, pii' },
     nmbrs_list_company_salaries: { integration: 'nmbrs', label: 'NMBRS', serverFn: () => null, direction: 'received', dataCategories: 'hr, payroll, pii' },
     nmbrs_get_company_run_payslips: { integration: 'nmbrs', label: 'NMBRS', serverFn: () => null, direction: 'received', dataCategories: 'hr, payroll, pii' },
 

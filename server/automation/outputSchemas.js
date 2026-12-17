@@ -21,6 +21,7 @@ const { OUTPUT_SCHEMAS_NEXTCLOUD_FILES } = require('./outputSchemasNextcloudFile
 const { OUTPUT_SCHEMAS_NEXTCLOUD_GROUPWARE } = require('./outputSchemasNextcloudGroupware');
 const { OUTPUT_SCHEMAS_NEXTCLOUD_APPS } = require('./outputSchemasNextcloudApps');
 const { OUTPUT_SCHEMAS_TWOBA } = require('./outputSchemasTwoba.mts');
+const { OUTPUT_SCHEMAS_NMBRS } = require('./outputSchemasNmbrs.mts');
 const { OUTPUT_SCHEMAS_FIREFLIES } = require('./outputSchemasFireflies.mts');
 
 /**
@@ -29,7 +30,8 @@ const { OUTPUT_SCHEMAS_FIREFLIES } = require('./outputSchemasFireflies.mts');
  *   sample  the dry-run placeholder, a realistic value of that shape
  *   echo    sample field (dotted path) -> the tool argument a dry run copies there, so a
  *           preview of a write shows what it would write (the path, the recipient), not a stock value
- * @typedef {{ shape?: Record<string, string>, sample?: any, echo?: Record<string, string> }} OutputSchema
+ *   outputSchema  optional JSON Schema for tools that also return structured MCP content
+ * @typedef {{ shape?: Record<string, string>, sample?: any, echo?: Record<string, string>, outputSchema?: Record<string, unknown> }} OutputSchema
  */
 
 /** @type {Record<string, OutputSchema>} */
@@ -41,6 +43,7 @@ const OUTPUT_SCHEMAS = {
     ...OUTPUT_SCHEMAS_NEXTCLOUD_APPS,
     ...OUTPUT_SCHEMAS_TWOBA,
     ...OUTPUT_SCHEMAS_FIREFLIES,
+    ...OUTPUT_SCHEMAS_NMBRS,
 };
 
 /**

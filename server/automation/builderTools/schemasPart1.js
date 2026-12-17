@@ -105,6 +105,7 @@ const TOOL_SCHEMAS_PART_1 = [
                     afterStepId: { type: 'string', description: 'Insert after this step id. Default: last step.' },
                     splice: { type: 'boolean', description: SPLICE_DESCRIPTION },
                     tool: { type: 'string', description: 'Exact tool name from the catalog (e.g. gmail_search, gmail_compose, calendar_create_event).' },
+                    pagination: { type: 'string', enum: ['all'], description: 'Read all pages for supported actions (see builder_inspect_tool). Omit offset. Limit sets the page size. Omit pagination to keep one page.' },
                     inputs: { type: 'object', description: `Map of input-name to a binding object. ${BINDING_HINT}` },
                     branch: { type: 'string', enum: ['then', 'else'], description: 'When afterStepId is a condition: which branch this step begins. Omit to auto-fill (then first, else second).' },
                     caseName: { type: 'string', description: 'When afterStepId is a switch: the case name (or "default") this step begins.' },

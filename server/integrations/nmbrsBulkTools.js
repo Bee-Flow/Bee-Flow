@@ -42,12 +42,17 @@ function bulkTool(name, description, extra, required) {
     };
 }
 
+const WAGE_KINDS = ['fixed', 'variable', 'all'];
 const NMBRS_BULK_TOOLS = [
+    bulkTool('nmbrs_list_company_wage_components', 'List wage components for all employees of a company in one year and period (REST only). Each row has a kind: fixed or variable.', {
+        year: YEAR_PROP, period: PERIOD_PROP,
+        kind: { type: 'string', enum: WAGE_KINDS, description: 'Which components to return. Defaults to all.' },
+    }, ['year', 'period']),
     bulkTool('nmbrs_list_company_employments', 'List the employment periods of every employee of a NMBRS company, including the first start date (InitialStartDate), for anniversaries.', {}, []),
     bulkTool('nmbrs_list_company_lease_cars', 'List the lease cars of every employee of a NMBRS company in a given year and period, for term checks (over the REST API the whole lease-car history is returned).', { year: YEAR_PROP, period: PERIOD_PROP }, ['year', 'period']),
     bulkTool('nmbrs_list_company_svw_settings', 'List the social-insurance settings (SVW) of every employee of a NMBRS company: collective agreement (CAO), influence on the obliged insurance, sector, risk group.', {}, []),
     bulkTool('nmbrs_list_company_runs', 'List the payroll runs of a NMBRS company in a given year, to choose a run.', { year: YEAR_PROP }, ['year']),
-    bulkTool('nmbrs_list_company_personal_info', 'List personal, contract and salary basics of every employee of a NMBRS company in one call (name, birthday, contract dates, salary, hours). BSN, address and private contact details are left out.', {}, []),
+    bulkTool('nmbrs_list_company_personal_info', 'List personal information of all employees of a NMBRS company. REST gives employeeId and info history. Read contracts and salaries separately via the company tools. SOAP includes their basics. BSN, address and private contact details are left out.', {}, []),
     bulkTool('nmbrs_list_company_contracts', 'List the contract history of every employee of a NMBRS company in one call (instead of one call per employee).', {}, []),
     bulkTool('nmbrs_list_company_salaries', 'List the salary history (up to the current period) of every employee of a NMBRS company in one call (instead of one call per employee).', {}, []),
 ];
@@ -109,7 +114,14 @@ function pickFieldsDeep(row, allowed) {
 // name -> SOAP call. `params` lists the envelope parameters IN WSDL ORDER:
 // [soapName, argName].
 // `rest`: the per-company list over REST ('runs' is the run list of the company).
+/**
+ * @typedef {import('./nmbrsRest.mts').CompanyEmployeeList} CompanyEmployeeList
+ * @typedef {{ rest: CompanyEmployeeList | 'runs' | 'wages', scope: string, params: string[][],
+ *   service?: string, method?: string, fields?: string[], restProject?: (row: unknown) => unknown }} BulkSpec
+ * @type {Record<string, BulkSpec>}
+ */
 const BULK_SPECS = {
+    nmbrs_list_company_wage_components: { rest: 'wages', scope: 'wage components', params: [] },
     nmbrs_list_company_employments: { service: 'EmployeeService', method: 'Employment_GetAll_AllEmployeesByCompany', params: [['CompanyID', 'companyId']], scope: 'employments', rest: 'employments' },
     nmbrs_list_company_lease_cars: { service: 'EmployeeService', method: 'LeaseCar_GetAll_EmployeesByCompany', params: [['CompanyId', 'companyId'], ['Period', 'period'], ['Year', 'year']], scope: 'lease cars', rest: 'leasecars' },
     nmbrs_list_company_svw_settings: { service: 'EmployeeService', method: 'SVW_GetAll_AllEmployeesByCompany', params: [['CompanyID', 'companyId']], scope: 'SVW settings', rest: 'svwsettings' },
@@ -122,15 +134,35 @@ const BULK_SPECS = {
 
 /**
  * The REST rows of a bulk tool, through the allow-list where the tool has one.
- * @param {Record<string, any>} spec @param {string} companyId @param {Record<string, unknown>} values
- * @param {{ restRows?: (list: any, companyId: string, filter: Record<string, unknown>) => Promise<unknown[]>, restRuns?: (companyId: string, year: number) => Promise<unknown[]> }} deps
+ * @param {BulkSpec} spec @param {string} companyId @param {Record<string, unknown>} values
+ * @param {Parameters<typeof executeBulkTool>[3]} deps
  */
 async function fetchRestRows(spec, companyId, values, deps) {
     if (!deps.restRows || !deps.restRuns) throw new Error('NMBRS REST is not available.');
+    if (spec.rest === 'wages') {
+        return wageComponentRows(deps.restRows, companyId, { year: values.year, period: values.period }, values.kind);
+    }
     const rows = spec.rest === 'runs'
         ? await deps.restRuns(companyId, /** @type {number} */ (values.year))
         : await deps.restRows(spec.rest, companyId, {});
     return spec.restProject ? rows.map(spec.restProject) : rows;
+}
+
+/**
+ * REST returns a history per employee. An optional employeeId narrows the same
+ * two reads for the existing single-employee tool.
+ * @param {(list: CompanyEmployeeList, companyId: string, filter: Record<string, unknown>) => Promise<unknown[]>} read
+ * @param {string} companyId @param {Record<string, unknown>} filter @param {unknown} kind
+ */
+async function wageComponentRows(read, companyId, filter, kind) {
+    const rows = [];
+    const lists = /** @type {const} */ ([['fixed', 'fixedWageComponents'], ['variable', 'variablewagecomponents']]);
+    for (const [type, list] of lists) {
+        if (kind !== 'all' && kind !== type) continue;
+        const batch = await read(list, companyId, filter);
+        for (const row of batch) rows.push({ .../** @type {Record<string, unknown>} */ (row), kind: type });
+    }
+    return rows;
 }
 
 /**
@@ -145,44 +177,59 @@ function isBulkTool(toolName) {
  * @param {string} toolName
  * @param {Record<string, any>} args
  * @param {{ mode: string }} creds
- * @param {{ soapRequest: (creds: any, service: string, method: string, params: Record<string, unknown>) => Promise<unknown>, coerceArray: (node: unknown) => any[], validId: (v: unknown) => boolean, parseYear: (v: unknown) => number | null, parsePeriod: (v: unknown) => number | null | 'invalid', log: { info: (m: string) => void }, cachedRows?: import('./nmbrsPageCacheBinding').CachedRows, restRows?: (list: any, companyId: string, filter: Record<string, unknown>) => Promise<unknown[]>, restRuns?: (companyId: string, year: number) => Promise<unknown[]> }} deps
+ * @param {{ soapRequest: (creds: any, service: string, method: string, params: Record<string, unknown>) => Promise<unknown>, coerceArray: (node: unknown) => any[], validId: (v: unknown) => boolean, parseYear: (v: unknown) => number | null, parsePeriod: (v: unknown) => number | null | 'invalid', log: { info: (m: string) => void }, cachedRows?: import('./nmbrsPageCacheBinding').CachedRows, restRows?: (list: CompanyEmployeeList, companyId: string, filter: Record<string, unknown>) => Promise<unknown[]>, restRuns?: (companyId: string, year: number) => Promise<unknown[]> }} deps
  */
 async function executeBulkTool(toolName, args, creds, deps) {
-    const spec = /** @type {Record<string, any>} */ (BULK_SPECS)[toolName];
+    const spec = BULK_SPECS[toolName];
     const companyId = String(args.companyId || '').trim();
     if (!deps.validId(companyId)) return { error: 'Invalid companyId. Use an ID from nmbrs_list_companies.' };
-    /** @type {Record<string, unknown>} */
-    const values = { companyId };
-    if (spec.params.some((/** @type {string[]} */ p) => p[1] === 'year')) {
-        const year = deps.parseYear(args.year);
-        if (!year) return { error: 'Invalid year. Provide a 4-digit calendar year, e.g. 2026.' };
-        values.year = year;
-    }
-    if (spec.params.some((/** @type {string[]} */ p) => p[1] === 'period')) {
-        const period = deps.parsePeriod(args.period);
-        if (!period || period === 'invalid') return { error: 'Invalid period. Use a number 1-13.' };
-        values.period = period;
-    }
+    const values = bulkFilters(spec, args, deps, creds.mode);
+    if ('error' in values) return values;
     const paging = parsePaging(args);
     if ('error' in paging) return { error: paging.error };
     deps.log.info(`[NMBRS] ${toolName} for company ${companyId} (offset ${paging.offset})`);
-    /** @type {Record<string, unknown>} */
-    const soapParams = {};
-    for (const [soapName, argName] of spec.params) soapParams[soapName] = values[argName];
-    // The full list is fetched once per read: page 1 (offset 0) always asks NMBRS, later pages
-    // come from the short-lived cache. The allow-list runs BEFORE the cache, so it only holds
-    // the fields the model may see. Every argument that changes the list is in `listArgs`.
     const fetchRows = creds.mode === 'rest' ? () => fetchRestRows(spec, companyId, values, deps) : async () => {
-        let fetched = deps.coerceArray(await deps.soapRequest(creds, spec.service, spec.method, soapParams));
-        if (spec.fields) fetched = fetched.map((/** @type {unknown} */ r) => pickFields(r, spec.fields));
-        return fetched;
+        /** @type {Record<string, unknown>} */
+        const params = { companyId, ...values };
+        if (!spec.service || !spec.method) throw new Error('This NMBRS tool requires REST.');
+        const soapParams = Object.fromEntries(spec.params.map(([key, arg]) => [key, params[arg]]));
+        const fetched = deps.coerceArray(await deps.soapRequest(creds, spec.service, spec.method, soapParams));
+        const { fields } = spec;
+        return fields ? fetched.map(row => pickFields(row, fields)) : fetched;
     };
-    const listArgs = { ...values };
-    delete listArgs.companyId;
+    // Cache the full, filtered list. The period and component kind are part of its identity.
     const rows = deps.cachedRows
-        ? await deps.cachedRows({ tool: toolName, companyId, args: listArgs, fetchRows, fresh: paging.offset === 0 })
+        ? await deps.cachedRows({ tool: toolName, companyId, args: values, fetchRows, fresh: paging.offset === 0 })
         : await fetchRows();
     return shapePage(rows, paging, spec.scope);
 }
 
-module.exports = { NMBRS_BULK_TOOLS, isBulkTool, executeBulkTool, pickFields, pickFieldsDeep, PERSONAL_INFO_FIELDS, EMPLOYEE_FIELDS };
+/**
+ * @param {BulkSpec} spec @param {Record<string, unknown>} args
+ * @param {Parameters<typeof executeBulkTool>[3]} deps @param {string} mode
+ * @returns {Record<string, unknown>}
+ */
+function bulkFilters(spec, args, deps, mode) {
+    /** @type {Record<string, unknown>} */
+    const values = {};
+    const wages = spec.rest === 'wages';
+    if (wages) {
+        if (mode !== 'rest') return { error: 'Company wage components require a NMBRS REST connection.' };
+        const kind = args.kind === undefined ? 'all' : args.kind;
+        if (typeof kind !== 'string' || !WAGE_KINDS.includes(kind)) return { error: 'Invalid kind. Use fixed, variable or all.' };
+        values.kind = kind;
+    }
+    if (wages || spec.params.some(p => p[1] === 'year')) {
+        const year = deps.parseYear(args.year);
+        if (!year) return { error: 'Invalid year. Provide a 4-digit calendar year, e.g. 2026.' };
+        values.year = year;
+    }
+    if (wages || spec.params.some(p => p[1] === 'period')) {
+        const period = deps.parsePeriod(args.period);
+        if (!period || period === 'invalid') return { error: 'Invalid period. Use a number 1-13.' };
+        values.period = period;
+    }
+    return values;
+}
+
+module.exports = { NMBRS_BULK_TOOLS, wageComponentRows, isBulkTool, executeBulkTool, pickFields, pickFieldsDeep, PERSONAL_INFO_FIELDS, EMPLOYEE_FIELDS };

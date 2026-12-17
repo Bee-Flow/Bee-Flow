@@ -6,6 +6,7 @@
  * automation/builderTools/ and the ../builderTools facade.
  */
 
+const { supportsPagination } = require('../../core/automationModel/integrationPaging.mts');
 const { compactSample } = require('./modelPayload');
 const { fallback } = require('../../utils/bestEffort');
 
@@ -165,6 +166,7 @@ async function inspectOne(tool, draftWrap, { includeSample = true } = {}) {
         inputs,
         requiredInputs,
         shape: shapeHint,
+        ...(supportsPagination(tool) ? { pagination: 'Set pagination: "all" on the action to read every page. Omit inputs.offset.' } : {}),
         source,
         sample,
         ...(includeSample && rawSample != null && sample === null

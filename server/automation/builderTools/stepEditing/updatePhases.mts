@@ -1,11 +1,6 @@
 /**
- * The passes of builder_update_step (./updateStep.js), one decision each, in
- * the order the patch goes through them: position and wiring, the add path's
- * foreign vocabulary, the allow-list, the tool and fill-only gates, the
- * structured fields, the text and list checks, the scalar pass, the cross-field
- * checks and derived fields, and the write. A pass answers a result object to
- * stop the update with it (a refusal, or the finished answer of a pure move),
- * or null to go on; it reads and advances the one UpdateState.
+ * builder_update_step (./updateStep.js) passes share one UpdateState. Each
+ * returns null to continue, or a result to stop (a refusal or a pure move).
  *
  * The write pass stores the step BEFORE it checks the agent block, so a refusal
  * there leaves the patched step in the draft: applyUpdateSteps rolls the batch
@@ -14,6 +9,7 @@
 
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
+import { paginationError } from '../../../core/automationModel/integrationPaging.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -345,7 +341,11 @@ function derivedFieldsPass(u: UpdateState): Answer {
     if (step.type === 'code' && 'code' in patch) {
         next.codeHash = createHash('sha256').update(next.code || '').digest('hex');
     }
-    if (step.type === 'integration_action' && 'tool' in patch) {
+    if (step.type === 'integration_action') {
+        const error = paginationError(next);
+        if (error) return { error };
+        if (next.pagination === null) delete next.pagination;
+        if (!('tool' in patch)) return null;
         next.sideEffect = isSideEffect(next.tool);
         if (!('label' in patch) && (step.label === step.tool)) next.label = next.tool; // keep auto-label tracking the tool
     }

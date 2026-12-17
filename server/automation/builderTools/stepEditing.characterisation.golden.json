@@ -8085,6 +8085,7 @@
   "integration_action": [
    "tool",
    "inputs",
+   "pagination",
    "label",
    "forEach",
    "askOnce"

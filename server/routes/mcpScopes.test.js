@@ -92,10 +92,10 @@ test('integrations: tools are filtered by level and by the explicit list, and to
     // The datatable row tools are listed next to the integration tools (their own tests: mcpDatatableTools.test.js).
     const integrationOnly = (res) => res.result.tools.map((t) => t.name).filter((n) => !n.startsWith('datatables_'));
     const writeAll = await rpc({ id: 1, method: 'tools/list' }, { integrations: { level: 'write' } });
-    assert.deepEqual(integrationOnly(writeAll).sort(), [...names].sort());
+    assert.deepEqual(integrationOnly(writeAll).sort(), [...names, 'integrations_get_status'].sort());
 
     const readOnlyList = await rpc({ id: 1, method: 'tools/list' }, { integrations: { level: 'read' } });
-    assert.deepEqual(integrationOnly(readOnlyList), [readName]);
+    assert.deepEqual(integrationOnly(readOnlyList), [readName, 'integrations_get_status']);
 
     const narrowed = await rpc({ id: 1, method: 'tools/list' }, { integrations: { level: 'write', tools: [writeName] } });
     assert.deepEqual(narrowed.result.tools.map((t) => t.name), [writeName]);
