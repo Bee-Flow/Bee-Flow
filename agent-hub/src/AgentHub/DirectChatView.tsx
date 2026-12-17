@@ -295,16 +295,20 @@ const DirectChatView = (props: DirectChatViewProps) => {
                         <div className="relative flex-1 flex overflow-hidden">
                             {/* Chat Pane */}
                             <div className={`flex-1 flex flex-col min-w-0 [&:not(:last-child)]:border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>
-                                <div ref={messagesContainerRef} className={`flex-1 overflow-y-auto overflow-x-hidden ${isMobile ? 'p-2' : 'p-4'} custom-scrollbar`}>
+                                <div
+                                    // Following the bottom on resize would scroll the empty panel past its input when the keyboard opens.
+                                    ref={oneSpace.oneSpaceCompact && messages.length === 0 ? null : messagesContainerRef}
+                                    className={`flex-1 overflow-y-auto overflow-x-hidden ${isMobile ? 'p-2' : 'p-4'} custom-scrollbar`}
+                                >
                                     {incognito && <IncognitoBanner />}
                                     {messages.length === 0 && openChatId && !isLoading && <NoSavedMessagesNotice />}
-                                    {messages.length === 0 && oneSpaceCompact && !sidePanelDocumentId ? (
-                                        <div className="mx-auto w-full max-w-[560px] pt-[clamp(0.5rem,calc(25dvh-5.5rem),8rem)]" data-testid="onespace-home">
-                                            <HomeComposer composerProps={composerProps} composerRef={composerRef} onSend={sendFromHome} sideFile={sideFile} />
-                                        </div>
-                                    ) : messages.length === 0 ? (
+                                    {messages.length === 0 ? (
                                         <EmptyChatState>
-                                            {sidePanelDocumentId && !isMobile ? (
+                                            {oneSpace.oneSpaceCompact ? (
+                                                <div className="w-full max-w-[760px]" data-testid="onespace-home">
+                                                    <HomeComposer composerProps={composerProps} composerRef={composerRef} onSend={sendFromHome} sideFile={sideFile} />
+                                                </div>
+                                            ) : sidePanelDocumentId && !isMobile ? (
                                                 // "Ask Bee" on a page: the chat names the page beside it instead of the general home.
                                                 <DocumentAskHome documentId={sidePanelDocumentId} onAsk={(text) => sendFromHome(text, [])}>
                                                     <HomeComposer composerProps={composerProps} composerRef={composerRef} onSend={sendFromHome} sideFile={sideFile} />
