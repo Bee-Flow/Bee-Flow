@@ -404,7 +404,7 @@ const v2 = (solution = {}) => buildManifest({
 
 test('the format is version 2, and a version-1 file still sanitizes', () => {
     assert.strictEqual(SCHEMA_VERSION, 2);
-    assert.deepStrictEqual(SUPPORTED_VERSIONS, [1, 2, 3, 4, 5, 6, 7]);
+    assert.deepStrictEqual(SUPPORTED_VERSIONS, [1, 2, 3, 4, 5, 6, 7, 8]);
     const v1 = {
         format: FORMAT, schemaVersion: 1,
         solution: { key: 'sol_p1', version: 3, entities: { apps: [{ ref: 'app_1', definition: { actions: { go: { automationId: { $ref: 'aut_1' } } } } }], automations: [{ ref: 'aut_1' }] } },
@@ -412,6 +412,16 @@ test('the format is version 2, and a version-1 file still sanitizes', () => {
     const checked = sanitizeManifest(v1);
     assert.strictEqual(checked.ok, true, (checked.errors || []).join(' '));
     assert.strictEqual(checked.manifest.solution.slots, undefined, 'nothing is invented for an old file');
+});
+
+test('a stored page plan raises the solution envelope and survives import', () => {
+    const plan = { kind: 'ai_generate', sourceBatches: true, pdfPageSize: 2, prompt: 'Plan pages' };
+    const definition = { schemaVersion: 8, actions: { plan } };
+    const manifest = v2({ entities: { apps: [{ ref: 'app_1', definition }] } });
+    assert.equal(manifest.schemaVersion, 8);
+    const checked = sanitizeManifest(manifest);
+    assert.equal(checked.ok, true, (checked.errors || []).join(' '));
+    assert.deepEqual(checked.manifest.solution.entities.apps[0].definition.actions.plan, plan);
 });
 
 test('a gallery manifest carries no slots or variables section', () => {
