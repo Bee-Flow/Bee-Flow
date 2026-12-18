@@ -3,7 +3,7 @@
 # BuildKit schedules them CONCURRENTLY — the embed build no longer adds its full
 # duration to the wall clock (~104s → overlapped with the ~74s main build on a
 # multi-core box). npm ci and the context copy still happen exactly once.
-FROM node:22.23.5-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS src
+FROM node:22.23.5-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS src
 
 WORKDIR /app
 
@@ -110,7 +110,7 @@ FROM scratch AS sourcemaps
 COPY --from=build /app/dist/assets/*.map /
 
 # Production stage
-FROM nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+FROM nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 # OS_PATCH_DATE (YYYY-MM-DD) is the cache key of the OS upgrade: the pinned base digest
 # and this instruction never change, so without it a cached layer would keep serving
 # packages with fixed CVEs. CI passes the build date, so the layer is refreshed daily.
