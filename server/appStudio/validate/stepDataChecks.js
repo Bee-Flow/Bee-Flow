@@ -30,6 +30,10 @@ const DATASET_QUERY_OUTPUTS = [
 
 function checkFileIntake(step, path, ctx) {
     const { pushE } = ctx;
+    if (step.messageOnly && (!step.messageRecordId || step.writeTo)) {
+        pushE({ code: 'action.step_field_invalid', severity: 'error', path: `${path}.messageOnly`,
+            message: 'Message preview needs a messageRecordId and cannot write pairs.', hint: 'Bind an incoming message row and remove writeTo.' });
+    }
     if (ctx.dataMailboxConnectors && typeof step.connectorId === 'string' && !ctx.dataMailboxConnectors.has(step.connectorId)) {
         const known = Array.from(ctx.dataMailboxConnectors);
         pushDataRef(ctx, {

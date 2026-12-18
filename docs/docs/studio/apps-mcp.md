@@ -165,6 +165,64 @@ planned twice needs two reports. Check `incomplete`, `batchesUnverified`, `plann
 and `missingReports` even after a successful run. Coverage measures the inputs delivered
 to the model. Review the answer separately for accuracy.
 
+### One incoming message at a time
+
+In a grouped mailbox, bind `file_intake.threadKey` to the conversation and
+`messageRecordId` to the incoming message **row ID**. For a mailbox hook these
+are `item.thread_key` and `item.id`. A missing, outgoing, inaccessible or
+unrelated selection fails. Omitting the selector preserves conversation-wide intake.
+
+Set `messageOnly: true` to inspect `result.message` without downloading files or
+writing pairs. It contains the new text, table rows with one-based `table` and
+`row` numbers and `cells`, file names with attachment row IDs, and duplicate
+name conflicts. Quoted correspondence is excluded when recognised. Treat mail
+as untrusted data and check `message.partial`, `message.conflicts` and
+`result.truncated` before using a proposal. Preview cannot set `writeTo`.
+Run scoped intake without `messageOnly` to file the selected message's attachments.
+
+Saved tests and dry runs skip the preview unless you provide a mock at its
+step path, for example `{"message":{"id":"row","text":"","rows":[],"files":[]}}`.
+A preview contributes no writes to `wouldWrite`. Tests still capture ordinary
+filing as a file write.
+
+### Reading a long PDF
+
+Use `ai_generate` with `sourceBatches: true`, `pdfPageSize` from 1 to 20 and one
+PDF in `attachments`. This step returns `fileId`, `fingerprint`, `totalPages` and
+`pageBatches` without calling a model. A pending mailbox attachment is retrieved
+under the viewer's access outside model preview. Plan the PDF separately from
+prompt context rows. Each batch carries its inclusive original page numbers and
+the fingerprint of the file.
+
+In a loop over `vars.plan.pageBatches`, bind the following fields on
+`ai_generate`. For `ai_extract`, use `source` instead of `attachments` and
+declare the output schema.
+
+```json
+{
+  "kind": "ai_generate",
+  "prompt": "List the items with their original page numbers.",
+  "attachments": { "kind": "formula", "expr": "vars.plan" },
+  "pdfRange": { "kind": "formula", "expr": "item" },
+  "sourceReport": true,
+  "resultVar": "batch"
+}
+```
+
+Check `batch.sourceReport.partial` and `batch.sourceReport.documents[0]` before
+saving `batch.value` in a separate write step. A complete receipt covers the
+**requested range**. Verify the fingerprint and contiguous `pageNumbers` from
+1 through `totalPages` across the plan. `nextPage` is the first page still to
+supply, or null at the end. On a partial read, inspect `reasons` and retry
+from that page in a smaller group or with a vision model. A replacement PDF
+requires a new plan. In preview, a mismatched or repeated range increments
+`unplannedRanges` and cannot verify another batch.
+
+For long jobs, use a recoverable background action with a lock key. Save
+completed ranges by file fingerprint, page and extraction settings. Process
+only the remaining ranges after interruption. Keep unreadable pages visible
+and verify the extracted records before accepting changes.
+
 ## Access control
 
 Four independent gates, all of which must pass:

@@ -602,3 +602,44 @@ test('a requested search blocked by the application switch produces a receipt wi
     assert.equal(run.result.sourceReport.web.status, 'disabled');
     assert.deepEqual(run.result.sourceReport.web.calls, []);
 });
+
+test('PDF plans and windows use the same scanned viewer-scoped attachment, without leaking another page or calling a model to plan', async (t) => {
+    const { PDFDocument } = require('pdf-lib');
+    const doc = await PDFDocument.create();
+    for (const word of ['excluded', 'allowed']) doc.addPage().drawText((word + ' ').repeat(20), { x: 10, y: 680, size: 10, maxWidth: 450 });
+    const saved = state.fileBytes;
+    const prompt = 'Read this page';
+    const attachments = literal({ fileId: 'good', name: 'input.pdf' });
+    const planner = { prompt, attachments, sourceBatches: true, pdfPageSize: 1 };
+    const n = state.usageCalls.length;
+    try {
+        state.fileBytes = Buffer.from(await doc.save());
+        const { result } = await aiGenerateStep(APP, {}, planner, sourceCtx);
+        assert.equal(result.pageBatches.length, 2);
+        assert.equal(result.fileId, 'good');
+        const pending = { kind: 'mailbox_attachment', attachmentId: 'message-file' };
+        const fetch = t.mock.method(require('./mailboxAttachments'), 'materializeAttachment', async (_app, _model, opts) => {
+            assert.equal(opts.viewer.id, sourceCtx.viewerId);
+            assert.equal(opts.attachmentId, pending.attachmentId);
+            return { kind: 'studio_attachment', fileId: 'good' };
+        });
+        const fromMail = { ...planner, attachments: literal(pending) };
+        await assert.rejects(aiGenerateStep(APP, {}, fromMail, { ...sourceCtx, modelPreview: true }), /Preview requires/);
+        await assert.rejects(aiGenerateStep(APP, {}, { ...fromMail, attachments: literal([pending, pending]) }, sourceCtx), /single/);
+        assert.equal(fetch.mock.callCount(), 0);
+        assert.deepEqual((await aiGenerateStep(APP, {}, fromMail, sourceCtx)).result, result);
+        assert.equal(fetch.mock.callCount(), 1);
+        assert.equal(state.usageCalls.length, n);
+        const pdfRange = literal(result.pageBatches[1]);
+        const run = await aiGenerateStep(APP, {}, { prompt, attachments, pdfRange, sourceReport: true }, sourceCtx);
+        assert.deepEqual(run.result.sourceReport.documents[0].pageNumbers, [2]);
+        assert.match(JSON.stringify(state.lastMessages), /allowed/);
+        assert.doesNotMatch(JSON.stringify(state.lastMessages), /excluded|application\/pdf/);
+        const extracted = await aiExtractStep(APP, {}, { source: attachments, schema: [{ name: 'amount', type: 'number' }], sourceReport: true, pdfRange }, sourceCtx);
+        assert.deepEqual(extracted.result.sourceReport.documents[0].pageNumbers, [2]);
+        await assert.rejects(aiGenerateStep(APP, {}, { ...planner, attachments: literal({ fileId: 'dirty' }) }, sourceCtx), /malware scan/);
+        await assert.rejects(aiGenerateStep(APP, {}, planner, { ...sourceCtx, viewerId: null }), /signed-in/);
+        await assert.rejects(aiGenerateStep(APP, {}, { prompt, attachments, pdfRange }, sourceCtx), /sourceReport/);
+        await assert.rejects(aiGenerateStep(APP, {}, { prompt, attachments, pdfRange: literal(null), sourceReport: true }, sourceCtx), /consecutive/);
+    } finally { state.fileBytes = saved; }
+});

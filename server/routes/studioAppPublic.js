@@ -321,8 +321,9 @@ router.post('/:token/actions/:actionId/step', ipLimiter, tokenLimiter, jsonBody,
     const { step, ownerActionId } = resolved;
     // Not a server kind: 400. A kind the visitor may never run (the KB query log holds what people
     // asked and got answered; a kind added later is closed unless its policy opens it): 403.
-    if (('sourceReport' in step && step.sourceReport === true) || ('sourceBatches' in step && step.sourceBatches === true)) {
-        return res.status(403).json({ error: 'Source reports and batch planning require a signed-in viewer.' });
+    if (('sourceReport' in step && step.sourceReport === true) || ('sourceBatches' in step && step.sourceBatches === true)
+        || 'messageRecordId' in step || 'pdfRange' in step) {
+        return res.status(403).json({ error: 'Source reports, message intake and batch planning require a signed-in viewer.' });
     }
     const refusal = publicStepRefusal(step.kind);
     if (refusal) return res.status(refusal.status).json({ error: refusal.error });

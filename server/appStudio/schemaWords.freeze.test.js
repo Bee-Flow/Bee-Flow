@@ -5,9 +5,9 @@
  * install already reads (it would read the word's definitions and drop what it does not know).
  *
  * The words are every entry of the since index (schemaSince.mts) with its version: component
- * types, props, enum values, keys, binding kinds and step kinds. Versions 3 through 6
- * have shipped, pinned by their counts and sorted hashes. The release v2026.12.15
- * reads version 6. Add new words to the version 7 list until that version ships.
+ * types, props, enum values, keys, binding kinds and step kinds. Versions 3 through 7
+ * have shipped, pinned by their counts and sorted hashes. The release v2026.12.17.2
+ * reads version 7. New words belong to version 8.
  *
  * Run: cd server && node --require ./testUtils/registerFeatures.js --test appStudio/schemaWords.freeze.test.js
  */
@@ -45,7 +45,7 @@ const RELEASED = Object.freeze({
     6: { count: 9, sha256: '2ce5f5913105c8012f95854233d92c04f1ccfb5244e57f72552472fca9b6d68e' },
 });
 
-/** The version being built: every word, in full. A new definition word of this release is added here. */
+/** Released definitions retain all version 7 words. */
 const VERSION_7 = Object.freeze([
     'actionFields.ai_extract.photoDetails',
     'actionFields.ai_extract.publicWebQueries',
@@ -74,7 +74,7 @@ const VERSION_7 = Object.freeze([
 ]);
 
 test('the newest version this server reads is the one being built', () => {
-    assert.equal(SCHEMA_VERSION_CURRENT, 7);
+    assert.equal(SCHEMA_VERSION_CURRENT, 8);
 });
 
 test('a released version keeps its words', () => {
@@ -88,6 +88,19 @@ test('a released version keeps its words', () => {
 
 test('the words of version 7 are exactly the listed ones', () => {
     assert.deepEqual(wordsByVersion().get(7) || [], [...VERSION_7].sort());
+});
+
+test('the words of version 8 are exactly the listed ones', () => {
+    assert.deepEqual(wordsByVersion().get(8) || [], [
+        'actionFields.ai_extract.pdfRange',
+        'actionFields.ai_generate.pdfPageSize',
+        'actionFields.ai_generate.pdfRange',
+        'stepFields.ai_extract.pdfRange',
+        'stepFields.ai_generate.pdfPageSize',
+        'stepFields.ai_generate.pdfRange',
+        'stepFields.file_intake.messageOnly',
+        'stepFields.file_intake.messageRecordId',
+    ]);
 });
 
 test('no word claims a version this server does not read', () => {

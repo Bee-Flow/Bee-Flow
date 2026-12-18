@@ -75,6 +75,14 @@ test('a step kind that is not mockable is refused', () => {
     assert.equal(mockStepResult({ kind: 'create_record' }, {}).ok, false);
 });
 
+test('only scoped message previews accept input fixtures', () => {
+    const preview = { kind: 'file_intake', messageRecordId: { kind: 'static', value: 'r' }, messageOnly: true };
+    const steps = [preview, { ...preview, messageOnly: false }, { ...preview, writeTo: {} }, { kind: 'file_intake', messageOnly: true }];
+    assert.deepEqual(mockablePaths({ kind: 'sequence', steps }).map((p) => p.path), ['steps[0]']);
+    assert.equal(mockStepResult(preview, { message: {} }).ok, false);
+    for (const step of steps.slice(1)) assert.equal(mockStepResult(step, { message: { files: [] } }).ok, false);
+});
+
 test('checkMock: keys must be mockable walker paths of the action', () => {
     const action = { kind: 'sequence', steps: [
         { kind: 'toast' },

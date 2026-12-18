@@ -66,6 +66,8 @@ const MIGRATIONS = Object.freeze([
     { from: 5, to: 6, run: (def) => def },
     // Browser file tools are opt-in. The shape of existing apps is unchanged.
     { from: 6, to: 7, run: (def) => def },
+    // Message selectors and PDF page windows are optional.
+    { from: 7, to: 8, run: (def) => def },
 ]);
 
 /**

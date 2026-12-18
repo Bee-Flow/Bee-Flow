@@ -11,6 +11,7 @@ type DocumentReceipt = {
     sourceId: string; fileId: string | null; index: number;
     status: 'read' | 'partial' | 'skipped' | 'unreadable'; reasons: string[];
     characters: number; omittedCharacters: number; images: number;
+    range?: { start: number; end: number }; pageNumbers?: number[]; nextPage?: number | null; fingerprint?: string;
     pages: number | null; totalPages: number | null; nativeBytes: number;
 };
 type ContextReceipt = {
@@ -18,7 +19,7 @@ type ContextReceipt = {
     characters: number; omittedCharacters: number; atRowLimit: boolean;
     status: 'empty' | 'included' | 'partial' | 'skipped';
 };
-type Receipt = { documents: DocumentReceipt[]; contexts: ContextReceipt[]; web: WebReport; fileRowsAtLimit?: boolean; fileReadFailed?: boolean };
+type Receipt = { rowsTruncated?: boolean; documents: DocumentReceipt[]; contexts: ContextReceipt[]; web: WebReport; fileRowsAtLimit?: boolean; fileReadFailed?: boolean };
 type Report = { sources?: Receipt };
 type Extraction = { kind: string; text?: string; images?: unknown[]; meta?: Obj };
 type Counts = { chars: number; images: number; nativeBytes: number; nativeOmitted: boolean };
@@ -101,6 +102,10 @@ function pagesOf(result: Extraction, counts: Counts): number | null {
 function reasonsOf(receipt: DocumentReceipt, result: Extraction, counts: Counts) {
     if (receipt.omittedCharacters) receipt.reasons.push('text_limit');
     if (result.meta?.truncated || counts.images < (result.images?.length ?? 0)) receipt.reasons.push('page_limit');
+    // A dense text layer on other pages can mask a scanned page. A native
+    // PDF covers it, a text-only request does not. Never claim that it did.
+    if (!counts.nativeBytes && result.kind === 'text' && receipt.totalPages && receipt.pages !== null &&
+        receipt.pages < receipt.totalPages && !receipt.omittedCharacters) receipt.reasons.push('missing_text_pages');
     if (counts.nativeOmitted) receipt.reasons.push('native_byte_limit');
 }
 
@@ -171,7 +176,7 @@ export function sourceOutput<T>(value: T, report: Report) {
     const sources = report.sources;
     if (!sources) return value;
     const documents = sources.documents;
-    const partial = !!sources.fileRowsAtLimit || !!sources.fileReadFailed ||
+    const partial = !!sources.rowsTruncated || !!sources.fileRowsAtLimit || !!sources.fileReadFailed ||
         documents.some((d) => d.status !== 'read') || sources.contexts.some((c) => c.status === 'partial' || c.status === 'skipped')
         || !!sources.web.reason || sources.web.status === 'not_executed' || !!sources.web.rejectedCitations
         || sources.web.calls.some((c) => c.status === 'excluded' || c.status === 'failed' || !!c.excludedSources);

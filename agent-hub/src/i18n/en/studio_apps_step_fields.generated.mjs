@@ -6,7 +6,19 @@
  */
 
 export default {
+    "studio_apps_step_fields.message_id.label": "Incoming message",
+    "studio_apps_step_fields.message_only.label": "Preview mail only",
+    "studio_apps_step_fields.source_report.label": "Report source coverage",
+    "studio_apps_step_fields.source_batches.label": "Plan batches",
+    "studio_apps_step_fields.pdf_page_size.label": "PDF pages per batch",
+    "studio_apps_step_fields.pdf_range.label": "PDF page range",
     "studio_apps_step_fields.photo_details.label": "Include photo close-ups",
+    "studio_apps_step_fields.message_id.hint": "Select the message row in this conversation. Leave blank for all attachments in the conversation.",
+    "studio_apps_step_fields.message_only.hint": "Read new text, table rows and file names without downloading attachments. Select an incoming message first.",
+    "studio_apps_step_fields.source_report.hint": "Return the answer in value and coverage in sourceReport. Check partial before saving.",
+    "studio_apps_step_fields.source_batches.hint": "Prepare groups of sources without calling a model.",
+    "studio_apps_step_fields.pdf_page_size.hint": "Plan 1 to 20 pages per group for one PDF. This retrieves a pending mailbox file.",
+    "studio_apps_step_fields.pdf_range.hint": "Use one entry from pageBatches with source coverage enabled. The model sees only the selected pages.",
     "studio_apps_step_fields.photo_details.hint": "For small print, add four overlapping views of the first large photo. Requires a vision model and Auto or Images mode. Extra images can increase cost.",
     "studio_apps_step_fields.context.add": "Add a source",
     "studio_apps_step_fields.context.hint": "Extra data the AI reads with the prompt, each under its own name, for example the conversation and the order lines. At most {max}.",

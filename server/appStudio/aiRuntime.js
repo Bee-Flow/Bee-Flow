@@ -570,7 +570,10 @@ function streamToBuffer(stream) {
  * CLIENT-supplied values, so without the per-viewer read check any signed-in
  * user could name any fileId in the app and have the model read it out.
  */
-async function loadAttachment(app, descriptor, { viewer = null, model = null } = {}) {
+async function loadAttachment(app, descriptor, {
+    viewer = /** @type {import('./actionExecutor/shared').Viewer|null} */ (null),
+    model = /** @type {import('./actionExecutor/shared').DataModel|null} */ (null),
+} = {}) {
     const studioAppDataStore = require('../stores/studioAppDataStore');
     const fileId = descriptor && (descriptor.fileId ?? descriptor.id);
     const att = await studioAppDataStore.getAttachment(fileId, app.id, app.userId);
@@ -579,7 +582,7 @@ async function loadAttachment(app, descriptor, { viewer = null, model = null } =
 
     if (viewer && viewer.id && viewer.id !== app.userId) {
         const { viewerMayReadAttachment } = require('./attachmentAccess');
-        const allowed = await viewerMayReadAttachment(app, att, { ...viewer, model });
+        const allowed = await viewerMayReadAttachment(app, att, { ...viewer, id: viewer.id, role: viewer.role, model });
         if (!allowed) { const e = new Error('references a file you do not have access to'); e.status = 403; throw e; }
     }
 
@@ -618,8 +621,8 @@ async function extractDocuments(app, descriptors, {
     documentMode = 'auto',
     photoDetails = false,
     textWasRedacted = false,
-    viewer = null,
-    model = null,
+    viewer = /** @type {import('./actionExecutor/shared').Viewer|null} */ (null),
+    model = /** @type {import('./actionExecutor/shared').DataModel|null} */ (null),
     report = newReport(true),
 } = {}) {
     const { extractAttachment, formatTextHeader, formatImagesHeader, formatFailureNote } = require('../core/documents/attachmentExtractor');
