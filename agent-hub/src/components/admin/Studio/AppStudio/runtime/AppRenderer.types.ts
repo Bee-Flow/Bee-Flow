@@ -4,6 +4,7 @@ import type { ActionState, Vars } from './actionRunner/core';
 import type { DataState } from './DataContext';
 import type { RuntimeValue, ExpressionScope, InitialUi } from './RuntimeContext';
 import type { TileClickProps } from './tileClick';
+import type { evalVisibility } from './nodeVisibility';
 
 /** Props of the component that wraps every rendered node (DefaultNodeWrapper, or the editor's). */
 export interface NodeWrapperProps {
@@ -90,6 +91,8 @@ export interface RenderChildrenOpts {
     dataState: DataState;
     NodeWrapper: React.ComponentType<NodeWrapperProps>;
     mode: string;
+    previewRole: string | null;
+    gridCells: AppNode[] | null;
 }
 
 export interface RenderNodeProps {
@@ -97,4 +100,5 @@ export interface RenderNodeProps {
     scope: ExpressionScope;
     NodeWrapper: React.ComponentType<NodeWrapperProps>;
     mode: string;
+    visibility?: ReturnType<typeof evalVisibility>;
 }

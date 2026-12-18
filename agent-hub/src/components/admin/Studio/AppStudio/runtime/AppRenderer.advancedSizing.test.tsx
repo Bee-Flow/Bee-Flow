@@ -162,6 +162,10 @@ describe('a horizontal pane on a phone', () => {
         expect(rule.slice(0, 160)).toMatch(/width:\s*auto\s*!important/);
     });
 
+    it('lets fill children use their content height when a pane stacks on a phone', () => {
+        expect(mobileBlock()).toMatch(/\[data-app-pane\]\s*>\s*\.app-node\s*\{[^}]*flex-basis:\s*auto\s*!important/);
+    });
+
     it('the hook it keys off is one AppPane actually emits', () => {
         const pane = readFileSync(resolve(RUNTIME_DIR, 'components/AppPane.tsx'), 'utf8');
         expect(pane).toContain("data-app-pane={horizontal ? 'horizontal' : 'vertical'}");

@@ -146,6 +146,53 @@ function firstBrokenLink(el, stopAt) {
     return 'reached the document without hitting the stop element';
 }
 
+describe('row allocation in a fill grid', () => {
+    const body = { id: 'cmp_body', type: 'pane', style: { height: 'fill' }, children: [] };
+    const note = { id: 'cmp_note', type: 'heading', props: { text: 'Notice' } };
+    const footer = { ...note, id: 'cmp_footer', props: { text: 'Footer' } };
+    const grid = (type, children, extra) => definitionWith({
+        ...FILL_SECTION,
+        children: [{ id: 'cmp_grid', type, style: { height: 'fill' }, children, ...extra }],
+    });
+    const rows = (container) => container.querySelector('[data-node-id="cmp_grid"] .app-grid').style.gridTemplateRows;
+
+    it.each(['tab', 'card', 'container'])('moves the grow track with a conditional sibling in a %s', (type) => {
+        const banner = { ...note, visible: false, visibleWhen: { kind: 'formula', expr: 'currentUser != null' } };
+        const definition = grid(type, [banner, body, footer]);
+        const { container, rerender } = render(<AppRenderer definition={definition} />);
+        expect(rows(container)).toBe('minmax(0, 1fr) auto');
+        rerender(<AppRenderer definition={definition} currentUser={{ id: 'user' }} />);
+        expect(rows(container)).toBe('auto minmax(0, 1fr) auto');
+        rerender(<AppRenderer definition={definition} />);
+        expect(rows(container)).toBe('minmax(0, 1fr) auto');
+    });
+
+    it('counts hidden and modal cells only on the canvas, and never counts a role-gated cell', () => {
+        const definition = grid('container', [
+            { ...note, visible: false },
+            { id: 'cmp_dialog', type: 'modal', children: [] },
+            { ...note, id: 'cmp_gate', visibleToRoles: ['admin'] },
+            body,
+        ]);
+        const { container, rerender } = render(<AppRenderer definition={definition} previewRole="reader" />);
+        expect(rows(container)).toBe('minmax(0, 1fr)');
+        rerender(<AppRenderer definition={definition} mode="edit" previewRole="reader" />);
+        expect(rows(container)).toBe('auto auto minmax(0, 1fr)');
+        expect(container.querySelector('[data-node-id="cmp_note"]').style.opacity).toBe('0.4');
+        expect(container.querySelector('[data-node-id="cmp_gate"]')).toBeNull();
+    });
+
+    it('packs the visible cells after resolving each repeated item in its own scope', () => {
+        const definition = grid('container', [
+            { ...note, visibleWhen: { kind: 'formula', expr: 'item.show' }, style: { span: 6 } },
+            { ...body, style: { height: 'fill', span: 6 } },
+        ], { repeat: { kind: 'static', value: [{ show: false }, { show: true }] } });
+        const { container } = render(<AppRenderer definition={definition} />);
+        expect(container.querySelectorAll('[data-node-id="cmp_note"]')).toHaveLength(1);
+        expect(rows(container)).toBe('minmax(0, 1fr) auto');
+    });
+});
+
 describe('full-height screens', () => {
     it('carries height from .app-runtime down to a fill section', () => {
         // This is the test that fails on the pre-fix code.
