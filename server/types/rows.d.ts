@@ -3754,6 +3754,7 @@ declare namespace DbRow {
         started_at: Date | null;
         status: string | null;
         table_key: string | null;
+        thread_progress: Json | null;
         truncated: boolean;
         updated_at: Date;
         watermark: string | null;

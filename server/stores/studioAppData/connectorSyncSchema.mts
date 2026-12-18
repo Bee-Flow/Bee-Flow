@@ -40,4 +40,6 @@ export const CONNECTOR_SYNC_COLUMNS: readonly string[] = Object.freeze([
     // A sync whose last run left rows for the next one, and the code of its last error.
     `ALTER TABLE studio_app_connector_sync ADD COLUMN IF NOT EXISTS truncated BOOLEAN NOT NULL DEFAULT FALSE`,
     `ALTER TABLE studio_app_connector_sync ADD COLUMN IF NOT EXISTS last_error_code TEXT`,
+    // The next group of mailbox threads and the start of history catch-up, independent of the date watermark.
+    `ALTER TABLE studio_app_connector_sync ADD COLUMN IF NOT EXISTS thread_progress JSONB`,
 ]);

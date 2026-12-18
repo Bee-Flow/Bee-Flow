@@ -41,7 +41,7 @@ stub('../services/email/fetch', {
     listThreadMessages: async (p) => {
         threadCalls.push(p);
         if (threadError) throw threadError;
-        return threadResult;
+        return typeof threadResult === 'function' ? threadResult(p) : threadResult;
     },
     computeThreadKey: () => 'gmail:th-1',
     resolveMailboxAddress: async () => 'ik@acme.nl',
@@ -470,6 +470,92 @@ test('thread mode pulls in the rest of the conversation', async () => {
     assert.strictEqual(res.grains[1].rows.length, 2, 'both messages');
     assert.strictEqual(res.grains[0].rows[0].message_count, 2);
     assert.strictEqual(res.grains[0].rows[0].last_message_at, '2026-08-06T10:52:00Z');
+});
+
+test('successive pulls expand every distinct conversation in a stable search, within the call budget', async () => {
+    const seeds = Array.from({ length: 53 }, (_, i) => message(String(i)));
+    const duplicate = { ...seeds[0], provider_message_id: 'same-conversation' };
+    listResult = { messages: [seeds[0], duplicate, ...seeds.slice(1)] };
+    threadResult = ({ threadId }) => {
+        const seed = seeds.find(m => m.provider_thread_id === threadId);
+        return [seed, { ...seed, provider_message_id: 'reply-' + threadId, has_attachments: true }];
+    };
+    let threadOffset = 0;
+    const covered = new Set();
+    for (const count of [25, 25, 3]) {
+        threadCalls = [];
+        const pull = await mailboxConnector.runMailboxConnector(connector({ groupIntoThreads: true }),
+            { app: APP, viewerId: 'u1', systemArgs: { threadOffset } });
+        assert.equal(threadCalls.length, count);
+        assert.equal(pull.grains[0].rows.length, seeds.length);
+        assert.equal(pull.grains[1].rows.length, listResult.messages.length + count);
+        assert.equal(pull.grains[2].rows.length, count);
+        for (const a of pull.grains[2].rows) {
+            const m = pull.grains[1].rows[a._parentIndex];
+            assert.equal(m.provider_message_id, a.provider_message_id);
+            assert.equal(pull.rows[m._parentIndex].thread_key, m.thread_key);
+        }
+        for (const t of pull.rows) {
+            if ('message_count' in t) {
+                assert.equal(t.message_count, t.thread_key === seeds[0].thread_key ? 3 : 2);
+                assert.equal(covered.has(t.thread_key), false);
+                covered.add(t.thread_key);
+            } else assert.equal('has_unread' in t, false);
+        }
+        threadOffset = pull.meta.nextThreadOffset;
+    }
+    assert.equal(covered.size, seeds.length);
+    assert.equal(threadOffset, 0);
+});
+
+test('a full row budget resumes at the first cut thread and preserves the search results', async () => {
+    const seeds = Array.from({ length: 100 }, (_, i) => message(String(i)));
+    listResult = { messages: seeds };
+    threadResult = ({ threadId }) => Array.from({ length: 60 }, (_, i) => ({
+        ...seeds.find(m => m.provider_thread_id === threadId), provider_message_id: threadId + '-r' + i,
+    }));
+    const run = (threadOffset) => mailboxConnector.runMailboxConnector(connector({ groupIntoThreads: true }),
+        { app: APP, viewerId: 'u1', systemArgs: { threadOffset } });
+    const first = await run(0);
+    assert.equal(first.grains[1].rows.length, mailboxConnector.MAX_MAILBOX_ROWS);
+    assert.equal(first.rows[0].message_count, 61);
+    assert.equal('message_count' in first.rows[1], false);
+    assert.equal(first.meta.nextThreadOffset, 1);
+    assert.equal(threadCalls.length, 2);
+    const second = await run(first.meta.nextThreadOffset);
+    assert.equal(second.rows[1].message_count, 61);
+    assert.ok(second.rows.every(t => seeds.some(s => s.thread_key === t.thread_key)));
+    assert.equal(second.meta.nextThreadOffset, 2);
+});
+
+test('an invalid or stale offset restarts safely and a provider failure cannot hold up the sweep', async () => {
+    listResult = { messages: Array.from({ length: 26 }, (_, i) => message(String(i))) };
+    threadResult = ({ threadId }) => {
+        if (threadId === 'th-0') throw new Error('unavailable');
+        return [];
+    };
+    for (const threadOffset of [-1, 26, 11.5, '8']) {
+        threadCalls = [];
+        const res = await mailboxConnector.runMailboxConnector(connector({ groupIntoThreads: true }),
+            { app: APP, viewerId: 'u1', systemArgs: { threadOffset } });
+        assert.equal(threadCalls[0].threadId, 'th-0');
+        assert.equal('message_count' in res.rows[0], false);
+        assert.equal(res.rows[1].message_count, 1);
+        assert.equal(res.meta.nextThreadOffset, 25);
+    }
+});
+
+test('a provider page is useful history but cannot replace complete totals', async () => {
+    const seed = message('one');
+    listResult = { messages: [seed] };
+    threadResult = ({ onTruncated }) => {
+        onTruncated();
+        return [seed, { ...seed, provider_message_id: 'two' }];
+    };
+    const res = await mailboxConnector.runMailboxConnector(connector({ groupIntoThreads: true }), { app: APP, viewerId: 'u1' });
+    assert.equal(res.grains[1].rows.length, 2);
+    assert.equal('message_count' in res.rows[0], false);
+    assert.equal('has_unread' in res.rows[0], false);
 });
 
 test('a message already returned by the search is not duplicated', async () => {

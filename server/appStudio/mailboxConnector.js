@@ -53,6 +53,35 @@ function mailboxError(status, message, code) {
 // ── Runner ──────────────────────────────────────────────────────────────────
 
 /**
+ * @param {MailboxConnectorConfig} connector
+ * @param {{ since?: string | null }} systemArgs
+ */
+function mailboxWindow(connector, systemArgs) {
+    const max = Math.min(
+        Number.isFinite(connector.maxPerRun) && connector.maxPerRun > 0 ? connector.maxPerRun : 100,
+        MAX_MAILBOX_ROWS,
+    );
+
+    const lookbackDays = Number.isFinite(connector.lookbackDays) && connector.lookbackDays > 0 ? connector.lookbackDays : 7;
+    const lookbackIso = new Date(Date.now() - lookbackDays * 24 * 60 * 60 * 1000).toISOString();
+
+    // `since` is the sync watermark. On a first run there is none, so fall back
+    // to lookbackDays rather than pulling the entire mailbox history.
+    //
+    // In THREAD mode the watermark is deliberately not used for the search. A
+    // label belongs to a MESSAGE: the reply that lands later carries none, so it
+    // matches neither the query nor a watermark that has already moved past the
+    // labelled message. The search therefore re-runs over the whole lookback
+    // window each time and the threads it finds are expanded in full below —
+    // bounded by maxPerRun, and the upsert makes re-seeing a message free. (Outlook
+    // filters this window on lastModifiedDateTime, so a label added later to an older
+    // message is found as long as it was modified inside the window.)
+    let since = connector.groupIntoThreads ? lookbackIso : (systemArgs.since || null);
+    if (!since) since = lookbackIso;
+    return { since, max };
+}
+
+/**
  * Run one mailbox pull.
  *
  * @param {MailboxConnectorConfig} connector  the `mailbox` connector config
@@ -76,28 +105,7 @@ async function runMailboxConnector(connector, ctx = {}) {
         throw mailboxError(400, 'A shared Gmail mailbox needs the team address to look for.', 'bad_connector');
     }
 
-    const max = Math.min(
-        Number.isFinite(connector.maxPerRun) && connector.maxPerRun > 0 ? connector.maxPerRun : 100,
-        MAX_MAILBOX_ROWS,
-    );
-
-    const lookbackDays = Number.isFinite(connector.lookbackDays) && connector.lookbackDays > 0 ? connector.lookbackDays : 7;
-    const lookbackIso = new Date(Date.now() - lookbackDays * 24 * 60 * 60 * 1000).toISOString();
-
-    // `since` is the sync watermark. On a first run there is none, so fall back
-    // to lookbackDays rather than pulling the entire mailbox history.
-    //
-    // In THREAD mode the watermark is deliberately not used for the search. A
-    // label belongs to a MESSAGE: the reply that lands later carries none, so it
-    // matches neither the query nor a watermark that has already moved past the
-    // labelled message. The search therefore re-runs over the whole lookback
-    // window each time and the threads it finds are expanded in full below —
-    // bounded by maxPerRun, and the upsert makes re-seeing a message free. (Outlook
-    // filters this window on lastModifiedDateTime, so a label added later to an older
-    // message is found as long as it was modified inside the window.)
-    let since = connector.groupIntoThreads ? lookbackIso : (/** @type {{ since?: string | null }} */ (systemArgs).since || null);
-    if (!since) since = lookbackIso;
-
+    const { since, max } = mailboxWindow(connector, systemArgs);
     /** @type {{ messages: MailMessage[]; nextPageToken: string | null; }} */
     let listed;
     try {
@@ -121,8 +129,12 @@ async function runMailboxConnector(connector, ctx = {}) {
     // Thread mode: pull in the rest of each conversation the search touched
     // (expandThreads), and know which threads we hold only a slice of.
     let partialThreads = new Set();
+    const searchCount = messages.length;
+    let nextThreadOffset = 0;
     if (connector.groupIntoThreads) {
-        ({ messages, partialThreads } = await expandThreads(messages, identity, connector, {
+        const { threadOffset } = /** @type {{ threadOffset?: number }} */ (systemArgs);
+        ({ messages, partialThreads, nextThreadOffset } = await expandThreads(messages, identity, connector, {
+            threadOffset,
             emailFetch, maxExpansions: MAX_THREAD_EXPANSIONS, maxRows: MAX_MAILBOX_ROWS,
         }));
     }
@@ -165,6 +177,8 @@ async function runMailboxConnector(connector, ctx = {}) {
             ],
             meta: {
                 fetched: messages.length,
+                searchCount,
+                nextThreadOffset,
                 threads: threads.threads.length,
                 attachments: rebased.length,
                 mailbox: identity.mailbox.address,
