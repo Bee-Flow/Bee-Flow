@@ -6,12 +6,12 @@
 # different and far larger image — and the CPU wheel index that would keep it
 # honest is not readable from the pinning box. This service waits for a box
 # that can read download.pytorch.org.
-fastapi==0.165.0
-uvicorn[standard]==0.55.0
+fastapi==0.168.1
+uvicorn[standard]==0.57.0
 pydantic==2.14.4
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
 httpx==0.29.0
-redis==8.2.0
+redis==8.2.1
 # certifi: GHSA-6q48-6c7w-9gw2 (compromised emSign intermediates), fixed in 2026.10.19.
 certifi==2026.11.20
 # anyio (via starlette and httpx): GHSA-82r6-8w77-94w6, fixed in 4.14.2.
