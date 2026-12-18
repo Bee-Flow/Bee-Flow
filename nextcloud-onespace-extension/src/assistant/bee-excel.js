@@ -6,20 +6,23 @@ export const isExcel=file=>file?.type==='cell'&&/\.xlsx$/i.test(file.name)
 const cell=/^[A-Z]{1,3}[1-9]\d{0,6}$/
 const range=/^[A-Z]{1,3}[1-9]\d{0,6}(?::[A-Z]{1,3}[1-9]\d{0,6})?$/
 
+const validCell=value=>typeof value==='string'&&value.length<=10&&cell.test(value)
+const validRange=value=>typeof value==='string'&&value.length<=21&&range.test(value)
+
 // Never forward a plug-in message or a file handle to chat. Build a small
 // display snapshot, with the same exclusions as other OneSpace content.
 function decode(data,plain){
   if(!data||!plain(data.sheet,31)||!Number.isSafeInteger(data.index)||data.index<0||
-    !Number.isSafeInteger(data.revision)||data.revision<1||!plain(data.active,10)||!cell.test(data.active)||
+    !Number.isSafeInteger(data.revision)||data.revision<1||!plain(data.active,10)||!validCell(data.active)||
     !plain(data.ref,24)||!Array.isArray(data.values)||data.values.length>20||
     typeof data.partial!=='boolean'||typeof data.busy!=='boolean'||typeof data.canEdit!=='boolean')return null
-  const tools=data.tools===2&&Array.isArray(data.tabs)&&data.tabs.length<=20&&range.test(data.extent)
+  const tools=data.tools===2&&Array.isArray(data.tabs)&&data.tabs.length<=20&&validRange(data.extent)
   const tabs=tools?data.tabs.filter(tab=>plain(tab,31)):[]
   const result=tools&&Array.isArray(data.result)&&data.result.length<=24?data.result.filter(line=>plain(line,390)):[]
   return {tools,samples:tools&&data.samples===true,tabs,result,extent:tools?data.extent:'',sheet:data.sheet,index:data.index,ref:data.ref,active:data.active,revision:data.revision,
     values:data.values.filter(value=>plain(value,180)&&/^[A-Z]{1,3}\d{1,7} = /.test(value)),
-    partial:data.partial,busy:data.busy,canEdit:data.canEdit&&!data.busy&&range.test(data.ref),
-    last:typeof data.last==='string'&&range.test(data.last)?data.last:''}
+    partial:data.partial,busy:data.busy,canEdit:data.canEdit&&!data.busy&&validRange(data.ref),
+    last:validRange(data.last)?data.last:''}
 }
 
 function workbookActions(samples){

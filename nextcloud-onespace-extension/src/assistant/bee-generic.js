@@ -48,7 +48,7 @@ function centerVisible(el){
 export function allowedDocument(doc,dialog=null){
   if(!doc?.body||!doc.defaultView||doc.visibilityState==='hidden'||doc.body.classList.contains('wp-switching'))return false
   try{
-    if(doc.location.origin!==location.origin||!/^https?:$/.test(doc.location.protocol))return false
+    if(doc.location.origin!==location.origin||!['http:','https:'].includes(doc.location.protocol))return false
     const route=decodeURIComponent(doc.location.pathname+doc.location.search+doc.location.hash).normalize('NFKC')
     if(/%[\da-f]{2}/i.test(route)||[route,doc.body.dataset.wpApp||''].some(path=>privateRoute.test(path)||privatePath.test(path)))return false
     const frame=doc.defaultView.frameElement

@@ -6,8 +6,9 @@ import {mountEditor} from './bee-office-channel.js'
 // Only native editor sessions have a verified document type and editor frame.
 export function contentEditor(file,owner){
   if(typeof owner?.documentAccess!=='function'||!file?.frame)return null
-  if(file.type==='word'&&/\.docx$/i.test(file.name))return 'word'
-  if(file.type==='slide'&&/\.pptx$/i.test(file.name))return 'powerpoint'
+  const suffix=typeof file.name==='string'?file.name.slice(-5).toLowerCase():''
+  if(file.type==='word'&&suffix==='.docx')return 'word'
+  if(file.type==='slide'&&suffix==='.pptx')return 'powerpoint'
   return null
 }
 

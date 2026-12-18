@@ -115,6 +115,7 @@ export function formula(value,target,options){
 export function cellValue(raw,at,options){
   if(typeof raw==='boolean')return raw?'TRUE':'FALSE'
   if(typeof raw==='number'&&Number.isFinite(raw))return String(raw)
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- A single character class on at most 500 code units.
   if(typeof raw!=='string'||raw.length>500||/[\p{C}\u2028\u2029@]/u.test(raw))return
   const text=raw.trim()
   if(text.startsWith('='))return formula(text,at,options)

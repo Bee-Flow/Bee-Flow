@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {t} from '../i18n.js'
+import {editorText as plain} from './bee-editor-text.js'
 
 // Never serialise the editor, a task object, a description, an identifier or
 // text currently being composed. Read only visible, unchanged display values.
-const privateText=/[<>@\p{Cc}\p{Cf}\u2028\u2029]|:\/\/|\b(?:www\.|tel:|data:|mailto:|javascript:|password|wachtwoord|bearer|token|secret|api[ _-]?key|authorization|access[ _-]?key|private[ _-]?key|otp\b|pincode|2fa\b)|\b(?:sk[-_]|ghp_|AKIA)[a-zA-Z0-9_-]{12,}|\b[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}\b|[a-zA-Z0-9_-]{48,}/iu
-const plain=(text,max=100)=>typeof text==='string'&&text.trim()&&text.length<=max&&!privateText.test(text)?text.trim():''
 const field=(root,key)=>root.querySelector('[data-wt-field="'+key+'"]')
 
 function shown(el){

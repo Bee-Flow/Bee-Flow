@@ -13,16 +13,19 @@ import {dialogSurface,genericPage,genericSurface} from './bee-generic.js'
 
 // Never serialise a complete DOM node, API response or document URL. The
 // preview and the envelope for the Hub are built from the same bounded values.
-const unsafe=/(?:[a-z][a-z0-9+.-]*:\/\/|\b(?:www\.|mailto:|data:|javascript:|blob:|file:|tel:)|(?:^|\s)\/\/|<\/?[a-z!][^>]*>|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+|\b(?:password|wachtwoord|bearer|api[ _-]?key|token|secret|authorization|access[ _-]?key|private[ _-]?key)\b\s*(?:[:=]|\s+\S)|\b(?:sk[-_]|ghp_|AKIA)[a-zA-Z0-9_-]{12,}|[a-zA-Z0-9_-]{48,})/iu
+const unsafe=/(?::\/\/|\b(?:www\.|mailto:|data:|javascript:|blob:|file:|tel:)|(?:^|\s)\/\/|<\/?[a-z!][^>]*>|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+|\b(?:password|wachtwoord|bearer|api[ _-]?key|token|secret|authorization|access[ _-]?key|private[ _-]?key)\b(?:\s*[:=]|\s+\S)|\b(?:sk[-_]|ghp_|AKIA)[a-zA-Z0-9_-]{12}|[a-zA-Z0-9_-]{48})/iu
 
 function plain(value,max){
-  if(typeof value!=='string')return ''
+  if(typeof value!=='string'||value.length>4096)return ''
   const text=value.replace(/[\p{Cc}\u200b\u202a-\u202e\u2066-\u2069\ufeff\s]+/gu,' ').trim()
   if(!text||unsafe.test(text))return ''
   return text.length<=max?text:text.slice(0,max-1).replace(/[\uD800-\uDBFF]$/,'')+'…'
 }
+function validApplicationId(id){
+  return typeof id==='string'&&id.length>0&&id.length<=64&&!/[^A-Za-z0-9_-]/.test(id)
+}
 export function normalizePage(app,label,source){
-  if(typeof app!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(app)||!plain(label,100)||!Array.isArray(source?.sections))return null
+  if(!validApplicationId(app)||!plain(label,100)||!Array.isArray(source?.sections))return null
   const title=plain(source.title,200)
   const page={app,label:plain(label,100),...(title?{title}:{}),sections:[]}
   let left=10000

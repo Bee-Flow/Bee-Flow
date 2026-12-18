@@ -14,7 +14,8 @@ final class Translations {
 
     public function catalog(): array {
         $language = strtolower(explode('-', str_replace('_', '-', $this->languages->findLanguage()))[0]);
-        if (preg_match('/^[a-z]{2,3}$/D', $language)) {
+        if ($language !== 'nl') {
+            $language = 'en';
             $file = __DIR__ . '/../../translations/' . $language . '.json';
             if (is_file($file) && is_readable($file)) {
                 $messages = json_decode((string)file_get_contents($file), true);

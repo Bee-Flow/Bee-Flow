@@ -25,8 +25,13 @@ const privateUi=[
   '.message--failed','.message--editing','.envelope--draft','.rij--concept',
 ].join(',')
 const forbidden=/\b(?:admin|settings|instellingen|beveiliging|security|privacy|passwords?|wachtwoorden?|wachtwoord|credentials?|log\s*(?:in|out)|sign\s*(?:in|out)|uitloggen|inloggen|authori[zs]e|autoriseren|permissions?|machtigingen|recovery|betaling|pay(?:ment)?|checkout|facturering|token|secret|pincode|verification|verificatie|authenticator|sleutel|[a-z]*key|2fa|mfa|otp)\b/iu
-const privateValue=/(?:[<>@]|[a-z][a-z0-9+.-]*:\/\/|\b(?:www\.|mailto:|data:|javascript:|blob:|file:|tel:)|(?:^|\s)\/\/|[\p{Cc}\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]|\b(?:sk[-_]|ghp_|AKIA)[a-zA-Z0-9_-]{12,}|[A-Za-z0-9_-]{48,})/iu
-const plain=(s,max)=>typeof s==='string'&&s.trim()&&s.length<=max&&!privateValue.test(s)&&!forbidden.test(s.normalize('NFKC'))
+const privateValue=/(?:[<>@]|:\/\/|\b(?:www\.|mailto:|data:|javascript:|blob:|file:|tel:)|(?:^|\s)\/\/|[\p{Cc}\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]|\b(?:sk[-_]|ghp_|AKIA)[a-zA-Z0-9_-]{12}|[A-Za-z0-9_-]{48})/iu
+function plain(s,max){
+  if(typeof s!=='string'||s.length>max||s.length>500||!s.trim())return false
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- Static patterns on at most 500 characters. Variable runs start at a word boundary.
+  const normalized=s.normalize('NFKC')
+  return normalized.length<=max&&!privateValue.test(normalized)&&!forbidden.test(normalized)
+}
 const modalSelector='dialog,[role=dialog],[role=alertdialog],[aria-modal=true]'
 const internal=new Set(['home','planner','tasks','bookings'])
 const readOnlyPage=/^(?:assistant|settings|personal|admin|passwords?|passman|app_api(?:_.*)?|bee_?flow|login|logout|security|oauth2?|auth|authorize|recovery|tokens?|credentials?|twofactor|resetpassword)$/i
@@ -77,9 +82,11 @@ export function canHit(el,permittedDialog=null){
 function sameAppLink(el,pattern,shortcut=false){
   if(!el?.matches('a[href]')||el.download||el.hasAttribute('target')||el.getAttribute('ping'))return false
   try{
-    const url=new URL(el.href)
+    const href=el.href
+    if(typeof href!=='string'||href.length>4096)return false
+    const url=new URL(href)
     return url.origin===location.origin&&!url.username&&!url.password&&!url.search&&
-      (!url.hash||shortcut&&/^#\/(?:mail|agenda|planner|tasks|bookings)$/.test(url.hash))&&pattern.test(url.pathname)
+      (!url.hash||shortcut&&['#/mail','#/agenda','#/planner','#/tasks','#/bookings'].includes(url.hash))&&pattern.test(url.pathname)
   }catch{return false}
 }
 

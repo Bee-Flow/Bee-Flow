@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {beeDraft,beeEntry,beeId} from '../src/bee-text.js'
+import {editorText} from '../src/assistant/bee-editor-text.js'
 import {normalizePage,pageText} from '../src/assistant/bee-page.js'
 
 globalThis.location=new URL('https://cloud.example.test/nc/index.php/apps/onespace/')
@@ -57,4 +58,14 @@ test('The page contains only approved fields and sanitised, bounded plain string
   assert.ok(largest.sections.every(s=>s.items.length<=25&&s.items.every(line=>line.length<=400&&line.isWellFormed())))
   const text=pageText(largest)
   assert.ok(text.length<=7700&&text.isWellFormed())
+})
+
+test('Planner and My tasks share the same bounded text checks',()=>{
+  assert.equal(editorText('  Week 01  '),'Week 01')
+  for(const sample of ['Ｔｏｋｅｎ 1234','Ｃｏｄｅ＠ｅｘａｍｐｌｅ','otp 5555','password = 1','a'.repeat(48),' '.repeat(501)]) {
+    assert.equal(editorText(sample,500),'')
+  }
+  assert.equal(editorText('ﬀ'.repeat(10),12),'')
+  assert.equal(editorText('a '.repeat(300),Infinity),'')
+  for(const id of ['','not/an/app','a'.repeat(65),'\n','é',null,{}])assert.equal(normalizePage(id,'Test',{sections:[]}),null)
 })

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {t} from '../i18n.js'
+import {editorText as plain} from './bee-editor-text.js'
 
 const field=(root,key)=>root.querySelector('[data-pl-field="'+key+'"]')
-function plain(text,max=100){
-  return typeof text==='string'&&text.length<=max&&!/[<>@\p{Cc}\p{Cf}]|:\/\/|\b(?:www\.|tel:|data:|mailto:|javascript:|password|wachtwoord|bearer|token|secret|api[ _-]?key|authorization|access[ _-]?key|private[ _-]?key)|\b[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}\b|[a-zA-Z0-9_-]{48,}/iu.test(text)?text.trim():''
-}
 function visible(el){
   if(!el?.isConnected||el.closest('[inert],[hidden],[aria-hidden=true],[data-no-share],[data-private],[data-sensitive]'))return false
   const doc=el.ownerDocument,rect=el.getBoundingClientRect()

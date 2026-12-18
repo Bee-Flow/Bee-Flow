@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // User input is data only. Check both raw values and decoded JSON strings,
 // including strings assembled across Word's formatting runs.
-const unsafe=/(?:[<>@]|\/\/|\\\\|\b(?:www\.|https?:|ftps?:|mailto:|data:|javascript:|vbscript:|blob:|file:|tel:)|[\p{C}\u2028\u2029]|\b(?:password|wachtwoord|bearer|api[ _-]?key|token|secret|authorization|access[ _-]?key|private[ _-]?key)\b|\b(?:sk[-_]|ghp_|AKIA)[a-zA-Z0-9_-]{12,}|[A-Za-z0-9_-]{48,})/iu
-export const safeText=(s,max=500)=>typeof s==='string'&&s.length<=max&&!unsafe.test(s.normalize('NFKC'))
+const unsafe=/(?:[<>@]|\/\/|\\\\|\b(?:www\.|https?:|ftps?:|mailto:|data:|javascript:|vbscript:|blob:|file:|tel:)|[\p{C}\u2028\u2029]|\b(?:password|wachtwoord|bearer|api[ _-]?key|token|secret|authorization|access[ _-]?key|private[ _-]?key)\b|\b(?:sk[-_]|ghp_|AKIA)[a-zA-Z0-9_-]{12}|[A-Za-z0-9_-]{48})/iu
+export function safeText(value,max=500){
+  if(typeof value!=='string'||value.length>max||value.length>65536)return false
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- Fixed-width token checks on at most 65536 code units after normalization.
+  const normalized=value.normalize('NFKC')
+  return normalized.length<=max&&normalized.length<=65536&&!unsafe.test(normalized)
+}
 export const knownStyle=s=>typeof s==='string'&&/^(?:Normal|Title|Subtitle|Heading [1-9])$/.test(s)
 const text=s=>safeText(s)&&!!s.trim()
 const block=ref=>typeof ref==='string'&&/^[PT][1-9]\d{0,6}$/.test(ref)

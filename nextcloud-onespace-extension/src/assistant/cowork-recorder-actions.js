@@ -33,6 +33,7 @@ const clean=s=>s.normalize('NFKC').replace(/\s+/gu,' ').trim()
 // Never derive a name from a path, selector, id, form value, selected option,
 // placeholder, document title or arbitrary page text. Only complete labels.
 function safeName(raw,file=false){
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- A single character class on at most 80 code units.
   if(typeof raw!=='string'||raw.length>80||/[\p{C}\u2028\u2029]/u.test(raw))return ''
   const name=clean(raw)
   const base=file?name.replace(/\.(?:pdf|md|txt|docx?|xlsx?|pptx?|od[stpg]|csv|rtf|json|xml|zip|ics|vcf|jpe?g|png|gif|webp|svg|mp[34])$/i,''):name

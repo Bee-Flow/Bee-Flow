@@ -3,7 +3,14 @@ import {t} from '../i18n.js'
 
 const roots={home:'#onespace-home',planner:'#wp-planner',tasks:'#wp-tasks',bookings:'#wp-bookings'}
 const excluded='form,dialog,[hidden],[inert],[aria-hidden=true],[aria-disabled=true],[contenteditable],.pl-poker,.wt-editor,.bk-editor,.bk-invite,.wp-bee'
-const forbidden=/[\p{Cc}<>@\u200b-\u200f\u202a-\u202e\u2066-\u2069]|:\/\/|\b(?:www\.|mailto:|data:|javascript:|password|wachtwoord|bearer|secret|token|api[ _-]?key)|\b[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}\b|[\w-]{40,}/iu
+const forbidden=/[\p{Cc}<>@\u200b-\u200f\u202a-\u202e\u2066-\u2069]|:\/\/|\b(?:www\.|mailto:|data:|javascript:|password|wachtwoord|bearer|secret|token|api[ _-]?key)|\b[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}\b|[\w-]{40}/iu
+
+function safeLabel(value,limit){
+  if(typeof value!=='string'||value.length>limit||value.length>512||!value.trim())return false
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- Fixed-width patterns on at most 512 code units after normalization.
+  const normalized=value.normalize('NFKC')
+  return normalized.length<=limit&&normalized.length<=512&&!forbidden.test(normalized)
+}
 
 // A file action may only follow a local OneSpace file link. The identifier
 // stays in the approval binding and never appears in the proposed action.
@@ -36,8 +43,9 @@ export function internalActions({app,doc,flow},{add,read,first,visible,search}){
     return box.width>0&&box.height>0&&box.bottom>0&&box.top<innerHeight&&box.right>0&&box.left<innerWidth
   }
   const title=(el,selector)=>{
+    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- A single anchored run of digits after the 512-character label check.
     const text=selector?first(el,selector):read(el)
-    return text&&!forbidden.test(text)&&!/^#?\d+$/.test(text)?text:''
+    return safeLabel(text,512)&&!/^#?\d+$/.test(text)?text:''
   }
   const clipped=el=>!el||el.clientWidth>0&&el.scrollWidth>el.clientWidth+1
   function fullName(el,selector){
@@ -45,7 +53,7 @@ export function internalActions({app,doc,flow},{add,read,first,visible,search}){
     return clipped(target)?'':title(target)
   }
   function offer(el,label,options={}){
-    if(!label||label.length>100||forbidden.test(label)||!ready(el))return
+    if(!safeLabel(label,100)||!ready(el))return
     // Identical labels for distinct targets are ambiguous in an approval.
     if(candidates.has(label)){
       const previous=candidates.get(label)
@@ -62,7 +70,7 @@ export function internalActions({app,doc,flow},{add,read,first,visible,search}){
       kind:limit?'fill':'activate',mutation:true,binding,
       async run(value,signal){
         if(used||!live(el)||doc.querySelector('dialog[open]')||el.onespaceAction!==command)return false
-        if(limit&&(typeof value!=='string'||!value.trim()||value.length>limit||forbidden.test(value)))return false
+        if(limit&&!safeLabel(value,limit))return false
         used=true
         try{return await command(limit?value.trim():undefined,{flow,signal})===true}catch{return false}
       },

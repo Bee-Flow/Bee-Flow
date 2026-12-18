@@ -9,12 +9,15 @@ import {isExcel,mountExcel} from './bee-excel.js'
 const sessions=new WeakMap()
 const controls=new WeakMap()
 const editors={word:'documenteditor',slide:'presentationeditor',cell:'spreadsheeteditor'}
-const unsafe=/(?:[<>@]|[a-z][a-z0-9+.-]*:\/\/|\b(?:www\.|mailto:|data:|javascript:|blob:|file:|tel:)|(?:^|\s)\/\/|[\p{Cf}\u2028\u2029\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]|\b(?:password|wachtwoord|bearer|api[ _-]?key|token|secret|authorization|access[ _-]?key|private[ _-]?key)\b\s*(?:[:=]|\s+\S)|\b(?:sk[-_]|ghp_|AKIA)[a-zA-Z0-9_-]{12,}|[a-zA-Z0-9_-]{48,})/iu
+const unsafe=/(?:[<>@]|:\/\/|\b(?:www\.|mailto:|data:|javascript:|blob:|file:|tel:)|(?:^|\s)\/\/|[\p{Cf}\u2028\u2029\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]|\b(?:password|wachtwoord|bearer|api[ _-]?key|token|secret|authorization|access[ _-]?key|private[ _-]?key)\b(?:\s*[:=]|\s+\S)|\b(?:sk[-_]|ghp_|AKIA)[a-zA-Z0-9_-]{12}|[a-zA-Z0-9_-]{48})/iu
 let sequence=0
 
 function plain(text,max,sheet=false){
-  return typeof text==='string'&&text.length<=max&&text.trim()&&
-    !unsafe.test(text.normalize('NFKC'))&&(!sheet||!/(?:^\s*[+\-@]|[=\r\n\t])/u.test(text.normalize('NFKC')))
+  if(typeof text!=='string'||text.length>max||text.length>3000||!text.trim())return false
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- Static tokens and a single whitespace run per branch. Selection is capped at 3000.
+  const normalized=text.normalize('NFKC')
+  if(normalized.length>max||unsafe.test(normalized))return false
+  return !sheet||!/(?:^\s*[+\-@]|[=\r\n\t])/u.test(normalized)
 }
 
 function shown(frame){

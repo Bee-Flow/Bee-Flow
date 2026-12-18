@@ -29,7 +29,11 @@ def require(test, message):
 
 
 def validate_tree():
-    xml = ElementTree.parse(APP / 'appinfo/info.xml')
+    # Allow only the small, plain UTF-8 manifest in this source tree.
+    with (APP / 'appinfo/info.xml').open('rb') as manifest:
+        raw = manifest.read(32769)
+    require(len(raw) <= 32768 and b'<!' not in raw and b'\x00' not in raw, 'Disallowed XML declarations or size')
+    xml = ElementTree.fromstring(raw.decode('utf-8'))
     lock = json.loads(Path('package-lock.json').read_text())
     version = json.loads(Path('package.json').read_text())['version']
     require(xml.findtext('id') == APP.name and version and

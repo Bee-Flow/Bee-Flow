@@ -4,9 +4,9 @@ import {blockAt,cellAt,paragraph,refAt,styleName,visibleTable} from './document.
 function snippet(text,max,match=0){
   if(text.length<=max)return text
   let start=Math.min(Math.max(0,match-60),text.length-(max-2))
-  if(/[\uDC00-\uDFFF]/.test(text[start]))start--
+  if((text.charCodeAt(start)&0xfc00)===0xdc00)start--
   let end=Math.min(text.length,start+max-2)
-  if(/[\uD800-\uDBFF]/.test(text[end-1]))end--
+  if((text.charCodeAt(end-1)&0xfc00)===0xd800)end--
   return (start?'…':'')+text.slice(start,end)+(end<text.length?'…':'')
 }
 function details(p){

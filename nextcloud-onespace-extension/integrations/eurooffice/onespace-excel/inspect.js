@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {columnName,rectangle} from './operations.js'
 
-const confidential=/(?:[<>@]|[a-z][a-z0-9+.-]*:\/\/|\b(?:www\.|mailto:|data:|javascript:|blob:|file:|tel:)|(?:^|\s)\/\/|[\p{C}\u2028\u2029]|\b(?:password|wachtwoord|bearer|api[ _-]?key|token|secret|authorization|access[ _-]?key|private[ _-]?key)\b|\b(?:sk[-_]|ghp_|AKIA)[a-zA-Z0-9_-]{12,}|[A-Za-z0-9_-]{48,})/iu
-export const safeText=(text,max=160)=>typeof text==='string'&&text.length<=max&&!confidential.test(text.normalize('NFKC'))
+const confidential=/(?:[<>@]|:\/\/|\b(?:www\.|mailto:|data:|javascript:|blob:|file:|tel:)|(?:^|\s)\/\/|[\p{C}\u2028\u2029]|\b(?:password|wachtwoord|bearer|api[ _-]?key|token|secret|authorization|access[ _-]?key|private[ _-]?key)\b|\b(?:sk[-_]|ghp_|AKIA)[a-zA-Z0-9_-]{12}|[A-Za-z0-9_-]{48})/iu
+export function safeText(value,max=160){
+  if(typeof value!=='string'||value.length>max||value.length>500)return false
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- Fixed-width token checks on at most 500 code units after normalization.
+  const normalized=value.normalize('NFKC')
+  return normalized.length<=max&&normalized.length<=500&&!confidential.test(normalized)
+}
 export const sheetName=name=>safeText(name,31)&&!!name.trim()&&name===name.trim()&&!/[\[\]:*?/\\]|^'|'$/.test(name)
 export const visibleSheets=api=>api.GetSheets().filter(s=>s.GetVisible()&&sheetName(s.GetName()))
 

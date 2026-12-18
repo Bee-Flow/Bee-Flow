@@ -31,6 +31,8 @@ with tempfile.TemporaryDirectory() as work:
     lock = json.loads((root / 'package-lock.json').read_text())
     lock['packages']['']['version'] = '0.0.0'
     changes = [
+        ('onespace_beeflow/appinfo/info.xml', '<!DOCTYPE info><info/>', 'Disallowed XML'),
+        ('onespace_beeflow/appinfo/info.xml', ' ' * 32769, 'Disallowed XML'),
         ('onespace_beeflow.tar.gz.sha256', 'x', 'TAR checksum'),
         ('package-lock.json', json.dumps(lock), 'versions'),
         ('onespace_beeflow/js/assistant.js', 'stale', 'onespace_beeflow/js/assistant.js'),

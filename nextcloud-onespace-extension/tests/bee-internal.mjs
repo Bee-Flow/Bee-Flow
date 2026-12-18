@@ -49,7 +49,7 @@ try{
     if(url.origin!==new URL(start).origin)return route.abort()
     if(url.pathname==='/state.js')return route.fulfill({contentType:'text/javascript',body:'export const loadState=(app,key,fallback)=>fallback'})
     const source=url.pathname==='/vue.js'?'../node_modules/vue/dist/vue.esm-browser.prod.js':
-      /^\/(?:bee-(?:controls|native|generic|internal|fields|calendar|calendar-time|teams|screen|editor|card-editor|task-editor|viewer|office|excel|office-channel|office-content|universal)|i18n)\.js$/.test(url.pathname)?(url.pathname.startsWith('/bee-')?'../src/assistant':'../src')+url.pathname:''
+      /^\/(?:bee-(?:controls|native|generic|internal|fields|calendar|calendar-time|teams|screen|editor|editor-text|card-editor|task-editor|viewer|office|excel|office-channel|office-content|universal)|i18n)\.js$/.test(url.pathname)?(url.pathname.startsWith('/bee-')?'../src/assistant':'../src')+url.pathname:''
     if(!source)return route.abort()
     return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL(source,import.meta.url))})
   })
