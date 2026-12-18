@@ -301,6 +301,23 @@ test('a GET http_request without a mock is error needs_mock; with a mock it answ
     assert.equal(executed.length, 0);
 });
 
+test('message previews use fixtures and never count as file writes or open a mailbox', async () => {
+    const preview = { kind: 'file_intake', connectorId: 'inbox', threadKey: { kind: 'static', value: 'thread' },
+        messageOnly: true, messageRecordId: { kind: 'static', value: 'row' }, resultVar: 'preview' };
+    setActions({
+        act_preview: { kind: 'sequence', steps: [preview] },
+        act_read: { kind: 'sequence', steps: [{ kind: 'call_action', actionId: 'act_preview' }, { ...preview, messageOnly: false, resultVar: 'filing' }] },
+    });
+    await save({ actionId: 'act_preview', name: 'no fixture', expect: [{ path: 'wouldWrite.count', op: 'is', value: 0 }] });
+    await save({ actionId: 'act_read', name: 'one fixture and one filing',
+        mock: { 'steps[0].call.steps[0]': { message: { id: 'row', files: [] } } },
+        expect: [{ path: 'wouldWrite.count', op: 'is', value: 1 }, { path: 'vars.preview.message.id', op: 'is', value: 'row' }],
+    });
+    const run = await runAll();
+    assert.equal(run.summary.passed, 2, JSON.stringify(run.tests));
+    assert.equal(executed.length, 0);
+});
+
 test('mail, record writes and automations are recorded in sent, wouldWrite and effects, never done', async () => {
     setActions({ act_close: { kind: 'sequence', steps: [
         { kind: 'send_email', to: { kind: 'static', value: 'desk@example.test' }, subject: { kind: 'static', value: 'Closed' }, body: { kind: 'static', value: 'Done' } },

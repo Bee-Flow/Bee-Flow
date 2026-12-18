@@ -145,6 +145,17 @@ function mockKb(answer: unknown): StepResult {
 type MockOpts = { prompt?: string; helpers?: MockHelpers; attempt?: number };
 const asIs = (_step: Obj, answer: unknown): StepResult => ({ ok: true, result: answer ?? null });
 
+/** Filing remains a captured write. Only a scoped, read-only message preview can take a fixture. */
+export function messagePreview(step: Obj): boolean {
+    return step.kind === 'file_intake' && step.messageOnly === true && isObject(step.messageRecordId) && step.writeTo === undefined;
+}
+
+function mockMessage(answer: unknown): StepResult {
+    return isObject(answer) && isObject(answer.message) && Array.isArray(answer.message.files)
+        ? { ok: true, result: answer }
+        : { ok: false, error: 'A message preview mock needs a message with a files array.' };
+}
+
 /** The answer of each mockable kind, as the step result the real step would give. */
 const MOCKERS: Record<string, (step: Obj, answer: unknown, opts: MockOpts) => StepResult> = {
     ai_generate: (step, answer, opts) => mockGenerate(step, answer, opts.prompt, opts.helpers ?? defaultMockHelpers()),
@@ -192,6 +203,7 @@ export function mockStepResult(step: Obj, answer: unknown, opts: MockOpts = {}):
         return mockStepResult(step, list[at], { ...opts, attempt: 1 });
     }
     if (isObject(answer) && Object.hasOwn(answer, '$error')) return mockedError(answer);
+    if (messagePreview(step)) return mockMessage(answer);
     if (step.kind === 'ai_generate' && step.sourceBatches === true) return mockPlan(step, answer);
     const mocker = Object.hasOwn(MOCKERS, String(step.kind)) ? MOCKERS[String(step.kind)] : null;
     if (!mocker) return { ok: false, error: `${String(step.kind)} cannot be mocked` };
@@ -209,7 +221,7 @@ export type CallOpts = { resolveCallee?: (id: string) => Obj | null; rootId?: st
 /** The walker paths of `action` a mock may name (AI and read steps), called actions included. */
 export function mockablePaths(action: unknown, opts: CallOpts = {}): StepPath[] {
     const kinds = opts.kinds ?? MOCKABLE_KINDS;
-    return stepPaths(action, opts).filter((p) => kinds.includes(p.kind));
+    return stepPaths(action, { ...opts, include: (step) => kinds.includes(String(step.kind)) || messagePreview(step) });
 }
 
 function listPaths(paths: StepPath[]): string {

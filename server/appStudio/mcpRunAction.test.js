@@ -67,6 +67,19 @@ beforeEach(() => {
 
 // ── Who ─────────────────────────────────────────────────────────────────────
 
+test('a dry run reads a message fixture only and skips a missing one without reaching the executor', async () => {
+    const step = { kind: 'file_intake', messageRecordId: { kind: 'static', value: 'row' }, messageOnly: true, resultVar: 'input' };
+    const action = { kind: 'sequence', steps: [step] };
+    const missing = await run(action);
+    assert.equal(missing.steps[0].status, 'skipped');
+    const mock = { 'steps[0]': { message: { id: 'row', files: [] } } };
+    const result = await run(action, { mock });
+    assert.equal(result.mocked, 1);
+    assert.equal(result.steps[0].result.message.id, 'row');
+    assert.deepEqual(kindsRun(), []);
+    assert.equal(budgetCalls, 0);
+});
+
 test('an editor who is not the owner is refused, and nothing runs or is charged', async () => {
     const out = await run({ kind: 'sequence', steps: [{ kind: 'ai_generate' }] }, {}, EDITOR);
     assert.match(out.error, /only available to the owner/);

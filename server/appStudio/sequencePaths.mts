@@ -38,6 +38,7 @@ export function ordinalMap(action: unknown): Map<object, number> {
 
 type PathWalk = {
     ordinals: Map<object, number>; out: StepPath[]; chain: string[]; ownerActionId?: string;
+    include?: (step: Obj) => boolean;
     resolveCallee?: (id: string) => Obj | null;
 };
 
@@ -54,7 +55,7 @@ function collectPaths(pw: PathWalk, list: unknown[], base: string, depth: number
     list.forEach((step, i) => {
         if (!isObject(step)) return;
         const path = `${base}[${i}]`;
-        pw.out.push({
+        if (!pw.include || pw.include(step)) pw.out.push({
             path, kind: typeof step.kind === 'string' ? step.kind : '(invalid)', ordinal: pw.ordinals.get(step) ?? null,
             ...(pw.ownerActionId ? { ownerActionId: pw.ownerActionId } : {}),
         });
@@ -71,11 +72,12 @@ function collectPaths(pw: PathWalk, list: unknown[], base: string, depth: number
  * With `opts.resolveCallee` the steps of called actions are listed too (`….call.steps[i]`,
  * ordinals relative to the callee, `ownerActionId` set), as far as the walk would go
  * (no cycle, at most MAX_CALL_DEPTH calls). `opts.rootId` names the action itself, so a
- * call back into it is not followed.
+ * call back into it is not followed. An optional filter selects paths without
+ * pruning the children of steps that it excludes.
  */
-export function stepPaths(action: unknown, opts: { resolveCallee?: (id: string) => Obj | null; rootId?: string } = {}): StepPath[] {
+export function stepPaths(action: unknown, opts: Pick<PathWalk, 'resolveCallee' | 'include'> & { rootId?: string } = {}): StepPath[] {
     const out: StepPath[] = [];
     const { list, base } = topOf(action);
-    collectPaths({ ordinals: ordinalMap(action), out, chain: opts.rootId ? [opts.rootId] : [''], resolveCallee: opts.resolveCallee }, list, base, 1);
+    collectPaths({ ordinals: ordinalMap(action), out, chain: opts.rootId ? [opts.rootId] : [''], resolveCallee: opts.resolveCallee, include: opts.include }, list, base, 1);
     return out;
 }

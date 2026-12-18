@@ -6,17 +6,14 @@
  */
 
 import {
-    MAX_LOOP_ITERATIONS, MAX_REPORT_STEPS, RECORD_WRITES,
+    MAX_LOOP_ITERATIONS, MAX_REPORT_STEPS, RECORD_WRITES, type Obj, type RunLimits, type RunScope, type Step,
     decideStep, isObject, limitText, retryAfterSecs, short, testAnswerOf,
 } from './mcpRunActionPolicy.mts';
-import type { Obj, RunLimits, RunScope, Step } from './mcpRunActionPolicy.mts';
 import type { Decision, StepEndEvent, StepEvent, StepResult, WalkHost, WalkState } from './sequenceWalk.mts';
-import { BindingRefusal, resolveRunBinding } from './runBindings.mts';
-import type { ReadData } from './runBindings.mts';
-import { defaultMockOf, mockStepResult } from './appTests/mockStep.mts';
+import { BindingRefusal, resolveRunBinding, type ReadData } from './runBindings.mts';
+import { defaultMockOf, messagePreview, mockStepResult, type MockHelpers } from './appTests/mockStep.mts';
 import { ownAction } from './actionCalls.mts';
 import { guardAllows } from './actionExecutor/stepGuard.mts';
-import type { MockHelpers } from './appTests/mockStep.mts';
 import { isLocalAnalysis } from './analytics/values.mts';
 import { reportOf, type StepReport } from './mcpRunReport.mts';
 import { webSearchOn } from './aiWebSearch.mts';
@@ -358,6 +355,9 @@ export function hostFor(run: Run): WalkHost {
             const ctx = ctxFor(run, w);
             // since 3: a guard the server would check first (actionExecutor/stepGuard.mts). False: reported as skipped, never simulated or run.
             if (step.guard !== undefined && !guardAllows(step, deps.buildScope(ctx))) return { run: false, status: 'skipped', reason: 'guard: its formula is false here, so the server skips this step', code: 'skip_guard' };
+            if ((opts.test || opts.dryRun) && messagePreview(step)) return Object.hasOwn(opts.mock, f.path)
+                ? { run: true, step }
+                : { run: false, status: 'skipped', reason: 'Supply a mock to preview a message in a test.', code: 'skip_message_preview' };
             if (opts.test) return decideTest(run, step, f, ctx);
             const wouldSend = kind === 'send_email' ? wouldSendOf(run, step, ctx) : undefined;
             const wouldWrite = opts.dryRun && RECORD_WRITES.includes(kind) ? await wouldWriteFor(run, step, ctx) : undefined;

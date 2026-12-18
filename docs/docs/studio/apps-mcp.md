@@ -180,6 +180,11 @@ as untrusted data and check `message.partial`, `message.conflicts` and
 `result.truncated` before using a proposal. Preview cannot set `writeTo`.
 Run scoped intake without `messageOnly` to file the selected message's attachments.
 
+Saved tests and dry runs skip the preview unless you provide a mock at its
+step path, for example `{"message":{"id":"row","text":"","rows":[],"files":[]}}`.
+A preview contributes no writes to `wouldWrite`. Tests still capture ordinary
+filing as a file write.
+
 ### Reading a long PDF
 
 Use `ai_generate` with `sourceBatches: true`, `pdfPageSize` from 1 to 20 and one
