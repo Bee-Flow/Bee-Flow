@@ -16,7 +16,7 @@ import NodeErrorBoundary, { nodeSignature } from './nodeError';
 import { evalBoolFlag, evalVisibility } from './nodeVisibility';
 import { resolveBinding } from './resolveBinding';
 import { RuntimeProvider, ScopeProvider, DEFAULT_RUNTIME, buildScope, rowKey, useRuntime, type ExpressionScope, type RuntimeValue } from './RuntimeContext';
-import { resolveNodeStyle } from './styleResolver';
+import { isFill, resolveNodeStyle } from './styleResolver';
 import { applyStyleWhen } from './conditionalStyle';
 import BackgroundImageLayer from './assets/BackgroundImageLayer';
 import { withAuthorClass } from './appCss';
@@ -192,9 +192,29 @@ function DisabledWrap({ children }: DisabledWrapProps) {
     );
 }
 
-function renderChildren(node: AppNode, scope: ExpressionScope, { actionState, dataState, NodeWrapper, mode }: RenderChildrenOpts) {
+function renderVisibility(node: AppNode, scope: ExpressionScope, role: string | null, mode: string) {
+    if (!node || typeof node !== 'object' || !roleAllows(node, role)) return null;
+    const vis = evalVisibility(node, scope);
+    return vis.hidden && mode !== 'edit' ? null : vis;
+}
+
+const rendersOutsideGrid = (node: AppNode, mode: string) => node.type === 'modal' && mode !== 'edit';
+
+function renderChildren(node: AppNode, scope: ExpressionScope, opts: RenderChildrenOpts) {
     const children = Array.isArray(node.children) ? node.children : null;
     if (!children) return undefined;
+    const { actionState, dataState, NodeWrapper, mode, previewRole, gridCells } = opts;
+
+    // A fill grid needs the cells in actual flow order before it assigns the
+    // grow track. Reuse that visibility decision when rendering each cell.
+    const renderChild = (child: AppNode, childScope: ExpressionScope, key: string) => {
+        const visibility = gridCells ? renderVisibility(child, childScope, previewRole, mode) : undefined;
+        if (visibility === null) return null;
+        if (gridCells && !rendersOutsideGrid(child, mode)) gridCells.push(child);
+        return (
+            <RenderNode key={key} node={child} scope={childScope} NodeWrapper={NodeWrapper} mode={mode} visibility={visibility} />
+        );
+    };
 
     let childBase = scope;
     if (node.type === 'form') {
@@ -215,37 +235,20 @@ function renderChildren(node: AppNode, scope: ExpressionScope, { actionState, da
         return items.flatMap((item, index) => {
             const childScope = { ...childBase, item, index, value: item };
             const row = rowKey(item, index);
-            return children.map((child) => (
-                <RenderNode
-                    key={`${child.id}::${row}`}
-                    node={child}
-                    scope={childScope}
-                    NodeWrapper={NodeWrapper}
-                    mode={mode}
-                />
-            ));
+            return children.map((child) => renderChild(child, childScope, `${child.id}::${row}`));
         });
     }
 
-    return children.map((child) => (
-        <RenderNode key={child.id} node={child} scope={childBase} NodeWrapper={NodeWrapper} mode={mode} />
-    ));
+    return children.map((child) => renderChild(child, childBase, child.id));
 }
 
-function RenderNode({ node, scope, NodeWrapper, mode }: RenderNodeProps) {
+function RenderNode({ node, scope, NodeWrapper, mode, visibility }: RenderNodeProps) {
     const runtime = useRuntime();
-    if (!node || typeof node !== 'object') return null;
-
-    // View-as-role preview (editor only): a node gated away from the active
-    // role is removed from the simulated view entirely — you are looking at
-    // what that role would see. No previewRole → today's behaviour exactly.
-    if (!roleAllows(node, runtime.previewRole as string | null)) return null;
-
     const nodeScope = scope || runtime.scope || DEFAULT_RUNTIME.scope;
-
-    const vis = evalVisibility(node, nodeScope);
+    const previewRole = runtime.previewRole as string | null;
+    const vis = visibility ?? renderVisibility(node, nodeScope, previewRole, mode);
+    if (!vis) return null;
     const hidden = vis.hidden;
-    if (hidden && mode !== 'edit') return null;
 
     const enabled = evalEnabled(node, nodeScope);
     const computedRes = evalComputed(node, nodeScope, {
@@ -268,13 +271,17 @@ function RenderNode({ node, scope, NodeWrapper, mode }: RenderNodeProps) {
         content = <UnknownType type={node.type} />;
     } else {
         const Component = entry.Component as React.ComponentType<NodeProps>;
+        const gridCells: AppNode[] | null = isFill(effectiveNode) && ['tab', 'container', 'card'].includes(node.type) ? [] : null;
         const children = renderChildren(effectiveNode, nodeScope, {
             actionState: runtime.actionState,
             dataState: runtime.dataState,
             NodeWrapper,
             mode,
+            previewRole,
+            gridCells,
         });
-        content = <Component node={effectiveNode}>{children}</Component>;
+        const componentNode = gridCells ? { ...effectiveNode, children: gridCells } : effectiveNode;
+        content = <Component node={componentNode}>{children}</Component>;
     }
     // Schema 3: a hover and focus text on any node (./NodeTooltip.tsx); without one nothing wraps.
     if (typeof node.tooltip === 'string' && node.tooltip) content = <NodeTooltip text={node.tooltip}>{content}</NodeTooltip>;
@@ -285,7 +292,7 @@ function RenderNode({ node, scope, NodeWrapper, mode }: RenderNodeProps) {
     // section hosting one: on the merged work screens that was a visible dead
     // band between the header and the content. Edit mode keeps the cell so the
     // canvas still has a box to select.
-    if (node.type === 'modal' && mode !== 'edit') {
+    if (rendersOutsideGrid(node, mode)) {
         const bare = (
             <NodeErrorBoundary type={node.type} signature={nodeSignature(node)} scope={nodeScope} mode={mode}>
                 {content}

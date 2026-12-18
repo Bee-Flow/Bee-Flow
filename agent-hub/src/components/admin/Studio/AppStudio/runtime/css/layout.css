@@ -186,6 +186,11 @@
         height: auto !important;
         overflow: visible !important;
     }
+    /* A flowing pane has no spare height to give a fill child's inline
+       flex-basis: 0. Start at its content height in both stacked directions. */
+    [data-app-pane] > .app-node {
+        flex-basis: auto !important;
+    }
     /* Every component that honours height:'fill' tags its own root with
        .app-fill, so this one rule unwinds all of them here. Without a shared
        hook each new fill-aware component would need its own selector added
