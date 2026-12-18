@@ -1,0 +1,16 @@
+{
+  "name": "OneSpace PowerPoint",
+  "guid": "asc.{3F16C164-5B9A-427B-98AA-2E089424FF1D}",
+  "version": "1.0.0",
+  "variations": [{
+    "description": "Use the active presentation in OneSpace",
+    "type": "system",
+    "isSystem": true,
+    "isVisual": false,
+    "EditorsSupport": ["slide"],
+    "url": "index.html",
+    "isViewer": true,
+    "initDataType": "none",
+    "buttons": []
+  }]
+}

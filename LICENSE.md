@@ -12,6 +12,7 @@ The full text of that license is in [server/LICENSE.md](server/LICENSE.md) (iden
 | [agent-hub/](agent-hub/) | Sustainable Use License v1.0 | Frontend SPA, distributed alongside the server. |
 | [desktop/](desktop/) | Sustainable Use License v1.0 | Desktop client (Linux, macOS, Windows); a shell around the frontend SPA. |
 | [mobile/](mobile/) | Sustainable Use License v1.0 | Android client, distributed as an APK. |
+| [nextcloud-onespace-extension/](nextcloud-onespace-extension/) | AGPL-3.0-or-later | Optional panel for OneSpace. Distributed independently of the Bee Flow service. |
 | [nextcloud-connector/](nextcloud-connector/) | AGPL-3.0-or-later | Required by the Nextcloud App Store for ExApps. The connector is a separate program that communicates with `server/` over HTTP/JWT only — see [NOTICE.md](NOTICE.md) for the AGPL-isolation argument. |
 | [components/](components/) | Sustainable Use License v1.0 | n8n-compatible component nodes shipped by Bee Flow. |
 | [guard-service/](guard-service/), [classify-service/](classify-service/) | Sustainable Use License v1.0 | Optional Python sidecar services. |

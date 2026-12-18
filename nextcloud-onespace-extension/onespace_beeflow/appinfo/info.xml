@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+  <id>onespace_beeflow</id>
+  <name>Bee Flow for OneSpace</name>
+  <summary>Connect the Bee Flow assistant to your OneSpace workspace</summary>
+  <description>Adds the Bee Flow panel, page sharing, Cowork recording and document actions to OneSpace. Requires OneSpace 2.6 or newer and access to the Bee Flow app through Nextcloud AppAPI.</description>
+  <version>1.2.0</version>
+  <licence>AGPL-3.0-or-later</licence>
+  <author>Bee Flow B.V.</author>
+  <namespace>OneSpaceBeeFlow</namespace>
+  <category>integration</category>
+  <website>https://github.com/Bee-Flow/Bee-Flow/tree/main/nextcloud-onespace-extension</website>
+  <bugs>https://github.com/Bee-Flow/Bee-Flow/issues</bugs>
+  <repository type="git">https://github.com/Bee-Flow/Bee-Flow.git</repository>
+  <dependencies>
+    <nextcloud min-version="35" max-version="35"/>
+  </dependencies>
+</info>

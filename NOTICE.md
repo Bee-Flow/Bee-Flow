@@ -16,7 +16,11 @@ This `NOTICE.md` records statements that distributors are required or strongly a
 
 ---
 
-## 2. AGPL component — Nextcloud connector
+## 2. Nextcloud components
+
+The [optional OneSpace extension](nextcloud-onespace-extension/) is a separate Nextcloud app licensed under [AGPL-3.0-or-later](nextcloud-onespace-extension/LICENSE). It registers a panel through OneSpace and uses the existing Bee Flow AppAPI entry. It ships independently of the connector and server.
+
+### Nextcloud connector
 
 The directory [nextcloud-connector/](nextcloud-connector/) is licensed under the **GNU Affero General Public License, version 3 or later** (AGPL-3.0-or-later). Its license text is in [nextcloud-connector/LICENSE](nextcloud-connector/LICENSE). The AGPL is required by the Nextcloud App Store for ExApps and is intentional and bounded.
 

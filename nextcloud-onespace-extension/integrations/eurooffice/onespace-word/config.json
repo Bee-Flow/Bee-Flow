@@ -1,0 +1,16 @@
+{
+  "name": "OneSpace Word",
+  "guid": "asc.{F75CA750-BD24-4E51-A216-073451B3640C}",
+  "version": "1.0.0",
+  "variations": [{
+    "description": "Use the active document in OneSpace",
+    "type": "system",
+    "isSystem": true,
+    "isVisual": false,
+    "EditorsSupport": ["word"],
+    "url": "index.html",
+    "isViewer": true,
+    "initDataType": "none",
+    "buttons": []
+  }]
+}

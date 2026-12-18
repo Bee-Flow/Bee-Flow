@@ -1,0 +1,29 @@
+{
+  "name": "nextcloud-onespace-beeflow",
+  "version": "1.2.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "test": "bash tests/offline.sh",
+    "test:cowork": "node tests/cowork-hub.mjs",
+    "test:calendar": "bash tests/extension-calendar.sh",
+    "test:host": "node tests/assistant-load.mjs && node tests/bee-task-editor.mjs && node tests/bee-planner-editor.mjs",
+    "test:packages": "python3 tests/package-validation.py && node --test tests/signature.mjs",
+    "test:install": "bash tests/extension-install.sh",
+    "build": "vite build",
+    "pakket": "bash scripts/pakket.sh",
+    "i18n": "node scripts/i18n.mjs",
+    "package": "bash scripts/pakket.sh"
+  },
+  "devDependencies": {
+    "@babel/parser": "^7.29.19",
+    "@nextcloud/auth": "^2.6.0",
+    "@nextcloud/initial-state": "^3.0.0",
+    "@nextcloud/router": "^3.2.0",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "playwright": "1.65.0",
+    "vite": "^7.3.8",
+    "vue": "^3.5.47"
+  },
+  "type": "module"
+}
