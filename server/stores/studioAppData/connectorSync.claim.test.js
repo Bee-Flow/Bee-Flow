@@ -47,6 +47,28 @@ test('a claim answers a token of its own; the state the API shows carries none',
     assert.equal((await sync.listSyncStates('app-1'))[0].claimToken, undefined);
 });
 
+test('only a successful holder advances private thread progress and resetting clears it', async () => {
+    const old = await claim();
+    await age(LEASE_MINUTES + 1);
+    const holder = await claim();
+    const threadProgress = { offset: 25, startedAt: holder.startedAt };
+    await sync.finishSync('app-1', 'conn-1', { status: 'ok', claimToken: holder.claimToken, threadProgress });
+    const other = { offset: 50, startedAt: old.startedAt };
+    assert.equal(await sync.finishSync('app-1', 'conn-1', {
+        status: 'ok', claimToken: old.claimToken, threadProgress: other,
+    }), null);
+    assert.equal((await sync.getSyncState('app-1', 'conn-1')).threadProgress, undefined);
+    const current = await claim();
+    assert.deepEqual(current.threadProgress, threadProgress);
+    assert.equal(current.watermark, null);
+    await sync.finishSync('app-1', 'conn-1', { status: 'error', claimToken: current.claimToken, threadProgress: other });
+    const retry = await claim();
+    assert.deepEqual(retry.threadProgress, threadProgress);
+    await sync.finishSync('app-1', 'conn-1', { status: 'ok', claimToken: retry.claimToken });
+    await sync.resetSyncStates('app-1', 'owner-1', ['conn-1']);
+    assert.equal((await claim()).threadProgress, null);
+});
+
 test('a long running sync keeps its claim past the lease while it beats', async () => {
     const mine = await claim();
     // Forty minutes of import, a beat every ten: never once claimable by another worker.

@@ -35,6 +35,7 @@ stub('../../utils/emailProviderClients', {
                 list: async (p) => { gmailListCalls.push(p); return gmailListResult; },
                 get: async (p) => { gmailGetCalls.push(p); return gmailGetResult; },
             },
+            threads: { get: async () => gmailListResult },
         },
     }),
     graphFetchFromTokens: async (_t, _r, path) => {
@@ -405,6 +406,24 @@ test('graph list follows @odata.nextLink verbatim', async () => {
     graphPaths = [];
     await fetchLayer.listMessages({ provider: 'outlook', tokens: TOKENS, mailbox: PERSONAL, pageToken: first.nextPageToken });
     assert.strictEqual(graphPaths[0], first.nextPageToken);
+});
+
+test('thread reads signal a provider cut without treating an exact fit as incomplete', async () => {
+    let cuts = 0;
+    const read = provider => fetchLayer.listThreadMessages({
+        provider, mailbox: PERSONAL, tokens: TOKENS, threadId: 'thread', max: 1, onTruncated: () => { cuts++; },
+    });
+    gmailListResult = { data: { messages: [GMAIL_MSG, GMAIL_MSG] } };
+    assert.equal((await read('gmail')).length, 1);
+    assert.equal(cuts, 1);
+    graphResult = { value: [GRAPH_MSG], '@odata.nextLink': 'next' };
+    assert.equal((await read('outlook')).length, 1);
+    assert.equal(cuts, 2);
+    delete graphResult['@odata.nextLink'];
+    gmailListResult.data.messages.pop();
+    await read('gmail');
+    await read('outlook');
+    assert.equal(cuts, 2);
 });
 
 test('graph getMessage only asks for threading headers when told to', async () => {

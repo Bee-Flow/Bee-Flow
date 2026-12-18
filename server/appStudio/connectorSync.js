@@ -95,9 +95,10 @@ function syncError(status, message, code) {
  * rather than two that drift.
  */
 const { nextRunFor: coreNextRunFor } = require('../core/scheduling/nextRun');
-const { bestEffort, fallback } = require('../utils/bestEffort');
+const { bestEffort } = require('../utils/bestEffort');
 const { sinceParams, systemArgsFor, grainsOf, primaryRowsOf, capRun, syncOrderFor, newerRowsOnly, failureState, syncSummary } = require('./connectorSyncSteps');
 const { replaceGrain, upsertGrain } = require('./connectorSyncWrite.mts');
+const { threadSweep, expandedHistory, importGrains, newRecordHook, keepNewerHeaders } = require('./mailboxThreadSync.mts');
 
 /**
  * The cadence floor for a connector kind. A mailbox may poll every 2 minutes;
@@ -353,10 +354,11 @@ function syncTarget(model, connector) {
  * watermark the run may move to and whether rows were left for the next run (capRun).
  * The source is read past the viewer cap (`rowCap`), so the run knows which rows it leaves out.
  * @param {SyncRun} run
- * @param {{ incremental: SyncBlock['incremental'], priorWatermark: string | null, children: SyncChild[] }} tier
+ * @param {{ incremental: SyncBlock['incremental'], priorWatermark: string | null, children: SyncChild[], threadOffset?: number }} tier
  */
-async function pullRows({ app, model, connector, deps }, { incremental, priorWatermark, children }) {
+async function pullRows({ app, model, connector, deps }, { incremental, priorWatermark, children, threadOffset }) {
     const params = sinceParams(incremental, priorWatermark);
+    if (threadOffset) params.threadOffset = threadOffset;
     const hasChildren = children.length > 0;
     const tier = { incremental, priorWatermark, hasChildren, kind: connector.kind };
     // `trace` when child tables are configured: a chain that expands ends with
@@ -443,19 +445,6 @@ async function writeChildGrains({ app, model, connector, deps }, { children, gra
 }
 
 /**
- * The mailbox hook over what a run inserted. After the claim is released (a
- * slow model call must not hold the connector); the sync succeeded whatever it
- * does. Not on a connector's first run: that fills the lookback window with
- * mail that was already there, not new mail.
- * @param {SyncRun} run
- * @param {{ thread: object[], message: object[] }} news
- */
-async function newRecordHook({ app, model, connector, claim, deps }, news) {
-    if (!(connector.kind === 'mailbox' && connector.onNewRecord && !(claim && !claim.lastRunAt))) return null;
-    return deps.runNewRecordHook(app, model, connector, news).catch((e) => fallback('appStudio/connectorSync:runNewRecordHook', e, null));
-}
-
-/**
  * The beat of a run's claim (touchSync): keeps it from lapsing while the run writes, and stops the
  * run when another took the claim over, before it writes anything more.
  * @param {SyncRun} run
@@ -483,14 +472,17 @@ async function runClaimedSync(run, reason, started) {
     const incremental = isPlainObject(sync.incremental) ? sync.incremental : null;
     const priorWatermark = claim?.watermark || null;
     const children = Array.isArray(sync.children) ? sync.children : [];
-    const pulled = await pullRows(run, { incremental, priorWatermark, children });
+    const sweep = threadSweep(run);
+    const pulled = await pullRows(run, { incremental, priorWatermark, children, threadOffset: sweep?.offset });
     const { result, grains, rows, skipped } = pulled;
+    const history = expandedHistory(sweep, result?.meta?.searchCount, grains);
     // Attached spreadsheets of NEW mail go in before the mail is written (mailboxFileImportRun.mts says why).
-    const fileImport = connector.kind === 'mailbox' ? await deps.runFileImport(run, grains) : null;
+    const fileImport = connector.kind === 'mailbox' ? await deps.runFileImport(run, importGrains(grains, history)) : null;
 
     const viewer = ownerViewer(app);
     const beat = claimBeat(run);
-    const primary = await writeGrain(app, model, table, rows, {
+    const headers = sweep && sync.keyField === 'thread_key' ? await keepNewerHeaders(run, rows) : rows;
+    const primary = await writeGrain(app, model, table, headers, {
         mode: sync.mode, keyField: sync.keyField, viewer, deps, beat,
     });
     const written = await writeChildGrains(run, { children, grains, primary, viewer, beat });
@@ -504,14 +496,16 @@ async function runClaimedSync(run, reason, started) {
     // A successful run clears the error streak, so the cadence returns to
     // normal immediately rather than staying backed off.
     const nextRunAt = nextRunFor(sync, Date.now(), connector.kind);
+    const offset = result?.meta?.nextThreadOffset;
+    const threadProgress = sweep && typeof offset === 'number' && !truncated ? { ...sweep, offset } : null;
     const finished = await deps.finishSync(app.id, connector.id, {
         status: 'ok', watermark, rowsWritten: inserted + updated, nextRunAt, error: null, consecutiveErrors: 0,
-        truncated, claimToken: claim?.claimToken || null,
+        truncated, claimToken: claim?.claimToken || null, ...(threadProgress ? { threadProgress } : {}),
     });
     // The claim lapsed and another run holds it now: it owns the watermark, and this run's writes
     // were upserts it repeats. Said, not hidden.
     if (!finished && claim?.claimToken) log.warn(`[ConnectorSync] ${app.id}/${connector.id}: the claim was taken over before this run finished; its watermark was not stored`);
-    const hook = await newRecordHook(run, written.news);
+    const hook = await newRecordHook(run, written.news, written.recordIdsByLevel[1] || [], history);
 
     return syncSummary({
         inserted, updated, skipped, rowCount: rows.length, purged, hook, watermark, nextRunAt, reason,
@@ -617,6 +611,6 @@ module.exports = {
 
 /** @typedef {ReturnType<typeof defaultDeps>} SyncDeps */
 
-/** @typedef {{ app: SyncApp, model: { tables?: SyncTable[] }, connector: SyncConnector & { groupIntoThreads?: boolean, onNewRecord?: unknown }, sync: SyncBlock, table: SyncTable, claim: { watermark?: string | null, lastRunAt?: string | null, consecutiveErrors?: number, claimToken?: string | null } | null, deps: SyncDeps }} SyncRun  one claimed run */
+/** @typedef {{ app: SyncApp, model: { tables?: SyncTable[] }, connector: SyncConnector & { groupIntoThreads?: boolean, onNewRecord?: unknown }, sync: SyncBlock, table: SyncTable, claim: { watermark?: string | null, lastRunAt?: string | null, startedAt?: string | null, threadProgress?: { offset: number, startedAt: string } | null, consecutiveErrors?: number, claimToken?: string | null } | null, deps: SyncDeps }} SyncRun  one claimed run */
 
 /** @typedef {{ level: number, mode: string, table: SyncTable, column?: string, relationField?: string, parentTable?: SyncTable, sweepNull?: boolean }} RetentionStep */

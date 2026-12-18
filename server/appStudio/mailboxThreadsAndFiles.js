@@ -29,22 +29,40 @@ function threadKeysByProviderId(messages) {
     /** @type {Map<string, string>} */
     const threadKeyByProviderId = new Map();
     for (const m of messages) {
-        if (m.provider_thread_id && m.thread_key && !threadKeyByProviderId.has(m.provider_thread_id)) {
-            threadKeyByProviderId.set(m.provider_thread_id, m.thread_key);
+        if (m.provider_thread_id && !threadKeyByProviderId.has(m.provider_thread_id)) {
+            threadKeyByProviderId.set(m.provider_thread_id, m.thread_key || m.provider_thread_id);
         }
     }
     return threadKeyByProviderId;
 }
 
 /**
+ * Append distinct replies up to the batch limit. A duplicate after the last
+ * available slot still fits, so only a new message can make the read partial.
+ * @param {MailMessage[]} messages
+ * @param {MailMessage[]} replies
+ * @param {Set<string | undefined>} seen
+ * @param {number} maxRows
+ */
+function appendReplies(messages, replies, seen, maxRows) {
+    for (const m of replies) {
+        if (!m.provider_message_id || seen.has(m.provider_message_id)) continue;
+        if (messages.length >= maxRows) return false;
+        seen.add(m.provider_message_id);
+        messages.push(m);
+    }
+    return true;
+}
+
+/**
  * Thread mode: pull in the rest of each conversation the search touched, so an
  * unlabelled reply still lands on its ticket. Deduped by message id, and capped
  * (maxExpansions conversations, maxRows messages) so one enormous thread cannot
- * swallow a run. `messages` grows in place; the batch it returns may be cut to
- * maxRows.
+ * swallow a run. The search stays in provider order. Only the extra reads
+ * advance, so new search hits still land immediately during a long sweep.
  *
  * `partialThreads` are the threads we KNOW we are holding only a slice of:
- * past the expansion cap, unreadable, or cut off by maxRows. Their roll-up
+ * outside this pass, unreadable, or cut by the provider or maxRows. Their roll-up
  * columns (message_count, has_unread, first_response_secs) must not be
  * written: a count computed over a slice overwrites a correct 11 with a wrong
  * 3, on every run, for as long as the thread stays busy. Tracked as "known
@@ -54,24 +72,24 @@ function threadKeysByProviderId(messages) {
  * @param {MailMessage[]} messages  the search result
  * @param {MailboxIdentity} identity
  * @param {MailboxConnectorConfig} connector
- * @param {{ emailFetch: EmailFetch, maxExpansions: number, maxRows: number }} opts
- * @returns {Promise<{ messages: MailMessage[], partialThreads: Set<string> }>}
+ * @param {{ emailFetch: EmailFetch, maxExpansions: number, maxRows: number, threadOffset?: number }} opts
+ * @returns {Promise<{ messages: MailMessage[], partialThreads: Set<string>, nextThreadOffset: number }>}
  */
-async function expandThreads(messages, identity, connector, { emailFetch, maxExpansions, maxRows }) {
-    /** @type {Set<string>} */
-    const partialThreads = new Set();
+async function expandThreads(messages, identity, connector, { emailFetch, maxExpansions, maxRows, threadOffset = 0 }) {
     const seen = new Set(messages.map((m) => m.provider_message_id));
-    const allThreadIds = [...new Set(messages.map((m) => m.provider_thread_id).filter(Boolean))];
-    const threadIds = allThreadIds.slice(0, maxExpansions);
-
-    // Over the expansion cap: everything past it stays as the search left it.
     const threadKeyByProviderId = threadKeysByProviderId(messages);
-    for (const id of allThreadIds.slice(maxExpansions)) {
-        const key = threadKeyByProviderId.get(/** @type {string} */ (id));
-        if (key) partialThreads.add(key);
+    const partialThreads = new Set(threadKeyByProviderId.values());
+    if (messages.length > maxRows) {
+        for (const m of messages.slice(maxRows)) if (m.thread_key) partialThreads.add(m.thread_key);
+        return { messages: messages.slice(0, maxRows), partialThreads, nextThreadOffset: 0 };
     }
-
-    for (const threadId of threadIds) {
+    const threads = [...threadKeyByProviderId];
+    const start = Number.isInteger(threadOffset) && threadOffset >= 0 && threadOffset < threads.length ? threadOffset : 0;
+    const end = Math.min(threads.length, start + maxExpansions);
+    let next = start;
+    while (next < end && messages.length < maxRows) {
+        const [threadId, key] = threads[next++];
+        let truncated = false;
         try {
             const full = await emailFetch.listThreadMessages({
                 provider: identity.provider,
@@ -80,27 +98,21 @@ async function expandThreads(messages, identity, connector, { emailFetch, maxExp
                 mailbox: identity.mailbox,
                 threadId,
                 includeBody: connector.includeBody !== false,
+                onTruncated: () => { truncated = true; },
             });
-            for (const m of full) {
-                if (!m.provider_message_id || seen.has(m.provider_message_id)) continue;
-                seen.add(m.provider_message_id);
-                messages.push(m);
+            if (!appendReplies(messages, full, seen, maxRows)) {
+                // Give a cut thread the full remaining budget next time. If
+                // even the first one cannot fit, keep moving past it.
+                if (next > start + 1) next--;
+                break;
             }
+            if (!truncated) partialThreads.delete(key);
         } catch {
-            // One unreadable thread must not lose the batch — the messages
-            // the search already returned are still worth writing. But we
-            // do not hold it in full, so its counts stay untouched.
-            const key = threadKeyByProviderId.get(/** @type {string} */ (threadId));
-            if (key) partialThreads.add(key);
+            // Keep the search hits. The next sweep retries the failed read.
+            continue;
         }
     }
-    // Truncating the batch drops messages we DID fetch, so anything past the
-    // cut is a slice too.
-    if (messages.length > maxRows) {
-        for (const m of messages.slice(maxRows)) if (m.thread_key) partialThreads.add(m.thread_key);
-        return { messages: messages.slice(0, maxRows), partialThreads };
-    }
-    return { messages, partialThreads };
+    return { messages, partialThreads, nextThreadOffset: next < threads.length ? next : 0 };
 }
 
 /**

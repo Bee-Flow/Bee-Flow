@@ -83,6 +83,68 @@ test('hook: the inserted conversations and messages are handed over, after finis
     assert.deepEqual(res.hook, { ran: 1, failed: 0, refused: 0, skippedLimit: 0 });
 });
 
+test('a later expansion stores history without replaying hooks or importing old files', async () => {
+    const startedAt = '2026-10-19T10:00:00.000Z';
+    const past = '2026-10-15T10:00:00.000Z';
+    const recent = '2026-10-19T10:04:00.000Z';
+    const rows = [past, past, recent].map((received_at, i) => ({ id: 'm' + i, received_at, direction: 'inbound', _parentIndex: 0 }));
+    const run = { meta: { searchCount: 1, nextThreadOffset: 50 }, grains: [
+        { level: 0, rows: [{ id: 't1', subject: 'Initial' }] },
+        { level: 1, rows },
+        { level: 2, rows: rows.map((r, i) => ({ messageId: r.id, _parentIndex: i })) },
+    ] };
+    const h = harness(run, ['t1']);
+    const progress = { offset: 25, startedAt };
+    h._deps.claimSync = async () => ({ threadProgress: progress, lastRunAt: '2026-10-19T10:08:00.000Z', watermark: recent });
+    h._deps.runConnector = async (_c, opts) => {
+        assert.deepEqual(opts.systemArgs, { since: recent, threadOffset: 25 });
+        return run;
+    };
+    let hooks, files;
+    h._deps.runFileImport = async (_ctx, grains) => { files = grains[2].rows.map(r => r.messageId); };
+    h._deps.runNewRecordHook = async (_a, _m, _c, news) => { hooks = news.message.map(r => r.values.ext_id); };
+    const res = await connectorSync.syncConnector(app, MODEL, mailbox({ onNewRecord: HOOK }), { _deps: h._deps });
+    assert.equal(res.inserted, 3, 'all messages were written');
+    assert.deepEqual(hooks, ['m0', 'm2'], 'the direct hit and a reply since the initial sweep are new work');
+    assert.deepEqual(files, ['m0', 'm2']);
+    assert.equal(run.grains[2].rows.length, 3, 'the original attachment grain remains intact');
+    assert.deepEqual(h.log.finish.threadProgress, { offset: 50, startedAt });
+});
+
+test('a first sweep saves its cutoff, while a replacement sync never rotates', async () => {
+    const startedAt = '2026-10-19T10:00:00.000Z';
+    const run = { ...RUN, meta: { searchCount: 2, nextThreadOffset: 25 } };
+    const h = harness(run);
+    h._deps.claimSync = async () => ({ lastRunAt: null, startedAt });
+    const c = mailbox();
+    await connectorSync.syncConnector(app, MODEL, c, { _deps: h._deps });
+    assert.deepEqual(h.log.finish.threadProgress, { offset: 25, startedAt });
+    const progress = h.log.finish.threadProgress;
+    c.sync.children[0].mode = 'replace';
+    h._deps.claimSync = async () => ({ lastRunAt: startedAt, threadProgress: progress });
+    h._deps.compileDeleteAll = () => ({ sql: 'DELETE', params: [] });
+    h._deps.runConnector = async (_c, opts) => {
+        assert.equal(opts.systemArgs.threadOffset, undefined);
+        return run;
+    };
+    await connectorSync.syncConnector(app, MODEL, c, { _deps: h._deps });
+    assert.equal(h.log.finish.threadProgress, undefined);
+});
+
+test('an older partial header cannot replace the last expanded subject or date', async () => {
+    const { keepNewerHeaders } = require('./mailboxThreadSync.mts');
+    const table = { key: 'tickets', fields: [{ key: 'external', sourcePath: 'thread_key' }, { key: 'last_message_at' }] };
+    const rows = ['a', 'b', 'c', 'd'].map(thread_key => ({ thread_key, last_message_at: '2026-03-01T10:00:00Z', subject: 'Found' }));
+    rows[3].message_count = 1;
+    const deps = { query: async (ownerId, appId, sql, params) => {
+        assert.deepEqual([ownerId, appId], [app.userId, app.id]);
+        assert.match(sql, /"external" AS k/);
+        assert.deepEqual(params, ['a', 'b', 'c']);
+        return { rows: [{ k: 'a', at_time: '2026-03-01T11:00:00Z' }, { k: 'b', at_time: '2026-03-01T08:00:00Z' }] };
+    } };
+    assert.deepEqual(await keepNewerHeaders({ app, table, deps }, rows), [{ thread_key: 'a' }, ...rows.slice(1)]);
+});
+
 test('hook: a flat mailbox hands over its messages; other kinds and an unset hook never ask', async () => {
     const flat = (extra = {}) => ({ id: 'conn_ab12cd', kind: 'mailbox', name: 'Flat', sync: { tableId: MESSAGES.id, mode: 'upsert', keyField: 'id' }, ...extra });
     const h = harness({ rows: [{ id: 'm1', direction: 'inbound' }] });

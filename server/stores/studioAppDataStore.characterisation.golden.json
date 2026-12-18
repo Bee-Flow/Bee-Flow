@@ -1892,7 +1892,8 @@
    "lastErrorCode": null,
    "consecutiveErrors": 1,
    "truncated": false,
-   "claimToken": null
+   "claimToken": null,
+   "threadProgress": null
   },
   "trace": [
    {
@@ -1929,7 +1930,7 @@
   "trace": [
    {
     "ch": "getOne",
-    "sql": "UPDATE studio_app_connector_sync SET status = $3, last_run_at = NOW(), started_at = NULL, claim_token = NULL, next_run_at = $4, watermark = COALESCE($5, watermark), rows_written = $6, last_error = $7, last_error_code = $9, consecutive_errors = COALESCE($8, consecutive_errors), truncated = $10, updated_at = NOW() WHERE app_id = $1 AND connector_id = $2 AND ($11::text IS NULL OR claim_token = $11) RETURNING *",
+    "sql": "UPDATE studio_app_connector_sync SET status = $3, last_run_at = NOW(), started_at = NULL, claim_token = NULL, next_run_at = $4, watermark = COALESCE($5, watermark), rows_written = $6, last_error = $7, last_error_code = $9, consecutive_errors = COALESCE($8, consecutive_errors), truncated = $10, thread_progress = COALESCE($12::jsonb, thread_progress), updated_at = NOW() WHERE app_id = $1 AND connector_id = $2 AND ($11::text IS NULL OR claim_token = $11) RETURNING *",
     "params": [
      "app-1",
      "con-1",
@@ -1941,6 +1942,7 @@
      2,
      "sync_failed",
      false,
+     null,
      null
     ]
    }
@@ -1966,7 +1968,7 @@
   "trace": [
    {
     "ch": "getOne",
-    "sql": "UPDATE studio_app_connector_sync SET status = $3, last_run_at = NOW(), started_at = NULL, claim_token = NULL, next_run_at = $4, watermark = COALESCE($5, watermark), rows_written = $6, last_error = $7, last_error_code = $9, consecutive_errors = COALESCE($8, consecutive_errors), truncated = $10, updated_at = NOW() WHERE app_id = $1 AND connector_id = $2 AND ($11::text IS NULL OR claim_token = $11) RETURNING *",
+    "sql": "UPDATE studio_app_connector_sync SET status = $3, last_run_at = NOW(), started_at = NULL, claim_token = NULL, next_run_at = $4, watermark = COALESCE($5, watermark), rows_written = $6, last_error = $7, last_error_code = $9, consecutive_errors = COALESCE($8, consecutive_errors), truncated = $10, thread_progress = COALESCE($12::jsonb, thread_progress), updated_at = NOW() WHERE app_id = $1 AND connector_id = $2 AND ($11::text IS NULL OR claim_token = $11) RETURNING *",
     "params": [
      "app-1",
      "con-1",
@@ -1978,6 +1980,7 @@
      null,
      null,
      false,
+     null,
      null
     ]
    }
@@ -2147,7 +2150,7 @@
    },
    {
     "ch": "tx",
-    "sql": "INSERT INTO studio_app_connector_sync (app_id, connector_id, owner_user_id, status, next_run_at) VALUES ($1, $2, $3, 'idle', NOW()) ON CONFLICT (app_id, connector_id) DO UPDATE SET watermark = NULL, last_run_at = NULL, next_run_at = NOW(), rows_written = 0, last_error = NULL, consecutive_errors = 0, updated_at = NOW()",
+    "sql": "INSERT INTO studio_app_connector_sync (app_id, connector_id, owner_user_id, status, next_run_at) VALUES ($1, $2, $3, 'idle', NOW()) ON CONFLICT (app_id, connector_id) DO UPDATE SET watermark = NULL, thread_progress = NULL, last_run_at = NULL, next_run_at = NOW(), rows_written = 0, last_error = NULL, consecutive_errors = 0, updated_at = NOW()",
     "params": [
      "app-1",
      "con-1",

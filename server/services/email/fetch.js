@@ -351,7 +351,8 @@ async function listAttachmentMeta({ provider, tokens, onRefresh, mailbox = {}, m
 }
 
 /**
- * Every message in ONE conversation, regardless of labels or the search window.
+ * Messages in one conversation, regardless of labels or the search window.
+ * A caller computing totals can use onTruncated to detect a partial page.
  *
  * This exists because a mail label is a property of a MESSAGE, not of a thread.
  * `label:support` matches the message somebody labelled; the reply that arrives
@@ -359,17 +360,23 @@ async function listAttachmentMeta({ provider, tokens, onRefresh, mailbox = {}, m
  * that search silently stops updating while the customer keeps writing. That is
  * the worst kind of bug in a support tool: it looks answered.
  */
-async function listThreadMessages({ provider, tokens, onRefresh, mailbox = {}, threadId, includeBody = true, max = 100 }) {
+async function listThreadMessages({
+    provider, tokens, onRefresh, mailbox = {}, threadId, includeBody = true, max = 100,
+    onTruncated = /** @type {(() => void) | null} */ (null),
+}) {
     if (provider === 'gmail') {
         const gmail = await gmailClientFromTokens(tokens, onRefresh);
         const res = await gmail.users.threads.get({ userId: 'me', id: threadId, format: 'full' });
-        return (res.data?.messages || []).slice(0, max).map((m) => normalizeGmail(m, { mailbox, includeBody }));
+        const messages = res.data?.messages || [];
+        if (messages.length > max) onTruncated?.();
+        return messages.slice(0, max).map((m) => normalizeGmail(m, { mailbox, includeBody }));
     }
     if (provider === 'outlook') {
         const select = `${GRAPH_SELECT},internetMessageHeaders,body`;
         const res = await graphFetchFromTokens(tokens, onRefresh,
             `${graphBase(mailbox)}/messages?$filter=conversationId eq '${String(threadId).replace(/'/g, "''")}'`
             + `&$select=${select}&$top=${Math.min(max, 100)}`);
+        if (res['@odata.nextLink']) onTruncated?.();
         return (res.value || []).map((m) => normalizeGraph(m, { mailbox, includeBody }));
     }
     throw new Error(`Unknown provider: ${provider}`);

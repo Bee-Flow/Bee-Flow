@@ -87,7 +87,7 @@ async function claimSync(appId, connectorId, ownerUserId, { tableKey = null } = 
         [appId, connectorId, ownerUserId, tableKey, staleBefore, crypto.randomUUID()],
     );
     const state = mapSyncRow(r);
-    return state && { ...state, claimToken: r.claim_token || null };
+    return state && { ...state, claimToken: r.claim_token || null, threadProgress: r.thread_progress || null };
 }
 
 /**
@@ -122,9 +122,9 @@ async function touchSync(appId, connectorId, claimToken) {
  * left rows for the next one.
  * @param {string} appId
  * @param {string} connectorId
- * @param {{ status?: string, watermark?: any, rowsWritten?: number, nextRunAt?: string|Date, error?: string | null, errorCode?: string | null, consecutiveErrors?: number, truncated?: boolean, claimToken?: string | null }} [opts]
+ * @param {{ status?: string, watermark?: any, rowsWritten?: number, nextRunAt?: string|Date, error?: string | null, errorCode?: string | null, consecutiveErrors?: number, truncated?: boolean, claimToken?: string | null, threadProgress?: { offset: number, startedAt: string } | null }} [opts]
  */
-async function finishSync(appId, connectorId, { status, watermark, rowsWritten, nextRunAt, error, errorCode, consecutiveErrors, truncated, claimToken } = {}) {
+async function finishSync(appId, connectorId, { status, watermark, rowsWritten, nextRunAt, error, errorCode, consecutiveErrors, truncated, claimToken, threadProgress } = {}) {
     await initDB();
     // The streak counter is what lets the caller widen the retry gap. Passing
     // null keeps whatever is stored, so an older caller that doesn't know about
@@ -144,6 +144,7 @@ async function finishSync(appId, connectorId, { status, watermark, rowsWritten, 
                 last_error_code = $9,
                 consecutive_errors = COALESCE($8, consecutive_errors),
                 truncated = $10,
+                thread_progress = COALESCE($12::jsonb, thread_progress),
                 updated_at = NOW()
           WHERE app_id = $1 AND connector_id = $2
             AND ($11::text IS NULL OR claim_token = $11)
@@ -151,7 +152,8 @@ async function finishSync(appId, connectorId, { status, watermark, rowsWritten, 
         [appId, connectorId, failed ? 'error' : 'ok',
          nextRunAt || null, watermark ?? null, parseInt(String(rowsWritten)) || 0,
          error ? String(error).slice(0, 500) : null, streak,
-         failed ? String(errorCode || 'sync_failed').slice(0, 64) : null, truncated === true, claimToken || null],
+         failed ? String(errorCode || 'sync_failed').slice(0, 64) : null, truncated === true, claimToken || null,
+         !failed && claimToken && threadProgress ? JSON.stringify(threadProgress) : null],
     );
     return mapSyncRow(r);
 }
@@ -316,7 +318,7 @@ async function resetSyncStates(appId, ownerId, connectorIds = [], forget = null)
                 `INSERT INTO studio_app_connector_sync (app_id, connector_id, owner_user_id, status, next_run_at)
                  VALUES ($1, $2, $3, 'idle', NOW())
                  ON CONFLICT (app_id, connector_id) DO UPDATE
-                    SET watermark = NULL, last_run_at = NULL, next_run_at = NOW(), rows_written = 0,
+                    SET watermark = NULL, thread_progress = NULL, last_run_at = NULL, next_run_at = NOW(), rows_written = 0,
                         last_error = NULL, consecutive_errors = 0, updated_at = NOW()`,
                 [appId, connectorId, ownerId],
             );
