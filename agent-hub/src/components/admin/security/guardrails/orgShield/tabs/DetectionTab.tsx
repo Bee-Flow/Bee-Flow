@@ -5,7 +5,9 @@ import { useShieldExemptionAppsQuery } from '@/api/queries/shieldExemptionApps';
 import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { ShieldEvidence } from '../activity/useShieldEvidence';
-import type { ToolPiiPolicy } from '../orgShieldDoc';
+import type { AppPiiPolicy, ToolPiiPolicy } from '../orgShieldDoc';
+import type { CustomDataType } from '../ownData/ownDataModel';
+import AppPoliciesCard from '../parts/AppPoliciesCard';
 import { builtInOnly, customOnly } from '../ownData/ownDataModel';
 import AppExemptionsCard from '../parts/AppExemptionsCard';
 import CategoryMatrix from '../parts/CategoryMatrix';
@@ -36,9 +38,11 @@ interface DetectionFields {
     setPiiConfidenceThreshold: (v: number) => void;
     piiAllowTerms?: string[];
     piiAllowPublicOrgs?: boolean;
-    customDataTypes?: unknown[];
+    customDataTypes?: CustomDataType[];
+    webSearchGuard?: boolean;
     /** One app's exception in one tool class (useShieldFields); absent where exceptions are not edited. */
     setAppExemption?: (cls: 'external' | 'internal', appId: string, ids: string[] | null) => void;
+    setAppPolicy?: (cls: keyof ToolPiiPolicy, appId: string, rule: AppPiiPolicy | null) => void;
 }
 
 interface DetectionTabProps {
@@ -51,6 +55,7 @@ interface DetectionTabProps {
     toggleToolPiiCat: (cls: 'external' | 'internal', id: string, on: boolean) => void;
     /** The organisation being edited, for the apps an exception can be made for. */
     orgId?: string | null;
+    webSearchCategories?: string[];
     onGoTo?: (tab: string) => void;
     t: TranslateFn;
 }
@@ -85,10 +90,29 @@ function neverHiddenSummary(f: DetectionFields, t: TranslateFn): string {
         : t('shield_look.link_never', '{n} of your own. Matches are exact: "Shell" does not cover "Shell Advies BV".', { n });
 }
 
+function matrixClass(policy: ToolPiiPolicy[keyof ToolPiiPolicy] | undefined) {
+    const inheritedExceptions = Object.entries(policy?.appExemptions ?? {}).filter(([id]) => !Object.hasOwn(policy?.appPolicies ?? {}, id));
+    return { blockCategories: builtInOnly(policy?.blockCategories), appExemptions: Object.fromEntries(inheritedExceptions) };
+}
+
+function AppRules({ f, orgId, categories, webSearchCategories, query, licence, readOnly, t }: Omit<DetectionTabProps, 'toggleToolPiiCat'> & {
+    query: ReturnType<typeof useShieldExemptionAppsQuery>;
+}) {
+    if (!f.setAppPolicy || !orgId) return null;
+    return (
+        <AppPoliciesCard key={orgId} apps={query.data ?? (readOnly ? [] : null)} failed={query.isError}
+            retry={() => { void query.refetch(); }} policies={f.toolPiiPolicy ?? {}}
+            readOnly={readOnly} canBlockExternal={licence?.canUseWebSearchGuard !== false}
+            legacyWebBlock={f.webSearchGuard ? webSearchCategories || f.piiCategories : []}
+            kinds={[...categories, ...(f.customDataTypes ?? []).map(type => ({ id: type.id, label: type.name }))]}
+            onSet={f.setAppPolicy} t={t} />
+    );
+}
+
 function DetectionTab({
-    f, categories, readOnly, licence = {}, evidence = null, toggleToolPiiCat, orgId = null, onGoTo, t,
+    f, categories, readOnly, licence = {}, evidence = null, toggleToolPiiCat, orgId = null, webSearchCategories, onGoTo, t,
 }: DetectionTabProps) {
-    const canExempt = !!f.setAppExemption;
+    const canExempt = !!(f.setAppPolicy || f.setAppExemption);
     const appsQuery = useShieldExemptionAppsQuery(orgId, canExempt && !readOnly);
     const apps = appsQuery.data ?? null;
     const toggleDetect = useCallback((id: string, on: boolean) => {
@@ -99,8 +123,8 @@ function DetectionTab({
     // The matrix sees and writes only the built-in kinds; see the header.
     const matrixDetect = useMemo(() => builtInOnly(f.piiCategories), [f.piiCategories]);
     const matrixTools = useMemo(() => ({
-        external: { blockCategories: builtInOnly(f.toolPiiPolicy?.external?.blockCategories), appExemptions: f.toolPiiPolicy?.external?.appExemptions || {} },
-        internal: { blockCategories: builtInOnly(f.toolPiiPolicy?.internal?.blockCategories), appExemptions: f.toolPiiPolicy?.internal?.appExemptions || {} },
+        external: matrixClass(f.toolPiiPolicy?.external),
+        internal: matrixClass(f.toolPiiPolicy?.internal),
     }), [f.toolPiiPolicy]);
     const exceptions = useMemo(
         () => exceptionsByKind(matrixTools, id => apps?.find(a => a.id === id)?.label || id),
@@ -121,6 +145,9 @@ function DetectionTab({
                 />
             </div>
 
+            <AppRules f={f} orgId={orgId} categories={categories} webSearchCategories={webSearchCategories}
+                query={appsQuery} licence={licence} readOnly={readOnly} t={t} />
+
             <CategoryMatrix
                 categories={categories}
                 detect={matrixDetect}
@@ -137,7 +164,7 @@ function DetectionTab({
                 t={t}
             />
 
-            {f.setAppExemption && (
+            {f.setAppExemption && Object.values(matrixTools).some(cls => Object.keys(cls.appExemptions).length > 0) && (
                 <AppExemptionsCard
                     toolPolicy={matrixTools}
                     categories={categories}

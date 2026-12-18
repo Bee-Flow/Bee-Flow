@@ -37,6 +37,7 @@ export const FIELD_STAGE: Record<string, string> = {
     toolPiiPolicy: 'detection',
 
     piiDetectionAction: 'processing',
+    scanChatModel: 'processing',
     showRawPayload: 'processing',
     privacy_scan_knowledge_bases: 'processing',
     applyToAutomations: 'processing',

@@ -6,6 +6,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import { IconButton } from '@/ui/IconButton';
 import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { Select } from '@/ui/fields';
+import IntegrationLogo from '@/components/automation/Builder/flow/nodes/IntegrationLogo';
 import type { ToolClassPolicy } from '../orgShieldDoc';
 import type { MatrixKind, ToolColumn } from './categoryMatrixModel';
 import MatrixCell from './MatrixCell';
@@ -57,6 +58,7 @@ function AppRow({ col, appId, label, held, allowed, readOnly, onSet, t }: {
     return (
         <li className="flex flex-col gap-1.5 py-2 border-t border-[var(--ui-border)] first:border-t-0">
             <div className="flex items-center gap-2">
+                <span aria-hidden="true"><IntegrationLogo integrationId={appId} size={16} /></span>
                 <span className={cx('font-medium text-[var(--ui-text)]', TEXT_MD)}>
                     {t('shield_exemptions.may_receive', '{app} may receive', { app: label })}
                 </span>

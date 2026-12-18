@@ -367,7 +367,8 @@ async function runToolLoop({
             // A KB result is left alone when the org switched off knowledge-base
             // scanning; web results are always scanned.
             const _scanKbResult = toolName === 'notebook_kb_search' && docShield?.privacy_scan_knowledge_bases !== false;
-            if (!skipScan && docShield?.enabled && resultStr && (_scanKbResult || isWebTool(toolName))) {
+            const scanWebResult = isWebTool(toolName) && !toolPiiGate.skipDestinationScan(docShield, toolName, realArgs);
+            if (!skipScan && docShield?.enabled && resultStr && (_scanKbResult || scanWebResult)) {
                 try {
                     const { scanAttachmentText } = require('../../../core/dlp/attachmentScanner');
                     const r = await scanAttachmentText({ text: resultStr, filename: `${toolName}-result`, orgShield: docShield, conversationId: notebookId });

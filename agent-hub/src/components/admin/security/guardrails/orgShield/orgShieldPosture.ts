@@ -115,7 +115,8 @@ export function derivePosture(f: ShieldFieldBindings, { categories = [], env = {
             : { customPct: Math.round((f.piiConfidenceThreshold ?? 0.7) * 100) },
     });
 
-    const unlicensedTokenize = f.piiAction === 'tokenize' && licence.canTokenizePii === false;
+    const scanChatModel = f.scanChatModel !== false;
+    const unlicensedTokenize = scanChatModel && f.piiAction === 'tokenize' && licence.canTokenizePii === false;
     rows.push({
         id: 'action',
         tab: 'processing',
@@ -125,7 +126,7 @@ export function derivePosture(f: ShieldFieldBindings, { categories = [], env = {
         // this field, so the stored value really is tokenize — and the runtime
         // blocks instead. Saying so is the whole point of a posture summary.
         tone: unlicensedTokenize ? 'warn' : 'ok',
-        value: { action: f.piiAction, unlicensed: unlicensedTokenize },
+        value: { action: f.piiAction, unlicensed: unlicensedTokenize, ...(scanChatModel ? {} : { on: false }) },
     });
 
     const transparencyOn = f.piiAction === 'tokenize' && !!f.showRawPayload;
@@ -158,14 +159,15 @@ export function derivePosture(f: ShieldFieldBindings, { categories = [], env = {
         value: { on: f.scanKnowledgeBases !== false },
     });
 
+    const dlpOn = scanChatModel && f.dlpEnabled;
     rows.push({
         id: 'dlp',
         tab: 'outbound',
         icon: 'UserCheck',
         // Optional, so never "attention" — but an outside AI with no last
         // check is worth offering, and the review list is where offers go.
-        tone: f.dlpEnabled ? 'ok' : 'suggest',
-        value: { on: !!f.dlpEnabled, mode: f.dlpEnabled ? f.dlpMode : null },
+        tone: dlpOn || !scanChatModel ? 'ok' : 'suggest',
+        value: { on: dlpOn, mode: dlpOn ? f.dlpMode : null },
     });
 
     const external = builtInOnly(f.toolPiiPolicy?.external?.blockCategories).length;

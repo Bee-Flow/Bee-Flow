@@ -122,6 +122,23 @@ async function renderLoaded() {
 }
 
 describe('OrgShieldEditor save payload', () => {
+    it('saves the AI scan opt-out without switching off the shield or tool policies', async () => {
+        const user = userEvent.setup();
+        const toolPiiPolicy = { external: { blockCategories: ['Email'] }, internal: { blockCategories: [] } };
+        serve({ doc: { ...STORED, toolPiiPolicy, webSearchGuardEnabled: true, dlpEnabled: true } });
+        await renderLoaded();
+        await user.click(screen.getByRole('tab', { name: /When we find something/ }));
+        const scan = screen.getByRole('switch', { name: 'Scan messages and uploads sent to AI' });
+        expect(scan).toBeChecked();
+        await user.click(scan);
+        expect(screen.getByText('AI scan off')).toBeInTheDocument();
+        await user.click(saveButton());
+        await waitFor(() => expect(putBodies).toHaveLength(1));
+        expect(putBodies[0]).toMatchObject({
+            enabled: true, scanChatModel: false, toolPiiPolicy, webSearchGuardEnabled: true, dlpEnabled: true,
+        });
+    });
+
     it('carries every stored field the page does not render', async () => {
         const user = userEvent.setup();
         await renderLoaded();

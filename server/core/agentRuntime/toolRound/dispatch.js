@@ -280,6 +280,7 @@ function logFailedEgress(rc, deps, { toolCall, toolName, toolArgs, toolErr, outb
         const _lentErr = _lentByToolCall.get(/** @type {string} */ (toolCall.id)) || null; // a dispatched call has its id
         logToolEgress({
             toolName,
+            skipPiiScan: require('../../privacy/toolPiiGate').skipDestinationScan(rc.dlpShield, toolName, toolArgs),
             toolArgs,
             error: toolErr,
             probe: outboundProbe,

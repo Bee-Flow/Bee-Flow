@@ -255,7 +255,7 @@ router.post('/chat/template/stream', requireAuth, validate({ body: TemplateTurnB
         const { resolveShieldFor: _resolveShieldFor } = require('../../core/privacy/orgShield');
         const _psShield = await _resolveShieldFor({ orgId: userOrgId, userId }).catch((e) => fallback('routes/ai/templateChat:anon#2', e, null));
         const { scanAttachmentText: _scanAttText } = require('../../core/dlp/attachmentScanner');
-        const _dlpActive = !!_psShield?.enabled;
+        const _dlpActive = !!_psShield?.enabled && _psShield.scanChatModel !== false;
         /**
          * @param {string} text
          * @param {string} filename

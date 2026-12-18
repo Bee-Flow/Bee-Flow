@@ -10,6 +10,7 @@ import { apiJson } from '@/api/typedRequest';
 export interface ExemptionApp {
     id: string;
     label: string;
+    logoId?: string | null;
     classes: Array<'external' | 'internal'>;
 }
 

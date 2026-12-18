@@ -5,11 +5,6 @@ import ToggleCard from '../../parts/ToggleCard';
 import { CheckCard } from './CheckCard';
 import type { ChecksFields, ChecksLicence, TranslateFn } from './checksTypes';
 
-/**
- * Step 3: what happens to EVERY message in which personal data is found,
- * whichever AI it is going to — plus the places the same check also runs.
- */
-
 function actionOptions(licence: ChecksLicence, t: TranslateFn): ChoiceCardOption<string>[] {
     const locked = !licence.canTokenizePii;
     // Both cards are ALWAYS rendered. Hiding the placeholder card on a plan
@@ -64,9 +59,15 @@ export function EveryMessageCard({
     return (
         <CheckCard
             n={3}
-            title={t('shield_checks.every_title', 'On every message')}
-            subtitle={t('shield_checks.every_sub', 'always on · runs for every AI, inside or outside')}
+            title={t('shield_checks.chat_title', 'Checks before sending to AI')}
         >
+            <ToggleCard
+                title={t('shield_checks.scan_chat_model', 'Scan messages and uploads sent to AI')}
+                description={t('shield_checks.scan_chat_model_desc', 'Turn this off to send chat messages and uploaded files to the AI without a Privacy Shield scan. Connected apps and web search follow their own rules.')}
+                checked={f.scanChatModel}
+                onChange={f.setScanChatModel}
+                disabled={readOnly}
+            />
             <div className="px-4 py-4 flex flex-col gap-3">
                 <h4 className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                     {t('shield_checks.action_heading', 'When we find personal data')}

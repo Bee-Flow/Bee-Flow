@@ -120,6 +120,16 @@ Flow server, so they still apply on the surfaces that pass through.
 
 Configure per-org in **Admin → Privacy Shield**, or per-agent in **Studio → Agents** (overrides the org default). The org-level config is stored in the `org_privacy_shield_<orgId>` record.
 
+### Choose what to scan before sending to AI
+
+Under **Admin → Privacy Shield → When we find something**, turn off **Scan messages and uploads sent to AI** to skip the Privacy Shield scan of chat messages and uploaded files before they reach the model. This also skips the final review before an outside AI. Leave Privacy Shield enabled and use the tool columns and web-search settings to control what connected apps and search engines may receive. The AI scan is on by default.
+
+### Set rules for apps and web search
+
+Open **Privacy Shield → What we look for → Apps and web search**. Search for a destination or open its row. Choose **Use organisation rules** to inherit its tool column and existing exceptions, **Scan and block selected data** to set its block list, or **Scanning off** to skip Privacy Shield's personal-data scans for that destination. The web search rule also covers reading and browsing web pages. Custom rules for outside tools use the existing Enterprise entitlement.
+
+Organisation-wide chat, knowledge base and automation settings still determine their own scans. An explicit app rule applies at that app's tool boundary. When scanning is on, API keys, passport numbers and driving licence numbers already held back by the tool column stay blocked.
+
 ## Not covered yet
 
 These surfaces send text to the language model without the message scan.

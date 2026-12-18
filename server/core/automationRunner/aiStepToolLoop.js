@@ -156,20 +156,22 @@ async function handleAiToolCall(tc, env) {
     }
     /** @type {{ error: string; }} */
     let toolResult;
+    const { policyForApp } = require('./toolAppPolicy');
+    const toolPolicy = policyForApp(policy, tc.function.name, args);
     try {
         // Guard the AI-chosen tool args + log the egress, just like a
         // first-class integration_action — ai_step tool calls must not be
         // unmonitored.
         const toolAudit = { ...auditBase, step_id: `${step.id}:${tc.function.name}` };
-        const gIn = await safety.guardToolInput(args, policy, toolAudit, mode, ctx);
+        const gIn = await safety.guardToolInput(toolPolicy.scanIdentifiers ? safety.restoreForRunState(args, ctx) : args, toolPolicy, toolAudit, mode, ctx);
         const { resolveIntegration: _resolveInteg } = require('../integrations/integrationToolMap');
         const argMeta = _resolveInteg(tc.function.name, gIn.value, { nextcloudUrl: ctx.nextcloudUrl });
-        const callArgs = safety.prepareForEgress(gIn.value, policy, ctx, {
+        const callArgs = safety.prepareForEgress(gIn.value, toolPolicy, ctx, {
             destination: argMeta && argMeta.isLocal ? 'internal' : 'external',
         });
         const refusal = await shieldGate.refuse(tc.function.name, callArgs);
         if (refusal) return pushToolMessage(messages, tc, { error: refusal.modelError });
-        toolResult = await dispatchAiToolCall(tc, callArgs, toolAudit, env);
+        toolResult = await dispatchAiToolCall(tc, callArgs, toolAudit, { ...env, policy: toolPolicy });
     } catch (e) {
         toolResult = { error: /** @type {Error} */ (e).message };
     }
@@ -178,7 +180,7 @@ async function handleAiToolCall(tc, env) {
     // data handed it straight to the LLM — the one thing the shield
     // exists to prevent. Chat has done this since toolResultRedact.
     try {
-        const gOut = await safety.guardToolOutput(toolResult, policy, { ...auditBase, step_id: `${step.id}:${tc.function.name}` }, mode, ctx);
+        const gOut = await safety.guardToolOutput(toolResult, toolPolicy, { ...auditBase, step_id: `${step.id}:${tc.function.name}` }, mode, ctx);
         toolResult = gOut.result;
     } catch (e) {
         // A `block` action on a tool result must not silently pass

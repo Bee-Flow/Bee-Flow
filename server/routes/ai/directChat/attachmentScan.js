@@ -30,21 +30,23 @@ async function resolveAttachmentShield(req) {
     const userOrgId = (userOrgIds && userOrgIds.size > 0) ? Array.from(userOrgIds)[0] : null;
     const { resolveShieldFor } = require('../../../core/privacy/orgShield');
     let shield = await resolveShieldFor({ orgId: userOrgId, userId: req.session?.user?.id });
-    // Super-admin edge case (mirrors the input-gate fallback): the seed admin
-    // account has no organizationId binding and the attachment scanner would
-    // otherwise silently no-op for them, so PDF/DOCX uploads leak unredacted
-    // to the model. Fall back to the sole org shield when exactly one exists.
+    // Platform admins without an org use the sole org's shield, like the message gate.
     if (!shield?.enabled && req.session?.isAdmin) {
-        try {
-            const allCfg = await configStore.getAllConfig() || {};
-            const shieldKeys = Object.keys(allCfg).filter(k => k.startsWith('org_privacy_shield_'));
-            if (shieldKeys.length === 1 && allCfg[shieldKeys[0]]?.enabled) {
-                shield = allCfg[shieldKeys[0]];
-                log.info(`[DirectChat] Attachment scanner: super-admin fallback → sole org shield ${shieldKeys[0]}`);
-            }
-        } catch (err) { fallback('routes/ai/directChat/attachmentScan:resolveAttachmentShield#2', err); /* non-fatal */ }
+        shield = await resolveSoleOrgShield() || shield;
     }
-    return { userOrgId, shield };
+    return { userOrgId, shield: shield?.scanChatModel === false ? null : shield };
+}
+
+async function resolveSoleOrgShield() {
+    try {
+        const allCfg = await configStore.getAllConfig() || {};
+        const shieldKeys = Object.keys(allCfg).filter(k => k.startsWith('org_privacy_shield_'));
+        if (shieldKeys.length === 1 && allCfg[shieldKeys[0]]?.enabled) {
+            log.info(`[DirectChat] Attachment scanner: super-admin fallback → sole org shield ${shieldKeys[0]}`);
+            return allCfg[shieldKeys[0]];
+        }
+    } catch (err) { fallback('routes/ai/directChat/attachmentScan:resolveSoleOrgShield', err); }
+    return null;
 }
 
 /**

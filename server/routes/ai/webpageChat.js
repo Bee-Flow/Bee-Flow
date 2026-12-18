@@ -171,7 +171,7 @@ router.post('/chat/webpage/stream', requireAuth, validate({ body: WebpageTurnBod
         // the prompt, and restore tokens on the streamed reply. Token-scoped on
         // webpageId so the scan's mergeTokenMap + the un-tokeniser share a map.
         const _dlpConvId = webpageId || `wp-${require('crypto').randomUUID()}`;
-        const _dlpActive = !!_psShield?.enabled;
+        const _dlpActive = !!_psShield?.enabled && _psShield.scanChatModel !== false;
         const messages = await buildTurnMessages({
             send, systemPrompt, planExecution, history, attachments, message,
             modelSupportsVision, adapter, modelId, config, _psShield, _dlpConvId, _dlpActive,

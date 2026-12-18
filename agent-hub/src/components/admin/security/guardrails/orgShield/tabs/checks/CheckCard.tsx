@@ -14,7 +14,7 @@ export function CheckCard({
 }: {
     n: number;
     title: string;
-    subtitle: string;
+    subtitle?: string;
     footer?: React.ReactNode;
     children: React.ReactNode;
 }) {
@@ -33,7 +33,7 @@ export function CheckCard({
                 </span>
                 <div className="min-w-0">
                     <h3 id={headingId} className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>{title}</h3>
-                    <p className={cx('m-0 text-[var(--ui-text-subtle)]', TEXT_SM)}>{subtitle}</p>
+                    {subtitle && <p className={cx('m-0 text-[var(--ui-text-subtle)]', TEXT_SM)}>{subtitle}</p>}
                 </div>
             </header>
             <div>{children}</div>
