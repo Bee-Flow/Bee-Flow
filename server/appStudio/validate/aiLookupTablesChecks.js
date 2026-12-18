@@ -75,11 +75,19 @@ function checkAiLookupTables(step, path, ctx) {
 
 /**
  * Everything an AI step asks for in tools: web search and lookup_table.
- * @param {{ webSearch?: unknown, lookupTables?: unknown }} step
+ * @param {{ webSearch?: unknown, lookupTables?: unknown, sourceReport?: boolean, sourceBatches?: boolean, pdfPageSize?: number, pdfRange?: unknown, writeTo?: unknown }} step
  * @param {string} path
  * @param {Ctx} ctx
  */
 function checkAiStepTools(step, path, ctx) {
+    if (step.pdfPageSize !== undefined && !step.sourceBatches) {
+        ctx.pushE({ code: 'action.step_field_invalid', severity: 'error', path: path + '.pdfPageSize',
+            message: 'PDF planning needs sourceBatches.', hint: 'Enable sourceBatches on the planning step.' });
+    }
+    if (step.pdfRange !== undefined && (!step.sourceReport || step.sourceBatches || step.writeTo)) {
+        ctx.pushE({ code: 'action.step_field_invalid', severity: 'error', path: path + '.pdfRange',
+            message: 'Page reads need a source report and a separate write step.', hint: 'Enable sourceReport, remove sourceBatches and writeTo, then check coverage before saving.' });
+    }
     checkAiWebSearch(step, path, ctx);
     checkAiLookupTables(step, path, ctx);
 }

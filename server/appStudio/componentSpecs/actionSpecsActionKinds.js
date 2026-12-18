@@ -83,6 +83,7 @@ const AI_SOURCE_FIELDS = {
 };
 const AI_DOCUMENT_FIELDS = {
     documentMode: { type: 'enum', values: AI_DOCUMENT_MODES, default: 'auto' },
+    pdfRange: { type: 'binding', since: 8, description: 'One PDF page range {start,end,fingerprint}. Requires sourceReport.' },
     photoDetails: { type: 'boolean', since: 7, description: 'Four close-ups of the first large photo. Vision in auto or images mode. Off by default. May cost more.' },
     publicWebQueries: { type: 'binding', since: 7, description: 'Select public queries. With webSearch and sourceReport, bind up to six public strings. Only these queries may leave the app.' },
     sourceReport: { type: 'boolean', since: 7, description: 'Measure source coverage. Return {value, sourceReport} with file, context and web receipts.' },
@@ -115,6 +116,7 @@ const AI_GENERATE_FIELDS = require('./aiLookupTablesField').withAiLookupTables(r
     ...AI_SOURCE_FIELDS,
     attachments: { type: 'binding' },                // optional File-upload input value(s)
     ...AI_DOCUMENT_FIELDS,
+    pdfPageSize: { type: 'int', min: 1, max: 20, since: 8, description: 'With sourceBatches, plan one PDF. Retrieves pending mail files as the viewer. No model call.' },
     sourceBatches: { type: 'boolean', since: 7, description: 'Plan input batches. Group attachments and promptContext rows without a model call.' },
     output: { type: 'enum', values: ['text', 'structured'], default: 'text' },
     // Let the model write MARKDOWN and hand back HTML. Models are markedly
@@ -323,10 +325,11 @@ const REDACT_PDF_FIELDS = {
     attachToFieldKey: { type: 'string', maxLen: 100 },
     resultVar: { type: 'string', required: true, maxLen: 60 },
 };
-
 const FILE_INTAKE_FIELDS = {
     connectorId: { type: 'string', required: true },
     threadKey: { type: 'binding', required: true },
+    messageRecordId: { type: 'binding', since: 8, description: 'Incoming message row ID within this conversation.' },
+    messageOnly: { type: 'boolean', since: 8, description: 'Preview new text, tables and file names without download. Requires messageRecordId.' },
     poPattern: { type: 'string', maxLen: 200 },    // default: inkoopbestelbon|purchase.?order|bestelbon|^PO\d+
     /**
      * Which CAD format is the DELIVERABLE when a part arrives as several.

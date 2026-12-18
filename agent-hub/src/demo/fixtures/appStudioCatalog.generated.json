@@ -7,7 +7,8 @@
         4,
         5,
         6,
-        7
+        7,
+        8
     ],
     "limits": {
         "MAX_SCREENS": 300,
@@ -3127,6 +3128,11 @@
                         ],
                         "default": "auto"
                     },
+                    "pdfRange": {
+                        "type": "binding",
+                        "since": 8,
+                        "description": "One PDF page range {start,end,fingerprint}. Requires sourceReport."
+                    },
                     "photoDetails": {
                         "type": "boolean",
                         "since": 7,
@@ -3223,6 +3229,11 @@
                         ],
                         "default": "auto"
                     },
+                    "pdfRange": {
+                        "type": "binding",
+                        "since": 8,
+                        "description": "One PDF page range {start,end,fingerprint}. Requires sourceReport."
+                    },
                     "photoDetails": {
                         "type": "boolean",
                         "since": 7,
@@ -3237,6 +3248,13 @@
                         "type": "boolean",
                         "since": 7,
                         "description": "Measure source coverage. Return {value, sourceReport} with file, context and web receipts."
+                    },
+                    "pdfPageSize": {
+                        "type": "int",
+                        "min": 1,
+                        "max": 20,
+                        "since": 8,
+                        "description": "With sourceBatches, plan one PDF. Retrieves pending mail files as the viewer. No model call."
                     },
                     "sourceBatches": {
                         "type": "boolean",
@@ -4043,6 +4061,11 @@
                         ],
                         "default": "auto"
                     },
+                    "pdfRange": {
+                        "type": "binding",
+                        "since": 8,
+                        "description": "One PDF page range {start,end,fingerprint}. Requires sourceReport."
+                    },
                     "photoDetails": {
                         "type": "boolean",
                         "since": 7,
@@ -4154,6 +4177,11 @@
                         ],
                         "default": "auto"
                     },
+                    "pdfRange": {
+                        "type": "binding",
+                        "since": 8,
+                        "description": "One PDF page range {start,end,fingerprint}. Requires sourceReport."
+                    },
                     "photoDetails": {
                         "type": "boolean",
                         "since": 7,
@@ -4168,6 +4196,13 @@
                         "type": "boolean",
                         "since": 7,
                         "description": "Measure source coverage. Return {value, sourceReport} with file, context and web receipts."
+                    },
+                    "pdfPageSize": {
+                        "type": "int",
+                        "min": 1,
+                        "max": 20,
+                        "since": 8,
+                        "description": "With sourceBatches, plan one PDF. Retrieves pending mail files as the viewer. No model call."
                     },
                     "sourceBatches": {
                         "type": "boolean",
@@ -4663,6 +4698,16 @@
                     "threadKey": {
                         "type": "binding",
                         "required": true
+                    },
+                    "messageRecordId": {
+                        "type": "binding",
+                        "since": 8,
+                        "description": "Incoming message row ID within this conversation."
+                    },
+                    "messageOnly": {
+                        "type": "boolean",
+                        "since": 8,
+                        "description": "Preview new text, tables and file names without download. Requires messageRecordId."
                     },
                     "poPattern": {
                         "type": "string",

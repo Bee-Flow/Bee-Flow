@@ -48,6 +48,48 @@ const { emptyIntakeResult, buildResult, trimForDetail } = require('./fileIntake/
 // (4) and result (5). This file only runs them in order and holds the phase
 // state they share.
 
+function messagePreview(step, info, rows, truncated) {
+    const preview = { ...emptyIntakeResult(), total: rows.length, message: info, truncated };
+    if (step.messageOnly || (!rows.length && step.allowEmpty)) return { ok: true, result: preview };
+    if (truncated || info.conflicts.length) {
+        return { ok: false, error: 'Resolve duplicate attachment names or split the message before pairing.', result: preview };
+    }
+    return null;
+}
+
+async function intakeRows(app, model, step, { connector, threadKey, attTable, viewer, ctx, scope, resolveBinding, stepDataSource }) {
+    const scoped = step.messageRecordId !== undefined;
+    const message = scoped ? await require('./fileIntake/locate').selectMessage(app, model, step, {
+        connector, threadKey, attTable, viewer, ctx, scope, resolveBinding, stepDataSource,
+    }) : null;
+    if ((scoped && !message) || (step.messageOnly && (!message || step.writeTo))) {
+        return { ok: false, error: 'Select a readable incoming message in this conversation. Preview cannot write pairs.' };
+    }
+
+    // ── 1. Locate, as the viewer ────────────────────────────────────────
+    const located = await locateAttachments(app, model, {
+        attTable, threadKey, message, viewer, ctx, scope, resolveBinding, stepDataSource,
+    });
+    if (located === null) return { ok: false, error: 'The attachments for this conversation could not be read' };
+
+    const truncated = located.length > MAX_FILES_PER_INTAKE;
+    const rows = truncated ? located.slice(0, MAX_FILES_PER_INTAKE) : located;
+    const info = message ? require('./fileIntake/message.mts').describeMessage(message.id, message.row, rows) : null;
+    if (info) {
+        const preview = messagePreview(step, info, rows, truncated);
+        if (preview) return preview;
+    }
+    if (!rows.length) {
+        if (!step.allowEmpty) return { ok: false, error: 'This conversation has no attachments to file' };
+        // Asked to run unattended (opening a conversation, say): nothing to
+        // file is an outcome, not a failure. The report keeps its full shape
+        // so a formula reading .pairs or .filed sees zeroes, never undefined.
+        return { ok: true, result: emptyIntakeResult() };
+    }
+
+    return { rows, truncated, info };
+}
+
 /**
  * Execute the step. `helpers` carries actionExecutor's own primitives
  * (resolveBinding / buildServerScope / writeViewer / findTable / writeRecord)
@@ -73,25 +115,13 @@ async function fileIntakeStep(app, model, step, ctx, helpers) {
 
     const source = resolveIntakeSource(model, step, ctx, { resolveBinding, scope, connectors });
     if (source.ok === false) return source;
-    const { threadKey, attTable, fileField } = source;
-
-    const poRe = compilePoPattern(step);
-
-    // ── 1. Locate, as the viewer ────────────────────────────────────────
-    const located = await locateAttachments(app, model, {
-        attTable, threadKey, viewer, ctx, scope, resolveBinding, stepDataSource,
+    const { threadKey, attTable, fileField, connector } = source;
+    const selection = await intakeRows(app, model, step, {
+        connector, threadKey, attTable, viewer, ctx, scope, resolveBinding, stepDataSource,
     });
-    if (located === null) return { ok: false, error: 'The attachments for this conversation could not be read' };
-
-    const truncated = located.length > MAX_FILES_PER_INTAKE;
-    const rows = truncated ? located.slice(0, MAX_FILES_PER_INTAKE) : located;
-    if (!rows.length) {
-        if (!step.allowEmpty) return { ok: false, error: 'This conversation has no attachments to file' };
-        // Asked to run unattended (opening a conversation, say): nothing to
-        // file is an outcome, not a failure. The report keeps its full shape
-        // so a formula reading .pairs or .filed sees zeroes, never undefined.
-        return { ok: true, result: emptyIntakeResult() };
-    }
+    if ('ok' in selection) return selection;
+    const { rows, truncated, info } = selection;
+    const poRe = compilePoPattern(step);
 
     // Storage checked ONCE before the batch — twenty provider fetches followed
     // by twenty failed puts is a bad way to learn the store is down.
@@ -137,23 +167,7 @@ async function fileIntakeStep(app, model, step, ctx, helpers) {
     // ── 5. Trim, when the caller says it does not need the detail ───────
     trimForDetail(result, step, { refused, emptyFolders, sheetOnly });
 
-    // One line per intake, because "it did nothing" is otherwise invisible:
-    // ok:true alone cannot tell twenty rows from none, and an action reading
-    // vars.intake.pairs would simply loop zero times and carry on to a
-    // cheerful "Klaar".
-    const counts = `files=${rows.length} filed=${result.filed} refused=${refused.length} pairs=${pairs.length}`
-        + ` written=${written} po=${poEntry ? poSource : 'NO'} sheet=${sheetEntry ? sheetEntry.name : 'NO'}`
-        + ` empty=${emptyFolders.length} skipped=${skipped.size} sheetOnly=${sheetOnly.length}`;
-    // "Wrote nothing" is only suspicious when it was ASKED to write; a step
-    // with no writeTo is a pure pairing read and zero writes is its contract.
-    const wroteNothingButShould = Boolean(step.writeTo && step.writeTo.tableId) && pairs.length > 0 && written === 0;
-    if (!pairs.length || wroteNothingButShould) {
-        log.warn(`[fileIntake] app=${app.id} thread=${threadKey} produced NOTHING to work with — ${counts}`
-            + (refused.length ? ` | refused: ${refused.slice(0, 5).map((r) => `${r.name}: ${r.reason}`).join('; ')}` : '')
-            + (step.writeTo?.tableId ? '' : ' | no writeTo configured'));
-    } else {
-        log.info(`[fileIntake] app=${app.id} thread=${threadKey} ${counts}`);
-    }
+    logIntake({ app, step, rows, result, refused, pairs, written, poEntry, poSource, sheetEntry, emptyFolders, skipped, sheetOnly });
 
     // EVERY file refused is a failure, not an empty result. Returning ok here
     // is what let a whole run look successful while doing nothing: the caller
@@ -173,7 +187,23 @@ async function fileIntakeStep(app, model, step, ctx, helpers) {
         };
     }
 
-    return { ok: true, result };
+    return { ok: true, result: info ? { ...result, message: info } : result };
+}
+
+function logIntake({ app, step, rows, result, refused, pairs, written, poEntry, poSource, sheetEntry, emptyFolders, skipped, sheetOnly }) {
+    // Keep diagnostic counts without logging conversation IDs or attachment names.
+    const counts = `files=${rows.length} filed=${result.filed} refused=${refused.length} pairs=${pairs.length}`
+        + ` written=${written} po=${poEntry ? poSource : 'NO'} sheet=${sheetEntry ? 'YES' : 'NO'}`
+        + ` empty=${emptyFolders.length} skipped=${skipped.size} sheetOnly=${sheetOnly.length}`;
+    // "Wrote nothing" is only suspicious when it was ASKED to write; a step
+    // with no writeTo is a pure pairing read and zero writes is its contract.
+    const wroteNothingButShould = Boolean(step.writeTo && step.writeTo.tableId) && pairs.length > 0 && written === 0;
+    if (!pairs.length || wroteNothingButShould) {
+        log.warn(`[fileIntake] app=${app.id} produced NOTHING to work with — ${counts}`
+            + (step.writeTo?.tableId ? '' : ' | no writeTo configured'));
+    } else {
+        log.info(`[fileIntake] app=${app.id} ${counts}`);
+    }
 }
 
 module.exports = {

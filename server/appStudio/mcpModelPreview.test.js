@@ -249,3 +249,33 @@ test('identical file groups need separate complete receipts and partial receipts
     assert.equal(coverage.snapshot().plannedOmissions, 1);
     assert.doesNotMatch(JSON.stringify(coverage.snapshot()), /doc_1|row_1/);
 });
+
+test('page receipts cover exactly the planned ranges on the planned PDF revision, never the whole file', () => {
+    const { previewCoverage } = require('./mcpPreviewCoverage.mts');
+    const pdf = { sourceId: 'doc_1', fingerprint: 'private-hash', totalPages: 3 };
+    const first = { start: 1, end: 2 };
+    const last = { start: 3, end: 3 };
+    const coverage = previewCoverage(5);
+    coverage.record(plan, { ok: true, result: { ...pdf, pageBatches: [first, last] } });
+    const observe = (target, range, pageNumbers, extra = {}) => {
+        target.totals.modelAttempts++;
+        const documents = [{ ...pdf, status: 'read', range, pageNumbers, ...extra }];
+        target.record(model, { ok: true, result: { sourceReport: { modelCalled: true, partial: false, documents } } });
+    };
+    observe(coverage, last, [3]);
+    assert.equal(coverage.snapshot().batchesUnverified, 1);
+    assert.equal(coverage.snapshot().incomplete, true);
+    observe(coverage, first, [1, 2]);
+    assert.equal(coverage.snapshot().incomplete, false);
+    assert.doesNotMatch(JSON.stringify(coverage.snapshot()), /private-hash|doc_1/);
+
+    const other = previewCoverage(4);
+    other.record(plan, { ok: true, result: { ...pdf, pageBatches: [first, last], fileBatches: [{ sourceIds: ['doc_1'] }] } });
+    observe(other, last, [3], { fingerprint: 'changed' });
+    observe(other, first, [1, 3]);
+    observe(other, last, [3]);
+    observe(other, last, [3]);
+    assert.equal(other.snapshot().batchesUnverified, 2);
+    assert.equal(other.snapshot().unplannedRanges, 3);
+    assert.equal(other.snapshot().incomplete, true);
+});

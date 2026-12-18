@@ -37,10 +37,10 @@ const writeToRowsModule = () => require(WRITE_TO_ROWS);
 const replaceRecordsModule = () => require(REPLACE_RECORDS);
 const { LIMITS } = require('../componentSpecs/limits');
 const log = require('../../telemetry/log');
-const { redeemEach, newReport, assertSomethingRead } = require('../aiDocumentRead.mts');
+const { newReport, assertSomethingRead } = require('../aiDocumentRead.mts');
 const { verifiedAnswer } = require('../aiWebEvidence.mts');
 const { contextText, sourceOutput } = require('../aiSourceReport.mts');
-const { viewerAttributesOf } = require('../viewerAttributes.mts');
+const { loadStepPdf, readStepFiles, redeemPendingDescriptors } = require('./aiStepFiles');
 const { resolveStepModel, notesWith } = require('./modelTierChoice.mts');
 const { replaceTemplate, parsePath, walkTokens, tryEvaluate } = require('../../shared/expr/index.mjs');
 const { readAppReliability, withStepTemperature } = require('../aiReliability.mts');
@@ -153,26 +153,6 @@ function filesInRows(rows) {
         }
     }
     return normalizeFileDescriptors(candidates);
-}
-
-/**
- * Redeem any pending mailbox pointers so the extractor sees ordinary files.
- *
- * Runs under the STEP's viewer, so the same "you must be able to read the row"
- * rule applies here as when a person clicks the attachment — an action is not a
- * way around your own access.
- */
-async function redeemPendingDescriptors(app, model, descriptors, ctx, report = newReport(true)) {
-    const viewer = { ...viewerAttributesOf(ctx.viewer), id: ctx.viewerId ?? null, role: ctx.role ?? null, organizationId: app.organizationId || null };
-    // Per file: one that cannot be redeemed is a note in `report`, not a failed step.
-    // `asText`: an xml file or a forwarded mail is handed over as text, never stored.
-    return redeemEach(descriptors, async (d) => {
-        if (d.kind !== 'mailbox_attachment' || d.fileId) return d;
-        // Redeeming a pending pointer may contact a mailbox and persist the file.
-        if (ctx.modelPreview === true) throw Object.assign(new Error('Preview requires a stored file.'), { status: 400 });
-        const { materializeAttachment } = require('../mailboxAttachments');
-        return materializeAttachment(app, model, { attachmentId: /** @type {string} */ (d.attachmentId), viewer, asText: !report.strict });
-    }, report);
 }
 
 /**
@@ -303,20 +283,6 @@ function noRowsError(aiModel) {
     return e;
 }
 
-async function readStepFiles(app, model, step, ctx, { descriptors, aiModel, report }) {
-    if (!descriptors.length) return [];
-    const files = await redeemPendingDescriptors(app, model, descriptors, ctx, report);
-    return require('../aiRuntime').extractDocuments(app, files, {
-        modelSupportsVision: aiModel.supportsVision,
-        nativeDocuments: aiModel.supportsNativeDocuments,
-        documentMode: step.documentMode,
-        photoDetails: step.photoDetails,
-        viewer: { ...viewerAttributesOf(ctx.viewer), id: ctx.viewerId ?? null, role: ctx.role ?? null, organizationId: app.organizationId || null },
-        model,
-        report,
-    });
-}
-
 async function aiExtractStep(app, model, step, ctx) {
     const aiRuntime = require('../aiRuntime');
     const scope = buildServerScope(ctx);
@@ -390,6 +356,7 @@ async function aiExtractStep(app, model, step, ctx) {
         structured = (await run()).structured;
         if (!Array.isArray(structured.rows)) throw noRowsError(aiModel);
     }
+    if (report.sources && structured.rows.length > aiRuntime.MAX_EXTRACT_ROWS) report.sources.rowsTruncated = true;
     let rows = structured.rows
         .slice(0, aiRuntime.MAX_EXTRACT_ROWS)
         .map((r) => aiRuntime.coerceRowToFields(r, fields));
@@ -532,6 +499,13 @@ async function sourcePlan(app, model, step, ctx, scope) {
     if (step.contextSources?.length) throw Object.assign(new Error('Plan each context source separately in promptContext.'), { status: 400 });
     const sources = { fileRowsAtLimit: false, fileReadFailed: false };
     const files = await readFileSelection(app, model, step.attachments, ctx, { scope, maxRows: AI_CONTEXT_ROWS, sources });
+    if (step.pdfPageSize !== undefined) {
+        if (sources.fileReadFailed || sources.fileRowsAtLimit || step.pdfRange !== undefined || step.promptContext) {
+            throw Object.assign(new Error('Plan pages of one stored file separately from other sources.'), { status: 400 });
+        }
+        const { file, att } = await loadStepPdf(app, model, files, ctx);
+        return { ok: true, result: await require('../aiPdfPages.mts').planPdf(file, att, step.pdfPageSize) };
+    }
     const context = await resolvePromptContext(app, model, step.promptContext, ctx, scope);
     const textBatch = Math.min(aiRuntime.MAX_DOCS, Math.floor(aiRuntime.MAX_TOTAL_DOC_CHARS / aiRuntime.MAX_DOC_CHARS));
     return { ok: true, result: planBatches(files, context, {
@@ -544,6 +518,7 @@ async function aiGenerateStep(app, model, step, ctx) {
     const aiRuntime = require('../aiRuntime');
     const scope = buildServerScope(ctx);
     if (step.sourceBatches === true) return sourcePlan(app, model, step, ctx, scope);
+    if (step.pdfPageSize !== undefined) throw Object.assign(new Error('Set sourceBatches for PDF planning.'), { status: 400 });
     const prompt = interpolatePrompt(typeof step.prompt === 'string' ? step.prompt : '', ctx);
     if (!prompt.trim()) { const e = new Error('The prompt is empty'); e.status = 400; throw e; }
 
@@ -551,6 +526,7 @@ async function aiGenerateStep(app, model, step, ctx) {
     const report = newReport(false, step.sourceReport === true);
     const descriptors = await readFileSelection(app, model, step.attachments, ctx, { scope, sources: report.sources });
     const docBlocks = await readStepFiles(app, model, step, ctx, { descriptors, aiModel, report });
+    if (step.pdfRange !== undefined && !report.read) return { ok: true, result: sourceOutput(null, report) };
     const ground = await aiRuntime.groundWithKB(app, {
         knowledgeBaseIds: step.knowledgeBaseIds, query: prompt,
         viewer: { id: ctx.viewerId ?? null },

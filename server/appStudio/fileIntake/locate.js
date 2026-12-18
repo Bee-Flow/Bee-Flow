@@ -31,7 +31,7 @@ function resolveIntakeSource(model, step, ctx, { resolveBinding, scope, connecto
     }
     const fileField = fileFieldOf(attTable);
     if (!fileField) return { ok: false, error: 'The attachments table has no file column' };
-    return { threadKey, attTable, fileField };
+    return { threadKey, attTable, fileField, connector };
 }
 
 /**
@@ -53,12 +53,13 @@ function compilePoPattern(step) {
 }
 
 /** The attachment rows of the conversation, read as the viewer; null when unreadable. */
-async function locateAttachments(app, model, { attTable, threadKey, viewer, ctx, scope, resolveBinding, stepDataSource }) {
+async function locateAttachments(app, model, { attTable, threadKey, message = null, viewer, ctx, scope, resolveBinding, stepDataSource }) {
     // A synthetic records binding through the same reader promptContext uses:
     // the real query compiler, under the viewer's row-level access. Inline
     // images (signature logos) are excluded when the column exists.
     /** @type {Array<{field: string, op: string, value: any, required?: boolean}>} */
     const filter = [{ field: 'thread_key', op: 'eq', value: threadKey, required: true }];
+    if (message) filter.push({ field: message.relation, op: 'eq', value: message.id, required: true });
     if (hasField(attTable, 'is_inline')) filter.push({ field: 'is_inline', op: 'eq', value: false });
     return stepDataSource.resolveDataBinding(app, model, {
         kind: 'records',
@@ -73,4 +74,31 @@ async function locateAttachments(app, model, { attTable, threadKey, viewer, ctx,
     });
 }
 
-module.exports = { resolveIntakeSource, compilePoPattern, locateAttachments };
+function messageRelation(connector, attTable) {
+    const children = connector.sync?.children || [];
+    const messages = children.find((c) => c.level === 1);
+    const relation = children.find((c) => c.level === 2)?.relationField;
+    const field = attTable.fields.find((f) => f.key === relation && f.type === 'relation');
+    if (!messages?.tableId || !relation || field?.relation?.table !== messages.tableId) return null;
+    return { messages, relation };
+}
+
+/** An explicit selector is never allowed to degrade to conversation-wide access. */
+async function selectMessage(app, model, step, { connector, threadKey, attTable, viewer, ctx, scope, resolveBinding, stepDataSource }) {
+    const id = resolveBinding(step.messageRecordId, ctx, scope);
+    if (typeof id !== 'string' || !id.trim()) return null;
+    const link = messageRelation(connector, attTable);
+    if (!link) return null;
+    const { messages, relation } = link;
+    const filter = [
+        { field: 'id', op: 'eq', value: id, required: true },
+        { field: 'thread_key', op: 'eq', value: threadKey, required: true },
+        { field: 'direction', op: 'eq', value: 'inbound', required: true },
+    ];
+    const row = await stepDataSource.resolveDataBinding(app, model, {
+        kind: 'record', tableId: messages.tableId, filter,
+    }, { viewer, role: ctx.role ?? null, resolveValue: (b) => resolveBinding(b, ctx, scope) });
+    return row?.id === id && row.thread_key === threadKey && row.direction === 'inbound' ? { id, relation, row } : null;
+}
+
+module.exports = { resolveIntakeSource, compilePoPattern, locateAttachments, selectMessage };

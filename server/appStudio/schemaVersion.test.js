@@ -179,21 +179,21 @@ test('the validator still refuses version 1 and a version that is not one', () =
 // ── Migration chain ─────────────────────────────────────────────────────────
 
 test('the chain has one step per version, in order, up to the newest', () => {
-    assert.deepEqual(MIGRATIONS.map((m) => [m.from, m.to]), [[1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7]]);
+    assert.deepEqual(MIGRATIONS.map((m) => [m.from, m.to]), [[1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8]]);
     assert.equal(MIGRATIONS[MIGRATIONS.length - 1].to, SCHEMA_VERSION_CURRENT);
 });
 
 test('migrateDefinition walks to the target, never mutates, never downgrades', () => {
     const v1 = Object.freeze({ schemaVersion: 1, meta: Object.freeze({ name: 'A' }), screens: Object.freeze([]) });
     const toNewest = migrateDefinition(v1);
-    assert.equal(toNewest.schemaVersion, 7);
+    assert.equal(toNewest.schemaVersion, 8);
     assert.deepEqual(toNewest.roles, []);
     assert.equal(toNewest.screens, v1.screens, 'nested references are kept');
     assert.deepEqual(migrateDefinition(v1, 2), migrateV1toV2(v1));
 
     const v2 = { schemaVersion: 2, roles: [{ id: 'r' }], screens: [] };
     const step = migrateDefinition(v2);
-    assert.deepEqual(step, { ...v2, schemaVersion: 7 }, 'v2 up to v7 is an identity apart from the tag');
+    assert.deepEqual(step, { ...v2, schemaVersion: 8 }, 'v2 up to v8 is an identity apart from the tag');
     assert.deepEqual(migrateDefinition(v2, 4), { ...v2, schemaVersion: 4 });
     assert.notEqual(step, v2);
     assert.deepEqual(migrateDefinition(v2, 3), { ...v2, schemaVersion: 3 });
@@ -203,7 +203,7 @@ test('migrateDefinition walks to the target, never mutates, never downgrades', (
     const newer = { schemaVersion: SCHEMA_VERSION_CURRENT + 1, screens: [], future: true };
     assert.equal(migrateDefinition(newer), newer);
 
-    assert.equal(migrateDefinition({ screens: [] }).schemaVersion, 7, 'no tag starts at 1');
+    assert.equal(migrateDefinition({ screens: [] }).schemaVersion, 8, 'no tag starts at 1');
     assert.deepEqual(migrateDefinition({ schemaVersion: 'x' }).roles, []);
     for (const bad of [null, undefined, 42, 'str', [1]]) assert.equal(migrateDefinition(bad), bad);
 });
@@ -303,6 +303,6 @@ test('an export envelope keeps its version until a contained definition needs 3'
     since._withCatalogue({ componentSpecs: { heading: { since: 4 } } }, () => {
         assert.equal(since.envelopeVersionFor(1, [def]), 3, 'each version above the base raises the envelope by one');
     });
-    assert.deepEqual(since.supportedEnvelopeVersions([1], 1), [1, 2, 3, 4, 5, 6]);
-    assert.deepEqual(since.supportedEnvelopeVersions([1, 2], 2), [1, 2, 3, 4, 5, 6, 7]);
+    assert.deepEqual(since.supportedEnvelopeVersions([1], 1), [1, 2, 3, 4, 5, 6, 7]);
+    assert.deepEqual(since.supportedEnvelopeVersions([1, 2], 2), [1, 2, 3, 4, 5, 6, 7, 8]);
 });

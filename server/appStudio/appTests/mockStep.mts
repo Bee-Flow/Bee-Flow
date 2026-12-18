@@ -171,6 +171,15 @@ function withMockReceipt(step: Obj, answer: unknown, result: StepResult): StepRe
     return { ...result, result: { value: result.result, sourceReport: receipt } };
 }
 
+function mockPlan(step: Obj, answer: unknown): StepResult {
+    if (step.pdfPageSize !== undefined) return isObject(answer) && Array.isArray(answer.pageBatches)
+        ? { ok: true, result: answer }
+        : { ok: false, error: 'The mock of a PDF plan needs pageBatches.' };
+    return isObject(answer) && Array.isArray(answer.fileBatches) && Array.isArray(answer.rowBatches)
+        ? { ok: true, result: answer }
+        : { ok: false, error: 'The mock of a batch plan needs fileBatches and rowBatches.' };
+}
+
 /**
  * The step result a mocked answer gives. `prompt` is the step's interpolated prompt
  * (ai_generate), so an empty prompt fails the way the real step does.
@@ -183,11 +192,7 @@ export function mockStepResult(step: Obj, answer: unknown, opts: MockOpts = {}):
         return mockStepResult(step, list[at], { ...opts, attempt: 1 });
     }
     if (isObject(answer) && Object.hasOwn(answer, '$error')) return mockedError(answer);
-    if (step.kind === 'ai_generate' && step.sourceBatches === true) {
-        return isObject(answer) && Array.isArray(answer.fileBatches) && Array.isArray(answer.rowBatches)
-            ? { ok: true, result: answer }
-            : { ok: false, error: 'The mock of a batch plan needs fileBatches and rowBatches.' };
-    }
+    if (step.kind === 'ai_generate' && step.sourceBatches === true) return mockPlan(step, answer);
     const mocker = Object.hasOwn(MOCKERS, String(step.kind)) ? MOCKERS[String(step.kind)] : null;
     if (!mocker) return { ok: false, error: `${String(step.kind)} cannot be mocked` };
     const result = mocker(step, answer, opts);

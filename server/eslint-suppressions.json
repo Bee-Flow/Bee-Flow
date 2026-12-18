@@ -634,11 +634,6 @@
       "count": 1
     }
   },
-  "appStudio/fileIntake.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "appStudio/fileIntake/archives.js": {
     "complexity": {
       "count": 1

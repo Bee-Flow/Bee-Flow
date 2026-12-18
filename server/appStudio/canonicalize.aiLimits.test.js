@@ -96,3 +96,25 @@ test('ai_generate prompt: 32000 kept, longer is truncated and reported', () => {
     assert.equal(cut.def.actions.act_ai0001.steps[0].prompt.length, 32000);
     assert.ok(codes(cut.repairs).has('string.truncated'));
 });
+
+test('message preview and PDF ranges round-trip as opt-in schema 8 fields', () => {
+    const { validateAppDefinition } = require('./validate');
+    const page = { kind: 'formula', expr: 'item' };
+    const intake = { kind: 'file_intake', threadKey: staticSrc('t'), connectorId: 'conn_mail', resultVar: 'preview', messageOnly: true };
+    const plan = { kind: 'ai_generate', prompt: 'Plan pages.', resultVar: 'plan', pdfPageSize: 10 };
+    const read = { kind: 'ai_extract', source: staticSrc('x'), schema: [{ name: 'title', type: 'string' }], pdfRange: page };
+    for (const [invalid, enable, field] of [
+        [intake, { messageRecordId: staticSrc('row') }, 'messageOnly'],
+        [plan, { sourceBatches: true }, 'pdfPageSize'],
+        [read, { sourceReport: true }, 'pdfRange'],
+        [{ ...plan, pdfPageSize: undefined, pdfRange: page }, { sourceReport: true }, 'pdfRange'],
+    ]) {
+        const check = (step) => canonicalizeAppDefinition(aiStepDef(step)).def;
+        const enabled = check({ ...invalid, ...enable });
+        assert.equal(enabled.schemaVersion, 8);
+        assert.deepEqual(enabled.actions.act_ai0001.steps[0][field], invalid[field]);
+        assert.deepEqual(validateAppDefinition(enabled).errors, []);
+        const errors = validateAppDefinition(check(invalid)).errors;
+        assert.ok(errors.some(e => e.path.endsWith('.' + field)), JSON.stringify(errors));
+    }
+});

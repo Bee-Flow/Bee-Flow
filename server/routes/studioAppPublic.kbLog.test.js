@@ -27,6 +27,8 @@ const { api } = h.routeUnderTest(test, '/api/public-app', () => {
                 { kind: 'toast', message: 'x' },
                 { kind: 'ai_generate', prompt: 'Summarize', sourceReport: true },
                 { kind: 'ai_generate', prompt: 'Plan', sourceBatches: true },
+                { kind: 'file_intake', messageRecordId: st('m') },
+                { kind: 'ai_extract', pdfRange: st({ start: 1, end: 2 }) },
             ] },
         },
     };
@@ -54,5 +56,5 @@ test('a client-only step is stopped by the earlier server-kind gate, not by the 
 });
 
 test('anonymous viewers never receive source receipts or row plans', async () => {
-    for (const index of [3, 4]) assert.equal((await step(index)).status, 403);
+    for (const index of [3, 4, 5, 6]) assert.equal((await step(index)).status, 403);
 });
