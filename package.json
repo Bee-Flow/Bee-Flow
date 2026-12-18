@@ -119,8 +119,8 @@
     "lint:vendor-name-ratchet": "node scripts/vendor-name-ratchet.mjs"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
-    "concurrently": "^10.0.7",
+    "@types/node": "^22.20.8",
+    "concurrently": "^10.1.0",
     "jscpd": "^5.4.3",
     "typescript-api": "npm:typescript@^6.0.3",
     "typescript-native": "npm:typescript@7.0.2"
