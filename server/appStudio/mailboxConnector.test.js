@@ -574,6 +574,44 @@ test('a thread with no reply yet reports no response time, not zero', () => {
     assert.ok(!('first_response_secs' in grouped.threads[0]));
 });
 
+test('inbound hooks keep each delivery even when a sent copy or an earlier message has matching metadata', async () => {
+    const pull = async (target) => {
+        const common = { thread_key: 'one', has_attachments: true, provider_thread_id: 'p' };
+        listResult = { messages: ['outbound', 'inbound', 'inbound', 'outbound'].map((direction, i) =>
+            message(String(i), { ...common, direction })) };
+        const onNewRecord = target && { actionId: 'act_review', target };
+        const result = await mailboxConnector.runMailboxConnector(
+            connector({ groupIntoThreads: true, onNewRecord }), { app: APP, viewerId: 'u1' });
+        return result.grains[2].rows.map(row => {
+            const parent = result.grains[1].rows[row._parentIndex];
+            assert.equal(row.file.messageId, parent.provider_message_id);
+            return row.provider_message_id;
+        });
+    };
+    assert.deepEqual(await pull('inbound_message'), ['0', '1', '2']);
+    assert.deepEqual(await pull('thread'), ['0']);
+    assert.deepEqual(await pull(), ['0']);
+});
+
+test('inbound hooks distinguish matching MIME parts without making rotating tokens into upsert keys', async () => {
+    const pull = async (generation) => {
+        listResult = { messages: [message('m', { direction: 'inbound', has_attachments: true })] };
+        attachmentMetaByMessage = () => ['a', 'a', 'b'].map(part => ({
+            provider_attachment_id: part + generation, filename: 'report.pdf', size: 12, mime_type: 'application/pdf',
+        }));
+        const result = await mailboxConnector.runMailboxConnector(
+            connector({ onNewRecord: { actionId: 'act_review', target: 'inbound_message' } }), { app: APP, viewerId: 'u1' });
+        return result.grains[1].rows;
+    };
+    const keys = rows => rows.map(row => row.provider_attachment_id);
+    const first = await pull('1');
+    const again = await pull('2');
+    assert.equal(first[0].provider_attachment_id, 'm:report.pdf:12');
+    assert.equal(new Set(keys(first)).size, 2);
+    assert.deepEqual(keys(first), keys(again));
+    assert.deepEqual(again.map(row => row.file.attachmentId), ['a2', 'b2']);
+});
+
 test('the attachment upsert key is STABLE across runs — never the rotating provider token', async () => {
     // Gmail attachment ids are ephemeral: a fresh token on every fetch. Keying
     // rows on them meant the upsert never matched, so every 2-minute sync

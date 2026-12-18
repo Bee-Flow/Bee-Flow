@@ -3,7 +3,7 @@
  * Two phases of one mailbox pull (runMailboxConnector, mailboxConnector.js),
  * between the search and the grains: expanding each conversation the search
  * touched, and listing the attachment METADATA of the messages (no bytes)
- * with the same file seen twice in one conversation dropped.
+ * with the grouping appropriate to the mailbox hook.
  */
 
 'use strict';
@@ -16,6 +16,7 @@ const { fallback } = require('../utils/bestEffort');
  * @typedef {Awaited<ReturnType<typeof import('./mailboxIdentity').resolveMailboxIdentity>>} MailboxIdentity
  * @typedef {typeof import('../services/email/fetch')} EmailFetch  the mail read layer, passed in by the connector
  * @typedef {{ provider_message_id?: string, thread_key?: string, filename?: string, size?: number, mime_type?: string,
+ *   provider_attachment_id?: string, file?: { attachmentId?: string, [key: string]: unknown },
  *   _parentIndex: number, [column: string]: unknown }} AttachmentRow  one attachment row of grain 1 (grain 2 when threaded)
  */
 
@@ -184,6 +185,12 @@ function attachmentRow(meta, message, index, connector) {
     };
 }
 
+/** @param {AttachmentRow} row */
+function conversationFileKey(row) {
+    const scope = row.thread_key || row.provider_message_id || '';
+    return `${scope}|${row.filename || ''}|${row.size ?? ''}|${row.mime_type || ''}`;
+}
+
 /**
  * Drop the same file seen twice in one conversation. A provider's attachment
  * id is per (message, MIME part), so a customer who replies with their invoice
@@ -193,15 +200,33 @@ function attachmentRow(meta, message, index, connector) {
  * same conversation. Deliberately not a hash: hashing would mean downloading
  * every attachment at sync time, which is the one thing this design exists to
  * avoid. The first row of each file is kept, in order.
+ *
+ * A per-message hook needs every inbound message's own files. Matching
+ * metadata alone cannot rule out a revision. Within a message the provider
+ * token distinguishes parts for this pull only. Keep the existing upsert key
+ * for the first part, then number colliding parts in provider order so a
+ * token refresh does not create new rows.
  * @param {AttachmentRow[]} attachmentRows
+ * @param {MailMessage[]} [hookMessages] source messages for an inbound hook
  * @returns {AttachmentRow[]}
  */
-function dedupeAttachmentRows(attachmentRows) {
+function dedupeAttachmentRows(attachmentRows, hookMessages = []) {
     const deduped = [];
     const seenFiles = new Set();
+    /** @type {Map<string, Set<string>>} */
+    const parts = new Map();
     for (const row of attachmentRows) {
-        const scope = row.thread_key || row.provider_message_id || '';
-        const key = `${scope}|${row.filename || ''}|${row.size ?? ''}|${row.mime_type || ''}`;
+        const id = row.provider_attachment_id;
+        if (id && hookMessages[row._parentIndex]?.direction === 'inbound') {
+            const tokens = parts.get(id) || new Set();
+            const token = row.file?.attachmentId || '';
+            if (tokens.has(token)) continue;
+            tokens.add(token);
+            parts.set(id, tokens);
+            deduped.push(tokens.size === 1 ? row : { ...row, provider_attachment_id: `${id}:part-${tokens.size}` });
+            continue;
+        }
+        const key = conversationFileKey(row);
         if (seenFiles.has(key)) continue;
         seenFiles.add(key);
         deduped.push(row);
