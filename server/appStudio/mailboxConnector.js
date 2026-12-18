@@ -127,12 +127,13 @@ async function runMailboxConnector(connector, ctx = {}) {
         }));
     }
 
-    // Attachment METADATA plus a pending descriptor, no bytes; the same file
-    // seen twice in one conversation counts once.
+    // Keep each inbound hook's attachments on the message that triggered it.
+    // Other mailboxes retain their conversation-level grouping.
     const listedAttachments = connector.includeAttachmentMeta !== false
         ? await listAttachmentRows(messages, identity, connector, emailFetch)
         : [];
-    const attachmentRows = dedupeAttachmentRows(listedAttachments);
+    const hook = connector.onNewRecord;
+    const attachmentRows = dedupeAttachmentRows(listedAttachments, hook?.actionId && hook.target === 'inbound_message' ? messages : []);
 
     // ── Optional: roll the messages up into conversations ────────────────
     // With this on, grain 0 becomes one row per CONVERSATION and grain 1 the
@@ -312,7 +313,8 @@ module.exports = {
 
 /**
  * @typedef {{ id?: string, provider?: 'gmail'|'outlook', runAs?: string, displayName?: string, mode?: string, address?: string, maxPerRun?: number, lookbackDays?: number,
- *   groupIntoThreads?: boolean, folder?: string, query?: string, includeBody?: boolean, includeAttachmentMeta?: boolean }} MailboxConnectorConfig
+ *   groupIntoThreads?: boolean, folder?: string, query?: string, includeBody?: boolean, includeAttachmentMeta?: boolean,
+ *   onNewRecord?: { actionId?: string, target?: string } }} MailboxConnectorConfig
  */
 
 /** @typedef {Error & { status?: number, code?: string, retryAfterMs?: number, provider?: string }} MailboxError */
