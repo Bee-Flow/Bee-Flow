@@ -1,0 +1,16 @@
+{
+  "name": "OneSpace Excel",
+  "guid": "asc.{0C12AFA3-4714-4390-836F-A59B658D4806}",
+  "version": "1.2.0",
+  "variations": [{
+    "description": "Use the active worksheet in OneSpace",
+    "type": "system",
+    "isSystem": true,
+    "isVisual": false,
+    "EditorsSupport": ["cell"],
+    "url": "index.html",
+    "isViewer": true,
+    "initDataType": "none",
+    "buttons": []
+  }]
+}

@@ -1,0 +1,15 @@
+node_modules/
+.test/
+*.log
+*.tar.gz
+*.tar.gz.sha256
+*.zip
+*.zip.sha256
+__pycache__/
+.env
+*.key
+*.pem
+/onespace_beeflow/appinfo/signature.json
+!/integrations/eurooffice/onespace-*/config.json
+/onespace_beeflow/js/assistant.js
+*.zip.sig

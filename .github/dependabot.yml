@@ -332,6 +332,24 @@ updates:
     labels: [dependencies, security]
 
   - package-ecosystem: npm
+    directory: /nextcloud-onespace-extension
+    schedule: { interval: monthly, time: "05:00", timezone: Europe/Amsterdam }
+    open-pull-requests-limit: 2
+    rebase-strategy: disabled
+    groups:
+      onespace-extension-patch-minor:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # Every major waits for a deliberate move (header, MAJORS).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # Node 22 runtime (.nvmrc): @types/node follows the runtime major (see /server).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    labels: [dependencies, security]
+
+  - package-ecosystem: npm
     directory: /docs
     schedule: { interval: monthly, time: "05:00", timezone: Europe/Amsterdam }
     open-pull-requests-limit: 2

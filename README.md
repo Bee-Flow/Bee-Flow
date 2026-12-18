@@ -246,5 +246,5 @@ Found a vulnerability? Please report it privately, as described in [SECURITY.md]
 
 Bee Flow is **fair-code**. You may use it, change it and run it for your own organisation. Offering Bee
 Flow itself as a paid hosted service to others needs a separate agreement. The server, frontend and
-clients use the Sustainable Use License; the Nextcloud connector uses AGPL-3.0-or-later. See
+clients use the Sustainable Use License; the Nextcloud connector and the [OneSpace extension](nextcloud-onespace-extension/) use AGPL-3.0-or-later. See
 [LICENSE.md](./LICENSE.md) for the overview per component.

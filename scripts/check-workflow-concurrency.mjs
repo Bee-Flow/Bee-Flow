@@ -37,6 +37,7 @@ const MUST_NOT_CANCEL = {
 };
 
 const CONDITIONAL_CANCEL = {
+    'onespace-extension.yml': 'a superseded PR may stop, but publishing the signed extension must finish',
     'android-release.yml':
         'dev builds supersede, prod builds never do — a signed release build that is cancelled halfway produces no artefact and a tag that points at nothing',
     'ci.yml':
