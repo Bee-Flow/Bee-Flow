@@ -23,7 +23,7 @@ const automationAccess = makeAutomationAccess({ store: automationStore });
 const { startCapped, pendingRunBody } = require('../../core/automationRunner/startCapped.mts');
 const { assertStartAccess, sampleTriggerPayload, eventIsFor } = require('../../usecases/automation/runStart.mts');
 const { runStartId } = require('../../shared/automation/runStartId.mts');
-const { RunStartQuery, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody } = require('./runSchemas');
+const { RunStartQuery, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, TrendsQuery, StreamQuery, SchedulePreviewBody } = require('./runSchemas');
 const { runDry } = require('./runDry');
 const { envInt } = require('../../utils/envNumber.mts');
 
@@ -376,6 +376,12 @@ router.get('/_runs/recent', validate({ query: RunsQuery }), async (req, res) => 
     res.json({ runs: await runRows.decorate(runs, { viewerId: userId, canStartFor: (id) => automationAccess.canStartById(id, userId, req.session) }), nextCursor });
 });
 
+/** Aggregate metadata for the same personal scope as the run log. */
+router.get('/_runs/trends', validate({ query: TrendsQuery }), async (req, res) => {
+    const scope = { user: { userId: req.session.user.id } };
+    res.json(await automationStore.getRunTrends(scope, req.query));
+});
+
 /**
  * §9 Activity dashboard — facet counts for the filter chips.
  *
@@ -480,6 +486,14 @@ router.get('/_runs/org', validate({ query: RunsQuery }), async (req, res) => {
         viewerUserId: viewer.userId,
     });
     res.json({ runs: await runRows.decorate(runs, { withStarter: false, withApprovals: false, viewerId: viewer.userId }), nextCursor, scope: 'org' });
+});
+
+/** Refuse an unavailable organisation scope before reading any statistics. */
+router.get('/_runs/org/trends', validate({ query: TrendsQuery }), async (req, res) => {
+    const viewer = await resolveOrgRunViewer(req);
+    const refusal = refuseOrgScope(viewer);
+    if (refusal) return res.status(refusal.status).json({ error: refusal.error });
+    res.json(await automationStore.getRunTrends({ org: { orgId: viewer.orgId } }, req.query));
 });
 
 /**

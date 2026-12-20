@@ -40,7 +40,7 @@ const SERVER = path.resolve(__dirname, '..', '..');
 const { mockModule: mock } = require('../../testUtils/moduleMock');
 
 // ── Mutable test doubles ──────────────────────────────────────────────────
-const calls = { list: [], facets: [], hasPermission: [], getUser: [] };
+const calls = { list: [], facets: [], trends: [], hasPermission: [], getUser: [] };
 let listResult = { runs: [], nextCursor: null };
 let facetsResult = { status: {}, automations: [] };
 let listThrows = null;
@@ -58,6 +58,7 @@ mock(path.join(SERVER, 'stores/automationStore'), {
         if (listThrows) throw listThrows;
         return listResult;
     },
+    getRunTrends: async (scope, query) => { calls.trends.push({ scope, query }); return { rows: [] }; },
     getRunFacetsForOrg: async (orgId, filters) => {
         calls.facets.push({ orgId, filters });
         if (listThrows) throw listThrows;
@@ -146,7 +147,7 @@ async function call(handler, { query = {}, session = { user: { id: 'u1' } } } = 
 }
 
 function reset() {
-    calls.list.length = 0; calls.facets.length = 0;
+    calls.list.length = 0; calls.facets.length = 0; calls.trends.length = 0;
     calls.hasPermission.length = 0; calls.getUser.length = 0;
     listResult = { runs: [], nextCursor: null };
     facetsResult = { status: {}, automations: [] };
@@ -158,6 +159,19 @@ function reset() {
 }
 
 // ── The permission check ──────────────────────────────────────────────────
+
+test('organisation trends repeat the permission check before either period is queried', async () => {
+    reset();
+    const handler = handlerFor('get', '/_runs/org/trends');
+    const query = { from: '2025-01-01', through: '2025-01-07', mode: 'tests' };
+    permissionAnswer = false;
+    assert.equal((await call(handler, { query })).statusCode, 403);
+    assert.deepStrictEqual(calls.trends, []);
+    permissionAnswer = true;
+    const session = { user: { id: 'u1', organizationId: 'stale' } };
+    assert.equal((await call(handler, { query, session })).statusCode, 200);
+    assert.deepStrictEqual(calls.trends, [{ scope: { org: { orgId: 'org-1' } }, query }]);
+});
 
 test('GET /_runs/org refuses with 403 when the caller lacks manage_automations', async () => {
     reset();
