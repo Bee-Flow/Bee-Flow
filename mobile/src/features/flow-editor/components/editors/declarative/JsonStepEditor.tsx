@@ -1,9 +1,8 @@
 /**
  * The last fallback: a step type with neither a spec nor a bespoke editor
  * shows its settings as JSON (jsonConfig.ts), as the web's JSON view does.
- * Every type the web gives a form has one here too; what is left is what the
- * web has no form for either (`parallel`, engine-only; `parse_json`, retired
- * into Edit data) and a type this build does not know.
+ * This includes older `parse_json` steps, now part of Edit data, and
+ * step types this version of the app does not recognise.
  * Edited as text with an explicit Apply — never saved per keystroke, since a
  * half-typed object is not a step — and refused, with the reason, when it is
  * not a plain object or touches a key that is not configuration. Leaving the

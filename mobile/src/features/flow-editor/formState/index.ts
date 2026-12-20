@@ -134,6 +134,7 @@ export function buildPatch(step: Step, draft: FormDraft): StepPatch {
     return changed;
 }
 
+export { canJoinFirstRead } from '../bindings/mirror/formState/parallelRead';
 export * from './approvalStages';
 export * from './common';
 export * from './outputSchema';
