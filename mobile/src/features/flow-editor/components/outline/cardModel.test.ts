@@ -25,6 +25,15 @@ describe('a card’s words', () => {
         expect(stepSummary(node({ type: 'wait', seconds: 7200 }), ctx)).toBe('2 hours');
     });
 
+    it('names the response that completes a parallel group and omits the body for a 204 webhook reply', () => {
+        const branches = ['East', 'West', 'North', 'South'].map((label) => [{ id: label, type: 'http_request', label }]);
+        expect(stepSummary(node({ type: 'parallel', branches, joinMode: 'firstSuccess' }), ctx))
+            .toBe('East · West · North · +1 — first accepted response');
+        expect(stepSummary(node({ type: 'webhook_response', replyStatus: 202, replyCode: 'accepted' }), ctx)).toBe('202 · accepted');
+        expect(stepSummary(node({ type: 'webhook_response', replyStatus: 204, replyCode: 'ok' }), ctx)).toBe('204');
+        expect(stepSummary(node({ type: 'webhook_response' }), ctx)).toBe('200');
+    });
+
     it('says what starts the automation', () => {
         expect(stepSummary(node({ type: 'trigger', kind: 'manual' }), ctx)).toBe('Runs on the Run button');
         expect(stepSummary(node({ type: 'trigger', kind: 'schedule' }), ctx)).toEqual({ muted: 'no schedule yet' });
