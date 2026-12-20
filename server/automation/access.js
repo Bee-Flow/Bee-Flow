@@ -162,6 +162,14 @@ function makeAutomationAccess(overrides = {}) {
         return { orgId: user.organizationId, groupIds: groupsOf(user) };
     }
 
+    /** The caller's current admin scope, without falling back to individual shares. */
+    async function administeredOrganisation(userId) {
+        const user = await getUser(userId);
+        if (!isActiveAccount(user) || !user.organizationId) return null;
+        const orgId = user.organizationId;
+        return await mayAdminister(user, userId, orgId, groupsOf(user)) ? orgId : null;
+    }
+
     /** The organisation an automation belongs to: its own, else its owner's. */
     async function organisationOf(automation, ownerRow = undefined) {
         if (automation?.organizationId) return automation.organizationId;
@@ -271,7 +279,7 @@ function makeAutomationAccess(overrides = {}) {
         return null;
     }
 
-    return { shareAudience, roleFor, canAccessAutomation, canStartById, guard, runGuard, organisationOf };
+    return { shareAudience, roleFor, canAccessAutomation, canStartById, guard, runGuard, organisationOf, administeredOrganisation };
 }
 
 /**
