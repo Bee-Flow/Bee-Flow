@@ -76,6 +76,7 @@ export interface RunFocus {
     finishedAt?: string;
     awaitingForm: boolean;
     awaitingApproval: boolean;
+    savedWait?: 'awaiting_time' | 'awaiting_callback';
     /** When the step the run waits on began: the banner's clock stops there. Null while nothing waits. */
     pausedAt: string | null;
 }
@@ -115,10 +116,11 @@ function focusTarget(rows: FocusRow[], inFlight: boolean, phase?: RunPhaseName) 
         case 'done':
         case 'cancelled': return undefined;
         case 'running': return find('running');
+        case 'paused_wait': return find('awaiting_time') || find('awaiting_callback');
         case 'paused_form': return find(AWAITING_FORM);
         case 'paused_approval': return find(AWAITING_APPROVAL);
         case 'failed': return failed();
-        default: return inFlight ? find('running') : find('running') || find(AWAITING_FORM) || find(AWAITING_APPROVAL) || failed();
+        default: return inFlight ? find('running') : find('running') || find(AWAITING_FORM) || find(AWAITING_APPROVAL) || find('awaiting_time') || find('awaiting_callback') || failed();
     }
 }
 
@@ -129,15 +131,18 @@ function describeTarget(target: FocusRow | undefined, graph: Map<string, FocusSt
     return { stepId, label: step?.label || step?.tool || '' };
 }
 
-function targetState(target: FocusRow | undefined): Pick<RunFocus, 'state' | 'finishedAt' | 'awaitingForm' | 'awaitingApproval' | 'pausedAt'> {
-    const failed = target?.status === 'error' || target?.status === 'failed';
-    const awaitingForm = target?.status === AWAITING_FORM;
-    const awaitingApproval = target?.status === AWAITING_APPROVAL;
+function targetState(target: FocusRow | undefined): Pick<RunFocus, 'state' | 'finishedAt' | 'awaitingForm' | 'awaitingApproval' | 'savedWait' | 'pausedAt'> {
+    const status = target?.status;
+    const failed = status === 'error' || status === 'failed';
+    const awaitingForm = status === AWAITING_FORM;
+    const savedWait = status === 'awaiting_time' || status === 'awaiting_callback' ? status : undefined;
+    const awaitingApproval = status === AWAITING_APPROVAL;
     return {
         state: failed ? 'error' : 'running',
-        ...(failed && typeof target.finishedAt === 'string' ? { finishedAt: target.finishedAt } : {}),
+        ...(failed && typeof target?.finishedAt === 'string' ? { finishedAt: target.finishedAt } : {}),
         awaitingForm, awaitingApproval,
-        pausedAt: awaitingForm || awaitingApproval ? (target?.startedAt || null) : null,
+        ...(savedWait ? { savedWait } : {}),
+        pausedAt: awaitingForm || awaitingApproval || savedWait ? (target?.startedAt || null) : null,
     };
 }
 

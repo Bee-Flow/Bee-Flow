@@ -28,7 +28,7 @@ function automationRunDatabase() {
     });
     after(async () => db?.close());
 
-    /** @param {string} id @param {object[]} steps @param {object[]} edges @param {object} [extra] */
+    /** @param {string} id @param {Record<string, unknown>[]} steps @param {Record<string, unknown>[]} edges @param {Record<string, unknown>} [extra] */
     async function create(id, steps, edges, extra = {}) {
         const definition = { trigger: { id: 't', type: 'trigger', kind: 'manual' }, steps, edges, ...extra };
         assert.deepEqual(validateDefinition(definition).errors, []);

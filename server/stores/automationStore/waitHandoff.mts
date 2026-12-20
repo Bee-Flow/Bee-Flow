@@ -19,15 +19,15 @@ export async function lockDurableWait(db: Queryable, args: RunArgs, wait: WaitHa
     return rows.length > 0;
 }
 
-export async function finishDurableWait(db: Queryable, wait: WaitHandoff, childId: string) {
-    await db.query(
+export async function finishDurableWait(client: Queryable, wait: WaitHandoff, childId: string) {
+    await client.query(
         `UPDATE automation_runs SET status = 'success', finished_at = NOW(), awaiting_step_id = NULL,
                 awaiting_step_expires_at = NULL, outcome_json = NULL, callback_token_hash = NULL,
                 wait_retry_at = NULL, summary = $2 WHERE id = $1`,
         [wait.id, 'Wait completed. Continued in run ' + childId]);
     // Keep an active visitor session following the same journey across a
     // date or service callback, including on a different worker.
-    await db.query(
+    await client.query(
         `UPDATE automation_form_sessions SET run_id = $2, updated_at = NOW()
           WHERE run_id = $1 AND pending_work IS NULL AND expires_at > NOW()`, [wait.id, childId]);
 }

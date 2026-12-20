@@ -87,9 +87,9 @@ async function finishParent(db, handoff, id) {
  * @param {RunArgs} args
  */
 function validAdmission({ handoff, formLease, eventLease, webhookAdmission, parentRunId, capacity }) {
-    if (!handoff && !formLease && !eventLease && !webhookAdmission) return !!capacity;
-    const methods = [handoff?.id || formLease, webhookAdmission, eventLease];
-    if (methods.filter(Boolean).length !== 1 || (handoff && !handoff.id)) return false;
+    const methods = [handoff || formLease, webhookAdmission, eventLease].filter(Boolean);
+    if (!methods.length) return !!capacity;
+    if (methods.length !== 1 || (handoff && !handoff.id)) return false;
     if (!handoff) return true;
     if (handoff.kind === 'confirm') return !formLease;
     if (!handoff.stepId || parentRunId !== handoff.id) return false;

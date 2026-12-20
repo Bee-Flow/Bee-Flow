@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/automation`
 
-173 routes, 105 with a request schema. Back to the [endpoint reference](../reference.md).
+175 routes, 107 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -1652,6 +1652,12 @@ No request schema.
 | `answers` | any |  |  |
 | `respond` | one of `"created"`, `"finished"` |  |  |
 
+### `POST /api/automation/runs/:runId/callback-token`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
+
+**Body:** object (no other keys)
+
 ### `POST /api/automation/runs/:runId/cancel`
 
 **Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
@@ -1752,6 +1758,18 @@ No request schema.
 **Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
+
+## `waits`
+
+### `POST /api/automation/waits/:runId/callback`
+
+**Access:** Licence feature `automations` · middleware `trainingGate`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `data` | object |  |  |
 
 ## `webhook`
 

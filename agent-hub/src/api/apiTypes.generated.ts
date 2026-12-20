@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2254 operations. */
+/** 2256 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -1625,6 +1625,7 @@ export interface ApiOperations {
         reason?: string;
         respond?: 'created' | 'finished';
     }>;
+    'POST /api/automation/runs/{runId}/callback-token': Op<{ runId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/automation/runs/{runId}/cancel': Op<{ runId: string | number }, UndeclaredQuery, {
         expectedLegId?: string;
         expectedStepId?: string;
@@ -1651,6 +1652,9 @@ export interface ApiOperations {
     'GET /api/automation/runs/{runId}/tables/{tableId}/csv': Op<{ runId: string | number; tableId: string | number }>;
     'GET /api/automation/templates': Op;
     'GET /api/automation/templates/{id}': Op<{ id: string | number }>;
+    'POST /api/automation/waits/{runId}/callback': Op<{ runId: string | number }, UndeclaredQuery, {
+        data?: Record<string, string | number | boolean | null>;
+    }>;
     'POST /api/automation/webhook/{slug}': Op<{ slug: string | number }>;
     'GET /api/automation/{id}': Op<{ id: string | number }>;
     'PUT /api/automation/{id}': Op<{ id: string | number }, UndeclaredQuery, {

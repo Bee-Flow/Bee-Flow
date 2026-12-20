@@ -5724,6 +5724,9 @@
     "POST /api/automation/runs/:runId/approve-step": {
       "gate": "auth"
     },
+    "POST /api/automation/runs/:runId/callback-token": {
+      "gate": "auth"
+    },
     "POST /api/automation/runs/:runId/cancel": {
       "gate": "auth"
     },
@@ -5732,6 +5735,10 @@
     },
     "POST /api/automation/runs/:runId/golden": {
       "gate": "auth"
+    },
+    "POST /api/automation/waits/:runId/callback": {
+      "gate": "handler",
+      "via": "mount"
     },
     "POST /api/automation/webhook/:slug": {
       "gate": "handler",

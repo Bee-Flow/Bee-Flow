@@ -31,9 +31,10 @@ const RetryBody = bodyOf({
 }, 'Retrying a run');
 
 /**
- * @typedef {Record<string, any>} Row
+ * @typedef {NonNullable<Awaited<ReturnType<typeof store.getAutomation>>> & {liveDefinition?: unknown}} AutomationRow
+ * @typedef {NonNullable<Awaited<ReturnType<typeof store.getRun>>>} RunRow
  * @typedef {import('express').Request} Request
- * @typedef {{a: Row, original: Row, userId: string, access: Row}} RetryContext
+ * @typedef {{a: AutomationRow, original: RunRow, userId: string, access: {role: string}}} RetryContext
  * @param {RetryContext} ctx
  */
 async function assertEligible({ a, original, access, userId }) {

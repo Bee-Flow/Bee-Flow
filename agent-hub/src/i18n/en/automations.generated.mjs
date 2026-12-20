@@ -753,6 +753,8 @@ export default {
     "automations.node.approval.help": "Pauses the run and asks a person to approve or reject it. Approve and the run carries on from the next step; reject and the run stops here.",
     "automations.node.parallel.typeLabel": "Parallel",
     "automations.node.parallel.defaultLabel": "Parallel",
+    "automations.node.parallel.label": "Parallel branches",
+    "automations.node.parallel.desc": "Run independent steps together and combine their results",
     "automations.node.parallel.help": "Runs several branches at the same time and continues once they have all finished.",
     "automations.active": "Active",
     "automations.add": "Add automation",
