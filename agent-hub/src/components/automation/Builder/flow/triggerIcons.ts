@@ -65,8 +65,8 @@ export function triggerIconKey(trigger: TriggerLike | null | undefined): string 
     const ev = kind === 'app_event' ? trigger?.appEvent : null;
     if (ev?.provider && ev.event) {
         const key = `${ev.provider}.${ev.event}`;
-        if (APP_EVENT_ICON[key]) return key;
-        if (/^mail\./.test(ev.event)) return 'mail';
+        if (Object.hasOwn(APP_EVENT_ICON, key)) return key;
+        if (typeof ev.event === 'string' && ev.event.startsWith('mail.')) return 'mail';
     }
-    return TRIGGER_KIND_ICON[kind] ? kind : 'fallback';
+    return Object.hasOwn(TRIGGER_KIND_ICON, kind) ? kind : 'fallback';
 }

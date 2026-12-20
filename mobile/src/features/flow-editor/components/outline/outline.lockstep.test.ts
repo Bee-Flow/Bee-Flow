@@ -17,7 +17,7 @@ import { loadWebModule } from '@/shared/testing/webModule';
 import { isIconName } from '@/shared/ui';
 
 import { describeSetOperation, summariseSetStep } from './setSummary';
-import { AI_STEP_ICON, aiStepVariant, APP_EVENT_ICON, DATATABLE_OP_ICON, TRIGGER_ICON, TYPE_ICON } from './stepIcons';
+import { AI_STEP_ICON, aiStepVariant, APP_EVENT_ICON, DATATABLE_OP_ICON, stepIconName, TRIGGER_ICON, TYPE_ICON } from './stepIcons';
 import { describeStepResult } from './stepResult';
 
 const FLOW = path.resolve(__dirname, '../../../../../../agent-hub/src/components/automation/Builder/flow');
@@ -111,10 +111,21 @@ describe('the card glyphs', () => {
     it('draws the datatable operations, the trigger kinds and the app events as the trigger glyph map and DatatableNode do', () => {
         const table = read('nodes/DatatableNode.tsx');
         for (const [op, icon] of Object.entries(DATATABLE_OP_ICON)) expect(table).toMatch(new RegExp(`${op}: ${icon},`));
-        // The trigger glyphs live in one map the canvas card and the library share.
-        const trigger = read('triggerIcons.ts');
-        for (const [kind, icon] of Object.entries(TRIGGER_ICON)) expect(trigger).toMatch(new RegExp(`${kind}:\\s+${icon},`));
-        for (const [event, icon] of Object.entries(APP_EVENT_ICON)) expect(trigger).toMatch(new RegExp(`'${event.replace(/\./g, '\\.')}':\\s+${icon},`));
+        const glyphs = { ...TRIGGER_ICON, ...APP_EVENT_ICON, mail: 'Mail', fallback: 'Zap' };
+        const web = loadWebModule<{
+            TRIGGER_ICONS: Record<string, string>;
+            triggerIconKey: (step: unknown) => string;
+        }>(path.join(FLOW, 'triggerIcons.ts'), Object.fromEntries(Object.values(glyphs).map(name => [name, name])));
+        expect(glyphs).toEqual(web.TRIGGER_ICONS);
+        for (const key of [...Object.keys(APP_EVENT_ICON), 'msgraph.mail.new', 'other.unknown']) {
+            const [provider, ...event] = key.split('.');
+            const trigger = { id: 'entry', type: 'trigger', kind: 'app_event', appEvent: { provider, event: event.join('.') } };
+            expect(stepIconName(trigger)).toBe(web.TRIGGER_ICONS[web.triggerIconKey(trigger)]);
+        }
+        for (const kind of [...Object.keys(TRIGGER_ICON), 'unknown', 'constructor', '']) {
+            const trigger = { id: 'entry', type: 'trigger', kind };
+            expect(stepIconName(trigger)).toBe(web.TRIGGER_ICONS[web.triggerIconKey(trigger)]);
+        }
         expect(read('nodes/FormPageNode.tsx')).toMatch(/isEnding \? <CheckCircle2/);
     });
 

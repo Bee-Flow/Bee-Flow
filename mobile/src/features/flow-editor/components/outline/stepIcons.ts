@@ -85,6 +85,15 @@ export const TRIGGER_ICON: Readonly<Record<string, IconName>> = {
 
 /** TriggerNode's APP_EVENT_ICON: a Gmail-new-email trigger wears Mail, not the bolt. */
 export const APP_EVENT_ICON: Readonly<Record<string, IconName>> = {
+    'approvals.approval.decided': 'BadgeCheck',
+    'approvals.approval.requested': 'BadgeCheck',
+    'meeting-notes.meeting.processed': 'NotebookPen',
+    'support.ticket.resolved': 'Headset',
+    'msgraph.event.created': 'Calendar',
+    'msgraph.event.changed': 'Calendar',
+    'msgraph.file.new': 'FilePlus',
+    'msgraph.file.changed': 'FilePen',
+    'nextcloud.talk.message.received': 'MessageCircle',
     'gmail.mail.new': 'Mail',
     'gmail.label.added': 'Tag',
     'google-calendar.event.changed': 'Calendar',
@@ -111,13 +120,14 @@ const own = <T>(table: Readonly<Record<string, T>>, key: unknown): T | undefined
     typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
 
 function triggerIcon(node: AnyNode): IconName {
-    const kind = typeof node.kind === 'string' ? node.kind : 'manual';
+    const kind = typeof node.kind === 'string' && node.kind ? node.kind : 'manual';
     const event = node.appEvent as { provider?: string; event?: string } | null | undefined;
-    if (kind === 'app_event' && event) {
+    if (kind === 'app_event' && event?.provider && typeof event.event === 'string') {
         const specific = own(APP_EVENT_ICON, `${event.provider}.${event.event}`);
         if (specific) return specific;
+        if (event.event.startsWith('mail.')) return 'Mail';
     }
-    return own(TRIGGER_ICON, kind) ?? 'MousePointer2';
+    return own(TRIGGER_ICON, kind) ?? 'Zap';
 }
 
 function typeIcon(node: AnyNode): IconName {
