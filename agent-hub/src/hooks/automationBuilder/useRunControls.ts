@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import type { DryRun } from '../builderStream';
 import type { AutomationBuilderState } from './types';
-import { markStepFailed, stepRowUnchanged } from '../../api/dryRun';
+import { editorStepRows, markStepFailed, stepRowUnchanged } from '../../api/dryRun';
 import useAutomationApi from '../useAutomationApi';
 import type { AutomationApiError, PartialRunBody } from '../useAutomationApi';
 import useFollowedRun, { type PhaseOf, type SettledRun } from './useFollowedRun';
@@ -76,7 +76,7 @@ type ExecuteReply = { runId?: string; run?: DryRun; steps?: StepRows; stepRecord
 async function readStepRows(runId: string, signal?: AbortSignal): Promise<StepRows | null> {
     const r = await apiRequest('GET /api/automation/runs/{id}/steps', { params: { id: runId }, init: signal ? { signal } : undefined });
     const j = await r.json();
-    return !signal?.aborted && Array.isArray(j?.steps) ? j.steps : null;
+    return !signal?.aborted && Array.isArray(j?.steps) ? editorStepRows(j.steps) : null;
 }
 
 function stopTarget(runId: string, run?: DryRun | null) {

@@ -11,6 +11,7 @@ import RunCompare from './RunCompare';
 import RunsLeftColumn from './RunsLeftColumn';
 import { useRunsViews } from './useRunsViews';
 import { useTranslation } from '@/hooks/useTranslation';
+import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 
 // ExecutionView is plain JS whose defaults (`= null`) are all tsc can infer from.
 const ExecutionView = ExecutionViewJs;
@@ -54,12 +55,10 @@ function useOpenRun(initialRunId: string | null, initialStepId: string | null, r
     const [openRunId, setOpenRunId] = useState<string | null>(initialRunId);
     const [stepId, setStepId] = useState<string | null>(initialStepId);
     // Adopt deep-link CHANGES (Back/Forward moving ?run=/?step=).
-    const [lastInitial, setLastInitial] = useState(initialRunId);
-    if (initialRunId !== lastInitial) {
-        setLastInitial(initialRunId);
+    useAdjustOnChange([initialRunId, initialStepId], () => {
         setOpenRunId(initialRunId);
         setStepId(initialRunId ? initialStepId : null);
-    }
+    });
     const openRun = useCallback((runId: string) => {
         setOpenRunId(runId);
         setStepId(null);
@@ -122,7 +121,7 @@ function RunsTabBody({
     const { openRunId, stepId, setStepId, openRun, closeRun } = useOpenRun(initialRunId, initialStepId, onRunStateChange);
     const {
         canvasRunId, setCanvasRunId, section, setSection, compare, openFromList, compareGolden, compareRuns, closeCompare,
-    } = useRunsViews(openRun);
+    } = useRunsViews(openRun, active, initialRunId, initialStepId);
 
     const list = useRunList(automationId, filters, active);
     const { runs, shownRunId, showDetail, canShowRun } = displayedRun(list, openRunId, !!compare);

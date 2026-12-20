@@ -28,6 +28,19 @@ beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
 afterEach(() => { server?.uninstall(); vi.useRealTimers(); });
 
 describe('hydrateLastRun — a reload reattaches to my run', () => {
+    it('shows the successful retry in the inspector after a reload and a poll, keeping each call separate', async () => {
+        const failed = { stepId: 'notify', status: 'error', attempts: 1, error: 'Transient failure' };
+        const success = { stepId: 'notify', status: 'success', attempts: 2, output: { sent: true } };
+        const inside = { ...success, parentStepId: 'call', stepId: 'call/notify' };
+        const rows = [failed, success, inside, { ...failed, parentStepId: 'call', stepId: inside.stepId }];
+        serve({ id: 'r1', status: 'success' }, rows);
+        const { result } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
+        await act(async () => { await result.current.hydrateLastRun(); });
+        expect(result.current.state.steps).toEqual([success, inside]);
+        await act(async () => { await result.current.pollRunProgress('r1'); });
+        expect(result.current.state.steps).toEqual([success, inside]);
+    });
+
     it('asks for MY newest run only', async () => {
         status = ['success'];
         serve({ id: 'r1', status: 'success' }, [{ stepId: 's1', status: 'success' }]);

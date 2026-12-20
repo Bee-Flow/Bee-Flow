@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { withQueryClient } from '@/test/queryWrapper';
+import { queryWrapper, withQueryClient } from '@/test/queryWrapper';
 import { authFetch } from '@/utils/helpers';
 import useConfirm from '@/components/shared/useConfirm';
 import { BuilderConfirmProvider } from '../BuilderConfirmContext';
@@ -108,6 +108,27 @@ function renderTab(props: Partial<React.ComponentProps<typeof RunsTab>> = {}) {
 }
 
 describe('RunsTab: the list', () => {
+    it('follows Back, Forward and step-only links after expanding the canvas', async () => {
+        withSnapshot = true;
+        const user = userEvent.setup();
+        const report = vi.fn();
+        const tab = (run: string, step: string) => (
+            <WithConfirm><RunsTab automationId="a1" initialRunId={run} initialStepId={step} onRunStateChange={report} /></WithConfirm>
+        );
+        const { rerender } = render(tab('run-ok', 'step-1'), { wrapper: queryWrapper() });
+        expect(await screen.findByTestId('output')).toHaveTextContent('Documents');
+        rerender(tab('run-ok', 'step-2'));
+        expect(screen.getByText(/no recorded result/)).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Expand canvas' }));
+        expect(screen.getByTestId('canvas-view')).toBeVisible();
+        rerender(tab('run-fail', 'start'));
+        expect(screen.queryByTestId('canvas-view')).toBeNull();
+        expect(await screen.findByTestId('output')).toHaveTextContent('Invoice-2026-001.pdf');
+        rerender(tab('run-ok', 'step-1'));
+        expect(await screen.findByTestId('output')).toHaveTextContent('Documents');
+        expect(report).not.toHaveBeenCalled();
+    });
+
     it('opens the stored graph first, inspects exact steps and keeps the timeline available', async () => {
         const user = userEvent.setup();
         withSnapshot = true;

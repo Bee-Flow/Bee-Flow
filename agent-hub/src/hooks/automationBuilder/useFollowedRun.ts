@@ -6,6 +6,7 @@ import { logger } from '../../utils/logger';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { deepEqual } from '@/utils/deepEqual';
 import { apiRequest } from '@/api/typedRequest';
+import { editorStepRows } from '@/api/dryRun';
 
 /**
  * The builder's run tracker, and the only writer of `state.dryRun`.
@@ -155,8 +156,9 @@ class RunFollower {
     adopt(run: DryRun | null | undefined, steps?: unknown, opts: { merge?: boolean; fromStream?: boolean } = {}): void {
         if (!run) { this.settle(); return; }
         const replay = !!opts.fromStream && !(run.id && run.id === this.lastId);
+        const snapshot = Array.isArray(steps) ? editorStepRows(steps) : null;
         this.setState(s => {
-            const rows = Array.isArray(steps) ? (opts.merge ? mergeRows(s.steps, steps as StepRows) : steps as StepRows) : s.steps;
+            const rows = snapshot && opts.merge ? mergeRows(s.steps, snapshot) : snapshot ?? s.steps;
             return { ...s, dryRun: run, steps: rows, dryRunSeq: replay ? (s.dryRunSeq || 0) + 1 : s.dryRunSeq };
         });
         const id = typeof run.id === 'string' ? run.id : null;

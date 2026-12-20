@@ -1,6 +1,23 @@
 import { deepEqual } from '../utils/deepEqual';
 
 /**
+ * Reduce one run snapshot for the editor only. The history API keeps all
+ * attempts, while a node (including a namespaced flowlet call) needs the
+ * last result. Do this before merging with an earlier partial run: the
+ * next run's first attempt supersedes every attempt of the previous run.
+ */
+export function editorStepRows(rows: Array<Record<string, unknown>>) {
+    const latest = new Map<unknown, Record<string, unknown>>();
+    for (const row of rows) {
+        const previous = latest.get(row.stepId);
+        if (!previous || (Number(row.attempts) || 1) >= (Number(previous.attempts) || 1)) {
+            latest.set(row.stepId, row);
+        }
+    }
+    return [...latest.values()];
+}
+
+/**
  * The drawer displays input, errors, timing and access restrictions too.
  * A row with unchanged output may have lost its previously visible input.
  */
