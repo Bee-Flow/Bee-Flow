@@ -152,7 +152,7 @@ function acquireRunMarker(automationId, triggerKind, opts) {
     return heartbeat.acquireRunMarker(RUN_DEPS, automationId, triggerKind, opts);
 }
 
-async function executeAutomation(automation, /** @type {ExecuteOptions} */ { triggerKind = 'manual', triggerPayload = null, triggerHeaders = null, mode = 'live', handoff = null, formLease = null, eventLease = null, webhookAdmission = null, parentRunId = null, rootRunId = null, onRunCreated = null, onRunFinished = null, onDryRunStep, replayState = null, replayGaps = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, loopVars = null, stepRecord = null, schedule = null, isTest = false, startRequestId = null, startedByUserId = null, callerAgentId = null, callerConversationId = null, lockedConnectionsMode = null, harness = null, partial = null, origin = null, pausesRequested = false, profileOverride = null, markerClaimed = false } = {}) {
+async function executeAutomation(automation, /** @type {ExecuteOptions} */ { triggerKind = 'manual', triggerPayload = null, triggerHeaders = null, mode = 'live', handoff = null, formLease = null, eventLease = null, webhookAdmission = null, parentRunId = null, rootRunId = null, onRunCreated = null, onRunFinished = null, onDryRunStep, replayState = null, replayGaps = null, checkpoint = null, liveStepIds = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, loopVars = null, stepRecord = null, schedule = null, isTest = false, startRequestId = null, startedByUserId = null, callerAgentId = null, callerConversationId = null, lockedConnectionsMode = null, harness = null, partial = null, origin = null, pausesRequested = false, profileOverride = null, markerClaimed = false } = {}) {
     const startedAt = Date.now();
     // ── Live or working copy (handoff 5) ── decided once, here, for every
     // caller (runSetup.selectRunCopy). From this line on `automation` is the
@@ -277,7 +277,9 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
         });
     }
     if (ownership.skipped) return ownership.row;
-    const claim = ownership.ownsMarker ? { token, scheduled: scheduleClaimed, schedule, rootStepId } : null;
+    // Only extra schedules have a schedule row of their own. A primary
+    // slot is still passed to the trigger for its original scheduled time.
+    const claim = ownership.ownsMarker ? { token, scheduled: scheduleClaimed, schedule: schedule?.id ? schedule : null, rootStepId } : null;
     const touchRunMarker = heartbeat.makeRunMarkerToucher(RUN_DEPS, { claim, automation, cancelController });
     let heartbeatTimer = null;
     let runState, tokenVault, ctx;
@@ -293,7 +295,10 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
             kind: automation.kind || 'automation', version: automation.version,
         });
         heartbeatTimer = heartbeat.startHeartbeat(RUN_DEPS, { effectiveMode, emitLifecycle, run, touchRunMarker });
-        runState = await buildRunState(RUN_DEPS, { enteredTrigger, triggerKind, triggerPayload, triggerHeaders, schedule, startedAt, replayState, automation, loopVars });
+        runState = await buildRunState(RUN_DEPS, { enteredTrigger, triggerKind, triggerPayload, triggerHeaders,
+            schedule: checkpoint ? checkpoint.schedule : schedule,
+            startedAt: checkpoint ? Date.parse(checkpoint.firedAt) : startedAt,
+            replayState, automation, loopVars });
         tokenVault = await createRunVault(RUN_DEPS, { parentRunId, run, runOrgId, automation, effectiveMode });
         const identity = await resolveRunIdentity(RUN_DEPS, automation);
         ctx = buildRunContext({
@@ -340,7 +345,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     const outcome = await raceRunDag(RUN_DEPS, {
         automation, ctx, runState, effectiveMode, dispatchStep, runPolicy, run,
         cancelController, cancelSignal, heartbeatTimer, touchRunMarker,
-        skipUntilStepId, onlyStepId, fromStepId, untilStepId, rootStepId, replayGaps,
+        skipUntilStepId, onlyStepId, fromStepId, untilStepId, rootStepId, replayGaps, checkpoint, liveStepIds,
     });
 
     return finalizeRun(RUN_DEPS, {
@@ -369,6 +374,8 @@ module.exports = { runOrgFor, isManagedAutomation, disabledPassThroughBranch, re
  *   onRunFinished?: ((row: Record<string, any>) => unknown) | null,
  *   replayState?: Record<string, any> | null,
  *   replayGaps?: Map<string, number | null> | null,
+ *   checkpoint?: import('./walkCheckpoint.mts').WalkCheckpoint | null,
+ *   liveStepIds?: string[] | null,
  *   skipUntilStepId?: string | null,
  *   onlyStepId?: string | null,
  *   fromStepId?: string | null,

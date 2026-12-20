@@ -248,3 +248,11 @@ test('a verification outage on the final owner check also leaves the slot due', 
     assert.strictEqual(calls.release[0].lastStatus, 'pending');
     assert.strictEqual(calls.release[0].slot, undefined);
 });
+
+test('a late primary tick passes the original claimed UTC slot to the trigger', async () => {
+    const primary = primaryRow(1);
+    duePrimary = [primary];
+    await ticks.processDueAutomations();
+    assert.deepStrictEqual(calls.exec[0].schedule, { cron: primary.scheduleCron, tz: primary.scheduleTz, scheduledFor: primary.nextRunAt });
+    assert.strictEqual(calls.exec[0].markerClaimed, true);
+});

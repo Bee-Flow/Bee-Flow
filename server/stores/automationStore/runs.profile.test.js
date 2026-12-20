@@ -13,6 +13,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { pgliteDb } = require('../../testUtils/pgliteDb');
 const { createRunWith } = require('./runs');
+const { buildRunUpdate } = require('./runUpdate');
 const { runStartId } = require('../../shared/automation/runStartId.mts');
 const { randomUUID } = require('node:crypto');
 const { rowToRun } = require('./rowMappers');
@@ -30,7 +31,7 @@ before(async () => {
             trigger_kind TEXT NOT NULL, trigger_payload JSONB, mode TEXT NOT NULL DEFAULT 'live', status TEXT NOT NULL,
             started_at TIMESTAMPTZ, parent_run_id TEXT, root_run_id TEXT, root_step_id TEXT,
             is_test BOOLEAN NOT NULL DEFAULT FALSE, started_by_user_id TEXT, caller_agent_id TEXT,
-            caller_conversation_id TEXT, connections_mode TEXT
+            caller_conversation_id TEXT, connections_mode TEXT, cancel_requested BOOLEAN NOT NULL DEFAULT FALSE
         );
         CREATE TABLE automation_approvals (id TEXT PRIMARY KEY);
         CREATE TABLE automation_form_pages (id TEXT PRIMARY KEY);
@@ -77,4 +78,23 @@ test('one correlated start creates one run across concurrent submissions and sur
     assert.notEqual(await createRunWith(run, { ...args, automationId: 'a2' }), id);
     assert.notEqual(await createRunWith(run, { ...args, startRequestId: randomUUID() }), id);
     assert.notEqual(await createRunWith(run, { ...args, startedByUserId: null }), id);
+});
+
+test('the guarded pause transition writes the checkpoint with its status and never overwrites it after a race', async () => {
+    const profile = profileFor({ mode: 'live' });
+    const id = await createRunWith(run, { automationId: 'a', version: 3, userId: 'owner', triggerKind: 'manual', runProfile: profile });
+    const paused = { ...profile, walk: { v: 1, completed: ['t', 'send'], boundary: 'gate', pending: ['wait'] } };
+    const update = (status, next) => buildRunUpdate(id, { status, profile: next }, { status: 'running', notCancelled: true });
+    await pg.query("UPDATE automation_runs SET status = 'running' WHERE id = $1", [id]);
+    const start = await read(id);
+    const first = update('awaiting_approval', paused);
+    const late = update('awaiting_form', profile);
+    assert.ok(first && late);
+    assert.equal(start.status, 'running');
+    assert.equal((await run(first.sql, first.params)).rowCount, 1);
+    assert.equal((await run(late.sql, late.params)).rowCount, 0);
+    const row = await read(id);
+    assert.equal(row.status, 'awaiting_approval');
+    assert.deepEqual(row.profile, paused);
+    assert.deepEqual(profileOfRun(row), profile);
 });

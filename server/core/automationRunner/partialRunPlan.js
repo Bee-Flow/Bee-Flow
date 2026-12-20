@@ -143,7 +143,7 @@ async function executePartial(execute, automation, opts, { seed, plan, staleFrom
     if (seed.planOnly) return { rerunPlan };
     if (plan && seed.seedRunId) enforceSeedPlan(plan, seed);
     else if (plan) enforceUpstreamPlan(plan, seed);
-    let run = withReplayStale(await execute(automation, opts), staleFrom);
+    let run = withReplayStale(await execute(automation, plan ? { ...opts, liveStepIds: plan.willExecute } : opts), staleFrom);
     if (run && replaySource) run = { ...run, replaySource };
     return rerunPlan && run ? { ...run, rerunPlan } : run;
 }

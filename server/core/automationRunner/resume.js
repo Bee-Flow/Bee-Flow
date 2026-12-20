@@ -19,6 +19,7 @@ const { HttpError } = require('../http/errors');
 // and the default decision has the one approval output shape (approvalOutput.mts).
 const { profileOfRun } = require('../automationModel/runProfile.mts');
 const { approvalOutput } = require('../automationModel/approvalOutput.mts');
+const { checkpointForResume } = require('./walkCheckpoint.mts');
 const { heldDefinitionOf } = require('./heldDefinitions');
 
 /**
@@ -211,6 +212,8 @@ async function resumeFromStep(runId, fromStepId, { decision = null, userId = nul
     if (!original) throw new Error(`Run ${runId} not found`);
     const automation = await automationToResume(original);
 
+    const root = rootStepId ?? original.rootStepId ?? null;
+    const checkpoint = checkpointForResume(original.profile, fromStepId, root || automation.definition?.trigger?.id);
     const { replayedStepState, gaps } = await replayStateForResume(original, automation, fromStepId, { decision, userId });
 
     // The continuation is the SAME kind of run as the one that paused (a resume
@@ -243,9 +246,10 @@ async function resumeFromStep(runId, fromStepId, { decision = null, userId = nul
         replayState: replayedStepState,
         // The gaps a step after the pause reads: runDag fails the run when it
         // reaches one instead of replaying a hole (BFSF-435).
-        replayGaps: gapsReadAfterPause(automation.definition, fromStepId, gaps),
+        replayGaps: gapsReadAfterPause(automation.definition, fromStepId, gaps, checkpoint?.pending),
+        checkpoint,
         skipUntilStepId: fromStepId,
-        rootStepId: rootStepId ?? original.rootStepId ?? null,
+        rootStepId: root,
         // A resumed test run is still a test run (the Runs tab's filter).
         isTest: !!original.isTest || profile.kind !== 'production',
         startedByUserId: original.startedByUserId || null,

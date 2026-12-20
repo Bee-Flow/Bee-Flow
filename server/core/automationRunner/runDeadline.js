@@ -25,7 +25,7 @@ const { bestEffort } = require('../../utils/bestEffort');
 async function raceRunDag(deps, {
     automation, ctx, runState, effectiveMode, dispatchStep, runPolicy, run,
     cancelController, cancelSignal, heartbeatTimer, touchRunMarker,
-    skipUntilStepId, onlyStepId, fromStepId, untilStepId, rootStepId, replayGaps,
+    skipUntilStepId, onlyStepId, fromStepId, untilStepId, rootStepId, replayGaps, checkpoint, liveStepIds,
 }) {
     const { isCancelRequested, clearRunCancellation } = deps;
     const { clampRunTimeout, runDag, ApprovalRequiredError, FormInputRequiredError } = deps.engine;
@@ -74,7 +74,7 @@ async function raceRunDag(deps, {
     // row we've already marked terminal. `dagDone` lets the finally skip the
     // abort on the normal success/approval path (runDag already settled there).
     let dagDone = false;
-    const dagPromise = runDag(automation.definition || {}, ctx, runState, effectiveMode, dispatchStep, { recordSteps: true, skipUntilStepId, onlyStepId, fromStepId, untilStepId, rootStepId, replayGaps });
+    const dagPromise = runDag(automation.definition || {}, ctx, runState, effectiveMode, dispatchStep, { recordSteps: true, skipUntilStepId, onlyStepId, fromStepId, untilStepId, rootStepId, replayGaps, checkpoint, liveStepIds });
     // A pause rejects with the rendered page/approval attached. The race
     // consumes the original rejection; this second handle is exclusively a
     // completion barrier for cleanup, never an error report.

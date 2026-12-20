@@ -116,7 +116,7 @@ async function dispatchSchedule({ automation: a, schedule: s }, defer) {
     try {
         await executeAutomation(a, {
             triggerKind: 'schedule', triggerPayload: { now: new Date().toISOString() },
-            ...(s ? { rootStepId: triggerStepId, schedule: slot } : {}),
+            schedule: slot, ...(s ? { rootStepId: triggerStepId } : {}),
             markerClaimed: true,
         });
     } catch (e) {

@@ -42,16 +42,25 @@ function reachableFrom(adj, rootId) {
  *
  * Returns the walk's queue and membership sets plus `advance`.
  */
-function createFanInGate(adj, incoming, reachable, triggerId) {
+function createFanInGate(adj, incoming, reachable, triggerId, checkpoint = null) {
+    const visited = new Set(checkpoint?.completed || []);
+    const deadNodes = new Set(checkpoint?.dead || []);
+    const queue = checkpoint ? [checkpoint.boundary, ...checkpoint.pending] : [triggerId];
+    const arrivedVia = new Set(checkpoint?.arrived || []);
+    const queued = new Set(queue);
+    // Edges from a completed or dead predecessor have already resolved.
+    // The boundary's outgoing edges are still pending until its answer.
     const pendingIncoming = new Map();
     for (const [to, edges] of incoming) {
-        pendingIncoming.set(to, edges.filter(e => reachable.has(e.from)).length);
+        pendingIncoming.set(to, edges.filter(e => reachable.has(e.from) && !visited.has(e.from) && !deadNodes.has(e.from)).length);
     }
-    const visited = new Set();
-    const queue = [triggerId];
-    const arrivedVia = new Set(); // targets reached by at least one taken edge
-    const queued = new Set([triggerId]);
-    const deadNodes = new Set(); // proven-dead: every incoming edge resolved, none taken
+    const snapshot = (boundary) => ({
+        triggerId, boundary,
+        completed: [...visited].filter(id => id !== boundary),
+        pending: [...queue],
+        arrived: [...arrivedVia].filter(id => !visited.has(id) && !queued.has(id)),
+        dead: [...deadNodes],
+    });
     // Resolve every static outgoing edge of `id` — decrementing each
     // target's pending-predecessor count regardless of whether the edge
     // was actually taken this run, and enqueuing a target once it has
@@ -89,7 +98,7 @@ function createFanInGate(adj, incoming, reachable, triggerId) {
             }
         }
     };
-    return { queue, visited, advance };
+    return { queue, visited, advance, snapshot };
 }
 
 /**
@@ -181,16 +190,9 @@ function descendantsOf(adj, fromId) {
  * the order nodes come off the queue. `queued` is never cleared, so the
  * queue holds no duplicates and every node is still dequeued exactly once.
  *
- * …with one exception, which is why this is gated. `stillSkipping` is a
- * purely TEMPORAL flag (see runDag): during a replay it decides, per
- * dequeue, whether a step is re-played or dispatched FOR REAL. Within a
- * single process the reorder is self-consistent — the queue evolution is a
- * deterministic function of the graph plus the recorded branch labels, so a
- * step is never both replayed and re-run. The hazard is a run that PAUSED on
- * the old order and RESUMES on the new one: mixing the two could flip a wait
- * from "already replayed" to "dispatch live" and re-sleep it, up to 24h,
- * with a human watching. Costs nothing to close, so: only plain forward
- * walks reorder (`deferWaits`). BFSF-371 only ever shows up on those anyway.
+ * New pauses preserve this order together with the actual pending queue.
+ * A run paused before checkpoints existed must replay its original FIFO
+ * walk to the boundary, so those legacy continuations do not defer waits.
  *
  * A flowlet's Return (`layer_output`) goes after even the waits. It reads
  * what the flowlet's other steps produced and hands it to the caller, so

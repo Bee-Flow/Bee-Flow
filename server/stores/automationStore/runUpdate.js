@@ -22,6 +22,7 @@ const RUN_COLUMNS = {
     // Handoff 5: the structured one-sentence outcome ({ code, params, text }).
     // Serialised here, so a caller passes the object.
     outcome: 'outcome_json',
+    profile: 'run_profile',
 };
 
 /**
@@ -30,9 +31,10 @@ const RUN_COLUMNS = {
  * @param {{status?: string, stepId?: string|null, notCancelled?: boolean}} [expected]
  */
 function buildRunUpdate(id, updates, expected = {}) {
-    const write = (updates && updates.outcome !== undefined)
-        ? { ...updates, outcome: updates.outcome == null ? null : JSON.stringify(updates.outcome) }
-        : updates;
+    const write = { ...updates };
+    for (const key of ['outcome', 'profile']) {
+        if (write[key] != null) write[key] = JSON.stringify(write[key]);
+    }
     return buildUpdate({
         table: 'automation_runs',
         updates: write,

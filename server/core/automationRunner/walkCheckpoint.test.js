@@ -1,0 +1,147 @@
+'use strict';
+
+const { test, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+require('../../testUtils/routeHarness').recordDb();
+const { makeMemoryRunStore } = require('../../testUtils/memoryRunStore');
+const { installRunnerStoreStubs } = require('../automationRunner.testkit');
+
+const mem = makeMemoryRunStore();
+const { storeStub, stub } = installRunnerStoreStubs();
+Object.assign(storeStub, mem.methods, {
+    getRunsInChain: async root => [...mem.runs.values()].filter(r => r.rootRunId === root),
+    listLiveRunTableIdsForRuns: async () => [],
+    getSubscriptionsForProvider: async () => [],
+    createRun: async a => Object.assign(await mem.methods.createRun(a), {
+        profile: a.runProfile, isTest: !!a.isTest, startedByUserId: a.startedByUserId, rootStepId: a.rootStepId,
+    }),
+});
+stub('../utils/emailService', { getServiceEmailConfig: async () => ({ configured: false }) });
+const runner = require('../automationRunner');
+const notifications = require('../../stores/notificationStore');
+const sent = [];
+beforeEach(() => {
+    mem.reset();
+    sent.length = 0;
+    notifications.createNotification = async ({ title }) => {
+        if (title.startsWith('event-')) sent.push(title);
+    };
+});
+
+const set = id => ({ id, type: 'set', fields: { done: { kind: 'literal', value: true } } });
+const note = id => ({ id, type: 'notification', title: 'event-' + id, body: 'Test', channels: ['notification'] });
+const approval = { id: 'approve', type: 'approval', prompt: 'Continue?' };
+const form = { id: 'page', type: 'form_page', mode: 'input', form: { fields: [{ name: 'answer', type: 'text' }] } };
+const edge = (from, to, label) => ({ from, to, label });
+const opts = { triggerKind: 'manual_step', startedByUserId: 'owner', confirmSideEffects: true };
+const rows = id => mem.stepsByRun.get(id);
+const ids = id => rows(id).map(s => s.stepId);
+function flow(steps, edges, overrides = {}) {
+    const definition = { trigger: { id: 't', type: 'trigger', kind: 'manual' }, steps, edges, ...overrides };
+    mem.automation = { id: 'flow', version: 1, userId: 'owner', triggerType: 'manual', title: 'Checkpoint', definition };
+    return mem.automation;
+}
+
+async function resume(run, id, decision = null) {
+    // Drop every object identity just as a round trip through JSONB does.
+    const row = mem.runs.get(run.id);
+    row.profile = JSON.parse(JSON.stringify(row.profile));
+    assert.equal(row.profile.walk.boundary, id);
+    return runner.resumeFromStep(run.id, id, { userId: 'owner', decision });
+}
+
+for (const waitFirst of [true, false]) {
+    test('a deferred wait and parallel send each run once with approval ' + (waitFirst ? 'after' : 'before') + ' the wait', async t => {
+        // The real Wait uses an unref'd timer; keep this test alive until it wakes.
+        const timer = setInterval(() => {}, 1000);
+        t.after(() => clearInterval(timer));
+        const steps = [{ id: 'wait', type: 'wait', seconds: 1 }, set('prep'), note('notify'), approval, set('after')];
+        const edges = [edge('t', 'wait'), edge('t', 'prep'), edge('wait', waitFirst ? 'approve' : 'notify'),
+            edge('prep', waitFirst ? 'notify' : 'approve'), edge('approve', 'after'), edge('notify', 'after')];
+        const pause = await runner.executeAutomation(flow(steps, edges));
+        assert.equal(pause.status, 'awaiting_approval');
+        assert.deepEqual(sent, waitFirst ? ['event-notify'] : []);
+        const run = await resume(pause, 'approve');
+        assert.equal(run.status, 'success');
+        assert.deepEqual(sent, ['event-notify']);
+        assert.equal([...ids(pause.id), ...ids(run.id)].filter(id => id === 'wait').length, 1);
+        assert.equal(ids(run.id).at(-1), 'after');
+    });
+}
+
+for (const mode of ['only', 'from', 'upTo']) {
+    test(mode + ' keeps the requested path across an approval and a second form pause', async () => {
+        const a = flow([approval, note('sibling'), form, set('target'), set('tail')],
+            [edge('t', 'approve'), edge('t', 'sibling'), edge('approve', 'page'), edge('page', 'target'), edge('target', 'tail')]);
+        const pause = await runner.runPartial(a, 'target', { ...opts, mode });
+        const next = await resume(pause, 'approve');
+        assert.equal(next.status, 'awaiting_form');
+        const run = await resume(next, 'page', { answer: 'yes' });
+        assert.equal(run.status, 'success');
+        assert.deepEqual(ids(run.id), ['page', 'target', ...(mode === 'from' ? ['tail'] : [])]);
+        assert.deepEqual(sent, []);
+    });
+
+    test(mode + ' reports an unreachable target after a pause and never sends on a different branch', async () => {
+        const a = flow([approval, { id: 'split', type: 'condition', expr: 'false' }, set('target'), note('alternative')],
+            [edge('t', 'approve'), edge('approve', 'split'), edge('split', 'target', 'then'), edge('split', 'alternative', 'else')]);
+        const pause = await runner.runPartial(a, 'target', { ...opts, mode });
+        const run = await resume(pause, 'approve');
+        assert.equal(run.errorClass, 'partial_target_unreachable');
+        assert.deepEqual(sent, []);
+    });
+}
+
+for (const mode of ['only', 'upTo']) {
+    for (const recovery of ['on_error', 'continue']) {
+        test(mode + ' ends at the target after a handled error via ' + recovery, async () => {
+            const parse = { id: 'read', type: 'parse_json', sourceRef: 'trigger.output.raw', fields: [{ name: 'id', path: 'id' }] };
+            const onError = recovery === 'on_error';
+            const a = flow([parse, note('recover')], [edge('t', 'read'), edge('read', 'recover', onError ? 'on_error' : undefined)],
+                onError ? {} : { runPolicy: { retry: { then: 'continue' } } });
+            const run = await runner.runPartial(a, 'read', { ...opts, mode, triggerPayload: { raw: 'invalid' } });
+            assert.deepEqual(rows(run.id).map(s => [s.stepId, s.status]), [['read', 'handled_error']]);
+            assert.deepEqual(sent, []);
+        });
+    }
+}
+
+test('from continues past the target on its own branch when a descendant pauses', async () => {
+    const a = flow([note('target'), approval, note('tail'), set('other'), note('sibling')],
+        [edge('t', 'target'), edge('t', 'other'), edge('target', 'approve'), edge('approve', 'tail'), edge('other', 'sibling')]);
+    const pause = await runner.runPartial(a, 'target', { ...opts, mode: 'from' });
+    const run = await resume(pause, 'approve');
+    assert.equal(run.status, 'success');
+    assert.deepEqual(sent, ['event-target', 'event-tail']);
+});
+
+test('missing checkpoint coordinates never turn a partial pause into an unrestricted execution', async () => {
+    const a = flow([approval, note('tail')], [edge('t', 'approve'), edge('approve', 'tail')]);
+    const pause = await runner.runPartial(a, 'approve', { ...opts, mode: 'only' });
+    delete mem.runs.get(pause.id).profile.walk.pending;
+    await assert.rejects(() => resume(pause, 'approve'), /checkpoint/);
+    assert.deepEqual(sent, []);
+});
+
+for (const secondary of [false, true]) {
+    test((secondary ? 'secondary' : 'primary') + ' schedule keeps the exact UTC slot and original firing time through a pause', async () => {
+        const lookup = path => ({ kind: 'ref', path: 'trigger.' + path });
+        const echo = id => ({ id, type: 'set', fields: { root: lookup('id'), scheduled: lookup('schedule.scheduledFor'), fired: lookup('firedAt') } });
+        const schedule = { cron: '30 2 * * *', tz: 'Europe/Amsterdam' };
+        const daily = { id: 'daily', type: 'trigger', kind: 'schedule', schedule };
+        const a = flow([echo('before'), approval, echo('after')], [edge('daily', 'before'), edge('before', 'approve'), edge('approve', 'after')],
+            secondary ? { triggers: [daily] } : { trigger: daily });
+        // The second 02:30 after the clock went back, with delayed delivery.
+        const scheduledFor = '2026-10-25T01:30:00.000Z';
+        const pause = await runner.executeAutomation(a, {
+            triggerKind: 'schedule', triggerPayload: { now: '2026-10-25T01:33:08.000Z' }, mode: 'live',
+            ...(secondary ? { rootStepId: 'daily' } : {}),
+            schedule: { ...schedule, ...(secondary ? { id: 'slot' } : {}), scheduledFor },
+        });
+        const before = rows(pause.id).find(r => r.stepId === 'before').output;
+        assert.equal(before.scheduled, scheduledFor);
+        assert.equal(before.root, 'daily');
+        const run = await resume(pause, 'approve');
+        assert.deepEqual(rows(run.id).find(r => r.stepId === 'after').output, before);
+    });
+}

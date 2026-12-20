@@ -187,6 +187,10 @@ async function finalizeRun(deps, {
     // poll between two writes must not give the draft a false green light.
     const patch = {
         ...terminal,
+        // Write the graph checkpoint in the same guarded transition as
+        // the approval or form. A reader must never see half a pause.
+        ...((isApprovalPause || terminal.status === 'awaiting_form') && runErrorObj?.walk
+            ? { profile: { ...ctx.profile, walk: runErrorObj.walk } } : {}),
         ...(terminal.status === 'success' ? { outcome: await successfulOutcome(deps, run, automation, handledErrorCount) } : {}),
     };
     // Persist the token vault before the run row goes terminal. This is the

@@ -16,6 +16,7 @@ const {
 } = require('./shared');
 const { replayGapError } = require('./replayGaps');
 const { reachableFrom, createFanInGate, ancestorsOf, descendantsOf, createTakeNext } = require('./runDagGraph');
+const { isRunPause } = require('./execApproval');
 const { dispatchLiveStep } = require('./runDagRecord');
 const { approvalRouteLabel } = require('../automationModel/edgeLabels.mts');
 
@@ -52,18 +53,18 @@ function buildPartialPlan({ skipUntilStepId, fromStepId, onlyStepId, untilStepId
     // upstream node has never run. Approval-resume (skipUntilStepId) keeps
     // strict replay: its runState already holds every step up to the pause.
     const fillMissingUpstream = !!(onlyStepId || fromStepId);
-    const partialTargetId = onlyStepId || fromStepId || null;
+    const partialTargetId = onlyStepId || fromStepId || untilStepId || null;
     return {
         skipUntilStepId, fromStepId, onlyStepId, untilStepId,
         stillSkipping: !!(skipUntilStepId || fromStepId || onlyStepId),
         fillMissingUpstream,
         partialTargetId,
         // Which nodes may be "filled in" live (see runDagGraph.ancestorsOf).
-        fillAncestors: (fillMissingUpstream && partialTargetId) ? ancestorsOf(incoming, partialTargetId, reachable) : null,
+        fillAncestors: partialTargetId ? ancestorsOf(incoming, partialTargetId, reachable) : null,
         // Which nodes the live tail of a retry-from-step may contain
         // (see runDagGraph.descendantsOf).
         fromDescendants: fromStepId ? descendantsOf(adj, fromStepId) : null,
-        // Only plain forward walks reorder waits last (see runDagGraph.createTakeNext).
+        // A new walk defers waits only in full runs. A checkpoint keeps this decision.
         deferWaits: !skipUntilStepId && !fromStepId && !onlyStepId && !untilStepId,
     };
 }
@@ -89,8 +90,12 @@ function replayDecision(step, id, triggerId, runState, plan) {
     // anything else the walk still reaches belongs to another branch and
     // stays on the replay/no-op path (see fromDescendants).
     const outsideLiveTail = !!plan.fromDescendants && !plan.stillSkipping && !plan.fromDescendants.has(step.id);
-    const replaying = (plan.stillSkipping || outsideLiveTail) && !isTargetForFrom && !isTargetForOnly
+    const skipped = (plan.stillSkipping || outsideLiveTail) && !isTargetForFrom && !isTargetForOnly
         && (hasReplayData || !mayFillLive);
+    // The boundary answer is already in runState, even when it is itself
+    // the partial target. A replay source disappearing can never widen the
+    // set of actions the user authorised.
+    const replaying = id === plan.skipUntilStepId || skipped || !!(plan.live && !plan.live.has(id));
     return { replaying, replayedEntry, hasReplayData, isTargetForFrom, isTargetForOnly };
 }
 
@@ -261,9 +266,51 @@ function assertPartialTargetReached(partialTargetId, visited) {
     }
 }
 
+/** Only ancestors, the target and (for "from") its descendants belong to the run. */
+function outsideScope(plan, id) {
+    return plan.partialTargetId && id !== plan.partialTargetId
+        && !plan.fillAncestors.has(id) && !plan.fromDescendants?.has(id);
+}
+
+function walkPlan(options, graph) {
+    const { checkpoint, skipUntilStepId } = options;
+    const flags = checkpoint || options;
+    const plan = buildPartialPlan({ ...flags, skipUntilStepId: checkpoint ? null : skipUntilStepId }, graph);
+    if (checkpoint) {
+        plan.deferWaits = checkpoint.deferWaits;
+        if (plan.fromStepId && graph.visited.has(plan.fromStepId)) plan.stillSkipping = false;
+        // A restored checkpoint skips the old nodes altogether. Still enforce
+        // the missing-output guard before dispatching any of the pending work.
+        for (const [id, bytes] of options.replayGaps || []) {
+            if (graph.visited.has(id) && !graph.runState.steps?.[id]) throw replayGapError(id, bytes);
+        }
+    }
+    return { ...plan, skipUntilStepId, live: flags.liveStepIds ? new Set(flags.liveStepIds) : null };
+}
+
+async function dispatchOrPause(step, live, gate, plan) {
+    try {
+        return await dispatchLiveStep(step, live);
+    } catch (error) {
+        if (isRunPause(error) && error.stepId === step.id) {
+            const { firedAt, schedule } = live.runState.trigger || {};
+            const walk = {
+                v: 1, ...gate.snapshot(step.id),
+                onlyStepId: plan.onlyStepId, fromStepId: plan.fromStepId, untilStepId: plan.untilStepId,
+                liveStepIds: plan.live ? [...plan.live] : null, deferWaits: plan.deferWaits,
+                firedAt, schedule,
+            };
+            Object.assign(error, { walk });
+        }
+        throw error;
+    }
+}
+
 // ── Core DAG run ────────────────────────────────────────
 
-async function runDag(def, ctx, runStateInit, mode, dispatchStep, { recordSteps = true, branchIndex = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, replayGaps = null } = {}) {
+async function runDag(def, ctx, runStateInit, mode, dispatchStep, options = {}) {
+    const { recordSteps = true, branchIndex = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null,
+        untilStepId = null, rootStepId = null, replayGaps = null, checkpoint = null, liveStepIds = null } = options;
     const { adj, incoming, stepById } = buildAdjacency(def);
     const runState = runStateInit;
     // rootStepId lets a caller seed the walk from a SPECIFIC trigger id
@@ -284,8 +331,10 @@ async function runDag(def, ctx, runStateInit, mode, dispatchStep, { recordSteps 
     };
 
     const reachable = reachableFrom(adj, triggerId);
-    const { queue, visited, advance } = createFanInGate(adj, incoming, reachable, triggerId);
-    const plan = buildPartialPlan({ skipUntilStepId, fromStepId, onlyStepId, untilStepId }, { adj, incoming, reachable });
+    const gate = createFanInGate(adj, incoming, reachable, triggerId, checkpoint);
+    const { queue, visited, advance } = gate;
+    const plan = walkPlan({ skipUntilStepId, fromStepId, onlyStepId, untilStepId, checkpoint, replayGaps, liveStepIds },
+        { adj, incoming, reachable, visited, runState });
     const takeNext = createTakeNext(queue, stepById, plan.deferWaits);
     const live = { ctx, runState, mode, dispatchStep, adj, recordSteps, branchIndex };
     let lastOutput = null;
@@ -297,6 +346,10 @@ async function runDag(def, ctx, runStateInit, mode, dispatchStep, { recordSteps 
         const step = stepById.get(id);
         if (!step) continue;
 
+        if (outsideScope(plan, id)) {
+            advance(id, []);
+            continue;
+        }
         const decision = replayDecision(step, id, triggerId, runState, plan);
         // nextLabel: for condition branching. branchOutput: the brancher's own
         // output — needed by the switch default-port fallback, which runs on
@@ -307,13 +360,14 @@ async function runDag(def, ctx, runStateInit, mode, dispatchStep, { recordSteps 
             route = { nextLabel: null, branchOutput: null };
         } else if (decision.replaying) {
             route = replayRoute(step, decision, { adj, replayGaps, pushRunWarning });
-            if (step.id === skipUntilStepId) plan.stillSkipping = false;
+            if (step.id === skipUntilStepId && (!checkpoint || decision.isTargetForFrom)) plan.stillSkipping = false;
         } else {
             // Live dispatch. fromStepId/onlyStepId targets break us out of
             // the skip block; their dispatch is the resumption point.
             if (decision.isTargetForFrom || decision.isTargetForOnly) plan.stillSkipping = false;
-            route = await dispatchLiveStep(step, live);
+            route = await dispatchOrPause(step, live, gate, plan);
             if (route.handledEdges) {
+                if (decision.isTargetForOnly || step.id === plan.untilStepId) break;
                 advance(id, route.handledEdges);
                 continue;
             }
@@ -328,13 +382,11 @@ async function runDag(def, ctx, runStateInit, mode, dispatchStep, { recordSteps 
             // null instead of `{ waitedSeconds }` — that is the intended
             // reading of "this iteration produced nothing".
             if (step.type !== 'wait') lastOutput = route.dispatched.output;
-            // onlyStepId terminates the walk after dispatching the target.
-            if (decision.isTargetForOnly) break;
         }
 
         // untilStepId stops here too — but AFTER the replay branch as well as
         // the live one, so a pinned or replayed target still ends the walk.
-        if (untilStepId && step.id === untilStepId) break;
+        if (decision.isTargetForOnly || step.id === plan.untilStepId) break;
 
         // ── THE RUNNER'S NOTION OF "TERMINAL" ────────────────────────────
         // Until P4 the walk had none. `stop_error` ended a run only because it
