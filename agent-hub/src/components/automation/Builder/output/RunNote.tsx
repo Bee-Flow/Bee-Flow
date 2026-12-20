@@ -1,6 +1,7 @@
 import { Check, CircleAlert, Filter, Rows3 } from 'lucide-react';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { runNoteOf, type RunNote as RunNoteData } from './perItem';
+import { isPagedResponse } from './envelope';
 import { routeNoteOf, routeSentence, type RouteContext } from './routeNote';
 
 /** The plain run sentence: "Ran 4 times · all worked", "Ran 64 times · 60 didn't work". */
@@ -56,6 +57,12 @@ export default function RunNote({ value, route = null }: { value: unknown; route
 
 function PerItemLine({ value }: { value: unknown }) {
     const { t } = useTranslation();
+    if (isPagedResponse(value)) {
+        const { itemCount: records, pageCount: pages } = value;
+        return <span className="text-[var(--text-tertiary)]">{pages === 1
+            ? t('automation_actions.pages.single', '{records} records · 1 page · Complete', { records })
+            : t('automation_actions.pages.counts', '{records} records · {pages} pages · Complete', { records, pages })}</span>;
+    }
     const note = runNoteOf(value);
     if (!note) return null;
     const broke = note.failed > 0 || !!note.skipped;

@@ -5,6 +5,7 @@ import { cellText } from './cellSummary';
 import type { OutputColumn } from './columns';
 import type { Crumb, Drill, Level, Opener, PageView, Return } from './levels';
 import { cellOf, isPerItemRows, runNoteOf } from './perItem';
+import { isPagedResponse } from './envelope';
 import RowDetail from './RowDetail';
 import RunNote from './RunNote';
 import { JsonTree } from './ScalarValue';
@@ -149,7 +150,7 @@ interface LevelFooterProps {
 /** "Rows 1 to 4 of 4 · Ran 4 times · all worked · Click a row for all its details", and paging. */
 function LevelFooter({ view, source, onPage }: LevelFooterProps) {
     const { t } = useTranslation();
-    const ran = runNoteOf(source) != null;
+    const ran = runNoteOf(source) != null || isPagedResponse(source);
     const dot = <span aria-hidden className="text-[var(--text-tertiary)]">·</span>;
     return (
         <div className="h-[38px] shrink-0 flex items-center gap-2 px-3.5 border-t border-[var(--border-default)] text-[var(--text-secondary)] min-w-0">

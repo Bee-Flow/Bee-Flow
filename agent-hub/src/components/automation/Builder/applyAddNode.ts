@@ -158,6 +158,7 @@ export function buildStepFromPayload(payload: import('./applyAddNode.types').Add
     } else if (payload.kind === 'http_request') {
         baseStep.url = '';
         baseStep.method = 'GET';
+        baseStep.acceptedStatuses = '200-299';
         baseStep.headers = {};
         baseStep.body = '';
         baseStep.timeoutMs = 10_000;

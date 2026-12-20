@@ -119,9 +119,8 @@ export const RETRY_FORM_TYPES = new Set<string>([
  * both keys: with two spellings for "no wait" (absent and 0) an unrelated
  * edit would keep flipping the step between them.
  *
- * `max <= 0` is the runner's own "do not retry" (`retry.max > 0` gates the
- * whole loop) and normalises to `undefined` — the one canonical off, which
- * drops out of the JSON after the patch merge.
+ * Only positive budgets are normalised here. applyRetryPatch handles the
+ * distinction between inheriting and explicitly disabling retries.
  */
 export function normalizeRetry(value: JsonValue): { max: number; backoffMs: number } | undefined {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
@@ -131,20 +130,15 @@ export function normalizeRetry(value: JsonValue): { max: number; backoffMs: numb
     return { max, backoffMs: Number.isFinite(backoff) && backoff > 0 ? backoff : 0 };
 }
 
-/**
- * Same shape as applyAskOncePatch, and the clear is `undefined` for the same
- * reason: off must have ONE spelling or unticking builds a patch deepEqual to
- * the ticked one and flushNow never calls the server.
- *
- * The clear is guarded on an EFFECTIVE retry, not merely on the key being
- * there. A step that stores `{ max: 0 }` is already off; clearing it would
- * put a key the author never touched into the patch, and the run history
- * would show a definition change that changed nothing.
- */
+/** Keep an existing explicit zero byte-identical on unrelated edits. */
 export function applyRetryPatch(patch: FormRecord, step: FormRecord, draft: FormRecord): void {
+    if (draft.retry?.max === 0) {
+        if (step.retry?.max !== 0) patch.retry = { max: 0 };
+        return;
+    }
     const next = normalizeRetry(draft.retry);
     if (next !== undefined) patch.retry = next;
-    else if (step.retry && Number(step.retry.max) > 0) patch.retry = undefined;
+    else if (step.retry != null) patch.retry = undefined;
 }
 
 /**

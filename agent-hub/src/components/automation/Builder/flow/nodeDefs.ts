@@ -371,7 +371,8 @@ export const NODE_DEFS = {
         simpleSections: ['request', 'query', 'auth', 'body'],
         issueSections: {
             fallback: 'request',
-            map: { label: FLAT, url: 'request', method: 'request', headers: 'headers', body: 'body', query: 'query', timeoutMs: 'options', blockPrivateTargets: 'options', auth: 'auth', forEach: 'advanced', askOnce: 'advanced' },
+            map: { label: FLAT, url: 'request', method: 'request', headers: 'headers', body: 'body', query: 'query', timeoutMs: 'options', blockPrivateTargets: 'options', auth: 'auth', forEach: 'advanced', askOnce: 'advanced',
+                parseResponse: 'options', acceptedStatuses: 'options', httpPagination: 'options' },
         },
     },
     generate_document: {

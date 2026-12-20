@@ -68,8 +68,10 @@ export function extractFormState(step: FormRecord | null | undefined): FormRecor
     const state = extractTypeFormState(step);
     // Present as a KEY even when unset, because that presence is what the
     // editor reads to decide whether the row may be offered at all (see
-    // RetrySection). `null` is off; `{ max: 0 }` is the runner's own off and
-    // reads the same, without being rewritten on the way through.
-    if (step && RETRY_FORM_TYPES.has(step.type)) state.retry = normalizeRetry(step.retry) || null;
+    // RetrySection). Null inherits. An explicit zero suppresses even a
+    // nonzero default on the automation.
+    if (step && RETRY_FORM_TYPES.has(step.type)) {
+        state.retry = normalizeRetry(step.retry) || (step.retry?.max === 0 ? { max: 0, backoffMs: 0 } : null);
+    }
     return state;
 }

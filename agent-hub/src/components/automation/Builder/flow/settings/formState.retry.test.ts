@@ -54,17 +54,23 @@ describe('the retry field round-trips', () => {
         expect(buildPatch(HTTP, draft).retry).toEqual({ max: 2, backoffMs: 5000 });
     });
 
-    it('TICKING IT OFF ACTUALLY SENDS, and clears the key rather than zeroing it', () => {
-        // `undefined` drops out of the definition after the patch merge, so
-        // off has ONE spelling: absent. A `{ max: 0 }` left behind would be a
-        // second spelling, and unticking would build a patch deepEqual to the
-        // ticked one — the bug again, in the other direction.
+    it('restores inheritance from a custom budget', () => {
         const step = { ...HTTP, retry: { max: 2, backoffMs: 5000 } };
         const draft = { ...extractFormState(step), retry: null };
         expect(wouldSend(step, draft)).toBe(true);
         const patch = buildPatch(step, draft);
         expect('retry' in patch).toBe(true);
         expect(patch.retry).toBe(undefined);
+    });
+
+    it('saves an explicit zero and can return from zero to inheritance', () => {
+        const never = { ...extractFormState(HTTP), retry: { max: 0, backoffMs: 0 } };
+        expect(wouldSend(HTTP, never)).toBe(true);
+        expect(buildPatch(HTTP, never).retry).toEqual({ max: 0 });
+        const stored = { ...HTTP, retry: { max: 0 } };
+        const inherit = { ...extractFormState(stored), retry: null };
+        expect(wouldSend(stored, inherit)).toBe(true);
+        expect(buildPatch(stored, inherit)).toHaveProperty('retry', undefined);
     });
 
     it('opening a step and changing something else does not invent a retry', () => {

@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { CurlImportDialog } from './CurlImportDialog';
 import { mergeMovedQuery, type HttpQuery } from './httpQueryLib';
 import { HttpQuerySection } from './httpQuerySection';
+import { HttpResponseOptions } from './httpResponseOptions';
 import type { ActionCatalog } from './integrationActionFields';
 import type { CurlImport } from './curlImport';
 import { FormRecord } from '../formState/types';
@@ -25,7 +26,11 @@ interface HttpRequestFieldsProps extends StepEditorProps {
 }
 
 /** What the two "reuse the answer" ticks may do for this method and SSRF setting. */
-function cacheGates(method: string, blockPrivateTargets: boolean) {
+function cacheGates(method: string, blockPrivateTargets: boolean, pagingReason: string | null) {
+    if (pagingReason) {
+        const gate = { disabled: true, disabledReason: pagingReason };
+        return { askOnce: gate, cacheInto: gate };
+    }
     const writeCaution = HTTP_WRITE_METHODS.has(method)
         ? `A ${method} is not promised to be a look-up — if this call creates or changes something, reusing the answer skips it.`
         : null;
@@ -122,6 +127,10 @@ function HttpHeadersSection({ headers, set, onFocusField, previewSample, errorSe
     );
 }
 
+function advancedConfigured(draft: FormRecord) {
+    return !!(draft.forEach || draft.askOnce || draft.cacheInto) || retryIsSet(draft);
+}
+
 function HttpRequestFields({ draft, set, groups = [], onFocusField, previewSample, errorSections = new Set(), catalog = null }: HttpRequestFieldsProps) {
     const { t } = useTranslation();
     const [curlOpen, setCurlOpen] = useState(false);
@@ -141,8 +150,8 @@ function HttpRequestFields({ draft, set, groups = [], onFocusField, previewSampl
     // For a write method the tick is ENABLED and carries a caution instead. The
     // author is the only one who knows whether their POST searches or creates;
     // the validator warns on the same condition, and neither blocks.
-    const { askOnce, cacheInto } = cacheGates(method, blockPrivateTargets);
-    const hasAdvanced = !!(draft.forEach || draft.askOnce || draft.cacheInto) || retryIsSet(draft);
+    const { askOnce, cacheInto } = cacheGates(method, blockPrivateTargets, draft.httpPagination ? t('automation_actions.pages.reuse', 'Turn off pagination to reuse responses.') : null);
+    const hasAdvanced = advancedConfigured(draft);
 
     // Secrets were already left out by the parser; headers merge over the existing ones.
     const applyCurl = (p: CurlImport) => {
@@ -227,7 +236,7 @@ function HttpRequestFields({ draft, set, groups = [], onFocusField, previewSampl
                 hasContent={hasAdvanced}
             >
                 <ForEachSection draft={draft} set={set} groups={groups} onFocusField={onFocusField} />
-                <RetrySection draft={draft} set={set} />
+                <HttpRetry method={method} draft={draft} set={set} />
                 <AskOnceRow
                     draft={draft} set={set}
                     label={t('automations.http_request_fields.ask_this_service_only_once_per', 'Ask this service only once per run')}
@@ -246,8 +255,25 @@ function HttpRequestFields({ draft, set, groups = [], onFocusField, previewSampl
 
 export { HttpRequestFields };
 
+function HttpRetry({ method, draft, set }: { method: string; draft: FormRecord; set: (key: string, value: unknown) => void }) {
+    const { t } = useTranslation();
+    const writes = HTTP_WRITE_METHODS.has(method);
+    if (writes && draft.acceptedStatuses != null) {
+        return <p className="text-xs text-[var(--text-secondary)]">{t('automation_actions.http.writes', 'Automatic retries are off for this method to prevent duplicate changes.')}</p>;
+    }
+    return <>
+        <RetrySection draft={draft} set={set} />
+        {writes && <p className="text-xs text-amber-700 dark:text-amber-400">{t('automation_actions.http.legacy_writes', 'This request can repeat a write after a timeout. Select a response policy to prevent duplicate changes.')}</p>}
+    </>;
+}
+
+function hasOptions(draft: FormRecord) {
+    return !!draft.httpPagination || draft.acceptedStatuses != null || (draft.timeoutMs != null && draft.timeoutMs !== 10000)
+        || !!(draft.parseResponse && draft.parseResponse !== 'auto');
+}
+
     function HttpRequestFieldsAccordionSection({ t, errorSections, draft, set, blockPrivateTargets }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; errorSections: Set<string>; draft: FormRecord; set: (key: string, value: unknown) => void; blockPrivateTargets: boolean; }) {
-        return <AccordionSection stepType="http_request" sectionKey="options" title={t('automations.http_request_fields.options', 'Options')} forceOpen={errorSections.has('options')} hasContent={(draft.timeoutMs != null && draft.timeoutMs !== 10000) || (draft.parseResponse && draft.parseResponse !== 'auto')}>
+        return <AccordionSection stepType="http_request" sectionKey="options" title={t('automations.http_request_fields.options', 'Options')} forceOpen={errorSections.has('options')} hasContent={hasOptions(draft)}>
             <FormRow label={t('automations.http_request_fields.timeout_ms', 'Timeout (ms)')}>
                 <input
                     type="number"
@@ -279,6 +305,7 @@ export { HttpRequestFields };
                     {t('automations.http_request_fields.pick_always_when_the_service_sends', 'Pick “always” when the service sends JSON but labels it as text.')}
                 </div>
             </FormRow>
+            <HttpResponseOptions draft={draft} set={set} />
             <FormRow label={t('automations.http_request_fields.security', 'Security')}>
                 <label className="flex items-center gap-2 text-sm text-[var(--text-primary)]">
                     <input

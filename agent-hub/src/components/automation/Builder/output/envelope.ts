@@ -29,7 +29,13 @@ const ENVELOPE_FIELDS = new Set([
  * rule is deliberately narrow: an unrecognised scalar normally means "this
  * object is content".
  */
-const HTTP_TRANSPORT_FIELDS = new Set(['status', 'ok', 'truncated', 'headers', 'body']);
+const HTTP_TRANSPORT_FIELDS = new Set(['status', 'ok', 'truncated', 'headers', 'body', 'pageCount', 'itemCount', 'complete']);
+
+export function isPagedResponse(value: unknown): value is { pageCount: number; itemCount: number } {
+    return isPlainObject(value) && value.complete === true && typeof value.status === 'number' && typeof value.ok === 'boolean'
+        && isPlainObject(value.headers) && Array.isArray(value.data)
+        && Number.isSafeInteger(value.pageCount) && Number.isSafeInteger(value.itemCount);
+}
 
 type Entry = [string, unknown];
 
@@ -129,6 +135,7 @@ export function envelopeSpans(cols: string[]): HeaderSpan[] | null {
  */
 export function soleRecordListKey(value: unknown): string | null {
     if (!isPlainObject(value)) return null;
+    if (isPagedResponse(value)) return httpResponseListKey(Object.entries(value));
     let key: string | null = null;
     for (const [k, v] of Object.entries(value)) {
         if (Array.isArray(v)) {

@@ -64,8 +64,28 @@ The runner ([`server/core/automationRunner.js`](https://github.com/Bee-Flow/Bee-
 | `integration_action` | Calls a single integration tool directly (no LLM). E.g. `gmail_create_draft`, `nextcloud_deck_create_card`, `sheets_append_rows`. |
 | `ai_step` | Calls an agent or a bare model with the previous step's output as input. Optional structured output (`outputSchema`) so downstream steps can reference `output.fieldName` instead of free-text. Can also limit an answer to values from a list, check it after the model replied (allowed values, numbers that must come from a source, alphabet, item counts), retry once and fall back to a safe value or a failure you can route: see [Reliable AI steps](../studio/ai-steps.md). |
 | `code` | Runs JavaScript in a sandboxed worker. Useful for a quick transform between steps. |
-| `http_request` | **Call a web service** — a plain HTTP call to any URL, for systems with no ready-made action in the Action list. `url`, `headers` and `body` are templates. Output is `{status, ok, headers, body, truncated, data}`: **`body` is the raw text, `data` is that same body already parsed** when the response is JSON. Bind a list to `data` — `arrayRef` and Repeat for each both require a real array, so `body` (a string) can never satisfy them. `parseResponse` decides when that happens: `auto` (default — parse when the content-type says JSON), `always` (for services that send JSON labelled as text), `never`. A response clipped at the 1 MB cap is never parsed, and a malformed body simply leaves `data` absent rather than failing the run. `blockPrivateTargets` defaults to **on** and blocks localhost, private ranges and cloud-metadata addresses. |
+| `http_request` | **Call a web service** sends an HTTP request with a templated URL, headers and body. See [HTTP responses and pagination](#http-responses-and-pagination) to define success, retry temporary failures or collect a list across pages. |
 | `notification` | Sends one or more channels (in-app banner, Talk message, etc.). Title + body accept `{{template}}` placeholders. |
+
+### HTTP responses and pagination
+
+In **Call a web service → Options**, choose which HTTP responses count as successful. New steps accept 200–299. To treat a missing record as a normal result, choose **Choose status codes** and enter `200-299,404`. Other responses take the error branch or follow the automation’s error policy. **Every status** lets you route on `status` yourself. Existing steps without `acceptedStatuses` continue to accept every response until you choose a policy.
+
+Use **Advanced → Retry policy** to inherit the automation default, never retry, or set a limit and wait. Two retries mean at most three attempts. GET and HEAD requests can retry transport errors and rejected responses with status 408, 425, 429, 500, 502, 503 or 504. When the service supplies `Retry-After`, the longer wait applies. A requested wait over five minutes ends retries. A 401 fails immediately unless explicitly accepted. New response policies disable automatic retries of write requests to prevent duplicate changes. Older steps with no response policy keep their transport retries.
+
+For one request, `body` contains the response text. Read `status`, `ok` and `headers` for the HTTP details. Use `data` for the parsed JSON. **Read JSON automatically** checks the content type. **Always read it as JSON** also works when a service labels JSON as text. **Leave it as plain text** skips parsing. Invalid JSON leaves `data` absent. A response exceeding 1 MiB fails the step. Private addresses are blocked by default.
+
+To collect a list, use **GET**, keep private addresses blocked, enable JSON parsing and turn off response reuse. Under **Pagination**, choose how the service points to the next page. Enter the list field (for example `data.items`) or leave it empty for a top-level array.
+
+| Mode | Example settings | When it stops |
+|------|------------------|---------------|
+| Follow the next URL | List field `value`, next URL field `@odata.nextLink`. The scheme, host and port must stay the same. | The next URL field is absent, null or empty. |
+| Send a cursor | Next cursor field `nextCursor`, query parameter `after`. | The cursor field is absent, null or empty. |
+| Increase a page number or offset | Query parameter `offset`, starting value 0, increase by 100. Set `limit=100` under **Query** if the API requires it. | An empty page, or a shorter page if you set **Expected records per page**. |
+
+For 250 invoices returned 100 at a time, an expected page size of 100 produces `pageCount: 3`, `itemCount: 250` and `complete: true`. Bind **Repeat for each** to `data`, the combined array. The combined JSON text is available in `body`. The final response supplies the status and headers. A retry within the run repeats only the failed page. A repeated URL or cursor, a missing list, or an incomplete result at the limit fails the step. No partial list reaches the next step. The ceilings are 100 pages, 10,000 records and 1 MiB combined. A lower record limit on the server also applies.
+
+When a step runs once per item, each item gets its own retry limit. The result separates `succeeded`, `failed` and `skippedCount`. Open a result to inspect its `status` and any `skippedReason`. The separate `skippedItems` count reports items beyond the iteration limit. If a notification reaches one channel but the next channel fails, an automatic retry within the same dispatch resumes at the failed channel.
 
 ### Control flow
 

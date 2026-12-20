@@ -1,4 +1,4 @@
-import { RotateCw } from 'lucide-react';
+import { useVariablePickerContext } from '@/components/automation/Builder/mapping/VariablePickerContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { FormRow, inputClass } from '../formPrimitives';
 import type { RetryWaitTotalProps, RetrySectionProps } from '../collectionEditors.types';
@@ -17,6 +17,7 @@ const RETRY_DEFAULT = { max: 2, backoffMs: 5000 };
 const RETRY_LONG_WAIT_MS = 150_000;
 
 function RetryWaitTotal({ tries, waitMs, rowCap }: RetryWaitTotalProps) {
+    const { t } = useTranslation();
     const worstCaseMs = tries * waitMs * rowCap;
     if (worstCaseMs <= 0) return null;
     const long = worstCaseMs >= RETRY_LONG_WAIT_MS;
@@ -26,20 +27,38 @@ function RetryWaitTotal({ tries, waitMs, rowCap }: RetryWaitTotalProps) {
             ? 'text-amber-600 dark:text-amber-400'
             : 'text-[var(--text-secondary)]'}`}>
             {rowCap > 1
-                ? `Each row is tried again on its own, so waiting can add up to ${seconds}s across all ${rowCap} rows`
-                : `Waiting can add up to ${seconds}s to this run`}
-            {long
-                ? ' — long enough to run the automation out of time before the tries run out.'
-                : '.'}
+                ? t('automation_actions.retry.row_wait', 'Each row is tried again on its own, so waiting can add up to {seconds}s across all {rows} rows.', { seconds, rows: rowCap })
+                : t('automation_actions.retry.wait', 'Waiting can add up to {seconds}s to this run.', { seconds })}
+            {long && <> {t('automation_actions.retry.warning', 'This may run the automation out of time before the last attempt.')}</>}
         </p>
+    );
+}
+
+function RetryPolicy({ draft, set }: RetrySectionProps) {
+    const { t } = useTranslation();
+    const { definition } = useVariablePickerContext();
+    const policy = definition?.runPolicy as { retry?: { max?: number } } | undefined;
+    const count = policy?.retry?.max ?? 0;
+    const inherit = !definition ? t('automation_actions.retry.inherit', 'Use the automation default') : count === 1
+        ? t('automation_actions.retry.one', 'Use the automation default (1 extra attempt)')
+        : t('automation_actions.retry.inherited', 'Use the automation default ({count} extra attempts)', { count });
+    const value = draft.retry == null ? 'inherit' : draft.retry.max > 0 ? 'custom' : 'never';
+    const change = (mode: string) => set('retry', mode === 'inherit' ? null :
+        mode === 'never' ? { max: 0, backoffMs: 0 } : { ...RETRY_DEFAULT });
+    return (
+        <FormRow label={t('automation_actions.retry.label', 'Retry policy')} htmlFor="retry-mode">
+            <select id="retry-mode" className={inputClass()} value={value} onChange={e => change(e.target.value)}>
+                <option value="inherit">{inherit}</option>
+                <option value="never">{t('automation_actions.retry.off', 'Never retry this step')}</option>
+                <option value="custom">{t('automation_actions.retry.custom', 'Set a retry limit for this step')}</option>
+            </select>
+        </FormRow>
     );
 }
 
 export function RetrySection({ draft, set }: RetrySectionProps) {
     const { t } = useTranslation();
     if (!draft || !('retry' in draft)) return null;
-    // `max: 0` is the runner's own "do not retry" (`retry.max > 0` gates the
-    // whole loop), so it reads as off here rather than as a broken on.
     const stored = draft.retry && Number(draft.retry.max) > 0 ? draft.retry : null;
     const enabled = !!stored;
     const tries = Number(stored?.max) || 1;
@@ -47,15 +66,9 @@ export function RetrySection({ draft, set }: RetrySectionProps) {
     const patch = (over: { max: number; } | { backoffMs: number; }) => set('retry', { max: tries, backoffMs: waitMs, ...over });
     return (
         <div className="rounded-lg border border-[var(--border-default)] p-3 space-y-2 mt-2">
-            <label className="flex items-center gap-2 text-sm cursor-pointer">
-                <input type="checkbox" checked={enabled}
-                    onChange={(e) => set('retry', e.target.checked ? { ...RETRY_DEFAULT } : null)} />
-                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
-                    <RotateCw size={13} /> {t('automations.collection_editors.try_again_if_this_step_fails', 'Try again if this step fails')}
-                </span>
-            </label>
+            <RetryPolicy draft={draft} set={set} />
             <p className="text-[11px] text-[var(--text-secondary)]">
-                {t('automations.collection_editors.for_the_failures_that_pass_on', 'For the failures that pass on their own — a timeout, a service that is briefly busy, a “too many requests”. Not for a wrong password or a missing field: those fail the same way every time.')}
+                {t('automation_actions.retry.help', 'Retry temporary failures such as timeouts. Check that repeating the action is safe.')}
             </p>
             {enabled && (
                 <div className="space-y-3 pt-1">
@@ -68,7 +81,7 @@ export function RetrySection({ draft, set }: RetrySectionProps) {
                             className={inputClass()}
                         >
                             {retryChoices(RETRY_TRY_COUNTS, tries).map(n => (
-                                <option key={n} value={n}>{retryTriesLabel(n)}</option>
+                                <option key={n} value={n}>{retryTriesLabel(n, t)}</option>
                             ))}
                         </select>
                     </FormRow>
@@ -81,14 +94,14 @@ export function RetrySection({ draft, set }: RetrySectionProps) {
                             className={inputClass()}
                         >
                             {retryChoices(RETRY_WAIT_MS, waitMs).map(ms => (
-                                <option key={ms} value={ms}>{retryWaitLabel(ms)}</option>
+                                <option key={ms} value={ms}>{retryWaitLabel(ms, t)}</option>
                             ))}
                         </select>
                     </FormRow>
                     {/* The question every author asks next, answered before they
                         have to run it to find out. */}
                     <p className="text-[11px] text-[var(--text-secondary)]">
-                        {t('automations.collection_editors.if_the_last_try_fails_too', 'If the last try fails too, the step fails and the automation stops there — exactly as it does now. Every attempt is kept in the run history, so you can see how often it took more than one.')}
+                        {t('automation_actions.retry.failed', 'After the last attempt the error follows the error branch or the automation’s failure policy. Run history shows the attempts.')}
                     </p>
                     <RetryWaitTotal tries={tries} waitMs={waitMs} rowCap={retryRowCap(draft.forEach)} />
                 </div>

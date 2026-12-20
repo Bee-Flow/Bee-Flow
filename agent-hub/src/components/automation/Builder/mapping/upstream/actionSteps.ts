@@ -17,6 +17,7 @@ interface ActionNode {
     label?: string;
     tool?: string;
     parseResponse?: unknown;
+    httpPagination?: unknown;
     title?: string;
     body?: unknown;
 }
@@ -47,6 +48,7 @@ export function describeHttpRequest(node: ActionNode): Group {
         status: 200, ok: true, headers: {},
         body: '<response body>',
         ...(node.parseResponse === 'never' ? {} : { data: '<parsed body>' }),
+        ...(node.httpPagination ? { data: [], pageCount: 0, itemCount: 0, complete: true } : {}),
         truncated: false,
     };
     return {
