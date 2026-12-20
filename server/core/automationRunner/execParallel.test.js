@@ -65,6 +65,16 @@ test('every branch dispatches its steps (they used to all run empty and report s
     assert.deepStrictEqual(output.branches[1].output, { ranId: 'b1s1' });
 });
 
+test('an unsafe first-response group never even starts the eligible branch', async () => {
+    const { ran, dispatch } = makeDispatcher();
+    const read = { type: 'http_request', id: 'read', method: 'GET' };
+    for (const second of [[note('write')], [{ ...read, method: 'POST' }], [], [read, note('late')]]) {
+        const step = { type: 'parallel', joinMode: 'firstSuccess', branches: [[read], second] };
+        await assert.rejects(execParallel(step, {}, state(), 'live', dispatch), /one active HTTP GET/);
+    }
+    assert.deepEqual(ran, []);
+});
+
 test('an empty branch list is still a no-op success', async () => {
     const { ran, dispatch } = makeDispatcher();
     const { output } = await execParallel({ id: 'par', type: 'parallel', branches: [] }, {}, state(), 'live', dispatch);
@@ -82,6 +92,8 @@ test('a failing branch is reported per-branch, and failOnAnyBranchError still th
     assert.strictEqual(output.branches[0].status, 'success');
     assert.strictEqual(output.branches[1].status, 'error');
     assert.match(output.branches[1].error, /branch blew up/);
+    assert.equal('errorStack' in output.branches[1], false);
+    assert.equal('errorCause' in output.branches[1], false);
 
     await assert.rejects(
         () => execParallel({ ...step, failOnAnyBranchError: true }, {}, state(), 'live', boom),

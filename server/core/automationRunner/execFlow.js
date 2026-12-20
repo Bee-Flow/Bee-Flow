@@ -6,6 +6,7 @@
  */
 
 const { isRunCancelled } = require('./runCancelled.mts');
+const { parallelPlan } = require('./parallelPlan.mts');
 const { classifyUnknownError } = require('../automationErrors');
 const { resolveInputs } = require('../automationModel/bind');
 const { sharedRunMarkers } = require('./publicValues');
@@ -26,22 +27,11 @@ const { itemOutcome } = require('./itemOutcome.mts');
 const { fallback } = require('../../utils/bestEffort');
 const { actionRetry, attemptAction } = require('./actionAttempts');
 
-// ── Parallel branches ───────────────────────────────────
-//
-// step.branches: Step[][] — each entry is a list of steps to run in
-// sequence. Branches run concurrently with Promise.allSettled; output
-// is { branches: [{ status, output, error? }, ...] }.
-//
-// Per-branch failures don't fail the whole step by default; set
-// `step.failOnAnyBranchError: true` to flip that semantics. This matches
-// Power Automate's "Run after" behaviour where parallel branches default
-// to soft-fail unless explicitly chained.
+// A parallel group is one DAG node. Its branches start together, and even
+// an early join waits for the cancelled requests to finish recording.
 async function execParallel(step, ctx, runState, mode, dispatchSubStep) {
-    const branches = Array.isArray(step.branches) ? step.branches : [];
-    if (branches.length === 0) {
-        return { output: { branches: [] } };
-    }
-    const results = await Promise.allSettled(branches.map((branchSteps, branchIndex) => {
+    const plan = parallelPlan(step, ctx);
+    const results = await Promise.allSettled(plan.branches.map(async (branchSteps, branchIndex) => {
         // Each branch needs its own `steps` map so concurrent writes don't
         // clobber sibling branches. Upstream steps are visible (the clone
         // copies them in); branch-internal writes stay local. Per-branch
@@ -50,6 +40,7 @@ async function execParallel(step, ctx, runState, mode, dispatchSubStep) {
         const subState = {
             ...runState,
             steps: { ...(runState.steps || {}) },
+            ...(step.joinMode ? { vars: { ...(runState.vars || {}) } } : {}),
             parallel: { ...(runState.parallel || {}), _branchIndex: branchIndex },
         };
         // The synthesized root id has to match the one buildLinearEdges wires
@@ -63,7 +54,12 @@ async function execParallel(step, ctx, runState, mode, dispatchSubStep) {
             edges: buildLinearEdges(branchSteps || [], PARALLEL_ROOT_ID),
             trigger: { id: PARALLEL_ROOT_ID },
         };
-        return runDag(subDef, { ...ctx, _branchIndex: branchIndex }, subState, mode, dispatchSubStep, { recordSteps: true, branchIndex });
+        const run = await runDag(subDef, { ...ctx, ...plan.scope, _branchIndex: branchIndex }, subState, mode, dispatchSubStep, { recordSteps: true, branchIndex });
+        if (plan.firstSuccess && subState.steps[branchSteps[0].id]?.status === 'skipped') {
+            return { ...run, skippedReason: 'parallel_answered' };
+        }
+        if (!run.skippedReason) plan.accept(branchIndex);
+        return run;
     }));
     // An approval pause inside a branch is a control-flow signal, not a
     // branch failure — Promise.allSettled would otherwise flatten it into
@@ -90,11 +86,16 @@ async function execParallel(step, ctx, runState, mode, dispatchSubStep) {
             branchIndex: idx,
             status: 'error',
             error: reason?.message || String(reason),
+            // Branch results are available to downstream actions. Never send
+            // internal stack frames or provider exception chains into bindings.
             errorName: reason?.name || null,
-            errorStack: reason?.stack || null,
-            errorCause: reason?.cause ? (reason.cause.message || String(reason.cause)) : null,
         };
     });
+    if (plan.firstSuccess) {
+        const winner = branchOutputs[plan.winner()];
+        if (!winner) throw new Error('No parallel HTTP request returned an accepted response.');
+        return { output: { branches: branchOutputs, winner } };
+    }
     if (step.failOnAnyBranchError && branchOutputs.some(b => b.status === 'error')) {
         const firstError = branchOutputs.find(b => b.status === 'error');
         throw new Error(`Parallel branch ${firstError.branchIndex} failed: ${firstError.error}`);

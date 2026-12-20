@@ -60,6 +60,25 @@ test('per-type rules reach parallel branches too', () => {
     assert.match(rec.path, /steps\[par\]\.branches\[0\]\.steps\[ai1\]/);
 });
 
+test('parallel read joins can be drafted incomplete, but activation requires two cancellable readers', () => {
+    const read = { id: 'a', type: 'http_request', url: 'https://example.test/a', method: 'GET' };
+    const other = { ...read, id: 'b' };
+    const definition = (branch, joinMode = 'firstSuccess') => ({
+        trigger: trigger(), steps: [{ id: 'group', type: 'parallel', branches: [[read], branch], joinMode }],
+        edges: [{ from: 'trg', to: 'group' }],
+    });
+    assert.equal(validateDefinition(definition([other])).ok, true);
+    for (const invalid of [[], [note('write')], [other, note('late')], [{ ...other, method: 'POST' }],
+        [{ ...other, disabled: true }], [{ ...other, httpPagination: { mode: 'page' } }], [{ ...other, forEach: {} }]]) {
+        assert.ok(validateDefinition(definition(invalid)).errors.some(e => e.code === 'parallel.first_success_reads'));
+    }
+    assert.ok(validateDefinition(definition([other], 'random')).errors.some(e => e.code === 'parallel.join_mode'));
+    for (const mode of ['firstSuccess', 'all']) {
+        assert.ok(validateDefinition(definition([], mode), { stage: 'draft' }).ok);
+        assert.equal(validateDefinition(definition([], mode)).ok, false);
+    }
+});
+
 test('recursion: a loop inside a loop still validates its inner body', () => {
     const def = withLoop([{
         id: 'inner', type: 'loop', overRef: 'loop.item.rows', itemVar: 'row', maxIterations: 50,

@@ -222,6 +222,7 @@ async function dispatchHttp(step, ctx, runState, mode, call) {
             probe: httpProbe, policy: guarded.policy, auditBase: guarded.auditBase, mode,
             integMeta: httpMeta, durationMs: Date.now() - httpT0,
         });
+        if (ctx.parallelRead?.aborted && e?.name === 'AbortError') return skippedParallelRead();
         if (e instanceof HttpStatusError || e?.guardrailBlocked || e?.retryable === false) throw e;
         if (blockPrivateTargets && isPrivateAddressError(e)) {
             throw new Error(step.blockPrivateTargets === false
@@ -246,7 +247,12 @@ function isNetworkFailure(e) {
     return NETWORK_CODES.has(code) || (e && e.message === 'fetch failed');
 }
 
+function skippedParallelRead() {
+    return { output: null, skippedReason: 'parallel_answered' };
+}
+
 async function execHttpRequest(step, ctx, runState, mode, progress = { completed: 0 }) {
+    if (ctx.parallelRead?.aborted) return skippedParallelRead();
     const issue = httpOptionsProblem(step);
     if (issue) throw Object.assign(new Error('http_request: ' + issue.message), { retryable: false, errorClass: 'http_settings' });
     const req = buildHttpRequest(step, runState);

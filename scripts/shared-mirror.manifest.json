@@ -29,6 +29,12 @@
     ],
     "entries": [
         {
+            "source": "server/shared/automation",
+            "target": "agent-hub/src/shared/automation",
+            "include": ["parallelRead.mts"],
+            "why": "Studio offers early joins only for the same cancellable HTTP reads as the runner."
+        },
+        {
             "source": "server/shared/telemetry",
             "target": "agent-hub/src/shared/telemetry",
             "transform": "none",

@@ -63,6 +63,22 @@ for (const part of [
     });
 }
 
+for (const strict of [false, true]) {
+    test('a ' + (strict ? 'strict' : 'permissive') + ' parallel group runs exactly one continuation after retries', async () => {
+        const parallel = { id: 'group', type: 'parallel', joinMode: 'all', failOnAnyBranchError: strict,
+            branches: [[note('A')], [note('B')]] };
+        const steps = [parallel, note('done'), note('recover')];
+        const edges = [edge('t', 'group'), edge('group', 'done'), edge('group', 'recover', 'on_error')];
+        const { rows } = await run(parallel, { steps, edges, runPolicy: { retry: { max: 1, then: 'continue' } } });
+        assert.deepEqual(calls.sort(), ['A', 'B', 'B']);
+        const paths = rows.filter(row => ['done', 'recover'].includes(row.stepId));
+        assert.deepEqual(paths.map(row => row.stepId), [strict ? 'recover' : 'done']);
+        const group = rows.find(row => row.stepId === 'group');
+        if (strict) assert.equal(group.status, 'handled_error');
+        else assert.deepEqual(group.output.branches.map(row => row.status), ['success', 'error']);
+    });
+}
+
 for (const [retry, tries] of [[undefined, 2], [{ max: 0 }, 1], [{ max: 2 }, 3]]) {
     test('per-item retry budget = ' + tries + ' total attempts', async () => {
         const { rows } = await run({ ...item, forEach: each, retry });

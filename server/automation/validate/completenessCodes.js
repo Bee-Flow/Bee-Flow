@@ -130,6 +130,8 @@ const COMPLETENESS_CODES = new Set([
     'foreach.overRef_missing',
     'foreach.itemVar_missing',
     'parallel.branches_missing',
+    'parallel.branch_empty',
+    'parallel.first_success_reads',
     'code.code_missing',
     'code.safety_blocked',       // the code has a BLOCK finding or a syntax error (codeSafety): the draft saves, activation refuses
     'notification.empty',

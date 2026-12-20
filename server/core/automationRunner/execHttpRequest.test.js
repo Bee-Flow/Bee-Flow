@@ -90,6 +90,65 @@ function requestWithRetry(settings = {}) {
     return dispatch({ ...policyStep, ...settings }, { runId: 'run', runPolicy, cancelSignal }, baseState(), 'live');
 }
 
+function readGroup(joinMode = 'firstSuccess', overrides = {}) {
+    const branches = ['left', 'right'].map(id => [{
+        id, type: 'http_request', url: 'https://api.example.test/' + id, timeoutMs: 2000,
+    }]);
+    return requestWithRetry({ type: 'parallel', branches, joinMode, ...overrides });
+}
+
+test('the first accepted HTTP response stops its open sibling and leaves no pending retry', async () => {
+    const started = Promise.withResolvers();
+    let closed = false;
+    safeFetchImpl = async (url, { signal }) => {
+        if (url.endsWith('right')) {
+            await started.promise;
+            return fakeResponse({ body: 'first' });
+        }
+        started.resolve();
+        return new Promise((resolve, reject) => {
+            signal.addEventListener('abort', () => {
+                closed = true;
+                reject(signal.reason);
+            }, { once: true });
+        });
+    };
+    const { output, skippedReason } = await readGroup();
+    assert.equal(output.winner.branchIndex, 1);
+    assert.equal(output.winner.output.body, 'first');
+    assert.deepEqual(output.branches.map(b => b.status), ['skipped', 'success']);
+    assert.equal(output.branches[0].skippedReason, 'parallel_answered');
+    assert.equal(skippedReason, undefined, 'an early join is a complete result');
+    assert.equal(closed, true, 'the losing request closed before downstream work began');
+    assert.equal(safeFetchCalls.length, 2);
+});
+
+test('early joins default to 2xx, tolerate a failed read and fail when no branch qualifies', async () => {
+    safeFetchImpl = async url => fakeResponse({ status: url.endsWith('left') ? 500 : 201 });
+    const { output } = await readGroup();
+    assert.equal(output.winner.branchIndex, 1);
+    assert.deepEqual(output.branches.map(b => b.status), ['error', 'success']);
+    safeFetchImpl = async () => fakeResponse({ status: 503 });
+    await assert.rejects(readGroup(), /No parallel HTTP request/);
+    assert.equal(safeFetchCalls.length, 2, 'one attempt per source even with run retries');
+});
+
+test('all joins start reads together, collect in branch order and leave siblings running on timeout', async () => {
+    const both = Promise.withResolvers();
+    let open = 0;
+    safeFetchImpl = async url => {
+        if (++open === 2) both.resolve();
+        await both.promise;
+        if (url.endsWith('left')) throw new DOMException('timeout', 'AbortError');
+        return fakeResponse({ body: 'finished' });
+    };
+    const { output } = await readGroup('all');
+    assert.deepEqual(output.branches.map(b => b.status), ['error', 'success']);
+    assert.match(output.branches[0].error, /timed out/);
+    assert.equal(output.branches[1].output.body, 'finished');
+    assert.equal(safeFetchCalls.filter(c => c.url.endsWith('right')).length, 1);
+});
+
 test('status policy rejects 401 without a retry and allows explicit exceptions', async () => {
     safeFetchImpl = async () => fakeResponse({ status: 401 });
     await assert.rejects(requestWithRetry(), e => e.errorClass === 'http_status' && e.finalAttempt === 1);
