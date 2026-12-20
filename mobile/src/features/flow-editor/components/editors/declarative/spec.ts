@@ -90,7 +90,7 @@ export type FieldSpec =
     | (FieldBase & { kind: 'number'; min?: number; max?: number; integer?: boolean; allowBlank?: boolean; suffix?: Msg })
     | (FieldBase & { kind: 'toggle'; description?: Words })
     | (FieldBase & { kind: 'select' | 'segmented' | 'choice' | 'chips'; options: Options })
-    | (FieldBase & { kind: 'duration' })
+    | (FieldBase & { kind: 'duration'; callback?: boolean })
     | (FieldBase & { kind: 'rows'; keepEmpty?: boolean })
     | (FieldBase & { kind: 'list' })
     /** Template strings under fixed names (a document's placeholder values). */

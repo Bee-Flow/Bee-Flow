@@ -27,7 +27,7 @@
     "automation_waits.rotate_warning": "Het eerder verstuurde token wordt direct ongeldig.",
     "automation_waits.send": "Stuur de terugmeld-URL en het token voor de volgende wachtstap mee",
     "automation_waits.stop_warning": "De resterende stappen worden niet uitgevoerd.",
-    "automation_waits.timeout": "Maximale wachttijd in seconden",
+    "automation_waits.timeout": "Maximale wachttijd voor terugmelding",
     "automation_waits.timezone": "Je tijdzone is {zone}. Bij een datum in het verleden gaat de uitvoering meteen door. Een proefrun slaat deze wachttijd over.",
     "automation_waits.token": "Bearer-token",
     "automation_waits.until": "Datum en tijd",

@@ -33,7 +33,7 @@ export default {
     "automation_waits.rotate_warning": "This immediately invalidates any token you already sent.",
     "automation_waits.send": "Send the next wait’s callback URL and token",
     "automation_waits.stop_warning": "The remaining steps will not run.",
-    "automation_waits.timeout": "Callback timeout in seconds",
+    "automation_waits.timeout": "Callback timeout",
     "automation_waits.timezone": "Your time zone is {zone}. A past date continues immediately. Dry runs skip this wait.",
     "automation_waits.token": "Bearer token",
     "automation_waits.until": "Date and time",

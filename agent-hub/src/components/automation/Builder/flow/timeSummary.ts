@@ -15,8 +15,7 @@ function durationLabel(n: number, unit: string, t: TFn) {
 }
 
 export function formWaitDuration(seconds: number, t: TFn) {
-    if (seconds >= 86400 && seconds % 86400 === 0) return durationLabel(seconds / 86400, 'days', t);
-    const unit = waitUnitFor(seconds);
+    const unit = waitUnitFor(seconds, true);
     return durationLabel(seconds / WAIT_UNIT_FACTOR[unit], unit, t);
 }
 
@@ -25,7 +24,10 @@ export function formWaitDefault(t: TFn) {
 }
 
 export function waitSummary(step: NodeStep, { t = english }: { t?: TFn } = {}) {
-    if (step.waitMode === 'callback') return t('automation_waits.callback', 'External callback');
+    if (step.waitMode === 'callback') {
+        const name = t('automation_waits.callback', 'External callback');
+        return step.callbackTimeoutSeconds ? `${name} · ${formWaitDuration(step.callbackTimeoutSeconds, t)}` : name;
+    }
     if (step.waitMode === 'until') {
         const date = new Date(step.until || '');
         return Number.isNaN(date.valueOf()) ? { muted: t('automation_waits.choose', 'Choose a date and time') } : date.toLocaleString();

@@ -174,7 +174,7 @@ export const RENDERERS: Record<FieldKind, Renderer> = {
     segmented: renderSegmented,
     choice: (p) => <ChoiceField {...common(p)} value={text(p.value)} options={options(p)} onChange={p.set} />,
     chips: (p) => <ChipsField {...common(p)} value={Array.isArray(p.value) ? (p.value as string[]) : []} options={options(p)} onChange={p.set} />,
-    duration: (p) => <DurationField {...common(p)} value={p.value} onChange={p.set} />,
+    duration: (p) => <DurationField {...common(p)} value={p.value} onChange={p.set} callback={p.field.kind === 'duration' && p.field.callback} />,
     rows: (p) => <RowsEditor {...common(p)} value={p.value as Inputs} onChange={p.set} keepEmpty={p.field.kind === 'rows' && p.field.keepEmpty} />,
     list: (p) => <StringListField {...common(p)} value={Array.isArray(p.value) ? p.value : []} onChange={p.set} prompt={p.field.example} />,
     templateMap: (p) => <TemplateMap value={p.value} onChange={p.set} disabled={p.disabled} />,

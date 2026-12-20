@@ -36,12 +36,12 @@ export const WAIT: EditorSpec = {
                     example: '2030-01-15T09:00:00+01:00',
                 },
                 {
-                    kind: 'number',
+                    kind: 'duration',
                     key: 'callbackTimeoutSeconds',
+                    callback: true,
                     visibleWhen: draft => draft.waitMode === 'callback',
                     required: true,
-                    integer: true, min: 60, max: 2592000,
-                    label: msg('automation_waits.timeout', 'Callback timeout in seconds'),
+                    label: msg('automation_waits.timeout', 'Callback timeout'),
                     hint: msg('mobile.flow.wait.callback_hint', 'From one minute to 30 days. Manage callback credentials in Studio.'),
                 },
                 {

@@ -91,13 +91,28 @@ describe('SettingsForm — saved waits', () => {
         const { onPatch } = renderWait(waitStep(12));
         const mode = screen.getByRole('combobox', { name: 'Resume after' });
         await user.selectOptions(mode, 'callback');
-        const timeout = screen.getByRole('spinbutton', { name: 'Callback timeout in seconds' });
+        const timeout = screen.getByRole('spinbutton', { name: 'Callback timeout' });
+        expect((timeout as HTMLInputElement).value).toBe('7');
+        expect((unit() as HTMLSelectElement).value).toBe('days');
+        await user.selectOptions(unit(), 'minutes');
         await user.clear(timeout);
-        await user.type(timeout, '300');
+        await user.type(timeout, '5');
         await user.tab();
         await vi.waitFor(() => expect(onPatch).toHaveBeenCalledWith(expect.objectContaining({ waitMode: 'callback', callbackTimeoutSeconds: 300 })));
         await user.selectOptions(mode, 'duration');
         expect((duration() as HTMLInputElement).value).toBe('12');
+    });
+
+    it('keeps second precision and the separate 30 day limit for a callback', async () => {
+        const user = userEvent.setup();
+        const { onPatch } = renderWait({ ...waitStep(20), waitMode: 'callback', callbackTimeoutSeconds: 91 });
+        const timeout = screen.getByRole('spinbutton', { name: 'Callback timeout' }) as HTMLInputElement;
+        expect(timeout.value).toBe('91');
+        expect((unit() as HTMLSelectElement).value).toBe('seconds');
+        expect(onPatch).not.toHaveBeenCalled();
+        await user.selectOptions(unit(), 'days');
+        expect(timeout.value).toBe('30');
+        await vi.waitFor(() => expect(onPatch).toHaveBeenCalledWith(expect.objectContaining({ callbackTimeoutSeconds: 2592000 })));
     });
 
     it('shows the saved instant in the browser’s local time zone', () => {

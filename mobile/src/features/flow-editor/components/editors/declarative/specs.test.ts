@@ -62,7 +62,8 @@ describe('round trips', () => {
         const s = spec('wait');
         const timer = step('wait', { waitMode: 'until', until: '2030-01-15T09:00:00+01:00' });
         expect(isVisible(findField(s, 'seconds'), specDraft(s, timer), specContext(timer))).toBe(false);
-        const change = editThrough(s, timer, [['waitMode', 'callback'], ['callbackTimeoutSeconds', '900']]);
+        expect(findField(s, 'callbackTimeoutSeconds')).toMatchObject({ kind: 'duration', callback: true });
+        const change = editThrough(s, timer, [['waitMode', 'callback'], ['callbackTimeoutSeconds', 900]]);
         expect(change.patch).toEqual({ waitMode: 'callback', callbackTimeoutSeconds: 900 });
         const until = '2030-01-15T12:00:00Z';
         expect(editThrough(s, timer, [['until', until]]).patch).toEqual({ until });
