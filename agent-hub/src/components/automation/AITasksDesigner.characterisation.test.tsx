@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { registerNavigationGuard } from '@/utils/unsavedNavigation';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthFetchMock, FakeResponse } from '../../test/automationDesignerHarness';
@@ -605,6 +606,35 @@ describe('AITasksDesigner — reaching another automation from inside the editor
         await screen.findByRole('combobox');
         await user.keyboard('slack{Enter}');
         expect(await screen.findByTestId('builder')).toHaveAttribute('data-mode', 'step');
+    });
+
+    it.each(['weekly', 'slack'])('keeps the active editor until switching to %s is approved', async search => {
+        const user = userEvent.setup();
+        mountDesigner({ initialTaskId: 'a1' });
+        const editor = await screen.findByTestId('builder');
+        expect(editor).toHaveAttribute('data-id', 'a1');
+        let decide!: (ok: boolean) => void;
+        const check = vi.fn(() => new Promise<boolean>(resolve => { decide = resolve; }));
+        const unregister = registerNavigationGuard(check);
+        const pick = async () => {
+            await user.keyboard('{Control>}k{/Control}');
+            const input = await screen.findByRole('combobox', { name: 'Jump to an automation' });
+            await user.type(input, search + '{Enter}');
+        };
+        try {
+            await pick();
+            expect(check).toHaveBeenCalledTimes(1);
+            expect(editor).toBeInTheDocument();
+            await act(async () => { decide(false); });
+            expect(screen.getByTestId('builder')).toBe(editor);
+            await pick();
+            expect(check).toHaveBeenCalledTimes(2);
+            expect(editor).toBeInTheDocument();
+            await act(async () => { decide(true); });
+            await waitFor(() => expect(editor).not.toBeInTheDocument());
+        } finally {
+            unregister();
+        }
     });
 
     it('Ctrl+K opens the quick switcher; typing narrows it and Enter opens the pick', async () => {

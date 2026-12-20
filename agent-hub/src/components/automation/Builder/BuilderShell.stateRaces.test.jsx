@@ -1,4 +1,5 @@
-import { render as rtlRender, act, waitFor, cleanup } from '@testing-library/react';
+import { render as rtlRender, act, waitFor, cleanup, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 /**
@@ -36,6 +37,7 @@ vi.mock('./SettingsTab', async () => {
     } };
 });
 
+import { mountDesigner } from '@/test/automationDesignerHarness';
 import { queryWrapper } from '@/test/queryWrapper';
 import { authFetch } from '@/utils/helpers';
 import BuilderShell from './BuilderShell';
@@ -119,6 +121,31 @@ describe('BuilderShell — state races', () => {
     });
 
     afterEach(() => { cleanup(); });
+
+    it('keeps local edits and the recovery actions after cancelling a conflicted Ctrl+K jump', async () => {
+        const user = userEvent.setup();
+        const send = authFetch.getMockImplementation();
+        authFetch.mockImplementation(async (url, opts = {}) => {
+            if (url === '/api/automation/') return json({ automations: [row, { ...row, id: 'a2', title: 'Other automation' }] });
+            if (url === '/api/automation/a1' && opts.method === 'PUT') {
+                return json({ code: 'automation_changed', error: 'Concurrent change' }, { ok: false, status: 409 });
+            }
+            return send(url, opts);
+        });
+        mountDesigner({ initialTaskId: 'a1' });
+        await waitFor(() => expect(buildTab?.automation?.id).toBe('a1'));
+        const def = buildTab.rootDef;
+        act(() => { buildTab.onVisualEditRoot({ ...def, steps: [...def.steps, { id: 's2', type: 'set' }] }); });
+        await flushDebouncedSave();
+        expect(screen.getByText('Save as a separate draft')).toBeVisible();
+        await user.keyboard('{Control>}k{/Control}');
+        await user.type(await screen.findByRole('combobox', { name: 'Jump to an automation' }), 'Other automation{Enter}');
+        await user.click(await screen.findByRole('button', { name: 'Keep editing' }));
+        expect(buildTab.automation.id).toBe('a1');
+        expect(buildTab.rootDef.steps).toHaveLength(2);
+        expect(screen.getByText('Save as a separate draft')).toBeVisible();
+        expect(authFetch.mock.calls.some(([url]) => url === '/api/automation/a2')).toBe(false);
+    });
 
     it('keeps a Settings save when the next canvas edit is committed', async () => {
         await mountShell();
