@@ -197,7 +197,7 @@ async function finalizeRun(deps, {
         // Write the graph checkpoint in the same guarded transition as
         // the approval or form. A reader must never see half a pause.
         ...(isStepPause(terminal.status) && runErrorObj?.walk
-            ? { profile: { ...ctx.profile, walk: { ...runErrorObj.walk, seedRows } } } : {}),
+            ? { profile: { ...ctx.profile, walk: { ...runErrorObj.walk, seedRows, parentRunId: run.parentRunId ?? null } } } : {}),
         ...(terminal.status === 'success' ? { outcome: await successfulOutcome(deps, run, automation, handledErrorCount) } : {}),
     };
     // Persist the token vault before the run row goes terminal. This is the

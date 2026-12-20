@@ -18,6 +18,7 @@ export type WalkCheckpoint = {
     untilStepId: string | null;
     liveStepIds: string[] | null;
     seedRows?: SeedRow[];
+    parentRunId?: string | null;
     deferWaits: boolean;
     firedAt: string;
     schedule: Slot | null;
@@ -37,7 +38,11 @@ function isCheckpoint(c: Partial<WalkCheckpoint>): c is WalkCheckpoint {
         && ids(c.completed) && ids(c.pending) && ids(c.arrived) && ids(c.dead)
         && optional(c.onlyStepId) && optional(c.fromStepId) && optional(c.untilStepId)
         && (c.liveStepIds === null || ids(c.liveStepIds)) && instant(c.firedAt)
-        && validSlot(c.schedule) && validSources(c.seedRows);
+        && validSlot(c.schedule) && validHistory(c);
+}
+
+function validHistory(c: Partial<WalkCheckpoint>) {
+    return (c.parentRunId === undefined || optional(c.parentRunId)) && validSources(c.seedRows);
 }
 
 function validSlot(s: Slot | undefined | null) {

@@ -97,6 +97,15 @@ function mayReplayParent(parent, original) {
 
 const missingHistory = () => new HttpError(409, 'resume_history_missing', 'This run’s previous results are unavailable. Start a new run.');
 
+/** A retry can point outside its journey, but a pause must keep the same parent. */
+function resumeCheckpoint(original, boundary, triggerId) {
+    const checkpoint = checkpointForResume(original.profile, boundary, triggerId);
+    if (checkpoint?.parentRunId !== undefined && checkpoint.parentRunId !== (original.parentRunId ?? null)) {
+        throw missingHistory();
+    }
+    return checkpoint;
+}
+
 /** Walk backwards only inside this journey. A fresh retry links to the old run for history. */
 function readablePath(original, byId, boundary) {
     const seen = new Set([original.id]);
@@ -255,7 +264,7 @@ async function resumeFromStep(runId, fromStepId, { decision = null, userId = nul
     const automation = await automationToResume(original);
 
     const root = rootStepId ?? original.rootStepId ?? null;
-    const checkpoint = checkpointForResume(original.profile, fromStepId, root || automation.definition?.trigger?.id);
+    const checkpoint = resumeCheckpoint(original, fromStepId, root || automation.definition?.trigger?.id);
     const { replayedStepState, gaps } = await replayStateForResume(original, automation, fromStepId, { decision, userId, sources: checkpoint?.seedRows });
 
     // The continuation is the SAME kind of run as the one that paused (a resume

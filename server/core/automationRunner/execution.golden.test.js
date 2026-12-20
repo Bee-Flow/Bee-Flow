@@ -183,6 +183,7 @@ const SET = { id: 's1', type: 'set', fields: { greeting: { kind: 'literal', valu
 test('a live run: created, marked, started, stepped, finalised, released, notified — in that order', async () => {
     const row = await executeAutomation(automation([SET]), { triggerKind: 'manual' });
     assert.strictEqual(row.status, 'success');
+    assert.strictEqual(row.callbackTokenHash, null);
     assert.deepStrictEqual(row.lastOutput, { greeting: 'hi' });
     assert.deepStrictEqual(trace, [
         'createRun:manual:live:trig:false',
@@ -196,7 +197,7 @@ test('a live run: created, marked, started, stepped, finalised, released, notifi
         'emit:step.finished',
         'getRun',
         'resolveRunOutcome:success',
-        'updateRun:success:durationMs,error,finishedAt,outcome,status,summary',
+        'updateRun:success:callbackTokenHash,durationMs,error,finishedAt,outcome,status,summary',
         'releaseAutomation:lastRunAt,lastStatus=success',
         'emit:run.finished',
         'notify:onSuccess:🤖 Golden',
@@ -216,7 +217,7 @@ test('a dry run never touches the marker, the event stream or the notifications'
         'recordRunStep:s1:success:1',
         'getRun',
         'resolveRunOutcome:success',
-        'updateRun:success:durationMs,error,finishedAt,outcome,status,summary',
+        'updateRun:success:callbackTokenHash,durationMs,error,finishedAt,outcome,status,summary',
         'getRun',
     ]);
 });
@@ -300,7 +301,7 @@ test('a failing step records every attempt, then the run fails with a sanitised 
         // step again (stepDispatch.retryCancel.test.js).
         'getRun',
         'recordRunStep:bad:error:2',
-        'updateRun:error:durationMs,error,errorClass,finishedAt,status,summary',
+        'updateRun:error:callbackTokenHash,durationMs,error,errorClass,finishedAt,status,summary',
         'resolveRunOutcome:error',
         'updateRun:-:outcome',
         'releaseAutomation:lastRunAt,lastStatus=error',
@@ -347,7 +348,7 @@ test('an approval pauses the run: token minted, row awaiting, approval created, 
         'emit:step.started',
         'getRun',
         'recordRunStep:ap:awaiting_approval:1',
-        'updateRun:awaiting_approval:approvalToken,awaitingStepExpiresAt,awaitingStepId,durationMs,error,finishedAt,profile,status,summary',
+        'updateRun:awaiting_approval:approvalToken,awaitingStepExpiresAt,awaitingStepId,callbackTokenHash,durationMs,error,finishedAt,profile,status,summary',
         'createApprovalOnPause',
         'resolveRunOutcome:awaiting_approval',
         'updateRun:-:outcome',
