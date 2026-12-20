@@ -24,28 +24,13 @@ function stub(path, exports) {
     require.cache[filename] = { id: filename, filename, loaded: true, exports };
 }
 
-const apps = new Map();
-const automations = new Map();
+const { apps, automations, OWNER, ORG, RUN_ACTION, actionRun, defWithActions, makeApp, makeAutomation, canReadStudioApp } = require('./studioAppsRun.testkit');
 const runsById = new Map();
 const stepsByRun = new Map();
 const usageEntries = [];
 const runnerCalls = [];
 // Per-test override; default = instant success.
 let runnerImpl = async () => ({ id: 'run-default', status: 'success', output: null, error: null });
-
-// Faithful copy of the store's pure predicate (the real module eagerly
-// connects to Postgres at require time, so it can't be loaded here).
-function canReadStudioApp(app, userId, userGroupIds = [], userOrgIds = []) {
-    if (!app) return false;
-    if (app.userId === userId) return true;
-    if (!app.isPublished) return false;
-    if (!app.organizationId) return false;
-    const orgIds = Array.isArray(userOrgIds) ? userOrgIds : [...(userOrgIds || [])];
-    if (!orgIds.includes(app.organizationId)) return false;
-    const groups = Array.isArray(app.sharedGroups) ? app.sharedGroups : [];
-    if (groups.length === 0) return true;
-    return groups.some(g => userGroupIds.includes(g));
-}
 
 stub('../stores/studioAppStore', {
     getStudioApp: async (id) => apps.get(id) || null,
@@ -66,6 +51,7 @@ const projectRoles = {};
 stub('../stores/automationStore', {
     getAutomation: async (id) => automations.get(id) || null,
     getRun: async (id) => runsById.get(id) || null,
+    getRunsInChain: async (id) => Array.from(runsById.values()).filter(run => (run.rootRunId || run.id) === (runsById.get(id)?.rootRunId || id)),
     getRunSteps: async (id) => stepsByRun.get(id) || [],
 });
 stub('../stores/usageStore', {
@@ -73,7 +59,8 @@ stub('../stores/usageStore', {
 });
 // requireAuth (auth/permissions) verifies the session user still exists.
 stub('../stores/userStore', {
-    getUser: async (id) => ({ id }),
+    getUser: async (id) => ({ id, organizationId: ORG }),
+    touchLastSeen: async () => {},
 });
 stub('../auth/audience', {
     // The harness plants the audience on the request; the real resolver hits
@@ -155,42 +142,6 @@ function dispatch({ method = 'POST', url, user = 'viewer-1', userOrgId = null, o
 }
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
-const OWNER = 'owner-1';
-const ORG = 'org-1';
-
-// Without screens of its own, a fixture wires one open button per action: an action nothing in the app wires is the owner's alone.
-const wiredScreens = (actions) => [{ id: 's1', name: 'Home', sections: [{ id: 'sec1', children: Object.keys(actions || {}).map((id, i) => ({ id: `cmp_w${i}`, type: 'button', props: {}, onClick: id })) }] }];
-const defWithActions = (actions, screens) => ({ schemaVersion: 1, meta: {}, theme: {}, homeScreenId: 's1', screens: screens || wiredScreens(actions), actions: actions || {} });
-
-let seq = 0;
-function makeApp({ published = true, actionsPub, actionsDraft, screensPub, sharedGroups = [], org = ORG, owner = OWNER } = {}) {
-    const id = `app-${++seq}`;
-    const app = {
-        id,
-        userId: owner,
-        organizationId: org,
-        name: 'Test app',
-        isPublished: published,
-        sharedGroups,
-        definition: defWithActions(actionsDraft, screensPub),
-        publishedDefinition: actionsPub === undefined ? null : defWithActions(actionsPub, screensPub),
-    };
-    apps.set(id, app);
-    return app;
-}
-
-function makeAutomation(id, owner = OWNER) {
-    const a = { id, userId: owner, isActive: true, title: `Automation ${id}` };
-    automations.set(id, a);
-    return a;
-}
-
-makeAutomation('auto-owner');
-makeAutomation('auto-other', 'someone-else');
-makeAutomation('auto-draft-only');
-
-const RUN_ACTION = { kind: 'run_automation', automationId: 'auto-owner', inputMapping: null };
-
 test.beforeEach(() => {
     runnerCalls.length = 0;
     usageEntries.length = 0;
@@ -677,15 +628,6 @@ test('a refused or missing run never answers with an unpollable 202', async () =
     await assert.rejects(dispatch(request), /did not start/);
 });
 
-function actionRun(app, id, extra = {}) {
-    return {
-        id, userId: OWNER, status: 'running', triggerKind: 'studio_app',
-        automationId: RUN_ACTION.automationId, startedByUserId: 'viewer-1',
-        triggerPayload: { _studioAppId: app.id, _viewerUserId: 'viewer-1', _actionId: 'act1' },
-        ...extra,
-    };
-}
-
 test('sync-wait timeout answers 202 with the real run id, and only its starter can poll it', async () => {
     const app = makeApp({ actionsPub: { act1: RUN_ACTION } });
     const run = actionRun(app, 'run-live');
@@ -770,6 +712,41 @@ test('poll: a foreign run (not the app owner\'s) answers 403', async () => {
     runsById.set('run-2', actionRun(app, 'run-2', { userId: 'someone-else' }));
     const r = await dispatch({ method: 'GET', url: `/${app.id}/actions/runs/run-2`, orgIds: [ORG] });
     assert.strictEqual(r.statusCode, 403);
+});
+
+test('poll: after a wait the same click follows the new leg, exposing only its final answer', async () => {
+    const app = makeApp({ actionsPub: { act1: RUN_ACTION } });
+    const root = actionRun(app, 'click', { status: 'awaiting_time' });
+    runsById.set(root.id, root);
+    const poll = () => dispatch({ method: 'GET', url: `/${app.id}/actions/runs/click`, orgIds: [ORG] });
+    assert.strictEqual((await poll()).body.status, 'awaiting_time');
+    root.status = 'success';
+    root.output = 'old answer';
+    const next = actionRun(app, 'next', { parentRunId: root.id, rootRunId: root.id, status: 'awaiting_callback' });
+    runsById.set(next.id, next);
+    assert.deepStrictEqual((await poll()).body, { runId: root.id, status: 'awaiting_callback', output: null, error: null });
+    next.status = 'success';
+    const end = actionRun(app, 'answer', { parentRunId: next.id, rootRunId: root.id, status: 'error', error: 'Delivery failed' });
+    runsById.set(end.id, end);
+    assert.deepStrictEqual((await poll()).body, { runId: root.id, status: 'error', output: null, error: 'Delivery failed' });
+    end.status = 'success';
+    end.error = null;
+    stepsByRun.set(end.id, [{ runId: end.id, stepId: 'result', stepType: 'integration_action', parentStepId: null, output: { n: 9 } }]);
+    assert.deepStrictEqual((await poll()).body, { runId: root.id, status: 'success', output: { n: 9 }, error: null });
+    for (const change of [{ _actionId: 'other' }, { _studioDraft: true }, { _studioAppId: 'another' }, { _viewerUserId: 'another' }]) {
+        next.triggerPayload = { ...root.triggerPayload, ...change };
+        assert.strictEqual((await poll()).statusCode, 403);
+    }
+});
+
+test('poll and run both refuse a transferred automation even when the owner retained their id', async () => {
+    const action = { ...RUN_ACTION, automationId: 'org-changed' };
+    const app = makeApp({ actionsPub: { act1: action } });
+    const automation = makeAutomation(action.automationId);
+    automation.organizationId = 'other-org';
+    runsById.set('moved', actionRun(app, 'moved', { automationId: automation.id, status: 'success', output: 'old answer' }));
+    assert.strictEqual((await dispatch({ method: 'GET', url: `/${app.id}/actions/runs/moved`, orgIds: [ORG] })).statusCode, 403);
+    assert.strictEqual((await dispatch({ url: `/${app.id}/actions/act1/run`, orgIds: [ORG], body: {} })).statusCode, 403);
 });
 
 test('poll: an owner run started by a DIFFERENT app answers 403', async () => {

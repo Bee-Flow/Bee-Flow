@@ -64,7 +64,10 @@ const { publicDbErrorMessage } = require('../stores/lib/publicDbError');
 const webpageStore = require('../stores/webpageStore');
 const automationStore = require('../stores/automationStore');
 const { requirePreviewToken } = require('../auth/webpagePreviewToken');
-const { canReadRunData, redactStepsForViewer } = require('../auth/callerRunVisibility');
+const { canReadRunData, redactChainStepsForViewer } = require('../auth/callerRunVisibility');
+const { inOwnerScope, pollJourney, matchesCancelTarget } = require('../automation/pollJourney.mts');
+const { isDurableWait } = require('../core/automationModel/durableWait.mts');
+const { CancelRunBody } = require('./automation/runOpsSchemas');
 const { loadAuthorContext } = require('../core/webpages/webpageBridgeAuth');
 const { executeTool } = require('../core/tools/toolDispatcher');
 const { findOwnerOfTool, loadTools } = require('../automation/toolRegistry');
@@ -222,7 +225,7 @@ router.post('/:id/automations/:autoId/run', requirePreviewToken, sideEffectBridg
 
     const automation = await automationStore.getAutomation(autoId);
     if (!automation) return res.status(404).json({ error: 'Automation not found' });
-    if (automation.userId !== ctx.authorUserId) return res.status(403).json({ error: 'Automation does not belong to the page author' });
+    if (!await inOwnerScope(automation, { userId: ctx.authorUserId, organizationId: ctx.authorOrgId })) return res.status(403).json({ error: 'Automation does not belong to the page author' });
 
     const runner = require('../core/automationRunner');
     const triggerPayload = {
@@ -254,47 +257,64 @@ router.post('/:id/automations/:autoId/run', requirePreviewToken, sideEffectBridg
     res.json({ runId: run.id || null, status: run.status || 'pending', error: run.error || null });
 });
 
-// A run is this page's only when this page started it: the bridge stamps `_webpageId` into
-// every trigger payload it sends (see /:autoId/run and webpagesPreviewAsk). The author's other
-// runs are not visible through a page token, whichever automation they belong to.
 /**
- * @param {{ userId?: string | null, triggerPayload?: { _webpageId?: string } | null } | null} run
- * @param {{ authorUserId: string }} ctx
- * @param {string} webpageId
+ * Check the current grant and the bridge stamps on the whole journey.
+ * The author's other runs are private, including runs of this same automation.
+ * @param {PreviewReq} req
  */
-function runOfThisPage(run, ctx, webpageId) {
-    return !!run && run.userId === ctx.authorUserId && run.triggerPayload?._webpageId === webpageId;
+async function pageJourney(req) {
+    const { webpageId, viewerUserId } = req.previewClaims;
+    const ctx = await loadAuthorContext(webpageId);
+    if (!ctx) return null;
+    const origin = await automationStore.getRun(req.params.runId);
+    if (!origin || !ctx.bridgeGrants.automations?.some(g => g.automationId === origin.automationId)) return null;
+    const journey = await pollJourney(automationStore, origin, {
+        userId: ctx.authorUserId, organizationId: ctx.authorOrgId, automationId: origin.automationId, triggerKind: 'webpage',
+        accept: leg => leg.triggerPayload?._webpageId === webpageId
+            && (leg.triggerPayload._viewerUserId ?? null) === (leg.startedByUserId ?? null),
+    });
+    return journey && { ...journey, readable: journey.legs.every(leg => canReadRunData(leg, viewerUserId)) };
 }
 
 router.get('/:id/automations/runs/:runId', requirePreviewToken, /** @param {PreviewReq} req */ async (req, res) => {
-    const { webpageId } = req.previewClaims;
-    const ctx = await loadAuthorContext(webpageId);
-    if (!ctx) return res.status(404).json({ error: 'Webpage not found' });
-    const run = await automationStore.getRun(req.params.runId);
-    if (!runOfThisPage(run, ctx, webpageId)) return res.status(404).json({ error: 'Run not found' });
-    // A run on its starter's own connections shows its values to the starter only.
-    const mine = canReadRunData(run, req.previewClaims.viewerUserId);
-    res.json({ runId: run.id, status: run.status, error: mine ? (run.error || null) : null, output: mine ? (run.output ?? null) : null });
+    const journey = await pageJourney(req);
+    if (!journey) return res.status(404).json({ error: 'Run not found' });
+    const { current: run, readable } = journey;
+    res.json({ runId: req.params.runId, status: run.status, error: readable ? (run.error || null) : null, output: readable ? (run.output ?? null) : null });
 });
 
 router.get('/:id/automations/runs/:runId/steps', requirePreviewToken, /** @param {PreviewReq} req */ async (req, res) => {
-    const { webpageId } = req.previewClaims;
-    const ctx = await loadAuthorContext(webpageId);
-    if (!ctx) return res.status(404).json({ error: 'Webpage not found' });
-    const run = await automationStore.getRun(req.params.runId);
-    if (!runOfThisPage(run, ctx, webpageId)) return res.status(404).json({ error: 'Run not found' });
-    const steps = await automationStore.getRunSteps(req.params.runId);
-    res.json({ steps: redactStepsForViewer(run, steps, req.previewClaims.viewerUserId) });
+    const journey = await pageJourney(req);
+    if (!journey) return res.status(404).json({ error: 'Run not found' });
+    const { legs, current } = journey;
+    const ids = new Set(legs.map(leg => leg.id));
+    // A handoff between the two reads can introduce a leg we have not checked yet.
+    const steps = (await automationStore.getRunStepsForChain(current.id)).filter(step => step && ids.has(step.runId));
+    res.json({ steps: redactChainStepsForViewer(current, legs, steps, req.previewClaims.viewerUserId) });
 });
 
+/** @param {NonNullable<Awaited<ReturnType<typeof pageJourney>>>['current']} run */
+async function stopPageRun(run) {
+    if (isDurableWait(run.status)) {
+        const closed = await automationStore.closeDurableWait(run.id, run.awaitingStepId, run.status);
+        if (closed) require('../core/runEventBus').emitRunClosed(closed, { status: 'cancelled', summary: closed.summary });
+        return !!closed;
+    }
+    if (run.status === 'awaiting_form') return !!await require('../usecases/automation/runPauseOps.mts').closeFormWait(run);
+    if (run.status === 'running' || run.status === 'queued') return !!await require('../core/automationRunner').requestCancel(run.id);
+    // Withdrawing an approval requires the owner's own approval rights.
+    return false;
+}
+
 router.post('/:id/automations/runs/:runId/cancel', requirePreviewToken, /** @param {PreviewReq} req */ async (req, res) => {
-    const { webpageId } = req.previewClaims;
-    const ctx = await loadAuthorContext(webpageId);
-    if (!ctx) return res.status(404).json({ error: 'Webpage not found' });
-    const run = await automationStore.getRun(req.params.runId);
-    if (!runOfThisPage(run, ctx, webpageId)) return res.status(404).json({ error: 'Run not found' });
-    const runner = require('../core/automationRunner');
-    await runner.requestCancel(req.params.runId);
+    const journey = await pageJourney(req);
+    if (!journey) return res.status(404).json({ error: 'Run not found' });
+    if (!journey.readable) return res.status(403).json({ error: 'Only the starter can cancel this run.' });
+    const body = CancelRunBody.safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: 'Invalid cancellation request.' });
+    if (!matchesCancelTarget(journey.current, body.data) || !await stopPageRun(journey.current)) {
+        return res.status(409).json({ error: 'The run cannot be stopped here. Refresh its status.' });
+    }
     res.json({ ok: true });
 });
 
