@@ -290,6 +290,24 @@ describe('AITasksDesigner — row actions', () => {
         expect(onNavigate).toHaveBeenLastCalledWith('studio/automations/a2');
     });
 
+    it('holds a workflow for preview and shows OpenAPI operations through the same JSON picker', async () => {
+        const user = userEvent.setup();
+        mountDesigner();
+        await screen.findByText('Invoice sync');
+        const picker = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+        await user.upload(picker, new File(['{"nodes":[],"connections":{}}'], 'workflow.json'));
+        const preview = await screen.findByRole('dialog', { name: 'Import from n8n or Power Automate' });
+        expect(within(preview).getByRole('button', { name: 'Preview' })).toBeEnabled();
+        expect(within(preview).getByText('workflow.json')).toBeVisible();
+        expect(sent('POST', '/api/automation/import/workflows/upload')).toHaveLength(0);
+        await user.click(within(preview).getByRole('button', { name: 'Cancel' }));
+        const source = JSON.stringify({ swagger: '2.0', paths: { '/orders': { get: { description: 'List orders' } } } });
+        await user.upload(picker, new File([source], 'openapi.json'));
+        expect(await screen.findByRole('checkbox', { name: 'GET /orders' })).not.toBeChecked();
+        expect(sent('POST', '/api/automation/import')).toHaveLength(0);
+        expect(sent('POST', '/api/step')).toHaveLength(0);
+    });
+
     it('import: refuses a file that is not JSON or not an export, accepts an export and opens it', async () => {
         const user = userEvent.setup();
         const error = vi.spyOn(toast, 'error').mockImplementation(() => 0);

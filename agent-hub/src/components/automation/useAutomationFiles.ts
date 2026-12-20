@@ -4,6 +4,7 @@ import type useAutomationApi from '@/hooks/useAutomationApi';
 import { errorMessage } from '@/utils/caughtError';
 import { toast } from '../shared/Toast';
 import type { AutomationListRow } from './useAutomationLibrary';
+import type { ApiPreview } from './openApiImport/openApi';
 
 export type FileFeedback =
     | { kind: 'import' | 'export' | 'refused'; messages: string[] }
@@ -46,12 +47,43 @@ function download(envelope: ExportFile, title: string) {
     }
 }
 
-async function readExport(file: File, t: TranslateFn) {
+interface PreviewHandlers {
+    workflows: (file: File) => void;
+    openApi: (preview: ApiPreview | null) => void;
+}
+
+function isWorkflow(doc: Record<string, unknown>) {
+    if (Array.isArray(doc.nodes) && doc.connections) return true;
+    const properties = doc.properties;
+    const definition = properties && typeof properties === 'object' && 'definition' in properties
+        ? properties.definition : doc.definition ?? doc;
+    return !!definition && typeof definition === 'object' && 'triggers' in definition && 'actions' in definition;
+}
+
+/** Route formats selected via the general JSON picker to their normal
+ * review screens. Never upload an external document on file selection. */
+async function previewOther(file: File, text: string, value: unknown, preview: PreviewHandlers) {
+    const first: unknown = Array.isArray(value) ? value[0] : value;
+    if (!first || typeof first !== 'object') return false;
+    if (isWorkflow(first as Record<string, unknown>)) {
+        preview.workflows(file);
+        return true;
+    }
+    if ('openapi' in first || 'swagger' in first) {
+        const { readSpec, MAX_SPEC_BYTES } = await import('./openApiImport/openApi');
+        preview.openApi(file.size <= MAX_SPEC_BYTES ? readSpec(text) : null);
+        return true;
+    }
+    return false;
+}
+
+async function readExport(file: File, t: TranslateFn, preview?: PreviewHandlers) {
     const text = await file.text();
     let payload: ExportFile | null;
     try { payload = JSON.parse(text); }
     catch { toast.error(t('automation_library.bad_json', 'That file is not JSON.')); return null; }
     if (payload?.format !== 'beeflow.automation') {
+        if (preview && await previewOther(file, text, payload, preview)) return null;
         toast.error(t('automation_library.bad_export', 'That is not a Bee Flow automation export.'));
         return null;
     }
@@ -79,7 +111,7 @@ export function useAutomationFiles(api: Api, refresh: () => Promise<void>, open:
     }, [api, t]);
 
     /** Import always creates a new draft and never replaces an existing automation. */
-    const importAutomationFile = useCallback(async (file: File | null) => {
+    const importAutomationFile = useCallback(async (file: File | null, preview?: PreviewHandlers) => {
         if (!file) return;
         if (importing.current) {
             toast.info(t('automation_library.import_busy', 'Wait for the current import to finish.'));
@@ -87,7 +119,7 @@ export function useAutomationFiles(api: Api, refresh: () => Promise<void>, open:
         }
         importing.current = true;
         try {
-            const payload = await readExport(file, t);
+            const payload = await readExport(file, t, preview);
             if (!payload) return;
             const result = await api.importAutomation<ImportReply>(payload);
             await refresh();

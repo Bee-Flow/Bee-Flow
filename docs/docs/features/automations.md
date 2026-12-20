@@ -701,6 +701,10 @@ install lacks — a missing integration, a reusable Step it calls — comes back
 a warning rather than a refusal, so you can connect what is missing and then
 activate.
 
+Choosing a recognised OpenAPI, n8n or Power Automate document via **Import
+JSON file** opens its own review screen. For an external workflow, click
+**Preview** to upload it. Selecting the file does not create a draft.
+
 ### Reuse operations from an OpenAPI document
 
 Choose **Import → Import OpenAPI operations** and select a local

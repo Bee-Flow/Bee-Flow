@@ -271,7 +271,7 @@ export default function AITasksDesigner({ initialTaskId = null, initialStepId = 
     });
 
     const { seedMetadata, initialWorkMode } = useDescribedBrief(initialTaskId, automationsAllowed, designer);
-    const { windmill, openApi } = useImportEntries(designer, library);
+    const { windmill, openApi, importAutomationFile } = useImportEntries(designer, library);
 
     const { quickSwitcherOpen, setQuickSwitcherOpen, onPickFromSwitcher } = useQuickSwitcher({
         embedded, automationsAllowed, openBlock: designer.openBlock, setListFlyoutOpen, setBuilderInitialTab, setBuilderStepId, setBuilderAutomationId,
@@ -293,7 +293,7 @@ export default function AITasksDesigner({ initialTaskId = null, initialStepId = 
                 <DesignerRightPane
                     home={{
                         session: overviewSession,
-                        importAutomationFile: library.importAutomationFile,
+                        importAutomationFile,
                         searchQuery, setSearchQuery, onPlus,
                         onOpenQuickSwitcher: automationsAllowed ? () => setQuickSwitcherOpen(true) : undefined,
                         onNewBlock: onNewBlockIfAllowed,

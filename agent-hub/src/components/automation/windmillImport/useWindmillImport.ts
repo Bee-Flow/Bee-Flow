@@ -22,9 +22,10 @@ const EMPTY_REMOTE: RemoteFields = { baseUrl: '', workspace: '', token: '' };
  * the dialog closes, and is dropped with it. The token is never written
  * anywhere else.
  */
-export default function useWindmillImport({ onCommitted, workflows = false }: { onCommitted?: () => void; workflows?: boolean } = {}) {
+interface Settings { onCommitted?: () => void; workflows?: boolean; initialFile?: File }
+export default function useWindmillImport({ onCommitted, workflows = false, initialFile }: Settings = {}) {
     const [source, setSource] = useState<ImportSource>('upload');
-    const [file, setFile] = useState<File | null>(null);
+    const [file, setFile] = useState<File | null>(initialFile ?? null);
     const [remote, setRemote] = useState<RemoteFields>(EMPTY_REMOTE);
     const [preview, setPreview] = useState<WindmillImportAnswer | null>(null);
     const [selected, setSelected] = useState<Set<string>>(new Set());

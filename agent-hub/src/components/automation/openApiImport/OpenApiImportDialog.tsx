@@ -6,6 +6,7 @@ import { FIELD, PRIMARY_BTN, SECONDARY_BTN } from '../Builder/settings/settingsU
 import { buildBlock, httpsBase, MAX_SELECTED, MAX_SPEC_BYTES, readSpec, type ApiPreview, type Operation } from './openApi';
 
 interface Props {
+    initial?: ApiPreview | null;
     onClose: () => void;
     create: (block: ReturnType<typeof buildBlock>) => Promise<unknown>;
     onSaved: () => void;
@@ -103,12 +104,12 @@ function Saved({ rows, openDraft }: { rows: Result[]; openDraft: Props['openDraf
     );
 }
 
-function useSelection() {
-    const [data, setData] = useState<ApiPreview | null>(null);
-    const [address, setAddress] = useState('');
+function useSelection(initial?: ApiPreview | null) {
+    const [data, setData] = useState<ApiPreview | null>(initial ?? null);
+    const [address, setAddress] = useState(initial?.base ?? '');
     const [approved, approve] = useState(false);
     const [selected, change] = useState(new Set<Operation>());
-    const [invalid, setInvalid] = useState(false);
+    const [invalid, setInvalid] = useState(initial === null);
     const [reading, setReading] = useState(false);
     const load = async (file: File) => {
         change(new Set());
@@ -134,9 +135,9 @@ function useSelection() {
         selected, toggle, approved, approve, load, invalid, reading };
 }
 
-export default function OpenApiImportDialog({ onClose, create, onSaved, openDraft }: Props) {
+export default function OpenApiImportDialog({ onClose, create, onSaved, openDraft, initial }: Props) {
     const { t } = useTranslation();
-    const s = useSelection();
+    const s = useSelection(initial);
     const busy = useRef(false);
     const [saving, setSaving] = useState(false);
     const [rows, setRows] = useState<Result[] | null>(null);

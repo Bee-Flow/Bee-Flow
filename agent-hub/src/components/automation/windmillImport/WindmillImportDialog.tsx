@@ -13,6 +13,7 @@ import type { WindmillImportState } from './useWindmillImport';
 interface Props {
     open: boolean;
     workflows?: boolean;
+    initialFile?: File;
     onClose: () => void;
     /** After a commit: the list re-reads. */
     onImported: () => void;
@@ -216,9 +217,9 @@ function DialogFooter({ s, step, onClose }: { s: WindmillImportState; step: Step
  * the flows, import them as inactive drafts, and finish each one in the AI
  * builder. An Enterprise feature: without it the dialog says so.
  */
-export default function WindmillImportDialog({ open, workflows = false, onClose, onImported, onCompleteWithAi, onOpenAutomation }: Props) {
+export default function WindmillImportDialog({ open, workflows = false, initialFile, onClose, onImported, onCompleteWithAi, onOpenAutomation }: Props) {
     const { t } = useTranslation();
-    const s = useWindmillImport({ onCommitted: onImported, workflows });
+    const s = useWindmillImport({ onCommitted: onImported, workflows, initialFile });
     const locked = useImportLocked();
     const close = () => { if (!s.committing) { s.reset(); onClose(); } };
     const step: Step = s.results ? 'results' : s.preview ? 'preview' : 'source';

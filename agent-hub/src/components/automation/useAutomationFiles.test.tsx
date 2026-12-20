@@ -28,6 +28,26 @@ describe('automation import and export', () => {
         vi.restoreAllMocks();
     });
 
+    it('routes external JSON exports to the right review screen before any upload', async () => {
+        const { result, api, open, refresh } = mount();
+        const preview = { workflows: vi.fn(), openApi: vi.fn() };
+        const choose = async (value: unknown) => {
+            const selected = new File([JSON.stringify(value)], 'workflow.json');
+            await act(() => result.current.importAutomationFile(selected, preview));
+            return selected;
+        };
+        const original = await choose({ nodes: [], connections: {} });
+        expect(preview.workflows).toHaveBeenCalledWith(original);
+        const cloud = await choose([{ properties: { definition: { triggers: {}, actions: {} } } }]);
+        expect(preview.workflows).toHaveBeenLastCalledWith(cloud);
+        await choose({ openapi: '3.0.3', paths: { '/orders': { get: { description: 'private value' } } } });
+        expect(preview.openApi).toHaveBeenCalledWith(expect.objectContaining({ operations: [expect.objectContaining({ path: '/orders' })] }));
+        expect(JSON.stringify(preview.openApi.mock.calls)).not.toContain('private value');
+        expect(api.importAutomation).not.toHaveBeenCalled();
+        expect(open).not.toHaveBeenCalled();
+        expect(refresh).not.toHaveBeenCalled();
+    });
+
     it('never reports success for an unconfirmed draft and only submits once while pending', async () => {
         const error = vi.spyOn(toast, 'error').mockImplementation(() => 0);
         const success = vi.spyOn(toast, 'success').mockImplementation(() => 0);
