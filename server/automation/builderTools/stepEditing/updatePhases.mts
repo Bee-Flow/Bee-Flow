@@ -10,6 +10,7 @@
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { paginationError } from '../../../core/automationModel/integrationPaging.mts';
+import { httpOptionsProblem } from '../../../core/automationModel/httpOptions.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -308,6 +309,10 @@ function scalarPass(u: UpdateState): Answer {
         if (writtenAbove(step.type, k) || !(k in patch)) continue;
         const norm = normalizePatchField(step.type, k, k in checked ? checked[k] : patch[k]);
         if (norm === undefined) { if (k !== 'label') delete next[k]; } else next[k] = norm;
+    }
+    if (step.type === 'http_request') {
+        const problem = httpOptionsProblem(next);
+        if (problem) return { error: problem.message };
     }
     return null;
 }

@@ -10,6 +10,7 @@ const { sanitizeForEach, checkTextPlaceholders, checkLoopBindings } = require('.
 const { KNOWLEDGE_WRITE_DUPLICATE_STRATEGIES } = require('../../validate/constants');
 const { bindingToTemplate } = require('./inputBindings');
 const { normalizeQuery, splitQueryFromUrl, urlHasBracketQuery } = require('../../../core/automationRunner/httpQuery');
+const { httpOptionsProblem, DEFAULT_STATUSES } = require('../../../core/automationModel/httpOptions.mts');
 
 /**
  * Check the {{…}} paths inside a step's `query` (keys, values, JSON text) the
@@ -113,6 +114,14 @@ function normalizeCacheInto(value) {
     };
 }
 
+function httpResponseOptions(args) {
+    return {
+        acceptedStatuses: args.acceptedStatuses ?? DEFAULT_STATUSES,
+        ...(args.httpPagination != null ? { httpPagination: args.httpPagination } : {}),
+        parseResponse: ['never', 'always'].includes(args.parseResponse) ? args.parseResponse : undefined,
+    };
+}
+
 function applyAddHttpRequest(draft, args, draftWrap) {
     const { forEach, error: feErr, notes: feNotes } = sanitizeForEach(args.forEach, draft, draftWrap);
     if (feErr) return { error: feErr };
@@ -148,7 +157,7 @@ function applyAddHttpRequest(draft, args, draftWrap) {
         // whose operator allowed it (AUTOMATION_ALLOW_PRIVATE_TARGETS=1);
         // elsewhere the call is screened as usual.
         blockPrivateTargets: args.blockPrivateTargets === false ? false : true,
-        parseResponse: ['never', 'always'].includes(args.parseResponse) ? args.parseResponse : undefined,
+        ...httpResponseOptions(args),
         // "Ask this web service only once" — GET/HEAD only, and the validator
         // errors on a write method rather than letting a reused answer mean a
         // second POST silently never happens. Rebuilt through the same
@@ -169,6 +178,8 @@ function applyAddHttpRequest(draft, args, draftWrap) {
             ? { auth: { connectionId: args.authConnectionId } } : {}),
         ...(forEach ? { forEach } : {}),
     };
+    const problem = httpOptionsProblem(step);
+    if (problem) return { error: problem.message };
     appendAfter(draft, args.afterStepId, step, { branch: args.branch, caseName: args.caseName, splice: args.splice === true });
     return { added: step, ...(warnings.length ? { _warnings: warnings } : {}) };
 }

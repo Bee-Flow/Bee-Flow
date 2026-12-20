@@ -185,7 +185,9 @@ function ownOutputFieldsOf(step, draftWrap) {
         case 'set':
             return typeof step.arrayRef === 'string' ? null : keysOrNull(step.fields);
         case 'http_request':
-            return [...HTTP_REQUEST_OUTPUT];
+            return step.httpPagination
+                ? [...HTTP_REQUEST_OUTPUT, 'ok', 'data', 'pageCount', 'itemCount', 'complete']
+                : [...HTTP_REQUEST_OUTPUT];
         case 'datatable':
             return DATATABLE_OUTPUT[step.op] ? [...DATATABLE_OUTPUT[step.op]] : null;
         default:
