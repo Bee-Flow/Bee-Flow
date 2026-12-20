@@ -5,6 +5,7 @@
  * external Steps (call_block) — everything that runs a sub-DAG.
  */
 
+const { isRunCancelled } = require('./runCancelled.mts');
 const { classifyUnknownError } = require('../automationErrors');
 const { resolveInputs } = require('../automationModel/bind');
 const { sharedRunMarkers } = require('./publicValues');
@@ -70,6 +71,10 @@ async function execParallel(step, ctx, runState, mode, dispatchSubStep) {
     // false the parallel step would report success and the run would
     // complete, silently skipping the human approval gate. Propagate it
     // unconditionally, the same way runDag itself always rethrows it.
+    // Cancellation also takes precedence over a pause in another branch.
+    for (const result of results) {
+        if (result.status === 'rejected' && isRunCancelled(result.reason)) throw result.reason;
+    }
     const approvalRejection = results.find(
         /** @returns {r is PromiseRejectedResult} */
         r => r.status === 'rejected' && isRunPause(r.reason),
@@ -301,7 +306,7 @@ async function execForEachStep(step, ctx, runState, mode, runLeaf, checkCancel =
                 // Run pauses (approval, form page) and cancellation are not
                 // per-item errors — they must halt the run, not get swallowed
                 // into the results.
-                if (isRunPause(e) || /** @type {Error} */ (e).message === 'Run cancelled') throw e;
+                if (isRunPause(e) || isRunCancelled(e)) throw e;
                 lastErr = e;
                 if (attempt < maxAttempts) {
                     // The wait ends with the run, and a cancelled run does not

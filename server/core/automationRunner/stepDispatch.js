@@ -14,6 +14,7 @@
  * stays outside that cycle (lint:scc-ratchet).
  */
 
+const { RunCancelledError, isRunCancelled } = require('./runCancelled.mts');
 const { bestEffort } = require('../../utils/bestEffort');
 const { classifyUnknownError } = require('../automationErrors');
 const { safeDescribeStepError } = require('../../utils/stepErrorInfo');
@@ -141,7 +142,7 @@ async function retryStep(deps, retry, { step, ctx_, state_, mode_, stepStartedAt
         } catch (retryErr) {
             // The cancel reached the step itself (a fan-out between items, a
             // container between its steps): that is the end, not a failed try.
-            if (/** @type {Error} */ (retryErr).message === 'Run cancelled') throw retryErr;
+            if (isRunCancelled(retryErr)) throw retryErr;
             if (!slot.recSuppressed) {
                 await deps.automationStore.recordRunStep({
                     runId: ctx_.runId, stepId: slot.recStepId, parentStepId: slot.recParentStepId,
@@ -159,6 +160,19 @@ async function retryStep(deps, retry, { step, ctx_, state_, mode_, stepStartedAt
         }
     }
     return undefined;
+}
+
+async function cancelStep(deps, step, ctx, startedAt) {
+    const slot = recordSlot(step, ctx);
+    if (!slot.recSuppressed && ctx.runId) {
+        await deps.automationStore.recordRunStep({
+            runId: ctx.runId, stepId: slot.recStepId, parentStepId: slot.recParentStepId,
+            stepType: step.type, attempts: 1, status: 'cancelled', startedAt,
+            finishedAt: new Date().toISOString(), input: null, output: null, error: null,
+        });
+        ctx.emitLifecycle?.('step.finished', { stepId: slot.recStepId, status: 'cancelled' });
+    }
+    throw new RunCancelledError();
 }
 
 /**
@@ -225,8 +239,7 @@ async function handleStepFailure(deps, err, f) {
     // A step's own retry wins; without one the automation's
     // runPolicy.retry.max is the default (handoff 5).
     // A mapping that read nothing reads nothing again: no retry for it.
-    // Nor for a step that ended because the run was cancelled.
-    const noRetry = err.errorClass === 'binding_unresolved' || err.message === 'Run cancelled';
+    const noRetry = err.errorClass === 'binding_unresolved';
     const retry = noRetry ? null : stepRetryFor(step, runPolicy);
     if (retry && retry.max && retry.max > 0 && !err.foreachHandled) {
         const retried = await retryStep(deps, retry, { ...f, inputForRecord, slot });
@@ -269,11 +282,7 @@ function makeStepDispatcher(deps, { run, cancelSignal, runPolicy, onDryRunStep }
             // Same cancellation contract as dispatchStep, checked between
             // every iterated item (both the in-process signal and the
             // cross-process DB flag).
-            const checkCancel = async () => {
-                if (cancelSignal.aborted) throw new Error('Run cancelled');
-                if (await isCancelRequested(run.id)) throw new Error('Run cancelled');
-            };
-            return execForEachStep(step, ctx_, state_, mode_, runStepLeaf, checkCancel);
+            return execForEachStep(step, ctx_, state_, mode_, runStepLeaf, assertNotCancelled);
         }
         return runStepLeaf(step, ctx_, state_, mode_);
     };
@@ -283,13 +292,11 @@ function makeStepDispatcher(deps, { run, cancelSignal, runPolicy, onDryRunStep }
     // path for local cancels) and the cross-process DB flag (handles cancels
     // issued against a different runner pod).
     const assertNotCancelled = async () => {
-        if (cancelSignal.aborted) throw new Error('Run cancelled');
-        if (await isCancelRequested(run.id)) throw new Error('Run cancelled');
+        if (cancelSignal.aborted) throw new RunCancelledError();
+        if (await isCancelRequested(run.id) || cancelSignal.aborted) throw new RunCancelledError();
     };
 
     const dispatchStep = async (step, ctx_, state_, mode_) => {
-        await assertNotCancelled();
-
         const stepStartedAt = new Date().toISOString();
         // Defensive: a step missing `id` would crash recordRunStep
         // (step_id is NOT NULL). Synthesize one so we never write null
@@ -298,11 +305,6 @@ function makeStepDispatcher(deps, { run, cancelSignal, runPolicy, onDryRunStep }
             step.id = `unknown_${Math.random().toString(36).slice(2, 8)}`;
             log.warn(`[AutomationRunner] Step missing id; synthesized ${step.id}`);
         }
-        const notRun = pinnedOrDisabled(step, state_, stepStartedAt);
-        if (notRun) return notRun;
-        // Private to this test run. An observer disconnecting must never fail the step.
-        try { onDryRunStep?.(step.id); } catch (error) { bestEffort('automationRunner:dryRunStep', error); }
-
         // A mapping that finds nothing while the step runs is written down
         // (bind.js withBindingLog) and reported on the step row, the run's
         // warnings and its summary (bindingMisses.js): an empty value with a
@@ -310,6 +312,11 @@ function makeStepDispatcher(deps, { run, cancelSignal, runPolicy, onDryRunStep }
         // resolved outside the log, so it does not count twice.
         const bindingLog = [];
         try {
+            await assertNotCancelled();
+            const notRun = pinnedOrDisabled(step, state_, stepStartedAt);
+            if (notRun) return notRun;
+            // Private to this test run. An observer disconnecting must never fail the step.
+            try { onDryRunStep?.(step.id); } catch (error) { bestEffort('automationRunner:dryRunStep', error); }
             const result = await withBindingLog(bindingLog, () => executeStepWithIteration(step, ctx_, state_, mode_));
             result.startedAt = stepStartedAt;
             result.inputSnapshot = inputSnapshotOf(step, state_);
@@ -317,6 +324,11 @@ function makeStepDispatcher(deps, { run, cancelSignal, runPolicy, onDryRunStep }
             if (misses) result.bindingWarnings = misses;
             return result;
         } catch (err) {
+            // This catch covers the gap between opening the running row
+            // and the second cancel check, plus a cancel inside the step.
+            if (isRunCancelled(err) || cancelSignal.aborted) {
+                return cancelStep(deps, step, ctx_, stepStartedAt);
+            }
             return handleStepFailure(deps, err, {
                 step, ctx_, state_, mode_, stepStartedAt, bindingLog, runPolicy, executeStepWithIteration,
                 cancelSignal, assertNotCancelled,
@@ -324,7 +336,7 @@ function makeStepDispatcher(deps, { run, cancelSignal, runPolicy, onDryRunStep }
         }
     };
 
-    return dispatchStep;
+    return Object.assign(dispatchStep, { assertNotCancelled });
 }
 
 module.exports = { disabledPassThroughBranch, makeStepDispatcher };

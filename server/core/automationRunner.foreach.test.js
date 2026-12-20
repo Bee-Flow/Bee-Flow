@@ -44,6 +44,7 @@ mock('../automation/codeSandbox', { run: async () => ({}) });
 
 require('./entitlements/entitlements').hasCapability = async () => true;
 const runner = require('./automationRunner');
+const { RunCancelledError } = require('./automationRunner/runCancelled.mts');
 const { validateDefinition } = require('../automation/validate');
 const { execForEachStep, ApprovalRequiredError, COLLECTION_OP_MAX_ITEMS } = runner;
 
@@ -132,7 +133,7 @@ test('parallel Gmail cancellation drains in-flight reads and starts no next batc
     const run = execForEachStep(readIdStep({ tool: 'gmail_read' }), {}, stateWith(emails(10)), 'live', async (s, ctx, state) => {
         const i = state.loop._index;
         started.push(i);
-        if (i === 0) throw new Error('Run cancelled');
+        if (i === 0) throw new RunCancelledError();
         if (i === 1) await new Promise(resolve => { finish = resolve; });
         return echoLeaf(s, ctx, state);
     });
@@ -329,7 +330,7 @@ test('checkCancel is honoured between items and stops the fan-out promptly', asy
     const step = readIdStep();
     let calls = 0;
     const ran = [];
-    const checkCancel = async () => { if (calls++ >= 2) throw new Error('Run cancelled'); };
+    const checkCancel = async () => { if (calls++ >= 2) throw new RunCancelledError(); };
     const trackingLeaf = async (s, ctx, state) => { ran.push(state.loop._index); return { output: {} }; };
     await assert.rejects(
         () => execForEachStep(step, {}, stateWith(emails(5)), 'live', trackingLeaf, checkCancel),
@@ -342,7 +343,7 @@ test('checkCancel is honoured between items and stops the fan-out promptly', asy
 test('cancellation and approval propagate — never collected as a per-item error', async () => {
     const step = readIdStep();
     await assert.rejects(
-        () => execForEachStep(step, {}, stateWith(emails(2)), 'live', async () => { throw new Error('Run cancelled'); }),
+        () => execForEachStep(step, {}, stateWith(emails(2)), 'live', async () => { throw new RunCancelledError(); }),
         (err) => err.message === 'Run cancelled',
     );
     await assert.rejects(

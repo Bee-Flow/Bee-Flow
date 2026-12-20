@@ -5,6 +5,7 @@
  * spreadsheet reads them, JSON scalars, column lookup and the error type.
  */
 
+const { RunCancelledError } = require('../../runCancelled.mts');
 const { parseNumberish } = require('../../../dataEngine/sources/spreadsheetFile/cells');
 const { resolveColumn, uniqueKey, makeColumn } = require('../../../automationModel/tableOps/columns');
 const { isBlankCell } = require('../../../automationModel/tableOps/rules');
@@ -102,7 +103,7 @@ function createTicker(/** @type {{every?: number, isCancelled?: Function}} */ { 
     return async function tick() {
         if (++count % every !== 0) return;
         await new Promise((resolve) => setImmediate(resolve));
-        if (isCancelled && await isCancelled()) throw new Error('Run cancelled');
+        if (isCancelled && await isCancelled()) throw new RunCancelledError();
     };
 }
 

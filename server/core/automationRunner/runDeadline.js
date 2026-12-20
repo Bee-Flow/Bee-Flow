@@ -15,6 +15,7 @@
  * stays outside that cycle (lint:scc-ratchet).
  */
 
+const { RunCancelledError, isRunCancelled } = require('./runCancelled.mts');
 const { runTimeoutMsFor } = require('./runPolicy');
 const { bestEffort } = require('../../utils/bestEffort');
 
@@ -94,7 +95,7 @@ async function raceRunDag(deps, {
     // the run even when the runDag promise is awaiting a long upstream call.
     let onAbort = () => {};
     const cancelGuard = new Promise((_, reject) => {
-        onAbort = () => reject(new Error('Run cancelled'));
+        onAbort = () => reject(new RunCancelledError());
         if (cancelSignal.aborted) onAbort();
         else cancelSignal.addEventListener('abort', onAbort, { once: true });
     });
@@ -104,15 +105,15 @@ async function raceRunDag(deps, {
     } catch (e) {
         runErrorObj = e;
         runErrorMsg = /** @type {Error} */ (e).message || String(e);
-        wasCancelled = cancelSignal.aborted || /** @type {Error} */ (e).message === 'Run cancelled';
-        if (e instanceof ApprovalRequiredError) {
+        wasCancelled = cancelSignal.aborted || isRunCancelled(e);
+        if (wasCancelled) {
+            runStatus = 'cancelled';
+        } else if (e instanceof ApprovalRequiredError) {
             runStatus = 'awaiting_approval';
         } else if (e instanceof FormInputRequiredError) {
             // Distinct from awaiting_approval on purpose: the approvals UI must
             // not offer an Approve/Reject bar for a visitor's half-filled form.
             runStatus = 'awaiting_form';
-        } else if (wasCancelled) {
-            runStatus = 'cancelled';
         } else {
             runStatus = 'error';
         }

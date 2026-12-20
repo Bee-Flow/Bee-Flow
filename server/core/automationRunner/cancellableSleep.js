@@ -1,4 +1,5 @@
 // @typecheck strict
+const { RunCancelledError } = require('./runCancelled.mts');
 /**
  * A sleep that ends early when the run is cancelled.
  *
@@ -47,11 +48,11 @@ const CANCEL_FLAG_POLL_MS = 30_000;
 async function sleepUntil(until, ctx) {
     let flagCheckedAt = Date.now();
     while (Date.now() < until) {
-        if (ctx.cancelSignal?.aborted) throw new Error('Run cancelled');
+        if (ctx.cancelSignal?.aborted) throw new RunCancelledError();
         const cancelRequested = ctx.cancelRequested;
         if (typeof cancelRequested === 'function' && Date.now() - flagCheckedAt >= CANCEL_FLAG_POLL_MS) {
             flagCheckedAt = Date.now();
-            if (await Promise.resolve().then(() => cancelRequested()).catch(() => false)) throw new Error('Run cancelled');
+            if (await Promise.resolve().then(() => cancelRequested()).catch(() => false)) throw new RunCancelledError();
         }
         await new Promise((resolve) => {
             const t = setTimeout(resolve, Math.min(5_000, Math.max(0, until - Date.now())));

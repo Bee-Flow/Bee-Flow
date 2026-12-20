@@ -7,6 +7,7 @@
  */
 
 const automationStore = require('../../stores/automationStore');
+const { isRunCancelled } = require('./runCancelled.mts');
 const { classifyUnknownError } = require('../automationErrors');
 const safety = require('./safety');
 const {
@@ -76,7 +77,7 @@ async function handleStepFailure(stepErr, step, w) {
     const { ctx, runState, adj, recordSteps } = w;
     const id = step.id;
     if (isRunPause(stepErr)) throw stepErr;
-    if (stepErr.message === 'Run cancelled') throw stepErr;
+    if (isRunCancelled(stepErr)) throw stepErr;
     const allOut = adj.get(id) || [];
     const hasErrorBranch = allOut.some(e => effectiveEdgeLabel(e) === 'on_error');
     // runPolicy.retry.then === 'continue' (handoff 5): with no
@@ -263,7 +264,12 @@ async function piiSummaryFor(step, dispatched, recordedStatus, ctx) {
  */
 async function dispatchLiveStep(step, w) {
     const { ctx, runState, mode, dispatchStep, recordSteps, branchIndex } = w;
-    if (isRecording(recordSteps, ctx)) await recordStepStarted(step, ctx, branchIndex);
+    if (isRecording(recordSteps, ctx)) {
+        // Do not announce a step after Stop. The dispatcher checks again
+        // after the write, since a remote cancel can arrive during it.
+        await dispatchStep.assertNotCancelled?.();
+        await recordStepStarted(step, ctx, branchIndex);
+    }
     let dispatched;
     try {
         dispatched = await dispatchStep(step, ctx, runState, mode);
@@ -323,7 +329,7 @@ module.exports = { dispatchLiveStep };
  *   bindingWarnings?: unknown[], toolsWithheld?: string[], toolsWithheldReasons?: Record<string, string> }} Dispatched
  */
 
-/** @typedef {(step: DagStep, ctx: DagCtx, runState: DagRunState, mode: string) => Promise<Dispatched>} DispatchStep */
+/** @typedef {((step: DagStep, ctx: DagCtx, runState: DagRunState, mode: string) => Promise<Dispatched>) & { assertNotCancelled?: () => Promise<void> }} DispatchStep */
 
 /**
  * The walk state dispatchLiveStep needs.
