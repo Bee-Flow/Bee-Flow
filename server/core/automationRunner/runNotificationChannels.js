@@ -14,6 +14,7 @@ const log = require('../../telemetry/log');
 const { urgencyToCategory } = require('../automationModel/notificationDefaults');
 const { talkText } = require('../automationModel/notificationMessages');
 const { fallback } = require('../../utils/bestEffort');
+const { isStagePrincipal } = require('../../shared/stagePrincipal.mts');
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -44,7 +45,8 @@ async function sendRunEmail(dep, automation, { subject, message, userId = null }
     const user = await Promise.resolve(dep('getUser')(to)).catch((e) => fallback('core/automationRunner/runNotificationChannels:sendRunEmail#2', e, null));
     if (!user?.email) return { sent: false, reason: 'no_owner_email' };
     const whose = to === automation.userId ? 'your' : 'the';
-    const text = `${message || ''}\n\nSent by ${whose} Bee Flow automation “${automation.title || ''}”.`;
+    const text = isStagePrincipal(automation.userId)
+        ? message : `${message || ''}\n\nSent by ${whose} Bee Flow automation “${automation.title || ''}”.`;
     await dep('sendEmail')({ to: user.email, subject, text });
     return { sent: true };
 }

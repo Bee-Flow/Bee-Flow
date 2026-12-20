@@ -196,6 +196,13 @@ the change in project activity and keeps the execution identities and their perm
 The new owner manages deployments. Review separate automation shares for starting runs
 and reading their details, and review personal resources in Dev separately.
 
+For an organisation identity, **Owner** notifications follow the current stage
+administrator. The recipient must be active in the stage's organisation. Select
+the Bee Flow bell or email for these alerts. The stage has no personal Nextcloud
+or Talk account. Alerts and daily summaries link to the stage settings and omit
+automation names, run content and error details. After a handover, review any
+people or groups you also named explicitly in the notification settings.
+
 ### Bindings and variables
 
 A release leaves *holes* that every stage fills for itself, because a connection or an

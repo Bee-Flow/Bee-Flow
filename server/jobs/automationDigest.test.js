@@ -35,6 +35,7 @@ function env(opts = {}) {
             purgeNotificationEvents: async () => 0,
         },
         getAutomation: async (id) => automations[id] || null,
+        getStageTarget: async () => opts.target || null,
         listUsers: async () => opts.users || [],
         getUser: async (id) => ({ id, organizationId: 'org1' }),
         deliverBell: async (o) => { rec.bells.push(o); return { ok: true, via: 'inapp' }; },
@@ -124,6 +125,70 @@ const DIGEST_AUTOMATIONS = [
         notificationSettings: { digest: { enabled: true, time: '17:00' } } },
 ];
 const USERS = [{ id: 'owner', organizationId: 'org1' }, { id: 'ann', organizationId: 'org1' }];
+
+const staged = { ...A1, userId: 'stage-principal:stage1', projectId: 'stage1', title: 'Private service' };
+const target = { controllerId: 'ann', solutionId: 'solution', stage: 'prd' };
+
+test('a held stage error goes only to the current controller after handover and never quotes an automation', async () => {
+    const { deps, rec } = env({
+        automations: { a1: staged }, target,
+        bundles: [{ automationId: 'a1', event: 'onError', recipient: 'owner', channels: ['bell', 'email'], count: 4, ids: ['e1'] }],
+    });
+    const out = await digestPass(deps, AT_1705);
+    assert.equal(out.bundles, 1);
+    assert.equal(rec.bells[0].link, '/app/studio/solutions/solution?stage=prd&tab=settings');
+    assert.equal(rec.bells[0].userId, 'ann');
+    assert.equal(rec.mails[0].userId, 'ann');
+    assert.deepEqual(rec.rows.map(row => row.recipient), ['ann', 'ann']);
+    assert.doesNotMatch(JSON.stringify(rec), /Private|4 more|owner|automations\/a1/);
+});
+
+test('a former stage controller cannot receive a bundle or digest when the binding is gone', async () => {
+    const { deps, rec } = env({
+        automations: { a1: staged },
+        bundles: [{ automationId: 'a1', event: 'onError', recipient: 'owner', channels: ['bell'], count: 1, ids: ['obsolete'] }],
+        digestAutomations: [{ ...DIGEST_AUTOMATIONS[1], ...staged }],
+        stats: { a1: { runs: 1, failures: 1, waiting: 0 } },
+    });
+    await digestPass(deps, AT_1705);
+    assert.deepEqual(rec.bells, []);
+    assert.deepEqual(rec.mails, []);
+    assert.deepEqual(rec.reported, ['obsolete']);
+});
+
+test('a controller receives a generic stage update separately from personal run details', async () => {
+    const personal = { ...DIGEST_AUTOMATIONS[1], userId: 'ann' };
+    const { deps, rec } = env({
+        digestAutomations: [personal, { ...personal, ...staged }],
+        stats: { a1: { runs: 123, failures: 4, waiting: 1 }, a2: { runs: 5, failures: 0, waiting: 0 } },
+        target,
+    });
+    assert.equal((await digestPass(deps, AT_1705)).digests, 2);
+    assert.deepEqual(rec.bells.map(b => b.userId), ['ann', 'ann']);
+    assert.equal(rec.bells[0].message, '5 runs, none failed\n\nFiles: 5 runs');
+    assert.equal(rec.bells[1].link, '/app/studio/solutions/solution?stage=prd&tab=settings');
+    assert.equal(rec.mails[1].subject, 'A stage automation needs attention');
+    assert.doesNotMatch(JSON.stringify(rec), /Private|123 runs|4 failed|stage-principal/);
+});
+
+test('a controller change during digest preparation leaves the slot open for the next person', async () => {
+    const { deps, rec } = env({
+        digestAutomations: [{ ...DIGEST_AUTOMATIONS[1], ...staged }],
+        stats: { a1: { runs: 1, failures: 1, waiting: 0 } },
+    });
+    let active = target;
+    deps.getStageTarget = async () => active;
+    const stats = deps.events.digestRunStats;
+    deps.events.digestRunStats = async input => {
+        active = { ...target, controllerId: 'replacement' };
+        return stats(input);
+    };
+    assert.equal((await digestPass(deps, AT_1705)).digests, 0);
+    assert.deepEqual(rec.rows, []);
+    assert.equal((await digestPass(deps, AT_1705)).digests, 1);
+    assert.deepEqual(rec.bells.map(b => b.userId), ['replacement']);
+    assert.deepEqual(rec.mails.map(m => m.userId), ['replacement']);
+});
 
 test('the summary: one message per person over their automations, at the local time', async () => {
     const { deps, rec } = env({

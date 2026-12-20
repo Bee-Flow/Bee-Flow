@@ -58,21 +58,67 @@ test('an organisation admin grants only shared HTTP connections, audited separat
     assert.equal((await store.getStage(stage.projectId)).runAsUserId, 'owner');
 });
 
-test('one stamped release can run until its grant is disabled and never becomes a detached identity', async () => {
+async function stampAutomation() {
     assert.equal((await configure(grant)).status, 200);
     const { projectId, runAsUserId } = await store.getStage(w.uat.projectId);
     const ref = { id: 'active', projectId, organizationId: 'org1', userId: runAsUserId };
     await pg.query("UPDATE solution_stages SET current_release_id = 'rel' WHERE project_id = $1", [projectId]);
     await pg.query("INSERT INTO automations VALUES ('active',$1,'org1',$2,TRUE,FALSE,'automation',1,NULL)", [projectId, runAsUserId]);
     assert.equal(await store.principalGrantFor(ref), null);
+    assert.equal(await store.notificationTargetFor(ref), null);
     await pg.query("INSERT INTO project_solution_entities VALUES ($1,'active','automation',NULL)", [projectId]);
+    return ref;
+}
+
+test('one stamped release can run until its grant is disabled and never becomes a detached identity', async () => {
+    const ref = await stampAutomation();
     assert.deepEqual(await store.principalGrantFor(ref), grant);
     assert.equal(await store.principalGrantFor({ ...ref, organizationId: 'other' }), null);
     assert.equal(await store.principalGrantFor({ ...ref, id: 'copy' }), null);
     assert.equal((await configure(null, 2)).status, 409);
-    await assert.rejects(store.detachStage(projectId, 'oa'), { code: 'stage_identity_attached' });
+    await assert.rejects(store.detachStage(ref.projectId, 'oa'), { code: 'stage_identity_attached' });
     assert.equal((await configure({ ...grant, enabled: false }, 2)).status, 200);
     assert.equal((await store.principalGrantFor(ref)).enabled, false);
+});
+
+test('errors follow the current active controller of the stamped stage without lending the controller execution rights', async () => {
+    await pg.exec("INSERT INTO users VALUES ('owner','current-owner',NULL,'org1','active') ON CONFLICT DO NOTHING");
+    const ref = await stampAutomation();
+    const bells = [];
+    const notifier = require('../../../core/automationRunner/runNotifications').makeRunNotifier({
+        getStageTarget: automation => store.notificationTargetFor(automation),
+        events: { countRecentMessages: async () => 0, recordNotificationEvents: async () => {} },
+        getUser: async id => ({ id }),
+        createBell: async notice => bells.push(notice),
+        emailConfig: async () => ({ configured: false }),
+        absoluteUrl: path => path,
+        appPaths: require('../../../utils/appPaths'),
+    });
+    const error = () => notifier.notifyRunEvent(ref, 'onError', { runId: 'private-run', title: 'Private error' });
+    assert.deepEqual((await error()).recipients, ['owner']);
+    assert.equal((await configure(grant, 1, 'prd')).status, 200);
+    for (const row of [w.uat, w.prd]) await projects.shareProject(row.projectId, 'user', 'de', 'editor');
+    const { versions } = (await call('oa', 'GET', identityURL())).body;
+    const response = await call('oa', 'POST', identityURL() + '/transfer', { versions, ownerId: 'owner', nextOwner: 'de' });
+    assert.equal(response.status, 200);
+    assert.deepEqual((await error()).recipients, ['de']);
+    assert.deepEqual(await store.principalGrantFor(ref), grant);
+    assert.equal(await store.principalGrantFor({ ...ref, userId: 'de' }), null);
+    for (const mismatch of [{ organizationId: 'org2' }, { projectId: w.prd.projectId }, { id: 'copy' }]) {
+        assert.equal(await store.notificationTargetFor({ ...ref, ...mismatch }), null);
+    }
+    try {
+        await pg.query('UPDATE users SET "organizationId" = $1 WHERE id = $2', ['org2', 'de']);
+        assert.deepEqual((await error()).recipients, []);
+        await pg.query('UPDATE users SET "organizationId" = $1, status = $2 WHERE id = $3', ['org1', 'disabled', 'de']);
+        assert.deepEqual((await error()).recipients, []);
+    } finally {
+        await pg.query('UPDATE users SET "organizationId" = $1, status = $2 WHERE id = $3', ['org1', 'active', 'de']);
+    }
+    await pg.query('UPDATE project_solution_entities SET retired_at = NOW() WHERE project_id = $1', [ref.projectId]);
+    assert.deepEqual((await error()).recipients, []);
+    assert.deepEqual(bells.map(b => b.userId), ['owner', 'de']);
+    assert.ok(!JSON.stringify(bells).toLowerCase().includes('private'));
 });
 
 test('handover requires direct edit rights across all stages and keeps service principals unchanged', async () => {

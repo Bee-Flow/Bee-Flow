@@ -2,7 +2,7 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
-const { principalFor, rightsOf, isBoundPrincipal } = require('../../shared/stagePrincipal.mts');
+const { principalFor, rightsOf, isBoundPrincipal, isStagePrincipal } = require('../../shared/stagePrincipal.mts');
 const { storeError } = require('../lib/storeError');
 const { stageLockSql, mapStage } = require('./stages');
 const { busyRow, busyError } = require('./deploymentModel');
@@ -156,27 +156,53 @@ async function transfer(client, change) {
 }
 
 /**
- * Read the service grant through the actual stage, the deployed part stamp
- * and the automation row. A detached project or copied identifier grants
- * nothing. A staged draft cannot change the permissions of a deployed part.
- * @param {Queryable} db
- * @param {{id?:string, projectId?:string|null, userId:string, organizationId?:string|null}} automation
+ * Resolve both execution grants and notifications through the deployed part
+ * and its stage. A detached project or copied identifier grants nothing.
+ * @typedef {{id?:string, projectId?:string|null, userId?:string, organizationId?:string|null}} Automation
+ * @param {Automation} automation
  */
-async function principalGrant(db, automation) {
+function bindingKeys(automation) {
     const { id, userId, projectId, organizationId } = automation;
     if (!id || !projectId || !organizationId || userId !== principalFor(projectId)) return null;
-    const { rows } = await db.query(
-        `SELECT s.identity_policy FROM solution_stages s
+    return [projectId, organizationId, userId, id];
+}
+
+const boundPart = `FROM solution_stages s
           JOIN projects p ON p.id = s.project_id AND p.stage_of = s.solution_id AND p.stage = s.stage
           JOIN automations a ON a.project_id = p.id AND a.user_id = s.run_as_user_id
           JOIN project_solution_entities e ON e.project_id = p.id AND e.entity_id = a.id AND e.kind = 'automation'
          WHERE s.project_id = $1 AND s.organization_id = $2 AND s.run_as_user_id = $3 AND a.id = $4
             AND a.organization_id = s.organization_id AND p.organization_id = s.organization_id
             AND p.owner_id = s.identity_controller_id AND e.retired_at IS NULL
-            AND s.enabled AND s.current_release_id IS NOT NULL AND a.is_active AND NOT a.is_draft
-            AND a.deleted_at IS NULL AND a.kind = 'automation' AND a.live_version IS NOT NULL`,
-    [projectId, organizationId, userId, id]);
+            AND s.current_release_id IS NOT NULL AND NOT a.is_draft AND a.deleted_at IS NULL
+            AND a.kind = 'automation' AND a.live_version IS NOT NULL`;
+
+/** @param {Queryable} db @param {Automation} automation */
+async function principalGrant(db, automation) {
+    const keys = bindingKeys(automation);
+    if (!keys) return null;
+    const { rows } = await db.query(`SELECT s.identity_policy ${boundPart} AND s.enabled AND a.is_active`, keys);
     return rightsOf(rows[0]?.identity_policy);
+}
+
+/**
+ * A failure can itself pause the schedule. Still notify the administrator
+ * of that deployed part. This lookup grants no access to the run.
+ * @param {Queryable} db @param {Automation} automation
+ * @returns {Promise<import('../../core/automationModel/stageNotice.mts').StageTarget|null>}
+ */
+async function notificationTarget(db, automation) {
+    const keys = bindingKeys(automation);
+    if (!keys) return null;
+    const { rows } = await db.query(
+        `SELECT s.identity_controller_id, s.identity_policy, s.solution_id, s.stage ${boundPart}
+            AND EXISTS (SELECT 1 FROM projects dev WHERE dev.id = s.solution_id
+                         AND dev.organization_id = s.organization_id AND dev.owner_id = s.identity_controller_id)
+            AND EXISTS (SELECT 1 FROM users u WHERE u.id = s.identity_controller_id
+                         AND u."organizationId" = s.organization_id AND u.status = 'active')`, keys);
+    const row = rows[0];
+    if (!rightsOf(row?.identity_policy) || !row.identity_controller_id || isStagePrincipal(row.identity_controller_id)) return null;
+    return { controllerId: row.identity_controller_id, solutionId: row.solution_id, stage: row.stage };
 }
 
 /** @param {StageDb} db @param {{ready:() => Promise<unknown>}} ctx */
@@ -196,6 +222,11 @@ function makeStageIdentities(db, { ready }) {
         async principalGrantFor(automation) {
             await ready();
             return principalGrant(db, automation);
+        },
+        /** @param {Automation} automation */
+        async notificationTargetFor(automation) {
+            await ready();
+            return notificationTarget(db, automation);
         },
         /** @param {string} orgId */
         async principalConnections(orgId) {

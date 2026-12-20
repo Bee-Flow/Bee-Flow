@@ -241,7 +241,7 @@ function makeDigestFns(db, ready) {
     async function listDigestAutomations({ limit = 2000 } = {}) {
         await ready();
         const r = await db.query(
-            `SELECT id, user_id, organization_id, title, schedule_tz,
+            `SELECT id, user_id, organization_id, project_id, title, schedule_tz,
                     definition_json -> 'notificationSettings' AS notification_settings
                FROM automations
               WHERE COALESCE(kind, 'automation') = 'automation'
@@ -258,6 +258,7 @@ function makeDigestFns(db, ready) {
                 id: row.id,
                 userId: row.user_id,
                 organizationId: row.organization_id ?? null,
+                projectId: row.project_id ?? null,
                 title: row.title,
                 scheduleTz: row.schedule_tz || 'Europe/Amsterdam',
                 notificationSettings: settings && typeof settings === 'object' ? settings : null,

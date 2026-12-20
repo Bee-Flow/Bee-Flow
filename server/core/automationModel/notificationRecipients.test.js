@@ -26,6 +26,17 @@ test('owner is the automation owner', async () => {
     assert.deepEqual(await resolveRecipientIds({ recipients: [{ type: 'owner' }] }, { automation, orgId: 'org1' }, deps), ['owner']);
 });
 
+test('a stage principal has no inbox and only its current administrative target can receive owner messages', async () => {
+    const ref = { automation: { userId: 'stage-principal:uat' }, orgId: 'org1' };
+    const ev = { recipients: [{ type: 'owner' }, { type: 'group', id: 'g-fin' }] };
+    assert.deepEqual(await resolveRecipientIds(ev, ref, deps), []);
+    const stageTarget = { controllerId: 'ann', solutionId: 'solution', stage: /** @type {const} */ ('uat') };
+    const context = { ...ref, stageTarget };
+    assert.deepEqual(await resolveRecipientIds(ev, context, deps), ['ann', 'bob']);
+    assert.deepEqual(await resolveRecipientIds(ev, { ...context, orgId: null }, deps), []);
+    assert.deepEqual(await resolveDigestRecipientIds({}, context, deps), ['ann']);
+});
+
 test('approver is whoever the approval asks, else the owner', async () => {
     const ev = { recipients: [{ type: 'approver' }] };
     assert.deepEqual(await resolveRecipientIds(ev, { automation, orgId: 'org1', approverIds: ['ann', 'bob'] }, deps), ['ann', 'bob']);
