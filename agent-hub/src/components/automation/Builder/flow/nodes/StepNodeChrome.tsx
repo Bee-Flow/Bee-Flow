@@ -45,7 +45,7 @@ export function StepActionToolbar({
                     onClick={(e: ClickEvent) => { e.stopPropagation(); onExecuteStep(nodeId, { mode: 'upTo' }); }}
                     onMouseDown={stopDown}
                     disabled={runInFlight || executingThis}
-                    title={runInFlight ? 'Run in progress' : 'Run the flow up to here (pinned steps reuse their data) — R'}
+                    title={runInFlight ? 'Run in progress' : t('automation_edits.up_to_tip', 'Run up to this step. Sending messages or writing data requires confirmation. Shortcut R')}
                     className={ACTION_BTN}
                     aria-label={t('automations.step_node_base.execute_step', 'Execute step')}
                 >

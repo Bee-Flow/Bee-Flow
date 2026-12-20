@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { toast } from '../../shared/Toast';
 import { computeRunFocus } from './flow/runFocus';
+import { getScopedGraph } from './flow/flowletScope';
 import useFormOverlayAutoOpen from './flow/useFormOverlayAutoOpen';
 import { runWithCallerNotice } from './callerNotice';
 import { acknowledgeCallerNotice, fetchCallerNotice } from '@/api/queries/automation/callerNotice';
@@ -28,13 +29,14 @@ export interface UseBuilderRunsOptions {
     state: Pick<Stream['state'], 'dryRun' | 'steps' | 'executingStepId'>;
     effectiveDef: FlowDefinition | null;
     canvasVisible?: boolean;
+    scopeKey?: string | null;
     executeStep: Stream['executeStep'];
     /** Follow a run by the id the server gave it; resolves when it first pauses or ends. */
     followRun: Stream['followRun'];
     /** Follow a journey (or its continuation) by any of its run ids. */
     continueRun: Stream['continueRun'];
     setRunResult: Stream['setRunResult'];
-    flushDraft?: () => Promise<{ draftRevision?: string; definition?: FlowDefinition | null } | null | undefined>;
+    flushDraft?: () => Promise<{ id?: string | null; draftRevision?: string; definition?: FlowDefinition | null } | null | undefined>;
     ensureAutomationCreated: (defForCreate?: FlowDefinition | null) => Promise<string | undefined>;
     noteManagedRefusal: (e: unknown) => boolean;
     /** The shell's own busy flag (a start request, a save, an activate). */
@@ -130,13 +132,45 @@ function resolveTrigger(def: FlowDefinition | null, id: string | null, t: Transl
     return tr;
 }
 
-function confirmUpstream(confirm: Confirm, t: TranslateFn, names: string) {
+type Confirmation = Extract<ExecuteStepResult, { kind: 'needs_confirm' }>;
+
+function confirmExecution(confirm: Confirm, t: TranslateFn, def: FlowDefinition | null, plan: Confirmation) {
+    const live = t('automation_edits.execute_live', 'These steps may send messages or write data for real: {steps}.', { steps: sideEffectNames(def, plan.steps) });
+    const simulated = plan.simulated.length
+        ? t('automation_edits.simulated', 'Simulated steps include {steps}.', { steps: sideEffectNames(def, plan.simulated.map(stepId => ({ stepId }))) })
+        : '';
     return confirm({
-        title: t('automation_testing.execute_confirm.title', 'Run the earlier steps for real?'),
-        description: t('automation_testing.execute_confirm.description', 'No earlier run has the output of {steps}, so they run first, and they send or write outside Bee Flow. Run them for real?', { steps: names }),
+        title: t('automation_edits.execute_title', 'Run these actions for real?'),
+        description: [live, simulated].filter(Boolean).join(' '),
         confirmLabel: t('automation_testing.execute_confirm.confirm', 'Run them'),
         destructive: true,
     });
+}
+
+function savedStepOptions(saved: Awaited<ReturnType<NonNullable<UseBuilderRunsOptions['flushDraft']>>>) {
+    return {
+        ...(saved?.id ? { automationId: saved.id } : {}),
+        ...(saved?.draftRevision ? { expectedRevision: saved.draftRevision } : {}),
+    };
+}
+
+async function executeReviewed(
+    execute: (planToken?: string) => Promise<ExecuteStepResult>,
+    def: FlowDefinition | null,
+    confirm: Confirm,
+    t: TranslateFn,
+) {
+    const first = await execute();
+    if (first?.kind !== 'needs_confirm') return first;
+    if (!first.planToken || !first.steps.length) {
+        throw new Error(t('automation_edits.no_plan', 'The execution plan is unavailable. Nothing was started.'));
+    }
+    if (!await confirmExecution(confirm, t, def, first)) return first;
+    const second = await execute(first.planToken);
+    if (second?.kind === 'needs_confirm') {
+        throw new Error(t('automation_edits.plan_changed', 'The execution plan changed. Review it again before running.'));
+    }
+    return second;
 }
 
 /**
@@ -154,7 +188,7 @@ function confirmUpstream(confirm: Confirm, t: TranslateFn, names: string) {
  * the header menu do nothing (`runBlocked`).
  */
 export default function useBuilderRuns({
-    api, state, effectiveDef, canvasVisible = false, executeStep, followRun, continueRun, setRunResult,
+    api, state, effectiveDef, scopeKey = null, canvasVisible = false, executeStep, followRun, continueRun, setRunResult,
     ensureAutomationCreated, flushDraft, noteManagedRefusal, busy, setBusy, setError, confirm, setTab,
 }: UseBuilderRunsOptions) {
     const { t } = useTranslation();
@@ -287,34 +321,32 @@ export default function useBuilderRuns({
     /**
      * ▶ Execute (and Retry from here) with the trigger's data, or the form page
      * to fill in first (stepStart). Executing a trigger runs with THAT trigger's
-     * sample and id; any other step with the primary's. When earlier steps that
-     * send or write would run first, the server asks for a yes (409
-     * side_effects_need_confirm): the confirm names them and the step runs again
-     * with confirmSideEffects.
+     * sample and id. Live sends and writes need a confirmed plan, including
+     * those in the selected step and any step before or after it.
      */
     const runStep = async (stepId: string, opts: ExecuteRequest = {}): Promise<ExecuteStepResult> => {
         if (blocked()) return null;
         startingRef.current = true;
         try {
             const saved = await flushDraft?.();
-            const definition = saved?.definition ?? effectiveDef;
-            const start = stepStart(definition, state, stepId, opts);
+            if (flushDraft && !saved) throw new Error(t('automation_testing.start.needs_steps', 'Add a trigger and at least one step before running.'));
+            const definition = getScopedGraph(saved?.definition ?? effectiveDef, scopeKey);
+            const start = scopeKey
+                ? { input: { ...opts, layerKey: scopeKey } }
+                : stepStart(definition, state, stepId, opts);
             if ('form' in start) {
                 if (start.form) openSession(start.form);
                 else needsQuestion();
                 return null;
             }
-            const merged = saved?.draftRevision ? { ...start.input, expectedRevision: saved.draftRevision } : start.input;
-            const execute = async (confirmed: boolean) => {
-                const result = await executeStep(stepId, confirmed ? { ...merged, confirmSideEffects: true } : merged);
+            const merged = { ...start.input, ...savedStepOptions(saved) };
+            const execute = async (planToken?: string) => {
+                const result = await executeStep(stepId, planToken ? { ...merged, planToken, confirmSideEffects: true } : merged);
                 if (result?.kind !== 'changed') return result;
                 noteManagedRefusal(result.error);
                 return null;
             };
-            const first = await execute(false);
-            if (first?.kind !== 'needs_confirm') return first;
-            if (!await confirmUpstream(confirm, t, sideEffectNames(definition, first.steps))) return first;
-            return await execute(true);
+            return await executeReviewed(execute, definition, confirm, t);
         } catch (error) {
             if (!noteManagedRefusal(error)) setError((error as Error).message);
             return null;

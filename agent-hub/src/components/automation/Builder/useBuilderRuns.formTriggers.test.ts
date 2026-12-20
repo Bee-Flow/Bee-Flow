@@ -119,6 +119,31 @@ describe('useBuilderRuns — form triggers', () => {
         expect(h.deps.confirm).toHaveBeenCalledTimes(2);
     });
 
+    it.each(['only', 'upTo'] as const)('uses the secondary start for an exclusive branch in %s mode', async mode => {
+        const def = runDefinition({ naam: 'Primary' });
+        const h = renderBuilderRuns({ ...def, edges: [{ from: 'hook', to: 's1' }] });
+        await act(async () => { await h.result.current.handleExecuteStep('s1', { mode }); });
+        expect(h.deps.executeStep).toHaveBeenCalledExactlyOnceWith('s1', { mode, triggerStepId: 'hook' });
+    });
+
+    it('keeps the active trigger of a shared step and lets a seed own both the start and the payload', async () => {
+        const def = runDefinition();
+        const dryRun = { id: 'r9', status: 'success', rootStepId: 'hook' };
+        const h = renderBuilderRuns({ ...def, edges: [...(def.edges || []), { from: 'hook', to: 's1' }] },
+            { state: { dryRun, steps: [], executingStepId: null } });
+        await act(async () => { await h.result.current.handleExecuteStep('s1'); });
+        expect(h.deps.executeStep).toHaveBeenLastCalledWith('s1', { triggerStepId: 'hook' });
+        await act(async () => { await h.result.current.handleRetryFromStep('s1', { seedRunId: 'seed', triggerPayload: { wrong: true } }); });
+        expect(h.deps.executeStep).toHaveBeenLastCalledWith('s1', { mode: 'from', seedRunId: 'seed' });
+    });
+
+    it('scopes a flowlet step independently of a root step with the same id', async () => {
+        const def = runDefinition({ naam: 'Primary' });
+        const h = renderBuilderRuns({ ...def, layers: { inner: { steps: def.steps } } }, { scopeKey: 'inner' });
+        await act(async () => { await h.result.current.handleExecuteStep('s1'); });
+        expect(h.deps.executeStep).toHaveBeenCalledExactlyOnceWith('s1', { layerKey: 'inner' });
+    });
+
     it('Test step on a step after a bare form nobody answered opens the form in dry mode, bounded to that step', async () => {
         const h = renderBuilderRuns(runDefinition());
         await act(async () => { await h.result.current.handleExecuteStep('s1'); });
@@ -160,4 +185,3 @@ describe('useBuilderRuns — form triggers', () => {
         expect(h.deps.executeStep).toHaveBeenLastCalledWith('s1', { triggerPayload: { naam: 'Mine' } });
     });
 });
-

@@ -421,7 +421,7 @@ describe('NodeDetailView — nothing on the drawer is hardcoded English', () => 
         dutch({
             'common.close': 'Sluiten',
             'automations.ndv.test_step': 'Uitvoeren',
-            'automations.ndv.test_step_title': 'Alleen deze stap uitvoeren',
+            'automation_edits.step_tip': 'Alleen deze stap uitvoeren',
             'automations.ndv.drawer_columns': 'Kolommen',
             'automations.ndv.resize_editor': 'Hoogte aanpassen',
             'automations.ndv.resize_column': 'Kolombreedte aanpassen',

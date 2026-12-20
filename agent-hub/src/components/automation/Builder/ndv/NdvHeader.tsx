@@ -135,7 +135,7 @@ export default function NdvHeader(p: NdvHeaderProps) {
                         type="button"
                         onClick={p.onTest}
                         disabled={p.testDisabled}
-                        title={t('automations.ndv.test_step_title', 'Test this step only (uses upstream replay or pinned data)')}
+                        title={t('automation_edits.step_tip', 'Run this step. Sending messages or writing data requires confirmation.')}
                         aria-label={t('automations.ndv.test_step', 'Test step')}
                         className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 h-[30px] px-3.5 rounded-lg text-[12px] font-semibold bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-85 disabled:opacity-40 transition"
                     >

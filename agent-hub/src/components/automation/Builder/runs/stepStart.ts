@@ -17,7 +17,7 @@ import type { FormTestSession } from '../formRunContract';
 import type { FormDef } from '@/components/forms/PublicFormRenderer.types';
 
 /** Execute options as the canvas and the step editor hand them over. */
-export type ExecuteRequest = ExecuteStepOptions & { openForm?: boolean };
+export type ExecuteRequest = Omit<ExecuteStepOptions, 'automationId' | 'planToken' | 'confirmSideEffects' | 'layerKey'> & { openForm?: boolean };
 
 /** The run on the canvas and its rows, as the builder stream holds them. */
 export type RunsState = Pick<ReturnType<typeof useAutomationBuilderStream>['state'], 'dryRun' | 'steps'>;
@@ -96,6 +96,16 @@ function boundedFormSession(def: FlowDefinition | null | undefined, form: Trigge
     return { ...session, mode: 'dry', untilStepId: stepId, untilLabel: String(step?.label || '') || null };
 }
 
+/** Choose a reachable secondary start without copying the primary's pinned payload. */
+function secondaryEntry(def: FlowDefinition | null | undefined, state: RunsState, stepId: string, explicit?: string | null) {
+    if (explicit) return explicit;
+    const secondary = def?.triggers?.filter(tr => tr.id && reaches(def, tr.id, stepId)) ?? [];
+    const current = secondary.find(tr => tr.id === state.dryRun?.rootStepId);
+    if (current) return current.id;
+    if (def?.trigger?.id && reaches(def, def.trigger.id, stepId)) return null;
+    return secondary[0]?.id ?? null;
+}
+
 /**
  * How ▶ on `stepId` starts: a form page to fill in first (`form`, null when
  * that form has no question yet), or the run's input. A bare form trigger, or
@@ -106,7 +116,10 @@ function boundedFormSession(def: FlowDefinition | null | undefined, form: Trigge
  */
 export function stepStart(def: FlowDefinition | null | undefined, state: RunsState, stepId: string, opts: ExecuteRequest): { form: FormTestSession | null } | { input: ExecuteStepOptions } {
     const { openForm, ...runOpts } = opts;
+    if (runOpts.seedRunId) return { input: { mode: runOpts.mode, seedRunId: runOpts.seedRunId } };
     const tr = triggerById(def, stepId);
+    const secondary = !tr && secondaryEntry(def, state, stepId, runOpts.triggerStepId);
+    if (secondary) return { input: { ...runOpts, triggerStepId: secondary } };
     const session = formSessionFor(tr);
     if ((openForm && session) || (runOpts.triggerPayload == null && isBareForm(tr))) {
         return { form: session ? { ...session, mode: 'dry' } : null };

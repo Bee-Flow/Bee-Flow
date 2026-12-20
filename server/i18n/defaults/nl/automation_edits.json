@@ -4,7 +4,11 @@
         "automation_edits.no_plan": "Het uitvoeringsplan is niet beschikbaar. Er is niets gestart.",
         "automation_edits.plan_changed": "Het uitvoeringsplan is gewijzigd. Controleer het opnieuw voordat je verdergaat.",
         "automation_edits.rerun_live": "Deze stappen kunnen opnieuw berichten versturen of gegevens schrijven met de gegevens van de gekozen uitvoering.",
-        "automation_edits.simulated": "Deze stappen worden gesimuleerd: {steps}."
+        "automation_edits.simulated": "Deze stappen worden gesimuleerd: {steps}.",
+        "automation_edits.execute_live": "Deze stappen kunnen echt berichten versturen of gegevens schrijven: {steps}.",
+        "automation_edits.execute_title": "Deze acties echt uitvoeren?",
+        "automation_edits.step_tip": "Voer deze stap uit. Berichten versturen of gegevens schrijven vereist bevestiging.",
+        "automation_edits.up_to_tip": "Voer uit tot en met deze stap. Berichten versturen of gegevens schrijven vereist bevestiging. Sneltoets R"
     },
     "sameAsEnglish": []
 }

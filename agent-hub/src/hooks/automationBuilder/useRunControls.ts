@@ -6,6 +6,7 @@ import useAutomationApi from '../useAutomationApi';
 import type { AutomationApiError, PartialRunBody } from '../useAutomationApi';
 import useFollowedRun, { type PhaseOf, type SettledRun } from './useFollowedRun';
 import { apiFetch, apiRequest } from '@/api/typedRequest';
+import { readLiveEffects } from '@/api/queries/automation/rerun';
 
 type StepRows = AutomationBuilderState['steps'];
 
@@ -14,20 +15,24 @@ export interface SideEffectStep { stepId: string; type?: string | null; tool?: s
 
 /**
  * How an "Execute step" ended.
- *   needs_confirm  the server refused: earlier steps that send or write would run for
- *                  real first; ask, then call again with confirmSideEffects
+ *   needs_confirm  the server refused: live steps may send or write data.
+ *                  Ask, then call again with the reviewed plan token.
  *   settled        the run paused or ended (its row and the rows read then)
  *   stopped        the follow was replaced before the run settled
  *   null           the step failed; the error row and state.error say why
  */
 export type ExecuteStepResult =
-    | { kind: 'needs_confirm'; steps: SideEffectStep[]; missingUpstream: string[] }
+    | { kind: 'needs_confirm'; steps: SideEffectStep[]; missingUpstream: string[]; planToken: string | null; simulated: string[] }
     | { kind: 'changed'; error: unknown }
     | { kind: 'settled'; run: DryRun | null; steps: StepRows; stepRecord?: unknown }
     | { kind: 'stopped'; runId: string }
     | null;
 
 export interface ExecuteStepOptions {
+    /** First save may have created the draft after this callback was captured. */
+    automationId?: string;
+    layerKey?: string;
+    planToken?: string;
     expectedRevision?: string;
     mode?: 'only' | 'from' | 'upTo';
     triggerPayload?: unknown;
@@ -38,23 +43,24 @@ export interface ExecuteStepOptions {
 }
 
 /** The POST body of an "Execute step": only what is set, so an untouched automation sends what it always did. */
-function executeBody({ expectedRevision, mode = 'only', triggerPayload = null, triggerStepId = null, seedRunId = null, confirmSideEffects = false }: ExecuteStepOptions): PartialRunBody {
+function executeBody(opts: ExecuteStepOptions): PartialRunBody {
+    const { expectedRevision, mode = 'only', triggerPayload, triggerStepId, seedRunId, confirmSideEffects, planToken, layerKey } = opts;
     return {
         mode,
         ...(expectedRevision ? { expectedRevision } : {}),
         respond: 'created',
-        // An explicit null would read as "deliberately empty" to a later reader;
-        // the server treats absent and null alike.
-        ...(triggerPayload == null ? {} : { triggerPayload }),
-        ...(triggerStepId ? { triggerStepId } : {}),
+        ...(layerKey ? { layerKey } : {}),
+        // The source run owns both the entry point and the trigger data.
+        ...(!seedRunId && triggerPayload != null ? { triggerPayload } : {}),
+        ...(!seedRunId && triggerStepId ? { triggerStepId } : {}),
         ...(seedRunId ? { seedRunId } : {}),
-        ...(confirmSideEffects ? { confirmSideEffects: true } : {}),
+        ...(confirmSideEffects && planToken ? { confirmSideEffects: true, planToken } : {}),
     };
 }
 
 const errorCode = (e: unknown) => (e && typeof e === 'object' ? (e as AutomationApiError).code : undefined);
 
-/** The 409 that asks for a yes to earlier steps that send or write, as an Execute result. */
+/** The 409 that asks for a yes to live steps that send or write, as an Execute result. */
 function stepRefusal(e: unknown): ExecuteStepResult {
     const code = errorCode(e);
     if (code === 'automation_changed') return { kind: 'changed', error: e };
@@ -62,11 +68,14 @@ function stepRefusal(e: unknown): ExecuteStepResult {
 }
 
 function confirmNeeded(e: unknown): ExecuteStepResult {
-    const d: { steps?: unknown; missingUpstream?: unknown } = (e as AutomationApiError).refusal ?? {};
+    const d = (e as AutomationApiError).refusal ?? {};
+    const ids = (v: unknown) => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
     return {
         kind: 'needs_confirm',
-        steps: Array.isArray(d.steps) ? d.steps as SideEffectStep[] : [],
-        missingUpstream: Array.isArray(d.missingUpstream) ? d.missingUpstream.filter((x): x is string => typeof x === 'string') : [],
+        steps: readLiveEffects(d.steps) ?? [],
+        planToken: typeof d.planToken === 'string' && d.planToken.trim() ? d.planToken : null,
+        simulated: ids(d.simulated),
+        missingUpstream: ids(d.missingUpstream),
     };
 }
 
@@ -231,7 +240,7 @@ export default function useRunControls(
      * which comes back as { kind: 'needs_confirm' } for the caller to ask.
      */
     const executeStep = useCallback(async (stepId: string, opts: ExecuteStepOptions = {}): Promise<ExecuteStepResult> => {
-        const automationId = state.automationId;
+        const automationId = opts.automationId || state.automationId;
         if (!automationId || !stepId) return null;
         setState(s => ({ ...s, executingStepId: stepId, error: null }));
         // A ref rather than `state.executingStepId`: a poll can land after the

@@ -228,7 +228,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
         openFormOverlay, runBlocked, onRestartWithAnswers, onPreviewRun, onWebhookTest,
     } = useBuilderRuns({
         // Both drawer layouts leave the canvas and its outcome banner visible.
-        canvasVisible: tab === 'build' && !scopeKey,
+        canvasVisible: tab === 'build' && !scopeKey, scopeKey,
         api, state, effectiveDef, executeStep, followRun, continueRun, setRunResult,
         ensureAutomationCreated, flushDraft: forceSaveNow, noteManagedRefusal: noteActionRefusal, busy, setBusy, setError, confirm, setTab,
     });
@@ -388,4 +388,3 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
 // BuilderErrorBanner moved to FloatingValidationPill.jsx — the redesign
 // surfaces these records as a sticky bottom-right pill on the Build tab
 // instead of a top-of-canvas row that pushes content down.
-

@@ -11,7 +11,7 @@ import { runDefinition } from '@/test/builderRunsFixtures';
  */
 
 const NEEDS = {
-    kind: 'needs_confirm' as const,
+    kind: 'needs_confirm' as const, planToken: 'plan-A', simulated: ['hook'],
     steps: [{ stepId: 's1', type: 'action', tool: 'gmail_send', label: 'old label', effect: 'send' }],
     missingUpstream: ['s1'],
 };
@@ -25,9 +25,25 @@ describe('useBuilderRuns — ▶ Execute that would run earlier steps for real',
         expect(h.deps.confirm).toHaveBeenCalledTimes(1);
         const asked = h.deps.confirm.mock.calls[0][0] as { title: string; description: string; destructive?: boolean };
         expect(asked.description).toContain('Mail the customer');
+        expect(asked.description).toContain('Simulated steps include Order hook.');
         expect(asked.destructive).toBe(true);
         expect(h.deps.executeStep).toHaveBeenCalledTimes(2);
-        expect(h.deps.executeStep).toHaveBeenLastCalledWith('s2', { triggerPayload: { naam: 'Saved' }, confirmSideEffects: true });
+        expect(h.deps.executeStep).toHaveBeenLastCalledWith('s2', { triggerPayload: { naam: 'Saved' }, confirmSideEffects: true, planToken: 'plan-A' });
+    });
+
+    it('does not confirm a missing plan and does not approve a different plan automatically', async () => {
+        const h = renderBuilderRuns(runDefinition({}));
+        h.deps.executeStep.mockResolvedValueOnce({ ...NEEDS, planToken: null });
+        await act(async () => { await h.result.current.handleExecuteStep('s1'); });
+        expect(h.deps.confirm).not.toHaveBeenCalled();
+        expect(h.deps.setError).toHaveBeenLastCalledWith(expect.stringContaining('Nothing was started'));
+
+        h.deps.executeStep.mockResolvedValueOnce(NEEDS).mockResolvedValueOnce({ ...NEEDS, planToken: 'plan-B' });
+        await act(async () => { await h.result.current.handleExecuteStep('s1', { mode: 'upTo' }); });
+        expect(h.deps.confirm).toHaveBeenCalledTimes(1);
+        expect(h.deps.executeStep).toHaveBeenCalledTimes(3);
+        expect(h.deps.executeStep).toHaveBeenLastCalledWith('s1', expect.objectContaining({ mode: 'upTo', planToken: 'plan-A' }));
+        expect(h.deps.setError).toHaveBeenLastCalledWith(expect.stringContaining('plan changed'));
     });
 
     it('a no runs nothing more', async () => {
@@ -44,7 +60,7 @@ describe('useBuilderRuns — ▶ Execute that would run earlier steps for real',
         const h = renderBuilderRuns(runDefinition());
         h.deps.executeStep.mockResolvedValueOnce(NEEDS);
         await act(async () => { await h.result.current.handleRetryFromStep('s2'); });
-        expect(h.deps.executeStep).toHaveBeenLastCalledWith('s2', { mode: 'from', confirmSideEffects: true });
+        expect(h.deps.executeStep).toHaveBeenLastCalledWith('s2', { mode: 'from', confirmSideEffects: true, planToken: 'plan-A' });
     });
 });
 
@@ -70,7 +86,13 @@ describe('only run the working copy that the editor reviewed', () => {
         await act(async () => { await Promise.all([h.result.current.handleExecuteStep('s2'), h.result.current.handleExecuteStep('s2')]); });
         expect(h.deps.executeStep).toHaveBeenCalledTimes(2);
         expect(h.deps.executeStep).toHaveBeenNthCalledWith(1, 's2', { expectedRevision: 'reviewed' });
-        expect(h.deps.executeStep).toHaveBeenNthCalledWith(2, 's2', { expectedRevision: 'reviewed', confirmSideEffects: true });
+        expect(h.deps.executeStep).toHaveBeenNthCalledWith(2, 's2', { expectedRevision: 'reviewed', confirmSideEffects: true, planToken: 'plan-A' });
+    });
+
+    it('uses the automation ID returned by the first save, even before React re-renders', async () => {
+        const h = renderBuilderRuns(runDefinition({}), { flushDraft: async () => ({ id: 'new-id', draftRevision: 'first' }) });
+        await act(async () => { await h.result.current.handleExecuteStep('s1'); });
+        expect(h.deps.executeStep).toHaveBeenCalledExactlyOnceWith('s1', expect.objectContaining({ automationId: 'new-id', expectedRevision: 'first' }));
     });
 
     it('reports the conflict to the recovery bar without rerunning the step', async () => {
