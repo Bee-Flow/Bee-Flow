@@ -1,0 +1,17 @@
+{
+  "translations": {
+    "automation_webhooks.accepted": "Test geaccepteerd",
+    "automation_webhooks.copyUrl": "Test-URL kopiëren",
+    "automation_webhooks.curl": "Test als cURL kopiëren",
+    "automation_webhooks.help": "Controleer de afzender via een apart testadres. Eén geldig verzoek binnen tien minuten voert het opgeslagen concept uit. Leesacties kunnen echte gegevens ophalen. Schrijfacties worden gesimuleerd.",
+    "automation_webhooks.inactive": "Dit adres vervalt als het opgeslagen concept verandert of het webhookgeheim wordt vernieuwd.",
+    "automation_webhooks.issue": "Testadres maken",
+    "automation_webhooks.once": "De testgegevens zijn alleen zichtbaar als je het adres maakt. Trek dit adres in om nieuwe gegevens aan te vragen.",
+    "automation_webhooks.signed": "Onderteken het testverzoek met dit tijdelijke geheim.",
+    "automation_webhooks.stop": "Testadres intrekken",
+    "automation_webhooks.title": "Test met een echt verzoek",
+    "automation_webhooks.token": "Stuur dit tijdelijke token als Bearer-token in de Authorization-header.",
+    "automation_webhooks.waiting": "Klaar voor één verzoek tot {time}. Vernieuw om het resultaat bij recente leveringen te bekijken."
+  },
+  "sameAsEnglish": []
+}

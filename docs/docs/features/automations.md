@@ -912,8 +912,25 @@ with `{"triggerPayload":{"order":"1042"}}`. Use a JSON object or array of up to 
 without credentials or personal data. The sample appears in test history. The dry
 run enters the saved draft at that address's trigger and simulates writes. Reads
 may use real connections. The sample never contacts the webhook URL or verifies
-the sender's signature. Use a signed request and the delivery log to check the
-external sender after publication.
+the sender's signature.
+
+To verify a sender before publishing, choose **Test with a real request** and
+then **Create test address**. Bee Flow saves the draft and issues a separate
+URL and credential for that trigger. The test uses the same authentication
+method as the permanent webhook. Give the sender the temporary credential or
+use **Copy test as cURL** to try it yourself. Keep credentials out of the
+request body and use fictitious data.
+
+The address accepts **one valid request within ten minutes**. An invalid
+signature leaves the address available. An accepted delivery starts a dry run
+on the saved draft and returns HTTP 202 with `{"accepted":true,"test":true}`.
+Writes are simulated. Reads can use real connections. Select **Refresh** and
+open **Recent deliveries** to find **Test accepted** and its run. A test does
+not update the production address's last use.
+
+Use **Revoke test address** to close the test early. Changing the saved draft,
+renewing the permanent secret, deleting the webhook or issuing another test
+address invalidates the old one. A new test always has a new credential.
 
 The **Copy as signed cURL** button next to a webhook gives this recipe with
 the URL and the secret filled in and an empty `{}` body (it works while the

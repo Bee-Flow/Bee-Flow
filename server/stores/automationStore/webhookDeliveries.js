@@ -36,7 +36,7 @@ async function logWebhookDelivery(d, { keep = automationWebhookLimits().delivery
     const id = `awd_${crypto.randomBytes(16).toString('hex')}`;
     await run(
         `INSERT INTO automation_webhook_deliveries (id, webhook_id, status, body_bytes, body_sha256, run_id) VALUES ($1, $2, $3, $4, $5, $6)`,
-        [id, d.webhookId, d.status, Math.max(0, Math.floor(d.bodyBytes) || 0), d.bodySha256 ?? null, d.status === 'accepted' ? d.runId ?? null : null],
+        [id, d.webhookId, d.status, Math.max(0, Math.floor(d.bodyBytes) || 0), d.bodySha256 ?? null, (d.status === 'accepted' || d.status === 'test_accepted') ? d.runId ?? null : null],
     );
     if (keep > 0) {
         await run(

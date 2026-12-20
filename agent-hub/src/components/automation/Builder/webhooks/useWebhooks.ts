@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { apiJson, apiRequest } from '@/api/typedRequest';
 import useAutomationApi from '@/hooks/useAutomationApi';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { useBuilderConfirm } from '../BuilderConfirmContext';
@@ -26,6 +27,7 @@ export interface Webhook {
     previousValidUntil?: string | null;
     /** The newest deliveries to this address: what became of each, never a body. */
     deliveries?: WebhookDelivery[];
+    testAddress?: TestAddress;
 }
 
 export interface AutomationLike {
@@ -34,7 +36,25 @@ export interface AutomationLike {
     definition?: { trigger?: { id?: string; kind?: string; label?: string } | null; triggers?: { id?: string; kind?: string; label?: string }[] } | null;
 }
 
-type Change = { kind: 'create'; mode: WebhookAuthMode } | { kind: 'rotate' | 'remove'; row: Webhook };
+type TestAddress = { id: string; url: string; expiresAt: string };
+type Change = { kind: 'create'; mode: WebhookAuthMode }
+    | { kind: 'rotate' | 'remove' | 'startTest' | 'stopTest'; row: Webhook };
+
+const credentialIds = (rows: Webhook[]) => rows.flatMap(row => row.testAddress ? [row.id, row.testAddress.id] : [row.id]);
+
+async function testAddress(id: string, change: Exclude<Change, { kind: 'create' }>, expectedRevision?: string) {
+    const params = { id, slug: change.row.id };
+    if (change.kind === 'stopTest') {
+        const testId = change.row.testAddress?.id;
+        if (testId) await apiRequest('DELETE /api/automation/{id}/webhook/{slug}/test-address/{testId}', { params: { ...params, testId } });
+        return null;
+    }
+    const result: TestAddress & { secret: string } = await apiJson('POST /api/automation/{id}/webhook/{slug}/test-address', {
+        params, body: { expectedRevision },
+    });
+    if (!result.id || !result.secret || !result.url || !result.expiresAt) throw new Error('Test address incomplete');
+    return result;
+}
 
 function confirmOptions(t: TranslateFn, change: Change) {
     return change.kind === 'rotate' ? {
@@ -59,6 +79,7 @@ function metadata(row: Webhook): Webhook {
 type Api = ReturnType<typeof useAutomationApi>;
 
 async function issue(api: Api, id: string, change: Change, triggerStepId: string | null, revision?: string) {
+    if (change.kind === 'startTest' || change.kind === 'stopTest') return testAddress(id, change, revision);
     if (change.kind === 'remove') {
         await api.deleteWebhook(id, change.row.id);
         return null;
@@ -71,26 +92,18 @@ async function issue(api: Api, id: string, change: Change, triggerStepId: string
     return row;
 }
 
-/** The manager is keyed by automation and trigger. Ignore callbacks from a closed panel,
- * including a confirmation answered after the author has moved to another workflow. */
-export default function useWebhooks(automation: AutomationLike, triggerStepId: string | null) {
-    const id = automation.id;
-    const { t } = useTranslation();
-    const api = useAutomationApi();
-    const confirmAction = useBuilderConfirm();
-    const editor = useContext(WebhookActions);
+function useAddressList(api: Api, id: AutomationLike['id']) {
     const [rows, setRows] = useState<Webhook[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadFailed, setLoadFailed] = useState(false);
-    const [pending, setPending] = useState<Change['kind'] | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const { keepSecrets, rememberSecret, ...controls } = useWebhookSecrets(setErrorMsg);
     const epoch = useRef(0);
-    const writing = useRef(false);
+    const invalidate = useCallback(() => ++epoch.current, []);
 
     const reload = useCallback(async () => {
         if (!id) return;
-        const request = ++epoch.current;
+        const request = invalidate();
         setLoading(true);
         try {
             const response = await api.listWebhooks(id) as { webhooks?: Webhook[] };
@@ -98,7 +111,7 @@ export default function useWebhooks(automation: AutomationLike, triggerStepId: s
             if (!Array.isArray(response?.webhooks)) throw new Error('Webhook list incomplete');
             const list = response.webhooks.map(metadata);
             setRows(list);
-            keepSecrets(list.map(w => w.id));
+            keepSecrets(credentialIds(list));
             setLoadFailed(false);
             setErrorMsg(null);
         } catch (error) {
@@ -111,20 +124,53 @@ export default function useWebhooks(automation: AutomationLike, triggerStepId: s
         } finally {
             if (request === epoch.current) setLoading(false);
         }
-    }, [api, id, keepSecrets]);
+    }, [api, id, keepSecrets, invalidate]);
 
     useEffect(() => {
         void reload();
-        return () => { epoch.current++; };
-    }, [reload]);
+        return () => { invalidate(); };
+    }, [reload, invalidate]);
 
-    const applyChange = (change: Change, row: Webhook | null) => {
-        if (change.kind === 'remove') {
+    useEffect(() => {
+        const deadline = Math.min(...rows.flatMap(row => row.testAddress ? [Date.parse(row.testAddress.expiresAt)] : []));
+        if (!Number.isFinite(deadline)) return;
+        const timer = setTimeout(() => {
+            const updated = rows.map(row => row.testAddress && Date.parse(row.testAddress.expiresAt) <= deadline
+                ? { ...row, testAddress: undefined } : row);
+            setRows(updated);
+            keepSecrets(credentialIds(updated));
+        }, Math.max(0, deadline - Date.now()));
+        return () => clearTimeout(timer);
+    }, [rows, keepSecrets]);
+
+    return { rows, setRows, loading, loadFailed, setLoadFailed, errorMsg, setErrorMsg, epoch, keepSecrets, rememberSecret, controls, reload };
+}
+
+/** The manager is keyed by automation and trigger. Ignore callbacks from a closed panel,
+ * including a confirmation answered after the author has moved to another workflow. */
+export default function useWebhooks(automation: AutomationLike, triggerStepId: string | null) {
+    const id = automation.id;
+    const { t } = useTranslation();
+    const api = useAutomationApi();
+    const confirmAction = useBuilderConfirm();
+    const editor = useContext(WebhookActions);
+    const [pending, setPending] = useState<Change['kind'] | null>(null);
+    const writing = useRef(false);
+    const { rows, setRows, loading, loadFailed, setLoadFailed, errorMsg, setErrorMsg, epoch, keepSecrets, rememberSecret, controls, reload } = useAddressList(api, id);
+
+    const applyChange = (change: Change, row: Webhook | (TestAddress & { secret: string }) | null) => {
+        if (change.kind === 'startTest' || change.kind === 'stopTest') {
+            const address = row && 'expiresAt' in row ? { id: row.id, url: row.url, expiresAt: row.expiresAt } : undefined;
+            const updated = rows.map(w => w.id === change.row.id ? { ...w, testAddress: address } : w);
+            setRows(updated);
+            keepSecrets(credentialIds(updated));
+            if (row?.secret) rememberSecret(row.id, row.secret);
+        } else if (change.kind === 'remove') {
             setRows(prev => prev.filter(w => w.id !== change.row.id));
-            keepSecrets(rows.filter(w => w.id !== change.row.id).map(w => w.id));
+            keepSecrets(credentialIds(rows.filter(w => w.id !== change.row.id)));
         } else if (row?.secret) {
             // Preserve the one-time response even if the subsequent list GET fails.
-            const saved = change.kind === 'rotate' ? { ...change.row, ...metadata(row) } : metadata(row);
+            const saved = change.kind === 'rotate' ? { ...change.row, testAddress: undefined, ...metadata(row) } : metadata(row);
             setRows(prev => [saved, ...prev.filter(w => w.id !== row.id)]);
             rememberSecret(row.id, row.secret);
         }
@@ -139,9 +185,9 @@ export default function useWebhooks(automation: AutomationLike, triggerStepId: s
         setErrorMsg(null);
         const request = epoch.current;
         try {
-            if (change.kind !== 'create' && !await confirmAction(confirmOptions(t, change))) return;
+            if ((change.kind === 'rotate' || change.kind === 'remove') && !await confirmAction(confirmOptions(t, change))) return;
             if (request !== epoch.current) return;
-            const revision = change.kind === 'create' ? await review() : undefined;
+            const revision = change.kind === 'create' || change.kind === 'startTest' ? await review() : undefined;
             if (request !== epoch.current) return;
             const row = await issue(api, id, change, triggerStepId, revision);
             if (request !== epoch.current) return;
@@ -166,5 +212,7 @@ export default function useWebhooks(automation: AutomationLike, triggerStepId: s
         create: (mode: WebhookAuthMode) => changeAddress({ kind: 'create', mode }),
         rotate: (row: Webhook) => changeAddress({ kind: 'rotate', row }),
         remove: (row: Webhook) => changeAddress({ kind: 'remove', row }),
+        startTest: (row: Webhook) => changeAddress({ kind: 'startTest', row }),
+        stopTest: (row: Webhook) => changeAddress({ kind: 'stopTest', row }),
     };
 }

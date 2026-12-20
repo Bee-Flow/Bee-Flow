@@ -74,6 +74,7 @@ const FIXTURES = [
             'POST /api/automation/:id/versions/:versionId/restore', 'POST /api/automation/:id/webhook',
             'DELETE /api/automation/:id/webhook/:slug', 'POST /api/automation/:id/webhook/:slug/rotate',
             'POST /api/automation/:id/webhook/:slug/test', 'GET /api/automation/:id/webhooks',
+            'POST /api/automation/:id/webhook/:slug/test-address', 'DELETE /api/automation/:id/webhook/:slug/test-address/:testId',
             'POST /api/automation/forms/:automationId/answers-table',
             'GET /api/automation/:id/steps/:stepId/rerun-plan', 'POST /api/automation/:id/caller-notice/seen',
             'POST /api/automation/:id/form-pick', 'POST /api/automation/:id/form-scenarios', 'POST /api/automation/:id/restore',

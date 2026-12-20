@@ -15,6 +15,7 @@ const APPROVAL_DELIVERIES = 'approvals-deliveries-2026-08';
 const DELIVERY_MIGRATIONS = [
     'automation-form-delivery-2026-12',
     'automation-webhook-run-2026-12',
+    'automation-webhook-tests-2026-12',
     'automation-run-step-skip-2026-12',
     'automation-event-deliveries-2026-12',
     'automation-incidents-2026-12',

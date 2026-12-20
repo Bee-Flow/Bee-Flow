@@ -109,6 +109,68 @@ describe('Webhook trigger settings', () => {
         expect(writes).toHaveLength(1);
     });
 
+    it('creates one signed test against the saved draft and discards its credential after delivery', async () => {
+        const user = userEvent.setup();
+        const testAddress = { id: 'temporary', url: 'https://example.org/temporary', expiresAt: new Date(Date.now() + 600_000).toISOString() };
+        const secret = 'sample-temporary-credential';
+        const requests: string[] = [];
+        let delivered = false;
+        sample.prepare.mockResolvedValue({ draftRevision: 'reviewed' });
+        vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+            if (init?.method === 'POST') {
+                requests.push(String(url));
+                expect(JSON.parse(String(init.body))).toEqual({ expectedRevision: 'reviewed' });
+                return Response.json({ ...testAddress, secret, authMode: 'hmac' });
+            }
+            const received = { id: 'd', status: 'test_accepted', runId: 'test-run', bodyBytes: 2 };
+            const details = delivered ? { deliveries: [received] } : requests.length ? { testAddress } : {};
+            return Response.json({ webhooks: [{ ...row, ...details }] });
+        });
+        render(panel());
+        await user.click(await screen.findByText('Test with a real request'));
+        expect(requests).toEqual([]);
+        await user.click(screen.getByRole('button', { name: 'Create test address' }));
+        expect(await screen.findByText(testAddress.url)).toBeTruthy();
+        expect(requests).toHaveLength(1);
+        expect(requests[0]).toMatch(/\/a\/webhook\/address\/test-address$/);
+        expect(screen.queryByText(secret)).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Copy test as cURL' }));
+        const copied = await navigator.clipboard.readText();
+        expect(copied).toContain(secret);
+        expect(copied).toContain(testAddress.url);
+        expect(copied).not.toContain(row.url);
+        await user.click(screen.getByRole('button', { name: 'Show secret' }));
+        expect(screen.getByText(secret)).toBeTruthy();
+        delivered = true;
+        await user.click(screen.getByRole('button', { name: 'Refresh' }));
+        await user.click(await screen.findByText(/Recent deliveries/));
+        expect(screen.getByText('Test accepted')).toBeTruthy();
+        expect(screen.queryByText(secret)).toBeNull();
+        expect(screen.queryByText(testAddress.url)).toBeNull();
+        await user.click(screen.getByRole('button', { name: /View run/ }));
+        expect(sample.openRun).toHaveBeenLastCalledWith('test-run');
+    });
+
+    it('can revoke a pending address after reopening without retrieving its temporary key', async () => {
+        const user = userEvent.setup();
+        const address = { id: 'pending', url: 'https://example.org/pending', expiresAt: new Date(Date.now() + 300_000).toISOString() };
+        let revoked: string | null = null;
+        vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+            if (init?.method === 'DELETE') {
+                revoked = String(url);
+                return Response.json({ ok: true });
+            }
+            return Response.json({ webhooks: [{ ...row, testAddress: revoked ? undefined : address }] });
+        });
+        render(panel());
+        await user.click(await screen.findByText('Test with a real request'));
+        expect(screen.getByText(address.url)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Show secret' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Revoke test address' }));
+        expect(await screen.findByRole('button', { name: 'Create test address' })).toBeTruthy();
+        expect(revoked).toMatch(/\/a\/webhook\/address\/test-address\/pending$/);
+    });
+
     it('checks JSON and links both a dry example and a delivered request to the right run', async () => {
         const user = userEvent.setup();
         const delivery = { id: 'received', status: 'accepted', runId: 'live1', runStatus: 'success', bodyBytes: 2 };

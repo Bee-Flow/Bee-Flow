@@ -114,6 +114,7 @@ router.use(require('./automation/crud'));
 router.use(require('./automation/runs'));
 router.use(require('./automation/versions'));
 router.use(require('./automation/webhooksAndRunOps'));
+router.use(require('./automation/webhookTests'));
 // The files a run produced: list, download, PDF page preview (routes/automation/runFiles.js).
 router.use(require('./automation/runFiles').makeRunFilesRouter());
 // The tables a run produced: a page of rows and a CSV download (routes/automation/runTables.js),

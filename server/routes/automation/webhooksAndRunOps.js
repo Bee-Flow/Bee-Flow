@@ -1,7 +1,7 @@
 // §WS5 #4 — webhook management + run details/retry/approve/cancel/agent-invoke,
 // extracted verbatim from routes/automation.js.
 const express = require('express');
-const { assertCurrentDraft } = require('../../shared/automation/draftRevision');
+const { assertCurrentDraft, draftRevision } = require('../../shared/automation/draftRevision');
 const { liveHasTrigger } = require('../../core/automationRunner/definitionForRun');
 const { runDry } = require('./runDry');
 const { RetryBody, retrySelection } = require('./retryVersions');
@@ -77,7 +77,7 @@ router.get('/:id/webhooks', async (req, res) => {
     const a = await automationStore.getAutomation(req.params.id);
     if (!a) return res.status(404).json({ error: 'Not found' });
     if (!await automationAccess.guard(req, res, a, 'edit')) return;
-    const list = await automationStore.getWebhooksForAutomation(a.id);
+    const list = await automationStore.getWebhooksForAutomation(a.id, draftRevision(a));
     // The absolute URL on every row (the panel never rebuilds the origin), and its
     // newest deliveries: what became of each, a size and a short hash, never a body.
     const log = await automationStore.recentWebhookDeliveries(list.map(w => w.id), 20);
@@ -87,6 +87,7 @@ router.get('/:id/webhooks', async (req, res) => {
         const state = a.isDraft || !published ? 'unpublished' : a.isActive ? 'active' : 'paused';
         return {
             ...w, state, url: webhookUrlForSlug(w.id, req),
+            ...(w.testAddress ? { testAddress: { ...w.testAddress, url: webhookUrlForSlug(w.testAddress.id, req) } } : {}),
             deliveries: (log[w.id] || []).map(d => ({ ...d, bodyHash: d.bodyHash ? d.bodyHash.slice(0, 12) : null })),
         };
     });
