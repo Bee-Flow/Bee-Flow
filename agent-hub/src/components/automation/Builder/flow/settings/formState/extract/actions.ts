@@ -13,6 +13,7 @@ function responseOptions(step: FormRecord) {
     return {
         parseResponse: step.parseResponse || 'auto',
         acceptedStatuses: step.acceptedStatuses ?? null,
+        encodeUrlValues: step.encodeUrlValues ?? null,
         httpPagination: step.httpPagination ?? null,
     };
 }

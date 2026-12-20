@@ -21,7 +21,7 @@ import { parseAppRefParam, stickyFrom } from '../admin/Studio/studioRoutes';
 import { useEntitlements } from '../licensing/EntitlementsContext';
 import useConfirm from '../shared/useConfirm';
 import type { AutomationLibrary, AutomationListRow } from './useAutomationLibrary';
-import useWindmillImportEntry from './windmillImport/useWindmillImportEntry';
+import useImportEntries from './useImportEntries';
 import type { BuilderTab } from './Builder/useBuilderTabUrl';
 import type { AutomationRouting } from './useAutomationRouting';
 import type { AppUserLike } from '../projects/workspace/types';
@@ -270,7 +270,7 @@ export default function AITasksDesigner({ initialTaskId = null, initialStepId = 
     });
 
     const { seedMetadata, initialWorkMode } = useDescribedBrief(initialTaskId, automationsAllowed, designer);
-    const windmill = useWindmillImportEntry(designer, library.fetchAutomations);
+    const { windmill, openApi } = useImportEntries(designer, library);
 
     const { quickSwitcherOpen, setQuickSwitcherOpen, onPickFromSwitcher } = useQuickSwitcher({
         embedded, automationsAllowed, openBlock: designer.openBlock, setListFlyoutOpen, setBuilderInitialTab, setBuilderStepId, setBuilderAutomationId,
@@ -297,6 +297,7 @@ export default function AITasksDesigner({ initialTaskId = null, initialStepId = 
                         onOpenQuickSwitcher: automationsAllowed ? () => setQuickSwitcherOpen(true) : undefined,
                         onNewBlock: onNewBlockIfAllowed,
                         onImportWindmill: automationsAllowed ? windmill.openDialog : null,
+                        onImportOpenApi: automationsAllowed ? openApi.openDialog : null,
                         canCreate: automationsAllowed,
                         onCreateFolder: automationsAllowed ? library.createFolder : null,
                         matchingBlocks: q && (visibleSteps.length > 0 || library.stepsLoadFailed) ? blocksGroup() : null,
@@ -374,6 +375,7 @@ export default function AITasksDesigner({ initialTaskId = null, initialStepId = 
             {library.fileFeedback && <FileFeedbackDialog feedback={library.fileFeedback} onClose={() => library.setFileFeedback(null)} />}
             {confirmDialog}
             {windmill.dialog}
+            {openApi.dialog}
         </div>
     );
 }

@@ -647,7 +647,33 @@ install lacks — a missing integration, a reusable Step it calls — comes back
 a warning rather than a refusal, so you can connect what is missing and then
 activate.
 
-**Import from Windmill** (the wind icon beside the import button, Enterprise)
+### Reuse operations from an OpenAPI document
+
+Choose **Import → Import OpenAPI operations** and select a local
+[OpenAPI 3](https://spec.openapis.org/oas/v3.1.1.html) or
+[Swagger 2.0](https://spec.openapis.org/oas/v2.0.html) JSON file. The browser
+reads up to 1 MiB and 1,000 operations. Select up to 20 at a time. Review
+the public HTTPS base URL and every selected path for embedded secrets.
+The address you confirm applies to **all** selected operations, including
+those with their own server overrides. Only the resulting private block
+definitions go to Bee Flow. The preview makes no requests to the API.
+
+Each block has a typed input for each scalar path or query parameter. A JSON
+object or array request takes one `body` input. The outputs are `status`,
+`data` and `body`. For example, `GET /orders/{id}` takes `path_id`.
+The HTTP step encodes each mapped URL value and rejects empty or relative
+segments. A status outside 200–299 fails the step. Check credentials in
+**Authentication**, test with a sample and publish the block when ready.
+
+Local component references work. The preview skips operations it cannot
+represent safely, including external references, custom header or cookie
+parameters, file uploads and callbacks. It leaves out examples, defaults,
+descriptions, security schemes and scripts. Inspect the skipped count before
+you continue. Test reads can contact real services.
+
+### Other workflow tools
+
+**Import from Windmill** (Enterprise)
 converts Windmill flows into inactive drafts with a migration report. See
 [Import from Windmill](automations-import-windmill.md).
 

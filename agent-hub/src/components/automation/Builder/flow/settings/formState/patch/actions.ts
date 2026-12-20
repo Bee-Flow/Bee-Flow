@@ -13,7 +13,7 @@ import type { TypePatcher } from '../types';
 
 const applyResponseOptions: TypePatcher = (patch, step, draft) => {
     patch.parseResponse = ['never', 'always'].includes(draft.parseResponse) ? draft.parseResponse : undefined;
-    for (const key of ['acceptedStatuses', 'httpPagination']) {
+    for (const key of ['acceptedStatuses', 'httpPagination', 'encodeUrlValues']) {
         if (draft[key] != null || step[key] !== undefined) patch[key] = draft[key] ?? undefined;
     }
 };

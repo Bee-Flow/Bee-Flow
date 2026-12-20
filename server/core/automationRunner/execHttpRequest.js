@@ -28,6 +28,7 @@
 'use strict';
 
 const { interpolateTemplate, interpolateJsonBody } = require('../automationModel/bind');
+const { replaceTemplate } = require('../../shared/expr/index.mjs');
 const { withStepQuery, shieldPart, joinShieldedUrl } = require('./httpQuery');
 const { safeFetch, isPrivateAddressError } = require('../../utils/ssrfGuard');
 const { isPrivateHost, guardOutbound } = require('./outboundGuard');
@@ -69,12 +70,27 @@ function privateTargetsAllowed() {
 const HTTP_REQUEST_RESPONSE_CAP = HTTP_RESPONSE_CAP;
 const HTTP_REQUEST_WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+// OpenAPI path inputs identify a resource. An empty id or a dot segment
+// could target the collection or its parent, including on a DELETE.
+function interpolateUrl(step, runState) {
+    const render = value => interpolateTemplate(value, runState, { listAs: 'json', field: 'url' });
+    const url = step.url || '';
+    if (!step.encodeUrlValues) return render(url);
+    return replaceTemplate(url, (_path, whole) => {
+        const value = render(whole);
+        if (!value.trim() || value === '.' || value === '..') {
+            throw new Error('http_request: a mapped URL value is empty or a relative path segment.');
+        }
+        return encodeURIComponent(value);
+    });
+}
+
 /** URL, method, headers and body, interpolated from the run. */
 function buildHttpRequest(step, runState) {
     // A request carries DATA, not prose: lists stay JSON here (listAs 'json').
     /** @type {{ listAs: 'json' }} */
     const asData = { listAs: 'json' };
-    const url = withStepQuery(interpolateTemplate(step.url || '', runState, { ...asData, field: 'url' }), step.query, runState);
+    const url = withStepQuery(interpolateUrl(step, runState), step.query, runState);
     const method = (step.method || 'GET').toUpperCase();
     const headers = {};
     for (const [k, v] of Object.entries(step.headers || {})) {
@@ -360,7 +376,7 @@ module.exports = { execHttpRequest };
  * An http_request step as the definition stores it (parsed JSON).
  * @typedef {{ id: string, url?: string, query?: import('./httpQuery').StepQuery, method?: string,
  *   headers?: Record<string, unknown>, body?: string, auth?: { connectionId?: unknown, allowedHosts?: unknown } | null,
- *   timeoutMs?: unknown, blockPrivateTargets?: boolean, parseResponse?: string, sendWaitCallback?: boolean,
+ *   timeoutMs?: unknown, blockPrivateTargets?: boolean, parseResponse?: string, sendWaitCallback?: boolean, encodeUrlValues?: boolean,
  *   askOnce?: boolean | { ttlSeconds?: unknown, acrossRuns?: unknown } }} HttpStep
  * @typedef {ReturnType<typeof import('./runContext').buildRunContext>} HttpCtx
  * @typedef {import('./runDagRecord').DagRunState & { [MASK_VALUES]?: string[] }} HttpRunState

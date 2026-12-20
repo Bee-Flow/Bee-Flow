@@ -286,7 +286,7 @@ function HttpRetry({ method, draft, set }: { method: string; draft: FormRecord; 
 }
 
 function hasOptions(draft: FormRecord) {
-    return !!draft.httpPagination || draft.acceptedStatuses != null || (draft.timeoutMs != null && draft.timeoutMs !== 10000)
+    return !!draft.httpPagination || draft.acceptedStatuses != null || !!draft.encodeUrlValues || (draft.timeoutMs != null && draft.timeoutMs !== 10000)
         || !!(draft.parseResponse && draft.parseResponse !== 'auto');
 }
 
@@ -324,6 +324,10 @@ function hasOptions(draft: FormRecord) {
                 </div>
             </FormRow>
             <HttpResponseOptions draft={draft} set={set} />
+            <label className="flex items-start gap-2 text-sm text-[var(--text-primary)]">
+                <input type="checkbox" className="mt-1" checked={!!draft.encodeUrlValues} onChange={(e) => set('encodeUrlValues', e.target.checked)} />
+                {t('automation_actions.http.encode', 'Encode each mapped URL value and reject empty or relative path segments.')}
+            </label>
             <FormRow label={t('automations.http_request_fields.security', 'Security')}>
                 <label className="flex items-center gap-2 text-sm text-[var(--text-primary)]">
                     <input

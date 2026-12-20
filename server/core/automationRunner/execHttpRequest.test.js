@@ -293,6 +293,20 @@ test('url, headers, and body are all template-interpolated against runState', as
     assert.strictEqual(safeFetchCalls[0].opts.body, '{"name":"Ada"}');
 });
 
+test('a reusable API block keeps an id in one URL segment and rejects dangerous missing ids before fetching', async () => {
+    safeFetchCalls.length = 0;
+    safeFetchImpl = async () => fakeResponse({});
+    const step = { ...policyStep, method: 'DELETE', url: policyStep.url + '/{{trigger.output.id}}', encodeUrlValues: true };
+    const call = (id, opts) => execHttpRequest({ ...step, ...opts }, {}, baseState({ trigger: { output: { id } } }), 'live');
+    for (const id of [null, undefined, ' ', '', '.', '..']) await assert.rejects(call(id), /mapped URL value/);
+    await assert.rejects(call('item', { encodeUrlValues: 'false' }), /whether to encode/);
+    assert.strictEqual(safeFetchCalls.length, 0);
+    await call('a/b?c=d #1');
+    assert.strictEqual(safeFetchCalls[0].url, policyStep.url + '/a%2Fb%3Fc%3Dd%20%231');
+    await call('a/b', { encodeUrlValues: undefined });
+    assert.strictEqual(safeFetchCalls[1].url, policyStep.url + '/a/b');
+});
+
 test('dry-run: a write method (POST) is SYNTHESIZED — never actually dispatched', async () => {
     safeFetchCalls.length = 0;
     let called = false;

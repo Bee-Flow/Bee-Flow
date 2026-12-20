@@ -27,6 +27,13 @@ const text = (name: string) => screen.getByRole('textbox', { name });
 const number = (name: string) => screen.getByRole('spinbutton', { name });
 
 describe('HTTP options', () => {
+    it('can preserve and explicitly change the URL encoding of an imported block', async () => {
+        const { user, saved } = setup({ encodeUrlValues: true }, true);
+        const checkbox = screen.getByRole('checkbox', { name: /Encode each mapped/ });
+        expect(saved().encodeUrlValues).toBe(true);
+        await user.click(checkbox);
+        expect(saved().encodeUrlValues).toBe(false);
+    });
     it('sets success ranges only for new actions or when a user opts in', async () => {
         expect(buildStepFromPayload({ kind: 'http_request' })).toMatchObject({ acceptedStatuses: '200-299' });
         const { user, saved } = setup();

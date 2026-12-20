@@ -1,5 +1,5 @@
 import type { OverviewSession } from '../admin/Studio/AutomationsStudio/AutomationsOverview/useOverviewSession';
-import { ChevronDown, FileJson, PanelLeftClose, PanelLeftOpen, Upload, Wind, Workflow, X } from 'lucide-react';
+import { Braces, ChevronDown, FileJson, PanelLeftClose, PanelLeftOpen, Upload, Wind, Workflow, X } from 'lucide-react';
 import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { SearchField } from '@/ui/fields';
@@ -81,6 +81,7 @@ export interface LibraryProps extends SearchProps {
     onPlus: () => void;
     onNewBlock: (() => void) | null;
     onImportWindmill: (() => void) | null;
+    onImportOpenApi?: (() => void) | null;
     onCreateFolder: ((name: string) => unknown) | null;
     canCreate: boolean;
     list: ReactNode;
@@ -116,7 +117,7 @@ function LibrarySearch({ searchQuery, setSearchQuery, onOpenQuickSwitcher, filte
     );
 }
 
-function ImportMenu({ importAutomationFile, onImportWindmill }: Pick<LibraryProps, 'importAutomationFile' | 'onImportWindmill'>) {
+function ImportMenu({ importAutomationFile, onImportWindmill, onImportOpenApi }: LibraryProps) {
     const { t } = useTranslation();
     const input = useRef<HTMLInputElement>(null);
     const anchor = useRef<HTMLButtonElement>(null);
@@ -156,6 +157,12 @@ function ImportMenu({ importAutomationFile, onImportWindmill }: Pick<LibraryProp
                     <FileJson size={16} aria-hidden="true" />
                     {t('automation_library.json', 'Import JSON file')}
                 </button>
+                {onImportOpenApi && (
+                    <button type="button" className={item} role="menuitem" onClick={() => { close(); onImportOpenApi(); }}>
+                        <Braces size={16} aria-hidden="true" />
+                        {t('automation_actions.openapi.menu', 'Import OpenAPI operations')}
+                    </button>
+                )}
                 {onImportWindmill && (
                     <button type="button" className={item} role="menuitem" onClick={() => { close(); onImportWindmill(); }}>
                         <Wind size={16} aria-hidden="true" />
