@@ -135,7 +135,7 @@ describe('AddStepRibbon (design 5a)', () => {
     describe('every tab is ONE row of pills, like the Nextcloud apps', () => {
         it.each([
             ['AI', ['AI step', 'Extract data', 'Use an agent', 'Apply a skill']],
-            ['Logic', ['Condition', 'Repeat for each', 'Call a web service', 'Privacy Shield', 'End the run', 'Note']],
+            ['Logic', ['Condition', 'Repeat for each', 'Parallel branches', 'Call a web service', 'Privacy Shield', 'End the run', 'Note']],
             ['People', ['Ask someone to approve', 'Notification', 'Wait', 'Form pages']],
             ['Data & documents', ['Edit data', 'Date & time', 'Tables', 'Spreadsheets', 'Documents', 'Lists']],
             ['Nextcloud apps', ['Talk', 'Deck']],
@@ -358,7 +358,7 @@ describe('AddStepRibbon (design 5a)', () => {
             await user.click(within(screen.getByTestId('ribbon-ai')).getByRole('button', { name: /Web Search/ }));
             expect(onAddNode).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'integration_action', tool: 'agent_search' }));
             await user.click(tab('Logic'));
-            expect(pillNames()).toEqual(['Condition', 'Repeat for each', 'Code', 'Call a web service', 'Privacy Shield', 'End the run', 'Note', 'Automation evolution']);
+            expect(pillNames()).toEqual(['Condition', 'Repeat for each', 'Parallel branches', 'Code', 'Call a web service', 'Privacy Shield', 'End the run', 'Note', 'Automation evolution']);
             await user.click(tab('Data & documents'));
             expect(pillNames()).toEqual(['Edit data', 'Date & time', 'Tables', 'Spreadsheets', 'Documents', 'Lists', 'Knowledge Base Ingest']);
             await user.click(tab('Other apps'));
