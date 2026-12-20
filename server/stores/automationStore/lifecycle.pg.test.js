@@ -92,6 +92,7 @@ before(async () => {
             trigger_kind TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'queued',
             finished_at TIMESTAMPTZ,
+            root_run_id TEXT,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
         CREATE TABLE automation_run_steps (
@@ -280,4 +281,24 @@ test('retention ignores staged changes until release, even while the platform li
     await pg.query("UPDATE automations SET live_version = version, live_definition_json = definition_json WHERE id = 'stage-auto'");
     await store.deleteRunsPastAutomationRetention({ platformDays: 0 });
     assert.deepStrictEqual(await remaining(), [{ id: 'bad' }]);
+});
+
+test('a short retention window preserves earlier legs until the entire journey closes', async () => {
+    await pg.exec(`
+        INSERT INTO automations (id, user_id, title, definition_json)
+             VALUES ('delayed', 'u1', 'callback', '{"runPolicy":{"retentionDays":7}}');
+        INSERT INTO automation_runs (id, automation_id, version, user_id, trigger_kind, status, finished_at, root_run_id) VALUES
+            ('first', 'delayed', 1, 'u1', 'manual', 'success', NOW() - INTERVAL '15 days', NULL),
+            ('middle', 'delayed', 1, 'u1', 'manual', 'success', NOW() - INTERVAL '10 days', 'first'),
+            ('last', 'delayed', 1, 'u1', 'manual', 'awaiting_callback', NULL, 'first');
+    `);
+    const remaining = async () => (await db.query("SELECT id FROM automation_runs WHERE automation_id = 'delayed' ORDER BY id")).rows.map(r => r.id);
+    for (const status of ['awaiting_callback', 'awaiting_time', 'queued', 'running', 'awaiting_form', 'awaiting_approval']) {
+        await pg.query("UPDATE automation_runs SET status = $1 WHERE id = 'last'", [status]);
+        await store.deleteRunsPastAutomationRetention();
+        assert.deepStrictEqual(await remaining(), ['first', 'last', 'middle'], status);
+    }
+    await pg.query("UPDATE automation_runs SET status = 'cancelled', finished_at = NOW() WHERE id = 'last'");
+    await store.deleteRunsPastAutomationRetention();
+    assert.deepStrictEqual(await remaining(), ['last']);
 });

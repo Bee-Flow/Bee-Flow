@@ -31,7 +31,7 @@
  * system. The default instance is bound to the pool.
  */
 
-const { settingsSql } = require('./runPolicySql');
+const { settingsSql, TERMINAL_HISTORY_SQL } = require('./runPolicySql');
 const { DRAFT_TEST } = require('./runsFilter');
 const { lockDraft } = require('./draftLock');
 const { PERSON_FACING_SQL } = require('./personFacing.mts');
@@ -139,13 +139,13 @@ async function deleteRunsPastAutomationRetention(db, { platformDays = 0, limit =
          )
          DELETE FROM automation_runs
           WHERE id IN (
-              SELECT r.id FROM automation_runs r
-                JOIN windows w ON w.id = r.automation_id
-               WHERE r.status IN ('success', 'error', 'cancelled')
+              SELECT history.id FROM automation_runs history
+                JOIN windows w ON w.id = history.automation_id
+               WHERE ${TERMINAL_HISTORY_SQL}
                  AND w.days BETWEEN 7 AND 365
                  AND ($1::int <= 0 OR w.days < $1::int)
-                 AND COALESCE(r.finished_at, r.created_at) < NOW() - (w.days * INTERVAL '1 day')
-               ORDER BY COALESCE(r.finished_at, r.created_at) ASC
+                 AND COALESCE(history.finished_at, history.created_at) < NOW() - (w.days * INTERVAL '1 day')
+               ORDER BY COALESCE(history.finished_at, history.created_at) ASC
                LIMIT $2
           )`,
         [platformDays, limit],

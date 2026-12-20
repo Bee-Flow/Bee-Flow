@@ -26,4 +26,14 @@ async function settingsSql(db) {
                 ELSE a.definition_json END)`;
 }
 
-module.exports = { settingsSql };
+// A terminal leg can still contain the checkpoint a running or paused
+// descendant needs. Both retention jobs and their preview alias the candidate
+// as history so the same test guards every path, including an unlinked head.
+const TERMINAL_HISTORY_SQL = `history.status IN ('success', 'error', 'cancelled')
+    AND NOT EXISTS (
+        SELECT 1 FROM automation_runs waiting
+         WHERE COALESCE(waiting.root_run_id, waiting.id) = COALESCE(history.root_run_id, history.id)
+           AND waiting.status IN ('awaiting_time', 'awaiting_callback', 'awaiting_approval', 'awaiting_form', 'queued', 'running')
+    )`;
+
+module.exports = { settingsSql, TERMINAL_HISTORY_SQL };

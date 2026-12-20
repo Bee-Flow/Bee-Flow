@@ -478,14 +478,11 @@ async function executeActivateSkill({ args, orgId, userId, onSkillsActivated, ag
                 }));
                 const status = run?.status || 'unknown';
                 const summary = run?.summary || '';
-                // Read the last RECORDED step rather than run.lastOutput: this
-                // is the persisted source, so it still answers for a run that
-                // paused and resumed (approval, form page) in another process.
-                // `run.lastOutput` is the in-memory alternative and is now
-                // populated too — either works here; this one is the sturdier.
+                // Earlier steps of a suspended or failed run are intermediate
+                // data. Only a successful completion produces a skill result.
                 let lastOutput = null;
                 try {
-                    const steps = run?.id ? await automationStore.getRunSteps(run.id) : [];
+                    const steps = status === 'success' && run?.id ? await automationStore.getRunSteps(run.id) : [];
                     // Skip a trailing `wait`: it is dead time, not a result,
                     // and runDag now defers waits to the END of a fan-out
                     // (BFSF-371), so the last row is often the sleep.

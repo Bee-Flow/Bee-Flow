@@ -35,6 +35,7 @@ before(async () => {
             automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             finished_at TIMESTAMPTZ,
+            root_run_id TEXT,
             status TEXT NOT NULL DEFAULT 'success'
         );
     `);
@@ -172,6 +173,9 @@ test('deleting a run deletes its golden and scenarios and nulls a replay pointer
         UPDATE automation_runs SET finished_at = NOW() - INTERVAL '10 days' WHERE id IN ('r-g','r4');
         UPDATE automation_runs SET created_at = NOW() - INTERVAL '10 days', status = 'running' WHERE id = 'r-replay';
     `);
+    await pg.query("UPDATE automation_runs SET root_run_id = 'r-g' WHERE id = 'r-replay'");
+    assert.deepStrictEqual(await store.retentionImpact('a1', 7), { runs: 0, goldens: 0, scenarios: 0, fixtures: 0 });
+    await pg.query("UPDATE automation_runs SET root_run_id = NULL WHERE id = 'r-replay'");
     const effect = await store.retentionImpact('a1', 7);
     assert.deepStrictEqual(effect, { runs: 1, goldens: 1, scenarios: 1, fixtures: 2 });
     assert.deepStrictEqual(await store.retentionImpact('a1', 30), { runs: 0, goldens: 0, scenarios: 0, fixtures: 0 });

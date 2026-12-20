@@ -293,7 +293,8 @@ number of completed runs and linked test records the next cleanup would remove.
 Review the counts for golden runs, form scenarios and saved inputs. Select
 **Cancel** to keep the current value or **Apply retention period** to save it.
 An organisation's shorter retention period still applies. Counts can change
-as more runs age out. Cleanup is permanent.
+as more runs age out. An earlier step stays available while a later part of
+the same run is waiting, queued or running. Cleanup is permanent.
 
 ### Send failures to an incident handler
 

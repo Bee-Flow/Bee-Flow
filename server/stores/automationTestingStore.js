@@ -22,6 +22,7 @@
 const { pool, exec, withTransaction } = require('../db');
 const { makeStoreInit } = require('./lib/storeInit');
 const log = require('../telemetry/log');
+const { TERMINAL_HISTORY_SQL } = require('./automationStore/runPolicySql');
 const { DDL } = require('./lib/automationTestingSchema');
 const { makeTestCases } = require('./lib/automationTestingCases');
 const { makeGoldens } = require('./lib/automationTestingGoldens');
@@ -43,8 +44,8 @@ function makeAutomationTestingStore(db, { ready = async () => {} } = {}) {
             await ready();
             const { rows } = await db.query(
                 `WITH due AS (
-                     SELECT id FROM automation_runs WHERE automation_id = $1
-                        AND status IN ('success','error','cancelled')
+                     SELECT id FROM automation_runs history WHERE automation_id = $1
+                        AND ${TERMINAL_HISTORY_SQL}
                         AND COALESCE(finished_at, created_at) < NOW() - ($2::int * INTERVAL '1 day')
                  )
                  SELECT (SELECT count(*)::int FROM due) AS runs,
