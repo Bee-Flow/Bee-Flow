@@ -3332,7 +3332,7 @@
       "count": 3
     },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     }
   },
   "core/automationRunner/replaySeeding.js": {

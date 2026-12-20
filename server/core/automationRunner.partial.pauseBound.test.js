@@ -78,7 +78,9 @@ function formFlow() {
 
 test("▶ Execute (mode 'only') on an approval: paused, and the approved resume dispatches nothing downstream", async () => {
     memory.automation = approvalFlow();
-    const paused = await runner.runPartial(memory.automation, 'appr', { mode: 'only', triggerKind: 'manual_step', startedByUserId: 'tester-1' });
+    const options = { mode: 'only', triggerKind: 'manual_step', startedByUserId: 'tester-1' };
+    const { planToken } = await runner.planPartialRun(memory.automation, 'appr', options);
+    const paused = await runner.runPartial(memory.automation, 'appr', { ...options, planToken, confirmSideEffects: true });
     assert.strictEqual(paused.status, 'awaiting_approval');
     const pausedRow = runs.get(paused.id);
     assert.strictEqual(pausedRow.profile.kind, 'test');

@@ -33,7 +33,11 @@ const note = id => ({ id, type: 'notification', title: 'event-' + id, body: 'Tes
 const approval = { id: 'approve', type: 'approval', prompt: 'Continue?' };
 const form = { id: 'page', type: 'form_page', mode: 'input', form: { fields: [{ name: 'answer', type: 'text' }] } };
 const edge = (from, to, label) => ({ from, to, label });
-const opts = { triggerKind: 'manual_step', startedByUserId: 'owner', confirmSideEffects: true };
+async function confirmed(a, id, options) {
+    const opts = { triggerKind: 'manual_step', startedByUserId: 'owner', ...options };
+    const { planToken } = await runner.planPartialRun(a, id, opts);
+    return runner.runPartial(a, id, { ...opts, planToken, confirmSideEffects: true });
+}
 const rows = id => mem.stepsByRun.get(id);
 const ids = id => rows(id).map(s => s.stepId);
 function flow(steps, edges, overrides = {}) {
@@ -73,7 +77,7 @@ for (const mode of ['only', 'from', 'upTo']) {
     test(mode + ' keeps the requested path across an approval and a second form pause', async () => {
         const a = flow([approval, note('sibling'), form, set('target'), set('tail')],
             [edge('t', 'approve'), edge('t', 'sibling'), edge('approve', 'page'), edge('page', 'target'), edge('target', 'tail')]);
-        const pause = await runner.runPartial(a, 'target', { ...opts, mode });
+        const pause = await confirmed(a, 'target', { mode });
         const next = await resume(pause, 'approve');
         assert.equal(next.status, 'awaiting_form');
         const run = await resume(next, 'page', { answer: 'yes' });
@@ -85,7 +89,7 @@ for (const mode of ['only', 'from', 'upTo']) {
     test(mode + ' reports an unreachable target after a pause and never sends on a different branch', async () => {
         const a = flow([approval, { id: 'split', type: 'condition', expr: 'false' }, set('target'), note('alternative')],
             [edge('t', 'approve'), edge('approve', 'split'), edge('split', 'target', 'then'), edge('split', 'alternative', 'else')]);
-        const pause = await runner.runPartial(a, 'target', { ...opts, mode });
+        const pause = await confirmed(a, 'target', { mode });
         const run = await resume(pause, 'approve');
         assert.equal(run.errorClass, 'partial_target_unreachable');
         assert.deepEqual(sent, []);
@@ -99,7 +103,7 @@ for (const mode of ['only', 'upTo']) {
             const onError = recovery === 'on_error';
             const a = flow([parse, note('recover')], [edge('t', 'read'), edge('read', 'recover', onError ? 'on_error' : undefined)],
                 onError ? {} : { runPolicy: { retry: { then: 'continue' } } });
-            const run = await runner.runPartial(a, 'read', { ...opts, mode, triggerPayload: { raw: 'invalid' } });
+            const run = await confirmed(a, 'read', { mode, triggerPayload: { raw: 'invalid' } });
             assert.deepEqual(rows(run.id).map(s => [s.stepId, s.status]), [['read', 'handled_error']]);
             assert.deepEqual(sent, []);
         });
@@ -109,7 +113,7 @@ for (const mode of ['only', 'upTo']) {
 test('from continues past the target on its own branch when a descendant pauses', async () => {
     const a = flow([note('target'), approval, note('tail'), set('other'), note('sibling')],
         [edge('t', 'target'), edge('t', 'other'), edge('target', 'approve'), edge('approve', 'tail'), edge('other', 'sibling')]);
-    const pause = await runner.runPartial(a, 'target', { ...opts, mode: 'from' });
+    const pause = await confirmed(a, 'target', { mode: 'from' });
     const run = await resume(pause, 'approve');
     assert.equal(run.status, 'success');
     assert.deepEqual(sent, ['event-target', 'event-tail']);
@@ -117,7 +121,7 @@ test('from continues past the target on its own branch when a descendant pauses'
 
 test('missing checkpoint coordinates never turn a partial pause into an unrestricted execution', async () => {
     const a = flow([approval, note('tail')], [edge('t', 'approve'), edge('approve', 'tail')]);
-    const pause = await runner.runPartial(a, 'approve', { ...opts, mode: 'only' });
+    const pause = await confirmed(a, 'approve', { mode: 'only' });
     delete mem.runs.get(pause.id).profile.walk.pending;
     await assert.rejects(() => resume(pause, 'approve'), /checkpoint/);
     assert.deepEqual(sent, []);

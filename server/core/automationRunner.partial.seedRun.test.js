@@ -220,7 +220,8 @@ test('steps that send need a confirmation: 409 with the list, then success', asy
         });
         assert.strictEqual(executed.length, 0, 'nothing executed without the confirmation');
 
-        const result = await runner.runPartial(automation(), 'N', { mode: 'only', seedRunId: chosen.id, confirmSideEffects: true });
+        const { planToken } = await runner.planPartialRun(automation(), 'N', { mode: 'only', seedRunId: chosen.id });
+        const result = await runner.runPartial(automation(), 'N', { mode: 'only', seedRunId: chosen.id, confirmSideEffects: true, planToken });
         assert.strictEqual(executed.length, 1);
         assert.strictEqual(executed[0].onlyStepId, 'N');
         assert.strictEqual(executed[0].parentRunId, chosen.id);
@@ -262,7 +263,7 @@ test('a run from an older definition version is flagged stale on the executed ru
     assert.deepStrictEqual(result.rerunPlan.replayStale, [{ stepId: 'A', version: 1 }]);
 });
 
-test('without seedRunId nothing changes: the newest run wins, no plan, no refusal', async () => {
+test('without a seed the newest run wins, and a live send still needs consent', async () => {
     reset();
     seedRun({ steps: [{ stepId: 'A', status: 'success', output: { value: 5 } }] });
     seedRun({ steps: [{ stepId: 'A', status: 'success', output: { value: 100 } }] });
@@ -270,10 +271,13 @@ test('without seedRunId nothing changes: the newest run wins, no plan, no refusa
     assert.strictEqual(result.rerunPlan, undefined);
     assert.deepStrictEqual((await stepsOf(result.id)).get('B')?.output, { doubled: 200 });
 
-    // A step that sends runs without any confirmation, as before.
+    // The chosen target itself sends, even though its prerequisites are cached.
     const restore = configurePartialRuns({ executeAutomation: async (a, opts) => ({ id: 'run-y', status: 'success', opts }) });
     try {
-        const sent = await runner.runPartial(automation(), 'N', { mode: 'only', allowLiveUpstream: false });
+        const options = { mode: 'only', allowLiveUpstream: false };
+        await rejects(runner.runPartial(automation(), 'N', options), 409, 'side_effects_need_confirm');
+        const { planToken } = await runner.planPartialRun(automation(), 'N', options);
+        const sent = await runner.runPartial(automation(), 'N', { ...options, planToken, confirmSideEffects: true });
         assert.strictEqual(sent.status, 'success');
         assert.strictEqual(sent.rerunPlan, undefined);
     } finally { restore(); }
@@ -289,7 +293,7 @@ test('planPartialExecution: a pinned step is not missing, a sibling branch is no
         edges: [{ from: 'trig', to: 'A' }, { from: 'A', to: 'B' }, { from: 'trig', to: 'S' }],
     };
     const plan = planPartialExecution(graph, { targetId: 'B', mode: 'only', replayState: { A: { output: { v: 1 }, status: 'success' } } });
-    assert.deepStrictEqual(plan, { willExecute: ['B'], missingUpstream: [], sideEffects: [] });
+    assert.deepStrictEqual(plan, { willExecute: ['B'], missingUpstream: [], sideEffects: [], simulated: [] });
     const open = planPartialExecution(graph, { targetId: 'B', mode: 'only', replayState: {} });
     assert.deepStrictEqual(open.missingUpstream, ['A']);
     assert.deepStrictEqual(open.willExecute, ['A', 'B']);

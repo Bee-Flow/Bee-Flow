@@ -184,8 +184,8 @@ router.post('/:id/steps/:stepId/run', runTriggerLimiter, validate({ body: Partia
         triggerPayload: req.body.triggerPayload || null,
         rootStepId: entered.rootStepId,
         startedByUserId: userId, startRequestId: req.body.startRequestId,
-        // Re-run from a chosen run (see the doc above); all three are inert
-        // without seedRunId.
+        // Consent is bound to the current plan, including for unseeded runs.
+        planToken: req.body.planToken,
         seedRunId: req.body.seedRunId || null,
         allowLiveUpstream: req.body.allowLiveUpstream === true,
         confirmSideEffects: req.body.confirmSideEffects === true,
@@ -199,7 +199,12 @@ router.post('/:id/steps/:stepId/run', runTriggerLimiter, validate({ body: Partia
     if (outcome.kind === 'pending') return res.status(202).json(pendingRunBody(outcome.runId));
     const run = outcome.run;
     const steps = await automationStore.getRunSteps(run.id);
-    const stepRecord = steps.find(s => s.stepId === req.params.stepId) || null;
+    // Keep every attempt in history, but expose the final result for this
+    // exact (possibly namespaced) step even when timestamps tie.
+    const stepRecord = steps.reduce((latest, row) => {
+        if (row.stepId !== req.params.stepId) return latest;
+        return !latest || (row.attempts ?? 1) >= (latest.attempts ?? 1) ? row : latest;
+    }, null);
     // The plan describes this response, not the run: it leaves the run row.
     const { rerunPlan, ...runRow } = run;
     res.json(rerunPlan ? { run: runRow, steps, stepRecord, rerunPlan } : { run, steps, stepRecord });

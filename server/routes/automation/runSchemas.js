@@ -93,9 +93,10 @@ const PartialRunBody = bodyOf({
     mode: z.enum(['only', 'from', 'upTo'], { error: () => PARTIAL_TEXT }).default('only'),
     // Re-run from a chosen run: take the replay from exactly that run (see
     // core/automationRunner/replaySeeding.seedReplayStateFromRun). Without
-    // seedRunId none of the three means anything and the step runs as before.
+    // a seed run, replay is restricted to history from the same trigger.
     seedRunId: worded(SEED_TEXT).trim().min(1, SEED_TEXT).max(200, SEED_TEXT).nullish(),
     allowLiveUpstream: z.boolean({ error: typeError({ invalid: 'allowLiveUpstream is true or false.' }) }).optional(),
+    planToken: z.string().min(1).max(128).optional(),
     confirmSideEffects: z.boolean({ error: typeError({ invalid: 'confirmSideEffects is true or false.' }) }).optional(),
 });
 // What a re-run from a chosen run would do, asked before doing it.

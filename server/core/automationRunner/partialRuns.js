@@ -245,10 +245,7 @@ async function runPartialInLoopBody(automation, { chain, prefix, localId, body }
         throw new Error(`runPartial: unknown mode "${mode}" (expected 'only', 'from' or 'upTo')`);
     }
 
-    // Always planned (RM-9); 'upTo' runs the steps before the target on purpose.
-    const plan = mode !== 'upTo'
-        ? planPartialExecution({ trigger: syntheticAutomation.definition.trigger, steps: body, edges: syntheticAutomation.definition.edges, layers: def.layers }, { targetId: localId, mode: /** @type {'only'|'from'} */ (mode), replayState })
-        : null;
+    const plan = planPartialExecution(syntheticAutomation.definition, { targetId: localId, mode, replayState, prefix });
     return executePartial(syntheticAutomation, opts, { seed, plan, staleFrom, seedRun: runsWindow?.[0] });
 }
 
@@ -430,10 +427,7 @@ async function runPartialInLayer(automation, { layerKey, layer }, stepId, { mode
         throw new Error(`runPartial: unknown mode "${mode}" (expected 'only', 'from' or 'upTo')`);
     }
 
-    // Always planned (RM-9), except where everything before the target runs on purpose.
-    const plan = mode !== 'upTo' && !(isLayerTrigger && mode === 'from')
-        ? planPartialExecution({ trigger: layer.trigger, steps: layer.steps, edges: layer.edges, layers: def.layers }, { targetId: stepId, mode: /** @type {'only'|'from'} */ (mode), replayState })
-        : null;
+    const plan = planPartialExecution(syntheticAutomation.definition, { targetId: stepId, mode, replayState, prefix: recordPrefix });
     return executePartial(syntheticAutomation, opts, { seed, plan, staleFrom: opts.replayState ? staleFrom : null, seedRun: runsWindow?.[0] });
 }
 
@@ -481,15 +475,15 @@ async function forPartialRun(automation, triggerKind) {
 // lets steps the run has no output for execute live; `confirmSideEffects` is the
 // caller's yes to executing steps that send or write; `planOnly` returns
 // `{ rerunPlan }` and executes nothing. The result of an executed seeded run
-// carries `rerunPlan` too. Without a seed run, `confirmSideEffects` is the yes to
-// prerequisites that send or write and would run live (RM-9).
+// carries `rerunPlan` too. Live effects always need `confirmSideEffects` and
+// the `planToken` for exactly the plan the user saw.
 // `onRunCreated` goes to the run this starts (the trigger-only paths have none).
 /**
  * @param {string} stepId
  */
-async function runPartial(automation, stepId, { mode = 'only', triggerKind = 'manual', triggerPayload = null, rootStepId = null, startedByUserId = null, seedRunId = null, allowLiveUpstream = false, confirmSideEffects = false, planOnly = false, onRunCreated = null, startRequestId = null } = {}) {
+async function runPartial(automation, stepId, { mode = 'only', triggerKind = 'manual', triggerPayload = null, rootStepId = null, startedByUserId = null, seedRunId = null, allowLiveUpstream = false, confirmSideEffects = false, planToken = null, planOnly = false, onRunCreated = null, startRequestId = null } = {}) {
     if (!stepId) throw new Error('runPartial: stepId is required');
-    const seed = seedOptions({ seedRunId, allowLiveUpstream, confirmSideEffects, planOnly }, mode);
+    const seed = seedOptions({ seedRunId, allowLiveUpstream, confirmSideEffects, planOnly, planToken }, mode);
     automation = await forPartialRun(automation, triggerKind);
     const def = automation.definition || {};
     const steps = Array.isArray(def.steps) ? def.steps : [];
@@ -546,7 +540,8 @@ async function runPartial(automation, stepId, { mode = 'only', triggerKind = 'ma
         // no meaning as a partial run; treat it as the trigger-only case.
         if (!isTrigger) opts.untilStepId = stepId;
         else return runPartial(automation, stepId, { mode: 'only', triggerKind, triggerPayload, startedByUserId, startRequestId, ...seed });
-        return executeAutomation(automation, opts);
+        const plan = planPartialExecution(def, { targetId: stepId, mode, rootStepId: root });
+        return executePartial(automation, opts, { seed, plan });
     }
 
     // Trigger-only run: there's nothing to execute downstream. Synthesize a
