@@ -21,7 +21,7 @@ export const STEP_TYPES = [
     'parse_json',
     'call_layer', 'layer_output',
     'call_block',
-    'http_request',
+    'http_request', 'webhook_response',
     'form_page',
     'generate_document',
     'fill_document',

@@ -70,6 +70,8 @@ export const BRANCH_DEFS: Record<string, NodeDefSource> = {
         family: 'branch',
         typeLabel: 'Parallel',
         defaultLabel: 'Parallel',
+        labelFallback: 'Parallel branches',
+        desc: 'Run independent steps together and combine their results',
         help: 'Runs several branches at the same time and continues once they have all finished.',
         sectionKeys: ['config'],
         issueSections: { fallback: 'config', map: { label: FLAT, branches: 'config' } },

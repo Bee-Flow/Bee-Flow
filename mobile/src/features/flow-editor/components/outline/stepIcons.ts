@@ -14,6 +14,7 @@ export const TYPE_ICON: Readonly<Record<string, IconName>> = {
     data_extraction: 'ScanText',
     integration_action: 'Wrench',
     http_request: 'Globe',
+    webhook_response: 'Webhook',
     code: 'Code2',
     call_block: 'Box',
     condition: 'Split',

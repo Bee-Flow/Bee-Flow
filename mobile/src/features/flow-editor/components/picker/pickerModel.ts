@@ -2,7 +2,7 @@
  * The step picker's rows: the palette (model/palette — the port of the web's
  * stepPalette.js) for the place a "+" was tapped, flattened into sections a
  * SectionList renders, with the palette's own rules applied as the web
- * applies them: inside a loop body or a parallel branch the three kinds the
+ * applies them: inside a loop body or a parallel branch the kinds the
  * validator refuses there are gone, and so are triggers, flowlets and
  * published Steps (NOT_INSIDE_A_LAYER, and the scope of the web's
  * LoopBodyEditor); a form page needs a form trigger (shown, disabled, with
@@ -81,7 +81,7 @@ export function pickerScope(
         catalog,
         mode: hasTrigger ? 'step' : 'trigger',
         layers: held ? [] : layersOf(def, flowlet),
-        inLayer: held || !!flowlet,
+        inLayer: held || !!flowlet || def.trigger?.kind === 'layer_input',
         canAddLayerOutput: !held && !!flowlet && !def.steps.some((s) => s?.type === 'layer_output'),
         isBlockRoot: held,
         canCreateLayer: !held,
@@ -144,8 +144,6 @@ export function takesTriggers(target: AddTarget): boolean {
     return target.kind === 'root';
 }
 
-const isTriggerRow = (r: PickerRow) => r.kind === 'item' && r.payload.kind === 'trigger';
-
 /**
  * The sections to render: every group while browsing, the ranked hits for a
  * query. Empty sections are dropped; `triggers: false` leaves the triggers
@@ -153,10 +151,11 @@ const isTriggerRow = (r: PickerRow) => r.kind === 'item' && r.payload.kind === '
  */
 export function pickerSections(scope: PaletteScope, query: string, { triggers = true }: { triggers?: boolean } = {}): PickerSection[] {
     const q = query.trim();
+    if (!triggers && scope.mode === 'trigger') return [];
+    // Let the same scope filter both the browse list and the ranked search.
+    const options: PaletteScope = triggers ? scope : { ...scope, mode: 'insert' };
     const sections: PickerSection[] = q
-        ? [{ key: 'results', title: '', data: buildSearchResults(q, scope).map(resultRow) }]
-        : buildStepGroups(scope).flatMap(sectionsOf);
-    return sections
-        .map((s) => (triggers ? s : { ...s, data: s.data.filter((r) => !isTriggerRow(r)) }))
-        .filter((s) => s.data.some((r) => r.kind === 'item'));
+        ? [{ key: 'results', title: '', data: buildSearchResults(q, options).map(resultRow) }]
+        : buildStepGroups(options).flatMap(sectionsOf);
+    return sections.filter((s) => s.data.some((r) => r.kind === 'item'));
 }

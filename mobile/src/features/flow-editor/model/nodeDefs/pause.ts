@@ -16,11 +16,14 @@ export const PAUSE_DEFS: Record<string, NodeDefSource> = {
         family: 'pause',
         typeLabel: 'Wait',
         defaultLabel: 'Wait',
-        desc: 'Pause before the next step — seconds, minutes or hours',
-        help: 'Holds the run here for a set time, then carries on. Up to 24 hours. Other branches run first and finish before the wait starts, but they cannot run during it — two waits happen one after the other, and any slow step still holds up the rest of the run.',
+        desc: 'Wait for a duration, a date or a service callback',
+        help: 'Pause for up to 24 hours, or save progress until a date or an external service replies. A saved wait releases the worker.',
         sectionKeys: ['config'],
         simpleSections: ['config'],
-        issueSections: { fallback: 'config', map: { label: FLAT, seconds: 'config' } },
+        issueSections: {
+            fallback: 'config',
+            map: { label: FLAT, seconds: 'config', waitMode: 'config', until: 'config', callbackTimeoutSeconds: 'config' },
+        },
         labelFallback: 'Wait',
     },
     notification: {
