@@ -53,4 +53,11 @@ module.exports = {
     "automation_actions.pages.explain": "All records appear together in data. An incomplete list fails the step. Limits are 100 pages, 10,000 records and 1 MiB.",
     "automation_actions.pages.counts": "{records} records · {pages} pages · Complete",
     "automation_actions.pages.single": "{records} records · 1 page · Complete",
+    "automation_actions.sites.title": "SharePoint lists",
+    "automation_actions.sites.desc": "Optional for automations. Microsoft asks for access to all sites you can reach with this work or school account. Your administrator may need to approve.",
+    "automation_actions.sites.read": "Allow reading lists",
+    "automation_actions.sites.write": "Allow reading and changing lists",
+    "automation_actions.sites.read_only": "Reading lists is allowed.",
+    "automation_actions.sites.writable": "Reading and changing lists is allowed.",
+    "automation_actions.sites.failed": "Microsoft did not grant the requested connection. Check the permissions with your administrator.",
 };

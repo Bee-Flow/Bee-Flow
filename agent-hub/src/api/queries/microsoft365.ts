@@ -13,6 +13,7 @@ export interface Microsoft365Status {
     connected: boolean;
     needsReauth?: boolean;
     sharedMailboxGranted?: boolean;
+    sharePoint?: 'read' | 'write' | null;
     /** The connection may save drafts in the signed-in person's own mailbox. */
     draftGranted?: boolean;
     /** Both shared mailbox access and permission to save drafts in shared mailboxes. */

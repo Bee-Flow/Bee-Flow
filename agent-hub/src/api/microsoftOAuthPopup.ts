@@ -35,6 +35,7 @@ interface AuthFetchResponse {
 }
 
 export interface OpenMicrosoftOAuthPopupOptions {
+    sharePoint?: 'read' | 'write';
     authFetch: (url: string, init?: AuthFetchOptions) => Promise<AuthFetchResponse>;
     apiBase: string;
     onDone?: (result: MicrosoftOAuthResult) => void;
@@ -60,13 +61,15 @@ function oauthError(message: string, code: MicrosoftOAuthErrorCode): MicrosoftOA
 export async function openMicrosoftOAuthPopup({
     authFetch,
     apiBase,
+    sharePoint,
     onDone,
     onOpened,
 }: OpenMicrosoftOAuthPopupOptions): Promise<MicrosoftOAuthResult> {
     let ok = false;
     let data: { url?: string; error?: string } = {};
     try {
-        const res = await authFetch(`${apiBase}/api/integrations/microsoft/auth-url`);
+        const query = sharePoint ? '?sharepoint=' + encodeURIComponent(sharePoint) : '';
+        const res = await authFetch(`${apiBase}/api/integrations/microsoft/auth-url${query}`);
         data = ((await res.json().catch(() => ({}))) || {}) as typeof data;
         ok = res.ok;
     } catch (err) { logger.debug('rejected below as auth_url_failed', err); }

@@ -22,6 +22,7 @@
     "mfaSetupSecret",
     "mfaVerifiedAt",
     "microsoftConnectRedirectUri",
+    "microsoftConnectSharePoint",
     "microsoftConnectState",
     "microsoftConnectVerifier",
     "microsoftIdentityVersion",

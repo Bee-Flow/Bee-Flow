@@ -39,6 +39,7 @@ export const PROPER_CASE: Readonly<Record<string, string>> = {
     maps: 'Maps',
     outlook: 'Outlook',
     onedrive: 'OneDrive',
+    sharepoint: 'SharePoint',
     ms: 'Microsoft',
     fireflies: 'Fireflies',
     elevenlabs: 'ElevenLabs',

@@ -29,7 +29,7 @@ beforeEach(() => {
     fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
         const path = String(url);
         if (path.endsWith('/api/integrations/microsoft/status')) return respond(200, status);
-        if (path.endsWith('/api/integrations/microsoft/auth-url')) return respond(200, { url: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?x=1' });
+        if (path.split('?')[0].endsWith('/api/integrations/microsoft/auth-url')) return respond(200, { url: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?x=1' });
         if (path.endsWith('/api/integrations/microsoft/disconnect') && init.method === 'POST') {
             disconnects += 1;
             status = { configured: true, connected: false, needsReauth: false, email: null };
@@ -50,6 +50,24 @@ function renderTile(onSaved = vi.fn()) {
 async function expand(user: ReturnType<typeof userEvent.setup>) {
     await user.click(screen.getByText('Microsoft 365'));
 }
+
+it('allows a separate SharePoint read consent for a Microsoft sign-in, then offers a write upgrade', async () => {
+    status = { configured: true, connected: true, viaSso: true, email: 'alex@example.org' };
+    const user = userEvent.setup();
+    const open = vi.spyOn(window, 'open').mockReturnValue({ closed: false } as Window);
+    const client = new QueryClient();
+    render(<QueryClientProvider client={client}><Microsoft365Group isEnabled={id => id === 'sharepoint'} onSaved={vi.fn()} /></QueryClientProvider>);
+    await screen.findByText(/Connected as alex/);
+    await expand(user);
+    await user.click(screen.getByRole('button', { name: 'Allow reading lists' }));
+    await waitFor(() => expect(open).toHaveBeenCalled());
+    expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/microsoft/auth-url?sharepoint=read'))).toBe(true);
+    status = { ...status, sharePoint: 'read' };
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'microsoft-callback', success: true }, origin: window.location.origin }));
+    expect(await screen.findByText('Reading lists is allowed.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Allow reading lists' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Allow reading and changing lists' })).toBeTruthy();
+});
 
 it('connects through the popup and shows the account after the callback', async () => {
     const user = userEvent.setup();

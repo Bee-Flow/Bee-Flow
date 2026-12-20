@@ -17,7 +17,7 @@ export const GOOGLE_CAPABILITIES = Object.freeze([
     'gmail', 'google-calendar', 'google-drive', 'google-slides', 'google-sheets',
     'google-docs', 'google-contacts', 'google-keep', 'google-groups',
 ]);
-export const MICROSOFT_CAPABILITIES = Object.freeze(['outlook', 'outlook-readonly', 'ms-calendar', 'onedrive', 'ms-contacts']);
+export const MICROSOFT_CAPABILITIES = Object.freeze(['outlook', 'outlook-readonly', 'ms-calendar', 'onedrive', 'sharepoint', 'ms-contacts']);
 
 /** What this server has set up, read once per request. */
 export interface ServerSignals {

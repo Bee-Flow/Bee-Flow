@@ -33,6 +33,7 @@ export const INTEGRATION_CATALOG: IntegrationEntry[] = [
     { id: 'outlook-readonly', label: 'Outlook (Read-Only)', description: 'Search and read emails only', category: 'Microsoft 365' },
     { id: 'ms-calendar', label: 'Calendar', description: 'Manage calendar events', category: 'Microsoft 365' },
     { id: 'onedrive', label: 'OneDrive', description: 'Access and manage files', category: 'Microsoft 365' },
+    { id: 'sharepoint', label: 'SharePoint', description: 'Use SharePoint lists in automations', category: 'Microsoft 365' },
     { id: 'ms-contacts', label: 'Contacts', description: 'Search, create and update contacts', category: 'Microsoft 365' },
     { id: 'image-gen', label: 'Image Generation', description: 'Generate images with AI', category: 'AI & Media' },
     { id: 'music-gen', label: 'Music Generation', description: 'Generate music with AI', category: 'AI & Media' },

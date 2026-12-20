@@ -52,7 +52,14 @@
     "automation_actions.pages.limit": "Maximaal aantal pagina’s",
     "automation_actions.pages.explain": "Alle records staan bij elkaar in data. Bij een onvolledige lijst mislukt de stap. De limieten zijn 100 pagina’s, 10.000 records en 1 MiB.",
     "automation_actions.pages.counts": "{records} records · {pages} pagina’s · Volledig",
-    "automation_actions.pages.single": "{records} records · 1 pagina · Volledig"
+    "automation_actions.pages.single": "{records} records · 1 pagina · Volledig",
+    "automation_actions.sites.title": "SharePoint-lijsten",
+    "automation_actions.sites.desc": "Optioneel voor automatiseringen. Microsoft vraagt toegang tot alle sites die je met dit werk- of schoolaccount kunt bereiken. Mogelijk moet je beheerder toestemming geven.",
+    "automation_actions.sites.read": "Lijsten lezen toestaan",
+    "automation_actions.sites.write": "Lijsten lezen en wijzigen toestaan",
+    "automation_actions.sites.read_only": "Lijsten lezen is toegestaan.",
+    "automation_actions.sites.writable": "Lijsten lezen en wijzigen is toegestaan.",
+    "automation_actions.sites.failed": "Microsoft heeft de gevraagde verbinding niet toegestaan. Controleer de machtigingen met je beheerder."
   },
   "sameAsEnglish": []
 }

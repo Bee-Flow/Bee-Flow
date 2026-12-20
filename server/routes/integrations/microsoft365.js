@@ -2,40 +2,14 @@
 /**
  * Microsoft 365 connector routes — mounted at /api/integrations/microsoft.
  *
- * The counterpart of routes/integrations/googleWorkspace.js, and it closes three
- * concrete gaps that made Outlook a second-class integration:
+ * PKCE and session-bound state protect the consent flow. Mailbox scopes
+ * belong to this connector and stay out of sign-in. Site permissions
+ * require a separate, explicit choice and an enabled SharePoint app.
+ * The encrypted vault gives password, foreign SSO and org-less users a
+ * lasting Microsoft connection without replacing their login identity.
  *
- *  1. Microsoft tokens ONLY ever existed as a by-product of Microsoft-SSO login
- *     (core/integrationTools.js gates outlook_* on session.oauthProvider ===
- *     'microsoft'). A password or Google-SSO user could never use Outlook, and
- *     had nowhere to go when a viewer-scoped connector answered 409
- *     connection_required with provider:'outlook'.
- *
- *  2. The SSO callback skips the vault write for users without an
- *     organizationId (auth/oauthRoutes.js), so those accounts had no durable
- *     credential at all — their connectors died with the session. Google solved
- *     that with a per-user vault scope; this does the same.
- *
- *  3. Shared mailboxes need Mail.Read.Shared / Mail.Send.Shared. Adding those to
- *     the SSO scope list would force re-consent on EVERY Microsoft user at
- *     login, and would block login outright in tenants that require admin
- *     consent. A dedicated connect flow asks only the users who opt in.
- *
- *   GET  /auth-url    — start OAuth (state + PKCE)
- *   GET  /callback    — token exchange → encrypted vault (automation_credentials)
- *   GET  /status      — { configured, connected, email, needsReauth, sharedMailboxGranted, draftGranted, sharedDraftGranted }
- *   POST /disconnect  — vault delete + session clear
- *
- * Note on disconnect: Microsoft has no token-revocation endpoint, so a
- * disconnect is LOCAL only. The user must remove the app at
- * https://myaccount.microsoft.com to revoke consent at the provider.
- *
- * NO zod schema on any of the four. /callback is the only one that reads
- * input at all, and its query is MICROSOFT's — `code`, `state`, `error`,
- * `error_description` — sent by a browser REDIRECT, so a refusal has to stay
- * the self-closing HTML page this route already answers with, not a JSON
- * 400. The gate that matters there is the state comparison plus the PKCE
- * verifier, not a shape. The other three read nothing but the session.
+ * The callback must close the popup even on error. Disconnect removes
+ * local credentials. Users revoke provider consent on myaccount.microsoft.com.
  */
 
 const { fetchFixedEndpoint } = require('../../utils/fixedEndpointFetch.mts');
@@ -71,6 +45,19 @@ const MS_CONNECT_SCOPES = Object.freeze([
 // Which scopes a shared mailbox needs, and whether a grant has them, is one
 // rule shared with the Outlook tools and the trigger.
 const { hasSharedMailboxScopes } = require('../../core/integrations/outlookMailbox.mts');
+const { requestedSitesScope, sharePointAccess } = require('../../core/integrations/sharePointScope.mts');
+
+/** @param {unknown} choice */
+function connectionScopes(choice) {
+    const scope = requestedSitesScope(choice);
+    return (scope ? [...MS_CONNECT_SCOPES, scope] : MS_CONNECT_SCOPES).join(' ');
+}
+
+/** @param {string} userId @param {import('express').Request} req */
+async function mayConnectSharePoint(userId, req) {
+    const { isIntegrationPermittedForUser } = require('../../core/integrations/integrationTools');
+    return isIntegrationPermittedForUser({ userId, appId: 'sharepoint', session: req.session });
+}
 
 async function getMicrosoftClientConfig() {
     const config = await loadConfig();
@@ -108,6 +95,9 @@ function statesMatch(received, expected) {
 router.get('/auth-url', requireAuth, async (req, res) => {
     const userId = req.session?.user?.id;
     if (!userId) return res.status(401).json({ error: 'Not authenticated' });
+    const sites = req.query.sharepoint;
+    if (sites !== undefined && !requestedSitesScope(sites)) return res.status(400).json({ error: 'Choose read or write access for SharePoint.' });
+    if (sites && !await mayConnectSharePoint(userId, req)) return res.status(403).json({ error: 'SharePoint is not enabled for your account.' });
 
     const { clientId, tenantId } = await getMicrosoftClientConfig();
     if (!clientId) {
@@ -126,6 +116,7 @@ router.get('/auth-url', requireAuth, async (req, res) => {
     req.session.microsoftConnectState = state;
     req.session.microsoftConnectVerifier = codeVerifier;
     req.session.microsoftConnectRedirectUri = redirectUri;
+    req.session.microsoftConnectSharePoint = sites;
     req.session.save?.();
 
     const params = new URLSearchParams({
@@ -133,7 +124,7 @@ router.get('/auth-url', requireAuth, async (req, res) => {
         client_id: clientId,
         redirect_uri: redirectUri,
         response_mode: 'query',
-        scope: MS_CONNECT_SCOPES.join(' '),
+        scope: connectionScopes(sites),
         state,
         // Force the consent screen so the wider shared-mailbox scopes are
         // actually presented to a user who already consented to the
@@ -162,10 +153,12 @@ router.get('/callback', /** @param {import('express').Request<{}, any, any, { co
     const expectedState = req.session.microsoftConnectState;
     const codeVerifier = req.session.microsoftConnectVerifier || '';
     const storedRedirectUri = req.session.microsoftConnectRedirectUri;
+    const sites = req.session.microsoftConnectSharePoint;
     const clearOAuthState = () => {
         delete req.session.microsoftConnectState;
         delete req.session.microsoftConnectVerifier;
         delete req.session.microsoftConnectRedirectUri;
+        delete req.session.microsoftConnectSharePoint;
         req.session.save?.();
     };
 
@@ -190,6 +183,7 @@ router.get('/callback', /** @param {import('express').Request<{}, any, any, { co
     clearOAuthState();
 
     try {
+        if (sites && !await mayConnectSharePoint(userId, req)) return res.send(callbackHTML('SharePoint is not enabled for your account.', false));
         const { clientId, clientSecret, tenantId } = await getMicrosoftClientConfig();
         const redirectUri = storedRedirectUri || buildRedirectUri(req);
 
@@ -203,7 +197,7 @@ router.get('/callback', /** @param {import('express').Request<{}, any, any, { co
                 client_id: clientId,
                 client_secret: clientSecret,
                 code_verifier: codeVerifier,
-                scope: MS_CONNECT_SCOPES.join(' '),
+                scope: connectionScopes(sites),
             }),
         });
         if (!tokenRes.ok) {
@@ -312,6 +306,7 @@ router.get('/status', requireAuth, async (req, res) => {
 
     res.json({
         configured, connected, needsReauth, sharedMailboxGranted,
+        sharePoint: connected ? sharePointAccess(scope) : null,
         draftGranted: draftScopeGranted('outlook', scope, { mode: 'own' }) === true,
         sharedDraftGranted: sharedMailboxGranted && draftScopeGranted('outlook', scope, { mode: 'shared' }) === true,
         email: connected || needsReauth ? email : null,

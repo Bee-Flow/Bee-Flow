@@ -35,7 +35,7 @@ const PROVIDER_APP_IDS: Readonly<Record<ProviderId, readonly string[]>> = Object
         'gmail', 'google-calendar', 'google-drive', 'google-docs', 'google-sheets', 'google-slides',
         'google-contacts', 'google-keep', 'google-groups',
     ]),
-    microsoft: Object.freeze(['outlook', 'outlook-readonly', 'ms-calendar', 'onedrive', 'ms-contacts']),
+    microsoft: Object.freeze(['outlook', 'outlook-readonly', 'ms-calendar', 'onedrive', 'sharepoint', 'ms-contacts']),
     nextcloud: Object.freeze([
         'nextcloud', 'nextcloud-mail', 'nextcloud-calendar', 'nextcloud-contacts', 'nextcloud-deck',
         'nextcloud-notifications', 'nextcloud-talk', 'nextcloud-tasks', 'nextcloud-notes', 'nextcloud-activity',
