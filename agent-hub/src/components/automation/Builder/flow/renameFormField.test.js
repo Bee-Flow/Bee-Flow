@@ -7,6 +7,7 @@
  * binding can use, and must not catch anything that merely looks like one.
  */
 
+import { evaluate } from '@shared/expr/index.mjs';
 import { describe, it, expect } from 'vitest';
 import { renameFormField, renameFieldPath, isValidFieldName, fieldNameTaken } from './renameFormField';
 
@@ -55,9 +56,29 @@ describe('renameFormField — the declaration and the references move together',
         expect(definition.trigger.form.fields[0].name).toBe('contactpersoon');
         expect(definition.steps[0].inputs.who.path).toBe('trigger.output.contactpersoon');
         expect(definition.steps[0].inputs.deep.nested[0].path).toBe('trigger.output.contactpersoon.text');
-        expect(definition.layers.L1.steps[0].inputs.x.path).toBe('trigger.output["contactpersoon"]');
-        // ref + template + deep ref + expr + the flowlet's ref
-        expect(rewritten).toBe(5);
+        expect(definition.layers.L1.steps[0].inputs.x.path).toBe('trigger.output["naam"]');
+        expect(rewritten).toBe(4);
+    });
+
+    it('preserves the answer and branch for quoted keys without touching literal strings', () => {
+        const draft = def();
+        const expr = 'trigger.output["naam"] == "Alex" && trigger.output.naam == trigger["output"]["naam"]';
+        draft.steps.push({ id: 'check', type: 'condition', expr });
+        const out = renameFormField(draft, { base: 'trigger.output', from: 'naam', to: 'contact' });
+        const next = out.definition.steps.at(-1).expr;
+        expect(evaluate(expr, { trigger: { output: { naam: 'Alex' } } })).toBe(true);
+        expect(evaluate(next, { trigger: { output: { contact: 'Alex' } } })).toBe(true);
+        expect(next).toContain('trigger.output["contact"]');
+    });
+
+    it('repoints a call without rewriting the local parameter or the flowlet output', () => {
+        const draft = def();
+        draft.layers.L1.trigger = { id: 'li', kind: 'layer_input', params: [{ name: 'naam' }] };
+        draft.steps.push({ id: 'call', type: 'call_layer', layerKey: 'L1', inputs: { naam: { kind: 'ref', path: 'trigger.output.naam' } } });
+        const before = structuredClone(draft.layers);
+        const out = renameFormField(draft, { base: 'trigger.output', from: 'naam', to: 'contact' });
+        expect(out.definition.layers).toEqual(before);
+        expect(out.definition.steps.at(-1).inputs.naam.path).toBe('trigger.output.contact');
     });
 
     it('never touches a name that merely starts the same', () => {

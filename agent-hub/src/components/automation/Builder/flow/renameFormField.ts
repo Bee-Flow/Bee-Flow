@@ -13,8 +13,8 @@
  * edit. That is the whole point of this module: the rename and the rewrite are
  * one operation over the whole definition, never two.
  *
- * What gets rewritten, everywhere in the graph (top-level steps, every flowlet
- * layer, every trigger, at any depth inside a step's inputs):
+ * What gets rewritten in the root graph (including the call to a
+ * flowlet, whose own trigger.output is a separate parameter contract):
  *
  *   ref       { kind:'ref', path:'trigger.output.old' }        → …output.new
  *   template  "Dag {{trigger.output.old}}"                      → {{…output.new}}
@@ -38,6 +38,9 @@
  * Pure: takes a definition, returns a new one. Never mutates its argument.
  */
 
+import { replaceTemplate } from '@shared/expr/path.mjs';
+import { scanExprPaths } from '../mapping/refTokens';
+import { parse, sameTok, suffixText } from '../mapping/pathTokens';
 import type { FlowStep } from './types';
 
 type JsonValue = string | number | boolean | null | undefined | JsonObject | JsonValue[];
@@ -52,11 +55,6 @@ interface Def {
     [key: string]: unknown;
 }
 
-/** Field names are identifiers (the server's PARAM_NAME_RE), so this is safe. */
-function escapeRe(s: unknown): string {
-    return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 /**
  * `<base>.<from>` → `<base>.<to>`, in a single ref path.
  *
@@ -68,72 +66,31 @@ export function renameFieldPath(path: string, base: string, from: string, to: st
 export function renameFieldPath(path: unknown, base: string, from: string, to: string): unknown;
 export function renameFieldPath(path: unknown, base: string, from: string, to: string): unknown {
     if (typeof path !== 'string' || !base || !from || !to) return path;
-    const b = escapeRe(base);
-    const f = escapeRe(from);
-    const dotted = new RegExp(`^(${b})\\.${f}(?=$|[.[])`);
-    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- anchored, built from escaped literals with no quantifier: linear
-    if (dotted.test(path)) return path.replace(dotted, `$1.${to}`);
-    const bracketed = new RegExp(`^(${b})\\[(["'])${f}\\2\\]`);
-    // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- anchored, built from escaped literals with no quantifier: linear
-    if (bracketed.test(path)) return path.replace(bracketed, `$1[$2${to}$2]`);
-    return path;
-}
-
-/** Rewrite every `{{ … }}` body of a template string, preserving spacing. */
-function renameInTemplate(str: unknown, base: string, from: string, to: string): string {
-    return String(str).replace(/\{\{([^}]*)\}\}/g, (whole: string, raw: string) => {
-        const lead = (/^\s*/.exec(raw) as RegExpExecArray)[0];
-        const inner = raw.trim();
-        const trail = raw.slice(lead.length + inner.length);
-        const next = renameFieldPath(inner, base, from, to);
-        return next === inner ? whole : `{{${lead}${next}${trail}}}`;
-    });
-}
-
-/**
- * Rewrite the field inside an expression, leaving quoted literals untouched.
- *
- * A path in an expression is not anchored at the start of the string, so the
- * match has to be bounded on the left too — by anything that cannot be part of
- * an identifier — or `steps.a.output.trigger.output.old` would be rewritten
- * from the middle.
- */
-function renameInExpr(src: string, base: string, from: string, to: string): string;
-function renameInExpr(src: unknown, base: string, from: string, to: string): unknown;
-function renameInExpr(src: unknown, base: string, from: string, to: string): unknown {
-    if (typeof src !== 'string') return src;
-    const b = escapeRe(base);
-    const f = escapeRe(from);
-    const dotted = new RegExp(`(^|[^A-Za-z0-9_.$])(${b})\\.${f}(?=$|[^A-Za-z0-9_])`, 'g');
-    const bracketed = new RegExp(`(^|[^A-Za-z0-9_.$])(${b})\\[(["'])${f}\\3\\]`, 'g');
-    let out = '';
-    let buf = '';
-    const flush = () => {
-        if (!buf) return;
-        out += buf
-            .replace(dotted, `$1$2.${to}`)
-            .replace(bracketed, `$1$2[$3${to}$3]`);
-        buf = '';
-    };
-    let i = 0;
-    while (i < src.length) {
-        const c = src[i];
-        if (c === '"' || c === "'") {
-            flush();
-            let j = i + 1;
-            while (j < src.length && src[j] !== c) {
-                if (src[j] === '\\' && j + 1 < src.length) j += 2;
-                else j++;
-            }
-            out += src.slice(i, Math.min(j + 1, src.length));
-            i = j + 1;
-            continue;
-        }
-        buf += c;
-        i++;
+    const prefix = parse(base);
+    const tokens = parse(path);
+    if (!prefix || !tokens || !prefix.every((token, i) => sameTok(token, tokens[i]))) return path;
+    const field = tokens[prefix.length];
+    if (field?.type !== 'prop' || field.key !== from) return path;
+    // Keep the author's preferred spelling and any unrelated nested keys.
+    for (const quote of ['"', "'"]) {
+        const head = `${base}[${quote}${from}${quote}]`;
+        if (path.startsWith(head)) return `${base}[${quote}${to}${quote}]${path.slice(head.length)}`;
     }
-    flush();
-    return out;
+    const dotted = `${base}.${from}`;
+    if (path.startsWith(dotted)) return `${base}.${to}${path.slice(dotted.length)}`;
+    return `${base}.${to}${suffixText(tokens.slice(prefix.length + 1))}`;
+}
+
+/** Keep whitespace and braces around the runtime's quote-aware placeholders. */
+function renameInTemplate(str: string, base: string, from: string, to: string): string {
+    return replaceTemplate(str, (inner: string, raw: string) => raw.replace(inner, () => renameFieldPath(inner, base, from, to)));
+}
+
+/** A quoted key belongs to a path. A string literal in the formula never does. */
+function renameInExpr(src: string, base: string, from: string, to: string): string {
+    return scanExprPaths(src, [base.split('.')[0]])
+        .map(part => part.path ? renameFieldPath(part.path, base, from, to) : part.text)
+        .join('');
 }
 
 /** Which payload field of each binding kind holds an expression-ish string, and how to rename inside it. */
@@ -173,7 +130,8 @@ function renamePlain(text: string, key: string, r: Rename): string {
  * and never a reference.
  */
 function rewriteDeep(value: JsonValue, r: Rename, key: string | null): JsonValue {
-    if (typeof value === 'string' && key !== null) {
+    if (key === null) return value;
+    if (typeof value === 'string') {
         const next = renamePlain(value, key, r);
         if (next !== value) r.counter.count += 1;
         return next;
@@ -185,7 +143,7 @@ function rewriteDeep(value: JsonValue, r: Rename, key: string | null): JsonValue
     if (bound) return bound;
 
     const out: JsonObject = {};
-    for (const k of Object.keys(value)) out[k] = rewriteDeep(value[k], r, key === null || k === 'pinnedOutput' ? null : k);
+    for (const k of Object.keys(value)) out[k] = rewriteDeep(value[k], r, k === 'pinnedOutput' ? null : k);
     return out;
 }
 
@@ -246,15 +204,6 @@ function mapForms(def: Def, base: string, from: string, to: string, counter: { c
         next.trigger = { ...next.trigger, form: renameInForm(next.trigger.form, from, to, counter) };
     }
     if (!isTriggerBase) next.steps = mapSteps(next.steps);
-    if (next.layers && typeof next.layers === 'object') {
-        const layers: Record<string, { steps?: FormStep[] }> = {};
-        for (const [key, layer] of Object.entries(next.layers)) {
-            layers[key] = layer && typeof layer === 'object' && !isTriggerBase
-                ? { ...layer, steps: mapSteps(layer.steps) }
-                : layer;
-        }
-        next.layers = layers;
-    }
     return next;
 }
 
@@ -287,9 +236,10 @@ export function renameFormField(definition: unknown, { base, from, to }: { base?
     // The declaration first, then the references — order is irrelevant to the
     // result (they touch disjoint keys) but this way a failure to find the
     // field cannot leave half a rename behind.
-    const renamed = mapForms(definition as Def, base, from, to, counter);
-    const rewritten = rewriteDeep(renamed as JsonObject, { base, from, to, counter }, '');
-    return { definition: rewritten, rewritten: counter.count, ok: true };
+    const { layers, ...root } = definition as Def;
+    const renamed = mapForms(root, base, from, to, counter);
+    const rewritten = rewriteDeep(renamed as JsonObject, { base, from, to, counter }, '') as JsonObject;
+    return { definition: layers ? { ...rewritten, layers } : rewritten, rewritten: counter.count, ok: true };
 }
 
 /**
