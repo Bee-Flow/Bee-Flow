@@ -14,6 +14,7 @@ export interface HttpPagination {
 interface HttpOptions {
     encodeUrlValues?: unknown;
     acceptedStatuses?: unknown;
+    sendWaitCallback?: unknown;
     httpPagination?: unknown;
     method?: unknown;
     parseResponse?: unknown;
@@ -87,6 +88,9 @@ function modeError(p: HttpPagination) {
 export function httpOptionsProblem(step: HttpOptions) {
     if (step.encodeUrlValues !== undefined && typeof step.encodeUrlValues !== 'boolean') {
         return { field: 'encodeUrlValues', message: 'Choose whether to encode mapped URL values.' };
+    }
+    if (step.sendWaitCallback === true && step.acceptedStatuses !== undefined && step.acceptedStatuses !== DEFAULT_STATUSES) {
+        return { field: 'acceptedStatuses', message: 'Callback delivery requires the 200-299 response policy.' };
     }
     if (step.acceptedStatuses !== undefined && step.acceptedStatuses !== 'all' && !ranges(step.acceptedStatuses)) {
         return { field: 'acceptedStatuses', message: 'Enter HTTP status codes or ranges separated by commas, such as 200-299,404.' };

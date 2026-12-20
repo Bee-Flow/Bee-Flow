@@ -33,3 +33,13 @@ test('callback credentials have one fixed HTTPS destination and one direct wait'
     assert.ok(issues([{ id: 'loop', type: 'loop', overRef: 'trigger.output.items', body: [callback] }]).includes('wait.nested'));
     assert.ok(issues([{ ...callback, forEach: { overRef: 'trigger.output.items' } }]).includes('wait.nested'));
 });
+
+test('callback delivery only accepts the 2xx policy, including implicit 2xx for older steps', () => {
+    const statusIssue = 'http_request.acceptedStatuses';
+    assert.ok(!issues([send, callback]).includes(statusIssue));
+    assert.ok(!issues([{ ...send, acceptedStatuses: '200-299' }, callback]).includes(statusIssue));
+    for (const acceptedStatuses of ['all', '200-299,409', '301-399']) {
+        assert.ok(issues([{ ...send, acceptedStatuses }, callback]).includes(statusIssue));
+        assert.ok(!issues([{ ...send, sendWaitCallback: false, acceptedStatuses }]).includes(statusIssue));
+    }
+});

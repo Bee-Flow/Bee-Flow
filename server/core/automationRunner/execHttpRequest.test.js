@@ -251,6 +251,7 @@ test('activation and execution reject invalid settings before sending requests',
     const { validateDefinition } = require('../../automation/validate');
     for (const settings of [
         { acceptedStatuses: '299-200' }, { acceptedStatuses: '200,not-a-code' },
+        { method: 'POST', sendWaitCallback: true, acceptedStatuses: '200-299,409' },
         { httpPagination: { ...nextUrl, maxPages: 101 } }, { httpPagination: { mode: 'cursor' } },
         ...[{ method: 'POST' }, { parseResponse: 'never' }, { askOnce: true }, { blockPrivateTargets: false }]
             .map(extra => ({ ...extra, httpPagination: nextUrl })),
@@ -959,6 +960,8 @@ test('the callback delivery credential stays private even when the recipient ech
     assert.equal(headers['X-BeeFlow-Callback-Url'], 'https://bee.example.test/api/automation/waits/private-test/callback');
     assert.deepStrictEqual(receipt.output, { status: 201, ok: true, headers: {}, body: null });
     await assert.rejects(savedWait(wait, ctx, 'live'), error => error instanceof DurableWaitRequired && error.tokenHash === callbackHash(token));
+    safeFetchImpl = async () => fakeResponse({ status: 409, body: '{}' });
+    await assert.rejects(execHttpRequest({ ...destination, acceptedStatuses: '200-299' }, ctx, state, 'live'), { errorClass: 'http_status' });
     safeFetchImpl = async () => { throw new Error('Echo ' + token); };
     await assert.rejects(execHttpRequest(destination, ctx, state, 'live'), error => !error.message.includes(token));
     assert.ok(!JSON.stringify([ctx, state, receipt, log.mock.calls.map(c => c.arguments)]).includes(token));

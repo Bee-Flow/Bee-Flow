@@ -887,7 +887,9 @@ waiting. The automation resumes on the server independently of the app.
 For example, a signing service can call back when a contract is ready. Set
 **Call a web service** to POST to a fixed HTTPS address you trust. Connect its
 single success path directly to the callback wait and select **Send the next
-wait’s callback URL and token**. Configure Bee Flow's public HTTPS address on
+wait’s callback URL and token**. This sets **Successful HTTP responses** to
+**Only 2xx responses**. Each delivery sends a fresh POST, and a response such
+as 409 fails the step. Configure Bee Flow's public HTTPS address on
 the server first. The service receives `X-BeeFlow-Callback-Url` and
 `X-BeeFlow-Callback-Token`. Bee Flow keeps only the HTTP status of this
 request and refuses redirects. The service should finish that request before

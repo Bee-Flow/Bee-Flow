@@ -16,12 +16,19 @@ interface Pagination {
     maxPages?: number;
 }
 type Fields = { page: Pagination; change: (updates: Partial<Pagination>) => void };
-const DEFAULT_STATUSES = '200-299';
+export const DEFAULT_STATUSES = '200-299';
 const HELP = 'text-[11px] text-[var(--text-secondary)]';
 
 function ResponsePolicy({ draft, set }: Props) {
     const { t } = useTranslation();
     const [editing, setEditing] = useState(false);
+    if (draft.sendWaitCallback === true) {
+        return <FormRow label={t('automation_actions.http.status', 'Successful HTTP responses')}>
+            <select className={inputClass()} disabled value={DEFAULT_STATUSES}>
+                <option value={DEFAULT_STATUSES}>{t('automation_actions.http.default', 'Only 2xx responses')}</option>
+            </select>
+        </FormRow>;
+    }
     const spec = draft.acceptedStatuses ?? (draft.httpPagination ? DEFAULT_STATUSES : null);
     const mode = editing ? 'custom' : statusMode(spec);
     function choose(next: string) {
@@ -103,7 +110,7 @@ function PageFields({ page, change }: Fields) {
 }
 
 function canPage(draft: FormRecord) {
-    return (draft.method || 'GET').toUpperCase() === 'GET' && draft.parseResponse !== 'never'
+    return !draft.sendWaitCallback && (draft.method || 'GET').toUpperCase() === 'GET' && draft.parseResponse !== 'never'
         && draft.blockPrivateTargets !== false && !draft.cacheInto && !draft.askOnce;
 }
 
@@ -117,7 +124,7 @@ export function HttpResponseOptions({ draft, set }: Props) {
         set('httpPagination', { mode, itemsPath: page?.itemsPath, maxPages: page?.maxPages });
     }
     return <>
-        <ResponsePolicy draft={draft} set={set} />
+        <ResponsePolicy key={draft.sendWaitCallback ? 'callback' : 'regular'} draft={draft} set={set} />
         <FormRow label={t('automation_actions.pages.label', 'Pagination')}>
             <select className={inputClass()} value={page?.mode || 'off'} onChange={e => choose(e.target.value)} disabled={!page && !allowed}>
                 <option value="off">{t('automation_actions.pages.off', 'Single request')}</option>

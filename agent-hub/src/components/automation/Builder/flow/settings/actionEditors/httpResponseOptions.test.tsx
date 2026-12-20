@@ -48,6 +48,49 @@ describe('HTTP options', () => {
         expect(saved().acceptedStatuses).toBe('all');
     });
 
+    it('locks callback delivery to 2xx without changing ordinary POST response controls', async () => {
+        const { user, saved } = setup({ method: 'POST', acceptedStatuses: '200-299,409' }, true);
+        const callback = screen.getByRole('checkbox', { name: /Send the next wait/ });
+        expect(saved().acceptedStatuses).toBe('200-299,409');
+        await user.click(callback);
+        expect(saved()).toMatchObject({ sendWaitCallback: true, acceptedStatuses: '200-299' });
+        const policy = select('Successful HTTP responses');
+        expect(policy.value).toBe('200-299');
+        expect(policy.disabled).toBe(true);
+        expect(screen.queryByRole('option', { name: 'Every status' })).toBeNull();
+        expect(screen.queryByRole('combobox', { name: 'Response' })).toBeNull();
+        expect(screen.queryByRole('combobox', { name: 'Retry policy' })).toBeNull();
+        const reuse = screen.getByRole('checkbox', { name: /Ask this service only once/ }) as HTMLInputElement;
+        expect(reuse.disabled).toBe(true);
+        await user.click(callback);
+        expect(saved()).not.toHaveProperty('sendWaitCallback');
+        expect(select('Response').disabled).toBe(false);
+        expect(reuse.disabled).toBe(false);
+        await user.selectOptions(select('Successful HTTP responses'), 'all');
+        expect(saved().acceptedStatuses).toBe('all');
+    });
+
+    it('lets an author remove a saved table cache when callback delivery bypasses it', async () => {
+        const { user, saved } = setup({
+            method: 'POST', sendWaitCallback: true, acceptedStatuses: '200-299', cacheInto: { datatableId: 'old', maxAgeDays: 30 },
+        }, true);
+        const cache = screen.getByRole('checkbox', { name: /Remember answers in a table/ }) as HTMLInputElement;
+        expect(cache.checked).toBe(true);
+        expect(screen.queryByRole('combobox', { name: /Which table/ })).toBeNull();
+        await user.click(cache);
+        expect(cache.disabled).toBe(true);
+        expect(saved()).not.toHaveProperty('cacheInto');
+    });
+
+    it('repairs an incompatible saved callback explicitly', async () => {
+        const { user, saved } = setup({ method: 'POST', acceptedStatuses: 'all', sendWaitCallback: true }, true);
+        expect(saved().acceptedStatuses).toBe('all');
+        const apply = screen.getByRole('button', { name: /Apply the required 2xx/ });
+        await user.click(apply);
+        expect(saved()).toMatchObject({ sendWaitCallback: true, acceptedStatuses: '200-299' });
+        expect(screen.queryByRole('button', { name: /Apply the required 2xx/ })).toBeNull();
+    });
+
     it('disables automatic write retries when selecting a response policy', async () => {
         const { user } = setup({ method: 'POST' }, true);
         expect(select('Retry policy').value).toBe('inherit');
