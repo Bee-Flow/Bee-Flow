@@ -1,7 +1,7 @@
 /**
  * Where a node's lines leave and arrive — the handles each web node component
  * draws (StepNodeBase's `sourceHandles`, ConditionNode, GuardNode, SwitchNode,
- * LoopNode, LoopItemNode), with their positions down the card's right edge.
+ * LoopNode, ParallelNode, LoopItemNode), with their positions down the card's right edge.
  *
  * Two ports share the card's height at a third and two thirds; three or more
  * sit on their own 22px rows, which is what the card grew for
@@ -13,7 +13,7 @@
  * with — `branchFromHandle`'s input — so a loop's "Done" wires a plain edge.
  */
 
-import { cardHeightForPorts, isTerminalStep, PORT_PAD, PORT_PITCH, type AnyNode } from '@/features/flow-editor/model';
+import { cardHeightForPorts, hasParallelErrorPort, isTerminalStep, PORT_PAD, PORT_PITCH, type AnyNode } from '@/features/flow-editor/model';
 import { branchPorts, type LaneTone, type RowText } from '@/features/flow-editor/model/outline';
 
 import { CONTAINER_HEADER } from './inlineLoops';
@@ -33,7 +33,7 @@ export const OUT = 'out';
 
 type Unplaced = Omit<PortSpec, 'dy'>;
 
-const LOOP_PORTS: readonly Unplaced[] = [
+const GROUP_PORTS: readonly Unplaced[] = [
     { id: 'done', wire: null, text: { key: 'automations.canvas.loop_port_done', fallback: 'Done' }, tone: 'then' },
     { id: 'on_error', wire: 'on_error', text: { key: 'automations.canvas.loop_port_on_error', fallback: 'On error' }, tone: 'error' },
 ];
@@ -47,7 +47,7 @@ const APPROVAL_PORTS: readonly Unplaced[] = [
 
 function unplacedPorts(node: AnyNode): Unplaced[] {
     if (node.type === 'note' || isTerminalStep(node)) return [];
-    if (node.type === 'loop') return [...LOOP_PORTS];
+    if (node.type === 'loop' || hasParallelErrorPort(node)) return [...GROUP_PORTS];
     if (node.type === 'approval') return [...APPROVAL_PORTS];
     const named = branchPorts(node);
     if (named.length > 0) return named.map((p) => ({ id: p.handle, wire: p.handle, text: p.text, tone: p.tone }));

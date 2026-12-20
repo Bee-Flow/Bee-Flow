@@ -1,5 +1,6 @@
 import type { FlowDefinition } from '@/features/flow-editor/model';
-import { branchy, clone, FIXTURES, loopy, switchy } from '@/features/flow-editor/model/testing/fixtures';
+import { insertStep } from '@/features/flow-editor/model/outline';
+import { branchy, clone, FIXTURES, loopy, parallelFlow, switchy } from '@/features/flow-editor/model/testing/fixtures';
 
 import { moveNode } from './moves';
 import { buildScene, ENTRY_H, NOTE_SIZE } from './scene';
@@ -49,6 +50,38 @@ describe('the scene of an automation', () => {
         expect(scene.adds.some((a) => a.owner === 'dflt')).toBe(false);
         // The coloured edge keeps its colour.
         expect(scene.edges.find((e) => e.to === 'br')?.defColor).toBe('amber');
+    });
+
+    it.each([{ failOnAnyBranchError: true }, { joinMode: 'firstSuccess' }])(
+        'connects the group’s error handler separately from its continuation for %j', (policy) => {
+            const def = parallelFlow(policy);
+            const open = buildScene(def);
+            const buttons = open.adds.filter((a) => a.owner === 'par');
+            expect(buttons.map((a) => a.target)).toEqual([
+                { kind: 'after', sourceId: 'par', handle: null },
+                { kind: 'after', sourceId: 'par', handle: 'on_error' },
+            ]);
+            const [done, error] = buttons;
+            if (!done || !error) throw new Error('Missing parallel branch controls');
+            expect(error.y - done.y).toBeGreaterThanOrEqual(52);
+            const success = insertStep(def, done.target, { kind: 'set' });
+            const recovery = insertStep(success.definition, error.target, { kind: 'notification' });
+            const wired = buildScene(recovery.definition);
+            expect(wired.adds.filter((a) => a.owner === 'par')).toEqual([]);
+            expect(wired.edges.find((e) => e.to === success.addedId)).toMatchObject({ sourcePort: 'done', defLabel: null });
+            expect(wired.edges.find((e) => e.to === recovery.addedId)).toMatchObject({
+                sourcePort: 'on_error', labelledAtPort: true, defLabel: 'on_error',
+                insert: { kind: 'splice', identity: { label: 'on_error' } },
+            });
+            const [a, b] = [wired.byKey.get(success.addedId ?? ''), wired.byKey.get(recovery.addedId ?? '')];
+            expect(b?.y).toBeGreaterThanOrEqual((a?.y ?? 0) + (a?.height ?? 0));
+        },
+    );
+
+    it('keeps a single output for groups that collect partial results', () => {
+        const scene = buildScene(parallelFlow({ joinMode: 'all', failOnAnyBranchError: false }));
+        expect(scene.byKey.get('par')?.ports.map((p) => p.id)).toEqual(['out']);
+        expect(scene.adds.map((a) => a.target)).toEqual([{ kind: 'after', sourceId: 'par', handle: null }]);
     });
 
     it('draws a closed loop as a card with its two ports', () => {

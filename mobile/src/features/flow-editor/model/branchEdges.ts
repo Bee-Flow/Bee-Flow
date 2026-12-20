@@ -27,6 +27,13 @@ export const PORT = Object.freeze({
     defaultCaseLabel: 'case:default',
 } as const);
 
+/* The runner can fail a group when all candidate reads fail, or when
+ * any branch fails under the strict policy. A partial-results group has
+ * only the plain continuation, including older imported definitions. */
+export function hasParallelErrorPort(step?: { type?: string; joinMode?: unknown; failOnAnyBranchError?: unknown }): boolean {
+    return step?.type === 'parallel' && (step.joinMode === 'firstSuccess' || !!step.failOnAnyBranchError);
+}
+
 /**
  * A port name → the edge branch fields the runtime routes on: `then`/`else`
  * for a condition, `case:<name>` (incl. `case:default`) for a switch,

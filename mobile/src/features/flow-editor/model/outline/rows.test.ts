@@ -1,5 +1,5 @@
 import type { FlowDefinition } from '@/features/flow-editor/model';
-import { branchy, chain, FIXTURES, loopy, multi, switchy } from '@/features/flow-editor/model/testing/fixtures';
+import { branchy, chain, FIXTURES, loopy, multi, parallelFlow, switchy } from '@/features/flow-editor/model/testing/fixtures';
 
 import { buildOutlineRows, groupKey } from './rows';
 import type { OutlineRow, RowText } from './types';
@@ -114,6 +114,21 @@ describe('buildOutlineRows', () => {
             expect(new Set(keys).size).toBe(keys.length);
         }
     });
+
+    it.each([{ failOnAnyBranchError: true }, { joinMode: 'firstSuccess' }])(
+        'offers both outputs and keeps their common continuation unique for %j', (policy) => {
+            const def = parallelFlow(policy);
+            expect(lines(buildOutlineRows(def)).slice(-4)).toEqual([
+                '  L Done', '  + after par (end)', '  L On error', '  + after par:on_error (end)',
+            ]);
+            def.steps.push({ id: 'tail', type: 'set' });
+            def.edges.push({ from: 'par', to: 'tail' }, { from: 'par', to: 'tail', label: 'on_error' });
+            expect(lines(buildOutlineRows(def)).slice(-6)).toEqual([
+                '  L Done', '  + on par>tail (end)', '  L On error', '  + on par>tail:on_error (end)',
+                'S tail', '+ after tail (end)',
+            ]);
+        },
+    );
 
     it('draws each parallel branch as its own group', () => {
         const def: FlowDefinition = {

@@ -16,9 +16,12 @@ import type { Rect } from './viewport';
 export function AddSpotButton({ spot, frame }: { spot: AddSpot; frame: Rect }) {
     const styles = useThemedStyles(makeCanvasStyles);
     const t = useTranslation();
+    const add = t('automations.ribbon.search_label', 'Add a step');
+    const onError = spot.target.kind === 'after' && spot.target.handle === 'on_error';
+    const label = onError ? `${add} · ${t('automations.canvas.loop_port_on_error', 'On error')}` : add;
     return (
         <View style={[styles.abs, dotAt(frame, spot.x, spot.y, PLUS)]}>
-            <PlusButton target={spot.target} label={t('automations.ribbon.search_label', 'Add a step')} testID={`canvas-${spot.key}`} />
+            <PlusButton target={spot.target} label={label} testID={`canvas-${spot.key}`} />
         </View>
     );
 }

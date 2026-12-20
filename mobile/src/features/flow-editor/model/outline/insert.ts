@@ -15,7 +15,7 @@
  */
 
 import {
-    addedNodeId, applyAddNode, buildStepFromPayload, isRouteStep, routePorts, seedPositions, spliceStepIntoEdge, uniqueStepId,
+    addedNodeId, applyAddNode, buildStepFromPayload, DEFAULT_DIMS, DEFAULT_SPACING, isRouteStep, routePorts, seedPositions, spliceStepIntoEdge, uniqueStepId,
     type AnyNode, type FlowDefinition, type FlowStep, type Position, type StepPayload,
 } from '..';
 import { allIds, childAddress, inlineList, updateAtAddress, withInlineList } from './nested';
@@ -43,7 +43,11 @@ export function positionFor(def: FlowDefinition, target: AddTarget): Position | 
     const src = target.kind === 'after' || target.kind === 'splice' ? nodeById(def, target.sourceId)?.position : null;
     const dst = target.kind === 'splice' ? nodeById(def, target.targetId)?.position : null;
     if (src && dst) return { x: Math.round((src.x + dst.x) / 2), y: Math.round((src.y + dst.y) / 2) + 60 };
-    if (src) return { x: src.x + NEXT_X, y: src.y };
+    if (src) {
+        // A recovery step must not land on top of the ordinary continuation.
+        const lower = target.kind === 'after' && target.handle === 'on_error';
+        return { x: src.x + NEXT_X, y: lower ? src.y + DEFAULT_DIMS.height + DEFAULT_SPACING.nodesep : src.y };
+    }
     const placed = [def.trigger, ...def.steps].filter((n) => n?.position && Number.isFinite(n.position.x));
     const rightmost = placed.reduce<Position | null>((acc, n) => (!acc || (n?.position?.x ?? 0) > acc.x ? (n?.position as Position) : acc), null);
     return rightmost ? { x: rightmost.x + NEXT_X, y: rightmost.y } : null;

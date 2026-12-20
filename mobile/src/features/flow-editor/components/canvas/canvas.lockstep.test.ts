@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { FlowDefinition, FlowStep } from '@/features/flow-editor/model';
-import { clone, FIXTURES, templateDefinitions } from '@/features/flow-editor/model/testing/fixtures';
+import { clone, FIXTURES, parallelFlow, templateDefinitions } from '@/features/flow-editor/model/testing/fixtures';
 
 import * as colors from './edgeColors';
 import { classifyEdges } from './edgeModel';
@@ -77,7 +77,19 @@ const approvalExpired: FlowDefinition = {
     edges: [...approvalBranch.edges, { from: 'ap', to: 'late', label: 'on_expired' }],
 };
 
-const CASES = Object.entries({ ...FIXTURES, ...TEMPLATES, nested, approvalBranch, approvalExpired }).map(([name, def]) => [name, clone(def)] as [string, FlowDefinition]);
+function grouped(settings: Partial<FlowStep>) {
+    const def = parallelFlow(settings);
+    def.steps.push({ id: 'done', type: 'set' }, { id: 'recover', type: 'notification' });
+    def.edges.push({ from: 'par', to: 'done' }, { from: 'par', to: 'recover', label: 'on_error' });
+    return def;
+}
+
+const CASES = Object.entries({
+    ...FIXTURES, ...TEMPLATES, nested, approvalBranch, approvalExpired,
+    strict: grouped({ failOnAnyBranchError: true }),
+    firstRead: grouped({ joinMode: 'firstSuccess' }),
+    partial: grouped({ failOnAnyBranchError: false }),
+}).map(([name, def]) => [name, clone(def)] as [string, FlowDefinition]);
 const EXPANSIONS: Record<string, string[]> = { loopy: ['loop_1'], nested: ['outer', 'outer/inner', 'empty'] };
 
 describe('the edge model', () => {

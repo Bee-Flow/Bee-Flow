@@ -29,6 +29,16 @@ export const chain: FlowDefinition = {
     edges: [{ from: 'trg', to: 'c0' }, ...Array.from({ length: 11 }, (_, i) => ({ from: `c${i}`, to: `c${i + 1}` }))],
 };
 
+/* A fresh parallel group, with two independently editable read branches. */
+export function parallelFlow(settings: Partial<FlowStep> = {}): FlowDefinition {
+    const branches = ['left', 'right'].map((id) => [{ id, type: 'http_request', method: 'GET', url: `https://example.test/${id}` }]);
+    return {
+        trigger: { id: 'trg', type: 'trigger', kind: 'manual' },
+        steps: [{ id: 'par', type: 'parallel', branches, ...settings }],
+        edges: [{ from: 'trg', to: 'par' }],
+    };
+}
+
 const json = DEFINITIONS as unknown as Record<string, FlowDefinition>;
 
 /** Every hand-made fixture, by name. */
