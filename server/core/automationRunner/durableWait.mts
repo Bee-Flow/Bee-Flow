@@ -34,17 +34,23 @@ function requireMainFlow(ctx: Context, step: { forEach?: unknown }) {
     }
 }
 
-export async function callbackHeaders(step: { id: string; forEach?: unknown; url?: string }, ctx: Context, request: {
-    method: string; sendUrl: string; headers: Record<string, unknown>;
-}, update: typeof import('../../stores/automationStore.js').updateRun) {
+type CallbackRequest = { method: string; sendUrl: string; headers: Record<string, unknown> };
+
+function callbackBase(url: string | undefined, request: CallbackRequest) {
+    const base = resolvePublicBaseUrl();
+    if (!base.startsWith('https://')) throw new Error('Set the public HTTPS address of Bee Flow before sending callback credentials.');
+    if (request.method !== 'POST' || !url?.startsWith('https://') || url.includes('{{') || new URL(request.sendUrl).origin !== new URL(url).origin) {
+        throw new Error('A callback credential needs a POST request to a fixed HTTPS address.');
+    }
+    return base;
+}
+
+export async function callbackHeaders(step: { id: string; forEach?: unknown; url?: string }, ctx: Context,
+    request: CallbackRequest, update: typeof import('../../stores/automationStore.js').updateRun) {
     requireMainFlow(ctx, step);
     const stepId = callbackTarget(ctx.definition || {}, step.id);
     if (!stepId || !ctx.runId || !ctx.tokenVault) throw new Error('Add one external callback wait directly after this request.');
-    const base = resolvePublicBaseUrl();
-    if (!base.startsWith('https://')) throw new Error('Set the public HTTPS address of Bee Flow before sending callback credentials.');
-    if (request.method !== 'POST' || !step.url?.startsWith('https://') || step.url.includes('{{') || new URL(request.sendUrl).origin !== new URL(step.url).origin) {
-        throw new Error('A callback credential needs a POST request to a fixed HTTPS address.');
-    }
+    const base = callbackBase(step.url, request);
     const previous = callbacks.get(ctx.tokenVault);
     if (previous && previous.stepId !== stepId) throw new Error('Send only one callback credential per run leg.');
     const entry = previous || { stepId, token: mintCallbackToken() };
