@@ -7,7 +7,9 @@ const real = process.env.REQUIRE_POSTGRES === '1';
 const local = real ? null : require('../../testUtils/pglitePool').usePglitePool();
 const { pool, initDB } = require('./core');
 const { createRun, updateRun } = require('./runs');
-const { incidentOptions, setIncidentHandler, claimIncidents } = require('./incidents');
+const { incidentOptions, setIncidentHandler, claimIncidents, finalizeExpiredIncidents } = require('./incidents');
+const { reapExpiredApprovals } = require('./automations');
+const { continueOnExpiredBranches } = require('../../core/automationRunner/approvalExpiry.mts');
 const { dispatchIncident } = require('../../core/automationRunner/scheduler/incidents');
 
 before(initDB);
@@ -136,4 +138,60 @@ test('two replicas and a delayed worker admit exactly one incident run', { skip:
     assert.deepEqual(all.map(Boolean).sort(), [false, false, true]);
     assert.equal(all[0], null);
     assert.deepEqual(await claimIncidents(1), []);
+});
+
+async function expireApproval(link) {
+    const run = await createRun({ userId: link.owner, automationId: link.source, triggerKind: 'manual', version: 1 });
+    await pool.query(`UPDATE automation_runs SET status = 'awaiting_approval', awaiting_step_id = 'review',
+        awaiting_step_expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, [run.id]);
+    const expired = (await reapExpiredApprovals()).filter(r => r.id === run.id);
+    assert.equal(expired.length, 1);
+    return expired;
+}
+
+test('a concurrent poll cannot notify about an approval while its expired branch starts', async t => {
+    const link = await pair(t);
+    const expired = await expireApproval(link);
+    const [{ id }] = expired;
+    let during, child;
+    const closed = await continueOnExpiredBranches(expired, {
+        getRun: async () => ({ id }),
+        automationToResume: async () => ({ definition: { edges: [{ from: 'review', label: 'on_expired', to: 'late' }] } }),
+        resumeFromStep: async () => {
+            during = await claimIncidents(1);
+            child = await createRun({ userId: link.owner, automationId: link.source, triggerKind: 'manual', version: 1,
+                parentRunId: id, rootRunId: id });
+            return child;
+        },
+        updateRun: async () => { throw new Error('Parent update unavailable'); },
+        closeAwaitingStepRow: async () => {},
+        expireApprovalsOf: async () => {},
+        log: { warn() {}, error() {} },
+    });
+    assert.deepEqual(during, []);
+    assert.deepEqual(closed, []);
+    await pool.query(`UPDATE automation_runs SET incident_deferred_until = NOW() - INTERVAL '1 second' WHERE id = $1`, [id]);
+    assert.deepEqual(await claimIncidents(1), []);
+    await updateRun(child.id, { status: 'error', finishedAt: new Date().toISOString() });
+    const [job] = await claimIncidents(1);
+    assert.equal(job.rootRunId, id);
+    assert.equal(job.lease.id, child.id);
+    assert.ok(await createRun(request(job)));
+    assert.deepEqual(await claimIncidents(1), []);
+});
+
+test('a terminal approval expiry can be reported immediately, or after a lost reaper lease', async t => {
+    const link = await pair(t);
+    for (const crashed of [false, true]) {
+        const [{ id }] = await expireApproval(link);
+        assert.deepEqual(await claimIncidents(1), []);
+        if (crashed) {
+            await pool.query(`UPDATE automation_runs SET incident_deferred_until = NOW() - INTERVAL '1 second' WHERE id = $1`, [id]);
+        } else {
+            await finalizeExpiredIncidents([id]);
+        }
+        const [job] = await claimIncidents(1);
+        assert.equal(job.lease.id, id);
+        assert.ok(await createRun(request(job)));
+    }
 });

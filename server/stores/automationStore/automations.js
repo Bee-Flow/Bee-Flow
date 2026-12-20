@@ -414,6 +414,9 @@ async function reapExpiredApprovals() {
         `UPDATE automation_runs r
             SET status = 'error',
                 error_class = 'ApprovalExpired',
+                -- This worker still has to decide whether on_expired will
+                -- continue the journey. Recover a lost worker after an hour.
+                incident_deferred_until = NOW() + INTERVAL '1 hour',
                 error = COALESCE(error, 'Approval was not granted before the deadline'),
                 summary = 'Approval expired — no decision was made before the deadline.',
                 finished_at = NOW(),

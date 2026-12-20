@@ -67,11 +67,29 @@ async function setIncidentHandler(id, owner, target) {
     });
 }
 
+/**
+ * Release the reaper's provisional errors only once it knows there is
+ * no continuation. A child in this journey is conclusive even if the
+ * best-effort update of the parent's status failed.
+ * @param {string[]} ids
+ */
+async function finalizeExpiredIncidents(ids) {
+    if (!ids.length) return;
+    await initDB();
+    await pool.query(`UPDATE automation_runs SET incident_deferred_until = NULL
+         WHERE id = ANY($1::text[]) AND status = 'error' AND error_class = 'ApprovalExpired'`, [ids]);
+}
+
 // A failed continuation is attributed to the very first run. A retry has
 // its own journey but a parent. An incident, even after a pause or retry,
 // cannot create a chain of incident runs.
 const failed = `f.automation_id = s.id AND f.user_id = s.user_id
     AND f.status = 'error' AND f.mode = 'live' AND f.is_test IS NOT TRUE AND f.incident_handled_at IS NULL
+    AND (f.incident_deferred_until IS NULL OR f.incident_deferred_until <= NOW())
+    AND (f.error_class IS DISTINCT FROM 'ApprovalExpired' OR NOT EXISTS (
+        SELECT 1 FROM automation_runs child WHERE child.parent_run_id = f.id
+          AND child.root_run_id = h.id AND child.automation_id = f.automation_id AND child.user_id = f.user_id
+    ))
     AND f.finished_at >= i.enabled_at AND f.finished_at > NOW() - INTERVAL '24 hours'
     AND COALESCE(f.run_profile->>'kind', 'production') = 'production'
     AND h.automation_id = s.id AND h.user_id = s.user_id AND h.parent_run_id IS NULL
@@ -137,4 +155,4 @@ async function consumeIncident(client, lease, args) {
     return true;
 }
 
-module.exports = { incidentOptions, setIncidentHandler, claimIncidents, consumeIncident };
+module.exports = { incidentOptions, setIncidentHandler, claimIncidents, consumeIncident, finalizeExpiredIncidents };

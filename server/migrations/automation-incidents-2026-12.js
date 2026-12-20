@@ -19,6 +19,7 @@ async function up() {
         );
         CREATE INDEX IF NOT EXISTS idx_automation_incident_target ON automation_incident_routes(target_id);
         ALTER TABLE automation_runs ADD COLUMN IF NOT EXISTS incident_handled_at TIMESTAMPTZ;
+        ALTER TABLE automation_runs ADD COLUMN IF NOT EXISTS incident_deferred_until TIMESTAMPTZ;
         CREATE INDEX IF NOT EXISTS idx_automation_incident_pending
             ON automation_runs (automation_id, finished_at, id)
          WHERE status = 'error' AND mode = 'live' AND is_test IS NOT TRUE AND incident_handled_at IS NULL;
