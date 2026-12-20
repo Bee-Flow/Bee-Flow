@@ -89,6 +89,17 @@ describe('BuilderShell — state races', () => {
         authFetch.mockReset();
         authFetch.mockImplementation((url, opts = {}) => {
             const method = opts.method || 'GET';
+            if (url === '/api/automation/' && method === 'POST') {
+                const body = JSON.parse(opts.body);
+                writes.push({ method, url, body });
+                if (!body.definition) return Promise.resolve(json({ code: 'invalid_request' }, { ok: false, status: 400 }));
+                row = { ...row, ...body, draftRevision: 'rev-first' };
+                return Promise.resolve(json({ automation: { ...row } }));
+            }
+            if (url === '/api/automation/a1/steps/s1/run' && method === 'POST') {
+                writes.push({ method, url, body: JSON.parse(opts.body) });
+                return Promise.resolve(json({ run: { id: 'r1', status: 'success' }, steps: [{ stepId: 's1', status: 'success' }] }));
+            }
             if (url === '/api/automation/a1' && method === 'GET') return Promise.resolve(json({ automation: { ...row } }));
             if (url === '/api/automation/a1' && method === 'PUT') {
                 const body = JSON.parse(opts.body);
@@ -145,6 +156,29 @@ describe('BuilderShell — state races', () => {
         expect(lastPutDefinition().notificationSettings).toEqual({ onSuccess: true });
         expect(row.definition.notificationSettings).toEqual({ onSuccess: true });
         expect(row.definition.steps.map(s => s.id)).toEqual(['s1', 's2']);
+    });
+
+    it('creates a valid named draft once when the first edit is a rename', async () => {
+        render(<BuilderShell automationId={null} onBack={() => {}} user={{ id: 'u1' }} />);
+        await waitFor(() => expect(header).toBeTruthy());
+        await act(async () => { await header.onRename('Payments'); });
+        expect(writes).toEqual([{ method: 'POST', url: '/api/automation/', body: {
+            title: 'Payments',
+            definition: { schemaVersion: 1, trigger: { id: 'trg', type: 'trigger', kind: 'manual', output: {} }, steps: [], edges: [], vars: {} },
+        } }]);
+        expect(header.savingState).toBe('saved');
+        expect(buildTab.rootDef).toEqual(row.definition);
+    });
+
+    it('executes a fresh draft on the first click before the canvas debounce', async () => {
+        render(<BuilderShell automationId={null} onBack={() => {}} user={{ id: 'u1' }} />);
+        await waitFor(() => expect(buildTab).toBeTruthy());
+        act(() => { buildTab.onVisualEditRoot(D0()); });
+        await act(async () => { await buildTab.onExecuteStep('s1'); });
+        expect(writes.filter(w => w.method === 'POST').map(w => w.url)).toEqual([
+            '/api/automation/', '/api/automation/a1/steps/s1/run',
+        ]);
+        expect(writes.at(-1).body.expectedRevision).toBe('rev-first');
     });
 
     it('does not adopt the server definition on a title-only rename', async () => {

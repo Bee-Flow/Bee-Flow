@@ -23,6 +23,17 @@ export interface AutomationDraftOptions {
     trigger?: Record<string, unknown> | null;
 }
 
+/** Manual-start graph shared by the New menu and the builder's first save. */
+export function emptyAutomationDefinition() {
+    return {
+        schemaVersion: 1,
+        trigger: { id: 'trg', type: 'trigger', kind: 'manual', output: {} },
+        steps: [],
+        edges: [],
+        vars: {},
+    };
+}
+
 // A fresh automation row: the same body BuilderShell.ensureAutomationCreated
 // posts on first save (title + a manual-trigger graph shaped like the
 // server's emptyDefinition), so the builder opens on a document it already
@@ -36,13 +47,7 @@ export async function createAutomationDraft(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             title: title || t('studio.new.untitled_automation', 'Untitled automation'),
-            definition: {
-                schemaVersion: 1,
-                trigger: trigger || { id: 'trg', type: 'trigger', kind: 'manual', output: {} },
-                steps: [],
-                edges: [],
-                vars: {},
-            },
+            definition: { ...emptyAutomationDefinition(), ...(trigger ? { trigger } : {}) },
         }),
     });
     if (!res.ok) throw new Error(await res.text().catch(() => `HTTP ${res.status}`));

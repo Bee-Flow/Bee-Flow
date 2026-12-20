@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useLayoutEffect } from 'react';
 import { deepEqual } from '@/utils/deepEqual';
+import { emptyAutomationDefinition } from '@/api/queries/automation/createDraft';
 import type { MutableRefObject } from 'react';
 import { setScopedGraph } from './flow/flowletScope';
 import { normalizeDefinitionShape } from './flow/normalizeDefinition';
@@ -24,6 +25,10 @@ export function makeBlockSkeleton() {
         steps: [{ id: 'out', type: 'layer_output', fields: {} }],
         edges: [],
     };
+}
+
+function firstTitle(title: string | null | undefined, requested: string | undefined, isStep: boolean) {
+    return requested || title || (isStep ? 'Untitled Step' : 'Untitled automation');
 }
 
 export interface UseAutomationPersistenceOptions {
@@ -144,16 +149,16 @@ export default function useAutomationPersistence({
      * with two stub automations from a flurry of clicks.
      */
     const createInflightRef = useRef<Promise<string | undefined> | null>(null);
-    const ensureAutomationCreated = useCallback(async (defForCreate?: FlowDefinition | null) => {
+    const ensureAutomationCreated = useCallback(async (defForCreate?: FlowDefinition | null, requestedTitle?: string) => {
         const existing = state.automationId || currentRow.current?.id || serverAutomation?.id;
         if (existing) return existing;
         if (createInflightRef.current) return createInflightRef.current;
         const body = {
             // The builder recognises this sentinel and proposes a name on first use.
             // Translate it at display time, just as we do generated trigger labels.
-            title: serverAutomation?.title || (isStep ? 'Untitled Step' : 'Untitled automation'),
+            title: firstTitle(serverAutomation?.title, requestedTitle, isStep),
             definition: normalizeDefinitionShape(
-                defForCreate || state.draft || serverAutomation?.definition || (isStep ? makeBlockSkeleton() : null),
+                defForCreate || state.draft || serverAutomation?.definition || (isStep ? makeBlockSkeleton() : emptyAutomationDefinition()),
             ),
         };
         createInflightRef.current = (async () => {
