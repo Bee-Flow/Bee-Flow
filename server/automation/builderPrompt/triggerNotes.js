@@ -30,6 +30,10 @@
  */
 /** @type {Readonly<Record<string, TriggerNote>>} */
 const TRIGGER_PROMPT_NOTES = Object.freeze({
+    'sharepoint.list.item.changed': {
+        filters: ['siteId (required)', 'listId (required)'],
+        fields: ['itemId', 'fields', 'eTag', 'webUrl'],
+    },
     'gmail.mail.new': {
         filters: ['from', 'to', 'subjectContains', 'labelIds', 'hasAttachment', 'excludeFromSelf'],
         fields: ['messageId', 'threadId', 'from', 'to', 'subject', 'snippet', 'date', 'labelIds', 'hasAttachment', 'attachments[{attachmentId, filename}]'],
