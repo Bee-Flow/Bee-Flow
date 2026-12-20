@@ -17,11 +17,10 @@
 'use strict';
 
 const log = require('../../telemetry/log');
-const { storeError } = require('../lib/storeError');
 const { stageLockSql } = require('./stages');
 const {
     ACTIVE_STATUSES, IN_FLIGHT_STATUSES, TERMINAL_STATUSES, ADMIT_STATUSES, DEFAULT_LEASE_MS, APPROVAL_REQUEST_GRACE_S, DECISION_STATUS, newDeploymentId, json, leaseMsOf, leaseUntil, mapDeployment, mapStep, busyError,
-    busyRow, byRequestKey,
+    busyRow, byRequestKey, checkStageRevision,
 } = require('./deploymentModel');
 
 /** Admission (exclusive insert) and plain row / history reads. */
@@ -47,7 +46,7 @@ function makeAdmissionReads(db, ready) {
      *
      * @param {{ solutionId: string, stageProjectId: string, stage: 'uat'|'prd', releaseId?: string|null,
      *   releaseSeq?: number|null, fromReleaseId?: string|null, kind: string, status: 'awaiting_approval'|'queued',
-     *   settingsPatch?: object|null, plan: object, planHash: string, stageSettingsVersion: number,
+     *   settingsPatch?: object|null, plan: object, planHash: string, stageSettingsVersion: number, expectedRunAs?: string|null,
      *   requestKey: string, requestedBy: string, approvalId?: string|null, acknowledgements?: any[] }} row
      */
     async function insertDeployment(row) {
@@ -61,13 +60,7 @@ function makeAdmissionReads(db, ready) {
                 await client.query(stageLockSql, [row.stageProjectId]);
                 const replay = await byRequestKey(client, row.stageProjectId, row.requestKey);
                 if (replay) return { ...mapDeployment(replay), replayed: true };
-                // Under the lock detachStage also takes: a stage detached since the
-                // caller read it admits nothing (its project is an ordinary one now).
-                const stage = (await client.query(
-                    'SELECT 1 AS ok FROM solution_stages WHERE project_id = $1 AND solution_id = $2 AND stage = $3',
-                    [row.stageProjectId, row.solutionId, row.stage],
-                )).rows[0];
-                if (!stage) throw storeError(404, 'stage_not_found', 'This stage does not exist.');
+                await checkStageRevision(client, row);
                 const busy = await busyRow(client, row.stageProjectId);
                 if (busy) throw busyError(busy);
                 const r = await client.query(

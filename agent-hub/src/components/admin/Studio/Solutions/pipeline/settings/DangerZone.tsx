@@ -22,6 +22,7 @@ export interface DangerZoneProps {
     solutionName: string;
     stageLabel: string;
     canAct: boolean;
+    allowDetach?: boolean;
     gateOn: boolean;
     busy: boolean;
     error: string | null;
@@ -67,9 +68,10 @@ function DeleteOptions({ deleteData, onDeleteData, gateOn, stageLabel }: { delet
     );
 }
 
-export default function DangerZone({ solutionName, stageLabel, canAct, gateOn, busy, error, result, onSubmit }: DangerZoneProps) {
+export default function DangerZone({ solutionName, stageLabel, canAct, allowDetach = true, gateOn, busy, error, result, onSubmit }: DangerZoneProps) {
     const { t } = useTranslation();
-    const [mode, setMode] = useState<RemoveMode>('detach');
+    const [selected, setMode] = useState<RemoveMode>('detach');
+    const mode = allowDetach ? selected : 'delete';
     const [deleteData, setDeleteData] = useState(false);
     const [typed, setTyped] = useState('');
     const ready = canAct && confirmMatches(typed, solutionName) && !busy;
@@ -88,12 +90,12 @@ export default function DangerZone({ solutionName, stageLabel, canAct, gateOn, b
         <div className="space-y-3" data-testid="settings-danger">
             <fieldset className="space-y-2">
                 <legend className="sr-only">{t('stage_settings.danger_mode', 'What to do with this stage')}</legend>
-                <label className="flex items-start gap-2 text-sm text-[var(--text-primary)]">
+                {allowDetach && <label className="flex items-start gap-2 text-sm text-[var(--text-primary)]">
                     <input type="radio" name="remove-mode" checked={mode === 'detach'} onChange={() => setMode('detach')} data-testid="danger-mode-detach" className="mt-0.5" />
                     <span>{t('stage_settings.danger_detach', 'Detach')}
                         <span className="block text-xs text-[var(--text-tertiary)]">{t('stage_settings.danger_detach_hint', 'The stage becomes an ordinary Solution with everything in it. Nothing is deleted, and it no longer receives deployments.')}</span>
                     </span>
-                </label>
+                </label>}
                 <label className="flex items-start gap-2 text-sm text-[var(--text-primary)]">
                     <input type="radio" name="remove-mode" checked={mode === 'delete'} onChange={() => setMode('delete')} data-testid="danger-mode-delete" className="mt-0.5" />
                     <span>{t('stage_settings.danger_remove', 'Remove')}

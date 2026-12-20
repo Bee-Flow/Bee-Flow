@@ -2872,6 +2872,9 @@
     "GET /api/projects/:id/stages/:stage": {
       "gate": "auth"
     },
+    "GET /api/projects/:id/stages/:stage/identity": {
+      "gate": "auth"
+    },
     "GET /api/projects/:id/stages/:stage/requirements": {
       "gate": "auth"
     },
@@ -6987,6 +6990,9 @@
     "POST /api/projects/:id/stages/:stage/deployments": {
       "gate": "auth"
     },
+    "POST /api/projects/:id/stages/:stage/identity/transfer": {
+      "gate": "auth"
+    },
     "POST /api/projects/:id/stages/:stage/pause": {
       "gate": "auth"
     },
@@ -9397,6 +9403,9 @@
       "gate": "auth"
     },
     "PUT /api/projects/:id/stages/:stage/bindings": {
+      "gate": "auth"
+    },
+    "PUT /api/projects/:id/stages/:stage/identity": {
       "gate": "auth"
     },
     "PUT /api/projects/:id/stages/:stage/variables": {

@@ -358,3 +358,14 @@ test('missingAcknowledgements and errorOf', () => {
     const e = errorOf(Object.assign(new Error('x'), { code: 'plan_stale', expose: true, details: { ref: 'aut_1', why: 'version_changed' } }));
     assert.deepStrictEqual(e, { code: 'plan_stale', message: 'x', ref: 'aut_1', why: 'version_changed' });
 });
+
+test('only the human controller deploys for a stage-bound organisation identity', async () => {
+    const exec = runner([]);
+    const identity = require('../../shared/stagePrincipal.mts').principalFor(STAGE.projectId);
+    await pg.query(`UPDATE solution_stages SET run_as_user_id = $1, identity_policy = $2, identity_controller_id = 'so'
+        WHERE project_id = $3`, [identity, { enabled: true, allowHttp: false, allowWebhooks: false, connectionIds: [] }, STAGE.projectId]);
+    await assert.rejects(exec.admit(admitArgs({ actor: identity })), { code: 'solution_owner_only' });
+    assert.equal((await exec.admit(admitArgs())).deployment.status, 'queued');
+    await pg.query("UPDATE solution_stages SET identity_controller_id='changed' WHERE project_id = $1", [STAGE.projectId]);
+    await assert.rejects(exec.admit(admitArgs()), { code: 'run_as_mismatch' });
+});

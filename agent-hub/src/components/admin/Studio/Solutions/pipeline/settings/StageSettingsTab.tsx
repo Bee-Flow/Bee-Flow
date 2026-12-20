@@ -7,6 +7,7 @@ import DeployDialog from '../DeployDialog';
 import { useStageLabel } from '../StageSwitcher';
 import type { ApiResult, PipelineStage, StageKey } from '@/api/stagesApi';
 import AccessSection from './AccessSection';
+import IdentitySettings from './IdentitySettings';
 import AddressesSection from './AddressesSection';
 import BindingsSection from './BindingsSection';
 import DangerZone from './DangerZone';
@@ -355,6 +356,10 @@ export default function StageSettingsTab({ solutionId, solutionName, stage, stag
             </SettingsBlock>
             <SettingsBlock id="access" title={t('stage_settings.access_title', 'Access and run-as')} description={t('stage_settings.access_intro', 'Access to a stage is its own; a role in Dev grants nothing here.')}>
                 <AccessSection stageProjectId={s.projectId || stageRow?.projectId || ''} stageName={`${solutionName} · ${label}`} role={role} runAs={s.runAs} currentUserId={currentUserId} onLeft={onChanged} />
+                {s.canManageIdentity && lic.hasFeature('blueprint_packaging') && (
+                    <IdentitySettings key={s.projectId} id={solutionId} stage={stage}
+                        onChanged={() => { settings.reload(); reqs.reload(); onChanged(); }} />
+                )}
             </SettingsBlock>
             <SettingsBlock id="parts" title={t('stage_settings.parts_title', 'Parts')} description={t('stage_settings.parts_intro', 'Switch what runs in this stage on or off. What they contain is changed in Dev and deployed.')}>
                 <PartsSection
@@ -378,8 +383,8 @@ export default function StageSettingsTab({ solutionId, solutionName, stage, stag
                     />
                 </SettingsBlock>
             )}
-            <SettingsBlock id="danger" title={t('stage_settings.danger_title', 'Danger zone')} description={t('stage_settings.danger_intro', 'Detach this stage from the Solution, or take it down.')}>
-                <DangerZone solutionName={solutionName} stageLabel={label} canAct={owner || role === 'org_admin'} gateOn={gateOn} busy={!!busy.danger} error={removal.danger.error} result={removal.danger.result} onSubmit={removal.remove} />
+            <SettingsBlock id="danger" title={t('stage_settings.danger_title', 'Danger zone')} description={s.runAs.organization ? t('stage_identity.remove', 'Take down this stage. An organisation identity cannot move to an independent Solution.') : t('stage_settings.danger_intro', 'Detach this stage from the Solution, or take it down.')}>
+                <DangerZone allowDetach={!s.runAs.organization} solutionName={solutionName} stageLabel={label} canAct={owner || role === 'org_admin'} gateOn={gateOn} busy={!!busy.danger} error={removal.danger.error} result={removal.danger.result} onSubmit={removal.remove} />
                 {removal.danger.result === 'detached' && <Button size="sm" variant="secondary" onClick={onChanged} data-testid="danger-done">{t('stage_settings.danger_done', 'Back to the Solution')}</Button>}
             </SettingsBlock>
 

@@ -30,6 +30,7 @@ function mapStage(row) {
         stage: row.stage,
         organizationId: row.organization_id,
         runAsUserId: row.run_as_user_id,
+        ...(row.identity_policy ? { identityPolicy: row.identity_policy, identityControllerId: row.identity_controller_id } : {}),
         enabled: row.enabled === true,
         pausedState: row.paused_state ?? null,
         requiresApproval: row.requires_approval === true,
@@ -313,8 +314,11 @@ function makeStageRemoval(db, { ready, projectStore, valuesMemo }) {
                     { deploymentId: busy.id });
             }
             const gone = (await client.query(
-                'DELETE FROM solution_stages WHERE project_id = $1 RETURNING solution_id, stage', [stageProjectId],
+                'DELETE FROM solution_stages WHERE project_id = $1 RETURNING solution_id, stage, identity_policy', [stageProjectId],
             )).rows[0];
+            // A non-login owner cannot retain an unmanaged copy. Roll the
+            // transaction back and keep the stage available for removal.
+            if (gone?.identity_policy) throw storeError(409, 'stage_identity_attached', 'Remove this stage to retire its organisation identity.');
             const wasStage = await projectStore().detachStage(stageProjectId, { client, actorId });
             if (!gone && !wasStage) throw storeError(404, 'stage_not_found', 'This stage does not exist.');
             await client.query('DELETE FROM solution_bindings WHERE project_id = $1', [stageProjectId]);

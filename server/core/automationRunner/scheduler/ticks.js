@@ -44,10 +44,12 @@ const log = require('../../../telemetry/log');
  * bearer credential is held to): a routine keeps acting with its owner's
  * standing, so a suspended or removed owner's routines stop with them. Then
  * the organisation's entitlement, as before. A lookup failure is a refusal.
- * @param {{ userId: string, organizationId?: string | null }} a
+ * @param {import('../ownerGate.mts').OwnerRef} a
  */
 async function ownerMayRun(a) {
-    return await require('../ownerGate.mts').ownerRefusal(a) === null;
+    const { isStagePrincipal } = require('../../../shared/stagePrincipal.mts');
+    const selected = isStagePrincipal(a.userId) ? { ...a, definition: a.liveDefinition } : a;
+    return await require('../ownerGate.mts').ownerRefusal(selected) === null;
 }
 
 /** Does this claimed row's LIVE schedule (primary, or one extra trigger) skip holidays? */

@@ -15,10 +15,16 @@
  */
 
 import { createRequire } from 'node:module';
+import { isStagePrincipal, type StageRights } from '../../shared/stagePrincipal.mts';
+import { principalIssue } from '../automationModel/principalAccess.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
 export interface OwnerRef {
+    id?: string;
+    projectId?: string | null;
+    definition?: unknown;
+    liveDefinition?: unknown;
     userId: string;
     organizationId?: string | null;
 }
@@ -29,6 +35,8 @@ interface OwnerRow {
 }
 
 export interface OwnerGateDeps {
+    grantFor: (a: OwnerRef) => Promise<StageRights | null>;
+    organizationEntitled: (orgId: string) => Promise<boolean>;
     getUser: (userId: string) => Promise<OwnerRow | null>;
     isActiveAccount: (row: OwnerRow | null) => boolean;
     isMember: (userId: string, orgId: string) => Promise<boolean>;
@@ -37,6 +45,8 @@ export interface OwnerGateDeps {
 
 function defaultDeps(): OwnerGateDeps {
     return {
+        grantFor: a => nodeRequire('../../stores/solutionStageStore.js').principalGrantFor(a),
+        organizationEntitled: orgId => nodeRequire('../entitlements/entitlements.js').hasCapability('automations', { orgId }),
         getUser: (userId) => nodeRequire('../../stores/userStore.js').getUser(userId),
         isActiveAccount: (row) => nodeRequire('../../auth/accountStatusGate.js').isActiveAccount(row),
         isMember: async (id, orgId) => {
@@ -48,10 +58,19 @@ function defaultDeps(): OwnerGateDeps {
     };
 }
 
+async function principalRefusal(a: OwnerRef, d: OwnerGateDeps) {
+    if (!a.id || !a.projectId || !a.organizationId) return 'inactive';
+    const grant = await d.grantFor(a);
+    if (!grant?.enabled) return 'inactive';
+    if (principalIssue(a.definition, grant)) return 'not_entitled';
+    return await d.organizationEntitled(a.organizationId) ? null : 'not_entitled';
+}
+
 /** A refusal reason, or null once the account and its standing have been verified. */
 export async function ownerRefusal(a: OwnerRef, deps: Partial<OwnerGateDeps> = {}): Promise<'inactive' | 'not_entitled' | null> {
     if (!a?.userId) return 'inactive';
     const d = { ...defaultDeps(), ...deps };
+    if (isStagePrincipal(a.userId)) return principalRefusal(a, d);
     const owner = await d.getUser(a.userId);
     if (!owner || !d.isActiveAccount(owner)) return 'inactive';
     const orgId = a.organizationId || owner.organizationId || null;

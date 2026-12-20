@@ -19,7 +19,7 @@ const { HttpError } = require('../../../core/http/errors');
 const log = require('../../../telemetry/log');
 const S = require('./stageSchemas');
 const { stageAuth } = require('../../../projects/stages/stageAuth');
-const { fallback } = require('../../../utils/bestEffort');
+const { runIdentity } = require('../../../projects/stages/executionIdentity');
 
 /**
  * @param {string} name
@@ -477,11 +477,8 @@ function makeStageHandlers(d) {
         const parts = await listParts(d, stage);
         const isOwner = ctx.stageRole === 'owner' || ctx.isSolutionOwner;
         const inbound = await inboundFor(d, req, parts, { includeWebhooks: isOwner });
-        let runAs = { userId: stage.runAsUserId, name: null };
-        try {
-            const user = await d.userStore.getUser(stage.runAsUserId);
-            if (user) runAs = { userId: stage.runAsUserId, name: user.name || user.displayName || user.email || null };
-        } catch (err) { fallback('routes/projects/stages/stageRoutes:getStage', err); /* the id is enough */ }
+        const runAs = await runIdentity(d.userStore, stage);
+        const admin = ctx.isOrgAdmin || (dev.organizationId && await d.isOrgAdminForOrg(req, dev.organizationId) === true);
         res.json({
             stage: stage.stage,
             projectId: stage.projectId,
@@ -491,6 +488,7 @@ function makeStageHandlers(d) {
             paused: !!stage.pausedState,
             newPartsActive: stage.newPartsActive === true,
             runAs,
+            ...(admin ? { canManageIdentity: true, solutionName: dev.name || null } : {}),
             requiresApproval: stage.requiresApproval === true,
             approvalPolicy: stage.approvalPolicy ?? null,
             rollbackNeedsApproval: stage.rollbackNeedsApproval === true,

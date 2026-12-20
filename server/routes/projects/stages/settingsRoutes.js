@@ -327,7 +327,7 @@ function makeSettingsRouter(d, h) {
             const nextPolicy = body.approvalPolicy !== undefined ? body.approvalPolicy : stage.approvalPolicy;
             const nextRollback = body.rollbackNeedsApproval !== undefined ? body.rollbackNeedsApproval : stage.rollbackNeedsApproval;
             if (nextOn) {
-                await d.approvalGate.validatePolicy(nextPolicy, { orgId: stage.organizationId || null, ownerId: stage.runAsUserId }, {});
+                await d.approvalGate.validatePolicy(nextPolicy, { orgId: stage.organizationId || null, ownerId: stage.identityControllerId || stage.runAsUserId }, {});
             }
             const changes = {};
             if (nextOn !== stage.requiresApproval) changes.requiresApproval = nextOn;
@@ -418,7 +418,7 @@ function makeSettingsRouter(d, h) {
             seen.add(slot);
             const checked = await d.validateBinding(slot, value, {
                 stageProjectId: stage.projectId, solutionId: dev.id, stage: stage.stage,
-                runAsUserId: stage.runAsUserId, organizationId: stage.organizationId || null, deps: d.bindingDeps,
+                runAsUserId: stage.runAsUserId, organizationId: stage.organizationId || null, identityPolicy: stage.identityPolicy, deps: d.bindingDeps,
             });
             rows.push({ slot: checked.slot, kind: checked.kind, value: checked.value });
         }

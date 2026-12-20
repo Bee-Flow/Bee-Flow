@@ -28,7 +28,8 @@ export interface SettingsPart {
 export interface StageSettings {
     stage: StageKey; projectId: string; settingsVersion: number;
     enabled: boolean; paused: boolean; newPartsActive: boolean;
-    runAs: { userId: string | null; name: string | null };
+    runAs: { userId: string | null; name: string | null; organization?: boolean; enabled?: boolean };
+    canManageIdentity?: boolean;
     requiresApproval: boolean; approvalPolicy: ApprovalPolicy | null; rollbackNeedsApproval: boolean;
     bindingsPending: boolean;
     currentRelease: { id: string; seq: number | null } | null;
@@ -43,10 +44,20 @@ export interface ApprovalStage {
 }
 export interface ApprovalPolicy { stages: ApprovalStage[] }
 
+function readIdentity(body: Record<string, unknown>) {
+    const runAs = isObject(body.runAs) ? body.runAs : {};
+    return {
+        runAs: {
+            userId: nonEmpty(runAs.userId) ? runAs.userId : null, name: nonEmpty(runAs.name) ? runAs.name : null,
+            ...(runAs.organization === true ? { organization: true, enabled: runAs.enabled === true } : {}),
+        },
+        ...(body.canManageIdentity === true ? { canManageIdentity: true } : {}),
+    };
+}
+
 /** Tolerant reader: a body without a settings version is not a settings read. */
 export function readSettings(body: unknown): StageSettings | null {
     if (!isObject(body) || typeof body.settingsVersion !== 'number') return null;
-    const runAs = isObject(body.runAs) ? body.runAs : {};
     const policy = isObject(body.approvalPolicy) && Array.isArray(body.approvalPolicy.stages)
         ? (body.approvalPolicy as unknown as ApprovalPolicy) : null;
     const release = isObject(body.currentRelease) && typeof body.currentRelease.id === 'string'
@@ -58,7 +69,7 @@ export function readSettings(body: unknown): StageSettings | null {
         enabled: body.enabled !== false,
         paused: body.paused === true,
         newPartsActive: body.newPartsActive === true,
-        runAs: { userId: nonEmpty(runAs.userId) ? runAs.userId : null, name: nonEmpty(runAs.name) ? runAs.name : null },
+        ...readIdentity(body),
         requiresApproval: body.requiresApproval === true,
         approvalPolicy: policy,
         rollbackNeedsApproval: body.rollbackNeedsApproval === true,

@@ -125,11 +125,16 @@ function planGoLive(automation, definition, { now = Date.now(), willBeActive, ve
 }
 
 /** Only an HTTP step with a saved credential needs this owner lookup. */
-async function knownConnectionsFor(def, ownerId, deps) {
+async function knownConnectionsFor(def, ownerId, deps, orgId) {
     const { listSteps } = require('../core/automationModel/automationGraph');
     if (!listSteps(def).some(({ step }) => step.type === 'http_request' && step.auth?.connectionId)) return null;
     const userStore = deps.userStore || require('../stores/userStore');
     const connStore = deps.connectionStore || require('../stores/integrationConnectionStore');
+    if (require('../shared/stagePrincipal.mts').isStagePrincipal(ownerId)) {
+        if (!orgId) throw new Error('Missing stage organisation');
+        const choices = await require('../stores/solutionStageStore').principalConnections(orgId);
+        return new Set(choices.map(c => c.id));
+    }
     const owner = await userStore.getUser(ownerId);
     if (!owner) throw new Error('Missing credential owner');
     const accessible = await connStore.listAccessibleConnections({
@@ -153,7 +158,7 @@ async function ownerAccess(def, ctx, deps) {
     const [catalog, availableAgents, knownConnectionIds] = await Promise.all([
         liveCatalog(def, ctx, deps),
         agentsFor(def, ctx.owner),
-        knownConnectionsFor(def, ctx.owner, deps),
+        knownConnectionsFor(def, ctx.owner, deps, ctx.orgId),
     ]);
     if (!(availableAgents instanceof Set) && require('../core/automationModel/agentCatalog').collectAgentIds(def).length) {
         throw new Error('Missing agent catalog');

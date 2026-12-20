@@ -213,6 +213,7 @@ module.exports = {
  * @typedef {{
  *   id?: string, projectId: string, solutionId?: string, stage: string,
  *   organizationId?: string|null, runAsUserId?: string|null,
+ *   identityControllerId?: string|null, identityPolicy?: import('../../shared/stagePrincipal.mts').StageRights|null,
  *   approvalPolicy?: object|null, currentReleaseId?: string|null,
  *   currentReleaseSeq?: number|null, settingsVersion?: number|null,
  * }} StageRow

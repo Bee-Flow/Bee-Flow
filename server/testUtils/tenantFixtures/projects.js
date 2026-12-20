@@ -108,6 +108,8 @@ const FIXTURES = [
             'GET /api/projects/:id/package/releases', 'GET /api/projects/:id/package/releases/:releaseId',
             'GET /api/projects/:id/releases', 'GET /api/projects/:id/releases/:releaseId',
             'GET /api/projects/:id/stages/:stage', 'GET /api/projects/:id/stages/:stage/requirements',
+            'GET /api/projects/:id/stages/:stage/identity', 'PUT /api/projects/:id/stages/:stage/identity',
+            'POST /api/projects/:id/stages/:stage/identity/transfer',
             'GET /api/projects/:id/stages/:stage/variables', 'GET /api/projects/:id/variables',
             'PATCH /api/projects/:id/parts/:ref/options', 'PATCH /api/projects/:id/stages/:stage',
             'PATCH /api/projects/:id/stages/:stage/parts/:ref', 'POST /api/projects/:id/deployments/:depId/cancel',

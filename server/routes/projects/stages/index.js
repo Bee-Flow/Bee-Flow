@@ -42,6 +42,7 @@ function makeStagesRouter(deps = {}) {
     const d = resolveDeps(deps);
     const router = express.Router({ mergeParams: true });
     router.use('/', makeStageRouter(d));
+    router.use('/', require('./identityRoutes').makeIdentityRouter(d));
     router.use('/', makeSettingsRouter(d, makeSettingsHandlers(d)));
     router.use('/', makeReleaseRouter(d));
     router.use('/', makeDeploymentRouter(d));

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import Button from '@/components/shared/Button';
+import type { StageSettings } from './stageSettingsModel';
 import SolutionAccessDialog, { type SolutionRole } from '../../SolutionAccessDialog';
 
 /**
@@ -8,16 +9,14 @@ import SolutionAccessDialog, { type SolutionRole } from '../../SolutionAccessDia
  *
  * Access is the membership of the STAGE project, never inherited from Dev: the
  * same members dialog as the Solution's, opened on the stage's own project id.
- * The run-as person is read-only here. It is the Solution owner's identity, whose
- * connections the stage's automations use, and it only changes by removing the
- * stage and setting it up again.
+ * Changing execution permissions is a separate organisation admin action.
  */
 
 export interface AccessSectionProps {
     stageProjectId: string;
     stageName: string;
     role: string;
-    runAs: { userId: string | null; name: string | null };
+    runAs: StageSettings['runAs'];
     currentUserId: string | null;
     onLeft: () => void;
 }
@@ -32,10 +31,10 @@ export default function AccessSection({ stageProjectId, stageName, role, runAs, 
             <div className="rounded-lg px-3 py-2 bg-[var(--bg-secondary)]" data-testid="access-run-as">
                 <p className="text-[11px] uppercase tracking-wide text-[var(--text-tertiary)]">{t('stage_settings.run_as', 'Runs as')}</p>
                 <p className="text-sm text-[var(--text-primary)]">
-                    {runAs.name || runAs.userId || t('stage_settings.run_as_unknown', 'Unknown')}
+                    {runAs.organization ? t('stage_identity.organization', 'Organisation identity') : runAs.name || runAs.userId || t('stage_settings.run_as_unknown', 'Unknown')}
                 </p>
                 <p className="text-xs text-[var(--text-tertiary)]">
-                    {t('stage_settings.run_as_hint', 'The automations of this stage use this person\'s accounts. It cannot be changed here.')}
+                    {runAs.organization ? (runAs.enabled ? t('stage_identity.autonomous', 'Automations use only the permissions granted to this stage.') : t('stage_identity.stopped', 'The organisation identity is disabled. New runs and resumptions are blocked.')) : t('stage_identity.human', 'Automations use this person’s accounts.')}
                 </p>
             </div>
             <Button size="sm" variant="secondary" onClick={() => setOpen(true)} data-testid="access-open">

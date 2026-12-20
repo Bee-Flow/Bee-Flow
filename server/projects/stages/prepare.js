@@ -41,7 +41,7 @@
 'use strict';
 const { HttpError } = require('../../core/http/errors');
 const log = require('../../telemetry/log');
-const { KIND_OF_SECTION, canonicalOf, hashPayload, readStageShape } = require('./stagePayload');
+const { canonicalOf, hashPayload, readStageShape } = require('./stagePayload');
 const { WRITE_ACTIONS, storesOf, makeJournal } = require('./journal');
 const { bestEffort } = require('../../utils/bestEffort');
 
@@ -62,19 +62,7 @@ function stageTableKey(key, stage) {
     return `${String(key || 'table').slice(0, MAX_TABLE_KEY - tail.length)}${tail}`;
 }
 
-/** The release's entities with their section, kind and install kind, by ref. */
-function releaseEntities(manifest) {
-    const out = new Map();
-    const entities = (manifest && manifest.solution && manifest.solution.entities) || {};
-    for (const [section, kind] of Object.entries(KIND_OF_SECTION)) {
-        for (const entity of Array.isArray(entities[section]) ? entities[section] : []) {
-            if (!isObject(entity) || typeof entity.ref !== 'string') continue;
-            const installKind = kind === 'automation' && ['block', 'layer'].includes(entity.kind) ? entity.kind : kind;
-            out.set(entity.ref, { ref: entity.ref, section, kind, installKind, entity });
-        }
-    }
-    return out;
-}
+const { releaseEntities } = require('./releaseParts');
 
 /** Dev table id → stage table id, through the ledger's refs (literal table tokens in page code). */
 async function tableTokens(solutionId, idByRef, blueprintStore) {
@@ -553,6 +541,9 @@ async function prepare({ deployment, stage, plan }, deps = {}) {
     ]);
     const { bindingMap } = require('./applyBindings');
     const entities = releaseEntities(release.manifest);
+    const { stageIssues } = require('../../core/automationModel/principalAccess.mts');
+    const scope = stageIssues(stage, entities.values());
+    if (scope.length) throw blockedError(stage, scope);
     const gated = require('../appDefinitionGate.mts').gateReleaseApps(entities.values()); // before the first write
     if (gated.blocking.length) throw blockedError(stage, gated.blocking);
     const ctx = {
@@ -568,6 +559,7 @@ async function prepare({ deployment, stage, plan }, deps = {}) {
     };
     await createMissing(ctx);
     await bindAll(ctx);
+    ctx.blocking.push(...stageIssues(stage, ctx.parts));
     await collectPayloads(ctx);
     if (ctx.blocking.length) throw blockedError(stage, ctx.blocking);
     await writeParts(ctx);

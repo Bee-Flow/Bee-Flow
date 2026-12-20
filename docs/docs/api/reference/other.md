@@ -1516,7 +1516,7 @@ No request schema.
 
 ### `GET /api/solution-stages/:stageProjectId`
 
-**Access:** Signed-in user · middleware `stageAuthMw`
+**Access:** Signed-in user · middleware `stageAuthMw` · the handler also checks who the caller is
 
 No request schema.
 

@@ -3534,6 +3534,8 @@ declare namespace DbRow {
         current_release_id: string | null;
         current_release_seq: number | null;
         enabled: boolean;
+        identity_controller_id: string | null;
+        identity_policy: Json | null;
         new_parts_active: boolean;
         organization_id: string;
         paused_state: Json | null;

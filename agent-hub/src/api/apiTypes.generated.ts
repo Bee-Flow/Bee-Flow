@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2256 operations. */
+/** 2259 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -5110,6 +5110,21 @@ export interface ApiOperations {
         planHash: string;
         releaseId?: string | null;
         requestKey: string;
+    }>;
+    'GET /api/projects/{id}/stages/{stage}/identity': Op<{ id: string | number; stage: string | number }>;
+    'PUT /api/projects/{id}/stages/{stage}/identity': Op<{ id: string | number; stage: string | number }, UndeclaredQuery, {
+        policy: {
+            allowHttp: boolean;
+            allowWebhooks: boolean;
+            connectionIds: Array<string>;
+            enabled: boolean;
+        } | null;
+        settingsVersion: number;
+    }>;
+    'POST /api/projects/{id}/stages/{stage}/identity/transfer': Op<{ id: string | number; stage: string | number }, UndeclaredQuery, {
+        nextOwner: string;
+        ownerId: string;
+        versions: Record<string, number>;
     }>;
     'PATCH /api/projects/{id}/stages/{stage}/parts/{ref}': Op<{ id: string | number; stage: string | number; ref: string | number }, UndeclaredQuery, {
         active?: boolean;
