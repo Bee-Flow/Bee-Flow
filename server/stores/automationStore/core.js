@@ -176,6 +176,7 @@ const MIGRATIONS = [
     // goal's check). Such an automation stays out of the person's lists and goes
     // with its item (FK ON DELETE CASCADE). Applies the cowork DDL first.
     'automation-cowork-owned-2026-12',
+    'automation-run-queue-2026-12',
     ...DELIVERY_MIGRATIONS,
 ];
 

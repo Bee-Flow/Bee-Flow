@@ -207,3 +207,33 @@ test('each running preview keeps its row alive without publishing or claiming a 
     t.mock.timers.tick(15_000);
     assert.deepStrictEqual(recorded, ['preview', 'preview']);
 });
+
+test('a capped run cannot dispatch while it waits for a slot, and dry runs never compete', async (t) => {
+    const { capacityWait } = require('./triggerWait.mts');
+    const flow = automation();
+    flow.definition.runPolicy = { concurrency: 'parallel', maxConcurrentRuns: 3 };
+    busy = true;
+    const queued = Promise.withResolvers();
+    let attempts = 0;
+    storeStub.startWithinCapacity = async ({ capacity, runId, requireActive }) => {
+        assert.equal(capacity, 3);
+        assert.equal(requireActive, true);
+        if (++attempts === 1) {
+            queued.resolve(runId);
+            return false;
+        }
+        await memory.methods.updateRun(runId, { status: 'running' });
+        return true;
+    };
+    t.after(() => { delete storeStub.startWithinCapacity; });
+    const pending = runner.executeAutomation(flow, { triggerKind: 'webhook' });
+    const id = await queued.promise;
+    assert.equal(memory.runs.get(id).status, 'queued');
+    assert.equal(memory.stepsByRun.get(id).length, 0);
+    const dry = await runner.executeAutomation(flow, { triggerKind: 'dry_run', mode: 'dry_run' });
+    assert.equal(dry.status, 'success');
+    capacityWait.released(flow.id);
+    assert.equal((await pending).status, 'success');
+    assert.equal(attempts, 2);
+    assert.equal(memory.stepsByRun.get(id).filter(step => step.stepId === 's1').length, 1);
+});

@@ -77,3 +77,20 @@ test('only a successful claim survives an abort during acquisition', async () =>
         assert.equal(answer, result ? true : 'cancelled');
     }
 });
+
+test('a later local arrival may have the earliest place across replicas and can get in first', async () => {
+    const { CapacityQueue } = require('./triggerWait.mts');
+    const queue = new CapacityQueue();
+    const cancelled = new AbortController();
+    const pending = queue.acquire('id', async () => false, { pollMs: 30_000, signal: cancelled.signal });
+    await turn();
+    assert.equal(await queue.acquire('id', async () => true, options), true);
+    cancelled.abort();
+    assert.equal(await pending, 'cancelled');
+    let ready = false;
+    const wake = queue.acquire('id', async () => ready, options);
+    await turn();
+    ready = true;
+    queue.released('id');
+    assert.equal(await wake, true);
+});

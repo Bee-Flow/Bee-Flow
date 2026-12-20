@@ -204,6 +204,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     const eventMarker = eventLease && runPolicy.concurrency !== 'parallel'
         ? `${engine.INSTANCE_ID}:event:${eventLease.claimId}:${eventLease.id}` : null;
 
+    const capacity = profile.holdsMarker && effectiveMode === 'live' && !testRun ? runPolicy.maxConcurrentRuns : undefined;
     // Create a run row (queued → running).
     const run = await automationStore.createRun({
         automationId: automation.id,
@@ -225,6 +226,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
         callerConversationId,
         connectionsMode: callerUserId ? 'caller' : null,
         runProfile: profile,
+        ...(capacity ? { capacity } : {}),
         ...(handoff ? { handoff } : {}),
         ...(formLease ? { formLease } : {}),
         ...(eventLease ? { eventLease: { ...eventLease, marker: eventMarker } } : {}),
@@ -285,7 +287,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     let runState, tokenVault, ctx;
     try {
         const entry = await heartbeat.beginRun(RUN_DEPS, {
-            automation, run, triggerKind, effectiveMode, startedAt, emitLifecycle, claim, signal: cancelSignal,
+            automation, run, triggerKind, effectiveMode, startedAt, emitLifecycle, claim, signal: cancelSignal, capacity, isResume, touchRunMarker,
         });
         if (!entry.started) return entry.row;
         // A suspended account must not start work after a long queue wait.

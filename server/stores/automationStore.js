@@ -19,6 +19,7 @@ module.exports = {
     ...require('./automationStore/evolutions'),
     ...require('./automationStore/steps'),
     ...require('./automationStore/runs'),
+    startWithinCapacity: require('./automationStore/runCapacity').startWithinCapacity,
     // A dry run whose data may not be kept (the Windmill comparison), removed once summarised.
     ...require('./automationStore/dryRunCleanup'),
     // Full copies of step outputs the run history truncated.

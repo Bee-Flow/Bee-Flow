@@ -1,5 +1,11 @@
 {
   "translations": {
+    "automation_control.cap": "Maximaal gelijktijdige uitvoeringen",
+    "automation_control.unbounded": "Geen limiet per automatisering",
+    "automation_control.cap_hint": "Nieuwe live-uitvoeringen wachten op hun beurt. Bij 100 wachtenden worden nieuwe verzoeken geweigerd en kunnen gebeurtenissen later opnieuw worden aangeboden. Gepauzeerde uitvoeringen geven hun plaats vrij en sluiten bij hervatten opnieuw aan.",
+    "automation_control.queued": "Wacht op een vrije uitvoeringsplaats",
+    "automation_control.queue_delay": "Al {time} in de wachtrij",
+    "automation_control.waited": "{time} in de wachtrij gestaan",
     "automation_control.live_note": "Opgeslagen instellingen gelden direct voor nieuwe live-uitvoeringen. Wijzigingen aan stappen moet je nog publiceren.",
     "automation_control.checking": "Controleren welke uitvoeringen worden verwijderd…",
     "automation_control.retention_failed": "De gevolgen konden niet worden gecontroleerd. De bewaartermijn is ongewijzigd. Probeer het opnieuw.",

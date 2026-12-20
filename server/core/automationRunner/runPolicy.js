@@ -7,6 +7,7 @@
  *     retry:          { max: 0..5, then: 'stop_notify' | 'continue' },
  *     maxDurationMin: 1..60,
  *     concurrency:    'serial' | 'parallel',
+ *     maxConcurrentRuns: 1..100 (only applies in parallel mode),
  *     retentionDays:  7..365,
  *     connections:    'owner' | 'caller',
  *   }
@@ -56,6 +57,8 @@ const RETRY_THEN = Object.freeze(['stop_notify', 'continue']);
 const DURATION_MIN = 1;
 const DURATION_MAX = 60;
 const CONCURRENCY = Object.freeze(['serial', 'parallel']);
+const MAX_CONCURRENT_RUNS = 100;
+const MAX_QUEUED_RUNS = 100;
 const CONNECTIONS = Object.freeze(['owner', 'caller']);
 const RETENTION_MIN = 7;
 const RETENTION_MAX = 365;
@@ -88,7 +91,7 @@ const issue = (path, message) => ({ code: 'run_policy.invalid', severity: 'error
 function sanitizeRunPolicy(raw) {
     if (raw === undefined || raw === null) return { value: undefined, errors: [] };
     if (typeof raw !== 'object' || Array.isArray(raw)) {
-        return { value: undefined, errors: [issue('', 'runPolicy is an object: retry, maxDurationMin, concurrency, connections, retentionDays.')] };
+        return { value: undefined, errors: [issue('', 'runPolicy is an object: retry, maxDurationMin, concurrency, maxConcurrentRuns, connections, retentionDays.')] };
     }
     /** @type {{ code: string; severity: string; path: string; message: string; }[]} */
     const errors = [];
@@ -119,6 +122,12 @@ function sanitizeRunPolicy(raw) {
     if (raw.concurrency !== undefined && raw.concurrency !== null) {
         if (!CONCURRENCY.includes(raw.concurrency)) errors.push(issue('concurrency', `concurrency is one of: ${CONCURRENCY.join(', ')}.`));
         else value.concurrency = raw.concurrency;
+    }
+    if (raw.maxConcurrentRuns != null) {
+        const n = raw.maxConcurrentRuns;
+        if (!isInt(n) || n < 1 || n > MAX_CONCURRENT_RUNS) {
+            errors.push(issue('maxConcurrentRuns', `Set the maximum number of parallel runs to a whole number from 1 to ${MAX_CONCURRENT_RUNS}.`));
+        } else value.maxConcurrentRuns = n;
     }
     if (raw.connections !== undefined && raw.connections !== null) {
         if (!CONNECTIONS.includes(raw.connections)) errors.push(issue('connections', `connections is one of: ${CONNECTIONS.join(', ')}.`));
@@ -159,6 +168,11 @@ function defaultConcurrencyOf(definition) {
     return trigger && trigger.kind === 'agent_call' ? 'parallel' : DEFAULT_RUN_POLICY.concurrency;
 }
 
+function parallelLimit(concurrency, maxConcurrentRuns) {
+    if (concurrency !== 'parallel' || !isInt(maxConcurrentRuns)) return {};
+    return { maxConcurrentRuns: Math.min(MAX_CONCURRENT_RUNS, Math.max(1, maxConcurrentRuns)) };
+}
+
 /** The complete policy a run follows. Never throws; bad stored values fall back to defaults. */
 function resolveRunPolicy(definition) {
     const raw = definition && typeof definition === 'object' ? definition.runPolicy : null;
@@ -168,10 +182,12 @@ function resolveRunPolicy(definition) {
     const then = RETRY_THEN.includes(r.then) ? r.then : DEFAULT_RUN_POLICY.retry.then;
     const dur = isInt(src.maxDurationMin) ? Math.min(Math.max(src.maxDurationMin, DURATION_MIN), DURATION_MAX) : null;
     const days = isInt(src.retentionDays) ? Math.min(Math.max(src.retentionDays, RETENTION_MIN), RETENTION_MAX) : null;
+    const concurrency = CONCURRENCY.includes(src.concurrency) ? src.concurrency : defaultConcurrencyOf(definition);
     return {
         retry: { max, then },
         maxDurationMin: dur,
-        concurrency: CONCURRENCY.includes(src.concurrency) ? src.concurrency : defaultConcurrencyOf(definition),
+        concurrency,
+        ...parallelLimit(concurrency, src.maxConcurrentRuns),
         retentionDays: days,
         connections: CONNECTIONS.includes(src.connections) ? src.connections : DEFAULT_RUN_POLICY.connections,
     };
@@ -210,7 +226,7 @@ function runTimeoutMsFor(policy) {
 }
 
 module.exports = {
-    DEFAULT_RUN_POLICY,
+    DEFAULT_RUN_POLICY, MAX_CONCURRENT_RUNS, MAX_QUEUED_RUNS,
     RETRY_MAX, RETRY_BACKOFF_MAX_MS, RETRY_THEN, DURATION_MIN, DURATION_MAX, CONCURRENCY, CONNECTIONS, RETENTION_MIN, RETENTION_MAX,
     sanitizeRunPolicy,
     withSanitizedRunPolicy,
@@ -222,7 +238,7 @@ module.exports = {
 };
 
 /**
- * @typedef {{ retry?: { max?: number, then?: string }, maxDurationMin?: number|null, concurrency?: string,
+ * @typedef {{ retry?: { max?: number, then?: string }, maxDurationMin?: number|null, concurrency?: string, maxConcurrentRuns?: number|null,
  *   connections?: string, retentionDays?: number|null }} RunPolicyInput
  * @typedef {ReturnType<typeof resolveRunPolicy>} RunPolicy
  * @typedef {{ runPolicy?: RunPolicyInput, [key: string]: unknown }} PolicyDefinition

@@ -23,7 +23,7 @@ const JOURNEY_TAIL = `
 
 const JOURNEY_LATERAL = `
     LEFT JOIN LATERAL (
-        SELECT l.id, l.status, l.finished_at, l.summary, l.error, l.error_class, l.handled_error_count, l.outcome_json,
+        SELECT l.id, l.status, l.started_at, l.created_at, l.finished_at, l.summary, l.error, l.error_class, l.handled_error_count, l.outcome_json,
                l.awaiting_step_id, l.awaiting_step_expires_at, l.cancel_requested
         ${JOURNEY_TAIL}
     ) j ON TRUE`;

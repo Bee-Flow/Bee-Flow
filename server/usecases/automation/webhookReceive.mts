@@ -117,7 +117,7 @@ async function record(webhook: Webhook, status: DeliveryStatus, d: Delivery, dep
     }
 }
 
-export type Answer = { status: 202 | 401 | 409 | 503; body: Obj };
+export type Answer = { status: 202 | 401 | 409 | 429 | 503; body: Obj };
 
 /** The one answer of an address that does not accept a delivery. */
 export const NOT_ACCEPTED: Answer = Object.freeze({ status: 401, body: Object.freeze({ error: 'Delivery not accepted' }) });
@@ -195,6 +195,9 @@ async function refusedStart(webhook: Webhook, d: Delivery, deps: ReceiveDeps, er
     }
     await record(webhook, 'start_failed', d, deps, { signed: true });
     // Neither runner errors nor user/tenant information belong in a public response.
+    if (failure?.code === 'automation_queue_full') {
+        return { status: 429, body: { error: 'The automation is busy. Try again later.', code: 'automation_queue_full' } };
+    }
     if (failure?.status === 409 || failure?.errorClass === 'managed_part_not_deployed') {
         return { status: 409, body: { error: 'This webhook cannot start a run now', code: 'start_refused' } };
     }

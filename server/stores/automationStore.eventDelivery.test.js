@@ -318,3 +318,43 @@ test('Drive edits after a bulk import cannot become new files again after cursor
         assert.equal((await rows(s)).length, 1);
     }
 });
+
+test('ten independent database clients admit the oldest three runs, release on pause and refill once', { skip: !enabled }, async t => {
+    const { userId, automationId } = await stream(t);
+    const capacity = 3;
+    const run = { userId, automationId, version: 1, triggerKind: 'manual', capacity };
+    const pending = await Promise.all(Array.from({ length: 10 }, () => store.createRun(run)));
+    const attempt = id => store.startWithinCapacity({ automationId, userId, runId: id, capacity, requireActive: true });
+    const ordered = async status => (await db.query(
+        'SELECT id FROM automation_runs WHERE automation_id = $1 AND status = $2 ORDER BY created_at, id',
+        [automationId, status],
+    )).rows.map(r => r.id);
+    const expected = await ordered('queued');
+    const admitted = await Promise.all(pending.map(r => attempt(r.id)));
+    assert.equal(admitted.filter(Boolean).length, 3);
+    assert.deepEqual(await ordered('running'), expected.slice(0, 3));
+    await store.updateRun(expected[1], { status: 'awaiting_approval' });
+    const next = await Promise.all(expected.slice(3).reverse().map(attempt));
+    assert.equal(next.filter(Boolean).length, 1);
+    assert.deepEqual(await ordered('running'), [expected[0], expected[2], expected[3]]);
+    assert.equal(await attempt(expected[3]), 'cancelled', 'another worker cannot enter the same row twice');
+});
+
+test('a full bounded queue refuses new starts before consuming their event', { skip: !enabled }, async t => {
+    const s = await stream(t);
+    const capacity = 1;
+    const { MAX_QUEUED_RUNS } = require('../core/automationRunner/runPolicy');
+    await db.query(
+        `INSERT INTO automation_runs (id, automation_id, user_id, trigger_kind, version, status, root_run_id)
+         SELECT $1 || '-' || n, $1, $2, 'manual', 1, 'queued', $1 || '-' || n
+           FROM generate_series(1, $3::int) n`, [s.automationId, s.userId, MAX_QUEUED_RUNS + capacity],
+    );
+    await store.commitEventBatch(s, 'pending', [{ id: 1 }]);
+    const [job] = await store.claimEventDeliveries(1);
+    const args = { ...argsFor(job), capacity, eventLease: { ...job.lease, marker: null } };
+    await assert.rejects(() => store.createRun(args), { status: 429, code: 'automation_queue_full' });
+    assert.equal((await rows(s)).length, 1);
+    await db.query('DELETE FROM automation_runs WHERE automation_id = $1', [s.automationId]);
+    assert.ok(await store.createRun(args));
+    assert.equal((await rows(s)).length, 0);
+});

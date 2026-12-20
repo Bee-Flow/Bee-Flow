@@ -25,7 +25,7 @@ const { encodeRunCursor, decodeRunCursor } = require('./runCursor.mts');
  */
 async function createRun(args) {
     await initDB();
-    if (args.handoff || args.formLease || args.eventLease || args.webhookAdmission) return require('./runHandoff').startGuardedRun(args, createRunWith);
+    if (args.capacity || args.handoff || args.formLease || args.eventLease || args.webhookAdmission) return require('./runHandoff').startGuardedRun(args, createRunWith);
     return getRun(await createRunWith(run, args));
 }
 
@@ -115,6 +115,9 @@ function rowToRunWithAutomation(r) {
         ...base,
         journeyRunId: r.journey_run_id,
         status: r.journey_status || base.status,
+        queuedAt: r.journey_queued_at ? new Date(r.journey_queued_at).toISOString() : null,
+        queueWaitMs: r.journey_queued_at && r.journey_started_at && r.journey_status !== 'queued'
+            ? Math.max(0, new Date(r.journey_started_at).getTime() - new Date(r.journey_queued_at).getTime()) : null,
         awaitingStepId: r.journey_awaiting_step_id ?? null,
         awaitingStepExpiresAt: r.journey_awaiting_step_expires_at ? new Date(r.journey_awaiting_step_expires_at).toISOString() : null,
         cancelRequested: !!r.journey_cancel_requested,
@@ -180,6 +183,7 @@ async function listRunsScoped(scope, filters = {}, project = rowToRunWithAutomat
                 to_char(r.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS started_at_cursor,
                 -- The journey's outcome, which is the LAST leg's, not the head's.
                 j.id AS journey_run_id, j.status AS journey_status,
+                j.created_at AS journey_queued_at, j.started_at AS journey_started_at,
                 j.finished_at AS journey_finished_at, j.summary AS journey_summary,
                 j.awaiting_step_id AS journey_awaiting_step_id, j.awaiting_step_expires_at AS journey_awaiting_step_expires_at,
                 j.cancel_requested AS journey_cancel_requested,
@@ -348,7 +352,7 @@ module.exports = { getRunAncestry, getLastTestForAutomation, createRun, createRu
 
 /**
  * @typedef {{ automationId: string, version?: number | null, userId: string, triggerKind: string, triggerPayload?: unknown,
- *   mode?: string, parentRunId?: string | null, rootRunId?: string | null, rootStepId?: string | null, isTest?: boolean,
+ *   capacity?: number, mode?: string, parentRunId?: string | null, rootRunId?: string | null, rootStepId?: string | null, isTest?: boolean,
  *   startRequestId?: string | null, startedByUserId?: string | null, callerAgentId?: string | null, callerConversationId?: string | null,
  *   webhookAdmission?: import('../../usecases/automation/webhookReceive.mts').WebhookAdmission | null,
  *   eventLease?: (import('./eventDeliveries').EventLease & {marker: string | null}) | null,

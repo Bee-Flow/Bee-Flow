@@ -76,3 +76,40 @@ async function takeTurn(line: Line, waiter: Waiter, attempt: () => Promise<Marke
 }
 
 export const triggerWait = new TriggerWaitQueue();
+
+/** Bounded production queues order themselves across replicas in Postgres.
+ * Local arrival order can differ from insert order. Each waiting row must
+ * therefore check its own turn and refresh its heartbeat. A completion wakes
+ * one local worker early and polling catches releases on other replicas. */
+export class CapacityQueue {
+    private readonly lines = new Map<string, Line>();
+
+    released(id: string): void {
+        const line = this.lines.get(id);
+        if (!line) return;
+        line.revision++;
+        head(line)?.wake?.();
+    }
+
+    async acquire(id: string, attempt: () => Promise<MarkerResult>, options: Omit<Options, 'waitMs'>): Promise<MarkerResult> {
+        const line = this.lines.get(id) ?? { revision: 0, waiting: new Set<Waiter>() };
+        this.lines.set(id, line);
+        const waiter: Waiter = {};
+        line.waiting.add(waiter);
+        try {
+            while (!options.signal?.aborted) {
+                const revision = line.revision;
+                const result = await attempt();
+                if (result !== false) return result;
+                if (options.signal?.aborted) break;
+                if (line.revision === revision) await rest(waiter, options.pollMs, options.signal);
+            }
+            return 'cancelled';
+        } finally {
+            line.waiting.delete(waiter);
+            if (!line.waiting.size) this.lines.delete(id);
+        }
+    }
+}
+
+export const capacityWait = new CapacityQueue();

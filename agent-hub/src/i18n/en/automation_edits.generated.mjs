@@ -19,4 +19,9 @@ export default {
     "automation_edits.duration_sec": "{count} s",
     "automation_edits.work_budget": "Work time limit: {time}.",
     "automation_edits.use_default": "Use default",
+    "automation_edits.flowlet_save": "Save the automation before editing a flowlet.",
+    "automation_edits.flowlet_unknown": "Could not verify the saved flowlet. Reload the automation before editing it.",
+    "automation_edits.flowlet_changed": "The flowlet was saved while you were editing. Your changes are still open. Review the saved version before continuing.",
+    "automation_edits.flowlet_updated": "Flowlet updated.",
+    "automation_edits.flowlet_created": "Flowlet built.",
 };

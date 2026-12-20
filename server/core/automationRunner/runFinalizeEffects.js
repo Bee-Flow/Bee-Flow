@@ -12,7 +12,7 @@
 
 'use strict';
 
-const { triggerWait } = require('./triggerWait.mts');
+const { triggerWait, capacityWait } = require('./triggerWait.mts');
 const holidays = require('../scheduling/holidays');
 const { automationRunPath, automationRunStepPath } = require('../../utils/appPaths');
 const log = require('../../telemetry/log');
@@ -46,6 +46,7 @@ function nextSlot(automation, claim) {
  * run. A paused or republished schedule cannot be moved by an old run.
  */
 async function releaseMarker(deps, { automation, claim, runStatus, finishedAt }) {
+    capacityWait.released(automation.id);
     if (!claim) return;
     const slot = nextSlot(automation, claim);
     try {

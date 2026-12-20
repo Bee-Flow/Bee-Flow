@@ -214,6 +214,7 @@ const BY_TONE: Record<RunTone, Sentence> = {
 
 /** The one sentence that says what a run did. */
 export function runSentence(t: TranslateFn, run: RunRowData): string {
+    if (run.status === 'queued') return t('automation_control.queued', 'Waiting for a free run slot');
     const code = run.outcome?.code;
     const byCode = code && Object.hasOwn(BY_CODE, code) ? BY_CODE[code] : undefined;
     if (byCode) return byCode(t, run);

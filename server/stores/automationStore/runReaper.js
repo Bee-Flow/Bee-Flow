@@ -27,8 +27,8 @@ async function reapStuckRuns({ staleAfterMs = 6 * 60_000, queuedStaleAfterMs = n
     // marker, which a webhook or event run may wait minutes for. A worker
     // that dies in that stretch left it queued for good — listed as active,
     // skipped by retention, and blocking reapStuckAutomations' repair clause.
-    // It has no heartbeat, so its window is its own: the longest legitimate
-    // wait for the marker plus the stale window (the caller passes it).
+    // A capped queue refreshes its heartbeat at every admission attempt.
+    // Other marker waiters need the full configured wait plus the stale window.
     const { rows } = await pool.query(
         `UPDATE automation_runs
             SET status = 'error',
@@ -42,7 +42,7 @@ async function reapStuckRuns({ staleAfterMs = 6 * 60_000, queuedStaleAfterMs = n
                  AND COALESCE(last_heartbeat_at, started_at) < NOW() - ($1::int * INTERVAL '1 millisecond'))
              OR (status = 'queued'
                  AND started_at IS NOT NULL
-                 AND started_at < NOW() - ($2::int * INTERVAL '1 millisecond'))
+                 AND COALESCE(last_heartbeat_at, started_at) < NOW() - ($2::int * INTERVAL '1 millisecond'))
           RETURNING id, automation_id, user_id, started_by_user_id, root_run_id, mode, connections_mode`,
         [staleAfterMs, queuedWindowMs],
     );

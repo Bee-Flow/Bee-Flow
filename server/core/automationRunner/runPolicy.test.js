@@ -96,3 +96,19 @@ test('an automation an agent starts runs in parallel unless it says otherwise', 
     assert.strictEqual(resolveRunPolicy({ trigger: { kind: 'agent_call' }, runPolicy: { concurrency: 'serial' } }).concurrency, 'serial');
     assert.strictEqual(resolveRunPolicy({ trigger: { kind: 'schedule' } }).concurrency, 'serial');
 });
+
+test('caps production runs only for parallel mode and preserves unlimited legacy settings', () => {
+    const cap = runPolicy => resolveRunPolicy({ runPolicy }).maxConcurrentRuns;
+    for (const bad of [0, -2, 101, 2.5, '3', true]) {
+        assert.equal(sanitizeRunPolicy({ maxConcurrentRuns: bad }).errors[0].path, 'runPolicy.maxConcurrentRuns');
+    }
+    for (const n of [1, 3, 100]) {
+        const policy = { concurrency: 'parallel', maxConcurrentRuns: n };
+        assert.deepEqual(sanitizeRunPolicy(policy).value, policy);
+        assert.equal(cap(policy), n);
+        assert.equal(cap({ concurrency: 'serial', maxConcurrentRuns: n }), undefined);
+    }
+    assert.equal(cap({ concurrency: 'parallel' }), undefined);
+    assert.equal(cap({ concurrency: 'parallel', maxConcurrentRuns: null }), undefined);
+    assert.equal(resolveRunPolicy({ trigger: { kind: 'agent_call' }, runPolicy: { maxConcurrentRuns: 6 } }).maxConcurrentRuns, 6);
+});

@@ -13,6 +13,7 @@ const { withTransaction } = require('./core');
 const { rowToRun } = require('./rowMappers');
 const { updateAutomationWith } = require('./automations');
 
+const { requireQueueSpace } = require('./runCapacity');
 const { consumeEventDelivery } = require('./eventDeliveries');
 const { admitWebhook } = require('./webhooks');
 const { ownsFormWork, attachQueuedRun } = require('./queuedForm.mts');
@@ -82,7 +83,8 @@ async function finishParent(db, handoff, id) {
  * must use exactly one admission mechanism. Never acknowledge two.
  * @param {RunArgs} args
  */
-function validAdmission({ handoff, formLease, eventLease, webhookAdmission, parentRunId }) {
+function validAdmission({ handoff, formLease, eventLease, webhookAdmission, parentRunId, capacity }) {
+    if (!handoff && !formLease && !eventLease && !webhookAdmission) return !!capacity;
     const methods = [handoff?.id || formLease, webhookAdmission, eventLease];
     if (methods.filter(Boolean).length !== 1 || (handoff && !handoff.id)) return false;
     if (handoff?.kind === 'form') return !!handoff.stepId && parentRunId === handoff.id;
@@ -117,6 +119,7 @@ async function startGuardedRun(args, insert) {
     if (!validAdmission(args)) return null;
     return withTransaction(async client => {
         if (!await automationStillCurrent(client, args)) return null;
+        await requireQueueSpace(client, args);
         if (args.webhookAdmission && !await admitWebhook(client, args, args.webhookAdmission)) return null;
         if (handoff && !await lockWait(client, args, handoff)) return null;
         if (formLease && !await ownsFormWork(client, formLease, args)) return null;

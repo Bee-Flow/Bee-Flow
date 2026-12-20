@@ -14,6 +14,7 @@ export interface RunPolicy {
     retry?: { max?: number; then?: 'stop_notify' | 'continue' };
     maxDurationMin?: number | null;
     concurrency?: 'serial' | 'parallel';
+    maxConcurrentRuns?: number | null;
     retentionDays?: number | null;
     /** Whose integration connections a run started by someone else uses (default 'owner'); set in Who can do what. */
     connections?: 'owner' | 'caller';
@@ -77,6 +78,7 @@ export default function AdvancedSection({ automation, onSave, defaultOpen = fals
     };
     const durationSave = useDebouncedSave<string>((v) => void savePolicy({ maxDurationMin: parseDuration(v) }));
 
+    const concurrency = policy.concurrency ?? (isAgentCalled(automation?.definition) ? 'parallel' : 'serial');
     const retryMax = policy.retry?.max ?? 0;
     const retryThen = policy.retry?.then ?? 'stop_notify';
 
@@ -146,7 +148,7 @@ export default function AdvancedSection({ automation, onSave, defaultOpen = fals
                             <Choice
                                 label={t('automations.settings.concurrency', 'Run at the same time')}
                                 // An automation an agent starts runs in parallel unless set (server: runPolicy.js).
-                                value={policy.concurrency || (isAgentCalled(automation?.definition) ? 'parallel' : 'serial')}
+                                value={concurrency}
                                 onChange={(v) => void savePolicy({ concurrency: v })}
                                 options={[
                                     { value: 'serial', label: t('automations.settings.concurrency_serial', 'One at a time') },
@@ -154,6 +156,27 @@ export default function AdvancedSection({ automation, onSave, defaultOpen = fals
                                 ]}
                             />
                         </div>
+
+                        {concurrency === 'parallel' && (
+                            <>
+                                <label htmlFor="automation-run-limit" className="pt-1 font-medium">{t('automation_control.cap', 'Maximum parallel runs')}</label>
+                                <div className="flex flex-col items-start gap-1">
+                                    <select
+                                        id="automation-run-limit"
+                                        className={SELECT}
+                                        value={policy.maxConcurrentRuns ?? ''}
+                                        onChange={e => void savePolicy({ maxConcurrentRuns: e.target.value ? Number(e.target.value) : null })}
+                                        aria-describedby={policy.maxConcurrentRuns ? 'automation-run-limit-note' : undefined}
+                                    >
+                                        <option value="">{t('automation_control.unbounded', 'No per-automation limit')}</option>
+                                        {Array.from({ length: 100 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+                                    </select>
+                                    {policy.maxConcurrentRuns && <p className="text-[var(--text-tertiary)]" id="automation-run-limit-note">
+                                        {t('automation_control.cap_hint', 'New live runs wait in order. When 100 are waiting, new requests are refused and queued events can retry. Paused runs release their place and wait again on resume.')}
+                                    </p>}
+                                </div>
+                            </>
+                        )}
 
                         <RetentionSetting
                             key={JSON.stringify([automation?.id, policy.retentionDays])}

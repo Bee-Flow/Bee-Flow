@@ -103,6 +103,21 @@ describe('Settings › Advanced', () => {
         preview.mockRestore();
     });
 
+    it('limits parallel runs, explains overflow and lets the owner remove the limit', async () => {
+        hook.current = webhookCtl();
+        const user = userEvent.setup();
+        const onSave = vi.fn();
+        const policy = { concurrency: 'parallel', maxConcurrentRuns: 3 };
+        render(<AdvancedSection automation={{ ...automation, definition: { runPolicy: policy } }} onSave={onSave} defaultOpen />);
+        const select = screen.getByLabelText('Maximum parallel runs');
+        expect(select).toHaveValue('3');
+        expect(select).toHaveAccessibleDescription(expect.stringContaining('100 are waiting'));
+        await user.selectOptions(select, '100');
+        expect(onSave.mock.lastCall![0].definition.runPolicy.maxConcurrentRuns).toBe(100);
+        await user.selectOptions(select, '');
+        expect(onSave.mock.lastCall![0].definition.runPolicy.maxConcurrentRuns).toBeNull();
+    });
+
     it('no longer holds whose account mail goes out from: that is decided in Who can do what', () => {
         hook.current = webhookCtl();
         render(<AdvancedSection automation={automation} onSave={vi.fn()} defaultOpen />);
