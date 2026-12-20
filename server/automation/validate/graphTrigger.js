@@ -19,6 +19,20 @@ const { nextScheduledRunAt } = require('../holidays');
 const { DEFAULT_SCHEDULE_TZ } = require('../triggerColumns');
 const { isObject, validatePosition } = require('./helpers');
 const { fallback } = require('../../utils/bestEffort');
+const { idOf } = require('../../core/integrations/sharePointLists.mts');
+
+/** Both IDs become path segments in a Graph list request. */
+function checkSharePointTrigger(trigger, at, pushE) {
+    if (trigger?.kind !== 'app_event' || trigger.appEvent?.provider !== 'sharepoint') return;
+    for (const key of ['siteId', 'listId']) {
+        const raw = trigger.appEvent.filter?.[key];
+        try {
+            if (idOf(raw, key) === raw) continue;
+        } catch { /* Report the issue at the corresponding field below. */ }
+        pushE({ code: 'trigger.sharepoint_id', severity: 'error', path: `${at}.appEvent.filter.${key}`,
+            message: `Enter a valid SharePoint ${key}.`, hint: 'Find the IDs with the SharePoint site and list actions.' });
+    }
+}
 
 /**
  * The schedule checks, shared by the primary trigger and every additional
@@ -316,6 +330,7 @@ function checkPrimaryTrigger(ctx, deliverableEvents) {
 
     checkTriggerDeliverability(ctx, deliverableEvents);
     checkMailboxTrigger(trigger, p('trigger'), pushE);
+    checkSharePointTrigger(trigger, p('trigger'), pushE);
     checkTriggerFilterPatterns(trigger, p('trigger'), pushE);
     // An app_event trigger with no provider/event can NEVER fire: the
     // subscription sync silently skips it, so the automation activated green and
@@ -328,4 +343,4 @@ function checkPrimaryTrigger(ctx, deliverableEvents) {
     }
 }
 
-module.exports = { checkPrimaryTrigger, checkScheduleTrigger, checkMailboxTrigger, checkTriggerFilterPatterns };
+module.exports = { checkPrimaryTrigger, checkScheduleTrigger, checkMailboxTrigger, checkSharePointTrigger, checkTriggerFilterPatterns };

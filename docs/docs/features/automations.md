@@ -53,6 +53,15 @@ Every step has a stable `id`, a `type`, an optional `label`, and a set of `input
 
 The next-run time for cron triggers is computed by [`server/automation/cron.js`](https://github.com/Bee-Flow/Bee-Flow/blob/main/server/automation/cron.js). Due jobs are claimed atomically by the runner with `SELECT … FOR UPDATE SKIP LOCKED` so multiple server replicas can share the load without double-firing.
 
+### Watch and update a SharePoint list
+
+1. Enable the **SharePoint** integration for the people who will use it. In **Settings → Connections → Microsoft 365**, choose **Allow reading lists** or **Allow reading and changing lists**. Microsoft asks for delegated `Sites.Read.All` or `Sites.ReadWrite.All` on your work or school account. These permissions apply to sites you have access to. Your Microsoft administrator may need to approve. Normal sign-in does not ask for either permission.
+2. Use **Get site** with the site URL, for example `https://contoso.sharepoint.com/sites/Projects`. Pass the resulting `siteId` to **List lists** to find the `listId`. These read actions can run in a test. **List items** reads up to 1,000 items, 20 pages and 1 MiB. **Get item** reads a single item.
+3. Pick **SharePoint → List item created or modified** as the trigger. Enter the two IDs. The first poll records a starting point and skips existing items. Later checks use the [Microsoft Graph change feed](https://learn.microsoft.com/en-us/graph/api/listitem-delta?view=graph-rest-1.0) without a public webhook. You receive the latest state of a changed item, including `itemId`, `fields`, `webUrl` and `eTag`. Deleted items are skipped. If the change history expires, check for missed updates and reactivate the trigger.
+4. For an approval flow, first check that `trigger.output.fields.Status` is `New`. Request approval, then use **Update item** with the IDs and `eTag` from the trigger. Supply `{"Status":"Approved"}` as the fields on the approval branch. The version check prevents a stale approval from overwriting a later edit. The status condition keeps the update from starting another approval.
+
+Use internal column names with text, numbers, booleans or null. **Create item** and **Update item** take a fields object. **Delete item** requires the exact version from a read. Tests simulate all three writes. Automatic retries are disabled for these actions. Check the list after a timeout before resubmitting. Use your own connection for SharePoint actions.
+
 ## Step types
 
 The runner ([`server/core/automationRunner.js`](https://github.com/Bee-Flow/Bee-Flow/blob/main/server/core/automationRunner.js)) supports the following step types. Validation lives in [`server/automation/validate.js`](https://github.com/Bee-Flow/Bee-Flow/blob/main/server/automation/validate.js) and is the source of truth for the up-to-date list.

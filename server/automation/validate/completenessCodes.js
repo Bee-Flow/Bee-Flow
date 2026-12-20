@@ -228,6 +228,7 @@ const COMPLETENESS_CODES = new Set([
     // freshly-dropped trigger node has no appEvent at all, so it must stay
     // draft-saveable (C6).
     'trigger.app_event_incomplete',
+    'trigger.sharepoint_id',
     // Same story for a form trigger: dropping the node gives you an empty
     // form, and you fill it in over the next few autosaves. It must not be
     // publishable that way, so it blocks at activation instead.

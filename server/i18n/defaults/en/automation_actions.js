@@ -61,4 +61,8 @@ module.exports = {
     "automation_actions.sites.writable": "Reading and changing lists is allowed.",
     "automation_actions.sites.failed": "Microsoft did not grant the requested connection. Check the permissions with your administrator.",
     "automation_actions.sites.no_retry": "SharePoint changes run once. If a request times out, check the list before trying again.",
+    "automation_actions.sites.site_id": "SharePoint site ID",
+    "automation_actions.sites.list_id": "SharePoint list ID",
+    "automation_actions.sites.ids": "Use Get site with the site URL, then List lists to find the IDs. The first check skips existing items. Later checks report the latest state of each new or edited item.",
+    "automation_actions.sites.prevent_loop": "When writing back to this list, add a condition first to skip items you already processed.",
 };

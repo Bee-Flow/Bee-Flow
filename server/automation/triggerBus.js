@@ -231,13 +231,14 @@ async function loadSession(userId) {
     try {
         const automationAuth = _deps.automationAuth();
         const built = await automationAuth.buildUserAuth(userId, {
-            enabledIntegrations: ['gmail', 'google-calendar', 'google-drive', 'google-docs', 'google-contacts', 'google-keep', 'google-groups', 'outlook', 'ms-calendar', 'onedrive', 'ms-contacts', 'nextcloud', 'nextcloud-calendar', 'nextcloud-contacts'],
+            enabledIntegrations: ['gmail', 'google-calendar', 'google-drive', 'google-docs', 'google-contacts', 'google-keep', 'google-groups', 'outlook', 'ms-calendar', 'onedrive', 'sharepoint', 'ms-contacts', 'nextcloud', 'nextcloud-calendar', 'nextcloud-contacts'],
         });
         if (built && built.accessToken) {
             return {
                 accessToken: built.accessToken,
                 refreshToken: built.refreshToken,
                 oauthProvider: built.oauthProvider,
+                oauthScope: built.oauthScope,
                 automationProviders: built.automationProviders || {},
                 _source: 'vault',
                 // Merge connector binding so hybrid users (connector NC +
@@ -315,6 +316,7 @@ function pollersFor(context) {
         'google-calendar': createGoogleCalendarPollers(context),
         'google-drive': createGoogleDrivePollers(context),
         nextcloud: createNextcloudPollers(context),
+        sharepoint: require('./triggerBus/pollers/sharePoint.mts').createSharePointPollers(context),
         msgraph: { ...require('./triggerBus/pollers/msGraphMail.mts').createMsGraphPollers(context), ...require('./triggerBus/pollers/msGraphDrive.mts').createMsGraphDrivePollers(context) }, // mail.new (shared mailbox, no push); OneDrive file.* from the delta feed
     };
 }
