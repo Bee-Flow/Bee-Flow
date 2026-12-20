@@ -1221,10 +1221,16 @@
     "GET /api/automation/_runs/org/facets": {
       "gate": "auth"
     },
+    "GET /api/automation/_runs/org/trends": {
+      "gate": "auth"
+    },
     "GET /api/automation/_runs/recent": {
       "gate": "auth"
     },
     "GET /api/automation/_runs/stream": {
+      "gate": "auth"
+    },
+    "GET /api/automation/_runs/trends": {
       "gate": "auth"
     },
     "GET /api/automation/_trash": {

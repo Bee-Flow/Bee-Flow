@@ -202,6 +202,7 @@ const EXPECTED = [
     'POST /_schedule/preview',
     'GET /:id/runs',
     'GET /_runs/recent',
+    'GET /_runs/trends',
     'GET /_runs/facets',
     // Track H2 — the organisation-wide run log. Deliberately its OWN pair of
     // literals rather than a ?scope=org on the two above: those are
@@ -212,6 +213,7 @@ const EXPECTED = [
     // '/_runs/org' cannot collide with '/:id/runs' (the second segment is a
     // literal on both sides and they differ).
     'GET /_runs/org',
+    'GET /_runs/org/trends',
     'GET /_runs/org/facets',
     'GET /_runs/stream',
     'GET /:id/versions',

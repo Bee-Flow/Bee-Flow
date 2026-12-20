@@ -1789,6 +1789,7 @@
      "body": "",
      "timeoutMs": 10000,
      "blockPrivateTargets": true,
+     "acceptedStatuses": "200-299",
      "parseResponse": "$undefined",
      "label": "Call out"
     },
@@ -1803,7 +1804,7 @@
      "http_#1"
     ],
     "mainEdges": 4,
-    "defHash": "2219b89c68c376ac",
+    "defHash": "a32906ebd359de13",
     "wrapper": {
      "_lastRejected": null
     }
@@ -1820,6 +1821,7 @@
      "body": "",
      "timeoutMs": 10000,
      "blockPrivateTargets": true,
+     "acceptedStatuses": "200-299",
      "parseResponse": "$undefined",
      "label": "Call out"
     },
@@ -1840,7 +1842,7 @@
       "out"
      ]
     },
-    "defHash": "5f6fc944c46a908a",
+    "defHash": "8395710b1da168e6",
     "wrapper": {
      "_lastRejected": null
     }

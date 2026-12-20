@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2250 operations. */
+/** 2252 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -1289,6 +1289,11 @@ export interface ApiOperations {
         range?: number;
         tests?: 'include' | 'exclude' | 'only';
     }>;
+    'GET /api/automation/_runs/org/trends': Op<NoParams, {
+        from: string;
+        mode?: 'live' | 'tests';
+        through: string;
+    }>;
     'GET /api/automation/_runs/recent': Op<NoParams, {
         automationId?: string;
         cursor?: string;
@@ -1306,6 +1311,11 @@ export interface ApiOperations {
     }>;
     'GET /api/automation/_runs/stream': Op<NoParams, {
         automationId?: string;
+    }>;
+    'GET /api/automation/_runs/trends': Op<NoParams, {
+        from: string;
+        mode?: 'live' | 'tests';
+        through: string;
     }>;
     'POST /api/automation/_schedule/preview': Op<NoParams, UndeclaredQuery, {
         count?: number;
@@ -1384,6 +1394,7 @@ export interface ApiOperations {
     }>;
     'POST /api/automation/builder/layer-agent': Op<NoParams, UndeclaredQuery, {
         automationId: string;
+        expectedRevision?: string;
         instruction: string;
         layerKey?: string | null;
         mode?: 'create' | 'refine';
@@ -1810,6 +1821,7 @@ export interface ApiOperations {
         }>;
     }>;
     'GET /api/automation/{id}/steps/{stepId}/rerun-plan': Op<{ id: string | number; stepId: string | number }, {
+        layerKey?: string;
         mode?: 'only' | 'from';
         seedRunId: string;
         triggerStepId?: string;
@@ -1818,7 +1830,9 @@ export interface ApiOperations {
         allowLiveUpstream?: boolean;
         confirmSideEffects?: boolean;
         expectedRevision?: string;
+        layerKey?: string;
         mode?: 'only' | 'from' | 'upTo';
+        planToken?: string;
         respond?: 'created' | 'finished';
         seedRunId?: string | null;
         startRequestId?: string;

@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/automation`
 
-169 routes, 102 with a request schema. Back to the [endpoint reference](../reference.md).
+171 routes, 104 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -529,6 +529,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `layerKey` | string |  | min length 1; max length 200 |
 | `seedRunId` | string | yes | min length 1; max length 200 |
 | `mode` | one of `"only"`, `"from"` |  | default `"only"` |
 | `triggerStepId` | string |  | min length 1 |
@@ -541,6 +542,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `layerKey` | string |  | min length 1; max length 200 |
 | `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 | `startRequestId` | string |  | pattern `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[...` |
 | `triggerPayload` | any |  |  |
@@ -549,6 +551,7 @@ No request schema.
 | `mode` | one of `"only"`, `"from"`, `"upTo"` |  | default `"only"` |
 | `seedRunId` | string or null |  |  |
 | `allowLiveUpstream` | boolean |  |  |
+| `planToken` | string |  | min length 1; max length 128 |
 | `confirmSideEffects` | boolean |  |  |
 
 ### `POST /api/automation/:id/suggest-description`
@@ -813,6 +816,18 @@ No request schema.
 | `mode` | string |  |  |
 | `tests` | one of `"include"`, `"exclude"`, `"only"` |  |  |
 
+### `GET /api/automation/_runs/org/trends`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `from` | string (date) | yes | pattern `^(?:(?:\d\d[2468][048]\|\d\d[13579][26]\|\d\d0[48]\|[02468][...` |
+| `through` | string (date) | yes | pattern `^(?:(?:\d\d[2468][048]\|\d\d[13579][26]\|\d\d0[48]\|[02468][...` |
+| `mode` | one of `"live"`, `"tests"` |  | default `"live"` |
+
 ### `GET /api/automation/_runs/recent`
 
 **Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
@@ -844,6 +859,18 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `automationId` | string |  | min length 1 |
+
+### `GET /api/automation/_runs/trends`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `from` | string (date) | yes | pattern `^(?:(?:\d\d[2468][048]\|\d\d[13579][26]\|\d\d0[48]\|[02468][...` |
+| `through` | string (date) | yes | pattern `^(?:(?:\d\d[2468][048]\|\d\d[13579][26]\|\d\d0[48]\|[02468][...` |
+| `mode` | one of `"live"`, `"tests"` |  | default `"live"` |
 
 ## `_schedule`
 
@@ -1024,6 +1051,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `automationId` | string | yes | min length 1 |
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 | `instruction` | string | yes | min length 1 |
 | `mode` | one of `"create"`, `"refine"` |  | default `"create"` |
 | `layerKey` | string or null |  |  |
