@@ -183,7 +183,7 @@ describe('statusLabel', () => {
 
 describe('isLiveStatus', () => {
     it('is true only while a run can still move', () => {
-        for (const status of ['running', 'queued', 'awaiting_approval', 'awaiting_form']) {
+        for (const status of ['running', 'queued', 'awaiting_approval', 'awaiting_form', 'awaiting_time', 'awaiting_callback']) {
             expect(isLiveStatus(status)).toBe(true);
         }
         for (const status of ['success', 'error', 'cancelled', 'paused', 'skipped', 'idle']) {

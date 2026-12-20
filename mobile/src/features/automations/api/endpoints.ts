@@ -13,6 +13,7 @@
  * through the allow-list in readers.ts.
  */
 
+import type { ApiOperations } from '@/core/api/apiTypes.generated';
 import { api } from '@/core/api/client';
 import { field, nullable, pick } from '@/core/api/contract';
 import { withId } from '@/shared/lib/withId';
@@ -173,8 +174,8 @@ export async function retryRun(automationId: string, runId: string): Promise<Run
  * page is closed, both at once. An older server refuses a form wait with a
  * 409, which reaches the caller as an ApiError carrying the server's sentence.
  */
-export async function cancelRun(runId: string): Promise<AutomationRun | null> {
-    const res = await api.post<unknown>(`${runPath(runId)}/cancel`, {}, { retry: false });
+export async function cancelRun(runId: string, target?: ApiOperations['POST /api/automation/runs/{runId}/cancel']['body']): Promise<AutomationRun | null> {
+    const res = await api.post<unknown>(`${runPath(runId)}/cancel`, target ?? {}, { retry: false });
     return nullable(readRun)(pick(res, 'run'));
 }
 

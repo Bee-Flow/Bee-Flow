@@ -68,6 +68,8 @@ const RUNS: RunLike[] = [
     { status: 'awaiting_approval' },
     { status: 'awaiting_confirm' },
     { status: 'awaiting_form' },
+    { status: 'awaiting_time' },
+    { status: 'awaiting_callback' },
     { status: 'cancelled' },
     { status: 'paused' },
     { status: 'SUCCESS' },

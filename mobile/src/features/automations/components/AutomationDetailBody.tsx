@@ -18,7 +18,7 @@ import { RecentRunsSection } from './RecentRunsSection';
 import { SetupSection } from './SetupSection';
 import type { useAutomationDetail } from '../hooks/useAutomationDetail';
 import { mayStartRun, VIEW_ONLY_RUN_HINT } from '../model/runAccess';
-import { statusToken } from '../model/status';
+import { isLiveStatus, statusToken } from '../model/status';
 import { formatDuration, runElapsedMs } from '../model/time';
 import type { Automation, AutomationRun } from '../model/types';
 
@@ -85,7 +85,7 @@ export function AutomationDetailBody({
                     run={liveRun}
                     stream={stream}
                     definition={automation.definition}
-                    onStop={() => stop.mutate(liveRun.runId)}
+                    onStop={(current) => stop.mutate(current)}
                 />
             ) : null}
 
@@ -115,11 +115,11 @@ export function AutomationDetailBody({
 
             <RecentRunsSection automationId={id} runs={runs} />
 
-            <Text variant="label" tone="tertiary">
+            {!isLiveStatus(lastRun?.status) ? <Text variant="label" tone="tertiary">
                 {lastRun
                     ? t('mobile.automations.last_run_took', 'Last run took {duration}.', { duration: formatDuration(runElapsedMs(lastRun)) })
                     : t('mobile.automations.no_runs_recorded', 'No runs recorded yet.')}
-            </Text>
+            </Text> : null}
         </>
     );
 }

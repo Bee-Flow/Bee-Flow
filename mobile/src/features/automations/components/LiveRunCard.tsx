@@ -11,8 +11,9 @@ import { StyleSheet, View } from 'react-native';
 
 import { timeAgo, useTranslation } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
-import { Button, Card, Spinner, Text } from '@/shared/ui';
+import { Button, Card, Text } from '@/shared/ui';
 
+import { StatusIcon } from './StatusPill';
 import type { RunStreamState } from '../hooks/useRunStream';
 import { statusLabel, statusToken } from '../model/status';
 import { runStepNames, runStepTitle, type NamedDefinitionInput, type NameTranslate } from '../model/stepLabels';
@@ -41,19 +42,22 @@ export function LiveRunCard({
     stream: RunStreamState;
     /** The automation's definition, which names the step the run is at. */
     definition: NamedDefinitionInput;
-    onStop: () => void;
+    onStop: (current: ActiveRun) => void;
 }) {
     const t = useTranslation();
     const styles = useThemedStyles(makeStyles);
     const started = timeAgo(run.startedAt, { suffix: true });
-    const step = liveStepName(run, stream, definition, t);
+    const status = stream.statuses[run.runId] ?? run.status;
+    const token = statusToken(status);
+    if (!token.live) return null;
+    const step = status === 'running' ? liveStepName(run, stream, definition, t) : null;
     return (
         <Card>
             <View style={styles.row} accessibilityLiveRegion="polite">
-                <Spinner />
+                <StatusIcon status={status} />
                 <View style={styles.text}>
                     <Text variant="subheading">
-                        {statusLabel(t, statusToken(stream.statuses[run.runId] ?? run.status))}
+                        {statusLabel(t, token)}
                     </Text>
                     <Text variant="caption" tone="tertiary">
                         {step
@@ -61,7 +65,7 @@ export function LiveRunCard({
                             : t('mobile.automations.live.started', 'Started {time}', { time: started })}
                     </Text>
                 </View>
-                <Button label={t('mobile.automations.live.stop', 'Stop')} variant="danger" onPress={onStop} />
+                <Button label={t('mobile.automations.live.stop', 'Stop')} variant="danger" onPress={() => onStop({ ...run, status })} />
             </View>
         </Card>
     );

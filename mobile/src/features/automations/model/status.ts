@@ -61,6 +61,8 @@ const TOKENS: Record<string, StatusToken> = {
     paused: { labelKey: 'run_status.paused', labelEn: 'Paused', tone: 'neutral', icon: 'Pause', live: false },
     cancelled: { labelKey: 'run_status.cancelled', labelEn: 'Stopped', tone: 'neutral', icon: 'Power', live: false },
     awaiting_approval: { labelKey: 'run_status.awaiting_approval', labelEn: 'Waiting for approval', tone: 'warning', icon: 'ShieldQuestionMark', live: true },
+    awaiting_time: { labelKey: 'run_status.awaiting_time', labelEn: 'Waiting until the selected time', tone: 'warning', icon: 'Clock', live: true },
+    awaiting_callback: { labelKey: 'run_status.awaiting_callback', labelEn: 'Waiting for an external callback', tone: 'warning', icon: 'Clock', live: true },
     awaiting_form: { labelKey: 'run_status.awaiting_form', labelEn: 'Waiting for a form', tone: 'warning', icon: 'ClipboardList', live: true },
     // A step that never ran because it is switched off — a setting, not an
     // outcome, and never a reason to colour an automation.

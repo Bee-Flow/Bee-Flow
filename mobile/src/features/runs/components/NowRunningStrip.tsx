@@ -33,7 +33,7 @@ function lineText(line: NowRunningLine, t: TranslateFn): string {
             ? t('runs.now.failed_because', 'failed — {reason}', { reason: t(why.key, why.en) })
             : t('runs.now.failed', 'failed');
     }
-    if (line.tone === 'waiting') return nOf(t, 'runs.now.waiting', line.waiting, { one: 'waiting for a person', many: '{count} waiting for a person' });
+    if (line.tone === 'waiting') return nOf(t, 'automation_waits.count', line.waiting, { one: 'waiting', many: '{count} waiting' });
     if (line.tone === 'running') return nOf(t, 'runs.now.running', line.running, { one: 'running now', many: '{count} running now' });
     return nOf(t, 'runs.now.done', line.total, { one: 'done · {count} run', many: 'done · {count} runs' });
 }

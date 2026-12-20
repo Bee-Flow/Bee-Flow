@@ -23,7 +23,7 @@ describe('statusFilterToServer', () => {
         expect(statusFilterToServer('all')).toBeUndefined();
         expect(statusFilterToServer(null)).toBeUndefined();
         expect(statusFilterToServer('running')).toEqual(['running', 'queued']);
-        expect(statusFilterToServer('awaiting')).toEqual(['awaiting_approval', 'awaiting_confirm', 'awaiting_form']);
+        expect(statusFilterToServer('awaiting')).toEqual(['awaiting_approval', 'awaiting_confirm', 'awaiting_form', 'awaiting_time', 'awaiting_callback']);
         expect(statusFilterToServer('cancelled')).toEqual(['cancelled']);
         expect(statusFilterToServer('error')).toEqual(['error']);
         expect(statusFilterToServer('success')).toEqual(['success']);
@@ -46,7 +46,7 @@ describe('runQuery', () => {
         ).toEqual({
             limit: 50,
             cursor: 'c2',
-            status: 'awaiting_approval,awaiting_confirm,awaiting_form',
+            status: 'awaiting_approval,awaiting_confirm,awaiting_form,awaiting_time,awaiting_callback',
             trigger: 'form',
             automationId: 'a1',
             since: '2026-09-17T12:00:00.000Z',
@@ -60,12 +60,12 @@ describe('runQuery', () => {
 });
 
 describe('statusCount', () => {
-    const facets = { status: { success: 4, error: 2, running: 1, queued: 2, awaiting_form: 1, awaiting_confirm: 1 } } as unknown as RunFacets;
+    const facets = { status: { success: 4, error: 2, running: 1, queued: 2, awaiting_form: 1, awaiting_confirm: 1, awaiting_time: 2, awaiting_callback: 3 } } as unknown as RunFacets;
 
     it('adds the statuses behind each chip', () => {
-        expect(statusCount(facets, 'all')).toBe(11);
+        expect(statusCount(facets, 'all')).toBe(16);
         expect(statusCount(facets, 'running')).toBe(3);
-        expect(statusCount(facets, 'awaiting')).toBe(2);
+        expect(statusCount(facets, 'awaiting')).toBe(7);
         expect(statusCount(facets, 'error')).toBe(2);
         expect(statusCount(facets, 'cancelled')).toBe(0);
     });

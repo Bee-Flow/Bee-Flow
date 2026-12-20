@@ -86,7 +86,7 @@ function StopButton({ label, stop, variant = 'danger' }: { label: string; stop: 
     return <Button label={label} variant={variant} fullWidth loading={stop.pending} onPress={() => stop.run()} testID="run-stop" />;
 }
 
-function PausedActions({ pause, decide, stop }: { pause: RunPause; decide: DecideAction; stop: Action }) {
+function PausedActions({ pause, decide, stop }: { pause: RunPause; decide: DecideAction; stop: Action | null }) {
     const styles = useThemedStyles(makeStyles);
     // A person who may decide sees Approve and Reject first, and Stop below
     // them as the quieter way out; anyone else has only Stop.
@@ -95,7 +95,7 @@ function PausedActions({ pause, decide, stop }: { pause: RunPause; decide: Decid
         <View style={styles.stack}>
             <PauseLine pause={pause} />
             {deciding ? <DecideButtons decide={decide} /> : null}
-            <StopButton label={pause.stopLabel} stop={stop} variant={deciding ? 'secondary' : 'danger'} />
+            {stop ? <StopButton label={pause.stopLabel} stop={stop} variant={deciding ? 'secondary' : 'danger'} /> : null}
         </View>
     );
 }
@@ -113,14 +113,14 @@ export function RunActions({
     /** The run is still going (running or queued). */
     live: boolean;
     decide: DecideAction;
-    stop: Action;
+    stop: Action | null;
     retry: Action;
     /** false when the server says this person may not start a run (a view share). */
     canRetry?: boolean;
 }) {
     const t = useTranslation();
     if (pause) return <PausedActions pause={pause} decide={decide} stop={stop} />;
-    if (live) return <StopButton label={t('automations.run_progress_banner.stop_this_run', 'Stop this run')} stop={stop} />;
+    if (live) return stop ? <StopButton label={t('automations.run_progress_banner.stop_this_run', 'Stop this run')} stop={stop} /> : null;
     const hint = t('automations.run.viewOnlyHint', VIEW_ONLY_RUN_HINT);
     return (
         <>

@@ -47,13 +47,14 @@ export function RunSheet({ visible, runs, definition, onClose, onOpenStep }: Run
     const styles = useThemedStyles(makeStyles);
     const { state } = runs;
     const rows = runRows(state.rows, definition, t);
-    const status = state.pending ? 'running' : state.run?.status ?? (state.error ? 'error' : null);
+    const current = runs.pausedRun ?? state.run;
+    const status = state.pending ? 'running' : current?.status ?? (state.error ? 'error' : null);
     const title = state.kind === 'dry' ? t('mobile.flow.run.dry_title', 'Dry-run preview') : t('mobile.flow.run.title', 'Test run');
     const subtitle = [
         status ? statusLabel(t, statusToken(status)) : null,
         rows.length === 1 ? t('automations.canvas.summary_step', '{n} step', { n: 1 }) : t('automations.canvas.summary_steps', '{n} steps', { n: rows.length }),
     ].filter(Boolean).join(' · ');
-    const summary = state.run?.summary || state.error;
+    const summary = current?.summary || state.error;
     const header = summary ? (
         <View style={styles.summary}>
             <Text variant="caption" tone={state.error ? 'error' : 'secondary'} numberOfLines={4}>

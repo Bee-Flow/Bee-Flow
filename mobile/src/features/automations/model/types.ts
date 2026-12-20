@@ -34,6 +34,8 @@ export type RunStatus =
     | 'awaiting_approval'
     | 'awaiting_confirm'
     | 'awaiting_form'
+    | 'awaiting_time'
+    | 'awaiting_callback'
     | 'paused'
     | 'paused_breakpoint'
     | (string & {});
@@ -160,6 +162,8 @@ export interface AutomationRun {
      * leg — the row you opened reports THAT leg's outcome (webhooksAndRunOps.js).
      */
     journeyRunId?: string;
+    /** May this caller stop the current run? Absent on older servers. */
+    canAct?: boolean;
     /** A test run (handoff 5). Absent on an older server. */
     isTest?: boolean;
     /**

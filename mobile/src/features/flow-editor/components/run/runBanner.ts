@@ -73,7 +73,12 @@ export function runBannerModel(
 ): RunBannerModel | null {
     if (!state.kind) return null;
     if (running) return { tone: 'info', text: goingText(state, focus, t, now), stepId: focus?.stepId ?? null, live: true };
-    return settledModel(state, focus, t, run ?? state.run);
+    const current = run ?? state.run;
+    if (current?.status === 'running' || current?.status === 'queued') {
+        const token = statusToken(current.status);
+        return { tone: 'info', text: t(token.labelKey, token.labelEn), stepId: null, live: true };
+    }
+    return settledModel(state, focus, t, current);
 }
 
 /**
@@ -83,13 +88,14 @@ export function runBannerModel(
  */
 function pauseFacts(focus: RunFocus | null, run: BannerRun | null): RunPauseFacts | null {
     if (run?.status) return run;
+    if (focus?.savedWait) return { status: focus.savedWait };
     if (focus?.awaitingApproval) return { status: 'awaiting_approval' };
     if (focus?.awaitingForm) return { status: 'awaiting_form' };
     return null;
 }
 
 function pausedModel(focus: RunFocus | null, facts: RunPauseFacts, t: Translate): RunBannerModel | null {
-    const step = focus?.awaitingApproval || focus?.awaitingForm ? focus.label || null : null;
+    const step = focus?.awaitingApproval || focus?.awaitingForm || focus?.savedWait ? focus.label || null : null;
     const pause = runPause(facts, t, { step });
     if (!pause) return null;
     return { tone: 'warning', text: pause.text, stepId: step ? focus?.stepId ?? null : null, live: false, pause };

@@ -62,9 +62,9 @@ export interface TestRuns {
     clear: () => void;
 }
 
-function finishedWords(status: string, t: TranslateFn): { text: string; error: boolean } {
+function finishedWords(status: string, t: TranslateFn) {
     const token = statusToken(status);
-    return { text: t('mobile.flow.run.finished', 'Test run: {status}', { status: statusLabel(t, token) }), error: token.tone === 'error' };
+    return { text: t('mobile.flow.run.finished', 'Test run: {status}', { status: statusLabel(t, token) }), error: token.tone === 'error', live: token.live };
 }
 
 /** Subscribe to the automation's test run, and keep the run feed open while one is out. */
@@ -86,7 +86,7 @@ function useRunReports(flowKey: string) {
     const report = (status: string | null | undefined) => {
         if (!status) return;
         const words = finishedWords(status, t);
-        toast(words.text, words.error ? 'error' : 'success');
+        toast(words.text, words.error ? 'error' : words.live ? 'neutral' : 'success');
     };
     const onError = (err: unknown) => {
         const message = describeError(err).message;
@@ -123,13 +123,14 @@ function usePausedRun(state: TestRunState, running: boolean): { runId: string | 
     const fresh = useRun(own?.id ?? '', { enabled: waits });
     const run = waits ? fresh.data ?? null : null;
     // Read on the fresh row once there is one: a pause decided elsewhere is over.
-    const stillWaits = waits && (!run || isPausePhase(run));
-    return { runId: stillWaits ? own?.id ?? null : null, run };
+    const current = run ?? own;
+    const canStop = current && isPausePhase(current) && current.canAct !== false;
+    return { runId: canStop ? current.id : null, run };
 }
 
 function isPausePhase(run: AutomationRun): boolean {
     const { phase } = runPhase(run);
-    return phase === 'paused_approval' || phase === 'paused_form';
+    return phase === 'paused_approval' || phase === 'paused_form' || phase === 'paused_wait';
 }
 
 function startFrom(definition: FlowDefinition | null, from: string | null) {
@@ -166,7 +167,7 @@ export function useTestRuns(flowKey: string, store: DraftStore): TestRuns {
     });
     const currentRun = paused.run ?? state.run;
     const phase = currentRun && !running ? runPhase(currentRun).phase : undefined;
-    const liveRunId = state.pending ? state.runId : paused.runId;
+    const toStop = state.pending ? state.runId : paused.runId ? currentRun : null;
     // Every card and canvas node looks its run up here: one Map per change, not per render.
     const runByStep = useMemo(() => effectiveRunByStep(definition, state.rows), [definition, state.rows]);
 
@@ -192,7 +193,7 @@ export function useTestRuns(flowKey: string, store: DraftStore): TestRuns {
             updateTestRun(flowKey, (s) => beginRun(s, { kind: 'step', stepId, mode, now: Date.now() }));
             step.mutate({ stepId, mode, ...runInputFor(definition) });
         },
-        stop: liveRunId && !cancel.isPending ? () => cancel.mutate(liveRunId) : null,
+        stop: toStop && !cancel.isPending ? () => cancel.mutate(toStop) : null,
         pausedRun: paused.run,
         clear: () => updateTestRun(flowKey, () => IDLE_TEST_RUN),
     };

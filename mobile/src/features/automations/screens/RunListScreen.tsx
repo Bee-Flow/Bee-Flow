@@ -7,6 +7,7 @@ import { FlatList, RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { useTranslation } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { useUserRefresh } from '@/shared/patterns';
+import { WAITING_RUN_STATUSES } from '@/shared/runs/runPhase';
 import { Chip, EmptyState, ErrorState, InsetDivider, ListSkeleton, Screen, ScreenHeader } from '@/shared/ui';
 
 import { RunRow } from '../components/RunRow';
@@ -19,7 +20,7 @@ const FILTERS: { i18nKey: string; en: string; value: string | undefined }[] = [
     { i18nKey: 'runs.tab.filter_failed', en: 'Failed', value: 'error' },
     { i18nKey: 'runs.log.filter_finished', en: 'Finished', value: 'success' },
     { i18nKey: 'runs.tab.filter_running', en: 'Running', value: 'running,queued' },
-    { i18nKey: 'approvals.status_pending', en: 'Waiting', value: 'awaiting_approval,awaiting_form' },
+    { i18nKey: 'approvals.status_pending', en: 'Waiting', value: WAITING_RUN_STATUSES.join(',') },
 ];
 
 const makeStyles = (theme: Theme) =>

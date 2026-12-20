@@ -60,7 +60,7 @@ function useRunDetailActions(automationId: string, runId: string, run: Automatio
     const paused = !!run && !isMovingRun(run) && isLiveStatus(run.status);
     const cancel = useCancelRun(refresh, {
         onSuccess: () => toast(stopWords(paused, runPhase(run).isTest, t), paused ? 'success' : 'neutral'),
-        onError,
+        onError: (error) => { refresh(); onError(error); },
     });
     const decide = useRunDecision(run, refresh);
     return { retry, cancel, decide };
@@ -137,7 +137,7 @@ export function RunDetailScreen({ automationId, runId }: { automationId: string;
                             pause={runPause(current, t)}
                             live={isLiveStatus(current.status) && isMovingRun(current)}
                             decide={{ run: decide.decide, pending: decide.pending, checking: decide.checking }}
-                            stop={{ run: () => cancel.mutate(runId), pending: cancel.isPending }}
+                            stop={current.canAct === false ? null : { run: () => cancel.mutate(current), pending: cancel.isPending }}
                             retry={{ run: () => retry.mutate(), pending: retry.isPending }}
                             canRetry={mayStartRun(current)}
                         />

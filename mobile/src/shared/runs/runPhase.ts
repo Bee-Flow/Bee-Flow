@@ -9,5 +9,5 @@
  * there would close an import cycle.
  */
 
-export { RUN_PHASES, RUN_PHASE_LABELS, runPhase, type RunPhase, type RunPhaseInput, type RunPhaseName } from './mirror/runPhase';
+export { WAITING_RUN_STATUSES, countWaitingRuns, savedWaitTarget, RUN_PHASES, RUN_PHASE_LABELS, runPhase, type RunPhase, type RunPhaseInput, type RunPhaseName } from './mirror/runPhase';
 export { runPause, type RunPause, type RunPauseFacts, type WaitingOn } from './runPause';
