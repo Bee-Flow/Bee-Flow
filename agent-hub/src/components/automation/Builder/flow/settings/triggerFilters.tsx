@@ -1,9 +1,9 @@
 // §WS5 — trigger/event filter editors extracted verbatim from SettingsForm.jsx.
-// FilterShell is an internal helper.
 import React, { useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { nOf } from '@/components/admin/Studio/KnowledgeStudio/plural';
-import { AMBER_NOTE, hintTextClass, inputClass, sectionHeaderClass, FormRow } from './formPrimitives';
+import { AMBER_NOTE, hintTextClass, inputClass, FilterShell, FormRow } from './formPrimitives';
+import { SharePointListFilterFields } from './sharePointListFilter';
 import type { FilterFieldsProps } from './triggerFilters.types';
 import { GmailFilterFields, NextcloudMailFilterFields } from './mailTriggerFilters';
 // ── Trigger filter sub-forms (one per (provider, event)) ───────────────
@@ -13,15 +13,6 @@ import { GmailFilterFields, NextcloudMailFilterFields } from './mailTriggerFilte
 // users already know. Each field's onChange clears its key when the
 // input is empty (`undefined`) so the persisted filter object stays
 // minimal and the matcher's "if filter.X is set" checks short-circuit.
-
-function FilterShell({ title, children }: { title: string; children?: React.ReactNode }) {
-    return (
-        <div className="rounded-md border border-[var(--border-subtle)] p-3 space-y-3">
-            <div className={sectionHeaderClass()}>{title}</div>
-            {children}
-        </div>
-    );
-}
 
 /** A comma-separated line as the list we persist. */
 const splitCsv = (text: string) => text.split(',').map(s => s.trim()).filter(Boolean);
@@ -541,22 +532,6 @@ export function MeetingNotesProcessedFilterFields({ filter, setFilter }: FilterF
             </div>
         </FilterShell>
     );
-}
-
-function SharePointListFilterFields({ filter, setFilter }: FilterFieldsProps) {
-    const { t } = useTranslation();
-    return <FilterShell title={t('automation_actions.sites.title', 'SharePoint lists')}>
-        <p className="text-xs text-[var(--text-secondary)]">{t('automation_actions.sites.ids', 'Use Get site with the site URL, then List lists to find the IDs. The first check skips existing items. Later checks report the latest state of each new or edited item.')}</p>
-        <FormRow label={t('automation_actions.sites.site_id', 'SharePoint site ID')} required>
-            <input className={inputClass()} value={filter.siteId ?? ''} maxLength={512}
-                onChange={e => setFilter('siteId', e.target.value.trim() || undefined)} />
-        </FormRow>
-        <FormRow label={t('automation_actions.sites.list_id', 'SharePoint list ID')} required>
-            <input className={inputClass()} value={filter.listId ?? ''} maxLength={512}
-                onChange={e => setFilter('listId', e.target.value.trim() || undefined)} />
-        </FormRow>
-        <p className="text-xs text-[var(--text-secondary)]">{t('automation_actions.sites.prevent_loop', 'When writing back to this list, add a condition first to skip items you already processed.')}</p>
-    </FilterShell>;
 }
 
 // Unmapped combos render no filter form (the runtime still applies the DSL

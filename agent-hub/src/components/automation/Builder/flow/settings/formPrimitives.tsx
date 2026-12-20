@@ -13,7 +13,7 @@ import { humanizeIssueText } from '../displayHelpers';
 import { FormRowLabelContext } from '../../mapping/FormRowLabelContext';
 import { useVariablePickerContext } from '../../mapping/VariablePickerContext';
 import {
-    fieldLabelClass, hintTextClass, optionalMarkClass, requiredChipClass,
+    fieldLabelClass, hintTextClass, optionalMarkClass, requiredChipClass, sectionHeaderClass,
 } from './formStyles';
 import { useTranslation } from '@/hooks/useTranslation';
 
@@ -24,6 +24,15 @@ export {
     hintTextClass,   actionButtonClass,
     listBadgeClass, AMBER_NOTE,
 } from './formStyles';
+
+export function FilterShell({ title, children }: { title: string; children?: ReactNode }) {
+    return (
+        <div className="rounded-md border border-[var(--border-subtle)] p-3 space-y-3">
+            <div className={sectionHeaderClass()}>{title}</div>
+            {children}
+        </div>
+    );
+}
 
 const NATIVE_CONTROL = 'select, textarea, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="file"])';
 const CUSTOM_CONTROL = '[role="textbox"], [role="combobox"]';
