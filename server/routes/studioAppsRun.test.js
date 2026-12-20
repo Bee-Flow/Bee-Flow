@@ -707,6 +707,29 @@ test('poll: run belonging to the app owner is returned without steps', async () 
     assert.deepStrictEqual(r.body, { runId: 'run-1', status: 'success', output: { n: 1 }, error: null });
 });
 
+test('direct replies and polls agree on the result, app effects and unreadable steps', async t => {
+    const app = makeApp({ actionsPub: { act1: RUN_ACTION } });
+    const run = actionRun(app, 'same-answer', { status: 'success', error: null });
+    runsById.set(run.id, run);
+    runnerImpl = async () => run;
+    const direct = () => dispatch({ url: `/${app.id}/actions/act1/run`, orgIds: [ORG], body: {} });
+    const poll = () => dispatch({ method: 'GET', url: `/${app.id}/actions/runs/${run.id}`, orgIds: [ORG] });
+    const output = { count: 7 };
+    const effects = { toast: { message: 'Saved', tone: 'success' } };
+    stepsByRun.set(run.id, [
+        { stepId: 'data', stepType: 'datatable', output },
+        { stepId: 'reply', stepType: 'return_to_app', output: { _appEffects: effects } },
+    ]);
+    const result = { runId: run.id, status: 'success', error: null };
+    for (const call of [direct, poll]) {
+        assert.deepStrictEqual((await call()).body, { ...result, output, _appEffects: effects });
+    }
+    t.mock.method(stepsByRun, 'get', () => { throw new Error('Cannot read the steps'); });
+    for (const call of [direct, poll]) {
+        assert.deepStrictEqual((await call()).body, { ...result, output: null, _appEffectsUnknown: true });
+    }
+});
+
 test('poll: a foreign run (not the app owner\'s) answers 403', async () => {
     const app = makeApp({ actionsPub: { act1: RUN_ACTION } });
     runsById.set('run-2', actionRun(app, 'run-2', { userId: 'someone-else' }));
