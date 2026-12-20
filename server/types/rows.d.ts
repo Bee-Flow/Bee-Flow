@@ -714,6 +714,7 @@ declare namespace DbRow {
         finished_at: Date | null;
         handled_error_count: number;
         id: string;
+        incident_deferred_until: Date | null;
         incident_handled_at: Date | null;
         is_test: boolean;
         last_heartbeat_at: Date | null;
