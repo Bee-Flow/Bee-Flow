@@ -1,0 +1,12 @@
+{
+  "translations": {
+    "automation_control.live_note": "Opgeslagen instellingen gelden direct voor nieuwe live-uitvoeringen. Wijzigingen aan stappen moet je nog publiceren.",
+    "automation_control.checking": "Controleren welke uitvoeringen worden verwijderd…",
+    "automation_control.retention_failed": "De gevolgen konden niet worden gecontroleerd. De bewaartermijn is ongewijzigd. Probeer het opnieuw.",
+    "automation_control.retention_impact": "De volgende opschoning verwijdert afgeronde uitvoeringen ouder dan {days} dagen definitief. Momenteel betreft dit {runs} uitvoeringen.",
+    "automation_control.retention_data": "Referentie-uitvoeringen: {goldens}. Formulierscenario’s: {scenarios}. Opgeslagen testinvoer: {fixtures}.",
+    "automation_control.retention_apply": "Bewaartermijn toepassen",
+    "automation_control.cancel": "Annuleren"
+  },
+  "sameAsEnglish": []
+}

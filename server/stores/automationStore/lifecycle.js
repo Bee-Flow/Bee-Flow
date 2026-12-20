@@ -31,6 +31,7 @@
  * system. The default instance is bound to the pool.
  */
 
+const { settingsSql } = require('./runPolicySql');
 const { DRAFT_TEST } = require('./runsFilter');
 const { lockDraft } = require('./draftLock');
 const { PERSON_FACING_SQL } = require('./personFacing.mts');
@@ -289,7 +290,8 @@ function makeLifecycleStore(db, { ready = async () => {}, managedParts = null } 
      * Per-automation run retention: `definition.runPolicy.retentionDays` (7..365)
      * shortens the platform window for that automation's runs. runPolicy is a
      * SETTING (core/automationRunner/definitionForRun.js SETTINGS_KEYS): it
-     * applies without a publish, so this reads the WORKING copy. An automation with no
+     * applies on save except in a managed stage, where only the deployed
+     * definition governs retention. An automation with no
      * valid value, or one at or above the platform window, is the platform
      * pass's business. `platformDays <= 0` (platform retention off) still
      * honours the automation's own window.
@@ -298,17 +300,19 @@ function makeLifecycleStore(db, { ready = async () => {}, managedParts = null } 
      */
     async function deleteRunsPastAutomationRetention({ platformDays = 0, limit = 5000 } = {}) {
         await ready();
-        const days = `(a.definition_json->'runPolicy'->>'retentionDays')`;
+        const raw = `(${await settingsSql(db)} #>> '{runPolicy,retentionDays}')`;
         const r = await db.query(
-            `DELETE FROM automation_runs
+            `WITH windows AS MATERIALIZED (
+                 SELECT a.id, CASE WHEN ${raw} ~ '^[0-9]{1,3}$' THEN ${raw}::int END AS days FROM automations a
+             )
+             DELETE FROM automation_runs
               WHERE id IN (
                   SELECT r.id FROM automation_runs r
-                    JOIN automations a ON a.id = r.automation_id
+                    JOIN windows w ON w.id = r.automation_id
                    WHERE r.status IN ('success', 'error', 'cancelled')
-                     AND ${days} ~ '^[0-9]{1,3}$'
-                     AND ${days}::int BETWEEN 7 AND 365
-                     AND ($1::int <= 0 OR ${days}::int < $1::int)
-                     AND COALESCE(r.finished_at, r.created_at) < NOW() - (${days}::int * INTERVAL '1 day')
+                     AND w.days BETWEEN 7 AND 365
+                     AND ($1::int <= 0 OR w.days < $1::int)
+                     AND COALESCE(r.finished_at, r.created_at) < NOW() - (w.days * INTERVAL '1 day')
                    ORDER BY COALESCE(r.finished_at, r.created_at) ASC
                    LIMIT $2
               )`,

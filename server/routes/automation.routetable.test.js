@@ -173,6 +173,7 @@ const EXPECTED = [
     'POST /:id/import-report/acknowledge',
     // Handoff 5: the caller's trash. A literal, so it must precede GET /:id.
     'GET /_trash',
+    'GET /:id/retention-preview',
     'GET /:id',
     // Added by the automation-editor work (routes/automation/crud.js): the
     // "used by" capsule. Owner-only — a non-owner gets 403 and an unreadable

@@ -43,7 +43,7 @@ const FIXTURES = [
         create: async (ctx) => (await createAutomation(ctx)).id,
         routes: [
             'GET /api/automation/:id', 'PUT /api/automation/:id', 'DELETE /api/automation/:id', 'GET /api/automation/:id/runs',
-            'GET /api/automation/:id/run-start',
+            'GET /api/automation/:id/run-start', 'GET /api/automation/:id/retention-preview',
             // The builder's form test and the form's test link: `edit` is checked before the body is read.
             'POST /api/automation/:id/form-test', 'POST /api/automation/:id/form-test/upload',
             'GET /api/automation/forms/:automationId/test-link', 'POST /api/automation/forms/:automationId/test-link',

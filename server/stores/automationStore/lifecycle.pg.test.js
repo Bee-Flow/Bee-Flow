@@ -261,3 +261,23 @@ test('per-automation run retention: only terminal runs past the automation windo
         ('old-ok2', 'ret', 1, 'u1', 'manual', 'success', NOW() - INTERVAL '10 days')`);
     assert.strictEqual(await store.deleteRunsPastAutomationRetention({ platformDays: 5 }), 0);
 });
+
+test('retention ignores staged changes until release, even while the platform limit is off', async () => {
+    await pg.exec(`
+        CREATE TABLE projects (id TEXT PRIMARY KEY, stage_of TEXT, stage TEXT);
+        INSERT INTO projects VALUES ('stage', 'dev', 'prd');
+        INSERT INTO automations (id, project_id, user_id, title, definition_json, version, live_version, live_definition_json)
+            VALUES ('stage-auto', 'stage', 'u1', 'stage-auto', '{"runPolicy":{"retentionDays":7}}', 2, 1, '{"runPolicy":{"retentionDays":30}}'),
+                   ('bad-window', NULL, 'u1', 'bad', '{"runPolicy":{"retentionDays":"oops"}}', 1, NULL, NULL);
+        INSERT INTO automation_runs (id, automation_id, version, user_id, trigger_kind, status, finished_at)
+            VALUES ('staged', 'stage-auto', 1, 'u1', 'manual', 'success', NOW() - INTERVAL '10 days'),
+                   ('expired', 'stage-auto', 1, 'u1', 'manual', 'success', NOW() - INTERVAL '31 days'),
+                   ('bad', 'bad-window', 1, 'u1', 'manual', 'success', NOW() - INTERVAL '32 days');
+    `);
+    const remaining = async () => (await db.query("SELECT id FROM automation_runs WHERE automation_id IN ('stage-auto','bad-window') ORDER BY id")).rows;
+    await store.deleteRunsPastAutomationRetention({ platformDays: 0 });
+    assert.deepStrictEqual(await remaining(), [{ id: 'bad' }, { id: 'staged' }]);
+    await pg.query("UPDATE automations SET live_version = version, live_definition_json = definition_json WHERE id = 'stage-auto'");
+    await store.deleteRunsPastAutomationRetention({ platformDays: 0 });
+    assert.deepStrictEqual(await remaining(), [{ id: 'bad' }]);
+});

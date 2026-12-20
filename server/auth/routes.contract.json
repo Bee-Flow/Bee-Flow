@@ -1170,6 +1170,9 @@
     "GET /api/automation/:id/readiness": {
       "gate": "auth"
     },
+    "GET /api/automation/:id/retention-preview": {
+      "gate": "auth"
+    },
     "GET /api/automation/:id/run-start": {
       "gate": "auth"
     },

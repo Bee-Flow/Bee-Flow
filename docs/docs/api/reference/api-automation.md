@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/automation`
 
-168 routes, 101 with a request schema. Back to the [endpoint reference](../reference.md).
+169 routes, 102 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -420,6 +420,16 @@ No request schema.
 **Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body:** object (no other keys)
+
+### `GET /api/automation/:id/retention-preview`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `days` | integer |  | min 7; max 365; default `7` |
 
 ### `POST /api/automation/:id/run`
 

@@ -358,6 +358,6 @@ test('ignores a mirrored generated id only and treats unreadable file contents a
     assert.equal((await compare(store, {}, { storage })).verdict, 'same');
     assert.equal((await compare(store)).verdict, 'not_comparable');
     assert.equal((await compare(fakeStore({ steps }))).verdict, 'not_comparable');
-    steps.B[0].output.fileId = 'business-id';
+    steps.B[0] = row('B', 'doc', { sourceHandle: handle('fb'), fileId: 'business-id' });
     assert.deepEqual(stepOf(await compare(store, {}, { storage }), 'doc').changes.map(c => c.path), ['fileId']);
 });

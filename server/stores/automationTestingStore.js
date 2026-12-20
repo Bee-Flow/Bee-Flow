@@ -33,6 +33,28 @@ const { makeScenarios } = require('./lib/automationTestingScenarios');
  */
 function makeAutomationTestingStore(db, { ready = async () => {} } = {}) {
     return {
+        /**
+         * A single snapshot, with the same terminal states and cutoff as the
+         * reaper. Each FK counts separately even when one run has several
+         * fixtures and several scenarios. Test cases survive their fixtures.
+         * @param {string} automationId @param {number} days
+         */
+        async retentionImpact(automationId, days) {
+            await ready();
+            const { rows } = await db.query(
+                `WITH due AS (
+                     SELECT id FROM automation_runs WHERE automation_id = $1
+                        AND status IN ('success','error','cancelled')
+                        AND COALESCE(finished_at, created_at) < NOW() - ($2::int * INTERVAL '1 day')
+                 )
+                 SELECT (SELECT count(*)::int FROM due) AS runs,
+                        (SELECT count(*)::int FROM automation_golden_runs WHERE run_id IN (SELECT id FROM due)) AS goldens,
+                        (SELECT count(*)::int FROM automation_form_scenarios WHERE source_run_id IN (SELECT id FROM due)) AS scenarios,
+                        (SELECT count(*)::int FROM automation_test_fixtures WHERE run_id IN (SELECT id FROM due)) AS fixtures`,
+                [automationId, days],
+            );
+            return rows[0];
+        },
         ...makeTestCases(db, ready),
         ...makeGoldens(db, ready),
         ...makeScenarios(db, ready),

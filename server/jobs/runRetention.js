@@ -24,15 +24,11 @@
  * does not depend on the platform's.
  */
 
-const { settingValue } = require('../config/serverSettings/current.mts');
+const { RETENTION_DAYS } = require('../automation/runRetention');
 const automationStore = require('../stores/automationStore');
 const { recordJobRun } = require('../telemetry/metrics');
 const log = require('../telemetry/log');
 
-const RETENTION_DAYS = (() => {
-    const env = parseInt(settingValue('AUTOMATION_RUN_RETENTION_DAYS') ?? '', 10);
-    return Number.isFinite(env) ? env : 90;
-})();
 const BATCH_SIZE = 5000;
 // Bound the work per pass so a huge backlog drains over several passes rather
 // than holding a long transaction. At 5k/batch this clears up to 100k per pass.

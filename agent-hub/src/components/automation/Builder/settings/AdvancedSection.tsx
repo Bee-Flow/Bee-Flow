@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
+import { RetentionSetting } from './RetentionSetting';
 import WebhookPanel from '../WebhookPanel';
 import { Choice, FieldGrid, ReadOnlyFieldset, SELECT, useDebouncedSave, withDefinition } from './settingsUi';
 import type { SaveFn, SettingsAutomation } from './settingsUi';
@@ -17,8 +18,6 @@ export interface RunPolicy {
     /** Whose integration connections a run started by someone else uses (default 'owner'); set in Who can do what. */
     connections?: 'owner' | 'caller';
 }
-
-const RETENTION_CHOICES = [7, 30, 90, 180, 365];
 
 function readRunPolicy(a: SettingsAutomation | null | undefined): RunPolicy {
     const raw = a?.definition?.runPolicy;
@@ -156,24 +155,16 @@ export default function AdvancedSection({ automation, onSave, defaultOpen = fals
                             />
                         </div>
 
-                        <label htmlFor="automation-settings-retention" className="pt-1 font-medium">{t('automations.settings.retention', 'Keep runs')}</label>
-                        <div className="flex items-center gap-2 flex-wrap">
-                            <select
-                                id="automation-settings-retention"
-                                className={SELECT}
-                                value={policy.retentionDays ?? ''}
-                                onChange={(e) => void savePolicy({ retentionDays: e.target.value ? Number(e.target.value) : null })}
-                            >
-                                <option value="">{t('automations.settings.retention_default', 'As long as the organisation allows')}</option>
-                                {RETENTION_CHOICES.map((d) => <option key={d} value={d}>{t('automations.settings.retention_days', '{n} days', { n: d })}</option>)}
-                            </select>
-                            <span className="text-[var(--text-tertiary)]">{t('automations.settings.retention_hint', 'organisation policy · the shorter period wins')}</span>
-                        </div>
+                        <RetentionSetting
+                            key={JSON.stringify([automation?.id, policy.retentionDays])}
+                            id={automation?.id}
+                            value={policy.retentionDays ?? null}
+                            onChange={retentionDays => void savePolicy({ retentionDays })}
+                        />
                     </FieldGrid>
-                    {/* runPolicy lives in the definition, so it follows the live split. */}
-                    {automation?.liveVersion != null && (
+                    {automation?.liveVersion != null && !readOnly && (
                         <p className="text-[var(--text-tertiary)]">
-                            {t('automations.settings.advanced_live_note', 'Live runs use these settings once you make the new version live.')}
+                            {t('automation_control.live_note', 'Saved settings apply to new live runs immediately. Changes to steps still need to be published.')}
                         </p>
                     )}
                     {error && <div role="alert" className="text-[12px] text-[var(--error)]">{error}</div>}

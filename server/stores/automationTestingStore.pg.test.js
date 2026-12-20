@@ -32,7 +32,10 @@ before(async () => {
         CREATE TABLE automations (id TEXT PRIMARY KEY);
         CREATE TABLE automation_runs (
             id TEXT PRIMARY KEY,
-            automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE
+            automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            finished_at TIMESTAMPTZ,
+            status TEXT NOT NULL DEFAULT 'success'
         );
     `);
     await pg.exec(DDL);
@@ -163,6 +166,15 @@ test('deleting a run deletes its golden and scenarios and nulls a replay pointer
     const s = await store.createFormScenario({
         automationId: 'a1', sourceRunId: 'r-g', name: 'on r-g', answers: { v: 1, trigger: null, pages: {}, skipped: [] },
     });
+    await store.createFixture({ automationId: 'a1', runId: 'r-g', stepId: 's1', input: { n: 1 } });
+    await store.createFixture({ automationId: 'a1', runId: 'r-g', stepId: 's2', input: { n: 2 } });
+    await pg.exec(`
+        UPDATE automation_runs SET finished_at = NOW() - INTERVAL '10 days' WHERE id IN ('r-g','r4');
+        UPDATE automation_runs SET created_at = NOW() - INTERVAL '10 days', status = 'running' WHERE id = 'r-replay';
+    `);
+    const effect = await store.retentionImpact('a1', 7);
+    assert.deepStrictEqual(effect, { runs: 1, goldens: 1, scenarios: 1, fixtures: 2 });
+    assert.deepStrictEqual(await store.retentionImpact('a1', 30), { runs: 0, goldens: 0, scenarios: 0, fixtures: 0 });
     // The replay run goes first: the golden stays, its pointer is nulled.
     await pg.query('DELETE FROM automation_runs WHERE id = $1', ['r-replay']);
     const kept = await store.getGolden('a1', g.id);

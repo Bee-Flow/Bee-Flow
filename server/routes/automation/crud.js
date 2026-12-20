@@ -343,6 +343,18 @@ registerTemplateAndImportRoutes(router);
 // The caller's trash (handoff 5). A literal, so it sits above GET /:id.
 router.get('/_trash', (req, res) => trashHandlers.listTrash(req, res));
 
+const RetentionQuery = z.object({ days: z.coerce.number().int().min(7).max(365).default(7) });
+router.get('/:id/retention-preview', validate({ query: RetentionQuery }), async (req, res) => {
+    const a = await automationStore.getAutomation(req.params.id);
+    if (!a) throw new HttpError(404, 'not_found', 'Automation not found');
+    if (!await automationAccess.guard(req, res, a, 'edit')) return;
+    const { effectiveRetentionDays } = require('../../automation/runRetention');
+    const days = effectiveRetentionDays(req.query.days);
+    const impact = await require('../../stores/automationTestingStore').retentionImpact(a.id, days);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ days, ...impact });
+});
+
 router.get('/:id', async (req, res) => {
     const a = await automationStore.getAutomation(req.params.id);
     if (!a) return res.status(404).json({ error: 'Not found' });

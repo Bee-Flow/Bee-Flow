@@ -10,6 +10,7 @@ vi.mock('../webhooks/useWebhooks', () => ({
     isHeaderToken: (w: { authMode?: string } | null) => w?.authMode === 'header_token',
 }));
 
+import * as settings from '@/api/queries/automation/runSettings';
 import AdvancedSection, { parseDuration } from './AdvancedSection';
 
 function webhookCtl(overrides: Record<string, unknown> = {}) {
@@ -62,13 +63,44 @@ describe('Settings › Advanced', () => {
         await user.click(screen.getByRole('radio', { name: 'Allowed at the same time' }));
         expect(onSave.mock.lastCall![0].definition.runPolicy.concurrency).toBe('parallel');
 
-        await user.selectOptions(screen.getByLabelText('Keep runs'), '90');
+        const preview = vi.spyOn(settings, 'previewRetention').mockResolvedValue({ days: 30, runs: 5, fixtures: 3, scenarios: 7, goldens: 2 });
+        const keep = screen.getByLabelText('Keep runs');
+        const saves = onSave.mock.calls.length;
+        await user.selectOptions(keep, '90');
+        expect(preview).toHaveBeenCalledWith('a1', 90);
+        expect(screen.getByText(/older than 30 days.*5/)).toBeInTheDocument();
+        expect(screen.getByText(/Golden runs: 2.*Form scenarios: 7.*test inputs: 3/)).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(keep).toHaveValue('');
+        expect(onSave).toHaveBeenCalledTimes(saves);
+        await user.selectOptions(keep, '90');
+        await user.click(screen.getByRole('button', { name: 'Apply retention period' }));
+        preview.mockRestore();
         expect(onSave.mock.lastCall![0].definition.runPolicy.retentionDays).toBe(90);
 
         await user.type(screen.getByLabelText('Maximum duration'), '30');
         await user.tab();
         await waitFor(() => expect(onSave.mock.lastCall![0].definition.runPolicy.maxDurationMin).toBe(30));
         expect(screen.getByText('waiting for people does not count')).toBeTruthy();
+    });
+
+    it('leaves the setting alone on a failed preview and can extend a custom window', async () => {
+        hook.current = webhookCtl();
+        const user = userEvent.setup();
+        const onSave = vi.fn();
+        const preview = vi.spyOn(settings, 'previewRetention').mockRejectedValue(new Error('offline'));
+        const row = { ...automation, liveVersion: 4, definition: { runPolicy: { retentionDays: 42 } } };
+        render(<AdvancedSection automation={row} onSave={onSave} defaultOpen />);
+        expect(screen.getByText(/apply to new live runs immediately/)).toBeInTheDocument();
+        const keep = screen.getByLabelText('Keep runs');
+        await user.selectOptions(keep, '7');
+        expect(await screen.findByRole('alert')).toHaveTextContent(/unchanged/);
+        expect(keep).toHaveValue('42');
+        expect(onSave).not.toHaveBeenCalled();
+        await user.selectOptions(keep, '365');
+        expect(preview).toHaveBeenCalledTimes(1);
+        expect(onSave.mock.lastCall![0].definition.runPolicy.retentionDays).toBe(365);
+        preview.mockRestore();
     });
 
     it('no longer holds whose account mail goes out from: that is decided in Who can do what', () => {
