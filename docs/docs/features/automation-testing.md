@@ -49,6 +49,13 @@ What the columns mean:
 - **The test pause time.** A pause in a test or dry run waits at most `AUTOMATION_TEST_PAUSE_TTL_MS` (24 hours), or the step's own deadline when that is shorter. After that the run is closed.
 - **Listed as a test run.** In the automation's **Runs** tab, test and dry runs appear when **Show test runs** is on. In Studio → Runs & log, choose *Tests only* or *Live runs and tests*. A test run never holds the automation's running marker and never changes its last status.
 
+### Resuming a step test
+
+When you start at a step and the test pauses, Bee Flow keeps the selected
+inputs across approvals and form pages. A more recent run cannot replace
+those inputs while you wait. If a required result has expired or you can
+no longer read it, start a new test and review the inputs again.
+
 ### Testing with values from an earlier run
 
 Open the **Test** menu and choose **Test with past data**. Pick a finished

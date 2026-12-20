@@ -167,7 +167,7 @@ async function endUnstoredPause(store, id, patch) {
  * @returns {Promise<any>} the run row, with `lastOutput` attached
  */
 async function finalizeRun(deps, {
-    automation, run, ctx, runState, tokenVault, startedAt, firstRunNeedsConfirm,
+    seedRows = undefined, automation, run, ctx, runState, tokenVault, startedAt, firstRunNeedsConfirm,
     outcome: { runResult, runErrorObj, runErrorMsg, runStatus },
     claim, triggerKind, effectiveMode, testRun,
     onRunFinished, emitLifecycle,
@@ -197,7 +197,7 @@ async function finalizeRun(deps, {
         // Write the graph checkpoint in the same guarded transition as
         // the approval or form. A reader must never see half a pause.
         ...(isStepPause(terminal.status) && runErrorObj?.walk
-            ? { profile: { ...ctx.profile, walk: runErrorObj.walk } } : {}),
+            ? { profile: { ...ctx.profile, walk: { ...runErrorObj.walk, seedRows } } } : {}),
         ...(terminal.status === 'success' ? { outcome: await successfulOutcome(deps, run, automation, handledErrorCount) } : {}),
     };
     // Persist the token vault before the run row goes terminal. This is the

@@ -162,7 +162,7 @@ async function announceRun(run, onRunCreated) {
     }
 }
 
-async function executeAutomation(automation, /** @type {ExecuteOptions} */ { triggerKind = 'manual', triggerPayload = null, triggerHeaders = null, mode = 'live', handoff = null, formLease = null, eventLease = null, webhookAdmission = null, parentRunId = null, rootRunId = null, onRunCreated = null, onWebhookResponse = null, onRunFinished = null, onDryRunStep, replayState = null, replayGaps = null, checkpoint = null, liveStepIds = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, loopVars = null, stepRecord = null, schedule = null, isTest = false, startRequestId = null, startedByUserId = null, callerAgentId = null, callerConversationId = null, lockedConnectionsMode = null, harness = null, partial = null, origin = null, pausesRequested = false, profileOverride = null, markerClaimed = false } = {}) {
+async function executeAutomation(automation, /** @type {ExecuteOptions} */ { triggerKind = 'manual', triggerPayload = null, triggerHeaders = null, mode = 'live', handoff = null, formLease = null, eventLease = null, webhookAdmission = null, parentRunId = null, rootRunId = null, onRunCreated = null, onWebhookResponse = null, onRunFinished = null, onDryRunStep, replayState = null, seedRows = undefined, replayGaps = null, checkpoint = null, liveStepIds = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, loopVars = null, stepRecord = null, schedule = null, isTest = false, startRequestId = null, startedByUserId = null, callerAgentId = null, callerConversationId = null, lockedConnectionsMode = null, harness = null, partial = null, origin = null, pausesRequested = false, profileOverride = null, markerClaimed = false } = {}) {
     const startedAt = Date.now();
     // ── Live or working copy (handoff 5) ── decided once, here, for every
     // caller (runSetup.selectRunCopy). From this line on `automation` is the
@@ -344,6 +344,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     });
 
     return finalizeRun(RUN_DEPS, {
+        seedRows: checkpoint?.seedRows ?? seedRows,
         automation, run, ctx, runState, tokenVault, startedAt, firstRunNeedsConfirm: false, outcome,
         claim, triggerKind, effectiveMode, testRun, onRunFinished, emitLifecycle,
     });
@@ -369,6 +370,7 @@ module.exports = { runOrgFor, isManagedAutomation, disabledPassThroughBranch, re
  *   onDryRunStep?: (stepId: string) => void,
  *   onRunFinished?: ((row: Record<string, any>) => unknown) | null,
  *   replayState?: Record<string, any> | null,
+ *   seedRows?: import('./walkCheckpoint.mts').SeedRow[],
  *   replayGaps?: Map<string, number | null> | null,
  *   checkpoint?: import('./walkCheckpoint.mts').WalkCheckpoint | null,
  *   liveStepIds?: string[] | null,

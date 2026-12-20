@@ -95,39 +95,64 @@ function mayReplayParent(parent, original) {
     return canReadRunData(parent, original.startedByUserId);
 }
 
-/**
- * Every form page records only the steps it dispatched live. Read the
- * ancestry and step outputs in two queries for any number of pages. A
- * missing link cannot silently discard prior answers or supply stale data.
- * @param {RunRow} original
- * @returns {Promise<StepRow[]>}
- */
-async function resumeRows(original) {
-    // A whole retry links to the old run for history only. Its earlier step
-    // values must never reappear after a pause. A builder step, in contrast,
-    // deliberately reuses recorded input from its seed.
-    const seeded = original.triggerKind === 'manual_step' || profileOfRun(original).origin === 'builder_step'
-        || Array.isArray(original.profile?.walk?.liveStepIds);
-    const boundary = seeded ? null : original.rootRunId;
-    if (original.id === boundary || (!boundary && !original.parentRunId)) return automationStore.getRunSteps(original.id);
-    const links = await automationStore.getRunAncestry(original.id, boundary);
-    const byId = new Map(links.map(run => [run.id, run]));
+const missingHistory = () => new HttpError(409, 'resume_history_missing', 'This run’s previous results are unavailable. Start a new run.');
+
+/** Walk backwards only inside this journey. A fresh retry links to the old run for history. */
+function readablePath(original, byId, boundary) {
     const seen = new Set([original.id]);
-    let id = original.parentRunId;
+    let id = original.id === boundary ? null : original.parentRunId;
     while (id) {
         const parent = byId.get(id);
-        if (seen.has(id) || !mayReplayParent(parent, original)) {
-            throw new HttpError(409, 'resume_history_missing', 'This run’s previous results are unavailable. Start a new run.');
-        }
+        if (seen.has(id) || !mayReplayParent(parent, original)) throw missingHistory();
         seen.add(id);
         id = id === boundary ? null : parent.parentRunId;
     }
-    if (boundary && !seen.has(boundary)) {
-        throw new HttpError(409, 'resume_history_missing', 'This run’s previous results are unavailable. Start a new run.');
+    if (boundary && !seen.has(boundary)) throw missingHistory();
+    return [...seen].reverse();
+}
+
+/**
+ * A partial replay can use several earlier runs, or several pages of a
+ * single run. Restore only the approved rows, before this journey's own
+ * steps. Never substitute newer data if a recorded attempt disappeared.
+ * @param {import('./walkCheckpoint.mts').SeedRow[]} sources
+ * @param {Map<string, StepRow[]>} steps
+ */
+function selectedRows(sources, steps) {
+    const selected = new Map(sources.map(s => [s.stepId, s]));
+    const found = new Map();
+    for (const id of new Set(sources.map(s => s.runId))) {
+        for (const row of steps.get(id) || []) {
+            const source = selected.get(row.stepId);
+            if (!row.parentStepId && source?.runId === id && source.attempts === (row.attempts ?? 1)) found.set(row.stepId, row);
+        }
     }
-    const ids = [...seen].reverse();
-    const steps = await loadRunStepsForRuns(ids);
-    return ids.flatMap(key => steps.get(key) || []);
+    if (found.size !== sources.length) throw missingHistory();
+    return [...found.values()];
+}
+
+/**
+ * Validate every parent and seed before reading any step values. Older
+ * partial runs did not record their seed coordinates and follow their
+ * parent links as before.
+ * @param {RunRow} original
+ * @param {import('./walkCheckpoint.mts').SeedRow[]} [sources]
+ * @returns {Promise<StepRow[]>}
+ */
+async function resumeRows(original, sources) {
+    const legacy = !sources && (original.triggerKind === 'manual_step' || profileOfRun(original).origin === 'builder_step'
+        || Array.isArray(original.profile?.walk?.liveStepIds));
+    const boundary = legacy ? null : original.rootRunId;
+    const seedIds = [...new Set((sources || []).map(s => s.runId))];
+    if (!seedIds.length && (original.id === boundary || (!boundary && !original.parentRunId))) {
+        return automationStore.getRunSteps(original.id);
+    }
+    const links = await automationStore.getRunAncestry(original.id, boundary, seedIds);
+    const byId = new Map(links.map(run => [run.id, run]));
+    const ids = readablePath(original, byId, boundary);
+    if (seedIds.some(id => !mayReplayParent(byId.get(id), original))) throw missingHistory();
+    const steps = await loadRunStepsForRuns([...seedIds, ...ids]);
+    return [...selectedRows(sources || [], steps), ...ids.flatMap(key => steps.get(key) || [])];
 }
 
 /**
@@ -181,10 +206,10 @@ async function replayFromRows(previousSteps) {
  * @param {RunRow} original  the paused run row
  * @param {Awaited<ReturnType<typeof automationToResume>>} automation  the automation the run continues on
  * @param {string} fromStepId
- * @param {{ decision: Record<string, unknown> | null, userId: string | null }} answer
+ * @param {{ decision: Record<string, unknown> | null, userId: string | null, sources?: import('./walkCheckpoint.mts').SeedRow[] }} answer
  */
-async function replayStateForResume(original, automation, fromStepId, { decision, userId }) {
-    const previousSteps = await resumeRows(original);
+async function replayStateForResume(original, automation, fromStepId, { decision, userId, sources }) {
+    const previousSteps = await resumeRows(original, sources);
     const { replayedStepState, gaps } = await replayFromRows(previousSteps);
     // Definition-level pins win over history, exactly as they do for a partial
     // run — a step pinned since the pause must serve its pin on the resume too,
@@ -231,7 +256,7 @@ async function resumeFromStep(runId, fromStepId, { decision = null, userId = nul
 
     const root = rootStepId ?? original.rootStepId ?? null;
     const checkpoint = checkpointForResume(original.profile, fromStepId, root || automation.definition?.trigger?.id);
-    const { replayedStepState, gaps } = await replayStateForResume(original, automation, fromStepId, { decision, userId });
+    const { replayedStepState, gaps } = await replayStateForResume(original, automation, fromStepId, { decision, userId, sources: checkpoint?.seedRows });
 
     // The continuation is the SAME kind of run as the one that paused (a resume
     // never changes kind): a dry run stays a dry run, so the writes after the

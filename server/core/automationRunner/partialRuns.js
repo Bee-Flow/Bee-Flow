@@ -381,7 +381,7 @@ async function runPartialAtRoot(automation, stepId, triggerNode, options) {
 
     // "upTo" always dispatches its own prerequisites. Only the matching
     // trigger payload can be reused, never old outputs or an unrelated pin.
-    const { replayState, staleFrom, runsWindow, parentRunId } = await deps.seedReplayState(
+    const { replayState, staleFrom, runsWindow, parentRunId, seedRows } = await deps.seedReplayState(
         automation.id, automation.version, row => row.parentStepId ? null : row.stepId,
         { ...entry.history, triggerOnly: mode === 'upTo' },
     );
@@ -390,7 +390,7 @@ async function runPartialAtRoot(automation, stepId, triggerNode, options) {
     const opts = {
         triggerKind, triggerPayload: replayed.payload, mode: 'live', rootStepId: entry.root,
         startedByUserId, onRunCreated, startRequestId,
-        ...(mode === 'upTo' ? {} : { replayState, parentRunId }),
+        ...(mode === 'upTo' ? { seedRows: [] } : { replayState, parentRunId, seedRows }),
         partial: { mode, targetStepId: triggerNode ? null : stepId, scope: 'root' },
         ...boundFor(mode, stepId, !!triggerNode),
     };

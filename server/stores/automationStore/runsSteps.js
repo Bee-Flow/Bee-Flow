@@ -227,8 +227,9 @@ async function getRunStepsForRuns(runIds) {
  * returned links form an unbroken, readable path before fetching values.
  * @param {string} id
  * @param {string|null} [boundary] Last run whose steps belong to this replay.
+ * @param {string[]} [seedIds] Exact runs that supplied a partial execution's inputs.
  */
-async function getRunAncestry(id, boundary = null) {
+async function getRunAncestry(id, boundary = null, seedIds = []) {
     await initDB();
     const rows = await getAll(
         `WITH RECURSIVE parents AS (
@@ -239,7 +240,12 @@ async function getRunAncestry(id, boundary = null) {
                FROM automation_runs p
                JOIN parents c ON p.id = c.parent_run_id AND c.id IS DISTINCT FROM $2::text
                 AND p.automation_id = c.automation_id AND p.user_id = c.user_id
-         ) SELECT * FROM parents`, [id, boundary]);
+         ) SELECT * FROM parents
+           UNION
+           SELECT s.id, s.parent_run_id, s.automation_id, s.user_id, s.started_by_user_id, s.connections_mode, s.mode
+             FROM automation_runs s
+             JOIN parents p ON p.id = $1 AND s.automation_id = p.automation_id AND s.user_id = p.user_id
+            WHERE s.id = ANY($3::text[])`, [id, boundary, seedIds]);
     return rows.map(rowToRun);
 }
 

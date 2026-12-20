@@ -119,6 +119,31 @@ async function loadRunStepsForRuns(runIds) {
 }
 
 /**
+ * Save the coordinates of the winning row along with each replay entry.
+ * A later pause must read that same attempt, even if a different form page
+ * recorded it or the window of recent runs has moved on.
+ */
+function replayRecorder(currentVersion, opts) {
+    const replayState = {};
+    const staleFrom = {};
+    const sources = new Map();
+    function record(row, stepId, run) {
+        const entry = replayEntryFromRow(row, stepId, opts);
+        if (!entry) {
+            delete replayState[stepId];
+            delete staleFrom[stepId];
+            sources.delete(stepId);
+            return;
+        }
+        replayState[stepId] = entry;
+        sources.set(stepId, { stepId, runId: run.id, attempts: row.attempts ?? 1 });
+        if (currentVersion != null && run.version != null && run.version !== currentVersion) staleFrom[stepId] = run.version;
+        else delete staleFrom[stepId];
+    }
+    return { record, result: () => ({ replayState, staleFrom, seedRows: [...sources.values()] }) };
+}
+
+/**
  * Build the replay state for a partial run out of the last REPLAY_RUN_WINDOW
  * LIVE runs of this automation.
  *
@@ -158,8 +183,7 @@ async function seedReplayState(automationId, currentVersion, stepIdFor, opts = {
     const runsWindow = (all || []).filter(r => r?.id && !replayFacts(r).simulated
         && canReadRunData(r, opts.viewerUserId) && (!opts.includeRun || opts.includeRun(r)));
     const stepsByRun = await loadRunStepsForRuns(opts.triggerOnly ? [] : runsWindow.map(r => r.id));
-    const replayState = {};
-    const staleFrom = {}; // stepId → the definition version its data came from
+    const recorder = replayRecorder(currentVersion, opts);
     // Walk OLDEST → NEWEST so the newest row for a step simply overwrites (or
     // removes) whatever an older run said — most-recent-per-step wins with no
     // bookkeeping. Rows inside a run are ordered by attempts ASC, so a final
@@ -168,21 +192,10 @@ async function seedReplayState(automationId, currentVersion, stepIdFor, opts = {
         for (const row of (stepsByRun.get(priorRun.id) || [])) {
             const stepId = stepIdFor(row, priorRun);
             if (!stepId) continue;
-            const entry = replayEntryFromRow(row, stepId, opts);
-            if (!entry) {
-                delete replayState[stepId];
-                delete staleFrom[stepId];
-                continue;
-            }
-            replayState[stepId] = entry;
-            if (currentVersion != null && priorRun.version != null && priorRun.version !== currentVersion) {
-                staleFrom[stepId] = priorRun.version;
-            } else {
-                delete staleFrom[stepId];
-            }
+            recorder.record(row, stepId, priorRun);
         }
     }
-    return { replayState, staleFrom, runsWindow, stepsByRun, parentRunId: runsWindow[0]?.id || null };
+    return { ...recorder.result(), runsWindow, stepsByRun, parentRunId: runsWindow[0]?.id || null };
 }
 
 async function getSeedRun(automationId, opts) {
@@ -239,29 +252,18 @@ async function seedReplayStateFromRun(automationId, currentVersion, stepIdFor, o
         .filter(x => legIndex.has(x.r.runId))
         .sort((x, y) => (legIndex.get(x.r.runId) - legIndex.get(y.r.runId)) || (x.i - y.i))
         .map(x => x.r);
-    const replayState = {};
-    const staleFrom = {};
+    const recorder = replayRecorder(currentVersion, opts);
     for (const raw of rows) {
         const stepId = stepIdFor(raw, legById.get(raw.runId));
         if (!stepId) continue;
-        const row = await withFullOutput(raw);
-        const entry = replayEntryFromRow(row, stepId, opts);
-        if (!entry) {
-            delete replayState[stepId];
-            delete staleFrom[stepId];
-            continue;
-        }
-        replayState[stepId] = entry;
-        const rowVersion = legById.get(raw.runId)?.version;
-        if (currentVersion != null && rowVersion != null && rowVersion !== currentVersion) staleFrom[stepId] = rowVersion;
-        else delete staleFrom[stepId];
+        recorder.record(await withFullOutput(raw), stepId, legById.get(raw.runId));
     }
     const stepsByRun = new Map(orderedLegs.map(l => [l.id, []]));
     for (const r of rows) stepsByRun.get(r.runId)?.push(r);
     // The chosen run first (it is the parent and the trigger payload's home),
     // then the other legs, newest first.
     const runsWindow = [run, ...orderedLegs.filter(l => l.id !== run.id).reverse()];
-    return { replayState, staleFrom, runsWindow, stepsByRun, parentRunId: run.id };
+    return { ...recorder.result(), runsWindow, stepsByRun, parentRunId: run.id };
 }
 
 /**

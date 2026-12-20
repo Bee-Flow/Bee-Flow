@@ -10,6 +10,7 @@ const mem = makeMemoryRunStore();
 const { storeStub, stub } = installRunnerStoreStubs();
 Object.assign(storeStub, mem.methods, {
     getRunsInChain: async root => [...mem.runs.values()].filter(r => r.rootRunId === root),
+    getRunStepsForChain: async root => mem.methods.getRunStepsForRuns((await storeStub.getRunsInChain(root)).map(r => r.id)),
     listLiveRunTableIdsForRuns: async () => [],
     getSubscriptionsForProvider: async () => [],
     createRun: async a => Object.assign(await mem.methods.createRun(a), {
@@ -182,4 +183,52 @@ test('missing history inside a journey still blocks its continuation', async () 
     const child = await resume(start, 'approve');
     mem.runs.delete(start.id);
     await assert.rejects(resume(child, 'page'), { code: 'resume_history_missing' });
+});
+
+test('a seeded partial run keeps inputs from later pages of the selected run through a new pause', async () => {
+    const echo = { id: 'read', type: 'set', fields: { recorded: { kind: 'ref', path: 'steps.recorded.output.done' } } };
+    const a = flow([approval, set('recorded'), form, echo], [
+        edge('t', 'approve'), edge('approve', 'recorded'), edge('recorded', 'page'), edge('page', 'read'),
+    ]);
+    const root = await runner.executeAutomation(a);
+    const second = await resume(root, 'approve');
+    const original = await resume(second, 'page', { answer: 'yes' });
+    assert.equal(rows(original.id).find(r => r.stepId === 'read').output.recorded, true);
+    const retry = await confirmed(a, 'page', { mode: 'from', seedRunId: root.id });
+    assert.equal(retry.status, 'awaiting_form');
+    assert.deepEqual(ids(retry.id), ['page']);
+    const last = await resume(retry, 'page', { answer: 'again' });
+    assert.equal(last.status, 'success', last.error);
+    assert.equal(rows(last.id).find(r => r.stepId === 'read').output.recorded, true);
+});
+
+test('a partial pause uses exact attempts from multiple runs and refuses missing or unreadable rows', async t => {
+    const echo = { id: 'read', type: 'set', fields: {
+        first: { kind: 'ref', path: 'steps.first.output.value' },
+        last: { kind: 'ref', path: 'steps.last.output.value' },
+    } };
+    const a = flow([set('first'), set('last'), form, approval, echo], [
+        edge('t', 'first'), edge('first', 'last'), edge('last', 'page'), edge('page', 'approve'), edge('approve', 'read'),
+    ]);
+    const sources = [];
+    for (const [stepId, value] of [['first', 'older'], ['last', 'newer']]) {
+        const run = await mem.methods.createRun({ automationId: a.id, userId: a.userId, triggerKind: 'manual' });
+        sources.unshift(run);
+        await mem.methods.recordRunStep({ runId: run.id, stepId, status: 'success', attempts: 2, output: { value } });
+    }
+    t.mock.method(storeStub, 'getRunsForAutomation', async () => sources);
+    const partial = await confirmed(a, 'page', { mode: 'from' });
+    assert.deepEqual(ids(partial.id), ['page']);
+    const [newer, older] = sources;
+    const earlier = rows(older.id).pop();
+    await mem.methods.recordRunStep({ ...earlier, attempts: 3, output: { value: 'later attempt' } });
+    await assert.rejects(() => resume(partial, 'page'), { code: 'resume_history_missing' });
+    await mem.methods.recordRunStep(earlier);
+    newer.userId = 'another-owner';
+    await assert.rejects(() => resume(partial, 'page'), { code: 'resume_history_missing' });
+    newer.userId = a.userId;
+    const next = await resume(partial, 'page', { answer: 'yes' });
+    const final = await resume(next, 'approve');
+    assert.equal(final.status, 'success', final.error);
+    assert.deepEqual(rows(final.id).find(r => r.stepId === 'read').output, { first: 'older', last: 'newer' });
 });

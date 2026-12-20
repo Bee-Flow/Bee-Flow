@@ -154,3 +154,42 @@ test('reviewing two production versions preserves the saved input and runs only 
         if (versionMode === 'current') assert.equal(steps[0].output.greeting, 'Hello Sample');
     }
 });
+
+test('restart from a second approval using a value produced after the first approval', { timeout: 60_000 }, async () => {
+    await grantAuthor('auto-maker');
+    const author = await world.login('auto-maker', PW);
+    async function call(method, path, body = undefined) {
+        const response = await author.call(method, '/api/automation' + path, { body });
+        assert.equal(response.status, 200, response.text.slice(0, 360));
+        return response.body;
+    }
+    const approve = async run => {
+        assert.equal(run.status, 'awaiting_approval');
+        return (await call('POST', '/runs/' + run.id + '/approve-step', { decision: 'approve', respond: 'finished' })).run;
+    };
+    const gate = id => ({ id, type: 'approval', prompt: 'Continue?' });
+    const definition = {
+        trigger: DEFINITION.trigger,
+        steps: [
+            gate('start'), ...DEFINITION.steps, gate('finish'),
+            { id: 'output', type: 'set', fields: { value: { kind: 'ref', path: 'steps.greet.output.greeting' } } },
+        ],
+        edges: [{ from: 'trg', to: 'start' }, { from: 'start', to: 'greet' },
+            { from: 'greet', to: 'finish' }, { from: 'finish', to: 'output' }],
+    };
+    const { automation } = await call('POST', '', { title: 'Two approvals', definition });
+    const path = '/' + automation.id;
+    const { run } = await call('POST', path + '/run', { test: true, triggerPayload: { name: 'Sample' } });
+    assert.equal((await approve(await approve(run))).status, 'success');
+    const step = path + '/steps/finish';
+    const { rerunPlan } = await call('GET', step + '/rerun-plan?mode=from&seedRunId=' + run.id);
+    assert.deepEqual(rerunPlan.missingUpstream, []);
+    const retry = await call('POST', step + '/run', {
+        seedRunId: run.id, mode: 'from', confirmSideEffects: true, planToken: rerunPlan.planToken,
+    });
+    const result = await approve(retry.run);
+    assert.equal(result.status, 'success', result.error);
+    const { steps } = await call('GET', '/runs/' + result.id + '/steps');
+    assert.deepEqual(steps.map(s => s.stepId), ['finish', 'output']);
+    assert.equal(steps[1].output.value, 'Hello Sample');
+});
