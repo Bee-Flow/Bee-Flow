@@ -172,7 +172,7 @@ function ListConsent({ grant, busy, connect }: {
     connect: (choice: 'read' | 'write') => void;
 }) {
     const { t } = useTranslation();
-    const button = 'rounded-lg border border-[var(--border-default)] px-3 py-1.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-50';
+    const button = 'rounded-lg border border-[var(--border-default)] px-3 py-1.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-50';
     return <div className="mt-3 space-y-2 border-t border-[var(--border-default)] pt-3 text-xs">
         <p className="font-medium text-[var(--text-primary)]">{t('automation_actions.sites.title', 'SharePoint lists')}</p>
         <p className="text-[var(--text-secondary)]">{t('automation_actions.sites.desc', 'Optional for automations. Microsoft asks for access to all sites you can reach with this work or school account. Your administrator may need to approve.')}</p>

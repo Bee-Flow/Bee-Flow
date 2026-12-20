@@ -5,12 +5,16 @@ type Row = Record<string, unknown>;
 export type ListRef = { siteId: string; listId: string };
 export type GraphReader = (path: string, session: unknown, options: RequestInit) => Promise<Row>;
 
-export function idOf(value: unknown, label: string): string {
-    const text = typeof value === 'string' ? value.trim() : '';
+export function validId(text: unknown, label: string): text is string {
     const chars = 'abcdefghijklmnopqrstuvwxyz0123456789-_.';
     const allowed = label === 'siteId' ? chars + ',' : chars;
-    if (!text || text.length > 512 || text === '.' || text === '..'
-        || ![...text.toLowerCase()].every(c => allowed.includes(c))) throw new Error('Enter a valid SharePoint ' + label + '.');
+    return typeof text === 'string' && !!text && text.length <= 512 && text !== '.' && text !== '..'
+        && [...text.toLowerCase()].every(c => allowed.includes(c));
+}
+
+export function idOf(value: unknown, label: string): string {
+    const text = typeof value === 'string' ? value.trim() : '';
+    if (!validId(text, label)) throw new Error('Enter a valid SharePoint ' + label + '.');
     return text;
 }
 
