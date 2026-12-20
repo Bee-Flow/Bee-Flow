@@ -71,7 +71,7 @@ async function selectVersions(ctx) {
     if (!previous || active.source !== 'live') {
         throw new HttpError(409, 'retry_snapshot_missing', 'The original or live definition is no longer available.');
     }
-    const root = matchingTrigger(previous, active.definition, original.rootStepId);
+    const root = matchingTrigger(previous, active.definition, original.rootStepId, original.triggerKind);
     if (!root) throw new HttpError(409, 'preview_trigger_changed', 'The original trigger is unavailable in the live version.');
     const { liveDefinition: _live, ...row } = a;
     return {
@@ -158,13 +158,36 @@ async function confirmedCopy(req, ctx, versions) {
     return selected;
 }
 
+/**
+ * Validate ordinary retries too. Passing an obsolete trigger id directly to
+ * runDag would either run no steps or enter a regular node reusing the id.
+ * The old primary may have moved to triggers[] since a legacy run without
+ * rootStepId. Resolve it on the original snapshot before looking it up today.
+ * @param {RetryContext} ctx
+ */
+async function retryEntry({ a, original }) {
+    const replay = replayFacts(original);
+    const active = definitionForRun(a, {
+        mode: replay.simulated ? 'dry_run' : 'live', triggerKind: original.triggerKind,
+        isTest: replay.isTest, managed: await isManagedAutomation(a),
+    });
+    const previous = original.version != null && original.version !== active.version
+        ? await store.getVersionDefinition(a.id, original.version)
+        : active.definition;
+    const rootStepId = matchingTrigger(previous, active.definition, original.rootStepId, original.triggerKind);
+    if (!rootStepId) {
+        throw new HttpError(409, 'retry_trigger_changed', 'The original trigger is unavailable. Check the current version and start a new run.');
+    }
+    return { automation: a, rootStepId };
+}
+
 /** @param {Request} req @param {import('express').Response} res @param {RetryContext} ctx */
 async function retrySelection(req, res, ctx) {
     if (!req.body?.versionMode) {
         if (req.body?.review || req.body?.confirmSideEffects != null) {
             throw new HttpError(400, 'retry_version_required', 'Choose the original or current version.');
         }
-        return { automation: ctx.a, rootStepId: ctx.original.rootStepId || null };
+        return retryEntry(ctx);
     }
     const versions = await selectVersions(ctx);
     if (req.body.versionMode === 'compare') {

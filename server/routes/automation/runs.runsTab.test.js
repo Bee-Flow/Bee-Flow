@@ -28,8 +28,8 @@ const runner = require('../../core/automationRunner');
 
 const A1 = {
     id: 'a1', userId: 'owner', organizationId: 'org1', title: 'Invoices', version: 5, liveVersion: 3,
-    liveDefinition: { trigger: { id: 't', kind: 'manual' }, steps: [] },
-    definition: { trigger: { id: 't', kind: 'manual' }, steps: [{ id: 's1', type: 'integration_action' }, { id: 's2', type: 'notification' }] },
+    liveDefinition: { trigger: { id: 't', kind: 'manual' }, triggers: [{ id: 't2', kind: 'webhook' }], steps: [] },
+    definition: { trigger: { id: 't', kind: 'manual' }, triggers: [{ id: 't2', kind: 'webhook' }], steps: [{ id: 's1', type: 'integration_action' }, { id: 's2', type: 'notification' }] },
 };
 const RUNS = {
     done: { id: 'done', automationId: 'a1', userId: 'owner', status: 'success', triggerKind: 'webhook', triggerPayload: { a: 1 }, rootStepId: 't2', isTest: false, mode: 'live' },

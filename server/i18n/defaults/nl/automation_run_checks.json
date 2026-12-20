@@ -158,6 +158,7 @@
     "automation_run_checks.step.not_comparable": "Vergelijken niet mogelijk",
     "automation_run_checks.step.not_comparable_hint": "Je hebt geen toegang tot deze stapgegevens of ze waren te groot om te bewaren.",
     "automation_run_checks.step.missing_recording": "In minstens één voorvertoning ontbrak een opgeslagen antwoord voor deze stap. Deze vergelijking laat daardoor niet zien of de stap live zal slagen.",
+    "automation_run_checks.retry.trigger_changed": "De oorspronkelijke trigger is niet beschikbaar. Controleer de huidige versie en start een nieuwe uitvoering.",
     "automation_run_checks.step.only_a": "Alleen in uitvoering A",
     "automation_run_checks.step.only_b": "Alleen in uitvoering B",
     "automation_run_checks.step.same": "Gelijk",

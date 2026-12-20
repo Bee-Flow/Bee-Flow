@@ -32,6 +32,11 @@ describe('runStartRefusal', () => {
         expect(runStartRefusal(t, { code: RUN_FORBIDDEN_CODE })).toBe(hint);
     });
 
+    it('explains why a changed trigger requires a new run', () => {
+        expect(runStartRefusal(t, new AutomationRequestError('POST x 409', 409, 'retry_trigger_changed')))
+            .toBe('The original trigger is unavailable. Check the current version and start a new run.');
+    });
+
     it('leaves every other error to its caller', () => {
         expect(runStartRefusal(t, new AutomationRequestError('POST x 403', 403, 'automation_forbidden'))).toBeNull();
         expect(runStartRefusal(t, new Error('boom'))).toBeNull();

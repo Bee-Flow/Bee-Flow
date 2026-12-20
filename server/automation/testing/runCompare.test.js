@@ -125,6 +125,7 @@ test('a failed HTTP request with a changed status policy leaves both previews wi
         const recordedReads = previewValues(original, { steps: [action] }, [failed], {});
         const result = recordedStepResult(action, { testHarness: { recordedReads } }, {}, 'dry_run');
         assert.ok(result?.dryRunSynthesised);
+        assert.ok(result.output && typeof result.output === 'object' && !Array.isArray(result.output));
         return row(runId, step.id, { ...result.output, _dryRunSynthesised: true, _dryRunFallback: result.dryRunFallback }, { stepType: step.type });
     };
     const result = await compare(fakeStore({ steps: {

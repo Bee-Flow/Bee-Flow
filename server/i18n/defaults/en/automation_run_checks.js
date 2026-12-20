@@ -163,6 +163,7 @@ module.exports = {
     'automation_run_checks.step.not_comparable': 'Cannot compare',
     'automation_run_checks.step.not_comparable_hint': 'The data of this step is hidden from you, or it was too large to keep.',
     'automation_run_checks.step.missing_recording': 'At least one preview had no saved response for this step. You can’t tell from this comparison whether it will succeed live.',
+    'automation_run_checks.retry.trigger_changed': 'The original trigger is unavailable. Check the current version and start a new run.',
     'automation_run_checks.step.only_a': 'Only in run A',
     'automation_run_checks.step.only_b': 'Only in run B',
     'automation_run_checks.step.same': 'Same',

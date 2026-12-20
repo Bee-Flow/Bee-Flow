@@ -13,9 +13,14 @@ function triggerFor(definition: unknown, id?: string | null): Node | null {
     return triggers.find(t => t.id === id) ?? null;
 }
 
-export function matchingTrigger(then: unknown, now: unknown, rootStepId?: string | null): string | null {
+// A manual start or dry run can enter any trigger. A recorded external
+// delivery, on the other hand, must still name that type of entry.
+const deliveryKinds = new Set(['webhook', 'form', 'app_event', 'schedule', 'agent_call', 'app_trigger']);
+
+export function matchingTrigger(then: unknown, now: unknown, rootStepId?: string | null, kind?: string | null): string | null {
     const source = triggerFor(then, rootStepId);
     if (!source) return null;
+    if (kind && deliveryKinds.has(kind) && source.kind !== kind) return null;
     const target = triggerFor(now, source.id);
     if (!target || target.kind !== source.kind) return null;
     if (source.kind === 'app_event' && canonicalHash(source.appEvent) !== canonicalHash(target.appEvent)) return null;
