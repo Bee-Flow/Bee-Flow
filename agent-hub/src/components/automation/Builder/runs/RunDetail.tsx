@@ -107,11 +107,11 @@ function RunSteps({ run, data, canEdit, automationId, selectedStepId, onSelectSt
     const step = focusStep(rows, selectedStepId, run);
     const confirm = useBuilderConfirm() as (opts: Record<string, unknown>) => Promise<boolean>;
     const labelOf = useCallback((id: string) => String(runStepLabel(labelById, id)), [labelById]);
-    const confirmSideEffects = useCallback((effects: RerunSideEffect[]) => confirm({
+    const confirmSideEffects = useCallback((effects: RerunSideEffect[], simulated: string[]) => confirm({
         title: t('runs.rerun.confirm_title', 'Run these steps again?'),
         description: (
             <div className="flex flex-col gap-2">
-                <p>{t('runs.rerun.confirm_body', 'Re-running from here uses the data of this run. These steps would send or write outside Bee Flow again:')}</p>
+                <p>{t('automation_edits.rerun_live', 'These steps may send messages or write data again using the selected run’s data.')}</p>
                 <ul className="list-disc pl-5">
                     {effects.map(e => (
                         <li key={e.stepId}>
@@ -125,6 +125,7 @@ function RunSteps({ run, data, canEdit, automationId, selectedStepId, onSelectSt
                         </li>
                     ))}
                 </ul>
+                {simulated.length > 0 && <p>{t('automation_edits.simulated', 'Simulated steps include {steps}.', { steps: simulated.map(labelOf).join(', ') })}</p>}
             </div>
         ),
         confirmLabel: t('runs.rerun.confirm_label', 'Re-run anyway'),

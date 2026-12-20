@@ -1,6 +1,10 @@
 {
     "translations": {
-        "automation_edits.incomplete_diff": "De versies verschillen. Controleer de automatisering voor publicatie, want sommige wijzigingen kunnen de uitvoering beïnvloeden."
+        "automation_edits.incomplete_diff": "De versies verschillen. Controleer de automatisering voor publicatie, want sommige wijzigingen kunnen de uitvoering beïnvloeden.",
+        "automation_edits.no_plan": "Het uitvoeringsplan is niet beschikbaar. Er is niets gestart.",
+        "automation_edits.plan_changed": "Het uitvoeringsplan is gewijzigd. Controleer het opnieuw voordat je verdergaat.",
+        "automation_edits.rerun_live": "Deze stappen kunnen opnieuw berichten versturen of gegevens schrijven met de gegevens van de gekozen uitvoering.",
+        "automation_edits.simulated": "Deze stappen worden gesimuleerd: {steps}."
     },
     "sameAsEnglish": []
 }

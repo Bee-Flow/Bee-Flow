@@ -323,11 +323,6 @@
       "count": 1
     }
   },
-  "src/api/queries/automation/rerun.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/api/queries/automation/runChecks.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 7

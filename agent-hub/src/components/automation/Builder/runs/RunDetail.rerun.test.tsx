@@ -20,7 +20,7 @@ const STEPS = {
 };
 
 const plan = (over: Record<string, unknown> = {}) => ({
-    seedRunId: 'run-1', willExecute: ['mail'], missingUpstream: [], sideEffects: [], requiresConfirm: false, replayStale: [], ...over,
+    seedRunId: 'run-1', planToken: 'approved-plan', simulated: [], willExecute: ['mail'], missingUpstream: [], sideEffects: [], requiresConfirm: false, replayStale: [], ...over,
 });
 const MAIL_EFFECT = { stepId: 'mail', type: 'action', tool: 'gmail_send', label: 'Send the summary', effect: 'sends' };
 
@@ -80,12 +80,23 @@ describe('Re-run from this step', () => {
         expect(planCall?.url).toBe('/api/automation/a1/steps/mail/rerun-plan?seedRunId=run-1&mode=from');
         expect(posts()).toHaveLength(1);
         expect(posts()[0].url).toBe('/api/automation/a1/steps/mail/run');
-        expect(posts()[0].body).toEqual({ mode: 'from', seedRunId: 'run-1', confirmSideEffects: false });
+        expect(posts()[0].body).toEqual({ mode: 'from', seedRunId: 'run-1', planToken: 'approved-plan', confirmSideEffects: false });
         expect(screen.queryByRole('dialog')).toBeNull();
     });
 
+    it.each([null, {}, plan({ planToken: '' }), plan({ seedRunId: 'run-7' }), plan({ sideEffects: [null] })])(
+        'blocks a missing or invalid execution plan (%j)', async rerunPlan => {
+            planBody = { rerunPlan };
+            const user = userEvent.setup();
+            open();
+            await user.click(await rerunButton());
+            expect(await screen.findByRole('alert')).toHaveTextContent('Nothing was started');
+            expect(posts()).toHaveLength(0);
+        },
+    );
+
     it('lists the steps that send or write and waits for a yes', async () => {
-        planBody = { rerunPlan: plan({ sideEffects: [MAIL_EFFECT], requiresConfirm: true }) };
+        planBody = { rerunPlan: plan({ sideEffects: [MAIL_EFFECT], simulated: ['read'], requiresConfirm: true }) };
         const user = userEvent.setup();
         const onOpenRun = open();
         await user.click(await rerunButton());
@@ -93,11 +104,12 @@ describe('Re-run from this step', () => {
         expect(within(dialog).getByText('Run these steps again?')).toBeTruthy();
         expect(dialog.textContent).toContain('Send the summary');
         expect(dialog.textContent).toContain('sends something');
+        expect(dialog).toHaveTextContent('Simulated steps include Read the list.');
         expect(posts()).toHaveLength(0);
 
         await user.click(within(dialog).getByRole('button', { name: 'Re-run anyway' }));
         await waitFor(() => expect(onOpenRun).toHaveBeenCalledWith('run-2'));
-        expect(posts()[0].body).toEqual({ mode: 'from', seedRunId: 'run-1', confirmSideEffects: true });
+        expect(posts()[0].body).toEqual({ mode: 'from', seedRunId: 'run-1', planToken: 'approved-plan', confirmSideEffects: true });
     });
 
     it('runs nothing when the person cancels', async () => {

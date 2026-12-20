@@ -3,7 +3,7 @@
 // (POST /:id/steps/:stepId/run with seedRunId). The server refuses to run
 // anything that sends or writes until the caller confirmed it.
 
-import { API_BASE, authFetch } from '@/utils/helpers';
+import { apiFetch } from '@/api/typedRequest';
 import { failure } from './http';
 
 export interface RerunSideEffect {
@@ -15,6 +15,8 @@ export interface RerunSideEffect {
 }
 
 export interface RerunPlan {
+    planToken: string;
+    simulated: string[];
     seedRunId: string;
     /** Every step that would execute (an upper bound: untaken branches are in it). */
     willExecute: string[];
@@ -25,50 +27,54 @@ export interface RerunPlan {
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const stringList = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string');
 
-/** The wire plan, reduced to what the screen uses. Exported for the test. */
-function parseRerunPlan(raw: unknown): RerunPlan {
-    const p = isRecord(raw) ? raw : {};
-    const effects = Array.isArray(p.sideEffects) ? p.sideEffects : [];
-    return {
-        seedRunId: typeof p.seedRunId === 'string' ? p.seedRunId : '',
-        willExecute: strings(p.willExecute),
-        missingUpstream: strings(p.missingUpstream),
-        sideEffects: effects.filter(isRecord).map((e) => ({
-            stepId: String(e.stepId ?? ''),
+/** Ignore no action in a confirmation. An incomplete list cannot be approved. */
+export function readLiveEffects(raw: unknown): RerunSideEffect[] | null {
+    if (!Array.isArray(raw)) return null;
+    const steps: RerunSideEffect[] = [];
+    for (const e of raw) {
+        if (!isRecord(e) || typeof e.stepId !== 'string' || !e.stepId) return null;
+        steps.push({
+            stepId: e.stepId,
             type: String(e.type ?? ''),
             tool: typeof e.tool === 'string' ? e.tool : null,
             label: typeof e.label === 'string' ? e.label : null,
             effect: e.effect === 'sends' ? 'sends' : 'writes',
-        })),
-        requiresConfirm: p.requiresConfirm === true,
-    };
+        });
+    }
+    return steps;
 }
 
-const stepUrl = (automationId: string, stepId: string, tail: string) =>
-    `${API_BASE}/api/automation/${encodeURIComponent(automationId)}/steps/${encodeURIComponent(stepId)}/${tail}`;
+function parseRerunPlan(raw: unknown, seedRunId: string): RerunPlan | null {
+    if (!isRecord(raw) || raw.seedRunId !== seedRunId || typeof raw.planToken !== 'string' || !raw.planToken.trim()) return null;
+    const { simulated, willExecute, missingUpstream, requiresConfirm } = raw;
+    if (!stringList(simulated) || !stringList(willExecute) || !stringList(missingUpstream)) return null;
+    const sideEffects = readLiveEffects(raw.sideEffects);
+    if (!sideEffects || typeof requiresConfirm !== 'boolean' || (requiresConfirm && !sideEffects.length)) return null;
+    return { seedRunId, planToken: raw.planToken, simulated, willExecute, missingUpstream, sideEffects, requiresConfirm };
+}
 
 /** What re-running from `stepId` with the data of `seedRunId` would do, without doing it. */
-export async function fetchRerunPlan(automationId: string, stepId: string, seedRunId: string): Promise<RerunPlan> {
-    const q = new URLSearchParams({ seedRunId, mode: 'from' });
-    const res = await authFetch(stepUrl(automationId, stepId, `rerun-plan?${q.toString()}`));
+export async function fetchRerunPlan(automationId: string, stepId: string, seedRunId: string): Promise<RerunPlan | null> {
+    const res = await apiFetch('GET /api/automation/{id}/steps/{stepId}/rerun-plan', {
+        params: { id: automationId, stepId }, query: { seedRunId, mode: 'from' },
+    });
     if (!res.ok) throw await failure(res, `Re-run plan ${res.status}`);
     const body: unknown = await res.json().catch(() => null);
-    return parseRerunPlan(isRecord(body) ? body.rerunPlan : null);
+    return parseRerunPlan(isRecord(body) ? body.rerunPlan : null, seedRunId);
 }
 
 /** Run `stepId` and everything after it, fed by the recorded outputs of `seedRunId`. Resolves to the new run's id. */
 export async function rerunFromStep(
-    automationId: string, stepId: string, seedRunId: string, confirmSideEffects: boolean,
+    automationId: string, stepId: string, seedRunId: string, confirmSideEffects: boolean, planToken: string,
 ): Promise<string | null> {
-    const res = await authFetch(stepUrl(automationId, stepId, 'run'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'from', seedRunId, confirmSideEffects }),
+    const body = { mode: 'from' as const, seedRunId, confirmSideEffects, planToken };
+    const res = await apiFetch('POST /api/automation/{id}/steps/{stepId}/run', {
+        params: { id: automationId, stepId }, body,
     });
     if (!res.ok) throw await failure(res, `Re-run ${res.status}`);
-    const body: unknown = await res.json().catch(() => null);
-    const run = isRecord(body) && isRecord(body.run) ? body.run : null;
+    const reply: unknown = await res.json().catch(() => null);
+    const run = isRecord(reply) && isRecord(reply.run) ? reply.run : null;
     return run && typeof run.id === 'string' ? run.id : null;
 }
