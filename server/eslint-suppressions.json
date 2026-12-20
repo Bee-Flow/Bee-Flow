@@ -1659,11 +1659,6 @@
       "count": 1
     }
   },
-  "automation/datatableUsage.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "automation/diffSummary.js": {
     "complexity": {
       "count": 2

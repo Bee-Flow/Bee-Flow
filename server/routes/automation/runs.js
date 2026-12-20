@@ -402,36 +402,16 @@ router.get('/_runs/facets', validate({ query: FacetsQuery }), async (req, res) =
     res.json({ facets, rangeHours: range });
 });
 
-/* ─────────────────────────────────────────────────────────────────────────
- * THE ORGANISATION-WIDE RUN LOG (Track H2) — its own endpoints, its own check.
+/**
+ * Studio → Runs & log defaults to personal runs. Each organisation route
+ * (list, trends and facets) checks access again before reading any data.
+ * Resolve both membership and manage_automations from the account and
+ * live permission resolver. A session can outlive a demotion or move.
  *
- * Studio → Runs & log defaults to "my runs" (the two routes above). Switching
- * it to "the organisation" lands here, and here is the ONLY place in this file
- * where a caller can see a run they did not start.
- *
- * Three rules, and each of them is a mistake this codebase has made before:
- *
- *  1. THE PERMISSION IS CHECKED, NOT INFERRED. `manage_automations`
- *     (auth/permissions.js) resolved through hasPermissionInOrg, which reads the
- *     user's real groups and roles — not `req.session.user.orgRole`, which a
- *     stale session can still carry after a demotion.
- *
- *  2. A REFUSAL IS A 403, NEVER A NARROWING. Answering a caller who asked for
- *     the organisation with their own runs instead would show a plausible,
- *     smaller list and say nothing — an admin whose permission was removed
- *     would go on reading a "complete" log that had quietly become personal.
- *     Same reasoning as GET /approvals?scope=org.
- *
- *  3. NO ORGANISATION IS A REFUSAL TOO. On a personal install `orgId` is null,
- *     and a scope built from it would either match nothing or — far worse —
- *     match every org-less row on a shared instance, putting all of those
- *     users in one bucket. stores/automationStore/forms.js draws the same
- *     line for the same reason, and buildRunFilterWhere refuses a null org
- *     independently, so this is the second of two locks and not the only one.
- *
- * The org id comes from the users table, not the session: a person moved to
- * another organisation must not keep reading their old one's runs until they
- * log out.
+ * Always refuse a missing organisation or permission. Silently falling
+ * back to personal data would pass off an incomplete list as the whole
+ * log. A null organisation could even match other personal accounts.
+ * buildRunFilterWhere rejects it independently.
  */
 async function resolveOrgRunViewer(req) {
     const userId = req.session?.user?.id || null;

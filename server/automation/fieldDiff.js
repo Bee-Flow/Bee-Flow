@@ -33,6 +33,7 @@ const { replaceTemplate } = require('./expr');
 const { sortedKeysJson } = require('../utils/stableJson');
 const { refHead, splitPathHead } = require('./validate/refPaths');
 const { fullTextFields } = require('./fieldDiffText');
+const { flowOrder } = require('./flowOrder');
 
 // ── Layout ───────────────────────────────────────────────────────────────
 
@@ -105,40 +106,6 @@ function isLayoutOnlyChange(prevDef, nextDef) {
 }
 
 // ── Run order and step numbers (mirrors agent-hub Builder/flow/flowOrder.js) ──
-
-/** The node ids of one graph in the order they run; see flowOrder.js. */
-function flowOrder(graph) {
-    const steps = asArray(graph?.steps).filter(Boolean);
-    const roots = [graph?.trigger, ...asArray(graph?.triggers)].filter((t) => t && t.id);
-    const index = new Map();
-    [...roots, ...steps].forEach((n, i) => { if (n?.id != null && !index.has(n.id)) index.set(n.id, i); });
-    if (!index.size) return [];
-    const edges = asArray(graph?.edges).filter((e) => e && index.has(e.from) && index.has(e.to));
-    const outgoing = new Map();
-    const indegree = new Map([...index.keys()].map((id) => [id, 0]));
-    edges.forEach((e, order) => {
-        if (!outgoing.has(e.from)) outgoing.set(e.from, []);
-        outgoing.get(e.from).push({ to: e.to, order });
-        indegree.set(e.to, (indegree.get(e.to) || 0) + 1);
-    });
-    const byIndex = (a, b) => index.get(a) - index.get(b);
-    const ready = [...index.keys()].filter((id) => (indegree.get(id) || 0) === 0).sort(byIndex);
-    const out = [];
-    const seen = new Set();
-    while (ready.length) {
-        const id = ready.shift();
-        if (seen.has(id)) continue;
-        seen.add(id);
-        out.push(id);
-        for (const { to } of (outgoing.get(id) || []).slice().sort((a, b) => a.order - b.order)) {
-            const left = (indegree.get(to) || 0) - 1;
-            indegree.set(to, left);
-            if (left <= 0 && !seen.has(to)) { ready.push(to); ready.sort(byIndex); }
-        }
-    }
-    for (const id of index.keys()) if (!seen.has(id)) out.push(id);
-    return out;
-}
 
 /** id → the number the canvas shows (1, 2, 3… in run order, notes skipped). */
 function stepNumbers(graph) {
