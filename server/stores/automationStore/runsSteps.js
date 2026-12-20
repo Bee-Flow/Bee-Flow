@@ -64,9 +64,15 @@ async function recordRunStepWith(run, { runId, stepId, parentStepId = null, step
     // literal, so the same redaction pass as `error`. Null when none missed.
     const warnings = persistableBindingWarnings(bindingWarnings, { clean: (v) => stripNulDeep(redact(v)) });
     const warningsJson = warnings ? JSON.stringify(warnings) : null;
-    await run(
+    // Check cross-worker cancellation as part of opening the step. The
+    // dispatcher's check after this write still catches a concurrent stop.
+    const values = '$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20';
+    const insert = status === 'running'
+        ? 'SELECT ' + values + ' WHERE NOT EXISTS (SELECT 1 FROM automation_runs WHERE id = $1 AND cancel_requested IS TRUE)'
+        : 'VALUES (' + values + ')';
+    const result = await run(
         `INSERT INTO automation_run_steps (run_id, step_id, parent_step_id, step_type, attempts, status, started_at, finished_at, input_json, output_json, error, error_class, branch_index, pii_summary, tools_withheld, error_info, binding_warnings, identity_user_id, verdict, skipped_reason)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+         ${insert}
          ON CONFLICT (run_id, step_id, attempts) DO UPDATE SET
             status = EXCLUDED.status,
             skipped_reason = EXCLUDED.skipped_reason,
@@ -110,6 +116,7 @@ async function recordRunStepWith(run, { runId, stepId, parentStepId = null, step
             storedSkipReason(status, skippedReason, stepType),
         ],
     );
+    if (status === 'running' && result?.rowCount === 0) return false;
 }
 
 async function getRunSteps(runId) {

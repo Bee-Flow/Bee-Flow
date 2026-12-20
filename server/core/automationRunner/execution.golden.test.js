@@ -189,8 +189,8 @@ test('a live run: created, marked, started, stepped, finalised, released, notifi
         'markRunning',
         'updateRun:running:startedAt,status',
         'emit:run.started',
-        'emit:step.started',
         'recordRunStep:s1:running:1',
+        'emit:step.started',
         'getRun',
         'recordRunStep:s1:success:1',
         'emit:step.finished',
@@ -227,7 +227,7 @@ test('a trigger payload is scanned by the Privacy Shield after the run starts an
     const row = await executeAutomation(def, { triggerKind: 'webhook', triggerPayload: { name: 'Jan' } });
     assert.strictEqual(row.status, 'success');
     assert.deepStrictEqual(row.lastOutput, { who: 'restored([person_1])' }, 'the run state holds what restoreForRunState returned');
-    assert.deepStrictEqual(trace.slice(0, 8), [
+    assert.deepStrictEqual(trace.slice(0, 9), [
         'createRun:webhook:live:trig:false',
         'markRunning',
         'updateRun:running:startedAt,status',
@@ -235,6 +235,7 @@ test('a trigger payload is scanned by the Privacy Shield after the run starts an
         'safety.resolvePolicy',
         'safety.guardInput:trigger:webhook',
         'safety.restoreForRunState',
+        'recordRunStep:s1:running:1',
         'emit:step.started',
     ]);
     assert.strictEqual(trace[10], 'recordRunStep:s1:success:1');
@@ -291,8 +292,8 @@ test('a failing step records every attempt, then the run fails with a sanitised 
         'markRunning',
         'updateRun:running:startedAt,status',
         'emit:run.started',
-        'emit:step.started',
         'recordRunStep:bad:running:1',
+        'emit:step.started',
         'getRun',
         'recordRunStep:bad:error:1',
         // The retry asks whether the run was cancelled before it sends the
@@ -335,17 +336,18 @@ test('an approval pauses the run: token minted, row awaiting, approval created, 
     assert.strictEqual(row.status, 'awaiting_approval');
     assert.strictEqual(row.summary, 'Waiting for approval.');
     assert.strictEqual(row.awaitingStepId, 'ap');
+    assert.strictEqual(row.profile.walk.boundary, 'ap');
     assert.match(row.approvalToken, /^[0-9a-f]{48}$/);
     assert.deepStrictEqual(trace, [
         'createRun:manual:live:trig:false',
         'markRunning',
         'updateRun:running:startedAt,status',
         'emit:run.started',
-        'emit:step.started',
         'recordRunStep:ap:running:1',
+        'emit:step.started',
         'getRun',
         'recordRunStep:ap:awaiting_approval:1',
-        'updateRun:awaiting_approval:approvalToken,awaitingStepExpiresAt,awaitingStepId,durationMs,error,finishedAt,status,summary',
+        'updateRun:awaiting_approval:approvalToken,awaitingStepExpiresAt,awaitingStepId,durationMs,error,finishedAt,profile,status,summary',
         'createApprovalOnPause',
         'resolveRunOutcome:awaiting_approval',
         'updateRun:-:outcome',
@@ -408,13 +410,14 @@ test('a resumed leg seeds its vault from the parent and records the resume bound
     });
     assert.strictEqual(row.status, 'success');
     assert.deepStrictEqual(created, ['run-1@1'], 'onRunCreated fires right after the row exists, before the marker');
-    assert.deepStrictEqual(trace.slice(0, 7), [
+    assert.deepStrictEqual(trace.slice(0, 8), [
         'createRun:manual:live:trig:false',
         'markRunning',
         'updateRun:running:startedAt,status',
         'emit:run.started',
         'getRunTokenMap',
         'recordRunStep:ap:success:1',
+        'recordRunStep:s1:running:1',
         'emit:step.started',
     ]);
 });

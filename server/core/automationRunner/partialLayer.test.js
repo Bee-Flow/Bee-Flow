@@ -165,3 +165,12 @@ test('a loop-body test uses the sample and metadata of its own secondary root, i
     assert.deepEqual(await output(next, 'loop/copy'), { x: 'right' });
     assert.deepEqual((await runs.getRunSteps(next.id)).map(row => row.stepId), ['loop/copy']);
 });
+
+test('a remote stop prevents even the opening write for the next step', async () => {
+    const a = await create('remote-stop', [echo('a')], [edge('t', 'a')]);
+    const run = await runner.executeAutomation(a, { ...manual, triggerPayload: { x: 1 } });
+    await pg.query('UPDATE automation_runs SET cancel_requested = TRUE WHERE id = $1', [run.id]);
+    const opened = await runs.recordRunStep({ runId: run.id, stepId: 'b', stepType: 'set', status: 'running' });
+    assert.equal(opened, false);
+    assert.deepEqual((await runs.getRunSteps(run.id)).map(row => row.stepId), ['a']);
+});

@@ -212,9 +212,13 @@ function makeStepDispatcher(deps, { run, cancelSignal, runPolicy, onDryRunStep }
     // one step (attemptAction). We honour both the in-process AbortSignal (fast
     // path for local cancels) and the cross-process DB flag (handles cancels
     // issued against a different runner pod).
-    const assertNotCancelled = async () => {
+    const assertLocallyActive = () => {
         if (cancelSignal.aborted) throw new RunCancelledError();
-        if (await isCancelRequested(run.id) || cancelSignal.aborted) throw new RunCancelledError();
+    };
+    const assertNotCancelled = async () => {
+        assertLocallyActive();
+        if (await isCancelRequested(run.id)) throw new RunCancelledError();
+        assertLocallyActive();
     };
 
     const dispatchStep = async (step, ctx_, state_, mode_) => {
@@ -252,7 +256,7 @@ function makeStepDispatcher(deps, { run, cancelSignal, runPolicy, onDryRunStep }
         }
     };
 
-    return Object.assign(dispatchStep, { assertNotCancelled });
+    return Object.assign(dispatchStep, { assertLocallyActive });
 }
 
 module.exports = { disabledPassThroughBranch, makeStepDispatcher };

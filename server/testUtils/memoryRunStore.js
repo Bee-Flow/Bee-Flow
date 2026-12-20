@@ -69,6 +69,7 @@ function makeMemoryRunStore() {
         // and the real row when it lands; a stub that merely appended kept both,
         // so a lookup by stepId found the placeholder instead of the result.
         recordRunStep: async (/** @type {{ runId: string, stepId: string, attempts?: number } & Record<string, unknown>} */ row) => {
+            if (row.status === 'running' && runs.get(row.runId)?.cancelRequested) return false;
             const rows = stepsByRun.get(row.runId) || [];
             const i = rows.findIndex(r => r.stepId === row.stepId && r.attempts === row.attempts);
             if (i >= 0) rows[i] = { ...row }; else rows.push({ ...row });

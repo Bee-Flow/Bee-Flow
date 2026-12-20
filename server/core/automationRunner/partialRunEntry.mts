@@ -51,13 +51,20 @@ export function reachesStep(def: TriggerDefinition, fromId: string, stepId: stri
     return false;
 }
 
+function selectedPayload(runsWindow: WindowRun[] | null | undefined, seedRunId: string, trigger?: TriggerNode | null) {
+    // Null normally means "no input". When a trigger is pinned it means
+    // "use the pin", so pass an explicit empty object only in that case.
+    const empty = trigger?.pinnedOutput == null ? null : {};
+    return runsWindow?.find(run => run.id === seedRunId)?.triggerPayload ?? empty;
+}
+
 export function replayedTriggerPayload({ triggerPayload, seedRunId, runsWindow, enteredTrigger }: {
     triggerPayload: unknown;
     seedRunId: string | null;
     runsWindow?: WindowRun[] | null;
     enteredTrigger?: TriggerNode | null;
 }): { payload: unknown; source: ReplaySource | null } {
-    if (seedRunId) return { payload: runsWindow?.[0]?.triggerPayload ?? {}, source: null };
+    if (seedRunId) return { payload: selectedPayload(runsWindow, seedRunId, enteredTrigger), source: null };
     if (triggerPayload !== undefined && triggerPayload !== null) return { payload: triggerPayload, source: null };
     const pin = enteredTrigger?.pinnedOutput;
     if (pin !== undefined && pin !== null) return { payload: null, source: null };

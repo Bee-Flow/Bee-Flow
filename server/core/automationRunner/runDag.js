@@ -15,60 +15,11 @@ const {
     BRANCHER_TYPES, TERMINAL_STEP_TYPES, LOOP_ROOT_ID, PARALLEL_ROOT_ID,
 } = require('./shared');
 const { replayGapError } = require('./replayGaps');
-const { reachableFrom, createFanInGate, ancestorsOf, descendantsOf, createTakeNext } = require('./runDagGraph');
+const { reachableFrom, createFanInGate, buildPartialPlan, outsideScope, assertPartialTargetReached, createTakeNext } = require('./runDagGraph');
 const { isRunPause } = require('./execApproval');
 const { dispatchLiveStep } = require('./runDagRecord');
 const { missedReason } = require('./itemOutcome.mts');
 const { approvalRouteLabel } = require('../automationModel/edgeLabels.mts');
-
-/**
- * @typedef {{
- *   fromStepId?: string,
- *   skipUntilStepId: unknown,
- *   onlyStepId: unknown,
- *   untilStepId: unknown,
- * }} BuildPartialPlanArgs
- */
-/**
- * Resume / partial-execution flags:
- *   - skipUntilStepId: replay all steps up to AND INCLUDING this id,
- *     then dispatch live. Used by approval-resume.
- *   - fromStepId: replay all steps before this id, then dispatch this
- *     step and everything downstream live. Used by retry-from-step.
- *   - onlyStepId: replay all steps before this id, dispatch only this
- *     step, then stop. Used by "Execute Step" (n8n-style single-node run).
- *   - untilStepId: no replay at all — run the DAG normally from the
- *     trigger and stop once this step has been dispatched. Used by
- *     "Run up to here": the author wants everything BEFORE the step to
- *     actually execute (pinned steps still serve their pin, which
- *     dispatchStep handles), not to be replayed from an old run.
- *
- * `stillSkipping` is the one mutable field: a purely TEMPORAL flag the walk
- * flips off once it passes the resumption point.
- * @param {BuildPartialPlanArgs} param0
- */
-function buildPartialPlan({ skipUntilStepId, fromStepId, onlyStepId, untilStepId }, { adj, incoming, reachable }) {
-    // Partial runs (Execute-step / retry-from-here) reuse a cached or pinned
-    // upstream output when one exists, but EXECUTE a prerequisite live when it
-    // has none — so a single-node run still gets real inputs even if that
-    // upstream node has never run. Approval-resume (skipUntilStepId) keeps
-    // strict replay: its runState already holds every step up to the pause.
-    const fillMissingUpstream = !!(onlyStepId || fromStepId);
-    const partialTargetId = onlyStepId || fromStepId || untilStepId || null;
-    return {
-        skipUntilStepId, fromStepId, onlyStepId, untilStepId,
-        stillSkipping: !!(skipUntilStepId || fromStepId || onlyStepId),
-        fillMissingUpstream,
-        partialTargetId,
-        // Which nodes may be "filled in" live (see runDagGraph.ancestorsOf).
-        fillAncestors: partialTargetId ? ancestorsOf(incoming, partialTargetId, reachable) : null,
-        // Which nodes the live tail of a retry-from-step may contain
-        // (see runDagGraph.descendantsOf).
-        fromDescendants: fromStepId ? descendantsOf(adj, fromStepId) : null,
-        // A new walk defers waits only in full runs. A checkpoint keeps this decision.
-        deferWaits: !skipUntilStepId && !fromStepId && !onlyStepId && !untilStepId,
-    };
-}
 
 /**
  * Replay vs live for a step inside the skip phase: replay (reuse runState)
@@ -248,29 +199,6 @@ function warnDeadEnds(step, adj, nextLabel, outEdges, { isSynthesizedBody, pushR
             `guard ${step.id} found personal data but nothing is wired to its "personal data" branch — no alert was sent`,
         );
     }
-}
-
-// The partial target was never dequeued — the walk from the trigger simply
-// never got there (the node is unwired, or it sits behind a branch this run
-// did not take). The only termination the loop has is the `break` after the
-// target dispatches, so until now that ended as a run reporting SUCCESS
-// having executed nothing at all: the user clicks ▶ Execute, gets a green
-// tick and no output, and nothing anywhere says why (W3-7). Fail loudly so
-// the route can answer 4xx instead of a green no-op.
-function assertPartialTargetReached(partialTargetId, visited) {
-    if (partialTargetId && !visited.has(partialTargetId)) {
-        const err = new Error(
-            `Step ${partialTargetId} was never reached from the trigger — connect it to the flow (or run the branch that leads to it) before executing it.`,
-        );
-        Object.assign(err, { errorClass: 'partial_target_unreachable' });
-        throw err;
-    }
-}
-
-/** Only ancestors, the target and (for "from") its descendants belong to the run. */
-function outsideScope(plan, id) {
-    return plan.partialTargetId && id !== plan.partialTargetId
-        && !plan.fillAncestors.has(id) && !plan.fromDescendants?.has(id);
 }
 
 function walkPlan(options, graph) {
