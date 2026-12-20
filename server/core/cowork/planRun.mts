@@ -23,6 +23,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { isDurableWait } from '../automationModel/durableWait.mts';
 import type { Definition, PlanFinding, ToolLookups } from './plan/planTypes.mts';
 import { checkPlan } from './plan/planChecks.mts';
 import { planFingerprint } from './plan/planPermissions.mts';
@@ -134,7 +135,7 @@ export class PlanRefusedError extends Error {
     }
 }
 
-const PAUSED: ReadonlySet<string> = new Set(['awaiting_approval', 'awaiting_form', 'awaiting_confirm']);
+const HUMAN_PAUSES: ReadonlySet<string> = new Set(['awaiting_approval', 'awaiting_form', 'awaiting_confirm']);
 /** What the engine says when a run took longer than it may (core/automationRunner/runDeadline.js). */
 const ENGINE_TIMEOUT = 'Run hard timeout';
 const TEXT_KEYS = ['body', 'text', 'message', 'content'];
@@ -245,7 +246,7 @@ async function levelOf(task: PlanTask, automation: AutomationRow, definition: De
 /** Which step a run that did not finish failed at, as facts; null when it cannot be read or no step failed. */
 async function failedAt(row: AutomationRunRow | null | undefined, definition: Definition, d: ReturnType<typeof defaults>): Promise<OutcomeFacts | null> {
     const status = row?.status ?? 'error';
-    if (status === 'success' || PAUSED.has(status) || !row?.id || !d.recording) return null;
+    if (status === 'success' || HUMAN_PAUSES.has(status) || isDurableWait(status) || !row?.id || !d.recording) return null;
     try {
         return stepFailedFactsOf(definition, await recordedStepsOf(row.id, d.recording), d.lookups);
     } catch (e) {
@@ -264,7 +265,11 @@ async function failIfStepFailed(row: AutomationRunRow | null | undefined, defini
 /** How a run the runner handed back ended, for Cowork: the text of its outcome, or a throw when it did not finish. */
 function outcomeOf(row: AutomationRunRow | null | undefined): { text: string; paused: boolean } {
     const status = row?.status ?? 'error';
-    if (PAUSED.has(status)) {
+    if (isDurableWait(status)) {
+        const text = status === 'awaiting_time' ? 'Waiting until the selected date and time.' : 'Waiting for an external callback.';
+        return { text, paused: true };
+    }
+    if (HUMAN_PAUSES.has(status)) {
         return { text: 'This run is waiting for a decision. It continues when you have decided, under Approvals.', paused: true };
     }
     // Stopped by its owner (POST /:id/stop cancels the engine's run): their own choice, no failure.
@@ -296,7 +301,8 @@ interface CloseCtx { store: PlanRunStore; deps: PlanRunDeps; d: ReturnType<typeo
  * failed; either only makes the run worse.
  */
 async function closeEnded(task: PlanTask, row: AutomationRunRow | null | undefined, definition: Definition, c: CloseCtx): Promise<void> {
-    await assertStillOurs(PAUSED.has(row?.status ?? ''), c.lease);
+    const status = row?.status ?? '';
+    await assertStillOurs(HUMAN_PAUSES.has(status), c.lease);
     await failIfStepFailed(row, definition, c.d);
     const ended = outcomeOf(row);
     const outcome = ended.paused ? null : await judged(row, definition, c.d);
@@ -304,11 +310,12 @@ async function closeEnded(task: PlanTask, row: AutomationRunRow | null | undefin
     const incomplete = outcome?.kind === 'incomplete';
     const text = incomplete ? incompleteText(outcome.unresolved) : ended.text;
     // The schedule moves on before the run closes: once the item stops saying 'running', a tick must not find
-    // this moment still due. A run that waits for a decision closes as 'waiting' (./planRunFollowUp.mts).
+    // this moment still due. The follow-up closes any waiting run at the end of its journey.
     await c.deps.advance(task, { manual: c.byHand, store: c.store, startTime: c.startTime });
     const facts = outcome ? factsOf(outcome) : null;
     const closed = await c.store.markCompleted(task.id, text, { runId: c.runId, waiting: ended.paused, ...(facts ? { outcome: facts } : {}) });
-    if (closed === false) return;
+    // A timer or callback needs no action from the owner. Its final leg will notify them.
+    if (closed === false || isDurableWait(status)) return;
     // A plan that ends in a result for its owner has delivered it itself; one that does not, or that stopped
     // before its result step, is announced here. So is a run that did not do its work: its own result said
     // nothing was there, and the owner must not take that for the truth.

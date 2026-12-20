@@ -12,6 +12,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { isDurableWait } from '../core/automationModel/durableWait.mts';
 import type { Definition, ToolLookups } from '../core/cowork/plan/planTypes.mts';
 import type { RunStepRow, TraceStep } from '../core/cowork/plan/planTrace.mts';
 import type { PlanRun } from '../stores/coworkPlans.mts';
@@ -75,7 +76,8 @@ export async function runTraceOf({ item, runId }: { item: Item; runId: string },
     if (!run) {
         return { runId, planVersion: link.plan.version, recorded: false, done: true, durationMs: null, steps: traceSteps(definition, [], { done: true, simulated: false }, deps.lookups) };
     }
-    const done = runIsOver(run.status);
+    // Timers and callbacks can resume without the person viewing this trace.
+    const done = !isDurableWait(run.status) && runIsOver(run.status);
     // A journey that waits for a person is not over for its steps: the ones after the decision are still to come.
     const waiting = WAITS_FOR_A_PERSON.has(run.status ?? '');
     const rows = await deps.getRunStepsForChain(link.automationRunId as string);

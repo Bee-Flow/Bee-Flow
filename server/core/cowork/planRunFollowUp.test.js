@@ -36,7 +36,7 @@ function world({ plan = PLAN, waiting = true, legs = {}, waitingRuns = [], steps
 }
 
 test('a journey that ended well closes its waiting run with what it did; a plan with a result step told its owner itself', async () => {
-    const { deps, seen } = world();
+    const { deps, seen } = world({ steps: { 'leg-1': [{ stepType: 'approval', status: 'success', output: { decision: 'approve' } }] } });
     assert.strictEqual(await onRunEnd({ runId: 'leg-2', rootRunId: 'leg-1', status: 'success', summary: 'Ran 3 steps.' }, deps), true);
     assert.deepStrictEqual(seen.closed, [['cw-run-1', { status: 'success', result: 'Done, after your decision.', error: null }]], 'the engine\'s list of steps is no result');
     assert.deepStrictEqual(seen.notes, []);
@@ -46,7 +46,7 @@ test('a plan without a result step is told here, once', async () => {
     const noResult = { ...PLAN, definition: planOf([{ id: 'a', type: 'set', fields: {} }]) };
     const { deps, seen } = world({ plan: noResult });
     await onRunEnd({ runId: 'leg-2', rootRunId: 'leg-1', status: 'success' }, deps);
-    assert.deepStrictEqual(seen.notes.map((n) => [n.userId, n.title, n.message]), [['u1', 'Supplier radar', 'Done, after your decision.']]);
+    assert.deepStrictEqual(seen.notes.map((n) => [n.userId, n.title, n.message]), [['u1', 'Supplier radar', 'Done.']]);
     await onRunEnd({ runId: 'leg-2', rootRunId: 'leg-1', status: 'success' }, deps);
     assert.strictEqual(seen.notes.length, 1, 'hearing the end twice changes nothing');
 });
@@ -84,12 +84,38 @@ test('after a decision the run is judged as any run: an AI step that says it fai
     assert.deepStrictEqual(broken.seen.closed[0][1].outcome, { kind: 'step_failed', stepId: 'send', errorClass: 'ToolError', sourceStepId: null });
 });
 
-test('a journey that is still going, or waits for a person again, is left alone', async () => {
-    for (const status of ['running', 'queued', 'awaiting_approval', 'awaiting_form', 'awaiting_confirm', undefined, '']) {
+test('a journey in progress or paused for a person, timer or callback is left alone', async () => {
+    for (const status of ['running', 'queued', 'awaiting_approval', 'awaiting_form', 'awaiting_confirm', 'awaiting_time', 'awaiting_callback', undefined, '']) {
         const { deps, seen } = world();
         assert.strictEqual(await onRunEnd({ runId: 'leg-2', rootRunId: 'leg-1', status }, deps), false, String(status));
         assert.deepStrictEqual([seen.closed, seen.notes], [[], []]);
     }
+});
+
+test('the sweep waits through a timer and a callback, then closes the resumed journey once', async () => {
+    const leg = { id: 'leg-2', status: 'awaiting_time' };
+    const { deps, seen } = world({
+        waitingRuns: [{ id: 'cw-run-1', automationRunId: 'leg-1' }],
+        legs: { 'leg-1': leg },
+        steps: { 'leg-1': [{ status: 'success', stepType: 'wait', output: { body: 'Callback metadata' } }] },
+    });
+    assert.equal(await sweepWaiting(deps), 0);
+    leg.status = 'awaiting_callback';
+    assert.equal(await sweepWaiting(deps), 0);
+    assert.deepStrictEqual([seen.closed, seen.notes], [[], []]);
+    leg.status = 'success';
+    assert.equal(await sweepWaiting(deps), 1);
+    assert.equal(await sweepWaiting(deps), 0);
+    assert.deepStrictEqual(seen.closed, [['cw-run-1', { status: 'success', result: 'Done.', error: null }]]);
+});
+
+test('a callback timeout is never attributed to a manual decision', async () => {
+    const { deps, seen } = world();
+    await onRunEnd({ runId: 'leg-1', status: 'awaiting_callback' }, deps);
+    await onRunEnd({ runId: 'leg-1', status: 'error' }, deps);
+    assert.equal(seen.closed.length, 1);
+    assert.doesNotMatch(seen.closed[0][1].error, /approval|decision/i);
+    assert.equal(seen.notes.length, 1);
 });
 
 test('a journey no plan run started, or one whose Cowork run is not waiting, changes nothing and tells nobody', async () => {
