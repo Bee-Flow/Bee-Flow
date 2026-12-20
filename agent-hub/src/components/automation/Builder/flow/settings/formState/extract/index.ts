@@ -6,7 +6,8 @@
 import { PRIVACY_STEP_TYPES, readPrivacy } from '../../../privacyModel';
 import { ROUTE_STEP_TYPES, readRoute } from '../../../routeModel';
 import { defaultTriggerLabel } from '../../../triggerLabels';
-import { normalizeRetry, RETRY_FORM_TYPES } from '../stepOptions';
+import { RETRY_FORM_TYPES } from '../stepOptions';
+import { retryDraft } from '../executionFields';
 import type { FormBase, FormRecord, TypeExtractor } from '../types';
 import { actionExtractors } from './actions';
 import { approvalExtractors } from './approval';
@@ -71,7 +72,7 @@ export function extractFormState(step: FormRecord | null | undefined): FormRecor
     // RetrySection). Null inherits. An explicit zero suppresses even a
     // nonzero default on the automation.
     if (step && RETRY_FORM_TYPES.has(step.type)) {
-        state.retry = normalizeRetry(step.retry) || (step.retry?.max === 0 ? { max: 0, backoffMs: 0 } : null);
+        state.retry = retryDraft(step.retry);
     }
     return state;
 }

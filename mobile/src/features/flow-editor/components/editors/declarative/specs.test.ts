@@ -58,6 +58,16 @@ describe('round trips', () => {
         expect(editThrough(spec('wait'), step('wait', { seconds: 5 }), [['seconds', 7200]]).patch).toEqual({ seconds: 7200 });
     });
 
+    it('wait: dated and callback waits edit only the chosen mode and its deadline', () => {
+        const s = spec('wait');
+        const timer = step('wait', { waitMode: 'until', until: '2030-01-15T09:00:00+01:00' });
+        expect(isVisible(findField(s, 'seconds'), specDraft(s, timer), specContext(timer))).toBe(false);
+        const change = editThrough(s, timer, [['waitMode', 'callback'], ['callbackTimeoutSeconds', '900']]);
+        expect(change.patch).toEqual({ waitMode: 'callback', callbackTimeoutSeconds: 900 });
+        const until = '2030-01-15T12:00:00Z';
+        expect(editThrough(s, timer, [['until', until]]).patch).toEqual({ until });
+    });
+
     it('notification: body, and the channels in the bell-first shape', () => {
         const s = spec('notification');
         const original = step('notification', { title: 'Hi', body: '', channels: ['notification'] });

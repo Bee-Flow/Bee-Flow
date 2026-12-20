@@ -22,7 +22,6 @@ import {
     retryWaitTotal,
     type Retry,
 } from './retry';
-import { ToggleBox } from './ToggleBox';
 
 function WaitTotal({ retry, rowCap }: { retry: Retry; rowCap: number }) {
     const t = useTranslation();
@@ -40,21 +39,28 @@ function WaitTotal({ retry, rowCap }: { retry: Retry; rowCap: number }) {
     );
 }
 
-export function RetryRow({ value, forEach, onChange, disabled }: { value: unknown; forEach: unknown; onChange: (next: Retry | null) => void; disabled?: boolean }) {
+export function RetryRow({ value, tool, forEach, onChange, disabled }: { value: unknown; tool?: unknown; forEach: unknown; onChange: (next: Retry | null) => void; disabled?: boolean }) {
     const t = useTranslation();
     const retry = activeRetry(value);
     const set = (patch: Partial<Retry>) => retry && onChange({ ...retry, ...patch });
+    if (['sharepoint_create_item', 'sharepoint_update_item', 'sharepoint_delete_item'].includes(String(tool))) {
+        return <Text variant="caption" tone="secondary">{t('automation_actions.sites.no_retry', 'SharePoint changes run once. If a request times out, check the list before trying again.')}</Text>;
+    }
+    const mode = value == null ? 'inherit' : retry ? 'custom' : 'never';
     return (
-        <ToggleBox
-            on={!!retry}
-            onToggle={(on) => onChange(on ? { ...RETRY_DEFAULT } : null)}
-            disabled={disabled}
-            label={t('automations.collection_editors.try_again_if_this_step_fails', 'Try again if this step fails')}
-            description={t(
-                'automations.collection_editors.for_the_failures_that_pass_on',
-                'For the failures that pass on their own — a timeout, a service that is briefly busy, a “too many requests”. Not for a wrong password or a missing field: those fail the same way every time.',
-            )}
-        >
+        <>
+            <SelectField
+                label={t('automation_actions.retry.label', 'Retry policy')}
+                hint={t('automation_actions.retry.help', 'Retry temporary failures such as timeouts. Check that repeating the action is safe.')}
+                disabled={disabled}
+                value={mode}
+                options={[
+                    { value: 'inherit', label: t('automation_actions.retry.inherit', 'Use the automation default') },
+                    { value: 'never', label: t('automation_actions.retry.off', 'Never retry this step') },
+                    { value: 'custom', label: t('automation_actions.retry.custom', 'Set a retry limit for this step') },
+                ]}
+                onChange={choice => onChange(choice === 'inherit' ? null : choice === 'never' ? { max: 0, backoffMs: 0 } : { ...RETRY_DEFAULT })}
+            />
             {retry ? (
                 <>
                     <SelectField
@@ -73,15 +79,9 @@ export function RetryRow({ value, forEach, onChange, disabled }: { value: unknow
                         onChange={(v) => set({ backoffMs: Number(v) })}
                         disabled={disabled}
                     />
-                    <Text variant="caption" tone="secondary">
-                        {t(
-                            'automations.collection_editors.if_the_last_try_fails_too',
-                            'If the last try fails too, the step fails and the automation stops there — exactly as it does now. Every attempt is kept in the run history, so you can see how often it took more than one.',
-                        )}
-                    </Text>
                     <WaitTotal retry={retry} rowCap={retryRowCap(forEach)} />
                 </>
             ) : null}
-        </ToggleBox>
+        </>
     );
 }

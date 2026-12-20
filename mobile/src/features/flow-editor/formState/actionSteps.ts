@@ -9,6 +9,7 @@ import {
 } from './common';
 import { arrOr, clamp, get, num, objOr, or } from './read';
 import type { Extractor, FormDraft, Patcher } from './types';
+import { applyResponseOptions, responseOptions } from '../bindings/mirror/formState/executionFields';
 
 export const extractIntegration: Extractor = (step, base) => ({
     ...base,
@@ -80,7 +81,7 @@ export const extractHttp: Extractor = (step, base): FormDraft => ({
     query: objOr(step.query, null),
     timeoutMs: num(step.timeoutMs, 10_000),
     blockPrivateTargets: step.blockPrivateTargets !== false,
-    parseResponse: or(step.parseResponse, 'auto'),
+    ...responseOptions(step),
     forEach: or(step.forEach, null),
     auth: authRef(step.auth),
     askOnce: normalizeAskOnce(step.askOnce),
@@ -97,7 +98,7 @@ export const patchHttp: Patcher = (patch, step, draft) => {
     patch.timeoutMs = clamp(Number(draft.timeoutMs) || 10_000, 1000, 60_000);
     patch.blockPrivateTargets = draft.blockPrivateTargets !== false;
     // 'auto' is the default and is stored as absence.
-    patch.parseResponse = ['never', 'always'].includes(draft.parseResponse as string) ? draft.parseResponse : undefined;
+    applyResponseOptions(patch, step, draft);
     patch.auth = get(draft.auth, 'connectionId') ? { connectionId: get(draft.auth, 'connectionId') } : null;
     applyForEachPatch(patch, step, draft);
     applyAskOncePatch(patch, step, draft);

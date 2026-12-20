@@ -257,6 +257,7 @@ describe('the skip matrix', () => {
         // Grey — the step was never meant to run this time.
         disabled: 'configured',
         note: 'configured',
+        parallel_answered: 'configured',
         // Amber — the step ran and had nothing to do.
         arrayref_unresolved: 'no_work',
         overref_unresolved: 'no_work',

@@ -3,14 +3,10 @@
  * and blocks, waits, stops, the return to an app and hosted form pages.
  */
 import type { TypeExtractor } from '../types';
+import { extractParallel, extractWebhookResponse, extractWait } from '../executionFields';
 
 export const controlExtractors: Record<string, TypeExtractor> = {
-    parallel: (step, base) => ({
-        ...base,
-        branches: Array.isArray(step.branches) ? step.branches : [],
-        joinMode: step.joinMode ?? 'all',
-        failOnAnyBranchError: !!step.failOnAnyBranchError,
-    }),
+    parallel: extractParallel,
     loop: (step, base) => ({
         ...base,
         overRef: step.overRef || '',
@@ -27,14 +23,8 @@ export const controlExtractors: Record<string, TypeExtractor> = {
     // Steps (external — contract derives from the catalog, not the step)
     call_block: (step, base) => ({ ...base, inputs: step.inputs || {} }),
     layer_output: (step, base) => ({ ...base, fields: step.fields || {} }),
-    webhook_response: (step, base) => ({ ...base, replyStatus: step.replyStatus ?? 200, replyCode: step.replyCode ?? 'ok' }),
-    wait: (step, base) => ({
-        ...base,
-        seconds: typeof step.seconds === 'number' ? step.seconds : 5,
-        waitMode: step.waitMode || 'duration',
-        until: step.until || '',
-        callbackTimeoutSeconds: step.callbackTimeoutSeconds ?? 7 * 86400,
-    }),
+    webhook_response: extractWebhookResponse,
+    wait: extractWait,
     stop_error: (step, base) => ({ ...base, message: step.message || '' }),
     // `return_to_app` — the three effect fields plus the fallback choice. They
     // are FLATTENED so every form field has its own key (a nested object in

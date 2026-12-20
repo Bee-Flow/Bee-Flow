@@ -17,6 +17,7 @@ import { appendKey, appendWildcard, getPath, parsePath, walkTokens } from '@shar
 import { singularKey } from '@shared/expr/rules.mjs';
 import { describeNode } from './describeNode';
 import { EMPTY_COUNTS, forEachOutputPath, iterationCounts, perIterationField, rebaseFields } from './forEachShape';
+import { parallelShape } from './parallelShape';
 import { sampleToFieldsReal } from './realOverlay';
 import { sampleToFields } from './sampleFields';
 import { asValue, firstItemOver, isRecord, mergeElementSamples } from '../deepFields';
@@ -28,27 +29,10 @@ interface LoopItem {
     shape: Record<string, unknown>;
 }
 
-/** A parallel group exposes only the last output of each branch. Numeric
- * paths keep two different branches with a field of the same name separate. */
 export function describeParallel(node: UpstreamNode, tools: ToolOutputMap, definition: UpstreamDefinition | null | undefined, root: SampleRoot | null): Group {
-    const basePath = `steps.${node.id}.output`;
-    const listPath = appendKey(basePath, 'branches');
-    const branches = (Array.isArray(node.branches) ? node.branches : []).map((body, branchIndex) => {
-        const last = describeBodyOutput({ id: node.id, body }, definition, tools, root);
-        return { branchIndex, status: 'success', output: last?.sample ?? null };
-    });
-    const fields: Field[] = [{ key: 'branches', path: listPath, sample: branches }];
-    const sample: Record<string, unknown> = { branches };
-    if (node.joinMode === 'firstSuccess' && branches.length) {
-        sample.winner = branches[0];
-        const path = appendKey(basePath, 'winner');
-        fields.push({ key: 'winner', path, sample: sample.winner, children: sampleToFields(branches[0], path) });
-    }
-    branches.forEach((result, index) => {
-        const path = appendKey(listPath, index);
-        fields.push({ key: `branches[${index}]`, path, sample: result, children: sampleToFields(result, path) });
-    });
-    return { id: node.id, label: node.label || 'Parallel', kind: 'parallel', basePath, sample, fields };
+    const outputs = (Array.isArray(node.branches) ? node.branches : []).map(body =>
+        describeBodyOutput({ id: node.id, body }, definition, tools, root)?.sample ?? null);
+    return parallelShape(node.id, node.label || 'Parallel', node.joinMode, outputs);
 }
 
 export function describeLoop(node: UpstreamNode, toolToOutput: ToolOutputMap, definition: UpstreamDefinition | null | undefined, sampleRoot: SampleRoot | null = null): Group {

@@ -27,7 +27,7 @@
  * once, and makes `done > total` unrepresentable rather than merely unlikely.
  */
 
-import { skippedAction } from '../runs/stepStatus';
+import { skippedAction } from '@/shared/runs/mirror/stepStatus';
 import { finalStepAttempts } from '../runs/stepAttempts';
 import type { RunPhaseName } from '@/shared/runs/runPhase';
 import type { RunRow } from '@/features/flow-editor/bindings/webTypes';

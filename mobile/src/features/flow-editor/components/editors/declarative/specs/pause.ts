@@ -1,5 +1,5 @@
 /**
- * Wait and Notification — the web's WaitFields (collectionEditors.jsx) and
+ * Wait and Notification — the web's WaitFields (collectionEditors/WaitFields.tsx) and
  * NotificationFields (actionEditors/notificationFields.jsx).
  */
 
@@ -17,8 +17,37 @@ export const WAIT: EditorSpec = {
             defaultOpen: true,
             fields: [
                 {
+                    kind: 'select',
+                    key: 'waitMode',
+                    label: msg('automation_waits.mode', 'Resume after'),
+                    options: [
+                        { value: 'duration', label: msg('automation_waits.duration', 'Duration') },
+                        { value: 'until', label: msg('automation_waits.until', 'Date and time') },
+                        { value: 'callback', label: msg('automation_waits.callback', 'External callback') },
+                    ],
+                },
+                {
+                    kind: 'text',
+                    key: 'until',
+                    visibleWhen: draft => draft.waitMode === 'until',
+                    required: true,
+                    label: msg('automation_waits.until', 'Date and time'),
+                    hint: msg('mobile.flow.wait.offset', 'Include the time zone, for example 2030-01-15T09:00:00+01:00. Past dates resume immediately.'),
+                    example: '2030-01-15T09:00:00+01:00',
+                },
+                {
+                    kind: 'number',
+                    key: 'callbackTimeoutSeconds',
+                    visibleWhen: draft => draft.waitMode === 'callback',
+                    required: true,
+                    integer: true, min: 60, max: 2592000,
+                    label: msg('automation_waits.timeout', 'Callback timeout in seconds'),
+                    hint: msg('mobile.flow.wait.callback_hint', 'From one minute to 30 days. Manage callback credentials in Studio.'),
+                },
+                {
                     kind: 'duration',
                     key: 'seconds',
+                    visibleWhen: draft => draft.waitMode === 'duration',
                     required: true,
                     label: msg('mobile.flow.wait.for', 'Wait for'),
                     hint: msg('mobile.flow.wait.hint', 'Up to 24 hours. Dry-run skips the wait.'),

@@ -11,13 +11,13 @@
  */
 
 import { translate as t } from '@/core/i18n';
-import { appendKey, getPath } from '@/shared/expr';
+import { getPath } from '@/shared/expr';
 
 import { firstItemPreview } from '../deepFields';
 import { isObj } from '../json';
 import type { Catalog, FlowDefinition, FlowNode, ToolOutputMap, TriggerOutputEntry, VariableGroup } from '../types';
 import { describeNode } from './describeNode';
-import { forEachOutputPath, perIterationField, rebaseFields } from './forEachShape';
+import { EMPTY_COUNTS, forEachOutputPath, iterationCounts, perIterationField, rebaseFields } from './forEachShape';
 import { collectUpstream } from './graphWalk';
 import { describeForEachItem, describeForEachParents, listItemFields } from './loops';
 import { overlayGroupWithReal } from './realOverlay';
@@ -47,9 +47,9 @@ function wrapGroupForEach(group: VariableGroup): VariableGroup {
     return {
         ...group,
         forEach: true,
-        sample: { iterations: 0, succeeded: 0, failed: 0, results: [{ index: 0, item: {}, output: group.sample || {}, status: 'success' }] },
+        sample: { ...EMPTY_COUNTS, results: [{ index: 0, item: {}, output: group.sample || {}, status: 'success' }] },
         fields: [
-            ...['iterations', 'succeeded', 'failed'].map((k) => ({ key: k, path: appendKey(base, k), sample: 0 })),
+            ...iterationCounts(base),
             ...moved,
         ],
     };
@@ -183,5 +183,7 @@ export function computeLoopBodyGroups(loopStep: FlowNode, bodyIndex: number, sco
         .slice(0, bodyIndex)
         .map((s) => describeNode(s, { definition: scope.definition, toolToOutput, triggerOutputs: {} }))
         .filter((g): g is VariableGroup => !!g);
-    return [...(scope.outerGroups || []), loopItemGroup(loopStep, scope.previewSample), ...priorGroups];
+    const groups = [...(scope.outerGroups || [])];
+    if (loopStep.type !== 'parallel') groups.push(loopItemGroup(loopStep, scope.previewSample));
+    return [...groups, ...priorGroups];
 }

@@ -9,14 +9,8 @@ import { fieldsToSchema } from '../outputSchema';
 import { sanitizeImageBindings } from '../imageBindings';
 import { clamp } from '../primitives';
 import { applyAskOncePatch, applyCacheIntoPatch, applyForEachPatch } from '../stepOptions';
+import { applyResponseOptions } from '../executionFields';
 import type { TypePatcher } from '../types';
-
-const applyResponseOptions: TypePatcher = (patch, step, draft) => {
-    patch.parseResponse = ['never', 'always'].includes(draft.parseResponse) ? draft.parseResponse : undefined;
-    for (const key of ['acceptedStatuses', 'httpPagination', 'encodeUrlValues']) {
-        if (draft[key] != null || step[key] !== undefined) patch[key] = draft[key] ?? undefined;
-    }
-};
 
 export const actionPatchers: Record<string, TypePatcher> = {
     ai_step: (patch, step, draft) => {
@@ -94,7 +88,6 @@ export const actionPatchers: Record<string, TypePatcher> = {
     http_request: (patch, step, draft) => {
         patch.url = draft.url || '';
         patch.method = (draft.method || 'GET').toUpperCase();
-        if (step.sendWaitCallback || draft.sendWaitCallback) patch.sendWaitCallback = draft.sendWaitCallback === true;
         patch.headers = draft.headers && typeof draft.headers === 'object' ? draft.headers : {};
         patch.body = draft.body || '';
         // Off (null) is stored as absence, so a step without parameters stays as it was.

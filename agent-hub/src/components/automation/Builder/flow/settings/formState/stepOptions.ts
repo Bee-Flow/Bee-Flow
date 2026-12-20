@@ -103,43 +103,7 @@ export const RETRY_FORM_TYPES = new Set<string>([
     'read_table', 'table',
 ]);
 
-/**
- * `retry` in the one shape the runner reads: `{ max, backoffMs }`, where
- * `max` counts the attempts AFTER the first (execution.js loops
- * `for (i = 1; i <= retry.max; i++)` once the first attempt has failed).
- *
- * NOT CLAMPED, on purpose. The editor offers closed lists, so nothing it
- * writes can be out of range; a value outside them came from an AI-built or
- * hand-edited step, and snapping it here would rewrite an author's step on
- * the first unrelated save — the same rule PathField follows. `retry` has no
- * validator to appeal to either (grep automation/validate.js), so a silent
- * clamp would be the only record that the number changed.
- *
- * `backoffMs` is always emitted, 0 included, because the editor always writes
- * both keys: with two spellings for "no wait" (absent and 0) an unrelated
- * edit would keep flipping the step between them.
- *
- * Only positive budgets are normalised here. applyRetryPatch handles the
- * distinction between inheriting and explicitly disabling retries.
- */
-export function normalizeRetry(value: JsonValue): { max: number; backoffMs: number } | undefined {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-    const max = Math.round(Number(value.max));
-    if (!Number.isFinite(max) || max <= 0) return undefined;
-    const backoff = Math.round(Number(value.backoffMs));
-    return { max, backoffMs: Number.isFinite(backoff) && backoff > 0 ? backoff : 0 };
-}
-
-/** Keep an existing explicit zero byte-identical on unrelated edits. */
-export function applyRetryPatch(patch: FormRecord, step: FormRecord, draft: FormRecord): void {
-    if (draft.retry?.max === 0) {
-        if (step.retry?.max !== 0) patch.retry = { max: 0 };
-        return;
-    }
-    const next = normalizeRetry(draft.retry);
-    if (next !== undefined) patch.retry = next;
-    else if (step.retry != null) patch.retry = undefined;
-}
+export { normalizeRetry, applyRetryPatch } from './executionFields';
 
 /**
  * Step types whose "ask this app only once per run" tick the inspector

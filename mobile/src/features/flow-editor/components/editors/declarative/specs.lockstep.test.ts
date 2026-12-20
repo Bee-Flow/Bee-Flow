@@ -52,7 +52,7 @@ const webPrivacy = require(path.join(BUILDER, 'flow/privacyModel.ts'));
 
 /** The web files each spec stands in for. */
 const WEB: Record<string, string[]> = {
-    wait: ['flow/settings/collectionEditors.tsx'],
+    wait: ['flow/settings/collectionEditors/WaitFields.tsx'],
     limit: ['flow/settings/collectionEditors.tsx'],
     dedupe: ['flow/settings/collectionEditors.tsx'],
     aggregate: ['flow/settings/collectionEditors.tsx'],
@@ -79,7 +79,6 @@ const WEB: Record<string, string[]> = {
 };
 /** The editor function a type's spec stands in for, where several share one file. */
 const FN: Record<string, string> = {
-    wait: 'WaitFields',
     limit: 'LimitFields',
     dedupe: 'DedupeFields',
     aggregate: 'AggregateFields',

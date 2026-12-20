@@ -182,7 +182,7 @@ export const RENDERERS: Record<FieldKind, Renderer> = {
     contract: (p) => (p.field.kind === 'contract' ? <ContractInputs contract={p.field.contract(p.ctx)} value={p.value} onChange={p.set} disabled={p.disabled} /> : null),
     extraction: (p) => <ExtractionRows value={p.value} onChange={p.set} />,
     forEach: (p) => <ForEachRow value={p.value as ForEach | null} onChange={p.set} sampleRoot={p.ctx.sampleRoot} hint={p.hint} disabled={p.disabled} />,
-    retry: (p) => <RetryRow value={p.value} forEach={p.draft.forEach} onChange={p.set} disabled={p.disabled} />,
+    retry: (p) => <RetryRow value={p.value} tool={p.draft.tool} forEach={p.draft.forEach} onChange={p.set} disabled={p.disabled} />,
     askOnce: renderAskOnce,
     note: renderNote,
     display: renderDisplay,

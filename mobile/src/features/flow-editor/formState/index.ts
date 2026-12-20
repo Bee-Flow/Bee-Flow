@@ -10,7 +10,7 @@
 import { extractIntegration, extractCode, extractHttp, extractNotification, patchCode, patchHttp, patchIntegration, patchNotification } from './actionSteps';
 import { extractAiStep, patchAiStep } from './aiStep';
 import { extractApproval, patchApproval } from './approvalStep';
-import { applyRetryPatch, normalizeRetry, RETRY_FORM_TYPES } from './common';
+import { applyRetryPatch, RETRY_FORM_TYPES } from './common';
 import {
     extractAggregate, extractDatatable, extractDateTime, extractDedupe, extractFlatten, extractKnowledgeWrite, extractLimit, extractParseJson,
     extractSet, extractSummarize, patchAggregate, patchDatatable, patchDateTime, patchDedupe, patchFlatten, patchKnowledgeWrite, patchLimit,
@@ -23,13 +23,14 @@ import {
 import { extractDataExtraction, patchDataExtraction } from './extraction';
 import {
     extractCallInputs, extractFormPage, extractLayerOutput, extractLoop, extractPrivacy, extractReturnToApp, extractRoute,
-    extractStopError, extractWait, patchCallInputs, patchFormPage, patchLayerOutput, patchLoop, patchPrivacy, patchReturnToApp,
-    patchRoute, patchStopError, patchWait,
+    extractStopError, patchCallInputs, patchFormPage, patchLayerOutput, patchLoop, patchPrivacy, patchReturnToApp,
+    patchRoute, patchStopError,
 } from './flowSteps';
 import { deepEqual } from './read';
 import { extractReadTable, extractTable, extractWriteTable, patchReadTable, patchTable, patchWriteTable } from './tableSteps';
 import { extractTrigger, patchTrigger } from './triggerStep';
 import type { Extractor, FormDraft, Patcher, Step, StepPatch } from './types';
+import { extractParallel, extractWait, extractWebhookResponse, patchParallel, patchWait, patchWebhookResponse, retryDraft } from '../bindings/mirror/formState/executionFields';
 import { defaultTriggerLabel } from '../model/triggerLabels';
 
 /** Step type → [extractor, patcher]. A type missing here edits only label and icon. */
@@ -59,6 +60,8 @@ const FAMILIES: Record<string, [Extractor, Patcher]> = {
     set: [extractSet, patchSet],
     parse_json: [extractParseJson, patchParseJson],
     datetime: [extractDateTime, patchDateTime],
+    parallel: [extractParallel, patchParallel],
+    webhook_response: [extractWebhookResponse, patchWebhookResponse],
     wait: [extractWait, patchWait],
     approval: [extractApproval, patchApproval],
     stop_error: [extractStopError, patchStopError],
@@ -94,7 +97,7 @@ export function extractFormState(step: Step | null | undefined): FormDraft {
     const base: FormDraft = { label: step.label || '', icon: step.icon || '' };
     const f = family(step.type);
     const state = f ? f[0](step, base) : base;
-    if (RETRY_FORM_TYPES.has(String(step.type))) state.retry = normalizeRetry(step.retry) || null;
+    if (RETRY_FORM_TYPES.has(String(step.type))) state.retry = retryDraft(step.retry);
     return state;
 }
 

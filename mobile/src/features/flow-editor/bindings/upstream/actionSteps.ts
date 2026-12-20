@@ -24,6 +24,7 @@ export function describeHttpRequest(node: FlowNode): VariableGroup {
         status: 200, ok: true, headers: {},
         body: '<response body>',
         ...(node.parseResponse === 'never' ? {} : { data: '<parsed body>' }),
+        ...(node.httpPagination ? { data: [], pageCount: 0, itemCount: 0, complete: true } : {}),
         truncated: false,
     };
     return stepGroup(node, { label: node.label || t('mobile.flow.group.http_request', 'HTTP Request'), kind: 'http_request' }, sample);

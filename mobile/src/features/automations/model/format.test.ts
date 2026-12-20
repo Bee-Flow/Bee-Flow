@@ -196,6 +196,7 @@ describe('the skip matrix', () => {
     const EXPECTED: Record<string, SkipGroup> = {
         disabled: 'configured',
         note: 'configured',
+        parallel_answered: 'configured',
         arrayref_unresolved: 'no_work',
         overref_unresolved: 'no_work',
         aggregate_field_absent: 'no_work',

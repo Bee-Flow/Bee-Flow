@@ -8,7 +8,7 @@
  */
 
 import { sanitizeFieldMap, sanitizeInputs } from './common';
-import { clamp, get, num, objOr, or } from './read';
+import { clamp, get, objOr, or } from './read';
 import type { Extractor, Patcher } from './types';
 import { readPrivacy, writePrivacy, type PrivacyModel } from '../bindings/flowDeps/privacyModel';
 import { readRoute, writeRoute, type Route } from '../model/route/routeModel';
@@ -54,12 +54,6 @@ export const extractLayerOutput: Extractor = (step, base) => ({ ...base, fields:
 
 export const patchLayerOutput: Patcher = (patch, _step, draft) => {
     patch.fields = sanitizeFieldMap(or(draft.fields, {}));
-};
-
-export const extractWait: Extractor = (step, base) => ({ ...base, seconds: num(step.seconds, 5) });
-
-export const patchWait: Patcher = (patch, _step, draft) => {
-    patch.seconds = clamp(Number(draft.seconds) || 1, 1, 86400);
 };
 
 export const extractStopError: Extractor = (step, base) => ({ ...base, message: or(step.message, '') });

@@ -121,21 +121,7 @@ export const RETRY_FORM_TYPES: ReadonlySet<string> = new Set([
     'read_table', 'table',
 ]);
 
-/** `{ max, backoffMs }`, not clamped; `max <= 0` is the one canonical off (undefined). */
-export function normalizeRetry(value: unknown): { max: number; backoffMs: number } | undefined {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-    const max = Math.round(Number(get(value, 'max')));
-    if (!Number.isFinite(max) || max <= 0) return undefined;
-    const backoff = Math.round(Number(get(value, 'backoffMs')));
-    return { max, backoffMs: Number.isFinite(backoff) && backoff > 0 ? backoff : 0 };
-}
-
-/** The clear is guarded on an EFFECTIVE retry, so an off step stays byte-identical. */
-export function applyRetryPatch(patch: StepPatch, step: Step, draft: FormDraft): void {
-    const next = normalizeRetry(draft.retry);
-    if (next !== undefined) patch.retry = next;
-    else if (step.retry && Number(get(step.retry, 'max')) > 0) patch.retry = undefined;
-}
+export { normalizeRetry, applyRetryPatch } from '../bindings/mirror/formState/executionFields';
 
 /** Step types whose "ask this app only once per run" tick round-trips. */
 export const ASK_ONCE_FORM_TYPES: ReadonlySet<string> = new Set(['integration_action', 'http_request', 'ai_step']);

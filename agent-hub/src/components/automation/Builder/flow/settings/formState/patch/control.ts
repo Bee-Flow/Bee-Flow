@@ -4,17 +4,11 @@
  */
 import { sanitizeFieldMap, sanitizeInputs } from '../bindings';
 import { clamp } from '../primitives';
+import { patchParallel, patchWebhookResponse, patchWait } from '../executionFields';
 import type { TypePatcher } from '../types';
 
 export const controlPatchers: Record<string, TypePatcher> = {
-    parallel: (patch, step, draft) => {
-        patch.branches = draft.branches;
-        // A label change alone must not migrate an imported permissive group.
-        if (step.joinMode !== undefined || draft.joinMode !== 'all') patch.joinMode = draft.joinMode;
-        if (step.failOnAnyBranchError !== undefined || draft.failOnAnyBranchError) {
-            patch.failOnAnyBranchError = draft.failOnAnyBranchError;
-        }
-    },
+    parallel: patchParallel,
     loop: (patch, step, draft) => {
         patch.overRef = draft.overRef || '';
         // Never persist '' — the inspector displays 'item' as the effective
@@ -34,17 +28,8 @@ export const controlPatchers: Record<string, TypePatcher> = {
     layer_output: (patch, step, draft) => {
         patch.fields = sanitizeFieldMap(draft.fields || {});
     },
-    webhook_response: (patch, step, draft) => {
-        patch.replyStatus = Number(draft.replyStatus);
-        patch.replyCode = patch.replyStatus === 204 ? null : draft.replyCode;
-    },
-    wait: (patch, step, draft) => {
-        const mode = draft.waitMode || 'duration';
-        if (mode !== 'duration' || step.waitMode) patch.waitMode = mode;
-        if (mode === 'duration') patch.seconds = clamp(Number(draft.seconds) || 1, 1, 86400);
-        if (mode === 'until') patch.until = draft.until;
-        if (mode === 'callback') patch.callbackTimeoutSeconds = Number(draft.callbackTimeoutSeconds);
-    },
+    webhook_response: patchWebhookResponse,
+    wait: patchWait,
     stop_error: (patch, step, draft) => { patch.message = draft.message || ''; },
     return_to_app: (patch, step, draft) => {
         // An empty field means "don't do this", and that is `null` — not an

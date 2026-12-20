@@ -8,8 +8,6 @@ import path from 'node:path';
 
 import { SKIP_REASONS, statusToken, type StatusTone } from './format';
 
-jest.mock('lucide-react', () => new Proxy({}, { get: (_target, name) => (name === '__esModule' ? false : String(name)) }), { virtual: true });
-
 interface WebToken {
     icon: string;
     labelKey: string;
@@ -20,10 +18,10 @@ interface WebToken {
     cssVar: string | null;
 }
 
-type WebTable = { STATUS_TOKENS: Record<string, WebToken>; SKIP_REASONS: Record<string, string> };
-const webPath = path.resolve(__dirname, '../../../../../agent-hub/src/components/shared/statusTokens/index.ts');
+type WebTable = { STATUS_METADATA: Record<string, WebToken>; SKIP_REASONS: Record<string, string> };
+const webPath = path.resolve(__dirname, '../../../../../agent-hub/src/components/shared/statusTokens/statusTokens.metadata.ts');
 const web = fs.existsSync(webPath) ? jest.requireActual<WebTable>(webPath) : null;
-const rows = Object.entries(web?.STATUS_TOKENS ?? {}).map(([key, token]) => ({ key, ...token }));
+const rows = Object.entries(web?.STATUS_METADATA ?? {}).map(([key, token]) => ({ key, ...token }));
 const describeIfWeb = web ? describe : describe.skip;
 
 /** Lucide export name → icon file, from the package barrel (aliases included). */
@@ -127,7 +125,7 @@ describeIfWeb('the two clients paint the same statuses the same way', () => {
             expect(statusToken(key).tone).toBe(tone);
             // The web row's own classes must still read that token, or the
             // mapping above is a description of something that changed.
-            const row = web?.STATUS_TOKENS[key];
+            const row = web?.STATUS_METADATA[key];
             const body = [row?.solid, row?.subtle, row?.badge, row?.cssVar].join(' ');
             expect([key, body.includes(`var(${webToken})`)]).toEqual([key, true]);
         });
