@@ -8,7 +8,6 @@ import { FormRow, inputClass } from './formPrimitives';
 import { FILTER_FORM_BY_KEY } from './triggerFilters';
 import { OutlookMailNewFilterFields } from './outlookMailbox/OutlookMailNewFilterFields';
 import type { AppEventFieldsProps } from './triggerEditors.types';
-import type { FilterFieldsProps } from './triggerFilters.types';
 import { useTranslation } from '@/hooks/useTranslation';
 
 // Labels for providers that can appear in SAVED configs but are absent from
@@ -103,22 +102,6 @@ function EventSelect({ selection }: { selection: Selection }) {
     );
 }
 
-function ListFilter({ filter, setFilter }: FilterFieldsProps) {
-    const { t } = useTranslation();
-    return <>
-        <p className="text-xs text-[var(--text-secondary)]">{t('automation_actions.sites.ids', 'Use Get site with the site URL, then List lists to find the IDs. The first check skips existing items. Later checks report the latest state of each new or edited item.')}</p>
-        <FormRow label={t('automation_actions.sites.site_id', 'SharePoint site ID')} required>
-            <input className={inputClass()} value={filter.siteId ?? ''} maxLength={512}
-                onChange={e => setFilter('siteId', e.target.value.trim() || undefined)} />
-        </FormRow>
-        <FormRow label={t('automation_actions.sites.list_id', 'SharePoint list ID')} required>
-            <input className={inputClass()} value={filter.listId ?? ''} maxLength={512}
-                onChange={e => setFilter('listId', e.target.value.trim() || undefined)} />
-        </FormRow>
-        <p className="text-xs text-[var(--text-secondary)]">{t('automation_actions.sites.prevent_loop', 'When writing back to this list, add a condition first to skip items you already processed.')}</p>
-    </>;
-}
-
 /** Only mount editors that can read source data after the exact event is available. */
 function EventFilters({ draft, setNested, selectedEvent }: Pick<AppEventFieldsProps, 'draft' | 'setNested'> & { selectedEvent: TriggerEvent }) {
     const { t } = useTranslation();
@@ -144,7 +127,6 @@ function EventFilters({ draft, setNested, selectedEvent }: Pick<AppEventFieldsPr
             {/* Outlook "New email": which inbox it watches. Kept out of FILTER_FORM_BY_KEY,
                 whose map the phone's flow editor ports one to one (mobile has no picker yet). */}
             {provider === 'msgraph' && event === 'mail.new' && <OutlookMailNewFilterFields filter={filter} setFilter={setF} />}
-            {provider === 'sharepoint' && event === 'list.item.changed' && <ListFilter filter={filter} setFilter={setF} />}
         </>
     );
 }

@@ -44,6 +44,7 @@ describe('connectorState', () => {
         it('hides an account whose apps the organisation did not switch on', () => {
             expect(visible('google', { connected: false }, ['outlook', 'github'])).toBe(false);
             expect(visible('microsoft', { connected: false }, ['outlook'])).toBe(true);
+            expect(visible('microsoft', { connected: false }, ['sharepoint'])).toBe(true);
             expect(visible('google', { connected: false }, ['gmail'])).toBe(true);
             expect(visible('github', { connected: false }, ['gmail'])).toBe(false);
             expect(visible('linkedin', { connected: false }, ['linkedin'])).toBe(true);

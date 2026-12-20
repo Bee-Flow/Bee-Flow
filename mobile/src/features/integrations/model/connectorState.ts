@@ -33,7 +33,7 @@ export function connectorState(connector: Connector, status: IntegrationStatus |
  */
 const FAMILY_IDS: Readonly<Record<string, readonly string[]>> = {
     google: ['gmail', 'google-calendar', 'google-drive'],
-    microsoft: ['outlook', 'outlook-readonly', 'ms-calendar', 'onedrive', 'ms-contacts'],
+    microsoft: ['outlook', 'outlook-readonly', 'ms-calendar', 'onedrive', 'sharepoint', 'ms-contacts'],
     linkedin: ['linkedin'],
     withings: ['withings'],
     github: ['github'],

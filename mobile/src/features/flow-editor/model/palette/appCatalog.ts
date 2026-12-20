@@ -25,7 +25,7 @@ const AI = 'AI & Media';
 export const APP_CATEGORIES: Readonly<Record<string, readonly [string, number?]>> = {
     gmail: [G], 'google-calendar': [G], 'google-drive': [G], 'google-slides': [G], 'google-sheets': [G],
     'google-docs': [G], 'google-contacts': [G], 'google-keep': [G], maps: [G], 'google-groups': [G],
-    outlook: [MS], 'outlook-readonly': [MS], 'ms-calendar': [MS], onedrive: [MS], 'ms-contacts': [MS],
+    outlook: [MS], 'outlook-readonly': [MS], 'ms-calendar': [MS], onedrive: [MS], sharepoint: [MS], 'ms-contacts': [MS],
     'image-gen': [AI], 'music-gen': [AI], 'video-gen': [AI], elevenlabs: [AI], 'agent-search': [AI],
     'browser-fetch': [AI], transcription: [AI], 'kb-search': [AI],
     fireflies: ['Productivity'], gamma: ['Productivity'], 'afas-profit': ['Productivity'], nmbrs: ['Productivity'],
@@ -51,7 +51,7 @@ const PREFIX_TO_INTEGRATION: readonly (readonly [string, string])[] = (
         ['keyword_planner_', 'keyword_planner'], ['n8n_workflow_', 'n8n'], ['n8n_', 'n8n'], ['gmail_', 'gmail'],
         ['calendar_', 'google_calendar'], ['drive_', 'google_drive'], ['docs_', 'google_docs'],
         ['contacts_', 'google_contacts'], ['keep_', 'google_keep'], ['groups_', 'google_groups'],
-        ['outlook_', 'outlook'], ['onedrive_', 'onedrive'], ['fireflies_', 'fireflies'], ['youtrack_', 'youtrack'],
+        ['outlook_', 'outlook'], ['onedrive_', 'onedrive'], ['sharepoint_', 'sharepoint'], ['fireflies_', 'fireflies'], ['youtrack_', 'youtrack'],
         ['signrequest_', 'signrequest'], ['gamma_', 'gamma'], ['afas_', 'afas_profit'], ['nmbrs_', 'nmbrs'],
         ['linkedin_', 'linkedin'], ['github_', 'github'], ['generate_', 'media_gen'], ['maps_', 'maps'],
         ['transcribe_', 'transcription'], ['memory_', 'memory'], ['webpage_', 'webpages'], ['webpages_', 'webpages'],

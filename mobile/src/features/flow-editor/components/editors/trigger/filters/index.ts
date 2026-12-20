@@ -18,7 +18,7 @@ import {
     NEXTCLOUD_TABLES_ROW,
     NEXTCLOUD_TAG,
 } from './nextcloud';
-import { MEETING_NOTES_PROCESSED, SUPPORT_TICKET_RESOLVED } from './other';
+import { MEETING_NOTES_PROCESSED, SHAREPOINT_LIST, SUPPORT_TICKET_RESOLVED } from './other';
 
 export const FILTER_FORMS: Readonly<Record<string, FilterForm>> = {
     'gmail.mail.new': GMAIL,
@@ -49,6 +49,7 @@ export const FILTER_FORMS: Readonly<Record<string, FilterForm>> = {
     'nextcloud.mail.new': NEXTCLOUD_MAIL,
     'support.ticket.resolved': SUPPORT_TICKET_RESOLVED,
     'meeting-notes.meeting.processed': MEETING_NOTES_PROCESSED,
+    'sharepoint.list.item.changed': SHAREPOINT_LIST,
 };
 
 /** The form for a provider's event, or null. */

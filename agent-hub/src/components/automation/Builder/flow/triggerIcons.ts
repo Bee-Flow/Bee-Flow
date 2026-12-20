@@ -1,6 +1,6 @@
 import {
     Activity, AppWindow, BadgeCheck, Bell, BellRing, Bot, Calendar, ClipboardList, Clock, FilePen, FilePlus, FileUp,
-    Headset, LogIn, Mail, MessageCircle, MousePointer2, NotebookPen, Share2, Tag, Webhook, Zap,
+    Headset, LogIn, Mail, MessageCircle, MousePointer2, NotebookPen, Share2, Table2, Tag, Webhook, Zap,
     type LucideIcon,
 } from 'lucide-react';
 import type { TriggerLike } from './triggerLabels';
@@ -32,6 +32,7 @@ const APP_EVENT_ICON: Readonly<Record<string, LucideIcon>> = Object.freeze({
     'msgraph.event.changed':            Calendar,
     'msgraph.file.new':                 FilePlus,
     'msgraph.file.changed':             FilePen,
+    'sharepoint.list.item.changed':     Table2,
     'nextcloud.talk.message.received':  MessageCircle,
     'gmail.mail.new':                  Mail,
     'gmail.label.added':               Tag,

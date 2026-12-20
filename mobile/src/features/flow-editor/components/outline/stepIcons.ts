@@ -89,6 +89,7 @@ export const APP_EVENT_ICON: Readonly<Record<string, IconName>> = {
     'google-calendar.event.changed': 'Calendar',
     'google-calendar.event.upcoming': 'BellRing',
     'google-drive.file.new': 'FileUp',
+    'sharepoint.list.item.changed': 'Table2',
     'nextcloud.file.new': 'FilePlus',
     'nextcloud.file.changed': 'FilePen',
     'nextcloud.share.received': 'Share2',
