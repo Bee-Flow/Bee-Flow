@@ -149,3 +149,37 @@ for (const secondary of [false, true]) {
         assert.deepEqual(rows(run.id).find(r => r.stepId === 'after').output, before);
     });
 }
+
+test('a whole retry never reads the old attempt after a pause, even when its history disappears', async () => {
+    const prior = await runner.executeAutomation(flow(
+        [set('old'), { id: 'fail', type: 'stop_error', message: 'Previous failure' }],
+        [edge('t', 'old'), edge('old', 'fail')],
+    ));
+    assert.equal(prior.status, 'error');
+    const read = id => ({ id, type: 'set', fields: {
+        stale: { kind: 'ref', path: 'steps.old.output.done' },
+        fresh: { kind: 'ref', path: 'steps.keep.output.done' },
+    } });
+    const updated = flow([set('keep'), approval, read('first'), form, read('last')], [
+        edge('t', 'keep'), edge('keep', 'approve'), edge('approve', 'first'), edge('first', 'page'), edge('page', 'last'),
+    ]);
+    updated.version = 2;
+    const retry = await runner.executeAutomation(updated, { parentRunId: prior.id });
+    assert.equal(retry.status, 'awaiting_approval');
+    const next = await resume(retry, 'approve');
+    assert.equal(next.status, 'awaiting_form');
+    const result = rows(next.id).find(r => r.stepId === 'first').output;
+    assert.equal(result.fresh, true);
+    assert.notEqual(result.stale, true);
+    mem.runs.delete(prior.id);
+    const last = await resume(next, 'page', { answer: 'yes' });
+    assert.equal(last.status, 'success');
+    assert.deepEqual(rows(last.id).find(r => r.stepId === 'last').output, result);
+});
+
+test('missing history inside a journey still blocks its continuation', async () => {
+    const start = await runner.executeAutomation(flow([approval, form], [edge('t', 'approve'), edge('approve', 'page')]));
+    const child = await resume(start, 'approve');
+    mem.runs.delete(start.id);
+    await assert.rejects(resume(child, 'page'), { code: 'resume_history_missing' });
+});

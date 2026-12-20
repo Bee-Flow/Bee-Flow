@@ -51,9 +51,9 @@ const PAUSED_STATUSES = new Set(['awaiting_form', 'awaiting_approval', 'awaiting
  */
 async function automationToResume(original) {
     const stored = await automationStore.getAutomation(original.automationId);
-    if (!stored) throw new Error(`Automation ${original.automationId} not found`);
+    if (!stored) throw new HttpError(409, 'resume_automation_missing', `Automation ${original.automationId} not found`);
     if (original.userId && stored.userId !== original.userId) {
-        throw new Error('The owner changed while this run was waiting. Start a new run.');
+        throw new HttpError(409, 'resume_owner_changed', 'The owner changed while this run was waiting. Start a new run.');
     }
     // A feature that started this journey on a definition of its own keeps it to the end (./heldDefinitions.js).
     const held = await heldDefinitionOf(original);
@@ -70,7 +70,7 @@ async function automationToResume(original) {
         : null;
     const fallback = automationForRun(stored, { mode: 'live', triggerKind: original.triggerKind, isTest: !!original.isTest });
     if (!pinned && original.version != null && fallback.version != null && original.version !== fallback.version) {
-        throw new Error('This run’s original version is no longer available. Start a new run.');
+        throw new HttpError(409, 'resume_version_missing', 'This run’s original version is no longer available. Start a new run.');
     }
     // Spread, then pin: the spread drops the row's non-enumerable live copy,
     // so executeAutomation runs exactly this definition. The pinned steps keep
@@ -103,8 +103,14 @@ function mayReplayParent(parent, original) {
  * @returns {Promise<StepRow[]>}
  */
 async function resumeRows(original) {
-    if (!original.parentRunId) return automationStore.getRunSteps(original.id);
-    const links = await automationStore.getRunAncestry(original.id);
+    // A whole retry links to the old run for history only. Its earlier step
+    // values must never reappear after a pause. A builder step, in contrast,
+    // deliberately reuses recorded input from its seed.
+    const seeded = original.triggerKind === 'manual_step' || profileOfRun(original).origin === 'builder_step'
+        || Array.isArray(original.profile?.walk?.liveStepIds);
+    const boundary = seeded ? null : original.rootRunId;
+    if (original.id === boundary || (!boundary && !original.parentRunId)) return automationStore.getRunSteps(original.id);
+    const links = await automationStore.getRunAncestry(original.id, boundary);
     const byId = new Map(links.map(run => [run.id, run]));
     const seen = new Set([original.id]);
     let id = original.parentRunId;
@@ -114,7 +120,10 @@ async function resumeRows(original) {
             throw new HttpError(409, 'resume_history_missing', 'This run’s previous results are unavailable. Start a new run.');
         }
         seen.add(id);
-        id = parent.parentRunId;
+        id = id === boundary ? null : parent.parentRunId;
+    }
+    if (boundary && !seen.has(boundary)) {
+        throw new HttpError(409, 'resume_history_missing', 'This run’s previous results are unavailable. Start a new run.');
     }
     const ids = [...seen].reverse();
     const steps = await loadRunStepsForRuns(ids);

@@ -226,8 +226,9 @@ async function getRunStepsForRuns(runIds) {
  * journey. UNION keeps a broken cycle finite. The runner checks that the
  * returned links form an unbroken, readable path before fetching values.
  * @param {string} id
+ * @param {string|null} [boundary] Last run whose steps belong to this replay.
  */
-async function getRunAncestry(id) {
+async function getRunAncestry(id, boundary = null) {
     await initDB();
     const rows = await getAll(
         `WITH RECURSIVE parents AS (
@@ -236,9 +237,9 @@ async function getRunAncestry(id) {
              UNION
              SELECT p.id, p.parent_run_id, p.automation_id, p.user_id, p.started_by_user_id, p.connections_mode, p.mode
                FROM automation_runs p
-               JOIN parents c ON p.id = c.parent_run_id
+               JOIN parents c ON p.id = c.parent_run_id AND c.id IS DISTINCT FROM $2::text
                 AND p.automation_id = c.automation_id AND p.user_id = c.user_id
-         ) SELECT * FROM parents`, [id]);
+         ) SELECT * FROM parents`, [id, boundary]);
     return rows.map(rowToRun);
 }
 
