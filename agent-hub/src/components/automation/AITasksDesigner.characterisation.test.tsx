@@ -290,17 +290,23 @@ describe('AITasksDesigner — row actions', () => {
         expect(onNavigate).toHaveBeenLastCalledWith('studio/automations/a2');
     });
 
-    it('holds a workflow for preview and shows OpenAPI operations through the same JSON picker', async () => {
+    it('hides workflow imports and refuses their files locally while keeping OpenAPI available', async () => {
         const user = userEvent.setup();
+        const error = vi.spyOn(toast, 'error').mockImplementation(() => 0);
         mountDesigner();
         await screen.findByText('Invoice sync');
+        await user.click(screen.getByRole('button', { name: 'Import an automation' }));
+        expect(await screen.findByRole('menuitem', { name: 'Import from Windmill' })).toBeVisible();
+        expect(screen.queryByRole('menuitem', { name: 'Import from n8n or Power Automate' })).toBeNull();
+        await user.keyboard('{Escape}');
         const picker = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-        await user.upload(picker, new File(['{"nodes":[],"connections":{}}'], 'workflow.json'));
-        const preview = await screen.findByRole('dialog', { name: 'Import from n8n or Power Automate' });
-        expect(within(preview).getByRole('button', { name: 'Preview' })).toBeEnabled();
-        expect(within(preview).getByText('workflow.json')).toBeVisible();
+        for (const doc of [{ nodes: [], connections: {} }, { definition: { triggers: {}, actions: {} } }]) {
+            error.mockClear();
+            await user.upload(picker, new File([JSON.stringify(doc)], 'workflow.json'));
+            await waitFor(() => expect(error).toHaveBeenCalledWith('That is not a Bee Flow automation export.'));
+        }
+        expect(screen.queryByRole('dialog', { name: 'Import from n8n or Power Automate' })).toBeNull();
         expect(sent('POST', '/api/automation/import/workflows/upload')).toHaveLength(0);
-        await user.click(within(preview).getByRole('button', { name: 'Cancel' }));
         const source = JSON.stringify({ swagger: '2.0', paths: { '/orders': { get: { description: 'List orders' } } } });
         await user.upload(picker, new File([source], 'openapi.json'));
         expect(await screen.findByRole('checkbox', { name: 'GET /orders' })).not.toBeChecked();

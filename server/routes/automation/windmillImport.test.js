@@ -74,6 +74,9 @@ before(async () => {
         };
         next();
     });
+    const enabled = express.Router();
+    registerWindmillImportRoutes(enabled, { limits: () => LIMITS, workflowImportsEnabled: true });
+    app.use('/api/automation/enabled', enabled);
     app.use('/api/automation', router);
     app.use(terminalErrorHandler);
     server = http.createServer(app);
@@ -143,6 +146,18 @@ test('an upload preview converts the flow and writes nothing', async () => {
     assert.strictEqual(body.results, undefined, 'a preview commits nothing');
 });
 
+test('workflow imports are disabled by default before parsing a preview or a commit, including for Enterprise', async () => {
+    for (const mode of ['preview', 'commit']) {
+        const form = new FormData();
+        form.append('mode', mode);
+        form.append('file', new Blob(['invalid'], { type: 'application/x-msdownload' }), 'workflow.exe');
+        const res = await call('POST', '/import/workflows/upload', { form });
+        assert.strictEqual(res.status, 404, res.text);
+        assert.strictEqual(res.body.code, 'import.workflows.disabled');
+    }
+    assert.strictEqual(fetchCalls.length, 0);
+});
+
 test('n8n preview uses the same upload boundary and requires a valid explicit selection before a commit', async () => {
     const source = {
         name: 'restricted input',
@@ -155,7 +170,7 @@ test('n8n preview uses the same upload boundary and requires a valid explicit se
         form.append('mode', mode);
         if (select) form.append('select', select);
         form.append('file', new Blob([JSON.stringify(source)], { type: 'application/json' }), 'workflow.json');
-        return call('POST', '/import/workflows/upload', { form });
+        return call('POST', '/enabled/import/workflows/upload', { form });
     };
     const preview = await request('preview');
     assert.strictEqual(preview.status, 200, preview.text);

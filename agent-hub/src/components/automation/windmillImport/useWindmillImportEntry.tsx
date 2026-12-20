@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import { WORKFLOW_IMPORTS_ENABLED } from '@/shared/automation/workflowImports.mts';
 import type { DesignerState } from '../useDesignerShell';
 
 const WindmillImportDialog = lazy(() => import('./WindmillImportDialog'));
@@ -32,5 +33,6 @@ export default function useWindmillImportEntry(d: DesignerState, refresh: () => 
             />
         </Suspense>
     ) : null;
-    return { openDialog: () => setOpen('windmill'), openWorkflows: (file?: File) => setOpen({ file }), dialog };
+    const openWorkflows = WORKFLOW_IMPORTS_ENABLED ? (file?: File) => setOpen({ file }) : null;
+    return { openDialog: () => setOpen('windmill'), openWorkflows, dialog };
 }

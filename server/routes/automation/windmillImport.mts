@@ -39,6 +39,7 @@ import { compareImported, compareLimits } from '../../usecases/automation/windmi
 import type { CompareDeps, CompareLimits, Comparison } from '../../usecases/automation/windmillCompare.mts';
 import type { ImportContext } from '../../usecases/automation/importEnvelope.mts';
 import type { ImportRow } from '../../stores/automationImportStore.mts';
+import { WORKFLOW_IMPORTS_ENABLED } from '../../shared/automation/workflowImports.mts';
 import { importWorkflows } from '../../usecases/automation/workflowImport.mts';
 import { MAX_UPLOAD } from '../../automation/importers/workflows/read.mts';
 
@@ -75,10 +76,15 @@ const WorkflowUpload = z.object({ mode: Mode, select: z.string().max(2000).optio
 
 /** Keep the same import licence and report access policy. This route accepts
  * no remote sources or YAML, and applies separate finite archive budgets. */
-function registerWorkflowUpload(router: Router, licensed: Handler, context: (req: Request) => Promise<ImportContext>) {
+function registerWorkflowUpload(router: Router, licensed: Handler, context: (req: Request) => Promise<ImportContext>, enabled: boolean) {
+    // Refuse stale clients before parsing multipart data, even with an Enterprise licence.
+    const requireWorkflowImportsEnabled: Handler = (_req, _res, next) => {
+        if (!enabled) throw new HttpError(404, 'import.workflows.disabled', 'Workflow import is disabled.');
+        next();
+    };
     const limiter = perUserRateLimit({ windowMs: 60_000, max: 10, name: 'automation-import-workflows' });
     const upload = uploadGuard({ maxBytes: MAX_UPLOAD, allow: ['application/json', 'application/zip'], field: 'file' });
-    router.post('/import/workflows/upload', licensed, limiter, upload, validate({ body: WorkflowUpload }), async (req: Request, res: Response) => {
+    router.post('/import/workflows/upload', licensed, requireWorkflowImportsEnabled, limiter, upload, validate({ body: WorkflowUpload }), async (req: Request, res: Response) => {
         const file = (req as Request & { file?: { buffer: Buffer } }).file;
         if (!file) throw new HttpError(400, 'invalid_body', 'Choose an n8n or Power Automate export.');
         return res.json(await importWorkflows(file.buffer, {
@@ -119,6 +125,7 @@ const REMOTE_STATUS: Record<string, number> = {
 };
 
 export interface WindmillRouteDeps {
+    workflowImportsEnabled?: boolean;
     store?: ReportStore;
     limits?: () => WindmillLimits;
     fetchImpl?: FetchLike;
@@ -172,7 +179,7 @@ export function registerWindmillImportRoutes(router: Router, deps: WindmillRoute
     const importContextFor = deps.importContextFor ?? (async () => { throw new HttpError(500, 'import.not_wired', 'The import is not available here.'); });
 
     const compareCaps = deps.compareLimits ?? compareLimits;
-    registerWorkflowUpload(router, licensed, importContextFor);
+    registerWorkflowUpload(router, licensed, importContextFor, deps.workflowImportsEnabled ?? WORKFLOW_IMPORTS_ENABLED);
 
     type Compare = (flows: Array<Record<string, any>>, results: Awaited<ReturnType<typeof commitWindmill>>, userId: string) => Promise<Map<string, Comparison>>;
     type Answer = { input: unknown; mode: 'preview' | 'commit'; select: string[] | null; sourceKind: 'windmill_upload' | 'windmill_api'; notes: string[]; compareRuns?: number; compare?: Compare | null };

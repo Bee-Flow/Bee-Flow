@@ -1646,7 +1646,7 @@ No request schema.
 
 ### `POST /api/automation/import/workflows/upload`
 
-**Access:** Signed-in user · Licence feature `automations` · Licence feature `automation_import` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `uploadGuardMiddleware`
+**Access:** Signed-in user · Licence feature `automations` · Licence feature `automation_import` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `requireWorkflowImportsEnabled`, `uploadGuardMiddleware`
 
 **Body**
 

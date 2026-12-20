@@ -48,7 +48,7 @@ function download(envelope: ExportFile, title: string) {
 }
 
 interface PreviewHandlers {
-    workflows: (file: File) => void;
+    workflows: ((file: File) => void) | null;
     openApi: (preview: ApiPreview | null) => void;
 }
 
@@ -66,6 +66,7 @@ async function previewOther(file: File, text: string, value: unknown, preview: P
     const first: unknown = Array.isArray(value) ? value[0] : value;
     if (!first || typeof first !== 'object') return false;
     if (isWorkflow(first as Record<string, unknown>)) {
+        if (!preview.workflows) return false;
         preview.workflows(file);
         return true;
     }

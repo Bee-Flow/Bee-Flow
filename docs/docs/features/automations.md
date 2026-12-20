@@ -750,9 +750,8 @@ install lacks — a missing integration, a reusable Step it calls — comes back
 a warning rather than a refusal, so you can connect what is missing and then
 activate.
 
-Choosing a recognised OpenAPI, n8n or Power Automate document via **Import
-JSON file** opens its own review screen. For an external workflow, click
-**Preview** to upload it. Selecting the file does not create a draft.
+Choosing a recognised OpenAPI document via **Import JSON file** opens its
+own review screen. Selecting the file does not create a draft.
 
 ### Reuse operations from an OpenAPI document
 
@@ -779,6 +778,11 @@ descriptions, security schemes and scripts. Inspect the skipped count before
 you continue. Test reads can contact real services.
 
 ### Other workflow tools
+
+File imports from n8n and Power Automate are disabled in this release.
+The existing n8n integration for calling workflows is unaffected.
+
+{/* Restore this guide when WORKFLOW_IMPORTS_ENABLED ships.
 
 **Import → Import from n8n or Power Automate** (Enterprise) previews each
 workflow before you choose which drafts to save. Every draft starts manually.
@@ -809,6 +813,7 @@ be up to 8 MiB each. ZIP archives can be up to 10 MiB, 1,000 entries and
 acknowledge the open items and run a successful dry run of the current
 version. Compare outputs against the original with the same test data.
 Switch off the old trigger before activating a replacement.
+*/}
 
 **Import from Windmill** (Enterprise)
 converts Windmill flows into inactive drafts with a migration report. See
