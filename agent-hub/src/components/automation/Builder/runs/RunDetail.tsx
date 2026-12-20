@@ -17,6 +17,7 @@ import RunDetailHeader from './RunDetailHeader';
 import RunTimeline from './RunTimeline';
 import RunSnapshot from './RunSnapshot';
 import RunIo from './RunIo';
+import SavedWaitPanel from './SavedWaitPanel';
 
 interface RunDetailProps {
     automationId: string;
@@ -56,7 +57,7 @@ export default function RunDetail({
 }: RunDetailProps) {
     const runQuery = useRun(runId, active);
     const stepsQuery = useRunSteps(runId, active);
-    const run: RunRowData = { ...(seed || {}), ...(runQuery.data || {}), id: runId };
+    const run: RunRowData = { ...seed, ...runQuery.data, id: runId };
     const hidden = stepsQuery.isError || hiddenRunData(run, stepsQuery.data);
     const review = useVersionOffer(automationId, run, hidden || !runQuery.data, onOpenRun);
     const { t } = useTranslation();
@@ -84,6 +85,10 @@ export default function RunDetail({
                 dataHidden={review.hidden}
                 selectedStepId={selectedStepId}
             />
+            {active && runQuery.data && !hidden && <SavedWaitPanel run={run} onCancelled={() => {
+                void runQuery.refetch();
+                void stepsQuery.refetch();
+            }} />}
             {stepsQuery.error ? <RunLoadFailure issue={stepsQuery.error} onRetry={() => { void stepsQuery.refetch(); }} />
                 : !stepsQuery.data || !runQuery.data ? <p role="status" className="p-5 text-[var(--text-secondary)]">{t('automation_canvas.loading_run', 'Loading run details…')}</p>
                 : <RunSteps key={run.id} run={run} automationId={automationId} data={stepsQuery.data}

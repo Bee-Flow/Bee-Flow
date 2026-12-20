@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ExecutionBar, { type ExecutionRun } from './ExecutionBar';
 import ExecutionFormAttach from './ExecutionFormAttach';
 import RunProblemBanner from './RunProblemBanner';
+import SavedWaitPanel from '@/components/automation/Builder/runs/SavedWaitPanel';
 import RunStepTimeline from './RunStepTimeline';
 import useAutomationApi from '@/hooks/useAutomationApi';
 import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
@@ -142,6 +143,7 @@ export default function ExecutionView({
                 </div>
             )}
             <RunProblemBanner run={run} steps={steps} />
+            {active && !loading && !loadError && run && <SavedWaitPanel run={run} />}
             {!loading && !loadError && <ExecutionFormAttach run={run} hasDecisionPanel={!!awaitingApproval} onChanged={refresh} />}
             {!loading && !loadError && run?.status === 'awaiting_approval' && awaitingApproval && (
                 <div className="flex-shrink-0 border-b border-[var(--border-default)] overflow-y-auto max-h-[45%]">

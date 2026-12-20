@@ -32,7 +32,7 @@ const STEP_BARS_MAX = 60;
 const NOT_A_STEP = new Set(['note', 'sticky', 'sticky_note', 'comment', 'trigger']);
 /** A step that is behind the run: it ran, was skipped on purpose, or was absorbed. */
 const DONE = new Set(['success', 'pinned', 'skipped', 'handled_error']);
-const WAITING = new Set(['awaiting_approval', 'awaiting_form', 'awaiting_confirm']);
+const WAITING = new Set(['awaiting_approval', 'awaiting_form', 'awaiting_time', 'awaiting_callback', 'awaiting_confirm']);
 
 const HOW_BY_KIND = Object.freeze({
     manual: 'manual', manual_step: 'manual', dry_run: 'manual', first_run_confirm: 'manual',
@@ -222,7 +222,7 @@ function segmentCounts(byStatus) {
     return {
         all: Object.values(s).reduce((n, v) => n + (Number(v) || 0), 0),
         failed: sum(['error']),
-        waiting: sum(['awaiting_approval', 'awaiting_form', 'awaiting_confirm']),
+        waiting: sum(['awaiting_approval', 'awaiting_form', 'awaiting_time', 'awaiting_callback', 'awaiting_confirm']),
         running: sum(['running', 'queued']),
         byStatus: { ...s },
     };

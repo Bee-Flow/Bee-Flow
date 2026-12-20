@@ -15,6 +15,9 @@ const { bodyOf } = require('../../core/http/schemaParts');
 const { HttpError } = require('../../core/http/errors');
 // Handoff 5 sharing: what a role may do with an automation and its runs.
 const { makeAutomationAccess, mayReadRun, mayActOnRun, mayStartRun, runControls, roleSatisfies } = require('../../automation/access');
+const { isDurableWait } = require('../../core/automationModel/durableWait.mts');
+const { callbackHash, callbackUrl, mintCallbackToken } = require('../../core/automationRunner/durableWait.mts');
+const { resolvePublicBaseUrl } = require('../../utils/publicUrl');
 const { replayFacts } = require('../../core/automationModel/runProfile.mts');
 const { assertCanReadRunData, redactRunForViewer, redactStepsForViewer, redactChainStepsForViewer } = require('../../auth/callerRunVisibility');
 const { envInt } = require('../../utils/envNumber.mts');
@@ -540,10 +543,25 @@ async function formPickCaller(req) {
     };
 }
 
+// Rotate only the exact waiting leg the editor opened. A stale page may
+// never supersede a later wait elsewhere in the journey.
+router.post('/runs/:runId/callback-token', runTriggerLimiter, validate({ body: bodyOf({}, 'Replacing a callback token') }), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const run = await automationStore.getRun(req.params.runId);
+    if (!run) return res.status(404).json({ error: 'Not found' });
+    if (!await runAccess(req, res, run, 'edit')) return;
+    assertCanReadRunData(run, req.session.user.id);
+    const token = mintCallbackToken();
+    if (run.status !== 'awaiting_callback' || !run.awaitingStepId || !await automationStore.replaceCallbackToken(run.id, run.awaitingStepId, callbackHash(token))) {
+        return res.status(409).json({ error: 'This run is no longer waiting for a callback.' });
+    }
+    return res.json({ url: callbackUrl(run.id, resolvePublicBaseUrl(req)), token, expiresAt: run.awaitingStepExpiresAt });
+});
+
 function matchesCancelTarget(run, body) {
     if (body?.expectedLegId && body.expectedLegId !== run.id) return false;
     if (!body?.expectedStepId) return true;
-    return (run.status === 'awaiting_approval' || run.status === 'awaiting_form') && body.expectedStepId === run.awaitingStepId;
+    return (run.status === 'awaiting_approval' || run.status === 'awaiting_form' || isDurableWait(run.status)) && body.expectedStepId === run.awaitingStepId;
 }
 
 /**
@@ -562,6 +580,12 @@ router.post('/runs/:runId/cancel', validate({ body: CancelRunBody }), async (req
     // A restart of yesterday's paused test must not cancel a continuation
     // that another tab or approver started in the meantime.
     if (!matchesCancelTarget(original, req.body)) return res.status(409).json({ error: 'The run has moved on. Refresh its status.' });
+    if (isDurableWait(original.status)) {
+        const closed = await automationStore.closeDurableWait(original.id, original.awaitingStepId, original.status);
+        if (!closed) return res.status(409).json({ error: 'The waiting run changed.' });
+        require('../../core/runEventBus').emitRunClosed(closed, { status: 'cancelled', summary: closed.summary });
+        return res.status(202).json({ accepted: true, run: redactRunForViewer(closed, userId) });
+    }
     if (!['queued', 'running', 'awaiting_approval', 'awaiting_form'].includes(original.status)) {
         return res.status(409).json({ error: `Run is in ${original.status} state and cannot be cancelled` });
     }

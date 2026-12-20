@@ -49,8 +49,8 @@ export function waitingOnText(waitingOn: WaitingOn | null | undefined, t: Transl
 }
 
 /** The run waits on a form page or a decision: nothing executes, and the clock stands still. */
-export function isParked(focus: Pick<RunFocus, 'state' | 'awaitingForm' | 'awaitingApproval'> | null | undefined): boolean {
-    return !!focus && focus.state !== 'error' && (!!focus.awaitingForm || !!focus.awaitingApproval);
+export function isParked(focus: Pick<RunFocus, 'state' | 'awaitingForm' | 'awaitingApproval' | 'savedWait'> | null | undefined): boolean {
+    return !!focus && focus.state !== 'error' && (!!focus.awaitingForm || !!focus.awaitingApproval || !!focus.savedWait);
 }
 
 /**
@@ -68,6 +68,8 @@ export function bannerTitle(focus: RunFocus, pause: RunPause | null | undefined,
 }
 
 function runningTitle(focus: RunFocus, pause: RunPause | null | undefined, t: TranslateFn): string {
+    if (focus.savedWait === 'awaiting_time') return t('run_status.awaiting_time', 'Waiting until the selected time');
+    if (focus.savedWait === 'awaiting_callback') return t('run_status.awaiting_callback', 'Waiting for an external callback');
     if (focus.awaitingApproval) {
         if (!pause) return t('automations.canvas.run_waiting_decision_any', 'Waiting for a decision');
         if (pause.canDecide === false) return waitingOnText(pause.waitingOn, t);

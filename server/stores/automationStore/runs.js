@@ -296,7 +296,7 @@ async function getActiveRunsForUser(userId, { orgId = null, groupIds = [] } = {}
                        AND ((s.principal_type = 'user' AND s.principal_id = $1)
                          OR (s.principal_type = 'group' AND s.principal_id = ANY($3::text[])))
                 )))
-            AND r.status IN ('queued', 'running', 'awaiting_approval', 'awaiting_form')
+            AND r.status IN ('queued', 'running', 'awaiting_approval', 'awaiting_form', 'awaiting_time', 'awaiting_callback')
             AND a.deleted_at IS NULL AND ${PERSON_FACING_SQL}
           ORDER BY r.started_at DESC NULLS LAST`,
         [userId, orgId, groupIds],

@@ -94,6 +94,7 @@ export const actionPatchers: Record<string, TypePatcher> = {
     http_request: (patch, step, draft) => {
         patch.url = draft.url || '';
         patch.method = (draft.method || 'GET').toUpperCase();
+        if (step.sendWaitCallback || draft.sendWaitCallback) patch.sendWaitCallback = draft.sendWaitCallback === true;
         patch.headers = draft.headers && typeof draft.headers === 'object' ? draft.headers : {};
         patch.body = draft.body || '';
         // Off (null) is stored as absence, so a step without parameters stays as it was.

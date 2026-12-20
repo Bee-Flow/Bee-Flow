@@ -2,25 +2,11 @@
 
 // Exercise the real history projections as well as dispatch. The batched
 // loader used by "only" used to discard every call_layer input.
-const { test, after, before } = require('node:test');
+const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const recorder = require('../../testUtils/routeHarness').recordDb();
-const runs = require('../../stores/automationStore/runs');
-const { installRunnerStoreStubs } = require('../automationRunner.testkit');
-const { storeStub } = installRunnerStoreStubs();
-Object.assign(storeStub, runs);
-const runner = require('../automationRunner');
-const { validateDefinition } = require('../../automation/validate');
+const database = require('../../testUtils/automationRunDatabase').automationRunDatabase();
+const { runs, runner, create } = database;
 const notifications = require('../../stores/notificationStore');
-
-let pg, close;
-before(async () => {
-    await recorder.settle();
-    ({ pg, close } = require('../../testUtils/pglitePool').usePglitePool());
-    await pg.exec('CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, "organizationId" TEXT)');
-    await require('../../stores/automationStore/core').initDB();
-});
-after(async () => close?.());
 
 const opts = { triggerKind: 'manual_step', startedByUserId: 'owner' };
 const manual = { triggerKind: 'manual', mode: 'live', startedByUserId: 'owner' };
@@ -35,16 +21,6 @@ const layer = step => ({
     steps: [step, { id: 'out', type: 'layer_output', fields: { result: literal(true) } }],
     edges: [edge('input', step.id), edge(step.id, 'out')],
 });
-
-async function create(id, steps, edges, extra = {}) {
-    const definition = { trigger: { id: 't', type: 'trigger', kind: 'manual' }, steps, edges, ...extra };
-    assert.deepEqual(validateDefinition(definition).errors, []);
-    await pg.query(
-        "INSERT INTO automations (id,user_id,title,definition_json,version,is_active,is_draft,needs_first_run_confirm,trigger_type) " +
-        "VALUES ($1,'owner','Scope',$2::jsonb,1,TRUE,FALSE,FALSE,'manual')",
-        [id, JSON.stringify(definition)]);
-    return { id, title: 'Scope', version: 1, userId: 'owner', triggerType: 'manual', definition };
-}
 
 async function output(run, id) {
     assert.equal(run.status, 'success', run.error);
@@ -169,7 +145,7 @@ test('a loop-body test uses the sample and metadata of its own secondary root, i
 test('a remote stop prevents even the opening write for the next step', async () => {
     const a = await create('remote-stop', [echo('a')], [edge('t', 'a')]);
     const run = await runner.executeAutomation(a, { ...manual, triggerPayload: { x: 1 } });
-    await pg.query('UPDATE automation_runs SET cancel_requested = TRUE WHERE id = $1', [run.id]);
+    await database.pg.query('UPDATE automation_runs SET cancel_requested = TRUE WHERE id = $1', [run.id]);
     const opened = await runs.recordRunStep({ runId: run.id, stepId: 'b', stepType: 'set', status: 'running' });
     assert.equal(opened, false);
     assert.deepEqual((await runs.getRunSteps(run.id)).map(row => row.stepId), ['a']);

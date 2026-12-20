@@ -278,7 +278,7 @@ class FormInputRequiredError extends Error {
  * predicate so a third pause kind can never be half-wired.
  */
 function isRunPause(e) {
-    return e instanceof ApprovalRequiredError || e instanceof FormInputRequiredError;
+    return e instanceof ApprovalRequiredError || e instanceof FormInputRequiredError || e instanceof require('./durableWait.mts').DurableWaitRequired;
 }
 
 /**

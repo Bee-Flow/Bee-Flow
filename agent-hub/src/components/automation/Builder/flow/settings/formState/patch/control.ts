@@ -34,7 +34,13 @@ export const controlPatchers: Record<string, TypePatcher> = {
     layer_output: (patch, step, draft) => {
         patch.fields = sanitizeFieldMap(draft.fields || {});
     },
-    wait: (patch, step, draft) => { patch.seconds = clamp(Number(draft.seconds) || 1, 1, 86400); },
+    wait: (patch, step, draft) => {
+        const mode = draft.waitMode || 'duration';
+        if (mode !== 'duration' || step.waitMode) patch.waitMode = mode;
+        if (mode === 'duration') patch.seconds = clamp(Number(draft.seconds) || 1, 1, 86400);
+        if (mode === 'until') patch.until = draft.until;
+        if (mode === 'callback') patch.callbackTimeoutSeconds = Number(draft.callbackTimeoutSeconds);
+    },
     stop_error: (patch, step, draft) => { patch.message = draft.message || ''; },
     return_to_app: (patch, step, draft) => {
         // An empty field means "don't do this", and that is `null` — not an

@@ -5,9 +5,49 @@ import { WAIT_UNIT_FACTOR, clampWaitSeconds, waitUnitFor, type WaitUnit } from '
 import { controlSurfaceClass, FormRow } from '../formPrimitives';
 import type { WaitFieldsProps } from '../collectionEditors.types';
 
+function localTime(iso: string) {
+    const instant = new Date(iso);
+    if (!Number.isFinite(instant.getTime())) return '';
+    return new Date(instant.getTime() - instant.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+export function WaitFields({ draft, set, errorSections = new Set() }: WaitFieldsProps) {
+    const { t } = useTranslation();
+    const mode = draft.waitMode || 'duration';
+    const label = t('automation_waits.mode', 'Resume after');
+    const until = t('automation_waits.until', 'Date and time');
+    const timeout = t('automation_waits.timeout', 'Callback timeout in seconds');
+    return (
+        <AccordionSection stepType="wait" sectionKey="config" title={t('automations.collection_editors.configuration', 'Configuration')} defaultOpen forceOpen={errorSections.has('config')}>
+            <FormRow label={label}>
+                <select className={controlSurfaceClass('w-full px-2 py-1.5 text-sm')} value={mode} aria-label={label} onChange={event => set('waitMode', event.target.value)}>
+                    <option value="duration">{t('automation_waits.duration', 'Duration')}</option>
+                    <option value="until">{until}</option>
+                    <option value="callback">{t('automation_waits.callback', 'External callback')}</option>
+                </select>
+            </FormRow>
+            {mode === 'until' && (
+                <FormRow label={until} required hint={t('automation_waits.timezone', 'Your time zone is {zone}. A past date continues immediately. Dry runs skip this wait.', { zone: Intl.DateTimeFormat().resolvedOptions().timeZone })}>
+                    <input type="datetime-local" value={localTime(draft.until)} aria-label={until}
+                        onChange={event => set('until', event.target.value ? new Date(event.target.value).toISOString() : '')}
+                        className={controlSurfaceClass('w-full px-2 py-1.5 text-sm')} />
+                </FormRow>
+            )}
+            {mode === 'callback' && (
+                <FormRow label={timeout} required hint={t('automation_waits.help', 'Wait for up to 30 days. Send the callback details with the previous HTTP request or create a token in Runs. Dry runs skip this wait.')}>
+                    <input type="number" min={60} max={2592000} value={draft.callbackTimeoutSeconds ?? 604800} aria-label={timeout}
+                        onChange={event => set('callbackTimeoutSeconds', event.target.value)}
+                        className={controlSurfaceClass('w-full px-2 py-1.5 text-sm')} />
+                </FormRow>
+            )}
+            {mode === 'duration' && <DurationFields draft={draft} set={set} />}
+        </AccordionSection>
+    );
+}
+
 // Moved to flow/waitDuration.js so the canvas card renders the SAME unit this
 // editor opens on — the node used to print "7200s" for a Wait set to 2 hours.
-export function WaitFields({ draft, set, errorSections = new Set() }: WaitFieldsProps) {
+function DurationFields({ draft, set }: WaitFieldsProps) {
     const { t } = useTranslation();
     const seconds = clampWaitSeconds(Number(draft.seconds ?? 5) || 5);
     // Display unit is derived ONCE on mount and held locally — switching the
@@ -54,8 +94,7 @@ export function WaitFields({ draft, set, errorSections = new Set() }: WaitFields
     // their own width instead.
     const controlSize = 'px-2 py-1.5 text-sm';
     return (
-        <AccordionSection stepType="wait" sectionKey="config" title={t('automations.collection_editors.configuration', 'Configuration')} defaultOpen forceOpen={errorSections.has('config')}>
-            <FormRow label={t('automations.collection_editors.wait_for', 'Wait for')} required hint={t('automations.collection_editors.up_to_24_hours_dry_run', 'Up to 24 hours. Dry-run skips the wait.')}>
+        <FormRow label={t('automations.collection_editors.wait_for', 'Wait for')} required hint={t('automations.collection_editors.up_to_24_hours_dry_run', 'Up to 24 hours. Dry-run skips the wait.')}>
                 <div className="flex items-stretch gap-1.5">
                     <input
                         type="number"
@@ -78,7 +117,6 @@ export function WaitFields({ draft, set, errorSections = new Set() }: WaitFields
                         <option value="hours">{t('automations.collection_editors.hours', 'hours')}</option>
                     </select>
                 </div>
-            </FormRow>
-        </AccordionSection>
+        </FormRow>
     );
 }

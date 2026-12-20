@@ -25,6 +25,11 @@ export function formWaitDefault(t: TFn) {
 }
 
 export function waitSummary(step: NodeStep, { t = english }: { t?: TFn } = {}) {
+    if (step.waitMode === 'callback') return t('automation_waits.callback', 'External callback');
+    if (step.waitMode === 'until') {
+        const date = new Date(step.until || '');
+        return Number.isNaN(date.valueOf()) ? { muted: t('automation_waits.choose', 'Choose a date and time') } : date.toLocaleString();
+    }
     const s = Number(step.seconds);
     if (!Number.isFinite(s) || s <= 0) return { muted: t('automation_canvas.no_wait', 'no wait set') };
     const unit = waitUnitFor(s);

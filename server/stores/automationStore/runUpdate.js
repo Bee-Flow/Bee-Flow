@@ -9,6 +9,7 @@ const RUN_COLUMNS = {
     // Phase 2 approval flow
     awaitingStepId: 'awaiting_step_id',
     approvalToken: 'approval_token',
+    callbackTokenHash: 'callback_token_hash',
     // §27a — optional deadline on the awaiting_approval state.
     awaitingStepExpiresAt: 'awaiting_step_expires_at',
     // §25 — typed error class so the activity dashboard can filter

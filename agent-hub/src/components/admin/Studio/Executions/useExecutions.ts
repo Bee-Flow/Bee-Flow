@@ -25,7 +25,7 @@ const MODE_FILTERS = new Set(['live', 'dry_run', 'both']);
 export function statusFilterToServer(status: string) {
     if (!status || status === 'all') return undefined;
     if (status === 'running') return ['running', 'queued'];
-    if (status === 'awaiting') return ['awaiting_approval', 'awaiting_confirm', 'awaiting_form'];
+    if (status === 'awaiting') return ['awaiting_approval', 'awaiting_confirm', 'awaiting_form', 'awaiting_time', 'awaiting_callback'];
     if (status === 'cancelled') return ['cancelled'];
     if (status === 'error' || status === 'success') return [status];
     return undefined;

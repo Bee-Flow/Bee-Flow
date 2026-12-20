@@ -84,3 +84,26 @@ describe('SettingsForm — wait duration', () => {
         expect((duration() as HTMLInputElement).value).toBe('24');
     });
 });
+
+describe('SettingsForm — saved waits', () => {
+    it('saves an explicit callback timeout and keeps the duration when switching back', async () => {
+        const user = userEvent.setup();
+        const { onPatch } = renderWait(waitStep(12));
+        const mode = screen.getByRole('combobox', { name: 'Resume after' });
+        await user.selectOptions(mode, 'callback');
+        const timeout = screen.getByRole('spinbutton', { name: 'Callback timeout in seconds' });
+        await user.clear(timeout);
+        await user.type(timeout, '300');
+        await user.tab();
+        await vi.waitFor(() => expect(onPatch).toHaveBeenCalledWith(expect.objectContaining({ waitMode: 'callback', callbackTimeoutSeconds: 300 })));
+        await user.selectOptions(mode, 'duration');
+        expect((duration() as HTMLInputElement).value).toBe('12');
+    });
+
+    it('shows the saved instant in the browser’s local time zone', () => {
+        const date = new Date(2028, 1, 29, 10, 30);
+        renderWait({ ...waitStep(20), waitMode: 'until', until: date.toISOString() });
+        expect((screen.getByLabelText('Date and time', { selector: 'input' }) as HTMLInputElement).value).toBe('2028-02-29T10:30');
+        expect(screen.queryByLabelText('Wait duration')).toBeNull();
+    });
+});

@@ -2,9 +2,7 @@
 // §WS5 #4 — public inbound trigger surface (webhook + provider event pushes),
 // extracted verbatim from routes/automation.js. Mounted BEFORE the auth chain.
 //
-// EVERY BODY HERE STAYS OPEN, and that is the point of the file. None of them
-// is ours: `/webhook/:slug` carries whatever the caller's system sends and is
-// handed to the run as `triggerPayload`; the four provider routes carry
+// Webhook payloads become `triggerPayload` unchanged. The four provider routes carry
 // Google's, Nextcloud's, Microsoft's and GitHub's own envelopes, which they
 // version on their own schedule. Two of them are also SIGNED over the exact
 // bytes received, so a schema that stripped or reordered a key would break
@@ -53,6 +51,7 @@ const eventsLimiter = limiterUnlessZero({
     keyFn: (/** @type {import('express').Request} */ req) => `evt:${req.ip || 'unknown'}`,
 });
 
+require('./waitCallback').mountCallback(router, webhookIpLimiter);
 /** @param {string} key */
 function metadataHeader(key) {
     if (key === 'user-agent' || key === 'content-type') return true;

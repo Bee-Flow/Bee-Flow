@@ -86,6 +86,7 @@ export const actionExtractors: Record<string, TypeExtractor> = {
         ...base,
         url: step.url || '',
         method: step.method || 'GET',
+        sendWaitCallback: step.sendWaitCallback === true,
         headers: step.headers && typeof step.headers === 'object' ? step.headers : {},
         body: step.body || '',
         // Structured query parameters; null = the section is off.

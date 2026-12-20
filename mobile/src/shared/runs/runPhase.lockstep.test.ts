@@ -19,6 +19,8 @@ const STATUS_TABLE: [string, RunPhaseName, boolean][] = [
     ['queued', 'running', false],
     ['running', 'running', false],
     ['awaiting_form', 'paused_form', false],
+    ['awaiting_time', 'paused_wait', false],
+    ['awaiting_callback', 'paused_wait', false],
     ['awaiting_approval', 'paused_approval', false],
     ['awaiting_confirm', 'paused_approval', false],
     ['success', 'done', true],

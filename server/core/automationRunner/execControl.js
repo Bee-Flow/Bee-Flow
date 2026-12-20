@@ -55,11 +55,11 @@ function noteRunMisses(entries, scopes, matched) {
 }
 
 /**
- * Pause the runner. Capped at 24h to keep a misconfigured cron from
- * holding a runner pod hostage. Dry-run skips the actual sleep so a
- * preview doesn't make the user wait.
+ * A duration sleeps for up to 24h. A date or service callback
+ * releases the worker and resumes from a stored checkpoint.
  */
 async function execWait(step, ctx, runState, mode) {
+    if (step.waitMode != null && step.waitMode !== 'duration') return require('./durableWait.mts').savedWait(step, ctx, mode);
     const seconds = Math.max(1, Math.min(86400, Number(step.seconds) || 1));
     if (mode === 'dry_run') {
         return { output: { waitedSeconds: 0, _dryRun: true, plannedSeconds: seconds } };

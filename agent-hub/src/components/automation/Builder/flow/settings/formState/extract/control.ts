@@ -27,7 +27,13 @@ export const controlExtractors: Record<string, TypeExtractor> = {
     // Steps (external — contract derives from the catalog, not the step)
     call_block: (step, base) => ({ ...base, inputs: step.inputs || {} }),
     layer_output: (step, base) => ({ ...base, fields: step.fields || {} }),
-    wait: (step, base) => ({ ...base, seconds: typeof step.seconds === 'number' ? step.seconds : 5 }),
+    wait: (step, base) => ({
+        ...base,
+        seconds: typeof step.seconds === 'number' ? step.seconds : 5,
+        waitMode: step.waitMode || 'duration',
+        until: step.until || '',
+        callbackTimeoutSeconds: step.callbackTimeoutSeconds ?? 7 * 86400,
+    }),
     stop_error: (step, base) => ({ ...base, message: step.message || '' }),
     // `return_to_app` — the three effect fields plus the fallback choice. They
     // are FLATTENED so every form field has its own key (a nested object in

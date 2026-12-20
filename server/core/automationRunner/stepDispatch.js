@@ -132,14 +132,16 @@ async function recordAttemptFailure(deps, err, f, attempt) {
         attempts: attempt.number, startedAt: attempt.startedAt, finishedAt: new Date().toISOString(),
         input, secretValues: secretValuesFor(state_), bindingWarnings,
     };
-    if (err instanceof ApprovalRequiredError || err instanceof FormInputRequiredError) {
+    const wait = err instanceof require('./durableWait.mts').DurableWaitRequired ? err : null;
+    if (wait || err instanceof ApprovalRequiredError || err instanceof FormInputRequiredError) {
         const isForm = err instanceof FormInputRequiredError;
         if (!slot.recSuppressed) {
             // The resumer needs the rendered config. Its template inputs may
             // have changed by then. Dry approvals keep the routing preview.
             await automationStore.recordRunStep({
-                ...row, status: isForm ? 'awaiting_form' : 'awaiting_approval',
-                output: isForm ? { form: err.form } : { prompt: err.prompt, ...(err.preview ? { _preview: err.preview } : {}) },
+                ...row, status: wait?.waitStatus || (isForm ? 'awaiting_form' : 'awaiting_approval'),
+                output: wait ? { expiresAt: wait.expiresAt }
+                    : isForm ? { form: err.form } : { prompt: err.prompt, ...(err.preview ? { _preview: err.preview } : {}) },
                 error: null,
             });
         }

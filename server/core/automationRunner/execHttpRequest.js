@@ -42,6 +42,7 @@ const { checkStatus, HttpStatusError } = require('./httpStatus.mts');
 const { collectHttpPages } = require('./httpPages.mts');
 const { COLLECTION_OP_MAX_ITEMS } = require('./shared');
 const { fetchFollowingSameHost } = require('./sameHostFetch');
+const { callbackHeaders } = require('./durableWait.mts');
 const { HTTP_RESPONSE_CAP, readBodyBounded } = require('../http/httpResponseLimits');
 const safety = require('./safety');
 // Each outbound call runs in its own capture context (core/http/captureCall.js).
@@ -148,10 +149,18 @@ async function guardHttpRequest(step, ctx, mode, req, { parsedUrl, authInjectedH
 }
 
 /** The live call, sent AND read inside its own capture context. */
-async function sendHttp({ fetchImpl, sendUrl, method, headers, sendBody, signal, followSameHostOnly, paged }) {
+async function sendHttp({ fetchImpl, sendUrl, method, headers, sendBody, signal, followSameHostOnly, paged, callback }) {
     // Sent AND read inside the capture context: the peer (the address the
     // socket really reached, redirects included) comes from this call.
     return captured(async () => {
+        if (callback) {
+            // Callback credentials exist only at the transport boundary. No
+            // redirect, response body or echoed header can relay a credential
+            // to a different origin, a downstream step or a history record.
+            const resp = await fetchImpl(sendUrl, { method, headers: { ...headers, ...callback }, body: sendBody, signal, redirect: 'manual' });
+            await resp.body?.cancel();
+            return { resp, text: '', bodyTruncated: false };
+        }
         // A stored credential must never follow a redirect to another
         // host (the allowed-hosts binding is checked on the first URL only,
         // and a custom auth header survives a cross-origin hop): follow
@@ -177,12 +186,12 @@ async function dispatchHttp(step, ctx, runState, mode, call) {
     try {
         const sent = await sendHttp({
             fetchImpl: blockPrivateTargets ? safeFetch : fetch, // false only reaches here when the instance allows it
-            sendUrl, method, headers, sendBody, paged: !!step.httpPagination,
+            sendUrl, method, headers, sendBody, paged: !!step.httpPagination, callback: call.callback,
             signal: ctx.cancelSignal ? AbortSignal.any([ac.signal, ctx.cancelSignal]) : ac.signal,
             followSameHostOnly: authInjectedHeaders.size > 0,
         });
         httpProbe = sent.probe;
-        if (!sent.ok) throw sent.error;
+        if (!sent.ok) throw call.callback ? new Error('Callback delivery failed.') : sent.error;
         const { resp, text, bodyTruncated } = sent.value;
         if (authConnectionId && resp.status === 401) {
             // Target rejected the credential: drop any cached oauth2_cc token
@@ -209,12 +218,14 @@ async function dispatchHttp(step, ctx, runState, mode, call) {
         if (bodyTruncated || text.length > HTTP_REQUEST_RESPONSE_CAP) {
             throw new Error('response body exceeded the 1 MiB limit and was clipped mid-document — this call cannot be completed safely. Reduce the response size (pagination, a narrower query) or contact support if you need a higher limit.');
         }
+        const receipt = call.callback ? callbackReceipt(resp.status) : null;
         await safety.logEgress({
             toolName: 'http_request', toolArgs: { url: sendUrl, method },
             result: { status: resp.status }, probe: httpProbe, policy: guarded.policy,
             auditBase: guarded.auditBase, mode, integMeta: httpMeta,
             durationMs: Date.now() - httpT0,
         });
+        if (receipt) return receipt;
         return await finishHttpResponse(step, ctx, runState, mode, { resp, text, cache, guarded });
     } catch (e) {
         await safety.logEgress({
@@ -239,6 +250,11 @@ async function dispatchHttp(step, ctx, runState, mode, call) {
     } finally {
         clearTimeout(timer);
     }
+}
+
+function callbackReceipt(status) {
+    if (status < 200 || status >= 300) throw new Error('Callback delivery returned HTTP ' + status + '.');
+    return { output: { status, ok: true, headers: {}, body: null } };
 }
 
 const NETWORK_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET']);
@@ -319,7 +335,8 @@ async function executePage(step, ctx, runState, mode, req) {
     // travels. Hoisting it above either would keep a revoked lend flowing for a
     // whole TTL with no ledger row. All the policy lives in httpCache.js; this
     // file gains call sites, not rules.
-    const cache = await httpCache.lookup({
+    const callback = step.sendWaitCallback === true ? callbackHeaders(step, ctx, { method: req.method, headers: req.headers, sendUrl }) : null;
+    const cache = callback ? null : await httpCache.lookup({
         step, ctx, mode, method: req.method, blockPrivateTargets,
         policy: guarded.policy, destination, parsedUrl,
         sendUrl, sendBody, headers: req.headers,
@@ -333,7 +350,7 @@ async function executePage(step, ctx, runState, mode, req) {
     if (cache && cache.revalidate) Object.assign(req.headers, cache.revalidate.headers);
 
     return dispatchHttp(step, ctx, runState, mode, {
-        req, sendUrl, sendBody, blockPrivateTargets, authInjectedHeaders, cache, guarded, httpMeta,
+        req, sendUrl, sendBody, blockPrivateTargets, authInjectedHeaders, cache, guarded, httpMeta, callback,
     });
 }
 
@@ -343,7 +360,7 @@ module.exports = { execHttpRequest };
  * An http_request step as the definition stores it (parsed JSON).
  * @typedef {{ id: string, url?: string, query?: import('./httpQuery').StepQuery, method?: string,
  *   headers?: Record<string, unknown>, body?: string, auth?: { connectionId?: unknown, allowedHosts?: unknown } | null,
- *   timeoutMs?: unknown, blockPrivateTargets?: boolean, parseResponse?: string,
+ *   timeoutMs?: unknown, blockPrivateTargets?: boolean, parseResponse?: string, sendWaitCallback?: boolean,
  *   askOnce?: boolean | { ttlSeconds?: unknown, acrossRuns?: unknown } }} HttpStep
  * @typedef {ReturnType<typeof import('./runContext').buildRunContext>} HttpCtx
  * @typedef {import('./runDagRecord').DagRunState & { [MASK_VALUES]?: string[] }} HttpRunState

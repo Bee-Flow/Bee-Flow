@@ -108,6 +108,9 @@ async function raceRunDag(deps, {
         wasCancelled = cancelSignal.aborted || isRunCancelled(e);
         if (wasCancelled) {
             runStatus = 'cancelled';
+        } else if (e instanceof require('./durableWait.mts').DurableWaitRequired) {
+            runStatus = e.waitStatus;
+            runErrorMsg = null;
         } else if (e instanceof ApprovalRequiredError) {
             runStatus = 'awaiting_approval';
         } else if (e instanceof FormInputRequiredError) {

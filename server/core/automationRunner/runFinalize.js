@@ -18,6 +18,8 @@
  */
 
 const crypto = require('crypto');
+const { isDurableWait } = require('../automationModel/durableWait.mts');
+const isStepPause = status => status === 'awaiting_approval' || status === 'awaiting_form' || isDurableWait(status);
 const { sanitizeError } = require('../privacy/errorSanitizer');
 const { classifyUnknownError, remediationFor } = require('../automationErrors');
 const { bindingMissSummary } = require('./bindingMisses');
@@ -83,6 +85,8 @@ function runSummary({ automation, ctx, firstRunNeedsConfirm, runStatus, runError
     // A pause is not a failure. Without this, a run waiting on a person
     // reads as "Failed: Approval required at step s3" in the run list.
     if (runStatus === 'awaiting_approval') return 'Waiting for approval.';
+    if (runStatus === 'awaiting_time') return 'Waiting until the selected date and time.';
+    if (runStatus === 'awaiting_callback') return 'Waiting for an external callback.';
     if (runStatus === 'awaiting_form') return 'Waiting for the visitor to fill in the next form page.';
     // Appended to every TERMINAL summary — success and failure alike. The
     // pause lines above stay clean on purpose: a paused run is not finished,
@@ -118,12 +122,13 @@ function terminalPatch({ firstRunNeedsConfirm, runStatus, finishedAt, startedAt,
         ...(runErrorClass ? { errorClass: runErrorClass } : {}),
         summary,
         ...(handledErrorCount > 0 ? { handledErrorCount } : {}),
-        ...(runStatus === 'awaiting_approval' || runStatus === 'awaiting_form'
+        ...(isStepPause(runStatus)
             ? {
                 awaitingStepId: runErrorObj?.stepId || null,
                 // Only approvals mint a token; a form's credential is the
                 // session id the visitor's browser already holds.
                 approvalToken,
+                ...(runStatus === 'awaiting_callback' ? { callbackTokenHash: runErrorObj?.tokenHash || null } : {}),
                 // §WS2.2 — persist the deadline so the approve endpoint's 410
                 // guard and the reaper's expiry pass actually fire. A form page
                 // always has one: someone is sitting in front of it.
@@ -141,8 +146,8 @@ async function endUnstoredPause(store, id, patch) {
     if (!current || current.status !== 'running') return null;
     const cancelled = current.cancelRequested;
     const runStatus = cancelled ? 'cancelled' : 'error';
-    const runErrorClass = cancelled ? null : 'approval_request_failed';
-    const userSafeError = cancelled ? null : 'Could not save this approval request. Review completed steps before retrying.';
+    const runErrorClass = cancelled ? null : isDurableWait(patch.status) ? 'wait_failed' : 'approval_request_failed';
+    const userSafeError = cancelled ? null : isDurableWait(patch.status) ? 'Could not save this wait.' : 'Could not save this approval request. Review completed steps before retrying.';
     const summary = userSafeError || 'Cancelled before waiting for a response.';
     const changed = await store.updateRun(id, {
         status: runStatus, summary, errorClass: runErrorClass, error: userSafeError,
@@ -189,7 +194,7 @@ async function finalizeRun(deps, {
         ...terminal,
         // Write the graph checkpoint in the same guarded transition as
         // the approval or form. A reader must never see half a pause.
-        ...((isApprovalPause || terminal.status === 'awaiting_form') && runErrorObj?.walk
+        ...(isStepPause(terminal.status) && runErrorObj?.walk
             ? { profile: { ...ctx.profile, walk: runErrorObj.walk } } : {}),
         ...(terminal.status === 'success' ? { outcome: await successfulOutcome(deps, run, automation, handledErrorCount) } : {}),
     };
@@ -203,7 +208,7 @@ async function finalizeRun(deps, {
         const { createApprovalOnPause } = loadApprovalLifecycle();
         approvalRow = await createApprovalOnPause({ automation, run, err: runErrorObj, pause: patch });
         pausedWritten = !!approvalRow;
-    } else if (patch.status === 'awaiting_form') {
+    } else if (isStepPause(patch.status)) {
         pausedWritten = await automationStore.updateRun(run.id, patch, { status: 'running', notCancelled: true });
     } else {
         await automationStore.updateRun(run.id, patch);
@@ -221,7 +226,7 @@ async function finalizeRun(deps, {
     }
 
     // Tables the journey wrote must outlive the wait: the leg that resumes reads them.
-    if (!firstRunNeedsConfirm && (runStatus === 'awaiting_approval' || runStatus === 'awaiting_form')) {
+    if (!firstRunNeedsConfirm && (isStepPause(runStatus))) {
         await extendJourneyTablesForPause(automationStore, run, runErrorObj?.expiresAt || null);
     }
 
@@ -233,7 +238,7 @@ async function finalizeRun(deps, {
     // off the rows it recorded. After the approval row exists, so a paused run
     // can say whom it waits on; before onRunFinished and the lifecycle event,
     // so whoever reacts to those reads a complete row.
-    const paused = runStatus === 'awaiting_approval' || runStatus === 'awaiting_form';
+    const paused = isStepPause(runStatus);
     if (finalStatus !== 'success') await writeRunOutcome(deps, {
         runId: run.id,
         status: finalStatus,

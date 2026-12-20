@@ -18,6 +18,7 @@ const DELIVERY_MIGRATIONS = [
     'automation-run-step-skip-2026-12',
     'automation-event-deliveries-2026-12',
     'automation-incidents-2026-12',
+    'automation-waits-2026-12',
 ];
 const REQUIRED = new Set([APPROVAL_DELIVERIES, ...DELIVERY_MIGRATIONS]);
 const TABLE_UPGRADES = [

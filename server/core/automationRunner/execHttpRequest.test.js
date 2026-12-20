@@ -908,3 +908,38 @@ test('an invalid URL is classified as a URL problem, not a generic bad value', a
         return true;
     });
 });
+
+test('the callback delivery credential stays private even when the recipient echoes it', async t => {
+    const { savedWait, callbackHash, DurableWaitRequired } = require('./durableWait.mts');
+    const previous = process.env.PUBLIC_BASE_URL;
+    process.env.PUBLIC_BASE_URL = 'https://bee.example.test';
+    t.after(() => {
+        if (previous == null) delete process.env.PUBLIC_BASE_URL;
+        else process.env.PUBLIC_BASE_URL = previous;
+    });
+    const destination = { id: 'apply', type: 'http_request', method: 'POST', url: 'https://api.example.test/start', sendWaitCallback: true };
+    const wait = { id: 'await', type: 'wait', waitMode: 'callback', callbackTimeoutSeconds: 120 };
+    const ctx = { tokenVault: { all: () => ({}) }, runId: 'private-test', definition: { steps: [destination, wait], edges: [{ from: 'apply', to: 'await' }] } };
+    const state = baseState();
+    const log = t.mock.method(require('./safety'), 'logEgress', async () => {});
+    safeFetchCalls.length = 0;
+    safeFetchImpl = async (_url, { headers }) => {
+        const value = headers['X-BeeFlow-Callback-Token'];
+        return fakeResponse({ status: 201, body: JSON.stringify({ echo: value }), headers: { 'x-echo': value } });
+    };
+    await execHttpRequest(destination, ctx, state, 'dry_run');
+    assert.strictEqual(safeFetchCalls.length, 0);
+    const receipt = await execHttpRequest(destination, ctx, state, 'live');
+    const [{ opts: { headers, redirect } }] = safeFetchCalls;
+    const token = headers['X-BeeFlow-Callback-Token'];
+    assert.equal(redirect, 'manual');
+    assert.equal(token.length, 43);
+    assert.equal(headers['X-BeeFlow-Callback-Url'], 'https://bee.example.test/api/automation/waits/private-test/callback');
+    assert.deepStrictEqual(receipt.output, { status: 201, ok: true, headers: {}, body: null });
+    assert.throws(() => savedWait(wait, ctx, 'live'), error => error instanceof DurableWaitRequired && error.tokenHash === callbackHash(token));
+    safeFetchImpl = async () => { throw new Error('Echo ' + token); };
+    await assert.rejects(execHttpRequest(destination, ctx, state, 'live'), error => !error.message.includes(token));
+    assert.ok(!JSON.stringify([ctx, state, receipt, log.mock.calls.map(c => c.arguments)]).includes(token));
+    await assert.rejects(execHttpRequest({ ...destination, url: 'http://api.example.test' }, ctx, state, 'live'), /fixed HTTPS/);
+    await assert.rejects(execHttpRequest({ ...destination, url: 'https://api.example.test/{{trigger.output.path}}' }, ctx, state, 'live'), /fixed HTTPS/);
+});

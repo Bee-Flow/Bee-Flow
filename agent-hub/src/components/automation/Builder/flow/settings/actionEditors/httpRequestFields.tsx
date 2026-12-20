@@ -131,6 +131,22 @@ function advancedConfigured(draft: FormRecord) {
     return !!(draft.forEach || draft.askOnce || draft.cacheInto) || retryIsSet(draft);
 }
 
+function CallbackDelivery({ method, draft, set }: Pick<HttpRequestFieldsProps, 'draft' | 'set'> & { method: string }) {
+    const { t } = useTranslation();
+    if (method !== 'POST' && !draft.sendWaitCallback) return null;
+    return (
+        <label className="flex items-start gap-2 py-2 text-sm text-[var(--text-primary)]">
+            <input type="checkbox" className="mt-1" checked={draft.sendWaitCallback === true} onChange={(e) => set('sendWaitCallback', e.target.checked)} />
+            <span>
+                {t('automation_waits.send', 'Send the next wait’s callback URL and token')}
+                <span className="mt-1 block text-xs text-[var(--text-secondary)]">
+                    {t('automation_waits.delivery', 'Use a fixed HTTPS POST to a trusted recipient. The request sends X-BeeFlow-Callback-Url and X-BeeFlow-Callback-Token. Only the response status is kept.')}
+                </span>
+            </span>
+        </label>
+    );
+}
+
 function HttpRequestFields({ draft, set, groups = [], onFocusField, previewSample, errorSections = new Set(), catalog = null }: HttpRequestFieldsProps) {
     const { t } = useTranslation();
     const [curlOpen, setCurlOpen] = useState(false);
@@ -208,6 +224,8 @@ function HttpRequestFields({ draft, set, groups = [], onFocusField, previewSampl
                     />
                 </FormRow>
             </AccordionSection>
+
+            <CallbackDelivery method={method} draft={draft} set={set} />
 
             <HttpHeadersSection headers={headers} set={set} onFocusField={onFocusField} previewSample={previewSample} errorSections={errorSections} />
 

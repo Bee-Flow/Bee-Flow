@@ -136,6 +136,8 @@ const COMPLETENESS_CODES = new Set([
     'code.safety_blocked',       // the code has a BLOCK finding or a syntax error (codeSafety): the draft saves, activation refuses
     'notification.empty',
     'http_request.url_missing',
+    'http_request.callback',
+    'wait.config',
     'form_page.incomplete',
     // A download button dropped on the canvas before its document step is
     // wired: incomplete, not wrong.

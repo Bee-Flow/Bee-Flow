@@ -112,6 +112,15 @@ export { STATUS_KEYS, type StatusKey, type StatusToken, type SkipGroup, type Run
  * mobile/src/features/automate/format.ts, pinned by statusLockstep.test.ts.
  */
 
+const savedWaitAppearance = {
+    solid: 'text-[var(--warning-ink)]',
+    subtle: 'bg-[color-mix(in_srgb,var(--warning)_10%,transparent)]',
+    badge: 'bg-[color-mix(in_srgb,var(--warning)_15%,transparent)] text-[var(--warning-ink)] border border-[color-mix(in_srgb,var(--warning)_40%,transparent)]',
+    cssVar: 'var(--warning)',
+    icon: Clock,
+    spin: false,
+};
+
 export const STATUS_TOKENS: Record<StatusKey, StatusToken> = {
     success: {
         solid: 'text-[var(--success-ink)]',
@@ -190,6 +199,8 @@ export const STATUS_TOKENS: Record<StatusKey, StatusToken> = {
         labelKey: 'run_status.awaiting_approval',
         labelEn: 'Waiting for approval',
     },
+    awaiting_time: { ...savedWaitAppearance, labelKey: 'run_status.awaiting_time', labelEn: 'Waiting until the selected time' },
+    awaiting_callback: { ...savedWaitAppearance, labelKey: 'run_status.awaiting_callback', labelEn: 'Waiting for an external callback' },
     awaiting_form: {
         solid: 'text-[var(--warning-ink)]',
         subtle: 'bg-[color-mix(in_srgb,var(--warning)_10%,transparent)]',

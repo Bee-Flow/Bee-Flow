@@ -151,7 +151,7 @@ export function makeFormJourney(deps: FormJourneyDeps) {
     async function paused(input: PausedInput): Promise<PausedResult> {
         const result: PausedResult = { extended: 0, notified: false };
         const { run, status } = input;
-        if (!run?.id || (status !== 'awaiting_form' && status !== 'awaiting_approval')) return result;
+        if (!run?.id || !['awaiting_form', 'awaiting_approval', 'awaiting_time', 'awaiting_callback'].includes(status)) return result;
         try {
             const sessions = await deps.sessionsOfJourney(String(run.id));
             if (!sessions.length) return result;

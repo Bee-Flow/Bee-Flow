@@ -11,7 +11,7 @@ import { runPhase } from './runPhase';
 
 export type RunTone = 'partial' | 'success' | 'error' | 'waiting' | 'running' | 'neutral';
 
-const WAITING = new Set(['awaiting_approval', 'awaiting_confirm', 'awaiting_form']);
+const WAITING = new Set(['awaiting_approval', 'awaiting_confirm', 'awaiting_form', 'awaiting_time', 'awaiting_callback']);
 
 export function runStatusOf(run: Pick<RunRowData, 'status' | 'outcome'>) {
     return run.status === 'success' && run.outcome?.code === 'partial' ? 'partial' : run.status;
@@ -187,6 +187,8 @@ const BY_CODE: Record<string, Sentence> = {
     waiting_approval: (t, run) => (param(run, 'who')
         ? t('runs.sentence.waiting_approval_from', 'Waiting for approval from {who}', { who: param(run, 'who') })
         : t('runs.sentence.waiting_approval', 'Waiting for approval')),
+    waiting_time: (t) => t('run_status.awaiting_time', 'Waiting until the selected time'),
+    waiting_callback: (t) => t('run_status.awaiting_callback', 'Waiting for an external callback'),
     waiting_form: (t) => t('runs.sentence.waiting_form', 'Waiting for the next form page to be filled in'),
     waiting_confirm: (t) => t('runs.sentence.waiting_confirm', 'Waiting for someone to confirm the first run'),
     cancelled: (t, run) => (param(run, 'reasonCode') === 'already_running'
@@ -203,6 +205,8 @@ const BY_TONE: Record<RunTone, Sentence> = {
     success: (t, run) => fallbackSummary(t, run),
     running: (t) => t('runs.sentence.running', 'Still running'),
     waiting: (t, run) => {
+        if (run.status === 'awaiting_time') return t('run_status.awaiting_time', 'Waiting until the selected time');
+        if (run.status === 'awaiting_callback') return t('run_status.awaiting_callback', 'Waiting for an external callback');
         if (run.status === 'awaiting_form') return t('runs.sentence.waiting_form', 'Waiting for the next form page to be filled in');
         if (run.status === 'awaiting_confirm') return t('runs.sentence.waiting_confirm', 'Waiting for someone to confirm the first run');
         return t('runs.sentence.waiting_approval', 'Waiting for approval');

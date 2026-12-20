@@ -36,7 +36,7 @@ function statusCount(facets: Facets, key: string): number | undefined {
     if (!s) return undefined;
     if (key === 'all') return Object.values(s).reduce((a, b) => a + b, 0);
     if (key === 'running') return (s.running || 0) + (s.queued || 0);
-    if (key === 'awaiting') return (s.awaiting_approval || 0) + (s.awaiting_confirm || 0) + (s.awaiting_form || 0);
+    if (key === 'awaiting') return (s.awaiting_approval || 0) + (s.awaiting_confirm || 0) + (s.awaiting_form || 0) + (s.awaiting_time || 0) + (s.awaiting_callback || 0);
     return s[key] || 0;
 }
 

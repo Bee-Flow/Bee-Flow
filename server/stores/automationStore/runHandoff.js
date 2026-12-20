@@ -6,10 +6,11 @@
  * cancellation and deadline cleanup contend on the same paused row. No
  * external call, hook or step may start before that transaction commits.
  *
- * @typedef {{ kind: 'confirm', id: string } | { kind: 'form', id: string, stepId: string }} Handoff
+ * @typedef {{ kind: 'confirm', id: string } | { kind: 'form', id: string, stepId: string } | import('../../core/automationModel/durableWait.mts').WaitHandoff} Handoff
  * @typedef {import('./runs').CreateRunArgs} RunArgs
  */
 const { withTransaction } = require('./core');
+const { lockDurableWait, finishDurableWait } = require('./waitHandoff.mts');
 const { rowToRun } = require('./rowMappers');
 const { updateAutomationWith } = require('./automations');
 
@@ -46,6 +47,7 @@ async function automationStillCurrent(db, { automationId, userId, version, hando
  * @param {Handoff} handoff
  */
 async function lockWait(db, args, handoff) {
+    if (handoff.kind === 'time' || handoff.kind === 'callback') return lockDurableWait(db, args, handoff);
     const confirming = handoff.kind === 'confirm';
     const page = await db.query(
         `SELECT id FROM automation_runs
@@ -72,6 +74,7 @@ async function lockWait(db, args, handoff) {
  * @param {string} id
  */
 async function finishParent(db, handoff, id) {
+    if (handoff.kind === 'time' || handoff.kind === 'callback') return finishDurableWait(db, handoff, id);
     const summary = handoff.kind === 'confirm' ? `Confirmed — see live run ${id}` : `Continued from the form — see run ${id}`;
     await db.query(
         `UPDATE automation_runs SET status = 'success', finished_at = NOW(), awaiting_step_id = NULL,
@@ -87,8 +90,11 @@ function validAdmission({ handoff, formLease, eventLease, webhookAdmission, pare
     if (!handoff && !formLease && !eventLease && !webhookAdmission) return !!capacity;
     const methods = [handoff?.id || formLease, webhookAdmission, eventLease];
     if (methods.filter(Boolean).length !== 1 || (handoff && !handoff.id)) return false;
-    if (handoff?.kind === 'form') return !!handoff.stepId && parentRunId === handoff.id;
-    return !handoff || !formLease;
+    if (!handoff) return true;
+    if (handoff.kind === 'confirm') return !formLease;
+    if (!handoff.stepId || parentRunId !== handoff.id) return false;
+    if (handoff.kind === 'form') return true;
+    return !formLease && (handoff.kind === 'time' || !!handoff.tokenHash);
 }
 
 /** The automation row is locked. A busy slot would have failed the

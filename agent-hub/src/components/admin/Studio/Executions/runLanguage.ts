@@ -153,6 +153,8 @@ export function whatHappened(run: RunLanguageRow | null | undefined): WhatHappen
     if (status === 'awaiting_approval' || status === 'awaiting_confirm') {
         return { key: 'automations.runs.waiting_approval', params: {}, en: 'Waiting for someone to approve it', tone: 'warn' };
     }
+    if (status === 'awaiting_time') return { key: 'run_status.awaiting_time', params: {}, en: 'Waiting until the selected time', tone: 'warn' };
+    if (status === 'awaiting_callback') return { key: 'run_status.awaiting_callback', params: {}, en: 'Waiting for an external callback', tone: 'warn' };
     if (status === 'awaiting_form') {
         return { key: 'automations.runs.waiting_form', params: {}, en: 'Waiting for a form to be filled in', tone: 'warn' };
     }

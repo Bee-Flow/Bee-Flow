@@ -53,7 +53,7 @@ function mock(relPath, exports) {
 
 // What the ticks actually touch, one counter each, so "did this pass reach its
 // work?" is a number and not an inference.
-const calls = { claimDue: 0, connect: 0, reapStuck: 0, reapOrphan: 0, flushEgress: 0, formRecover: 0, formStop: 0, events: 0, eventStop: 0, purgeEvents: 0 };
+const calls = { dueWaits: 0, claimDue: 0, connect: 0, reapStuck: 0, reapOrphan: 0, flushEgress: 0, formRecover: 0, formStop: 0, events: 0, eventStop: 0, purgeEvents: 0 };
 // Swappable so the overlap test can make the due tick hang mid-flight.
 let claimDueImpl = async () => [];
 
@@ -77,6 +77,7 @@ mock('../../../db', {
         },
     },
 });
+mock('../waitRecovery', { processDueWaits: async () => { calls.dueWaits++; } });
 mock('../engine', { INSTANCE_ID: 'runner-test' });
 mock('../execution', { executeAutomation: async () => ({}) });
 mock('../cancellation', { ACTIVE_RUNS: new Map() });
@@ -159,14 +160,26 @@ try {
     globalThis.setTimeout = realSetTimeout;
 }
 
-test('start() mounted the eight ticks (the meeting-notes ones start from their own boot phase) and the five boot kickoffs', () => {
+test('start() mounted the nine ticks (the meeting-notes ones start from their own boot phase) and the five boot kickoffs', () => {
     assert.strictEqual(startError, null, startError && startError.stack);
     // Nine since handoff 5: the notification digest (throttle bundles and the
     // daily summary) has its own five-minute tick and lock. Eleven since U3:
     // the sweep for queued form work whose pod died, with a boot kickoff too.
-    assert.strictEqual(intervals.length, 8, 'expected eight setInterval ticks');
+    assert.strictEqual(intervals.length, 9, 'expected nine setInterval ticks');
     assert.strictEqual(timeouts.length, 5, 'expected five one-shot boot kickoffs');
     assert.deepStrictEqual(timeouts.map(t => t.delay), [10_000, 15_000, 20_000, 60_000, 90_000]);
+});
+
+test('due waits resume on a separate module-gated tick after boot', async () => {
+    const waits = intervals.find(i => i.delay === 10_000);
+    assert.ok(waits);
+    const before = calls.dueWaits;
+    moduleActive = false;
+    await waits.callback();
+    assert.equal(calls.dueWaits, before);
+    moduleActive = true;
+    await waits.callback();
+    assert.equal(calls.dueWaits, before + 1);
 });
 
 test('events retry on a short, independent cadence and respect the runtime gate', async () => {

@@ -9,6 +9,8 @@ export const STATUS_KEYS = [
     'cancelled',
     'awaiting_approval',
     'awaiting_form',
+    'awaiting_time',
+    'awaiting_callback',
     'skipped',
     'nothing_to_do',
     'partial',

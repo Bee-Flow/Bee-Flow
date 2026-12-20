@@ -86,6 +86,8 @@ function Waiting({ step }: { step: RunStepRecord }) {
     if (!step.status?.startsWith('awaiting')) return null;
     const prompt = step.input && typeof step.input === 'object' && 'prompt' in step.input ? step.input.prompt : null;
     const title = step.status === 'awaiting_approval' ? t('runs.sentence.waiting_approval', 'Waiting for approval')
+        : step.status === 'awaiting_time' ? t('run_status.awaiting_time', 'Waiting until the selected time')
+        : step.status === 'awaiting_callback' ? t('run_status.awaiting_callback', 'Waiting for an external callback')
         : step.status === 'awaiting_form' ? t('runs.sentence.waiting_form', 'Waiting for the next form page to be filled in')
         : t('runs.sentence.waiting_confirm', 'Waiting for someone to confirm the first run');
     return (

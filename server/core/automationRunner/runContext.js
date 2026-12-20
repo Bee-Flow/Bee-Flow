@@ -148,8 +148,19 @@ function buildRunContext({
     return ctx;
 }
 
+async function guardCallback(deps, { node, boundary, ctx, effectiveMode, runState, skipUntilStepId }) {
+    if (node?.type === 'wait' && node.waitMode === 'callback' && boundary.output?.data) {
+        // Callback data enters from outside the organisation. Apply the
+        // trigger policy before either the history or a step can read it.
+        const target = { trigger: { output: boundary.output.data } };
+        await guardTriggerPayload(deps, { triggerPayload: boundary.output.data, triggerKind: 'callback', ctx, runState: target, effectiveMode });
+        boundary.output.data = target.trigger.output;
+        runState.steps[skipUntilStepId].output.data = target.trigger.output;
+    }
+}
+
 /** Record the step a resumed leg continues from (live and dry runs). */
-async function recordResumeBoundary(deps, { skipUntilStepId, replayState, effectiveMode, automation, run, runState }) {
+async function recordResumeBoundary(deps, { skipUntilStepId, replayState, effectiveMode, automation, run, runState, ctx }) {
     const { automationStore } = deps;
     const { secretValuesFor } = deps.engine;
     // ── Persist the resumption boundary ───────────────────────────────────
@@ -165,6 +176,7 @@ async function recordResumeBoundary(deps, { skipUntilStepId, replayState, effect
     if (skipUntilStepId && replayState && replayState[skipUntilStepId] && (effectiveMode === 'live' || effectiveMode === 'dry_run')) {
         const boundary = replayState[skipUntilStepId];
         const node = (automation.definition?.steps || []).find(s => s?.id === skipUntilStepId);
+        await guardCallback(deps, { node, boundary, ctx, effectiveMode, runState, skipUntilStepId });
         const now = new Date().toISOString();
         await automationStore.recordRunStep({
             runId: run.id, stepId: skipUntilStepId, parentStepId: null,

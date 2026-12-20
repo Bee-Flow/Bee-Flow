@@ -22,7 +22,7 @@ export function isRunningRun(run: StoppableRun | null | undefined): boolean {
 
 /** Paused on a form page or an approval: stoppable, though nothing is executing. */
 export function isWaitingRun(run: StoppableRun | null | undefined): boolean {
-    return run?.status === 'awaiting_form' || run?.status === 'awaiting_approval';
+    return run?.status === 'awaiting_form' || run?.status === 'awaiting_approval' || run?.status === 'awaiting_time' || run?.status === 'awaiting_callback';
 }
 
 /** A test or a dry run. The server's profile decides when the row carries one. */

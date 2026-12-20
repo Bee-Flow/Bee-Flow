@@ -115,7 +115,7 @@ changes.
 | `condition` | One rule, deciding about the run. Outgoing edges labelled `then` / `else` (shown as *match* / *otherwise*). |
 | `switch` | Several rules. Each case is its own outgoing edge, plus a `default`, so the canvas shows the routing visually. A case matches either by `value` (compared against the step's `expr`) or by its own boolean `expr` rule. With `arrayRef` set, the step works through a LIST: each row is offered to the rules (bound as `item`), and every rule that caught rows fires its branch carrying them at `output.matchesByCase.<case>`. |
 | `loop` | Iterates over an array reference (`overRef: 'steps.x.output.items'`), running the inner body for each element. Item available as `loop.<itemVar>`. |
-| `wait` | **Wait** — pauses the run for a fixed duration (up to 24h). Stored in seconds; the builder shows and accepts seconds, minutes or hours. |
+| `wait` | **Wait** for a duration of up to 24 hours, a date and time or a service callback. See [Saved waits](#saved-waits). |
 | `stop_error` | **Stop with an error** — halts the run with a templated error message. Useful in a switch's `default` case to fail loudly when an unexpected value lands. |
 | `slide` | **Slide** — one slide of a presentation as a *value*, never a file: a `title`, markdown `content` ("- " bullets with one level of nesting, a paragraph, a "\|" table, a "> " quote), optional speaker `notes`, an optional `image` (a Bee Flow storage URL or `data:` URL) and an optional `layout` (picked from the content when absent). **Visuals**: `chart` — `{type: column\|bar\|line\|area\|pie\|donut, data, labels?, values?, stacked?, unit?}` where `data` is a whole reference to rows (`{{steps.query.output.rows}}`), a "\|" table or "label: value" lines; columns are auto-detected (first text column = labels, every number column = a series) unless `labels`/`values` name them — one slide from a whole table, no loop needed. `stats` — KPI tiles, one per line `value \| label \| delta` (max 4). `layout: timeline` — the bullets become numbered steps ("Title — text", max 6). `style: accent\|dark` — paints this one slide for emphasis. Pure and cheap, so `forEach` is allowed: "one slide per row" is the shape it exists for. Output is `{slide}`. |
 | `presentation` | **Presentation** — turns slides into a real PowerPoint (`.pptx`, default) or a PDF deck in the organisation's document house style and keeps the file like `generate_document` does. `slides` is the one input and takes three shapes: (1) the markdown outline an `ai_step` wrote (`{{steps.write.output.text}}` — "# " title once, "## " per slide, "- " bullets, `<!-- notes: … -->` for speaker notes); (2) a list of whole references to `slide` steps (`["{{steps.s1.output.slide}}", …]`); (3) the results of a `slide` step with `forEach` (`{{steps.<slide>.output.results[*].output.slide}}`). Output is `{fileId, filename, mimeType, size, format, slideCount, sourceHandle}` — no URL; a `form_page` download field, an approval attachment and `nextcloud_upload_file` with `sourceHandle:{kind:"ref",path:"steps.<id>.output.sourceHandle"}` (opens in Nextcloud Office) take it unchanged. In an `ai_step` outline, visuals are a ```` ```chart ```` block (`type: bar`, `labels: Q1, Q2`, one `Name: 1, 2` line per series — or JSON rows), `<!-- chart: bar -->` above a table, a ```` ```stats ```` block (`€ 1,2M \| Omzet \| +12%` per line), `<!-- layout: timeline -->` and `<!-- style: accent -->`. The **Look** section (`preset`, `accent`, `background`, `font`, `titleFont`, `coverStyle`, `tableStyle`, `logo` — an image URL, a `data:` URL or `none` —, `logoPlacement`, `footerText`, `slideNumbers`, `template: none` to skip the house-style template deck) overrides the house style's presentation settings for this deck only; the colours, the logo and the footer are templates, so an automation can take a client's brand from a record. Charts are native, editable PowerPoint charts coloured from the deck's palette; in the PDF deck they are drawn as vector graphics. `saveCopy` (with an optional `copyName` template) also keeps the deck in **Studio → Documents** as a presentation that opens in Bee Flow. Deleted after `expiresInDays` (default 7). |
@@ -201,10 +201,14 @@ queued  ─▶ running  ─▶ success
                  │
                  ├─▶ awaiting_form (paused at a form page, waiting for the visitor)
                  │
+                 ├─▶ awaiting_time (scheduled to resume)
+                 │
+                 ├─▶ awaiting_callback (waiting for an external service)
+                 │
                  └─▶ cancelled (user stopped, or supersedes flag)
 ```
 
-A paused run continues in a child run once the person answers; the Runs list shows the
+A person, a timer or a callback can resume a paused run in a child run. The Runs list shows the
 whole chain as one run. `awaiting_confirm` is a legacy status: no run reaches it any more,
 and older rows that carry it are shown as waiting for approval.
 
@@ -228,7 +232,8 @@ Run row fields (`automation_runs` table):
 | `summary` | Short LLM-generated one-liner. |
 | `parent_run_id` | The previous run for a retry or continuation. |
 | `root_run_id` | Links the legs of a paused workflow to its first run. |
-| `awaiting_step_id` | Set when paused at an approval or a form page. |
+| `awaiting_step_id` | Identifies the approval, form page or saved wait holding the run. |
+| `awaiting_step_expires_at` | Holds the scheduled time or expiry when the step has a deadline. |
 | `cancel_requested` | Boolean cancellation flag. |
 
 Step rows (`automation_run_steps`) record `step_id`, `step_type`, `attempts`, `status`, `started_at`, `finished_at`, `input_json`, `output_json`, `error`.
@@ -691,6 +696,55 @@ Every integration the chat assistant can call is also an `integration_action` st
 - **Data & search** — Web Search, Knowledge-base search, Webpages.
 
 Full list: [Integrations](../integrations/index.md).
+
+## Saved waits
+
+Add a **Wait** step to the main flow. Choose **Duration** for a short delay of up
+to 24 hours. Choose **Date and time** or **External callback** to save progress
+in the database and release the worker. Place a saved wait outside loops, parallel
+branches and flowlets. Dry runs skip the delay.
+
+- **Date and time** uses the time zone shown in the editor. Bee Flow saves the
+  instant in UTC. A date in the past continues immediately. The scheduler checks
+  for due runs every ten seconds and picks up overdue waits after a restart.
+- **External callback** waits between one minute and 30 days. If no valid reply
+  arrives before the deadline, the run ends with `callback_expired`.
+
+Open the waiting run under **Runs** to see its deadline. **Cancel wait** stops
+the run and invalidates its token. Resuming creates one continuation from the
+saved steps and the original workflow version.
+
+### Connecting an external service
+
+For example, a signing service can call back when a contract is ready. Set
+**Call a web service** to POST to a fixed HTTPS address you trust. Connect its
+single success path directly to the callback wait and select **Send the next
+wait’s callback URL and token**. Configure Bee Flow's public HTTPS address on
+the server first. The service receives `X-BeeFlow-Callback-Url` and
+`X-BeeFlow-Callback-Token`. Bee Flow keeps only the HTTP status of this
+request and refuses redirects. The service should finish that request before
+calling back so the wait can start.
+
+An editor can also open a waiting run and select **Create new callback token**.
+Copy the URL and token while they are visible. Creating another token immediately
+invalidates the previous one. Treat the token like a password and keep it out of
+URLs, log messages and callback data.
+
+Send an HTTPS POST to the callback URL with the token in the Authorization
+header. A callback can include a flat object of strings, numbers, booleans and
+null values under `data`. The JSON body may contain up to 16 KiB.
+
+```bash
+curl -X POST "$CALLBACK_URL" \
+  -H "Authorization: Bearer $CALLBACK_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"data":{"approved":true}}'
+```
+
+Later steps can read `steps.wait.output.resumedAt` and, for this reply,
+`steps.wait.output.data.approved`. Replace `wait` with the actual step ID.
+HTTP 202 confirms the continuation was saved. HTTP 404 means the wait or token
+is unavailable, expired or already used. On HTTP 503, retry before the deadline.
 
 ## Webhook trigger format
 

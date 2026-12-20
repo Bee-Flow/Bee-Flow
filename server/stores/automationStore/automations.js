@@ -481,8 +481,13 @@ async function deleteRunsOlderThan(cutoffIso, { limit = 5000 } = {}) {
     const { rowCount } = await pool.query(
         `DELETE FROM automation_runs
           WHERE id IN (
-              SELECT id FROM automation_runs
+              SELECT id FROM automation_runs history
                WHERE status IN ('success', 'error', 'cancelled')
+                 AND NOT EXISTS (
+                     SELECT 1 FROM automation_runs waiting
+                      WHERE COALESCE(waiting.root_run_id, waiting.id) = COALESCE(history.root_run_id, history.id)
+                        AND waiting.status IN ('awaiting_time', 'awaiting_callback', 'awaiting_approval', 'awaiting_form', 'queued', 'running')
+                 )
                  AND COALESCE(finished_at, created_at) < $1
                ORDER BY COALESCE(finished_at, created_at) ASC
                LIMIT $2

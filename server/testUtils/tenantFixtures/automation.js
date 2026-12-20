@@ -125,6 +125,7 @@ const FIXTURES = [
             'GET /api/automation/runs/:runId/form', 'POST /api/automation/runs/:runId/form',
             'GET /api/automation/runs/:runId/tables/:tableId', 'GET /api/automation/runs/:runId/tables/:tableId/csv',
             'POST /api/automation/runs/:id/approve', 'POST /api/automation/runs/:runId/approve-step',
+            'POST /api/automation/runs/:runId/callback-token', 'POST /api/automation/waits/:runId/callback',
             'POST /api/automation/runs/:runId/cancel', 'POST /api/automation/runs/:runId/golden',
             'DELETE /api/automation/runs/:runId/golden',
         ],

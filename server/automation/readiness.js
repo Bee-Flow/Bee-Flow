@@ -28,7 +28,7 @@
 const { collectPinnedNodes } = require('./portability');
 
 /** Run statuses that are still going; a test that is still running has no verdict yet. */
-const UNFINISHED = new Set(['running', 'queued', 'pending', 'awaiting_approval', 'awaiting_input', 'awaiting_form', 'awaiting_confirm', 'paused']);
+const UNFINISHED = new Set(['running', 'queued', 'pending', 'awaiting_approval', 'awaiting_input', 'awaiting_form', 'awaiting_time', 'awaiting_callback', 'awaiting_confirm', 'paused']);
 
 function isObject(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
 

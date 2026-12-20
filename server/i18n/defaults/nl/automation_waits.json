@@ -1,0 +1,31 @@
+{
+  "translations": {
+    "automation_waits.back": "Terug",
+    "automation_waits.callback": "Externe terugmelding",
+    "automation_waits.cancel": "Wachten annuleren",
+    "automation_waits.choose": "Kies een datum en tijd",
+    "automation_waits.copied": "Gekopieerd",
+    "automation_waits.copy": "Kopieer {field}",
+    "automation_waits.copy_failed": "Selecteer en kopieer de waarde handmatig.",
+    "automation_waits.delivery": "Gebruik HTTPS POST naar een vast adres van een vertrouwde ontvanger. Het verzoek verstuurt X-BeeFlow-Callback-Url en X-BeeFlow-Callback-Token. Alleen de antwoordstatus wordt bewaard.",
+    "automation_waits.duration": "Duur",
+    "automation_waits.expires": "Wacht tot {when} op een terugmelding",
+    "automation_waits.failed": "Deze wachtstap kon niet worden gewijzigd. Vernieuw de uitvoering en probeer het opnieuw.",
+    "automation_waits.help": "Wacht maximaal 30 dagen. Stuur de gegevens voor de terugmelding mee met het vorige HTTP-verzoek of maak een token aan bij Uitvoeringen. Een proefrun slaat deze wachttijd over.",
+    "automation_waits.hide": "Verberg toegangsgegevens",
+    "automation_waits.mode": "Hervatten na",
+    "automation_waits.once": "Kopieer deze gegevens nu. Verstuur het token in de Authorization-header met Bearer gevolgd door een spatie en het token.",
+    "automation_waits.phase": "Wacht op hervatting",
+    "automation_waits.replace": "Nieuw terugmeldtoken aanmaken",
+    "automation_waits.resumes": "Hervatting staat gepland voor {when}",
+    "automation_waits.rotate_warning": "Het eerder verstuurde token wordt direct ongeldig.",
+    "automation_waits.send": "Stuur de terugmeld-URL en het token voor de volgende wachtstap mee",
+    "automation_waits.stop_warning": "De resterende stappen worden niet uitgevoerd.",
+    "automation_waits.timeout": "Maximale wachttijd in seconden",
+    "automation_waits.timezone": "Je tijdzone is {zone}. Bij een datum in het verleden gaat de uitvoering meteen door. Een proefrun slaat deze wachttijd over.",
+    "automation_waits.token": "Bearer-token",
+    "automation_waits.until": "Datum en tijd",
+    "automation_waits.url": "Terugmeld-URL"
+  },
+  "sameAsEnglish": []
+}

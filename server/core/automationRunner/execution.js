@@ -323,7 +323,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
         // Test harness (golden replay, form scenario): dry runs only, null otherwise.
         ctx.testHarness = harnessFor(effectiveMode, harness);
 
-        await recordResumeBoundary(RUN_DEPS, { skipUntilStepId, replayState, effectiveMode, automation, run, runState });
+        await recordResumeBoundary(RUN_DEPS, { skipUntilStepId, replayState, effectiveMode, automation, run, runState, ctx });
         await guardTriggerPayload(RUN_DEPS, { triggerPayload, triggerKind, ctx, runState, effectiveMode });
     } catch (e) {
         const error = /** @type {Error & { errorClass?: string, guardrailBlocked?: boolean }} */ (e);

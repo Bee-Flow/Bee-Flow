@@ -54,6 +54,12 @@ function checkNotification(ctx, step, at) {
  */
 function checkWait(ctx, step, at) {
     const { pushE } = ctx;
+    if (step.type === 'wait' && step.waitMode != null && step.waitMode !== 'duration') {
+        const issue = require('../../../core/automationModel/durableWait.mts').waitIssue(step);
+        if (issue) pushE({ code: 'wait.config', severity: 'error', path: at + '.waitMode', message: issue });
+        if (ctx.nested || ctx.isContractScope || step.forEach) pushE({ code: 'wait.nested', severity: 'error', path: at, message: 'A saved wait belongs in the main flow, outside loops, branches and layers.' });
+        return;
+    }
     if (step.type === 'wait') {
         const s = step.seconds;
         if (typeof s !== 'number' || s < 1 || s > 86400 || !Number.isFinite(s)) {

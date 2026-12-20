@@ -91,7 +91,7 @@ async function readStepRows(runId: string, signal?: AbortSignal): Promise<StepRo
 function stopTarget(runId: string, run?: DryRun | null) {
     if (!run || run.id !== runId) return undefined;
     const leg = typeof run.journeyRunId === 'string' ? run.journeyRunId : runId;
-    const waiting = run.status === 'awaiting_form' || run.status === 'awaiting_approval';
+    const waiting = run.status === 'awaiting_form' || run.status === 'awaiting_approval' || run.status === 'awaiting_time' || run.status === 'awaiting_callback';
     const step = waiting && typeof run.awaitingStepId === 'string' ? run.awaitingStepId : undefined;
     return { expectedLegId: leg, expectedStepId: step };
 }

@@ -138,7 +138,7 @@ export type DateTimeFieldsProps = StepEditorProps;
 
 export interface WaitFieldsProps {
     draft: FormRecord;
-    set: (arg0: string, arg1: number) => void;
+    set: (arg0: string, arg1: number | string) => void;
     errorSections?: Set<string>;
 }
 

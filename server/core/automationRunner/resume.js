@@ -40,7 +40,8 @@ const { heldDefinitionOf } = require('./heldDefinitions');
  * failed run, a finished one) is a fresh attempt that deserves its own line in
  * the history. See resumeFromStep's rootRunId below.
  */
-const PAUSED_STATUSES = new Set(['awaiting_form', 'awaiting_approval', 'awaiting_confirm']);
+const { isDurableWait } = require('../automationModel/durableWait.mts');
+const PAUSED_STATUSES = new Set(['awaiting_form', 'awaiting_approval', 'awaiting_confirm', 'awaiting_time', 'awaiting_callback']);
 
 /**
  * The automation a paused run continues on: the definition of the version it
@@ -134,7 +135,7 @@ async function replayFromRows(previousSteps) {
     /** @type {Map<string, number | null>} */
     const gaps = new Map();
     for (const row of previousSteps) {
-        if (!row.stepId || row.status === 'awaiting_approval' || row.status === 'awaiting_form') continue;
+        if (!row.stepId || PAUSED_STATUSES.has(row.status)) continue;
         // Layer sub-steps (parent_step_id set, ids like 'cl1/out') are not
         // nodes of the parent graph — replaying them would pollute
         // runState.steps with ids no binding can reference. Retry-from-step
@@ -204,12 +205,19 @@ async function replayStateForResume(original, automation, fromStepId, { decision
  * @param {string} fromStepId
  * @param {{ decision?: Record<string, unknown> | null, userId?: string | null, rootStepId?: string | null,
  *   triggerHeaders?: Record<string, string> | null, onRunCreated?: ((run: { id?: string }) => unknown) | null,
+ *   waitHandoff?: import('../automationModel/durableWait.mts').WaitHandoff | null,
  *   formLease?: import('../../stores/automationStore/queuedForm.mts').FormLease | null,
  *   onRunFinished?: ((run: unknown) => unknown) | null, continuesJourney?: boolean, claimFormPage?: boolean }} [options]
  */
-async function resumeFromStep(runId, fromStepId, { decision = null, userId = null, rootStepId = null, triggerHeaders = null, onRunCreated = null, onRunFinished = null, continuesJourney = false, claimFormPage = false, formLease = null } = {}) {
+async function resumeFromStep(runId, fromStepId, { decision = null, userId = null, rootStepId = null, triggerHeaders = null, onRunCreated = null, onRunFinished = null, continuesJourney = false, claimFormPage = false, formLease = null, waitHandoff = null } = {}) {
     const original = await automationStore.getRun(runId);
     if (!original) throw new Error(`Run ${runId} not found`);
+    if (isDurableWait(original.status) || waitHandoff) {
+        if (!waitHandoff || original.status !== 'awaiting_' + waitHandoff.kind || original.id !== waitHandoff.id
+            || original.awaitingStepId !== fromStepId || waitHandoff.stepId !== fromStepId || formLease || claimFormPage) {
+            throw new HttpError(409, 'run_changed', 'This wait has changed. Reload the run.');
+        }
+    }
     const automation = await automationToResume(original);
 
     const root = rootStepId ?? original.rootStepId ?? null;
@@ -235,6 +243,7 @@ async function resumeFromStep(runId, fromStepId, { decision = null, userId = nul
         untilStepId: profile.stopAfterStepId,
         profileOverride: profile,
         parentRunId: runId,
+        ...(waitHandoff ? { handoff: waitHandoff } : {}),
         ...(formLease ? { formLease } : {}),
         ...(claimFormPage ? { handoff: { kind: 'form', id: original.id, stepId: fromStepId } } : {}),
         // Continuing a pause keeps the journey the visitor started, so the

@@ -20,7 +20,7 @@
  * byte-for-byte copy (scripts/shared-mirror.manifest.json, npm run gen:shared).
  */
 
-export type RunPhaseName = 'running' | 'paused_form' | 'paused_approval' | 'done' | 'failed' | 'cancelled';
+export type RunPhaseName = 'running' | 'paused_form' | 'paused_wait' | 'paused_approval' | 'done' | 'failed' | 'cancelled';
 
 type RunProfileKind = 'production' | 'test' | 'dry';
 
@@ -43,7 +43,7 @@ export interface RunPhase {
 }
 
 export const RUN_PHASES: readonly RunPhaseName[] = [
-    'running', 'paused_form', 'paused_approval', 'done', 'failed', 'cancelled',
+    'running', 'paused_form', 'paused_wait', 'paused_approval', 'done', 'failed', 'cancelled',
 ];
 
 // A Map, not an object: a status such as 'constructor' must not find a prototype member.
@@ -51,6 +51,8 @@ const BY_STATUS: ReadonlyMap<string, RunPhaseName> = new Map<string, RunPhaseNam
     ['queued', 'running'],
     ['running', 'running'],
     ['awaiting_form', 'paused_form'],
+    ['awaiting_time', 'paused_wait'],
+    ['awaiting_callback', 'paused_wait'],
     ['awaiting_approval', 'paused_approval'],
     ['awaiting_confirm', 'paused_approval'],
     ['success', 'done'],
@@ -65,6 +67,7 @@ const TERMINAL: ReadonlySet<RunPhaseName> = new Set<RunPhaseName>(['done', 'fail
 /** A short name for each phase, as a key and its English. */
 export const RUN_PHASE_LABELS: Readonly<Record<RunPhaseName, { labelKey: string; label: string }>> = {
     running: { labelKey: 'automation_testing.run_phase.running', label: 'Running' },
+    paused_wait: { labelKey: 'automation_waits.phase', label: 'Waiting to resume' },
     paused_form: { labelKey: 'automation_testing.run_phase.paused_form', label: 'Waiting for a form' },
     paused_approval: { labelKey: 'automation_testing.run_phase.paused_approval', label: 'Waiting for a decision' },
     done: { labelKey: 'automation_testing.run_phase.done', label: 'Finished' },
