@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight, Pin, PinOff } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { waitingStepStatus } from './ndvModel';
 import { useTranslation } from '@/hooks/useTranslation';
 import RunTabContainer from '../debug/RunTabContainer';
 import type { DataSummary, FlowStep } from '../flow/types';
@@ -18,7 +19,6 @@ const QUICK_STATUS: Record<string, { key: string; en: string; color: string }> =
     error: { key: 'automations.ndv.quick_failed', en: 'Failed', color: 'text-[var(--error-ink)]' },
     failed: { key: 'automations.ndv.quick_failed', en: 'Failed', color: 'text-[var(--error-ink)]' },
     running: { key: 'automations.ndv.quick_running', en: 'Running…', color: 'text-[var(--type-ai)]' },
-    awaiting_approval: { key: 'automations.ndv.pill_waiting', en: 'Waiting for approval', color: 'text-[var(--warning-ink)]' },
     pinned: { key: 'automations.ndv.pinned', en: 'Pinned', color: 'text-[var(--pinned)]' },
     // Never "Pinned": a value the author typed is not a capture.
     edited: { key: 'automations.ndv.edited', en: 'Edited', color: 'text-[var(--pinned)]' },
@@ -55,7 +55,9 @@ export default function NdvQuickOutput({
     onFixError?: ((fix: ErrorFix, info: StepErrorInfo | null) => boolean | void) | null;
 }) {
     const { t } = useTranslation();
-    const s = QUICK_STATUS[String(runStep?.status || '')]
+    const status = String(runStep?.status || '');
+    const waiting = waitingStepStatus(status);
+    const s = waiting || QUICK_STATUS[status]
         || (pinned && !runStep ? (edited ? QUICK_STATUS.edited : QUICK_STATUS.pinned) : null);
     return (
         // Open, it shares the drawer with the settings: under them (2 : 3) in a
@@ -71,7 +73,7 @@ export default function NdvQuickOutput({
                     {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                     {t('automations.ndv.output', 'Output')}
                     {s && <span className={`normal-case font-normal tracking-normal ${s.color}`}>· {t(s.key, s.en)}</span>}
-                    {outSummary && runStep?.status !== 'skipped' && (
+                    {outSummary && !waiting && status !== 'skipped' && (
                         <span className="normal-case font-normal tracking-normal text-[var(--text-tertiary)] truncate">· {outSummary.label}</span>
                     )}
                 </button>

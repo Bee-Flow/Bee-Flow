@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { ClearFilters, FilterMenu, JumpBox, JumpButton, SECONDARY_DEFAULTS, SecondarySelects, narrowedWords } from './RunLogFilterControls';
 import type { AutomationOption, RunLogFilters, SecondaryFilterProps } from './RunLogFilterControls';
+import { countWaitingRuns } from '@/components/automation/Builder/runs/runPhase';
 import { runIdFromText } from './runLanguage';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -36,7 +37,7 @@ function statusCount(facets: Facets, key: string): number | undefined {
     if (!s) return undefined;
     if (key === 'all') return Object.values(s).reduce((a, b) => a + b, 0);
     if (key === 'running') return (s.running || 0) + (s.queued || 0);
-    if (key === 'awaiting') return (s.awaiting_approval || 0) + (s.awaiting_confirm || 0) + (s.awaiting_form || 0) + (s.awaiting_time || 0) + (s.awaiting_callback || 0);
+    if (key === 'awaiting') return countWaitingRuns(s);
     return s[key] || 0;
 }
 
@@ -51,7 +52,7 @@ function statusOptions(t: TranslateFn, facets: Facets) {
         pill('success', t('runs.log.filter_finished', 'Finished')),
         pill('error', t('runs.tab.filter_failed', 'Failed'), 'error'),
         pill('running', t('runs.tab.filter_running', 'Running')),
-        pill('awaiting', t('runs.tab.filter_waiting', 'Waiting for someone'), 'warning'),
+        pill('awaiting', t('automation_canvas.waiting', 'Waiting'), 'warning'),
         pill('cancelled', t('runs.log.filter_stopped', 'Stopped')),
     ];
 }

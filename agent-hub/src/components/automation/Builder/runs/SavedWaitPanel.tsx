@@ -4,6 +4,7 @@ import { apiJson, apiRequest } from '@/api/typedRequest';
 import type { RunRowData } from '@/api/queries/automation/runs';
 import { useTranslation } from '@/hooks/useTranslation';
 import { copyText } from '@/utils/copyText';
+import { savedWaitTarget } from './runPhase';
 
 type Credential = { url: string; token: string };
 type Action = 'replace' | 'cancel';
@@ -52,7 +53,7 @@ function WaitActions({ run, onCancelled }: { run: RunRowData; onCancelled?: () =
                 setCredential(result);
             } else {
                 await apiRequest('POST /api/automation/runs/{runId}/cancel', {
-                    params: { runId }, body: { expectedLegId: runId, expectedStepId: run.awaitingStepId || undefined },
+                    params: { runId }, body: savedWaitTarget(run) ?? { expectedLegId: runId },
                 });
                 onCancelled?.();
             }
@@ -91,16 +92,22 @@ function WaitActions({ run, onCancelled }: { run: RunRowData; onCancelled?: () =
 export default function SavedWaitPanel({ run, onCancelled }: { run: RunRowData; onCancelled?: () => void }) {
     const { t } = useTranslation();
     if (run.status !== 'awaiting_callback' && run.status !== 'awaiting_time') return null;
-    const when = run.awaitingStepExpiresAt ? new Date(run.awaitingStepExpiresAt).toLocaleString() : '';
+    const deadline = Date.parse(run.awaitingStepExpiresAt || '');
+    const when = Number.isFinite(deadline) ? new Date(deadline).toLocaleString() : null;
+    // A refresh can change permissions without changing the run id.
+    // Drop any visible token or pending confirmation when the target or access changes.
+    const actionKey = JSON.stringify([run.journeyRunId || run.id, run.awaitingStepId, run.status, run.canEdit, run.canAct, run.dataHidden, !!onCancelled]);
     return (
         <section className="grid max-h-64 shrink-0 gap-2 overflow-auto border-b border-[var(--border-default)] bg-[var(--bg-secondary)] px-4 py-3 text-xs text-[var(--text-secondary)]">
             <p className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
                 <Clock size={15} aria-hidden />
                 {run.status === 'awaiting_callback'
-                    ? t('automation_waits.expires', 'Waiting for a callback until {when}', { when })
-                    : t('automation_waits.resumes', 'Scheduled to resume at {when}', { when })}
+                    ? when ? t('automation_waits.expires', 'Waiting for a callback until {when}', { when })
+                        : t('run_status.awaiting_callback', 'Waiting for an external callback')
+                    : when ? t('automation_waits.resumes', 'Scheduled to resume at {when}', { when })
+                        : t('run_status.awaiting_time', 'Waiting until the selected time')}
             </p>
-            <WaitActions key={run.journeyRunId || run.id} run={run} onCancelled={onCancelled} />
+            <WaitActions key={actionKey} run={run} onCancelled={onCancelled} />
         </section>
     );
 }

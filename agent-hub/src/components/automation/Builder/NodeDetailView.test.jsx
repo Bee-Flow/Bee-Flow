@@ -91,6 +91,16 @@ describe('NodeDetailView', () => {
             expect(output.getAttribute('aria-expanded')).toBe('true');
         });
 
+        it.each([
+            ['awaiting_time', 'Waiting until the selected time'],
+            ['awaiting_callback', 'Waiting for an external callback'],
+        ])('shows the recorded %s status beside Output', (status, text) => {
+            const runStep = { stepType: 'wait', status, output: { expiresAt: '2027-01-03T08:13:00Z' } };
+            render(<NodeDetailView {...quickProps({ runStep })} />);
+            const panel = within(screen.getByTestId('ndv-quick-output'));
+            expect(panel.getByRole('button', { name: new RegExp(text) }).textContent).toContain(text);
+        });
+
         it('keeps the run result under the settings, so Execute shows something', () => {
             // Pressing Execute here used to produce nothing on screen at all —
             // the result landed in a column this dialog does not render.

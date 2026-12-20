@@ -27,7 +27,7 @@ describe('ExecutionsFilterBar: status pills and period', () => {
     it('names the statuses in the builder Runs tab\'s words, beside the period', () => {
         renderBar();
         const pills = within(screen.getByRole('group', { name: 'Show runs' }));
-        for (const label of ['All', 'Finished', 'Failed', 'Running', 'Waiting for someone', 'Stopped']) {
+        for (const label of ['All', 'Finished', 'Failed', 'Running', 'Waiting', 'Stopped']) {
             expect(pills.getByRole('button', { name: label })).toBeTruthy();
         }
         const period = within(screen.getByRole('group', { name: 'Period' }));
@@ -37,14 +37,15 @@ describe('ExecutionsFilterBar: status pills and period', () => {
     });
 
     it('counts each pill from facets.status', () => {
-        const facets = { status: { success: 3, error: 1, running: 2, queued: 1, awaiting_approval: 1 } };
+        const facets = { status: { success: 3, error: 1, running: 2, queued: 1, awaiting_approval: 1, awaiting_form: 1, awaiting_confirm: 1, awaiting_time: 2, awaiting_callback: 1 } };
         renderBar({ facets });
         const pills = within(screen.getByRole('group', { name: 'Show runs' }));
         // Running = running(2) + queued(1); All = every status together.
         expect(pills.getByRole('button', { name: /Running/ }).textContent).toMatch(/3/);
         expect(pills.getByRole('button', { name: /Failed/ }).textContent).toMatch(/1/);
         expect(pills.getByRole('button', { name: /Finished/ }).textContent).toMatch(/3/);
-        expect(pills.getByRole('button', { name: /^All/ }).textContent).toMatch(/8/);
+        expect(pills.getByRole('button', { name: /^Waiting/ }).textContent).toMatch(/6/);
+        expect(pills.getByRole('button', { name: /^All/ }).textContent).toMatch(/13/);
     });
 
     it('sets the status and the period through an updater', async () => {

@@ -20,6 +20,17 @@ describe('ndvModel — the header', () => {
         expect(headerTitle({ id: 's', type: 'ai_step', label: 'Read invoice' }, null)).toBe('Read invoice');
     });
 
+    it.each([
+        ['awaiting_time', 'Waiting until the selected time'],
+        ['awaiting_callback', 'Waiting for an external callback'],
+        ['awaiting_approval', 'Waiting for approval'],
+        ['awaiting_form', 'Waiting for a form'],
+    ])('labels a recorded %s step before describing its saved metadata', (status, label) => {
+        const summary = { count: 1, kind: 'object', label: '1 field' } as const;
+        expect(lastRunPill({ status }, summary, { pinned: false, edited: false }, t)).toEqual({ tone: 'warning', label });
+        expect(continuesSummary({ status }, summary, false, t)).toBe(label);
+    });
+
     it('says how the last run went in one pill', () => {
         const none = { pinned: false, edited: false };
         expect(lastRunPill({ status: 'error' }, null, none, t)).toEqual({ tone: 'error', label: 'Failed on last run' });

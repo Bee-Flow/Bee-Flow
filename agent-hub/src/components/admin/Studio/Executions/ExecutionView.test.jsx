@@ -453,6 +453,27 @@ describe('ExecutionView — retry, cancel and the run-level confirm', () => {
         await waitFor(() => expect(apiMock.getRun).toHaveBeenCalledTimes(2));
     });
 
+    it.each([
+        ['awaiting_time', /Scheduled to resume at/],
+        ['awaiting_callback', /Waiting for a callback until/],
+    ])('stops only the %s leg from the last read', async (status, wait) => {
+        apiMock.getRun.mockResolvedValue({
+            ...RUN, status, journeyRunId: 'leg', awaitingStepId: 'pause',
+            awaitingStepExpiresAt: '2027-01-02T18:00:00Z', canAct: true,
+        });
+        await loaded();
+        expect(screen.getByText(wait)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Approve|Reject|Run it again/ })).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: /Stop it/ }));
+        expect(apiMock.cancelRun).toHaveBeenCalledWith('leg', { expectedLegId: 'leg', expectedStepId: 'pause' });
+    });
+
+    it('hides stop and token controls when the callback is view-only', async () => {
+        apiMock.getRun.mockResolvedValue({ ...RUN, status: 'awaiting_callback', canAct: false, canEdit: false });
+        await loaded();
+        expect(screen.queryByRole('button', { name: /Stop it|Discard|Cancel wait|Create new callback token/ })).toBeNull();
+    });
+
     it('approves awaiting_confirm at RUN level (approveRun "approve"), never as a step decision', async () => {
         apiMock.getRun.mockResolvedValue({ ...RUN, status: 'awaiting_confirm' });
         await loaded();

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ExecutionBar, { type ExecutionRun } from './ExecutionBar';
 import ExecutionFormAttach from './ExecutionFormAttach';
 import RunProblemBanner from './RunProblemBanner';
+import { stopDisplayedRun } from './runStop';
 import SavedWaitPanel from '@/components/automation/Builder/runs/SavedWaitPanel';
 import RunStepTimeline from './RunStepTimeline';
 import useAutomationApi from '@/hooks/useAutomationApi';
@@ -61,7 +62,6 @@ export default function ExecutionView({
     useEffect(() => {
         if (initialStepId !== lastInitialStepRef.current) {
             lastInitialStepRef.current = initialStepId;
-            // eslint-disable-next-line react-hooks/set-state-in-effect -- adopting external navigation
             setSelectedStepId(initialStepId || null);
         }
     }, [initialStepId]);
@@ -74,7 +74,11 @@ export default function ExecutionView({
         setNotice(t('automation_library.retry_history', 'Check the run history for the new run.'));
         await refresh();
     };
-    const onCancel = async () => { await api.cancelRun(runId); await refresh(); };
+    const onCancel = async () => {
+        if (!run || run.canAct === false) return;
+        try { await stopDisplayedRun(api, run); }
+        finally { await refresh(); }
+    };
     const onApprove = async (decision: string) => {
         if (run?.status !== 'awaiting_confirm') return;
         const result = await api.approveRun(runId, decision === 'reject' ? 'reject' : 'approve') as RetryResult | null;

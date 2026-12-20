@@ -1,12 +1,12 @@
 /**
  * Which runs the Studio run log offers to stop, and what the button says.
  *
- * A run that is running or queued stops at the next step. A run PAUSED on a
- * form page or an approval has nothing executing, but POST /runs/:id/cancel
- * closes it all the same: a form wait "without an answer", an approval by
- * withdrawing it. A waiting test (or dry) run is discarded rather than stopped,
- * and the button says so.
+ * A queued or running run can be stopped. Pauses can be closed directly,
+ * except the legacy first-run confirmation which uses Approve / Reject.
  */
+import { savedWaitTarget, WAITING_RUN_STATUSES } from '@/components/automation/Builder/runs/runPhase';
+import type useAutomationApi from '@/hooks/useAutomationApi';
+import type { RunLogRow } from './runLogSentence';
 
 export interface StoppableRun {
     status?: string | null;
@@ -20,9 +20,15 @@ export function isRunningRun(run: StoppableRun | null | undefined): boolean {
     return run?.status === 'running' || run?.status === 'queued';
 }
 
-/** Paused on a form page or an approval: stoppable, though nothing is executing. */
+/** Waiting without executing, with a pause that can be stopped. */
 export function isWaitingRun(run: StoppableRun | null | undefined): boolean {
-    return run?.status === 'awaiting_form' || run?.status === 'awaiting_approval' || run?.status === 'awaiting_time' || run?.status === 'awaiting_callback';
+    return run?.status !== 'awaiting_confirm' && WAITING_RUN_STATUSES.includes(run?.status || '');
+}
+
+export function stopDisplayedRun(api: Pick<ReturnType<typeof useAutomationApi>, 'cancelRun'>, run: RunLogRow) {
+    const id = run.journeyRunId || run.id;
+    const target = savedWaitTarget(run);
+    return target ? api.cancelRun(id, target) : api.cancelRun(id);
 }
 
 /** A test or a dry run. The server's profile decides when the row carries one. */

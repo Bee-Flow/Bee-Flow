@@ -49,6 +49,15 @@ describe('ExecutionRow — stopping a waiting run', () => {
         }
     });
 
+    it.each(['awaiting_time', 'awaiting_callback'])('only stops the displayed %s pause', async (status) => {
+        const { cancelRun } = renderRow(run({ status, journeyRunId: 'live', awaitingStepId: 'pause' }));
+        const user = userEvent.setup();
+        await user.click(screen.getByTitle('Actions'));
+        expect(screen.queryByRole('menuitem', { name: /decide|approve|reject|run it again/i })).toBeNull();
+        await user.click(screen.getByRole('menuitem', { name: 'Stop it' }));
+        expect(cancelRun).toHaveBeenCalledWith('live', { expectedLegId: 'live', expectedStepId: 'pause' });
+    });
+
     it('a finished run offers no Stop', async () => {
         const user = userEvent.setup();
         renderRow(run({ status: 'success' }));

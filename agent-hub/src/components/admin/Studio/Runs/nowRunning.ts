@@ -71,7 +71,7 @@ export const NOW_RUNNING_LIMIT = 6;
 const RUNNING = new Set(['running', 'queued']);
 /** Its own set so the tally reads the same way for all three buckets. */
 const ERROR_ONLY = new Set(['error']);
-/** Statuses that mean a run stopped and is waiting for a person. */
+/** A run waiting for input, a date or a service callback. */
 const WAITING = new Set(['awaiting_approval', 'awaiting_confirm', 'awaiting_form', 'awaiting_time', 'awaiting_callback']);
 
 /**

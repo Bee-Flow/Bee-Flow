@@ -18,7 +18,7 @@ import { messageOf } from '@/utils/caughtError';
 import { offersFullRetry } from '@/components/automation/Builder/runs/retryPrompt';
 import { mayStartRun, runStartRefusal } from '@/api/queries/automation/runAccess';
 import { useRunClipboard } from './useRunClipboard';
-import { isRunningRun, isWaitingRun, stopDiscards } from './runStop';
+import { isRunningRun, isWaitingRun, stopDiscards, stopDisplayedRun } from './runStop';
 
 /**
  * The log's columns by the list's OWN width (@container/runlog, set by
@@ -119,8 +119,6 @@ function useRowActions({ run, api, confirmRetry, patchRow, refresh, onOpen, onOp
     const isAwaitStep = run.status === 'awaiting_approval';
     const isAwaitRun = run.status === 'awaiting_confirm' && run.canConfirm !== false;
     const running = isRunningRun(run);
-    // A run paused on a form page or an approval has nothing executing, but it
-    // can be stopped all the same: the server closes it without an answer.
     const waiting = isWaitingRun(run);
     // One row can stand for a whole journey (a form that paused, was answered
     // and continued in another run). The status shown is that last leg's, so
@@ -130,7 +128,7 @@ function useRowActions({ run, api, confirmRetry, patchRow, refresh, onOpen, onOp
     const items: Array<MenuItem | false | ''> = [
         // Left out, like every action the reader may not take, when the server says they may not start a run.
         offersRetry(run) && { label: t('studio_misc.runrow.run_again', 'Run it again'), icon: <RotateCcw size={14} />, onClick: async () => { if (await confirmRetry(run)) await act(() => api.retryRun(automationId, run.id)); } },
-        (running || waiting) && run.canAct !== false && { label: stopLabel(t, run), icon: <Ban size={14} />, onClick: () => act(() => api.cancelRun(liveId), { status: 'cancelled' }), danger: true },
+        (running || waiting) && run.canAct !== false && { label: stopLabel(t, run), icon: <Ban size={14} />, onClick: () => act(() => stopDisplayedRun(api, run), { status: 'cancelled' }), danger: true },
         isAwaitRun && { label: t('studio_misc.runrow.approve', 'Approve'), icon: <Check size={14} />, onClick: () => act(() => api.approveRun(liveId, 'approve')) },
         // A STEP rejection needs a reason (server-enforced), so the menu routes
         // to the run view's decision panel. A RUN-level first-run rejection is

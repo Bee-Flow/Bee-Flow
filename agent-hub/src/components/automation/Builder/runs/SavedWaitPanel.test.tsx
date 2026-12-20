@@ -32,6 +32,25 @@ describe('saved wait controls', () => {
         expect(screen.queryByLabelText('Bearer token')).toBeNull();
     });
 
+    it('drops the one-time token when a refresh revokes access to the same run', async () => {
+        vi.spyOn(requests, 'apiJson').mockResolvedValue({ token: 'one-use', url: 'https://bee.test/wait' });
+        const { rerender } = render(<SavedWaitPanel run={run} />);
+        const user = userEvent.setup();
+        for (let click = 0; click < 2; click++) await user.click(screen.getByRole('button', { name: 'Create new callback token' }));
+        expect(screen.getByLabelText('Bearer token')).toBeTruthy();
+        rerender(<SavedWaitPanel run={{ ...run, canEdit: false, dataHidden: true }} />);
+        expect(screen.queryByLabelText('Bearer token')).toBeNull();
+        rerender(<SavedWaitPanel run={run} />);
+        expect(screen.queryByLabelText('Bearer token')).toBeNull();
+    });
+
+    it('names the wait even if a deadline is absent or unreadable', () => {
+        const { rerender } = render(<SavedWaitPanel run={{ ...run, awaitingStepExpiresAt: null }} />);
+        expect(screen.getByText('Waiting for an external callback')).toBeTruthy();
+        rerender(<SavedWaitPanel run={{ ...run, status: 'awaiting_time', awaitingStepExpiresAt: 'bad' }} />);
+        expect(screen.getByText('Waiting until the selected time')).toBeTruthy();
+    });
+
     it('never offers credentials for a hidden or read-only run', () => {
         const { rerender } = render(<SavedWaitPanel run={{ ...run, dataHidden: true }} />);
         expect(screen.queryByRole('button')).toBeNull();

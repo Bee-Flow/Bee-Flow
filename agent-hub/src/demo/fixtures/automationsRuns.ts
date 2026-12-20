@@ -17,6 +17,7 @@
  * server/automation/runListRows.js). Everything is invented.
  */
 
+import { countWaitingRuns } from '@/components/automation/Builder/runs/runPhase';
 import { sampleLabel } from './automationsLanguage';
 import { daysAgo, minutesAgo } from './common';
 import { LOTTE, MARK, ME, JORDAN, CASEY, ref, type DemoPerson } from './automationsPeople';
@@ -330,7 +331,7 @@ function facets(runs: DemoRun[]) {
     const byStatus: Record<string, number> = {};
     for (const r of runs) byStatus[r.status] = (byStatus[r.status] || 0) + 1;
     const n = (...s: string[]) => s.reduce((sum, k) => sum + (byStatus[k] || 0), 0);
-    return { all: runs.length, failed: n('error'), waiting: n('awaiting_approval', 'awaiting_form', 'awaiting_confirm'), running: n('running', 'queued'), byStatus };
+    return { all: runs.length, failed: n('error'), waiting: countWaitingRuns(byStatus), running: n('running', 'queued'), byStatus };
 }
 
 const newestFirst = (a: DemoRun, b: DemoRun) => b.startedAt.localeCompare(a.startedAt);

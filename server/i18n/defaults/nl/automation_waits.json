@@ -9,6 +9,8 @@
     "automation_waits.copied": "Gekopieerd",
     "automation_waits.copy": "Kopieer {field}",
     "automation_waits.copy_failed": "Selecteer en kopieer de waarde handmatig.",
+    "automation_waits.count": "wacht",
+    "automation_waits.count_plural": "{count} in afwachting",
     "automation_waits.delivery": "Gebruik HTTPS POST naar een vast adres van een vertrouwde ontvanger. Het verzoek verstuurt X-BeeFlow-Callback-Url en X-BeeFlow-Callback-Token. Alleen de antwoordstatus wordt bewaard.",
     "automation_waits.duration": "Duur",
     "automation_waits.expires": "Wacht tot {when} op een terugmelding",

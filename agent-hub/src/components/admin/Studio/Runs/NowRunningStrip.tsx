@@ -52,7 +52,7 @@ function lineText(line: NowRunningLine, t: TranslateFn): string {
             : t('runs.now.failed', 'failed');
     }
     if (line.tone === 'waiting') {
-        return nOf(t, 'runs.now.waiting', line.waiting, 'waiting for a person', '{count} waiting for a person');
+        return nOf(t, 'automation_waits.count', line.waiting, 'waiting', '{count} waiting');
     }
     if (line.tone === 'running') {
         return nOf(t, 'runs.now.running', line.running, 'running now', '{count} running now');

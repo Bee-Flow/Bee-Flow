@@ -74,6 +74,14 @@ describe('NowRunningStrip — what a line says', () => {
         expect(lines[2].textContent).toContain('38');
     });
 
+    it('counts saved waits without implying that somebody needs to approve them', () => {
+        render(<NowRunningStrip facets={{ automations: [roll({ status: { awaiting_time: 2, awaiting_callback: 1 } })] }} />);
+        const line = screen.getByTestId('now-running-line');
+        expect(line.getAttribute('data-tone')).toBe('waiting');
+        expect(line.textContent).toContain('3 waiting');
+        expect(line.textContent).not.toContain('person');
+    });
+
     it('names the error by CLASS and never carries a free-text message', () => {
         render(<NowRunningStrip facets={{ automations: [roll({
             status: { error: 1 },

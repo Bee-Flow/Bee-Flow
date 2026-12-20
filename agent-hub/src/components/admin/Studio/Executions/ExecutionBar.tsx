@@ -48,8 +48,6 @@ export default function ExecutionBar({ run, definition = null, onBack, onRetry, 
 
     const isError = run?.status === 'error';
     const isRunning = run?.status === 'running' || run?.status === 'queued';
-    // Paused on a form page or an approval: nothing executes, but it can be
-    // closed without an answer (a waiting TEST run is discarded).
     const isWaiting = isWaitingRun(run);
     const discards = stopDiscards(run);
     const isAwaiting = run?.status === 'awaiting_approval' || run?.status === 'awaiting_confirm';
