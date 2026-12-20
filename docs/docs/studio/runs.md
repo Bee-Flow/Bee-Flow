@@ -54,6 +54,30 @@ The scope switch is the point of the screen.
 - In the organisation scope the list **does not update by itself** — refresh to see new
   runs — and only the person who started a run can open it.
 
+## Trends
+
+In **Studio → Runs**, select **Trends** to compare each automation with the
+preceding period of equal length. Choose **Live runs** or **Tests and dry
+runs** and a range of up to 90 UTC calendar days, ending today or earlier.
+The scope switch works as it does in the log. **Refresh** updates the report.
+
+- **Runs started** counts a run and its resumptions once, on the day the
+  original run started. The last part determines its outcome.
+- **Failure rate** divides failures by finished runs. Partial results count
+  as finished and are listed separately. Work still in progress or waiting
+  for a reply stays out of that calculation.
+- **Average duration** adds recorded execution time across resumptions,
+  excluding pauses between them. A missing measurement stays unknown.
+- **Queue wait (p95)** shows the total queue wait at or below which 95% of
+  measured finished runs fell. **Queued now** and the age of the oldest
+  waiting run cover the current queue, including older work outside the range.
+- **Most frequent failed step** identifies a recurring failure by step ID.
+  An earlier failed attempt that later succeeded does not count.
+
+Sort by failure rate to see which workflows need attention or by increase in
+duration to find slowdowns. Switch back to **Run log** to investigate an
+individual run.
+
 ## The table
 
 Seven columns: **Outcome**, **What ran**, **What happened**, **Started**, **Took**,

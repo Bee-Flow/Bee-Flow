@@ -115,11 +115,39 @@ changes.
 | `condition` | One rule, deciding about the run. Outgoing edges labelled `then` / `else` (shown as *match* / *otherwise*). |
 | `switch` | Several rules. Each case is its own outgoing edge, plus a `default`, so the canvas shows the routing visually. A case matches either by `value` (compared against the step's `expr`) or by its own boolean `expr` rule. With `arrayRef` set, the step works through a LIST: each row is offered to the rules (bound as `item`), and every rule that caught rows fires its branch carrying them at `output.matchesByCase.<case>`. |
 | `loop` | Iterates over an array reference (`overRef: 'steps.x.output.items'`), running the inner body for each element. Item available as `loop.<itemVar>`. |
+| `parallel` | Starts independent branches together. [Choose when to continue and how to handle failures](#parallel-branches). |
 | `wait` | **Wait** for a duration of up to 24 hours, a date and time or a service callback. See [Saved waits](#saved-waits). |
 | `stop_error` | **Stop with an error** — halts the run with a templated error message. Useful in a switch's `default` case to fail loudly when an unexpected value lands. |
 | `slide` | **Slide** — one slide of a presentation as a *value*, never a file: a `title`, markdown `content` ("- " bullets with one level of nesting, a paragraph, a "\|" table, a "> " quote), optional speaker `notes`, an optional `image` (a Bee Flow storage URL or `data:` URL) and an optional `layout` (picked from the content when absent). **Visuals**: `chart` — `{type: column\|bar\|line\|area\|pie\|donut, data, labels?, values?, stacked?, unit?}` where `data` is a whole reference to rows (`{{steps.query.output.rows}}`), a "\|" table or "label: value" lines; columns are auto-detected (first text column = labels, every number column = a series) unless `labels`/`values` name them — one slide from a whole table, no loop needed. `stats` — KPI tiles, one per line `value \| label \| delta` (max 4). `layout: timeline` — the bullets become numbered steps ("Title — text", max 6). `style: accent\|dark` — paints this one slide for emphasis. Pure and cheap, so `forEach` is allowed: "one slide per row" is the shape it exists for. Output is `{slide}`. |
 | `presentation` | **Presentation** — turns slides into a real PowerPoint (`.pptx`, default) or a PDF deck in the organisation's document house style and keeps the file like `generate_document` does. `slides` is the one input and takes three shapes: (1) the markdown outline an `ai_step` wrote (`{{steps.write.output.text}}` — "# " title once, "## " per slide, "- " bullets, `<!-- notes: … -->` for speaker notes); (2) a list of whole references to `slide` steps (`["{{steps.s1.output.slide}}", …]`); (3) the results of a `slide` step with `forEach` (`{{steps.<slide>.output.results[*].output.slide}}`). Output is `{fileId, filename, mimeType, size, format, slideCount, sourceHandle}` — no URL; a `form_page` download field, an approval attachment and `nextcloud_upload_file` with `sourceHandle:{kind:"ref",path:"steps.<id>.output.sourceHandle"}` (opens in Nextcloud Office) take it unchanged. In an `ai_step` outline, visuals are a ```` ```chart ```` block (`type: bar`, `labels: Q1, Q2`, one `Name: 1, 2` line per series — or JSON rows), `<!-- chart: bar -->` above a table, a ```` ```stats ```` block (`€ 1,2M \| Omzet \| +12%` per line), `<!-- layout: timeline -->` and `<!-- style: accent -->`. The **Look** section (`preset`, `accent`, `background`, `font`, `titleFont`, `coverStyle`, `tableStyle`, `logo` — an image URL, a `data:` URL or `none` —, `logoPlacement`, `footerText`, `slideNumbers`, `template: none` to skip the house-style template deck) overrides the house style's presentation settings for this deck only; the colours, the logo and the footer are templates, so an automation can take a client's brand from a record. Charts are native, editable PowerPoint charts coloured from the deck's palette; in the PDF deck they are drawn as vector graphics. `saveCopy` (with an optional `copyName` template) also keeps the deck in **Studio → Documents** as a presentation that opens in Bee Flow. Deleted after `expiresInDays` (default 7). |
 | `generate_document` | **Make a document** — renders text from an earlier step into a real PDF or Word (`.docx`) file. `content` is a template, normally one reference such as `{{steps.ai_1.output.text}}`; markdown is rendered with its headings, bold, links, lists and tables intact. Output is `{fileId, filename, mimeType, size, format}` — deliberately no URL. To hand the file to a visitor, follow it with a `form_page` carrying a `download` field bound to `{{steps.<id>.output.fileId}}`; the form builds a link scoped to that visitor's session. The file is deleted after `expiresInDays` (1–90, default 7), so write it to Drive or Nextcloud as well if it has to be kept. PDFs render through the headless-browser container; without one the step falls back to a plainer built-in renderer rather than failing. |
+
+### Parallel branches
+
+Choose **Logic → Parallel branches** to start independent work at the same
+time. Add steps to each branch, then arrange them in execution order from
+top to bottom. A branch can use earlier steps in that branch and the data
+entering the group. To combine results from different branches, add a step
+after the group.
+
+Under **Continue after**, choose how the group completes.
+
+- **All branches finish** waits for each branch. A failed request or a timeout
+  leaves the other branches running. By default the next step can inspect the
+  status of each branch. Turn on **Fail the group if any branch fails** to
+  send a single failure to the group’s **On error** connection once all
+  branches finish. Completed actions stay in effect.
+- **First accepted HTTP response** works with at least two branches, each
+  holding one active HTTP GET. Turn off pagination, per-item processing and
+  table storage. Each request has one attempt. The first accepted response
+  stops the outstanding reads. HTTP 200–299 counts as accepted unless you
+  configure other status codes. If none qualifies, the group fails.
+
+For a group with ID `lookup`, the first branch’s last result is
+`steps.lookup.output.branches[0].output`. Check its `status` for `success`,
+`error` or `skipped`. Moving a branch changes its index. In the first-response
+mode, `steps.lookup.output.winner.output` gives the winning response regardless
+of which branch finished first.
 
 ### Utility nodes
 
@@ -507,6 +535,32 @@ their role. Filtering the list preserves the other grants. If someone else
 changes the list, review the refreshed version before saving again. After
 an ownership transfer, check the new owner's connections and trigger
 settings before relying on automatic starts.
+
+### When a colleague leaves
+
+1. In **Studio → Automations**, open **Review ownership** using the people
+   icon. Organisation administrators with `manage_automations` can search
+   for people who own work or run a Solution stage, including disabled accounts.
+2. Select the colleague. Open each personal automation or reusable Step in a
+   new tab. For UAT and production, the link opens the Solution stage settings.
+   The list distinguishes who owns the stage from whose account it runs under.
+   Change those assignments on the stage. Its managed copies stay together.
+3. In an automation’s **Settings → Sharing**, open the access list and choose
+   **Make someone else the owner**. Select an active editor in the same
+   organisation. Give them **Can edit** first if needed.
+4. Review the published version and any saved working changes. Bee Flow
+   checks app triggers, actions, tools used by code, saved HTTP credentials
+   and agents against the selected person's access. Open any separately
+   referenced Steps to check their dependencies as well.
+5. If a credential belongs to the departing owner, replace it even if a grant
+   makes it usable today. Reconnect any missing apps. If you choose to transfer
+   before resolving a warning, confirm the risk, then choose **Make owner**.
+   Recheck the event trigger and test the workflow with the new owner.
+
+The check never runs steps or transfers secrets. It checks access at that
+moment. A provider can still reject an expired token or a request that needs
+extra permissions. When manual starts use each starter’s own connections,
+the check covers the owner used for automatic starts.
 
 ### Folders
 
