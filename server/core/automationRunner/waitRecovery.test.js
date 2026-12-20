@@ -165,7 +165,15 @@ test('the public callback needs the bearer and a bounded flat payload before con
     const call = (credential, data) => app.call('POST', '/api/automation/waits/' + paused.id + '/callback', {
         headers: { authorization: 'Bearer ' + credential }, body: { data }, user: null,
     });
+    // Another replica can receive the callback between sending the POST
+    // and committing the pause. A valid sender must be told to retry.
+    await runs.updateRun(paused.id, { status: 'running', awaitingStepId: null });
     assert.equal((await call(mintCallbackToken(), {})).status, 404);
+    const early = await call(token, { success: true });
+    assert.equal(early.status, 503);
+    assert.equal(early.headers.get('retry-after'), '1');
+    assert.equal((await runs.getRunsInChain(paused.id)).length, 1);
+    await runs.updateRun(paused.id, { status: 'awaiting_callback', awaitingStepId: 'wait' });
     assert.equal((await call(token, { field: { child: 1 } })).status, 400);
     assert.equal((await call(token, { field: 'a'.repeat(4100) })).status, 400);
     const accepted = await call(token, { success: true });

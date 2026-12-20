@@ -27,6 +27,7 @@ function mountCallback(router, webhookIpLimiter) {
             accepted = await require('../../core/automationRunner/waitRecovery').resumeCallback(String(req.params.runId), token, req.body.data || {});
         } catch {
             // A temporary capacity refusal must not disclose the run or owner.
+            res.set('Retry-After', '1');
             throw new HttpError(503, 'callback_unavailable', 'Could not accept this callback. Please try again.');
         }
         return res.status(accepted ? 202 : 404).json({ accepted });

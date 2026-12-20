@@ -354,7 +354,9 @@ async function executePage(step, ctx, runState, mode, req) {
     // travels. Hoisting it above either would keep a revoked lend flowing for a
     // whole TTL with no ledger row. All the policy lives in httpCache.js; this
     // file gains call sites, not rules.
-    const callback = step.sendWaitCallback === true ? callbackHeaders(step, ctx, { method: req.method, headers: req.headers, sendUrl }) : null;
+    const callback = step.sendWaitCallback === true
+        ? await callbackHeaders(step, ctx, { method: req.method, headers: req.headers, sendUrl }, require('../../stores/automationStore').updateRun)
+        : null;
     const cache = callback ? null : await httpCache.lookup({
         step, ctx, mode, method: req.method, blockPrivateTargets,
         policy: guarded.policy, destination, parsedUrl,

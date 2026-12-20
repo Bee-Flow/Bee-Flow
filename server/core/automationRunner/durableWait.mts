@@ -34,9 +34,9 @@ function requireMainFlow(ctx: Context, step: { forEach?: unknown }) {
     }
 }
 
-export function callbackHeaders(step: { id: string; forEach?: unknown; url?: string }, ctx: Context, request: {
+export async function callbackHeaders(step: { id: string; forEach?: unknown; url?: string }, ctx: Context, request: {
     method: string; sendUrl: string; headers: Record<string, unknown>;
-}) {
+}, update: typeof import('../../stores/automationStore.js').updateRun) {
     requireMainFlow(ctx, step);
     const stepId = callbackTarget(ctx.definition || {}, step.id);
     if (!stepId || !ctx.runId || !ctx.tokenVault) throw new Error('Add one external callback wait directly after this request.');
@@ -52,6 +52,12 @@ export function callbackHeaders(step: { id: string; forEach?: unknown; url?: str
     const headers = { 'X-BeeFlow-Callback-Url': callbackUrl(ctx.runId, base), 'X-BeeFlow-Callback-Token': entry.token };
     const names = Object.keys(request.headers).map(key => key.toLowerCase());
     if (Object.keys(headers).some(key => names.includes(key.toLowerCase()))) throw new Error('Remove manual callback headers first.');
+    // A receiver can answer before the original POST returns. Register only
+    // the hash first, so that a different replica can distinguish that race
+    // from a bad credential without resuming an unfinished request.
+    const registered = await update(ctx.runId, { callbackTokenHash: callbackHash(entry.token) },
+        { status: 'running', notCancelled: true });
+    if (!registered) throw new Error('The run stopped before callback delivery.');
     return headers;
 }
 

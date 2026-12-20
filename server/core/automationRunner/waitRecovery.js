@@ -84,7 +84,10 @@ async function resumeCallback(id, token, data) {
     if (Buffer.byteLength(text) > 16384 || text.includes(token)) return false;
     const wait = await store.liveCallback(id);
     if (!wait || !acceptsCallback(wait.tokenHash, token)) return false;
-    return settleWait({ kind: 'callback', id, ...wait }, data, null);
+    // Authenticate before distinguishing an early reply from a missing wait.
+    // The sender can retry once the POST and checkpoint have committed.
+    if (!wait.stepId) throw new HttpError(503, 'callback_pending', 'The callback is not ready yet.');
+    return settleWait({ kind: 'callback', id, stepId: wait.stepId, tokenHash: wait.tokenHash }, data, null);
 }
 
 async function processDueWaits() {

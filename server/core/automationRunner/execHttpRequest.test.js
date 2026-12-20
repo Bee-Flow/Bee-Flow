@@ -24,7 +24,7 @@ function mock(relPath, exports) {
     require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
 }
 
-mock('../../stores/automationStore', { getAutomation: async () => null, recordRunStep: async () => {} });
+mock('../../stores/automationStore', { getAutomation: async () => null, recordRunStep: async () => {}, updateRun: async () => false });
 mock('../../stores/configStore', {});
 mock('../../stores/notificationStore', {});
 mock('../../db', { pool: {} });
@@ -936,12 +936,20 @@ test('the callback delivery credential stays private even when the recipient ech
     const ctx = { tokenVault: { all: () => ({}) }, runId: 'private-test', definition: { steps: [destination, wait], edges: [{ from: 'apply', to: 'await' }] } };
     const state = baseState();
     const log = t.mock.method(require('./safety'), 'logEgress', async () => {});
+    const register = t.mock.method(require('../../stores/automationStore'), 'updateRun', async () => true);
     safeFetchCalls.length = 0;
     safeFetchImpl = async (_url, { headers }) => {
         const value = headers['X-BeeFlow-Callback-Token'];
+        assert.deepEqual(register.mock.calls[0].arguments, [
+            ctx.runId, { callbackTokenHash: callbackHash(value) }, { status: 'running', notCancelled: true },
+        ]);
         return fakeResponse({ status: 201, body: JSON.stringify({ echo: value }), headers: { 'x-echo': value } });
     };
     await execHttpRequest(destination, ctx, state, 'dry_run');
+    assert.strictEqual(register.mock.callCount(), 0);
+    register.mock.mockImplementationOnce(async () => false);
+    await assert.rejects(execHttpRequest(destination, ctx, state, 'live'), /run stopped/);
+    register.mock.resetCalls();
     assert.strictEqual(safeFetchCalls.length, 0);
     const receipt = await execHttpRequest(destination, ctx, state, 'live');
     const [{ opts: { headers, redirect } }] = safeFetchCalls;

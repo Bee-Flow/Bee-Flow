@@ -20,14 +20,15 @@ async function replaceCallbackToken(id, stepId, tokenHash) {
 
 /** Never expose the hash to a run view, list, analytics or export.
  * @param {string} id
- * @returns {Promise<{ stepId: string, tokenHash: string } | null>}
+ * @returns {Promise<{ stepId: string | null, tokenHash: string } | null>}
  */
 async function liveCallback(id) {
     await initDB();
     const { rows } = await pool.query(
-        `SELECT awaiting_step_id, callback_token_hash FROM automation_runs
-          WHERE id = $1 AND status = 'awaiting_callback' AND callback_token_hash IS NOT NULL
-            AND cancel_requested IS NOT TRUE AND awaiting_step_expires_at > clock_timestamp()`, [id]);
+        `SELECT CASE WHEN status = 'awaiting_callback' THEN awaiting_step_id END AS awaiting_step_id,
+                callback_token_hash FROM automation_runs
+          WHERE id = $1 AND callback_token_hash IS NOT NULL AND cancel_requested IS NOT TRUE
+            AND (status = 'running' OR (status = 'awaiting_callback' AND awaiting_step_expires_at > clock_timestamp()))`, [id]);
     const row = rows[0];
     return row ? { stepId: row.awaiting_step_id, tokenHash: row.callback_token_hash } : null;
 }

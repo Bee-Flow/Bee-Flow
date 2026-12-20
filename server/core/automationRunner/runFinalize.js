@@ -122,13 +122,15 @@ function terminalPatch({ firstRunNeedsConfirm, runStatus, finishedAt, startedAt,
         ...(runErrorClass ? { errorClass: runErrorClass } : {}),
         summary,
         ...(handledErrorCount > 0 ? { handledErrorCount } : {}),
+        // A callback POST may have registered its digest before the flow
+        // failed, ended or took a different branch. Only a saved wait keeps it.
+        callbackTokenHash: runStatus === 'awaiting_callback' ? runErrorObj?.tokenHash || null : null,
         ...(isStepPause(runStatus)
             ? {
                 awaitingStepId: runErrorObj?.stepId || null,
                 // Only approvals mint a token; a form's credential is the
                 // session id the visitor's browser already holds.
                 approvalToken,
-                ...(runStatus === 'awaiting_callback' ? { callbackTokenHash: runErrorObj?.tokenHash || null } : {}),
                 // §WS2.2 — persist the deadline so the approve endpoint's 410
                 // guard and the reaper's expiry pass actually fire. A form page
                 // always has one: someone is sitting in front of it.
