@@ -36,6 +36,7 @@ const MOCKS = {
         resolveLayerAgentModel: async () => 'm-thinking',
         runLayerAgent: async ({ layerKey, mode, instruction }) => { touched.push(['runLayerAgent', layerKey, mode, instruction]); return { outputFields: [], summary: '' }; },
     },
+    '../../../automation/builderPickerCatalog': { buildPickerCatalogsForUser: async () => ({}) },
     '../../../automation/builderCatalog': { buildCatalogForUser: async () => ({}) },
     '../../../automation/builderDatatableCatalog': { buildDatatableCatalogForUser: async () => [] },
     '../../../automation/builderDocumentCatalog': { buildDocumentCatalogForUser: async () => [] },
@@ -46,9 +47,13 @@ const MOCKS = {
     '../../../usecases/ai/automationBuilder/builderDraft': {
         loadOrCreateDraft: async ({ automationId }) => {
             touched.push(['loadOrCreateDraft', automationId]);
-            return { automationId, def: { steps: [], layers: { l_existing: { title: 'Enrich', steps: [] } } } };
+            return { automationId, draftRevision: 'a'.repeat(64), def: { steps: [], layers: { l_existing: { title: 'Enrich', steps: [] } } } };
         },
-        persistDraftWrap: async () => { touched.push(['persistDraftWrap']); },
+        persistDraftWrap: async wrap => {
+            touched.push(['persistDraftWrap']);
+            wrap.draftRevision = 'b'.repeat(64);
+            return { id: wrap.automationId, definition: { ...wrap.def, normalized: true }, version: 3, userId: 'private' };
+        },
     },
 };
 
@@ -88,7 +93,12 @@ function dispatch(body) {
             json(b) { this.body = b; this.headersSent = true; resolve(this); return this; },
             send(b) { this.body = b; this.headersSent = true; resolve(this); return this; },
             writeHead(c) { this.statusCode = c; this.headersSent = true; this.streamed = true; return this; },
-            write(chunk) { const m = /^event: (\S+)/.exec(chunk); if (m) this.events.push(m[1]); return true; },
+            write(chunk) {
+                const m = /^event: (\S+)/.exec(chunk);
+                if (m) this.events.push(m[1]);
+                if (m?.[1] === 'draft') this.draft = JSON.parse(chunk.split('data: ')[1]);
+                return true;
+            },
             end() { if (!this.writableEnded) { this.writableEnded = true; resolve(this); } return this; },
             // The route listens for the client going away on the RESPONSE's 'close'.
             on() { return this; },
@@ -143,8 +153,18 @@ test('a key the route does not know is refused rather than ignored', async () =>
     assertRefusedBeforeTheStream(res);
 });
 
+test('a stale editor cannot start a flowlet change on a different revision', async () => {
+    const res = await dispatch({ automationId: 'a1', instruction: 'add a field', expectedRevision: 'f'.repeat(64) });
+    assert.deepStrictEqual(res.events, ['error']);
+    assert.deepStrictEqual(touched, [['loadOrCreateDraft', 'a1']]);
+});
+
 test('the hook\'s create request builds one new flowlet', async () => {
-    const res = await dispatch({ automationId: 'a1', instruction: 'enrich the contact', mode: 'create', layerKey: null, title: null });
+    const res = await dispatch({ automationId: 'a1', instruction: 'enrich the contact', mode: 'create', layerKey: null, title: null, expectedRevision: 'a'.repeat(64) });
+    assert.deepStrictEqual(res.draft, {
+        automationId: 'a1', version: 3, draftRevision: 'b'.repeat(64),
+        definition: { steps: [], layers: { l_existing: { title: 'Enrich', steps: [] } }, normalized: true },
+    });
     assert.strictEqual(res.statusCode, 200);
     assert.ok(res.events.includes('done'), `events: ${res.events.join(', ')}`);
     assert.deepStrictEqual(touched.find((t) => t[0] === 'applyToolCall'), ['applyToolCall', 'builder_create_layer', { title: 'New layer' }]);
@@ -155,6 +175,7 @@ test('the hook\'s refine request refines the flowlet it names — and creates no
     const res = await dispatch({ automationId: 'a1', instruction: 'add a retry', mode: 'refine', layerKey: 'l_existing', title: null });
     assert.strictEqual(res.statusCode, 200);
     assert.ok(res.events.includes('done'));
+    assert.strictEqual(res.draft.draftRevision, 'b'.repeat(64));
     assert.strictEqual(touched.find((t) => t[0] === 'applyToolCall'), undefined);
     assert.deepStrictEqual(touched.find((t) => t[0] === 'runLayerAgent'), ['runLayerAgent', 'l_existing', 'refine', 'add a retry']);
 });

@@ -10,6 +10,7 @@ import type { unwrapRow } from './unwrapRow';
 import type useAutomationApi from '@/hooks/useAutomationApi';
 import type useAutomationBuilderStream from '@/hooks/useAutomationBuilderStream';
 import type useBuilderHydration from './useBuilderHydration';
+import type { SavedFlowlet } from '@/hooks/useFlowletAgentStream';
 import type { AutomationRow } from './useBuilderHydration';
 import type { RowAnswer } from './unwrapRow';
 import type { FlowDefinition } from './flow/types';
@@ -252,6 +253,25 @@ export default function useAutomationPersistence({
         setScopeKey(null);
     }, [adoptPersistedDefinition, draftHistory, setScopeKey, adoptRow, discardPending]);
 
+    const { checkpoint } = draftHistory;
+    /** Capture the exact row the flowlet agent will edit. A local change made
+     * during generation must survive even if the server response arrives late. */
+    const prepareFlowlet = useCallback(async () => {
+        await forceSaveNow();
+        await ensureAutomationCreated();
+        const base = currentRow.current;
+        if (!base?.id || !base.definition || !base.draftRevision) return null;
+        const adopt = (saved: SavedFlowlet) => {
+            const latest = currentRow.current;
+            if (queue.hasChanges || !latest || latest.id !== saved.id || latest.draftRevision !== base.draftRevision) return false;
+            checkpoint(base.definition ?? null, saved.definition);
+            adoptRow({ ...latest, ...saved });
+            adoptPersistedDefinition(saved.definition);
+            return true;
+        };
+        return { automationId: base.id, expectedRevision: base.draftRevision, adopt };
+    }, [forceSaveNow, ensureAutomationCreated, queue, checkpoint, adoptRow, adoptPersistedDefinition]);
+
     /**
      * Save automation-level fields (title / description / definition).
      * Used by:
@@ -259,7 +279,6 @@ export default function useAutomationPersistence({
      *   - SettingsTab apply
      * Drives the saving pill state machine.
      */
-    const { checkpoint } = draftHistory;
     const onSaveAutomation = useCallback(async (patch: Record<string, unknown>) => {
         // Settings persist immediately. Include each change in history without
         // scheduling another canvas save or leaving a stale Redo available.
@@ -268,7 +287,7 @@ export default function useAutomationPersistence({
     }, [checkpoint, effectiveDef, savePatch, readOnlyRef]);
     return {
         savingState, ensureAutomationCreated, onSaveStep, draftHistory, onVisualEditRoot,
-        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation,
+        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation, prepareFlowlet,
         saveSafely, failure, pendingTitle, queue, noteActionRefusal,
     };
 }

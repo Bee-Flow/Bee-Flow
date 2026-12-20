@@ -211,7 +211,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     // shell wires them together and hands the result to BuilderShellLayout.
     const {
         savingState, ensureAutomationCreated, onSaveStep, draftHistory, onVisualEditRoot,
-        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation, saveSafely, queue, failure, pendingTitle, noteActionRefusal,
+        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation, prepareFlowlet, saveSafely, queue, failure, pendingTitle, noteActionRefusal,
     } = useAutomationPersistence({
         api, isStep, apiCreateOne, apiUpdateOne, unwrapRow, state, serverAutomation, setServerAutomation,
         hydrate, setDraft, markServerConfirmed, setValidation, noteManagedRefusal, readOnlyRef,
@@ -257,7 +257,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     useAutoLabelSteps({ def: effectiveDef, api, apply: onVisualEditRoot, enabled: !state.running && !readOnly });
 
     const { layerAgent, onBuildLayer, onRefineLayer, onRename, scope, onExitScope, onDeleteLayer } = useFlowletActions({
-        effectiveDef, scopeKey, setScopeKey, ensureAutomationCreated, onVisualEditRoot, onSaveAutomation, confirm, readOnlyRef,
+        effectiveDef, scopeKey, setScopeKey, prepareFlowlet, onVisualEditRoot, onSaveAutomation, confirm, readOnlyRef,
     });
 
     /**

@@ -122,6 +122,62 @@ describe('BuilderShell — state races', () => {
 
     afterEach(() => { cleanup(); });
 
+    function flowletResponse(mode, delay) {
+        row.draftRevision = 'base-rev';
+        if (mode === 'refine') row.definition.layers = { enrich: { title: 'Original', steps: [] } };
+        const send = authFetch.getMockImplementation();
+        authFetch.mockImplementation(async (url, opts = {}) => {
+            if (url !== '/api/automation/builder/layer-agent') return send(url, opts);
+            const request = JSON.parse(opts.body);
+            writes.push({ method: opts.method, url, body: request });
+            const definition = { ...row.definition, layers: { enrich: {
+                title: 'Enrich', trigger: { id: 'input', type: 'trigger', kind: 'layer_input' }, steps: [], edges: [],
+            } } };
+            row = { ...row, version: 3, draftRevision: 'ai-rev', definition };
+            await delay;
+            const event = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+            return new Response(event('draft', { automationId: row.id, draftRevision: 'ai-rev', version: 3, definition })
+                + event('layer_agent_done', { layerKey: 'enrich' }) + event('done', { layerKey: 'enrich' }));
+        });
+    }
+
+    it.each(['create', 'refine'])('adopts an AI flowlet %s as a saved edit with one undo entry', async mode => {
+        flowletResponse(mode);
+        await mountShell();
+        const original = row.definition;
+        await act(async () => {
+            const saved = mode === 'create'
+                ? await buildTab.onBuildLayer('Add a flowlet')
+                : await buildTab.onRefineLayer('enrich', 'Improve it');
+            expect(saved).toBe(true);
+        });
+        expect(writes[0].body).toMatchObject({ expectedRevision: 'base-rev', mode });
+        expect(buildTab.rootDef.layers.enrich.title).toBe('Enrich');
+        expect(buildTab.automation.version).toBe(3);
+        await flushDebouncedSave();
+        expect(putCount()).toBe(0);
+        act(() => { header.onUndo(); });
+        expect(header.canUndo).toBe(false);
+        await flushDebouncedSave();
+        expect(putCount()).toBe(1);
+        expect(writes.at(-1).body).toMatchObject({ expectedRevision: 'ai-rev', definition: original });
+    });
+
+    it('does not replace a local edit made while a saved flowlet is arriving', async () => {
+        let deliver;
+        flowletResponse('create', new Promise(resolve => { deliver = resolve; }));
+        await mountShell();
+        let pending;
+        await act(async () => { pending = buildTab.onBuildLayer('Create a layer'); });
+        await waitFor(() => expect(writes).toHaveLength(1));
+        const def = buildTab.rootDef;
+        act(() => { buildTab.onVisualEditRoot({ ...def, steps: [...def.steps, { id: 'mine', type: 'set' }] }); });
+        await act(async () => { deliver(); expect(await pending).toBe(false); });
+        expect(buildTab.rootDef.steps.map(s => s.id)).toEqual(['s1', 'mine']);
+        expect(buildTab.rootDef.layers).toBeUndefined();
+        expect(header.canUndo).toBe(true);
+    });
+
     it('keeps local edits and the recovery actions after cancelling a conflicted Ctrl+K jump', async () => {
         const user = userEvent.setup();
         const send = authFetch.getMockImplementation();

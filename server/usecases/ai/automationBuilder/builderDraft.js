@@ -73,7 +73,7 @@ async function persistDraftWrap(draftWrap) {
     // automations table. The draft row is also returned by /api/automation
     // listings so the user sees their in-progress work in the UI.
     const { persistDraft } = require('../../../automation/builderTools');
-    await persistDraft(draftWrap);
+    return persistDraft(draftWrap);
 }
 
 module.exports = { loadOrCreateDraft, persistDraftWrap, seedFor };

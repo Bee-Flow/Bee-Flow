@@ -27,6 +27,7 @@ const { openSse } = require('../../../core/http/sseHelpers');
 const { requireAuth } = require('../../../auth/permissions');
 const { layerAgentRateLimit } = require('../../../usecases/ai/automationBuilder/rateLimits');
 const { loadOrCreateDraft, persistDraftWrap } = require('../../../usecases/ai/automationBuilder/builderDraft');
+const { ExpectedRevision } = require('../../../usecases/automation/editorDraft');
 const { sessionUser } = require('../../../core/http/sessionUser');
 
 const SAVE_FIRST = 'Save the automation first, then build a flowlet.';
@@ -35,6 +36,7 @@ const INSTRUCTION_TEXT = 'An instruction is required.';
 const LayerAgentBody = z.preprocess((v) => (v === undefined || v === null ? {} : v), z.object({
     automationId: z.string({ error: typeError({ required: SAVE_FIRST, invalid: 'automationId is the id of the saved automation.' }) })
         .trim().min(1, SAVE_FIRST),
+    expectedRevision: ExpectedRevision,
     instruction: z.string({ error: INSTRUCTION_TEXT })
         .trim().min(1, INSTRUCTION_TEXT),
     mode: z.enum(['create', 'refine'], { error: () => "mode is 'create' or 'refine'." }).default('create'),
@@ -51,6 +53,31 @@ const LayerAgentBody = z.preprocess((v) => (v === undefined || v === null ? {} :
         ctx.addIssue({ code: 'custom', path: ['mode'], message: "A layerKey names a flowlet to refine: send mode 'refine' with it. 'create' always builds a new one." });
     }
 }));
+
+/**
+ * @param {import('./turnSetup').BuilderDraftWrap} draft
+ * @param {string | undefined} expected
+ */
+function draftRefusal(draft, expected) {
+    if (!draft.automationId) return { error: SAVE_FIRST };
+    if (expected && expected !== draft.draftRevision) {
+        return { code: 'automation_changed', error: 'This automation has changed. Review the saved version before trying again.' };
+    }
+    return null;
+}
+
+/**
+ * Return the normalized definition and revision of this same write.
+ * The editor can then adopt the result without issuing another PUT.
+ * @param {import('./turnSetup').BuilderDraftWrap} draft
+ */
+async function saveFlowlet(draft) {
+    const saved = await persistDraftWrap(draft);
+    return {
+        definition: saved.definition, automationId: saved.id,
+        version: saved.version, draftRevision: draft.draftRevision,
+    };
+}
 
 /**
  * POST /layer-agent — SSE. Build or refine ONE inline flowlet with a focused
@@ -80,8 +107,9 @@ router.post('/layer-agent', requireAuth, layerAgentRateLimit, validate({ body: L
         // exists (the panel calls ensureAutomationCreated first, but guard).
         /** @type {import('./turnSetup').BuilderDraftWrap} */
         const draftWrap = await loadOrCreateDraft({ userId, builderSessionId: null, automationId });
-        if (!draftWrap.automationId) {
-            send('error', { error: SAVE_FIRST });
+        const refusal = draftRefusal(draftWrap, req.body.expectedRevision);
+        if (refusal) {
+            send('error', refusal);
             return res.end();
         }
         draftWrap.orgId = req.session?.user?.organizationId || null;
@@ -159,8 +187,7 @@ router.post('/layer-agent', requireAuth, layerAgentRateLimit, validate({ body: L
             isAborted: () => layerClientGone || res.writableEnded,
             signal: layerAbort.signal,
         });
-        await persistDraftWrap(draftWrap);
-        send('draft', { definition: draftWrap.def, automationId: draftWrap.automationId });
+        send('draft', await saveFlowlet(draftWrap));
         send('layer_agent_done', { layerKey, outputFields: r.outputFields, summary: r.summary });
         send('done', { automationId: draftWrap.automationId, layerKey });
     } catch (e) {
