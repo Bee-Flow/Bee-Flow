@@ -144,6 +144,7 @@ function DesignerRightPane({
     return (
         <AutomationsLauncher
             library={home}
+            viewer={user}
             runLocation={{
                 view: initialBuilderView,
                 runId: initialRunId, stepId: initialRunStepId, navigate: routing.pushBuilderState,

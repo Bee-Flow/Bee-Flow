@@ -13,6 +13,8 @@ before(async () => {
             ('old','old@example.test','org','disabled'), ('new','Alex','org','active'),
             ('out','Other','other','active'), ('free','Nobody','org','active');
         INSERT INTO projects (id, name, owner_id, organization_id, kind, stage, stage_of) VALUES
+            ('dev','Invoices','old','org','solution',NULL,NULL),
+            ('otherDev','Do not reveal','out','other','solution',NULL,NULL),
             ('uat','Dev UAT','new','org','solution','uat','dev'),
             ('prd','Dev PRD','old','org','solution','prd','dev'),
             ('paused','Paused','old','org','solution','uat','otherDev');
@@ -46,6 +48,7 @@ test('separates personal work from stage copies and attributes both stage respon
     const { rows } = await listOwnerDependencies('org', { ownerId: 'old' });
     assert.deepEqual(rows.map(row => row.id), ['legacy', 'block', 'paused', 'prd', 'uat']);
     assert.equal(JSON.stringify(rows).includes('private'), false);
+    assert.deepEqual(rows.slice(2).map(row => row.title), [null, 'Invoices', 'Invoices']);
     assert.deepEqual(rows.slice(2).map(row => [row.runsAs, row.ownsStage, row.enabled]), [
         [false, true, false], [true, true, true], [true, false, true],
     ]);

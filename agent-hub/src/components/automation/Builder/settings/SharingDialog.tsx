@@ -7,7 +7,8 @@ import {
     type Principal, type Share, type ShareRole, type TransferResult,
 } from '@/api/queries/automation/people';
 import PrincipalPicker, { PrincipalAvatar, principalDetail } from './PrincipalPicker';
-import { Choice, LINK_BTN, PRIMARY_BTN, SECONDARY_BTN, SELECT } from './settingsUi';
+import { Choice, PRIMARY_BTN, SELECT } from './settingsUi';
+import OwnerHandover from './OwnerHandover';
 
 type T = ReturnType<typeof useTranslation>['t'];
 
@@ -104,14 +105,14 @@ function useAccessChanges({ automationId, open, isMine, onTransferred }: Sharing
         ? list.map(x => (keyOf(x) === keyOf(s) ? { ...x, role } : x))
         : list.filter(x => keyOf(x) !== keyOf(s)));
 
-    const handOver = (userId: string) => {
+    const handOver = (userId: string, expectedRevision: string) => {
         if (!canManage || busy) return;
         save.reset();
-        transfer.mutate({ userId, revision });
+        transfer.mutate({ userId, revision, expectedRevision });
     };
     return {
         list, owner, taken, editors, add, setRole, canManage, busy, error, handOver,
-        transferring, setTransferring, transferNote, loading: shares.isLoading, transferred: transfer.isSuccess,
+        transferring, setTransferring, transferNote, revision, loading: shares.isLoading, transferred: transfer.isSuccess,
     };
 }
 
@@ -120,7 +121,7 @@ export default function SharingDialog(props: SharingDialogProps) {
     const { t } = useTranslation();
     const {
         list, owner, taken, editors, add, setRole, canManage, busy, error, handOver,
-        transferring, setTransferring, transferNote, loading, transferred,
+        transferring, setTransferring, transferNote, revision, loading, transferred,
     } = useAccessChanges(props);
     const you = !transferred && (youOwn ?? isMine);
     const ownerLabel = owner ? owner.name : loadingText(loading, t);
@@ -150,6 +151,8 @@ export default function SharingDialog(props: SharingDialogProps) {
                     <SendsFromRow ownerName={owner?.name} you={you} callerMode={!!callerMode} onChange={canManage ? onConnections : undefined} />
                     {canManage && (
                         <OwnerHandover
+                            automationId={automationId}
+                            revision={revision}
                             open={transferring}
                             onToggle={() => setTransferring(v => !v)}
                             editors={editors}
@@ -304,19 +307,6 @@ function ViaAgentLine({ agentNames }: { agentNames: string[] }) {
     );
 }
 
-/** "Make someone else the owner", a link of its own, unfolding the hand-over. */
-function OwnerHandover({ open, onToggle, editors, busy, onTransfer }: { open: boolean; onToggle: () => void; editors: Share[]; busy: boolean; onTransfer: (userId: string) => void }) {
-    const { t } = useTranslation();
-    return (
-        <>
-            <button type="button" disabled={busy} onClick={onToggle} aria-expanded={open} className={`${LINK_BTN} self-start text-[var(--text-secondary)]`}>
-                {t('automation_agent_calls.make_owner', 'Make someone else the owner')}
-            </button>
-            {open && <TransferOwner editors={editors} busy={busy} onTransfer={onTransfer} />}
-        </>
-    );
-}
-
 /**
  * "Mail and files go out from: the colleague who asks / me": whose connections
  * a run started by someone else uses (definition.runPolicy.connections). The
@@ -349,43 +339,6 @@ function SendsFromRow({ ownerName, you, callerMode, onChange }: { ownerName?: st
                 )}
             </div>
             <p className="text-[var(--text-secondary)] leading-4" data-testid="sharing-sends-from-hint">{hint}</p>
-        </div>
-    );
-}
-
-/**
- * Hand the automation to someone who can already edit it. Steps then run as that
- * person: their connections and their access, so this is said before it happens.
- */
-function TransferOwner({ editors, busy, onTransfer }: { editors: Share[]; busy: boolean; onTransfer: (userId: string) => void }) {
-    const { t } = useTranslation();
-    const [userId, setUserId] = useState('');
-    if (!editors.length) {
-        return (
-            <p className="px-3 py-2 rounded-lg bg-[var(--bg-secondary)] text-[var(--text-secondary)]">
-                {t('automations.sharing.transfer_none', 'Give someone "Can edit" first. Then you can make them the owner, and steps run as them.')}
-            </p>
-        );
-    }
-    return (
-        <div className="flex flex-col gap-2 px-3 py-2.5 rounded-lg bg-[var(--bg-secondary)]">
-            <p className="text-[var(--text-secondary)]">
-                {t('automations.sharing.transfer_hint', 'From the next run, steps use the new owner\'s connections and access.')}
-            </p>
-            <div className="flex gap-2 items-center">
-                <select
-                    aria-label={t('automations.sharing.transfer_to', 'New owner')}
-                    value={userId}
-                    onChange={(e) => setUserId(e.target.value)}
-                    className={`${SELECT} flex-1 min-w-0`}
-                >
-                    <option value="">{t('automations.sharing.transfer_pick', 'Choose the new owner…')}</option>
-                    {editors.map(s => <option key={s.principalId} value={s.principalId}>{s.name}</option>)}
-                </select>
-                <button type="button" disabled={busy || !editors.some(editor => editor.principalId === userId)} onClick={() => onTransfer(userId)} className={SECONDARY_BTN}>
-                    {t('automations.sharing.transfer', 'Make owner')}
-                </button>
-            </div>
         </div>
     );
 }

@@ -38,7 +38,8 @@ async function listOwnerDependencies(orgId, { ownerId, q = '', page = 0 }) {
                NULL AS "solutionId", NULL AS stage, FALSE AS "runsAs", FALSE AS "ownsStage"
         ${PERSONAL} AND u.id = $2
         UNION ALL
-        SELECT s.project_id, NULL, 'stage', s.enabled, s.solution_id, s.stage,
+        SELECT s.project_id, (SELECT d.name FROM projects d WHERE d.id = s.solution_id AND d.organization_id = $1),
+               'stage', s.enabled, s.solution_id, s.stage,
                u.id = s.run_as_user_id, COALESCE(u.id = p.owner_id, FALSE)
         ${STAGES} AND u.id = $2
         ORDER BY kind, id LIMIT $3 OFFSET $4`, [orgId, ownerId, SIZE + 1, page * SIZE])

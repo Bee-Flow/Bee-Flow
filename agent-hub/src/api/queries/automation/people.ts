@@ -10,6 +10,7 @@ import { useMemo } from 'react';
 import useDebouncedValue from '@/hooks/useDebouncedValue';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_BASE, authFetch } from '@/utils/helpers';
+import { apiFetch } from '@/api/typedRequest';
 import { logger } from '@/utils/logger';
 
 const BASE = `${API_BASE}/api/automation`;
@@ -49,7 +50,7 @@ export interface Principal {
 
 export const ROLES: readonly ShareRole[] = ['run', 'view', 'edit'];
 
-const automationPeopleKeys = {
+export const automationPeopleKeys = {
     shares: (id: string) => ['automation-people', 'shares', id] as const,
     directory: (id: string, query = '') => ['automation-people', 'directory', id, query] as const,
 };
@@ -154,11 +155,11 @@ export interface TransferResult {
     warnings: string[];
 }
 
-async function transferOwner(id: string, userId: string, expectedSharesRevision?: string): Promise<TransferResult> {
-    const res = await authFetch(`${BASE}/${encodeURIComponent(id)}/transfer-owner`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, expectedSharesRevision }),
+type Handover = { userId: string; revision?: string; expectedRevision: string };
+
+async function transferOwner(id: string, { userId, revision, expectedRevision }: Handover): Promise<TransferResult> {
+    const res = await apiFetch('POST /api/automation/{id}/transfer-owner', {
+        params: { id }, body: { userId, expectedSharesRevision: revision, expectedRevision },
     });
     if (!res.ok) throw await failure(res);
     const body = obj(await res.json().catch(() => null));
@@ -186,6 +187,7 @@ function useGrantChanges(id: string) {
         onMutate: () => qc.cancelQueries({ queryKey }),
         onError: (error: PeopleRequestError) => {
             if ([403, 404, 409].includes(error.status)) void qc.invalidateQueries({ queryKey });
+            if (error.status === 409) void qc.invalidateQueries({ queryKey: ['automation-ownership', 'check', id] });
         },
     };
 }
@@ -201,10 +203,11 @@ export function useSaveShares(id: string) {
 
 export function useTransferOwner(id: string, onDone: (result: TransferResult) => void) {
     const qc = useQueryClient();
-    return useMutation<TransferResult, PeopleRequestError, { userId: string; revision?: string }>({
+    return useMutation<TransferResult, PeopleRequestError, Handover>({
         ...useGrantChanges(id),
-        mutationFn: ({ userId, revision }) => transferOwner(id, userId, revision),
+        mutationFn: changes => transferOwner(id, changes),
         onSuccess: (result) => {
+            void qc.invalidateQueries({ queryKey: ['automation-ownership'] });
             void qc.invalidateQueries({ queryKey: automationPeopleKeys.shares(id) });
             onDone(result);
         },
