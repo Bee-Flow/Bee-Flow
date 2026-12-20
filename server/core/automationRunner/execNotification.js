@@ -135,10 +135,43 @@ async function bellNotice(ctx) {
     }
 }
 
+/** A confirmed delivery must not be sent again when a later channel fails.
+ * The receipt belongs to a single item in a single run, never to the step id. */
+async function deliverChannels(ctx, mode, guarded, known, progress) {
+    const { title, body } = guarded.payload;
+    const bell = known.filter(c => c !== 'email');
+    const logged = async (channels, kind, probe, durationMs) => {
+        const meta = metaFor(kind);
+        await safety.logEgress({
+            toolName: meta.integration, toolArgs: { channels }, result: { delivered: true },
+            probe, policy: guarded.policy, auditBase: guarded.auditBase, mode, integMeta: meta, durationMs,
+        });
+    };
+    if (bell.length && progress.completed === 0) {
+        await notificationStore.createNotification({
+            userId: toolIdentity(ctx).userId,
+            ...(await bellNotice(ctx)),
+            title: title || 'Automation notification',
+            message: body || '',
+        });
+        progress.completed = 1;
+        await logged(bell, 'inapp', null, 0);
+    }
+    if (!known.includes('email') || progress.completed === 2) return null;
+    if (bell.length) await progress.checkCancel?.();
+    const t0 = Date.now();
+    const mail = await sendNotificationEmail(ctx, mode, { title, body, known: ['email'], guarded, t0 });
+    if (mail.skip) return mail.skip;
+    progress.completed = 2;
+    await logged(['email'], 'email', mail.probe, Date.now() - t0);
+    return null;
+}
+
 /**
  * @param {string} mode
+ * @param {import('./actionAttempts').Progress} progress
  */
-async function execNotification(step, ctx, runState, mode) {
+async function execNotification(step, ctx, runState, mode, progress = { completed: 0 }) {
     const title = typeof step.title === 'string' ? require('../automationModel/bind').interpolateTemplate(step.title, runState) : '';
     const body = typeof step.body === 'string' ? require('../automationModel/bind').interpolateTemplate(step.body, runState) : '';
     const { known, ignored } = notificationChannels(step);
@@ -149,7 +182,6 @@ async function execNotification(step, ctx, runState, mode) {
     // bell does not, so they are guarded against different destinations.
     // A dry run is guarded too, before it returns (dryRunNotification).
     const wantsEmail = known.includes('email');
-    const wantsBell = known.includes('notification') || known.includes('inapp');
     const notifyMeta = metaFor(wantsEmail ? 'email' : 'inapp');
     const guardedNotify = await guardOutbound(step, ctx, mode, {
         toolName: notifyMeta.integration,
@@ -161,33 +193,8 @@ async function execNotification(step, ctx, runState, mode) {
     const outTitle = guardedNotify.payload.title;
     const outBody = guardedNotify.payload.body;
 
-    if (wantsBell) {
-        // On a run that uses its starter's own connections the notification
-        // is for the starter, not the owner (toolIdentity.js).
-        await notificationStore.createNotification({
-            userId: toolIdentity(ctx).userId,
-            ...(await bellNotice(ctx)),
-            title: outTitle || 'Automation notification',
-            message: outBody || '',
-        });
-    }
-    const mailT0 = Date.now();
-    const mail = wantsEmail
-        ? await sendNotificationEmail(ctx, mode, { title: outTitle, body: outBody, known, guarded: guardedNotify, t0: mailT0 })
-        : { probe: null, skip: null };
-    const emailSkip = mail.skip;
+    const emailSkip = await deliverChannels(ctx, mode, guardedNotify, known, progress);
     const deliveredChannels = emailSkip ? known.filter(c => c !== 'email') : known;
-    // The ledger logs what actually went out: a skipped mail never reached
-    // the mail host, so then only the bell (if requested) gets a row.
-    const logMeta = emailSkip ? metaFor('inapp') : notifyMeta;
-    if (deliveredChannels.length) {
-        await safety.logEgress({
-            toolName: logMeta.integration, toolArgs: { channels: deliveredChannels },
-            result: { delivered: true }, probe: emailSkip ? null : mail.probe, policy: guardedNotify.policy,
-            auditBase: guardedNotify.auditBase, mode, integMeta: logMeta,
-            durationMs: wantsEmail && !emailSkip ? Date.now() - mailT0 : 0,
-        });
-    }
     const delivered = {
         title: outTitle, body: outBody, channels: deliveredChannels,
         ...(ignored.length ? { ignoredChannels: ignored } : {}), ...(emailSkip ? { skippedChannels: [emailSkip] } : {}),

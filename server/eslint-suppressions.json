@@ -3268,11 +3268,6 @@
       "count": 1
     }
   },
-  "core/automationRunner/execNotification.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "core/automationRunner/execPresentation.js": {
     "complexity": {
       "count": 2
@@ -3427,11 +3422,6 @@
     }
   },
   "core/automationRunner/stepAsTool.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "core/automationRunner/stepDispatch.js": {
     "complexity": {
       "count": 1
     }

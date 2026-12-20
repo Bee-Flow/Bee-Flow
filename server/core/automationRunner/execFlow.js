@@ -24,8 +24,7 @@ const { forEachConcurrencyFor, runIndexedPool } = require('./forEachConcurrency'
 const { failedItemRow, allItemsFailedError } = require('./forEachFailure.mts');
 const { itemOutcome } = require('./itemOutcome.mts');
 const { fallback } = require('../../utils/bestEffort');
-const { boundedStepRetry } = require('./runPolicy');
-const { cancellableSleep } = require('./cancellableSleep');
+const { actionRetry, attemptAction } = require('./actionAttempts');
 
 // ── Parallel branches ───────────────────────────────────
 //
@@ -269,15 +268,7 @@ async function execForEachStep(step, ctx, runState, mode, runLeaf, checkCancel =
     const results = [];
     let anyItemSynthesised = false;
     const extras = require('./forEachExtras.mts').fanOutExtras(); // withheld tools, the AI's verdict
-    // §WS2.5 — step.retry applies PER ITEM here. A fan-out is N executions of the
-    // step body, so retrying the WHOLE forEach from the outer dispatch loop would
-    // re-run already-succeeded items. We own retry at the item level instead.
-    // nosemgrep: ajinabraham.njsscan.eval.eval_node.eval_nodejs -- the only timer below is setTimeout(fn, ms) with a function and a numeric delay; nothing is evaluated
-    // Bounded like the single-step retry (runPolicy.boundedStepRetry): the
-    // stored value is not validated anywhere else.
-    const storedRetry = boundedStepRetry(step.retry);
-    const retry = (storedRetry && storedRetry.max > 0) ? storedRetry : null;
-    const maxAttempts = retry ? retry.max + 1 : 1;
+    const retry = actionRetry(step, ctx.runPolicy);
     // Which steps may run items side by side, and how many, is decided in
     // forEachConcurrency.js: read-only fetches, data_extraction and an ai_step
     // that cannot be offered tools. Results keep their item order. Identical
@@ -301,52 +292,28 @@ async function execForEachStep(step, ctx, runState, mode, runLeaf, checkCancel =
                 [itemVar]: sourceSynthetic,
             },
         };
-        /** @type {import('./runnerError.types').RunnerError | null} */
-        let lastErr = null;
-        let out = null;
-        let ok = false;
-        let skippedReason;
-        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-            try {
-                const r = await runLeaf(step, ctx, subState, mode);
-                out = r?.output ?? null;
-                skippedReason = r?.skippedReason;
-                if (r?.dryRunSynthesised) anyItemSynthesised = true;
-                extras.note(r);
-                ok = true;
-                break;
-            } catch (e) {
-                // Run pauses (approval, form page) and cancellation are not
-                // per-item errors — they must halt the run, not get swallowed
-                // into the results.
-                if (isRunPause(e) || isRunCancelled(e)) throw e;
-                lastErr = e;
-                if (attempt < maxAttempts) {
-                    // The wait ends with the run, and a cancelled run does not
-                    // try the item again.
-                    await cancellableSleep(retry?.backoffMs || 0, ctx?.cancelSignal);
-                    if (checkCancel) await checkCancel();
-                }
-            }
-        }
-        // A tool that returns a soft `{ error }` object instead of throwing is
-        // a FAILED iteration, in dry run as much as live. The single-step path
-        // deliberately keeps such a result green during a dry run so the
-        // builder can plan without credentials, but inside a fan-out that
-        // carve-out hid a real misconfiguration: a forEach whose step had no
-        // `path` input reported "succeeded: 4, failed: 0" with
-        // {error:"path is required"} tucked inside every item, and the builder
-        // read the green count and moved on (2026-09-12). Counting it honestly
-        // also means an all-error fan-out throws foreach_all_failed below.
-        if (ok && step.type === 'integration_action' && isToolErrorResult(out)) {
-            ok = false;
-            lastErr = new Error(String(out.error));
-            lastErr.errorClass = 'tool_error';
-        }
-        if (ok) {
-            results[i] = { index: i, item: items[i], output: out, ...itemStatus(skippedReason) };
-        } else {
-            results[i] = failedItemRow({ index: i, item: items[i], err: lastErr, errorClass: lastErr.errorClass || classifyUnknownError(lastErr), attempts: maxAttempts });
+        let attempts = 0;
+        try {
+            const r = await attemptAction({
+                retry, signal: ctx.cancelSignal, checkCancel,
+                failed: error => { if (isRunPause(error)) throw error; },
+                perform: async attempt => {
+                    attempts = attempt.number;
+                    const result = await runLeaf(step, ctx, subState, mode, attempt.progress);
+                    // Only integration tools use a returned { error } as
+                    // a failure signal. A Set can produce any business fields.
+                    if (step.type === 'integration_action' && isToolErrorResult(result?.output)) {
+                        throw Object.assign(new Error(String(result.output.error)), { errorClass: 'tool_error' });
+                    }
+                    return result;
+                },
+            });
+            if (r?.dryRunSynthesised) anyItemSynthesised = true;
+            extras.note(r);
+            results[i] = { index: i, item: items[i], output: r?.output ?? null, ...itemStatus(r?.skippedReason) };
+        } catch (err) {
+            if (isRunPause(err) || isRunCancelled(err)) throw err;
+            results[i] = failedItemRow({ index: i, item: items[i], err, errorClass: err.errorClass || classifyUnknownError(err), attempts });
         }
     };
     // A worker pool, not fixed batches: a slow item no longer holds the next
@@ -598,7 +565,7 @@ module.exports = {
  * @typedef {import('./runDagRecord').DagRunState & { loop?: Record<string, unknown>,
  *   parallel?: Record<string, unknown>, _syntheticLoopVars?: Record<string, boolean> }} FlowRunState
  * @typedef {Parameters<typeof runDag>[4]} DispatchSubStep
- * @typedef {{ output?: unknown, dryRunSynthesised?: boolean, toolsWithheld?: string[],
+ * @typedef {{ output?: unknown, skippedReason?: string, dryRunSynthesised?: boolean, toolsWithheld?: string[],
  *   toolsWithheldReasons?: Record<string, string> }} LeafResult
- * @typedef {(step: FlowStep, ctx: FlowCtx, runState: FlowRunState, mode: string) => Promise<LeafResult>} RunLeaf
+ * @typedef {(step: FlowStep, ctx: FlowCtx, runState: FlowRunState, mode: string, progress?: import('./actionAttempts').Progress) => Promise<LeafResult>} RunLeaf
  */

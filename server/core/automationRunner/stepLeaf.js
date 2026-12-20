@@ -17,12 +17,12 @@ const { recordedStepResult } = require('./recordedReads.mts');
  * @param {() => Function} dispatchStep  the run's dispatchStep, for container
  *   steps (loop, parallel, call_layer, call_block) that recurse through it.
  *   A getter: it is only *called* at run time, when the closure exists.
- * @returns {(step, ctx_, state_, mode_) => Promise<any>}
+ * @returns {(step, ctx_, state_, mode_, progress?: import('./actionAttempts').Progress) => Promise<any>}
  */
 function makeLeafRunner(deps, dispatchStep) {
     const e = deps.engine;
     const { execFlatten } = deps;
-    return async function runStepLeaf(step, ctx_, state_, mode_) {
+    return async function runStepLeaf(step, ctx_, state_, mode_, progress) {
         preflightBlankInputs(step, state_, mode_, ctx_);
         // A replay answers a step that would reach outside from its recording (./recordedReads.mts, dry runs only).
         const recorded = recordedStepResult(step, ctx_, state_, mode_);
@@ -43,8 +43,8 @@ function makeLeafRunner(deps, dispatchStep) {
             case 'untokenize':         return e.execUntokenize(step, ctx_, state_);
             case 'loop':               return e.execLoop(step, ctx_, state_, mode_, dispatchStep());
             case 'code':               return e.execCode(step, ctx_, state_, mode_);
-            case 'notification':       return e.execNotification(step, ctx_, state_, mode_);
-            case 'http_request':       return e.execHttpRequest(step, ctx_, state_, mode_);
+            case 'notification':       return e.execNotification(step, ctx_, state_, mode_, progress);
+            case 'http_request':       return e.execHttpRequest(step, ctx_, state_, mode_, progress);
             case 'generate_document':  return e.execGenerateDocument(step, ctx_, state_, mode_);
             // Fills a Document DESIGNED in Studio (an invoice, a quote, a
             // letter on letterhead) and keeps the PDF. generate_document above

@@ -21,8 +21,7 @@ const { safeDescribeStepError } = require('../../utils/stepErrorInfo');
 const { resolveDeep, withBindingLog } = require('../automationModel/bind');
 const { noteStepBindingMisses } = require('./bindingMisses');
 const log = require('../../telemetry/log');
-const { stepRetryFor } = require('./runPolicy');
-const { cancellableSleep } = require('./cancellableSleep');
+const { actionRetry, attemptAction } = require('./actionAttempts');
 const { makeLeafRunner } = require('./stepLeaf');
 
 /**
@@ -106,68 +105,12 @@ function recordSlot(step, ctx_) {
     };
 }
 
-/**
- * Retry a failed step per its config; the result of the first attempt that
- * succeeds, or undefined when every retry failed. Every retry attempt is
- * recorded — not just the last. The audit trail otherwise has no rows for
- * intermediate failures, hiding flaky-tool patterns from users.
- */
-async function retryStep(deps, retry, { step, ctx_, state_, mode_, stepStartedAt, inputForRecord, slot, executeStepWithIteration, cancelSignal, assertNotCancelled }) {
-    for (let i = 1; i <= retry.max; i++) {
-        // A retry is a new dispatch of the step, so it honours the cancel the
-        // way dispatchStep does: a cancelled or timed-out run sends nothing
-        // again, and does not sit out the wait first.
-        await cancellableSleep(retry.backoffMs, cancelSignal);
-        await assertNotCancelled();
-        const attemptStartedAt = new Date().toISOString();
-        try {
-            // Route retries through the same wrapper as the initial
-            // dispatch so per-item iteration (forEach) composes with
-            // retry. Approval throws on every call to pause; the
-            // enclosing executeAutomation handles the pause path
-            // before any retry kicks in (this block only fires for
-            // actual errors).
-            const retryLog = [];
-            const retryResult = await withBindingLog(retryLog, () => executeStepWithIteration(step, ctx_, state_, mode_));
-            retryResult.startedAt = stepStartedAt;
-            retryResult.inputSnapshot = inputForRecord;
-            const retryMisses = noteStepBindingMisses({ step, entries: retryLog, ctx: ctx_, runState: state_ });
-            if (retryMisses) retryResult.bindingWarnings = retryMisses;
-            // Tell runDag to record the final outcome at the
-            // correct `attempts` slot rather than overwriting
-            // attempts=1 (the initial-fail row).
-            retryResult.attempt = i + 1;
-            retryResult.attemptStartedAt = attemptStartedAt;
-            return retryResult;
-        } catch (retryErr) {
-            // The cancel reached the step itself (a fan-out between items, a
-            // container between its steps): that is the end, not a failed try.
-            if (isRunCancelled(retryErr)) throw retryErr;
-            if (!slot.recSuppressed) {
-                await deps.automationStore.recordRunStep({
-                    runId: ctx_.runId, stepId: slot.recStepId, parentStepId: slot.recParentStepId,
-                    stepType: step.type, attempts: i + 1,
-                    status: 'error', startedAt: attemptStartedAt, finishedAt: new Date().toISOString(),
-                    input: inputForRecord,
-                    output: null, error: /** @type {Error} */ (retryErr).message,
-                    errorClass: retryErr.errorClass || classifyUnknownError(retryErr),
-                    errorInfo: safeDescribeStepError(retryErr, { step, inputs: inputForRecord }),
-                    // Retries may have pulled new secrets into state_
-                    // via bridges — recompute rather than reuse.
-                    secretValues: deps.engine.secretValuesFor(state_),
-                });
-            }
-        }
-    }
-    return undefined;
-}
-
-async function cancelStep(deps, step, ctx, startedAt) {
+async function cancelStep(deps, step, ctx, startedAt, attempts) {
     const slot = recordSlot(step, ctx);
     if (!slot.recSuppressed && ctx.runId) {
         await deps.automationStore.recordRunStep({
             runId: ctx.runId, stepId: slot.recStepId, parentStepId: slot.recParentStepId,
-            stepType: step.type, attempts: 1, status: 'cancelled', startedAt,
+            stepType: step.type, attempts, status: 'cancelled', startedAt,
             finishedAt: new Date().toISOString(), input: null, output: null, error: null,
         });
         ctx.emitLifecycle?.('step.finished', { stepId: slot.recStepId, status: 'cancelled' });
@@ -175,83 +118,61 @@ async function cancelStep(deps, step, ctx, startedAt) {
     throw new RunCancelledError();
 }
 
-/**
- * A step threw. A pause (approval, form page) is recorded as awaiting_* and
- * rethrown; an error is recorded as the initial failed attempt, retried per
- * the step's (or the run policy's) retry, and rethrown when every retry failed.
- */
-async function handleStepFailure(deps, err, f) {
+/** Record the failed attempt before another may start. A pause is a control
+ * signal and always leaves the loop immediately. */
+async function recordAttemptFailure(deps, err, f, attempt) {
     const { automationStore } = deps;
     const { ApprovalRequiredError, FormInputRequiredError, secretValuesFor } = deps.engine;
-    const { step, ctx_, state_, stepStartedAt, bindingLog, runPolicy } = f;
+    const { step, ctx_, state_, bindingLog } = f;
     const bindingWarnings = noteStepBindingMisses({ step, entries: bindingLog, ctx: ctx_, runState: state_ });
-    const inputForRecord = inputSnapshotOf(step, state_);
-    const secretValues = secretValuesFor(state_);
+    const input = inputSnapshotOf(step, state_);
     const slot = recordSlot(step, ctx_);
-    const row = { runId: ctx_.runId, stepId: slot.recStepId, parentStepId: slot.recParentStepId, stepType: step.type, attempts: 1 };
-    // Pauses are not errors — record the step as awaiting_* so run
-    // history shows the pause point and the resume path can find it.
-    // The recorded OUTPUT is what the resumer reads: an approval shows
-    // its prompt, a form page serves its rendered config to the
-    // waiting visitor (it cannot be re-derived later — the run state
-    // its templates referenced is gone by then).
+    const row = {
+        runId: ctx_.runId, stepId: slot.recStepId, parentStepId: slot.recParentStepId, stepType: step.type,
+        attempts: attempt.number, startedAt: attempt.startedAt, finishedAt: new Date().toISOString(),
+        input, secretValues: secretValuesFor(state_), bindingWarnings,
+    };
     if (err instanceof ApprovalRequiredError || err instanceof FormInputRequiredError) {
         const isForm = err instanceof FormInputRequiredError;
         if (!slot.recSuppressed) {
+            // The resumer needs the rendered config. Its template inputs may
+            // have changed by then. Dry approvals keep the routing preview.
             await automationStore.recordRunStep({
-                ...row,
-                status: isForm ? 'awaiting_form' : 'awaiting_approval',
-                startedAt: stepStartedAt, finishedAt: new Date().toISOString(),
-                input: inputForRecord,
-                // A dry run that pauses for real also keeps its routing
-                // preview (execApproval.js, dryPause.mts): counts, no names.
-                output: isForm ? { form: err.form } : { prompt: err.prompt, ...(err.preview ? { _preview: err.preview } : {}) }, error: null,
-                secretValues,
-                bindingWarnings,
+                ...row, status: isForm ? 'awaiting_form' : 'awaiting_approval',
+                output: isForm ? { form: err.form } : { prompt: err.prompt, ...(err.preview ? { _preview: err.preview } : {}) },
+                error: null,
             });
         }
         throw err;
     }
-    // Record the initial failed attempt up-front. Without this, an
-    // initial fail followed by a successful retry would erase the
-    // original error from the audit trail (runDag would overwrite
-    // attempts=1 from 'error' to 'success'). Subsequent retries are
-    // recorded as attempts=i+1 by retryStep.
+    // An error edge upserts exactly this row as handled, with its own
+    // timestamps, classification and message. A parent has its own row.
+    err.finalAttempt = row.attempts;
+    err.attemptStartedAt = row.startedAt;
+    err.attemptFinishedAt = row.finishedAt;
     if (!slot.recSuppressed) {
         await automationStore.recordRunStep({
-            ...row,
-            status: 'error', startedAt: stepStartedAt, finishedAt: new Date().toISOString(),
-            input: inputForRecord,
-            output: null, error: err.message,
+            ...row, status: 'error', output: null, error: err.message,
             errorClass: err.errorClass || classifyUnknownError(err),
-            // Handoff 5: the plain-language card (title, cause, the
-            // setting that fixes it, fix buttons) for the step drawer.
-            errorInfo: safeDescribeStepError(err, { step, inputs: inputForRecord }),
-            secretValues,
-            // Often the reason it failed: "to is required" because the
-            // mapping for `to` found nothing.
-            bindingWarnings,
+            errorInfo: safeDescribeStepError(err, { step, inputs: input }),
         });
     }
-    // Attempt retry per step config. §WS2.5: a forEach that already did
-    // per-item retry and threw all-failed (err.foreachHandled) must NOT
-    // be retried whole here — that would re-run the entire fan-out.
-    // A step's own retry wins; without one the automation's
-    // runPolicy.retry.max is the default (handoff 5).
-    // A mapping that read nothing reads nothing again: no retry for it.
-    const noRetry = err.errorClass === 'binding_unresolved';
-    const retry = noRetry ? null : stepRetryFor(step, runPolicy);
-    if (retry && retry.max && retry.max > 0 && !err.foreachHandled) {
-        const retried = await retryStep(deps, retry, { ...f, inputForRecord, slot });
-        if (retried !== undefined) return retried;
+}
+
+/** Collect binding diagnostics once per attempt, including the last one. */
+async function dispatchAttempt(f, attempt) {
+    const { step, ctx_, state_, mode_, executeStepWithIteration } = f;
+    f.bindingLog = [];
+    const result = await withBindingLog(f.bindingLog, () => executeStepWithIteration(step, ctx_, state_, mode_, attempt.progress));
+    result.startedAt = f.stepStartedAt;
+    result.inputSnapshot = inputSnapshotOf(step, state_);
+    const misses = noteStepBindingMisses({ step, entries: f.bindingLog, ctx: ctx_, runState: state_ });
+    if (misses) result.bindingWarnings = misses;
+    if (attempt.number > 1) {
+        result.attempt = attempt.number;
+        result.attemptStartedAt = attempt.startedAt;
     }
-    // §WS4: retries are structural — they all ran above, so the
-    // error escaping here IS final. Stamp which attempts slot holds
-    // the last recorded 'error' row so runDag's on_error catch can
-    // flip exactly that row to 'handled_error' (PK upsert) instead
-    // of fabricating a duplicate attempts=1 row.
-    err.finalAttempt = (retry && retry.max > 0 && !err.foreachHandled) ? retry.max + 1 : 1;
-    throw err;
+    return result;
 }
 
 /**
@@ -275,20 +196,20 @@ function makeStepDispatcher(deps, { run, cancelSignal, runPolicy, onDryRunStep }
 
     // Wrap a leaf step with optional per-item iteration. When `step.forEach`
     // is set the step runs once per array element (see execForEachStep);
-    // otherwise it runs once. Both the initial dispatch and the retry path
-    // route through here so iteration composes with retry / on_error.
-    const executeStepWithIteration = async (step, ctx_, state_, mode_) => {
+    // the fan-out owns its retries so a successful item cannot run twice.
+    const executeStepWithIteration = async (step, ctx_, state_, mode_, progress) => {
         if (step.forEach && step.forEach.overRef) {
             // Same cancellation contract as dispatchStep, checked between
             // every iterated item (both the in-process signal and the
             // cross-process DB flag).
-            return execForEachStep(step, ctx_, state_, mode_, runStepLeaf, assertNotCancelled);
+            const itemCtx = ctx_.runPolicy ? ctx_ : { ...ctx_, runPolicy };
+            return execForEachStep(step, itemCtx, state_, mode_, runStepLeaf, assertNotCancelled);
         }
-        return runStepLeaf(step, ctx_, state_, mode_);
+        return runStepLeaf(step, ctx_, state_, mode_, progress);
     };
 
     // Cancellation is checked between every step — and between every try of
-    // one step (retryStep). We honour both the in-process AbortSignal (fast
+    // one step (attemptAction). We honour both the in-process AbortSignal (fast
     // path for local cancels) and the cross-process DB flag (handles cancels
     // issued against a different runner pod).
     const assertNotCancelled = async () => {
@@ -305,34 +226,29 @@ function makeStepDispatcher(deps, { run, cancelSignal, runPolicy, onDryRunStep }
             step.id = `unknown_${Math.random().toString(36).slice(2, 8)}`;
             log.warn(`[AutomationRunner] Step missing id; synthesized ${step.id}`);
         }
-        // A mapping that finds nothing while the step runs is written down
-        // (bind.js withBindingLog) and reported on the step row, the run's
-        // warnings and its summary (bindingMisses.js): an empty value with a
-        // green run would be all anyone sees. The input snapshot below is
-        // resolved outside the log, so it does not count twice.
-        const bindingLog = [];
+        const f = { step, ctx_, state_, mode_, stepStartedAt, executeStepWithIteration, bindingLog: [] };
+        let nextAttempt = 1;
         try {
             await assertNotCancelled();
             const notRun = pinnedOrDisabled(step, state_, stepStartedAt);
             if (notRun) return notRun;
             // Private to this test run. An observer disconnecting must never fail the step.
             try { onDryRunStep?.(step.id); } catch (error) { bestEffort('automationRunner:dryRunStep', error); }
-            const result = await withBindingLog(bindingLog, () => executeStepWithIteration(step, ctx_, state_, mode_));
-            result.startedAt = stepStartedAt;
-            result.inputSnapshot = inputSnapshotOf(step, state_);
-            const misses = noteStepBindingMisses({ step, entries: bindingLog, ctx: ctx_, runState: state_ });
-            if (misses) result.bindingWarnings = misses;
-            return result;
-        } catch (err) {
-            // This catch covers the gap between opening the running row
-            // and the second cancel check, plus a cancel inside the step.
-            if (isRunCancelled(err) || cancelSignal.aborted) {
-                return cancelStep(deps, step, ctx_, stepStartedAt);
-            }
-            return handleStepFailure(deps, err, {
-                step, ctx_, state_, mode_, stepStartedAt, bindingLog, runPolicy, executeStepWithIteration,
-                cancelSignal, assertNotCancelled,
+            return await attemptAction({
+                retry: step.forEach?.overRef ? null : actionRetry(step, runPolicy),
+                signal: cancelSignal,
+                checkCancel: assertNotCancelled,
+                perform: attempt => dispatchAttempt(f, attempt),
+                failed: (error, attempt) => {
+                    nextAttempt = attempt.number + 1;
+                    return recordAttemptFailure(deps, error, f, attempt);
+                },
             });
+        } catch (err) {
+            if (isRunCancelled(err) || cancelSignal.aborted) {
+                return cancelStep(deps, step, ctx_, stepStartedAt, nextAttempt);
+            }
+            throw err;
         }
     };
 
