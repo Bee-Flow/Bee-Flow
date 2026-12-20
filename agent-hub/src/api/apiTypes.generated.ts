@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2252 operations. */
+/** 2254 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -1764,6 +1764,10 @@ export interface ApiOperations {
     'GET /api/automation/{id}/import-report': Op<{ id: string | number }>;
     'POST /api/automation/{id}/import-report/acknowledge': Op<{ id: string | number }, UndeclaredQuery, {
         wmIds: Array<string>;
+    }>;
+    'GET /api/automation/{id}/incident-handler': Op<{ id: string | number }>;
+    'PUT /api/automation/{id}/incident-handler': Op<{ id: string | number }, UndeclaredQuery, {
+        targetId: string | null;
     }>;
     'GET /api/automation/{id}/notifications': Op<{ id: string | number }>;
     'GET /api/automation/{id}/principals': Op<{ id: string | number }, {

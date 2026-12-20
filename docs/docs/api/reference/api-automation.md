@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/automation`
 
-171 routes, 104 with a request schema. Back to the [endpoint reference](../reference.md).
+173 routes, 105 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -381,6 +381,22 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `wmIds` | array of string | yes | min items 1; max items 1000 |
+
+### `GET /api/automation/:id/incident-handler`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `owner`
+
+No request schema.
+
+### `PUT /api/automation/:id/incident-handler`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `owner`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `targetId` | string or null | yes |  |
 
 ### `GET /api/automation/:id/notifications`
 

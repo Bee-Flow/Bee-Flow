@@ -176,6 +176,8 @@ const NOTIFICATION_DIGEST_INTERVAL_MS = 5 * 60_000;
 async function recoverEvents() {
     try { await runnerPort('eventQueue').recoverPending(); }
     catch { log.warn('[AutomationRunner] event-queue recovery failed'); }
+    try { await require('./incidents').recoverIncidents(); }
+    catch { log.warn('[AutomationRunner] incident recovery failed'); }
 }
 
 async function processQueuedFormWork() {

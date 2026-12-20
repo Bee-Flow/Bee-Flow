@@ -360,7 +360,7 @@ module.exports = { runOrgFor, isManagedAutomation, disabledPassThroughBranch, re
  *   mode?: string,
  *   confirmFirstRun?: boolean,
  *   webhookAdmission?: import('../../usecases/automation/webhookReceive.mts').WebhookAdmission | null,
- *   eventLease?: import('../../stores/automationStore/eventDeliveries').EventLease | null,
+ *   eventLease?: import('../../stores/automationStore/eventDeliveries').DeliveryLease | null,
  *   formLease?: import('../../stores/automationStore/queuedForm.mts').FormLease | null,
  *   handoff?: import('../../stores/automationStore/runHandoff').Handoff | null,
  *   parentRunId?: string | null,

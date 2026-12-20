@@ -99,7 +99,10 @@ function validAdmission({ handoff, formLease, eventLease, webhookAdmission, pare
 async function acceptEvent(client, args) {
     const { eventLease } = args;
     if (!eventLease) return true;
-    if (!await consumeEventDelivery(client, eventLease, args)) return false;
+    const accepted = 'sourceId' in eventLease
+        ? await require('./incidents').consumeIncident(client, eventLease, args)
+        : await consumeEventDelivery(client, eventLease, args);
+    if (!accepted) return false;
     if (eventLease.marker) {
         await client.query(`UPDATE automations SET last_status = 'running', running_instance_id = $2,
             running_started_at = NOW() WHERE id = $1`, [args.automationId, eventLease.marker]);

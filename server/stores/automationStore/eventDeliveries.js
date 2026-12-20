@@ -14,6 +14,7 @@ const { encryptValue, decryptValue } = require('../configEncryption');
  *  provider: string, eventType: string, triggerStepId?: string | null}} Route
  * @typedef {Route & {lastCursor?: string | null, filter?: unknown}} Source
  * @typedef {{id: string, claimId: string, subscriptionId: string, organizationId: string | null}} EventLease
+ * @typedef {EventLease|import('./incidents').IncidentLease} DeliveryLease
  * @typedef {Record<string, unknown>} Payload
  * @param {Route} route
  */

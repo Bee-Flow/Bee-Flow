@@ -1161,6 +1161,9 @@
     "GET /api/automation/:id/import-report": {
       "gate": "auth"
     },
+    "GET /api/automation/:id/incident-handler": {
+      "gate": "auth"
+    },
     "GET /api/automation/:id/notifications": {
       "gate": "auth"
     },
@@ -8919,6 +8922,9 @@
       "gate": "auth"
     },
     "PUT /api/automation/:id/form-scenarios/:scenarioId": {
+      "gate": "auth"
+    },
+    "PUT /api/automation/:id/incident-handler": {
       "gate": "auth"
     },
     "PUT /api/automation/:id/shares": {

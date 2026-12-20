@@ -6,6 +6,16 @@
  */
 
 export default {
+    "automation_control.incident.title": "Incident handler",
+    "automation_control.incident.about": "Start another automation once when a live run fails. Tests, retries and failures in incident handlers are excluded.",
+    "automation_control.incident.input": "The handler receives only automationId, runId, rootRunId and category in trigger.output.",
+    "automation_control.incident.eligible": "Choose an active automation you own in this organisation with a manual start and owner connections.",
+    "automation_control.incident.none": "Off",
+    "automation_control.incident.unavailable": "Handler unavailable",
+    "automation_control.incident.failed": "Could not update the incident handler. Check the selection and try again.",
+    "automation_control.incident.load": "Could not load incident handlers.",
+    "automation_control.incident.retry": "Try again",
+    "automation_control.incident.saving": "Saving…",
     "automation_control.compare_versions": "Compare original and live versions",
     "automation_control.comparing": "Testing both versions with the saved input. Writes are simulated.",
     "automation_control.compare_failed": "The versions could not be compared. Check the original run and your permissions.",

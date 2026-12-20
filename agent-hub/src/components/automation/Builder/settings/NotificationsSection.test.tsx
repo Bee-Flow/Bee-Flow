@@ -1,11 +1,15 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
 
 vi.mock('@/utils/helpers', () => ({
     API_BASE: '',
-    authFetch: vi.fn(async (url: string) => {
+    authFetch: vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith('/incident-handler')) {
+            const next = init?.body ? JSON.parse(String(init.body)) : { targetId: null };
+            return { ok: true, status: 200, json: async () => ({ ...next, handlers: [{ id: 'ops', title: 'Handle an incident' }] }) };
+        }
         if (url.endsWith('/shares')) {
             return { ok: true, status: 200, json: async () => ({ owner: { userId: 'u1', name: 'admin' }, shares: [], runsAs: { userId: 'u1', name: 'admin' } }) };
         }
@@ -82,6 +86,21 @@ describe('NotificationsSection', () => {
         expect(screen.getByText('At 17:00 one message: how many runs, what failed, what is still waiting')).toBeInTheDocument();
         await user.click(screen.getByRole('switch', { name: 'Daily summary' }));
         expect(lastSettings(onSave).digest).toEqual({ enabled: true, time: '17:00' });
+    });
+
+    it('routes incidents separately from the owner’s notification settings and can switch them off', async () => {
+        const onSave = vi.fn();
+        const user = userEvent.setup();
+        const { rerender } = render(withQueryClient(<NotificationsSection automation={{ ...automation, accessVia: 'owner' }} onSave={onSave} />));
+        const select = await screen.findByRole('combobox', { name: 'Incident handler' });
+        await user.selectOptions(select, 'ops');
+        await waitFor(() => expect(select).toHaveValue('ops'));
+        expect(screen.getByText(/rootRunId and category/)).toBeInTheDocument();
+        await user.selectOptions(select, 'Off');
+        await waitFor(() => expect(select).toHaveValue(''));
+        expect(onSave).not.toHaveBeenCalled();
+        rerender(withQueryClient(<NotificationsSection automation={{ ...automation, accessVia: 'admin' }} onSave={onSave} />));
+        expect(screen.queryByRole('combobox', { name: 'Incident handler' })).not.toBeInTheDocument();
     });
 
     it('says so when a save fails', async () => {

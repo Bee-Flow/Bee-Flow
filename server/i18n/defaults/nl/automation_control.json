@@ -1,5 +1,15 @@
 {
   "translations": {
+    "automation_control.incident.title": "Incidentafhandeling",
+    "automation_control.incident.about": "Start één keer een andere automatisering als een live-uitvoering mislukt. Tests, herhalingen en fouten in de incidentafhandeling zijn uitgesloten.",
+    "automation_control.incident.input": "De ontvanger krijgt alleen automationId, runId, rootRunId en category in trigger.output.",
+    "automation_control.incident.eligible": "Kies een actieve automatisering van jezelf in deze organisatie met een handmatige start en verbindingen van de eigenaar.",
+    "automation_control.incident.none": "Uit",
+    "automation_control.incident.unavailable": "Ontvanger niet beschikbaar",
+    "automation_control.incident.failed": "Kan de incidentafhandeling niet wijzigen. Controleer je keuze en probeer het opnieuw.",
+    "automation_control.incident.load": "Kan de beschikbare ontvangers niet laden.",
+    "automation_control.incident.retry": "Opnieuw proberen",
+    "automation_control.incident.saving": "Opslaan…",
     "automation_control.compare_versions": "Oorspronkelijke en liveversie vergelijken",
     "automation_control.comparing": "Beide versies worden getest met de opgeslagen invoer. Schrijfacties worden gesimuleerd.",
     "automation_control.compare_failed": "De versies konden niet worden vergeleken. Controleer de oorspronkelijke uitvoering en je rechten.",

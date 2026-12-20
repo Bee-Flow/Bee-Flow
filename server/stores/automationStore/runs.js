@@ -355,7 +355,7 @@ module.exports = { getRunAncestry, getLastTestForAutomation, createRun, createRu
  *   capacity?: number, mode?: string, parentRunId?: string | null, rootRunId?: string | null, rootStepId?: string | null, isTest?: boolean,
  *   startRequestId?: string | null, startedByUserId?: string | null, callerAgentId?: string | null, callerConversationId?: string | null,
  *   webhookAdmission?: import('../../usecases/automation/webhookReceive.mts').WebhookAdmission | null,
- *   eventLease?: (import('./eventDeliveries').EventLease & {marker: string | null}) | null,
+ *   eventLease?: (import('./eventDeliveries').DeliveryLease & {marker: string | null}) | null,
  *   formLease?: import('./queuedForm.mts').FormLease | null,
  *   handoff?: import('./runHandoff').Handoff | null, connectionsMode?: string | null, runProfile?: Record<string, unknown> | null }} CreateRunArgs
  * @typedef {{ user?: { userId: string }, org?: { orgId: string }, automation?: { automationId: string } }} RunScope
