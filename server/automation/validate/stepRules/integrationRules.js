@@ -9,6 +9,7 @@
  */
 
 const { paginationError } = require('../../../core/automationModel/integrationPaging.mts');
+const { httpOptionsProblem } = require('../../../core/automationModel/httpOptions.mts');
 const { isObject } = require('../helpers');
 const { isSideEffect, isMemoisable } = require('../../sideEffectMap');
 const { aiStepCanCallTools } = require('../../../core/automationModel/aiStepReliability');
@@ -106,6 +107,8 @@ function checkOutlookMailbox(ctx, step, at) {
 function checkHttpRequest(ctx, step, at) {
     const { pushE, pushW, knownConnectionIds } = ctx;
     if (step.type === 'http_request') {
+        const issue = httpOptionsProblem(step);
+        if (issue) pushE({ code: `http_request.${issue.field}`, severity: 'error', path: `${at}.${issue.field}`, message: issue.message });
         if (!step.url || typeof step.url !== 'string') pushE({ code: 'http_request.url_missing', severity: 'error', path: at + '.url', message: `Step ${step.id}: http_request requires \`url\`.`, hint: 'The URL can include {{...}} template values, e.g. https://api.example.com/users/{{trigger.output.id}}.' });
         const method = String(step.method || 'GET').toUpperCase();
         if (!HTTP_REQUEST_METHODS.has(method)) pushE({ code: 'http_request.method_unsupported', severity: 'error', path: at + '.method', message: `Step ${step.id}: unsupported HTTP method "${step.method}".`, hint: `Use one of: ${[...HTTP_REQUEST_METHODS].join(', ')}.` });

@@ -11,6 +11,7 @@
 // "Ask this web service only once" — every rule about reusing an http_request
 // answer lives there.
 const httpCache = require('./httpCache');
+const { checkStatus } = require('./httpStatus.mts');
 // Every secret this run can see, for the one refusal the visible cache tier
 // adds: a credential must never become a permanent row (execDatatable's own
 // refusal #4, and a key can sit in a URL PATH segment as well as in a query).
@@ -57,6 +58,7 @@ function parseHttpBody(text, contentType, mode, truncated) {
  */
 async function serveCachedHttp(step, ctx, mode, cache, { sendUrl, method, guarded, httpMeta }) {
     const hit = { ...cache.served.out };
+    checkStatus(step, hit.status, hit.headers?.['retry-after']);
     const hitParsed = parseHttpBody(hit.body, (hit.headers || {})['content-type'], step.parseResponse, hit.truncated);
     if (hitParsed !== undefined) hit.data = hitParsed;
     // A DURABLE or TABLE hit writes a FLAGGED ledger row: the org does use
@@ -105,6 +107,8 @@ async function finishHttpResponse(step, ctx, runState, mode, { resp, text, cache
             body: text,
             truncated: false,
         };
+    // A validated 304 stands for the response status in the cache.
+    if (revalidated) checkStatus(step, out.status, out.headers?.['retry-after']);
     // Written BEFORE the output guard, so what is stored is what a live
     // call produced — a hit then falls into the identical guard tail. The
     // whole refusal matrix (2xx only, never truncated, never a response

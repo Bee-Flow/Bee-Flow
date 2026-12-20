@@ -37,6 +37,10 @@ const { MASK_VALUES, resolveHttpAuthHeaders, evictToken } = require('./httpAuth'
 // answer lives there, so this file gains call sites and no policy.
 const httpCache = require('./httpCache');
 const { serveCachedHttp, finishHttpResponse } = require('./httpResponse');
+const { httpOptionsProblem, MAX_PAGE_ITEMS } = require('../automationModel/httpOptions.mts');
+const { checkStatus, HttpStatusError } = require('./httpStatus.mts');
+const { collectHttpPages } = require('./httpPages.mts');
+const { COLLECTION_OP_MAX_ITEMS } = require('./shared');
 const { fetchFollowingSameHost } = require('./sameHostFetch');
 const { HTTP_RESPONSE_CAP, readBodyBounded } = require('../http/httpResponseLimits');
 const safety = require('./safety');
@@ -144,7 +148,7 @@ async function guardHttpRequest(step, ctx, mode, req, { parsedUrl, authInjectedH
 }
 
 /** The live call, sent AND read inside its own capture context. */
-async function sendHttp({ fetchImpl, sendUrl, method, headers, sendBody, signal, followSameHostOnly }) {
+async function sendHttp({ fetchImpl, sendUrl, method, headers, sendBody, signal, followSameHostOnly, paged }) {
     // Sent AND read inside the capture context: the peer (the address the
     // socket really reached, redirects included) comes from this call.
     return captured(async () => {
@@ -152,8 +156,8 @@ async function sendHttp({ fetchImpl, sendUrl, method, headers, sendBody, signal,
         // host (the allowed-hosts binding is checked on the first URL only,
         // and a custom auth header survives a cross-origin hop): follow
         // same-host hops by hand and refuse the rest.
-        const r = followSameHostOnly
-            ? await fetchFollowingSameHost(fetchImpl, sendUrl, { method, headers, body: sendBody, signal })
+        const r = followSameHostOnly || paged
+            ? await fetchFollowingSameHost(fetchImpl, sendUrl, { method, headers, body: sendBody, signal }, paged)
             : await fetchImpl(sendUrl, { method, headers, body: sendBody, signal });
         const bounded = await readBodyBounded(r, { charCap: HTTP_REQUEST_RESPONSE_CAP, stopOnOversizeHeader: true });
         return { resp: r, text: bounded.text, bodyTruncated: bounded.truncated };
@@ -173,7 +177,8 @@ async function dispatchHttp(step, ctx, runState, mode, call) {
     try {
         const sent = await sendHttp({
             fetchImpl: blockPrivateTargets ? safeFetch : fetch, // false only reaches here when the instance allows it
-            sendUrl, method, headers, sendBody, signal: ac.signal,
+            sendUrl, method, headers, sendBody, paged: !!step.httpPagination,
+            signal: ctx.cancelSignal ? AbortSignal.any([ac.signal, ctx.cancelSignal]) : ac.signal,
             followSameHostOnly: authInjectedHeaders.size > 0,
         });
         httpProbe = sent.probe;
@@ -186,6 +191,7 @@ async function dispatchHttp(step, ctx, runState, mode, call) {
             // from endpoint-side authorization rules.
             try { evictToken(authConnectionId); } catch (err) { bestEffort('core/automationRunner/execHttpRequest:dispatchHttp', err); /* best effort */ }
         }
+        if (!(resp.status === 304 && cache?.revalidate)) checkStatus(step, resp.status, resp.headers.get('retry-after'));
         // BFSF-436 — FAIL LOUDLY rather than silently returning a clipped,
         // invalid-JSON body under an ordinary `success`. This is why the
         // check sits HERE: before the success logEgress call below (so a
@@ -216,7 +222,7 @@ async function dispatchHttp(step, ctx, runState, mode, call) {
             probe: httpProbe, policy: guarded.policy, auditBase: guarded.auditBase, mode,
             integMeta: httpMeta, durationMs: Date.now() - httpT0,
         });
-        if (e && e.guardrailBlocked) throw e;
+        if (e instanceof HttpStatusError || e?.guardrailBlocked || e?.retryable === false) throw e;
         if (blockPrivateTargets && isPrivateAddressError(e)) {
             throw new Error(step.blockPrivateTargets === false
                 ? 'http_request: refused — target resolves to a private/internal address. This server does not allow automations to reach private addresses (the operator enables it with AUTOMATION_ALLOW_PRIVATE_TARGETS=1).'
@@ -240,7 +246,9 @@ function isNetworkFailure(e) {
     return NETWORK_CODES.has(code) || (e && e.message === 'fetch failed');
 }
 
-async function execHttpRequest(step, ctx, runState, mode) {
+async function execHttpRequest(step, ctx, runState, mode, progress = { completed: 0 }) {
+    const issue = httpOptionsProblem(step);
+    if (issue) throw Object.assign(new Error('http_request: ' + issue.message), { retryable: false, errorClass: 'http_settings' });
     const req = buildHttpRequest(step, runState);
 
     // Dry-run: writes stay synthesized as before; with a credential attached,
@@ -253,8 +261,18 @@ async function execHttpRequest(step, ctx, runState, mode) {
         checkDryRunUrl(step, ctx, runState, req.url);
         return { output: await dryRunPlaceholder(step, ctx), dryRunSynthesised: true };
     }
-    const parsedUrl = checkedUrl(req.url);
+    if (!step.httpPagination) return executePage(step, ctx, runState, mode, req);
+    return collectHttpPages({
+        config: step.httpPagination, initialUrl: checkedUrl(req.url).href, progress,
+        maxItems: Math.min(MAX_PAGE_ITEMS, COLLECTION_OP_MAX_ITEMS), maxBytes: HTTP_REQUEST_RESPONSE_CAP,
+        // A fresh header map per page. Never carry a credential over from
+        // a previous page if the connection changes or has been revoked.
+        read: url => executePage(step, ctx, runState, mode, { ...req, url, headers: { ...req.headers } }),
+    });
+}
 
+async function executePage(step, ctx, runState, mode, req) {
+    const parsedUrl = checkedUrl(req.url);
     // Default true. The step's opt-out counts only on a server that allows it.
     const blockPrivateTargets = step.blockPrivateTargets !== false || !privateTargetsAllowed();
     if (step.blockPrivateTargets === false && blockPrivateTargets) {
@@ -278,6 +296,9 @@ async function execHttpRequest(step, ctx, runState, mode) {
         };
     }
     const sendUrl = joinShieldedUrl(req.url, guarded.payload.url);
+    if (step.httpPagination && checkedUrl(sendUrl).origin !== parsedUrl.origin) {
+        throw Object.assign(new Error('http_request: a page cannot change origin.'), { retryable: false });
+    }
     const sendBody = req.body === undefined ? undefined : guarded.payload.body;
     for (const [k, v] of Object.entries(guarded.payload.headers || {})) {
         if (typeof v === 'string') req.headers[k] = v;

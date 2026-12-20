@@ -7,15 +7,20 @@
  */
 const { cancellableSleep } = require('./cancellableSleep');
 const { isRunCancelled, RunCancelledError } = require('./runCancelled.mts');
-const { stepRetryFor } = require('./runPolicy');
+const { stepRetryFor, RETRY_BACKOFF_MAX_MS } = require('./runPolicy');
 
 const containers = new Set(['loop', 'parallel', 'call_layer', 'call_block']);
 
-/** @param {{ type?: string }} step @param {import('./runPolicy').RunPolicy} policy */
+/** @param {{ type?: string, method?: string, acceptedStatuses?: unknown }} step @param {import('./runPolicy').RunPolicy} policy */
 function actionRetry(step, policy) {
     // Replaying a container after an inner action failed would repeat all
     // its successful siblings and multiply the configured number of tries.
-    return containers.has(step.type || '') ? null : stepRetryFor(step, policy);
+    if (containers.has(step.type || '')) return null;
+    // Transport retries on old definitions are an existing contract. A new
+    // status policy never replays a write whose effect may already be live.
+    if (step.type === 'http_request' && step.acceptedStatuses !== undefined
+        && !['GET', 'HEAD'].includes(String(step.method || 'GET').toUpperCase())) return null;
+    return stepRetryFor(step, policy);
 }
 
 /**
@@ -28,7 +33,8 @@ function actionRetry(step, policy) {
 /** @param {ActionError} error @param {Retry} retry @param {number} failures */
 function retryDelay(error, retry, failures) {
     if (!retry || failures > retry.max || error.retryable === false || error.errorClass === 'binding_unresolved') return null;
-    return Math.max(retry.backoffMs || 0, error.retryAfterMs || 0);
+    const delay = Math.max(retry.backoffMs || 0, error.retryAfterMs || 0);
+    return delay <= RETRY_BACKOFF_MAX_MS ? delay : null;
 }
 
 /**
