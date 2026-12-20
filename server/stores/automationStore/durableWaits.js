@@ -34,7 +34,10 @@ async function liveCallback(id) {
 
 /** The retry date is a short lease for the timer sweep only. A crashed
  * worker leaves a due wait available to another worker after one minute.
- * @returns {Promise<Array<{ id: string, stepId: string, status: WaitStatus }>>}
+ * Requeue failures by their next attempt time so a repeatedly failing
+ * backlog cannot starve newer timers or expired callbacks. Return the
+ * precise database lease so a stale refusal cannot close a new claim.
+ * @returns {Promise<Array<{ id: string, stepId: string, status: WaitStatus, lease: string }>>}
  */
 async function claimDueWaits() {
     await initDB();
@@ -44,10 +47,11 @@ async function claimDueWaits() {
             WHERE status IN ('awaiting_time', 'awaiting_callback')
               AND awaiting_step_expires_at <= NOW()
               AND (wait_retry_at IS NULL OR wait_retry_at <= NOW())
-            ORDER BY awaiting_step_expires_at, id LIMIT 25 FOR UPDATE SKIP LOCKED
+            ORDER BY COALESCE(wait_retry_at, awaiting_step_expires_at), id LIMIT 25 FOR UPDATE SKIP LOCKED
         ) UPDATE automation_runs r SET wait_retry_at = NOW() + INTERVAL '1 minute'
-            FROM due WHERE r.id = due.id RETURNING r.id, r.awaiting_step_id, r.status`);
-    return rows.map(r => ({ id: r.id, stepId: r.awaiting_step_id, status: r.status }));
+            FROM due WHERE r.id = due.id
+            RETURNING r.id, r.awaiting_step_id, r.status, r.wait_retry_at::text AS lease`);
+    return rows.map(r => ({ id: r.id, stepId: r.awaiting_step_id, status: r.status, lease: r.lease }));
 }
 
 /**
@@ -57,19 +61,48 @@ async function claimDueWaits() {
  * @param {boolean} [expired]
  */
 async function closeDurableWait(id, stepId, status, expired = false) {
+    return finishWait(id, stepId, status, expired
+        ? { reason: 'expiry', code: 'callback_expired', summary: 'The external callback did not arrive in time.' }
+        : { reason: 'cancel', code: null, summary: 'Wait cancelled.' });
+}
+
+/**
+ * Refuse only the attempt that actually failed. A rotated callback,
+ * expired token, replaced timer lease or completed handoff wins the race.
+ * @param {import('../../core/automationModel/durableWait.mts').WaitHandoff} wait
+ * @param {{ code: string, summary: string }} refusal
+ * @param {string|null} lease
+ */
+async function refuseDurableWait(wait, refusal, lease) {
+    return wait.kind === 'callback'
+        ? finishWait(wait.id, wait.stepId, 'awaiting_callback', { ...refusal, reason: 'callback', tokenHash: wait.tokenHash })
+        : finishWait(wait.id, wait.stepId, 'awaiting_time', { ...refusal, reason: 'time', lease });
+}
+
+/**
+ * @param {string} id
+ * @param {string} stepId
+ * @param {WaitStatus} status
+ * @param {{ reason: 'cancel'|'expiry'|'time'|'callback', code: string|null, summary: string,
+ *           tokenHash?: string, lease?: string|null }} result
+ */
+async function finishWait(id, stepId, status, result) {
     if (!stepId || (status !== 'awaiting_callback' && status !== 'awaiting_time')) return null;
     await initDB();
+    const { reason, code, summary } = result;
+    const terminal = reason === 'cancel' ? 'cancelled' : 'error';
     return withTransaction(async client => {
-        const terminal = expired ? 'error' : 'cancelled';
-        const summary = expired ? 'The external callback did not arrive in time.' : 'Wait cancelled.';
         const { rows } = await client.query(
             `UPDATE automation_runs SET status = $4, summary = $5, finished_at = NOW(),
                     error = $6, error_class = $7, outcome_json = NULL, callback_token_hash = NULL,
                     awaiting_step_id = NULL, awaiting_step_expires_at = NULL, wait_retry_at = NULL
               WHERE id = $1 AND status = $2 AND awaiting_step_id = $3
-                AND (NOT $8::boolean OR (status = 'awaiting_callback' AND awaiting_step_expires_at <= clock_timestamp()))
+                AND ($8::text = 'cancel'
+                  OR ($8 = 'expiry' AND status = 'awaiting_callback' AND awaiting_step_expires_at <= clock_timestamp())
+                  OR ($8 = 'time' AND wait_retry_at = $9::timestamptz AND awaiting_step_expires_at <= clock_timestamp())
+                  OR ($8 = 'callback' AND callback_token_hash = $10 AND awaiting_step_expires_at > clock_timestamp()))
               RETURNING *`,
-            [id, status, stepId, terminal, summary, expired ? summary : null, expired ? 'callback_expired' : null, expired]);
+            [id, status, stepId, terminal, summary, code ? summary : null, code, reason, result.lease ?? null, result.tokenHash ?? null]);
         if (!rows.length) return null;
         const tx = makePauseRowStore(client);
         await tx.closeAwaitingStepRow(id, stepId, status, terminal);
@@ -78,4 +111,4 @@ async function closeDurableWait(id, stepId, status, expired = false) {
     });
 }
 
-module.exports = { replaceCallbackToken, liveCallback, claimDueWaits, closeDurableWait };
+module.exports = { replaceCallbackToken, liveCallback, claimDueWaits, closeDurableWait, refuseDurableWait };
