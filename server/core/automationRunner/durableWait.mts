@@ -1,8 +1,9 @@
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { callbackTarget, waitIssue, type WaitConfig, type WaitStatus } from '../automationModel/durableWait.mts';
+import { assertStageDispatch } from './stageDispatch.mts';
 import { resolvePublicBaseUrl } from '../../utils/publicUrl.js';
 
-type Context = {
+type Context = Parameters<typeof assertStageDispatch>[0] & {
     runId?: string;
     tokenVault?: object;
     layerStack?: unknown[];
@@ -68,8 +69,9 @@ export class DurableWaitRequired extends Error {
     }
 }
 
-export function savedWait(step: WaitConfig & { id: string; forEach?: unknown }, ctx: Context, mode: string) {
+export async function savedWait(step: WaitConfig & { id: string; forEach?: unknown }, ctx: Context, mode: string) {
     requireMainFlow(ctx, step);
+    if (mode === 'live') await assertStageDispatch(ctx, step.waitMode === 'callback' ? 'callback' : 'timer');
     const issue = waitIssue(step);
     if (issue) throw new Error(issue);
     const now = Date.now();

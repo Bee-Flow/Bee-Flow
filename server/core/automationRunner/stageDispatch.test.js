@@ -9,6 +9,18 @@ const automation = { id: 'a', projectId: 'p', userId: 'stage-principal:p', organ
 const rights = { enabled: true, allowHttp: true, allowWebhooks: true, connectionIds: ['shared'] };
 const denied = { errorClass: 'stage_identity_scope', retryable: false };
 
+test('a stage resolves no user session, groups or administrator role', async () => {
+    const { resolveUserSession } = require('./sessionResolution');
+    const { resolveRunIdentity, runOrgFor } = require('./runSetup');
+    const lookup = () => assert.fail('service execution has no user account');
+    const session = await resolveUserSession(automation.userId);
+    assert.equal(session, null);
+    assert.equal(runOrgFor(automation, session), automation.organizationId);
+    assert.deepEqual(await resolveRunIdentity({ loadAudience: lookup, loadUserStore: lookup }, automation), {
+        runUserGroupIds: [], runUserOrgRole: null, runUserHomeOrgId: null, runIdentityError: null,
+    });
+});
+
 test('a running service loses access as soon as either the stage or the organisation revokes a connection', async () => {
     let policy = rights;
     let shared = true;

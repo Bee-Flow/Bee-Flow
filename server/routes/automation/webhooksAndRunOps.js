@@ -15,7 +15,7 @@ const { bodyOf } = require('../../core/http/schemaParts');
 const { HttpError } = require('../../core/http/errors');
 // Handoff 5 sharing: what a role may do with an automation and its runs.
 const { makeAutomationAccess, mayReadRun, mayActOnRun, mayStartRun, runControls, roleSatisfies } = require('../../automation/access');
-const { matchesCancelTarget } = require('../../automation/pollJourney.mts');
+const { matchesCancelTarget } = require('../../core/automationModel/pollJourney.mts');
 const { isDurableWait } = require('../../core/automationModel/durableWait.mts');
 const { callbackHash, callbackUrl, mintCallbackToken } = require('../../core/automationRunner/durableWait.mts');
 const { resolvePublicBaseUrl } = require('../../utils/publicUrl');

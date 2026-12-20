@@ -950,7 +950,7 @@ test('the callback delivery credential stays private even when the recipient ech
     assert.equal(token.length, 43);
     assert.equal(headers['X-BeeFlow-Callback-Url'], 'https://bee.example.test/api/automation/waits/private-test/callback');
     assert.deepStrictEqual(receipt.output, { status: 201, ok: true, headers: {}, body: null });
-    assert.throws(() => savedWait(wait, ctx, 'live'), error => error instanceof DurableWaitRequired && error.tokenHash === callbackHash(token));
+    await assert.rejects(savedWait(wait, ctx, 'live'), error => error instanceof DurableWaitRequired && error.tokenHash === callbackHash(token));
     safeFetchImpl = async () => { throw new Error('Echo ' + token); };
     await assert.rejects(execHttpRequest(destination, ctx, state, 'live'), error => !error.message.includes(token));
     assert.ok(!JSON.stringify([ctx, state, receipt, log.mock.calls.map(c => c.arguments)]).includes(token));

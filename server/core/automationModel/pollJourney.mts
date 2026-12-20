@@ -4,10 +4,10 @@
  * bridge's own grant and privacy rules on every leg.
  */
 import { createRequire } from 'node:module';
-import { isDurableWait } from '../core/automationModel/durableWait.mts';
+import { isDurableWait } from './durableWait.mts';
 
 const nodeRequire = createRequire(import.meta.url);
-type Store = Pick<typeof import('../stores/automationStore.js'), 'getAutomation' | 'getRun' | 'getRunsInChain'>;
+type Store = Pick<typeof import('../../stores/automationStore.js'), 'getAutomation' | 'getRun' | 'getRunsInChain'>;
 type Run = NonNullable<Awaited<ReturnType<Store['getRun']>>> & { organizationId?: string | null; output?: unknown };
 type Automation = NonNullable<Awaited<ReturnType<Store['getAutomation']>>>;
 type Owner = { userId: string; organizationId?: string | null };
@@ -20,7 +20,7 @@ export async function inOwnerScope(automation: Automation, owner: Owner): Promis
     if (automation.organizationId || !owner.organizationId) {
         return (automation.organizationId ?? null) === (owner.organizationId ?? null);
     }
-    const users = nodeRequire('../stores/userStore') as typeof import('../stores/userStore.js');
+    const users = nodeRequire('../../stores/userStore') as typeof import('../../stores/userStore.js');
     const user = await users.getUser(owner.userId);
     return user?.organizationId === owner.organizationId;
 }

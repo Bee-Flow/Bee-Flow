@@ -12,7 +12,7 @@
 
 const { copyFor } = require('../copy');
 const { canReadRunData } = require('../../auth/callerRunVisibility');
-const { inOwnerScope, pollJourney } = require('../../automation/pollJourney.mts');
+const { inOwnerScope, pollJourney } = require('../../core/automationModel/pollJourney.mts');
 const log = require('../../telemetry/log');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
 

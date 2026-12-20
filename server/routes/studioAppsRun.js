@@ -35,7 +35,7 @@ const router = express.Router();
 
 require('../stores/studioAppStore');
 const automationStore = require('../stores/automationStore');
-const { pollJourney, inOwnerScope } = require('../automation/pollJourney.mts');
+const { pollJourney, inOwnerScope } = require('../core/automationModel/pollJourney.mts');
 const { canReadRunData } = require('../auth/callerRunVisibility');
 const { logActionUsage } = require('../usecases/studioAppsRunUsage');
 const studioAppDataStore = require('../stores/studioAppDataStore');
