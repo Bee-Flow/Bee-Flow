@@ -191,3 +191,19 @@ test('a cancellation between acquisition and start releases the slot without doi
     assert.strictEqual(memory.stepsByRun.get(run.id).length, 0);
     assert.ok(markerCalls.some(([call, , result]) => call === 'releaseAutomation' && result.lastStatus === 'cancelled'));
 });
+
+test('each running preview keeps its row alive without publishing or claiming a live lease', (t) => {
+    const { startHeartbeat } = require('./runHeartbeat');
+    t.mock.timers.enable({ apis: ['setInterval'] });
+    const recorded = [];
+    const touchRunHeartbeat = async id => { recorded.push(id); };
+    const timer = startHeartbeat({ automationStore: { touchRunHeartbeat } }, {
+        effectiveMode: 'dry_run', run: { id: 'preview' },
+        emitLifecycle: () => assert.fail('preview must not publish heartbeats'),
+        touchRunMarker: () => assert.fail('preview must not claim the live marker'),
+    });
+    t.mock.timers.tick(30_000);
+    clearInterval(timer);
+    t.mock.timers.tick(15_000);
+    assert.deepStrictEqual(recorded, ['preview', 'preview']);
+});

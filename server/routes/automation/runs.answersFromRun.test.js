@@ -148,8 +148,10 @@ test('the body stays strict: an unknown pauses value or a stray key is a 400', a
     assert.strictEqual(calls.length, 0);
 });
 
-test('past values run the draft, with the original typed answers and no real pause or app dispatch', async () => {
+test('past values run the draft, with the original typed answers and no real pause or app dispatch', async (t) => {
+    const mark = t.mock.method(automationStore, 'markImportDryRunOk', async () => true);
     const res = await dryRun(req({ valuesFromRunId: 'src-2' }), makeRes());
+    assert.equal(mark.mock.callCount(), 0);
     assert.equal(res.statusCode, 200, JSON.stringify(res.body));
     const [call] = calls;
     assert.equal(call.mode, 'dry_run');

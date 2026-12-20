@@ -229,17 +229,16 @@ function makeRunMarkerToucher(deps, { claim, automation, cancelController }) {
     return touchRunMarker;
 }
 
-/** The run's 15-second heartbeat timer, or null for a dry run. */
+/** Every active run has a database heartbeat, including previews. */
 function startHeartbeat(deps, { effectiveMode, emitLifecycle, run, touchRunMarker }) {
     const { automationStore } = deps;
-    // Heartbeat (live runs only): keeps the SSE stream warm AND stamps
-    // last_heartbeat_at so the stuck-run reaper sees the run as alive.
-    const heartbeatTimer = (effectiveMode === 'dry_run') ? null : setInterval(() => {
-        emitLifecycle('step.heartbeat', { at: new Date().toISOString() });
+    const heartbeatTimer = setInterval(() => {
         automationStore.touchRunHeartbeat(run.id).catch((e) => bestEffort('core/automationRunner/runHeartbeat:startHeartbeat', e));
+        if (effectiveMode === 'dry_run') return;
+        emitLifecycle('step.heartbeat', { at: new Date().toISOString() });
         touchRunMarker();
     }, 15_000);
-    if (heartbeatTimer?.unref) heartbeatTimer.unref();
+    heartbeatTimer.unref?.();
     return heartbeatTimer;
 }
 

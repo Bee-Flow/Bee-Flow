@@ -92,6 +92,23 @@ test('respond "created": every run route answers 202 with the run id, before the
     }
 }));
 
+test('an imported draft gets credit only when the background dry run has finished', async (t) => {
+    const marked = [];
+    t.mock.method(automationStore, 'markImportDryRunOk', async (id, version) => marked.push([id, version]));
+    t.mock.method(runner, 'executeAutomation', async (_, { onRunCreated }) => {
+        onRunCreated({ id: 'preview' });
+        await held.promise;
+        return { id: 'preview', mode: 'dry_run', status: 'success', version: 3 };
+    });
+    await whileRunnerIsHeld(async () => {
+        const res = await ROUTES[1][1](req({}, { respond: 'created', pauses: 'real' }), makeRes());
+        assert.strictEqual(res.statusCode, 202);
+        assert.deepStrictEqual(marked, []);
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepStrictEqual(marked, [['a1', 3]]);
+});
+
 test('without respond the answer is the finished run and its steps, as before', async () => {
     behaviour = 'fast';
     for (const [name, handler, params] of ROUTES) {

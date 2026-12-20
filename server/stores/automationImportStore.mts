@@ -125,7 +125,11 @@ export function makeAutomationImportStore(db: ImportDb) {
     async function markDryRunOk(automationId: string, version: number): Promise<boolean> {
         await ready();
         const r = await db.query(
-            'UPDATE automation_imports SET dry_run_ok_at = NOW(), dry_run_version = $2 WHERE automation_id = $1 AND cleared_at IS NULL',
+            // A slower, older run must not displace a newer version's result.
+            `UPDATE automation_imports SET dry_run_ok_at = NOW(), dry_run_version = $2
+              WHERE automation_id = $1 AND cleared_at IS NULL
+                AND (dry_run_version IS NULL OR dry_run_version <= $2)
+                AND EXISTS (SELECT 1 FROM automations WHERE id = $1 AND version = $2)`,
             [automationId, version],
         );
         return (r.rowCount ?? 0) > 0;

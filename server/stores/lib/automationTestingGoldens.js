@@ -39,7 +39,57 @@ function rowToGolden(r) {
 }
 
 /**
- * @param {{ query: (sql: string, params?: any[]) => Promise<{ rows: any[], rowCount?: number|null }> }} db
+ * @typedef {{ query: (sql: string, params?: any[]) => Promise<{ rows: any[], rowCount?: number|null }> }} Query
+ * @typedef {ReturnType<typeof rowToGolden>} Entry
+ * @typedef {{ selected: Entry[], claimId: string }} Claim
+ * @typedef {Query & {tx: (fn: (client: Query) => Promise<Claim>) => Promise<Claim>}} GoldenDb
+ */
+
+/**
+ * Lock the parent first. A concurrent request, even for disjoint ids, reads
+ * the first request's reservation after it commits. No lock spans a run.
+ * @param {GoldenDb} db
+ * @param {() => Promise<void>} ready
+ */
+function replayClaims(db, ready) {
+    /** @param {string} automationId @param {(rows: Entry[]) => Entry[]} select */
+    async function reserveGoldenReplay(automationId, select) {
+        await ready();
+        return db.tx(async (client) => {
+            await client.query('SELECT id FROM automations WHERE id = $1 FOR UPDATE', [automationId]);
+            const { rows } = await client.query(
+                'SELECT * FROM automation_golden_runs WHERE automation_id = $1 ORDER BY created_at DESC, id FOR UPDATE',
+                [automationId],
+            );
+            const selected = select(rows.map(rowToGolden));
+            const claimId = newId('replay_');
+            if (selected.length) {
+                await client.query(
+                    `UPDATE automation_golden_runs
+                        SET last_replay_json = $3::json, last_replay_run_id = NULL, last_replay_at = NOW()
+                      WHERE automation_id = $1 AND id = ANY($2::text[])`,
+                    [automationId, selected.map(g => g.id), JSON.stringify({ status: 'running', claimId })],
+                );
+            }
+            return { selected, claimId };
+        });
+    }
+
+    /** @param {string} automationId @param {string} claimId */
+    async function renewGoldenReplay(automationId, claimId) {
+        await ready();
+        const result = await db.query(
+            `UPDATE automation_golden_runs SET last_replay_at = NOW()
+              WHERE automation_id = $1 AND last_replay_json->>'claimId' = $2`,
+            [automationId, claimId],
+        );
+        return !!result.rowCount;
+    }
+    return { reserveGoldenReplay, renewGoldenReplay };
+}
+
+/**
+ * @param {GoldenDb} db
  * @param {() => Promise<void>} ready
  */
 function makeGoldens(db, ready) {
@@ -92,17 +142,19 @@ function makeGoldens(db, ready) {
     }
 
     /** Record a replay's verdict. Nothing but status, summary and errorCode is kept. */
-    /** @param {string} goldenId @param {{ status: string, summary?: unknown, replayRunId?: string | null, errorCode?: string | null }} verdict */
-    async function setGoldenReplay(goldenId, { status, summary = null, replayRunId = null, errorCode = null }) {
-        await q(
+    /** @param {string} goldenId @param {{ status: string, summary?: unknown, replayRunId?: string | null, errorCode?: string | null }} verdict @param {string|null} [claimId] */
+    async function setGoldenReplay(goldenId, { status, summary = null, replayRunId = null, errorCode = null }, claimId = null) {
+        // A worker whose lease expired cannot overwrite its replacement's verdict.
+        const r = await q(
             `UPDATE automation_golden_runs
                 SET last_replay_json = $2::json, last_replay_run_id = $3, last_replay_at = NOW()
-              WHERE id = $1`,
-            [goldenId, JSON.stringify({ status, summary: summary ?? null, errorCode: errorCode ?? null }), replayRunId ?? null],
+              WHERE id = $1 AND (last_replay_json->>'claimId') IS NOT DISTINCT FROM $4::text`,
+            [goldenId, JSON.stringify({ status, summary, errorCode }), replayRunId, claimId],
         );
+        return !!r.rowCount;
     }
 
-    return { createGolden, getGolden, getGoldenByRun, listGoldens, countGoldens, deleteGoldenByRun, setGoldenReplay };
+    return { createGolden, getGolden, getGoldenByRun, listGoldens, countGoldens, deleteGoldenByRun, setGoldenReplay, ...replayClaims(db, ready) };
 }
 
 module.exports = { makeGoldens, rowToGolden };

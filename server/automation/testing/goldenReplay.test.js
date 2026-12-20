@@ -186,3 +186,38 @@ test('the stale window comes from the environment; 0 never expires', () => {
         delete process.env.AUTOMATION_GOLDEN_REPLAY_STALE_MS;
     }
 });
+
+test('replays declared form answers only, including a form with no reusable answers', async () => {
+    const { answersFromJourney } = require('./formAnswers');
+    for (const includeName of [true, false]) {
+        const deps = makeDeps({ answersFromJourney });
+        const form = { fields: [
+            { name: 'name', label: 'Name', type: 'text' },
+            { name: 'upload', label: 'File', type: 'file' },
+            { name: 'choice', label: 'Pick', type: 'app_pick' },
+        ] };
+        deps.store.getVersionDefinition = async () => ({
+            trigger: { id: 'trig1', kind: 'manual' },
+            triggers: [{ id: 'trig2', kind: 'form', form }],
+            steps: [{ id: 'p1', type: 'form_page', form }],
+        });
+        const allowed = includeName ? { name: 'sample' } : {};
+        const raw = { ...allowed, upload: { kind: 'form_upload', fileId: 'old' }, choice: { id: 's1' }, extra: 7 };
+        deps.store.getRun = async () => ({ ...goldenRun, triggerPayload: raw });
+        deps.store.getRunStepsForChain = async () => [{ stepId: 'p1', status: 'success', output: raw }];
+        await replayGoldens({ automation, goldens: [golden('g1')], userId: 'u1' }, deps);
+        const opts = calls.exec.at(-1);
+        assert.deepStrictEqual(opts.triggerPayload, allowed);
+        assert.deepStrictEqual(opts.harness.formAnswers.pages, { p1: allowed });
+    }
+});
+
+test('a replaced batch never starts another dry run or updates the replacement', async () => {
+    const deps = makeDeps();
+    deps.testingStore.renewGoldenReplay = async () => false;
+    const input = { automation, goldens: [golden('g1')], userId: 'u1', claimId: 'previous' };
+    const [result] = await replayGoldens(input, deps);
+    assert.equal(result.status, 'interrupted');
+    assert.deepEqual(calls.exec, []);
+    assert.deepEqual(written, []);
+});

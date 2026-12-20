@@ -104,6 +104,9 @@ test('the gate: open checklist, then the dry run of this version, then live for 
     assert.strictEqual((await importGateRefusal(a))?.code, 'import.windmill.dry_run_required');
 
     await noteDryRun(a, { status: 'success', mode: 'dry_run', version: a.version });
+    // Another worker finishes an older preview after the current one.
+    assert.equal(await automationStore.markImportDryRunOk(automationId, a.version - 1), false);
+    assert.equal((await automationStore.getImportForAutomation(automationId)).dryRunVersion, a.version);
     assert.strictEqual(await importGateRefusal(a), null);
 
     // An edit after the dry run asks for a new one.

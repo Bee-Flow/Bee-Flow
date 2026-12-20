@@ -19,7 +19,7 @@
 
 'use strict';
 
-const { pool, exec } = require('../db');
+const { pool, exec, withTransaction } = require('../db');
 const { makeStoreInit } = require('./lib/storeInit');
 const log = require('../telemetry/log');
 const { DDL } = require('./lib/automationTestingSchema');
@@ -28,7 +28,7 @@ const { makeGoldens } = require('./lib/automationTestingGoldens');
 const { makeScenarios } = require('./lib/automationTestingScenarios');
 
 /**
- * @param {{ query: (sql: string, params?: any[]) => Promise<{ rows: any[], rowCount?: number|null }> }} db
+ * @param {import('./lib/automationTestingGoldens').GoldenDb} db
  * @param {{ ready?: () => Promise<void> }} [opts]
  */
 function makeAutomationTestingStore(db, { ready = async () => {} } = {}) {
@@ -51,6 +51,7 @@ async function _initDB() {
 
 const defaultStore = makeAutomationTestingStore({
     query: (sql, params) => pool.query(sql, params),
+    tx: withTransaction,
 }, { ready: initDB });
 
 module.exports = { initDB, DDL, makeAutomationTestingStore, ...defaultStore };

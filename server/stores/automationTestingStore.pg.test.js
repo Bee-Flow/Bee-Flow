@@ -222,3 +222,32 @@ test('deleting the automation cascades every table', async () => {
         assert.strictEqual(Number((await pg.query(`SELECT COUNT(*)::int AS n FROM ${t} WHERE automation_id = 'a2'`)).rows[0].n), 0, t);
     }
 });
+
+test('one claim covers the automation, even with disjoint selections, and fences a stale writer', async () => {
+    const { anyRunning } = require('../automation/testing/goldenReplay');
+    const ids = await Promise.all(['r1', 'r2'].map(async runId =>
+        (await store.createGolden({ automationId: 'a1', runId })).id));
+    const reserve = id => store.reserveGoldenReplay('a1', all => {
+        if (anyRunning(all)) throw new Error('in progress');
+        return all.filter(g => g.id === id);
+    });
+    try {
+        const results = await Promise.allSettled(ids.map(reserve));
+        const active = results.filter(r => r.status === 'fulfilled');
+        assert.equal(active.length, 1);
+        assert.match(results.find(r => r.status === 'rejected').reason.message, /in progress/);
+        const { selected: [g], claimId } = active[0].value;
+        assert.ok(await store.renewGoldenReplay('a1', claimId));
+        await pg.query("UPDATE automation_golden_runs SET last_replay_at = NOW() - INTERVAL '1 year' WHERE id = $1", [g.id]);
+        const replacement = await reserve(g.id);
+        assert.notEqual(replacement.claimId, claimId);
+        assert.equal(await store.renewGoldenReplay('a1', claimId), false);
+        assert.equal(await store.setGoldenReplay(g.id, { status: 'error' }, claimId), false);
+        assert.equal((await store.getGolden('a1', g.id)).lastReplay.status, 'running');
+        assert.ok(await store.setGoldenReplay(g.id, { status: 'same' }, replacement.claimId));
+        assert.equal(await store.setGoldenReplay(g.id, { status: 'error' }, claimId), false);
+        assert.equal((await store.getGolden('a1', g.id)).lastReplay.status, 'same');
+    } finally {
+        await Promise.all(['r1', 'r2'].map(runId => store.deleteGoldenByRun(runId)));
+    }
+});

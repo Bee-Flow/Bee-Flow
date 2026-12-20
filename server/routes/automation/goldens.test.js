@@ -41,6 +41,11 @@ const fakeStore = {
     getLatestRunInChain: async (id) => (LATEST[id] || RUNS[id] || null),
 };
 const fakeTesting = {
+    reserveGoldenReplay: async (aid, select) => {
+        const selected = select(await fakeTesting.listGoldens(aid));
+        for (const g of selected) await fakeTesting.setGoldenReplay(g.id, { status: 'running' });
+        return { selected, claimId: 'batch' };
+    },
     listGoldens: async (aid) => goldens.filter(g => g.automationId === aid),
     countGoldens: async (aid) => goldens.filter(g => g.automationId === aid).length,
     getGoldenByRun: async (runId) => goldens.find(g => g.runId === runId) || null,

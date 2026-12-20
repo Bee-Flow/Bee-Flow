@@ -48,6 +48,9 @@ async function runDry(req, res, a, userId, webhook) {
     if (entered.error) return res.status(400).json({ error: entered.error });
     const triggerPayload = req.body.triggerPayload ?? fromRun?.triggerPayload ?? (webhook ? {} : null);
     const pausesRequested = req.body.pauses === 'real';
+    // The response can be sent at creation or at the cap. Tie the gate to
+    // the runner promise so the saved version still gets credit on completion.
+    const usesRecordedValues = !!req.body.valuesFromRunId;
     const outcome = await startCapped((onRunCreated) => runner.executeAutomation(a, {
         triggerKind: webhook ? 'webhook' : 'dry_run', triggerPayload, mode: 'dry_run',
         ...(webhook ? { triggerHeaders: { content_type: 'application/json' } } : {}),
@@ -55,10 +58,11 @@ async function runDry(req, res, a, userId, webhook) {
         pausesRequested, startRequestId: req.body.startRequestId,
         ...(pausesRequested ? { origin: 'builder' } : {}),
         ...(fromRun ? { harness: fromRun.harness } : {}),
+    }).then(async (run) => {
+        if (!usesRecordedValues) await require('../../automation/importGate.mts').noteDryRun(a, run, automationStore);
+        return run;
     }), { respond: req.body.respond, label: 'automation/dry-run' });
     if (outcome.kind === 'pending') return res.status(202).json(pendingRunBody(outcome.runId));
-    // An imported draft remembers a clean dry run of this version (its activation gate reads it).
-    if (!req.body.valuesFromRunId) await require('../../automation/importGate.mts').noteDryRun(a, outcome.run, automationStore);
     const steps = await automationStore.getRunSteps(outcome.run.id);
     // The payload the run entered with (a pinned trigger sample included).
     const warnings = dryRunWarnings({ steps, definition: a.definition, trigger: entered.trigger, triggerPayload: outcome.run.triggerPayload ?? triggerPayload });
