@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { useTranslation } from '@/hooks/useTranslation';
+import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import WebhookPanel from '../WebhookPanel';
 import { Choice, FieldGrid, ReadOnlyFieldset, SELECT, useDebouncedSave, withDefinition } from './settingsUi';
 import type { SaveFn, SettingsAutomation } from './settingsUi';
@@ -25,7 +25,19 @@ function readRunPolicy(a: SettingsAutomation | null | undefined): RunPolicy {
     return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as RunPolicy : {};
 }
 
-/** Clamp a typed duration into the server's 1..60 range; empty = no limit. */
+/** Match runDeadline.js and shared.js, including older automation-specific timeouts. */
+function durationText(input: string, row: SettingsAutomation | null, t: TranslateFn) {
+    const ms = row?.runTimeoutMs;
+    const fallback = typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? Math.min(ms, 3_600_000) : 300_000;
+    const override = parseDuration(input);
+    const budget = override ? override * 60_000 : fallback;
+    const time = budget % 60_000 === 0
+        ? t('automation_edits.duration_min', '{count} min', { count: budget / 60_000 })
+        : t('automation_edits.duration_sec', '{count} s', { count: budget / 1000 });
+    return t('automation_edits.work_budget', 'Work time limit: {time}.', { time });
+}
+
+/** Clamp a typed duration into the server's 1..60 range; empty uses the default. */
 export function parseDuration(value: string): number | null {
     if (!value.trim()) return null;
     const n = Math.trunc(Number(value));
@@ -116,14 +128,18 @@ export default function AdvancedSection({ automation, onSave, defaultOpen = fals
                                 type="number"
                                 min={1}
                                 max={60}
-                                placeholder={t('automations.settings.no_limit', 'No limit')}
-                                className={`${SELECT} w-24`}
+                                placeholder={t('automation_edits.use_default', 'Use default')}
+                                aria-describedby="automation-duration-hint"
+                                className={`${SELECT} w-32`}
                                 value={duration}
                                 onChange={(e) => { setDuration(e.target.value); durationSave.schedule(e.target.value); }}
                                 onBlur={durationSave.flush}
                             />
                             <span>{t('automations.settings.minutes', 'minutes')}</span>
-                            <span className="text-[var(--text-tertiary)]">{t('automations.settings.max_duration_hint', 'waiting for people does not count')}</span>
+                            <span id="automation-duration-hint" className="text-[var(--text-tertiary)]">
+                                {durationText(duration, automation, t)}{' '}
+                                <span>{t('automations.settings.max_duration_hint', 'waiting for people does not count')}</span>
+                            </span>
                         </div>
 
                         <span className="pt-1 font-medium">{t('automations.settings.concurrency', 'Run at the same time')}</span>

@@ -33,6 +33,21 @@ describe('Settings › Advanced', () => {
         expect(screen.queryByText('If a step fails')).toBeNull();
     });
 
+    it.each([
+        [null, null, '5 min'],
+        [90_000, null, '90 s'],
+        [900_000, null, '15 min'],
+        [7_200_000, null, '60 min'],
+        [900_000, 3, '3 min'],
+    ])('shows the work budget for a row timeout of %s ms and a policy of %s min', (runTimeoutMs, maxDurationMin, budget) => {
+        hook.current = webhookCtl();
+        const row = { ...automation, runTimeoutMs, definition: { runPolicy: { maxDurationMin } } };
+        render(<AdvancedSection automation={row} onSave={vi.fn()} defaultOpen />);
+        const duration = screen.getByLabelText('Maximum duration');
+        expect(duration).toHaveAttribute('placeholder', 'Use default');
+        expect(duration).toHaveAccessibleDescription(expect.stringContaining(`Work time limit: ${budget}.`));
+    });
+
     it('saves the run policy by itself, keeping the rest of the definition', async () => {
         hook.current = webhookCtl();
         const user = userEvent.setup();

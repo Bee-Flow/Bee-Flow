@@ -9,4 +9,8 @@ module.exports = {
     "automation_edits.execute_title": "Run these actions for real?",
     "automation_edits.step_tip": "Run this step. Sending messages or writing data requires confirmation.",
     "automation_edits.up_to_tip": "Run up to this step. Sending messages or writing data requires confirmation. Shortcut R",
+    "automation_edits.duration_min": "{count} min",
+    "automation_edits.duration_sec": "{count} s",
+    "automation_edits.work_budget": "Work time limit: {time}.",
+    "automation_edits.use_default": "Use default",
 };
