@@ -1,7 +1,7 @@
 // @typecheck strict
 'use strict';
 
-const { settingValue } = require('../config/serverSettings/current.mts');
+const { settingValue } = require('./serverSettings/current.mts');
 
 const configured = Number.parseInt(settingValue('AUTOMATION_RUN_RETENTION_DAYS') ?? '', 10);
 const RETENTION_DAYS = Number.isFinite(configured) ? configured : 90;

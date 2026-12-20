@@ -2,7 +2,7 @@
 'use strict';
 
 const { HttpError } = require('../../shared/httpErrors');
-const { MAX_QUEUED_RUNS } = require('../../core/automationRunner/runPolicy');
+const MAX_QUEUED_RUNS = 100;
 const { initDB, withTransaction, pool } = require('./core');
 const { settingsSql } = require('./runPolicySql');
 
@@ -77,4 +77,4 @@ async function startWithinCapacity({ automationId, userId, runId, capacity, requ
     });
 }
 
-module.exports = { requireQueueSpace, startWithinCapacity };
+module.exports = { requireQueueSpace, startWithinCapacity, MAX_QUEUED_RUNS };

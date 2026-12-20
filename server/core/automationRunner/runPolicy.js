@@ -58,7 +58,6 @@ const DURATION_MIN = 1;
 const DURATION_MAX = 60;
 const CONCURRENCY = Object.freeze(['serial', 'parallel']);
 const MAX_CONCURRENT_RUNS = 100;
-const MAX_QUEUED_RUNS = 100;
 const CONNECTIONS = Object.freeze(['owner', 'caller']);
 const RETENTION_MIN = 7;
 const RETENTION_MAX = 365;
@@ -226,7 +225,7 @@ function runTimeoutMsFor(policy) {
 }
 
 module.exports = {
-    DEFAULT_RUN_POLICY, MAX_CONCURRENT_RUNS, MAX_QUEUED_RUNS,
+    DEFAULT_RUN_POLICY, MAX_CONCURRENT_RUNS,
     RETRY_MAX, RETRY_BACKOFF_MAX_MS, RETRY_THEN, DURATION_MIN, DURATION_MAX, CONCURRENCY, CONNECTIONS, RETENTION_MIN, RETENTION_MAX,
     sanitizeRunPolicy,
     withSanitizedRunPolicy,

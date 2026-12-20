@@ -343,7 +343,7 @@ test('ten independent database clients admit the oldest three runs, release on p
 test('a full bounded queue refuses new starts before consuming their event', { skip: !enabled }, async t => {
     const s = await stream(t);
     const capacity = 1;
-    const { MAX_QUEUED_RUNS } = require('../core/automationRunner/runPolicy');
+    const { MAX_QUEUED_RUNS } = require('./automationStore/runCapacity');
     await db.query(
         `INSERT INTO automation_runs (id, automation_id, user_id, trigger_kind, version, status, root_run_id)
          SELECT $1 || '-' || n, $1, $2, 'manual', 1, 'queued', $1 || '-' || n

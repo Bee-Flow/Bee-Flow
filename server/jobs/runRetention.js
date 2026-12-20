@@ -24,7 +24,7 @@
  * does not depend on the platform's.
  */
 
-const { RETENTION_DAYS } = require('../automation/runRetention');
+const { RETENTION_DAYS } = require('../config/automationRetention');
 const automationStore = require('../stores/automationStore');
 const { recordJobRun } = require('../telemetry/metrics');
 const log = require('../telemetry/log');

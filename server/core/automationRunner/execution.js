@@ -152,6 +152,16 @@ function acquireRunMarker(automationId, triggerKind, opts) {
     return heartbeat.acquireRunMarker(RUN_DEPS, automationId, triggerKind, opts);
 }
 
+async function announceRun(run, onRunCreated) {
+    // The public form needs the new run id before execution can pause.
+    // Its session bookkeeping must not take a run down with it.
+    if (typeof onRunCreated === 'function') {
+        try { await onRunCreated(run); } catch (e) {
+            log.warn(`[automationRunner] onRunCreated hook failed for run ${run.id}: ${/** @type {Error} */ (e).message}`);
+        }
+    }
+}
+
 async function executeAutomation(automation, /** @type {ExecuteOptions} */ { triggerKind = 'manual', triggerPayload = null, triggerHeaders = null, mode = 'live', handoff = null, formLease = null, eventLease = null, webhookAdmission = null, parentRunId = null, rootRunId = null, onRunCreated = null, onRunFinished = null, onDryRunStep, replayState = null, replayGaps = null, checkpoint = null, liveStepIds = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, loopVars = null, stepRecord = null, schedule = null, isTest = false, startRequestId = null, startedByUserId = null, callerAgentId = null, callerConversationId = null, lockedConnectionsMode = null, harness = null, partial = null, origin = null, pausesRequested = false, profileOverride = null, markerClaimed = false } = {}) {
     const startedAt = Date.now();
     // ── Live or working copy (handoff 5) ── decided once, here, for every
@@ -176,12 +186,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     const missingStarter = refusesMissingStarter(runPolicy, triggerKind, startedByUserId, lockedConnectionsMode);
 
 
-    // First-run confirmation gate removed by product decision — every run
-    // executes in the requested mode. Local vars kept (always false) so the
-    // surrounding code paths that reference them stay readable; they'll be
-    // dead-code-eliminated by any future cleanup pass.
     const effectiveMode = mode;
-    const firstRunNeedsConfirm = false;
 
     // ── The trigger's pinned sample (BFSF-408/409/434) ────────────────────
     // Resolved HERE — before createRun, before runState, before the Privacy
@@ -210,7 +215,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
         automationId: automation.id,
         version: automation.version,
         userId: automation.userId,
-        triggerKind: firstRunNeedsConfirm ? 'first_run_confirm' : triggerKind,
+        triggerKind,
         triggerPayload,
         mode: effectiveMode,
         parentRunId,
@@ -234,18 +239,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     });
     if (!run) throw new HttpError(409, 'run_changed', 'This wait has ended or the automation changed. Reload the run.');
 
-    // The run row EXISTS now — which is a different moment from "this call
-    // returned", and the only moment a caller can act on while the run is still
-    // going. The public form uses it to point the visitor's session at the leg
-    // doing the work; without it the session only learns the run id once the
-    // run has already paused or finished, so the poll could never report
-    // progress. Best-effort by construction: a caller's bookkeeping must not
-    // take a run down with it.
-    if (typeof onRunCreated === 'function') {
-        try { await onRunCreated(run); } catch (e) {
-            log.warn(`[automationRunner] onRunCreated hook failed for run ${run.id}: ${/** @type {Error} */ (e).message}`);
-        }
-    }
+    await announceRun(run, onRunCreated);
 
     const emitLifecycle = heartbeat.makeLifecycleEmitter({ run, automation, effectiveMode, startedByUserId });
 
@@ -351,7 +345,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     });
 
     return finalizeRun(RUN_DEPS, {
-        automation, run, ctx, runState, tokenVault, startedAt, firstRunNeedsConfirm, outcome,
+        automation, run, ctx, runState, tokenVault, startedAt, firstRunNeedsConfirm: false, outcome,
         claim, triggerKind, effectiveMode, testRun, onRunFinished, emitLifecycle,
     });
 }
