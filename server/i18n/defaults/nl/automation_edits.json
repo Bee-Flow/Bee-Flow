@@ -8,7 +8,7 @@
         "automation_edits.execute_live": "Deze stappen kunnen echt berichten versturen of gegevens schrijven: {steps}.",
         "automation_edits.execute_title": "Deze acties echt uitvoeren?",
         "automation_edits.step_tip": "Voer deze stap uit. Berichten versturen of gegevens schrijven vereist bevestiging.",
-        "automation_edits.up_to_tip": "Voer uit tot en met deze stap. Berichten versturen of gegevens schrijven vereist bevestiging. Sneltoets R",
+        "automation_edits.up_to_tip": "Voer uit tot en met deze stap. Vastgezette stappen gebruiken hun opgeslagen uitvoer. Bevestig voordat je berichten verstuurt of gegevens schrijft. Sneltoets R",
         "automation_edits.work_budget": "Maximale werktijd: {time}.",
         "automation_edits.use_default": "Standaard",
         "automation_edits.flowlet_save": "Sla de automatisering op voordat je een flowlet bewerkt.",

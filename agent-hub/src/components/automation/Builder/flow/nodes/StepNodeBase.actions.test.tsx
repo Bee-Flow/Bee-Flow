@@ -132,6 +132,7 @@ describe('StepNodeBase — the play button runs UP TO this step', () => {
         renderNode({ onExecuteStep: vi.fn() });
         expect(screen.getByLabelText('Execute step').title).toMatch(/up to here/i);
         expect(screen.getByLabelText('Execute step').title).toMatch(/pinned/i);
+        expect(screen.getByLabelText('Execute step').title).toMatch(/confirm before/i);
     });
 
     it('is disabled while a full run is in flight', () => {
