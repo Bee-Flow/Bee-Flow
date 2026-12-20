@@ -8,6 +8,7 @@ import { acknowledgeCallerNotice, fetchCallerNotice } from '@/api/queries/automa
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { runStartRefusal } from '@/api/queries/automation/runAccess';
 import { runOutcomeToast, toastStepLabel } from './runs/runOutcomeToast';
+import { executeReviewed } from './runs/stepConfirmation';
 import { runPhase } from './runs/runPhase';
 import { formSessionFor, isBareForm, isPrimary, stepStart, triggerById, triggerInput, type ExecuteRequest } from './runs/stepStart';
 import type { BuilderTab } from './useBuilderTabUrl';
@@ -15,9 +16,9 @@ import type { Dispatch, SetStateAction } from 'react';
 import type useAutomationApi from '@/hooks/useAutomationApi';
 import type { RunStartBody, RunStartReply } from '@/hooks/useAutomationApi';
 import type useAutomationBuilderStream from '@/hooks/useAutomationBuilderStream';
-import type { ExecuteStepResult, SideEffectStep } from '@/hooks/automationBuilder/useRunControls';
+import type { ExecuteStepResult } from '@/hooks/automationBuilder/useRunControls';
 import type useConfirm from '../../shared/useConfirm';
-import type { FlowDefinition, FlowStep } from './flow/types';
+import type { FlowDefinition } from './flow/types';
 import type { FormRunMode, FormRunStart, FormRunStartResult, FormTestSession } from './formRunContract';
 
 type Stream = ReturnType<typeof useAutomationBuilderStream>;
@@ -55,15 +56,6 @@ type ToastRun = Parameters<typeof runOutcomeToast>[1];
 /** A trigger id from a handler argument: the hotkey hands over nothing, the split button a click event. */
 function triggerIdArg(arg: unknown): string | null {
     return typeof arg === 'string' && arg ? arg : null;
-}
-
-/** The steps a 409 side_effects_need_confirm names, by the labels on the canvas. */
-function sideEffectNames(def: FlowDefinition | null | undefined, steps: SideEffectStep[]): string {
-    const graph = [def?.trigger, ...(def?.triggers || []), ...(def?.steps || [])].filter(Boolean) as FlowStep[];
-    return steps.map((s) => {
-        const onCanvas = graph.find(g => g.id === s.stepId);
-        return String(onCanvas?.label || s.label || s.tool || s.stepId);
-    }).join(', ');
 }
 
 function confirmLive(confirm: Confirm, t: TranslateFn) {
@@ -132,45 +124,11 @@ function resolveTrigger(def: FlowDefinition | null, id: string | null, t: Transl
     return tr;
 }
 
-type Confirmation = Extract<ExecuteStepResult, { kind: 'needs_confirm' }>;
-
-function confirmExecution(confirm: Confirm, t: TranslateFn, def: FlowDefinition | null, plan: Confirmation) {
-    const live = t('automation_edits.execute_live', 'These steps may send messages or write data for real: {steps}.', { steps: sideEffectNames(def, plan.steps) });
-    const simulated = plan.simulated.length
-        ? t('automation_edits.simulated', 'Simulated steps include {steps}.', { steps: sideEffectNames(def, plan.simulated.map(stepId => ({ stepId }))) })
-        : '';
-    return confirm({
-        title: t('automation_edits.execute_title', 'Run these actions for real?'),
-        description: [live, simulated].filter(Boolean).join(' '),
-        confirmLabel: t('automation_testing.execute_confirm.confirm', 'Run them'),
-        destructive: true,
-    });
-}
-
 function savedStepOptions(saved: Awaited<ReturnType<NonNullable<UseBuilderRunsOptions['flushDraft']>>>) {
     return {
         ...(saved?.id ? { automationId: saved.id } : {}),
         ...(saved?.draftRevision ? { expectedRevision: saved.draftRevision } : {}),
     };
-}
-
-async function executeReviewed(
-    execute: (planToken?: string) => Promise<ExecuteStepResult>,
-    def: FlowDefinition | null,
-    confirm: Confirm,
-    t: TranslateFn,
-) {
-    const first = await execute();
-    if (first?.kind !== 'needs_confirm') return first;
-    if (!first.planToken || !first.steps.length) {
-        throw new Error(t('automation_edits.no_plan', 'The execution plan is unavailable. Nothing was started.'));
-    }
-    if (!await confirmExecution(confirm, t, def, first)) return first;
-    const second = await execute(first.planToken);
-    if (second?.kind === 'needs_confirm') {
-        throw new Error(t('automation_edits.plan_changed', 'The execution plan changed. Review it again before running.'));
-    }
-    return second;
 }
 
 /**
