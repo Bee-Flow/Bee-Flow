@@ -862,6 +862,16 @@ declare namespace DbRow {
         nonce: string;
         seen_at: Date;
     }
+    /** Row of `automation_webhook_tests`. */
+    interface AutomationWebhookTests {
+        created_by: string;
+        draft_revision: string;
+        expires_at: Date;
+        id: string;
+        parent_fingerprint: string;
+        secret: string;
+        webhook_id: string;
+    }
     /** Row of `automation_webhooks`. */
     interface AutomationWebhooks {
         allow_methods: string;

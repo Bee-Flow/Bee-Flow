@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2259 operations. */
+/** 2264 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -1259,6 +1259,16 @@ export interface ApiOperations {
         title: string;
         triggerType?: string;
     }>;
+    'GET /api/automation/_ownership/dependencies': Op<NoParams, {
+        ownerId?: string;
+        page?: number;
+        q?: string;
+    }>;
+    'GET /api/automation/_ownership/preflight': Op<NoParams, {
+        automationId: string;
+        expectedSharesRevision?: string;
+        userId: string;
+    }>;
     'GET /api/automation/_runs/active': Op;
     'GET /api/automation/_runs/facets': Op<NoParams, {
         automationId?: string;
@@ -1604,6 +1614,10 @@ export interface ApiOperations {
         workspace: string;
     }>;
     'POST /api/automation/import/windmill/upload': Op<NoParams, UndeclaredQuery, {
+        mode: 'preview' | 'commit';
+        select?: string;
+    }>;
+    'POST /api/automation/import/workflows/upload': Op<NoParams, UndeclaredQuery, {
         mode: 'preview' | 'commit';
         select?: string;
     }>;
@@ -1954,6 +1968,7 @@ export interface ApiOperations {
     }>;
     'DELETE /api/automation/{id}/test-cases/{caseId}': Op<{ id: string | number; caseId: string | number }>;
     'POST /api/automation/{id}/transfer-owner': Op<{ id: string | number }, UndeclaredQuery, {
+        expectedRevision?: string;
         expectedSharesRevision?: string;
         userId: string;
     }>;
@@ -1982,6 +1997,10 @@ export interface ApiOperations {
         startRequestId?: string;
         triggerPayload?: Record<string, unknown> | Array<unknown>;
     }>;
+    'POST /api/automation/{id}/webhook/{slug}/test-address': Op<{ id: string | number; slug: string | number }, UndeclaredQuery, {
+        expectedRevision?: string;
+    }>;
+    'DELETE /api/automation/{id}/webhook/{slug}/test-address/{testId}': Op<{ id: string | number; slug: string | number; testId: string | number }>;
     'GET /api/automation/{id}/webhooks': Op<{ id: string | number }>;
     'GET /api/billing/offered-plans': Op;
     'GET /api/billing/public-plans': Op;

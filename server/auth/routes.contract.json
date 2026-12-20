@@ -83,6 +83,9 @@
     "DELETE /api/automation/:id/webhook/:slug": {
       "gate": "auth"
     },
+    "DELETE /api/automation/:id/webhook/:slug/test-address/:testId": {
+      "gate": "auth"
+    },
     "DELETE /api/automation/folders/:folderId": {
       "gate": "auth"
     },
@@ -1210,6 +1213,12 @@
       "gate": "auth"
     },
     "GET /api/automation/:id/webhooks": {
+      "gate": "auth"
+    },
+    "GET /api/automation/_ownership/dependencies": {
+      "gate": "auth"
+    },
+    "GET /api/automation/_ownership/preflight": {
       "gate": "auth"
     },
     "GET /api/automation/_runs/active": {
@@ -5561,6 +5570,9 @@
     "POST /api/automation/:id/webhook/:slug/test": {
       "gate": "auth"
     },
+    "POST /api/automation/:id/webhook/:slug/test-address": {
+      "gate": "auth"
+    },
     "POST /api/automation/_schedule/preview": {
       "gate": "auth"
     },
@@ -5719,6 +5731,9 @@
       "gate": "auth"
     },
     "POST /api/automation/import/windmill/upload": {
+      "gate": "auth"
+    },
+    "POST /api/automation/import/workflows/upload": {
       "gate": "auth"
     },
     "POST /api/automation/runs/:id/approve": {

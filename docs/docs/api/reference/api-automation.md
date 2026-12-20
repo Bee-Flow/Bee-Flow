@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/automation`
 
-175 routes, 107 with a request schema. Back to the [endpoint reference](../reference.md).
+180 routes, 111 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -680,6 +680,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `expectedSharesRevision` | string |  | pattern `^[a-f0-9]{64}$` |
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 | `userId` | string | yes | min length 1 |
 
 ### `GET /api/automation/:id/usage`
@@ -774,11 +775,53 @@ No request schema.
 | `pauses` | `"real"` |  |  |
 | `triggerPayload` | object or array of any |  |  |
 
+### `POST /api/automation/:id/webhook/:slug/test-address`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
+
+### `DELETE /api/automation/:id/webhook/:slug/test-address/:testId`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
+
+No request schema.
+
 ### `GET /api/automation/:id/webhooks`
 
 **Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
+
+## `_ownership`
+
+### `GET /api/automation/_ownership/dependencies`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `ownerId` | string |  | min length 1; max length 200 |
+| `q` | string |  | max length 120 |
+| `page` | integer |  | min 0; max 100000 |
+
+### `GET /api/automation/_ownership/preflight`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `automationId` | string | yes | min length 1; max length 200 |
+| `userId` | string | yes | min length 1; max length 200 |
+| `expectedSharesRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 
 ## `_runs`
 
@@ -1600,6 +1643,17 @@ No request schema.
 |-------|------|:--------:|-------|
 | `mode` | one of `"preview"`, `"commit"` | yes |  |
 | `select` | string |  | max length 500000 |
+
+### `POST /api/automation/import/workflows/upload`
+
+**Access:** Signed-in user · Licence feature `automations` · Licence feature `automation_import` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `uploadGuardMiddleware`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `mode` | one of `"preview"`, `"commit"` | yes |  |
+| `select` | string |  | max length 2000 |
 
 ## `runs`
 

@@ -108,7 +108,8 @@ test('header tokens expire and can be superseded, revoked, or invalidated by a p
     await database.pg.query('UPDATE automation_webhook_tests SET expires_at = NOW() WHERE id = $1', [d.id]);
     assert.equal((await deliver(d.id, token(d.secret))).status, 401);
     await webhooks.pruneWebhookNonces();
-    assert.equal((await database.pg.query('SELECT 1 FROM automation_webhook_tests WHERE id = $1', [d.id])).rows.length, 0);
+    const remaining = await database.pg.query('SELECT id FROM automation_webhook_tests WHERE id = $1', [d.id]);
+    assert.deepEqual(remaining.rows, []);
     const e = await issue();
     assert.equal((await deliver(e.id, signed(e.secret))).status, 401);
     assert.equal((await deliver(e.id, token(e.secret))).status, 202);
