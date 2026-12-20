@@ -28,7 +28,13 @@ let header = null;
 let settings = null;
 vi.mock('./BuilderHeader', () => ({ default: (p) => { header = p; return null; } }));
 vi.mock('./BuildTab', () => ({ default: (p) => { buildTab = p; header = p.headerProps; return null; } }));
-vi.mock('./SettingsTab', () => ({ default: (p) => { settings = p; return null; } }));
+vi.mock('./SettingsTab', async () => {
+    const { useQueuedSave } = await import('./settings/settingsUi');
+    return { default: function Settings(p) {
+        settings = { ...p, onSave: useQueuedSave(p.onSave, p.automation?.definition) };
+        return null;
+    } };
+});
 
 import { queryWrapper } from '@/test/queryWrapper';
 import { authFetch } from '@/utils/helpers';
@@ -176,6 +182,55 @@ describe('BuilderShell — state races', () => {
         expect(buildTab.state.dryRun?.status).not.toBe('running');
         expect(buildTab.fatalError).toBe('Network down');
         expect(authFetch.mock.calls.some(([url]) => url === '/api/automation/_runs/active')).toBe(false);
+    });
+
+    it('keeps both settings and the next canvas edit when the first PUT is delayed', async () => {
+        await mountShell();
+        act(() => { header.onTabChange('settings'); });
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        const send = authFetch.getMockImplementation();
+        authFetch.mockImplementation(async (url, opts) => {
+            const response = await send(url, opts);
+            if (opts?.method === 'PUT' && putCount() === 1) await gate;
+            return response;
+        });
+
+        const change = patch => {
+            const def = settings.automation.definition;
+            return settings.onSave({ definition: { ...def, runPolicy: { ...def.runPolicy, ...patch } } });
+        };
+        let first, second;
+        await act(async () => { first = change({ retry: { max: 3 } }); });
+        expect(putCount()).toBe(1);
+        await act(async () => { second = change({ retentionDays: 7 }); });
+        act(() => { header.onTabChange('build'); });
+        const def = buildTab.rootDef;
+        act(() => { buildTab.onVisualEditRoot({ ...def, steps: [...def.steps, { id: 's2', type: 'set' }] }); });
+        expect(buildTab.rootDef.steps).toHaveLength(2);
+        await act(async () => { release(); await Promise.all([first, second]); });
+        expect(writes.map(w => w.body.definition.steps.length)).toEqual([1, 2]);
+        expect(row.definition.runPolicy).toEqual({ retry: { max: 3 }, retentionDays: 7 });
+        expect(buildTab.rootDef).toEqual(row.definition);
+    });
+
+    it('a settings change clears a stale redo and can itself be undone', async () => {
+        await mountShell();
+        const def = buildTab.rootDef;
+        act(() => { buildTab.onVisualEditRoot({ ...def, steps: [...def.steps, { id: 's2', type: 'set' }] }); });
+        act(() => { header.onUndo(); });
+        expect(header.canRedo).toBe(true);
+        act(() => { header.onTabChange('settings'); });
+        await act(async () => { await settings.onSave({ definition: { ...def, runPolicy: { retentionDays: 7 } } }); });
+        act(() => { header.onTabChange('build'); });
+        expect(header.canRedo).toBe(false);
+        act(() => { header.onRedo(); });
+        expect(buildTab.rootDef.runPolicy.retentionDays).toBe(7);
+        expect(row.definition.steps).toHaveLength(1);
+        act(() => { header.onUndo(); });
+        expect(buildTab.rootDef.runPolicy).toBeUndefined();
+        act(() => { header.onRedo(); });
+        expect(buildTab.rootDef.runPolicy.retentionDays).toBe(7);
     });
 
     it('puts a step-inspector save into undo/redo history so Redo cannot revert it', async () => {

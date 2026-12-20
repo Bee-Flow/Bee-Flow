@@ -51,8 +51,8 @@ export interface UseDraftHistoryReturn<T extends Draft> {
     canRedo: boolean;
     /** Clear both stacks (used after server-confirmed loads). */
     reset: () => void;
-    /** Record the state before a streamed external edit as one undo entry. */
-    checkpoint: (before: T) => void;
+    /** Record one undo entry for an edit persisted by the caller. A stream may already have applied it. */
+    checkpoint: (before: T, after?: T) => void;
     /**
      * Record `before` as ONE undo entry and apply `next`, in one synchronous
      * step: for a change that was already shown transiently (an AI turn's
@@ -125,20 +125,18 @@ export default function useDraftHistory<T extends Draft>(
         applyRef.current?.(nextDef);
     }, [setStacksBoth]);
 
-    const checkpoint = useCallback((before: T) => {
-        if (sameDraft(before, currentRef.current)) return;
+    const checkpoint = useCallback((before: T, after: T = currentRef.current) => {
+        if (before == null || sameDraft(before, after)) return;
         setStacksBoth({ past: [...stacksRef.current.past, safeClone(before)].slice(-CAP), future: [] });
         lastCommitAtRef.current = 0;
     }, [setStacksBoth]);
 
     const commitFrom = useCallback((before: T, next: T) => {
-        if (before != null && !sameDraft(before, next)) {
-            setStacksBoth({ past: [...stacksRef.current.past, safeClone(before)].slice(-CAP), future: [] });
-        }
+        checkpoint(before, next);
         // The next edit starts an entry of its own, never one with this change.
         lastCommitAtRef.current = 0;
         applyRef.current?.(next);
-    }, [setStacksBoth]);
+    }, [checkpoint]);
 
     const undo = useCallback(() => {
         const { past: p, future: f } = stacksRef.current;

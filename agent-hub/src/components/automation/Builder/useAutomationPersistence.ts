@@ -254,9 +254,16 @@ export default function useAutomationPersistence({
      *   - SettingsTab apply
      * Drives the saving pill state machine.
      */
+    const { checkpoint } = draftHistory;
+    const onSaveAutomation = useCallback(async (patch: Record<string, unknown>) => {
+        // Settings persist immediately. Include each change in history without
+        // scheduling another canvas save or leaving a stale Redo available.
+        if (patch.definition && !readOnlyRef.current) checkpoint(effectiveDef, patch.definition as FlowDefinition);
+        await savePatch(patch);
+    }, [checkpoint, effectiveDef, savePatch, readOnlyRef]);
     return {
         savingState, ensureAutomationCreated, onSaveStep, draftHistory, onVisualEditRoot,
-        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation: savePatch,
+        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation,
         saveSafely, failure, pendingTitle, queue, noteActionRefusal,
     };
 }

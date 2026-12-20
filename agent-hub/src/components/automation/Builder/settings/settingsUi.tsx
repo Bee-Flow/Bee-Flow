@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useRef, useLayoutEffect } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useLayoutEffect } from 'react';
+import { EditorQueue } from '../EditorQueue';
 
 /**
  * Shared chrome of the automation Settings page (handoff 5, artboards 5b/5e):
@@ -127,18 +128,18 @@ export function useDebouncedSave<T>(save: (value: T) => void, delayMs = 700) {
  * the definition the previous save sent.
  */
 export function useQueuedSave(onSave: SaveFn, definition: Record<string, unknown> | null | undefined): (patch: Record<string, unknown>) => Promise<unknown> {
+    const editorQueue = useContext(EditorQueue);
     const propRef = useRef(definition ?? null);
     const latestRef = useRef(definition ?? null);
     const pending = useRef(0);
     const chain = useRef<Promise<unknown>>(Promise.resolve());
     const saveRef = useRef(onSave);
-    useEffect(() => { saveRef.current = onSave; }, [onSave]);
-    // A new row from the server (a save's answer, the canvas, the AI builder)
-    // is the base again once nothing of ours is still on its way.
-    useEffect(() => {
+    useLayoutEffect(() => { saveRef.current = onSave; }, [onSave]);
+    useLayoutEffect(() => {
         propRef.current = definition ?? null;
-        if (pending.current === 0) latestRef.current = definition ?? null;
-    }, [definition]);
+        // The builder echoes local edits before the current PUT returns.
+        if (editorQueue || pending.current === 0) latestRef.current = definition ?? null;
+    }, [definition, editorQueue]);
 
     return useCallback((patch: Record<string, unknown>) => {
         const seen = propRef.current;
@@ -166,10 +167,14 @@ export function useQueuedSave(onSave: SaveFn, definition: Record<string, unknown
                 pending.current -= 1;
             }
         };
+        // In the builder the editor queue serializes the requests. Stage each
+        // change immediately so subsequent canvas edits include it, including
+        // when this page unmounts while a previous request is still in flight.
+        if (editorQueue) return run();
         const result = chain.current.then(run, run);
         chain.current = result.catch(() => undefined);
         return result;
-    }, []);
+    }, [editorQueue]);
 }
 
 export { canEditAutomation } from '@/api/queries/automation/runAccess';
