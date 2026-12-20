@@ -61,7 +61,7 @@ export type RowTab = 'ai' | 'logic' | 'people' | 'data';
 export const TAB_ROWS: Record<RowTab, Slot[][]> = {
     ai: [['ai_step', 'data_extraction']],
     logic: [
-        ['route', 'loop'],
+        ['route', 'loop', 'parallel'],
         ['code', 'http_request'],
         ['privacy_shield'],
         [

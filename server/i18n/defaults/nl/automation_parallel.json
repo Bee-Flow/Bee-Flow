@@ -1,0 +1,32 @@
+{
+    "translations": {
+        "automation_parallel.first_summary": "{names} — eerste geaccepteerde antwoord",
+        "automation_parallel.no_branches": "Voeg takken toe om onafhankelijk werk tegelijk te starten.",
+        "automation_parallel.early_tip": "Het eerste geaccepteerde antwoord stopt de andere aanvragen. Als ze allemaal mislukken, mislukt de groep.",
+        "automation_parallel.one_step": "1 stap",
+        "automation_parallel.steps": "{count} stappen",
+        "automation_parallel.strict_tip": "De takken voeren samen {total} uit. Als een tak mislukt, mislukt deze stap.",
+        "automation_parallel.partial_tip": "De takken voeren samen {total} uit. Een mislukte tak stopt de andere takken niet. De uitvoering gaat door.",
+        "automation_parallel.one_branch": "1 tak",
+        "automation_parallel.branch_count": "{count} takken",
+        "automation_parallel.restricted": "Voeg voor het eerste antwoord één actieve HTTP GET toe aan elk van minstens twee takken. Zet paginering, uitvoering per item en opslaan in een tabel uit.",
+        "automation_parallel.early": "Elk eindpunt krijgt één poging. Het eerste geaccepteerde antwoord stopt de andere aanvragen. HTTP 200–299 wordt geaccepteerd, tenzij je andere statuscodes kiest. Als alle aanvragen mislukken, mislukt de groep.",
+        "automation_parallel.strict": "Als een tak mislukt of de tijdslimiet bereikt, maken de andere takken hun werk af. Daarna mislukt de groep één keer. Afgerond werk blijft behouden.",
+        "automation_parallel.partial": "Als een tak mislukt of de tijdslimiet bereikt, maken de andere takken hun werk af. De uitvoering gaat verder met een status en een resultaat of fout per tak.",
+        "automation_parallel.join": "Ga verder zodra",
+        "automation_parallel.all": "Alle takken klaar zijn",
+        "automation_parallel.first": "Het eerste HTTP-antwoord is geaccepteerd",
+        "automation_parallel.group_failure": "Laat de groep mislukken als een tak mislukt",
+        "automation_parallel.recover": "Verbind de poort Bij fout op het canvas om een groepsfout af te handelen.",
+        "automation_parallel.result": "Gebruik het resultaat in de volgende stap",
+        "automation_parallel.title": "Parallelle takken",
+        "automation_parallel.order": "Takken starten tegelijk. In een tak worden stappen van boven naar beneden uitgevoerd. Elke tak geeft het laatste resultaat terug. Verplaats je een tak, dan verandert de positie van het resultaat.",
+        "automation_parallel.branch": "Tak {number}",
+        "automation_parallel.up": "Tak {number} omhoog",
+        "automation_parallel.down": "Tak {number} omlaag",
+        "automation_parallel.remove": "Tak {number} verwijderen",
+        "automation_parallel.add": "Tak toevoegen",
+        "automation_parallel.branch_empty": "Voeg een stap toe aan deze tak."
+    },
+    "sameAsEnglish": []
+}

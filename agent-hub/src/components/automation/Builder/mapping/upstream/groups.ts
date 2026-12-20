@@ -222,6 +222,19 @@ function wrapGroupForEach(group: Group, node: UpstreamNode): Group {
  * loopStep.overRef against real-run/pinned data when available).
  */
 export function computeLoopBodyGroups(loopStep: UpstreamNode, bodyIndex: number, outerGroups: Group[] | null | undefined, previewSample: unknown, catalog: Catalog | null | undefined, definition: UpstreamDefinition | null | undefined): Group[] {
+    const toolToOutput = buildToolOutputMap(catalog);
+    const priorGroups = (loopStep.body || [])
+        .slice(0, bodyIndex)
+        .map((s) => describeNode(s, definition, toolToOutput, {}))
+        .filter(Boolean) as Group[];
+    // A branch sees the outer graph and its own earlier steps. A parallel
+    // group does not bind loop.item or expose its sibling branches.
+    const groups = [...(outerGroups || [])];
+    if (loopStep.type !== 'parallel') groups.push(currentItemGroup(loopStep, previewSample));
+    return [...groups, ...priorGroups];
+}
+
+function currentItemGroup(loopStep: UpstreamNode, previewSample: unknown): Group {
     const itemVar = loopStep.itemVar || 'item';
     const batchSize = Math.max(1, Number(loopStep.batchSize) || 1);
     // The item the first iteration binds (its gaps filled from the other
@@ -240,10 +253,5 @@ export function computeLoopBodyGroups(loopStep: UpstreamNode, bodyIndex: number,
         // (mirrors the array-sample branch of sampleToFields elsewhere).
         fields: (batchSize > 1 || !isPlainObject) ? [] : listItemFields(list, `loop.${itemVar}`),
     };
-    const toolToOutput = buildToolOutputMap(catalog);
-    const priorGroups = (loopStep.body || [])
-        .slice(0, bodyIndex)
-        .map((s) => describeNode(s, definition, toolToOutput, {}))
-        .filter(Boolean) as Group[];
-    return [...(outerGroups || []), itemGroup, ...priorGroups];
+    return itemGroup;
 }

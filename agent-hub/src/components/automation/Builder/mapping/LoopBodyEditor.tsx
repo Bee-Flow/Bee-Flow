@@ -1,7 +1,7 @@
 import type { OnFocusField } from './focusField.types';
 import {
     AppWindow, Plus, Trash2, ChevronUp, ChevronDown, ChevronRight,
-    Sparkles, Zap, GitBranch, Split, Repeat, Hourglass, OctagonX, Bell,
+    Sparkles, Zap, GitBranch, GitFork, Split, Repeat, Hourglass, OctagonX, Bell,
     Pencil, Clock, Filter, ChevronsDown, Copy, Layers, Sigma, Code, Box, Globe,
     ClipboardList, FileText, FileSignature, ShieldCheck, BookOpen, ScanText, RectangleHorizontal, Presentation, Rows3,
     type LucideIcon,
@@ -29,7 +29,7 @@ const FORCED_ADVANCED: FormDensityValue = { density: 'full', mode: 'advanced', o
 
 const TYPE_ICON: Record<string, LucideIcon> = {
     ai_step: Sparkles, integration_action: Zap, condition: GitBranch, switch: Split,
-    loop: Repeat, wait: Hourglass, stop_error: OctagonX, return_to_app: AppWindow, notification: Bell,
+    parallel: GitFork, loop: Repeat, wait: Hourglass, stop_error: OctagonX, return_to_app: AppWindow, notification: Bell,
     set: Pencil, datetime: Clock, filter: Filter, limit: ChevronsDown, dedupe: Copy, flatten: Rows3,
     aggregate: Layers, summarize: Sigma, code: Code, call_layer: Layers, call_block: Box,
     http_request: Globe,
@@ -50,7 +50,8 @@ function rowLabel(step: UpstreamNode) {
 }
 
 /**
- * Real step-list editor for a Loop's `body[]` — the steps that run per item
+ * A parallel branch uses the same ordered list as a Loop's `body[]`.
+ * A Loop runs its steps per item
  * (or per batch, when batchSize>1). Body steps are NOT canvas nodes (execLoop
  * runs them via a synthetic per-iteration sub-DAG, never individually
  * recorded — see engine.js), so this is inspector-only authoring: add /
@@ -104,7 +105,7 @@ export default function LoopBodyEditor({
     // own item (`loop.<itemVar>`), so its fields show data and a Loop inside
     // this one resolves its list through it (loopBodyPreview.ts).
     const bodyPreview = useMemo(
-        () => loopBodyPreview(loopStep, previewSample),
+        () => loopStep.type === 'parallel' ? previewSample : loopBodyPreview(loopStep, previewSample),
         [loopStep, previewSample],
     );
 
@@ -144,7 +145,9 @@ export default function LoopBodyEditor({
         <div className="space-y-2">
             {body.length === 0 && (
                 <div className="text-[11px] text-[var(--text-tertiary)] italic">
-                    {t('automations.loop_body_editor.no_steps_yet_add_at_least', 'No steps yet — add at least one to run per item.')}
+                    {loopStep.type === 'parallel'
+                        ? t('automation_parallel.branch_empty', 'Add a step to this branch.')
+                        : t('automations.loop_body_editor.no_steps_yet_add_at_least', 'No steps yet — add at least one to run per item.')}
                 </div>
             )}
             <div className="space-y-1.5">
@@ -184,6 +187,7 @@ export default function LoopBodyEditor({
                                         <FormDensityContext.Provider value={FORCED_ADVANCED}>
                                         <div className="max-h-[420px] overflow-y-auto">
                                             <SettingsForm
+                                                embedded
                                                 step={step as UpstreamNode & { type: string }}
                                                 modelTiers={modelTiers}
                                                 stepIssues={{ errors: [], warnings: [] }}
@@ -226,4 +230,3 @@ export default function LoopBodyEditor({
         </div>
     );
 }
-

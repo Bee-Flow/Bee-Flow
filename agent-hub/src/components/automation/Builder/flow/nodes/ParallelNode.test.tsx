@@ -3,6 +3,8 @@ import { ReactFlowProvider } from '@xyflow/react';
 import { describe, it, expect, beforeEach } from 'vitest';
 import ParallelNode, { parallelSummary, parallelStepCount, parallelBranches } from './ParallelNode';
 import { PALETTE_ABSENT, NODE_DEFS } from '../nodeDefs';
+import { paletteItemForType } from '../stepPalette';
+import { buildStepFromPayload } from '../../applyAddNode';
 import { NodeRuntimeContext } from '../NodeRuntimeContext';
 import { NODE_TYPES } from '../nodeTypes';
 import { partial, stub } from '@/test/mocks';
@@ -17,12 +19,6 @@ import type { ComponentProps } from 'react';
  * shipped `nc-onboarding` template is exactly such a definition, so the first
  * thing a user saw after picking it was a blank grey rectangle.
  *
- * The generic completeness test next door (flow/nodeDefs.test.js, "every
- * record is renderable, or documented as not") cannot catch a regression here:
- * it is satisfied by a component OR a PALETTE_ABSENT reason, and parallel
- * still — deliberately — has the reason. Removing the component would leave
- * that test green, which is precisely why the registry assertion below names
- * `parallel` out loud, the way the note test does for its own type.
  */
 function renderNode(step: { id: unknown }, runtime = {}) {
     return render(
@@ -45,13 +41,13 @@ describe('parallel is drawable — the canvas can no longer fall back to a bare 
         expect(NODE_TYPES.parallel).toBe(ParallelNode);
     });
 
-    it('stays out of the palette, with a reason that no longer claims it is undrawable', () => {
-        // Drawable-but-not-addable is the deliberate outcome: nothing in the
-        // builder renders an editor for `branches`, so a palette entry would
-        // add a shell the user cannot fill. The reason text has to say that
-        // rather than "no canvas component yet", which is now false.
-        expect(PALETTE_ABSENT.parallel, 'parallel must stay documented as palette-absent').toBeTruthy();
-        expect(PALETTE_ABSENT.parallel).not.toMatch(/no canvas component/);
+    it('can be added from the palette with two independent branches and grouped errors', () => {
+        expect(PALETTE_ABSENT).not.toHaveProperty('parallel');
+        const item = paletteItemForType('parallel');
+        expect(item?.label).toBe('Parallel branches');
+        const step = buildStepFromPayload(item?.payload);
+        expect(step).toMatchObject({ type: 'parallel', branches: [[], []], joinMode: 'all', failOnAnyBranchError: true });
+        expect(step?.branches).toBeInstanceOf(Array);
         expect(NODE_DEFS.parallel.family).toBe('branch');
     });
 });
@@ -131,6 +127,16 @@ describe('ParallelNode', () => {
         // invite the user to wire something execParallel never reads.
         expect(container.querySelectorAll('.react-flow__handle-right').length).toBe(1);
         expect(container.querySelectorAll('.react-flow__handle-left').length).toBe(1);
+    });
+
+    it('shows one continuation and one error port for the whole group', () => {
+        const { container } = renderNode(stub<Parameters<typeof renderNode>[0]>({
+            id: 'group', type: 'parallel', failOnAnyBranchError: true,
+            branches: [[branchStep('a', 'notification')], [branchStep('b', 'notification')]],
+        }));
+        expect(container.querySelectorAll('.react-flow__handle-right')).toHaveLength(2);
+        expect(screen.getByText('Done')).toBeTruthy();
+        expect(screen.getByText('On error')).toBeTruthy();
     });
 
     it('spells out the failure semantics on the count chip, because nothing else on the canvas does', () => {

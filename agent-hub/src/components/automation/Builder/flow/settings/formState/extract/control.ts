@@ -5,6 +5,12 @@
 import type { TypeExtractor } from '../types';
 
 export const controlExtractors: Record<string, TypeExtractor> = {
+    parallel: (step, base) => ({
+        ...base,
+        branches: Array.isArray(step.branches) ? step.branches : [],
+        joinMode: step.joinMode ?? 'all',
+        failOnAnyBranchError: !!step.failOnAnyBranchError,
+    }),
     loop: (step, base) => ({
         ...base,
         overRef: step.overRef || '',

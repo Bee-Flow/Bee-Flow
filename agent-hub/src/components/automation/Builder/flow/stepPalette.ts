@@ -1,6 +1,6 @@
 import { rank } from './stepRanking';
 import {
-    Sparkles, Repeat, Code, Bell, Webhook, Clock, MousePointer2, Zap, Bot, AppWindow,
+    Sparkles, Repeat, GitFork, Code, Bell, Webhook, Clock, MousePointer2, Zap, Bot, AppWindow,
     Pencil, Hourglass, OctagonX, Split, ChevronsDown, Copy, Layers, Sigma, LogOut, Box, Globe,
     ClipboardList, CheckCircle2, ShieldAlert, ShieldCheck, FileText, FileSignature, Table2, StickyNote, BookOpen, ScanText,
     RectangleHorizontal, Presentation, ListFilter, Rows3, type LucideIcon } from 'lucide-react';
@@ -316,8 +316,7 @@ export const FLOW_CONTROL_ITEMS = [
     ROUTE_ITEM,
     stepItem('loop', 'loop', Repeat,
         'loop foreach iterate array items repeat each every for'),
-    // Sits next to Notification because that is what most guards are wired
-    // to: "tell me when personal data turns up in this".
+    stepItem('parallel', 'parallel', GitFork, 'parallel branches together concurrent join split first response race'),
     // BFSF-355: ONE Privacy Shield entry. It used to be three — check, hide and
     // reveal — which is three palette items for three stages of one capability,
     // and left the user to know the order. The mode now lives in the node's
@@ -641,7 +640,7 @@ export function buildStepGroups({ catalog = null, mode = 'step', layers = [], in
         // control en die sectie ging ONGEFILTERD door, dus de loop-body- en
         // flowlet-editor boden "Back to the app" aan terwijl de validator hem
         // daar hard weigert.
-        // Code and Call a web service sit right after the loop: the logic you
+        // Code and Call a web service sit after the parallel group: the logic you
         // write yourself. codeItemFor, not `flags.code` directly: the Code
         // entry is also offered DISABLED, with the reason the server gave,
         // when a code step would be refused at run time.
@@ -678,10 +677,10 @@ export function buildStepGroups({ catalog = null, mode = 'step', layers = [], in
     return groups;
 }
 
-/** Flow control's items with Code (when the catalog offers it) and Call a web service right after the loop. */
+/** Flow control's items with Code (when the catalog offers it) and Call a web service after the parallel group. */
 function withOwnLogicAfterLoop(items: PaletteItem[], codeItem: PaletteItem | null) {
     const own = [...(codeItem ? [codeItem] : []), ...INTEGRATION_ITEMS];
-    const at = items.findIndex(it => it.payload.kind === 'loop');
+    const at = items.findIndex(it => it.payload.kind === 'parallel');
     return at < 0 ? [...items, ...own] : [...items.slice(0, at + 1), ...own, ...items.slice(at + 1)];
 }
 

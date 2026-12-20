@@ -28,6 +28,29 @@ interface LoopItem {
     shape: Record<string, unknown>;
 }
 
+/** A parallel group exposes only the last output of each branch. Numeric
+ * paths keep two different branches with a field of the same name separate. */
+export function describeParallel(node: UpstreamNode, tools: ToolOutputMap, definition: UpstreamDefinition | null | undefined, root: SampleRoot | null): Group {
+    const basePath = `steps.${node.id}.output`;
+    const listPath = appendKey(basePath, 'branches');
+    const branches = (Array.isArray(node.branches) ? node.branches : []).map((body, branchIndex) => {
+        const last = describeBodyOutput({ id: node.id, body }, definition, tools, root);
+        return { branchIndex, status: 'success', output: last?.sample ?? null };
+    });
+    const fields: Field[] = [{ key: 'branches', path: listPath, sample: branches }];
+    const sample: Record<string, unknown> = { branches };
+    if (node.joinMode === 'firstSuccess' && branches.length) {
+        sample.winner = branches[0];
+        const path = appendKey(basePath, 'winner');
+        fields.push({ key: 'winner', path, sample: sample.winner, children: sampleToFields(branches[0], path) });
+    }
+    branches.forEach((result, index) => {
+        const path = appendKey(listPath, index);
+        fields.push({ key: `branches[${index}]`, path, sample: result, children: sampleToFields(result, path) });
+    });
+    return { id: node.id, label: node.label || 'Parallel', kind: 'parallel', basePath, sample, fields };
+}
+
 export function describeLoop(node: UpstreamNode, toolToOutput: ToolOutputMap, definition: UpstreamDefinition | null | undefined, sampleRoot: SampleRoot | null = null): Group {
     const itemVar = node.itemVar || 'item';
     // DOWNSTREAM view (C23 + user report): after the loop finishes, the

@@ -1,7 +1,7 @@
 import { rowLayoutPositions } from './arrange';
 import { rowBands, rowIndexById, type BandItem } from './rowBands';
 import { toolLayoutHeights } from './aiToolNodes';
-import { approvalEdgeRouting, edgeKey as defEdgeKey } from './branchEdges';
+import { approvalEdgeRouting, hasParallelErrorPort, edgeKey as defEdgeKey } from './branchEdges';
 import { isFinitePos } from './dagreLayout';
 import { summariseEdgeData } from './dataSummary';
 import { buildStepLabelMap } from './displayHelpers';
@@ -20,7 +20,7 @@ export type { LayoutCatalog } from './layout.types';
  * them labels every handle it renders, so for these the edge's own chip is the
  * second copy of a name the canvas already shows.
  */
-const PORT_LABELLED_TYPES = new Set<string | undefined>(['condition', 'guard', 'switch', 'loop', 'approval']);
+const PORT_LABELLED_TYPES = new Set<string | undefined>(['condition', 'guard', 'switch', 'loop', 'parallel', 'approval']);
 // The Condition's two shapes whose ports carry names an edge chip could cover.
 const NAMED_PORT_TYPES = new Set<string | undefined>(['condition', 'switch']);
 
@@ -251,6 +251,7 @@ export function buildLayout(def: DiagramDefinition, { runByStep, issuesByStep, o
             // but "match" / "otherwise" says nothing about what it decided —
             // give its two lines their own words.
             const fromGuard = typeById.get(e.from) === 'guard';
+            const groupPorts = typeById.get(e.from) === 'loop' || hasParallelErrorPort(stepById.get(e.from));
             if (e.label === 'then') { kind = fromGuard ? 'pii_found' : 'then'; sourceHandle = 'then'; }
             else if (e.label === 'else') { kind = fromGuard ? 'pii_clean' : 'else'; sourceHandle = 'else'; }
             else if (e.caseName) { kind = e.caseName === 'default' ? 'default' : e.caseName; sourceHandle = `case:${e.caseName}`; }
@@ -261,14 +262,12 @@ export function buildLayout(def: DiagramDefinition, { runByStep, issuesByStep, o
                 // ordinary "Done" edge with no chip and an undeletable "×"
                 // (its handle-derived identity never matched) — B10.
                 kind = 'on_error';
-                sourceHandle = typeById.get(e.from) === 'loop' ? 'on_error' : undefined;
+                sourceHandle = groupPorts ? 'on_error' : undefined;
             }
             else if (typeById.get(e.from) === 'approval') ({ kind, sourceHandle } = approvalEdgeRouting(e));
-            else if (typeById.get(e.from) === 'loop') {
-                // A Loop step's remaining outgoing edge is its "Done"
-                // port. Map it there regardless of label — today's saved
-                // automations have this edge unlabelled, so inferring by
-                // source-step-TYPE (not label) means no data migration.
+            else if (groupPorts) {
+                // Both groups keep the ordinary continuation unlabelled in
+                // storage and display it on their named Done port.
                 sourceHandle = 'done';
             }
             else if (e.label) kind = e.label;

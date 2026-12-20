@@ -135,6 +135,11 @@ export function buildStepFromPayload(payload: import('./applyAddNode.types').Add
         // here would look configured while scanning nothing.
         baseStep.sourceRef = payload.sourceRef || '';
         baseStep.label = payload.label || 'Check for personal data';
+    } else if (payload.kind === 'parallel') {
+        baseStep.branches = [[], []];
+        baseStep.joinMode = 'all';
+        baseStep.failOnAnyBranchError = true;
+        baseStep.label = payload.label || 'Parallel';
     } else if (payload.kind === 'loop') {
         baseStep.itemVar = 'item';
         // EMPTY, like the collection ops below (C20 / A18): the old

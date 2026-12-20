@@ -151,6 +151,15 @@ describe('buildLayout — loop on_error edge is distinct (B10)', () => {
         expect(find('lp', 'ok')!.data.kind).toBeNull();
     });
 
+    it('anchors both routes of a parallel group to its named ports', () => {
+        for (const policy of [{ failOnAnyBranchError: true }, { joinMode: 'firstSuccess' }]) {
+            const group = { ...def.steps[0], type: 'parallel', ...policy };
+            const { edges } = buildLayout({ ...def, steps: [group, ...def.steps.slice(1)] }, {});
+            expect(edges.filter(edge => edge.source === 'lp').map(edge => edge.sourceHandle)).toEqual(['done', 'on_error']);
+            expect(edges.find(edge => edge.sourceHandle === 'on_error')?.data.defLabel).toBe('on_error');
+        }
+    });
+
     it('carries the on_error identity so the ✕ control can delete exactly that edge', () => {
         expect(find('lp', 'alert')!.data.defLabel).toBe('on_error');
     });

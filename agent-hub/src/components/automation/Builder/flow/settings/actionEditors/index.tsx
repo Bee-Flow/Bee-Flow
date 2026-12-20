@@ -6,6 +6,7 @@
 // below is the surface `./actionEditors` has always had.
 export { IntegrationActionFields, findActionAndSiblings } from './integrationActionFields';
 export { LoopFields } from './loopFields';
+export { ParallelFields } from './parallelFields';
 export { CodeFields } from './codeFields';
 export { NotificationFields } from './notificationFields';
 export { GenerateDocumentFields, FillDocumentFields } from './documentFields';

@@ -1,5 +1,7 @@
 {
   "translations": {
+    "automations.node.parallel.label": "Parallelle takken",
+    "automations.node.parallel.desc": "Voer onafhankelijke stappen tegelijk uit en voeg de resultaten samen",
     "automations.approval_editors.after_duration": "na {duration}",
     "automations.approval_editors.before_deadline": "Kies een eerder tijdstip of verleng de termijn. Een herinnering of escalatie moet vóór de deadline plaatsvinden.",
     "automations.approval_editors.deadline_hint": "De uitvoering verloopt als niemand op tijd beslist. Kies ‘Geen deadline’ om te blijven wachten.",

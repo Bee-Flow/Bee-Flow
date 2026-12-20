@@ -7,6 +7,14 @@ import { clamp } from '../primitives';
 import type { TypePatcher } from '../types';
 
 export const controlPatchers: Record<string, TypePatcher> = {
+    parallel: (patch, step, draft) => {
+        patch.branches = draft.branches;
+        // A label change alone must not migrate an imported permissive group.
+        if (step.joinMode !== undefined || draft.joinMode !== 'all') patch.joinMode = draft.joinMode;
+        if (step.failOnAnyBranchError !== undefined || draft.failOnAnyBranchError) {
+            patch.failOnAnyBranchError = draft.failOnAnyBranchError;
+        }
+    },
     loop: (patch, step, draft) => {
         patch.overRef = draft.overRef || '';
         // Never persist '' — the inspector displays 'item' as the effective

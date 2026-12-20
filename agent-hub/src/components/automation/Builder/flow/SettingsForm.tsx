@@ -6,7 +6,7 @@ import { isPrivacyStep } from './privacyModel';
 import { isRouteStep } from './routeModel';
 import { sectionsWithErrors } from './sectionForIssue';
 import {
-    IntegrationActionFields, LoopFields, CodeFields, NotificationFields, GenerateDocumentFields,
+    IntegrationActionFields, LoopFields, ParallelFields, CodeFields, NotificationFields, GenerateDocumentFields,
     FillDocumentFields, SlideFields, PresentationFields,
     DataExtractionFields,
     HttpRequestFields, CallLayerFields, CallStepFields, LayerOutputFields, StopErrorFields,
@@ -52,7 +52,7 @@ function topicsCapability(catalog: ActionCatalog | null) {
 export { schemaToFields, fieldsToSchema } from './settings/formState';
 
 export default function SettingsForm({
-    step, modelTiers, stepIssues, saving, saveError, onPatch,
+    step, modelTiers, stepIssues, saving, saveError, onPatch, embedded = false,
     onFocusField = null, previewSample = null, catalog = null, groups = [],
     // Whole automation document (incl. the root-only `layers` map).
     // Needed by CallLayerFields to derive a flowlet's live contract — the
@@ -121,7 +121,7 @@ export default function SettingsForm({
     // one that is fine (BFSF-363). Null everywhere else.
     runStep = null,
 }: SettingsFormProps) {
-    const { draft, setDraft, set, setNested, dirty, reset, onSave } = useSettingsDraft({ step, onPatch, saving, saveError });
+    const { draft, setDraft, set, setNested, dirty, reset, onSave } = useSettingsDraft({ step, onPatch, saving, saveError, embedded });
     const { density } = useFormDensity();
     const formMode = useFormMode();
     const { t } = useTranslation();
@@ -217,6 +217,15 @@ export default function SettingsForm({
                         onInsertUpstreamStep={onInsertUpstreamStep}
                         routeFollow={routeFollow} wholeRun={wholeRun}
                         topics={topicsCapability(catalog)}
+                    />
+                )}
+
+                {step.type === 'parallel' && (
+                    <ParallelFields
+                        id={step.id} draft={draft} set={set} groups={groups} onFocusField={onFocusField}
+                        previewSample={previewSample} catalog={catalog} modelTiers={modelTiers}
+                        rootDefinition={rootDefinition} blocksCatalog={blocksCatalog}
+                        errorSections={errorSections} embedded={embedded}
                     />
                 )}
 
@@ -366,7 +375,7 @@ export default function SettingsForm({
                     {saveError}
                 </div>
             )}
-            <SettingsFormSection footerLeft={footerLeft} emptySlots={emptySlots} t={t} compactFooter={compactFooter} reset={reset} dirty={dirty} saving={saving} onSave={onSave} />
+            {!embedded && <SettingsFormSection footerLeft={footerLeft} emptySlots={emptySlots} t={t} compactFooter={compactFooter} reset={reset} dirty={dirty} saving={saving} onSave={onSave} />}
         </div>
         </SlotListAsContext.Provider>
     );

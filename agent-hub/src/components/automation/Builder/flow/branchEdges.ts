@@ -41,6 +41,12 @@ export function approvalEdgeRouting(e: { label?: string | null }): { kind: strin
     return { kind: e.label || null, sourceHandle: own ? (e.label as string) : APPROVAL_PORT_APPROVED };
 }
 
+/** Branch failures can be routed once, at group level. Imported groups
+ * collecting partial results keep their original, single output port. */
+export function hasParallelErrorPort(step?: { type?: string, joinMode?: unknown, failOnAnyBranchError?: unknown }) {
+    return step?.type === 'parallel' && (step.joinMode === 'firstSuccess' || !!step.failOnAnyBranchError);
+}
+
 /**
  * Map a React Flow source-handle id to the edge branch fields the runtime
  * routes on: `then`/`else` for a condition, `case:<name>` (incl.

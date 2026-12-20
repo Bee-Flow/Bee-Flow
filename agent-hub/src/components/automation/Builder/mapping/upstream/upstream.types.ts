@@ -57,6 +57,8 @@ export interface UpstreamNode extends FlowStep {
     itemVar?: string;
     batchSize?: number;
     body?: UpstreamNode[];
+    branches?: UpstreamNode[][];
+    joinMode?: string;
     // data
     datatableId?: string;
     op?: string;

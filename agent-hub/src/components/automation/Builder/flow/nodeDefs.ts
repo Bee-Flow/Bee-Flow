@@ -52,12 +52,6 @@ export const PALETTE_ABSENT = {
     // Retired from the palette; its ability moved into Edit data. Existing
     // steps still load, render and run.
     parse_json: 'retired — absorbed by Edit data',
-    // Engine + validator support this one; the palette does not offer it: nothing
-    // edits `branches` (an inline Step[][]) by hand, so a dropped one would be an
-    // empty shell (`parallel.branches_missing`). It DOES have a canvas component
-    // (nodes/ParallelNode.jsx), so one from the AI builder, the `nc-onboarding`
-    // template or an import draws a proper card, not a bare default node. See WS7.
-    parallel: 'engine-only; drawn on the canvas, but nothing builds `branches` yet',
 };
 
 /**
@@ -605,9 +599,6 @@ export const NODE_DEFS = {
     },
 
     // ── Approval + parallel ─────────────────────────────────────────────────
-    // Both sat here as engine-only once. Approval has since grown a palette
-    // entry and a real editor; parallel is drawn on the canvas now but still
-    // is not addable — see PALETTE_ABSENT for why.
     approval: {
         family: 'pause',
         typeLabel: 'Approval', defaultLabel: 'Approval',
@@ -629,6 +620,7 @@ export const NODE_DEFS = {
     parallel: {
         family: 'branch',
         typeLabel: 'Parallel', defaultLabel: 'Parallel',
+        label: 'Parallel branches', desc: 'Run independent steps together and combine their results',
         help: 'Runs several branches at the same time and continues once they have all finished.',
         sectionKeys: ['config'],
         issueSections: { fallback: 'config', map: { label: FLAT, branches: 'config' } },

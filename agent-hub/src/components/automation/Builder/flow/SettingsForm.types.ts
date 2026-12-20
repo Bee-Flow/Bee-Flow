@@ -47,6 +47,8 @@ export interface SettingsFormProps {
     runStep?: Pick<TimelineStep, 'status' | 'errorInfo'> | null;
     modelTiers: Record<string, ModelTierConfig>;
     saving?: boolean;
+    /** A nested editor writes through to its containing draft. */
+    embedded?: boolean;
     groups?: Group[];
     automation?: TriggerAutomation | null;
     blocksCatalog?: BlockCatalogEntry[] | null;
