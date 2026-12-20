@@ -11,6 +11,31 @@ export function missedReason(previous: string | undefined, candidate: unknown, s
     return reason;
 }
 
+/** A branch has individual step rows as well as a result that later steps
+ * can read. A missed action survives a later success. Expected skips count
+ * only if the entire branch skipped. Never infer these flags from user data. */
+export function bodyOutcome(mode: string, suppressed: boolean | undefined, branchIndex: number | null) {
+    const branch = branchIndex !== null;
+    if (!suppressed && !branch) return null;
+    let missed: string | undefined;
+    let lastSkip: string | null = null;
+    let onlySkipped = branch;
+    let simulated = false;
+    return {
+        observe(action: { skippedReason?: string; dryRunSynthesised?: boolean }, type?: string) {
+            missed = missedReason(missed, action.skippedReason, type);
+            if (!branch) return;
+            lastSkip = storedSkipReason('skipped', action.skippedReason, type);
+            if (!lastSkip) onlySkipped = false;
+            if (mode === 'dry_run' && action.dryRunSynthesised) simulated = true;
+        },
+        flags() {
+            const reason = missed || (onlySkipped && lastSkip);
+            return { ...(reason ? { skippedReason: reason } : {}), ...(simulated ? { dryRunSynthesised: true } : {}) };
+        },
+    };
+}
+
 /** Counts come from executor metadata only. User fields such as output.error or output.skipped are data. */
 export function itemOutcome(rows: readonly Row[]) {
     let skippedReason: string | undefined;

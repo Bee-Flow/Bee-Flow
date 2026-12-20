@@ -55,10 +55,9 @@ async function execParallel(step, ctx, runState, mode, dispatchSubStep) {
             trigger: { id: PARALLEL_ROOT_ID },
         };
         const run = await runDag(subDef, { ...ctx, ...plan.scope, _branchIndex: branchIndex }, subState, mode, dispatchSubStep, { recordSteps: true, branchIndex });
-        if (plan.firstSuccess && subState.steps[branchSteps[0].id]?.status === 'skipped') {
-            return { ...run, skippedReason: 'parallel_answered' };
-        }
-        if (!run.skippedReason) plan.accept(branchIndex);
+        // A simulated response (including a missing recording) must not
+        // cancel a sibling that could still supply an actual answer.
+        if (!run.skippedReason && !run.dryRunSynthesised) plan.accept(branchIndex);
         return run;
     }));
     // An approval pause inside a branch is a control-flow signal, not a
@@ -78,7 +77,7 @@ async function execParallel(step, ctx, runState, mode, dispatchSubStep) {
     if (approvalRejection) throw approvalRejection.reason;
     const branchOutputs = results.map((r, idx) => {
         if (r.status === 'fulfilled') {
-            const reason = r.value?.skippedReason;
+            const reason = r.value.skippedReason || (plan.firstSuccess && r.value.dryRunSynthesised ? 'synthetic_input' : undefined);
             return { branchIndex: idx, output: r.value?.lastOutput ?? null, ...itemStatus(reason) };
         }
         const reason = r.reason;
@@ -91,16 +90,18 @@ async function execParallel(step, ctx, runState, mode, dispatchSubStep) {
             errorName: reason?.name || null,
         };
     });
+    const simulated = results.some(r => r.status === 'fulfilled' && r.value.dryRunSynthesised);
+    const flags = simulated ? { dryRunSynthesised: true, dryRunFallback: 'synthetic_input' } : {};
     if (plan.firstSuccess) {
         const winner = branchOutputs[plan.winner()];
-        if (!winner) throw new Error('No parallel HTTP request returned an accepted response.');
-        return { output: { branches: branchOutputs, winner } };
+        if (!winner && !simulated) throw new Error('No parallel HTTP request returned an accepted response.');
+        return { output: { branches: branchOutputs, winner: winner ?? null }, ...flags, ...skipMarker(winner ? null : 'synthetic_input') };
     }
     if (step.failOnAnyBranchError && branchOutputs.some(b => b.status === 'error')) {
         const firstError = branchOutputs.find(b => b.status === 'error');
         throw new Error(`Parallel branch ${firstError.branchIndex} failed: ${firstError.error}`);
     }
-    return { output: { branches: branchOutputs }, ...skipMarker(itemOutcome(branchOutputs).skippedReason) };
+    return { output: { branches: branchOutputs }, ...flags, ...skipMarker(itemOutcome(branchOutputs).skippedReason) };
 }
 
 function skipMarker(reason) {
