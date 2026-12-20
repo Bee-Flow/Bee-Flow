@@ -8,13 +8,14 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
 
 import type { CatalogDatatable } from '@/features/flow-editor/api';
 import type { FlowNode } from '@/features/flow-editor/bindings';
 import { buildPatch, extractFormState } from '@/features/flow-editor/formState';
+import { loadWebFunctions } from '@/shared/testing/webModule';
 
 import { addHeader, answerTables, cacheDays, cacheForDays, cacheTable, HTTP_KIND_NAMES, HTTP_METHODS, removeHeader, renameHeader, reuseAvailability, TABLE_AUDIENCE } from './httpModel';
+import { canPage, pageModePatch, pageValue, statusMode, validStatuses } from './httpOptions';
 import type { Msg } from '../declarative/spec';
 
 const AGENT_HUB = path.resolve(__dirname, '../../../../../../../agent-hub/src');
@@ -31,23 +32,25 @@ const english = (m: Msg | null): string | null => {
     return out;
 };
 
-/** The web's own availability block, cut out and run with a draft. */
-const webAvailability = new Function(
-    'draft',
-    // The web source is TypeScript: transpile the cut to plain JavaScript before running it.
-    ts.transpileModule(`const HTTP_WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-     const method = (draft.method || 'GET').toUpperCase();
-     const blockPrivateTargets = draft.blockPrivateTargets !== false;
-     ${src.slice(src.indexOf('const writeCaution'), src.indexOf('const renameHeader'))}
-     return { askOnce, cacheInto };`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText,
-) as (draft: Record<string, unknown>) => { askOnce: { disabled: boolean; disabledReason: string | null }; cacheInto: { disabled: boolean; disabledReason: string | null } };
+type Gate = { disabled: boolean; disabledReason: string | null };
+const { cacheGates, reuseRestriction } = loadWebFunctions<{
+    cacheGates: (method: string, block: boolean, restriction: string | null) => { askOnce: Gate; cacheInto: Gate };
+    reuseRestriction: (draft: Record<string, unknown>, t: (key: string, fallback: string) => string) => string | null;
+}>('components/automation/Builder/flow/settings/actionEditors/httpRequestFields.tsx', ['cacheGates', 'reuseRestriction'], {
+    HTTP_WRITE_METHODS: new Set(['POST', 'PUT', 'PATCH', 'DELETE']),
+});
+
+function webAvailability(draft: Record<string, unknown>) {
+    return cacheGates(String(draft.method || 'GET').toUpperCase(), draft.blockPrivateTargets !== false, reuseRestriction(draft, (_key, fallback) => fallback));
+}
 
 describe('the HTTP request editor against httpRequestFields.jsx', () => {
     it('offers the web’s methods', () => {
         expect(`[${HTTP_METHODS.map((m) => `'${m}'`).join(', ')}]`).toBe(/const HTTP_METHODS = (\[[^\]]+\]);/.exec(src)?.[1]);
     });
 
-    it.each([{}, { method: 'post' }, { method: 'DELETE', blockPrivateTargets: true }, { blockPrivateTargets: false }, { method: 'PUT', blockPrivateTargets: false }])('says what the web says about reuse for %j', (draft) => {
+    it.each([{}, { method: 'post' }, { method: 'DELETE', blockPrivateTargets: true }, { blockPrivateTargets: false }, { method: 'PUT', blockPrivateTargets: false },
+        { sendWaitCallback: true, method: 'POST' }, { httpPagination: { mode: 'page' } }])('says what the web says about reuse for %j', (draft) => {
         const ours = reuseAvailability(draft);
         const theirs = webAvailability(draft);
         expect({ askOnce: { disabled: ours.askOnce.disabled, disabledReason: english(ours.askOnce.reason) }, cacheInto: { disabled: ours.cacheInto.disabled, disabledReason: english(ours.cacheInto.reason) } }).toEqual(theirs);
@@ -79,6 +82,43 @@ describe('the HTTP request editor against httpRequestFields.jsx', () => {
         expect(cacheTable(null, '')).toBeUndefined();
         expect(cacheForDays({ datatableId: 'a' }, '12.4')).toEqual({ datatableId: 'a', maxAgeDays: 12 });
         expect(cacheForDays(null, 5)).toBeNull();
+    });
+});
+
+describe('response policies and pagination', () => {
+    const web = loadWebFunctions<{
+        canPage: (draft: Record<string, unknown>) => boolean;
+        statusMode: (spec: string | null) => string;
+    }>('components/automation/Builder/flow/settings/actionEditors/httpResponseOptions.tsx', ['canPage', 'statusMode'], {
+        DEFAULT_STATUSES: '200-299',
+    });
+
+    it.each([null, '200-299', 'all', '201,204', '200-299,404'])('reads the web policy for %j', (acceptedStatuses) => {
+        expect(statusMode({ acceptedStatuses }, false)).toBe(web.statusMode(acceptedStatuses));
+    });
+
+    it.each([{}, { method: 'get' }, { method: 'HEAD' }, { method: 'POST' }, { parseResponse: 'never' },
+        { blockPrivateTargets: false }, { sendWaitCallback: true }, { askOnce: true }, { cacheInto: { datatableId: 'old' } }])(
+        'offers pagination where the web does for %j', (draft) => {
+            expect(canPage(draft, false)).toBe(web.canPage(draft));
+        },
+    );
+
+    it('requires complete HTTP status codes and ascending ranges', () => {
+        for (const spec of ['100, 200 - 299,404', '599', '200-200']) expect(validStatuses(spec)).toBe(true);
+        for (const spec of ['', 'all', '2xx', '099', '600', '200,', '205-202', '204-205-206', '200,'.repeat(50) + '200']) {
+            expect(validStatuses(spec)).toBe(false);
+        }
+    });
+
+    it('preserves explicit status choices and shared paths when moving between paging strategies', () => {
+        const httpPagination = { mode: 'page', itemsPath: 'data.items', parameter: 'start', start: 0, pageSize: 50, maxPages: 7 };
+        const before = { acceptedStatuses: '200,206', httpPagination };
+        const change = pageModePatch(before, 'cursor');
+        expect(change).toStrictEqual({ httpPagination: { mode: 'cursor', itemsPath: 'data.items', maxPages: 7 } });
+        expect(pageValue(httpPagination, 'pageSize', '')).not.toHaveProperty('pageSize');
+        expect(httpPagination.pageSize).toBe(50);
+        expect(pageModePatch(before, 'off')).toStrictEqual({ httpPagination: null });
     });
 });
 

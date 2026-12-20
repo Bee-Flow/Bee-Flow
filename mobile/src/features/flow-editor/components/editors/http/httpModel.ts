@@ -14,6 +14,11 @@ import { msg, type Msg } from '../declarative/spec';
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'] as const;
 export const HTTP_WRITE_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+export const FIRST_READ_ONLY = msg(
+    'automation_parallel.restricted',
+    'To use the first response, add one active HTTP GET in each of at least two branches. Turn off pagination, per-item runs and table storage.',
+);
+
 export const methodOf = (draft: FormDraft): string => String(draft.method || 'GET').toUpperCase();
 
 /**
@@ -22,7 +27,14 @@ export const methodOf = (draft: FormDraft): string => String(draft.method || 'GE
  * switches back on. A write method is only a caution: the author alone knows
  * whether their POST searches or creates.
  */
-export function reuseAvailability(draft: FormDraft): { askOnce: { disabled: boolean; reason: Msg | null }; cacheInto: { disabled: boolean; reason: Msg | null } } {
+export function reuseAvailability(draft: FormDraft, first = false): { askOnce: { disabled: boolean; reason: Msg | null }; cacheInto: { disabled: boolean; reason: Msg | null } } {
+    const restricted = draft.sendWaitCallback
+        ? msg('automation_callback.reuse', 'Callback requests cannot reuse or store responses.')
+        : draft.httpPagination ? msg('automation_actions.pages.reuse', 'Turn off pagination to reuse responses.') : null;
+    if (restricted) {
+        const gate = { disabled: true, reason: restricted };
+        return { askOnce: gate, cacheInto: gate };
+    }
     const method = methodOf(draft);
     const caution = HTTP_WRITE_METHODS.has(method)
         ? msg('mobile.flow.http.write_caution', 'A {method} is not promised to be a look-up — if this call creates or changes something, reusing the answer skips it.', { method })
@@ -33,7 +45,10 @@ export function reuseAvailability(draft: FormDraft): { askOnce: { disabled: bool
             cacheInto: { disabled: true, reason: msg('mobile.flow.http.cache_private', 'Nothing is kept while private targets are allowed.') },
         };
     }
-    return { askOnce: { disabled: false, reason: caution }, cacheInto: { disabled: false, reason: caution } };
+    return {
+        askOnce: { disabled: false, reason: caution },
+        cacheInto: first ? { disabled: true, reason: FIRST_READ_ONLY } : { disabled: false, reason: caution },
+    };
 }
 
 // ── Headers ────────────────────────────────────────────────────────────

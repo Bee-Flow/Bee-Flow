@@ -76,6 +76,109 @@ describe('HttpRequestEditor', () => {
     });
 });
 
+describe('HTTP options', () => {
+    const read = { id: 'h1', type: 'http_request', method: 'GET', url: 'https://service.test/start' };
+    const post = { ...read, method: 'POST' };
+    const choose = async (id: string, value: string) => {
+        await fireEvent.press(await screen.findByTestId(id + '-select'));
+        await fireEvent.press(screen.getByTestId(id + '-option-' + value));
+    };
+    const options = async () => fireEvent.press(await screen.findByRole('button', { name: 'Options' }));
+
+    it('keeps the existing all-status default until the author chooses a policy', async () => {
+        const h = await renderEditor(read);
+        await options();
+        expect(screen.getByText('Every status (existing behavior)')).toBeTruthy();
+        expect(h.patch()).not.toHaveProperty('acceptedStatuses');
+        await choose('http-policy', 'custom');
+        const codes = screen.getByTestId('http-statuses');
+        expect(codes.props).toMatchObject({ value: '200-299', maxLength: 200 });
+        await fireEvent.changeText(codes, '600');
+        expect(screen.getByText(/Use codes from 100 to 599/)).toBeTruthy();
+        await fireEvent.changeText(codes, '200-299,404');
+        await fireEvent.press(screen.getByTestId('http-encode'));
+        expect(h.patch()).toMatchObject({ acceptedStatuses: '200-299,404', encodeUrlValues: true });
+        await choose('http-policy', 'all');
+        expect(screen.queryByTestId('http-statuses')).toBeNull();
+        expect(h.patch()).toMatchObject({ acceptedStatuses: 'all' });
+    });
+
+    it('enables a 2xx callback without exposing retry, parsing or cache controls', async () => {
+        const wait = { id: 'wait', type: 'wait', waitMode: 'callback' };
+        const definition = { steps: [post, wait], edges: [{ from: post.id, to: 'wait' }, { from: post.id, to: 'err', label: 'on_error' }] };
+        const h = await renderEditor({ ...post, acceptedStatuses: '200-299,409' }, { definition });
+        await fireEvent.press(await screen.findByTestId('http-send-callback'));
+        expect(h.patch()).toMatchObject({ acceptedStatuses: '200-299', sendWaitCallback: true });
+        expect(screen.queryByText(/Use a fixed HTTPS POST in the main flow/)).toBeNull();
+        await options();
+        expect(screen.getByTestId('http-policy-select').props.accessibilityState.disabled).toBe(true);
+        expect(screen.queryByTestId('http-parse-select')).toBeNull();
+        await fireEvent.press(screen.getByRole('button', { name: 'Advanced' }));
+        expect(screen.getByText(/Automatic retries are off/)).toBeTruthy();
+        const reuse = () => screen.getByRole('switch', { name: 'Ask this service only once per run' });
+        expect(reuse().props.accessibilityState.disabled).toBe(true);
+        await fireEvent.press(screen.getByTestId('http-send-callback'));
+        expect(reuse().props.accessibilityState.disabled).toBe(false);
+        expect(screen.getByTestId('http-parse-select')).toBeTruthy();
+        expect(h.patch()).not.toHaveProperty('sendWaitCallback');
+    });
+
+    it('repairs incompatible saved callbacks explicitly and allows stale cache settings to be removed', async () => {
+        const h = await renderEditor({ ...post, sendWaitCallback: true, acceptedStatuses: 'all', cacheInto: { datatableId: 'old' } });
+        expect(await screen.findByText(/Use a fixed HTTPS POST in the main flow/)).toBeTruthy();
+        expect(h.patch()).not.toHaveProperty('acceptedStatuses');
+        await fireEvent.press(screen.getByTestId('http-apply-policy'));
+        expect(h.patch().acceptedStatuses).toBe('200-299');
+        expect(screen.queryByText('Which table')).toBeNull();
+        await fireEvent.press(screen.getByTestId('http-cache-into'));
+        expect(h.patch()).toHaveProperty('cacheInto', undefined);
+        expect(screen.getByTestId('http-cache-into').props.accessibilityState.disabled).toBe(true);
+    });
+
+    it('configures next links, cursors and zero-based offsets without stale fields', async () => {
+        const h = await renderEditor(read);
+        await options();
+        await choose('http-pagination', 'nextUrl');
+        await fireEvent.changeText(screen.getByTestId('http-items-path'), 'value');
+        await fireEvent.changeText(screen.getByTestId('http-next-path'), '@odata.nextLink');
+        await fireEvent.changeText(screen.getByTestId('http-max-pages-input'), '5');
+        expect(h.patch().acceptedStatuses).toBe('200-299');
+        expect(h.patch().httpPagination).toStrictEqual({ mode: 'nextUrl', itemsPath: 'value', nextPath: '@odata.nextLink', maxPages: 5 });
+        expect(screen.getByTestId('http-block-private').props.accessibilityState.disabled).toBe(true);
+        await choose('http-pagination', 'cursor');
+        await fireEvent.changeText(screen.getByTestId('http-next-path'), 'next');
+        await fireEvent.changeText(screen.getByTestId('http-parameter'), 'after');
+        expect(h.patch().httpPagination).toStrictEqual({ mode: 'cursor', itemsPath: 'value', nextPath: 'next', parameter: 'after', maxPages: 5 });
+        await choose('http-pagination', 'page');
+        await fireEvent.changeText(screen.getByTestId('http-parameter'), 'offset');
+        await fireEvent.changeText(screen.getByTestId('http-start-input'), '0');
+        await fireEvent.changeText(screen.getByTestId('http-increment-input'), '25');
+        await fireEvent.changeText(screen.getByTestId('http-page-size-input'), '25');
+        expect(h.patch().httpPagination).toStrictEqual({ mode: 'page', itemsPath: 'value', parameter: 'offset', maxPages: 5, start: 0, increment: 25, pageSize: 25 });
+        await choose('http-pagination', 'off');
+        expect(h.patch()).not.toHaveProperty('httpPagination');
+    });
+
+    it('leaves incompatible saved pagination removable and blocks re-enabling it', async () => {
+        const h = await renderEditor({ ...read, parseResponse: 'never', httpPagination: { mode: 'page', parameter: 'offset' } });
+        await options();
+        expect(screen.getByText(/Pagination requires GET/)).toBeTruthy();
+        await choose('http-pagination', 'off');
+        expect(h.patch()).toHaveProperty('httpPagination', undefined);
+        expect(screen.getByTestId('http-pagination-select').props.accessibilityState.disabled).toBe(true);
+    });
+
+    it('reflects the first-response policy for a read held in a parallel group', async () => {
+        const group = { id: 'p', type: 'parallel', joinMode: 'firstSuccess', branches: [[read], [{ ...read, id: 'h2' }]] };
+        const h = await renderEditor(read, { stepAddress: 'p/h1', definition: { steps: [group], edges: [] } });
+        await options();
+        expect(screen.getByText('Only 2xx responses')).toBeTruthy();
+        expect(screen.getByText(/Each endpoint gets one attempt/)).toBeTruthy();
+        expect(h.patch()).not.toHaveProperty('acceptedStatuses');
+        expect(screen.getByTestId('http-pagination-select').props.accessibilityState.disabled).toBe(true);
+    });
+});
+
 describe('DatatableEditor', () => {
     it('asks for a condition before a write that changes rows', async () => {
         const h = await renderEditor({ id: 'd1', type: 'datatable', label: 'Leads', icon: 'Table', datatableId: 't1', op: 'find_rows', where: [] } as unknown as FlowNode, { catalog: catalog() });
