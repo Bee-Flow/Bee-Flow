@@ -1,19 +1,9 @@
 /**
  * One presentation record per RUNTIME STEP TYPE.
  *
- * Why this exists: a node's user-facing identity used to be written out
- * separately in five places — the palette payload (stepPalette.js), the drop
- * scaffold (DiagramPane.buildStepFromPayload), the canvas card
- * (flow/nodes/*.jsx), the node editor's header (NodeDetailView) and the
- * server's AI-builder tool (server/automation/builderTools.js). Nothing checked
- * that they agreed, and they didn't: `dedupe` was "Remove Duplicates" in the
- * palette, "Remove duplicates" on the canvas and "Dedupe" in the editor header,
- * and `guard`/`tokenize`/`untokenize` were missing from the editor's map
- * entirely, so opening a privacy node showed the raw type name — "tokenize" —
- * as its heading. The same omission in `sectionForIssue`'s taxonomy meant a
- * validation error on one of those nodes could not force its Advanced section
- * open, and at quick density that section is hidden, so the error was reported
- * and the control to fix it was unreachable.
+ * The palette, drop scaffold, canvas and editor share labels and the
+ * section for each validation issue. A missing section mapping used to hide
+ * the control that could fix an error when the editor was in Simple mode.
  *
  * THE RULE: presentation only. If the runner or the validator would need to
  * read it, it does not belong here. No settings forms, no executors, no

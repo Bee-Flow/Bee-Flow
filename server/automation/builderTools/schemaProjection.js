@@ -2,17 +2,10 @@
 /**
  * Builder tools — the LEAN projection of the tool schemas for the small band.
  *
- * The full schemas in ./schemas.js are written for frontier models and for
- * the MCP surface (automation/mcpBuilder.js ships them verbatim): every rule,
- * every alias, every edge case, in prose. Measured 2026-09-17 on the demo box
- * (Gemma 4 26B-A4B, 3.8B active, llama.cpp): the core menu was 89 kB ≈ 20k
- * tokens — three quarters of a 27k-token first-round prefix — and
- * builder_propose_trigger alone was 4.6k tokens, a 12.5 kB trigger catalogue
- * the model re-read on every session. The Gemma chat template renders only
- * description|type|enum|items|properties|required|nullable, so everything
- * else in there was noise for that band, and a small model reads noise as
- * instruction: it put `scope` on steps that have no flowlet and reached for
- * the batch tools it was told about instead of the one it needed.
+ * The full schemas in ./schemas.js serve frontier models and MCP. They
+ * took 89 kB on Gemma 4, including keywords the chat template never
+ * renders. Small models also copied irrelevant values such as scope on
+ * steps without flowlets. Keep the lean menu in sync with its prompt.
  *
  * This module answers with a per-tool diet: shorter descriptions that keep
  * the ONE example beside each decision, the shared params stated once, the

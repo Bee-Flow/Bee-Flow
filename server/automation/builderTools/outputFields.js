@@ -3,13 +3,9 @@
  * Builder tools — which fields a ref path yields, so a `loop.<var>.<field>`
  * binding can be checked (and repaired) at add time instead of at run time.
  *
- * WHY. Measured 2026-09-12: a step iterating `steps.a_2.output.results` (a
- * nextcloud_read_file with a forEach) bound `loop.r.content`. The builder
- * accepted it, the validator passed it, and at run time every cell was empty —
- * an entry of a fan-out's `results` is {index, item, output, status}, so the
- * text sat at `loop.r.output.content`. The model could not have known: nothing
- * told it what an entry looks like. This module is that knowledge, in one
- * place, with the provenance of each answer so a hint can say how sure it is.
+ * A fan-out result holds one {index, item, output, status} per row.
+ * The builder uses this shape to find loop.r.output.content when a model
+ * wrote loop.r.content, with provenance for every suggested correction.
  *
  * Three sources, in order of trust:
  *   runtime  — a shapeCache descriptor the route attached as

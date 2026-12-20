@@ -310,11 +310,8 @@ function scalarPass(u: UpdateState): Answer {
         const norm = normalizePatchField(step.type, k, k in checked ? checked[k] : patch[k]);
         if (norm === undefined) { if (k !== 'label') delete next[k]; } else next[k] = norm;
     }
-    if (step.type === 'http_request') {
-        const problem = httpOptionsProblem(next);
-        if (problem) return { error: problem.message };
-    }
-    return null;
+    const problem = step.type === 'http_request' && httpOptionsProblem(next);
+    return problem ? { error: problem.message } : null;
 }
 
 function flattenPass(u: UpdateState): Answer {
