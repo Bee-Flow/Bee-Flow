@@ -19,7 +19,7 @@ const { refreshFillPhase } = require('../../playbooks/phases/fillPhase');
 const { copyFor } = require('../../playbooks/copy');
 const { userIdOf } = require('../studio/shared');
 const { z, sendErr, isObject, localeOfRequest, worded, closedObject, bodyOf, localeCode, tierName, check, MAX_TITLE, MAX_FOLDER, MAX_DESCRIPTION, MAX_BRIEF, TABLE_MODES, CLIENT_STATUSES, onUnknownKeys, typeError } = require('./contract');
-const { kindOf, localeOf, withClosingPhases, summarise } = require('../../usecases/playbooks/phaseList');
+const { kindOf, localeOf, automationBefore, withClosingPhases, summarise } = require('../../usecases/playbooks/phaseList');
 const log = require('../../telemetry/log');
 const { fallback } = require('../../utils/bestEffort');
 
@@ -211,7 +211,8 @@ function register(router, ctx) {
             if (!pb) return;
             const fill = (pb.phases || []).find((/** @type {lifecycle.Phase | null} */ p) => kindOf(p) === 'fill' && p.status === 'running') || null;
             if (fill) {
-                const change = await refreshFillPhase(fill, d, d.now(), { locale: localeOf(pb) });
+                const automationId = automationBefore(pb.phases, fill.key)?.artifacts?.automationId;
+                const change = await refreshFillPhase(fill, d, d.now(), { locale: localeOf(pb), playbook: pb, automationId });
                 if (change) {
                     let phases = pb.phases.map((p) => (p.key === fill.key ? { ...p, artifacts: change.artifacts } : p));
                     if (change.status !== 'running') phases = lifecycle.applyTransition(phases, fill.key, change.status, { summary: change.summary || null, error: change.error || null });

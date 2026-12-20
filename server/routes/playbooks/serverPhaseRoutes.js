@@ -131,7 +131,7 @@ function register(router, ctx) {
          */
         const finish = async (base) => {
             const fill = lifecycle.phaseByKey(base, key);
-            const change = await refreshFillPhase({ ...fill, startedAt: fill.startedAt || nowIso }, d, d.now(), { locale: localeOf(pb) });
+            const change = await refreshFillPhase({ ...fill, startedAt: fill.startedAt || nowIso }, d, d.now(), { locale: localeOf(pb), playbook: pb, automationId });
             if (!change) return base;
             let next = base.map((p) => (p.key === key ? { ...p, artifacts: change.artifacts } : p));
             if (change.status !== 'running') next = lifecycle.applyTransition(next, key, change.status, { summary: change.summary || null, error: change.error || null }, new Date(d.now()).toISOString());
