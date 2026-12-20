@@ -15,6 +15,7 @@ import { HttpAuth } from './HttpAuth';
 import { addHeader, cacheIntoOf, FIRST_READ_ONLY, HTTP_METHODS, HTTP_WRITE_METHODS, methodOf, removeHeader, renameHeader, reuseAvailability } from './httpModel';
 import { firstResponse, hasResponseOptions } from './httpOptions';
 import { Pagination } from './Pagination';
+import { QueryParameters } from './QueryParameters';
 import { CallbackDelivery, ResponsePolicy } from './ResponsePolicy';
 import { AskOnceRow } from '../declarative/rows/AskOnceRow';
 import { say } from '../declarative/runtime';
@@ -195,6 +196,7 @@ export function HttpRequestEditor(editor: StepEditorProps) {
                 {draft.httpPagination ? <Note>{t('automation_mobile_http.page_method', 'To change the method or use plain text, turn off pagination in Options.')}</Note> : null}
                 <CallbackDelivery editor={editor} />
             </Band>
+            <QueryParameters editor={editor} />
             <Band editor={editor} sectionKey="auth" title={t('automations.http_request_fields.authentication', 'Authentication')} defaultOpen={!!connectionId} hasContent={!!connectionId}>
                 <HttpAuth value={connectionId} onChange={(id) => set('auth', id ? { connectionId: id } : null)} disabled={ctx.disabled} />
             </Band>

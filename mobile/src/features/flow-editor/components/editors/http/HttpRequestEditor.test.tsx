@@ -159,6 +159,30 @@ describe('HTTP options', () => {
         expect(h.patch()).not.toHaveProperty('httpPagination');
     });
 
+    it('keeps the query page size separate from the pagination stop condition', async () => {
+        const httpPagination = { mode: 'page', parameter: 'page', pageSize: 10 };
+        const h = await renderEditor({ ...read, httpPagination });
+        await fireEvent.press(await screen.findByRole('button', { name: 'Query parameters' }));
+        await fireEvent.press(screen.getByTestId('http-send-query'));
+        await fireEvent.press(screen.getByTestId('http-query-add'));
+        await fireEvent.changeText(screen.getByTestId('http-query-key-0-input'), 'limit');
+        await fireEvent.changeText(screen.getByTestId('http-query-value-0-input'), '10');
+        expect(h.patch().query).toEqual({ mode: 'fields', items: [{ key: 'limit', value: '10' }] });
+        expect(h.patch()).not.toHaveProperty('httpPagination');
+        expect(h.patch()).not.toHaveProperty('acceptedStatuses');
+    });
+
+    it('retains the array format and explains malformed JSON parameters', async () => {
+        const h = await renderEditor({ ...read, query: { mode: 'fields', arrayFormat: 'repeat', items: [] } });
+        await choose('http-query-mode', 'json');
+        const input = screen.getByTestId('http-query-json-input');
+        await fireEvent.changeText(input, '[]');
+        expect(screen.getByText(/The parameters must be a JSON object/)).toBeTruthy();
+        await fireEvent.changeText(input, '{"limit":30}');
+        expect(screen.queryByText(/The parameters must be a JSON object/)).toBeNull();
+        expect(h.patch().query).toEqual({ mode: 'json', json: '{"limit":30}', arrayFormat: 'repeat' });
+    });
+
     it('leaves incompatible saved pagination removable and blocks re-enabling it', async () => {
         const h = await renderEditor({ ...read, parseResponse: 'never', httpPagination: { mode: 'page', parameter: 'offset' } });
         await options();
