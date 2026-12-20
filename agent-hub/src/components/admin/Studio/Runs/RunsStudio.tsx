@@ -1,5 +1,7 @@
 import { AlertCircle, Building2, ScrollText, UserRound } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import RunTrends from './RunTrends';
 import NowRunningStrip from './NowRunningStrip';
 import type { NowRunningFacets } from './nowRunning';
 import useAutomationApi from '@/hooks/useAutomationApi';
@@ -191,6 +193,8 @@ export default function RunsStudio({
     const api = useAutomationApi();
     // Not persisted — see the header. Every visit starts on "my runs".
     const [scope, setScope] = useState('mine');
+    const [trends, showTrends] = useState(false);
+    useAdjustOnChange([initialRunId, initialRunStepId], () => showTrends(false));
     // The strip's own read: a FIXED 24-hour window, independent of the table's
     // range chip, because the heading above it says "last 24 hours".
     const [facets, setFacets] = useState<NowRunningFacets | null>(null);
@@ -225,7 +229,7 @@ export default function RunsStudio({
         }
     }, [api, t]);
 
-    useEffect(() => { loadFacets(scope); }, [loadFacets, scope]);
+    useEffect(() => { if (!trends) void loadFacets(scope); }, [loadFacets, scope, trends]);
 
     const openEditor = useCallback((automationId: string) => {
         if (automationId && onNavigate) onNavigate(`studio/automations/${automationId}`);
@@ -236,7 +240,15 @@ export default function RunsStudio({
             {/* The same centred 110rem column as the log below, so on an
                 ultrawide screen the heading, the strip and the table line up. */}
             <div className="flex-shrink-0 w-full mx-auto max-w-[110rem] px-4 pt-5 pb-4 space-y-3">
-                <RunsHeader t={t} scope={scope} setScope={setScope} error={facetsError} />
+                <RunsHeader t={t} scope={scope} setScope={setScope} error={trends ? null : facetsError} />
+                <div role="group" aria-label={t('automation_trends.view', 'Run view')} className="flex gap-1 border-b border-[var(--border-subtle)]">
+                    {[false, true].map(active => (
+                        <button key={String(active)} type="button" aria-pressed={active === trends} onClick={() => showTrends(active)}
+                            className={`px-3 py-2 text-sm border-b-2 ${active === trends ? 'border-[var(--accent-primary)] text-[var(--text-primary)] font-medium' : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}>
+                            {active ? t('automation_trends.tab', 'Trends') : t('automation_trends.log', 'Run log')}
+                        </button>
+                    ))}
+                </div>
                 {/* Open only in your own scope. In the org scope these are the automations of
                     colleagues, and GET /api/automation/:id refuses those with 403 — the
                     strip thus offered a button that the server does not honour. The
@@ -244,16 +256,16 @@ export default function RunsStudio({
                     the scope is the only honest distinction this screen has. It is also
                     already stated that way in the scope explanation: only whoever started
                     a run can open it. */}
-                <NowRunningStrip
+                {!trends && <NowRunningStrip
                     facets={facets}
                     loading={facetsLoading}
                     failed={!!facetsError}
                     onOpenAutomation={onNavigate && scope === 'mine' ? openEditor : null}
-                />
+                />}
             </div>
 
             <div className="flex-1 min-h-0">
-                <ExecutionsPanel
+                {trends ? <RunTrends scope={normaliseRunScope(scope)} open={onNavigate ? openEditor : null} /> : <ExecutionsPanel
                     scope="global"
                     runScope={scope}
                     active
@@ -261,7 +273,7 @@ export default function RunsStudio({
                     onEditingChange={onEditingChange}
                     initialRunId={initialRunId}
                     initialStepId={initialRunStepId}
-                />
+                />}
             </div>
         </div>
     );

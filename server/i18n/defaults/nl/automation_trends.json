@@ -1,0 +1,40 @@
+{
+    "translations": {
+        "automation_trends.view": "Weergave uitvoeringen",
+        "automation_trends.log": "Uitvoeringslogboek",
+        "automation_trends.was": "Voorheen {value}",
+        "automation_trends.started": "Gestarte uitvoeringen",
+        "automation_trends.failure_rate": "Foutpercentage",
+        "automation_trends.duration": "Gemiddelde duur",
+        "automation_trends.waiting": "Wacht op mensen",
+        "automation_trends.failed_count": "{failed} van {total} mislukt",
+        "automation_trends.partial": "{count} gedeeltelijk",
+        "automation_trends.events": "{count} wachten op een gebeurtenis",
+        "automation_trends.oldest": "Oudste {time}",
+        "automation_trends.name": "Automatisering",
+        "automation_trends.queue_p95": "Wachttijd (p95)",
+        "automation_trends.queue_now": "Nu in de wachtrij",
+        "automation_trends.step": "Vaakst mislukte stap",
+        "automation_trends.empty": "Geen uitvoeringen in beide periodes en niets in de wachtrij.",
+        "automation_trends.compare": "Vergeleken met {from} tot en met {through} (UTC).",
+        "automation_trends.order": "Sorteren op",
+        "automation_trends.most_runs": "Meeste uitvoeringen",
+        "automation_trends.highest_rate": "Hoogste foutpercentage",
+        "automation_trends.slower": "Grootste toename in duur",
+        "automation_trends.oldest_queue": "Langste wachttijd",
+        "automation_trends.heading": "Trends in automatiseringen",
+        "automation_trends.method": "Dagen volgen UTC. Het foutpercentage is het aandeel mislukte uitvoeringen van alle afgeronde uitvoeringen, inclusief gedeeltelijke resultaten. De duur telt de uitvoeringstijd na hervatten mee en laat tussenpozen voor antwoorden weg. 95% van de afgeronde uitvoeringen stond hooguit zo lang in de wachtrij. Ook ouder werk dat nog wacht staat in de wachtrij.",
+        "automation_trends.mode": "Type uitvoering",
+        "automation_trends.live": "Live-uitvoeringen",
+        "automation_trends.tests": "Tests en simulaties",
+        "automation_trends.from": "Van (UTC)",
+        "automation_trends.through": "Tot en met (UTC)",
+        "automation_trends.days": "Laatste {days} dagen",
+        "automation_trends.refresh": "Vernieuwen",
+        "automation_trends.invalid": "Kies maximaal 90 dagen tot en met vandaag of eerder.",
+        "automation_trends.failed": "De trends voor deze selectie konden niet worden geladen. Controleer je toegang en probeer het opnieuw."
+    },
+    "sameAsEnglish": [
+        "automation_trends.tab"
+    ]
+}
