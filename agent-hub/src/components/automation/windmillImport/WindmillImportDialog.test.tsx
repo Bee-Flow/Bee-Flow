@@ -72,7 +72,7 @@ describe('WindmillImportDialog', () => {
             { wmId: 'n2', summary: 'n2 · If', status: 'shim', stepIds: ['s2'], after: [{ id: 'n1' }], reason: 'Compare both branches.' },
             { wmId: 'n3', summary: 'n3 · Code', status: 'unsupported', stepIds: ['s3'], after: [{ id: 'n2', branch: 'then' }], reason: 'Rebuild with native actions.' },
         ];
-        const flow = { ...FLOW, title: 'n8n workflow 1', path: 'n8n-1', modules, warnings: [], connections: [], outboundHosts: [], aiChecklist: [] };
+        const flow = { ...FLOW, title: 'n8n workflow 1', path: 'n8n-1', modules, warnings: [{ code: 'not_migrated', message: 'Check the source.' }], connections: [], outboundHosts: [], aiChecklist: [] };
         const preview = { ...PREVIEW, flows: [flow, { ...flow, title: 'n8n workflow 2', path: 'n8n-2' }] };
         route = (method, path, init) => {
             calls.push(path);
@@ -96,6 +96,8 @@ describe('WindmillImportDialog', () => {
         await user.click(screen.getByRole('button', { name: 'Preview' }));
         const save = await screen.findByRole('button', { name: 'Save selected drafts' });
         expect(save).toBeDisabled();
+        expect(screen.getAllByText('1 converted · 1 to review · 1 to rebuild')).toHaveLength(2);
+        expect(screen.getAllByText('1 thing to check')).toHaveLength(2);
         expect(screen.getAllByText('After n2 (true)')).toHaveLength(2);
         expect(screen.getAllByText('Rebuild')).toHaveLength(2);
         expect(onImported).not.toHaveBeenCalled();

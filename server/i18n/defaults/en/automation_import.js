@@ -4,6 +4,8 @@
 // (agent-hub/src/i18n/en-defaults.js) is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
 // Dutch: ../nl/automation_import.json. Import from Windmill: the dialog, the per-flow report and the inventory panel.
 module.exports = {
+    "automation_import.one_carried": "1 step converted",
+    "automation_import.one_warning": "1 thing to check",
     "automation_import.menu_entry": "Import from Windmill",
     "automation_import.title": "Import from Windmill",
     "automation_import.upgrade_title": "Importing from Windmill is part of the Enterprise plan",

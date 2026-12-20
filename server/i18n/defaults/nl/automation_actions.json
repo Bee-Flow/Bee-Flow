@@ -1,5 +1,6 @@
 {
   "translations": {
+    "automation_actions.workflow.counts": "{converted} omgezet · {review} te controleren · {rebuild} opnieuw te bouwen",
     "automation_actions.items.counts": "{done} geslaagd · {skipped} overgeslagen · {failed} mislukt",
     "automation_actions.retry.label": "Beleid voor nieuwe pogingen",
     "automation_actions.retry.inherit": "Standaard van de automatisering gebruiken",

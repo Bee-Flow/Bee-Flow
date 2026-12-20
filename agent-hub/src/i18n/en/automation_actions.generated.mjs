@@ -6,6 +6,7 @@
  */
 
 export default {
+    "automation_actions.workflow.counts": "{converted} converted · {review} to review · {rebuild} to rebuild",
     "automation_actions.items.counts": "{done} succeeded · {skipped} skipped · {failed} failed",
     "automation_actions.retry.label": "Retry policy",
     "automation_actions.retry.inherit": "Use the automation default",
