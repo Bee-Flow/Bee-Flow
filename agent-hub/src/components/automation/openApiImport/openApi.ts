@@ -20,7 +20,21 @@ export const MAX_SELECTED = 20;
 const METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head']);
 const FORBIDDEN = new Set(['__proto__', 'prototype', 'constructor', '.', '..']);
 const SENSITIVE = /api[-_]?key|access[-_]?key|authorization|cookie|secret|signature|token|password|credential|^auth$|^sig$|^key$/i;
-const PARAMETER = /^[A-Za-z_][A-Za-z0-9_-]{0,49}$/;
+const LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const DIGITS = '0123456789';
+
+function parameterName(name: string) {
+    return name.length >= 1 && name.length <= 50 && (LETTERS + '_').includes(name[0])
+        && Array.from(name).every(char => (LETTERS + DIGITS + '_-').includes(char));
+}
+
+function literalHost(authority: string) {
+    const [host, port, ...extra] = authority.split(':');
+    if (!host || extra.length) return false;
+    if (port !== undefined && (!port || port.length > 5 || !Array.from(port).every(c => DIGITS.includes(c)))) return false;
+    return host.split('.').every(part => part.length > 0 && part.length <= 63
+        && !part.startsWith('-') && !part.endsWith('-') && Array.from(part).every(c => (LETTERS + DIGITS + '-').includes(c)));
+}
 
 function object(value: unknown): Json {
     return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Json : {};
@@ -34,14 +48,15 @@ function safePath(path: string, templates: boolean): boolean {
     if (!path.startsWith('/') || path.startsWith('//') || path.length > 500) return false;
     const parts = path.slice(1).split('/');
     return parts.every((part, i) => validPart(part) || (part === '' && i === parts.length - 1)
-        || (templates && part.startsWith('{') && part.endsWith('}') && PARAMETER.test(part.slice(1, -1))));
+        || (templates && part.startsWith('{') && part.endsWith('}') && parameterName(part.slice(1, -1))));
 }
 
 /** Match literal HTTPS URLs. Names and addresses still pass through the
  * server's outbound network guard on each run, including DNS and redirects. */
 export function httpsBase(value: unknown): string {
-    if (typeof value !== 'string' || value.length > 800 || !/^https:\/\/[a-z0-9.-]+(:\d{1,5})?(\/.*)?$/i.test(value)) return '';
+    if (typeof value !== 'string' || value.length > 800 || value.slice(0, 8).toLowerCase() !== 'https://') return '';
     const slash = value.indexOf('/', 8);
+    if (!literalHost(value.slice(8, slash === -1 ? value.length : slash))) return '';
     if (slash !== -1 && !safePath(value.slice(slash), false)) return '';
     try {
         const url = new URL(value);
@@ -81,7 +96,7 @@ function valueType(schema: Json): ValueType | null {
 }
 
 function validKey(key: unknown): key is string {
-    return typeof key === 'string' && PARAMETER.test(key) && !FORBIDDEN.has(key) && !SENSITIVE.test(key);
+    return typeof key === 'string' && parameterName(key) && !FORBIDDEN.has(key) && !SENSITIVE.test(key);
 }
 
 function inputOf(doc: Json, data: Json): Input | null {

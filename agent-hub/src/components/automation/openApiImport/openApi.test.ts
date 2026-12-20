@@ -64,7 +64,8 @@ describe('OpenAPI to building blocks', () => {
     });
 
     it('rejects credentials, variables, relative paths and unreviewed host forms', () => {
-        for (const address of ['https://localhost', 'https://127.0.0.1', 'https://user@a.example', 'https://{region}.example', endpoint + '/..', endpoint + '?key=1', endpoint + '/%2f', 'http://a.example']) {
+        expect(httpsBase('HTTPS://A.example:8443/v2/')).toBe('https://a.example:8443/v2');
+        for (const address of ['https://a.example:1:2', 'https://a.example:', 'https://a.example:100000', 'https://a..example', 'https://a.example\\other', 'https://localhost', 'https://127.0.0.1', 'https://user@a.example', 'https://{region}.example', endpoint + '/..', endpoint + '?key=1', endpoint + '/%2f', 'http://a.example']) {
             expect(httpsBase(address)).toBe('');
         }
         expect(readSpec(spec({ '/x': { get: simple } }, { openapi: '4.0.0' }))).toBeNull();

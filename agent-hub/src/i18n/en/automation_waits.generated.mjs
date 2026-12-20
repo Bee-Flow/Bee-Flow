@@ -15,6 +15,8 @@ export default {
     "automation_waits.copied": "Copied",
     "automation_waits.copy": "Copy {field}",
     "automation_waits.copy_failed": "Select and copy the value manually.",
+    "automation_waits.count": "waiting",
+    "automation_waits.count_plural": "{count} waiting",
     "automation_waits.delivery": "Use a fixed HTTPS POST to a trusted recipient. The request sends X-BeeFlow-Callback-Url and X-BeeFlow-Callback-Token. Only the response status is kept.",
     "automation_waits.duration": "Duration",
     "automation_waits.expires": "Waiting for a callback until {when}",

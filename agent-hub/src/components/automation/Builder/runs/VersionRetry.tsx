@@ -67,7 +67,7 @@ function RetryActions({ automationId, runId, previews, onOpenRun }: RetryProps) 
     );
 }
 
-export default function VersionRetry({ automationId, runId, previews, error, onClose, onOpenRun }: Props) {
+function VersionRetry({ automationId, runId, previews, error, onClose, onOpenRun }: Props) {
     const { t } = useTranslation();
     const left = useRun(previews?.review.original ?? null, !!previews, true);
     const right = useRun(previews?.review.current ?? null, !!previews, true);
