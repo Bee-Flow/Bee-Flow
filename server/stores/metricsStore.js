@@ -48,7 +48,7 @@ async function opsRollup() {
     const q = await safe(() => getAll(`
         SELECT status, COUNT(*)::int AS value
           FROM automation_runs
-         WHERE status IN ('queued', 'running', 'awaiting_approval', 'awaiting_form')
+         WHERE status IN ('queued', 'running', 'awaiting_approval', 'awaiting_form', 'awaiting_time', 'awaiting_callback')
          GROUP BY status`));
     for (const r of q) rows.push({ metric: 'automation_queue_depth', status: r.status, value: r.value });
 

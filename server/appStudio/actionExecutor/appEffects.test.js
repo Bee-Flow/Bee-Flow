@@ -226,3 +226,15 @@ test('the sequence path carries the effects too — a return must not work on a 
         automationRunner.executeAutomation = origExecute;
     }
 });
+
+test('a saved wait gives an app sequence only its handle and status, without intermediate output or effects', async t => {
+    t.mock.method(automationStore, 'getAutomation', async () => ({ id: 'a', userId: 'owner', definition: { trigger: { kind: 'manual' } } }));
+    for (const status of ['awaiting_time', 'awaiting_callback']) {
+        const execution = t.mock.method(automationRunner, 'executeAutomation', async () => ({
+            id: 'paused', status, lastOutput: { hidden: true }, awaitingStepId: 'internal-id',
+        }));
+        const response = await runAutomationStep({ id: 'app', userId: 'owner' }, { automationId: 'a' }, { viewerId: 'guest' });
+        assert.deepEqual(response, { ok: true, result: { runId: 'paused', status, output: null } });
+        execution.mock.restore();
+    }
+});

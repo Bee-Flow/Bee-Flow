@@ -829,6 +829,11 @@ Open the waiting run under **Runs** to see its deadline. **Cancel wait** stops
 the run and invalidates its token. Resuming creates one continuation from the
 saved steps and the original workflow version.
 
+A Studio app button shows the wait without firing its completion effects.
+An app sequence can use `result.status` to branch on `awaiting_time` or
+`awaiting_callback` and keep `result.runId`. The output stays empty while
+waiting. The automation resumes on the server independently of the app.
+
 ### Connecting an external service
 
 For example, a signing service can call back when a contract is ready. Set

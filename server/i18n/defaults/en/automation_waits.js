@@ -1,5 +1,7 @@
 // @typecheck strict
 module.exports = {
+    "automation_waits.appCallback": "The automation is waiting for a reply from an external service.",
+    "automation_waits.appTime": "The automation will resume at the scheduled time.",
     "automation_waits.back": "Go back",
     "automation_waits.callback": "External callback",
     "automation_waits.cancel": "Cancel wait",
