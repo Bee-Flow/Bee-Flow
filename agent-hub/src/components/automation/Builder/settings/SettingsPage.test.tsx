@@ -36,9 +36,9 @@ const automation = { id: 'a1', title: 'Collect files', description: '', definiti
 describe('Settings page', () => {
     beforeEach(() => { readiness.current = null; railProps.current = null; });
 
-    it('lists the sections in the table of contents and places every section and the rail', () => {
+    it('lists the sections in the table of contents and places every section and the rail', async () => {
         render(withQueryClient(<SettingsTab automation={automation} onSave={vi.fn()} />));
-        const toc = screen.getByRole('navigation', { name: 'Settings sections' });
+        const toc = await screen.findByRole('navigation', { name: 'Settings sections' });
         const entries = within(toc).getAllByRole('button').map((b) => b.textContent);
         expect(entries).toEqual(['General', 'Start', 'Notifications', 'Who can do what', 'Advanced']);
         expect(within(toc).getByRole('button', { name: 'General' }).getAttribute('aria-current')).toBe('true');
@@ -47,10 +47,10 @@ describe('Settings page', () => {
         expect(screen.queryByTestId('ai-act-section')).toBeNull();
     });
 
-    it('shows the AI Act entry with a warning dot while the check is missing', () => {
+    it('shows the AI Act entry with a warning dot while the check is missing', async () => {
         readiness.current = { aiAct: { required: true, status: 'missing' } };
         render(withQueryClient(<SettingsTab automation={automation} onSave={vi.fn()} />));
-        const toc = screen.getByRole('navigation', { name: 'Settings sections' });
+        const toc = await screen.findByRole('navigation', { name: 'Settings sections' });
         const entry = within(toc).getByRole('button', { name: /AI Act check/ });
         expect(within(entry).getByRole('img', { name: 'Not done yet' })).toBeTruthy();
         expect(screen.getByTestId('ai-act-section')).toBeTruthy();
@@ -59,15 +59,15 @@ describe('Settings page', () => {
     it('moves the active entry when a TOC entry or the rail asks for a section', async () => {
         const user = userEvent.setup();
         render(withQueryClient(<SettingsTab automation={automation} onSave={vi.fn()} />));
-        const toc = screen.getByRole('navigation', { name: 'Settings sections' });
+        const toc = await screen.findByRole('navigation', { name: 'Settings sections' });
         await user.click(within(toc).getByRole('button', { name: 'Advanced' }));
         expect(within(toc).getByRole('button', { name: 'Advanced' }).getAttribute('aria-current')).toBe('true');
         expect(typeof railProps.current?.onOpenSection).toBe('function');
     });
 
-    it('is read-only for someone the automation is only shared with to view', () => {
+    it('is read-only for someone the automation is only shared with to view', async () => {
         render(withQueryClient(<SettingsTab automation={{ ...automation, myRole: 'view' }} onSave={vi.fn()} />));
-        expect(screen.getByRole('note').textContent).toMatch(/Only the owner and people who can edit/);
+        expect((await screen.findByRole('note')).textContent).toMatch(/Only the owner and people who can edit/);
         expect(screen.getByLabelText('Name').matches(':disabled')).toBe(true);
         expect(screen.getByRole('button', { name: 'change' }).matches(':disabled')).toBe(true);
         // Duplicate and export stay available: they only need view.
@@ -77,7 +77,7 @@ describe('Settings page', () => {
     it('uses keyboard navigation to reach and reopen the advanced fields', async () => {
         const user = userEvent.setup();
         render(withQueryClient(<SettingsTab automation={automation} onSave={vi.fn()} />));
-        const toc = within(screen.getByRole('navigation', { name: 'Settings sections' }));
+        const toc = within(await screen.findByRole('navigation', { name: 'Settings sections' }));
         const entry = toc.getByRole('button', { name: 'Advanced' });
         toc.getByRole('button', { name: 'General' }).focus();
         await user.keyboard('{End}');
@@ -91,8 +91,8 @@ describe('Settings page', () => {
         expect(screen.getByTestId('webhook-panel')).toBeInTheDocument();
     });
 
-    it('opens Advanced when the page is deep-linked to it', () => {
+    it('opens Advanced when the page is deep-linked to it', async () => {
         render(withQueryClient(<SettingsTab automation={automation} onSave={vi.fn()} initialSection="advanced" />));
-        expect(screen.getByTestId('webhook-panel')).toBeTruthy();
+        expect(await screen.findByTestId('webhook-panel')).toBeTruthy();
     });
 });
