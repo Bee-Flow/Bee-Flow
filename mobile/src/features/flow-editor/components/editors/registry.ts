@@ -32,6 +32,7 @@ import { FillDocumentEditor } from './document/FillDocumentEditor';
 import { FormPageStepEditor } from './form/FormPageStepEditor';
 import { HttpRequestEditor } from './http/HttpRequestEditor';
 import { LoopEditor } from './loop/LoopEditor';
+import { ParallelEditor } from './parallel/ParallelEditor';
 import { RouteEditor } from './route/RouteEditor';
 import { SetEditor } from './set/SetEditor';
 import { TriggerEditor } from './trigger/TriggerEditor';
@@ -47,6 +48,7 @@ export const EDITORS: Readonly<Record<string, StepEditor>> = {
     switch: RouteEditor,
     filter: RouteEditor,
     loop: LoopEditor,
+    parallel: ParallelEditor,
     ai_step: AiStepEditor,
     set: SetEditor,
     approval: ApprovalEditor,
@@ -56,8 +58,6 @@ export const EDITORS: Readonly<Record<string, StepEditor>> = {
     code: CodeEditor,
     // Its picker and value rows read the Documents API; its plain bands are its spec's.
     fill_document: FillDocumentEditor,
-    // `parallel` has no editor on the web either (nodeDefs: engine-only,
-    // nothing builds `branches` yet), so it keeps the JSON view.
 };
 
 /** Bespoke editors' own draft/patch pairs, where formState's is not enough. */

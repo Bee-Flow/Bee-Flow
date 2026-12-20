@@ -69,6 +69,7 @@ const WEB: Record<string, string[]> = {
         'flow/settings/RouteAssistParts.tsx',
     ],
     loop: ['flow/settings/actionEditors/loopFields.tsx', 'mapping/LoopOverPicker.tsx'],
+    parallel: ['flow/settings/actionEditors/parallelFields.tsx', 'flow/nodes/ParallelNode.tsx'],
     ai: ['flow/settings/aiStepEditors.tsx', 'flow/settings/structuredOutputFields.tsx', 'flow/settings/agentStepFields.tsx', 'flow/settings/collectionEditors.tsx'],
     shared: ['flow/settings/collectionEditors.tsx', 'mapping/FieldPicker.tsx', 'flow/settings/SetOperationsEditor.tsx'],
     set: ['flow/settings/setEditors.tsx', 'flow/settings/SetOperationsEditor.tsx', 'flow/setOperations.ts', 'mapping/JsonTreePicker.tsx'],

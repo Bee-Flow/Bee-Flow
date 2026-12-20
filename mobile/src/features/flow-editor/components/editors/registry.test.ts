@@ -14,6 +14,14 @@ describe('the editor registry', () => {
         expect(editorKindFor('constructor')).toBe('json');
     });
 
+    it('uses the branch editor and webhook response fields on mobile', () => {
+        expect(editorKindFor('parallel')).toBe('bespoke');
+        expect(editorKindFor('webhook_response')).toBe('declarative');
+        for (const type of ['parallel', 'webhook_response']) {
+            expect(stepFormFor(type)).toEqual({ extract: extractFormState, patch: buildPatch });
+        }
+    });
+
     it('extracts and patches with formState unless the spec carries its own keys', () => {
         expect(stepFormFor('wait')).toEqual({ extract: extractFormState, patch: buildPatch });
         const note = stepFormFor('note');
