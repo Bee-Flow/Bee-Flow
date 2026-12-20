@@ -72,7 +72,7 @@ export const BRANCH_DEFS: Record<string, NodeDefSource> = {
         defaultLabel: 'Parallel',
         labelFallback: 'Parallel branches',
         desc: 'Run independent steps together and combine their results',
-        help: 'Runs several branches at the same time and continues once they have all finished.',
+        help: 'Start branches together. Wait for all of them, or continue with the first accepted HTTP response.',
         sectionKeys: ['config'],
         issueSections: { fallback: 'config', map: { label: FLAT, branches: 'config' } },
     },

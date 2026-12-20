@@ -755,7 +755,7 @@ export default {
     "automations.node.parallel.defaultLabel": "Parallel",
     "automations.node.parallel.label": "Parallel branches",
     "automations.node.parallel.desc": "Run independent steps together and combine their results",
-    "automations.node.parallel.help": "Runs several branches at the same time and continues once they have all finished.",
+    "automations.node.parallel.help": "Start branches together. Wait for all of them, or continue with the first accepted HTTP response.",
     "automations.active": "Active",
     "automations.add": "Add automation",
     "automations.additional_instructions": "Additional instructions",
