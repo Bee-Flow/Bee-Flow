@@ -19,11 +19,15 @@ const localSteps = new Set([
 const row = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value) ? value as Row : null;
 
 function actionIssue(node: Row, rights: StageRights): string | null {
-    if (node.type === 'webhook_response' && rights.allowWebhooks) return null;
-    if (node.type !== 'http_request') {
-        if (node.type === 'wait' && node.waitMode === 'callback' && !rights.allowWebhooks) return 'Enable callbacks for this stage.';
-        return localSteps.has(String(node.type)) ? null : 'This action requires a person as the stage owner.';
-    }
+    if (node.type === 'webhook_response') return rights.allowWebhooks ? null : 'Enable webhooks for this stage.';
+    if (node.type === 'parse_json' && node.mode === 'ai') return 'AI parsing requires a person as the stage owner.';
+    if (node.type === 'wait' && node.waitMode === 'callback' && !rights.allowWebhooks) return 'Enable callbacks for this stage.';
+    if (node.type === 'http_request') return httpIssue(node, rights);
+    return localSteps.has(String(node.type)) ? null : 'This action requires a person as the stage owner.';
+}
+
+function httpIssue(node: Row, rights: StageRights): string | null {
+    if (node.sendWaitCallback === true && !rights.allowWebhooks) return 'Enable callbacks for this stage.';
     if (!rights.allowHttp) return 'This organisation identity cannot send HTTP requests.';
     if (node.cacheInto) return 'An organisation identity cannot use a personal request cache.';
     const auth = row(node.auth);

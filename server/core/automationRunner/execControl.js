@@ -59,7 +59,10 @@ function noteRunMisses(entries, scopes, matched) {
  * releases the worker and resumes from a stored checkpoint.
  */
 async function execWait(step, ctx, runState, mode) {
-    if (step.waitMode != null && step.waitMode !== 'duration') return require('./durableWait.mts').savedWait(step, ctx, mode);
+    if (step.waitMode != null && step.waitMode !== 'duration') {
+        if (mode === 'live') await require('./stageDispatch.mts').assertStageDispatch(ctx, step.waitMode === 'callback' ? 'callback' : 'timer');
+        return require('./durableWait.mts').savedWait(step, ctx, mode);
+    }
     const seconds = Math.max(1, Math.min(86400, Number(step.seconds) || 1));
     if (mode === 'dry_run') {
         return { output: { waitedSeconds: 0, _dryRun: true, plannedSeconds: seconds } };

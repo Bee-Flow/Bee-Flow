@@ -48,3 +48,25 @@ test('a disabled webhook permission cannot send a reply even with an open respon
     await assert.rejects(run(), denied);
     assert.equal(replies.length, 1);
 });
+
+test('timer and callback checkpoints recheck the grant, including callback-bearing requests', async () => {
+    const { execWait } = require('./execControl');
+    let policy = rights;
+    const stageDispatch = stageDispatchFor(automation, {
+        grantFor: async () => policy, connectionAvailable: async () => true,
+    });
+    const ctx = { userId: automation.userId, stageDispatch };
+    const wait = () => execWait({ id: 'w', waitMode: 'callback', callbackTimeoutSeconds: 3600 }, ctx, {}, 'live');
+    const send = () => assertStageDispatch(ctx, 'http_callback', 'shared');
+    await send();
+    await assert.rejects(wait(), { waitStatus: 'awaiting_callback' });
+    policy = { ...rights, allowHttp: false };
+    await assert.rejects(send(), denied);
+    policy = { ...rights, allowWebhooks: false };
+    await assert.rejects(send(), denied);
+    await assert.rejects(wait(), denied);
+    await assertStageDispatch(ctx, 'http_request', 'shared');
+    await assertStageDispatch(ctx, 'timer');
+    policy = null;
+    await assert.rejects(assertStageDispatch(ctx, 'timer'), denied);
+});

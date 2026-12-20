@@ -7,7 +7,7 @@ type Context = {
     userId?: string;
     stageDispatch?: ReturnType<typeof stageDispatchFor>;
 };
-type Action = 'http_request' | 'webhook_response';
+type Action = 'http_request' | 'http_callback' | 'webhook_response' | 'callback' | 'timer';
 interface Checks {
     grantFor: (automation: OwnerRef) => Promise<StageRights | null>;
     connectionAvailable: (orgId: string, id: string) => Promise<boolean>;
@@ -28,7 +28,9 @@ export function stageDispatchFor(automation: OwnerRef, checks = liveChecks) {
         if (!automation.organizationId || !automation.projectId || !automation.id) return false;
         const rights = await checks.grantFor(automation);
         if (!rights?.enabled) return false;
-        if (kind === 'webhook_response') return rights.allowWebhooks;
+        if (kind === 'timer') return true;
+        if (kind === 'webhook_response' || kind === 'callback') return rights.allowWebhooks;
+        if (kind === 'http_callback' && !rights.allowWebhooks) return false;
         if (!rights.allowHttp) return false;
         return !connectionId || (rights.connectionIds.includes(connectionId) &&
             await checks.connectionAvailable(automation.organizationId, connectionId));

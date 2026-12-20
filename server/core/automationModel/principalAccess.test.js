@@ -46,3 +46,14 @@ test('the runner checks the actual deployed part and current organisation entitl
     assert.equal(await ownerRefusal(ref, { ...deps, grantFor: async () => ({ ...rights, enabled: false }) }), 'inactive');
     assert.equal(await ownerRefusal({ ...ref, definition: flow({ type: 'code' }) }, deps), 'not_entitled');
 });
+
+test('local parsing excludes AI, and sending a callback needs both permissions', () => {
+    const ai = { type: 'parse_json', mode: 'ai' };
+    assert.match(principalIssue(flow(ai), rights), /AI parsing/);
+    assert.equal(principalIssue(flow({ type: 'parse_json' }), rights), null);
+    const callback = { ...task, sendWaitCallback: true };
+    const webhooks = { ...rights, allowWebhooks: true };
+    assert.match(principalIssue(flow(callback), rights), /callbacks/);
+    assert.match(principalIssue(flow(callback), { ...webhooks, allowHttp: false }), /HTTP/);
+    assert.equal(principalIssue(flow(callback), webhooks), null);
+});

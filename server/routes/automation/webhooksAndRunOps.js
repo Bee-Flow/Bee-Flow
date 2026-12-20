@@ -15,6 +15,7 @@ const { bodyOf } = require('../../core/http/schemaParts');
 const { HttpError } = require('../../core/http/errors');
 // Handoff 5 sharing: what a role may do with an automation and its runs.
 const { makeAutomationAccess, mayReadRun, mayActOnRun, mayStartRun, runControls, roleSatisfies } = require('../../automation/access');
+const { matchesCancelTarget } = require('../../automation/pollJourney.mts');
 const { isDurableWait } = require('../../core/automationModel/durableWait.mts');
 const { callbackHash, callbackUrl, mintCallbackToken } = require('../../core/automationRunner/durableWait.mts');
 const { resolvePublicBaseUrl } = require('../../utils/publicUrl');
@@ -558,12 +559,6 @@ router.post('/runs/:runId/callback-token', runTriggerLimiter, validate({ body: b
     }
     return res.json({ url: callbackUrl(run.id, resolvePublicBaseUrl(req)), token, expiresAt: run.awaitingStepExpiresAt });
 });
-
-function matchesCancelTarget(run, body) {
-    if (body?.expectedLegId && body.expectedLegId !== run.id) return false;
-    if (!body?.expectedStepId) return true;
-    return (run.status === 'awaiting_approval' || run.status === 'awaiting_form' || isDurableWait(run.status)) && body.expectedStepId === run.awaitingStepId;
-}
 
 /**
  * Request cancellation of an in-flight run. Honoured at the next "between
