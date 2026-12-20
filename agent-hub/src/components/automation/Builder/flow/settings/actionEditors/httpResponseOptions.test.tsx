@@ -8,14 +8,14 @@ import type { FormRecord } from '../formState/types';
 import { HttpRequestFields } from './httpRequestFields';
 import { HttpResponseOptions } from './httpResponseOptions';
 
-function setup(over: FormRecord = {}, full = false) {
+function setup(over: FormRecord = {}, full = false, mainFlow = true) {
     const step = { type: 'http_request', method: 'GET', url: 'https://inventory.example/items', ...over };
     let patch: FormRecord = {};
     function Editor() {
         const [draft, update] = useState(() => extractFormState(step));
         const set = (key: string, value: unknown) => update(previous => ({ ...previous, [key]: value }));
         patch = buildPatch(step, draft);
-        return full ? <HttpRequestFields draft={draft} set={set} errorSections={new Set(['options', 'advanced'])} />
+        return full ? <HttpRequestFields mainFlow={mainFlow} draft={draft} set={set} errorSections={new Set(['options', 'advanced'])} />
             : <HttpResponseOptions draft={draft} set={set} />;
     }
     render(<Editor />);
@@ -46,6 +46,11 @@ describe('HTTP options', () => {
         expect(saved().acceptedStatuses).toBe('200-299,404');
         await user.selectOptions(policy, 'all');
         expect(saved().acceptedStatuses).toBe('all');
+    });
+
+    it('only offers new callback delivery on a main-flow POST', () => {
+        setup({ method: 'POST' }, true, false);
+        expect(screen.queryByRole('checkbox', { name: /Send the next wait/ })).toBeNull();
     });
 
     it('locks callback delivery to 2xx without changing ordinary POST response controls', async () => {

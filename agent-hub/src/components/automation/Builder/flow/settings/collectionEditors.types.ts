@@ -137,6 +137,7 @@ export interface CollectionArrayRefFieldProps {
 export type DateTimeFieldsProps = StepEditorProps;
 
 export interface WaitFieldsProps {
+    durationOnly?: boolean;
     draft: FormRecord;
     set: (arg0: string, arg1: number | string) => void;
     errorSections?: Set<string>;

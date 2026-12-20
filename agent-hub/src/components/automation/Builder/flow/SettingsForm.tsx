@@ -13,6 +13,7 @@ import {
     HttpRequestFields, CallLayerFields, CallStepFields, LayerOutputFields, StopErrorFields,
     findActionAndSiblings,
 } from './settings/actionEditors';
+import { useVariablePickerContext } from '../mapping/VariablePickerContext';
 import { emptySlotsIn } from '../mapping/boundPaths';
 import { listAsForStepType, SlotListAsContext } from '../mapping/slotListAs';
 import { AiStepFields } from './settings/aiStepEditors';
@@ -126,6 +127,8 @@ export default function SettingsForm({
     const { density } = useFormDensity();
     const formMode = useFormMode();
     const { t } = useTranslation();
+
+    const mainFlow = useVariablePickerContext().definition?.trigger?.kind !== 'layer_input' && !embedded;
 
     // Which accordion sections hold a validation error — those are forced
     // open so an error is never hidden behind a collapsed section. Cheap
@@ -255,7 +258,7 @@ export default function SettingsForm({
                 )}
 
                 {step.type === 'http_request' && (
-                    <HttpRequestFields
+                    <HttpRequestFields mainFlow={mainFlow}
                         draft={draft} set={set} groups={groups}
                         onFocusField={onFocusField} previewSample={previewSample}
                         errorSections={errorSections} catalog={catalog}
@@ -325,7 +328,7 @@ export default function SettingsForm({
                     <WebhookResponseFields draft={draft} set={set} errorSections={errorSections} />
                 )}
                 {step.type === 'wait' && (
-                    <WaitFields draft={draft} set={set} errorSections={errorSections} />
+                    <WaitFields durationOnly={!mainFlow || !!step.forEach} draft={draft} set={set} errorSections={errorSections} />
                 )}
                 {step.type === 'approval' && (
                     <ApprovalFields draft={draft} set={set} onFocusField={onFocusField} previewSample={previewSample} errorSections={errorSections} />

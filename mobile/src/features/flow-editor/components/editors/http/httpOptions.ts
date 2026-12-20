@@ -1,7 +1,8 @@
 import type { FormDraft } from '@/features/flow-editor/formState';
-import { findAtAddress, inlineSpot, isNestedAddress } from '@/features/flow-editor/model/outline/nested';
+import { findAtAddress, inlineSpot } from '@/features/flow-editor/model/outline/nested';
 
 import { methodOf } from './httpModel';
+import { allowsSavedWait } from '../shared/allowsSavedWait';
 import { recordOf } from '../shared/list';
 import type { StepEditorProps } from '../types';
 
@@ -68,5 +69,5 @@ export function callbackDestination({ ctx, step, draft }: StepEditorProps): bool
 }
 
 export function callbackAvailable({ ctx, draft }: StepEditorProps): boolean {
-    return methodOf(draft) === 'POST' && !ctx.flowlet && !isNestedAddress(ctx.stepAddress ?? '') && !draft.forEach && !draft.httpPagination;
+    return methodOf(draft) === 'POST' && allowsSavedWait(ctx) && !draft.forEach && !draft.httpPagination;
 }

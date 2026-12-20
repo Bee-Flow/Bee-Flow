@@ -9,7 +9,7 @@ import type { FlowCatalog } from '@/features/flow-editor/api';
 import type { FlowNode } from '@/features/flow-editor/bindings';
 import type { FlowDefinition } from '@/features/flow-editor/model';
 
-import { isVisible, readField, specDraft, specKeys, specPatch } from './runtime';
+import { isVisible, readField, resolveOptions, specDraft, specKeys, specPatch } from './runtime';
 import { SPECS, categoriesPatch, findActionAndSiblings, specFor, switchOperation } from './specs';
 import { findField, editThrough, specContext } from './testing';
 
@@ -56,6 +56,19 @@ describe('the spec registry', () => {
 describe('round trips', () => {
     it('wait: a duration in seconds', () => {
         expect(editThrough(spec('wait'), step('wait', { seconds: 5 }), [['seconds', 7200]]).patch).toEqual({ seconds: 7200 });
+    });
+
+    it('wait: only the main flow can use a saved wait', () => {
+        const s = spec('wait');
+        const field = findField(s, 'waitMode');
+        if (field.kind !== 'select') throw new Error('Expected the wait selector');
+        const wait = step('wait', { seconds: 5 });
+        const available = (extra = {}) => resolveOptions(field.options, specDraft(s, wait), specContext(wait, extra))
+            .filter(o => !o.disabled).map(o => o.value);
+        expect(available()).toEqual(['duration', 'until', 'callback']);
+        expect(available({ stepAddress: 'loop/s1' })).toEqual(['duration']);
+        expect(available({ flowlet: 'billing' })).toEqual(['duration']);
+        expect(available({ step: { ...wait, forEach: {} } })).toEqual(['duration']);
     });
 
     it('wait: dated and callback waits edit only the chosen mode and its deadline', () => {

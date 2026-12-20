@@ -22,6 +22,7 @@ const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];
 const HTTP_WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 interface HttpRequestFieldsProps extends StepEditorProps {
+    mainFlow?: boolean;
     catalog?: ActionCatalog | null;
 }
 
@@ -136,10 +137,11 @@ function advancedConfigured(draft: FormRecord) {
     return !!(draft.forEach || draft.askOnce || draft.cacheInto) || retryIsSet(draft);
 }
 
-function CallbackDelivery({ method, draft, set }: Pick<HttpRequestFieldsProps, 'draft' | 'set'> & { method: string }) {
+function CallbackDelivery({ method, draft, set, mainFlow }: Pick<HttpRequestFieldsProps, 'draft' | 'set' | 'mainFlow'> & { method: string }) {
     const { t } = useTranslation();
-    if (method !== 'POST' && !draft.sendWaitCallback) return null;
     const enabled = draft.sendWaitCallback === true;
+    // Keep an invalid existing setting reachable so an author can turn it off.
+    if (!enabled && (method !== 'POST' || !mainFlow || draft.forEach || draft.httpPagination)) return null;
     const setPolicy = () => set('acceptedStatuses', DEFAULT_STATUSES);
     function toggle(checked: boolean) {
         if (checked) setPolicy();
@@ -164,7 +166,7 @@ function CallbackDelivery({ method, draft, set }: Pick<HttpRequestFieldsProps, '
     </>;
 }
 
-function HttpRequestFields({ draft, set, groups = [], onFocusField, previewSample, errorSections = new Set(), catalog = null }: HttpRequestFieldsProps) {
+function HttpRequestFields({ mainFlow = true, draft, set, groups = [], onFocusField, previewSample, errorSections = new Set(), catalog = null }: HttpRequestFieldsProps) {
     const { t } = useTranslation();
     const [curlOpen, setCurlOpen] = useState(false);
     const method = (draft.method || 'GET').toUpperCase();
@@ -242,7 +244,7 @@ function HttpRequestFields({ draft, set, groups = [], onFocusField, previewSampl
                 </FormRow>
             </AccordionSection>
 
-            <CallbackDelivery method={method} draft={draft} set={set} />
+            <CallbackDelivery mainFlow={mainFlow} method={method} draft={draft} set={set} />
 
             <HttpHeadersSection headers={headers} set={set} onFocusField={onFocusField} previewSample={previewSample} errorSections={errorSections} />
 

@@ -3,6 +3,7 @@
  * NotificationFields (actionEditors/notificationFields.jsx).
  */
 
+import { allowsSavedWait } from '@/features/flow-editor/components/editors/shared/allowsSavedWait';
 import { channelLabel, channelOptionsFor, normalizeChannels, stepChannelsToUi } from '@/features/flow-editor/formState/notificationDefaults';
 
 import { msg, type EditorSpec } from '../spec';
@@ -20,11 +21,15 @@ export const WAIT: EditorSpec = {
                     kind: 'select',
                     key: 'waitMode',
                     label: msg('automation_waits.mode', 'Resume after'),
-                    options: [
-                        { value: 'duration', label: msg('automation_waits.duration', 'Duration') },
-                        { value: 'until', label: msg('automation_waits.until', 'Date and time') },
-                        { value: 'callback', label: msg('automation_waits.callback', 'External callback') },
-                    ],
+                    hint: (_, ctx) => allowsSavedWait(ctx) && !ctx.step.forEach ? null : msg('automation_waits.mainOnly', 'Use a duration here. Add a wait to the main flow to resume on a date or an external callback.'),
+                    options: (_, ctx) => {
+                        const disabled = !allowsSavedWait(ctx) || !!ctx.step.forEach;
+                        return [
+                            { value: 'duration', label: msg('automation_waits.duration', 'Duration') },
+                            { value: 'until', label: msg('automation_waits.until', 'Date and time'), disabled },
+                            { value: 'callback', label: msg('automation_waits.callback', 'External callback'), disabled },
+                        ];
+                    },
                 },
                 {
                     kind: 'text',

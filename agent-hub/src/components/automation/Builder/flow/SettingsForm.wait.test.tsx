@@ -14,10 +14,11 @@ import userEvent from '@testing-library/user-event';
 
 const noIssues = { errors: [], warnings: [] };
 
-function renderWait(step: ComponentProps<typeof SettingsForm>['step'], { onPatch = vi.fn() } = {}) {
+function renderWait(step: ComponentProps<typeof SettingsForm>['step'], { onPatch = vi.fn(), nested = false, flowlet = false } = {}) {
     const utils = render(
-        <VariablePickerProvider groups={[]} previewSample={null} stepLabelById={new Map()}>
-            <SettingsForm step={step} modelTiers={{}} stepIssues={noIssues} saving={false} saveError={null} onPatch={onPatch} groups={[]} />
+        <VariablePickerProvider groups={[]} previewSample={null} stepLabelById={new Map()}
+            definition={flowlet ? { trigger: { id: 'entry', type: 'trigger', kind: 'layer_input' }, steps: [], edges: [] } : null}>
+            <SettingsForm step={step} embedded={nested} modelTiers={{}} stepIssues={noIssues} saving={false} saveError={null} onPatch={onPatch} groups={[]} />
         </VariablePickerProvider>,
     );
     return { onPatch, ...utils };
@@ -86,6 +87,21 @@ describe('SettingsForm — wait duration', () => {
 });
 
 describe('SettingsForm — saved waits', () => {
+    it.each([{ nested: true }, { flowlet: true }])('limits a wait inside a group or flowlet to a duration (%j)', scope => {
+        renderWait(waitStep(12), scope);
+        expect((screen.getByRole('combobox', { name: 'Resume after' }) as HTMLSelectElement).disabled).toBe(true);
+        expect((duration() as HTMLInputElement).disabled).toBe(false);
+    });
+
+    it('can repair a saved wait moved into a branch', async () => {
+        const user = userEvent.setup();
+        renderWait({ ...waitStep(12), waitMode: 'callback' }, { nested: true });
+        const mode = screen.getByRole('combobox', { name: 'Resume after' });
+        await user.selectOptions(mode, 'duration');
+        expect((mode as HTMLSelectElement).disabled).toBe(true);
+        expect((duration() as HTMLInputElement).value).toBe('12');
+    });
+
     it('saves an explicit callback timeout and keeps the duration when switching back', async () => {
         const user = userEvent.setup();
         const { onPatch } = renderWait(waitStep(12));

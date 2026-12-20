@@ -6,6 +6,7 @@
  */
 
 export default {
+    "automation_waits.mainOnly": "Use a duration here. Add a wait to the main flow to resume on a date or an external callback.",
     "automation_waits.appCallback": "The automation is waiting for a reply from an external service.",
     "automation_waits.appTime": "The automation will resume at the scheduled time.",
     "automation_waits.back": "Go back",

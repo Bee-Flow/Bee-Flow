@@ -11,7 +11,7 @@ function localTime(iso: string) {
     return new Date(instant.getTime() - instant.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-export function WaitFields({ draft, set, errorSections = new Set() }: WaitFieldsProps) {
+export function WaitFields({ durationOnly, draft, set, errorSections = new Set() }: WaitFieldsProps) {
     const { t } = useTranslation();
     const mode = draft.waitMode || 'duration';
     const label = t('automation_waits.mode', 'Resume after');
@@ -19,11 +19,11 @@ export function WaitFields({ draft, set, errorSections = new Set() }: WaitFields
     const timeout = t('automation_waits.timeout', 'Callback timeout');
     return (
         <AccordionSection stepType="wait" sectionKey="config" title={t('automations.collection_editors.configuration', 'Configuration')} defaultOpen forceOpen={errorSections.has('config')}>
-            <FormRow label={label}>
-                <select className={controlSurfaceClass('w-full px-2 py-1.5 text-sm')} value={mode} aria-label={label} onChange={event => set('waitMode', event.target.value)}>
+            <FormRow label={label} hint={durationOnly ? t('automation_waits.mainOnly', 'Use a duration here. Add a wait to the main flow to resume on a date or an external callback.') : undefined}>
+                <select className={controlSurfaceClass('w-full px-2 py-1.5 text-sm')} value={mode} disabled={durationOnly && mode === 'duration'} aria-label={label} onChange={event => set('waitMode', event.target.value)}>
                     <option value="duration">{t('automation_waits.duration', 'Duration')}</option>
-                    <option value="until">{until}</option>
-                    <option value="callback">{t('automation_waits.callback', 'External callback')}</option>
+                    <option disabled={durationOnly} value="until">{until}</option>
+                    <option disabled={durationOnly} value="callback">{t('automation_waits.callback', 'External callback')}</option>
                 </select>
             </FormRow>
             {mode === 'until' && (

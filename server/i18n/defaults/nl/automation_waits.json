@@ -1,5 +1,6 @@
 {
   "translations": {
+    "automation_waits.mainOnly": "Gebruik hier een tijdsduur. Voeg een wachtstap toe aan de hoofdflow om op een datum of na een externe terugmelding door te gaan.",
     "automation_waits.appCallback": "De automatisering wacht op een antwoord van een externe dienst.",
     "automation_waits.appTime": "De automatisering gaat op het geplande tijdstip verder.",
     "automation_waits.back": "Terug",

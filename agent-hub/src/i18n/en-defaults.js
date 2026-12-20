@@ -41081,6 +41081,7 @@ const EN_DEFAULTS = {
     "automation_trends.refresh": "Refresh",
     "automation_trends.invalid": "Choose up to 90 days ending today or earlier.",
     "automation_trends.failed": "Could not load trends for this scope. Check your access and try again.",
+    "automation_waits.mainOnly": "Use a duration here. Add a wait to the main flow to resume on a date or an external callback.",
     "automation_waits.appCallback": "The automation is waiting for a reply from an external service.",
     "automation_waits.appTime": "The automation will resume at the scheduled time.",
     "automation_waits.back": "Go back",
