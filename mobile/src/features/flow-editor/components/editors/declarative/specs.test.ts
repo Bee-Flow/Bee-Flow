@@ -38,7 +38,7 @@ describe('the spec registry', () => {
             [
                 'aggregate', 'call_block', 'call_layer', 'data_extraction', 'datetime', 'dedupe', 'fill_document', 'flatten', 'generate_document',
                 'guard', 'integration_action', 'knowledge_write', 'layer_output', 'limit', 'note', 'notification', 'presentation',
-                'return_to_app', 'slide', 'stop_error', 'summarize', 'tokenize', 'untokenize', 'wait',
+                'return_to_app', 'slide', 'stop_error', 'summarize', 'tokenize', 'untokenize', 'wait', 'webhook_response',
             ].sort(),
         );
         expect(specFor('ai_step')).toBeNull();
@@ -67,6 +67,24 @@ describe('round trips', () => {
         expect(change.patch).toEqual({ waitMode: 'callback', callbackTimeoutSeconds: 900 });
         const until = '2030-01-15T12:00:00Z';
         expect(editThrough(s, timer, [['until', until]]).patch).toEqual({ until });
+    });
+
+    it('only previews a valid literal, with an empty body on 204', () => {
+        const reply = spec('webhook_response');
+        const original = saved('webhook_response', { replyCode: 'ok', replyStatus: 201 });
+        const ctx = specContext(original);
+        const preview = findField(reply, 'preview');
+        for (const code of ['', 'a'.repeat(65), 'has spaces', '{{token}}', '🏁']) {
+            expect(isVisible(preview, { replyStatus: 201, replyCode: code }, ctx)).toBe(false);
+        }
+        const code = 'x-0.'.repeat(16);
+        const { draft, patch } = editThrough(reply, original, [['replyCode', code]]);
+        expect(isVisible(preview, draft, ctx)).toBe(true);
+        expect(patch).toEqual({ replyCode: code });
+        const empty = editThrough(reply, original, [['replyStatus', '204']]);
+        expect(empty.patch).toEqual({ replyCode: null, replyStatus: 204 });
+        expect(isVisible(findField(reply, 'replyCode'), empty.draft, ctx)).toBe(false);
+        expect(editThrough(reply, { ...original, ...empty.patch }, [['replyStatus', '200']]).patch).toEqual({ replyCode: 'ok', replyStatus: 200 });
     });
 
     it('notification: body, and the channels in the bell-first shape', () => {

@@ -17,11 +17,12 @@ import { NOTIFICATION, WAIT } from './pause';
 import { PRESENTATION } from './presentation';
 import { PRIVACY } from './privacy';
 import { SLIDE } from './slide';
+import { WEBHOOK_RESPONSE } from './webhookResponse';
 
 const ALL: readonly EditorSpec[] = [
     WAIT, NOTIFICATION, LIMIT, DEDUPE, AGGREGATE, SUMMARIZE, FLATTEN, DATETIME, STOP_ERROR, RETURN_TO_APP, LAYER_OUTPUT,
     KNOWLEDGE_WRITE, DATA_EXTRACTION, GENERATE_DOCUMENT, FILL_DOCUMENT, SLIDE, PRESENTATION, CALL_BLOCK, CALL_LAYER,
-    NOTE, INTEGRATION_ACTION,
+    NOTE, INTEGRATION_ACTION, WEBHOOK_RESPONSE,
 ];
 
 export const SPECS: Readonly<Record<string, EditorSpec>> = {

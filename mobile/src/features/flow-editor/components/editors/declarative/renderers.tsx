@@ -138,6 +138,14 @@ function renderDisplay(p: RenderProps): ReactElement | null {
     const value = p.field.show(p.draft, p.ctx, p.t);
     // Without a label the value is a sentence of its own, read left to right in full.
     if (!p.label) return value ? <Text variant="body">{value}</Text> : null;
+    if (p.field.multiline) {
+        return (
+            <>
+                <Text variant="caption" tone="secondary" weight="medium">{p.label}</Text>
+                <Text variant="body" selectable>{value}</Text>
+            </>
+        );
+    }
     return <InfoRow label={p.label} value={value} />;
 }
 
@@ -145,7 +153,17 @@ export const RENDERERS: Record<FieldKind, Renderer> = {
     template: renderTemplate,
     binding: (p) => <BindingInput {...common(p)} value={p.value} onChange={p.set} prompt={p.prompt} />,
     path: (p) => <BindingInput mode="path" {...common(p)} value={text(p.value)} onChange={p.set} prompt={p.prompt} list={p.field.kind === 'path' && p.field.list} />,
-    text: (p) => <SuggestText {...common(p)} value={text(p.value)} onChange={p.set} prompt={p.prompt} suggestions={p.field.suggest?.(p.draft, p.ctx) ?? []} />,
+    text: (p) => p.field.kind === 'text' ? (
+        <SuggestText
+            {...common(p)}
+            value={text(p.value)}
+            onChange={p.set}
+            prompt={p.prompt}
+            suggestions={p.field.suggest?.(p.draft, p.ctx)}
+            maxLength={p.field.maxLength}
+            error={say(p.t, resolveWords(p.field.error, p.draft, p.ctx))}
+        />
+    ) : null,
     multiline: (p) => <MultilineField {...common(p)} value={p.value} onChange={p.set} prompt={p.prompt} maxLength={p.field.kind === 'multiline' ? p.field.maxLength : undefined} />,
     number: (p) =>
         p.field.kind === 'number' ? (
