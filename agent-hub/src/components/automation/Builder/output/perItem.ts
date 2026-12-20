@@ -134,6 +134,7 @@ export function detailParts(row: PlainObject): DetailParts {
 export interface RunNote {
     ran: number;
     failed: number;
+    skipped?: number;
     /** How many items ran before the step stopped at its limit; null when it did not. */
     cappedAt: number | null;
     /** How many items there were altogether, when the runner said so. */
@@ -145,17 +146,18 @@ const isCount = (n: unknown): n is number => typeof n === 'number' && Number.isF
 /**
  * The one-line run summary of a per-item step's value
  * (`{ iterations, succeeded, failed, results[, truncated, totalItems] }`).
- * Null for anything without succeeded/failed numbers beside its results: a
- * Loop container or an ordinary list keeps its own fields.
+ * Old loop runs without counters and ordinary lists keep their own fields.
  */
 export function runNoteOf(value: unknown): RunNote | null {
     if (!isPlainObject(value) || !Array.isArray(value.results)) return null;
-    const { succeeded, failed: broke, iterations, truncated, totalItems } = value;
+    const { succeeded, failed: broke, iterations, skippedCount, truncated, totalItems } = value;
     if (!isCount(succeeded) || !isCount(broke)) return null;
-    const ran = isCount(iterations) ? iterations : succeeded + broke;
+    const skipped = isCount(skippedCount) && skippedCount > 0 ? skippedCount : 0;
+    const ran = isCount(iterations) ? iterations : succeeded + broke + skipped;
     return {
         ran,
         failed: broke,
+        ...(skipped ? { skipped } : {}),
         cappedAt: truncated === true ? ran : null,
         total: isCount(totalItems) ? totalItems : null,
     };

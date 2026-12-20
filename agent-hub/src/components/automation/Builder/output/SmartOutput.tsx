@@ -29,7 +29,7 @@ export function smartRowsOf(value: unknown): unknown[] | null {
 }
 
 /** The numbers of a per-item step that the run sentence (RunNote) says in words. */
-const RUN_KEYS = new Set(['iterations', 'succeeded', 'failed', 'truncated', 'totalItems']);
+const RUN_KEYS = new Set(['iterations', 'succeeded', 'failed', 'skippedCount', 'truncated', 'totalItems']);
 
 /** The numbers of a filter that the route sentence ("Kept 3 of 4 messages", RunNote) says in words. */
 const ROUTE_KEYS = new Set(['count', 'inputCount', 'rejectedCount', 'emptyCount']);

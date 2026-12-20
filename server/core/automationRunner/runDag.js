@@ -18,6 +18,7 @@ const { replayGapError } = require('./replayGaps');
 const { reachableFrom, createFanInGate, ancestorsOf, descendantsOf, createTakeNext } = require('./runDagGraph');
 const { isRunPause } = require('./execApproval');
 const { dispatchLiveStep } = require('./runDagRecord');
+const { missedReason } = require('./itemOutcome.mts');
 const { approvalRouteLabel } = require('../automationModel/edgeLabels.mts');
 
 /**
@@ -338,6 +339,7 @@ async function runDag(def, ctx, runStateInit, mode, dispatchStep, options = {}) 
     const takeNext = createTakeNext(queue, stepById, plan.deferWaits);
     const live = { ctx, runState, mode, dispatchStep, adj, recordSteps, branchIndex };
     let lastOutput = null;
+    let skippedReason;
 
     while (queue.length > 0) {
         const id = takeNext();
@@ -371,6 +373,7 @@ async function runDag(def, ctx, runStateInit, mode, dispatchStep, options = {}) 
                 advance(id, route.handledEdges);
                 continue;
             }
+            if (ctx.stepRecord?.suppress) skippedReason = missedReason(skippedReason, route.dispatched.skippedReason, step.type);
             // A Wait is never a run's answer — `{ waitedSeconds: 120 }` is
             // bookkeeping, not a result. It only became a candidate for
             // "last output" because deferring it (above) makes it the last
@@ -418,7 +421,7 @@ async function runDag(def, ctx, runStateInit, mode, dispatchStep, options = {}) 
     }
 
     assertPartialTargetReached(plan.partialTargetId, visited);
-    return { lastOutput };
+    return { lastOutput, ...(skippedReason ? { skippedReason } : {}) };
 }
 
 module.exports = { runDag };

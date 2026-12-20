@@ -22,6 +22,7 @@ const { buildLinearEdges } = require('./linearEdges');
 const { coerceLayerInputs } = require('./layerParams');
 const { forEachConcurrencyFor, runIndexedPool } = require('./forEachConcurrency');
 const { failedItemRow, allItemsFailedError } = require('./forEachFailure.mts');
+const { itemOutcome } = require('./itemOutcome.mts');
 const { fallback } = require('../../utils/bestEffort');
 const { boundedStepRetry } = require('./runPolicy');
 const { cancellableSleep } = require('./cancellableSleep');
@@ -82,7 +83,8 @@ async function execParallel(step, ctx, runState, mode, dispatchSubStep) {
     if (approvalRejection) throw approvalRejection.reason;
     const branchOutputs = results.map((r, idx) => {
         if (r.status === 'fulfilled') {
-            return { branchIndex: idx, status: 'success', output: r.value?.lastOutput ?? null };
+            const reason = r.value?.skippedReason;
+            return { branchIndex: idx, output: r.value?.lastOutput ?? null, ...itemStatus(reason) };
         }
         const reason = r.reason;
         return {
@@ -98,7 +100,15 @@ async function execParallel(step, ctx, runState, mode, dispatchSubStep) {
         const firstError = branchOutputs.find(b => b.status === 'error');
         throw new Error(`Parallel branch ${firstError.branchIndex} failed: ${firstError.error}`);
     }
-    return { output: { branches: branchOutputs } };
+    return { output: { branches: branchOutputs }, ...skipMarker(itemOutcome(branchOutputs).skippedReason) };
+}
+
+function skipMarker(reason) {
+    return reason ? { skippedReason: reason } : {};
+}
+
+function itemStatus(reason) {
+    return reason ? { status: 'skipped', skippedReason: reason } : { status: 'success' };
 }
 
 async function execLoop(step, ctx, runState, mode, dispatchSubStep) {
@@ -157,13 +167,15 @@ async function execLoop(step, ctx, runState, mode, dispatchSubStep) {
         };
         const subDef = { steps: step.body || [], edges: buildLinearEdges(step.body || [], LOOP_ROOT_ID), trigger: { id: LOOP_ROOT_ID } };
         const subRun = await runDag(subDef, loopCtx, subState, mode, dispatchSubStep, { recordSteps: false });
-        results.push({ index: i, item: itemOrBatch, output: subRun.lastOutput });
+        results.push({ index: i, item: itemOrBatch, output: subRun.lastOutput, ...itemStatus(subRun.skippedReason) });
     }
+    const { counts, skippedReason } = itemOutcome(results);
     return {
+        ...skipMarker(skippedReason),
         // `truncated`/`totalItems` are additive observability keys: a loop
         // that hit its iteration cap would drop the tail silently (A9).
         output: {
-            iterations: iterationCount, results,
+            iterations: iterationCount, results, ...counts,
             ...(truncated ? {
                 truncated: true, totalItems: list.length,
                 processedItems: items.length, skippedItems: list.length - items.length,
@@ -255,7 +267,6 @@ async function execForEachStep(step, ctx, runState, mode, runLeaf, checkCancel =
     // instead of dispatching N doomed live calls.
     const sourceSynthetic = mode === 'dry_run' && refIsSynthetic(fe.overRef, runState, ctx);
     const results = [];
-    let failed = 0;
     let anyItemSynthesised = false;
     const extras = require('./forEachExtras.mts').fanOutExtras(); // withheld tools, the AI's verdict
     // §WS2.5 — step.retry applies PER ITEM here. A fan-out is N executions of the
@@ -294,10 +305,12 @@ async function execForEachStep(step, ctx, runState, mode, runLeaf, checkCancel =
         let lastErr = null;
         let out = null;
         let ok = false;
+        let skippedReason;
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
                 const r = await runLeaf(step, ctx, subState, mode);
                 out = r?.output ?? null;
+                skippedReason = r?.skippedReason;
                 if (r?.dryRunSynthesised) anyItemSynthesised = true;
                 extras.note(r);
                 ok = true;
@@ -325,15 +338,14 @@ async function execForEachStep(step, ctx, runState, mode, runLeaf, checkCancel =
         // {error:"path is required"} tucked inside every item, and the builder
         // read the green count and moved on (2026-09-12). Counting it honestly
         // also means an all-error fan-out throws foreach_all_failed below.
-        if (ok && isToolErrorResult(out)) {
+        if (ok && step.type === 'integration_action' && isToolErrorResult(out)) {
             ok = false;
             lastErr = new Error(String(out.error));
             lastErr.errorClass = 'tool_error';
         }
         if (ok) {
-            results[i] = { index: i, item: items[i], output: out, status: 'success' };
+            results[i] = { index: i, item: items[i], output: out, ...itemStatus(skippedReason) };
         } else {
-            failed++;
             results[i] = failedItemRow({ index: i, item: items[i], err: lastErr, errorClass: lastErr.errorClass || classifyUnknownError(lastErr), attempts: maxAttempts });
         }
     };
@@ -345,15 +357,17 @@ async function execForEachStep(step, ctx, runState, mode, runLeaf, checkCancel =
     // green 'success'. Throw so it routes the on_error edge / is recorded as an
     // error. Continue-on-error still applies for PARTIAL failures (those return
     // fulfilled with a `failed` count). See forEachFailure.mts.
-    if (items.length > 0 && failed === items.length) throw allItemsFailedError(results);
+    const { counts, skippedReason } = itemOutcome(results);
+    if (items.length > 0 && counts.failed === items.length) throw allItemsFailedError(results);
     return {
+        ...skipMarker(skippedReason),
         // `truncated`/`totalItems` are the same additive observability keys
         // execLoop emits, and mean the same thing: the fan-out stopped at its
         // iteration cap and `list.length - iterations` items were never
         // processed. Additive, so existing `results`/`iterations` bindings are
         // untouched, and absent entirely on a complete pass.
         output: {
-            iterations: items.length, succeeded: items.length - failed, failed, results,
+            iterations: items.length, ...counts, results,
             ...(truncated ? {
                 truncated: true, totalItems: list.length,
                 processedItems: items.length, skippedItems: list.length - items.length,
@@ -464,7 +478,7 @@ async function execCallLayer(step, ctx, runState, mode, dispatchSubStep) {
     const output = outStep
         ? (subState.steps[outStep.id]?.output ?? sub.lastOutput)
         : sub.lastOutput;
-    return { output: output ?? {} };
+    return { output: output ?? {}, ...skipMarker(sub.skippedReason) };
 }
 
 /**

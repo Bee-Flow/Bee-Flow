@@ -1,0 +1,6 @@
+{
+  "translations": {
+    "automation_actions.items.counts": "{done} geslaagd · {skipped} overgeslagen · {failed} mislukt"
+  },
+  "sameAsEnglish": []
+}

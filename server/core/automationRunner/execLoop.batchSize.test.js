@@ -35,6 +35,18 @@ function baseState(items) {
     return { trigger: { output: { items } }, steps: {}, vars: {}, secrets: {}, loop: {}, _templateWarnings: [] };
 }
 
+test('a successful last action does not hide a skipped delivery earlier in the loop', async () => {
+    const step = { id: 'lp', type: 'loop', overRef: 'trigger.output.items', body: [{ id: 'mail', type: 'notification' }, ...echoBody] };
+    const res = await execLoop(step, {}, baseState([1, 2]), 'live', async (action, ctx, state) => {
+        if (action.id === 'mail') return { output: {}, skippedReason: 'no_service_email' };
+        return dispatch(action, ctx, state);
+    });
+    assert.strictEqual(res.skippedReason, 'no_service_email');
+    assert.strictEqual(res.output.skippedCount, 2);
+    assert.strictEqual(res.output.succeeded, 0);
+    assert.deepStrictEqual(res.output.results.map(r => [r.status, r.output.seen]), [['skipped', 1], ['skipped', 2]]);
+});
+
 test('batchSize omitted → unchanged single-item behavior (regression lock)', async () => {
     const step = { id: 'lp', type: 'loop', overRef: 'trigger.output.items', itemVar: 'item', maxIterations: 100, body: echoBody };
     const { output } = await execLoop(step, {}, baseState([10, 20, 30]), 'live', dispatch);

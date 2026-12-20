@@ -9,7 +9,7 @@
  */
 import { appendKey, formatKey, getRelativePath } from '@shared/expr/path.mjs';
 import { eachField, fieldFor, isRecord, outputFields, positionChildren, recordFields } from './fieldTree';
-import { forEachOutputPath, perIterationField } from './forEachShape';
+import { forEachOutputPath, iterationCounts, perIterationField } from './forEachShape';
 import { payloadKeyOf, stepPayload } from '../../flow/stepPayload';
 import type { Field } from './fieldTree';
 import type { Group } from './upstream.types';
@@ -90,12 +90,12 @@ function forEachFields(group: OverlayGroup, merged: Record<string, unknown>): Fi
         outputs = outputs.map(o => stepPayload(group.kind, o));
         outPath = appendKey(outPath, payloadKey);
     }
-    const counters = FOR_EACH_COUNTERS.map(k => ({ key: k, path: appendKey(base, k), sample: merged[k] ?? 0 }));
+    const counters = iterationCounts(base, merged);
     if (!outputs.some(o => o !== undefined)) {
         // No iteration returned anything (an empty list, every item failed):
         // no evidence against the per-item fields offered before the run, so
         // they stay; only the counters take the run's values.
-        const counted = new Set(counters.map(c => c.path));
+        const counted = new Set(iterationCounts(base).map(c => c.path));
         return [...counters, ...(group.fields || []).filter(f => !counted.has(f.path))];
     }
     let perItem = positionChildren(outputs, outPath);
@@ -112,8 +112,8 @@ const FOR_EACH_COUNTERS = ['iterations', 'succeeded', 'failed'];
 
 /**
  * The envelope the runner wraps a per-item step's outputs in
- * (execForEachStep). A Loop step's own output (`{ iterations, results }`)
- * carries no succeeded / failed.
+ * (execForEachStep). Older runs omit skippedCount. Loop groups accept
+ * both shapes because they used to have no success or failure counters.
  */
 function isPerItemEnvelope(v: unknown): boolean {
     return isRecord(v) && Array.isArray(v.results) && FOR_EACH_COUNTERS.every(k => k in v);

@@ -12,6 +12,13 @@
 import { appendKey, appendWildcard } from '@shared/expr/path.mjs';
 import type { Field } from './fieldTree';
 
+export const EMPTY_COUNTS = { iterations: 0, succeeded: 0, failed: 0, skippedCount: 0 };
+
+export function iterationCounts(base: string, values: Record<string, unknown> = EMPTY_COUNTS): Field[] {
+    return Object.keys(EMPTY_COUNTS).filter(key => key in values)
+        .map(key => ({ key, path: appendKey(base, key), sample: values[key] }));
+}
+
 /** `<base>.results[*].output`: where one iteration's output sits. */
 export function forEachOutputPath(base: string): string {
     return appendKey(appendWildcard(appendKey(base, 'results')), 'output');

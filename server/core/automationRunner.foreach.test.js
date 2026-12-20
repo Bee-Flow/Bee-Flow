@@ -449,3 +449,27 @@ test('a result that merely CONTAINS the word error is still a success', async ()
     assert.strictEqual(r.output.succeeded, 2);
     assert.strictEqual(r.output.failed, 0);
 });
+
+test('a Set field named error is business data for every item', async () => {
+    const step = { ...readIdStep(), type: 'set' };
+    const payload = { error: 'Observability info', skipped: true };
+    const res = await execForEachStep(step, {}, stateWith(emails(2)), 'live', async () => ({ output: payload }));
+    assert.strictEqual(res.output.succeeded, 2);
+    assert.strictEqual(res.output.failed, 0);
+    assert.strictEqual(res.skippedReason, undefined);
+    assert.deepStrictEqual(res.output.results.map(r => r.output), [payload, payload]);
+});
+
+test('only delivered items count as successes and the cap has a separate counter', async () => {
+    const step = { ...readIdStep(), type: 'notification' };
+    step.forEach.maxIterations = 3;
+    const res = await execForEachStep(step, {}, stateWith(emails(5)), 'live', async (_s, _ctx, state) => {
+        if (state.loop._index === 0) return { output: { delivered: {} } };
+        if (state.loop._index === 1) return { output: {}, skippedReason: 'no_service_email' };
+        throw new Error('Rejected');
+    });
+    const { succeeded, skippedCount, failed, skippedItems, results } = res.output;
+    assert.deepStrictEqual([succeeded, skippedCount, failed, skippedItems], [1, 1, 1, 2]);
+    assert.deepStrictEqual(results.map(r => r.status), ['success', 'skipped', 'error']);
+    assert.strictEqual(res.skippedReason, 'no_service_email');
+});
