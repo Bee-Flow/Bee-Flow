@@ -102,6 +102,7 @@ export interface BreadcrumbSlotArgs {
 /** A Step lists its executions, an automation its runs; neither before it has an id. */
 export interface HistorySlotArgs {
     automationId: string | null;
+    liveVersion: number | null;
     isStep: boolean;
     active: boolean;
     initialRunId: string | null;

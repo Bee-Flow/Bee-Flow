@@ -371,6 +371,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
             // Mounted HIDDEN by the layout rather than conditionally, see there.
             history={historySlot({
                 automationId: aidForHistory,
+                liveVersion: readOnly ? null : serverAutomation?.liveVersion ?? null,
                 isStep,
                 active: tab === 'history',
                 initialRunId,

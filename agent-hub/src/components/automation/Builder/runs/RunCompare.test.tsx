@@ -171,7 +171,7 @@ describe('RunCompare: files, unknown kinds and refusals', () => {
 });
 
 function FailedRun({ onOpenRun }: { onOpenRun: (id: string) => void }) {
-    const offer = useVersionOffer('a', { id: 'source', version: 3, status: 'error', canEdit: true, mode: 'live' }, false, onOpenRun);
+    const offer = useVersionOffer('a', { id: 'source', version: 3, status: 'error', canEdit: true, mode: 'live' }, false, onOpenRun, 4);
     return offer.content || <button type="button" onClick={offer.open}>Review</button>;
 }
 

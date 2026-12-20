@@ -108,6 +108,21 @@ function renderTab(props: Partial<React.ComponentProps<typeof RunsTab>> = {}) {
 }
 
 describe('RunsTab: the list', () => {
+    it('offers version recovery only when another version is live and accessible', async () => {
+        const tab = (liveVersion: number | null) => (
+            <WithConfirm><RunsTab automationId="a1" initialRunId="run-fail" liveVersion={liveVersion} /></WithConfirm>
+        );
+        const compare = { name: 'Compare original and live versions' };
+        const { rerender } = render(tab(4), { wrapper: queryWrapper() });
+        expect(await screen.findByRole('button', compare)).toBeVisible();
+        rerender(tab(3));
+        expect(screen.queryByRole('button', compare)).toBeNull();
+        rerender(tab(null));
+        expect(screen.queryByRole('button', compare)).toBeNull();
+        rerender(tab(5));
+        expect(screen.getByRole('button', compare)).toBeVisible();
+    });
+
     it('follows Back, Forward and step-only links after expanding the canvas', async () => {
         withSnapshot = true;
         const user = userEvent.setup();

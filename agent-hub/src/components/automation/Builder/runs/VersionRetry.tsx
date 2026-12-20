@@ -94,10 +94,10 @@ function VersionRetry({ automationId, runId, previews, error, onClose, onOpenRun
     );
 }
 
-export function useVersionOffer(automationId: string, run: RunRowData, hidden: boolean, onOpenRun: Props['onOpenRun']) {
+export function useVersionOffer(automationId: string, run: RunRowData, hidden: boolean, onOpenRun: Props['onOpenRun'], liveVersion?: number | null) {
     const review = useVersionPreviews(automationId);
     const eligible = !hidden && run.status === 'error' && !run.isTest && run.canStart !== false
-        && !!run.version && canPreviewValues(run);
+        && !!run.version && !!liveVersion && liveVersion !== run.version && canPreviewValues(run);
     const open = eligible ? () => review.mutate(run.id) : undefined;
     const active = eligible && review.variables === run.id && !review.isIdle;
     const content = active ? (

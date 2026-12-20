@@ -21,6 +21,7 @@ import SavedWaitPanel from './SavedWaitPanel';
 
 interface RunDetailProps {
     automationId: string;
+    liveVersion?: number | null;
     runId: string;
     seed: RunRowData | null;
     active: boolean;
@@ -53,13 +54,13 @@ function hiddenRunData(run: RunRowData, steps: RunStepsPayload | undefined) {
 
 /** One run: the sentence, how it came about, and every step's in and out. */
 export default function RunDetail({
-    automationId, runId, seed, active, selectedStepId, onSelectStep, onOpenRun, onOpenEditor, onViewCanvas, onClose, onCompare, onPreviewRun,
+    automationId, liveVersion, runId, seed, active, selectedStepId, onSelectStep, onOpenRun, onOpenEditor, onViewCanvas, onClose, onCompare, onPreviewRun,
 }: RunDetailProps) {
     const runQuery = useRun(runId, active);
     const stepsQuery = useRunSteps(runId, active);
     const run: RunRowData = { ...seed, ...runQuery.data, id: runId };
     const hidden = stepsQuery.isError || hiddenRunData(run, stepsQuery.data);
-    const review = useVersionOffer(automationId, run, hidden || !runQuery.data, onOpenRun);
+    const review = useVersionOffer(automationId, run, hidden || !runQuery.data, onOpenRun, liveVersion);
     const { t } = useTranslation();
     // A URL can outlive a permission grant, or pair a run with a different
     // automation. Neither case may reuse the previous cached step data.
