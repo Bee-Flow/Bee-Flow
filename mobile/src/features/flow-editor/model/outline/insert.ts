@@ -15,10 +15,11 @@
  */
 
 import {
-    addedNodeId, applyAddNode, buildStepFromPayload, DEFAULT_DIMS, DEFAULT_SPACING, isRouteStep, routePorts, seedPositions, spliceStepIntoEdge, uniqueStepId,
+    addedNodeId, applyAddNode, buildStepFromPayload, DEFAULT_DIMS, DEFAULT_SPACING, isRouteStep,
+    NOT_INSIDE_A_LAYER, routePorts, seedPositions, spliceStepIntoEdge, uniqueStepId,
     type AnyNode, type FlowDefinition, type FlowStep, type Position, type StepPayload,
 } from '..';
-import { allIds, childAddress, inlineList, updateAtAddress, withInlineList } from './nested';
+import { allIds, childAddress, firstReadSlot, inlineList, updateAtAddress, withInlineList } from './nested';
 import type { AddTarget } from './types';
 
 export interface InsertResult {
@@ -55,6 +56,15 @@ export function positionFor(def: FlowDefinition, target: AddTarget): Position | 
 
 const none = (definition: FlowDefinition): InsertResult => ({ definition, addedId: null, address: null, wired: false });
 
+/* Re-check the current container when applying a pick. The sheet may have
+ * opened before this branch filled up, or before it was removed. */
+function acceptsInline(container: FlowStep, branch: number | null, kind: string): boolean {
+    if (branch === null) return container.type === 'loop';
+    if (container.type !== 'parallel' || !Array.isArray(container.branches?.[branch])) return false;
+    const slot = firstReadSlot(container, branch);
+    return slot === null || (slot === 'empty' && kind === 'http_request');
+}
+
 function insertInline(def: FlowDefinition, target: Extract<AddTarget, { kind: 'inline' }>, payload: StepPayload): InsertResult {
     const built = buildStepFromPayload(payload, null);
     if (!built || built.type === 'trigger') return none(def);
@@ -64,6 +74,7 @@ function insertInline(def: FlowDefinition, target: Extract<AddTarget, { kind: 'i
     delete step.position;
     if (taken.has(step.id)) step.id = uniqueStepId(step.type, taken);
     const next = updateAtAddress(def, target.container, (container) => {
+        if (!acceptsInline(container, target.branch, step.type)) return container;
         const list = inlineList(container, target.branch).slice();
         list.splice(Math.max(0, Math.min(target.index, list.length)), 0, step);
         return withInlineList(container, target.branch, list);
@@ -85,12 +96,20 @@ function spliceInto(next: FlowDefinition, target: Extract<AddTarget, { kind: 'sp
     return { ...next, edges };
 }
 
+function allowedAt(def: FlowDefinition, target: AddTarget, kind: string): boolean {
+    const held = target.kind === 'inline';
+    if (!held && def.trigger?.kind !== 'layer_input') return true;
+    if (kind === 'trigger' || NOT_INSIDE_A_LAYER.has(kind)) return false;
+    return !held || !['call_layer', 'call_block', 'layer_output'].includes(kind);
+}
+
 /**
  * The definition with `payload` added at `target`. A trigger or a note
  * ignores the target (neither is wired); a step with nowhere to go comes back
  * as "nothing added".
  */
 export function insertStep(def: FlowDefinition, target: AddTarget, payload: StepPayload): InsertResult {
+    if (!allowedAt(def, target, payload.kind)) return none(def);
     const unwired = payload.kind === 'trigger' || payload.kind === 'note' || target.kind === 'root';
     if (!unwired && target.kind === 'inline') return insertInline(def, target, payload);
     // An automation nobody has placed yet is drawn by the fallback layout: keep

@@ -1,5 +1,5 @@
 import type { FlowDefinition, FlowStep } from '@/features/flow-editor/model';
-import { branchy, chain, clone, loopy } from '@/features/flow-editor/model/testing/fixtures';
+import { branchy, chain, clone, loopy, parallelFlow } from '@/features/flow-editor/model/testing/fixtures';
 
 import { stepActions } from './actions';
 import { canMove, detachStep, duplicateStep, moveStep, removeStep, toggleDisabled, togglePin } from './edits';
@@ -116,6 +116,18 @@ describe('pinning', () => {
 
 describe('a card’s menu', () => {
     const ids = (list: ReturnType<typeof stepActions>) => list.map((a) => `${a.id}${a.enabled ? '' : ' (off)'}`);
+
+    it('keeps one active read per first-response branch and allows repairing a disabled read', () => {
+        const def = parallelFlow({ joinMode: 'firstSuccess' });
+        const address = 'par/left';
+        expect(ids(stepActions(def, address))).toEqual(expect.arrayContaining(['duplicate (off)', 'disable (off)']));
+        expect(duplicateStep(def, address).definition).toBe(def);
+        expect(toggleDisabled(def, address)).toBe(def);
+        const broken = updateAtAddress(def, address, (s) => ({ ...s, disabled: true }));
+        expect(ids(stepActions(broken, address))).toContain('enable');
+        expect(findAtAddress(toggleDisabled(broken, address), address)?.disabled).toBe(false);
+        expect(ids(stepActions(parallelFlow(), address))).toEqual(expect.arrayContaining(['duplicate', 'disable']));
+    });
 
     it('offers a trigger only opening; the primary cannot be removed', () => {
         expect(ids(stepActions(chain, 'trg'))).toEqual(['open']);

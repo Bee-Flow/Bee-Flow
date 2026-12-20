@@ -138,6 +138,16 @@ export function updateAtAddress(def: FlowDefinition, address: string, fn: StepFn
     return { ...def, steps };
 }
 
+/**
+ * A first-response group accepts exactly one active HTTP GET per branch.
+ * Its settings editor validates the request. The picker only needs to know
+ * whether a new read fits here, including when repairing an empty branch.
+ */
+export function firstReadSlot(parent: FlowStep | null, branch: number | null): 'empty' | 'full' | null {
+    if (parent?.type !== 'parallel' || parent.joinMode !== 'firstSuccess' || branch === null) return null;
+    return parent.branches?.[branch]?.length === 0 ? 'empty' : 'full';
+}
+
 /** A container with one of its inline lists replaced. */
 export function withInlineList(step: FlowStep, branch: number | null, list: FlowStep[]): FlowStep {
     if (branch === null) return { ...step, body: list };
@@ -171,6 +181,11 @@ export function inlineSpot(def: FlowDefinition, address: string): InlineSpot | n
         if (index >= 0) return { container, branch: b, index, length: (branches[b] as FlowStep[]).length };
     }
     return null;
+}
+
+export function isFirstRead(def: FlowDefinition, address: string): boolean {
+    const spot = inlineSpot(def, address);
+    return !!spot && firstReadSlot(findAtAddress(def, spot.container), spot.branch) === 'full';
 }
 
 /** Every id anywhere in the graph, held steps included — for a fresh id that clashes with none. */

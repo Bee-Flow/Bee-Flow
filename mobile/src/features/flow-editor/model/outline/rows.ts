@@ -19,7 +19,7 @@
  */
 
 import { flowOrder, hasParallelErrorPort, isTerminalStep, type AnyNode, type FlowDefinition, type FlowEdge, type FlowStep } from '..';
-import { branchesOf, childAddress, inlineList } from './nested';
+import { branchesOf, childAddress, firstReadSlot, inlineList } from './nested';
 import { errorLane, identityOf, orderedLanes, outgoingOf, type Lane } from './ports';
 import { triggerName } from './triggerSummary';
 import type { AddTarget, OutlineOptions, OutlineRow, RowText } from './types';
@@ -100,13 +100,14 @@ function pushInlineGroup(w: Walk, step: FlowStep, spot: { container: string; bra
     const collapsed = w.collapsed.has(key);
     push(w, { kind: 'group', key, depth, container, branch, count: list.length, collapsed, text });
     if (collapsed) return;
+    const canAdd = firstReadSlot(step, branch) !== 'full';
     list.forEach((item, index) => {
-        pushAdd(w, depth, { kind: 'inline', container, branch, index }, false);
+        if (canAdd) pushAdd(w, depth, { kind: 'inline', container, branch, index }, false);
         const address = childAddress(container, item.id);
         push(w, { kind: 'step', key: `step:${address}`, depth, address, nodeId: item.id, nested: true });
         pushContainers(w, item, address, depth);
     });
-    pushAdd(w, depth, { kind: 'inline', container, branch, index: list.length }, true);
+    if (canAdd) pushAdd(w, depth, { kind: 'inline', container, branch, index: list.length }, true);
 }
 
 function pushContainers(w: Walk, step: FlowStep, address: string, depth: number): void {

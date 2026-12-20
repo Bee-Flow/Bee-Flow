@@ -130,6 +130,13 @@ describe('buildOutlineRows', () => {
         },
     );
 
+    it('allows exactly one add point in each empty first-response branch', () => {
+        const def = parallelFlow({ joinMode: 'firstSuccess', branches: [[], [{ id: 'b', type: 'http_request' }]] });
+        const rows = lines(buildOutlineRows(def));
+        expect(rows).toContain('  S par/b');
+        expect(rows.filter((row) => row.includes('+ in par#'))).toEqual(['  + in par#0@0 (end)']);
+    });
+
     it('draws each parallel branch as its own group', () => {
         const def: FlowDefinition = {
             trigger: { id: 'trg', type: 'trigger', kind: 'manual' },

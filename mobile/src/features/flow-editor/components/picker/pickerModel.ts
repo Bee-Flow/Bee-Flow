@@ -5,10 +5,9 @@
  * applies them: inside a loop body or a parallel branch the kinds the
  * validator refuses there are gone, and so are triggers, flowlets and
  * published Steps (NOT_INSIDE_A_LAYER, and the scope of the web's
- * LoopBodyEditor); a form page needs a form trigger (shown, disabled, with
- * the reason); an app as the catalog's `available` says; Code as the
- * server's `flags.code` allows it. Nothing else is gated: the web palette
- * checks no licence, and neither does the server's validator.
+ * LoopBodyEditor). A first-response branch can hold only one HTTP GET.
+ * A form page needs a form trigger (shown, disabled, with the reason).
+ * Apps and Code follow the choices the catalogue allows.
  *
  * Browsing lists the groups in the web's order; a query lists the ranked hits
  * (the web's buildSearchResults). Pure.
@@ -19,7 +18,7 @@ import {
     type FlowDefinition, type PaletteCatalog, type PaletteGroup, type PaletteItem, type PaletteLayer, type PaletteResult,
     type PaletteScope, type StepPayload, type Translate,
 } from '@/features/flow-editor/model';
-import type { AddTarget } from '@/features/flow-editor/model/outline';
+import { findAtAddress, firstReadSlot, type AddTarget } from '@/features/flow-editor/model/outline';
 import { isIconName, type IconName } from '@/shared/ui';
 
 
@@ -63,6 +62,22 @@ export function layersOf(def: FlowDefinition | null | undefined, flowlet: string
     }));
 }
 
+interface PickerScope extends PaletteScope {
+    readSlot?: ReturnType<typeof firstReadSlot>;
+}
+
+function triggerScope(def: FlowDefinition, inLayer: boolean): PaletteScope {
+    const trigger = def.trigger;
+    return {
+        mode: inLayer || trigger?.id ? 'step' : 'trigger',
+        hasFormTrigger: trigger?.id ? trigger.kind === 'form' : null,
+    };
+}
+
+function readSlotAt(def: FlowDefinition, target: AddTarget) {
+    return target.kind === 'inline' ? firstReadSlot(findAtAddress(def, target.container), target.branch) : null;
+}
+
 /**
  * The palette scope for one "+": what the graph around it allows. A step held
  * in a loop's body or a parallel branch gets the web LoopBodyEditor's scope:
@@ -74,18 +89,18 @@ export function pickerScope(
     def: FlowDefinition,
     target: AddTarget,
     { catalog = null, t = null, flowlet = null }: { catalog?: PaletteCatalog | null; t?: Translate | null; flowlet?: string | null } = {},
-): PaletteScope {
-    const hasTrigger = !!def.trigger?.id;
+): PickerScope {
     const held = target.kind === 'inline';
+    const inLayer = held || !!flowlet || def.trigger?.kind === 'layer_input';
     return {
+        ...triggerScope(def, inLayer),
         catalog,
-        mode: hasTrigger ? 'step' : 'trigger',
+        readSlot: readSlotAt(def, target),
         layers: held ? [] : layersOf(def, flowlet),
-        inLayer: held || !!flowlet || def.trigger?.kind === 'layer_input',
+        inLayer,
         canAddLayerOutput: !held && !!flowlet && !def.steps.some((s) => s?.type === 'layer_output'),
         isBlockRoot: held,
         canCreateLayer: !held,
-        hasFormTrigger: hasTrigger ? def.trigger?.kind === 'form' : null,
         t,
     };
 }
@@ -149,13 +164,16 @@ export function takesTriggers(target: AddTarget): boolean {
  * query. Empty sections are dropped; `triggers: false` leaves the triggers
  * out (a "+" in the middle of the flow).
  */
-export function pickerSections(scope: PaletteScope, query: string, { triggers = true }: { triggers?: boolean } = {}): PickerSection[] {
+export function pickerSections(scope: PickerScope, query: string, { triggers = true }: { triggers?: boolean } = {}): PickerSection[] {
     const q = query.trim();
-    if (!triggers && scope.mode === 'trigger') return [];
+    if (scope.readSlot === 'full' || (!triggers && scope.mode === 'trigger')) return [];
     // Let the same scope filter both the browse list and the ranked search.
     const options: PaletteScope = triggers ? scope : { ...scope, mode: 'insert' };
     const sections: PickerSection[] = q
         ? [{ key: 'results', title: '', data: buildSearchResults(q, options).map(resultRow) }]
         : buildStepGroups(options).flatMap(sectionsOf);
-    return sections.filter((s) => s.data.some((r) => r.kind === 'item'));
+    const available = scope.readSlot === 'empty'
+        ? sections.map((s) => ({ ...s, data: s.data.filter((r) => r.kind === 'item' && r.payload.kind === 'http_request') }))
+        : sections;
+    return available.filter((s) => s.data.some((r) => r.kind === 'item'));
 }
