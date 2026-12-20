@@ -73,6 +73,30 @@ test('24 competing deliveries on both nonce formats start one run and the log fo
     assert.equal((await read()).runId, null);
 });
 
+test('only one test delivery can consume the address and an aborted insert leaves it available', { skip: !enabled }, async () => {
+    const { draftRevision } = require('../shared/automation/draftRevision');
+    const { createWebhookTest } = require('./automationStore/webhookTests');
+    for (const mode of ['hmac', 'header_token']) {
+        const { hook, args } = await entry(mode);
+        const revision = draftRevision(await store.getAutomation(automationId));
+        const test = await createWebhookTest({ automationId, webhookId: hook.id, revision, createdBy: userId });
+        const { testAddress } = await store.getWebhook(test.id);
+        const credentialHash = sha(mode === 'header_token' ? sha(test.secret) : test.secret);
+        const preview = { ...args, mode: 'dry_run', isTest: true, startedByUserId: userId,
+            webhookAdmission: { ...args.webhookAdmission, credentialHash, testAddress } };
+        assert.equal(await store.createRun({ ...preview, mode: 'live' }), null);
+        await assert.rejects(startGuardedRun(preview, async () => { throw new Error('test insert refused'); }), /test insert refused/);
+        assert.ok(await store.getWebhook(test.id));
+        const attempts = await Promise.all(Array.from({ length: 16 }, () => store.createRun(preview)));
+        const runs = attempts.filter(Boolean);
+        assert.equal(runs.length, 1);
+        assert.equal(runs[0].isTest, true);
+        assert.equal(runs[0].mode, 'dry_run');
+        assert.equal(await store.getWebhook(test.id), null);
+        assert.equal((await store.getWebhook(hook.id)).lastSeenAt, null);
+    }
+});
+
 test('a failed insert rolls back nonce and last-seen time, so an identical retry works', { skip: !enabled }, async () => {
     const { hook, args } = await entry();
     await assert.rejects(startGuardedRun(args, async () => { throw new Error('insert refused'); }), /insert refused/);

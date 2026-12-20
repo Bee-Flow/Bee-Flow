@@ -119,15 +119,21 @@ async function withWait(kind, fn) {
     try {
         const args = { automationId, userId: owner, version: 3, triggerKind: 'manual', startedByUserId: owner };
         const { id } = await store.createRun(args);
-        const status = kind === 'confirm' ? 'awaiting_confirm' : 'awaiting_form';
-        await store.updateRun(id, { status, awaitingStepId: kind === 'form' ? 'page' : null });
+        const status = 'awaiting_' + kind;
+        const stepId = kind === 'confirm' ? null : 'page';
+        const expiry = kind === 'time' ? -10_000 : (kind === 'callback' ? 60_000 : null);
+        const tokenHash = kind === 'callback' ? randomUUID() : null;
+        await store.updateRun(id, {
+            status, awaitingStepId: stepId, callbackTokenHash: tokenHash,
+            awaitingStepExpiresAt: expiry ? new Date(Date.now() + expiry) : null,
+        });
         const child = kind === 'confirm' ? { ...args, handoff: { kind, id } }
-            : { ...args, parentRunId: id, rootRunId: id, handoff: { kind, id, stepId: 'page' } };
+            : { ...args, parentRunId: id, rootRunId: id, handoff: { kind, id, stepId, ...(tokenHash ? { tokenHash } : {}) } };
         await fn({ id, child, status, automationId });
     } finally { await pool.query('DELETE FROM automations WHERE id = $1', [automationId]); }
 }
 
-for (const kind of ['confirm', 'form']) {
+for (const kind of ['confirm', 'form', 'callback', 'time']) {
     test(`${kind}: duplicate answers create exactly one new run and close the original in the same commit`, { skip: !enabled }, async () => {
         await withWait(kind, async ({ id, child, status, automationId }) => {
             const wrong = kind === 'confirm' ? { ...child, version: 4 }
@@ -161,6 +167,35 @@ for (const kind of ['confirm', 'form']) {
         });
     });
 }
+
+test('only one timer worker claims a due wait even after an abandoned claim', { skip: !enabled }, async () => {
+    await withWait('time', async ({ id }) => {
+        const claims = async () => (await Promise.all(Array.from({ length: 10 }, () => store.claimDueWaits())))
+            .flat().filter(row => row.id === id);
+        assert.equal((await claims()).length, 1);
+        assert.deepEqual(await claims(), []);
+        await pool.query("UPDATE automation_runs SET wait_retry_at = NOW() - INTERVAL '1 second' WHERE id = $1", [id]);
+        assert.equal((await claims()).length, 1);
+    });
+});
+
+test('callback rotation excludes the old credential and only one cancellation or delivery can commit', { skip: !enabled }, async () => {
+    await withWait('callback', async ({ id, child, status, automationId }) => {
+        const { stepId } = child.handoff;
+        const tokenHash = randomUUID();
+        assert.equal(await store.replaceCallbackToken(id, stepId, tokenHash), true);
+        assert.equal(await store.createRun(child), null);
+        const updated = { ...child, handoff: { ...child.handoff, tokenHash } };
+        const results = await Promise.all(Array.from({ length: 16 }, (_, index) =>
+            index % 2 ? store.closeDurableWait(id, stepId, status) : store.createRun(updated)));
+        assert.equal(results.filter(Boolean).length, 1);
+        const parent = await store.getRun(id);
+        const legs = await store.getRunsForAutomation(automationId);
+        assert.ok(['cancelled', 'success'].includes(parent.status));
+        assert.equal(legs.length, parent.status === 'cancelled' ? 1 : 2);
+        assert.equal(await store.liveCallback(id), null);
+    });
+});
 
 test('a late form answer cannot overwrite expiry', { skip: !enabled }, async () => {
     await withWait('form', async ({ id, child }) => {
