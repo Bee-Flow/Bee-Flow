@@ -12,7 +12,7 @@ const express = require('express');
 const { checkWebhookSignature, checkHeaderToken, tokenFromHeaders, sameSignature } = require('../../usecases/automation/webhookSignature');
 const { scopeOfGithubDelivery } = require('../../usecases/automation/githubWebhookScope');
 const { NOT_ACCEPTED, verifyDeliverySignature, startSignedDelivery } = require('../../usecases/automation/webhookReceive.mts');
-const { startCapped } = require('../../core/automationRunner/startCapped.mts');
+const { startWebhookRun } = require('../../usecases/automation/webhookStart');
 const log = require('../../telemetry/log');
 const { HttpError } = require('../../core/http/errors');
 const router = express.Router();
@@ -104,14 +104,7 @@ const webhookDeps = {
     check: checkWebhookSignature,
     checkToken: checkHeaderToken,
     liveHasTrigger: (automation, stepId) => require('../../core/automationRunner/definitionForRun').liveHasTrigger(automation, stepId, 'webhook'),
-    execute: async (automation, options) => {
-        const result = await startCapped(
-            onRunCreated => require('../../core/automationRunner').executeAutomation(automation, { ...options, onRunCreated }),
-            { respond: 'created', label: 'automation/webhook' },
-        );
-        if (result.kind === 'pending') return result.runId;
-        return 'id' in result.run && typeof result.run.id === 'string' ? result.run.id : '';
-    },
+    execute: startWebhookRun,
     logDelivery: (d) => automationStore.logWebhookDelivery(d),
     rejectLogPerMinute: () => automationWebhookLimits().rejectLogPerMinute,
     log,
@@ -137,7 +130,7 @@ router.post('/webhook/:slug', webhookIpLimiter, webhookSlugLimiter, webhookJson,
     const verified = await verifyDeliverySignature(delivery, webhookDeps);
     if (!verified.ok) return res.status(NOT_ACCEPTED.status).json(NOT_ACCEPTED.body);
     const answer = await startSignedDelivery(verified.webhook, delivery, webhookDeps);
-    return res.status(answer.status).json(answer.body);
+    return answer.status === 204 ? res.status(204).end() : res.status(answer.status).json(answer.body);
 });
 
 // Gmail Pub/Sub push — payload is base64-encoded JSON; we decode and dispatch.

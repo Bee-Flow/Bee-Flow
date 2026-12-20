@@ -71,6 +71,20 @@ function checkWait(ctx, step, at) {
 /**
  * @param {string} at
  */
+function checkWebhookResponse(ctx, step, at) {
+    if (step.type !== 'webhook_response' || ctx.nested) return;
+    const { webhookReply, responseTargets } = require('../../../core/automationModel/webhookResponse.mts');
+    if (ctx.isContractScope || step.forEach) {
+        ctx.pushE({ code: 'webhook_response.scope', severity: 'error', path: at, message: 'Keep the webhook response in the main flow and outside of repeats.' });
+    } else if (!step.disabled && !responseTargets(ctx.graph).has(step.id)) {
+        ctx.pushE({ code: 'webhook_response.trigger', severity: 'error', path: at, message: 'Connect this response to a webhook trigger before another response on this path.' });
+    }
+    if (!webhookReply(step)) {
+        ctx.pushE({ code: 'webhook_response.config', severity: 'error', path: at + '.replyCode', message: 'Choose a supported status and a public code of 1–64 letters, numbers, dots, dashes or underscores.' });
+    }
+}
+
+/** @param {string} at */
 function checkStopError(ctx, step, at) {
     const { pushE } = ctx;
     if (step.type === 'stop_error') {
@@ -231,7 +245,7 @@ function checkFormPage(ctx, step, at) {
 }
 
 module.exports = {
-    checkNotification, checkWait, checkStopError, checkReturnToApp, checkNote, checkFormPage,
+    checkNotification, checkWait, checkWebhookResponse, checkStopError, checkReturnToApp, checkNote, checkFormPage,
 };
 
 /**

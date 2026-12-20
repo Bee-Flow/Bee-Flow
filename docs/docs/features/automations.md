@@ -74,6 +74,7 @@ The runner ([`server/core/automationRunner.js`](https://github.com/Bee-Flow/Bee-
 | `ai_step` | Calls an agent or a bare model with the previous step's output as input. Optional structured output (`outputSchema`) so downstream steps can reference `output.fieldName` instead of free-text. Can also limit an answer to values from a list, check it after the model replied (allowed values, numbers that must come from a source, alphabet, item counts), retry once and fall back to a safe value or a failure you can route: see [Reliable AI steps](../studio/ai-steps.md). |
 | `code` | Runs JavaScript in a sandboxed worker. Useful for a quick transform between steps. |
 | `http_request` | **Call a web service** sends an HTTP request with a templated URL, headers and body. See [HTTP responses and pagination](#http-responses-and-pagination) to define success, retry temporary failures or collect a list across pages. |
+| `webhook_response` | **Respond to webhook** sends a fixed HTTP status and short code to the sender. See [Choosing a webhook response](#choosing-a-webhook-response). |
 | `notification` | Sends one or more channels (in-app banner, Talk message, etc.). Title + body accept `{{template}}` placeholders. |
 
 ### HTTP responses and pagination
@@ -963,7 +964,29 @@ await fetch(url, {
 });
 ```
 
-The sender receives one of these responses.
+### Choosing a webhook response
+
+By default, Bee Flow acknowledges a delivery with HTTP 202 after saving the
+run. To tell a sender whether an incoming order passed a check, place a
+**Condition** after the webhook trigger. Add **Respond to webhook** on each
+path in the main flow. For example, return HTTP 200 with the public code
+`order_checked` for a valid order and HTTP 422 with `order_invalid` otherwise.
+
+- Choose status 200, 201, 202, 204, 400, 409 or 422. Status 204 has no body.
+  Other responses contain only the configured code, for example
+  `{"code":"order_checked"}`. Use 1–64 ASCII letters, numbers, dots, dashes
+  or underscores. The code is public and literal. Keep secrets out of it.
+- Bee Flow uses the first response reached within two seconds of saving the
+  run. Queue time counts. If the run pauses, fails or misses this deadline,
+  the sender gets the default HTTP 202. Test runs only preview the response.
+- The response leaves the rest of the flow running. Put writes on the valid
+  path only. Some senders retry requests after a 4xx response. A delivery can
+  therefore be **Accepted** in the log while the sender receives HTTP 422.
+  Check the step's `output.sent` to see if it answered the HTTP request.
+
+### Webhook delivery statuses
+
+The default responses and errors are listed below.
 
 | Status | `error` | Meaning |
 |--------|---------|---------|

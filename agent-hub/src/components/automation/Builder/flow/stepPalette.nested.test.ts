@@ -39,7 +39,7 @@ const kindsIn = (groups: StepGroup[]) => {
 
 describe('stepPalette — wat de validator binnen een lus/flowlet weigert, wordt daar niet aangeboden', () => {
     it('de lijst noemt de drie soorten die binnen een sub-graaf geen adres hebben', () => {
-        expect([...NOT_INSIDE_A_LAYER].sort()).toEqual(['approval', 'form_page', 'return_to_app']);
+        expect([...NOT_INSIDE_A_LAYER].sort()).toEqual(['approval', 'form_page', 'return_to_app', 'webhook_response']);
         expect(NOT_INSIDE_A_LAYER.has('stop_error'), 'een stop MAG in een lus — hij gooit, en een worp reist omhoog').toBe(false);
     });
 

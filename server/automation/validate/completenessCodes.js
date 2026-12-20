@@ -138,6 +138,7 @@ const COMPLETENESS_CODES = new Set([
     'http_request.url_missing',
     'http_request.callback',
     'wait.config',
+    'webhook_response.config', 'webhook_response.trigger',
     'form_page.incomplete',
     // A download button dropped on the canvas before its document step is
     // wired: incomplete, not wrong.

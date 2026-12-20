@@ -14,6 +14,8 @@
     "automation_waits.help": "Wacht maximaal 30 dagen. Stuur de gegevens voor de terugmelding mee met het vorige HTTP-verzoek of maak een token aan bij Uitvoeringen. Een proefrun slaat deze wachttijd over.",
     "automation_waits.hide": "Verberg toegangsgegevens",
     "automation_waits.mode": "Hervatten na",
+    "automation_waits.node.desc": "Wacht een bepaalde tijd, tot een datum of op een terugmelding",
+    "automation_waits.node.help": "Pauzeer maximaal 24 uur of sla de voortgang op tot een datum of tot een externe dienst antwoordt. Bij een opgeslagen pauze komt de worker vrij.",
     "automation_waits.once": "Kopieer deze gegevens nu. Verstuur het token in de Authorization-header met Bearer gevolgd door een spatie en het token.",
     "automation_waits.phase": "Wacht op hervatting",
     "automation_waits.replace": "Nieuw terugmeldtoken aanmaken",

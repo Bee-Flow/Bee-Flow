@@ -56,6 +56,7 @@ const WHEN = Object.freeze({
     tokenize: 'swap personal data for placeholders before an AI step; the real values come back by themselves.',
     untokenize: 'put the real values back on purpose, where a value kept its placeholders.',
     stop_error: 'end the run now, with a message saying why.',
+    webhook_response: 'send the webhook caller a fixed HTTP status and short public code, then continue the run.',
     return_to_app: 'end a run a Studio App started and tell the app what to show.',
     note: 'a sticky note that explains something on the canvas; it never runs.',
     approval: 'pause until a person approves or rejects.',

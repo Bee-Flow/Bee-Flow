@@ -162,7 +162,7 @@ async function announceRun(run, onRunCreated) {
     }
 }
 
-async function executeAutomation(automation, /** @type {ExecuteOptions} */ { triggerKind = 'manual', triggerPayload = null, triggerHeaders = null, mode = 'live', handoff = null, formLease = null, eventLease = null, webhookAdmission = null, parentRunId = null, rootRunId = null, onRunCreated = null, onRunFinished = null, onDryRunStep, replayState = null, replayGaps = null, checkpoint = null, liveStepIds = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, loopVars = null, stepRecord = null, schedule = null, isTest = false, startRequestId = null, startedByUserId = null, callerAgentId = null, callerConversationId = null, lockedConnectionsMode = null, harness = null, partial = null, origin = null, pausesRequested = false, profileOverride = null, markerClaimed = false } = {}) {
+async function executeAutomation(automation, /** @type {ExecuteOptions} */ { triggerKind = 'manual', triggerPayload = null, triggerHeaders = null, mode = 'live', handoff = null, formLease = null, eventLease = null, webhookAdmission = null, parentRunId = null, rootRunId = null, onRunCreated = null, onWebhookResponse = null, onRunFinished = null, onDryRunStep, replayState = null, replayGaps = null, checkpoint = null, liveStepIds = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, loopVars = null, stepRecord = null, schedule = null, isTest = false, startRequestId = null, startedByUserId = null, callerAgentId = null, callerConversationId = null, lockedConnectionsMode = null, harness = null, partial = null, origin = null, pausesRequested = false, profileOverride = null, markerClaimed = false } = {}) {
     const startedAt = Date.now();
     // ── Live or working copy (handoff 5) ── decided once, here, for every
     // caller (runSetup.selectRunCopy). From this line on `automation` is the
@@ -249,8 +249,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     const cancelController = registerRunCancellation(run.id);
     const cancelSignal = cancelController.signal;
 
-    // §WS2.4 concurrency guard (runHeartbeat.claimRunMarker). A RESUME is not a
-    // new trigger: it continues alongside whatever holds the marker.
+    // A resume continues alongside the run that holds the marker.
     const isResume = !!skipUntilStepId;
     // Only a run whose profile holds the marker claims it (production): a test,
     // partial or dry run runs alongside a live one and never owns it (RM-12).
@@ -317,8 +316,8 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
             ctx.callerOnly = null;
         }
         ctx.startedByUserId = startedByUserId || null;
-        // The step a resumed leg continues from (null on a first leg): a form page
-        // due right after an approval waits longer, and its submitter is told.
+        ctx.onWebhookResponse = onWebhookResponse;
+        // A form page due right after an approval waits longer.
         ctx.resumedFromStepId = skipUntilStepId || null;
         // Test harness (golden replay, form scenario): dry runs only, null otherwise.
         ctx.testHarness = harnessFor(effectiveMode, harness);
@@ -365,6 +364,7 @@ module.exports = { runOrgFor, isManagedAutomation, disabledPassThroughBranch, re
  *   handoff?: import('../../stores/automationStore/runHandoff').Handoff | null,
  *   parentRunId?: string | null,
  *   rootRunId?: string | null,
+ *   onWebhookResponse?: import('./webhookResponse.mts').ReplyToSender | null,
  *   onRunCreated?: ((run: Record<string, any>) => unknown) | null,
  *   onDryRunStep?: (stepId: string) => void,
  *   onRunFinished?: ((row: Record<string, any>) => unknown) | null,

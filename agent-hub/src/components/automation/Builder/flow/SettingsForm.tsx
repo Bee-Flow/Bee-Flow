@@ -1,3 +1,4 @@
+import WebhookResponseFields from './settings/actionEditors/WebhookResponseFields';
 import useSettingsDraft from './useSettingsDraft';
 import { triggerName } from './triggerLabels';
 import { RotateCcw, Save } from 'lucide-react';
@@ -319,6 +320,9 @@ export default function SettingsForm({
                 )}
                 {step.type === 'datetime' && (
                     <DateTimeFields draft={draft} set={set} groups={groups} onFocusField={onFocusField} previewSample={previewSample} errorSections={errorSections} />
+                )}
+                {step.type === 'webhook_response' && (
+                    <WebhookResponseFields draft={draft} set={set} errorSections={errorSections} />
                 )}
                 {step.type === 'wait' && (
                     <WaitFields draft={draft} set={set} errorSections={errorSections} />

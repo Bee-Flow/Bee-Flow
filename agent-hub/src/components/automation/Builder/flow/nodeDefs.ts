@@ -1,9 +1,8 @@
 /**
  * One presentation record per RUNTIME STEP TYPE.
  *
- * The palette, drop scaffold, canvas and editor share labels and the
- * section for each validation issue. A missing section mapping used to hide
- * the control that could fix an error when the editor was in Simple mode.
+ * Keep the palette, drop defaults, canvas card, inspector and issue
+ * sections consistent. A hidden field must open when validation fails.
  *
  * THE RULE: presentation only. If the runner or the validator would need to
  * read it, it does not belong here. No settings forms, no executors, no
@@ -226,11 +225,11 @@ export const NODE_DEFS = {
     wait: {
         family: 'pause',
         typeLabel: 'Wait', defaultLabel: 'Wait',
-        label: 'Wait', desc: 'Pause before the next step — seconds, minutes or hours',
-        help: 'Holds the run here for a set time, then carries on. Up to 24 hours. Other branches run first and finish before the wait starts, but they cannot run during it — two waits happen one after the other, and any slow step still holds up the rest of the run.',
+        label: 'Wait', desc: 'Wait for a duration, a date or a service callback',
+        help: 'Pause for up to 24 hours, or save progress until a date or an external service replies. A saved wait releases the worker.',
         sectionKeys: ['config'],
         simpleSections: ['config'],
-        issueSections: { fallback: 'config', map: { label: FLAT, seconds: 'config' } },
+        issueSections: { fallback: 'config', map: { label: FLAT, seconds: 'config', waitMode: 'config', until: 'config', callbackTimeoutSeconds: 'config' } },
     },
     stop_error: {
         family: 'end',
@@ -345,6 +344,14 @@ export const NODE_DEFS = {
             fallback: 'config',
             map: { label: FLAT, op: 'config', input: 'config', input2: 'config', amount: 'config', format: 'config', part: 'config', unit: 'config' },
         },
+    },
+    webhook_response: {
+        family: 'app',
+        typeLabel: 'Webhook response', defaultLabel: 'Respond to webhook',
+        label: 'Respond to webhook', desc: 'Send the caller an HTTP status and a short public code',
+        help: 'The first response reached within two seconds answers the caller. Otherwise the webhook returns its usual HTTP 202. The run continues.',
+        sectionKeys: ['config'], simpleSections: ['config'],
+        issueSections: { fallback: 'config', map: { label: FLAT, replyStatus: 'config', replyCode: 'config' } },
     },
     http_request: {
         family: 'app',
@@ -661,7 +668,9 @@ const read = (type: string | null | undefined, field: string, t: ((key: string, 
     if (!def) return '';
     const english = (def as Record<string, unknown>)[field] as string;
     if (!english) return '';
-    return t ? t(`${K}.${type}.${field}`, english) : english;
+    const prefix = type === 'webhook_response' ? 'automation_webhooks.node'
+        : type === 'wait' && (field === 'help' || field === 'desc') ? 'automation_waits.node' : `${K}.${type}`;
+    return t ? t(`${prefix}.${field}`, english) : english;
 };
 
 /** What KIND of node this is — the node editor's heading. */

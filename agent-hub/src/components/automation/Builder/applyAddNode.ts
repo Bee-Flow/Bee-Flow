@@ -236,6 +236,9 @@ export function buildStepFromPayload(payload: import('./applyAddNode.types').Add
     } else if (payload.kind === 'datetime') {
         baseStep.op = 'now';
         baseStep.label = payload.label || 'Date & Time';
+    } else if (payload.kind === 'webhook_response') {
+        baseStep.replyStatus = 200;
+        baseStep.replyCode = 'ok';
     } else if (payload.kind === 'wait') {
         baseStep.seconds = 5;
         baseStep.label = payload.label || 'Wait';

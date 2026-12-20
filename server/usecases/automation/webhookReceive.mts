@@ -10,7 +10,7 @@
  *   2. the automation is active, and the webhook's trigger is live
  *                                                           no: 409
  *   3. the nonce and the run commit together               seen: 401 "Replayed nonce"
- *   4. the run exists                                       202 { accepted, automationId }
+ *   4. the run exists                         202 { accepted, automationId } or a fast explicit reply
  *
  * A refused start returns 409. An unconfirmed start returns 503.
  * Step 1 is ONE answer: an address that does not accept a delivery says the same whatever the
@@ -39,6 +39,7 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import { mayTestWebhook } from './webhookTestAccess.js';
+import type { Reply } from '../../core/automationModel/webhookResponse.mts';
 
 type Obj = Record<string, unknown>;
 
@@ -82,7 +83,7 @@ export type ReceiveDeps = {
     /** webhookSignature.js checkHeaderToken. */
     checkToken: (input: { tokenHash: string | null; token: string }) => Check;
     liveHasTrigger: (automation: Automation, triggerStepId: string) => boolean;
-    execute: (automation: Automation, options: Obj & { webhookAdmission: WebhookAdmission }) => Promise<string>;
+    execute: (automation: Automation, options: Obj & { webhookAdmission: WebhookAdmission }) => Promise<string | { runId: string; reply: Reply }>;
     /** Write one delivery to the log (the store's logWebhookDelivery). */
     logDelivery: (d: { webhookId: string; status: DeliveryStatus; bodyBytes: number; bodySha256?: string | null; runId?: string }) => Promise<unknown>;
     /** Deliveries that started no run written per webhook per minute (0 = all of them). */
@@ -122,7 +123,7 @@ async function record(webhook: Webhook, status: DeliveryStatus, d: Delivery, dep
     }
 }
 
-export type Answer = { status: 202 | 401 | 409 | 429 | 503; body: Obj };
+export type Answer = { status: 202 | 401 | 409 | 429 | 503 | Reply['status']; body: Obj };
 
 /** The one answer of an address that does not accept a delivery. */
 export const NOT_ACCEPTED: Answer = Object.freeze({ status: 401, body: Object.freeze({ error: 'Delivery not accepted' }) });
@@ -235,24 +236,27 @@ async function checkAddress(webhook: VerifiedWebhook, automation: Automation | n
     return { automation };
 }
 
-/** The sender waits only for the committed run id, never for steps or queue time. */
+/** Only a configured response step extends the wait beyond the committed run id. */
 export async function startSignedDelivery(webhook: VerifiedWebhook, d: Delivery, deps: ReceiveDeps): Promise<Answer> {
     const checked = await checkAddress(webhook, await deps.store.getAutomation(webhook.automationId), d, deps);
     if ('refusal' in checked) return checked.refusal;
     const { automation } = checked;
     const test = webhook.testAddress;
     let runId: string;
+    let reply: Reply | undefined;
     try {
-        runId = await deps.execute(automation, {
+        const result = await deps.execute(automation, {
             triggerKind: 'webhook', triggerPayload: d.body ?? {}, triggerHeaders: d.headers,
             rootStepId: webhook.triggerStepId || null, webhookAdmission: admissionOf(webhook, d),
             ...(test ? { mode: 'dry_run', isTest: true, startedByUserId: test.createdBy } : {}),
         });
+        runId = typeof result === 'string' ? result : result.runId;
+        if (typeof result === 'object') reply = result.reply;
         if (!runId) throw new Error('Run id missing');
     } catch (error) {
         return refusedStart(webhook, d, deps, error);
     }
     await record(webhook, test ? 'test_accepted' : 'accepted', d, deps, { signed: true, runId });
     if (test) return { status: 202, body: { accepted: true, test: true } };
-    return { status: 202, body: { accepted: true, automationId: automation.id } };
+    return reply || { status: 202, body: { accepted: true, automationId: automation.id } };
 }

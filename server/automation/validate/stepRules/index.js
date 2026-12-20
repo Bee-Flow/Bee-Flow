@@ -33,7 +33,7 @@ const { checkGenerateDocument, checkFillDocument, checkSlide, checkPresentation 
 const { checkKnowledgeWrite, checkKbQueryLog, checkDatatable } = require('./persistenceRules');
 const { checkReadTable, checkWriteTable, checkTable } = require('./tableRules');
 const {
-    checkNotification, checkWait, checkStopError, checkReturnToApp, checkNote, checkFormPage,
+    checkNotification, checkWait, checkWebhookResponse, checkStopError, checkReturnToApp, checkNote, checkFormPage,
 } = require('./runFlowRules');
 const { checkReferences } = require('./referenceScoping');
 const { checkComplianceFindings } = require('./complianceRules');
@@ -119,6 +119,7 @@ function createStepChecker({
         checkParseJson(ctx, step, at);
         checkDatetime(ctx, step, at);
         checkWait(ctx, step, at);
+        checkWebhookResponse(ctx, step, at);
         checkStopError(ctx, step, at);
         checkReturnToApp(ctx, step, at);
         checkNote(ctx, step, at);

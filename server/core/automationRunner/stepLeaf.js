@@ -64,6 +64,7 @@ function makeLeafRunner(deps, dispatchStep) {
             case 'set':                return e.execSet(step, ctx_, state_);
             case 'parse_json':         return e.execParseJson(step, ctx_, state_, mode_);
             case 'datetime':           return e.execDateTime(step, ctx_, state_);
+            case 'webhook_response':   return require('./webhookResponse.mts').execWebhookResponse(step, ctx_, mode_);
             case 'wait':               return e.execWait(step, ctx_, state_, mode_);
             case 'stop_error':         return e.execStopError(step, ctx_, state_);
             // The other TERMINAL step. Unlike stop_error it does NOT throw —

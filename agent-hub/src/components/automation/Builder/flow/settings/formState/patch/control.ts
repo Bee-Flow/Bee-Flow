@@ -34,6 +34,10 @@ export const controlPatchers: Record<string, TypePatcher> = {
     layer_output: (patch, step, draft) => {
         patch.fields = sanitizeFieldMap(draft.fields || {});
     },
+    webhook_response: (patch, step, draft) => {
+        patch.replyStatus = Number(draft.replyStatus);
+        patch.replyCode = patch.replyStatus === 204 ? null : draft.replyCode;
+    },
     wait: (patch, step, draft) => {
         const mode = draft.waitMode || 'duration';
         if (mode !== 'duration' || step.waitMode) patch.waitMode = mode;

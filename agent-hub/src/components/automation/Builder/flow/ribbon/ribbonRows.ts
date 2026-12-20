@@ -62,7 +62,7 @@ export const TAB_ROWS: Record<RowTab, Slot[][]> = {
     ai: [['ai_step', 'data_extraction']],
     logic: [
         ['route', 'loop', 'parallel'],
-        ['code', 'http_request'],
+        ['code', 'http_request', 'webhook_response'],
         ['privacy_shield'],
         [
             { menu: 'end', titleKey: 'automations.ribbon.group_end', fallback: 'End the run', Icon: Flag, ids: ['stop_error', 'return_to_app'] },

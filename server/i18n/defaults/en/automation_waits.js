@@ -14,6 +14,8 @@ module.exports = {
     "automation_waits.help": "Wait for up to 30 days. Send the callback details with the previous HTTP request or create a token in Runs. Dry runs skip this wait.",
     "automation_waits.hide": "Hide credentials",
     "automation_waits.mode": "Resume after",
+    "automation_waits.node.desc": "Wait for a duration, a date or a service callback",
+    "automation_waits.node.help": "Pause for up to 24 hours, or save progress until a date or an external service replies. A saved wait releases the worker.",
     "automation_waits.once": "Copy these details now. Send the token in the Authorization header as Bearer followed by a space and the token.",
     "automation_waits.phase": "Waiting to resume",
     "automation_waits.replace": "Create new callback token",

@@ -138,3 +138,33 @@ test('a revision change invalidates both a pending delivery and an already verif
     assert.equal(await startGuardedRun(args, fail), null);
     assert.equal((await deliver(address.id, token(address.secret))).status, 409);
 });
+
+async function directReply(t, id, status) {
+    const trigger = { id: 'trigger', kind: 'webhook', type: 'trigger' };
+    const response = { id: 'reply', type: 'webhook_response', replyCode: 'order_checked', replyStatus: status };
+    const tail = { id: 'tail', type: 'set', fields: { received: { kind: 'ref', path: 'trigger.output.order' } } };
+    await create(id, [response, tail], [{ from: trigger.id, to: response.id }, { from: response.id, to: tail.id }], { trigger });
+    const webhook = await webhooks.createWebhook(id, trigger.id);
+    const receiver = serve('/api/automation', require('./events'), { user: null });
+    t.after(receiver.close);
+    return receiver.call('POST', '/api/automation/webhook/' + webhook.id, { body: payload, headers: signed(webhook.secret) });
+}
+
+test('a live response can reject an order with a fixed public code while the run carries on', async t => {
+    const result = await directReply(t, 'direct-reply', 422);
+    assert.equal(result.status, 422, result.text);
+    assert.deepEqual(result.body, { code: 'order_checked' });
+    const row = await acceptedRun('direct-reply');
+    const steps = await runs.getRunSteps(row.id);
+    assert.equal(steps.find(s => s.stepId === 'reply').output.sent, true);
+    assert.equal(steps.find(s => s.stepId === 'tail').output.received, payload.order);
+    const delivery = await database.pg.query('SELECT status FROM automation_webhook_deliveries WHERE run_id = $1', [row.id]);
+    assert.equal(delivery.rows[0].status, 'accepted');
+});
+
+test('a 204 endpoint sends no JSON and still records the run', async t => {
+    const result = await directReply(t, 'empty-reply', 204);
+    assert.equal(result.status, 204, result.text);
+    assert.equal(result.text, '');
+    await acceptedRun('empty-reply');
+});

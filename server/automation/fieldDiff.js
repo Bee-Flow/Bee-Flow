@@ -172,7 +172,7 @@ const STEP_TYPE_LABELS = {
     call_block: 'Building block', layer_output: 'Flowlet result', http_request: 'Web request', datetime: 'Date and time',
     filter: 'Filter', limit: 'Limit', dedupe: 'Remove duplicates', aggregate: 'Combine', summarize: 'Summarise',
     flatten: 'Flatten a list',
-    stop_error: 'Stop with an error', return_to_app: 'Back to the app', note: 'Note',
+    webhook_response: 'Respond to webhook', stop_error: 'Stop with an error', return_to_app: 'Back to the app', note: 'Note',
 };
 
 /** What kind of node this is, in words. */

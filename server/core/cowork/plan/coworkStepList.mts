@@ -60,6 +60,7 @@ const REFUSED: Readonly<Record<string, string>> = Object.freeze({
     parallel: 'A plan runs its steps one after another.',
     wait: 'A plan cannot pause for a set time yet.',
     form_page: 'A plan has no public form.',
+    webhook_response: 'Only an incoming webhook can receive an HTTP response.',
     return_to_app: 'A plan is not started by a Studio App.',
     knowledge_write: 'A plan cannot write into a knowledge base: what it stores there is later stated as fact.',
     kb_query_log: 'A plan cannot read or review a knowledge base log.',
