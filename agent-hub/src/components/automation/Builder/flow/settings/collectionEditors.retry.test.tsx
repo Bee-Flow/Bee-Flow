@@ -38,6 +38,12 @@ function setup(draft: ComponentProps<typeof RetrySection>['draft']) {
 }
 
 describe('the "if this fails" row', () => {
+    it('does not offer automatic retries on SharePoint writes', () => {
+        setup({ retry: null, tool: 'sharepoint_create_item' });
+        expect(screen.queryByRole('combobox', { name: 'Retry policy' })).toBeNull();
+        expect(screen.getByText(/SharePoint changes run once/)).toBeTruthy();
+    });
+
     it('is not offered at all to a step type whose draft has no `retry` key', () => {
         // The C12 guard. `extractFormState`/`buildPatch` are per-type
         // allow-lists; until a type carries `retry` through both, offering the

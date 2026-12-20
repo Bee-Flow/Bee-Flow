@@ -20,6 +20,7 @@
 
 const log = require('../../telemetry/log');
 const { bestEffort, fallback } = require('../../utils/bestEffort');
+const { sharePointSession } = require('./sharePointScope.mts');
 
 /**
  * BFSF-255: password-account users acquire Google tokens via the Settings →
@@ -48,8 +49,19 @@ async function hydrateSessionFromVault({ session, D }) {
     }
 }
 
+async function addSharePointTools({ userId, session, automationStep, isAppOn, addTools, T, D }) {
+    if (!automationStep || !userId || !isAppOn('sharepoint')) return;
+    const { resolveMicrosoftSession } = D.microsoftSessionHydration();
+    const connection = await sharePointSession(resolveMicrosoftSession, session, userId);
+    if (!connection) return;
+    addTools(T.SHAREPOINT_READ);
+    if (connection.grant === 'write') addTools(T.SHAREPOINT_WRITE);
+}
+
 /** Google and Microsoft — require OAuth. */
-async function addOAuthProviderTools({ userId, session, isAppOn, addTools, T, D }) {
+async function addOAuthProviderTools(context) {
+    const { userId, session, isAppOn, addTools, T, D } = context;
+    await addSharePointTools(context);
     if (session?.oauthProvider === 'google' && session?.accessToken) {
         if (isAppOn('gmail')) addTools(T.GMAIL_TOOLS);
         if (isAppOn('google-calendar')) addTools(T.CALENDAR_TOOLS);

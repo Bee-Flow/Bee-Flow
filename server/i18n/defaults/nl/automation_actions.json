@@ -59,7 +59,8 @@
     "automation_actions.sites.write": "Lijsten lezen en wijzigen toestaan",
     "automation_actions.sites.read_only": "Lijsten lezen is toegestaan.",
     "automation_actions.sites.writable": "Lijsten lezen en wijzigen is toegestaan.",
-    "automation_actions.sites.failed": "Microsoft heeft de gevraagde verbinding niet toegestaan. Controleer de machtigingen met je beheerder."
+    "automation_actions.sites.failed": "Microsoft heeft de gevraagde verbinding niet toegestaan. Controleer de machtigingen met je beheerder.",
+    "automation_actions.sites.no_retry": "Wijzigingen in SharePoint worden één keer uitgevoerd. Controleer bij een time-out de lijst voordat je het opnieuw probeert."
   },
   "sameAsEnglish": []
 }

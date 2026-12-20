@@ -10,12 +10,14 @@ const { isRunCancelled, RunCancelledError } = require('./runCancelled.mts');
 const { stepRetryFor, RETRY_BACKOFF_MAX_MS } = require('./runPolicy');
 
 const containers = new Set(['loop', 'parallel', 'call_layer', 'call_block']);
+const listWrites = new Set(['sharepoint_create_item', 'sharepoint_update_item', 'sharepoint_delete_item']);
 
-/** @param {{ type?: string, method?: string, acceptedStatuses?: unknown }} step @param {import('./runPolicy').RunPolicy} policy */
+/** @param {{ type?: string, method?: string, acceptedStatuses?: unknown, tool?: string }} step @param {import('./runPolicy').RunPolicy} policy */
 function actionRetry(step, policy) {
     // Replaying a container after an inner action failed would repeat all
     // its successful siblings and multiply the configured number of tries.
     if (containers.has(step.type || '')) return null;
+    if (step.type === 'integration_action' && listWrites.has(step.tool || '')) return null;
     // Transport retries on old definitions are an existing contract. A new
     // status policy never replays a write whose effect may already be live.
     if (step.type === 'http_request' && step.acceptedStatuses !== undefined

@@ -23,6 +23,7 @@ const { OUTPUT_SCHEMAS_NEXTCLOUD_APPS } = require('./outputSchemasNextcloudApps'
 const { OUTPUT_SCHEMAS_TWOBA } = require('./outputSchemasTwoba.mts');
 const { OUTPUT_SCHEMAS_NMBRS } = require('./outputSchemasNmbrs.mts');
 const { OUTPUT_SCHEMAS_FIREFLIES } = require('./outputSchemasFireflies.mts');
+const { OUTPUT_SCHEMAS_SHAREPOINT } = require('./outputSchemasSharePoint.mts');
 
 /**
  * One tool's entry.
@@ -44,6 +45,7 @@ const OUTPUT_SCHEMAS = {
     ...OUTPUT_SCHEMAS_TWOBA,
     ...OUTPUT_SCHEMAS_FIREFLIES,
     ...OUTPUT_SCHEMAS_NMBRS,
+    ...OUTPUT_SCHEMAS_SHAREPOINT,
 };
 
 /**

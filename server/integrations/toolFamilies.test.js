@@ -42,7 +42,7 @@ test('the walk keeps the order of the former dispatcher chain', () => {
         'datatable',
         'kb_ingest', 'sanctions', 'maps', 'linkedin', 'github',
         'nextcloud',
-        'support', 'webpage_automation', 'outlook', 'ms_calendar', 'onedrive', 'ms_contacts', 'transcription',
+        'support', 'webpage_automation', 'outlook', 'ms_calendar', 'onedrive', 'sharepoint', 'ms_contacts', 'transcription',
     ]);
 });
 

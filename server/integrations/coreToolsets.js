@@ -45,6 +45,7 @@ const { GITHUB_TOOLS } = require('./githubTools');
 const { OUTLOOK_TOOLS, OUTLOOK_READONLY_TOOLS } = require('./outlookTools');
 const { MS_CALENDAR_TOOLS } = require('./msCalendarTools');
 const { ONEDRIVE_TOOLS } = require('./oneDriveTools');
+const { SHAREPOINT_READ, SHAREPOINT_WRITE } = require('./sharePointDefinitions.mts');
 const { MS_CONTACTS_TOOLS } = require('./msContactsTools');
 const { TRANSCRIPTION_TOOLS } = require('./transcriptionTools');
 const { NEXTCLOUD_TOOLS, NEXTCLOUD_REQUEST_TOOLS } = require('./nextcloudTools');
@@ -101,6 +102,7 @@ const TOOLSETS = {
     OUTLOOK_READONLY_TOOLS,
     MS_CALENDAR_TOOLS,
     ONEDRIVE_TOOLS,
+    SHAREPOINT_READ, SHAREPOINT_WRITE,
     MS_CONTACTS_TOOLS,
     TRANSCRIPTION_TOOLS,
     NEXTCLOUD_TOOLS,

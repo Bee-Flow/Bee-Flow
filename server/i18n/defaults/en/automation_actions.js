@@ -60,4 +60,5 @@ module.exports = {
     "automation_actions.sites.read_only": "Reading lists is allowed.",
     "automation_actions.sites.writable": "Reading and changing lists is allowed.",
     "automation_actions.sites.failed": "Microsoft did not grant the requested connection. Check the permissions with your administrator.",
+    "automation_actions.sites.no_retry": "SharePoint changes run once. If a request times out, check the list before trying again.",
 };

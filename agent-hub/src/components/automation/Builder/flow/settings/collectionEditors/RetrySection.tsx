@@ -59,6 +59,9 @@ function RetryPolicy({ draft, set }: RetrySectionProps) {
 export function RetrySection({ draft, set }: RetrySectionProps) {
     const { t } = useTranslation();
     if (!draft || !('retry' in draft)) return null;
+    if (['sharepoint_create_item', 'sharepoint_update_item', 'sharepoint_delete_item'].includes(draft.tool)) {
+        return <p className="text-xs text-[var(--text-secondary)]">{t('automation_actions.sites.no_retry', 'SharePoint changes run once. If a request times out, check the list before trying again.')}</p>;
+    }
     const stored = draft.retry && Number(draft.retry.max) > 0 ? draft.retry : null;
     const enabled = !!stored;
     const tries = Number(stored?.max) || 1;
