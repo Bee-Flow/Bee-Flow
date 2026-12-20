@@ -155,8 +155,7 @@ function RunsTabBody({
                 <RunsLeftColumn
                     automationId={automationId}
                     active={active}
-                    section={section}
-                    onSection={setSection}
+                    section={section} onSection={setSection}
                     hiddenOnNarrow={showDetail}
                     onCompareGolden={compareGolden}
                     onOpenRun={openFromList}
@@ -186,8 +185,7 @@ function RunsTabBody({
                             runId={shownRunId}
                             seed={runs.find(r => r.id === shownRunId) || null}
                             active={active}
-                            selectedStepId={stepId}
-                            onSelectStep={selectStep}
+                            selectedStepId={stepId} onSelectStep={selectStep}
                             onOpenRun={openFromList}
                             onOpenEditor={onOpenEditor}
                             onViewCanvas={() => setCanvasRunId(shownRunId)}
