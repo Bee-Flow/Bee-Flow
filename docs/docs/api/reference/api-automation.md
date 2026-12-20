@@ -487,6 +487,12 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `respond` | one of `"created"`, `"finished"` |  |  |
+| `versionMode` | one of `"compare"`, `"original"`, `"current"` |  |  |
+| `review` | object |  | no other keys |
+| `review.original` | string | yes | min length 1; max length 128 |
+| `review.current` | string | yes | min length 1; max length 128 |
+| `review.planToken` | string | yes | min length 64; max length 64 |
+| `confirmSideEffects` | boolean |  |  |
 
 ### `POST /api/automation/:id/save-as-template`
 

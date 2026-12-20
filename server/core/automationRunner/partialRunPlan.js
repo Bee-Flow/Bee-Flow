@@ -142,7 +142,16 @@ async function executePartial(execute, automation, opts, { seed, plan, staleFrom
     return seed.seedRunId && run ? { ...run, rerunPlan } : run;
 }
 
-module.exports = { planPartialExecution, seedOptions, emptyPlan, enforcePlan, executePartial };
+/** List every possible write, even on a conditional branch not taken by the preview. */
+function wholeRunEffects(graph) {
+    const plan = { sideEffects: [], simulated: [] };
+    for (const step of graph.steps || []) {
+        if (step.type !== 'note') noteEffects(step, '', plan, graph.layers);
+    }
+    return plan.sideEffects;
+}
+
+module.exports = { matchesPlan, wholeRunEffects, planPartialExecution, seedOptions, emptyPlan, enforcePlan, executePartial };
 
 /**
  * @typedef {ReturnType<typeof planPartialExecution>} PartialPlan

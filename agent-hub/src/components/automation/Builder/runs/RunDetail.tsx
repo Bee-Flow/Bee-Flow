@@ -7,6 +7,7 @@ import useRerunFromStep from '@/hooks/automationBuilder/useRerunFromStep';
 import type { RerunSideEffect } from '@/api/queries/automation/rerun';
 import { useBuilderConfirm } from '../BuilderConfirmContext';
 import { runStepTypeMap } from './bindingMisses';
+import { useVersionOffer } from './VersionRetry';
 import { isPreview } from './retryPrompt';
 import { runPhase } from './runPhase';
 import { latestSteps } from './runIo';
@@ -57,6 +58,7 @@ export default function RunDetail({
     const stepsQuery = useRunSteps(runId, active);
     const run: RunRowData = { ...(seed || {}), ...(runQuery.data || {}), id: runId };
     const hidden = stepsQuery.isError || hiddenRunData(run, stepsQuery.data);
+    const review = useVersionOffer(automationId, run, hidden || !runQuery.data, onOpenRun);
     const { t } = useTranslation();
     // A URL can outlive a permission grant, or pair a run with a different
     // automation. Neither case may reuse the previous cached step data.
@@ -67,6 +69,7 @@ export default function RunDetail({
             void stepsQuery.refetch();
         }} />;
     }
+    if (review.content) return review.content;
     return (
         <div className="h-full min-h-0 min-w-0 flex flex-col text-xs @container/rundetail">
             <RunDetailHeader
@@ -76,8 +79,9 @@ export default function RunDetail({
                 onOpenEditor={onOpenEditor}
                 onClose={onClose}
                 onCompare={onCompare}
+                onVersionRetry={review.open}
                 onPreviewRun={onPreviewRun}
-                dataHidden={hidden || !runQuery.data}
+                dataHidden={review.hidden}
                 selectedStepId={selectedStepId}
             />
             {stepsQuery.error ? <RunLoadFailure issue={stepsQuery.error} onRetry={() => { void stepsQuery.refetch(); }} />

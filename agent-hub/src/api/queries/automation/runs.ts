@@ -238,9 +238,13 @@ function retryHistoryRead(failures: number, error: Error): boolean {
     return failures < 1;
 }
 
-export function useRun(runId: string | null, enabled: boolean) {
+export function useRun(runId: string | null, enabled: boolean, watch = false) {
     return useQuery<RunRowData, Error>({
         queryKey: runsKeys.run(runId || ''),
+        refetchInterval: watch ? query => {
+            if (query.state.error || !query.state.data) return false;
+            return ['queued', 'running'].includes(query.state.data.status || '') ? 1500 : false;
+        } : false,
         // GET /runs/:id answers { run }.
         queryFn: async ({ signal }) => {
             const body = await getJson<{ run?: RunRowData } | null>(`/runs/${encodeURIComponent(runId as string)}`, signal);

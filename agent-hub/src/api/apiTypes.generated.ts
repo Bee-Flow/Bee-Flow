@@ -1805,7 +1805,14 @@ export interface ApiOperations {
         until?: string;
     }>;
     'POST /api/automation/{id}/runs/{runId}/retry': Op<{ id: string | number; runId: string | number }, UndeclaredQuery, {
+        confirmSideEffects?: boolean;
         respond?: 'created' | 'finished';
+        review?: {
+            current: string;
+            original: string;
+            planToken: string;
+        };
+        versionMode?: 'compare' | 'original' | 'current';
     }>;
     'POST /api/automation/{id}/save-as-template': Op<{ id: string | number }, UndeclaredQuery, {
         description?: string | null;

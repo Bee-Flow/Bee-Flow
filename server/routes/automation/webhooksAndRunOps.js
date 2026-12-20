@@ -4,7 +4,7 @@ const express = require('express');
 const { assertCurrentDraft } = require('../../shared/automation/draftRevision');
 const { liveHasTrigger } = require('../../core/automationRunner/definitionForRun');
 const { runDry } = require('./runDry');
-const { Respond } = require('./runSchemas');
+const { RetryBody, retrySelection } = require('./retryVersions');
 const { assertStartAccess } = require('../../usecases/automation/runStart.mts');
 const router = express.Router();
 const automationStore = require('../../stores/automationStore');
@@ -274,7 +274,7 @@ router.get('/runs/:id/steps/:stepId/full-output', validate({ query: FullOutputQu
  * exists).
  */
 const RETRYABLE_STATUSES = new Set(['success', 'error', 'cancelled']);
-router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: bodyOf({ respond: Respond }, 'Retrying a run') }), async (req, res) => {
+router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: RetryBody }), async (req, res) => {
     const userId = req.session.user.id;
     const a = await automationStore.getAutomation(req.params.id);
     if (!a) return res.status(404).json({ error: 'Not found' });
@@ -300,15 +300,17 @@ router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: bodyOf
     }
     await assertStartAccess(a, access, replay.isTest, userId);
     await assertJourneyFinished(original);
+    const selected = await retrySelection(req, res, { a, original, userId, access });
+    if (!selected) return;
 
     const runner = require('../../core/automationRunner');
-    const result = await startCapped(onRunCreated => runner.executeAutomation(a, {
+    const result = await startCapped(onRunCreated => runner.executeAutomation(selected.automation, {
         triggerKind: original.triggerKind || 'manual',
         triggerPayload: original.triggerPayload ?? null,
         mode: replay.simulated ? 'dry_run' : 'live',
         pausesRequested: replay.pausesRequested,
         parentRunId: original.id,
-        rootStepId: original.rootStepId || null,
+        rootStepId: selected.rootStepId,
         isTest: replay.isTest,
         startedByUserId: userId,
         onRunCreated,
