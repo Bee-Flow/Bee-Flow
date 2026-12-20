@@ -57,6 +57,11 @@ const caps = () => ({
 
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isSimulated = (out) => isObject(out) && (out._dryRun === true || out._dryRunSynthesised === true);
+// A replay miss is a placeholder for an unknown result. Matching placeholders
+// cannot establish whether a new version handled the original failure.
+const missedRecording = (side, output) =>
+    (side.run.mode === 'dry_run' || side.run.triggerKind === 'dry_run') && isObject(output)
+    && (output._noRecording === true || output._dryRunFallback === 'no_recording');
 const stepKey = (r) => `${r.parentStepId || ''}/${r.stepId}#${r.branchIndex ?? ''}`;
 
 /** The step ids that call a model, from the definition the run ran. Empty when unknown. */
@@ -130,6 +135,9 @@ async function compareStep(key, ea, eb, env) {
     };
     if (!ea || !eb) { out.verdict = ea ? 'only_a' : 'only_b'; return out; }
     const [oa, ob] = await Promise.all([outputOf(ea, env.sideA, env.store), outputOf(eb, env.sideB, env.store)]);
+    if (missedRecording(env.sideA, oa.value) || missedRecording(env.sideB, ob.value)) {
+        return { ...out, verdict: 'not_comparable', missingRecording: true };
+    }
     let comparable = oa.ok && ob.ok;
     if (comparable) {
         const d = await diffJson(oa.value, ob.value, {

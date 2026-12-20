@@ -115,6 +115,38 @@ test('exactly one simulated side makes the difference soft (simulated)', async (
     assert.strictEqual(stepOf(both, 'mail').verdict, 'changed');
 });
 
+test('a failed HTTP request with a changed status policy leaves both previews without a comparable result', async () => {
+    const { previewValues } = require('./previewValues.mts');
+    const { recordedStepResult } = require('../../core/automationRunner/recordedReads.mts');
+    const step = { id: 'read', type: 'http_request', method: 'GET', acceptedStatuses: '200-299' };
+    const original = { steps: [step] };
+    const failed = row('source', step.id, null, { status: 'error', stepType: step.type, error: 'HTTP 404' });
+    const preview = (runId, action) => {
+        const recordedReads = previewValues(original, { steps: [action] }, [failed], {});
+        const result = recordedStepResult(action, { testHarness: { recordedReads } }, {}, 'dry_run');
+        assert.ok(result?.dryRunSynthesised);
+        return row(runId, step.id, { ...result.output, _dryRunSynthesised: true, _dryRunFallback: result.dryRunFallback }, { stepType: step.type });
+    };
+    const result = await compare(fakeStore({ steps: {
+        A: [preview('A', step)],
+        B: [preview('B', { ...step, acceptedStatuses: '200-299,404' })],
+    } }));
+    assert.equal(result.verdict, 'not_comparable');
+    assert.equal(result.summary.notComparable, 1);
+    assert.equal(result.steps[0].missingRecording, true);
+    assert.deepEqual(result.steps[0].changes, []);
+});
+
+test('a single missing recording overrides a simulated diff, but not a live response with a similar field', async () => {
+    for (const data of [{ _noRecording: true }, { _dryRunFallback: 'no_recording' }]) {
+        const store = fakeStore({ steps: { A: [row('A', 'read', { status: 200 })], B: [row('B', 'read', data)] } });
+        const preview = await compare(store);
+        assert.equal(preview.verdict, 'not_comparable');
+        const live = await compare(store, { runB: run('B', { triggerKind: 'manual', mode: 'live' }) });
+        assert.equal(live.verdict, 'changed');
+    }
+});
+
 test('only_a, only_b and status_changed', async () => {
     const res = await compare(fakeStore({ steps: {
         A: [row('A', 'gone', 1), row('A', 'flip', 1), row('A', 'keep', 1)],

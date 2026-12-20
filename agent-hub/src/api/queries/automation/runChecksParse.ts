@@ -90,6 +90,7 @@ function parseStep(raw: unknown): StepCompare | null {
         a: parseSide(raw.a),
         b: parseSide(raw.b),
         verdict: oneOf(raw.verdict, STEP_VERDICTS, 'changed'),
+        missingRecording: raw.missingRecording === true,
         softReason: raw.softReason === 'ai' || raw.softReason === 'simulated' ? raw.softReason : null,
         kind: str(raw.kind) ?? 'json',
         changes: list(raw.changes).map(parseChange).filter((c): c is Change => c !== null),

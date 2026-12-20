@@ -141,6 +141,17 @@ describe('RunCompare: files, unknown kinds and refusals', () => {
         expect(screen.getByText('More changes not shown.')).toBeTruthy();
     });
 
+    it('explains why a missing response cannot confirm that a live retry will succeed', async () => {
+        const user = userEvent.setup();
+        compareBody = { ...(compareBody as object), verdict: 'not_comparable',
+            summary: { notComparable: 1 }, steps: [step('read', { verdict: 'not_comparable', missingRecording: true })] };
+        show();
+        expect(await screen.findByText('Comparison incomplete')).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: /Read the list/ }));
+        expect(screen.getByText(/no saved response for this step/)).toBeTruthy();
+        expect(screen.queryByText('Same result')).toBeNull();
+    });
+
     it('words a step that ran on one side only', async () => {
         compareBody = { ...(compareBody as object), verdict: 'changed', steps: [step('only', { verdict: 'only_a', b: { present: false, status: null } })] };
         show();

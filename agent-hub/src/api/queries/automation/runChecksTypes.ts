@@ -49,6 +49,7 @@ export interface StepCompare {
     a: { present: boolean; status: string | null };
     b: { present: boolean; status: string | null };
     verdict: StepVerdict;
+    missingRecording?: boolean;
     softReason: SoftReason | null;
     /** 'json', 'generated_file', or the kind of a differ a later release registers. */
     kind: string;
