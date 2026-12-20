@@ -163,6 +163,10 @@ const ALL_CODES = [
     'TimeoutError',
     'UserCanceledError',
     'ApprovalExpired',
+    'http_unreachable',
+    'http_settings',
+    'http_status',
+    'http_pagination',
 ];
 
 /**
@@ -181,6 +185,9 @@ const REMEDIATION_BY_CODE = {
     // The author halted the run on purpose; the message they wrote is the cause.
     stop_error: '',
     http_unreachable: 'The request did not reach the server. Check the URL and that the server is reachable, then retry.',
+    http_settings: 'Review the HTTP request settings before running again.',
+    http_status: 'Check the response status and the accepted status codes for this request.',
+    http_pagination: 'Check the page settings, response fields and limits for this request.',
     IntegrationError: 'Check the target exists (room token / board id / file path) and that the app is enabled.',
     ApprovalExpired: 'The approval window elapsed — re-run the automation to request approval again.',
     UserCanceledError: 'The run was canceled — start it again if that was unintended.',

@@ -25,10 +25,10 @@ async function pair(t, configure = true) {
     return { source, target, owner, org };
 }
 
-async function finish({ owner, source }, overrides = {}, status = 'error') {
+async function finish({ owner, source }, overrides = {}, status = 'error', errorClass = 'untrusted') {
     const run = await createRun({ userId: owner, automationId: source, triggerKind: 'manual', version: 1,
         triggerPayload: { note: 'private' }, ...overrides });
-    await updateRun(run.id, { status, error: 'private', errorClass: 'untrusted', finishedAt: new Date().toISOString() });
+    await updateRun(run.id, { status, error: 'private', errorClass, finishedAt: new Date().toISOString() });
     return run;
 }
 
@@ -62,6 +62,24 @@ test('only an active manual live automation of the same owner and organisation c
     }
     await setIncidentHandler(source, owner, null);
     assert.equal((await incidentOptions(source, owner)).targetId, null);
+});
+
+test('HTTP incidents keep the approved failure category without response details', async t => {
+    const link = await pair(t);
+    const execution = require('../../core/automationRunner/execution');
+    const { HttpStatusError } = require('../../core/automationRunner/httpStatus.mts');
+    const categories = [new HttpStatusError(503).errorClass, 'http_pagination', 'http_settings', 'http_unreachable'];
+    const payloads = [];
+    t.mock.method(execution, 'executeAutomation', async (a, opts) => {
+        payloads.push(opts.triggerPayload);
+        return createRun({ ...request({ owner: a.userId, targetId: a.id, lease: opts.eventLease }), triggerPayload: opts.triggerPayload });
+    });
+    for (const category of categories) {
+        const run = await finish(link, {}, 'error', category);
+        const [job] = await claimIncidents(1);
+        assert.ok(await dispatchIncident(job));
+        assert.deepEqual(payloads.shift(), { automationId: link.source, runId: run.id, rootRunId: run.id, category });
+    }
 });
 
 test('only a new unhandled production error is claimed, including one after a pause', async t => {
