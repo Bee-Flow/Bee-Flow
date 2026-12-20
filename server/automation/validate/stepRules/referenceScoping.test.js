@@ -257,3 +257,27 @@ test('parse_json accepts every relative path the runner resolves, refuses the re
         assert.ok(codes(pj(bad)).includes('parse_json.field_path_invalid'), `${bad} does not`);
     }
 });
+
+test('only downstream webhook header reads across a saved pause get a warning', () => {
+    const code = 'ref.headers_after_pause';
+    const trigger = { id: 'hook', type: 'trigger', kind: 'webhook' };
+    const pause = { id: 'hold', type: 'wait', waitMode: 'callback', callbackTimeoutSeconds: 100 };
+    const flow = def(note({ body: '{{trigger.headers.x_tracking}}' }), { trigger, extra: [pause] });
+    const check = () => withCode(validateDefinition(flow), code).map(f => f.path);
+    assert.deepEqual(check(), ['steps[n]']);
+    flow.steps.at(-1).body = '{{steps.s1.output.tracking}}';
+    flow.steps[0].fields.a = { kind: 'ref', path: 'trigger.headers.x_tracking' };
+    assert.deepEqual(check(), []);
+    flow.steps.at(-1).body = '{{trigger.headers.x_tracking}}';
+    pause.waitMode = 'duration';
+    pause.seconds = 2;
+    assert.deepEqual(check(), []);
+    pause.waitMode = 'callback';
+    flow.edges.at(-1).from = 's1';
+    assert.deepEqual(check(), []);
+    flow.triggers = [trigger];
+    flow.trigger = { id: 'other', type: 'trigger', kind: 'manual' };
+    flow.edges.at(-1).from = 'hold';
+    flow.edges.push({ from: 'other', to: 'n' });
+    assert.deepEqual(check(), ['steps[n]']);
+});

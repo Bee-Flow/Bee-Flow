@@ -877,6 +877,10 @@ Open the waiting run under **Runs** to see its deadline. **Cancel wait** stops
 the run and invalidates its token. Resuming creates one continuation from the
 saved steps and the original workflow version.
 
+Webhook headers are available only during the initial request. If you need a
+non-sensitive value such as a correlation ID after a pause, copy that field
+with **Edit data** before the pause. Refer to the saved step output afterwards.
+
 A Studio app button shows the wait without firing its completion effects.
 An app sequence can use `result.status` to branch on `awaiting_time` or
 `awaiting_callback` and keep `result.runId`. The output stays empty while
@@ -914,7 +918,9 @@ curl -X POST "$CALLBACK_URL" \
 Later steps can read `steps.wait.output.resumedAt` and, for this reply,
 `steps.wait.output.data.approved`. Replace `wait` with the actual step ID.
 HTTP 202 confirms the continuation was saved. HTTP 404 means the wait or token
-is unavailable, expired or already used. On HTTP 503, retry before the deadline.
+is unavailable, expired or already used. If the callback arrives before the
+wait is ready, Bee Flow replies with HTTP 503. Wait for the number of seconds
+in `Retry-After` and try again with the same token before the deadline.
 
 ## Webhook trigger format
 

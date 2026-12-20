@@ -8,6 +8,49 @@
 const { VALID_STEP_TYPES } = require('./constants');
 const { isObject } = require('./helpers');
 const { checkBindableStepId } = require('./fieldChecks');
+const { stepReadsPath } = require('../../shared/expr/routeFollow.mjs');
+
+function canPause(step) {
+    if (!step || step.disabled || step.pinnedOutput != null) return false;
+    return step.type === 'approval' || step.type === 'form_page'
+        || (step.type === 'wait' && (step.waitMode === 'callback' || step.waitMode === 'until'));
+}
+
+/**
+ * Webhook headers live for one request. Walk from each webhook in
+ * topological order, keeping unrelated triggers and sibling paths separate.
+ * @param {import('./helpers').GraphCtx} ctx
+ * @param {Map<string, Record<string, any>>} nodes
+ * @param {string[]} order
+ */
+function checkResumedHeaders({ graph, p, pushW }, nodes, order) {
+    const webhooks = [graph.trigger, ...(Array.isArray(graph.triggers) ? graph.triggers : [])]
+        .filter(t => t?.kind === 'webhook').map(t => t.id);
+    if (!webhooks.length) return;
+    const reachable = new Set(webhooks);
+    const paused = new Set();
+    const next = new Map();
+    for (const { from, to } of graph.edges) {
+        if (!next.has(from)) next.set(from, []);
+        next.get(from).push(to);
+    }
+    for (const id of order) {
+        if (!reachable.has(id)) continue;
+        const step = nodes.get(id);
+        if (paused.has(id) && step && stepReadsPath(step, 'trigger.headers')) {
+            pushW({
+                code: 'ref.headers_after_pause', severity: 'warning', path: p(`steps[${id}]`),
+                message: 'Webhook headers are unavailable after a saved pause.',
+                hint: 'Use Edit data before the pause to save just the non-sensitive value you need. Read that step’s output here.',
+            });
+        }
+        const resumes = paused.has(id) || canPause(step);
+        for (const to of next.get(id) || []) {
+            reachable.add(to);
+            if (resumes) paused.add(to);
+        }
+    }
+}
 
 /**
  * @param {import('./helpers').GraphCtx} ctx   validateGraph's context
@@ -19,6 +62,7 @@ const { checkBindableStepId } = require('./fieldChecks');
 function walkGraphSteps(ctx, walk) {
     const { graph, trigger, p, pushE, pushW, isContractScope, createStepChecker } = ctx;
     const { ids, stepById, order, availableTools, toolRequiredParams, knownConnectionIds, knownVarNames, writtenVars, availableAgents, topicClassifier, imageModels } = walk;
+    checkResumedHeaders(ctx, stepById, order || []);
     const seenSoFar = new Set([trigger.id]); // outputs available
     const checkStep = createStepChecker({
         graph, trigger, ids, seenSoFar, pushE, pushW,
