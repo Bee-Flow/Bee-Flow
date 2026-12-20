@@ -121,6 +121,13 @@ describe('GoLiveDialog', () => {
         expect(await screen.findByTestId('golive-tested-on')).toHaveTextContent('The last test ran on v4, not on v5.');
     });
 
+    it('warns about a non-layout change without detailed rows', async () => {
+        serve({ ready: readiness({ ok: true, at: null, version: 5, status: 'success' }), diff: { ...DIFF, changes: [] } });
+        open(LIVE, 'publish');
+        expect(await screen.findByText(/The versions differ/)).toBeInTheDocument();
+        expect(screen.queryByText(/No changes that affect/)).toBeNull();
+    });
+
     it('changes that could not be loaded say so, and the dialog still works', async () => {
         const user = userEvent.setup();
         serve({ ready: readiness({ ok: true, at: null, version: 5, status: 'success' }), diff: null });

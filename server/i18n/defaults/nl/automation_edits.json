@@ -1,0 +1,6 @@
+{
+    "translations": {
+        "automation_edits.incomplete_diff": "De versies verschillen. Controleer de automatisering voor publicatie, want sommige wijzigingen kunnen de uitvoering beïnvloeden."
+    },
+    "sameAsEnglish": []
+}

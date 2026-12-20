@@ -63,12 +63,17 @@ function forEachNode(graph, fn) {
     if (!isObject(graph)) return;
     if (isObject(graph.trigger)) fn(graph.trigger, { isTrigger: true, parentId: null });
     for (const t of asArray(graph.triggers)) if (isObject(t)) fn(t, { isTrigger: true, parentId: null });
-    const walk = (steps, parentId) => {
-        for (const s of asArray(steps)) {
+    const walk = (steps, parentId, branch = null) => {
+        for (const [index, s] of asArray(steps).entries()) {
             if (!isObject(s)) continue;
-            fn(s, { isTrigger: false, parentId });
+            // Root and flowlet steps follow edges. Inside a loop or parallel
+            // branch the array order itself determines the execution order.
+            const slot = parentId === null ? null : { parentId, branch, step: index + 1 };
+            fn(s, { isTrigger: false, parentId, slot });
             if (s.type === 'loop') walk(s.body, s.id ?? null);
-            if (s.type === 'parallel') for (const b of asArray(s.branches)) walk(b, s.id ?? null);
+            if (s.type === 'parallel') {
+                for (const [i, body] of asArray(s.branches).entries()) walk(body, s.id ?? null, i + 1);
+            }
         }
     };
     walk(graph.steps, null);
@@ -357,7 +362,7 @@ function indexNodes(def) {
             list.push({ from: String(e.from), label: e.label || null, caseName: e.caseName ?? null });
             incoming.set(String(e.to), list);
         }
-        forEachNode(graph, (node, { isTrigger, parentId }) => {
+        forEachNode(graph, (node, { isTrigger, parentId, slot }) => {
             if (node.id == null) return;
             const id = String(node.id);
             const key = `${layer ?? ''}::${id}`;
@@ -366,7 +371,7 @@ function indexNodes(def) {
             if (layer === null) labels.set(id, label);
             nodes.set(key, {
                 id, layer, node, isTrigger, parentId,
-                label,
+                label, slot,
                 layerTitle: layer === null ? null : (typeof graph.title === 'string' && graph.title.trim() ? graph.title.trim() : layer),
                 number: parentId === null ? (numbers.get(id) ?? null) : null,
                 incoming: (incoming.get(id) || []).sort((a, b) => stable(a).localeCompare(stable(b))),
@@ -402,6 +407,16 @@ function stepText(n) {
 function incomingText(list, labels) {
     if (!list.length) return null;
     return cut(list.map((e) => `after ${labels.get(e.from) || e.from}${e.label ? ` (${e.label.replace(/^case:/, '')})` : ''}`).join(', '));
+}
+
+function moved(prev, next) {
+    return stable(prev.slot) !== stable(next.slot) || stable(prev.incoming) !== stable(next.incoming);
+}
+
+function positionText(node, labels) {
+    if (!node.slot) return incomingText(node.incoming, labels);
+    const { parentId, branch, step } = node.slot;
+    return cut(`${labels.get(parentId) || parentId} · ${branch === null ? '' : `branch ${branch} · `}step ${step}`);
 }
 
 /**
@@ -447,10 +462,10 @@ function fieldDiff(prevDef, nextDef, opts = {}) {
             diffSettings(p.node[k], n.node[k], [k], diffs, 0);
         }
         for (const d of diffs) changes.push(changedEntry(base(n), d));
-        if (!n.isTrigger && stable(p.incoming) !== stable(n.incoming)) {
+        if (!n.isTrigger && moved(p, n)) {
             changes.push({
                 ...base(n), change: 'moved', setting: 'flowPosition', settingLabel: 'Position in the flow', path: null,
-                before: incomingText(p.incoming, P.labels), after: incomingText(n.incoming, N.labels),
+                before: positionText(p, P.labels), after: positionText(n, N.labels),
             });
         }
     }
@@ -617,6 +632,7 @@ module.exports = {
  * @typedef {{ parts: string[], before: Value, after: Value }} SettingDiff  one changed setting
  * @typedef {{ from: string, label: string | null, caseName: string | null }} Incoming
  * @typedef {{ id: string, layer: string | null, node: Obj, isTrigger: boolean, parentId: string | null,
+ *   slot?: { parentId: string, branch: number | null, step: number } | null,
  *   label: string, layerTitle: string | null, number: number | null, incoming: Incoming[] }} NodeInfo
  * @typedef {{ stepId: string | null, stepNumber: number | null, stepLabel: string, layer?: string, isTrigger?: boolean,
  *   change: 'added' | 'removed' | 'changed' | 'moved', setting: string | null, settingLabel: string | null,

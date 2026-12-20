@@ -7,6 +7,13 @@ import type { DescriptionEntry, VersionRow } from '../../../../api/queries/autom
 
 type Phrase = (t: TranslateFn, p: Record<string, unknown>) => string;
 
+/** Some graph changes have no individual setting to display. */
+export function emptyDiffText(t: TranslateFn, layoutOnly?: boolean): string {
+    return layoutOnly
+        ? t('automations.versions.noChanges', 'No changes that affect how it runs.')
+        : t('automation_edits.incomplete_diff', 'The versions differ. Review the flow before publishing because some changes may affect how it runs.');
+}
+
 /** Codes whose change leaves the automation's behaviour untouched. */
 const NEUTRAL_CODES = new Set(['steps_reordered', 'layout_changed']);
 

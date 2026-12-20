@@ -75,6 +75,14 @@ describe('VersionsTab', () => {
         client.post.mockReset().mockResolvedValue({ automation: { id: 'a1', version: 6 } });
     });
 
+    it.each([true, false])('distinguishes empty comparisons with layoutOnly=%s', async layoutOnly => {
+        client.get.mockImplementation((path: string) => path.includes('/fielddiff/')
+            ? Promise.resolve({ ...DIFF, changes: [], layoutOnly })
+            : routeGet(path));
+        renderTab();
+        expect(await screen.findByText(layoutOnly ? /No changes that affect/ : /The versions differ/)).toBeInTheDocument();
+    });
+
     it('leaves inspection available while hiding all mutations for a viewer', async () => {
         render(withQueryClient(<VersionsTab readOnly automation={{ id: 'a1', version: 5, liveVersion: 3 }} />));
         await screen.findByRole('heading', { name: /v5/ });

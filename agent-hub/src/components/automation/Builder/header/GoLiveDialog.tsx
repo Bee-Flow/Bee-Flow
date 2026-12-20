@@ -5,6 +5,7 @@ import { readinessStamp, useReadiness, type Readiness } from '@/api/queries/auto
 import { useAiActCheck } from '@/api/queries/automation/aiActCheck';
 import { useWorkingVsLiveDiffQuery } from '@/api/queries/automation/versions';
 import FieldDiffTable from '../versions/FieldDiffTable';
+import { emptyDiffText } from '../versions/versionText';
 import { aiActVisible } from '../settings/AiActSection';
 import { ReadinessChecklist, readinessItems, type ReadinessActions } from '../settings/ReadinessChecklist';
 import { PRIMARY_BTN, SECONDARY_BTN } from '../settings/settingsUi';
@@ -77,7 +78,7 @@ function ChangesSection({ automationId, stamp, live }: { automationId: string; s
     let body;
     if (diff.isError) body = <p role="alert" className="text-[var(--error-ink)]">{t('automations.versions.diffFailed', 'The changes could not be loaded.')}</p>;
     else if (!diff.data) body = <p className="text-[var(--text-tertiary)]">{t('common.loading', 'Loading…')}</p>;
-    else if (changes.length === 0) body = <p className="text-[var(--text-secondary)]">{t('automations.versions.noChanges', 'No changes that affect how it runs.')}</p>;
+    else if (changes.length === 0) body = <p className="text-[var(--text-secondary)]">{emptyDiffText(t, diff.data.layoutOnly)}</p>;
     else {
         body = (
             <div className="max-h-[32vh] overflow-auto" data-testid="golive-changes">
