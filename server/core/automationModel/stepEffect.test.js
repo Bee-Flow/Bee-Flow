@@ -24,6 +24,15 @@ test('stepEffect reads a step by its type and fields, fail-closed on an unknown 
     assert.strictEqual(stepEffect(null), 'reads');
 });
 
+test('a web lookup can write a visible row, while ordinary response reuse stays a read', () => {
+    const read = { type: 'http_request', method: 'GET', askOnce: true };
+    assert.equal(stepEffect(read), 'reads');
+    assert.equal(stepEffect({ ...read, cacheInto: { datatableId: '  ' } }), 'reads');
+    for (const method of ['GET', 'HEAD']) {
+        assert.equal(stepEffect({ ...read, method, cacheInto: { datatableId: 'orders' } }), 'writes');
+    }
+});
+
 test('stepEffect looks inside a loop body and a called flowlet, and survives a flowlet that calls itself', () => {
     assert.strictEqual(stepEffect({ type: 'loop', body: [{ type: 'set' }, { type: 'notification' }] }), 'sends');
     assert.strictEqual(stepEffect({ type: 'loop', body: [{ type: 'set' }] }), 'reads');

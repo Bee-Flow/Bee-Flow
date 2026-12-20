@@ -26,6 +26,12 @@ export const MAX_PAGES = 100;
 export const MAX_PAGE_ITEMS = 10_000;
 export const DEFAULT_STATUSES = '200-299';
 
+/** A visible cache can write a table row even when the HTTP method is GET. */
+export function cacheTableId(cache: unknown): string | null {
+    if (!cache || typeof cache !== 'object' || Array.isArray(cache) || !('datatableId' in cache)) return null;
+    return typeof cache.datatableId === 'string' ? cache.datatableId.trim() || null : null;
+}
+
 function parseCode(value: string) {
     const n = Number(value.trim());
     return Number.isInteger(n) && n >= 100 && n <= 599 && String(n) === value.trim() ? n : null;

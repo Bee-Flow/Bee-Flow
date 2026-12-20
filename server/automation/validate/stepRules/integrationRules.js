@@ -9,7 +9,7 @@
  */
 
 const { paginationError } = require('../../../core/automationModel/integrationPaging.mts');
-const { httpOptionsProblem } = require('../../../core/automationModel/httpOptions.mts');
+const { cacheTableId, httpOptionsProblem } = require('../../../core/automationModel/httpOptions.mts');
 const { isObject } = require('../helpers');
 const { isSideEffect, isMemoisable } = require('../../sideEffectMap');
 const { aiStepCanCallTools } = require('../../../core/automationModel/aiStepReliability');
@@ -322,7 +322,7 @@ function checkCacheInto(ctx, step, at) {
             // exists to stop.
             pushW({ code: `${step.type}.cache_into_unsupported`, severity: 'warning', path: at + '.cacheInto', message: `Step ${step.id}: "remember answers in a table" does nothing on a ${step.type} step.`, hint: 'Only a web service call can keep its answers. Remove the setting.' });
         } else {
-            if (typeof ci.datatableId !== 'string' || !ci.datatableId.trim()) {
+            if (!cacheTableId(ci)) {
                 pushE({ code: 'http_request.cache_into_table_missing', severity: 'error', path: at + '.cacheInto.datatableId', message: `Step ${step.id}: choose the table the answers are kept in.`, hint: 'Pick one of your answer tables, or create one from the step settings.' });
             }
             const httpMethod = String(step.method || 'GET').toUpperCase();

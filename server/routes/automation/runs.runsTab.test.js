@@ -223,7 +223,9 @@ test('version retry compares both copies on recorded input and rechecks the exac
         runPolicy: { connections: 'owner', concurrency: 'serial' },
     };
     const settings = { concurrency: 'parallel', maxConcurrentRuns: 2 };
-    const current = { ...A1, definition: { ...A1.definition, runPolicy: settings } };
+    const cache = { id: 'keep', type: 'http_request', method: 'GET', cacheInto: { datatableId: 'orders' } };
+    const current = { ...A1, definition: { ...A1.definition, runPolicy: settings },
+        liveDefinition: { ...A1.liveDefinition, steps: [cache], edges: [{ from: 't', to: 'keep' }] } };
     t.mock.method(automationStore, 'getAutomation', async () => current);
     t.mock.method(automationStore, 'getVersionDefinition', async (_id, version) => version === 2 ? previous : null);
     t.mock.method(automationStore, 'getRunsInChain', async () => [source]);
@@ -255,6 +257,7 @@ test('version retry compares both copies on recorded input and rechecks the exac
     const { review, original, current: live } = res.body;
     assert.deepEqual([original.version, live.version], [2, 3]);
     assert.deepEqual(original.actions.map(action => action.stepId), ['send']);
+    assert.deepEqual(live.actions.map(action => [action.stepId, action.effect]), [['keep', 'writes']]);
     assert.deepEqual(executed.map(({ a, opts }) => [a.version, opts.mode, opts.triggerPayload, opts.harness.recordedReads.recordedOnly]),
         [[2, 'dry_run', { a: 1 }, true], [3, 'dry_run', { a: 1 }, true]]);
     const request = { versionMode: 'original', review, confirmSideEffects: true };
