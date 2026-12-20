@@ -1,5 +1,8 @@
 {
     "translations": {
+        "automation_handover.not_licensed": "Voor het beheren van een uitvoeringsidentiteit heb je Solution packaging nodig.",
+        "automation_handover.stage_only": "Hier beheer je de uitvoeringsidentiteit van deze omgeving. De toegang tot het project regel je apart.",
+        "automation_handover.stage_failed": "Kon deze omgeving niet openen. Controleer de link en je rechten in de organisatie.",
         "automation_handover.event": "App-trigger",
         "automation_handover.action": "App-actie",
         "automation_handover.http": "HTTP-inloggegevens",

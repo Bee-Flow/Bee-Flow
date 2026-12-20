@@ -23,9 +23,9 @@ vi.mock('@/components/projects/workspace/ProjectMembersPanel', () => ({
     ),
 }));
 
-// The licence context is app-wide; the settings page only asks whether approvals are licensed.
+const licence = vi.hoisted(() => ({ packaging: true }));
 vi.mock('@/components/licensing/LicenseContext', () => ({
-    useLicenseContext: () => ({ hasFeature: () => true, entDegraded: false, entError: null }),
+    useLicenseContext: () => ({ hasFeature: feature => feature !== 'blueprint_packaging' || licence.packaging, entDegraded: false, entError: null }),
 }));
 
 import { renderWithClient } from '@/test/render';
@@ -439,6 +439,62 @@ describe('a Solution with stages', () => {
         );
         expect(await findByTestId('stage-status')).toBeTruthy();
         expect(queryByTestId('stage-rail-dev')).toBeNull();
+    });
+});
+
+describe('direct execution-identity links for administrators without a project share', () => {
+    const project = { id: 'dev', name: '…' };
+    const prd = { solutionId: 'dev', solutionName: 'Invoices', stage: 'prd', projectId: 'p_prd', canManageIdentity: true };
+    const settings = '/api/projects/dev/stages/prd';
+    const pipeline = '/api/projects/dev/pipeline';
+    const urls = () => globalThis.__authFetch.mock.calls.map(([url]) => url);
+
+    function setup(stage, readablePipeline) {
+        window.history.replaceState(null, '', '/app/studio/solutions/dev?stage=prd&tab=settings');
+        globalThis.__authFetch = vi.fn(async url => {
+            const ok = body => ({ ok: true, status: 200, json: async () => body });
+            if (url === pipeline && readablePipeline) return ok({ dev: null, stages: [{ stage: 'uat', projectId: 'p_uat' }] });
+            if (url === settings && stage === 403) return { ok: false, status: 403, json: async () => ({}) };
+            if (url === settings && stage) return ok(stage);
+            if (url === settings + '/identity') return ok({
+                policy: null, settingsVersion: 1, selectable: true, controllers: [], connections: [], versions: {},
+            });
+            return { ok: false, status: 404, json: async () => ({}) };
+        });
+        return renderWithClient(<SolutionDetail project={project} onBack={vi.fn()} initialStage="uat" currentUserId="admin" />);
+    }
+
+    afterEach(() => {
+        licence.packaging = true;
+        window.history.replaceState(null, '', '/');
+    });
+
+    it.each([false, true])('checks exactly the linked stage when another scope is visible (%s)', async readablePipeline => {
+        const user = userEvent.setup();
+        const view = setup(prd, readablePipeline);
+        expect(await view.findByRole('heading', { name: 'Invoices · Production' })).toBeVisible();
+        expect(view.queryByTestId('stage-settings')).not.toBeInTheDocument();
+        expect(view.queryByTestId('solution-publish')).not.toBeInTheDocument();
+        expect(urls()).toEqual([pipeline, settings]);
+        await user.click(view.getByRole('button', { name: 'Manage execution permissions' }));
+        expect(await view.findByText('Use an organisation identity for this stage')).toBeVisible();
+        expect(urls()).toEqual([pipeline, settings, settings + '/identity']);
+    });
+
+    it.each([null, 403, { ...prd, canManageIdentity: false }, { ...prd, stage: 'uat' }, { ...prd, solutionId: 'other' }])(
+        'refuses a missing or mismatched stage response %j', async response => {
+            const view = setup(response);
+            expect(await view.findByRole('alert')).toHaveTextContent('Could not open this stage');
+            expect(view.queryByRole('button', { name: 'Manage execution permissions' })).not.toBeInTheDocument();
+            expect(urls()).toEqual([pipeline, settings]);
+        },
+    );
+
+    it('does not request identity permissions without Solution packaging', async () => {
+        licence.packaging = false;
+        const view = setup(prd);
+        expect(await view.findByRole('alert')).toHaveTextContent('requires Solution packaging');
+        expect(urls()).toEqual([pipeline]);
     });
 });
 

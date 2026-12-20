@@ -4,6 +4,7 @@
 // so a bump reads again exactly where the effect used to re-run.
 
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { apiJson } from '../typedRequest';
 import {
     getStage, listDeployments,
     type DeploymentSummary, type StageKey, type StageSettingsSummary,
@@ -13,6 +14,33 @@ const stageKeys = {
     stage: (solutionId: string, stage: StageKey, refreshKey: number) => ['stages', 'stage', solutionId, stage, refreshKey] as const,
     history: (solutionId: string, stage: StageKey) => ['stages', 'history', solutionId, stage] as const,
 };
+
+interface StageAccess {
+    solutionId?: string;
+    solutionName?: string;
+    projectId?: string;
+    stage?: StageKey;
+    canManageIdentity?: boolean;
+}
+
+/** Reading a specific stage may be allowed without access to the release pipeline. */
+export function useStageIdentityAccess(solutionId: string, stage: StageKey, enabled: boolean) {
+    return useQuery({
+        queryKey: ['stages', 'identity-access', solutionId, stage],
+        enabled, staleTime: 0, gcTime: 0, retry: false,
+        queryFn: async ({ signal }) => {
+            const body: StageAccess = await apiJson('GET /api/projects/{id}/stages/{stage}', {
+                params: { id: solutionId, stage }, init: { signal },
+            });
+            if (body?.solutionId !== solutionId || body.stage !== stage || typeof body.projectId !== 'string'
+                || !body.projectId || body.canManageIdentity !== true) throw new Error('stage_identity_unavailable');
+            return {
+                projectId: body.projectId,
+                name: typeof body.solutionName === 'string' ? body.solutionName.trim() : '',
+            };
+        },
+    });
+}
 
 /** The stage's settings; a refused read is an error (the page says it could not read them). */
 export function useStageSettingsQuery(solutionId: string, stage: StageKey, refreshKey: number) {

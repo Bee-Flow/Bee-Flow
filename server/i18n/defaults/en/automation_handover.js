@@ -1,5 +1,8 @@
 // @typecheck strict
 module.exports = {
+    "automation_handover.not_licensed": "Managing a stage identity requires Solution packaging.",
+    "automation_handover.stage_only": "You can manage this stage’s execution identity here. Project access is managed separately.",
+    "automation_handover.stage_failed": "Could not open this stage. Check the link and your organisation permissions.",
     "automation_handover.event": "App trigger",
     "automation_handover.action": "App action",
     "automation_handover.http": "HTTP credential",

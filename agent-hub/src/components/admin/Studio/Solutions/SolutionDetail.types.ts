@@ -47,7 +47,8 @@ export interface SolutionDetailViewProps {
  * mirrored to `?stage=`. Dev shows
  * its tabs plus Pipeline; UAT and Production show Status, Content, Flow and
  * History of THEIR project id. A stage the pipeline does not list (or a failed
- * read) falls back to Dev, never to a blank page.
+ * read) falls back to Dev. A settings link instead checks direct permission
+ * to manage that particular stage’s execution identity.
  */
 export interface SolutionDetailProps {
     project: SolutionProject;
