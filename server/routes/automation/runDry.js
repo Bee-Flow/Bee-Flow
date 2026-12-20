@@ -46,7 +46,9 @@ async function runDry(req, res, a, userId, webhook) {
         return res.status(409).json({ error: 'This webhook has no matching trigger in the draft.', code: 'webhook_trigger_missing' });
     }
     if (entered.error) return res.status(400).json({ error: entered.error });
-    const triggerPayload = req.body.triggerPayload ?? fromRun?.triggerPayload ?? (webhook ? {} : null);
+    // A restart uses the original pair of trigger and input. Old clients
+    // may still send the primary trigger's pinned example alongside it.
+    const triggerPayload = fromRun ? fromRun.triggerPayload : (req.body.triggerPayload ?? (webhook ? {} : null));
     const pausesRequested = req.body.pauses === 'real';
     // The response can be sent at creation or at the cap. Tie the gate to
     // the runner promise so the saved version still gets credit on completion.

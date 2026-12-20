@@ -4,8 +4,9 @@
  * partialRuns.js. Pure.
  *
  * The payload (RM-8, replayedTriggerPayload):
- * The caller's own payload wins; a chosen run (seedRunId) gives its own; a
- * pinned sample on the entered trigger is left to executeAutomation
+ * A chosen run (seedRunId) always gives its own payload. Otherwise an
+ * explicit payload wins, then the entered trigger’s pinned sample is
+ * left to executeAutomation
  * (resolveTriggerPayload: pins win over history). Otherwise it is the payload of
  * the newest run in the window that seeded the replay, the rule the loop-body
  * path follows, so the replayed upstream outputs and `trigger.output.*` describe
@@ -13,7 +14,9 @@
  * `source` names that run; the response reports it as `replaySource`.
  */
 
-export type WindowRun = { id?: string; version?: number | null; startedAt?: string | null; triggerPayload?: unknown };
+import { canonicalHash } from './recordedReads.mts';
+
+export type WindowRun = { id?: string; rootStepId?: string | null; version?: number | null; startedAt?: string | null; triggerPayload?: unknown };
 export type ReplaySource = { runId: string | null; version: number | null; startedAt: string | null; triggerPayload: true };
 type TriggerNode = { id?: string; pinnedOutput?: unknown };
 type TriggerDefinition = { trigger?: TriggerNode | null; triggers?: unknown; edges?: unknown };
@@ -30,22 +33,22 @@ const triggersOf = (def: TriggerDefinition): TriggerNode[] =>
  * "Run up to here" on it would execute nothing.
  */
 export function rootReaching(def: TriggerDefinition, stepId: string): string | null {
-    const edges = (Array.isArray(def.edges) ? def.edges : []) as Array<Edge | null>;
-    const reaches = (fromId: string): boolean => {
-        const seen = new Set<string | undefined>([fromId]);
-        const queue: Array<string | undefined> = [fromId];
-        while (queue.length) {
-            const cur = queue.shift();
-            if (cur === stepId) return true;
-            for (const e of edges) {
-                if (e && e.from === cur && !seen.has(e.to)) { seen.add(e.to); queue.push(e.to); }
-            }
-        }
-        return false;
-    };
+    const reaches = (fromId: string) => reachesStep(def, fromId, stepId);
     if (!def.trigger?.id || reaches(def.trigger.id)) return null;
     const extra = triggersOf(def).find((t) => !!t?.id && reaches(t.id));
     return extra?.id ?? null;
+}
+
+export function reachesStep(def: TriggerDefinition, fromId: string, stepId: string): boolean {
+    const edges = (Array.isArray(def.edges) ? def.edges : []) as Array<Edge | null>;
+    const seen = new Set([fromId]);
+    for (const id of seen) {
+        if (id === stepId) return true;
+        for (const edge of edges) {
+            if (edge?.from === id && edge.to) seen.add(edge.to);
+        }
+    }
+    return false;
 }
 
 export function replayedTriggerPayload({ triggerPayload, seedRunId, runsWindow, enteredTrigger }: {
@@ -54,8 +57,8 @@ export function replayedTriggerPayload({ triggerPayload, seedRunId, runsWindow, 
     runsWindow?: WindowRun[] | null;
     enteredTrigger?: TriggerNode | null;
 }): { payload: unknown; source: ReplaySource | null } {
+    if (seedRunId) return { payload: runsWindow?.[0]?.triggerPayload ?? {}, source: null };
     if (triggerPayload !== undefined && triggerPayload !== null) return { payload: triggerPayload, source: null };
-    if (seedRunId) return { payload: runsWindow?.[0]?.triggerPayload ?? null, source: null };
     const pin = enteredTrigger?.pinnedOutput;
     if (pin !== undefined && pin !== null) return { payload: null, source: null };
     const from = (runsWindow || []).find((r) => r?.triggerPayload !== undefined && r?.triggerPayload !== null);
@@ -70,4 +73,11 @@ export function replayedTriggerPayload({ triggerPayload, seedRunId, runsWindow, 
 export function enteredTriggerOf(def: TriggerDefinition, rootStepId: string | null): TriggerNode | null {
     if (!rootStepId) return def.trigger || null;
     return [def.trigger, ...triggersOf(def)].find((t) => !!t && t.id === rootStepId) || null;
+}
+
+/** Older clients copied the primary pin into every unqualified step test. */
+export function sampleForEntry(def: TriggerDefinition, input: unknown, root: string | null, requested?: string | null) {
+    const pin = def.trigger?.pinnedOutput;
+    if (!requested && root && input != null && pin != null && canonicalHash(input) === canonicalHash(pin)) return null;
+    return input;
 }

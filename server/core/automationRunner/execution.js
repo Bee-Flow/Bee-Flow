@@ -225,7 +225,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
         callerAgentId,
         callerConversationId,
         connectionsMode: callerUserId ? 'caller' : null,
-        runProfile: profile,
+        runProfile: partial?.layerScope ? { ...profile, layerScope: partial.layerScope } : profile,
         ...(capacity ? { capacity } : {}),
         ...(handoff ? { handoff } : {}),
         ...(formLease ? { formLease } : {}),

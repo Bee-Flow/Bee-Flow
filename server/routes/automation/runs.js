@@ -180,9 +180,10 @@ router.post('/:id/steps/:stepId/run', runTriggerLimiter, validate({ body: Partia
     if (entered.error) return res.status(400).json({ error: entered.error });
     const partial = {
         mode: req.body.mode,
+        layerKey: req.body.layerKey,
         triggerKind: 'manual_step',
         triggerPayload: req.body.triggerPayload || null,
-        rootStepId: entered.rootStepId,
+        rootStepId: req.body.triggerStepId || entered.rootStepId,
         startedByUserId: userId, startRequestId: req.body.startRequestId,
         // Consent is bound to the current plan, including for unseeded runs.
         planToken: req.body.planToken,
@@ -231,7 +232,8 @@ router.get('/:id/steps/:stepId/rerun-plan', validate({ query: RerunPlanQuery }),
     // A step the definition does not hold is runPartial's own 404 (step_not_found).
     const rerunPlan = await runner.planPartialRun(a, req.params.stepId, {
         mode: req.query.mode,
-        rootStepId: entered.rootStepId,
+        layerKey: req.query.layerKey,
+        rootStepId: req.query.triggerStepId || entered.rootStepId,
         startedByUserId: req.session.user.id,
         seedRunId: req.query.seedRunId,
     });

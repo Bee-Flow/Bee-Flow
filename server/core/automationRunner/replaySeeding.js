@@ -155,8 +155,9 @@ async function seedReplayState(automationId, currentVersion, stepIdFor, opts = {
     const all = await automationStore.getRunsForAutomation(automationId, { limit: REPLAY_RUN_WINDOW });
     // A run on its starter's own connections holds the starter's data: it seeds
     // nobody else's partial run (auth/callerRunVisibility.js).
-    const runsWindow = (all || []).filter(r => r?.id && !replayFacts(r).simulated && canReadRunData(r, opts.viewerUserId));
-    const stepsByRun = await loadRunStepsForRuns(runsWindow.map(r => r.id));
+    const runsWindow = (all || []).filter(r => r?.id && !replayFacts(r).simulated
+        && canReadRunData(r, opts.viewerUserId) && (!opts.includeRun || opts.includeRun(r)));
+    const stepsByRun = await loadRunStepsForRuns(opts.triggerOnly ? [] : runsWindow.map(r => r.id));
     const replayState = {};
     const staleFrom = {}; // stepId → the definition version its data came from
     // Walk OLDEST → NEWEST so the newest row for a step simply overwrites (or
@@ -165,7 +166,7 @@ async function seedReplayState(automationId, currentVersion, stepIdFor, opts = {
     // success/handled_error also wins over the earlier failed attempts.
     for (const priorRun of [...runsWindow].reverse()) {
         for (const row of (stepsByRun.get(priorRun.id) || [])) {
-            const stepId = stepIdFor(row);
+            const stepId = stepIdFor(row, priorRun);
             if (!stepId) continue;
             const entry = replayEntryFromRow(row, stepId, opts);
             if (!entry) {
@@ -182,6 +183,17 @@ async function seedReplayState(automationId, currentVersion, stepIdFor, opts = {
         }
     }
     return { replayState, staleFrom, runsWindow, stepsByRun, parentRunId: runsWindow[0]?.id || null };
+}
+
+async function getSeedRun(automationId, opts) {
+    const run = opts.selectedRun || await automationStore.getRun(opts.seedRunId);
+    if (!run || run.id !== opts.seedRunId || run.automationId !== automationId || !canReadRunData(run, opts.viewerUserId)) {
+        throw new HttpError(404, 'seed_run_not_found', 'The run to take the inputs from was not found.');
+    }
+    if (replayFacts(run).simulated) {
+        throw new HttpError(409, 'seed_run_synthetic', 'A dry run holds sample data, not real inputs. Pick a live or test run.');
+    }
+    return run;
 }
 
 /**
@@ -210,17 +222,12 @@ async function seedReplayState(automationId, currentVersion, stepIdFor, opts = {
  * `runsWindow[0]` is too (the other legs follow, newest first).
  */
 async function seedReplayStateFromRun(automationId, currentVersion, stepIdFor, opts) {
-    const run = await automationStore.getRun(opts.seedRunId);
-    if (!run || run.automationId !== automationId || !canReadRunData(run, opts.viewerUserId)) {
-        throw new HttpError(404, 'seed_run_not_found', 'The run to take the inputs from was not found.');
-    }
-    if (replayFacts(run).simulated) {
-        throw new HttpError(409, 'seed_run_synthetic', 'A dry run holds sample data, not real inputs. Pick a live or test run.');
-    }
+    const run = await getSeedRun(automationId, opts);
     // Oldest leg first. The chosen run is always one of them.
     const chain = await automationStore.getRunsInChain(run.id);
     const usable = (l) => l?.id && l.automationId === automationId && !replayFacts(l).simulated && canReadRunData(l, opts.viewerUserId);
-    const orderedLegs = chain.filter(l => l?.id === run.id || usable(l));
+    const orderedLegs = chain.filter(l => l?.id === run.id || (usable(l)
+        && (!run.rootStepId || !l.rootStepId || run.rootStepId === l.rootStepId)));
     if (!orderedLegs.some(l => l.id === run.id)) orderedLegs.push(run);
     const legIndex = new Map(orderedLegs.map((l, i) => [l.id, i]));
     const legById = new Map(orderedLegs.map(l => [l.id, l]));
@@ -235,7 +242,7 @@ async function seedReplayStateFromRun(automationId, currentVersion, stepIdFor, o
     const replayState = {};
     const staleFrom = {};
     for (const raw of rows) {
-        const stepId = stepIdFor(raw);
+        const stepId = stepIdFor(raw, legById.get(raw.runId));
         if (!stepId) continue;
         const row = await withFullOutput(raw);
         const entry = replayEntryFromRow(row, stepId, opts);
@@ -275,12 +282,12 @@ function withReplayStale(runRow, staleFrom) {
     return { ...runRow, replayStale: entries.map(([stepId, version]) => ({ stepId, version })) };
 }
 
-module.exports = { loadRunStepsForRuns, replayEntryFromRow, seedReplayState, seedReplayStateFromRun, withReplayStale, withFullOutput };
+module.exports = { getSeedRun, loadRunStepsForRuns, replayEntryFromRow, seedReplayState, seedReplayStateFromRun, withReplayStale, withFullOutput };
 
 /**
  * @typedef {NonNullable<ReturnType<typeof import('../../stores/automationStore/rowMappers').rowToRun>>} RunRow
  * @typedef {NonNullable<ReturnType<typeof import('../../stores/automationStore/rowMappers').rowToRunStep>>} RunStepRow
  * @typedef {{ output: unknown, status: string, error?: { message: string, errorClass: string | null, stepId: string } }} ReplayEntry
- * @typedef {(row: RunStepRow) => string | null | undefined} StepIdFor
- * @typedef {{ seedRunId?: string | null, viewerUserId?: string | null, acceptSynthetic?: boolean }} SeedOpts
+ * @typedef {(row: RunStepRow, run?: RunRow) => string | null | undefined} StepIdFor
+ * @typedef {{ seedRunId?: string | null, viewerUserId?: string | null, acceptSynthetic?: boolean, selectedRun?: RunRow, triggerOnly?: boolean, includeRun?: (r: RunRow) => boolean }} SeedOpts
  */

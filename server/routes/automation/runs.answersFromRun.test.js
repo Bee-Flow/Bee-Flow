@@ -123,9 +123,9 @@ test('answersFromRunId: the earlier journey answers become the harness, typed an
     assert.deepStrictEqual(res.body.run.warnings, [], 'the trigger had answers, nothing was simulated');
 });
 
-test('a triggerPayload in the request wins over the replayed one', async () => {
+test('a restart keeps its original trigger and typed answers even when a client supplies a different pin', async () => {
     await dryRun(req({ answersFromRunId: 'src-1', triggerPayload: { email: 'new@example.test' } }), makeRes());
-    assert.deepStrictEqual(calls[0].triggerPayload, { email: 'new@example.test' });
+    assert.deepStrictEqual(calls[0].triggerPayload, { email: 'person@example.test' });
     assert.ok(calls[0].harness, 'the page and approval answers are still played');
 });
 
@@ -206,4 +206,15 @@ test('a caller-owned continuation makes the complete journey ineligible', async 
     assert.equal(res.statusCode, 409);
     assert.equal(res.body.code, 'caller_run_not_capturable');
     assert.equal(calls.length, 0);
+});
+
+test('answersFromRunId restarts a secondary entry and refuses a deleted trigger', async () => {
+    const replay = await dryRun(req({ answersFromRunId: 'secondary', triggerStepId: 'trg', triggerPayload: { unrelated: true } }), makeRes());
+    assert.strictEqual(replay.statusCode, 200);
+    assert.deepStrictEqual(calls[0].triggerPayload, { amount: 0, review: false });
+    assert.strictEqual(calls[0].rootStepId, 'secondary-event');
+    const invalid = await dryRun(req({ answersFromRunId: 'lost-trigger' }), makeRes());
+    assert.strictEqual(invalid.statusCode, 409);
+    assert.strictEqual(invalid.body.code, 'preview_trigger_changed');
+    assert.strictEqual(calls.length, 1);
 });

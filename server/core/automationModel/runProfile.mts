@@ -72,6 +72,8 @@ export type PartialScope = {
     targetStepId: string | null;
     /** Where the target lives: the root graph (default), a loop body or a flowlet. */
     scope?: 'root' | 'loop' | 'layer';
+    /** For isolated flowlet tests the synthetic trigger is not the caller's entry. */
+    layerScope?: { layerKey: string; caller: string; rootStepId: string | null };
 };
 
 /** What is known when a run starts. Everything is optional; the defaults are a plain live run. */

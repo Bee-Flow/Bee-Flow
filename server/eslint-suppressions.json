@@ -3330,14 +3330,6 @@
   "core/automationRunner/partialRuns.js": {
     "complexity": {
       "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "core/automationRunner/replaySeeding.js": {
-    "complexity": {
-      "count": 1
     }
   },
   "core/automationRunner/resume.js": {

@@ -12,10 +12,11 @@
 const automationStore = require('../../stores/automationStore');
 const { resolveTriggerPayload } = require('./execution');
 const { callerOnlyUserId } = require('./callerConnections');
+const { profileFor } = require('../automationModel/runProfile.mts');
 const { resolveRunPolicy } = require('./runPolicy');
 const { bestEffort } = require('../../utils/bestEffort');
 
-async function runTriggerOnly({ automation, triggerId, triggerNode, triggerPayload, triggerKind, startedByUserId, startRequestId }) {
+async function runTriggerOnly({ automation, triggerId, triggerNode, triggerPayload, triggerKind, startedByUserId, startRequestId, stepRecord = null, layerScope = null, parentRunId = null }) {
     // This branch synthesizes its own run and never reaches
     // executeAutomation, so the pinned-sample rule has to be applied HERE
     // too. It is the ▶ on the trigger node — the single gesture the whole
@@ -29,7 +30,8 @@ async function runTriggerOnly({ automation, triggerId, triggerNode, triggerPaylo
         triggerKind,
         triggerPayload: enteredPayload,
         mode: 'live',
-        parentRunId: null,
+        parentRunId,
+        ...(layerScope ? { runProfile: { ...profileFor({ triggerKind, startedByUserId, isTest: true }), layerScope } } : {}),
         rootStepId: triggerId,
         startedByUserId, startRequestId, isTest: true,
         connectionsMode: callerOnlyUserId(resolveRunPolicy(automation.definition), automation, startedByUserId) ? 'caller' : null,
@@ -39,7 +41,8 @@ async function runTriggerOnly({ automation, triggerId, triggerNode, triggerPaylo
     try {
         await automationStore.recordRunStep({
             runId: run.id,
-            stepId: triggerId,
+            stepId: (stepRecord?.prefix || '') + triggerId,
+            parentStepId: stepRecord?.parentStepId || null,
             stepType: 'trigger',
             attempts: 1,
             status: 'success',
@@ -58,7 +61,7 @@ async function runTriggerOnly({ automation, triggerId, triggerNode, triggerPaylo
         startedAt: nowIso,
         finishedAt: nowIso,
         output: triggerOutput,
-        summary: 'Trigger step (no downstream execution)',
+        summary: layerScope ? 'Flowlet input (no downstream execution)' : 'Trigger step (no downstream execution)',
     }).catch((e) => bestEffort('core/automationRunner/partialTriggerRun:runTriggerOnly#2', e));
     return { ...run, status: 'success', output: triggerOutput };
 }

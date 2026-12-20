@@ -85,7 +85,9 @@ const DryRunBody = bodyOf({
 
 const SEED_TEXT = 'seedRunId is the id of a run of this automation.';
 const PARTIAL_TEXT = 'mode is "only", "from" or "upTo".';
+const LayerKey = z.string().trim().min(1).max(200).optional();
 const PartialRunBody = bodyOf({
+    layerKey: LayerKey,
     expectedRevision: ExpectedRevision,
     ...RUN_SHAPE,
     // An enum, not a fall-back: `upto` for `upTo` would run ONLY that step
@@ -101,6 +103,7 @@ const PartialRunBody = bodyOf({
 });
 // What a re-run from a chosen run would do, asked before doing it.
 const RerunPlanQuery = z.object({
+    layerKey: LayerKey,
     seedRunId: worded(SEED_TEXT).trim().min(1, SEED_TEXT).max(200, SEED_TEXT),
     mode: z.enum(['only', 'from'], { error: () => 'mode is "only" or "from".' }).default('only'),
     triggerStepId: one('triggerStepId', 'the id of a trigger on this automation'),

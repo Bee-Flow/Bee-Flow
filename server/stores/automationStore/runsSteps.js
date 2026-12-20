@@ -190,10 +190,9 @@ async function getLatestRunInChain(runId) {
  * API-heavy automation that is most of the "several seconds" a single ▶ Execute
  * costs.
  *
- * NOT a drop-in replacement for getRunSteps: the projection omits input_json
- * and pii_json, so `input` and the PII summary come back undefined. It exists
- * for the replay seeding, which reads status/output/error/errorClass only.
- * Anything that needs the full row must keep using getRunSteps.
+ * Only a flowlet call carries its input: a partial run inside it needs
+ * the exact mapped values from that call site. Other inputs and PII
+ * summaries stay out of this projection. Use getRunSteps for full rows.
  *
  * Ordering matches getRunSteps within each run (attempts ASC last), because the
  * seeding relies on a later attempt overwriting an earlier one.
@@ -204,7 +203,8 @@ async function getRunStepsForRuns(runIds) {
     if (!ids.length) return [];
     const rows = await getAll(
         `SELECT run_id, step_id, parent_step_id, step_type, attempts, status,
-                started_at, finished_at, output_json, error, error_class, branch_index
+                started_at, finished_at, output_json, error, error_class, branch_index,
+                CASE WHEN step_type = 'call_layer' THEN input_json END AS input_json
            FROM automation_run_steps
           WHERE run_id = ANY($1)
           ORDER BY run_id, started_at NULLS LAST, step_id, attempts`,
