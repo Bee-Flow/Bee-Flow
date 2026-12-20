@@ -1,5 +1,10 @@
 {
   "translations": {
+    "automation_run_checks.verdict.incomplete": "Vergelijking onvolledig",
+    "automation_run_checks.replay.omitted": "Overgeslagen formuliervelden bij het opnieuw uitvoeren: {n}",
+    "automation_run_checks.part.cells": "Waarden of formules",
+    "automation_run_checks.part.original": "Oorspronkelijk",
+    "automation_run_checks.part.different": "Gewijzigd",
     "automation_run_checks.changes.becomes": "Nieuw (uitvoering B)",
     "automation_run_checks.changes.caption": "Wijzigingen in deze stap",
     "automation_run_checks.changes.path": "Veld",

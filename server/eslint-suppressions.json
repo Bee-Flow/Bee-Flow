@@ -1963,7 +1963,7 @@
   },
   "automation/testing/runCompare.js": {
     "complexity": {
-      "count": 4
+      "count": 2
     }
   },
   "automation/testing/testCases.js": {

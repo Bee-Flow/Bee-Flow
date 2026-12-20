@@ -19,6 +19,7 @@ function softReasons(steps: StepCompare[]): Set<SoftReason> {
 
 /** The overall verdict in plain words, with the tone the header takes. */
 export function verdictText(t: TranslateFn, result: Pick<CompareResult, 'verdict' | 'steps'>): { text: string; tone: VerdictTone } {
+    if (result.verdict === 'not_comparable') return { text: t('automation_run_checks.verdict.incomplete', 'Comparison incomplete'), tone: 'soft' };
     if (result.verdict === 'same') return { text: t('automation_run_checks.verdict.same', 'Same result'), tone: 'good' };
     if (result.verdict === 'changed') return { text: t('automation_run_checks.verdict.changed', 'Different'), tone: 'bad' };
     const reasons = softReasons(result.steps);
@@ -115,6 +116,9 @@ function detailsOf(t: TranslateFn, a: FilePart, b: FilePart): PartDetail[] {
     const out: PartDetail[] = rows
         .filter(([, was, becomes]) => was !== becomes)
         .map(([field, was, becomes]) => ({ field, was: show(was), becomes: show(becomes) }));
+    if (a.contentHash && b.contentHash && a.contentHash !== b.contentHash) {
+        out.push({ field: t('automation_run_checks.part.cells', 'Values or formulas'), was: t('automation_run_checks.part.original', 'Original'), becomes: t('automation_run_checks.part.different', 'Changed') });
+    }
     // Same length and title, other words: the text hash is the only signal left.
     if (!out.length && a.textHash && b.textHash && a.textHash !== b.textHash) {
         out.push({ field: t('automation_run_checks.part.text', 'Text'), was: t('automation_run_checks.part.text_was', 'one wording'), becomes: t('automation_run_checks.part.text_becomes', 'another wording') });

@@ -12,7 +12,7 @@
  * simulated, reads live), and diffs the two journeys (runCompare.js). The
  * verdict lands on the golden as its `last_replay`:
  *
- *   { status: 'same'|'soft'|'changed'|'error', summary, replayRunId, errorCode }
+ *   { status: 'same'|'soft'|'changed'|'not_comparable'|'error', summary, replayRunId, errorCode }
  *
  * `summary` is the compare's step COUNTS and `errorCode` a short code. Neither
  * holds a value, so the golden row stays free of respondent data.
@@ -145,7 +145,8 @@ async function replayOne(golden, input, deps) {
             legsB: replayLegs.filter((/** @type {Parameters<typeof canReadRunData>[0]} */ l) => canReadRunData(l, userId)),
             viewerId: userId, ignorePaths: golden.ignorePaths || [],
         });
-        await testingStore.setGoldenReplay(golden.id, { status: result.verdict, summary: result.summary, replayRunId, errorCode: null }, input.claimId);
+        const summary = answers.skipped.length ? { ...result.summary, skippedInputs: answers.skipped.length } : result.summary;
+        await testingStore.setGoldenReplay(golden.id, { status: result.verdict, summary, replayRunId, errorCode: null }, input.claimId);
         return { goldenId: golden.id, status: result.verdict };
     } catch (e) {
         const errorCode = codeOf(e);

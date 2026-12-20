@@ -110,9 +110,9 @@ function clampHeaderRow(headerRow) {
 
 /**
  * The worksheets of a file. A csv has exactly one, unnamed.
- * @returns {Promise<Array<{ name:string|null, index:number, hidden:boolean, rows:number, cols:number }>>}
+ * @returns {Promise<Array<{ name:string|null, index:number, hidden:boolean, rows:number, cols:number, contentHash?:string|null }>>}
  */
-async function listSheets(buffer, format) {
+async function listSheets(buffer, format, { fingerprint = false } = {}) {
     assertSize(buffer);
     assertFormat(format, READ_FORMATS, 'read');
     return withSlot(async () => {
@@ -123,7 +123,7 @@ async function listSheets(buffer, format) {
             const cols = records.reduce((m, r) => Math.max(m, r.fields.length), 0);
             return [{ name: null, index: 0, hidden: false, rows: records.length, cols }];
         }
-        return require('./sheetjs').listSheets(buffer, format, { probeRows: MAX_ROWS + 1 });
+        return require('./sheetjs').listSheets(buffer, format, { probeRows: MAX_ROWS + 1, fingerprint, maxCells: MAX_CELLS });
     });
 }
 

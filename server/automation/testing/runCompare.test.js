@@ -311,3 +311,53 @@ test('a version definition that cannot be read is warned and the step type alone
         log.warn = original;
     }
 });
+
+test('missing full output, an empty selection and a capped comparison cannot prove a match', async () => {
+    const a = row('A', 'lost', sentinel('A', 'lost', false));
+    const b = row('B', 'lost', sentinel('B', 'lost', false));
+    const cut = await compare(fakeStore({ steps: { A: [a], B: [b] } }));
+    assert.equal(cut.verdict, 'not_comparable');
+    assert.equal((await compare(fakeStore())).verdict, 'not_comparable');
+    const capped = await compare(fakeStore({ steps: {
+        A: [row('A', 'first', 1), a], B: [row('B', 'first', 1), b],
+    } }), {}, { caps: { maxSteps: 1 } });
+    assert.equal(capped.verdict, 'not_comparable');
+});
+
+test('same-sized sheets compare cell content and formulas without leaking values', async () => {
+    const ExcelJS = require('exceljs');
+    const book = async (amount, formula) => {
+        const wb = new ExcelJS.Workbook();
+        wb.addWorksheet('Totals').addRow([amount, { formula, result: 3 }]);
+        return Buffer.from(await wb.xlsx.writeBuffer());
+    };
+    const xlsx = { filename: 'report.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+    const store = fakeStore({
+        steps: { A: [row('A', 'doc', handle('fa'))], B: [row('B', 'doc', handle('fb'))] },
+        files: [file('fa', 'A', xlsx), file('fb', 'B', xlsx)],
+    });
+    const first = await book(100, '1+2');
+    for (const other of [await book(900, '1+2'), await book(100, '3+0')]) {
+        const res = await compare(store, {}, { storage: storageOf({ 'k/fa': first, 'k/fb': other }) });
+        assert.equal(res.verdict, 'changed');
+        const step = stepOf(res, 'doc');
+        assert.equal(step.files[0].change, 'changed');
+        assert.deepEqual(step.changes.map(c => c.path), ['sheets[0].contentHash']);
+        assert.ok(!JSON.stringify(step).includes('1+2'));
+    }
+});
+
+test('ignores a mirrored generated id only and treats unreadable file contents as inconclusive', async () => {
+    const steps = {
+        A: [row('A', 'doc', { sourceHandle: handle('fa'), fileId: 'fa' })],
+        B: [row('B', 'doc', { sourceHandle: handle('fb'), fileId: 'fb' })],
+    };
+    const files = [file('fa', 'A'), file('fb', 'B')];
+    const store = fakeStore({ steps, files });
+    const storage = storageOf({ 'k/fa': Buffer.from('same'), 'k/fb': Buffer.from('same') });
+    assert.equal((await compare(store, {}, { storage })).verdict, 'same');
+    assert.equal((await compare(store)).verdict, 'not_comparable');
+    assert.equal((await compare(fakeStore({ steps }))).verdict, 'not_comparable');
+    steps.B[0].output.fileId = 'business-id';
+    assert.deepEqual(stepOf(await compare(store, {}, { storage }), 'doc').changes.map(c => c.path), ['fileId']);
+});

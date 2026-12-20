@@ -6,6 +6,7 @@ import { formatBytes, partChanges } from './runCompareText';
 
 function changeText(t: TranslateFn, change: FileCompare['change']): string {
     switch (change) {
+        case 'not_comparable': return t('automation_run_checks.verdict.incomplete', 'Comparison incomplete');
         case 'same': return t('automation_run_checks.file.same', 'Same content');
         case 'added': return t('automation_run_checks.file.added', 'Only in run B');
         case 'removed': return t('automation_run_checks.file.removed', 'Only in run A');

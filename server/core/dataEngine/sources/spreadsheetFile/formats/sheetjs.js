@@ -144,14 +144,33 @@ function rangeOf(ws, { full = false } = {}) {
 }
 
 /**
+ * Hash populated cells in coordinate order. Include their type, value and
+ * formula, without serialising the workbook or exposing any cell values.
+ * @param {import('@e965/xlsx').WorkSheet} sheet
+ * @param {{ remaining: number }} budget
+ */
+function cellFingerprint(sheet, budget) {
+    const hash = require('node:crypto').createHash('sha256');
+    const keys = Object.keys(sheet).filter(key => !key.startsWith('!'));
+    budget.remaining -= keys.length;
+    if (budget.remaining < 0) return null;
+    for (const address of keys.sort()) {
+        const cell = sheet[address];
+        hash.update(JSON.stringify([address, cell.t, cell.v, cell.f, cell.F]));
+    }
+    return hash.digest('hex');
+}
+
+/**
  * The workbook's tabs, in file order.
- * @returns {Promise<Array<{ name, index, hidden, rows, cols }>>}  rows/cols = the used range (≤ the probe cap)
+ * @returns {Promise<Array<{ name, index, hidden, rows, cols, contentHash?:string|null }>>}  rows/cols = the used range (≤ the probe cap)
  * @param {Buffer<ArrayBufferLike>} buffer
  * @param {string} format
  */
-async function listSheets(buffer, format, { probeRows = 10_001 } = {}) {
+async function listSheets(buffer, format, { probeRows = 10_001, fingerprint = false, maxCells = 1_000_000 } = {}) {
+    const budget = { remaining: maxCells };
     const wb = await readWorkbook(buffer, format, {
-        sheetRows: probeRows, cellNF: false, cellText: false, cellHTML: false, cellFormula: false, cellStyles: false,
+        sheetRows: probeRows, cellNF: false, cellText: false, cellHTML: false, cellFormula: fingerprint, cellStyles: false,
     });
     const hiddenFlags = (wb.Workbook && Array.isArray(wb.Workbook.Sheets)) ? wb.Workbook.Sheets : [];
     return wb.SheetNames.map((name, index) => {
@@ -162,6 +181,7 @@ async function listSheets(buffer, format, { probeRows = 10_001 } = {}) {
             hidden: Number(meta.Hidden || 0) > 0,
             rows: r ? r.e.r + 1 : 0,
             cols: r ? r.e.c + 1 : 0,
+            ...(fingerprint ? { contentHash: r && r.e.r >= probeRows ? null : cellFingerprint(wb.Sheets[name], budget) } : {}),
         };
     });
 }

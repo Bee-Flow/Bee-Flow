@@ -6,6 +6,11 @@
  */
 
 export default {
+    "automation_run_checks.verdict.incomplete": "Comparison incomplete",
+    "automation_run_checks.replay.omitted": "Form fields left out of the replay: {n}",
+    "automation_run_checks.part.cells": "Values or formulas",
+    "automation_run_checks.part.original": "Original",
+    "automation_run_checks.part.different": "Changed",
     "automation_run_checks.changes.becomes": "Becomes (run B)",
     "automation_run_checks.changes.caption": "What changed in this step",
     "automation_run_checks.changes.path": "Field",

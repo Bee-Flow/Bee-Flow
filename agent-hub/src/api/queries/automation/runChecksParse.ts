@@ -46,6 +46,7 @@ function parsePart(raw: unknown): FilePart | null {
         cols: num(raw.cols),
         textChars: num(raw.textChars),
         textHash: str(raw.textHash),
+        ...(raw.contentHash ? { contentHash: str(raw.contentHash) } : {}),
     };
 }
 
@@ -66,7 +67,7 @@ function parseFileCompare(raw: unknown): FileCompare | null {
         stepId: str(raw.stepId),
         a: parseFileSummary(raw.a),
         b: parseFileSummary(raw.b),
-        change: oneOf(raw.change, ['same', 'changed', 'added', 'removed'] as const, 'changed'),
+        change: oneOf(raw.change, ['same', 'changed', 'added', 'removed', 'not_comparable'] as const, 'changed'),
     };
 }
 
@@ -114,6 +115,7 @@ function parseSummary(raw: unknown): CompareSummary {
     return {
         same: count(o.same), changed: count(o.changed), soft: count(o.soft),
         onlyA: count(o.onlyA), onlyB: count(o.onlyB), notComparable: count(o.notComparable),
+        ...(o.skippedInputs ? { skippedInputs: count(o.skippedInputs) } : {}),
     };
 }
 
@@ -123,14 +125,14 @@ export function parseCompare(raw: unknown): CompareResult {
     return {
         a: parseCompareSide(o.a),
         b: parseCompareSide(o.b),
-        verdict: oneOf(o.verdict, ['same', 'soft', 'changed'] as const, 'changed'),
+        verdict: oneOf(o.verdict, ['same', 'soft', 'changed', 'not_comparable'] as const, 'changed'),
         summary: parseSummary(o.summary),
         steps: list(o.steps).map(parseStep).filter((s): s is StepCompare => s !== null),
         truncated: o.truncated === true,
     };
 }
 
-const REPLAY_STATUSES = ['running', 'same', 'soft', 'changed', 'error', 'interrupted'] as const;
+const REPLAY_STATUSES = ['running', 'same', 'soft', 'changed', 'not_comparable', 'error', 'interrupted'] as const;
 
 function parseReplay(raw: unknown): GoldenReplay | null {
     if (!isRecord(raw) || typeof raw.status !== 'string') return null;

@@ -7,7 +7,7 @@
  *   summarizeFile({ file, readBytes }, caps) → FileSummary
  *   FileSummary = { name, mime, size, sha256, parts?, tooLarge?, unreadable? }
  *   parts: slide  { kind: 'slide', index, title, textChars, textHash }
- *          sheet  { kind: 'sheet', index, name, rows, cols }
+ *          sheet  { kind: 'sheet', index, name, rows, cols, contentHash }
  *
  * A file is UNTRUSTED input, whoever made it:
  *  - the bytes are read through a byte cap (AUTOMATION_RUN_COMPARE_FILE_MAX_BYTES,
@@ -163,8 +163,13 @@ async function slideParts(buffer) {
  */
 async function sheetParts(buffer, format) {
     const formats = require('../../core/dataEngine/sources/spreadsheetFile/formats');
-    const sheets = await formats.listSheets(buffer, format);
-    return sheets.map((s, i) => ({ kind: 'sheet', index: i, name: s.name ?? null, rows: s.rows, cols: s.cols }));
+    const sheets = await formats.listSheets(buffer, format, { fingerprint: true });
+    return sheets.map((s, i) => ({
+        kind: 'sheet', index: i, name: s.name ?? null, rows: s.rows, cols: s.cols,
+        // CSV has no archive metadata. If a sheet exceeds the parser budget,
+        // compare the bounded file bytes instead of equating partial reads.
+        contentHash: s.contentHash ?? sha256Of(buffer),
+    }));
 }
 
 /**

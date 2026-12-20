@@ -208,6 +208,7 @@ test('replays declared form answers only, including a form with no reusable answ
         await replayGoldens({ automation, goldens: [golden('g1')], userId: 'u1' }, deps);
         const opts = calls.exec.at(-1);
         assert.deepStrictEqual(opts.triggerPayload, allowed);
+        assert.equal(written.at(-1).summary.skippedInputs, 6);
         assert.deepStrictEqual(opts.harness.formAnswers.pages, { p1: allowed });
     }
 });

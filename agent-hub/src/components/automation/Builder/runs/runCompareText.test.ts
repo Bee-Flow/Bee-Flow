@@ -16,7 +16,8 @@ const step = (over: Partial<StepCompare>): StepCompare => ({
 });
 
 describe('verdictText', () => {
-    it('names the three overall verdicts', () => {
+    it('distinguishes a match, a difference and incomplete evidence', () => {
+        expect(verdictText(t, { verdict: 'not_comparable', steps: [] })).toEqual({ text: 'Comparison incomplete', tone: 'soft' });
         expect(verdictText(t, { verdict: 'same', steps: [] })).toEqual({ text: 'Same result', tone: 'good' });
         expect(verdictText(t, { verdict: 'changed', steps: [] })).toEqual({ text: 'Different', tone: 'bad' });
     });
