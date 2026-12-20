@@ -86,6 +86,7 @@ function buildRunContext({
         // any callers that read it. Always false now.
         needsFirstRunConfirm: false,
         automationId: automation.id,
+        stageDispatch: require('./stageDispatch.mts').stageDispatchFor(automation),
         // Title is used as the agent_name surrogate in egress/guardrail rows.
         automationTitle: automation.title || null,
         // Shared by reference with every branch/iteration/sub-layer ctx copy.

@@ -41,6 +41,7 @@ const { serveCachedHttp, finishHttpResponse } = require('./httpResponse');
 const { httpOptionsProblem, MAX_PAGE_ITEMS } = require('../automationModel/httpOptions.mts');
 const { checkStatus, HttpStatusError } = require('./httpStatus.mts');
 const { collectHttpPages } = require('./httpPages.mts');
+const { assertStageDispatch } = require('./stageDispatch.mts');
 const { COLLECTION_OP_MAX_ITEMS } = require('./shared');
 const { fetchFollowingSameHost } = require('./sameHostFetch');
 const { callbackHeaders } = require('./durableWait.mts');
@@ -200,6 +201,7 @@ async function dispatchHttp(step, ctx, runState, mode, call) {
     const httpT0 = Date.now();
     let httpProbe = null;
     try {
+        await assertStageDispatch(ctx, 'http_request', authConnectionId);
         const sent = await sendHttp({
             fetchImpl: blockPrivateTargets ? safeFetch : fetch, // false only reaches here when the instance allows it
             sendUrl, method, headers, sendBody, paged: !!step.httpPagination, callback: call.callback,
@@ -316,6 +318,7 @@ async function executePage(step, ctx, runState, mode, req) {
     if (step.blockPrivateTargets === false && blockPrivateTargets) {
         noteRunWarning(runState, `${step.id}: "Block requests to private/internal addresses" is off, but this server does not allow automations to reach private addresses (AUTOMATION_ALLOW_PRIVATE_TARGETS); the call was screened as usual.`);
     }
+    await assertStageDispatch(ctx, 'http_request', req.authConnectionId);
     const credential = await injectCredential(step, ctx, runState, req, { parsedUrl, blockPrivateTargets });
     const { authInjectedHeaders } = credential;
     const { guarded, httpMeta, destination } = await guardHttpRequest(step, ctx, mode, req, { parsedUrl, authInjectedHeaders });

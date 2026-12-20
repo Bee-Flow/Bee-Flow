@@ -225,11 +225,11 @@ describe('ribbonRows (one row of pills per tab)', () => {
 
     it('Logic, People and AI: the AI step keeps its own stamp; the form pages share one pill', () => {
         expect(shape(planRow(plain.logic, 'logic', 'section:flow_control', t))).toEqual([
-            ['route', 'loop', 'parallel'], ['http_request'], ['privacy_shield'], ['End the run ▾ [stop_error, return_to_app]', 'note'],
+            ['route', 'loop', 'parallel'], ['http_request', 'webhook_response'], ['privacy_shield'], ['End the run ▾ [stop_error, return_to_app]', 'note'],
         ]);
         // Code, when the server can run it, joins Call a web service: the logic you write yourself.
         const withCode = ribbonSections({ catalog: { apps: [], steps: [], flags: { code: true } } });
-        expect(shape(planRow(withCode.logic, 'logic', 'section:flow_control', t)).slice(0, 2)).toEqual([['route', 'loop', 'parallel'], ['code', 'http_request']]);
+        expect(shape(planRow(withCode.logic, 'logic', 'section:flow_control', t)).slice(0, 2)).toEqual([['route', 'loop', 'parallel'], ['code', 'http_request', 'webhook_response']]);
         expect(shape(planRow(plain.people, 'people', 'section:people', t))).toEqual([
             ['approval', 'notification', 'wait'], ['Form pages ▾ [form_page, form_ending]'],
         ]);

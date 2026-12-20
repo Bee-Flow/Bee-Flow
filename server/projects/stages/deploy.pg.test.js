@@ -584,3 +584,48 @@ test('the stagePayload round trip equals install_hash for every kind', async () 
     const again = await plan({ stageProjectId: uat.projectId, releaseId: r1.id, kind: 'redeploy' }, DEPS);
     assert.deepStrictEqual(again.parts.filter(p => p.action !== 'unchanged').map(p => [p.ref, p.action]), []);
 });
+
+test('a service-owned release is stamped, runs independently of the deployer and honours revocation', async () => {
+    const { ownerRefusal } = require('../../core/automationRunner/ownerGate.mts');
+    const { stageDispatchFor } = require('../../core/automationRunner/stageDispatch.mts');
+    const sol = await solution('Scheduled checks');
+    const { projectId } = sol.uat;
+    const change = { solutionId: sol.dev.id, projectId, ownerId: SO, organizationId: ORG, actorId: SO };
+    const policy = { enabled: true, allowHttp: true, allowWebhooks: false, connectionIds: [] };
+    const created = await solutionStageStore.configureIdentity({ ...change, settingsVersion: sol.uat.settingsVersion }, policy);
+    assert.equal(created.runAsUserId, 'stage-principal:' + projectId);
+    const part = automation('aut_1', 'check');
+    const releaseOne = await release(sol.dev, { automations: [part] });
+    const result = await deploy(sol, 'uat', releaseOne.id);
+    assert.equal(result.status, 'succeeded', JSON.stringify(result.error));
+    const a = await automationIn(projectId, part.ref);
+    assert.equal(a.userId, created.runAsUserId);
+    assert.equal(a.isActive, true);
+    assert.ok(a.liveVersion);
+    const canRun = () => ownerRefusal({ ...a, definition: a.liveDefinition }, { organizationEntitled: async id => id === ORG });
+    assert.equal(await canRun(), null);
+    const dispatch = stageDispatchFor(a);
+    assert.equal(await dispatch('http_request'), true);
+    assert.equal(await dispatch('webhook_response'), false);
+    const stage = await stageOf(sol, 'uat');
+    await solutionStageStore.configureIdentity({ ...change, settingsVersion: stage.settingsVersion }, { ...policy, enabled: false });
+    assert.equal(await canRun(), 'inactive');
+    assert.equal(await dispatch('http_request'), false);
+    const another = await plan({ stageProjectId: projectId, releaseId: releaseOne.id, kind: 'redeploy' }, DEPS);
+    assert.ok(another.blocking.some(f => f.code === 'stage_identity_scope'));
+});
+
+test('the first deployment does not install an unsupported part under the stage identity', async () => {
+    const sol = await solution('Local steps only');
+    const { projectId, settingsVersion } = sol.uat;
+    await solutionStageStore.configureIdentity({
+        solutionId: sol.dev.id, projectId, ownerId: SO, organizationId: ORG, actorId: SO, settingsVersion,
+    }, { enabled: true, allowHttp: false, allowWebhooks: false, connectionIds: [] });
+    const r = await release(sol.dev, { automations: [
+        automation('needs_http', 'remote', { steps: [{ id: 'api', type: 'http_request', url: 'https://example.test/items' }] }),
+    ] });
+    const preview = await plan({ stageProjectId: projectId, releaseId: r.id, kind: 'deploy' }, DEPS);
+    assert.deepEqual(preview.blocking.filter(b => b.code === 'stage_identity_scope').map(b => b.ref), ['needs_http']);
+    await assert.rejects(admit(sol, 'uat', r.id), e => e.status === 409);
+    assert.equal((await stampsOf(projectId)).size, 0);
+});

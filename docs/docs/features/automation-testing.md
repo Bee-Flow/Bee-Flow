@@ -157,6 +157,26 @@ a production run or the latest saved draft for a test. It can repeat earlier
 actions. Check the confirmation and the chosen mode. A replay that cannot
 verify the original data or permissions may be unavailable.
 
+### Compare the failed version with the live version
+
+When a production run fails and a newer version is live, open the start of
+the failed run in the automation's **Runs** tab. Choose **Compare original and
+live versions**. A uses the original steps and B uses the current live steps.
+Both previews reuse the saved input and recorded responses and simulate writes.
+Missing recordings are marked in the comparison.
+
+When both previews finish, review the differences and any actions that might
+send messages or write data. Choose **Run original** or **Run live** and
+confirm **Start live run**. Each option starts from the beginning with the
+current permissions, connections and settings. Choosing the original steps
+leaves the published version unchanged. Check the destination first to avoid
+repeating work that already succeeded.
+
+You need permission to edit and start runs. The original owner, saved version,
+input and matching trigger must still be available. Runs using caller accounts,
+tests and managed stages are excluded. If a version or its permissions change,
+open the comparison again.
+
 ### Test a hosted form
 
 Open its test link in a separate browser session. Keep the same session for
@@ -173,7 +193,8 @@ The top of the comparison names the two runs, their version and how they were st
 
 - **Same result.** Every step produced the same output.
 - **Only AI answers differ.** The remaining differences are in steps that ask a model, or in steps that a dry run only simulates.
-- **Different.** Something else changed.
+- **Different.** A comparable value changed.
+- **Comparison incomplete.** Hidden or missing data, an unavailable recording or a comparison limit prevented a complete check. Inspect the affected steps before retrying.
 
 Below that, every step has a row with a badge. By default only steps with a difference are listed ("Show only differences"). Open a row to see a table with the field, what it was in run A and what it becomes in run B.
 
@@ -201,6 +222,7 @@ A **golden run** is a run you trust, kept as a reference. After you change the a
 | Same | Nothing differs. |
 | Only AI differs | Only soft differences. |
 | Different | A hard difference. Choose **See differences** to open the comparison. |
+| Comparison incomplete | At least one step or file could not be compared. |
 | Error | The replay could not run, for example because the saved run is gone. |
 | Interrupted | The replay was cut off, for example by a restart. Run it again. |
 

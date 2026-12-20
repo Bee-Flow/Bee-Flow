@@ -254,6 +254,8 @@ const EXPECTED = [
     'POST /runs/:id/approve',
     'POST /:id/agent-invoke',
     'POST /:id/webhook/:slug/test',
+    'POST /:id/webhook/:slug/test-address',
+    'DELETE /:id/webhook/:slug/test-address/:testId',
     // The files a run produced (routes/automation/runFiles.js).
     'GET /runs/:runId/files',
     'GET /runs/:runId/files/:fileId',
@@ -266,6 +268,8 @@ const EXPECTED = [
     // Handoff 5, sharing and roles (routes/automation/sharing.js).
     'GET /:id/shares',
     'PUT /:id/shares',
+    'GET /_ownership/dependencies',
+    'GET /_ownership/preflight',
     'POST /:id/transfer-owner',
     'GET /:id/principals',
     // Which agents may call an agent_call automation (routes/automation/agentBindings.js).

@@ -267,6 +267,52 @@ Run row fields (`automation_runs` table):
 
 Step rows (`automation_run_steps`) record `step_id`, `step_type`, `attempts`, `status`, `started_at`, `finished_at`, `input_json`, `output_json`, `error`.
 
+### Limit simultaneous runs
+
+In **Settings → Advanced → Run at the same time**, select **Allowed at the same
+time** to set **Maximum parallel runs**. Choose a number from 1 to 100. For
+example, set 3 to keep a fourth live run queued until one of the first three
+finishes or pauses. Leaving the field at **No per-automation limit** preserves
+the usual parallel behaviour. **One at a time** uses the serial policy.
+
+The limit applies across workers. The run log shows time spent in the queue.
+A paused run releases its place and needs a place again when it resumes.
+The bounded queue can hold 100 waiting starts. When it fills, a new request
+receives HTTP 429 and a queued event can retry. A limit controls how many
+runs execute at once. [Parallel branches](#parallel-branches) control the work
+inside a single run.
+
+### Choose how long to keep runs
+
+For an ordinary automation, saved settings affect new live runs immediately.
+Publishing is still required for changed steps. A managed UAT or Production
+stage uses the settings of its deployed release.
+
+In **Settings → Advanced → Keep runs**, choose a shorter period to preview the
+number of completed runs and linked test records the next cleanup would remove.
+Review the counts for golden runs, form scenarios and saved inputs. Select
+**Cancel** to keep the current value or **Apply retention period** to save it.
+An organisation's shorter retention period still applies. Counts can change
+as more runs age out. Cleanup is permanent.
+
+### Send failures to an incident handler
+
+1. Publish and activate a second automation with a manual start. Both automations
+   must have the same owner and organisation. The handler uses owner connections.
+2. As the source owner, open **Settings → Notifications → Incident handler**.
+   Choose the target automation. Several automations can use the same handler.
+3. In the handler, read `trigger.output.category` to decide what to do. Use
+   `automationId`, `runId` and `rootRunId` from the same output to identify the
+   source, the failed run and the beginning of its journey. The handler receives
+   only these four fields. Error text, input and step outputs stay in the log.
+
+The scheduler checks live production failures that occurred after setup and within
+the last 24 hours. Test runs, retries and incidents themselves are excluded.
+Bee Flow records delivery when it creates the handler run. A second worker
+cannot start another handler for the same failure. A handler can still fail,
+so check its own run history. Choosing **Off** stops future delivery. Switching
+handlers starts a new reporting period.
+
 ### Images to AI
 
 A `nextcloud_read_file` step that reads an image (PNG, JPEG, GIF, WebP and the other types OCR reads) returns the text in the image as `content`, and also a `sourceHandle`: `{ kind: "nextcloud_image", path, contentType }`, a reference to the file, never its bytes. An `ai_step` or a `data_extraction` step can bind that handle in its **Images** list (`images: [{ kind: "ref", path: "steps.<read>.output.sourceHandle" }]`, or the whole output of a read that ran once per file) to show the picture itself to the model, for questions the text alone cannot answer: a handwritten amount, a photo, a chart. A `data_extraction` step with images needs no text `source`.
@@ -545,7 +591,8 @@ settings before relying on automatic starts.
 2. Select the colleague. Open each personal automation or reusable Step in a
    new tab. For UAT and production, the link opens the Solution stage settings.
    The list distinguishes who owns the stage from whose account it runs under.
-   Change those assignments on the stage. Its managed copies stay together.
+   For an eligible stage, [review execution permissions and transfer administration](../studio/solutions.md#run-a-stage-under-an-organisation-identity).
+   Its managed copies stay together.
 3. In an automation’s **Settings → Sharing**, open the access list and choose
    **Make someone else the owner**. Select an active editor in the same
    organisation. Give them **Can edit** first if needed.

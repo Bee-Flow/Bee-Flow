@@ -957,3 +957,19 @@ test('the callback delivery credential stays private even when the recipient ech
     await assert.rejects(execHttpRequest({ ...destination, url: 'http://api.example.test' }, ctx, state, 'live'), /fixed HTTPS/);
     await assert.rejects(execHttpRequest({ ...destination, url: 'https://api.example.test/{{trigger.output.path}}' }, ctx, state, 'live'), /fixed HTTPS/);
 });
+
+test('revoking stage access after the first page blocks the next call before loading its credential', async () => {
+    safeFetchCalls.length = 0;
+    authState.calls.length = 0;
+    authState.impl = async () => ({ headers: { 'X-Api': 'fixture' }, maskValues: [] });
+    let enabled = true;
+    safeFetchImpl = async () => {
+        enabled = false;
+        return page({ records: [1], '@odata.nextLink': '?page=2' });
+    };
+    const step = { ...policyStep, httpPagination: nextUrl, auth: { connectionId: 'shared' } };
+    const ctx = { userId: 'stage-principal:test', stageDispatch: async (action, id) => enabled && action === 'http_request' && id === 'shared' };
+    await assert.rejects(execHttpRequest(step, ctx, baseState(), 'live'), { errorClass: 'stage_identity_scope', retryable: false });
+    assert.equal(safeFetchCalls.length, 1);
+    assert.equal(authState.calls.length, 1);
+});

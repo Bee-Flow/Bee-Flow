@@ -306,7 +306,7 @@ describe('runs query helpers', () => {
     it('builds the list query from the filters', () => {
         const q = runListQuery({ status: 'waiting', period: 24, q: ' invoice ', showTests: false }, Date.parse('2026-09-28T12:00:00Z'));
         const p = new URLSearchParams(q.slice(1));
-        expect(p.get('status')).toBe('awaiting_approval,awaiting_confirm,awaiting_form');
+        expect(p.get('status')).toBe('awaiting_approval,awaiting_confirm,awaiting_form,awaiting_time,awaiting_callback');
         expect(p.get('since')).toBe('2026-09-27T12:00:00.000Z');
         expect(p.get('tests')).toBe('exclude');
         expect(p.get('mode')).toBeNull();
@@ -314,7 +314,7 @@ describe('runs query helpers', () => {
         expect(runListQuery({ status: 'all', period: 0, q: '', showTests: true })).toBe('?limit=100');
     });
     it('folds status facets into the four segments', () => {
-        expect(facetCounts({ success: 3, error: 1, awaiting_form: 2, queued: 1 })).toEqual({ all: 7, failed: 1, waiting: 2, running: 1 });
+        expect(facetCounts({ success: 3, error: 1, awaiting_form: 2, queued: 1, awaiting_callback: 3, awaiting_time: 1 })).toEqual({ all: 11, failed: 1, waiting: 6, running: 1 });
     });
     it('reads the retry answer', () => {
         expect(retriedRunId({ run: { id: 'x' } })).toBe('x');
