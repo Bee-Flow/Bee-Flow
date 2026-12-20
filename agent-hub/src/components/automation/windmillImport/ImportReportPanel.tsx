@@ -7,6 +7,7 @@ import { PRIMARY_BTN, SECONDARY_BTN } from '../Builder/settings/settingsUi';
 import { sortedWarnings } from './FlowPreviewCard';
 import useWindmillInventory from './useWindmillInventory';
 import ComparisonSection from './ComparisonSection';
+import WorkflowSteps from './WorkflowSteps';
 
 const importReportKey = (automationId: string) => ['automation', automationId, 'import-report'] as const;
 
@@ -65,7 +66,7 @@ export default function ImportReportPanel({ automationId, onCompleteWithAi, onOp
     const { t } = useTranslation();
     const queryClient = useQueryClient();
     const report = useQuery({ queryKey: importReportKey(automationId), queryFn: () => fetchImportReport(automationId) });
-    const inventory = useWindmillInventory();
+    const inventory = useWindmillInventory(!!report.data?.windmillPath);
     const ack = useMutation({
         mutationFn: (wmIds: string[]) => acknowledgeImportItems(automationId, wmIds),
         onSuccess: (view: ImportReportView) => queryClient.setQueryData(importReportKey(automationId), view),
@@ -88,6 +89,7 @@ export default function ImportReportPanel({ automationId, onCompleteWithAi, onOp
                 </p>
             )}
             <GateStatus gate={view.gate} />
+            <WorkflowSteps modules={view.report.modules} />
             {open.length > 0 && (
                 <ul className="space-y-1">
                     {open.map((item) => (

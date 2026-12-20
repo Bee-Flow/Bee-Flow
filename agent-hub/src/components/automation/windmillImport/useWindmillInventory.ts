@@ -7,6 +7,6 @@ const windmillInventoryKey = ['automation', 'import', 'windmill', 'inventory'] a
  * The Windmill flows that listen to this Nextcloud (api/windmillImport.ts),
  * shared by the inventory panel and the import report, so both read one answer.
  */
-export default function useWindmillInventory() {
-    return useQuery({ queryKey: windmillInventoryKey, queryFn: fetchWindmillInventory, staleTime: 60_000 });
+export default function useWindmillInventory(enabled = true) {
+    return useQuery({ queryKey: windmillInventoryKey, queryFn: fetchWindmillInventory, staleTime: 60_000, enabled });
 }

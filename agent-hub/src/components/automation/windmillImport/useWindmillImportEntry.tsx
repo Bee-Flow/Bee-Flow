@@ -10,9 +10,9 @@ const WindmillImportDialog = lazy(() => import('./WindmillImportDialog'));
  * "Open in the builder" just opens the draft.
  */
 export default function useWindmillImportEntry(d: DesignerState, refresh: () => unknown) {
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState<'windmill' | 'workflows' | null>(null);
     const openDraft = (automationId: string, brief: string) => {
-        setOpen(false);
+        setOpen(null);
         d.setAutoSendInput(null);
         d.setPatternOrigin(null);
         d.setBuilderInitialTab(null);
@@ -22,13 +22,14 @@ export default function useWindmillImportEntry(d: DesignerState, refresh: () => 
     const dialog = open ? (
         <Suspense fallback={null}>
             <WindmillImportDialog
-                open={open}
-                onClose={() => setOpen(false)}
+                open
+                workflows={open === 'workflows'}
+                onClose={() => setOpen(null)}
                 onImported={() => { void refresh(); }}
                 onCompleteWithAi={openDraft}
                 onOpenAutomation={(id) => openDraft(id, '')}
             />
         </Suspense>
     ) : null;
-    return { openDialog: () => setOpen(true), dialog };
+    return { openDialog: () => setOpen('windmill'), openWorkflows: () => setOpen('workflows'), dialog };
 }

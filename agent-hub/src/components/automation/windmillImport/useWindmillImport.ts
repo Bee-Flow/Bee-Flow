@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { importRemoteWindmill, uploadWindmill } from '@/api/windmillImport';
+import { importRemoteWindmill, uploadWindmill, uploadWorkflows } from '@/api/windmillImport';
 import type { ImportMode, WindmillImportAnswer } from '@/api/windmillImport';
 
 export type ImportSource = 'upload' | 'remote';
@@ -22,7 +22,7 @@ const EMPTY_REMOTE: RemoteFields = { baseUrl: '', workspace: '', token: '' };
  * the dialog closes, and is dropped with it. The token is never written
  * anywhere else.
  */
-export default function useWindmillImport({ onCommitted }: { onCommitted?: () => void } = {}) {
+export default function useWindmillImport({ onCommitted, workflows = false }: { onCommitted?: () => void; workflows?: boolean } = {}) {
     const [source, setSource] = useState<ImportSource>('upload');
     const [file, setFile] = useState<File | null>(null);
     const [remote, setRemote] = useState<RemoteFields>(EMPTY_REMOTE);
@@ -36,7 +36,7 @@ export default function useWindmillImport({ onCommitted }: { onCommitted?: () =>
     const send = (mode: ImportMode, select?: string[]) => {
         if (source === 'upload') {
             if (!file) throw new Error('no file');
-            return uploadWindmill(file, mode, select);
+            return (workflows ? uploadWorkflows : uploadWindmill)(file, mode, select);
         }
         const withCompare = mode === 'commit' && compare && !!preview?.compare?.runs;
         return importRemoteWindmill({
@@ -51,7 +51,7 @@ export default function useWindmillImport({ onCommitted }: { onCommitted?: () =>
         onSuccess: (answer) => {
             setPreview(answer);
             setResults(null);
-            setSelected(new Set(answer.flows.filter((f) => f.importable).map((f) => f.path)));
+            setSelected(new Set(workflows ? [] : answer.flows.filter((f) => f.importable).map((f) => f.path)));
         },
     });
 
@@ -86,6 +86,7 @@ export default function useWindmillImport({ onCommitted }: { onCommitted?: () =>
     const canPreview = source === 'upload' ? !!file : !!(remote.baseUrl.trim() && remote.workspace.trim() && remote.token);
 
     return {
+        workflows,
         source, setSource: (s: ImportSource) => { setSource(s); setPreview(null); setResults(null); },
         file, setFile: (f: File | null) => { setFile(f); setPreview(null); setResults(null); },
         remote, setRemote,

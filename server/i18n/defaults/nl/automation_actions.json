@@ -87,7 +87,23 @@
     "automation_actions.openapi.open": "Concept openen",
     "automation_actions.openapi.missing": "Dit concept kon niet worden bevestigd. Controleer je bibliotheek voordat je het opnieuw probeert.",
     "automation_actions.openapi.done": "Concepten blijven privé totdat je ze publiceert en deelt. Er zijn geen verzoeken naar de API verstuurd.",
-    "automation_actions.openapi.close": "Sluiten"
+    "automation_actions.openapi.close": "Sluiten",
+    "automation_actions.workflow.menu": "Importeren uit n8n of Power Automate",
+    "automation_actions.workflow.upgrade": "Workflowmigratie is onderdeel van het Enterprise-abonnement",
+    "automation_actions.workflow.help": "Kies een n8n-workflow als JSON of een Power Automate-cloudstroom als JSON, oplossings-ZIP of pakket-ZIP. Upload maximaal 20 workflows in één bestand.",
+    "automation_actions.workflow.privacy": "Verwijder gevoelige waarden vóór het uploaden. Bee Flow leest het bestand op deze server. De concepten bevatten geen bronscripts, voorbeelden, aanvraag-URL’s of inloggegevens.",
+    "automation_actions.workflow.results": "Alleen de geselecteerde concepten zijn aangevraagd. Werk de openstaande punten af en vergelijk proefruns voordat je overstapt. Houd maar één trigger actief.",
+    "automation_actions.workflow.preview": "Selecteer de workflows die je als inactieve concepten wilt opslaan. Elk concept start handmatig. De nummers volgen de bronvolgorde. Controleer afhankelijkheden en nog op te bouwen stappen vóór het opslaan.",
+    "automation_actions.workflow.steps": "Stappen en afhankelijkheden",
+    "automation_actions.workflow.review": "Controleren",
+    "automation_actions.workflow.converted": "Omgezet",
+    "automation_actions.workflow.rebuild": "Opnieuw opbouwen",
+    "automation_actions.workflow.after": "Na {items}",
+    "automation_actions.workflow.then": "waar",
+    "automation_actions.workflow.else": "onwaar",
+    "automation_actions.workflow.only_inventory": "Alleen inventaris. Bouw de workflow opnieuw op in Studio. Het concept stopt direct.",
+    "automation_actions.workflow.save": "Geselecteerde concepten opslaan",
+    "automation_actions.workflow.error": "Het bestand kon niet worden verwerkt. Controleer de indeling en grootte. Controleer je bibliotheek voordat je opnieuw opslaat."
   },
   "sameAsEnglish": []
 }

@@ -82,6 +82,7 @@ export interface LibraryProps extends SearchProps {
     onNewBlock: (() => void) | null;
     onImportWindmill: (() => void) | null;
     onImportOpenApi?: (() => void) | null;
+    onImportWorkflows?: (() => void) | null;
     onCreateFolder: ((name: string) => unknown) | null;
     canCreate: boolean;
     list: ReactNode;
@@ -117,7 +118,7 @@ function LibrarySearch({ searchQuery, setSearchQuery, onOpenQuickSwitcher, filte
     );
 }
 
-function ImportMenu({ importAutomationFile, onImportWindmill, onImportOpenApi }: LibraryProps) {
+function ImportMenu({ importAutomationFile, onImportWindmill, onImportOpenApi, onImportWorkflows }: LibraryProps) {
     const { t } = useTranslation();
     const input = useRef<HTMLInputElement>(null);
     const anchor = useRef<HTMLButtonElement>(null);
@@ -161,6 +162,12 @@ function ImportMenu({ importAutomationFile, onImportWindmill, onImportOpenApi }:
                     <button type="button" className={item} role="menuitem" onClick={() => { close(); onImportOpenApi(); }}>
                         <Braces size={16} aria-hidden="true" />
                         {t('automation_actions.openapi.menu', 'Import OpenAPI operations')}
+                    </button>
+                )}
+                {onImportWorkflows && (
+                    <button type="button" className={item} role="menuitem" onClick={() => { close(); onImportWorkflows(); }}>
+                        <Workflow size={16} aria-hidden="true" />
+                        {t('automation_actions.workflow.menu', 'Import from n8n or Power Automate')}
                     </button>
                 )}
                 {onImportWindmill && (

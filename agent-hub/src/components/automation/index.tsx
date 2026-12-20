@@ -298,6 +298,7 @@ export default function AITasksDesigner({ initialTaskId = null, initialStepId = 
                         onOpenQuickSwitcher: automationsAllowed ? () => setQuickSwitcherOpen(true) : undefined,
                         onNewBlock: onNewBlockIfAllowed,
                         onImportWindmill: automationsAllowed ? windmill.openDialog : null,
+                        onImportWorkflows: automationsAllowed ? windmill.openWorkflows : null,
                         onImportOpenApi: automationsAllowed ? openApi.openDialog : null,
                         canCreate: automationsAllowed,
                         onCreateFolder: automationsAllowed ? library.createFolder : null,

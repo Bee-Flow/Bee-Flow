@@ -727,6 +727,36 @@ you continue. Test reads can contact real services.
 
 ### Other workflow tools
 
+**Import → Import from n8n or Power Automate** (Enterprise) previews each
+workflow before you choose which drafts to save. Every draft starts manually.
+The report lists each source step by number, its dependencies, the connectors
+to reconnect and whether you need to review or rebuild the step. The numbers
+follow the file order. The import leaves out source names, credentials,
+scripts, request addresses, headers, bodies and pinned examples. Remove
+sensitive data before uploading files to your Bee Flow server.
+
+- Use an [n8n workflow export](https://docs.n8n.io/workflows/export-import/)
+  in JSON. Single-item workflows can retain direct field mappings such as
+  `={{ $json.amount }}`, simple boolean and numeric conditions and the
+  true and false branches. Check field types, record counts and both branches.
+- For Power Automate cloud flows, use a workflow JSON file,
+  [solution ZIP](https://learn.microsoft.com/en-us/power-automate/export-flow-solution)
+  or [non-solution package ZIP](https://learn.microsoft.com/en-us/power-automate/export-import-flow-non-solution).
+  The preview recognises connector families and dependencies. A simple
+  Compose action reading a trigger field can become a field mapping.
+- HTTP steps keep the method. Enter the endpoint, inputs and authentication
+  yourself. Unsupported steps stop the run at their position. For graphs
+  with joins, unsupported branches, nested controls or special failure
+  handling, the importer provides an inventory and a single stop step.
+  Rebuild the graph before continuing.
+
+Uploads accept up to 20 workflows with up to 200 nodes each. JSON files can
+be up to 8 MiB each. ZIP archives can be up to 10 MiB, 1,000 entries and
+32 MiB unpacked. The preview saves nothing. After saving, resolve or
+acknowledge the open items and run a successful dry run of the current
+version. Compare outputs against the original with the same test data.
+Switch off the old trigger before activating a replacement.
+
 **Import from Windmill** (Enterprise)
 converts Windmill flows into inactive drafts with a migration report. See
 [Import from Windmill](automations-import-windmill.md).

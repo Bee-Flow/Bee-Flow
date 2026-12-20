@@ -1,6 +1,7 @@
 import { AlertTriangle, Globe, KeyRound, Repeat, UserCog } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { Confidence, WindmillFlowPreview, WindmillWarning } from '@/api/windmillImport';
+import WorkflowSteps from './WorkflowSteps';
 
 const CONFIDENCE_TONE: Record<Confidence, string> = {
     high: 'bg-[color-mix(in_srgb,var(--success)_14%,transparent)] text-[var(--success-ink)]',
@@ -71,6 +72,7 @@ export default function FlowPreviewCard({ flow, selected, onToggle, disabled = f
                 {(c.unsupported ?? 0) > 0 && <span>{t('automation_import.count_unsupported', '{count} not supported', { count: c.unsupported })}</span>}
                 <span>{t('automation_import.trigger_type', 'Starts: {type}', { type: flow.triggerType })}</span>
             </div>
+            <WorkflowSteps modules={flow.modules} />
             {!flow.importable && (
                 <p className="mt-2 text-[11px] text-[var(--error-ink)]">
                     {t('automation_import.not_importable', 'This flow cannot be imported as is: {codes}', { codes: flow.validationErrors.join(', ') })}
