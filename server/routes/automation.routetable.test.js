@@ -166,6 +166,7 @@ const EXPECTED = [
     'GET /templates',
     'GET /templates/:id',
     'POST /import',
+    'POST /import/workflows/upload',
     // Import from Windmill (routes/automation/windmillImport.mts): the literals
     // precede GET /:id; the report routes ride along in the same block.
     'POST /import/windmill/upload',

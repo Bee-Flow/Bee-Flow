@@ -259,19 +259,20 @@ async function commitOne(flow: Json, conv: Conversion, opts: CommitOptions): Pro
         report.aiChecklist = markChecklist(report.aiChecklist, a.definition);
         await insertImportReport(client, {
             orgId: opts.ctx.organizationId, userId: opts.ctx.userId, automationId: a.id,
-            sourceKind: opts.sourceKind, windmillPath: base.path, windmillGeneration: report.generation, report,
+            sourceKind: opts.sourceKind, windmillPath: opts.sourceKind.startsWith('windmill_') ? base.path : null,
+            windmillGeneration: report.generation, report,
         });
         return a;
     });
     // The draft is committed: an index that fails to follow it is logged, never a failed flow.
     try { await afterCreate(automation, prepared, opts.ctx); } catch (e) {
-        (nodeRequire('../../telemetry/log') as { warn: (...a: unknown[]) => void }).warn('[automation/import/windmill] usage index not updated:', (e as Error).message);
+        (nodeRequire('../../telemetry/log') as { warn: (...a: unknown[]) => void }).warn('[automation/import] usage index not updated:', (e as Error).message);
     }
     return { ...base, ok: true, automationId: automation.id, openItems: report.aiChecklist.length, warnings: [...prepared.warnings, ...prepared.datatableFindings] };
 }
 
 /** Each selected flow in its own transaction; one that fails is reported and the batch goes on. */
-export async function commitWindmill(conv: Conversion, opts: CommitOptions): Promise<FlowResult[]> {
+export async function commitConverted(conv: Conversion, opts: CommitOptions): Promise<FlowResult[]> {
     const wanted = opts.select?.length ? new Set(opts.select) : null;
     const chosen = conv.flows.filter((f) => (wanted ? wanted.has(String(f.flowPath)) : true));
     if (opts.limits.maxFlows > 0 && chosen.length > opts.limits.maxFlows) {
@@ -284,12 +285,14 @@ export async function commitWindmill(conv: Conversion, opts: CommitOptions): Pro
             out.push(await commitOne(flow, conv, opts));
         } catch (e) {
             const log = nodeRequire('../../telemetry/log') as { warn: (...a: unknown[]) => void };
-            log.warn('[automation/import/windmill] one flow did not import:', (e as Error).message);
+            log.warn('[automation/import] one flow did not import:', (e as Error).message);
             out.push({ path: String(flow.flowPath), title: String(flow.title), ok: false, error: 'This flow could not be imported.' });
         }
     }
     return out;
 }
+
+export { commitConverted as commitWindmill };
 
 // ── The report of one imported automation ───────────────────────────────
 
@@ -310,7 +313,7 @@ export function importReportView(automation: { id: string; version?: number | nu
             // The source stays in the briefing and on the canvas (note steps), not in the panel.
             aiChecklist: (report.aiChecklist ?? []).map((i: Json) => ({ wmId: i.wmId, stepId: i.stepId ?? null, title: i.title, why: i.why, ...(i.language ? { language: i.language } : {}) })),
         },
-        brief: gate.open.length
+        brief: gate.open.length && row.sourceKind !== 'n8n_upload' && row.sourceKind !== 'power_automate_upload'
             ? buildConversionBrief({ ...report, aiChecklist: (report.aiChecklist ?? []).filter((i: Json) => gate.open.some((o) => o.wmId === i.wmId)) }, { perItemChars: limits.briefPerItemChars, totalChars: limits.briefTotalChars })
             : null,
     };

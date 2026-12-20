@@ -39,6 +39,8 @@ import { compareImported, compareLimits } from '../../usecases/automation/windmi
 import type { CompareDeps, CompareLimits, Comparison } from '../../usecases/automation/windmillCompare.mts';
 import type { ImportContext } from '../../usecases/automation/importEnvelope.mts';
 import type { ImportRow } from '../../stores/automationImportStore.mts';
+import { importWorkflows } from '../../usecases/automation/workflowImport.mts';
+import { MAX_UPLOAD } from '../../automation/importers/workflows/read.mts';
 
 /** The two import-report functions this router uses (the automationStore facade's, or a test's). */
 export interface ReportStore {
@@ -68,6 +70,22 @@ const UploadBody = z.object({
     // Multipart fields are text: the selection travels as a JSON list of Windmill paths.
     select: z.string().max(500_000, 'select is too long.').optional(),
 }).strict();
+
+const WorkflowUpload = z.object({ mode: Mode, select: z.string().max(2000).optional() }).strict();
+
+/** Keep the same import licence and report access policy. This route accepts
+ * no remote sources or YAML, and applies separate finite archive budgets. */
+function registerWorkflowUpload(router: Router, licensed: Handler, context: (req: Request) => Promise<ImportContext>) {
+    const limiter = perUserRateLimit({ windowMs: 60_000, max: 10, name: 'automation-import-workflows' });
+    const upload = uploadGuard({ maxBytes: MAX_UPLOAD, allow: ['application/json', 'application/zip'], field: 'file' });
+    router.post('/import/workflows/upload', licensed, limiter, upload, validate({ body: WorkflowUpload }), async (req: Request, res: Response) => {
+        const file = (req as Request & { file?: { buffer: Buffer } }).file;
+        if (!file) throw new HttpError(400, 'invalid_body', 'Choose an n8n or Power Automate export.');
+        return res.json(await importWorkflows(file.buffer, {
+            mode: req.body.mode, select: req.body.select, context: () => context(req),
+        }));
+    });
+}
 
 const RemoteBody = z.object({
     source: z.literal('windmill_api', { error: 'source is windmill_api.' }),
@@ -154,6 +172,7 @@ export function registerWindmillImportRoutes(router: Router, deps: WindmillRoute
     const importContextFor = deps.importContextFor ?? (async () => { throw new HttpError(500, 'import.not_wired', 'The import is not available here.'); });
 
     const compareCaps = deps.compareLimits ?? compareLimits;
+    registerWorkflowUpload(router, licensed, importContextFor);
 
     type Compare = (flows: Array<Record<string, any>>, results: Awaited<ReturnType<typeof commitWindmill>>, userId: string) => Promise<Map<string, Comparison>>;
     type Answer = { input: unknown; mode: 'preview' | 'commit'; select: string[] | null; sourceKind: 'windmill_upload' | 'windmill_api'; notes: string[]; compareRuns?: number; compare?: Compare | null };

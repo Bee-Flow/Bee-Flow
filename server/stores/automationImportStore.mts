@@ -1,6 +1,6 @@
 /**
  * automationImportStore.mts: the migration report of an automation imported
- * from another workflow tool (today Windmill), and the facts the activation
+ * from another workflow tool, and the facts the activation
  * gate reads from it.
  *
  * One row per imported draft in `automation_imports` (schema:
@@ -31,7 +31,7 @@ export interface ImportDb extends Queryable {
     ready?: () => Promise<unknown>;
 }
 
-export type SourceKind = 'windmill_upload' | 'windmill_api';
+export type SourceKind = 'windmill_upload' | 'windmill_api' | 'n8n_upload' | 'power_automate_upload';
 
 export interface ImportRow {
     id: string;

@@ -109,6 +109,7 @@ test('a community caller is refused on the importing routes with feature_locked'
     const answers = [
         await call('POST', '/import/windmill/upload', { form: uploadForm('expense-claim.flow.json', 'application/json'), tier: 'community' }),
         await call('POST', '/import/windmill/remote', { body: remoteBody(), tier: 'community' }),
+        await call('POST', '/import/workflows/upload', { tier: 'community' }),
     ];
     for (const a of answers) {
         assert.strictEqual(a.status, 403, a.text);
@@ -140,6 +141,33 @@ test('an upload preview converts the flow and writes nothing', async () => {
     assert.ok(flow.warnings.some((w) => w.code === 'trigger_switch_off'), 'the duplicate-run warning is there');
     assert.ok(flow.warnings.some((w) => w.code === 'identity_change'));
     assert.strictEqual(body.results, undefined, 'a preview commits nothing');
+});
+
+test('n8n preview uses the same upload boundary and requires a valid explicit selection before a commit', async () => {
+    const source = {
+        name: 'restricted input',
+        nodes: [{ name: 'first', type: 'n8n-nodes-base.manualTrigger' },
+            { name: 'second', type: 'n8n-nodes-base.code', parameters: { jsCode: 'restricted input' } }],
+        connections: { first: { main: [[{ node: 'second', type: 'main', index: 0 }]] } },
+    };
+    const request = (mode, select) => {
+        const form = new FormData();
+        form.append('mode', mode);
+        if (select) form.append('select', select);
+        form.append('file', new Blob([JSON.stringify(source)], { type: 'application/json' }), 'workflow.json');
+        return call('POST', '/import/workflows/upload', { form });
+    };
+    const preview = await request('preview');
+    assert.strictEqual(preview.status, 200, preview.text);
+    assert.strictEqual(preview.body.sourceKind, 'n8n_upload');
+    assert.strictEqual(preview.body.flows[0].modules.length, 2);
+    assert.strictEqual(preview.body.results, undefined);
+    assert.ok(!preview.text.includes('restricted input'));
+    for (const select of [undefined, '[]', '["other"]', 'null', 'wrong']) {
+        const res = await request('commit', select);
+        assert.strictEqual(res.status, 400, res.text);
+        assert.strictEqual(res.body.code, 'import.workflows.selection');
+    }
 });
 
 test('the upload refuses a bad mode, a broken select and a file whose bytes lie about their type', async () => {
