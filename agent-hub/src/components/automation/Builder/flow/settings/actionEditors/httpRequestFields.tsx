@@ -1,7 +1,7 @@
 // The http_request editor: the call itself (URL, method, credential, headers,
 // body), its options, and the two Advanced ticks about not calling twice.
 import { Plus, X } from 'lucide-react';
-import { TranslateParams, useTranslation } from '@/hooks/useTranslation';
+import { type TranslateFn, type TranslateParams, useTranslation } from '@/hooks/useTranslation';
 import TemplateField from '@/components/automation/Builder/mapping/TemplateField';
 import AccordionSection from '../../AccordionSection';
 import { ForEachSection, RetrySection, retryIsSet, type StepEditorProps } from '../collectionEditors';
@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { CurlImportDialog } from './CurlImportDialog';
 import { mergeMovedQuery, type HttpQuery } from './httpQueryLib';
 import { HttpQuerySection } from './httpQuerySection';
+import { DEFAULT_STATUSES, HttpResponseOptions } from './httpResponseOptions';
 import type { ActionCatalog } from './integrationActionFields';
 import type { CurlImport } from './curlImport';
 import { FormRecord } from '../formState/types';
@@ -21,11 +22,16 @@ const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];
 const HTTP_WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 interface HttpRequestFieldsProps extends StepEditorProps {
+    mainFlow?: boolean;
     catalog?: ActionCatalog | null;
 }
 
 /** What the two "reuse the answer" ticks may do for this method and SSRF setting. */
-function cacheGates(method: string, blockPrivateTargets: boolean) {
+function cacheGates(method: string, blockPrivateTargets: boolean, reuseReason: string | null) {
+    if (reuseReason) {
+        const gate = { disabled: true, disabledReason: reuseReason };
+        return { askOnce: gate, cacheInto: gate };
+    }
     const writeCaution = HTTP_WRITE_METHODS.has(method)
         ? `A ${method} is not promised to be a look-up — if this call creates or changes something, reusing the answer skips it.`
         : null;
@@ -122,7 +128,45 @@ function HttpHeadersSection({ headers, set, onFocusField, previewSample, errorSe
     );
 }
 
-function HttpRequestFields({ draft, set, groups = [], onFocusField, previewSample, errorSections = new Set(), catalog = null }: HttpRequestFieldsProps) {
+function reuseRestriction(draft: FormRecord, t: TranslateFn) {
+    if (draft.sendWaitCallback) return t('automation_callback.reuse', 'Callback requests cannot reuse or store responses.');
+    return draft.httpPagination ? t('automation_actions.pages.reuse', 'Turn off pagination to reuse responses.') : null;
+}
+
+function advancedConfigured(draft: FormRecord) {
+    return !!(draft.forEach || draft.askOnce || draft.cacheInto) || retryIsSet(draft);
+}
+
+function CallbackDelivery({ method, draft, set, mainFlow }: Pick<HttpRequestFieldsProps, 'draft' | 'set' | 'mainFlow'> & { method: string }) {
+    const { t } = useTranslation();
+    const enabled = draft.sendWaitCallback === true;
+    // Keep an invalid existing setting reachable so an author can turn it off.
+    if (!enabled && (method !== 'POST' || !mainFlow || draft.forEach || draft.httpPagination)) return null;
+    const setPolicy = () => set('acceptedStatuses', DEFAULT_STATUSES);
+    function toggle(checked: boolean) {
+        if (checked) setPolicy();
+        set('sendWaitCallback', checked);
+    }
+    return <>
+        <label className="flex items-start gap-2 py-2 text-sm text-[var(--text-primary)]">
+            <input type="checkbox" className="mt-1" checked={enabled} onChange={(e) => toggle(e.target.checked)} />
+            <span>
+                {t('automation_waits.send', 'Send the next wait’s callback URL and token')}
+                <span className="mt-1 block text-xs text-[var(--text-secondary)]">
+                    {t('automation_waits.delivery', 'Use a fixed HTTPS POST to a trusted recipient. The request sends X-BeeFlow-Callback-Url and X-BeeFlow-Callback-Token. Only the response status is kept.')}
+                    {' '}{t('automation_callback.policy', 'Turning this on sets success to 2xx responses only. Bee Flow sends a fresh request every time.')}
+                </span>
+            </span>
+        </label>
+        {enabled && draft.acceptedStatuses !== DEFAULT_STATUSES && (
+            <button type="button" className="text-xs underline" onClick={setPolicy}>
+                {t('automation_callback.apply', 'Apply the required 2xx policy and disable automatic retries')}
+            </button>
+        )}
+    </>;
+}
+
+function HttpRequestFields({ mainFlow = true, draft, set, groups = [], onFocusField, previewSample, errorSections = new Set(), catalog = null }: HttpRequestFieldsProps) {
     const { t } = useTranslation();
     const [curlOpen, setCurlOpen] = useState(false);
     const method = (draft.method || 'GET').toUpperCase();
@@ -141,8 +185,8 @@ function HttpRequestFields({ draft, set, groups = [], onFocusField, previewSampl
     // For a write method the tick is ENABLED and carries a caution instead. The
     // author is the only one who knows whether their POST searches or creates;
     // the validator warns on the same condition, and neither blocks.
-    const { askOnce, cacheInto } = cacheGates(method, blockPrivateTargets);
-    const hasAdvanced = !!(draft.forEach || draft.askOnce || draft.cacheInto) || retryIsSet(draft);
+    const { askOnce, cacheInto } = cacheGates(method, blockPrivateTargets, reuseRestriction(draft, t));
+    const hasAdvanced = advancedConfigured(draft);
 
     // Secrets were already left out by the parser; headers merge over the existing ones.
     const applyCurl = (p: CurlImport) => {
@@ -200,6 +244,8 @@ function HttpRequestFields({ draft, set, groups = [], onFocusField, previewSampl
                 </FormRow>
             </AccordionSection>
 
+            <CallbackDelivery mainFlow={mainFlow} method={method} draft={draft} set={set} />
+
             <HttpHeadersSection headers={headers} set={set} onFocusField={onFocusField} previewSample={previewSample} errorSections={errorSections} />
 
             {HTTP_WRITE_METHODS.has(method) && (
@@ -227,7 +273,7 @@ function HttpRequestFields({ draft, set, groups = [], onFocusField, previewSampl
                 hasContent={hasAdvanced}
             >
                 <ForEachSection draft={draft} set={set} groups={groups} onFocusField={onFocusField} />
-                <RetrySection draft={draft} set={set} />
+                <HttpRetry method={method} draft={draft} set={set} />
                 <AskOnceRow
                     draft={draft} set={set}
                     label={t('automations.http_request_fields.ask_this_service_only_once_per', 'Ask this service only once per run')}
@@ -246,8 +292,25 @@ function HttpRequestFields({ draft, set, groups = [], onFocusField, previewSampl
 
 export { HttpRequestFields };
 
+function HttpRetry({ method, draft, set }: { method: string; draft: FormRecord; set: (key: string, value: unknown) => void }) {
+    const { t } = useTranslation();
+    const writes = HTTP_WRITE_METHODS.has(method);
+    if (writes && draft.acceptedStatuses != null) {
+        return <p className="text-xs text-[var(--text-secondary)]">{t('automation_actions.http.writes', 'Automatic retries are off for this method to prevent duplicate changes.')}</p>;
+    }
+    return <>
+        <RetrySection draft={draft} set={set} />
+        {writes && <p className="text-xs text-amber-700 dark:text-amber-400">{t('automation_actions.http.legacy_writes', 'This request can repeat a write after a timeout. Select a response policy to prevent duplicate changes.')}</p>}
+    </>;
+}
+
+function hasOptions(draft: FormRecord) {
+    return !!draft.httpPagination || draft.acceptedStatuses != null || !!draft.encodeUrlValues || (draft.timeoutMs != null && draft.timeoutMs !== 10000)
+        || !!(draft.parseResponse && draft.parseResponse !== 'auto');
+}
+
     function HttpRequestFieldsAccordionSection({ t, errorSections, draft, set, blockPrivateTargets }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; errorSections: Set<string>; draft: FormRecord; set: (key: string, value: unknown) => void; blockPrivateTargets: boolean; }) {
-        return <AccordionSection stepType="http_request" sectionKey="options" title={t('automations.http_request_fields.options', 'Options')} forceOpen={errorSections.has('options')} hasContent={(draft.timeoutMs != null && draft.timeoutMs !== 10000) || (draft.parseResponse && draft.parseResponse !== 'auto')}>
+        return <AccordionSection stepType="http_request" sectionKey="options" title={t('automations.http_request_fields.options', 'Options')} forceOpen={errorSections.has('options')} hasContent={hasOptions(draft)}>
             <FormRow label={t('automations.http_request_fields.timeout_ms', 'Timeout (ms)')}>
                 <input
                     type="number"
@@ -262,7 +325,7 @@ export { HttpRequestFields };
             parsed, and it is what a later step binds a LIST to — so
             this control decides whether the response is usable as a
             table at all. */}
-            <FormRow
+            {!draft.sendWaitCallback && <FormRow
                 label={t('automations.http_request_fields.response', 'Response')}
                 hint={t('automations.http_request_fields.a_json_answer_is_also_offered', 'A JSON answer is also offered parsed, as `data`, so a later step can work through it as a list.')}
             >
@@ -278,7 +341,12 @@ export { HttpRequestFields };
                 <div className="text-xs text-[var(--text-tertiary)] mt-1">
                     {t('automations.http_request_fields.pick_always_when_the_service_sends', 'Pick “always” when the service sends JSON but labels it as text.')}
                 </div>
-            </FormRow>
+            </FormRow>}
+            <HttpResponseOptions draft={draft} set={set} />
+            <label className="flex items-start gap-2 text-sm text-[var(--text-primary)]">
+                <input type="checkbox" className="mt-1" checked={!!draft.encodeUrlValues} onChange={(e) => set('encodeUrlValues', e.target.checked)} />
+                {t('automation_actions.http.encode', 'Encode each mapped URL value and reject empty or relative path segments.')}
+            </label>
             <FormRow label={t('automations.http_request_fields.security', 'Security')}>
                 <label className="flex items-center gap-2 text-sm text-[var(--text-primary)]">
                     <input

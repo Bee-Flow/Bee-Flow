@@ -4,6 +4,7 @@
  */
 
 const crypto = require('crypto');
+const { TERMINAL_HISTORY_SQL } = require('./runPolicySql');
 const { lockDraft } = require('./draftLock');
 const { keepConnectionsPolicy } = require('./connectionsPolicy');
 const { buildAutomationUpdate } = require('./automationUpdate');
@@ -413,6 +414,9 @@ async function reapExpiredApprovals() {
         `UPDATE automation_runs r
             SET status = 'error',
                 error_class = 'ApprovalExpired',
+                -- This worker still has to decide whether on_expired will
+                -- continue the journey. Recover a lost worker after an hour.
+                incident_deferred_until = NOW() + INTERVAL '1 hour',
                 error = COALESCE(error, 'Approval was not granted before the deadline'),
                 summary = 'Approval expired — no decision was made before the deadline.',
                 finished_at = NOW(),
@@ -481,8 +485,8 @@ async function deleteRunsOlderThan(cutoffIso, { limit = 5000 } = {}) {
     const { rowCount } = await pool.query(
         `DELETE FROM automation_runs
           WHERE id IN (
-              SELECT id FROM automation_runs
-               WHERE status IN ('success', 'error', 'cancelled')
+              SELECT id FROM automation_runs history
+               WHERE ${TERMINAL_HISTORY_SQL}
                  AND COALESCE(finished_at, created_at) < $1
                ORDER BY COALESCE(finished_at, created_at) ASC
                LIMIT $2

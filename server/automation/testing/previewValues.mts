@@ -26,22 +26,7 @@ const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const node = (v: unknown): v is Node => object(v) && typeof v.id === 'string' && v.id.length > 0;
 const sequence = (v: unknown): Node[] => Array.isArray(v) ? v.filter(node) : [];
 
-function triggerFor(definition: unknown, id?: string | null): Node | null {
-    if (!object(definition)) return null;
-    const primary = node(definition.trigger) ? definition.trigger : null;
-    if (!id || id === primary?.id) return primary;
-    return sequence(definition.triggers).find(t => t.id === id) ?? null;
-}
-
-/** Never silently feed a deleted secondary trigger's data to the primary one. */
-export function matchingTrigger(then: unknown, now: unknown, rootStepId?: string | null): string | null {
-    const source = triggerFor(then, rootStepId);
-    if (!source) return null;
-    const target = triggerFor(now, source.id);
-    if (!target || target.kind !== source.kind) return null;
-    if (source.kind === 'app_event' && canonicalHash(source.appEvent) !== canonicalHash(target.appEvent)) return null;
-    return target.id;
-}
+export { matchingTrigger } from '../../core/automationRunner/selectedEntry.mts';
 
 function stepsOf(definition: unknown): Map<string, Node> {
     const steps = object(definition) ? sequence(definition.steps) : [];

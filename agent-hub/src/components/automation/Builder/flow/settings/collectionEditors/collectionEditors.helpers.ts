@@ -1,5 +1,5 @@
 import { getList } from '@shared/expr/path.mjs';
-import { type TranslateParams } from '@/hooks/useTranslation';
+import { type TranslateFn, type TranslateParams } from '@/hooks/useTranslation';
 import { listPathLabel } from '@/components/automation/Builder/mapping/listPathLabel';
 import { collectArrayPaths } from '@/components/automation/Builder/mapping/upstream';
 import { fieldLabelText, routeFieldLabel } from '@/components/automation/Builder/mapping/upstream/routeFieldLabel';
@@ -7,17 +7,19 @@ import { humanizeFieldKey } from '../../displayHelpers';
 import type { Group } from '@/components/automation/Builder/mapping/upstream/upstream.types';
 import type { ForEachSpec } from '@/components/automation/Builder/mapping/templateRemedies';
 
-export function retryTriesLabel(n: number) {
-    if (n === 1) return 'Once';
-    if (n === 2) return 'Twice';
-    return `${n} times`;
+export function retryTriesLabel(n: number, t: TranslateFn) {
+    if (n === 1) return t('automation_actions.retry.once', 'Once');
+    if (n === 2) return t('automation_actions.retry.twice', 'Twice');
+    return t('automation_actions.retry.times', '{count} times', { count: n });
 }
 
-export function retryWaitLabel(ms: number) {
-    if (!ms) return 'Straight away';
+export function retryWaitLabel(ms: number, t: TranslateFn) {
+    if (!ms) return t('automation_actions.retry.now', 'Straight away');
     const s = Math.round(ms / 100) / 10;
-    if (s >= 60 && s % 60 === 0) return `After ${s / 60} minute${s === 60 ? '' : 's'}`;
-    return `After ${s} second${s === 1 ? '' : 's'}`;
+    if (s === 60) return t('automation_actions.retry.minute', 'After 1 minute');
+    if (s >= 60 && s % 60 === 0) return t('automation_actions.retry.minutes', 'After {count} minutes', { count: s / 60 });
+    if (s === 1) return t('automation_actions.retry.second', 'After 1 second');
+    return t('automation_actions.retry.seconds', 'After {count} seconds', { count: s });
 }
 
 /** The offered values, plus whatever is actually stored if it isn't one of them. */

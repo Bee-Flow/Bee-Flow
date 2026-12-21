@@ -255,10 +255,7 @@ describe('nodeDefs — simpleSections (what Simple mode shows)', () => {
     }
 
     it('types without a per-type list fall through to the global advanced rule', async () => {
-        // `parallel` is engine-only and deliberately unlisted — the fallback
-        // is the documented default, not an omission. (`approval` used to be
-        // here too; it now ships a real editor and names its own sections, so
-        // it is covered by the per-type loop above instead.)
+        // Parallel has one configuration section. It exercises the fallback.
         const { hiddenInSimple, isAdvancedSection } = await import('./settings/formDensity');
         for (const type of ['parallel']) {
             expect(NODE_DEFS[type].simpleSections).toBeUndefined();

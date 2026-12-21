@@ -8157,6 +8157,8 @@
    "timeoutMs",
    "blockPrivateTargets",
    "parseResponse",
+   "acceptedStatuses",
+   "httpPagination",
    "label",
    "forEach",
    "askOnce",

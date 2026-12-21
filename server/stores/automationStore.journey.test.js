@@ -89,6 +89,8 @@ test('resumption walks only the actual parents, beyond 50 pages, and stops at th
     const rows = await store.getRunAncestry('page65');
     assert.strictEqual(rows.length, 65);
     assert.ok(rows.every(row => row.userId === 'u1'));
+    const retry = await store.getRunAncestry('page65', 'page64');
+    assert.deepEqual(retry.map(r => r.id).sort(), ['page64', 'page65']);
     await pg.query("UPDATE automation_runs SET parent_run_id = 'page65' WHERE id = 'page1'");
     assert.strictEqual((await store.getRunAncestry('page65')).length, 65);
 });

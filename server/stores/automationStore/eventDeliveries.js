@@ -3,7 +3,8 @@
 
 const { randomUUID, createHash } = require('node:crypto');
 const { recordJobAge } = require('../../telemetry/capacity.mts');
-const { initDB, getAll, getOne, run } = require('./core');
+const { settingsSql } = require('./runPolicySql');
+const { initDB, getAll, getOne, run, pool } = require('./core');
 const { encryptValue, decryptValue } = require('../configEncryption');
 
 /**
@@ -13,6 +14,7 @@ const { encryptValue, decryptValue } = require('../configEncryption');
  *  provider: string, eventType: string, triggerStepId?: string | null}} Route
  * @typedef {Route & {lastCursor?: string | null, filter?: unknown}} Source
  * @typedef {{id: string, claimId: string, subscriptionId: string, organizationId: string | null}} EventLease
+ * @typedef {EventLease|import('./incidents').IncidentLease} DeliveryLease
  * @typedef {Record<string, unknown>} Payload
  * @param {Route} route
  */
@@ -146,7 +148,7 @@ async function claimEventDeliveries(limit) {
               JOIN automations a ON a.id = s.automation_id
              WHERE p.available_at <= NOW()
                AND (a.last_status IS DISTINCT FROM 'running' OR p.queued_at <= NOW() - INTERVAL '24 hours'
-                    OR COALESCE(a.live_definition_json, a.definition_json) #>> '{runPolicy,concurrency}' = 'parallel')
+                    OR ${await settingsSql(pool)} #>> '{runPolicy,concurrency}' = 'parallel')
                AND NOT EXISTS (SELECT 1 FROM automation_event_deliveries older
                                  WHERE older.subscription_id = p.subscription_id AND older.id < p.id)
              ORDER BY p.available_at, p.id

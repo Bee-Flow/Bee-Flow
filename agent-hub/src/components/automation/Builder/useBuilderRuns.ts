@@ -1,12 +1,14 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { toast } from '../../shared/Toast';
 import { computeRunFocus } from './flow/runFocus';
+import { getScopedGraph } from './flow/flowletScope';
 import useFormOverlayAutoOpen from './flow/useFormOverlayAutoOpen';
 import { runWithCallerNotice } from './callerNotice';
 import { acknowledgeCallerNotice, fetchCallerNotice } from '@/api/queries/automation/callerNotice';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { runStartRefusal } from '@/api/queries/automation/runAccess';
 import { runOutcomeToast, toastStepLabel } from './runs/runOutcomeToast';
+import { executeReviewed } from './runs/stepConfirmation';
 import { runPhase } from './runs/runPhase';
 import { formSessionFor, isBareForm, isPrimary, stepStart, triggerById, triggerInput, type ExecuteRequest } from './runs/stepStart';
 import type { BuilderTab } from './useBuilderTabUrl';
@@ -14,9 +16,9 @@ import type { Dispatch, SetStateAction } from 'react';
 import type useAutomationApi from '@/hooks/useAutomationApi';
 import type { RunStartBody, RunStartReply } from '@/hooks/useAutomationApi';
 import type useAutomationBuilderStream from '@/hooks/useAutomationBuilderStream';
-import type { ExecuteStepResult, SideEffectStep } from '@/hooks/automationBuilder/useRunControls';
+import type { ExecuteStepResult } from '@/hooks/automationBuilder/useRunControls';
 import type useConfirm from '../../shared/useConfirm';
-import type { FlowDefinition, FlowStep } from './flow/types';
+import type { FlowDefinition } from './flow/types';
 import type { FormRunMode, FormRunStart, FormRunStartResult, FormTestSession } from './formRunContract';
 
 type Stream = ReturnType<typeof useAutomationBuilderStream>;
@@ -28,13 +30,14 @@ export interface UseBuilderRunsOptions {
     state: Pick<Stream['state'], 'dryRun' | 'steps' | 'executingStepId'>;
     effectiveDef: FlowDefinition | null;
     canvasVisible?: boolean;
+    scopeKey?: string | null;
     executeStep: Stream['executeStep'];
     /** Follow a run by the id the server gave it; resolves when it first pauses or ends. */
     followRun: Stream['followRun'];
     /** Follow a journey (or its continuation) by any of its run ids. */
     continueRun: Stream['continueRun'];
     setRunResult: Stream['setRunResult'];
-    flushDraft?: () => Promise<{ draftRevision?: string; definition?: FlowDefinition | null } | null | undefined>;
+    flushDraft?: () => Promise<{ id?: string | null; draftRevision?: string; definition?: FlowDefinition | null } | null | undefined>;
     ensureAutomationCreated: (defForCreate?: FlowDefinition | null) => Promise<string | undefined>;
     noteManagedRefusal: (e: unknown) => boolean;
     /** The shell's own busy flag (a start request, a save, an activate). */
@@ -53,15 +56,6 @@ type ToastRun = Parameters<typeof runOutcomeToast>[1];
 /** A trigger id from a handler argument: the hotkey hands over nothing, the split button a click event. */
 function triggerIdArg(arg: unknown): string | null {
     return typeof arg === 'string' && arg ? arg : null;
-}
-
-/** The steps a 409 side_effects_need_confirm names, by the labels on the canvas. */
-function sideEffectNames(def: FlowDefinition | null | undefined, steps: SideEffectStep[]): string {
-    const graph = [def?.trigger, ...(def?.triggers || []), ...(def?.steps || [])].filter(Boolean) as FlowStep[];
-    return steps.map((s) => {
-        const onCanvas = graph.find(g => g.id === s.stepId);
-        return String(onCanvas?.label || s.label || s.tool || s.stepId);
-    }).join(', ');
 }
 
 function confirmLive(confirm: Confirm, t: TranslateFn) {
@@ -130,13 +124,11 @@ function resolveTrigger(def: FlowDefinition | null, id: string | null, t: Transl
     return tr;
 }
 
-function confirmUpstream(confirm: Confirm, t: TranslateFn, names: string) {
-    return confirm({
-        title: t('automation_testing.execute_confirm.title', 'Run the earlier steps for real?'),
-        description: t('automation_testing.execute_confirm.description', 'No earlier run has the output of {steps}, so they run first, and they send or write outside Bee Flow. Run them for real?', { steps: names }),
-        confirmLabel: t('automation_testing.execute_confirm.confirm', 'Run them'),
-        destructive: true,
-    });
+function savedStepOptions(saved: Awaited<ReturnType<NonNullable<UseBuilderRunsOptions['flushDraft']>>>) {
+    return {
+        ...(saved?.id ? { automationId: saved.id } : {}),
+        ...(saved?.draftRevision ? { expectedRevision: saved.draftRevision } : {}),
+    };
 }
 
 /**
@@ -154,7 +146,7 @@ function confirmUpstream(confirm: Confirm, t: TranslateFn, names: string) {
  * the header menu do nothing (`runBlocked`).
  */
 export default function useBuilderRuns({
-    api, state, effectiveDef, canvasVisible = false, executeStep, followRun, continueRun, setRunResult,
+    api, state, effectiveDef, scopeKey = null, canvasVisible = false, executeStep, followRun, continueRun, setRunResult,
     ensureAutomationCreated, flushDraft, noteManagedRefusal, busy, setBusy, setError, confirm, setTab,
 }: UseBuilderRunsOptions) {
     const { t } = useTranslation();
@@ -287,34 +279,32 @@ export default function useBuilderRuns({
     /**
      * ▶ Execute (and Retry from here) with the trigger's data, or the form page
      * to fill in first (stepStart). Executing a trigger runs with THAT trigger's
-     * sample and id; any other step with the primary's. When earlier steps that
-     * send or write would run first, the server asks for a yes (409
-     * side_effects_need_confirm): the confirm names them and the step runs again
-     * with confirmSideEffects.
+     * sample and id. Live sends and writes need a confirmed plan, including
+     * those in the selected step and any step before or after it.
      */
     const runStep = async (stepId: string, opts: ExecuteRequest = {}): Promise<ExecuteStepResult> => {
         if (blocked()) return null;
         startingRef.current = true;
         try {
             const saved = await flushDraft?.();
-            const definition = saved?.definition ?? effectiveDef;
-            const start = stepStart(definition, state, stepId, opts);
+            if (flushDraft && !saved) throw new Error(t('automation_testing.start.needs_steps', 'Add a trigger and at least one step before running.'));
+            const definition = getScopedGraph(saved?.definition ?? effectiveDef, scopeKey);
+            const start = scopeKey
+                ? { input: { ...opts, layerKey: scopeKey } }
+                : stepStart(definition, state, stepId, opts);
             if ('form' in start) {
                 if (start.form) openSession(start.form);
                 else needsQuestion();
                 return null;
             }
-            const merged = saved?.draftRevision ? { ...start.input, expectedRevision: saved.draftRevision } : start.input;
-            const execute = async (confirmed: boolean) => {
-                const result = await executeStep(stepId, confirmed ? { ...merged, confirmSideEffects: true } : merged);
+            const merged = { ...start.input, ...savedStepOptions(saved) };
+            const execute = async (planToken?: string) => {
+                const result = await executeStep(stepId, planToken ? { ...merged, planToken, confirmSideEffects: true } : merged);
                 if (result?.kind !== 'changed') return result;
                 noteManagedRefusal(result.error);
                 return null;
             };
-            const first = await execute(false);
-            if (first?.kind !== 'needs_confirm') return first;
-            if (!await confirmUpstream(confirm, t, sideEffectNames(definition, first.steps))) return first;
-            return await execute(true);
+            return await executeReviewed(execute, definition, confirm, t);
         } catch (error) {
             if (!noteManagedRefusal(error)) setError((error as Error).message);
             return null;

@@ -45,7 +45,8 @@ const { KIND_OF_SECTION } = require('./stagePayload');
 /**
  * What validateBinding checks a value against.
  * @typedef {{ stageProjectId?: string, solutionId?: string, stage?: 'uat'|'prd', runAsUserId?: string,
- *   organizationId?: string|null, deps?: Record<string, unknown> }} BindingCtx
+ *   organizationId?: string|null, identityPolicy?: import('../../shared/stagePrincipal.mts').StageRights|null,
+ *   deps?: Record<string, unknown> }} BindingCtx
  */
 /**
  * @typedef {{
@@ -494,15 +495,8 @@ async function connectionProblem(value, ctx, deps) {
     const hosts = normalizeHosts(value.allowedHosts);
     if (!hosts) return { why: 'invalid_hosts' };
     if (ctx.stage === 'prd' && !hosts.length) return { why: 'hosts_required' };
-    const authorize = dep(deps, 'authorizeConnectionUse', () => require('../../stores/integrationConnectionStore').authorizeConnectionUse);
-    const groupsOf = dep(deps, 'groupsOf', () => async (/** @type {string} */ userId) => {
-        const user = await require('../../stores/userStore').getUser(userId);
-        return user ? require('../../auth/orgMembership').parseGroupIds(user).map(String) : [];
-    });
-    const verdict = await authorize({
-        connectionId: value.connectionId, runningUserId: ctx.runAsUserId,
-        runningUserOrgId: ctx.organizationId || null, runningUserGroups: await groupsOf(ctx.runAsUserId),
-    });
+    const check = await require('./executionIdentity').connectionCheck(ctx, deps);
+    const verdict = await check(value.connectionId);
     if (!verdict || !verdict.ok) return { why: 'connection_unusable', reason: (verdict && verdict.reason) || null };
     return { value: { connectionId: value.connectionId, allowedHosts: hosts } };
 }

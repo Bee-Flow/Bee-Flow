@@ -14,7 +14,7 @@ export interface AutomationApiError extends Error {
     /**
      * The object a refusal carries beside its code, when it is one rather than
      * validator records: 409 side_effects_need_confirm answers
-     * { steps, missingUpstream }, the steps a ▶ Execute would run for real first.
+     * { steps, missingUpstream, planToken, simulated } for a live step execution.
      */
     refusal?: Record<string, unknown>;
     /**
@@ -81,7 +81,9 @@ export interface PartialRunBody {
     triggerStepId?: string | null;
     seedRunId?: string | null;
     allowLiveUpstream?: boolean;
-    /** The person's yes to earlier steps that send or write (else 409 side_effects_need_confirm). */
+    layerKey?: string;
+    /** The person's yes is bound to the exact plan returned with the refusal. */
+    planToken?: string;
     confirmSideEffects?: boolean;
     respond?: RunRespond;
 }

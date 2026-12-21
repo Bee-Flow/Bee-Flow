@@ -130,10 +130,15 @@ const COMPLETENESS_CODES = new Set([
     'foreach.overRef_missing',
     'foreach.itemVar_missing',
     'parallel.branches_missing',
+    'parallel.branch_empty',
+    'parallel.first_success_reads',
     'code.code_missing',
     'code.safety_blocked',       // the code has a BLOCK finding or a syntax error (codeSafety): the draft saves, activation refuses
     'notification.empty',
     'http_request.url_missing',
+    'http_request.callback',
+    'wait.config',
+    'webhook_response.config', 'webhook_response.trigger',
     'form_page.incomplete',
     // A download button dropped on the canvas before its document step is
     // wired: incomplete, not wrong.
@@ -226,6 +231,7 @@ const COMPLETENESS_CODES = new Set([
     // freshly-dropped trigger node has no appEvent at all, so it must stay
     // draft-saveable (C6).
     'trigger.app_event_incomplete',
+    'trigger.sharepoint_id',
     // Same story for a form trigger: dropping the node gives you an empty
     // form, and you fill it in over the next few autosaves. It must not be
     // publishable that way, so it blocks at activation instead.

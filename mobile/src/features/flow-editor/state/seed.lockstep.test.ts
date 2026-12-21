@@ -1,10 +1,7 @@
 /**
- * A new automation starts from the same document on both clients: the web's
- * createAutomationDraft (agent-hub/src/api/queries/automation/createDraft.ts)
- * and createFormAutomation (agent-hub/src/components/admin/Studio/studioGates.ts),
- * read as TEXT — they import the builder chunk lazily and cannot run under
- * jest. studioApps.jsx, where both used to live, is now a compatibility
- * re-export of the two; the last test pins that it still hands them out.
+ * Compare the actual manual draft with the web's pure initializer. The
+ * navigation and network entry points depend on browser modules, so only
+ * their wiring is checked as text.
  */
 
 import fs from 'node:fs';
@@ -15,6 +12,8 @@ import { defaultFormDeclaration } from '../model/formDefaults';
 
 const AGENT_HUB = path.resolve(__dirname, '../../../../../agent-hub/src');
 const read = (rel: string) => fs.readFileSync(path.join(AGENT_HUB, rel), 'utf8');
+/* eslint-disable-next-line @typescript-eslint/no-require-imports */
+const { emptyAutomationDefinition } = require(path.join(AGENT_HUB, 'api/queries/automation/emptyDefinition.ts'));
 const CREATE_DRAFT = read('api/queries/automation/createDraft.ts');
 const GATES = read('components/admin/Studio/studioGates.ts');
 const BARREL = read('components/admin/Studio/studioApps.tsx');
@@ -22,10 +21,8 @@ const BARREL = read('components/admin/Studio/studioApps.tsx');
 describe('the new-automation seed', () => {
     it('is the web draft body: schemaVersion 1, a manual trigger, empty steps, edges and vars', () => {
         expect(CREATE_DRAFT).toContain('export async function createAutomationDraft');
-        const body = CREATE_DRAFT.slice(CREATE_DRAFT.indexOf('export async function createAutomationDraft'));
-        expect(body).toContain('schemaVersion: 1,');
-        expect(body).toContain("trigger: trigger || { id: 'trg', type: 'trigger', kind: 'manual', output: {} },");
-        expect(body).toMatch(/steps: \[\],\s*edges: \[\],\s*vars: \{\},/);
+        expect(CREATE_DRAFT).toContain('definition: { ...emptyAutomationDefinition(), ...(trigger ? { trigger } : {}) }');
+        expect(newFlowSeed()).toEqual(emptyAutomationDefinition());
         expect(newFlowSeed()).toEqual({
             schemaVersion: 1,
             trigger: { id: 'trg', type: 'trigger', kind: 'manual', output: {} },

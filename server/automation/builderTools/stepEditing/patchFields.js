@@ -54,7 +54,7 @@ const PATCHABLE_FIELDS = {
     // the authority; this only lets a step ask, within it.
     code: ['code', 'inputs', 'outputSchema', 'allowedTools', 'limits', 'label', 'forEach'],
     notification: ['title', 'body', 'channels', 'label', 'forEach'],
-    http_request: ['url', 'method', 'headers', 'body', 'query', 'timeoutMs', 'blockPrivateTargets', 'parseResponse', 'label', 'forEach', 'askOnce', 'cacheInto'],
+    http_request: ['url', 'method', 'headers', 'body', 'query', 'timeoutMs', 'blockPrivateTargets', 'parseResponse', 'acceptedStatuses', 'httpPagination', 'label', 'forEach', 'askOnce', 'cacheInto'],
     generate_document: ['content', 'contentFormat', 'format', 'title', 'fileName', 'expiresInDays', 'label'],
     // `values` is the placeholder map, replaced wholesale like data_extraction's
     // `fields`: a merge would leave a value bound to a placeholder the person

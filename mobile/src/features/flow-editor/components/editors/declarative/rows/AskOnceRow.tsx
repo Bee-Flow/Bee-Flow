@@ -34,6 +34,7 @@ export function AskOnceRow({
     blocked,
     appLabel,
     disabled,
+    removeOnly,
     label,
     reason: ownReason,
 }: {
@@ -42,6 +43,7 @@ export function AskOnceRow({
     blocked: 'writes' | 'fresh' | null;
     appLabel: string | null;
     disabled?: boolean;
+    removeOnly?: boolean;
     /** The http_request step asks of a "service", not an "app". */
     label?: string;
     /** The caller's own reason (a refusal, or a caution on an enabled tick) — the http_request step's. */
@@ -63,14 +65,14 @@ export function AskOnceRow({
             <ToggleField
                 value={on}
                 onChange={(next) => onChange(next ? true : undefined)}
-                disabled={disabled || !!blocked}
+                disabled={disabled || !!blocked || (removeOnly && !on)}
                 label={label ?? t('automations.ask_once_row.once', 'Ask this app only once per run')}
                 description={
                     reason ??
                     t('mobile.flow.ask_once.hint', 'If this step asks the same thing more than once in a run — inside a loop, say — the first answer is used again instead of asking every time.')
                 }
             />
-            {on ? (
+            {on && !removeOnly ? (
                 <ToggleField
                     value={acrossRuns}
                     onChange={(next) => onChange(acrossRunsValue(value, next))}

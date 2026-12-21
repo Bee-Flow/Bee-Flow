@@ -1,0 +1,28 @@
+// @typecheck strict
+module.exports = {
+    "automation_webhooks.accepted": "Test accepted",
+    "automation_webhooks.code": "Public code",
+    "automation_webhooks.codeHelp": "Use 1–64 letters, numbers, dots, dashes or underscores. The sender sees this exact code. Leave out personal data and secrets.",
+    "automation_webhooks.copyUrl": "Copy test URL",
+    "automation_webhooks.curl": "Copy test as cURL",
+    "automation_webhooks.dry": "Test runs only preview the response.",
+    "automation_webhooks.help": "Check the sender against a separate test address. One valid delivery in ten minutes runs the saved draft. Reads can use real data. Writes are simulated.",
+    "automation_webhooks.inactive": "This address expires if the saved draft changes or the webhook secret is renewed.",
+    "automation_webhooks.issue": "Create test address",
+    "automation_webhooks.noContent": "This status sends an empty response.",
+    "automation_webhooks.node.defaultLabel": "Respond to webhook",
+    "automation_webhooks.node.desc": "Send the caller an HTTP status and a short public code",
+    "automation_webhooks.node.help": "The first response reached within two seconds answers the caller. Otherwise the webhook returns its usual HTTP 202. The run continues.",
+    "automation_webhooks.node.label": "Respond to webhook",
+    "automation_webhooks.node.typeLabel": "Webhook response",
+    "automation_webhooks.once": "The test credential is shown only when the address is created. Revoke this address to request a new credential.",
+    "automation_webhooks.preview": "Response preview",
+    "automation_webhooks.response": "Response to the caller",
+    "automation_webhooks.retry": "Some senders retry requests after a 4xx response. The run still continues.",
+    "automation_webhooks.signed": "Sign the test request with this temporary secret.",
+    "automation_webhooks.status": "HTTP status",
+    "automation_webhooks.stop": "Revoke test address",
+    "automation_webhooks.title": "Test with a real request",
+    "automation_webhooks.token": "Send this temporary token in the Authorization header as a Bearer token.",
+    "automation_webhooks.waiting": "Ready for one request until {time}. Refresh to see the result under Recent deliveries."
+};

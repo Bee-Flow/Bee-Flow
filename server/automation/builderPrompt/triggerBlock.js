@@ -48,7 +48,7 @@ const { PUSH_PENDING } = require('../deliverableEvents');
 const { TRIGGER_PROMPT_NOTES, PROVIDER_PROMPT_NOTES, nextcloudDeliveryNotes } = require('./triggerNotes');
 
 // The wording for the generic matcher: exact equality on a payload field.
-const GENERIC_FILTER_TEXT = 'a payload field = exact value';
+const GENERIC_FILTER_TEXT = 'payload key=exact value';
 
 /**
  * Does this (provider, event) fall back to the shallow exact-match matcher?
@@ -212,11 +212,11 @@ function renderTriggerBlockLean() {
     if (memo !== null) return memo;
     const { lines, never } = renderEventLines(declaredEvents(), { detail: 'lean', lead: (provider) => `- ${provider}: ` });
     memo = [
-        '## Triggers (builder_propose_trigger — the first call of a new draft)',
+        '## Triggers (builder_propose_trigger first in new drafts)',
         '',
         'kind: manual | schedule {cron:"0 9 * * 1-5", tz} | form {form:{title, fields:[{name,type,label,required}]}} → trigger.output.<name> | webhook → trigger.output = the POSTed JSON | app_event {appProvider, appEvent, filter} | agent_call {toolName, description, params:[{name,type,required,description}]} | app_trigger {params:[{name,type,required}]}.',
-        'An agent_call or app_trigger argument arrives as trigger.output.<name> (there is no trigger.payload): declare every argument the steps need, with a description the agent can read. After building an agent_call automation, tell the user to link it to an agent under "Who can call this" in the trigger panel: you cannot do that yourself.',
-        'App events, as `appProvider: appEvent [filter keys] → payload fields` (bind them as trigger.output.<field>; an omitted filter = every event):',
+        'Each agent_call or app_trigger argument arrives as trigger.output.<name> (there is no trigger.payload). Declare and describe each one. Ask the user to link it to an agent under "Who can call this" in the trigger panel for agent_call.',
+        '`appProvider: appEvent [filter keys] → payload fields` at trigger.output.<field>. No filter matches all events.',
         ...lines,
         ...(never.length ? [`NEVER propose ${never.map(d => `${d.provider} ${d.event}`).join(', ')} (nothing produces it).`] : []),
     ].join('\n');

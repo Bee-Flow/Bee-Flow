@@ -47,20 +47,37 @@ describe('useRunControls — another run of the same automation is never attache
         expect(server.calls.find(c => c.url.includes('/steps/s2/run'))?.body).toEqual({ mode: 'only', respond: 'created', startRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     });
 
+    it('uses the first saved id without waiting for a render, and sends only the wire fields for a seeded rerun', async () => {
+        server = installRunTransport(url => url.includes('/steps/s1/run')
+            ? json({ run: { id: 'first', status: 'success' }, steps: [{ stepId: 's1', status: 'success' }] })
+            : undefined);
+        const { result } = renderHook(() => useAutomationBuilderStream({ automationId: null }));
+        await act(async () => {
+            await result.current.executeStep('s1', {
+                automationId: 'created', layerKey: 'inner', expectedRevision: 'r1', mode: 'from', seedRunId: 'prior',
+                triggerPayload: { discarded: true }, triggerStepId: 'discarded', confirmSideEffects: true, planToken: 'reviewed',
+            });
+        });
+        expect(server.calls.filter(c => c.url.endsWith('/created/steps/s1/run')).map(c => c.body)).toEqual([{
+            layerKey: 'inner', expectedRevision: 'r1', mode: 'from', seedRunId: 'prior', confirmSideEffects: true,
+            planToken: 'reviewed', respond: 'created', startRequestId: expect.any(String),
+        }]);
+    });
+
     it('a 409 side_effects_need_confirm comes back as needs_confirm, marks nothing failed and starts nothing', async () => {
         server = installRunTransport((url) => (url.includes('/steps/s3/run')
             ? json({
                 error: 'Running this step would first run earlier steps that send or write outside the run.',
                 code: 'side_effects_need_confirm',
-                details: { steps: [{ stepId: 's1', type: 'action', tool: 'gmail_send', label: 'Mail the customer', effect: 'send' }], missingUpstream: ['s1'] },
+                details: { steps: [{ stepId: 's1', type: 'action', tool: 'gmail_send', label: 'Mail the customer', effect: 'sends' }], missingUpstream: ['s1'], planToken: 'specific-plan', simulated: ['s2'] },
             }, 409)
             : undefined));
         const { result } = renderHook(() => useAutomationBuilderStream({ automationId: 'a1' }));
         let out: unknown;
         await act(async () => { out = await result.current.executeStep('s3'); });
         expect(out).toEqual({
-            kind: 'needs_confirm',
-            steps: [{ stepId: 's1', type: 'action', tool: 'gmail_send', label: 'Mail the customer', effect: 'send' }],
+            kind: 'needs_confirm', planToken: 'specific-plan', simulated: ['s2'],
+            steps: [{ stepId: 's1', type: 'action', tool: 'gmail_send', label: 'Mail the customer', effect: 'sends' }],
             missingUpstream: ['s1'],
         });
         expect(result.current.state.executingStepId).toBeNull();

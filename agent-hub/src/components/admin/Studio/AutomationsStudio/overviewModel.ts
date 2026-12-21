@@ -226,7 +226,7 @@ function isRunning(a: AutomationRecord | null | undefined, activeRunIds: RunIdSe
 
 function isWaiting(a: AutomationRecord | null | undefined) {
     const status = tokenFor(libraryStatusOf(a));
-    return status === STATUS_TOKENS.awaiting_approval || status === STATUS_TOKENS.awaiting_form;
+    return status === STATUS_TOKENS.awaiting_approval || status === STATUS_TOKENS.awaiting_form || status === STATUS_TOKENS.awaiting_time || status === STATUS_TOKENS.awaiting_callback;
 }
 
 function hasUnpublishedChanges(a: AutomationRecord | null) {

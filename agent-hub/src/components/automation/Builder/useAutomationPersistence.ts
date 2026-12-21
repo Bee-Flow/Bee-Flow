@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useLayoutEffect } from 'react';
 import { deepEqual } from '@/utils/deepEqual';
+import { emptyAutomationDefinition } from '@/api/queries/automation/emptyDefinition';
 import type { MutableRefObject } from 'react';
 import { setScopedGraph } from './flow/flowletScope';
 import { normalizeDefinitionShape } from './flow/normalizeDefinition';
@@ -9,6 +10,7 @@ import type { unwrapRow } from './unwrapRow';
 import type useAutomationApi from '@/hooks/useAutomationApi';
 import type useAutomationBuilderStream from '@/hooks/useAutomationBuilderStream';
 import type useBuilderHydration from './useBuilderHydration';
+import type { SavedFlowlet } from '@/hooks/useFlowletAgentStream';
 import type { AutomationRow } from './useBuilderHydration';
 import type { RowAnswer } from './unwrapRow';
 import type { FlowDefinition } from './flow/types';
@@ -24,6 +26,10 @@ export function makeBlockSkeleton() {
         steps: [{ id: 'out', type: 'layer_output', fields: {} }],
         edges: [],
     };
+}
+
+function firstTitle(title: string | null | undefined, requested: string | undefined, isStep: boolean) {
+    return requested || title || (isStep ? 'Untitled Step' : 'Untitled automation');
 }
 
 export interface UseAutomationPersistenceOptions {
@@ -144,16 +150,16 @@ export default function useAutomationPersistence({
      * with two stub automations from a flurry of clicks.
      */
     const createInflightRef = useRef<Promise<string | undefined> | null>(null);
-    const ensureAutomationCreated = useCallback(async (defForCreate?: FlowDefinition | null) => {
+    const ensureAutomationCreated = useCallback(async (defForCreate?: FlowDefinition | null, requestedTitle?: string) => {
         const existing = state.automationId || currentRow.current?.id || serverAutomation?.id;
         if (existing) return existing;
         if (createInflightRef.current) return createInflightRef.current;
         const body = {
             // The builder recognises this sentinel and proposes a name on first use.
             // Translate it at display time, just as we do generated trigger labels.
-            title: serverAutomation?.title || (isStep ? 'Untitled Step' : 'Untitled automation'),
+            title: firstTitle(serverAutomation?.title, requestedTitle, isStep),
             definition: normalizeDefinitionShape(
-                defForCreate || state.draft || serverAutomation?.definition || (isStep ? makeBlockSkeleton() : null),
+                defForCreate || state.draft || serverAutomation?.definition || (isStep ? makeBlockSkeleton() : emptyAutomationDefinition()),
             ),
         };
         createInflightRef.current = (async () => {
@@ -247,6 +253,25 @@ export default function useAutomationPersistence({
         setScopeKey(null);
     }, [adoptPersistedDefinition, draftHistory, setScopeKey, adoptRow, discardPending]);
 
+    const { checkpoint } = draftHistory;
+    /** Capture the exact row the flowlet agent will edit. A local change made
+     * during generation must survive even if the server response arrives late. */
+    const prepareFlowlet = useCallback(async () => {
+        await forceSaveNow();
+        await ensureAutomationCreated();
+        const base = currentRow.current;
+        if (!base?.id || !base.definition || !base.draftRevision) return null;
+        const adopt = (saved: SavedFlowlet) => {
+            const latest = currentRow.current;
+            if (queue.hasChanges || !latest || latest.id !== saved.id || latest.draftRevision !== base.draftRevision) return false;
+            checkpoint(base.definition ?? null, saved.definition);
+            adoptRow({ ...latest, ...saved });
+            adoptPersistedDefinition(saved.definition);
+            return true;
+        };
+        return { automationId: base.id, expectedRevision: base.draftRevision, adopt };
+    }, [forceSaveNow, ensureAutomationCreated, queue, checkpoint, adoptRow, adoptPersistedDefinition]);
+
     /**
      * Save automation-level fields (title / description / definition).
      * Used by:
@@ -254,9 +279,15 @@ export default function useAutomationPersistence({
      *   - SettingsTab apply
      * Drives the saving pill state machine.
      */
+    const onSaveAutomation = useCallback(async (patch: Record<string, unknown>) => {
+        // Settings persist immediately. Include each change in history without
+        // scheduling another canvas save or leaving a stale Redo available.
+        if (patch.definition && !readOnlyRef.current) checkpoint(effectiveDef, patch.definition as FlowDefinition);
+        await savePatch(patch);
+    }, [checkpoint, effectiveDef, savePatch, readOnlyRef]);
     return {
         savingState, ensureAutomationCreated, onSaveStep, draftHistory, onVisualEditRoot,
-        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation: savePatch,
+        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation, prepareFlowlet,
         saveSafely, failure, pendingTitle, queue, noteActionRefusal,
     };
 }

@@ -55,12 +55,10 @@ import { maskEmail } from '../../components/admin/compliance/shared/maskEmail';
 // calendar month, clamped to the end of a short month, exactly as the server's
 // utils/calendarMonths counts it.
 import { addCalendarMonths } from '../../components/shared/deadlineMath';
-// The English dictionary the SERVER reads when it builds "Needs attention"
-// (compliance/attention.js: `titles[def.titleKey]`). An attention item carries
-// a plain title, not a key, so the fixture resolves it the same way — which is
-// also what keeps demo/registry.js's `expectText: 'AI disclosure to users'`
-// true by construction rather than by a copied string.
-import EN_DEFAULTS from '../../i18n/en-defaults';
+// Attention rows carry English titles. Only these two namespaces supply
+// check titles, so adding Studio translations need not grow this demo.
+import complianceTitles from '../../i18n/en/compliance.generated.mjs';
+import monitoringTitles from '../../i18n/en/chat_monitoring.generated.mjs';
 import { demoDate, demoNow } from '../demoClock';
 
 type CheckDef = (typeof CHECK_DEFS)[number];
@@ -1304,7 +1302,8 @@ const SEVERITY_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2,
 const STATUS_RANK: Record<string, number> = { fail: 0, warn: 1 };
 
 /** The title an attention row shows: the check's English title, as the server resolves it. */
-const checkTitle = (row: CheckRow) => (EN_DEFAULTS as Record<string, string>)[row.titleKey] || row.check_id;
+const CHECK_TITLES: Record<string, string> = { ...complianceTitles, ...monitoringTitles };
+const checkTitle = (row: CheckRow) => CHECK_TITLES[row.titleKey] || row.check_id;
 
 interface AttentionItem {
     id: string; source: string; code: string; severity: string; status: string; title: string;

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import IncidentSetting from './IncidentSetting';
 import { ChevronDown, ChevronRight, Newspaper } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useAutomationShares } from '@/api/queries/automation/people';
@@ -94,6 +95,7 @@ export default function NotificationsSection({ automation, onSave }: { automatio
                 </div>
             )}
 
+            <IncidentSetting automation={automation} />
             {error && <p role="alert" className="text-[var(--error)]">{error}</p>}
         </div>
     );

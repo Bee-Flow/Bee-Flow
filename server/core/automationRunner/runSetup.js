@@ -21,6 +21,7 @@ const { profileFor, normalizeProfile } = require('../automationModel/runProfile.
 // Solution stages (design 4.2, D17): the project's variable values over
 // definition.vars, and whether an automation is managed by a stage.
 const { runVarsFor, isManagedAutomation } = require('./stageVars');
+const { isStagePrincipal } = require('../../shared/stagePrincipal.mts');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
 
 /**
@@ -218,6 +219,9 @@ async function createRunVault(deps, { parentRunId, run, runOrgId, automation, ef
 
 /** The owner's groups, org role and home organisation, read once per run. */
 async function resolveRunIdentity(deps, automation) {
+    if (isStagePrincipal(automation.userId)) {
+        return { runUserGroupIds: [], runUserOrgRole: null, runUserHomeOrgId: null, runIdentityError: null };
+    }
     const { loadAudience, loadUserStore } = deps;
     // Resolve the automation owner's groups once per run. Used by webpage
     // tools (and any future tool) to check shared/published visibility

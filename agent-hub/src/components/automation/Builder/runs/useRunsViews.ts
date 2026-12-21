@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import type { GoldenItem } from '@/api/queries/automation/runChecks';
 import type { RunsSection } from './RunsTesting';
 
@@ -13,10 +14,17 @@ export interface CompareView {
  * What the Runs tab shows besides the list: the canvas of a run, the Testing
  * section, a comparison. Opening a run from anywhere closes the first and the last.
  */
-export function useRunsViews(openRun: (runId: string) => void) {
+export function useRunsViews(openRun: (runId: string) => void, active: boolean, initialRunId: string | null, initialStepId: string | null) {
     const [canvasRunId, setCanvasRunId] = useState<string | null>(null);
     const [section, setSection] = useState<RunsSection>('runs');
     const [compare, setCompare] = useState<CompareView | null>(null);
+    // URL changes bypass openFromList. Never show an earlier run's
+    // timeline while reporting clicks against the new URL.
+    useAdjustOnChange([initialRunId, initialStepId], () => {
+        if (!active) return;
+        if (canvasRunId !== initialRunId) setCanvasRunId(null);
+        setCompare(null);
+    });
 
     const openFromList = useCallback((runId: string) => {
         setCanvasRunId(null);

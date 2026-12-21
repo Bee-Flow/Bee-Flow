@@ -1,0 +1,21 @@
+{
+    "translations": {
+        "automation_edits.incomplete_diff": "De versies verschillen. Controleer de automatisering voor publicatie, want sommige wijzigingen kunnen de uitvoering beïnvloeden.",
+        "automation_edits.no_plan": "Het uitvoeringsplan is niet beschikbaar. Er is niets gestart.",
+        "automation_edits.plan_changed": "Het uitvoeringsplan is gewijzigd. Controleer het opnieuw voordat je verdergaat.",
+        "automation_edits.rerun_live": "Deze stappen kunnen opnieuw berichten versturen of gegevens schrijven met de gegevens van de gekozen uitvoering.",
+        "automation_edits.simulated": "Deze stappen worden gesimuleerd: {steps}.",
+        "automation_edits.execute_live": "Deze stappen kunnen echt berichten versturen of gegevens schrijven: {steps}.",
+        "automation_edits.execute_title": "Deze acties echt uitvoeren?",
+        "automation_edits.step_tip": "Voer deze stap uit. Berichten versturen of gegevens schrijven vereist bevestiging.",
+        "automation_edits.up_to_tip": "Voer uit tot en met deze stap. Vastgezette stappen gebruiken hun opgeslagen uitvoer. Bevestig voordat je berichten verstuurt of gegevens schrijft. Sneltoets R",
+        "automation_edits.work_budget": "Maximale werktijd: {time}.",
+        "automation_edits.use_default": "Standaard",
+        "automation_edits.flowlet_save": "Sla de automatisering op voordat je een flowlet bewerkt.",
+        "automation_edits.flowlet_unknown": "De opgeslagen flowlet kon niet worden gecontroleerd. Laad de automatisering opnieuw voordat je verdergaat.",
+        "automation_edits.flowlet_changed": "De flowlet is opgeslagen terwijl je bezig was. Je wijzigingen staan nog open. Controleer de opgeslagen versie voordat je verdergaat.",
+        "automation_edits.flowlet_updated": "Flowlet bijgewerkt.",
+        "automation_edits.flowlet_created": "Flowlet gemaakt."
+    },
+    "sameAsEnglish": ["automation_edits.duration_min", "automation_edits.duration_sec"]
+}

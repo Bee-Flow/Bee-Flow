@@ -1,6 +1,6 @@
 import { rank } from './stepRanking';
 import {
-    Sparkles, Repeat, Code, Bell, Webhook, Clock, MousePointer2, Zap, Bot, AppWindow,
+    Sparkles, Repeat, GitFork, Code, Bell, Webhook, Clock, MousePointer2, Zap, Bot, AppWindow,
     Pencil, Hourglass, OctagonX, Split, ChevronsDown, Copy, Layers, Sigma, LogOut, Box, Globe,
     ClipboardList, CheckCircle2, ShieldAlert, ShieldCheck, FileText, FileSignature, Table2, StickyNote, BookOpen, ScanText,
     RectangleHorizontal, Presentation, ListFilter, Rows3, type LucideIcon } from 'lucide-react';
@@ -252,7 +252,7 @@ export const ROUTE_ITEM = {
  * FILTER, not disable: unlike NEEDS_FORM_TRIGGER, there is no action here that makes the step
  * possible after all without leaving the scope.
  */
-export const NOT_INSIDE_A_LAYER = new Set(['approval', 'form_page', 'return_to_app']);
+export const NOT_INSIDE_A_LAYER = new Set(['approval', 'form_page', 'return_to_app', 'webhook_response']);
 
 // A form page is served on the automation's OWN public form URL, so without a
 // form trigger there is no page to put it on — server/automation/validate.js
@@ -316,8 +316,8 @@ export const FLOW_CONTROL_ITEMS = [
     ROUTE_ITEM,
     stepItem('loop', 'loop', Repeat,
         'loop foreach iterate array items repeat each every for'),
-    // Sits next to Notification because that is what most guards are wired
-    // to: "tell me when personal data turns up in this".
+    stepItem('parallel', 'parallel', GitFork, 'parallel branches together concurrent join split first response race'),
+    stepItem('webhook_response', 'webhook_response', Webhook, 'reply respond webhook validation status code acknowledgement'),
     // BFSF-355: ONE Privacy Shield entry. It used to be three — check, hide and
     // reveal — which is three palette items for three stages of one capability,
     // and left the user to know the order. The mode now lives in the node's
@@ -366,7 +366,7 @@ export const PEOPLE_ITEMS = [
         'approval approve reject review sign off sign-off signoff authorise authorize permission gate '
         + 'human in the loop wait for a person decision decide ok confirm check by hand manager'),
     stepItem('wait', 'wait', Hourglass,
-        'wait sleep delay pause timer hold minutes hours'),
+        'wait sleep delay pause timer hold minutes hours date time callback resume'),
     stepItem('notification', 'notification', Bell,
         'notification notify alert message email tell me'),
 ];
@@ -641,7 +641,7 @@ export function buildStepGroups({ catalog = null, mode = 'step', layers = [], in
         // control en die sectie ging ONGEFILTERD door, dus de loop-body- en
         // flowlet-editor boden "Back to the app" aan terwijl de validator hem
         // daar hard weigert.
-        // Code and Call a web service sit right after the loop: the logic you
+        // Code and Call a web service sit after the parallel group: the logic you
         // write yourself. codeItemFor, not `flags.code` directly: the Code
         // entry is also offered DISABLED, with the reason the server gave,
         // when a code step would be refused at run time.
@@ -678,10 +678,10 @@ export function buildStepGroups({ catalog = null, mode = 'step', layers = [], in
     return groups;
 }
 
-/** Flow control's items with Code (when the catalog offers it) and Call a web service right after the loop. */
+/** Flow control's items with Code (when the catalog offers it) and Call a web service after the parallel group. */
 function withOwnLogicAfterLoop(items: PaletteItem[], codeItem: PaletteItem | null) {
     const own = [...(codeItem ? [codeItem] : []), ...INTEGRATION_ITEMS];
-    const at = items.findIndex(it => it.payload.kind === 'loop');
+    const at = items.findIndex(it => it.payload.kind === 'parallel');
     return at < 0 ? [...items, ...own] : [...items.slice(0, at + 1), ...own, ...items.slice(at + 1)];
 }
 

@@ -10,8 +10,9 @@
  * Pinned by params.lockstep.test.ts.
  */
 
+import { fieldNameTaken, isValidFieldName } from '@/features/flow-editor/bindings/renameField';
+
 import { msg, type Msg, type OptionSpec } from '../declarative/spec';
-import { fieldNameTaken, isValidFieldName } from '../shared/renameField';
 
 export interface ParamRow {
     name?: string;

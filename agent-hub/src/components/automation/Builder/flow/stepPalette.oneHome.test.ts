@@ -48,7 +48,7 @@ describe('stepPalette — one home per command', () => {
         const ids = flow!.sections!.find(s => s.key === 'flow_control')!.items.map(i => i.id);
         // The two ways a run ends stand next to each other: bad (stop_error) and good (return_to_app,
         // back to the app that started it). The annotation stays last, because that is not a flow step.
-        expect(ids).toEqual(['route', 'loop', 'code', 'http_request', 'privacy_shield', 'stop_error', 'return_to_app', 'note']);
+        expect(ids).toEqual(['route', 'loop', 'parallel', 'code', 'http_request', 'webhook_response', 'privacy_shield', 'stop_error', 'return_to_app', 'note']);
     });
 
     it('keeps the web service call and Code out of Data: they are your own logic, in Flow control', () => {

@@ -626,6 +626,16 @@ declare namespace DbRow {
         windmill_generation: string | null;
         windmill_path: string | null;
     }
+    /** Row of `automation_incident_routes`. */
+    interface AutomationIncidentRoutes {
+        available_at: Date;
+        claim_id: string | null;
+        enabled_at: Date;
+        organization_id: string | null;
+        source_id: string;
+        target_id: string;
+        user_id: string;
+    }
     /** Row of `automation_notification_events`. */
     interface AutomationNotificationEvents {
         automation_id: string;
@@ -692,6 +702,7 @@ declare namespace DbRow {
         automation_id: string;
         awaiting_step_expires_at: Date | null;
         awaiting_step_id: string | null;
+        callback_token_hash: string | null;
         caller_agent_id: string | null;
         caller_conversation_id: string | null;
         cancel_requested: boolean;
@@ -703,6 +714,8 @@ declare namespace DbRow {
         finished_at: Date | null;
         handled_error_count: number;
         id: string;
+        incident_deferred_until: Date | null;
+        incident_handled_at: Date | null;
         is_test: boolean;
         last_heartbeat_at: Date | null;
         mode: string;
@@ -721,6 +734,7 @@ declare namespace DbRow {
         trigger_payload: Json | null;
         user_id: string;
         version: number;
+        wait_retry_at: Date | null;
     }
     /** Row of `automation_schedules`. */
     interface AutomationSchedules {
@@ -848,6 +862,16 @@ declare namespace DbRow {
     interface AutomationWebhookSeenNonces {
         nonce: string;
         seen_at: Date;
+    }
+    /** Row of `automation_webhook_tests`. */
+    interface AutomationWebhookTests {
+        created_by: string;
+        draft_revision: string;
+        expires_at: Date;
+        id: string;
+        parent_fingerprint: string;
+        secret: string;
+        webhook_id: string;
     }
     /** Row of `automation_webhooks`. */
     interface AutomationWebhooks {
@@ -3521,6 +3545,8 @@ declare namespace DbRow {
         current_release_id: string | null;
         current_release_seq: number | null;
         enabled: boolean;
+        identity_controller_id: string | null;
+        identity_policy: Json | null;
         new_parts_active: boolean;
         organization_id: string;
         paused_state: Json | null;

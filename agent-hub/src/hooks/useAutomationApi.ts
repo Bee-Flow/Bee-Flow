@@ -7,6 +7,7 @@ import type { HttpConnection } from './useAutomationApi.types';
 import { logger } from '../utils/logger';
 import { type AutomationApiError, type AutomationListFilter, type RunQuery, type FacetQuery, type ApprovalQuery, type RunStreamOptions, type SseEventHandler, type RunStartBody, type PartialRunBody, type RunFormBody, type RunRespond, type FormTestBody } from './useAutomationApi.types2';
 import { errorBody, safeText, buildRunQuery, buildAutomationListQuery, buildFacetQuery } from './useAutomationApi.helpers';
+import type { ApiOperations } from '@/api/apiTypes.generated';
 import { apiFetch } from '@/api/typedRequest';
 export { errorBody } from './useAutomationApi.helpers';
 export { type AutomationApiError, type AutomationListFilter, type RunQuery, type FacetQuery, type ApprovalQuery, type RunStreamOptions, type SseEventHandler, type RunStartBody, type PartialRunBody, type RunFormBody, type RunRespond, type RunStartReply, type FormTestBody } from './useAutomationApi.types2';
@@ -172,7 +173,7 @@ export default function useAutomationApi() {
         // flips cancel_requested in the DB and aborts the in-process
         // controller (cross-pod safe).
         retryRun: (id: string, runId: string) => send('POST', `/${id}/runs/${runId}/retry`, { respond: 'created' }),
-        cancelRun: (runId: string) => send('POST', `/runs/${runId}/cancel`),
+        cancelRun: (runId: string, target?: ApiOperations['POST /api/automation/runs/{runId}/cancel']['body']) => send('POST', `/runs/${runId}/cancel`, target),
         approveStep: (runId: string, decision: string, reason?: string, answers?: unknown, opts: { respond?: RunRespond; expectedApprovalId?: string; expectedStepId?: string; expectedStage?: string | null } = {}) =>
             send('POST', `/runs/${runId}/approve-step`, { decision, reason, answers, ...opts }),
         // Answer the form page a run waits on; the continuation is a child run.

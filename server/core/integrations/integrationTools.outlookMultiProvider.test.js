@@ -51,8 +51,8 @@ const ent = require('../entitlements/entitlements');
 ent.resolveEntitlements = async () => ({
     degraded: false,
     tier: 'enterprise',
-    ceiling: { core: [], integration: ['gmail', 'outlook', 'outlook-readonly'], beta: [] },
-    effective: { core: [], integration: ['gmail', 'outlook', 'outlook-readonly'], beta: [] },
+    ceiling: { core: [], integration: ['gmail', 'outlook', 'outlook-readonly', 'sharepoint'], beta: [] },
+    effective: { core: [], integration: ['gmail', 'outlook', 'outlook-readonly', 'sharepoint'], beta: [] },
 });
 
 const { getIntegrationTools } = require('./integrationTools');
@@ -82,6 +82,24 @@ const names = (r) => r.tools.map(t => t.function.name);
 test.beforeEach(() => {
     msCred = { userId: 'u1', orgId: 'o1', accessToken: 'ms-at', refreshToken: 'ms-rt', scope: 'Mail.Send' };
     graphCalls.length = 0;
+});
+
+test('only automation actions with the requested SharePoint access are offered, and use the connected Microsoft account', async () => {
+    const session = googleSession();
+    const available = async (automationStep = true) => names(await getIntegrationTools({ userId: 'u1', session, automationStep }))
+        .filter(n => n.startsWith('sharepoint_'));
+    assert.deepEqual(await available(), []);
+    msCred.scope = 'Sites.Read.All';
+    const read = await available();
+    assert.ok(read.includes('sharepoint_get_item'));
+    assert.ok(!read.includes('sharepoint_update_item'));
+    msCred.scope = 'Sites.ReadWrite.All';
+    assert.ok((await available()).includes('sharepoint_update_item'));
+    assert.deepEqual(await available(false), []);
+    await executeTool('sharepoint_list_lists', { siteId: 'entry' }, { userId: 'u1', session, userAuth: { userId: 'u1' } });
+    assert.equal(graphCalls.length, 1);
+    assert.equal(graphCalls[0].auth, 'Bearer ms-at');
+    assert.equal(session.accessToken, 'google-at');
 });
 
 test('a Google session WITHOUT a Microsoft connection gets no Outlook tools', async () => {

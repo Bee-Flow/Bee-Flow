@@ -20,7 +20,7 @@
 
 import type { AutomationRun, AutomationRunStep, RunEvent } from '@/features/automations';
 import type { StepRunMode, StepRunResult, TestRunResult } from '@/features/flow-editor/api';
-import { runPhase } from '@/shared/runs/runPhase';
+import { runPhase, WAITING_RUN_STATUSES } from '@/shared/runs/runPhase';
 
 export type TestRunKind = 'dry' | 'step';
 
@@ -170,8 +170,6 @@ export function testDurationMs(state: TestRunState): number | null {
     return Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : null;
 }
 
-const WAITING_ROW = new Set(['awaiting_form', 'awaiting_approval']);
-
 /**
  * A paused test run that was stopped (Stop / Discard on the line over the
  * flow): the run row the server answered, and the step that waited closed as
@@ -184,7 +182,7 @@ export function settleStoppedRun(state: TestRunState, run: AutomationRun | null,
         pending: false,
         finishedAt: new Date(now).toISOString(),
         run: stopped,
-        rows: state.rows.map((r) => (WAITING_ROW.has(String(r.status)) ? { ...r, status: 'cancelled' } : r)),
+        rows: state.rows.map((r) => (WAITING_RUN_STATUSES.includes(String(r.status)) ? { ...r, status: 'cancelled' } : r)),
     };
 }
 

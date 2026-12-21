@@ -13,22 +13,24 @@
  * unrelated edit never renames it.
  */
 
-import { edgeKey, type FlowEdge } from '@/features/flow-editor/model';
+import { edgeKey, hasParallelErrorPort, type FlowEdge } from '@/features/flow-editor/model';
 
 /** Node types that print a name at every port they draw (StepNodeBase's sourceHandles). */
-const PORT_LABELLED_TYPES: ReadonlySet<string> = new Set(['condition', 'guard', 'switch', 'loop', 'approval']);
+const PORT_LABELLED_TYPES: ReadonlySet<string> = new Set(['condition', 'guard', 'switch', 'loop', 'parallel', 'approval']);
 
 export interface EdgeNodeInfo {
     id: string;
     type?: string;
     cases?: unknown;
+    joinMode?: unknown;
+    failOnAnyBranchError?: unknown;
 }
 
 export interface ClassifiedEdge {
     id: string;
     from: string;
     to: string;
-    /** The source port: then, else, case:<name>, on_error (a loop's), done (a loop's); null for the plain one. */
+    /** The source port: then, else, case:<name>, on_error and done (loops and strict parallel groups); null for the plain one. */
     sourceHandle: string | null;
     /** The chip's word (see CHIP_KINDS), a case name, or null for a plain line. */
     kind: string | null;
@@ -59,19 +61,21 @@ function branchRouting(e: FlowEdge, fromGuard: boolean): Routing | null {
     return null;
 }
 
-function routingOf(e: FlowEdge, sourceType: string | undefined): Routing {
+/* Rejected and expired have dedicated ports. All other approval edges use Approved. */
+function approvalRouting(e: FlowEdge): Routing {
+    const own = e.label === 'on_rejected' || e.label === 'on_expired';
+    return { kind: e.label || null, sourceHandle: own ? (e.label as string) : 'approved' };
+}
+
+function routingOf(e: FlowEdge, source: EdgeNodeInfo | undefined): Routing {
+    const sourceType = source?.type;
     const fromGuard = sourceType === 'guard';
     const branch = branchRouting(e, fromGuard);
     if (branch) return branch;
-    // on_error before the loop rule: a loop's error line is not its "Done".
-    if (e.label === 'on_error') return { kind: 'on_error', sourceHandle: sourceType === 'loop' ? 'on_error' : null };
-    if (sourceType === 'loop') return { kind: null, sourceHandle: 'done' };
-    // An approval's ports (web branchEdges approvalEdgeRouting): its rejected
-    // and expired branches, and "Approved", which every other edge leaves by.
-    if (sourceType === 'approval') {
-        const own = e.label === 'on_rejected' || e.label === 'on_expired';
-        return { kind: e.label || null, sourceHandle: own ? (e.label as string) : 'approved' };
-    }
+    const grouped = sourceType === 'loop' || hasParallelErrorPort(source);
+    if (e.label === 'on_error') return { kind: 'on_error', sourceHandle: grouped ? 'on_error' : null };
+    if (grouped) return { kind: null, sourceHandle: 'done' };
+    if (sourceType === 'approval') return approvalRouting(e);
     if (e.label) return { kind: e.label, sourceHandle: null };
     const brancher = sourceType === 'condition' || sourceType === 'switch' || fromGuard;
     return { kind: brancher ? 'unrouted' : null, sourceHandle: null };
@@ -103,7 +107,7 @@ export function classifyEdges(nodes: readonly EdgeNodeInfo[], edges: readonly Fl
     const idSeen = new Map<string, number>();
     return drawn.map((e) => {
         const source = byId.get(e.from);
-        const routing = routingOf(e, source?.type);
+        const routing = routingOf(e, source);
         const { caseName, index } = caseIndexOf(e, source);
         const baseId = edgeKey(e);
         const dup = idSeen.get(baseId) || 0;

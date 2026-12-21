@@ -102,6 +102,7 @@ describe('meta line', () => {
     it('maps statuses to tones', () => {
         expect(runTone(run({ status: 'awaiting_confirm' }))).toBe('waiting');
         expect(runTone(run({ status: 'queued' }))).toBe('running');
+        expect(runSentence(t, run({ status: 'queued' }))).toBe('Waiting for a free run slot');
         expect(runTone(run({ status: 'weird' }))).toBe('neutral');
     });
 });

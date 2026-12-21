@@ -21,23 +21,26 @@ export function CacheIntoRow({
     onChange,
     tables: all,
     disabled,
+    removeOnly,
     reason: ownReason,
 }: {
     current: CacheInto;
     onChange: (next: CacheInto | undefined) => void;
     tables: readonly CatalogDatatable[];
     disabled: boolean;
+    removeOnly?: boolean;
     reason: string | null;
 }) {
     const t = useTranslation();
     const styles = useThemedStyles(makeStyles);
     const tables = answerTables(all);
-    const on = !!current?.datatableId;
+    const tableId = current?.datatableId ?? '';
+    const on = !!tableId;
     // A tick with nowhere to put the answers would read as configured and do nothing.
     const none = tables.length === 0;
-    const reason = disabled ? ownReason : none ? t('mobile.flow.http.cache_no_table', 'Make an answers table first — Studio → Datatables → New table → “Web service answers”.') : null;
+    const reason = disabled || removeOnly ? ownReason : none ? t('mobile.flow.http.cache_no_table', 'Make an answers table first — Studio → Datatables → New table → “Web service answers”.') : null;
     const options = [
-        ...(on && !tables.some((x) => x.id === current?.datatableId) ? [{ value: current?.datatableId ?? '', label: t('automations.cache_into_row.a_table_you_can_no_longer', '(a table you can no longer reach)') }] : []),
+        ...(on && !tables.some((x) => x.id === tableId) ? [{ value: tableId, label: t('automations.cache_into_row.a_table_you_can_no_longer', '(a table you can no longer reach)') }] : []),
         ...tables.map((x) => ({
             value: x.id,
             label: x.name,
@@ -54,12 +57,12 @@ export function CacheIntoRow({
                 }
                 value={on}
                 onChange={(tick) => onChange(cacheTable(current, tick ? (tables[0]?.id ?? '') : ''))}
-                disabled={disabled || (none && !on)}
+                disabled={disabled || ((none || removeOnly) && !on)}
                 testID="http-cache-into"
             />
-            {on ? (
+            {on && !removeOnly ? (
                 <>
-                    <SelectField label={t('automations.cache_into_row.which_table', 'Which table')} value={current?.datatableId ?? ''} options={options} onChange={(id) => onChange(cacheTable(current, id))} disabled={disabled} />
+                    <SelectField label={t('automations.cache_into_row.which_table', 'Which table')} value={tableId} options={options} onChange={(id) => onChange(cacheTable(current, id))} disabled={disabled} />
                     <NumberField
                         label={t('automations.cache_into_row.reuse_an_answer_for', 'Reuse an answer for')}
                         value={cacheDays(current)}

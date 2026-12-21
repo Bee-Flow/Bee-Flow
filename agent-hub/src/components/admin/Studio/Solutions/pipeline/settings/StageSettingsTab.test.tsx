@@ -453,3 +453,62 @@ describe('Dev variable declarations', () => {
         expect(await screen.findByTestId('decls-unreadable')).toBeTruthy();
     });
 });
+
+describe('execution permissions', () => {
+    const policy = { enabled: true, allowHttp: false, allowWebhooks: false, connectionIds: [] };
+    const options = {
+        selectable: true, ownerId: 'owner', settingsVersion: 4, policy: null, canTransfer: false,
+        connections: [{ id: 'public', label: 'Team service' }], controllers: [], versions: { u: 4, p: 2 },
+    };
+    const settings = { canManageIdentity: true };
+    const open = async () => {
+        const user = userEvent.setup();
+        const { onChanged } = renderTab();
+        await user.click(await screen.findByRole('button', { name: 'Manage execution permissions' }));
+        return { user, onChanged };
+    };
+
+    it('never loads administrative choices without the server grant', async () => {
+        renderTab();
+        await screen.findByTestId('access-run-as');
+        expect(screen.queryByText('Manage execution permissions')).toBeNull();
+        expect(calls.some(c => c.url.includes('/identity'))).toBe(false);
+    });
+
+    it('requires explicit HTTP grants and re-confirmation after each edit', async () => {
+        wire({ settings, handlers: { '/identity': () => ok(options), 'PUT /identity': () => ok({}) } });
+        const { user, onChanged } = await open();
+        await user.click(await screen.findByLabelText('Use an organisation identity for this stage'));
+        await user.click(screen.getByLabelText(/I understand that the identity/));
+        await user.click(screen.getByLabelText('Allow outbound HTTP requests'));
+        await user.click(screen.getByLabelText('Team service'));
+        const save = screen.getByRole('button', { name: 'Save permissions' });
+        expect(save.hasAttribute('disabled')).toBe(true);
+        await user.click(screen.getByLabelText(/I understand that the identity/));
+        await user.click(save);
+        await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+        expect(writes()).toEqual([{
+            method: 'PUT', url: '/api/projects/sol1/stages/uat/identity',
+            body: { settingsVersion: 4, policy: { ...policy, allowHttp: true, connectionIds: ['public'] } },
+        }]);
+    });
+
+    it('locks the deployed identity, hides detach and submits all reviewed stage revisions for handover', async () => {
+        const runAs = { userId: 'stage-principal:uat', organization: true, enabled: false };
+        wire({ settings: { ...settings, runAs }, handlers: {
+            '/identity': () => ok({ ...options, selectable: false, policy, canTransfer: true, controllers: [{ id: 'new', name: 'Sam' }] }),
+            'POST /identity/transfer': () => bad(409, { error: 'Conflict' }),
+        } });
+        const { user, onChanged } = await open();
+        await screen.findByText(/The execution identity was fixed/);
+        expect(screen.queryByTestId('danger-mode-detach')).toBeNull();
+        expect(screen.getByTestId('access-run-as').textContent).toContain('identity is disabled');
+        expect(screen.queryByLabelText('Use an organisation identity for this stage')).toBeNull();
+        await user.selectOptions(screen.getByRole('combobox', { name: /New owner/ }), 'new');
+        await user.click(screen.getByLabelText(/transferring administration/));
+        await user.click(screen.getByRole('button', { name: 'Transfer Solution ownership' }));
+        await screen.findByText(/No change confirmed/);
+        expect(onChanged).not.toHaveBeenCalled();
+        expect(writes()[0].body).toEqual({ ownerId: 'owner', nextOwner: 'new', versions: options.versions });
+    });
+});

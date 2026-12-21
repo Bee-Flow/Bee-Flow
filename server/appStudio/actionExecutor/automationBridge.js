@@ -10,6 +10,7 @@
 
 const studioAppDataStore = require('../../stores/studioAppDataStore');
 const { LIMITS } = require('../componentSpecs');
+const { isDurableWait } = require('../../core/automationModel/durableWait.mts');
 const log = require('../../telemetry/log');
 const { fallback } = require('../../utils/bestEffort');
 const { envInt } = require('../../utils/envNumber.mts');
@@ -365,10 +366,9 @@ async function runAutomationStep(app, step, ctx) {
     if (run && run.status === 'cancelled' && /already running/i.test(run.error || '')) {
         return { ok: true, result: { runId: run.id, status: 'skipped', output: null } };
     }
-    // A pause on an approval step is NOT a failure — it is the automation working
-    // as designed. Hand the app its durable handle (approvalId) so a sequence
-    // can store it, show it, or branch on `result.status` with a condition
-    // step, instead of an abort and a danger toast.
+    // A sequence can branch on a wait's status. Keep all intermediate data private.
+    if (run && isDurableWait(run.status)) return { ok: true, result: { runId: run.id, status: run.status, output: null } };
+    // A human approval also has a handle the app can store.
     if (run && run.status === 'awaiting_approval') {
         let approvalId = null;
         if (run.awaitingStepId) {

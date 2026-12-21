@@ -11,6 +11,8 @@
 'use strict';
 
 const { copyFor } = require('../copy');
+const { canReadRunData } = require('../../auth/callerRunVisibility');
+const { inOwnerScope, pollJourney } = require('../../core/automationModel/pollJourney.mts');
 const log = require('../../telemetry/log');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
 
@@ -21,8 +23,10 @@ const TERMINAL_RUN = new Set(['success', 'error', 'skipped', 'cancelled', 'faile
 /**
  * @typedef {{ [k: string]: unknown, datatableId?: string, datatableScope?: { kind: string, id: string },
  *   runId?: string, rowsBefore?: number, rowCount?: number, runStatus?: string | null }} FillArtifacts
+ * @typedef {{ userId: string, organizationId?: string | null }} Owner
+ * @typedef {{ playbook: Owner, automationId: string | null | undefined, locale?: string | null }} FillContext
  * @typedef {{
- *   automationStore: Pick<typeof import('../../stores/automationStore'), 'getAutomation' | 'getRun'>,
+ *   automationStore: Pick<typeof import('../../stores/automationStore'), 'getAutomation' | 'getRun' | 'getRunsInChain'>,
  *   runner: Pick<typeof import('../../core/automationRunner'), 'executeAutomation'>,
  *   datatableStore: Pick<typeof import('../../stores/datatableStore'), 'getDatatable'>,
  *   timeoutMs?: number,
@@ -43,7 +47,7 @@ async function currentRowCount(artifacts, deps) {
 }
 
 /**
- * @param {{ playbook: { userId: string }, tableArtifacts: FillArtifacts | null | undefined, automationId: string | null | undefined, onRunCreated?: (run: Record<string, any>) => void }} ctx
+ * @param {FillContext & { tableArtifacts: FillArtifacts | null | undefined, onRunCreated?: (run: Record<string, any>) => void }} ctx
  * @param {FillDeps} deps
  * @returns {Promise<{ ok:false, code: string, error: string } | { ok:true, run: object|null, runId: string|null, timedOut: boolean, rowsBefore: number|null, runPromise: Promise<unknown> }>}
  */
@@ -53,7 +57,7 @@ async function startFillPhase({ playbook, automationId, tableArtifacts, onRunCre
     if (!automationId) return { ok: false, code: 'automation_missing', error: 'The automation phase produced no automation to run.' };
     const a = await automationStore.getAutomation(automationId);
     if (!a) return { ok: false, code: 'automation_missing', error: 'The automation no longer exists.' };
-    if (a.userId !== playbook.userId) return { ok: false, code: 'not_owner', error: 'That automation is not yours.' };
+    if (!await inOwnerScope(a, playbook)) return { ok: false, code: 'not_owner', error: 'That automation is not yours.' };
     const kind = a.definition && a.definition.trigger && a.definition.trigger.kind;
     if (kind !== 'manual') {
         return { ok: false, code: 'trigger_not_manual', error: `The automation starts on "${kind || 'unknown'}", not by hand — a manual trigger is needed to run it once here.` };
@@ -98,17 +102,36 @@ async function startFillPhase({ playbook, automationId, tableArtifacts, onRunCre
 }
 
 /**
+ * The run id is a reference, never a grant. The preceding automation phase
+ * and the playbook's owner determine which journey this phase may read.
+ * @param {string} id
+ * @param {FillDeps['automationStore']} store
+ * @param {FillContext} context
+ */
+async function currentFillRun(id, store, { playbook, automationId }) {
+    if (!automationId) return false;
+    const root = await store.getRun(id);
+    if (!root) return null;
+    if (root.id !== id || (root.rootRunId ?? id) !== id) return false;
+    const journey = await pollJourney(store, root, {
+        userId: playbook.userId, organizationId: playbook.organizationId, automationId, triggerKind: 'manual',
+        accept: leg => leg.startedByUserId === playbook.userId && canReadRunData(leg, playbook.userId),
+    });
+    return journey?.current ?? false;
+}
+
+/**
  * The phase as the run's status says it is. Returns null when nothing
  * changed (still running, not stale); else `{ status, artifacts, summary?,
  * error? }` for the caller to apply. `locale` is the playbook's — the summary
  * is read by the person, not by a model.
  * @param {{ artifacts?: FillArtifacts, startedAt?: string } | null | undefined} phase
  * @param {Pick<FillDeps, 'automationStore' | 'datatableStore'>} deps
- * @param {number} [now]
- * @param {{ locale?: string | null }} [opts]
+ * @param {number} now
+ * @param {FillContext} context
  */
-async function refreshFillPhase(phase, deps, now = Date.now(), { locale = null } = {}) {
-    const copy = copyFor(locale);
+async function refreshFillPhase(phase, deps, now, context) {
+    const copy = copyFor(context.locale ?? null);
     const { automationStore } = deps;
     const art = (phase && phase.artifacts) || {};
     const startedAt = phase && phase.startedAt ? Date.parse(phase.startedAt) : NaN;
@@ -116,19 +139,24 @@ async function refreshFillPhase(phase, deps, now = Date.now(), { locale = null }
     // The stale guard sits ABOVE the id check on purpose: a phase whose run was
     // never created has nothing to poll, and must not be polled for ever.
     if (!art.runId) return stale ? { status: 'failed', artifacts: art, error: copy.runNeverStarted } : null;
-    const run = await automationStore.getRun(art.runId).catch((e) => fallback('playbooks/phases/fillPhase:refreshFillPhase', e, null));
+    const run = await currentFillRun(art.runId, automationStore, context).catch((e) => fallback('playbooks/phases/fillPhase:refreshFillPhase', e, null));
+    if (run === false) return { status: 'failed', artifacts: art, error: copy.runUnavailable };
     const rowCount = await currentRowCount(art, deps);
     const rowsBefore = Number.isFinite(art.rowsBefore) ? /** @type {number} */ (art.rowsBefore) : 0;
     const added = rowCount == null ? null : Math.max(0, rowCount - rowsBefore);
     const artifacts = { ...art, runStatus: run ? run.status : art.runStatus || null, ...(rowCount == null ? {} : { rowCount }) };
+    // The original phase owns the budget. A handoff never resets its clock.
+    if (stale && (!run || !TERMINAL_RUN.has(run.status) || Date.parse(run.finishedAt || '') > startedAt + STALE_MS)) {
+        return { status: 'failed', artifacts, error: copy.runTimedOut };
+    }
     if (run && TERMINAL_RUN.has(run.status)) {
         if (run.status === 'success') {
             return { status: 'awaiting', artifacts, summary: copy.rowsAdded(added, rowCount) };
         }
         return { status: 'failed', artifacts, error: run.error || copy.runFailed(run.status) };
     }
-    if (stale) return { status: 'failed', artifacts, error: copy.runTimedOut };
-    return rowCount == null || rowCount === art.rowCount ? null : { status: 'running', artifacts };
+    const changed = (run && run.status !== (art.runStatus ?? 'running')) || artifacts.rowCount !== art.rowCount;
+    return changed ? { status: 'running', artifacts } : null;
 }
 
 module.exports = { startFillPhase, refreshFillPhase, RESPONSE_TIMEOUT_MS, STALE_MS };

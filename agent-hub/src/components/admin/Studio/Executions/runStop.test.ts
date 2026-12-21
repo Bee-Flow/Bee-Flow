@@ -4,7 +4,7 @@ import { isRunningRun, isTestLikeRun, isWaitingRun, stopDiscards } from './runSt
 describe('runStop', () => {
     it('offers Stop for running, queued and every waiting status, never for a finished run', () => {
         for (const status of ['running', 'queued']) expect(isRunningRun({ status })).toBe(true);
-        for (const status of ['awaiting_form', 'awaiting_approval']) expect(isWaitingRun({ status })).toBe(true);
+        for (const status of ['awaiting_form', 'awaiting_approval', 'awaiting_time', 'awaiting_callback']) expect(isWaitingRun({ status })).toBe(true);
         for (const status of ['success', 'error', 'cancelled', 'awaiting_confirm']) {
             expect(isRunningRun({ status }) || isWaitingRun({ status })).toBe(false);
         }

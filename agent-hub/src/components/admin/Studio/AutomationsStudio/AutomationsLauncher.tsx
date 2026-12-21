@@ -2,6 +2,7 @@ import React, { Suspense, useId, useState } from 'react';
 import { History, LayoutTemplate, ScanSearch, Workflow } from 'lucide-react';
 import { AutomationHome, type LibraryProps } from '@/components/automation/AutomationListPanes';
 import AutomationsOverview from './AutomationsOverview';
+import OwnershipReview, { type OwnershipViewer } from './OwnershipReview';
 import FindRepeatingWorkTab from './FindRepeatingWorkTab';
 import TemplatesTab from './TemplatesTab';
 import type { BuilderUrlState } from '@/components/automation/Builder/useBuilderTabUrl';
@@ -48,6 +49,7 @@ const TAB_KEY = 'automationsStartTab';
 
 interface AutomationsLauncherProps {
     library?: LibraryProps;
+    viewer?: OwnershipViewer | null;
     runLocation?: {
         view: string | null;
         runId: string | null;
@@ -106,7 +108,7 @@ function useLauncherTabs(location: AutomationsLauncherProps['runLocation']) {
 }
 
 export default function AutomationsLauncher({
-    library, runLocation, onCreateAutomation, onOpenAutomation, onPickTemplate, onBuildSuggestion, onAskSuggestion,
+    library, viewer, runLocation, onCreateAutomation, onOpenAutomation, onPickTemplate, onBuildSuggestion, onAskSuggestion,
     // A new building block, offered beside "New automation" in the overview.
     onCreateStep = null, onEditingChange = null,
     // "New folder" — the third entry in the overview's New menu (BFSF-478).
@@ -120,7 +122,7 @@ export default function AutomationsLauncher({
     const prefix = useId();
     const { activeTab, selectTab, visited } = useLauncherTabs(runLocation);
 
-    const tabs = <TabBar prefix={prefix} active={activeTab} onSelect={selectTab} />;
+    const tabs = <LauncherControls prefix={prefix} active={activeTab} onSelect={selectTab} viewer={viewer} />;
     const panelProps = (id: LauncherTab) => ({
         role: 'tabpanel', id: `${prefix}-panel-${id}`, 'aria-labelledby': `${prefix}-tab-${id}`, hidden: activeTab !== id,
     });
@@ -188,6 +190,15 @@ export default function AutomationsLauncher({
         <div className="flex flex-col h-full min-h-0">
             {tabs}
             <div className="flex-1 min-h-0">{panels()}</div>
+        </div>
+    );
+}
+
+function LauncherControls({ viewer, ...tabs }: React.ComponentProps<typeof TabBar> & Pick<AutomationsLauncherProps, 'viewer'>) {
+    return (
+        <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1"><TabBar {...tabs} /></div>
+            <OwnershipReview viewer={viewer} />
         </div>
     );
 }

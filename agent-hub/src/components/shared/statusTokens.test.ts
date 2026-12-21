@@ -5,7 +5,8 @@ import { describe, it, expect } from 'vitest';
 import EN_DEFAULTS from '../../i18n/en-defaults';
 import { STATUS_TOKENS, statusLabel, tokenFor, tokenForSkip, tokenForStep } from './statusTokens';
 import { skipGroupOfStep } from './statusTokens/statusTokens.helpers';
-import { SKIP_REASONS } from './statusTokens/statusTokens.constants';
+// Exercise the same metadata entry point used by the mobile status checks.
+import { SKIP_REASONS } from './statusTokens/statusTokens.metadata';
 import { STATUS_KEYS, type StatusKey } from './statusTokens/statusTokens.types';
 
 /**
@@ -257,6 +258,7 @@ describe('the skip matrix', () => {
         // Grey — the step was never meant to run this time.
         disabled: 'configured',
         note: 'configured',
+        parallel_answered: 'configured',
         // Amber — the step ran and had nothing to do.
         arrayref_unresolved: 'no_work',
         overref_unresolved: 'no_work',

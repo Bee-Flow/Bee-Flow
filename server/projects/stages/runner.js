@@ -133,9 +133,7 @@ function makeAdmission({ s, deps, planFn, planDeps, phases, solutionOwnerOf }, k
         const stageRow = await s.stageStore.getStageFor(solutionId, stage);
         if (!stageRow) throw new HttpError(404, 'stage_not_found', 'This stage does not exist.');
         if (RELEASE_KINDS.includes(kind) || kind === 'settings') {
-            // D12: the Solution owner deploys, and runs every part of the stage (run-as).
-            if (actorId !== await solutionOwnerOf(solutionId)) throw new HttpError(403, 'solution_owner_only', 'Only the Solution owner can deploy.');
-            if (actorId !== stageRow.runAsUserId) throw new HttpError(403, 'run_as_mismatch', 'The stage runs as somebody else.');
+            require('./executionIdentity').assertController(stageRow, actorId, await solutionOwnerOf(solutionId));
         }
         // The same (stage, request_key) is the same request: a retry after the first one queued, ran or
         // finished answers that row. It comes before the plan, whose hash moves once the first request ran.
@@ -166,7 +164,7 @@ function makeAdmission({ s, deps, planFn, planDeps, phases, solutionOwnerOf }, k
             fromReleaseId: stageRow.currentReleaseId || null, kind,
             status: awaiting ? 'awaiting_approval' : 'queued',
             settingsPatch: /** @type {object | null} */ (storedPatchOf(kind, settingsPatch, plan)), plan, planHash: plan.planHash,
-            stageSettingsVersion: plan.settingsVersion ?? stageRow.settingsVersion,
+            stageSettingsVersion: plan.settingsVersion ?? stageRow.settingsVersion, expectedRunAs: stageRow.runAsUserId,
             requestKey, requestedBy: actorId,
             acknowledgements: (Array.isArray(acknowledgements) ? acknowledgements : []).filter(a => isObject(a) || typeof a === 'string'),
         });

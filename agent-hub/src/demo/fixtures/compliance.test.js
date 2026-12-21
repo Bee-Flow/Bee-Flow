@@ -260,6 +260,7 @@ describe('compliance fixture — the aggregates the shell reads', () => {
         expect(a.complete).toBe(true);
         for (const i of a.items) {
             expect(['check', 'register']).toContain(i.source);
+            if (i.source === 'check') expect(i.title, i.code).not.toBe(i.code);
             expect(['auto_fix', 'open_fix', 'navigate']).toContain(i.action.type);
             expect(i.action.label_key, `${i.id} needs a label key`).toMatch(/^compliance\./);
             if (i.action.type !== 'auto_fix') expect(i.action.target, `${i.id} needs a target`).toBeTruthy();

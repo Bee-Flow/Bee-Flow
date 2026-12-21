@@ -53,6 +53,15 @@ Every step has a stable `id`, a `type`, an optional `label`, and a set of `input
 
 The next-run time for cron triggers is computed by [`server/automation/cron.js`](https://github.com/Bee-Flow/Bee-Flow/blob/main/server/automation/cron.js). Due jobs are claimed atomically by the runner with `SELECT … FOR UPDATE SKIP LOCKED` so multiple server replicas can share the load without double-firing.
 
+### Watch and update a SharePoint list
+
+1. Enable the **SharePoint** integration for the people who will use it. In **Settings → Connections → Microsoft 365**, choose **Allow reading lists** or **Allow reading and changing lists**. Microsoft asks for delegated `Sites.Read.All` or `Sites.ReadWrite.All` on your work or school account. These permissions apply to sites you have access to. Your Microsoft administrator may need to approve. Normal sign-in does not ask for either permission.
+2. Use **Get site** with the site URL, for example `https://contoso.sharepoint.com/sites/Projects`. Pass the resulting `siteId` to **List lists** to find the `listId`. These read actions can run in a test. **List items** reads up to 1,000 items, 20 pages and 1 MiB. **Get item** reads a single item.
+3. Pick **SharePoint → List item created or modified** as the trigger. Enter the two IDs. The first poll records a starting point and skips existing items. Later checks use the [Microsoft Graph change feed](https://learn.microsoft.com/en-us/graph/api/listitem-delta?view=graph-rest-1.0) without a public webhook. You receive the latest state of a changed item, including `itemId`, `fields`, `webUrl` and `eTag`. Deleted items are skipped. If the change history expires, check for missed updates and reactivate the trigger.
+4. For an approval flow, first check that `trigger.output.fields.Status` is `New`. Request approval, then use **Update item** with the IDs and `eTag` from the trigger. Supply `{"Status":"Approved"}` as the fields on the approval branch. The version check prevents a stale approval from overwriting a later edit. The status condition keeps the update from starting another approval.
+
+Use internal column names with text, numbers, booleans or null. **Create item** and **Update item** take a fields object. **Delete item** requires the exact version from a read. Tests simulate all three writes. Automatic retries are disabled for these actions. Check the list after a timeout before resubmitting. Use your own connection for SharePoint actions.
+
 ## Step types
 
 The runner ([`server/core/automationRunner.js`](https://github.com/Bee-Flow/Bee-Flow/blob/main/server/core/automationRunner.js)) supports the following step types. Validation lives in [`server/automation/validate.js`](https://github.com/Bee-Flow/Bee-Flow/blob/main/server/automation/validate.js) and is the source of truth for the up-to-date list.
@@ -64,8 +73,29 @@ The runner ([`server/core/automationRunner.js`](https://github.com/Bee-Flow/Bee-
 | `integration_action` | Calls a single integration tool directly (no LLM). E.g. `gmail_create_draft`, `nextcloud_deck_create_card`, `sheets_append_rows`. |
 | `ai_step` | Calls an agent or a bare model with the previous step's output as input. Optional structured output (`outputSchema`) so downstream steps can reference `output.fieldName` instead of free-text. Can also limit an answer to values from a list, check it after the model replied (allowed values, numbers that must come from a source, alphabet, item counts), retry once and fall back to a safe value or a failure you can route: see [Reliable AI steps](../studio/ai-steps.md). |
 | `code` | Runs JavaScript in a sandboxed worker. Useful for a quick transform between steps. |
-| `http_request` | **Call a web service** — a plain HTTP call to any URL, for systems with no ready-made action in the Action list. `url`, `headers` and `body` are templates. Output is `{status, ok, headers, body, truncated, data}`: **`body` is the raw text, `data` is that same body already parsed** when the response is JSON. Bind a list to `data` — `arrayRef` and Repeat for each both require a real array, so `body` (a string) can never satisfy them. `parseResponse` decides when that happens: `auto` (default — parse when the content-type says JSON), `always` (for services that send JSON labelled as text), `never`. A response clipped at the 1 MB cap is never parsed, and a malformed body simply leaves `data` absent rather than failing the run. `blockPrivateTargets` defaults to **on** and blocks localhost, private ranges and cloud-metadata addresses. |
+| `http_request` | **Call a web service** sends an HTTP request with a templated URL, headers and body. See [HTTP responses and pagination](#http-responses-and-pagination) to define success, retry temporary failures or collect a list across pages. |
+| `webhook_response` | **Respond to webhook** sends a fixed HTTP status and short code to the sender. See [Choosing a webhook response](#choosing-a-webhook-response). |
 | `notification` | Sends one or more channels (in-app banner, Talk message, etc.). Title + body accept `{{template}}` placeholders. |
+
+### HTTP responses and pagination
+
+In **Call a web service → Options**, choose which HTTP responses count as successful. New steps accept 200–299. To treat a missing record as a normal result, choose **Choose status codes** and enter `200-299,404`. Other responses take the error branch or follow the automation’s error policy. **Every status** lets you route on `status` yourself. Existing steps without `acceptedStatuses` continue to accept every response until you choose a policy.
+
+Use **Advanced → Retry policy** to inherit the automation default, never retry, or set a limit and wait. Two retries mean at most three attempts. GET and HEAD requests can retry transport errors and rejected responses with status 408, 425, 429, 500, 502, 503 or 504. When the service supplies `Retry-After`, the longer wait applies. A requested wait over five minutes ends retries. A 401 fails immediately unless explicitly accepted. New response policies disable automatic retries of write requests to prevent duplicate changes. Older steps with no response policy keep their transport retries.
+
+For one request, `body` contains the response text. Read `status`, `ok` and `headers` for the HTTP details. Use `data` for the parsed JSON. **Read JSON automatically** checks the content type. **Always read it as JSON** also works when a service labels JSON as text. **Leave it as plain text** skips parsing. Invalid JSON leaves `data` absent. A response exceeding 1 MiB fails the step. Private addresses are blocked by default.
+
+To collect a list, use **GET**, keep private addresses blocked, enable JSON parsing and turn off response reuse. Under **Pagination**, choose how the service points to the next page. Enter the list field (for example `data.items`) or leave it empty for a top-level array.
+
+| Mode | Example settings | When it stops |
+|------|------------------|---------------|
+| Follow the next URL | List field `value`, next URL field `@odata.nextLink`. The scheme, host and port must stay the same. | The next URL field is absent, null or empty. |
+| Send a cursor | Next cursor field `nextCursor`, query parameter `after`. | The cursor field is absent, null or empty. |
+| Increase a page number or offset | Query parameter `offset`, starting value 0, increase by 100. Set `limit=100` under **Query** if the API requires it. | An empty page, or a shorter page if you set **Expected records per page**. |
+
+For 250 invoices returned 100 at a time, an expected page size of 100 produces `pageCount: 3`, `itemCount: 250` and `complete: true`. Bind **Repeat for each** to `data`, the combined array. The combined JSON text is available in `body`. The final response supplies the status and headers. A retry within the run repeats only the failed page. A repeated URL or cursor, a missing list, or an incomplete result at the limit fails the step. No partial list reaches the next step. The ceilings are 100 pages, 10,000 records and 1 MiB combined. A lower record limit on the server also applies.
+
+When a step runs once per item, each item gets its own retry limit. The result separates `succeeded`, `failed` and `skippedCount`. Open a result to inspect its `status` and any `skippedReason`. The separate `skippedItems` count reports items beyond the iteration limit. If a notification reaches one channel but the next channel fails, an automatic retry within the same dispatch resumes at the failed channel.
 
 ### Control flow
 
@@ -86,11 +116,39 @@ changes.
 | `condition` | One rule, deciding about the run. Outgoing edges labelled `then` / `else` (shown as *match* / *otherwise*). |
 | `switch` | Several rules. Each case is its own outgoing edge, plus a `default`, so the canvas shows the routing visually. A case matches either by `value` (compared against the step's `expr`) or by its own boolean `expr` rule. With `arrayRef` set, the step works through a LIST: each row is offered to the rules (bound as `item`), and every rule that caught rows fires its branch carrying them at `output.matchesByCase.<case>`. |
 | `loop` | Iterates over an array reference (`overRef: 'steps.x.output.items'`), running the inner body for each element. Item available as `loop.<itemVar>`. |
-| `wait` | **Wait** — pauses the run for a fixed duration (up to 24h). Stored in seconds; the builder shows and accepts seconds, minutes or hours. |
+| `parallel` | Starts independent branches together. [Choose when to continue and how to handle failures](#parallel-branches). |
+| `wait` | **Wait** for a duration of up to 24 hours, a date and time or a service callback. See [Saved waits](#saved-waits). |
 | `stop_error` | **Stop with an error** — halts the run with a templated error message. Useful in a switch's `default` case to fail loudly when an unexpected value lands. |
 | `slide` | **Slide** — one slide of a presentation as a *value*, never a file: a `title`, markdown `content` ("- " bullets with one level of nesting, a paragraph, a "\|" table, a "> " quote), optional speaker `notes`, an optional `image` (a Bee Flow storage URL or `data:` URL) and an optional `layout` (picked from the content when absent). **Visuals**: `chart` — `{type: column\|bar\|line\|area\|pie\|donut, data, labels?, values?, stacked?, unit?}` where `data` is a whole reference to rows (`{{steps.query.output.rows}}`), a "\|" table or "label: value" lines; columns are auto-detected (first text column = labels, every number column = a series) unless `labels`/`values` name them — one slide from a whole table, no loop needed. `stats` — KPI tiles, one per line `value \| label \| delta` (max 4). `layout: timeline` — the bullets become numbered steps ("Title — text", max 6). `style: accent\|dark` — paints this one slide for emphasis. Pure and cheap, so `forEach` is allowed: "one slide per row" is the shape it exists for. Output is `{slide}`. |
 | `presentation` | **Presentation** — turns slides into a real PowerPoint (`.pptx`, default) or a PDF deck in the organisation's document house style and keeps the file like `generate_document` does. `slides` is the one input and takes three shapes: (1) the markdown outline an `ai_step` wrote (`{{steps.write.output.text}}` — "# " title once, "## " per slide, "- " bullets, `<!-- notes: … -->` for speaker notes); (2) a list of whole references to `slide` steps (`["{{steps.s1.output.slide}}", …]`); (3) the results of a `slide` step with `forEach` (`{{steps.<slide>.output.results[*].output.slide}}`). Output is `{fileId, filename, mimeType, size, format, slideCount, sourceHandle}` — no URL; a `form_page` download field, an approval attachment and `nextcloud_upload_file` with `sourceHandle:{kind:"ref",path:"steps.<id>.output.sourceHandle"}` (opens in Nextcloud Office) take it unchanged. In an `ai_step` outline, visuals are a ```` ```chart ```` block (`type: bar`, `labels: Q1, Q2`, one `Name: 1, 2` line per series — or JSON rows), `<!-- chart: bar -->` above a table, a ```` ```stats ```` block (`€ 1,2M \| Omzet \| +12%` per line), `<!-- layout: timeline -->` and `<!-- style: accent -->`. The **Look** section (`preset`, `accent`, `background`, `font`, `titleFont`, `coverStyle`, `tableStyle`, `logo` — an image URL, a `data:` URL or `none` —, `logoPlacement`, `footerText`, `slideNumbers`, `template: none` to skip the house-style template deck) overrides the house style's presentation settings for this deck only; the colours, the logo and the footer are templates, so an automation can take a client's brand from a record. Charts are native, editable PowerPoint charts coloured from the deck's palette; in the PDF deck they are drawn as vector graphics. `saveCopy` (with an optional `copyName` template) also keeps the deck in **Studio → Documents** as a presentation that opens in Bee Flow. Deleted after `expiresInDays` (default 7). |
 | `generate_document` | **Make a document** — renders text from an earlier step into a real PDF or Word (`.docx`) file. `content` is a template, normally one reference such as `{{steps.ai_1.output.text}}`; markdown is rendered with its headings, bold, links, lists and tables intact. Output is `{fileId, filename, mimeType, size, format}` — deliberately no URL. To hand the file to a visitor, follow it with a `form_page` carrying a `download` field bound to `{{steps.<id>.output.fileId}}`; the form builds a link scoped to that visitor's session. The file is deleted after `expiresInDays` (1–90, default 7), so write it to Drive or Nextcloud as well if it has to be kept. PDFs render through the headless-browser container; without one the step falls back to a plainer built-in renderer rather than failing. |
+
+### Parallel branches
+
+Choose **Logic → Parallel branches** to start independent work at the same
+time. Add steps to each branch, then arrange them in execution order from
+top to bottom. A branch can use earlier steps in that branch and the data
+entering the group. To combine results from different branches, add a step
+after the group.
+
+Under **Continue after**, choose how the group completes.
+
+- **All branches finish** waits for each branch. A failed request or a timeout
+  leaves the other branches running. By default the next step can inspect the
+  status of each branch. Turn on **Fail the group if any branch fails** to
+  send a single failure to the group’s **On error** connection once all
+  branches finish. Completed actions stay in effect.
+- **First accepted HTTP response** works with at least two branches, each
+  holding one active HTTP GET. Turn off pagination, per-item processing and
+  table storage. Each request has one attempt. The first accepted response
+  stops the outstanding reads. HTTP 200–299 counts as accepted unless you
+  configure other status codes. If none qualifies, the group fails.
+
+For a group with ID `lookup`, the first branch’s last result is
+`steps.lookup.output.branches[0].output`. Check its `status` for `success`,
+`error` or `skipped`. Moving a branch changes its index. In the first-response
+mode, `steps.lookup.output.winner.output` gives the winning response regardless
+of which branch finished first.
 
 ### Utility nodes
 
@@ -172,10 +230,14 @@ queued  ─▶ running  ─▶ success
                  │
                  ├─▶ awaiting_form (paused at a form page, waiting for the visitor)
                  │
+                 ├─▶ awaiting_time (scheduled to resume)
+                 │
+                 ├─▶ awaiting_callback (waiting for an external service)
+                 │
                  └─▶ cancelled (user stopped, or supersedes flag)
 ```
 
-A paused run continues in a child run once the person answers; the Runs list shows the
+A person, a timer or a callback can resume a paused run in a child run. The Runs list shows the
 whole chain as one run. `awaiting_confirm` is a legacy status: no run reaches it any more,
 and older rows that carry it are shown as waiting for approval.
 
@@ -199,10 +261,58 @@ Run row fields (`automation_runs` table):
 | `summary` | Short LLM-generated one-liner. |
 | `parent_run_id` | The previous run for a retry or continuation. |
 | `root_run_id` | Links the legs of a paused workflow to its first run. |
-| `awaiting_step_id` | Set when paused at an approval or a form page. |
+| `awaiting_step_id` | Identifies the approval, form page or saved wait holding the run. |
+| `awaiting_step_expires_at` | Holds the scheduled time or expiry when the step has a deadline. |
 | `cancel_requested` | Boolean cancellation flag. |
 
 Step rows (`automation_run_steps`) record `step_id`, `step_type`, `attempts`, `status`, `started_at`, `finished_at`, `input_json`, `output_json`, `error`.
+
+### Limit simultaneous runs
+
+In **Settings → Advanced → Run at the same time**, select **Allowed at the same
+time** to set **Maximum parallel runs**. Choose a number from 1 to 100. For
+example, set 3 to keep a fourth live run queued until one of the first three
+finishes or pauses. Leaving the field at **No per-automation limit** preserves
+the usual parallel behaviour. **One at a time** uses the serial policy.
+
+The limit applies across workers. The run log shows time spent in the queue.
+A paused run releases its place and needs a place again when it resumes.
+The bounded queue can hold 100 waiting starts. When it fills, a new request
+receives HTTP 429 and a queued event can retry. A limit controls how many
+runs execute at once. [Parallel branches](#parallel-branches) control the work
+inside a single run.
+
+### Choose how long to keep runs
+
+For an ordinary automation, saved settings affect new live runs immediately.
+Publishing is still required for changed steps. A managed UAT or Production
+stage uses the settings of its deployed release.
+
+In **Settings → Advanced → Keep runs**, choose a shorter period to preview the
+number of completed runs and linked test records the next cleanup would remove.
+Review the counts for golden runs, form scenarios and saved inputs. Select
+**Cancel** to keep the current value or **Apply retention period** to save it.
+An organisation's shorter retention period still applies. Counts can change
+as more runs age out. An earlier step stays available while a later part of
+the same run is waiting, queued or running. Cleanup is permanent.
+
+### Send failures to an incident handler
+
+1. Publish and activate a second automation with a manual start. Both automations
+   must have the same owner and organisation. The handler uses owner connections.
+2. As the source owner, open **Settings → Notifications → Incident handler**.
+   Choose the target automation. Several automations can use the same handler.
+3. In the handler, read `trigger.output.category` to decide what to do. Use
+   `automationId`, `runId` and `rootRunId` from the same output to identify the
+   source, the failed run and the beginning of its journey. The handler receives
+   only these four fields. Error text, input and step outputs stay in the log.
+
+The scheduler checks live production failures that occurred after setup and within
+the last 24 hours. Test runs, retries and incidents themselves are excluded.
+Bee Flow records delivery when it creates the handler run. A second worker
+cannot start another handler for the same failure. A handler can still fail,
+so check its own run history. Choosing **Off** stops future delivery. Switching
+handlers starts a new reporting period.
 
 ### Images to AI
 
@@ -474,6 +584,33 @@ changes the list, review the refreshed version before saving again. After
 an ownership transfer, check the new owner's connections and trigger
 settings before relying on automatic starts.
 
+### When a colleague leaves
+
+1. In **Studio → Automations**, open **Review ownership** using the people
+   icon. Organisation administrators with `manage_automations` can search
+   for people who own work or run a Solution stage, including disabled accounts.
+2. Select the colleague. Open each personal automation or reusable Step in a
+   new tab. For UAT and production, the link opens the Solution stage settings.
+   The list distinguishes who owns the stage from whose account it runs under.
+   For an eligible stage, [review execution permissions and transfer administration](../studio/solutions.md#run-a-stage-under-an-organisation-identity).
+   Its managed copies stay together.
+3. In an automation’s **Settings → Sharing**, open the access list and choose
+   **Make someone else the owner**. Select an active editor in the same
+   organisation. Give them **Can edit** first if needed.
+4. Review the published version and any saved working changes. Bee Flow
+   checks app triggers, actions, tools used by code, saved HTTP credentials
+   and agents against the selected person's access. Open any separately
+   referenced Steps to check their dependencies as well.
+5. If a credential belongs to the departing owner, replace it even if a grant
+   makes it usable today. Reconnect any missing apps. If you choose to transfer
+   before resolving a warning, confirm the risk, then choose **Make owner**.
+   Recheck the event trigger and test the workflow with the new owner.
+
+The check never runs steps or transfers secrets. It checks access at that
+moment. A provider can still reject an expired token or a request that needs
+extra permissions. When manual starts use each starter’s own connections,
+the check covers the owner used for automatic starts.
+
 ### Folders
 
 The sidebar groups automations into **folders**, shared across the organisation,
@@ -613,7 +750,72 @@ install lacks — a missing integration, a reusable Step it calls — comes back
 a warning rather than a refusal, so you can connect what is missing and then
 activate.
 
-**Import from Windmill** (the wind icon beside the import button, Enterprise)
+Choosing a recognised OpenAPI document via **Import JSON file** opens its
+own review screen. Selecting the file does not create a draft.
+
+### Reuse operations from an OpenAPI document
+
+Choose **Import → Import OpenAPI operations** and select a local
+[OpenAPI 3](https://spec.openapis.org/oas/v3.1.1.html) or
+[Swagger 2.0](https://spec.openapis.org/oas/v2.0.html) JSON file. The browser
+reads up to 1 MiB and 1,000 operations. Select up to 20 at a time. Review
+the public HTTPS base URL and every selected path for embedded secrets.
+The address you confirm applies to **all** selected operations, including
+those with their own server overrides. Only the resulting private block
+definitions go to Bee Flow. The preview makes no requests to the API.
+
+Each block has a typed input for each scalar path or query parameter. A JSON
+object or array request takes one `body` input. The outputs are `status`,
+`data` and `body`. For example, `GET /orders/{id}` takes `path_id`.
+The HTTP step encodes each mapped URL value and rejects empty or relative
+segments. A status outside 200–299 fails the step. Check credentials in
+**Authentication**, test with a sample and publish the block when ready.
+
+Local component references work. The preview skips operations it cannot
+represent safely, including external references, custom header or cookie
+parameters, file uploads and callbacks. It leaves out examples, defaults,
+descriptions, security schemes and scripts. Inspect the skipped count before
+you continue. Test reads can contact real services.
+
+### Other workflow tools
+
+File imports from n8n and Power Automate are disabled in this release.
+The existing n8n integration for calling workflows is unaffected.
+
+{/* Restore this guide when WORKFLOW_IMPORTS_ENABLED ships.
+
+**Import → Import from n8n or Power Automate** (Enterprise) previews each
+workflow before you choose which drafts to save. Every draft starts manually.
+The report lists each source step by number, its dependencies, the connectors
+to reconnect and whether you need to review or rebuild the step. The numbers
+follow the file order. The import leaves out source names, credentials,
+scripts, request addresses, headers, bodies and pinned examples. Remove
+sensitive data before uploading files to your Bee Flow server.
+
+- Use an [n8n workflow export](https://docs.n8n.io/workflows/export-import/)
+  in JSON. Single-item workflows can retain direct field mappings such as
+  `={{ $json.amount }}`, simple boolean and numeric conditions and the
+  true and false branches. Check field types, record counts and both branches.
+- For Power Automate cloud flows, use a workflow JSON file,
+  [solution ZIP](https://learn.microsoft.com/en-us/power-automate/export-flow-solution)
+  or [non-solution package ZIP](https://learn.microsoft.com/en-us/power-automate/export-import-flow-non-solution).
+  The preview recognises connector families and dependencies. A simple
+  Compose action reading a trigger field can become a field mapping.
+- HTTP steps keep the method. Enter the endpoint, inputs and authentication
+  yourself. Unsupported steps stop the run at their position. For graphs
+  with joins, unsupported branches, nested controls or special failure
+  handling, the importer provides an inventory and a single stop step.
+  Rebuild the graph before continuing.
+
+Uploads accept up to 20 workflows with up to 200 nodes each. JSON files can
+be up to 8 MiB each. ZIP archives can be up to 10 MiB, 1,000 entries and
+32 MiB unpacked. The preview saves nothing. After saving, resolve or
+acknowledge the open items and run a successful dry run of the current
+version. Compare outputs against the original with the same test data.
+Switch off the old trigger before activating a replacement.
+*/}
+
+**Import from Windmill** (Enterprise)
 converts Windmill flows into inactive drafts with a migration report. See
 [Import from Windmill](automations-import-windmill.md).
 
@@ -662,6 +864,68 @@ Every integration the chat assistant can call is also an `integration_action` st
 - **Data & search** — Web Search, Knowledge-base search, Webpages.
 
 Full list: [Integrations](../integrations/index.md).
+
+## Saved waits
+
+Add a **Wait** step to the main flow. Choose **Duration** for a short delay of up
+to 24 hours. Choose **Date and time** or **External callback** to save progress
+in the database and release the worker. Place a saved wait outside loops, parallel
+branches and flowlets. Dry runs skip the delay.
+
+- **Date and time** uses the time zone shown in the editor. Bee Flow saves the
+  instant in UTC. A date in the past continues immediately. The scheduler checks
+  for due runs every ten seconds and picks up overdue waits after a restart.
+- **External callback** waits between one minute and 30 days. If no valid reply
+  arrives before the deadline, the run ends with `callback_expired`.
+
+Open the waiting run under **Runs** to see its deadline. **Cancel wait** stops
+the run and invalidates its token. Resuming creates one continuation from the
+saved steps and the original workflow version.
+
+Webhook headers are available only during the initial request. If you need a
+non-sensitive value such as a correlation ID after a pause, copy that field
+with **Edit data** before the pause. Refer to the saved step output afterwards.
+
+A Studio app button shows the wait without firing its completion effects.
+An app sequence can use `result.status` to branch on `awaiting_time` or
+`awaiting_callback` and keep `result.runId`. The output stays empty while
+waiting. The automation resumes on the server independently of the app.
+
+### Connecting an external service
+
+For example, a signing service can call back when a contract is ready. Set
+**Call a web service** to POST to a fixed HTTPS address you trust. Connect its
+single success path directly to the callback wait and select **Send the next
+wait’s callback URL and token**. This sets **Successful HTTP responses** to
+**Only 2xx responses**. Each delivery sends a fresh POST, and a response such
+as 409 fails the step. Configure Bee Flow's public HTTPS address on
+the server first. The service receives `X-BeeFlow-Callback-Url` and
+`X-BeeFlow-Callback-Token`. Bee Flow keeps only the HTTP status of this
+request and refuses redirects. The service should finish that request before
+calling back so the wait can start.
+
+An editor can also open a waiting run and select **Create new callback token**.
+Copy the URL and token while they are visible. Creating another token immediately
+invalidates the previous one. Treat the token like a password and keep it out of
+URLs, log messages and callback data.
+
+Send an HTTPS POST to the callback URL with the token in the Authorization
+header. A callback can include a flat object of strings, numbers, booleans and
+null values under `data`. The JSON body may contain up to 16 KiB.
+
+```bash
+curl -X POST "$CALLBACK_URL" \
+  -H "Authorization: Bearer $CALLBACK_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"data":{"approved":true}}'
+```
+
+Later steps can read `steps.wait.output.resumedAt` and, for this reply,
+`steps.wait.output.data.approved`. Replace `wait` with the actual step ID.
+HTTP 202 confirms the continuation was saved. HTTP 404 means the wait or token
+is unavailable, expired or already used. If the callback arrives before the
+wait is ready, Bee Flow replies with HTTP 503. Wait for the number of seconds
+in `Retry-After` and try again with the same token before the deadline.
 
 ## Webhook trigger format
 
@@ -715,8 +979,25 @@ with `{"triggerPayload":{"order":"1042"}}`. Use a JSON object or array of up to 
 without credentials or personal data. The sample appears in test history. The dry
 run enters the saved draft at that address's trigger and simulates writes. Reads
 may use real connections. The sample never contacts the webhook URL or verifies
-the sender's signature. Use a signed request and the delivery log to check the
-external sender after publication.
+the sender's signature.
+
+To verify a sender before publishing, choose **Test with a real request** and
+then **Create test address**. Bee Flow saves the draft and issues a separate
+URL and credential for that trigger. The test uses the same authentication
+method as the permanent webhook. Give the sender the temporary credential or
+use **Copy test as cURL** to try it yourself. Keep credentials out of the
+request body and use fictitious data.
+
+The address accepts **one valid request within ten minutes**. An invalid
+signature leaves the address available. An accepted delivery starts a dry run
+on the saved draft and returns HTTP 202 with `{"accepted":true,"test":true}`.
+Writes are simulated. Reads can use real connections. Select **Refresh** and
+open **Recent deliveries** to find **Test accepted** and its run. A test does
+not update the production address's last use.
+
+Use **Revoke test address** to close the test early. Changing the saved draft,
+renewing the permanent secret, deleting the webhook or issuing another test
+address invalidates the old one. A new test always has a new credential.
 
 The **Copy as signed cURL** button next to a webhook gives this recipe with
 the URL and the secret filled in and an empty `{}` body (it works while the
@@ -749,7 +1030,29 @@ await fetch(url, {
 });
 ```
 
-The sender receives one of these responses.
+### Choosing a webhook response
+
+By default, Bee Flow acknowledges a delivery with HTTP 202 after saving the
+run. To tell a sender whether an incoming order passed a check, place a
+**Condition** after the webhook trigger. Add **Respond to webhook** on each
+path in the main flow. For example, return HTTP 200 with the public code
+`order_checked` for a valid order and HTTP 422 with `order_invalid` otherwise.
+
+- Choose status 200, 201, 202, 204, 400, 409 or 422. Status 204 has no body.
+  Other responses contain only the configured code, for example
+  `{"code":"order_checked"}`. Use 1–64 ASCII letters, numbers, dots, dashes
+  or underscores. The code is public and literal. Keep secrets out of it.
+- Bee Flow uses the first response reached within two seconds of saving the
+  run. Queue time counts. If the run pauses, fails or misses this deadline,
+  the sender gets the default HTTP 202. Test runs only preview the response.
+- The response leaves the rest of the flow running. Put writes on the valid
+  path only. Some senders retry requests after a 4xx response. A delivery can
+  therefore be **Accepted** in the log while the sender receives HTTP 422.
+  Check the step's `output.sent` to see if it answered the HTTP request.
+
+### Webhook delivery statuses
+
+The default responses and errors are listed below.
 
 | Status | `error` | Meaning |
 |--------|---------|---------|

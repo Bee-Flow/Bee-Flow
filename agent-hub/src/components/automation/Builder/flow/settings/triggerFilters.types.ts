@@ -57,6 +57,9 @@ export interface TriggerFilterValues {
     includeColleagues?: boolean;
     /** msgraph.mail.new: a shared mailbox's address; absent = the own inbox. */
     mailbox?: string;
+    /** Microsoft Graph IDs used to poll one SharePoint list. */
+    siteId?: string;
+    listId?: string;
     /** nextcloud.mail.new: the Mail account and mailbox (absent = every account, the inbox). */
     accountId?: number;
     mailboxId?: number;

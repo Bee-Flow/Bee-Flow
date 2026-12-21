@@ -72,6 +72,10 @@ async function reapStuckAutomations() {
         const expired = reaped.length
             ? await require('../approvalExpiry.mts').continueOnExpiredBranches(reaped, expiryDeps())
             : reaped;
+        if (expired.length) {
+            await require('../../../stores/automationStore/incidents').finalizeExpiredIncidents(expired.map(r => r.id))
+                .catch(e => bestEffort('scheduler/reapers:finalizeExpiredIncidents', e));
+        }
         for (const r of expired) {
             log.warn(`[AutomationRunner] Reaper expired approval run ${r.id} (automation ${r.automationId})`);
             runEventBus.emitRunClosed(r, {

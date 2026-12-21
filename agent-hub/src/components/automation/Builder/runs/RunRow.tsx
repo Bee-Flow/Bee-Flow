@@ -109,7 +109,17 @@ function rowActions({ run, busy, onFix, onRetry, onRemind }: Pick<RunRowProps, '
     } else {
         facts = [steps, formatSeconds(t, run.durationMs), howStartedText(t, run)];
     }
-    const factText = facts.filter(Boolean).join(' · ');
+    const factText = withQueueTime(run, t, facts).filter(Boolean).join(' · ');
 
     return { actions, factText };
+}
+
+function withQueueTime(run: RunRowData, t: ReturnType<typeof useTranslation>['t'], facts: string[]) {
+    if (run.status === 'queued') {
+        const queuedAt = Date.parse(run.queuedAt || run.startedAt || '');
+        const delay = Number.isFinite(queuedAt) ? Math.max(Date.now() - queuedAt, 0) : null;
+        return [delay == null ? '' : t('automation_control.queue_delay', 'In queue for {time}', { time: formatSeconds(t, delay) }), howStartedText(t, run)];
+    }
+    if ((run.queueWaitMs ?? 0) < 1000) return facts;
+    return [...facts, t('automation_control.waited', 'Queued for {time}', { time: formatSeconds(t, run.queueWaitMs) })];
 }

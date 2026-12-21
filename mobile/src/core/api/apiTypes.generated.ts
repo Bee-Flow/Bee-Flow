@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2249 operations. */
+/** 2264 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -1259,6 +1259,16 @@ export interface ApiOperations {
         title: string;
         triggerType?: string;
     }>;
+    'GET /api/automation/_ownership/dependencies': Op<NoParams, {
+        ownerId?: string;
+        page?: number;
+        q?: string;
+    }>;
+    'GET /api/automation/_ownership/preflight': Op<NoParams, {
+        automationId: string;
+        expectedSharesRevision?: string;
+        userId: string;
+    }>;
     'GET /api/automation/_runs/active': Op;
     'GET /api/automation/_runs/facets': Op<NoParams, {
         automationId?: string;
@@ -1289,6 +1299,11 @@ export interface ApiOperations {
         range?: number;
         tests?: 'include' | 'exclude' | 'only';
     }>;
+    'GET /api/automation/_runs/org/trends': Op<NoParams, {
+        from: string;
+        mode?: 'live' | 'tests';
+        through: string;
+    }>;
     'GET /api/automation/_runs/recent': Op<NoParams, {
         automationId?: string;
         cursor?: string;
@@ -1306,6 +1321,11 @@ export interface ApiOperations {
     }>;
     'GET /api/automation/_runs/stream': Op<NoParams, {
         automationId?: string;
+    }>;
+    'GET /api/automation/_runs/trends': Op<NoParams, {
+        from: string;
+        mode?: 'live' | 'tests';
+        through: string;
     }>;
     'POST /api/automation/_schedule/preview': Op<NoParams, UndeclaredQuery, {
         count?: number;
@@ -1384,6 +1404,7 @@ export interface ApiOperations {
     }>;
     'POST /api/automation/builder/layer-agent': Op<NoParams, UndeclaredQuery, {
         automationId: string;
+        expectedRevision?: string;
         instruction: string;
         layerKey?: string | null;
         mode?: 'create' | 'refine';
@@ -1596,6 +1617,10 @@ export interface ApiOperations {
         mode: 'preview' | 'commit';
         select?: string;
     }>;
+    'POST /api/automation/import/workflows/upload': Op<NoParams, UndeclaredQuery, {
+        mode: 'preview' | 'commit';
+        select?: string;
+    }>;
     'GET /api/automation/runs/{id}': Op<{ id: string | number }>;
     'POST /api/automation/runs/{id}/approve': Op<{ id: string | number }, UndeclaredQuery, {
         decision: 'approve' | 'reject';
@@ -1614,6 +1639,7 @@ export interface ApiOperations {
         reason?: string;
         respond?: 'created' | 'finished';
     }>;
+    'POST /api/automation/runs/{runId}/callback-token': Op<{ runId: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/automation/runs/{runId}/cancel': Op<{ runId: string | number }, UndeclaredQuery, {
         expectedLegId?: string;
         expectedStepId?: string;
@@ -1640,6 +1666,9 @@ export interface ApiOperations {
     'GET /api/automation/runs/{runId}/tables/{tableId}/csv': Op<{ runId: string | number; tableId: string | number }>;
     'GET /api/automation/templates': Op;
     'GET /api/automation/templates/{id}': Op<{ id: string | number }>;
+    'POST /api/automation/waits/{runId}/callback': Op<{ runId: string | number }, UndeclaredQuery, {
+        data?: Record<string, string | number | boolean | null>;
+    }>;
     'POST /api/automation/webhook/{slug}': Op<{ slug: string | number }>;
     'GET /api/automation/{id}': Op<{ id: string | number }>;
     'PUT /api/automation/{id}': Op<{ id: string | number }, UndeclaredQuery, {
@@ -1754,6 +1783,10 @@ export interface ApiOperations {
     'POST /api/automation/{id}/import-report/acknowledge': Op<{ id: string | number }, UndeclaredQuery, {
         wmIds: Array<string>;
     }>;
+    'GET /api/automation/{id}/incident-handler': Op<{ id: string | number }>;
+    'PUT /api/automation/{id}/incident-handler': Op<{ id: string | number }, UndeclaredQuery, {
+        targetId: string | null;
+    }>;
     'GET /api/automation/{id}/notifications': Op<{ id: string | number }>;
     'GET /api/automation/{id}/principals': Op<{ id: string | number }, {
         q?: string;
@@ -1764,6 +1797,9 @@ export interface ApiOperations {
     }>;
     'GET /api/automation/{id}/readiness': Op<{ id: string | number }>;
     'POST /api/automation/{id}/restore': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
+    'GET /api/automation/{id}/retention-preview': Op<{ id: string | number }, {
+        days?: number;
+    }>;
     'POST /api/automation/{id}/run': Op<{ id: string | number }, UndeclaredQuery, {
         expectedRevision?: string;
         respond?: 'created' | 'finished';
@@ -1791,7 +1827,14 @@ export interface ApiOperations {
         until?: string;
     }>;
     'POST /api/automation/{id}/runs/{runId}/retry': Op<{ id: string | number; runId: string | number }, UndeclaredQuery, {
+        confirmSideEffects?: boolean;
         respond?: 'created' | 'finished';
+        review?: {
+            current: string;
+            original: string;
+            planToken: string;
+        };
+        versionMode?: 'compare' | 'original' | 'current';
     }>;
     'POST /api/automation/{id}/save-as-template': Op<{ id: string | number }, UndeclaredQuery, {
         description?: string | null;
@@ -1807,6 +1850,7 @@ export interface ApiOperations {
         }>;
     }>;
     'GET /api/automation/{id}/steps/{stepId}/rerun-plan': Op<{ id: string | number; stepId: string | number }, {
+        layerKey?: string;
         mode?: 'only' | 'from';
         seedRunId: string;
         triggerStepId?: string;
@@ -1815,7 +1859,9 @@ export interface ApiOperations {
         allowLiveUpstream?: boolean;
         confirmSideEffects?: boolean;
         expectedRevision?: string;
+        layerKey?: string;
         mode?: 'only' | 'from' | 'upTo';
+        planToken?: string;
         respond?: 'created' | 'finished';
         seedRunId?: string | null;
         startRequestId?: string;
@@ -1922,6 +1968,7 @@ export interface ApiOperations {
     }>;
     'DELETE /api/automation/{id}/test-cases/{caseId}': Op<{ id: string | number; caseId: string | number }>;
     'POST /api/automation/{id}/transfer-owner': Op<{ id: string | number }, UndeclaredQuery, {
+        expectedRevision?: string;
         expectedSharesRevision?: string;
         userId: string;
     }>;
@@ -1950,6 +1997,10 @@ export interface ApiOperations {
         startRequestId?: string;
         triggerPayload?: Record<string, unknown> | Array<unknown>;
     }>;
+    'POST /api/automation/{id}/webhook/{slug}/test-address': Op<{ id: string | number; slug: string | number }, UndeclaredQuery, {
+        expectedRevision?: string;
+    }>;
+    'DELETE /api/automation/{id}/webhook/{slug}/test-address/{testId}': Op<{ id: string | number; slug: string | number; testId: string | number }>;
     'GET /api/automation/{id}/webhooks': Op<{ id: string | number }>;
     'GET /api/billing/offered-plans': Op;
     'GET /api/billing/public-plans': Op;
@@ -5078,6 +5129,21 @@ export interface ApiOperations {
         planHash: string;
         releaseId?: string | null;
         requestKey: string;
+    }>;
+    'GET /api/projects/{id}/stages/{stage}/identity': Op<{ id: string | number; stage: string | number }>;
+    'PUT /api/projects/{id}/stages/{stage}/identity': Op<{ id: string | number; stage: string | number }, UndeclaredQuery, {
+        policy: {
+            allowHttp: boolean;
+            allowWebhooks: boolean;
+            connectionIds: Array<string>;
+            enabled: boolean;
+        } | null;
+        settingsVersion: number;
+    }>;
+    'POST /api/projects/{id}/stages/{stage}/identity/transfer': Op<{ id: string | number; stage: string | number }, UndeclaredQuery, {
+        nextOwner: string;
+        ownerId: string;
+        versions: Record<string, number>;
     }>;
     'PATCH /api/projects/{id}/stages/{stage}/parts/{ref}': Op<{ id: string | number; stage: string | number; ref: string | number }, UndeclaredQuery, {
         active?: boolean;

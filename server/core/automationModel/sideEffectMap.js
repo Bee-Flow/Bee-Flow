@@ -44,7 +44,7 @@ const READ_ONLY = new Set([
     // listed here explicitly, not by accident.
     'notebook_read',
     'regex_list_rules', 'regex_test_pattern',
-    // Outlook / MS
+    'sharepoint_get_site', 'sharepoint_list_lists', 'sharepoint_list_items', 'sharepoint_get_item',
     'outlook_search', 'outlook_read', 'outlook_list_recent', 'outlook_read_many',
     'ms_calendar_list_events', 'ms_calendar_search_events', 'ms_calendar_get_event',
     'onedrive_search', 'onedrive_list', 'onedrive_list_files', 'onedrive_list_recent', 'onedrive_get_file',
@@ -179,7 +179,7 @@ const SIDE_EFFECTS = new Set([
     'gamma_create_presentation', 'gamma_create_from_template', 'gamma_revise_as_new',
     'linkedin_create_post',
     'github_create_repo',
-    // Outlook / MS
+    'sharepoint_create_item', 'sharepoint_update_item', 'sharepoint_delete_item',
     'outlook_compose', 'outlook_create_draft', 'gmail_reply_in_thread', 'outlook_reply_in_thread',
     'ms_calendar_create_event', 'ms_calendar_update_event', 'ms_calendar_delete_event',
     'onedrive_create_folder',

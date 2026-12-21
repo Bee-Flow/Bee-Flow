@@ -73,7 +73,18 @@ before(() => {
         directoryNames: async (orgId, ids) => ids.map(id => USERS[id])
             .filter(u => u && u.organizationId === orgId && !u.status)
             .map(u => ({ id: u.id, name: u.displayName || u.username || u.id })),
-        hasPermissionInOrg: async (id, perm) => perm === 'manage_automations' && id === 'adm',
+        hasPermissionInOrg: async (id, perm) => perm === 'manage_automations' && ['adm', 'newbie'].includes(id),
+        listDependencies: async (orgId, query) => {
+            calls.directory = { orgId, ...query };
+            return { rows: [{ id: 'owner' }], more: false };
+        },
+        inspectHandover: async (def, ctx) => {
+            (calls.checks ??= []).push({ def, ctx });
+            return { checks: [], callerConnections: false };
+        },
+        assertManagedWrite: async ({ projectId }) => {
+            if (projectId === 'managed') throw new (require('../../core/http/errors').HttpError)(409, 'managed_part', 'Managed');
+        },
         sharingGate: (req, res, next) => {
             calls.gate++;
             if (licensed) return next();
@@ -115,6 +126,57 @@ beforeEach(() => {
 });
 
 const call = (method, path, { as = 'owner', body } = {}) => api.call(method, path, { body, user: { id: as, organizationId: 'org1' } });
+
+test('dependency review requires current administration rights as well as manage_automations', async () => {
+    const path = '/_ownership/dependencies?ownerId=owner&page=2';
+    for (const as of ['newbie', 'ed', 'owner', 'outsider']) {
+        assert.equal((await call('GET', path, { as })).status, 403);
+    }
+    assert.equal(calls.directory, undefined);
+    const response = await call('GET', path, { as: 'adm' });
+    assert.equal(response.status, 200);
+    assert.deepEqual(calls.directory, { orgId: 'org1', ownerId: 'owner', page: 2 });
+    assert.equal((await call('GET', path + '&orgId=other', { as: 'adm' })).status, 400);
+});
+
+const check = (id = 'a1', who = 'ed', as = 'owner') =>
+    call('GET', `/_ownership/preflight?automationId=${id}&userId=${who}`, { as });
+
+test('preflight cannot reveal a connection to a reader or check an ineligible target', async () => {
+    for (const as of ['ed', 'vic', 'outsider']) assert.equal((await check('a1', 'ed', as)).status, 403);
+    for (const target of ['disabled', 'outsider', 'newbie', 'owner', 'vic']) assert.equal((await check('a1', target)).status, 400);
+    automations.a1.projectId = 'managed';
+    assert.equal((await check()).status, 409);
+    assert.equal((await call('POST', '/a1/transfer-owner', { body: { userId: 'ed' } })).status, 409);
+    assert.equal(calls.checks, undefined);
+    assert.equal(automations.a1.userId, 'owner');
+});
+
+test('preflight inspects the active copy and outstanding draft as the recipient, without changing either', async () => {
+    automations.a2.pendingChanges = 1;
+    automations.a2.definition = { trigger: { kind: 'manual' } };
+    const res = await check('a2', 'ed', 'adm');
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.reports.map(r => r.live), [true, false]);
+    assert.deepEqual(calls.checks.map(c => c.def.trigger.kind), ['app_event', 'manual']);
+    assert.deepEqual(calls.checks[0].ctx, { owner: 'ed', previousOwner: 'owner', orgId: 'org1', groups: [] });
+    assert.equal(automations.a2.userId, 'owner');
+    assert.deepEqual(calls.subs, []);
+    automations.a2.version = 3;
+    const stale = await call('POST', '/a2/transfer-owner', { body: { userId: 'ed', expectedRevision: res.body.revision } });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.code, 'automation_changed');
+    assert.equal(automations.a2.userId, 'owner');
+});
+
+test('an unchanged draft transfers after a read-only check', async () => {
+    const res = await check();
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.reports, [{ live: false, checks: [], callerConnections: false }]);
+    const moved = await call('POST', '/a1/transfer-owner', { body: { userId: 'ed', expectedRevision: res.body.revision } });
+    assert.equal(moved.status, 200);
+    assert.equal(automations.a1.userId, 'ed');
+});
 
 test('GET /:id/shares: the owner, the list with names and counts, who steps run as', async () => {
     const res = await call('GET', '/a1/shares');

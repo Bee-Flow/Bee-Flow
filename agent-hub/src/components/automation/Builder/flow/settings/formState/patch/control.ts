@@ -4,9 +4,11 @@
  */
 import { sanitizeFieldMap, sanitizeInputs } from '../bindings';
 import { clamp } from '../primitives';
+import { patchParallel, patchWebhookResponse, patchWait } from '../executionFields';
 import type { TypePatcher } from '../types';
 
 export const controlPatchers: Record<string, TypePatcher> = {
+    parallel: patchParallel,
     loop: (patch, step, draft) => {
         patch.overRef = draft.overRef || '';
         // Never persist '' — the inspector displays 'item' as the effective
@@ -26,7 +28,8 @@ export const controlPatchers: Record<string, TypePatcher> = {
     layer_output: (patch, step, draft) => {
         patch.fields = sanitizeFieldMap(draft.fields || {});
     },
-    wait: (patch, step, draft) => { patch.seconds = clamp(Number(draft.seconds) || 1, 1, 86400); },
+    webhook_response: patchWebhookResponse,
+    wait: patchWait,
     stop_error: (patch, step, draft) => { patch.message = draft.message || ''; },
     return_to_app: (patch, step, draft) => {
         // An empty field means "don't do this", and that is `null` — not an

@@ -6,6 +6,8 @@
  */
 
 export default {
+    "automation_import.one_carried": "1 step converted",
+    "automation_import.one_warning": "1 thing to check",
     "automation_import.menu_entry": "Import from Windmill",
     "automation_import.title": "Import from Windmill",
     "automation_import.upgrade_title": "Importing from Windmill is part of the Enterprise plan",

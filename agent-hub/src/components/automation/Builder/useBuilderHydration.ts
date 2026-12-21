@@ -18,6 +18,7 @@ export interface AutomationRow {
     builderSession?: BuilderSnapshot | null;
     definitionRedacted?: boolean;
     version?: number;
+    liveVersion?: number | null;
     title?: string;
     definition?: FlowDefinition | null;
     isActive?: boolean;

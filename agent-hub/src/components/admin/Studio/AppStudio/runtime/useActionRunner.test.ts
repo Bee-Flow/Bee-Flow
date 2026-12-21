@@ -82,6 +82,22 @@ describe('useActionRunner', () => {
         expect(onNavigate).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ['awaiting_callback', 'external service'],
+        ['awaiting_time', 'scheduled time'],
+    ])('holds completion effects for a saved wait in %s', async (status, hint) => {
+        const handle = { runId: 'saved', status, output: null };
+        asMock(authFetch).mockResolvedValue(resp(200, handle));
+        const onNavigate = vi.fn();
+        const { result } = renderHook(() => useActionRunner('app1', actionDef(), { onNavigate }));
+        await act(async () => { await result.current.runAction('act_run'); });
+        expect(toast.info).toHaveBeenCalledWith(expect.stringContaining(hint));
+        expect(toast.error).not.toHaveBeenCalled();
+        expect(toast.success).not.toHaveBeenCalled();
+        expect(onNavigate).not.toHaveBeenCalled();
+        expect(result.current.actionState.act_run.result).toEqual(handle);
+    });
+
     it('a genuine failure DOES fire the onError toast', async () => {
         asMock(authFetch).mockResolvedValue(resp(500, { error: 'boom' }));
         const onNavigate = vi.fn();

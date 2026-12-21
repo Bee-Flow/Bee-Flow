@@ -9,6 +9,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
+import { savedWaitTarget } from '@/shared/runs/runPhase';
+
 import {
     cancelRun,
     decideFirstRun,
@@ -21,7 +23,7 @@ import {
 import { automationKeys } from '../api/keys';
 import { withSchedule } from '../model/definition';
 import { isSettledRunEvent } from '../model/runEvents';
-import type { Automation, AutomationRun, RunDecisionResult, RunEvent, RunTriggerResult } from '../model/types';
+import type { ActiveRun, Automation, AutomationRun, RunDecisionResult, RunEvent, RunTriggerResult } from '../model/types';
 
 /** Screen-side reactions, run after the mutation's own invalidation. */
 export interface MutationHandlers<TData, TVars = void> {
@@ -156,11 +158,19 @@ export function useSaveSchedule(
 // ── Runs ────────────────────────────────────────────────────────────
 
 /** Ask a run to stop; `refresh` is the screen's refresher from above. */
-export function useCancelRun(refresh: () => void, handlers: MutationHandlers<AutomationRun | null, string> = {}) {
+export function useCancelRun(
+    refresh: () => void,
+    handlers: MutationHandlers<AutomationRun | null, string> = {},
+) {
     return useMutation({
-        mutationFn: (runId: string) => cancelRun(runId),
-        onSuccess: (run, runId) => {
+        mutationFn: (run: AutomationRun | ActiveRun | string) => {
+            if (typeof run === 'string') return cancelRun(run);
+            const view = 'runId' in run ? { id: run.runId, status: run.status } : run;
+            return cancelRun(view.id, savedWaitTarget(view));
+        },
+        onSuccess: (run, target) => {
             refresh();
+            const runId = typeof target === 'string' ? target : 'runId' in target ? target.runId : target.id;
             handlers.onSuccess?.(run, runId);
         },
         onError: handlers.onError,

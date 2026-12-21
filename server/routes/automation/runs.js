@@ -23,7 +23,7 @@ const automationAccess = makeAutomationAccess({ store: automationStore });
 const { startCapped, pendingRunBody } = require('../../core/automationRunner/startCapped.mts');
 const { assertStartAccess, sampleTriggerPayload, eventIsFor } = require('../../usecases/automation/runStart.mts');
 const { runStartId } = require('../../shared/automation/runStartId.mts');
-const { RunStartQuery, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody } = require('./runSchemas');
+const { RunStartQuery, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, TrendsQuery, StreamQuery, SchedulePreviewBody } = require('./runSchemas');
 const { runDry } = require('./runDry');
 const { envInt } = require('../../utils/envNumber.mts');
 
@@ -180,12 +180,13 @@ router.post('/:id/steps/:stepId/run', runTriggerLimiter, validate({ body: Partia
     if (entered.error) return res.status(400).json({ error: entered.error });
     const partial = {
         mode: req.body.mode,
+        layerKey: req.body.layerKey,
         triggerKind: 'manual_step',
         triggerPayload: req.body.triggerPayload || null,
-        rootStepId: entered.rootStepId,
+        rootStepId: req.body.triggerStepId || entered.rootStepId,
         startedByUserId: userId, startRequestId: req.body.startRequestId,
-        // Re-run from a chosen run (see the doc above); all three are inert
-        // without seedRunId.
+        // Consent is bound to the current plan, including for unseeded runs.
+        planToken: req.body.planToken,
         seedRunId: req.body.seedRunId || null,
         allowLiveUpstream: req.body.allowLiveUpstream === true,
         confirmSideEffects: req.body.confirmSideEffects === true,
@@ -199,7 +200,12 @@ router.post('/:id/steps/:stepId/run', runTriggerLimiter, validate({ body: Partia
     if (outcome.kind === 'pending') return res.status(202).json(pendingRunBody(outcome.runId));
     const run = outcome.run;
     const steps = await automationStore.getRunSteps(run.id);
-    const stepRecord = steps.find(s => s.stepId === req.params.stepId) || null;
+    // Keep every attempt in history, but expose the final result for this
+    // exact (possibly namespaced) step even when timestamps tie.
+    const stepRecord = steps.reduce((latest, row) => {
+        if (row.stepId !== req.params.stepId) return latest;
+        return !latest || (row.attempts ?? 1) >= (latest.attempts ?? 1) ? row : latest;
+    }, null);
     // The plan describes this response, not the run: it leaves the run row.
     const { rerunPlan, ...runRow } = run;
     res.json(rerunPlan ? { run: runRow, steps, stepRecord, rerunPlan } : { run, steps, stepRecord });
@@ -226,7 +232,8 @@ router.get('/:id/steps/:stepId/rerun-plan', validate({ query: RerunPlanQuery }),
     // A step the definition does not hold is runPartial's own 404 (step_not_found).
     const rerunPlan = await runner.planPartialRun(a, req.params.stepId, {
         mode: req.query.mode,
-        rootStepId: entered.rootStepId,
+        layerKey: req.query.layerKey,
+        rootStepId: req.query.triggerStepId || entered.rootStepId,
         startedByUserId: req.session.user.id,
         seedRunId: req.query.seedRunId,
     });
@@ -369,6 +376,12 @@ router.get('/_runs/recent', validate({ query: RunsQuery }), async (req, res) => 
     res.json({ runs: await runRows.decorate(runs, { viewerId: userId, canStartFor: (id) => automationAccess.canStartById(id, userId, req.session) }), nextCursor });
 });
 
+/** Aggregate metadata for the same personal scope as the run log. */
+router.get('/_runs/trends', validate({ query: TrendsQuery }), async (req, res) => {
+    const scope = { user: { userId: req.session.user.id } };
+    res.json(await automationStore.getRunTrends(scope, req.query));
+});
+
 /**
  * §9 Activity dashboard — facet counts for the filter chips.
  *
@@ -389,36 +402,16 @@ router.get('/_runs/facets', validate({ query: FacetsQuery }), async (req, res) =
     res.json({ facets, rangeHours: range });
 });
 
-/* ─────────────────────────────────────────────────────────────────────────
- * THE ORGANISATION-WIDE RUN LOG (Track H2) — its own endpoints, its own check.
+/**
+ * Studio → Runs & log defaults to personal runs. Each organisation route
+ * (list, trends and facets) checks access again before reading any data.
+ * Resolve both membership and manage_automations from the account and
+ * live permission resolver. A session can outlive a demotion or move.
  *
- * Studio → Runs & log defaults to "my runs" (the two routes above). Switching
- * it to "the organisation" lands here, and here is the ONLY place in this file
- * where a caller can see a run they did not start.
- *
- * Three rules, and each of them is a mistake this codebase has made before:
- *
- *  1. THE PERMISSION IS CHECKED, NOT INFERRED. `manage_automations`
- *     (auth/permissions.js) resolved through hasPermissionInOrg, which reads the
- *     user's real groups and roles — not `req.session.user.orgRole`, which a
- *     stale session can still carry after a demotion.
- *
- *  2. A REFUSAL IS A 403, NEVER A NARROWING. Answering a caller who asked for
- *     the organisation with their own runs instead would show a plausible,
- *     smaller list and say nothing — an admin whose permission was removed
- *     would go on reading a "complete" log that had quietly become personal.
- *     Same reasoning as GET /approvals?scope=org.
- *
- *  3. NO ORGANISATION IS A REFUSAL TOO. On a personal install `orgId` is null,
- *     and a scope built from it would either match nothing or — far worse —
- *     match every org-less row on a shared instance, putting all of those
- *     users in one bucket. stores/automationStore/forms.js draws the same
- *     line for the same reason, and buildRunFilterWhere refuses a null org
- *     independently, so this is the second of two locks and not the only one.
- *
- * The org id comes from the users table, not the session: a person moved to
- * another organisation must not keep reading their old one's runs until they
- * log out.
+ * Always refuse a missing organisation or permission. Silently falling
+ * back to personal data would pass off an incomplete list as the whole
+ * log. A null organisation could even match other personal accounts.
+ * buildRunFilterWhere rejects it independently.
  */
 async function resolveOrgRunViewer(req) {
     const userId = req.session?.user?.id || null;
@@ -473,6 +466,14 @@ router.get('/_runs/org', validate({ query: RunsQuery }), async (req, res) => {
         viewerUserId: viewer.userId,
     });
     res.json({ runs: await runRows.decorate(runs, { withStarter: false, withApprovals: false, viewerId: viewer.userId }), nextCursor, scope: 'org' });
+});
+
+/** Refuse an unavailable organisation scope before reading any statistics. */
+router.get('/_runs/org/trends', validate({ query: TrendsQuery }), async (req, res) => {
+    const viewer = await resolveOrgRunViewer(req);
+    const refusal = refuseOrgScope(viewer);
+    if (refusal) return res.status(refusal.status).json({ error: refusal.error });
+    res.json(await automationStore.getRunTrends({ org: { orgId: viewer.orgId } }, req.query));
 });
 
 /**

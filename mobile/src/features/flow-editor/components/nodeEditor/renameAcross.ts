@@ -6,9 +6,8 @@
  * or undefined when nothing could be renamed (edits are locked, a bad name).
  */
 
+import { renameFormField } from '@/features/flow-editor/bindings/renameField';
 import type { DraftStore } from '@/features/flow-editor/state';
-
-import { renameFormField } from '../editors/shared/renameField';
 
 export function renameAcross(store: DraftStore, base: string, from: string, to: string): number | undefined {
     let moved: number | undefined;

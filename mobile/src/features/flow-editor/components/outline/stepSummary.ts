@@ -102,17 +102,20 @@ function loopSummary(step: Step, ctx: SummaryContext): Summary {
 }
 
 /** ParallelNode's parallelSummary: the first RUNNING step of each branch, by name. */
-function parallelSummary(step: Step): Summary {
+function parallelSummary(step: Step, { t }: SummaryContext): Summary {
     const branches = Array.isArray(step.branches) ? step.branches : [];
-    if (branches.length === 0) return { muted: 'no branches yet — nothing runs here' };
+    if (branches.length === 0) return { muted: t('automation_canvas.branches_none', 'no branches yet — nothing runs here') };
     const names = branches.map((branch) => {
         const head = Array.isArray(branch) ? (branch as Step[]).find((s) => s && s.type !== 'note') : null;
-        if (!head) return 'empty';
-        return str(head.label).trim() || nodeDefaultLabel(str(head.type)) || 'step';
+        if (!head) return t('automation_canvas.empty', 'empty');
+        return str(head.label).trim() || nodeDefaultLabel(str(head.type), t) || t('automation_canvas.step', 'step');
     });
     const shown = names.slice(0, 3);
     const rest = names.length - shown.length;
-    return `${[...shown, ...(rest > 0 ? [`+${rest}`] : [])].join(' · ')} — all at the same time`;
+    const held = [...shown, ...(rest > 0 ? [`+${rest}`] : [])].join(' · ');
+    return step.joinMode === 'firstSuccess'
+        ? t('automation_parallel.first_summary', '{names} — first accepted response', { names: held })
+        : t('automation_canvas.together', '{names} — all at the same time', { names: held });
 }
 
 function privacySummary(step: Step, ctx: SummaryContext, emptyText: string, extra: string[] = []): Summary {
@@ -165,6 +168,11 @@ function httpSummary(step: Step): Summary {
     return step.url ? `${method} ${str(step.url)}` : { muted: `${method} · no URL set` };
 }
 
+function webhookResponseSummary(step: Step): Summary {
+    const status = Number(step.replyStatus) || 200;
+    return status === 204 ? '204' : [status, step.replyCode].filter(Boolean).join(' · ');
+}
+
 function fieldNames(step: Step): Summary {
     const fields = Array.isArray(step.fields) ? (step.fields as { name?: string }[]).filter((f) => f && f.name).map((f) => f.name as string) : [];
     return fields.length === 0 ? { muted: 'no fields' } : `${plural(fields.length, 'field')}: ${listed(fields)}`;
@@ -200,6 +208,7 @@ const SUMMARIES: Record<string, Summariser> = {
     notification: (s, ctx) => readableText(s.body, labels(ctx)) || { muted: 'no message yet' },
     code: codeSummary,
     http_request: httpSummary,
+    webhook_response: webhookResponseSummary,
     stop_error: (s) => str(s.message) || { muted: 'no message' },
     return_to_app: returnToAppSummary,
     guard: guardSummary,

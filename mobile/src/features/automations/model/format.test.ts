@@ -183,7 +183,7 @@ describe('statusLabel', () => {
 
 describe('isLiveStatus', () => {
     it('is true only while a run can still move', () => {
-        for (const status of ['running', 'queued', 'awaiting_approval', 'awaiting_form']) {
+        for (const status of ['running', 'queued', 'awaiting_approval', 'awaiting_form', 'awaiting_time', 'awaiting_callback']) {
             expect(isLiveStatus(status)).toBe(true);
         }
         for (const status of ['success', 'error', 'cancelled', 'paused', 'skipped', 'idle']) {
@@ -196,6 +196,7 @@ describe('the skip matrix', () => {
     const EXPECTED: Record<string, SkipGroup> = {
         disabled: 'configured',
         note: 'configured',
+        parallel_answered: 'configured',
         arrayref_unresolved: 'no_work',
         overref_unresolved: 'no_work',
         aggregate_field_absent: 'no_work',

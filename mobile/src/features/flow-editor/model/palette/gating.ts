@@ -2,9 +2,8 @@
  * What the step picker may offer where — the gating half of the web builder's
  * flow/stepPalette.js, pinned by palette.lockstep.test.ts.
  *
- *   - Filtered: inside a flowlet or a loop body, the three kinds the
- *     validator refuses there (a pause cannot resume inside a sub-graph, and
- *     "back to the app" ends a run a sub-graph is not the end of).
+ *   - Filtered: steps that need the main flow to resume or respond to a caller
+ *     are unavailable in flowlets, loop bodies and parallel branches.
  *   - Disabled with a reason: a form step without a form trigger; a Code step
  *     the server says would be refused. Shown, not hidden, so the capability
  *     and the rule behind it stay discoverable (BFSF-348).
@@ -13,10 +12,15 @@
 import { nodeDefaultLabel, nodeDesc, nodeLabel } from '../nodeDefs';
 import type { Translate } from '../types';
 import { CODE_ITEM } from './items';
-import type { PaletteCatalog, PaletteItem } from './types';
+import type { PaletteCatalog, PaletteItem, PaletteScope } from './types';
 
 /** The palette mirror of the validator's nested-scope rules. */
-export const NOT_INSIDE_A_LAYER: ReadonlySet<string> = new Set(['approval', 'form_page', 'return_to_app']);
+export const NOT_INSIDE_A_LAYER: ReadonlySet<string> = new Set(['approval', 'form_page', 'return_to_app', 'webhook_response']);
+
+/** An extra trigger belongs at the automation root, never on a connection. */
+export function canOfferTriggers({ mode, inLayer, isBlockRoot }: PaletteScope): boolean {
+    return mode !== 'insert' && !inLayer && !isBlockRoot;
+}
 
 const NEEDS_FORM_TRIGGER: ReadonlySet<string> = new Set(['form_page']);
 export const NEEDS_FORM_TRIGGER_REASON = 'Form steps run on the automation\'s own form link — switch the trigger to "Form" to use this.';

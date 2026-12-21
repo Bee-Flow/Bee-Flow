@@ -35,6 +35,17 @@ async function draw(last: RunEvent | null, onStop = jest.fn()) {
 }
 
 describe('LiveRunCard', () => {
+    it('keeps a callback pause separate from a running step and stops the leg on screen', async () => {
+        const stop = jest.fn();
+        const active = { ...RUN, status: 'awaiting_callback' };
+        const last = stream({ type: 'step.finished', runId: 'r1', stepId: 'act_4d4307a' });
+        await renderWithProviders(<LiveRunCard run={active} stream={last} definition={DEF} onStop={stop} />);
+        expect(screen.getByText('Waiting for an external callback')).toBeTruthy();
+        expect(screen.queryByText(/^Now: /)).toBeNull();
+        await fireEvent.press(screen.getByText('Stop'));
+        expect(stop).toHaveBeenCalledWith(active);
+    });
+
     it('names the step the run is at, never its id', async () => {
         await draw({ type: 'step.started', runId: 'r1', stepId: 'act_4d4307a', stepType: 'integration_action' });
         expect(screen.getByText(/^Now: Send the invoice · started /)).toBeTruthy();

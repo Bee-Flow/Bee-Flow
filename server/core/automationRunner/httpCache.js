@@ -104,6 +104,7 @@ const { envFlagOn, resolveCachePolicy, resolveCachePolicyFresh } = require('./in
 const log = require('../../telemetry/log');
 const { toolIdentity, stepKeyIdentity } = require('./toolIdentity');
 const { fallback, bestEffort } = require('../../utils/bestEffort');
+const { cacheTableId } = require('../automationModel/httpOptions.mts');
 
 /**
  * EVERY method may be cached. This is a deliberate product decision taken by the
@@ -311,8 +312,7 @@ function validatorsOf(out) {
  */
 function readCacheInto(step) {
     const c = step && step.cacheInto;
-    if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
-    const datatableId = typeof c.datatableId === 'string' ? c.datatableId.trim() : '';
+    const datatableId = cacheTableId(c);
     if (!datatableId) return null;
     const n = Math.floor(Number(c.maxAgeDays));
     return {

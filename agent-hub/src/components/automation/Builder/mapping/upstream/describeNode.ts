@@ -14,7 +14,7 @@ import {
     describeIntegration, describeHttpRequest, describeCode, describeNotification,
     describeGuard, describeTokenize, describeUntokenize,
 } from './actionSteps';
-import { describeLoop, describeLoopItem } from './loops';
+import { describeLoop, describeLoopItem, describeParallel } from './loops';
 import {
     describeCondition, describeSwitch, describeWait, describeApproval, describeCallLayer,
 } from './controlFlowSteps';
@@ -45,6 +45,7 @@ export function describeNode(node: UpstreamNode | null | undefined, definition: 
         return describeAiStep(node);
     }
     if (node.type === 'data_extraction') return describeDataExtraction(node);
+    if (node.type === 'parallel') return describeParallel(node, toolToOutput, definition, sampleRoot);
     if (node.type === 'loop') {
         return describeLoop(node, toolToOutput, definition, sampleRoot);
     }

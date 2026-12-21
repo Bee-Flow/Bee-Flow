@@ -34,6 +34,9 @@ const { normalizeNotificationSettings } = require('../core/automationModel/notif
 const { resolveDigestRecipientIds } = require('../core/automationModel/notificationRecipients');
 const { bundleMessage, composeDigest, talkText } = require('../core/automationModel/notificationMessages');
 const { fallback } = require('../utils/bestEffort');
+const { isStagePrincipal } = require('../shared/stagePrincipal.mts');
+const { stageNotice, localBell, sameStageTarget } = require('../core/automationModel/stageNotice.mts');
+const { currentBundle, digestGroups, stageDigest } = require('./stageDigest');
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -47,6 +50,7 @@ const EVENT_RETENTION_DAYS = 30;
  *   automation: Awaited<ReturnType<DigestDeps['events']['listDigestAutomations']>>[number],
  *   settings: ReturnType<typeof normalizeNotificationSettings>,
  *   slot: number,
+ *   stageTarget: import('../core/automationModel/stageNotice.mts').StageTarget|null,
  * }} DigestEntry
  */
 
@@ -55,6 +59,8 @@ function defaultDeps() {
     return {
         events: require('../stores/automationStore/notificationEvents'),
         getAutomation: (/** @type {string} */ id) => require('../stores/automationStore').getAutomation(id),
+        getStageTarget: (/** @type {Parameters<typeof import('../stores/solutionStageStore').notificationTargetFor>[0]} */ a) =>
+            require('../stores/solutionStageStore').notificationTargetFor(a),
         listUsers: () => require('../stores/userStore').getAllUsers(),
         getUser: (/** @type {string} */ id) => require('../stores/userStore').getUser(id),
         deliverBell: (/** @type {Parameters<typeof runNotifications.deliverBell>[0]} */ o) => runNotifications.deliverBell(o),
@@ -117,6 +123,25 @@ function ncCache(deps) {
 }
 
 /**
+ * An owner's digest covers held messages too. Never reuse subscriptions
+ * across a controller change within this pass.
+ * @param {DigestDeps} deps
+ * @param {{a: NonNullable<Awaited<ReturnType<DigestDeps['getAutomation']>>>,
+ *   settings: DigestEntry['settings'], digestIds?: Set<string>}} entry
+ * @param {string} recipient
+ * @param {DigestEntry['stageTarget']} stageTarget
+ */
+async function inDigest(deps, entry, recipient, stageTarget) {
+    if (!entry.settings.digest.enabled || recipient.startsWith('talk:')) return false;
+    if (!entry.digestIds || stageTarget) {
+        entry.digestIds = new Set(await resolveDigestRecipientIds(entry.settings, {
+            automation: entry.a, orgId: entry.a.organizationId || null, stageTarget,
+        }, { listUsers: () => deps.listUsers() }).catch(e => fallback('jobs/automationDigest:inDigest', e, [])));
+    }
+    return entry.digestIds.has(recipient);
+}
+
+/**
  * Send "n more" for every group of held messages whose recipient is under
  * the cap again. Returns how many bundle messages went out.
  * @param {DigestDeps} deps
@@ -127,27 +152,24 @@ async function flushBundles(deps, now, nc) {
     const groups = await deps.events.listPendingBundles({ limit: 200 });
     let sent = 0;
     const settingsCache = new Map();
-    for (const g of groups) {
+    for (const group of groups) {
         try {
-            if (!settingsCache.has(g.automationId)) {
-                const a = await Promise.resolve(deps.getAutomation(g.automationId)).catch((e) => fallback('jobs/automationDigest:flushBundles', e, null));
-                settingsCache.set(g.automationId, a ? { a, settings: normalizeNotificationSettings(a.definition?.notificationSettings) } : null);
+            if (!settingsCache.has(group.automationId)) {
+                const a = await Promise.resolve(deps.getAutomation(group.automationId)).catch((e) => fallback('jobs/automationDigest:flushBundles', e, null));
+                settingsCache.set(group.automationId, a ? { a, settings: normalizeNotificationSettings(a.definition?.notificationSettings) } : null);
             }
-            const entry = settingsCache.get(g.automationId);
-            if (!entry) {                          // trashed or gone: nothing to report
-                await deps.events.markEventsReported(g.ids, new Date(now));
+            const entry = settingsCache.get(group.automationId);
+            const ev = entry?.settings[group.event];
+            const delivery = entry && await currentBundle(deps, entry.a, ev, group);
+            if (!delivery) {
+                await deps.events.markEventsReported(group.ids, new Date(now));
                 continue;
             }
-            const { a, settings } = entry;
-            const ev = settings[g.event];
-            // The daily summary will report them, when this person gets one.
-            if (settings.digest.enabled && !g.recipient.startsWith('talk:')) {
-                if (!entry.digestIds) {
-                    entry.digestIds = new Set(await resolveDigestRecipientIds(settings, {
-                        automation: a, orgId: a.organizationId || null,
-                    }, { listUsers: () => deps.listUsers() }).catch((e) => fallback('jobs/automationDigest:flushBundles#2', e, [])));
-                }
-                if (entry.digestIds.has(g.recipient)) continue;
+            const { bundle: g, stageTarget } = delivery;
+            const { a } = entry;
+            if (await inDigest(deps, entry, g.recipient, stageTarget)) {
+                if (group.recipient !== g.recipient) await deps.events.markEventsReported(g.ids, new Date(now));
+                continue;
             }
             const cap = ev?.throttle?.maxPerHour ?? null;
             if (cap != null) {
@@ -157,8 +179,9 @@ async function flushBundles(deps, now, nc) {
                 if (recent >= cap) continue;       // the hour is not over yet
             }
 
-            const msg = bundleMessage({ event: g.event, title: a.title, count: g.count });
-            const link = `${deps.appPaths.automationPath(a.id)}?view=runs`;
+            const notice = stageTarget && stageNotice(stageTarget, g.event);
+            const msg = notice ? notice.short : bundleMessage({ event: g.event, title: a.title, count: g.count });
+            const link = notice ? notice.link : `${deps.appPaths.automationPath(a.id)}?view=runs`;
             const url = deps.absoluteUrl(link);
             const createdAt = new Date(now);
             const rows = [];
@@ -168,7 +191,7 @@ async function flushBundles(deps, now, nc) {
                     if (channel === 'bell') {
                         const r = await deps.deliverBell({
                             userId: g.recipient, event: g.event, urgency: ev?.urgency || 'normal',
-                            title: msg.text, message: '', link, short: msg.text, url, nc: nc(a.userId),
+                            title: msg.text, message: '', link, short: msg.text, url, nc: notice ? localBell : nc(a.userId),
                         });
                         ok = !!r?.ok;
                     } else if (channel === 'email') {
@@ -193,7 +216,7 @@ async function flushBundles(deps, now, nc) {
             await deps.events.markEventsReported(g.ids, createdAt);
             sent += 1;
         } catch (e) {
-            log.warn(`[automationDigest] bundle for ${g.automationId}/${g.event} failed: ${e.message}`);
+            log.warn(`[automationDigest] bundle for ${group.automationId}/${group.event} failed: ${e.message}`);
         }
     }
     return sent;
@@ -225,10 +248,12 @@ async function dueDigests(deps, now) {
             const owner = await Promise.resolve(deps.getUser(a.userId)).catch((e) => fallback('jobs/automationDigest:dueDigests', e, null));
             orgId = owner?.organizationId || null;
         }
-        const ids = await resolveDigestRecipientIds(settings, { automation: a, orgId }, { listUsers });
+        const stageTarget = isStagePrincipal(a.userId)
+            ? await deps.getStageTarget(a).catch(e => fallback('jobs/automationDigest:stageTarget', e, null)) : null;
+        const ids = await resolveDigestRecipientIds(settings, { automation: a, orgId, stageTarget }, { listUsers });
         for (const id of ids) {
             if (!byRecipient.has(id)) byRecipient.set(id, []);
-            byRecipient.get(id)?.push({ automation: a, settings, slot }); // set on the line above
+            byRecipient.get(id)?.push({ automation: a, settings, slot, stageTarget }); // set on the line above
         }
     }
     return byRecipient;
@@ -260,26 +285,28 @@ async function sendDigest(deps, now, nc, recipient, entries) {
         heldBy.set(id, (heldBy.get(id) || 0) + 1);
     }
 
-    const digest = composeDigest({
-        items: entries.map(e => ({
-            automationId: e.automation.id,
-            title: e.automation.title,
-            ...(stats.get(e.automation.id) || { runs: 0, failures: 0, waiting: 0 }),
-            held: heldBy.get(e.automation.id) || 0,
-        })),
-        link: '/app/studio/automations',
-    });
+    const target = entries[0].stageTarget;
+    const items = entries.map(e => ({
+        automationId: e.automation.id,
+        title: e.automation.title,
+        ...(stats.get(e.automation.id) || { runs: 0, failures: 0, waiting: 0 }),
+        held: heldBy.get(e.automation.id) || 0,
+    }));
+    const digest = target ? stageDigest(target, items) : composeDigest({ items, link: '/app/studio/automations' });
     const createdAt = new Date(now);
     const rows = [];
     if (digest) {
         const url = deps.absoluteUrl(/** @type {string} */ (digest.link)); // the link handed in above
         const first = entries[0].automation;
+        // A transfer can happen while statistics are collected. Leave the
+        // slot open for the next pass under the new controller.
+        if (target && !sameStageTarget(target, await deps.getStageTarget(first))) return false;
         let bellOk = false;
         try {
             const r = await deps.deliverBell({
                 userId: recipient, event: 'digest', urgency: 'silent',
                 title: digest.shortText, message: digest.text, link: digest.link,
-                short: digest.shortText, url, nc: nc(first.userId),
+                short: digest.shortText, url, nc: target ? localBell : nc(first.userId),
             });
             bellOk = !!r?.ok;
         } catch (e) { log.warn(`[automationDigest] bell failed for ${recipient}: ${e.message}`); }
@@ -287,7 +314,8 @@ async function sendDigest(deps, now, nc, recipient, entries) {
         try {
             const r = await deps.sendDigestEmail({
                 userId: recipient, subject: digest.subject,
-                text: `${digest.text}${url ? `\n\n${url}` : ''}\n\nYour daily summary from Bee Flow. Switch it off in an automation's Settings, under Notifications.`,
+                text: target ? `${digest.text}\n\n${url}` :
+                    `${digest.text}${url ? `\n\n${url}` : ''}\n\nYour daily summary from Bee Flow. Switch it off in an automation's Settings, under Notifications.`,
             });
             mailOk = !!r?.sent;
         } catch (e) { log.warn(`[automationDigest] e-mail failed for ${recipient}: ${e.message}`); }
@@ -317,7 +345,7 @@ async function digestPass(deps = defaultDeps(), now = Date.now()) {
     catch (e) { log.warn(`[automationDigest] bundle pass failed: ${e.message}`); }
     try {
         const due = await dueDigests(deps, now);
-        for (const [recipient, entries] of due) {
+        for (const [recipient, entries] of digestGroups(due)) {
             try { if (await sendDigest(deps, now, nc, recipient, entries)) out.digests += 1; }
             catch (e) { log.warn(`[automationDigest] summary for ${recipient} failed: ${e.message}`); }
         }

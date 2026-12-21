@@ -1,5 +1,7 @@
 {
   "translations": {
+    "run_status.awaiting_time": "Wacht tot de gekozen tijd",
+    "run_status.awaiting_callback": "Wacht op een externe terugmelding",
     "run_status.partial": "Onvolledig"
   },
   "sameAsEnglish": []

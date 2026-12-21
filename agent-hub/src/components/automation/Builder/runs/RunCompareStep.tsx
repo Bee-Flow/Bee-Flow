@@ -74,7 +74,13 @@ function StepDetail({ step }: { step: StepCompare }) {
                     {t('automation_run_checks.step.status_line', 'Run A: {a}. Run B: {b}.', { a: step.a.status ?? '-', b: step.b.status ?? '-' })}
                 </p>
             )}
-            {step.verdict === 'not_comparable' && <p className="text-[var(--text-secondary)]">{notComparableHint(t)}</p>}
+            {step.verdict === 'not_comparable' && (
+                <p className="text-[var(--text-secondary)]">
+                    {step.missingRecording
+                        ? t('automation_run_checks.step.missing_recording', 'At least one preview had no saved response for this step. You can’t tell from this comparison whether it will succeed live.')
+                        : notComparableHint(t)}
+                </p>
+            )}
             {step.changes.length > 0 && <ChangesTable changes={step.changes} truncated={step.changesTruncated} />}
             <RunCompareFiles files={step.files} />
         </div>

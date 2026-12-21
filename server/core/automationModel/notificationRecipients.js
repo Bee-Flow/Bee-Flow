@@ -3,7 +3,8 @@
  * Who an automation notification goes to: the recipients of one event's settings
  * (automation/notificationDefaults.js) as Bee Flow user ids.
  *
- *   owner     the automation's owner (steps run as them; owner decision 4)
+ *   owner     the automation owner. A stage execution identity has no inbox,
+ *             so only the verified current controller can take that place.
  *   approver  whoever the approval asks: the caller hands in the resolved
  *             ids (approvalLifecycle.approvalNotificationTargets). With no
  *             approval in hand (a first-run confirmation, or an error event
@@ -23,6 +24,8 @@
  */
 
 'use strict';
+
+const { isStagePrincipal } = require('../../shared/stagePrincipal.mts');
 
 /** Hard cap on one message's fan-out, whatever the groups hold. */
 const MAX_RECIPIENT_IDS = 50;
@@ -45,11 +48,15 @@ function isActive(user) {
 
 /**
  * @param {{ recipients?: Array<{ type: string, id?: string }> }} eventSettings
- * @param {{ automation: { userId: string }, orgId?: string|null, approverIds?: string[]|null }} ctx
+ * @param {{ automation: { userId: string }, orgId?: string|null, approverIds?: string[]|null,
+ *           stageTarget?: import('./stageNotice.mts').StageTarget|null }} ctx
  * @param {{ listUsers?: () => Promise<Array<{ id: string, organizationId?: string, groups?: any, status?: string }>> }} [deps]
  * @returns {Promise<string[]>} distinct user ids, in recipient order, capped
  */
-async function resolveRecipientIds(eventSettings, { automation, orgId = null, approverIds = null }, deps = {}) {
+async function resolveRecipientIds(eventSettings, { automation, orgId = null, approverIds = null, stageTarget = null }, deps = {}) {
+    const stage = isStagePrincipal(automation?.userId);
+    if (stage && (!orgId || !stageTarget)) return [];
+    const owner = stage ? stageTarget?.controllerId : automation?.userId;
     /** @type {string[]} */
     const out = [];
     const seen = new Set();
@@ -57,7 +64,7 @@ async function resolveRecipientIds(eventSettings, { automation, orgId = null, ap
      * @param {string | undefined} id
      */
     const add = (id) => {
-        if (!id || seen.has(String(id)) || out.length >= MAX_RECIPIENT_IDS) return;
+        if (!id || isStagePrincipal(id) || seen.has(String(id)) || out.length >= MAX_RECIPIENT_IDS) return;
         seen.add(String(id));
         out.push(String(id));
     };
@@ -73,12 +80,12 @@ async function resolveRecipientIds(eventSettings, { automation, orgId = null, ap
 
     for (const r of recipients) {
         if (!r || typeof r !== 'object') continue;
-        if (r.type === 'owner') add(automation?.userId);
+        if (r.type === 'owner') add(owner);
         else if (r.type === 'approver') {
-            if (Array.isArray(approverIds) && approverIds.length) approverIds.forEach(add);
-            else add(automation?.userId);
+            if (!stage && Array.isArray(approverIds) && approverIds.length) approverIds.forEach(add);
+            else add(owner);
         } else if (r.type === 'user') {
-            if (r.id === automation?.userId) add(r.id);
+            if (r.id === owner) add(r.id);
             else if (members.some(u => String(u.id) === String(r.id))) add(r.id);
         } else if (r.type === 'group') {
             for (const u of members) {

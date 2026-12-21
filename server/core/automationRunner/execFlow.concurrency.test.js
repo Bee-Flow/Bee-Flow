@@ -10,6 +10,7 @@
 
 'use strict';
 
+const { RunCancelledError } = require('./runCancelled.mts');
 const { test, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert');
 
@@ -147,7 +148,7 @@ test('a pause thrown by one item propagates after the items in flight have settl
 
 test('cancellation between items stops the fan-out', async () => {
     let cancelled = false;
-    const checkCancel = async () => { if (cancelled) throw new Error('Run cancelled'); };
+    const checkCancel = async () => { if (cancelled) throw new RunCancelledError(); };
     const started = [];
     const leaf = async (_s, _ctx, sub) => {
         started.push(sub.loop.x);

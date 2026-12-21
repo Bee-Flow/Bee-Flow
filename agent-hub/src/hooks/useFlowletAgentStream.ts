@@ -35,6 +35,9 @@ interface LayerAgentEventData {
     summary?: string;
     outputFields?: unknown[];
     definition?: AutomationDraft;
+    automationId?: string;
+    draftRevision?: string;
+    version?: number;
     error?: string;
 }
 
@@ -54,13 +57,28 @@ export interface FlowletAgentState {
 
 interface FlowletAgentRequest {
     automationId: string;
+    expectedRevision?: string;
     instruction: string;
     mode?: FlowletAgentMode;
     layerKey?: string | null;
     title?: string | null;
 }
 
+export interface SavedFlowlet {
+    id: string;
+    definition: AutomationDraft;
+    draftRevision: string;
+    version: number;
+}
+
+function readSavedFlowlet(data: LayerAgentEventData, automationId: string): SavedFlowlet | undefined {
+    const { definition, draftRevision, version } = data;
+    if (data.automationId !== automationId || !definition || !draftRevision || typeof version !== 'number') return;
+    return { id: automationId, definition, draftRevision, version };
+}
+
 interface FlowletAgentOutcome {
+    saved?: SavedFlowlet;
     draft: AutomationDraft | null;
     layerKey: string | null;
     error: string | null;
@@ -84,30 +102,35 @@ const EMPTY: FlowletAgentState = {
     error: null,
 };
 
+function abortCurrent(controller: AbortController | null) {
+    try { controller?.abort(); } catch (err) { logger.debug('already gone', err); }
+}
+
 export default function useFlowletAgentStream(): UseFlowletAgentStreamReturn {
     const [state, setState] = useState<FlowletAgentState>(EMPTY);
     const abortRef = useRef<AbortController | null>(null);
 
     const cancel = useCallback(() => {
-        if (abortRef.current) { try { abortRef.current.abort(); } catch (err) { logger.debug('already gone', err); } }
+        abortCurrent(abortRef.current);
         setState(s => ({ ...s, running: false }));
     }, []);
 
     const reset = useCallback(() => setState(EMPTY), []);
 
     const send = useCallback(async (
-        { automationId, instruction, mode = 'create', layerKey = null, title = null }: FlowletAgentRequest,
+        { automationId, expectedRevision, instruction, mode = 'create', layerKey = null, title = null }: FlowletAgentRequest,
     ): Promise<FlowletAgentOutcome> => {
-        if (abortRef.current) { try { abortRef.current.abort(); } catch (err) { logger.debug('already gone', err); } }
+        abortCurrent(abortRef.current);
         const ac = new AbortController();
         abortRef.current = ac;
         setState({ ...EMPTY, running: true, mode, activeKey: layerKey || null });
 
-        let finalDraft: AutomationDraft | null = null;
+        let draftEvent: LayerAgentEventData | undefined;
         let finalKey: string | null = layerKey || null;
         let errMsg: string | null = null;
         try {
-            const resp = await apiFetch('POST /api/automation/builder/layer-agent', { body: { automationId, instruction, mode, layerKey, title }, init: { signal: ac.signal } });
+            const body = { automationId, instruction, mode, layerKey, title, expectedRevision };
+            const resp = await apiFetch('POST /api/automation/builder/layer-agent', { body, init: { signal: ac.signal } });
             if (!resp.ok || !resp.body) {
                 errMsg = (await safeText(resp)) || `HTTP ${resp.status}`;
                 setState(s => ({ ...s, running: false, error: errMsg }));
@@ -125,7 +148,7 @@ export default function useFlowletAgentStream(): UseFlowletAgentStreamReturn {
                         setState(s => ({ ...s, summary: data.summary || '', outputFields: data.outputFields || [], activeKey: data.layerKey || s.activeKey }));
                         break;
                     case 'draft':
-                        finalDraft = data.definition || finalDraft;
+                        draftEvent = data;
                         setState(s => ({ ...s, draft: data.definition || s.draft }));
                         break;
                     case 'done':
@@ -149,7 +172,11 @@ export default function useFlowletAgentStream(): UseFlowletAgentStreamReturn {
         // A newer send() aborted this one and owns the state now: its
         // `running` must not be switched off by the run it replaced.
         if (abortRef.current === ac) setState(s => ({ ...s, running: false }));
-        return { draft: finalDraft, layerKey: finalKey, error: errMsg };
+        if (ac.signal.aborted) return { draft: null, layerKey: finalKey, error: null };
+        return {
+            draft: draftEvent?.definition ?? null, saved: draftEvent && readSavedFlowlet(draftEvent, automationId),
+            layerKey: finalKey, error: errMsg,
+        };
     }, []);
 
     return { state, send, cancel, reset };

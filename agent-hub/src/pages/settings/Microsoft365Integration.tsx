@@ -96,7 +96,7 @@ function TileBody({ status, connecting, disconnecting, onConnect, onDisconnect, 
  * vault credential next to whatever session they have. Microsoft-SSO users see
  * it connected already. Mirrors the Google Workspace tile.
  */
-export default function Microsoft365Integration({ onSaved, last = false }: { onSaved: () => void; last?: boolean }) {
+export default function Microsoft365Integration({ onSaved, last = false, lists = false }: { onSaved: () => void; last?: boolean; lists?: boolean }) {
     const { t } = useTranslation();
     const statusQuery = useMicrosoft365Status();
     const invalidate = useInvalidateMicrosoft365();
@@ -110,18 +110,20 @@ export default function Microsoft365Integration({ onSaved, last = false }: { onS
         : (statusQuery.data || { configured: false, connected: false });
     const genericError = () => t('integ.microsoft_error', 'Could not start the Microsoft connection. Try again.');
 
-    const handleConnect = async () => {
+    const handleConnect = async (sharePoint?: 'read' | 'write') => {
         setConnecting(true);
         setError('');
         try {
             await openMicrosoftOAuthPopup({
                 authFetch,
                 apiBase: API_BASE,
+                sharePoint,
                 onOpened: () => setConnecting(false),
                 onDone: ({ success, closed }) => {
                     if (closed) return;
                     void invalidate();
                     if (success) onSaved();
+                    else if (sharePoint) setError(t('automation_actions.sites.failed', 'Microsoft did not grant the requested connection. Check the permissions with your administrator.'));
                 },
             });
         } catch (e) {
@@ -154,15 +156,33 @@ export default function Microsoft365Integration({ onSaved, last = false }: { onS
                 status={status}
                 connecting={connecting}
                 disconnecting={disconnect.isPending}
-                onConnect={handleConnect}
+                onConnect={() => handleConnect()}
                 onDisconnect={handleDisconnect}
                 t={t}
             />
+            {lists && status?.configured && <ListConsent grant={status.sharePoint} busy={connecting || disconnect.isPending} connect={handleConnect} />}
             {error && <p className="text-[11px] mt-2 text-[#dc2626]">{error}</p>}
         </IntegrationRow>
     );
 }
 
+function ListConsent({ grant, busy, connect }: {
+    grant: Microsoft365Status['sharePoint'];
+    busy: boolean;
+    connect: (choice: 'read' | 'write') => void;
+}) {
+    const { t } = useTranslation();
+    const button = 'rounded-lg border border-[var(--border-default)] px-3 py-1.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] disabled:opacity-50';
+    return <div className="mt-3 space-y-2 border-t border-[var(--border-default)] pt-3 text-xs">
+        <p className="font-medium text-[var(--text-primary)]">{t('automation_actions.sites.title', 'SharePoint lists')}</p>
+        <p className="text-[var(--text-secondary)]">{t('automation_actions.sites.desc', 'Optional for automations. Microsoft asks for access to all sites you can reach with this work or school account. Your administrator may need to approve.')}</p>
+        {grant && <p>{grant === 'read' ? t('automation_actions.sites.read_only', 'Reading lists is allowed.') : t('automation_actions.sites.writable', 'Reading and changing lists is allowed.')}</p>}
+        {grant !== 'write' && <div className="flex flex-wrap gap-2">
+            {!grant && <button className={button} type="button" disabled={busy} onClick={() => connect('read')}>{t('automation_actions.sites.read', 'Allow reading lists')}</button>}
+            <button className={button} type="button" disabled={busy} onClick={() => connect('write')}>{t('automation_actions.sites.write', 'Allow reading and changing lists')}</button>
+        </div>}
+    </div>;
+}
 
 /**
  * The Microsoft 365 group on the Connections page: shown whenever at least
@@ -171,5 +191,5 @@ export default function Microsoft365Integration({ onSaved, last = false }: { onS
  */
 export function Microsoft365Group({ isEnabled, onSaved }: { isEnabled: (id: string) => boolean; onSaved: () => void }) {
     if (!MICROSOFT_APP_IDS.some(isEnabled)) return null;
-    return <Microsoft365Integration onSaved={onSaved} last />;
+    return <Microsoft365Integration onSaved={onSaved} lists={isEnabled('sharepoint')} last />;
 }

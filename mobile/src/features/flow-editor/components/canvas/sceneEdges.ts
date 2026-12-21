@@ -92,12 +92,14 @@ function danglingSpots(nodes: readonly SceneNode[], edges: readonly SceneEdge[])
     const out: AddSpot[] = [];
     for (const n of nodes) {
         if (n.parent !== null || n.kind === 'note') continue;
-        for (const p of n.ports) {
-            // No "+" on an error port, nor on an approval's rejected or expired
-            // one: the phone shows those branches, it does not start one.
-            if (p.id === 'on_error' || p.id === 'on_rejected' || p.id === 'on_expired' || used.has(`${n.key}|${p.id}`)) continue;
+        const free = n.ports.filter((p) => !used.has(`${n.key}|${p.id}`));
+        const parallel = n.node.type === 'parallel';
+        for (const p of free) {
+            if ((!parallel && p.id === 'on_error') || p.id === 'on_rejected' || p.id === 'on_expired') continue;
+            // Keep the two buttons separate even at double size when zoomed out.
+            const dy = parallel && free.length === 2 ? (p.id === 'done' ? 8 : n.height - 8) : p.dy;
             out.push({
-                key: `add:${n.key}|${p.id}`, owner: n.key, x: n.x + n.width + ADD_GAP, y: n.y + p.dy,
+                key: `add:${n.key}|${p.id}`, owner: n.key, x: n.x + n.width + ADD_GAP, y: n.y + dy,
                 target: { kind: 'after', sourceId: n.nodeId, handle: p.wire },
             });
         }
@@ -120,7 +122,9 @@ function bodyEndSpots(byKey: ReadonlyMap<string, SceneNode>, composed: ComposedL
 }
 
 export function sceneEdges({ nodes, byKey, defEdges, composed }: Input): { edges: SceneEdge[]; adds: AddSpot[] } {
-    const info = nodes.map((n) => ({ id: n.key, type: n.node.type, cases: n.node.cases }));
+    const info = nodes.map(({ key, node }) => ({
+        id: key, type: node.type, cases: node.cases, joinMode: node.joinMode, failOnAnyBranchError: node.failOnAnyBranchError,
+    }));
     const classified = classifyEdges(info, [...defEdges, ...composed.edges]);
     const edges: SceneEdge[] = [];
     for (const e of classified) {

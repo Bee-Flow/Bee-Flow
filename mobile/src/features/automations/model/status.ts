@@ -24,6 +24,7 @@
  */
 
 import type { TranslateFn } from '@/core/i18n';
+import { own, skipGroupOfStep, type RunStepLike, type SkipGroup } from '@/shared/runs/mirror/stepStatus';
 import { runPhase, type RunPhaseInput } from '@/shared/runs/runPhase';
 import type { IconName } from '@/shared/ui';
 
@@ -61,6 +62,8 @@ const TOKENS: Record<string, StatusToken> = {
     paused: { labelKey: 'run_status.paused', labelEn: 'Paused', tone: 'neutral', icon: 'Pause', live: false },
     cancelled: { labelKey: 'run_status.cancelled', labelEn: 'Stopped', tone: 'neutral', icon: 'Power', live: false },
     awaiting_approval: { labelKey: 'run_status.awaiting_approval', labelEn: 'Waiting for approval', tone: 'warning', icon: 'ShieldQuestionMark', live: true },
+    awaiting_time: { labelKey: 'run_status.awaiting_time', labelEn: 'Waiting until the selected time', tone: 'warning', icon: 'Clock', live: true },
+    awaiting_callback: { labelKey: 'run_status.awaiting_callback', labelEn: 'Waiting for an external callback', tone: 'warning', icon: 'Clock', live: true },
     awaiting_form: { labelKey: 'run_status.awaiting_form', labelEn: 'Waiting for a form', tone: 'warning', icon: 'ClipboardList', live: true },
     // A step that never ran because it is switched off — a setting, not an
     // outcome, and never a reason to colour an automation.
@@ -80,20 +83,6 @@ const TOKENS: Record<string, StatusToken> = {
     info: { labelKey: 'run_status.info', labelEn: 'Info', tone: 'ai', icon: 'Info', live: false },
     idle: { labelKey: 'run_status.idle', labelEn: 'Idle', tone: 'neutral', icon: 'Clock', live: false },
 };
-
-/**
- * Read a table entry only when the table itself declares it.
- *
- * `TOKENS['constructor']` and `TOKENS['__proto__']` are truthy on every object
- * literal, so a plain lookup answers a question about Object.prototype: the
- * `?? idle` never fired and the caller got back the Object constructor, whose
- * `.tone` and `.labelKey` are undefined. Not reachable from today's server
- * enum — reachable the moment a status word arrives from a deep link, a saved
- * filter or a pasted definition. Same guard as the web table's `own()`.
- */
-function own<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
-    return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
-}
 
 /** The `idle` fallback is the whole point — never throw on a new server state. */
 export function statusToken(status: RunStatus | null | undefined): StatusToken {
@@ -132,79 +121,7 @@ export function isMovingRun(run: RunPhaseInput | null | undefined): boolean {
 
 // ── Skips: which grey, which amber ──────────────────────────────────
 
-/**
- * What a skip means, per reason code — the same table as the web's
- * SKIP_REASONS, and pinned against it.
- *
- *   configured  the step never ran because it is switched off. Grey, always:
- *               amber here puts every automation with one disabled node
- *               permanently on amber, and a warning that is always on is not
- *               a warning.
- *   no_work     the step ran and had nothing to do — an empty summary, a
- *               source list that did not resolve. An outcome, and worth amber.
- *   pinned      not a skip in the UI at all; it gets its own status.
- */
-export type SkipGroup = 'configured' | 'no_work' | 'pinned';
-
-export const SKIP_REASONS: Readonly<Record<string, SkipGroup>> = Object.freeze({
-    disabled: 'configured',
-    'note': 'configured',
-    arrayref_unresolved: 'no_work',
-    overref_unresolved: 'no_work',
-    aggregate_field_absent: 'no_work',
-    summarize_field_absent: 'no_work',
-    flatten_no_match: 'no_work',
-    table_source_unresolved: 'no_work',
-    datetime_unresolved_input: 'no_work',
-    datatable_column_unknown: 'no_work',
-    datatable_filter_unresolved: 'no_work',
-    datatable_values_unresolved: 'no_work',
-    knowledge_write_empty: 'no_work',
-    knowledge_write_no_kb: 'no_work',
-    knowledge_write_too_long: 'no_work',
-    knowledge_write_refused: 'no_work',
-    kb_query_log_no_kb: 'no_work',
-    kb_query_log_unavailable: 'no_work',
-    no_service_email: 'no_work',
-    no_owner_email: 'no_work',
-    not_sent: 'no_work',
-    // Dry runs: a check that would fail live, or input the dry run made up itself.
-    would_fail_live: 'no_work',
-    synthetic_input: 'no_work',
-    synthetic_source: 'no_work',
-    pinned: 'pinned',
-});
-
-/** As much of a recorded step row as the status table reads. */
-export interface RunStepLike {
-    status?: string | null;
-    /** The runner's code. Legacy rows may not have one. */
-    skippedReason?: string | null;
-    output?: unknown;
-}
-
-/**
- * Which group a recorded skip belongs to, or null when the row cannot say.
- *
- * Use the stored reason if present. On older rows use the shape:
- * `output.disabled === true` is what the runner emits
- * for a switched-off step and only for that, and `output.skipped` is a string
- * on every no-work path and on none of the others. Its PRESENCE is the signal
- * — the sentence itself is never read, because a colour decided by parsing
- * English breaks on the first rewrite or translation.
- */
-export function skipGroupOfStep(step: RunStepLike | AutomationRunStep | null | undefined): SkipGroup | null {
-    const reason = step?.skippedReason;
-    const known = reason ? own(SKIP_REASONS, String(reason).toLowerCase()) : undefined;
-    if (known) return known;
-    const output = step?.output;
-    if (output && typeof output === 'object') {
-        const shape = output as { disabled?: unknown; skipped?: unknown };
-        if (shape.disabled === true) return 'configured';
-        if (typeof shape.skipped === 'string' && shape.skipped.trim()) return 'no_work';
-    }
-    return null;
-}
+export { SKIP_REASONS, skipGroupOfStep, type RunStepLike, type SkipGroup } from '@/shared/runs/mirror/stepStatus';
 
 /** The token a skip group wears. Unknown → the neutral `skipped` token. */
 export function tokenForSkip(group: SkipGroup | null | undefined): StatusToken {

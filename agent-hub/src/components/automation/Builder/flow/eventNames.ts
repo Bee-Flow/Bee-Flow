@@ -17,7 +17,7 @@ export function localizedSources(catalog: unknown, t: TranslateFn) {
 const names: Record<string, string> = {
     'google-drive': 'Google Drive', 'google-calendar': 'Google Calendar', 'google-sheets': 'Google Sheets',
     'google-slides': 'Google Slides', 'google-keep': 'Google Keep', 'google-contacts': 'Google Contacts',
-    nextcloud: 'Nextcloud', gmail: 'Gmail', msgraph: 'Microsoft 365',
+    nextcloud: 'Nextcloud', gmail: 'Gmail', msgraph: 'Microsoft 365', sharepoint: 'SharePoint',
 };
 
 export function sourceIntegration(provider: string, event?: string) {

@@ -324,6 +324,8 @@ describe('ExecutionBar — the action buttons', () => {
         for (const [over, name] of [
             [{ status: 'awaiting_form' }, /Stop it/],
             [{ status: 'awaiting_approval' }, /Stop it/],
+            [{ status: 'awaiting_time' }, /Stop it/],
+            [{ status: 'awaiting_callback', isTest: true }, /Discard this test run/],
             [{ status: 'awaiting_form', isTest: true }, /Discard this test run/],
             [{ status: 'awaiting_approval', profile: { kind: 'dry' } }, /Discard this test run/],
         ]) {

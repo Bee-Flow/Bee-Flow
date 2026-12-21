@@ -230,7 +230,7 @@ jobs:
               - 'server/automation/{templates,deliverableEvents,tableTemplates,templateMeta}.js'
               # require()d by src/features/flow-editor/formState/settings.lockstep.test.ts,
               # and what that file requires in turn
-              - 'server/automation/{diffSummary,fieldDiff,fieldDiffText,mcpRunReadCaps}.js'
+              - 'server/automation/{diffSummary,fieldDiff,fieldDiffText,flowOrder,mcpRunReadCaps}.js'
               # fieldDiff.js reads paths with the shared grammar
               - 'server/automation/expr.js'
               - 'server/automation/validate/refPaths.js'
@@ -502,7 +502,7 @@ jobs:
               - 'agent-hub/src/components/admin/Studio/AppStudio/tables/{rowValues.ts,spreadsheetPaste.ts}'
               - 'agent-hub/src/shared/appDefinition/**'
               - 'agent-hub/src/api/conversationKbApi.ts'
-              - 'agent-hub/src/api/queries/automation/createDraft.ts'
+              - 'agent-hub/src/api/queries/automation/{createDraft,emptyDefinition}.ts'
               - 'agent-hub/src/authedApp/{appRoutes.ts,settingsRoutes.ts}'
               - 'agent-hub/src/components/admin/Studio/{studioApps.tsx,studioGates.ts,studioRoutes.ts,studioSections.ts}'
               - 'agent-hub/src/components/admin/Studio/Datatables/{RetentionPanel.tsx,datatableDisplay.ts,formAnswers.ts,sourceMirrors.ts}'

@@ -69,6 +69,7 @@ function flatten(stack, out) {
 // Frozen baseline captured from the pre-split single router. The two `USE:anonymous`
 // entries are requireBetaFeature('automations') + requireActiveOrgForMutations().
 const EXPECTED = [
+    'POST /waits/:runId/callback',
     'POST /webhook/:slug',
     'POST /events/gmail',
     'POST /events/nextcloud',
@@ -165,6 +166,7 @@ const EXPECTED = [
     'GET /templates',
     'GET /templates/:id',
     'POST /import',
+    'POST /import/workflows/upload',
     // Import from Windmill (routes/automation/windmillImport.mts): the literals
     // precede GET /:id; the report routes ride along in the same block.
     'POST /import/windmill/upload',
@@ -173,6 +175,9 @@ const EXPECTED = [
     'POST /:id/import-report/acknowledge',
     // Handoff 5: the caller's trash. A literal, so it must precede GET /:id.
     'GET /_trash',
+    'GET /:id/incident-handler',
+    'PUT /:id/incident-handler',
+    'GET /:id/retention-preview',
     'GET /:id',
     // Added by the automation-editor work (routes/automation/crud.js): the
     // "used by" capsule. Owner-only — a non-owner gets 403 and an unreadable
@@ -201,6 +206,7 @@ const EXPECTED = [
     'POST /_schedule/preview',
     'GET /:id/runs',
     'GET /_runs/recent',
+    'GET /_runs/trends',
     'GET /_runs/facets',
     // Track H2 — the organisation-wide run log. Deliberately its OWN pair of
     // literals rather than a ?scope=org on the two above: those are
@@ -211,6 +217,7 @@ const EXPECTED = [
     // '/_runs/org' cannot collide with '/:id/runs' (the second segment is a
     // literal on both sides and they differ).
     'GET /_runs/org',
+    'GET /_runs/org/trends',
     'GET /_runs/org/facets',
     'GET /_runs/stream',
     'GET /:id/versions',
@@ -242,10 +249,13 @@ const EXPECTED = [
     // The app picker while the automation is still a draft — the public page's
     // own picker needs a token and 404s a draft, so the builder has its own.
     'POST /:id/form-pick',
+    'POST /runs/:runId/callback-token',
     'POST /runs/:runId/cancel',
     'POST /runs/:id/approve',
     'POST /:id/agent-invoke',
     'POST /:id/webhook/:slug/test',
+    'POST /:id/webhook/:slug/test-address',
+    'DELETE /:id/webhook/:slug/test-address/:testId',
     // The files a run produced (routes/automation/runFiles.js).
     'GET /runs/:runId/files',
     'GET /runs/:runId/files/:fileId',
@@ -258,6 +268,8 @@ const EXPECTED = [
     // Handoff 5, sharing and roles (routes/automation/sharing.js).
     'GET /:id/shares',
     'PUT /:id/shares',
+    'GET /_ownership/dependencies',
+    'GET /_ownership/preflight',
     'POST /:id/transfer-owner',
     'GET /:id/principals',
     // Which agents may call an agent_call automation (routes/automation/agentBindings.js).

@@ -52,7 +52,8 @@ const webPrivacy = require(path.join(BUILDER, 'flow/privacyModel.ts'));
 
 /** The web files each spec stands in for. */
 const WEB: Record<string, string[]> = {
-    wait: ['flow/settings/collectionEditors.tsx'],
+    wait: ['flow/settings/collectionEditors/WaitFields.tsx'],
+    webhook_response: ['flow/settings/actionEditors/WebhookResponseFields.tsx'],
     limit: ['flow/settings/collectionEditors.tsx'],
     dedupe: ['flow/settings/collectionEditors.tsx'],
     aggregate: ['flow/settings/collectionEditors.tsx'],
@@ -79,7 +80,6 @@ const WEB: Record<string, string[]> = {
 };
 /** The editor function a type's spec stands in for, where several share one file. */
 const FN: Record<string, string> = {
-    wait: 'WaitFields',
     limit: 'LimitFields',
     dedupe: 'DedupeFields',
     aggregate: 'AggregateFields',
@@ -168,6 +168,7 @@ function fieldMsgs(f: FieldSpec, drafts: FormDraft[], ctx: SpecContext): Msg[] {
     const out = [...wordsIn(f.label, drafts, ctx), ...wordsIn(f.hint, drafts, ctx)];
     if (f.prompt) out.push(f.prompt);
     if (f.kind === 'number' && f.suffix) out.push(f.suffix);
+    if (f.kind === 'text') out.push(...wordsIn(f.error, drafts, ctx));
     if (f.kind === 'toggle') out.push(...wordsIn(f.description, drafts, ctx));
     if (selectLike(f)) {
         for (const d of drafts) {
@@ -303,6 +304,13 @@ describe('against the web editors', () => {
         const body = src.slice(start, src.indexOf('];', start));
         return [...body.matchAll(/\['([^']*)',\s*'([^']*)'\]/g)].map((m) => [m[1] as string, m[2] as string]);
     }
+
+    it('webhook responses use the web editor’s public HTTP statuses in order', () => {
+        const status = spec('webhook_response').sections.flatMap((s) => s.fields).find((field) => field.key === 'replyStatus');
+        if (!status || !selectLike(status) || typeof status.options === 'function') throw new Error('Missing reply status choices');
+        const web = /const statuses = (\[[^\]]+\]);/.exec(webText('webhook_response'))?.[1];
+        expect(web).toBe('[' + status.options.map((o) => o.value).join(', ') + ']');
+    });
 
     it('the slide’s layouts, visuals and chart types', () => {
         const src = read('flow/settings/actionEditors/slideFields.tsx');

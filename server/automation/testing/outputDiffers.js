@@ -123,7 +123,7 @@ function comparePart(changes, label, i, pa, pb) {
     // Only past the shorter list is one side missing (above); here both are parts of a summary.
     const a = /** @type {Record<string, unknown>} */ (pa);
     const b = /** @type {Record<string, unknown>} */ (pb);
-    for (const field of ['title', 'name', 'rows', 'cols', 'textChars', 'textHash']) {
+    for (const field of ['title', 'name', 'rows', 'cols', 'contentHash', 'textChars', 'textHash']) {
         if (a[field] === undefined && b[field] === undefined) continue;
         fieldChange(changes, `${base}.${field}`, a[field], b[field]);
     }
@@ -166,7 +166,7 @@ registerOutputDiffer({
         if (sa && !sb) return { changes: [{ path: 'file', change: 'removed', before: cutValue(sa.name) }], summary: { unavailable: true } };
         if (!sa && sb) return { changes: [{ path: 'file', change: 'added', after: cutValue(sb.name) }], summary: { unavailable: true } };
         const changes = compareSummaries(sa, sb);
-        return { changes, summary: { same: changes.length === 0 } };
+        return { changes, summary: { same: changes.length === 0, unavailable: !sa?.sha256 || !sb?.sha256 } };
     },
 });
 

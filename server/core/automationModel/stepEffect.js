@@ -6,6 +6,7 @@
  */
 
 const { effectOf, maxEffect } = require('./sideEffectMap');
+const { cacheTableId } = require('./httpOptions.mts');
 
 /**
  * The strongest effect a STEP can have when it executes (`reads` | `writes` |
@@ -17,7 +18,7 @@ const { effectOf, maxEffect } = require('./sideEffectMap');
  *
  *   integration_action   the effect of its tool (fail-closed on an unknown name)
  *   notification         `sends`
- *   http_request         `writes` for POST / PUT / PATCH / DELETE, else `reads`
+ *   http_request         `writes` for POST / PUT / PATCH / DELETE or saving a table row, else `reads`
  *   code                 `writes`: its sandbox can reach public hosts
  *   ai_step              the strongest of its explicit `tools` allow-list;
  *                        without one, `writes` when it has `allowTools` or an
@@ -45,6 +46,7 @@ function stepEffect(step, ctx = {}, _seen = new Set()) {
         case 'notification':
             return 'sends';
         case 'http_request':
+            if (cacheTableId(step.cacheInto)) return 'writes';
             return HTTP_REQUEST_WRITE_METHODS.has(String(step.method || 'GET').toUpperCase()) ? 'writes' : 'reads';
         case 'code':
         case 'generate_document':
@@ -101,5 +103,5 @@ module.exports = { stepEffect };
 /**
  * The fields of a workflow step that decide its effect.
  * @typedef {{ type?: string, tool?: string, method?: string, op?: string, tools?: string[], allowTools?: boolean,
- *   agentId?: unknown, branches?: EffectStep[][], body?: EffectStep[], layerKey?: string }} EffectStep
+ *   agentId?: unknown, cacheInto?: unknown, branches?: EffectStep[][], body?: EffectStep[], layerKey?: string }} EffectStep
  */

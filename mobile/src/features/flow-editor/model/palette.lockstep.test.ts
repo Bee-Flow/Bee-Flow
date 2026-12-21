@@ -68,12 +68,13 @@ const CATALOG: PaletteCatalog = {
 };
 const LAYERS = [{ key: 'enrich', title: 'Enrich lead', params: [1, 2] }, { key: 'solo', params: [1] }];
 /**
- * The web translates only what nodeDefs words (`automations.node.*`); what the
+ * The web translates only what nodeDefs words; what the
  * phone adds keys for (`mobile.flow.*`, the ribbon's own keys) the web shows
  * in English. This `t` models exactly that, so the translated scope still
  * compares like for like; keyed.test below checks the phone's extra keys.
  */
-const t = (key: string, fallback: string) => (key.startsWith('automations.node.') ? `«${fallback}»` : fallback);
+const nodePrefixes = ['automations.node.', 'automation_waits.node.', 'automation_webhooks.node.'];
+const t = (key: string, fallback: string) => (nodePrefixes.some((prefix) => key.startsWith(prefix)) ? `«${fallback}»` : fallback);
 
 /**
  * The output without the i18n keys: the port's own (labelKey, descKey) and the
@@ -86,6 +87,7 @@ const plain = <T,>(v: T): T =>
 const SCOPES: Record<string, Record<string, unknown>> = {
     empty: {},
     trigger: { mode: 'trigger', catalog: CATALOG },
+    insert: { mode: 'insert', catalog: CATALOG, layers: LAYERS },
     noSources: { mode: 'trigger', catalog: { triggers: [] } },
     unavailable: { catalog: { ...CATALOG, triggers: [{ kind: 'app_event', providers: [
         { id: 'hidden', hidden: true, events: [{ id: 'a' }] },
@@ -153,12 +155,14 @@ describe('groups', () => {
 
 describe('search', () => {
     const QUERIES = ['', '  ', 'loop', 'LOOP', 'send', 'send an email', 'the', 'gmail', 'talk', 'rooms', 'trigger', 'form', 'code',
+        'parallel', 'race', 'webhook', 'reply', 'callback', 'resume', 'http',
         'finance', 'invoice', 'parse json', 'tokenize', 'enrich', 'flowlet', 'zzz', 'data', 'edit data', 'store rows'];
     it.each(Object.entries(SCOPES))('buildSearchResults in scope %s', (_name, scope) => {
         for (const q of QUERIES) expect({ q, r: plain(palette.buildSearchResults(q, scope)) }).toEqual({ q, r: web.buildSearchResults(q, scope) });
     });
 
     const KEYS = [null, 7, 'nocolon', 'trigger:webhook', 'trigger:manual', 'trigger:app_event', 'trigger:nope', 'step:loop', 'step:switch', 'step:filter_route',
+        'step:parallel', 'step:webhook_response', 'step:wait', 'step:http_request',
         'step:parse_json', 'step:untokenize', 'step:code', 'step:set', 'step:ai_step', 'step:form_page', 'step:nope', 'layer:create',
         'layer:other', 'flowlet:enrich', 'flowlet:gone', 'block:b1', 'block:3', 'block:b4', 'action:gmail_send', 'action:hidden_x',
         'action:nope', 'weird:x'];

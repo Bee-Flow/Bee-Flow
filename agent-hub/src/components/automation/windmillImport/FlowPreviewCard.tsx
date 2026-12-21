@@ -1,6 +1,7 @@
 import { AlertTriangle, Globe, KeyRound, Repeat, UserCog } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { Confidence, WindmillFlowPreview, WindmillWarning } from '@/api/windmillImport';
+import WorkflowSteps, { WorkflowCounts } from './WorkflowSteps';
 
 const CONFIDENCE_TONE: Record<Confidence, string> = {
     high: 'bg-[color-mix(in_srgb,var(--success)_14%,transparent)] text-[var(--success-ink)]',
@@ -35,11 +36,23 @@ interface Props {
     disabled?: boolean;
 }
 
+function ConversionCounts({ flow }: { flow: WindmillFlowPreview }) {
+    const { t } = useTranslation();
+    if (flow.modules?.some(m => m.after)) return <WorkflowCounts modules={flow.modules} />;
+    const c = flow.counts || {};
+    const carried = (c.mapped ?? 0) + (c.pattern ?? 0) + (c.shim ?? 0);
+    return (
+        <>
+            <span>{carried === 1 ? t('automation_import.one_carried', '1 step converted') : t('automation_import.count_carried', '{count} steps converted', { count: carried })}</span>
+            <span>{t('automation_import.count_open', '{count} for AI or by hand', { count: flow.aiChecklist.length })}</span>
+            {(c.unsupported ?? 0) > 0 && <span>{t('automation_import.count_unsupported', '{count} not supported', { count: c.unsupported })}</span>}
+        </>
+    );
+}
+
 /** One flow of the preview: what it is, how much converted, and what to read before importing it. */
 export default function FlowPreviewCard({ flow, selected, onToggle, disabled = false }: Props) {
     const { t } = useTranslation();
-    const c = flow.counts || {};
-    const carried = (c.mapped ?? 0) + (c.pattern ?? 0) + (c.shim ?? 0);
     const open = flow.aiChecklist.length;
     const confidenceLabel: Record<Confidence, string> = {
         high: t('automation_import.confidence_high', 'High confidence'),
@@ -66,11 +79,10 @@ export default function FlowPreviewCard({ flow, selected, onToggle, disabled = f
                 <span className={`shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium ${CONFIDENCE_TONE[flow.confidence]}`}>{confidenceLabel[flow.confidence]}</span>
             </div>
             <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--text-secondary)]">
-                <span>{t('automation_import.count_carried', '{count} steps converted', { count: carried })}</span>
-                <span>{t('automation_import.count_open', '{count} for AI or by hand', { count: open })}</span>
-                {(c.unsupported ?? 0) > 0 && <span>{t('automation_import.count_unsupported', '{count} not supported', { count: c.unsupported })}</span>}
+                <ConversionCounts flow={flow} />
                 <span>{t('automation_import.trigger_type', 'Starts: {type}', { type: flow.triggerType })}</span>
             </div>
+            <WorkflowSteps modules={flow.modules} />
             {!flow.importable && (
                 <p className="mt-2 text-[11px] text-[var(--error-ink)]">
                     {t('automation_import.not_importable', 'This flow cannot be imported as is: {codes}', { codes: flow.validationErrors.join(', ') })}
@@ -89,7 +101,9 @@ export default function FlowPreviewCard({ flow, selected, onToggle, disabled = f
             {flow.warnings.length > 0 && (
                 <details className="mt-2">
                     <summary className="cursor-pointer text-[11px] text-[var(--text-secondary)]">
-                        {t('automation_import.warnings_summary', '{count} things to check', { count: flow.warnings.length })}
+                        {flow.warnings.length === 1
+                            ? t('automation_import.one_warning', '1 thing to check')
+                            : t('automation_import.warnings_summary', '{count} things to check', { count: flow.warnings.length })}
                     </summary>
                     <ul className="mt-1 space-y-1">
                         {sortedWarnings(flow.warnings).map((w, i) => (

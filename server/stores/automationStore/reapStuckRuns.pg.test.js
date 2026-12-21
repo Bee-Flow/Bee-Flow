@@ -77,3 +77,30 @@ test('without a queued window the default still covers the default marker wait',
     const reaped = await reapStuckRuns();
     assert.deepStrictEqual(reaped.map(r => r.id), ['q-1h']);
 });
+
+test('a capped queue refreshes its heartbeat, rechecks cancellation and ignores previews', async () => {
+    const { startWithinCapacity } = require('./runCapacity');
+    const attempt = runId => startWithinCapacity({ runId, automationId: 'auto-1', userId: 'u1', capacity: 1, requireActive: true });
+    await seedRun('busy', 'running', { startedAgo: 1200, heartbeatAgo: 1 });
+    await seedRun('wait', 'queued', { startedAgo: 900 });
+    assert.equal(await attempt('wait'), false);
+    assert.deepEqual(await reapStuckRuns(WINDOWS), []);
+    await pg.exec("UPDATE automation_runs SET cancel_requested = TRUE WHERE id = 'wait'");
+    assert.equal(await attempt('wait'), 'cancelled');
+    await pg.exec("UPDATE automation_runs SET is_test = TRUE WHERE id = 'busy'");
+    await seedRun('next', 'queued', { startedAgo: 1 });
+    assert.equal(await attempt('next'), true);
+    assert.equal((await statusOf('next')).status, 'running');
+});
+
+test('a saved lower cap and a paused trigger are checked again at admission', async () => {
+    const { startWithinCapacity } = require('./runCapacity');
+    const attempt = () => startWithinCapacity({ runId: 'waiting', automationId: 'auto-1', userId: 'u1', capacity: 3, requireActive: true });
+    await seedRun('active', 'running', { startedAgo: 15 });
+    await seedRun('waiting', 'queued', { startedAgo: 1 });
+    await pg.exec(`UPDATE automations SET definition_json = '{"runPolicy":{"concurrency":"parallel","maxConcurrentRuns":1}}'`);
+    assert.equal(await attempt(), false);
+    await pg.exec('UPDATE automations SET is_active = FALSE');
+    assert.equal(await attempt(), 'inactive');
+    assert.equal((await statusOf('waiting')).status, 'queued');
+});

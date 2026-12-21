@@ -54,6 +54,12 @@ function checkNotification(ctx, step, at) {
  */
 function checkWait(ctx, step, at) {
     const { pushE } = ctx;
+    if (step.type === 'wait' && step.waitMode != null && step.waitMode !== 'duration') {
+        const issue = require('../../../core/automationModel/durableWait.mts').waitIssue(step);
+        if (issue) pushE({ code: 'wait.config', severity: 'error', path: at + '.waitMode', message: issue });
+        if (ctx.nested || ctx.isContractScope || step.forEach) pushE({ code: 'wait.nested', severity: 'error', path: at, message: 'A saved wait belongs in the main flow, outside loops, branches and layers.' });
+        return;
+    }
     if (step.type === 'wait') {
         const s = step.seconds;
         if (typeof s !== 'number' || s < 1 || s > 86400 || !Number.isFinite(s)) {
@@ -65,6 +71,20 @@ function checkWait(ctx, step, at) {
 /**
  * @param {string} at
  */
+function checkWebhookResponse(ctx, step, at) {
+    if (step.type !== 'webhook_response' || ctx.nested) return;
+    const { webhookReply, responseTargets } = require('../../../core/automationModel/webhookResponse.mts');
+    if (ctx.isContractScope || step.forEach) {
+        ctx.pushE({ code: 'webhook_response.scope', severity: 'error', path: at, message: 'Keep the webhook response in the main flow and outside of repeats.' });
+    } else if (!step.disabled && !responseTargets(ctx.graph).has(step.id)) {
+        ctx.pushE({ code: 'webhook_response.trigger', severity: 'error', path: at, message: 'Connect this response to a webhook trigger before another response on this path.' });
+    }
+    if (!webhookReply(step)) {
+        ctx.pushE({ code: 'webhook_response.config', severity: 'error', path: at + '.replyCode', message: 'Choose a supported status and a public code of 1–64 letters, numbers, dots, dashes or underscores.' });
+    }
+}
+
+/** @param {string} at */
 function checkStopError(ctx, step, at) {
     const { pushE } = ctx;
     if (step.type === 'stop_error') {
@@ -225,7 +245,7 @@ function checkFormPage(ctx, step, at) {
 }
 
 module.exports = {
-    checkNotification, checkWait, checkStopError, checkReturnToApp, checkNote, checkFormPage,
+    checkNotification, checkWait, checkWebhookResponse, checkStopError, checkReturnToApp, checkNote, checkFormPage,
 };
 
 /**

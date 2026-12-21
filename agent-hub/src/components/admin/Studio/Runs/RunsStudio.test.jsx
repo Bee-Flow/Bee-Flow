@@ -22,6 +22,7 @@ vi.mock('../Executions/ExecutionsPanel', () => ({
     default: (props) => { panelProps.current.push(props); return <div data-testid="executions-panel" data-run-scope={props.runScope} />; },
 }));
 
+import { withQueryClient } from '@/test/queryWrapper';
 import RunsStudio from './RunsStudio';
 
 const facetsBody = (automations = []) => ({ facets: { status: {}, automations } });
@@ -40,6 +41,57 @@ beforeEach(() => {
 const lastPanel = () => panelProps.current.at(-1);
 
 describe('RunsStudio — the scope switch', () => {
+    it('opens comparable metadata, switches dates and mode and clears rows when the org read is refused', async () => {
+        const user = userEvent.setup();
+        const calls = [];
+        const onNavigate = vi.fn();
+        const period = {
+            total: 4, completed: 3, failed: 1, partial: 0, averageMs: 2000, timed: 3,
+            waitingForPeople: 1, waitingForEvent: 0, failureStepId: 'send', failureStepCount: 1, queueP95Ms: 45,
+        };
+        vi.stubGlobal('fetch', vi.fn(async raw => {
+            const url = new URL(String(raw), window.location.href);
+            calls.push(url);
+            if (url.pathname.endsWith('/org/trends')) return Response.json({ error: 'Forbidden' }, { status: 403 });
+            const query = Object.fromEntries(url.searchParams);
+            return Response.json({ ...query, previousFrom: '2025-01-01', asOf: '2025-01-15T12:05:00Z', rows: [{
+                automationId: 'a1', title: 'Reconcile payments', kind: 'automation',
+                current: period, previous: { ...period, failed: 0, averageMs: 750 },
+                queued: 1, oldestQueuedAt: '2025-01-15T12:00:00Z',
+            }] });
+        }));
+        try {
+            render(withQueryClient(<RunsStudio onNavigate={onNavigate} />));
+            await user.click(screen.getByRole('button', { name: 'Trends' }));
+            const table = await screen.findByRole('table', { name: 'Automation trends' });
+            expect(table).toHaveTextContent('33.3%');
+            expect(table).toHaveTextContent('Previously 750ms');
+            expect(table).toHaveTextContent('Oldest 5m 0s');
+            expect(table).toHaveTextContent('send × 1');
+            expect(calls.at(-1).pathname).toBe('/api/automation/_runs/trends');
+            expect(calls.at(-1).searchParams.get('mode')).toBe('live');
+            await user.click(screen.getByRole('button', { name: 'Reconcile payments' }));
+            expect(onNavigate).toHaveBeenCalledWith('studio/automations/a1');
+
+            await user.click(screen.getByRole('button', { name: 'Last 30 days' }));
+            await screen.findByRole('table');
+            const dates = calls.at(-1).searchParams;
+            expect(Date.parse(dates.get('through')) - Date.parse(dates.get('from'))).toBe(29 * 86_400_000);
+            await user.selectOptions(screen.getByLabelText('Run type'), 'tests');
+            await screen.findByRole('table');
+            expect(calls.at(-1).searchParams.get('mode')).toBe('tests');
+
+            await user.click(screen.getByTestId('runs-scope-org'));
+            expect(await screen.findByRole('alert')).toHaveTextContent('Could not load trends');
+            expect(calls.at(-1).pathname).toBe('/api/automation/_runs/org/trends');
+            expect(screen.queryByText('Reconcile payments')).toBeNull();
+            await user.click(screen.getByRole('button', { name: 'Run log' }));
+            expect(lastPanel().runScope).toBe('org');
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('opens on MY RUNS and reads the user-scoped facets', async () => {
         render(<RunsStudio />);
         await waitFor(() => expect(apiMock.getRunFacets).toHaveBeenCalled());

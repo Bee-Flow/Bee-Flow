@@ -183,6 +183,7 @@ const FIELD_RULES = {
         // Anything unrecognised means 'auto' — the executor falls back the same
         // way, so a typo never silently disables parsing.
         parseResponse: (v) => (['never', 'always'].includes(v) ? v : 'auto'),
+        httpPagination: (v) => v ?? undefined,
         ...ASK_ONCE,
         // Rebuilt, never merged, for the same reason as askOnce: a model
         // reaching for this invents `enabled`, `ttlDays`, `table`.

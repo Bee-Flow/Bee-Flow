@@ -54,7 +54,7 @@ function stoppedAt(t: TranslateFn, run: RunRowData, step: string): string {
 /** Which toast a returned run gets, without showing it. */
 export function runToastFor(t: TranslateFn, run: ToastRun | null | undefined, opts: RunToastOptions = {}): RunToast {
     const { phase, isDry, isTest } = runPhase(run);
-    const row: RunRowData = { ...(run || {}), id: run?.id ?? '' };
+    const row: RunRowData = { ...run, id: run?.id ?? '' };
     const step = oneLine(opts.stepLabel, 80);
     switch (phase) {
         case 'done':
@@ -77,6 +77,7 @@ export function runToastFor(t: TranslateFn, run: ToastRun | null | undefined, op
             };
         case 'failed':
             return { tone: 'error', message: step ? stoppedAt(t, row, step) : runSentence(t, row) };
+        case 'paused_wait':
         case 'cancelled':
             return { tone: 'info', message: runSentence(t, row) };
         default:
@@ -93,7 +94,7 @@ export function runOutcomeToast(
     return out;
 }
 
-const PAUSED = new Set(['awaiting_form', 'awaiting_approval', 'awaiting_confirm']);
+const PAUSED = new Set(['awaiting_form', 'awaiting_approval', 'awaiting_confirm', 'awaiting_time', 'awaiting_callback']);
 
 type ToastStepRow = { stepId?: string; status?: string | null; parentStepId?: string | null };
 type ToastStepRun = { status?: string | null; awaitingStepId?: string | null };
@@ -102,7 +103,7 @@ type ToastStepRun = { status?: string | null; awaitingStepId?: string | null };
 function toastStepId(run: ToastStepRun | null | undefined, rows: ToastStepRow[]): string {
     const { phase } = runPhase(run);
     const last = (match: (r: ToastStepRow) => boolean) => [...rows].reverse().find(r => r && match(r))?.stepId || '';
-    if (phase === 'paused_form' || phase === 'paused_approval') {
+    if (phase === 'paused_form' || phase === 'paused_approval' || phase === 'paused_wait') {
         return run?.awaitingStepId || last(r => PAUSED.has(String(r.status)));
     }
     if (phase === 'failed') return last(r => r.status === 'error' && !r.parentStepId);

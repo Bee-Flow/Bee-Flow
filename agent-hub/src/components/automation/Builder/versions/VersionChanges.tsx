@@ -5,6 +5,7 @@ import type { FieldChange, FieldDiff, VersionRow } from '@/api/queries/automatio
 import HistoryCanvas, { hasCanvas, HistoryViewSwitch } from '../history/HistoryCanvas';
 import type { Annotation } from '../flow/HistoryAnnotations';
 import FieldDiffTable from './FieldDiffTable';
+import { emptyDiffText } from './versionText';
 import VersionMiniCanvas from './VersionMiniCanvas';
 
 interface Read<T> {
@@ -120,7 +121,7 @@ function ChangesBody({ selected, compare, diff, filter, onSelect, list }: Omit<P
     if (diff.isError) return <Retry message={t('automations.versions.diffFailed', 'The changes could not be loaded.')} onClick={() => diff.refetch()} />;
     if (diff.isLoading) return <div role="status" className="text-[var(--text-tertiary)]">{t('common.loading', 'Loading…')}</div>;
     if (!changes.length) {
-        return <p className="text-[var(--text-secondary)]">{t('automations.versions.noChanges', 'No changes that affect how it runs.')}</p>;
+        return <p className="text-[var(--text-secondary)]">{emptyDiffText(t, diff.data?.layoutOnly)}</p>;
     }
     const rows = filter ? changes.filter(change => 'kind' in filter ? change.change === filter.kind : change.stepId === filter.stepId) : changes;
     return (

@@ -34,6 +34,16 @@ const invoices = Array.from({ length: 48 }, (_, i) => ({
 beforeEach(() => { cleanup(); try { localStorage.clear(); } catch { /* none */ } });
 
 describe('the drawer table (artboard 4b)', () => {
+    it('shows records and page totals for a completed HTTP list without repeating the raw body', () => {
+        const value = { data: files, body: JSON.stringify(files), headers: {}, status: 200, ok: true, pageCount: 3, itemCount: 23, complete: true };
+        expect(smartRowsOf(value)).toBe(files);
+        render(<OutputView fill fieldsView smartTable value={value} columnsKey="a.http" />);
+        expect(screen.getByTestId('output-smart-table')).toBeTruthy();
+        expect(screen.getByText('23 records · 3 pages · Complete')).toBeTruthy();
+        expect(screen.queryByText('Body')).toBeNull();
+        expect(smartRowsOf({ ...value, complete: false })).toBeNull();
+    });
+
     it('shows a list as a table with a few useful columns, the plain values under it', () => {
         render(<OutputView fill fieldsView smartTable value={FILES_OUTPUT} columnsKey="a.s1" />);
         const table = screen.getByTestId('output-smart-table');

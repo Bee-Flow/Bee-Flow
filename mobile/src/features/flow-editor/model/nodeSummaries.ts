@@ -186,6 +186,14 @@ export function dataExtractionSummary(step: Step | null | undefined): Summary {
 }
 
 export function waitSummary(step: Step): Summary {
+    if (step.waitMode === 'callback') {
+        const duration = formatWaitDuration(step.callbackTimeoutSeconds, true);
+        return duration ? `External callback · ${duration}` : 'External callback';
+    }
+    if (step.waitMode === 'until') {
+        const date = new Date(s(step.until));
+        return Number.isNaN(date.valueOf()) ? { muted: 'Choose a date and time' } : date.toLocaleString();
+    }
     return formatWaitDuration(step.seconds) || { muted: 'no wait set' };
 }
 

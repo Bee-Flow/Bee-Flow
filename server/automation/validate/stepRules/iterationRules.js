@@ -16,6 +16,7 @@ const { fieldsAtRef, checkLoopRef, itemFieldsOf, topLevelFieldsOf } = require('.
 const { checkMaxItems } = require('../fieldChecks');
 const { SUMMARIZE_OPS, LIMIT_MODES } = require('../constants');
 const { checkFlatten } = require('./flattenRules');
+const { canJoinFirstRead } = require('../../../shared/automation/parallelRead.mts');
 const { aiStepCanCallTools, FOREACH_CONCURRENCY_MAX } = require('../../../core/automationModel/aiStepReliability');
 
 // The steps whose forEach takes a `concurrency`: the AI step (without tools) and
@@ -55,6 +56,12 @@ function checkLoop(ctx, step, at) {
 function checkParallel(ctx, step, at) {
     const { pushE } = ctx;
     if (step.type === 'parallel') {
+        if (step.joinMode !== undefined && !['all', 'firstSuccess'].includes(step.joinMode)) {
+            pushE({ code: 'parallel.join_mode', severity: 'error', path: at + '.joinMode', message: `Step ${step.id}: choose all or firstSuccess for the parallel join.` });
+        }
+        if (step.joinMode === 'firstSuccess' && !canJoinFirstRead(step.branches)) {
+            pushE({ code: 'parallel.first_success_reads', severity: 'error', path: at + '.branches', message: `Step ${step.id}: the first response needs at least two branches with one active HTTP GET each.`, hint: 'Remove per-item iteration, table storage and pagination or wait for all branches.' });
+        }
         // execParallel expects `branches` to be an array of branches, each
         // branch an array of step objects. A malformed branch (non-array,
         // or a step with no/unknown type) crashes runDag at run time — the
@@ -64,6 +71,9 @@ function checkParallel(ctx, step, at) {
             pushE({ code: 'parallel.branches_missing', severity: 'error', path: at + '.branches', message: `Step ${step.id}: parallel needs a non-empty \`branches\` array.`, hint: 'Each branch is an array of steps that run concurrently.' });
         } else {
             step.branches.forEach((branch, bi) => {
+                if (step.joinMode === 'all' && Array.isArray(branch) && !branch.length) {
+                    pushE({ code: 'parallel.branch_empty', severity: 'error', path: at + `.branches[${bi}]`, message: `Step ${step.id}: branch ${bi + 1} has no steps.`, hint: 'Add a step to this branch or remove it.' });
+                }
                 if (!Array.isArray(branch)) pushE({ code: 'parallel.branch_shape', severity: 'error', path: at + `.branches[${bi}]`, message: `Step ${step.id}: parallel branch ${bi} must be an array of steps.`, hint: 'Wrap the branch steps in an array.' });
             });
         }

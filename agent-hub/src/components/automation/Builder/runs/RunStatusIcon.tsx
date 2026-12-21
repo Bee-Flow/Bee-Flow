@@ -27,6 +27,8 @@ const BAR_CLS: Record<string, string> = {
     waiting: 'bg-[var(--warning)]',
     awaiting_approval: 'bg-[var(--warning)]',
     awaiting_form: 'bg-[var(--warning)]',
+    awaiting_time: 'bg-[var(--warning)]',
+    awaiting_callback: 'bg-[var(--warning)]',
     awaiting_confirm: 'bg-[var(--warning)]',
     running: 'bg-[var(--accent-primary)]',
 };

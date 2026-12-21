@@ -10,7 +10,7 @@
 import type { Translate } from '../types';
 import { appPlacement, INTEGRATION_CATEGORY_ORDER, OTHER_CATEGORY, resolveIntegrationFromTool } from './appCatalog';
 import { shortAppLabel, uiDescription } from './appLabels';
-import { codeItemFor, gated, localised, NOT_INSIDE_A_LAYER } from './gating';
+import { canOfferTriggers, codeItemFor, gated, localised, NOT_INSIDE_A_LAYER } from './gating';
 import {
     additionalTriggerItems, AI_ITEMS, COLLECTION_ITEMS, CREATE_LAYER_ITEM, DATA_ITEMS, FLOW_CONTROL_ITEMS,
     INTEGRATION_ITEMS, LAYER_OUTPUT_ITEM, PEOPLE_ITEMS, triggersFor,
@@ -128,7 +128,7 @@ function flowSections({ catalog = null, inLayer = false, hasFormTrigger = null, 
     return [
         {
             key: 'flow_control', title: title(t, 'automations.node.group.flow_control', 'Flow control'),
-            items: withOwnLogicAfterLoop(FLOW_CONTROL_ITEMS.filter(allowedHere(inLayer)), codeItem).map((it) => localised(it, t)),
+            items: withOwnLogicAfterParallel(FLOW_CONTROL_ITEMS.filter(allowedHere(inLayer)), codeItem).map((it) => localised(it, t)),
         },
         {
             key: 'people', title: title(t, 'automations.node.group.people', 'People & waiting'),
@@ -141,10 +141,10 @@ function flowSections({ catalog = null, inLayer = false, hasFormTrigger = null, 
     ];
 }
 
-/** Flow control's items with Code (when the catalog offers it) and Call a web service right after the loop: the logic you write yourself. */
-function withOwnLogicAfterLoop(items: readonly PaletteItem[], codeItem: PaletteItem | null): PaletteItem[] {
+/** Flow control's items with Code (when the catalog offers it) and Call a web service after the parallel group. */
+function withOwnLogicAfterParallel(items: readonly PaletteItem[], codeItem: PaletteItem | null): PaletteItem[] {
     const own = [...(codeItem ? [codeItem] : []), ...INTEGRATION_ITEMS];
-    const at = items.findIndex((it) => it.payload.kind === 'loop');
+    const at = items.findIndex((it) => it.payload.kind === 'parallel');
     return at < 0 ? [...items, ...own] : [...items.slice(0, at + 1), ...own, ...items.slice(at + 1)];
 }
 
@@ -194,7 +194,7 @@ export function buildStepGroups(scope: PaletteScope = {}): PaletteGroup[] {
     if (scope.mode === 'trigger') return [{ key: 'triggers', title: groupTitle('triggers', t), items: triggersFor(scope.catalog).map((it) => localised(it, t)) }];
     const flowlets = flowletItems(scope);
     const blocks = scopeBlocks(scope);
-    const offerTriggers = !scope.inLayer && !scope.isBlockRoot;
+    const offerTriggers = canOfferTriggers(scope);
     const groups: PaletteGroup[] = [
         ...(offerTriggers ? [{ key: 'triggers', title: groupTitle('triggers', t), items: additionalTriggerItems(scope.catalog).map((it) => localised(it, t)) }] : []),
         { key: 'ai', title: groupTitle('ai', t), items: AI_ITEMS.map((it) => localised(it, t)) },

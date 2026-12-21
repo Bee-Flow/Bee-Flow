@@ -117,3 +117,19 @@ test('requiredProviders reads integration steps only', () => {
     const map = requiredProviders(manifest, (tool) => (tool === 'gmail_send' ? 'google' : null));
     assert.deepStrictEqual([...map], [['google', 'aut_1']]);
 });
+
+test('execution permissions apply even when a normal organisation connection grant is still valid', async () => {
+    const check = (over) => readiness({
+        stage: stage({
+            runAsUserId: 'stage-principal:prd-1',
+            identityPolicy: { enabled: true, allowHttp: true, allowWebhooks: false, connectionIds: ['shared'], ...over },
+        }),
+        manifest: { solution: {} },
+        bindings: [{ slot: 'connection:a', kind: 'connection', value: { connectionId: 'shared' } }],
+    }, deps({ authorizeConnectionUse: async () => ({ ok: true }), groupsOf: () => assert.fail('service accounts have no personal groups') }));
+    assert.deepEqual(await check({}), []);
+    assert.deepEqual((await check({ enabled: false })).map(f => f.code), ['stage.identity_disabled']);
+    for (const change of [{ allowHttp: false, connectionIds: [] }, { connectionIds: ['other'] }]) {
+        assert.deepEqual((await check(change)).map(f => f.code), ['connection.unusable']);
+    }
+});

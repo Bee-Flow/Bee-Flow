@@ -56,12 +56,14 @@ mock('../../stores/skillActivations', {
 });
 // See the header: `executeActivateSkill` requires both of these on every
 // activation, and the real ones open a database.
+let linkedStatus = 'success';
 let linkedRuns = null;     // set by a test that links an automation: its executeAutomation calls land here
 mock('../../stores/automationStore', {
+    getRunSteps: async () => [{ stepType: 'set', output: 'only-for-done' }, { stepType: 'wait' }],
     getAutomation: async (id) => { if (!linkedRuns) throw new Error('no skill here links an automation'); return { id, title: 'Linked' }; },
 });
 require('./automationExecutorPort').setAutomationExecutor(
-    async (automation, o) => { if (!linkedRuns) throw new Error('no skill here links an automation'); linkedRuns.push(o); return { id: 'r1', status: 'success' }; },
+    async (automation, o) => { if (!linkedRuns) throw new Error('no skill here links an automation'); linkedRuns.push(o); return { id: 'r1', status: linkedStatus }; },
 );
 
 const {
@@ -103,7 +105,7 @@ const migratedSkill = (over = {}) => {
 
 const opts = { attachedSkillIds: ['sk1'], orgId: 'org1', userId: 'u1' };
 
-beforeEach(() => { mockSkills = []; activations.length = 0; linkedRuns = null; });
+beforeEach(() => { mockSkills = []; activations.length = 0; linkedRuns = null; linkedStatus = 'success'; });
 
 // ── byte-identical rendering ─────────────────────────────────────────
 test('a migrated skill renders byte-identically to the same skill before the migration', async () => {
@@ -245,6 +247,18 @@ test('a skill linked to an automation starts it for the asking member (not for n
     assert.strictEqual(linkedRuns[0].startedByUserId, 'member-7');
 });
 
+test('linked skills only present completed work as a result, including after a trailing wait', async () => {
+    linkedRuns = [];
+    mockSkills = [legacySkill({ dynamicActivation: true, automationId: 'auto-9' })];
+    const run = () => executeActivateSkill({ args: { skill_ids: ['sk1'] }, orgId: 'org1', userId: 'u1' });
+    assert.match(await run(), /Result:\nonly-for-done/);
+    for (linkedStatus of ['awaiting_time', 'awaiting_callback', 'awaiting_approval', 'awaiting_form', 'queued', 'running', 'cancelled', 'error']) {
+        const response = await run();
+        assert.ok(response.includes('Status: ' + linkedStatus));
+        assert.doesNotMatch(response, /Result:|only-for-done/);
+    }
+});
+
 test('runAutomations: false (a run started by an e-mail) loads no automation-linked skill and runs nothing', async () => {
     linkedRuns = [];
     mockSkills = [legacySkill({ dynamicActivation: true, automationId: 'auto-9' }), legacySkill({ id: 'sk2', dynamicActivation: true })];
@@ -262,12 +276,12 @@ test('no real automation runtime or config store was ever loaded', () => {
     // `executeActivateSkill` requires on EVERY activation. Goes red the
     // moment a real one is back in the process.
     const stubs = new Map([
-        [require.resolve('../../stores/automationStore'), 'getAutomation'],
+        [require.resolve('../../stores/automationStore'), ['getRunSteps', 'getAutomation']],
     ]);
-    for (const [file, fn] of stubs) {
+    for (const [file, functions] of stubs) {
         const entry = require.cache[file];
         assert.ok(entry, `${file} is not in the cache — the stub was dropped`);
-        assert.deepStrictEqual(Object.keys(entry.exports), [fn], `${file} is the REAL module, not the stub`);
+        assert.deepStrictEqual(Object.keys(entry.exports), functions, `${file} is the REAL module, not the stub`);
     }
     const forbidden = [/stores[\\/]configStore\.js$/, /stores[\\/]notificationStore\.js$/];
     for (const pattern of forbidden) {

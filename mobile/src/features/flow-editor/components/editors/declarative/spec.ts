@@ -85,12 +85,12 @@ export type FieldSpec =
     | (FieldBase & { kind: 'template'; multiline?: boolean })
     | (FieldBase & { kind: 'binding' })
     | (FieldBase & { kind: 'path'; list?: boolean })
-    | (FieldBase & { kind: 'text' })
+    | (FieldBase & { kind: 'text'; maxLength?: number; error?: Words })
     | (FieldBase & { kind: 'multiline'; maxLength?: number })
     | (FieldBase & { kind: 'number'; min?: number; max?: number; integer?: boolean; allowBlank?: boolean; suffix?: Msg })
     | (FieldBase & { kind: 'toggle'; description?: Words })
     | (FieldBase & { kind: 'select' | 'segmented' | 'choice' | 'chips'; options: Options })
-    | (FieldBase & { kind: 'duration' })
+    | (FieldBase & { kind: 'duration'; callback?: boolean })
     | (FieldBase & { kind: 'rows'; keepEmpty?: boolean })
     | (FieldBase & { kind: 'list' })
     /** Template strings under fixed names (a document's placeholder values). */
@@ -106,7 +106,7 @@ export type FieldSpec =
     /** A standing sentence: `hint` is the text. */
     | (FieldBase & { kind: 'note'; tone?: 'info' | 'warning' })
     /** A read-only value; `t` lets a sentence built from several keys be worded at render. */
-    | (FieldBase & { kind: 'display'; show: (draft: FormDraft, ctx: SpecContext, t: SpecTranslate) => string });
+    | (FieldBase & { kind: 'display'; multiline?: boolean; show: (draft: FormDraft, ctx: SpecContext, t: SpecTranslate) => string });
 
 export type FieldKind = FieldSpec['kind'];
 

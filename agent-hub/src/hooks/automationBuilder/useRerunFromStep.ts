@@ -13,7 +13,7 @@ interface Options {
     /** A step id as the person knows it (its label). */
     labelOf: (stepId: string) => string;
     /** Ask whether the steps that send or write may run again. Resolves false when the person says no. */
-    confirmSideEffects: (effects: RerunSideEffect[]) => Promise<boolean>;
+    confirmSideEffects: (effects: RerunSideEffect[], simulated: string[]) => Promise<boolean>;
     /** The new run exists: open it. */
     onStarted: (runId: string) => void;
 }
@@ -35,7 +35,7 @@ function rerunErrorText(err: unknown, t: Translate, labelOf: (id: string) => str
         case 'seed_run_not_found':
             return t('runs.rerun.error_not_found', 'That run could not be found, or you cannot read its data.');
         case 'side_effects_need_confirm':
-            return t('runs.rerun.error_confirm', 'This re-run sends or writes outside Bee Flow, so it needs your confirmation. Try again and confirm.');
+            return t('automation_edits.plan_changed', 'The execution plan changed. Review it again before running.');
         default:
             return err.status === 403
                 ? t('runs.rerun.error_forbidden', 'You cannot re-run steps of this automation.')
@@ -59,13 +59,17 @@ export default function useRerunFromStep({ automationId, t, labelOf, confirmSide
         setError(null);
         try {
             const plan = await fetchRerunPlan(automationId, stepId, seedRunId);
+            if (!plan) {
+                setError(t('automation_edits.no_plan', 'The execution plan is unavailable. Nothing was started.'));
+                return;
+            }
             if (plan.missingUpstream.length) {
                 setError(t('runs.rerun.error_missing', 'This run has no recorded output for {steps}, which this step needs. Pick a run that got that far.', { steps: names(plan.missingUpstream, labelOf) }));
                 return;
             }
             const needsConfirm = plan.requiresConfirm || plan.sideEffects.length > 0;
-            if (needsConfirm && !await confirmSideEffects(plan.sideEffects)) return;
-            const newRunId = await rerunFromStep(automationId, stepId, seedRunId, needsConfirm);
+            if (needsConfirm && !await confirmSideEffects(plan.sideEffects, plan.simulated)) return;
+            const newRunId = await rerunFromStep(automationId, stepId, seedRunId, needsConfirm, plan.planToken);
             await qc.invalidateQueries({ queryKey: runsKeys.all });
             if (newRunId) onStarted(newRunId);
         } catch (e) {

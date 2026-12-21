@@ -45,7 +45,7 @@ const ORDER = [
     'read_table', 'table', 'write_table', 'kb_query_log',
     'trigger', 'ai_step', 'data_extraction', 'integration_action', 'condition', 'switch', 'filter', 'loop',
     'wait', 'stop_error', 'return_to_app', 'notification', 'form_page', 'guard', 'tokenize', 'untokenize',
-    'set', 'datetime', 'http_request', 'generate_document', 'slide', 'presentation', 'fill_document',
+    'set', 'datetime', 'webhook_response', 'http_request', 'generate_document', 'slide', 'presentation', 'fill_document',
     'parse_json', 'code', 'limit', 'datatable', 'knowledge_write', 'dedupe', 'flatten', 'aggregate', 'summarize',
     'note', 'call_layer', 'call_block', 'layer_output', 'approval', 'parallel',
     'loop_item', 'ai_tool', 'row_label', 'ghost_step',
@@ -63,7 +63,6 @@ export const PALETTE_ABSENT: Readonly<Record<string, string>> = {
     switch: 'runtime shape of the Condition node (many rules)',
     filter: 'runtime shape of the Condition node (works through a list); "Filter a list" adds one under the Condition name',
     parse_json: 'retired — absorbed by Edit data',
-    parallel: 'engine-only; drawn on the canvas, but nothing builds `branches` yet',
 };
 
 /** Node types the canvas draws that are not steps at all; never saved. */
@@ -90,7 +89,10 @@ const own = (type: string) => (Object.prototype.hasOwnProperty.call(NODE_DEFS, t
 function read(type: string, field: TextField, t: Translate | null): string {
     const english = own(type)?.[field];
     if (!english) return '';
-    return t ? t(`${K}.${type}.${field}`, english) : english;
+    if (!t) return english;
+    if (type === 'webhook_response') return t(`automation_webhooks.node.${field}`, english);
+    if (type === 'wait' && (field === 'desc' || field === 'help')) return t(`automation_waits.node.${field}`, english);
+    return t(`${K}.${type}.${field}`, english);
 }
 
 /** What KIND of node this is — the node editor's heading. */

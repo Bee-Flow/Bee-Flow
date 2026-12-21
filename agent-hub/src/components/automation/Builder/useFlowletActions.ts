@@ -2,6 +2,8 @@ import { useCallback, useMemo } from 'react';
 import type { MutableRefObject } from 'react';
 import useFlowletAgentStream from '@/hooks/useFlowletAgentStream';
 import { toast } from '../../shared/Toast';
+import { useTranslation } from '@/hooks/useTranslation';
+import type useAutomationPersistence from './useAutomationPersistence';
 import {
     deleteLayerFromDefinition, deleteLayerAndCalls,
     isLayerEmpty, renameLayer, countLayerRefs,
@@ -13,7 +15,7 @@ export interface UseFlowletActionsOptions {
     effectiveDef: FlowDefinition | null;
     scopeKey: string | null;
     setScopeKey: (key: string | null) => void;
-    ensureAutomationCreated: (defForCreate?: FlowDefinition | null) => Promise<string | undefined>;
+    prepareFlowlet: ReturnType<typeof useAutomationPersistence>['prepareFlowlet'];
     onVisualEditRoot: (def: FlowDefinition) => void;
     onSaveAutomation: (patch: Record<string, unknown>) => Promise<void>;
     confirm: ReturnType<typeof useConfirm>['confirm'];
@@ -26,39 +28,39 @@ export interface UseFlowletActionsOptions {
  * of BuilderShell without a change in behaviour.
  */
 export default function useFlowletActions({
-    effectiveDef, scopeKey, setScopeKey, ensureAutomationCreated, onVisualEditRoot, onSaveAutomation, confirm, readOnlyRef,
+    effectiveDef, scopeKey, setScopeKey, prepareFlowlet, onVisualEditRoot, onSaveAutomation, confirm, readOnlyRef,
 }: UseFlowletActionsOptions) {
     // ── AI flowlet builder (separate from chat) ─────────────────────────────
     // Drives the Flowlets panel's "Build a flowlet with AI" / "Refine with AI".
-    // The endpoint already persists the new def server-side; we mirror it
-    // into the local draft + history via onVisualEditRoot (one undo entry),
-    // exactly like every other flowlet edit. Returns true on success so the
-    // panel can collapse its composer.
     const layerAgent = useFlowletAgentStream();
-    const onBuildLayer = useCallback(async (instruction: string) => {
-        if (!instruction || !instruction.trim() || readOnlyRef.current) return false;
-        const aid = await ensureAutomationCreated();
-        if (!aid) { toast.error('Could not save the automation. Try again.'); return false; }
-        const r = await layerAgent.send({ automationId: aid, instruction, mode: 'create' });
-        if (r.error) { toast.error(`Couldn't build the flowlet. ${r.error}`.trim()); return false; }
-        if (r.draft) {
-            onVisualEditRoot(r.draft);
-            if (r.layerKey) setScopeKey(r.layerKey); // drill into the new flowlet
-            toast.success('Flowlet built.');
-            return true;
+    const { t } = useTranslation();
+    const editLayer = useCallback(async (instruction: string, layerKey?: string) => {
+        if (!instruction?.trim() || readOnlyRef.current) return false;
+        const base = await prepareFlowlet().catch(() => null);
+        if (!base) {
+            toast.error(t('automation_edits.flowlet_save', 'Save the automation before editing a flowlet.'));
+            return false;
         }
-        return false;
-    }, [ensureAutomationCreated, layerAgent, onVisualEditRoot, readOnlyRef, setScopeKey]);
+        const { automationId, expectedRevision } = base;
+        const mode = layerKey ? 'refine' : 'create';
+        const r = await layerAgent.send({ automationId, expectedRevision, instruction, mode, layerKey });
+        if (r.error) { toast.error(r.error); return false; }
+        if (!r.saved) {
+            if (r.draft) toast.error(t('automation_edits.flowlet_unknown', 'Could not verify the saved flowlet. Reload the automation before editing it.'));
+            return false;
+        }
+        if (!base.adopt(r.saved)) {
+            toast.error(t('automation_edits.flowlet_changed', 'The flowlet was saved while you were editing. Your changes are still open. Review the saved version before continuing.'));
+            return false;
+        }
+        if (!layerKey && r.layerKey) setScopeKey(r.layerKey);
+        toast.success(layerKey ? t('automation_edits.flowlet_updated', 'Flowlet updated.') : t('automation_edits.flowlet_created', 'Flowlet built.'));
+        return true;
+    }, [prepareFlowlet, layerAgent, readOnlyRef, setScopeKey, t]);
 
-    const onRefineLayer = useCallback(async (layerKey: string, instruction: string) => {
-        if (!layerKey || !instruction || !instruction.trim() || readOnlyRef.current) return false;
-        const aid = await ensureAutomationCreated();
-        if (!aid) { toast.error('Could not save the automation. Try again.'); return false; }
-        const r = await layerAgent.send({ automationId: aid, instruction, mode: 'refine', layerKey });
-        if (r.error) { toast.error(`Couldn't refine the flowlet. ${r.error}`.trim()); return false; }
-        if (r.draft) { onVisualEditRoot(r.draft); toast.success('Flowlet updated.'); return true; }
-        return false;
-    }, [ensureAutomationCreated, layerAgent, onVisualEditRoot, readOnlyRef]);
+    const onBuildLayer = useCallback((instruction: string) => editLayer(instruction), [editLayer]);
+    const onRefineLayer = useCallback((key: string, instruction: string) =>
+        key ? editLayer(instruction, key) : Promise.resolve(false), [editLayer]);
 
     const onRename = async (nextTitle: string) => {
         // While drilled into a flowlet the inline title edits the FLOWLET's

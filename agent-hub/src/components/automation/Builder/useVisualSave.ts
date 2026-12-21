@@ -9,7 +9,7 @@ import DraftQueue from './draftQueue';
 interface Options {
     updateOne: (id: string, body: unknown) => Promise<unknown>;
     unwrapRow: typeof unwrapRowFn;
-    ensureAutomationCreated: (defForCreate?: FlowDefinition | null) => Promise<string | undefined>;
+    ensureAutomationCreated: (defForCreate?: FlowDefinition | null, requestedTitle?: string) => Promise<string | undefined>;
     currentRow: MutableRefObject<AutomationRow | null | undefined>;
     adoptRow: (a: AutomationRow) => void;
     setDraft: (def: FlowDefinition) => void;
@@ -32,11 +32,22 @@ function isConflict(error: unknown) {
     return (error as { code?: string } | null)?.code === 'automation_changed';
 }
 
+async function targetForUpdate(o: Options, patch: Record<string, unknown>) {
+    const definition = patch.definition as FlowDefinition | undefined;
+    const title = typeof patch.title === 'string' ? patch.title : undefined;
+    const creatingByName = !o.currentRow.current?.id && !!title && Object.keys(patch).length === 1;
+    const id = await o.ensureAutomationCreated(definition, title);
+    if (!id) throw new Error(o.unavailable);
+    // The title was already accepted by POST. A concurrent create could have
+    // used a different title, in which case the regular update is still due.
+    return creatingByName && o.currentRow.current?.title === title ? null : id;
+}
+
 async function writePatch(o: Options, patch: Record<string, unknown>, queue: DraftQueue) {
     if (o.readOnlyRef.current) throw new Error(o.unavailable);
+    const id = await targetForUpdate(o, patch);
+    if (!id) return;
     const definition = patch.definition as FlowDefinition | undefined;
-    const id = await o.ensureAutomationCreated(definition);
-    if (!id) throw new Error(o.unavailable);
     const expectedRevision = !o.isStep && o.currentRow.current?.draftRevision;
     const result = await o.updateOne(id, expectedRevision ? { ...patch, expectedRevision } : patch);
     const row = o.unwrapRow(result as RowAnswer);

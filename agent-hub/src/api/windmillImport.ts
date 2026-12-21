@@ -31,6 +31,7 @@ interface WindmillModuleEntry {
     confidence: string;
     reason: string;
     stepIds: string[];
+    after?: Array<{ id: string; branch?: 'then' | 'else' }>;
 }
 
 interface ChecklistItem {
@@ -81,6 +82,7 @@ interface WindmillFlowResult {
 
 export interface WindmillImportAnswer {
     mode: ImportMode;
+    sourceKind?: 'n8n_upload' | 'power_automate_upload';
     flows: WindmillFlowPreview[];
     notMigrated: string[];
     readWarnings: string[];
@@ -111,7 +113,7 @@ export interface ImportComparison {
 
 export interface ImportReportView {
     automationId: string;
-    sourceKind: 'windmill_upload' | 'windmill_api';
+    sourceKind: 'windmill_upload' | 'windmill_api' | 'n8n_upload' | 'power_automate_upload';
     windmillPath: string | null;
     windmillGeneration: string | null;
     createdAt: string | null;
@@ -123,6 +125,7 @@ export interface ImportReportView {
         flowPath?: string;
         counts?: Record<string, number>;
         confidence?: Confidence;
+        modules?: WindmillModuleEntry[];
         aiChecklist?: ChecklistItem[];
         warnings?: WindmillWarning[];
         connections?: ConnectionHint[];
@@ -161,13 +164,23 @@ function uploadTypeFor(name: string): string | null {
     return null;
 }
 
-export function uploadWindmill(file: File, mode: ImportMode, select?: string[]): Promise<WindmillImportAnswer> {
+function formForUpload(file: File, mode: ImportMode, select?: string[]): FormData {
     const form = new FormData();
     form.append('mode', mode);
     if (select) form.append('select', JSON.stringify(select));
     // The browser's own type for .yaml (or none) is not one the guard knows: name it by extension.
     const type = uploadTypeFor(file.name) ?? file.type;
     form.append('file', new File([file], file.name, { type }), file.name);
+    return form;
+}
+
+export function uploadWorkflows(file: File, mode: ImportMode, select?: string[]): Promise<WindmillImportAnswer> {
+    const form = formForUpload(file, mode, select);
+    return apiJson<'POST /api/automation/import/workflows/upload', WindmillImportAnswer>('POST /api/automation/import/workflows/upload', { init: { body: form } });
+}
+
+export function uploadWindmill(file: File, mode: ImportMode, select?: string[]): Promise<WindmillImportAnswer> {
+    const form = formForUpload(file, mode, select);
     return apiJson<'POST /api/automation/import/windmill/upload', WindmillImportAnswer>('POST /api/automation/import/windmill/upload', { init: { body: form } });
 }
 

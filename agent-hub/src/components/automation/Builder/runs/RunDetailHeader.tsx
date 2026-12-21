@@ -1,4 +1,4 @@
-import { ArrowLeft, History, Link as LinkIcon, PenLine, RotateCcw } from 'lucide-react';
+import { ArrowLeft, GitCompare, History, Link as LinkIcon, PenLine, RotateCcw } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { RunRowData } from '@/api/queries/automation/runs';
 import useRepeatRun from './useRepeatRun';
@@ -31,9 +31,17 @@ interface RunDetailHeaderProps {
     onPreviewRun?: (runId: string) => void;
     /** Open the compare view for this run and another one. */
     onCompare?: (otherRunId: string) => void;
+    onVersionRetry?: () => void;
     /** The run's data is hidden from this viewer: no golden, no compare. */
     dataHidden?: boolean;
     selectedStepId?: string | null;
+}
+
+function VersionAction({ onVersionRetry }: Pick<RunDetailHeaderProps, 'onVersionRetry'>) {
+    const { t } = useTranslation();
+    return onVersionRetry
+        ? <RunAction icon={GitCompare} label={t('automation_control.compare_versions', 'Compare original and live versions')} onClick={onVersionRetry} />
+        : null;
 }
 
 function PreviewAction({ run, onPreviewRun, dataHidden }: Pick<RunDetailHeaderProps, 'run' | 'onPreviewRun' | 'dataHidden'>) {
@@ -49,7 +57,7 @@ function PreviewAction({ run, onPreviewRun, dataHidden }: Pick<RunDetailHeaderPr
 }
 
 /** The run in one sentence, how it came about, and the next moves. */
-export default function RunDetailHeader({ automationId, run, onOpenRun, onOpenEditor, onClose, onCompare, onPreviewRun, dataHidden = false, selectedStepId }: RunDetailHeaderProps) {
+export default function RunDetailHeader({ automationId, run, onOpenRun, onOpenEditor, onClose, onCompare, onPreviewRun, onVersionRetry, dataHidden = false, selectedStepId }: RunDetailHeaderProps) {
     const { t, locale } = useTranslation();
     const { onRetry, repeatingId } = useRepeatRun(automationId, onOpenRun);
     const tone = runTone(run);
@@ -75,6 +83,7 @@ export default function RunDetailHeader({ automationId, run, onOpenRun, onOpenEd
                 <div className="mt-1 text-[var(--text-secondary)] leading-4 line-clamp-2">{runMeta(t, run, locale)}</div>
             </div>
             <div className="flex items-center flex-wrap gap-1.5">
+                <VersionAction onVersionRetry={onVersionRetry} />
                 <PreviewAction run={run} onPreviewRun={onPreviewRun} dataHidden={dataHidden} />
                 {finished && !dataHidden && onCompare && <CompareWithMenu automationId={automationId} run={run} onCompare={onCompare} />}
                 {finished && !dataHidden && mayEditRun(run) && <GoldenControl automationId={automationId} run={run} />}

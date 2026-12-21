@@ -10,6 +10,11 @@ const SPLIT_OUT = {
 
 beforeEach(() => cleanup());
 
+it('distinguishes rows skipped by an action from rows left out by the iteration limit', () => {
+    render(<RunNote value={{ iterations: 3, succeeded: 0, failed: 1, skippedCount: 2, skippedItems: 7, truncated: true, totalItems: 10, results: [] }} />);
+    expect(screen.getByTestId('output-run-note').textContent).toBe('0 succeeded · 2 skipped · 1 failed · Stopped at the limit: 3 of 10 done');
+});
+
 describe('RunNote with a route (P1/P2)', () => {
     it('a filter: "Kept 3 of 4 messages"', () => {
         render(<RunNote value={FILTER_OUT} route={{ unit: 'messages' }} />);

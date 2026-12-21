@@ -25,6 +25,7 @@ import userEvent from '@testing-library/user-event';
 import { createElement } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { RetrySection } from './collectionEditors';
+import { VariablePickerProvider } from '../../mapping/VariablePickerContext';
 import type { ComponentProps } from 'react';
 
 /** A draft for a step type that round-trips `retry` (key present, unset). */
@@ -37,41 +38,54 @@ function setup(draft: ComponentProps<typeof RetrySection>['draft']) {
 }
 
 describe('the "if this fails" row', () => {
+    it('does not offer automatic retries on SharePoint writes', () => {
+        setup({ retry: null, tool: 'sharepoint_create_item' });
+        expect(screen.queryByRole('combobox', { name: 'Retry policy' })).toBeNull();
+        expect(screen.getByText(/SharePoint changes run once/)).toBeTruthy();
+    });
+
     it('is not offered at all to a step type whose draft has no `retry` key', () => {
         // The C12 guard. `extractFormState`/`buildPatch` are per-type
         // allow-lists; until a type carries `retry` through both, offering the
         // control would promise a save that flushNow never sends.
         setup({ forEach: null });
-        expect(screen.queryByText(/Try again if this step fails/i)).toBeNull();
+        expect(screen.queryByRole('combobox', { name: 'Retry policy' })).toBeNull();
     });
 
-    it('is offered, switched off, once the draft carries the key', () => {
-        setup(OPTED_IN);
-        const tick = screen.getByRole('checkbox', { name: /Try again if this step fails/i });
-        expect((tick as HTMLInputElement).checked).toBe(false);
-        // Nothing to configure until it is on.
+    it('shows the inherited retry count separately from an explicit refusal', () => {
+        render(<VariablePickerProvider definition={{ runPolicy: { retry: { max: 2 } } }}>
+            <RetrySection draft={OPTED_IN} set={vi.fn()} />
+        </VariablePickerProvider>);
+        const mode = screen.getByRole('combobox', { name: 'Retry policy' }) as HTMLSelectElement;
+        expect(mode.value).toBe('inherit');
+        expect(mode.selectedOptions[0].textContent).toContain('2 extra attempts');
         expect(screen.queryByRole('combobox', { name: 'Try again' })).toBeNull();
     });
 
-    it('ticking it asks for two more tries, five seconds apart', async () => {
+    it('a custom policy asks for two more tries, five seconds apart', async () => {
         const user = userEvent.setup();
         const { set } = setup(OPTED_IN);
-        await user.click(screen.getByRole('checkbox', { name: /Try again if this step fails/i }));
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Retry policy' }), 'custom');
         expect(set).toHaveBeenCalledWith('retry', { max: 2, backoffMs: 5000 });
     });
 
-    it('unticking it clears the field rather than leaving a zero behind', async () => {
+    it('restoring inheritance clears the override', async () => {
         const user = userEvent.setup();
-        // null is what buildPatch needs to null the key out on the step; a
-        // `{ max: 0 }` left behind would persist as a config that does nothing.
         const { set } = setup({ retry: { max: 3, backoffMs: 2000 } });
-        await user.click(screen.getByRole('checkbox', { name: /Try again if this step fails/i }));
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Retry policy' }), 'inherit');
         expect(set).toHaveBeenCalledWith('retry', null);
+    });
+
+    it('overrides retries inherited from the automation', async () => {
+        const user = userEvent.setup();
+        const { set } = setup(OPTED_IN);
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Retry policy' }), 'never');
+        expect(set).toHaveBeenCalledWith('retry', { max: 0, backoffMs: 0 });
     });
 
     it('reads `max: 0` as off — that is the runner\'s own "do not retry"', () => {
         setup({ retry: { max: 0, backoffMs: 5000 } });
-        expect((screen.getByRole('checkbox', { name: /Try again if this step fails/i }) as HTMLInputElement).checked).toBe(false);
+        expect((screen.getByRole('combobox', { name: 'Retry policy' }) as HTMLSelectElement).value).toBe('never');
     });
 });
 
@@ -119,13 +133,13 @@ describe('the two fields', () => {
 describe('what the row says will happen', () => {
     it('answers the question an author actually has: what when the tries run out', () => {
         setup({ retry: { max: 2, backoffMs: 5000 } });
-        expect(screen.getByText(/the step fails and the automation stops there/i)).toBeTruthy();
+        expect(screen.getByText(/error branch or the automation’s failure policy/i)).toBeTruthy();
     });
 
     it('names the kind of failure retrying is for — and the kind it is not', () => {
         setup({ retry: { max: 2, backoffMs: 5000 } });
-        expect(screen.getByText(/failures that pass on their own/i)).toBeTruthy();
-        expect(screen.getByText(/wrong password or a missing field/i)).toBeTruthy();
+        expect(screen.getByText(/temporary failures such as timeouts/i)).toBeTruthy();
+        expect(screen.getByText(/repeating the action is safe/i)).toBeTruthy();
     });
 
     it('adds up the waiting, because it is spent out of the run\'s own budget', () => {

@@ -48,7 +48,7 @@ function scheduleMeta(schedule, enteredTrigger) {
  *   the run was dispatched: manual | manual_step | dry_run | schedule | app_event | webhook | form |
  *   agent_call | studio_app …; `triggerPayload`: the raw payload (becomes `output`; `{}` when absent);
  *   `triggerHeaders`: webhook/form headers (ride at `headers`, never inside output); `schedule`: the
- *   secondary-schedule row that fired ({ id, cron, tz, scheduledFor }), if any; `startedAt`: epoch ms the
+ *   claimed schedule slot ({ cron, tz, scheduledFor }), if any; `startedAt`: epoch ms the
  *   run started
  */
 function buildTriggerState({

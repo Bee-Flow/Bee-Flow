@@ -46,7 +46,7 @@ export function CoworkHubScreen({ brief }: { /** A sentence the composer starts 
                     refreshing={hub.refreshing}
                     onRefresh={hub.refreshAll}
                     blocks={hubBlocks(hub, {
-                        onStop: (runId) => stop.mutate(runId),
+                        onStop: (run) => stop.mutate(run),
                         onNewTask: () => setTaskSheet(true),
                         onNewReminder: () => setReminderSheet(true),
                     })}

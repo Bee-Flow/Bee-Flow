@@ -2,7 +2,7 @@ import FieldKindIconJs from '../mapping/FieldKindIcon';
 import { kindOfValue as kindOfValueJs } from '../mapping/fieldKinds';
 import { humanizeFieldKey as humanizeFieldKeyJs } from '../flow/displayHelpers';
 import { cellText } from './cellSummary';
-import { soleRecordListKey } from './envelope';
+import { isPagedResponse, soleRecordListKey } from './envelope';
 import { runNoteOf } from './perItem';
 import { routeNoteOf } from './routeNote';
 import RunNote from './RunNote';
@@ -29,13 +29,15 @@ export function smartRowsOf(value: unknown): unknown[] | null {
 }
 
 /** The numbers of a per-item step that the run sentence (RunNote) says in words. */
-const RUN_KEYS = new Set(['iterations', 'succeeded', 'failed', 'truncated', 'totalItems']);
+const RUN_KEYS = new Set(['iterations', 'succeeded', 'failed', 'skippedCount', 'truncated', 'totalItems']);
+const PAGE_KEYS = new Set(['body', 'complete', 'pageCount', 'itemCount', 'truncated']);
 
 /** The numbers of a filter that the route sentence ("Kept 3 of 4 messages", RunNote) says in words. */
 const ROUTE_KEYS = new Set(['count', 'inputCount', 'rejectedCount', 'emptyCount']);
 
 /** The keys whose chips say again what a sentence already says. */
 function sentenceKeys(value: unknown): Set<string> | null {
+    if (isPagedResponse(value)) return PAGE_KEYS;
     if (runNoteOf(value) != null) return RUN_KEYS;
     return routeNoteOf(value) != null ? ROUTE_KEYS : null;
 }
@@ -60,7 +62,7 @@ interface SmartOutputProps {
  */
 export default function SmartOutput({ value, rows, cols, onExpand }: SmartOutputProps) {
     const listKey = soleRecordListKey(value);
-    const ranPerItem = runNoteOf(value) != null;
+    const hasSummary = runNoteOf(value) != null || isPagedResponse(value);
     const said = sentenceKeys(value);
     const plain = (k: string, v: unknown) => k !== listKey && (v === null || typeof v !== 'object');
     const scalars = listKey && isPlainObject(value)
@@ -69,7 +71,7 @@ export default function SmartOutput({ value, rows, cols, onExpand }: SmartOutput
     return (
         <div className="flex flex-col gap-2.5">
             <SmartTable rows={rows} cols={cols} onExpand={onExpand} />
-            {ranPerItem && (
+            {hasSummary && (
                 <div className="px-1 text-xs">
                     <RunNote value={value} />
                 </div>

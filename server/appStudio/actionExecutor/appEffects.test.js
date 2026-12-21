@@ -154,21 +154,8 @@ test('een GESLAAGDE lees zegt niets over onbekend — de vlag is er alleen bij e
     });
 });
 
-test('het runbody draagt de vlag als een eigen veld, niet als een leeg _appEffects', () => {
-    // Deliberately source text: routes/studioAppsRun.js is an Express router with a
-    // pile of its own dependencies (rlsGateway, actionExecutor, runEventBus,
-    // rate limiters, …). The full wiring is already tested separately in
-    // routes/studioAppsRun.test.js (1000+ lines, outside this file); duplicating it here would
-    // give this file, which is about the DERIVATION and not the route, the same size objections.
-    const fs = require('node:fs');
-    const path = require('node:path');
-    const src = fs.readFileSync(path.resolve(__dirname, '../../routes/studioAppsRun.js'), 'utf8');
-    assert.match(src, /_appEffectsUnknown/,
-        'routes/studioAppsRun.js moet de derde stand doorgeven — anders valt hij samen met "geen instructies"');
-    assert.match(src, /effectsUnknown \? \{ _appEffectsUnknown: true \} : \{\}/,
-        'en alleen bij een echte storing, zodat een normaal antwoord byte-identiek blijft');
-});
-
+// The direct and polled HTTP envelopes, including read failures, are
+// tested against both routes in routes/studioAppsRun.test.js.
 test('a return row with a malformed payload yields nothing rather than a broken effects object', async () => {
     for (const bad of [null, 'oops', [1, 2], { _appEffects: 'nope' }, { _appEffects: ['a'] }]) {
         await withSteps([ROWS[0], ROWS[1], { stepId: 'r1', stepType: 'return_to_app', parentStepId: null, output: bad }], async () => {
@@ -177,17 +164,6 @@ test('a return row with a malformed payload yields nothing rather than a broken 
             assert.deepStrictEqual(output, { rows: [{ id: 'ord_1' }], count: 1 }, 'and the real output is unaffected');
         });
     }
-});
-
-test('the two run endpoints answer from ONE builder, so the direct and the polled reply cannot drift', () => {
-    // Bewust brontekst, zelfde reden als hierboven: dezelfde zware route.
-    const fs = require('node:fs');
-    const path = require('node:path');
-    const src = fs.readFileSync(path.resolve(__dirname, '../../routes/studioAppsRun.js'), 'utf8');
-    assert.strictEqual((src.match(/await runBody\(run\)/g) || []).length, 2,
-        'both /run and /actions/runs/:runId must answer through runBody');
-    assert.match(src, /\.\.\.\(appEffects \? \{ _appEffects: appEffects \} : \{\}\)/,
-        '_appEffects must be a SIBLING of output, and absent when there are none');
 });
 
 test('the sequence path carries the effects too — a return must not work on a button and not in a sequence', async () => {
@@ -224,5 +200,17 @@ test('the sequence path carries the effects too — a return must not work on a 
     } finally {
         automationStore.getAutomation = origGetAutomation;
         automationRunner.executeAutomation = origExecute;
+    }
+});
+
+test('a saved wait gives an app sequence only its handle and status, without intermediate output or effects', async t => {
+    t.mock.method(automationStore, 'getAutomation', async () => ({ id: 'a', userId: 'owner', definition: { trigger: { kind: 'manual' } } }));
+    for (const status of ['awaiting_time', 'awaiting_callback']) {
+        const execution = t.mock.method(automationRunner, 'executeAutomation', async () => ({
+            id: 'paused', status, lastOutput: { hidden: true }, awaitingStepId: 'internal-id',
+        }));
+        const response = await runAutomationStep({ id: 'app', userId: 'owner' }, { automationId: 'a' }, { viewerId: 'guest' });
+        assert.deepEqual(response, { ok: true, result: { runId: 'paused', status, output: null } });
+        execution.mock.restore();
     }
 });

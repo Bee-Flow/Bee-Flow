@@ -13,7 +13,7 @@ interface DesignerListArgs {
     library: ListLibrary;
     automationsAllowed: boolean;
     /** The quick switcher's jump; the flyout and the sidebar both select through it. */
-    onPickFromSwitcher: (item: { id?: string }) => void;
+    onPickFromSwitcher: (item: { id?: string; kind?: string; runs?: boolean }) => void;
 }
 
 /**
@@ -43,8 +43,7 @@ export function useDesignerList({ designer: d, library, automationsAllowed, onPi
         },
         onOpenRuns: automationsAllowed ? () => {
             if (fromFlyout) d.setListFlyoutOpen(false);
-            onPickFromSwitcher({ id: a.id });
-            d.setBuilderInitialTab('history');
+            onPickFromSwitcher({ id: a.id, runs: true });
         } : undefined,
         // The open editor owns any unsaved changes and has its own live controls.
         onToggleActive: (d.builderAutomationId || d.liveAutomationId) === a.id
@@ -68,8 +67,8 @@ export function useDesignerList({ designer: d, library, automationsAllowed, onPi
             forceOpen={inFlyout && editingBlock}
             leading={inFlyout && editingBlock}
             selectedId={d.builderStepId || null}
-            onOpen={(id) => d.openBlock(id)}
-            onOpenRuns={automationsAllowed ? (id) => d.openBlock(id, { runs: true }) : null}
+            onOpen={(id) => onPickFromSwitcher({ id, kind: 'block' })}
+            onOpenRuns={automationsAllowed ? (id) => onPickFromSwitcher({ id, kind: 'block', runs: true }) : null}
             onDelete={automationsAllowed ? library.onDeleteStep : null}
             onCreate={automationsAllowed ? d.onNewBlock : null}
         />

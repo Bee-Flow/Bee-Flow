@@ -23,6 +23,7 @@
 'use strict';
 
 const { walkSteps } = require('./stepContract');
+const { flowOrder } = require('./flowOrder');
 const { DATATABLE_WRITE_OPS } = require('./validate/constants');
 
 /**
@@ -90,62 +91,6 @@ function collectDatatableUsage(definition) {
  */
 function datatableIdsUsed(definition) {
     return [...new Set(collectDatatableUsage(definition).map(u => u.datatableId))];
-}
-
-/**
- * The top-level nodes of a graph in the order they RUN — a port of the
- * builder's flow/flowOrder.js, kept in step with it so "step 4" on the
- * table's used-by panel is the same 4 the canvas wears.
- *
- * Kahn over `edges`, seeded from the trigger(s). Deterministic (ties break on
- * edge order, then `steps[]` index), total (a cycle's leftovers are appended
- * in authoring order rather than dropped) and shallow (loop bodies and
- * parallel branches are not descended into — they are numbered by their
- * parent). The trigger sits at index 0 and therefore always leads.
- */
-function flowOrder(definition) {
-    const steps = Array.isArray(definition?.steps) ? definition.steps.filter(Boolean) : [];
-    const roots = [definition?.trigger, ...(Array.isArray(definition?.triggers) ? definition.triggers : [])]
-        .filter(t => t && t.id);
-
-    const nodes = [...roots, ...steps];
-    const index = new Map();
-    nodes.forEach((n, i) => { if (n?.id != null && !index.has(n.id)) index.set(n.id, i); });
-    if (index.size === 0) return [];
-
-    const edges = (Array.isArray(definition?.edges) ? definition.edges : [])
-        .filter(e => e && index.has(e.from) && index.has(e.to));
-
-    const outgoing = new Map();
-    const indegree = new Map([...index.keys()].map(id => [id, 0]));
-    edges.forEach((e, order) => {
-        if (!outgoing.has(e.from)) outgoing.set(e.from, []);
-        outgoing.get(e.from).push({ to: e.to, order });
-        indegree.set(e.to, (indegree.get(e.to) || 0) + 1);
-    });
-
-    const byIndex = (a, b) => index.get(a) - index.get(b);
-    const ready = [...index.keys()].filter(id => (indegree.get(id) || 0) === 0).sort(byIndex);
-
-    const out = [];
-    const seen = new Set();
-    while (ready.length) {
-        const id = ready.shift();
-        if (seen.has(id)) continue;
-        seen.add(id);
-        out.push(id);
-        const next = (outgoing.get(id) || []).slice().sort((a, b) => a.order - b.order);
-        for (const { to } of next) {
-            const left = (indegree.get(to) || 0) - 1;
-            indegree.set(to, left);
-            if (left <= 0 && !seen.has(to)) {
-                ready.push(to);
-                ready.sort(byIndex);
-            }
-        }
-    }
-    for (const id of index.keys()) if (!seen.has(id)) out.push(id);
-    return out;
 }
 
 /**

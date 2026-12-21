@@ -11,6 +11,7 @@ const BADGE: Record<ReplayStatus, string> = {
     running: 'text-[var(--accent-primary)]',
     same: 'text-[var(--success)]',
     soft: 'text-[var(--warning)]',
+    not_comparable: 'text-[var(--warning)]',
     changed: 'text-[var(--error)]',
     error: 'text-[var(--error)]',
     interrupted: 'text-[var(--text-secondary)]',
@@ -19,6 +20,7 @@ const BADGE: Record<ReplayStatus, string> = {
 function badgeText(t: TranslateFn, status: ReplayStatus): string {
     switch (status) {
         case 'running': return t('automation_run_checks.replay.running', 'Running');
+        case 'not_comparable': return t('automation_run_checks.verdict.incomplete', 'Comparison incomplete');
         case 'same': return t('automation_run_checks.replay.same', 'Same');
         case 'soft': return t('automation_run_checks.replay.soft', 'Only AI differs');
         case 'changed': return t('automation_run_checks.replay.changed', 'Different');
@@ -32,6 +34,8 @@ function replayNote(t: TranslateFn, golden: GoldenItem): { text: string; error: 
     const last = golden.lastReplay;
     if (last?.status === 'error') return { text: replayFailureText(last.errorCode, t), error: true };
     if (last?.status === 'interrupted') return { text: t('automation_run_checks.replay.interrupted_hint', 'The replay was cut off. Run it again.'), error: false };
+    const n = last?.summary?.skippedInputs;
+    if (n) return { text: t('automation_run_checks.replay.omitted', 'Form fields left out of the replay: {n}', { n }), error: false };
     return null;
 }
 
@@ -61,7 +65,7 @@ function GoldenRow({ golden, selected, onToggle, onCompare, onOpenRun, onRemove 
     const { t } = useTranslation();
     const last = golden.lastReplay;
     const title = golden.label || t('automation_run_checks.golden.unlabelled', 'Golden run');
-    const hasVerdict = last?.status === 'same' || last?.status === 'soft' || last?.status === 'changed';
+    const hasVerdict = last?.status === 'same' || last?.status === 'soft' || last?.status === 'changed' || last?.status === 'not_comparable';
     return (
         <li className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-2">
             <div className="flex items-center gap-2">

@@ -18,6 +18,8 @@ module.exports = {
     "run_status.paused": "Paused",
     "run_status.cancelled": "Stopped",
     "run_status.awaiting_approval": "Waiting for approval",
+    "run_status.awaiting_time": "Waiting until the selected time",
+    "run_status.awaiting_callback": "Waiting for an external callback",
     "run_status.awaiting_form": "Waiting for a form",
     // Two skips, two meanings: a step that never ran because it is switched
     // off, and a step that ran and found nothing to do.

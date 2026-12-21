@@ -75,7 +75,7 @@ test('the Privacy Shield steps are authorable (they were in ADD_FOR_TYPE but in 
 });
 
 test('canvas-only types are in no enum and no builder, and the batch refuses them by name', async () => {
-    assert.deepEqual(CANVAS_ONLY_STEP_TYPES.map(e => e.type).sort(), ['parallel', 'return_to_app']);
+    assert.deepEqual(CANVAS_ONLY_STEP_TYPES.map(e => e.type).sort(), ['parallel', 'return_to_app', 'webhook_response']);
     for (const { type } of CANVAS_ONLY_STEP_TYPES) {
         assert.ok(!BATCH_STEP_TYPES.includes(type), `${type} not in the batch enum`);
         assert.ok(!REPLACEABLE_STEP_TYPES.includes(type), `${type} not in the replace enum`);

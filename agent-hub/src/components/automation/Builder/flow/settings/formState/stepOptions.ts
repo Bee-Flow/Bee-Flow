@@ -103,49 +103,7 @@ export const RETRY_FORM_TYPES = new Set<string>([
     'read_table', 'table',
 ]);
 
-/**
- * `retry` in the one shape the runner reads: `{ max, backoffMs }`, where
- * `max` counts the attempts AFTER the first (execution.js loops
- * `for (i = 1; i <= retry.max; i++)` once the first attempt has failed).
- *
- * NOT CLAMPED, on purpose. The editor offers closed lists, so nothing it
- * writes can be out of range; a value outside them came from an AI-built or
- * hand-edited step, and snapping it here would rewrite an author's step on
- * the first unrelated save — the same rule PathField follows. `retry` has no
- * validator to appeal to either (grep automation/validate.js), so a silent
- * clamp would be the only record that the number changed.
- *
- * `backoffMs` is always emitted, 0 included, because the editor always writes
- * both keys: with two spellings for "no wait" (absent and 0) an unrelated
- * edit would keep flipping the step between them.
- *
- * `max <= 0` is the runner's own "do not retry" (`retry.max > 0` gates the
- * whole loop) and normalises to `undefined` — the one canonical off, which
- * drops out of the JSON after the patch merge.
- */
-export function normalizeRetry(value: JsonValue): { max: number; backoffMs: number } | undefined {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-    const max = Math.round(Number(value.max));
-    if (!Number.isFinite(max) || max <= 0) return undefined;
-    const backoff = Math.round(Number(value.backoffMs));
-    return { max, backoffMs: Number.isFinite(backoff) && backoff > 0 ? backoff : 0 };
-}
-
-/**
- * Same shape as applyAskOncePatch, and the clear is `undefined` for the same
- * reason: off must have ONE spelling or unticking builds a patch deepEqual to
- * the ticked one and flushNow never calls the server.
- *
- * The clear is guarded on an EFFECTIVE retry, not merely on the key being
- * there. A step that stores `{ max: 0 }` is already off; clearing it would
- * put a key the author never touched into the patch, and the run history
- * would show a definition change that changed nothing.
- */
-export function applyRetryPatch(patch: FormRecord, step: FormRecord, draft: FormRecord): void {
-    const next = normalizeRetry(draft.retry);
-    if (next !== undefined) patch.retry = next;
-    else if (step.retry && Number(step.retry.max) > 0) patch.retry = undefined;
-}
+export { normalizeRetry, applyRetryPatch } from './executionFields';
 
 /**
  * Step types whose "ask this app only once per run" tick the inspector

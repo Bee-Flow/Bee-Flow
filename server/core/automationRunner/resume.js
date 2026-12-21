@@ -19,6 +19,7 @@ const { HttpError } = require('../http/errors');
 // and the default decision has the one approval output shape (approvalOutput.mts).
 const { profileOfRun } = require('../automationModel/runProfile.mts');
 const { approvalOutput } = require('../automationModel/approvalOutput.mts');
+const { checkpointForResume } = require('./walkCheckpoint.mts');
 const { heldDefinitionOf } = require('./heldDefinitions');
 
 /**
@@ -39,7 +40,8 @@ const { heldDefinitionOf } = require('./heldDefinitions');
  * failed run, a finished one) is a fresh attempt that deserves its own line in
  * the history. See resumeFromStep's rootRunId below.
  */
-const PAUSED_STATUSES = new Set(['awaiting_form', 'awaiting_approval', 'awaiting_confirm']);
+const { isDurableWait } = require('../automationModel/durableWait.mts');
+const PAUSED_STATUSES = new Set(['awaiting_form', 'awaiting_approval', 'awaiting_confirm', 'awaiting_time', 'awaiting_callback']);
 
 /**
  * The automation a paused run continues on: the definition of the version it
@@ -49,9 +51,9 @@ const PAUSED_STATUSES = new Set(['awaiting_form', 'awaiting_approval', 'awaiting
  */
 async function automationToResume(original) {
     const stored = await automationStore.getAutomation(original.automationId);
-    if (!stored) throw new Error(`Automation ${original.automationId} not found`);
+    if (!stored) throw new HttpError(409, 'resume_automation_missing', `Automation ${original.automationId} not found`);
     if (original.userId && stored.userId !== original.userId) {
-        throw new Error('The owner changed while this run was waiting. Start a new run.');
+        throw new HttpError(409, 'resume_owner_changed', 'The owner changed while this run was waiting. Start a new run.');
     }
     // A feature that started this journey on a definition of its own keeps it to the end (./heldDefinitions.js).
     const held = await heldDefinitionOf(original);
@@ -68,7 +70,7 @@ async function automationToResume(original) {
         : null;
     const fallback = automationForRun(stored, { mode: 'live', triggerKind: original.triggerKind, isTest: !!original.isTest });
     if (!pinned && original.version != null && fallback.version != null && original.version !== fallback.version) {
-        throw new Error('This run’s original version is no longer available. Start a new run.');
+        throw new HttpError(409, 'resume_version_missing', 'This run’s original version is no longer available. Start a new run.');
     }
     // Spread, then pin: the spread drops the row's non-enumerable live copy,
     // so executeAutomation runs exactly this definition. The pinned steps keep
@@ -93,30 +95,73 @@ function mayReplayParent(parent, original) {
     return canReadRunData(parent, original.startedByUserId);
 }
 
-/**
- * Every form page records only the steps it dispatched live. Read the
- * ancestry and step outputs in two queries for any number of pages. A
- * missing link cannot silently discard prior answers or supply stale data.
- * @param {RunRow} original
- * @returns {Promise<StepRow[]>}
- */
-async function resumeRows(original) {
-    if (!original.parentRunId) return automationStore.getRunSteps(original.id);
-    const links = await automationStore.getRunAncestry(original.id);
-    const byId = new Map(links.map(run => [run.id, run]));
+const missingHistory = () => new HttpError(409, 'resume_history_missing', 'This run’s previous results are unavailable. Start a new run.');
+
+/** A retry can point outside its journey, but a pause must keep the same parent. */
+function resumeCheckpoint(original, boundary, triggerId) {
+    const checkpoint = checkpointForResume(original.profile, boundary, triggerId);
+    if (checkpoint?.parentRunId !== undefined && checkpoint.parentRunId !== (original.parentRunId ?? null)) {
+        throw missingHistory();
+    }
+    return checkpoint;
+}
+
+/** Walk backwards only inside this journey. A fresh retry links to the old run for history. */
+function readablePath(original, byId, boundary) {
     const seen = new Set([original.id]);
-    let id = original.parentRunId;
+    let id = original.id === boundary ? null : original.parentRunId;
     while (id) {
         const parent = byId.get(id);
-        if (seen.has(id) || !mayReplayParent(parent, original)) {
-            throw new HttpError(409, 'resume_history_missing', 'This run’s previous results are unavailable. Start a new run.');
-        }
+        if (seen.has(id) || !mayReplayParent(parent, original)) throw missingHistory();
         seen.add(id);
-        id = parent.parentRunId;
+        id = id === boundary ? null : parent.parentRunId;
     }
-    const ids = [...seen].reverse();
-    const steps = await loadRunStepsForRuns(ids);
-    return ids.flatMap(key => steps.get(key) || []);
+    if (boundary && !seen.has(boundary)) throw missingHistory();
+    return [...seen].reverse();
+}
+
+/**
+ * A partial replay can use several earlier runs, or several pages of a
+ * single run. Restore only the approved rows, before this journey's own
+ * steps. Never substitute newer data if a recorded attempt disappeared.
+ * @param {import('./walkCheckpoint.mts').SeedRow[]} sources
+ * @param {Map<string, StepRow[]>} steps
+ */
+function selectedRows(sources, steps) {
+    const selected = new Map(sources.map(s => [s.stepId, s]));
+    const found = new Map();
+    for (const id of new Set(sources.map(s => s.runId))) {
+        for (const row of steps.get(id) || []) {
+            const source = selected.get(row.stepId);
+            if (!row.parentStepId && source?.runId === id && source.attempts === (row.attempts ?? 1)) found.set(row.stepId, row);
+        }
+    }
+    if (found.size !== sources.length) throw missingHistory();
+    return [...found.values()];
+}
+
+/**
+ * Validate every parent and seed before reading any step values. Older
+ * partial runs did not record their seed coordinates and follow their
+ * parent links as before.
+ * @param {RunRow} original
+ * @param {import('./walkCheckpoint.mts').SeedRow[]} [sources]
+ * @returns {Promise<StepRow[]>}
+ */
+async function resumeRows(original, sources) {
+    const legacy = !sources && (original.triggerKind === 'manual_step' || profileOfRun(original).origin === 'builder_step'
+        || Array.isArray(original.profile?.walk?.liveStepIds));
+    const boundary = legacy ? null : original.rootRunId;
+    const seedIds = [...new Set((sources || []).map(s => s.runId))];
+    if (!seedIds.length && (original.id === boundary || (!boundary && !original.parentRunId))) {
+        return automationStore.getRunSteps(original.id);
+    }
+    const links = await automationStore.getRunAncestry(original.id, boundary, seedIds);
+    const byId = new Map(links.map(run => [run.id, run]));
+    const ids = readablePath(original, byId, boundary);
+    if (seedIds.some(id => !mayReplayParent(byId.get(id), original))) throw missingHistory();
+    const steps = await loadRunStepsForRuns([...seedIds, ...ids]);
+    return [...selectedRows(sources || [], steps), ...ids.flatMap(key => steps.get(key) || [])];
 }
 
 /**
@@ -133,7 +178,7 @@ async function replayFromRows(previousSteps) {
     /** @type {Map<string, number | null>} */
     const gaps = new Map();
     for (const row of previousSteps) {
-        if (!row.stepId || row.status === 'awaiting_approval' || row.status === 'awaiting_form') continue;
+        if (!row.stepId || PAUSED_STATUSES.has(row.status)) continue;
         // Layer sub-steps (parent_step_id set, ids like 'cl1/out') are not
         // nodes of the parent graph — replaying them would pollute
         // runState.steps with ids no binding can reference. Retry-from-step
@@ -170,10 +215,10 @@ async function replayFromRows(previousSteps) {
  * @param {RunRow} original  the paused run row
  * @param {Awaited<ReturnType<typeof automationToResume>>} automation  the automation the run continues on
  * @param {string} fromStepId
- * @param {{ decision: Record<string, unknown> | null, userId: string | null }} answer
+ * @param {{ decision: Record<string, unknown> | null, userId: string | null, sources?: import('./walkCheckpoint.mts').SeedRow[] }} answer
  */
-async function replayStateForResume(original, automation, fromStepId, { decision, userId }) {
-    const previousSteps = await resumeRows(original);
+async function replayStateForResume(original, automation, fromStepId, { decision, userId, sources }) {
+    const previousSteps = await resumeRows(original, sources);
     const { replayedStepState, gaps } = await replayFromRows(previousSteps);
     // Definition-level pins win over history, exactly as they do for a partial
     // run — a step pinned since the pause must serve its pin on the resume too,
@@ -203,15 +248,24 @@ async function replayStateForResume(original, automation, fromStepId, { decision
  * @param {string} fromStepId
  * @param {{ decision?: Record<string, unknown> | null, userId?: string | null, rootStepId?: string | null,
  *   triggerHeaders?: Record<string, string> | null, onRunCreated?: ((run: { id?: string }) => unknown) | null,
+ *   waitHandoff?: import('../automationModel/durableWait.mts').WaitHandoff | null,
  *   formLease?: import('../../stores/automationStore/queuedForm.mts').FormLease | null,
  *   onRunFinished?: ((run: unknown) => unknown) | null, continuesJourney?: boolean, claimFormPage?: boolean }} [options]
  */
-async function resumeFromStep(runId, fromStepId, { decision = null, userId = null, rootStepId = null, triggerHeaders = null, onRunCreated = null, onRunFinished = null, continuesJourney = false, claimFormPage = false, formLease = null } = {}) {
+async function resumeFromStep(runId, fromStepId, { decision = null, userId = null, rootStepId = null, triggerHeaders = null, onRunCreated = null, onRunFinished = null, continuesJourney = false, claimFormPage = false, formLease = null, waitHandoff = null } = {}) {
     const original = await automationStore.getRun(runId);
     if (!original) throw new Error(`Run ${runId} not found`);
+    if (isDurableWait(original.status) || waitHandoff) {
+        if (!waitHandoff || original.status !== 'awaiting_' + waitHandoff.kind || original.id !== waitHandoff.id
+            || original.awaitingStepId !== fromStepId || waitHandoff.stepId !== fromStepId || formLease || claimFormPage) {
+            throw new HttpError(409, 'run_changed', 'This wait has changed. Reload the run.');
+        }
+    }
     const automation = await automationToResume(original);
 
-    const { replayedStepState, gaps } = await replayStateForResume(original, automation, fromStepId, { decision, userId });
+    const root = rootStepId ?? original.rootStepId ?? null;
+    const checkpoint = resumeCheckpoint(original, fromStepId, root || automation.definition?.trigger?.id);
+    const { replayedStepState, gaps } = await replayStateForResume(original, automation, fromStepId, { decision, userId, sources: checkpoint?.seedRows });
 
     // The continuation is the SAME kind of run as the one that paused (a resume
     // never changes kind): a dry run stays a dry run, so the writes after the
@@ -232,6 +286,7 @@ async function resumeFromStep(runId, fromStepId, { decision = null, userId = nul
         untilStepId: profile.stopAfterStepId,
         profileOverride: profile,
         parentRunId: runId,
+        ...(waitHandoff ? { handoff: waitHandoff } : {}),
         ...(formLease ? { formLease } : {}),
         ...(claimFormPage ? { handoff: { kind: 'form', id: original.id, stepId: fromStepId } } : {}),
         // Continuing a pause keeps the journey the visitor started, so the
@@ -243,9 +298,10 @@ async function resumeFromStep(runId, fromStepId, { decision = null, userId = nul
         replayState: replayedStepState,
         // The gaps a step after the pause reads: runDag fails the run when it
         // reaches one instead of replaying a hole (BFSF-435).
-        replayGaps: gapsReadAfterPause(automation.definition, fromStepId, gaps),
+        replayGaps: gapsReadAfterPause(automation.definition, fromStepId, gaps, checkpoint?.pending),
+        checkpoint,
         skipUntilStepId: fromStepId,
-        rootStepId: rootStepId ?? original.rootStepId ?? null,
+        rootStepId: root,
         // A resumed test run is still a test run (the Runs tab's filter).
         isTest: !!original.isTest || profile.kind !== 'production',
         startedByUserId: original.startedByUserId || null,

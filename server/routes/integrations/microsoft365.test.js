@@ -36,6 +36,7 @@ const fx = {
 };
 
 const MOCKS = {
+    '../../core/integrations/integrationTools': { isIntegrationPermittedForUser: async ({ appId }) => appId === 'sharepoint' && fx.sharePointAllowed },
     '../../stores/configStore': {
         setConfig: async (k, v) => { fx.configSets.push({ k, v }); },
         getConfig: async (k) => (k.startsWith('microsoft365_email_user_') ? 'stored@example.com' : null),
@@ -91,9 +92,10 @@ Module._resolveFilename = function (request, parent, ...rest) {
 };
 
 const realFetch = global.fetch;
-global.fetch = async (url) => {
+global.fetch = async (url, init) => {
     const u = String(url);
     if (u.includes('/oauth2/v2.0/token')) {
+        fx.requestedScope = init.body.get('scope');
         return {
             ok: fx.tokenOk,
             json: async () => fx.tokenResponse,
@@ -114,6 +116,7 @@ test.after(() => {
 });
 
 function resetFx() {
+    fx.sharePointAllowed = true;
     fx.orgAdmin = true;
     fx.scopeOrg = 'orgA';
     fx.clientId = 'mid';
@@ -198,6 +201,36 @@ test('auth-url: PKCE + state + tenant + shared scopes', async () => {
     assert.match(url.searchParams.get('scope'), /Mail\.Read\.Shared/);
     assert.strictEqual(url.searchParams.get('state'), session.microsoftConnectState);
     assert.ok(session.microsoftConnectVerifier, 'the verifier is stashed for the callback');
+    assert.doesNotMatch(url.searchParams.get('scope'), /Sites\./);
+});
+
+test('SharePoint consent is explicit, authorised, bound to the session and no wider than requested', async () => {
+    for (const [choice, scope] of [['read', 'Sites.Read.All'], ['write', 'Sites.ReadWrite.All']]) {
+        resetFx();
+        const session = makeSession();
+        const res = await dispatch({ url: '/auth-url', session, query: { sharepoint: choice } });
+        const scopes = new URL(res.body.url).searchParams.get('scope').split(' ');
+        assert.deepEqual(scopes.filter(s => s.startsWith('Sites.')), [scope]);
+        fx.tokenResponse.scope += ' ' + scope;
+        await dispatch({ url: '/callback', session, query: { code: 'c', state: session.microsoftConnectState, sharepoint: 'write' } });
+        assert.equal(fx.requestedScope, scopes.join(' '));
+        assert.equal(session.microsoftConnectSharePoint, undefined);
+        assert.equal(fx.upserts[0].scope, fx.tokenResponse.scope);
+        fx.cred = { status: 'active', scope: fx.tokenResponse.scope };
+        assert.equal((await dispatch({ url: '/status', session })).body.sharePoint, choice);
+    }
+});
+
+test('SharePoint cannot inject other scopes or bypass an app refusal during consent', async () => {
+    resetFx();
+    const session = makeSession();
+    const start = sharepoint => dispatch({ url: '/auth-url', session, query: { sharepoint } });
+    assert.equal((await start('write User.Read.All')).statusCode, 400);
+    await start('read');
+    fx.sharePointAllowed = false;
+    await dispatch({ url: '/callback', session, query: { state: session.microsoftConnectState, code: 'c' } });
+    assert.equal(fx.upserts.length, 0);
+    assert.equal((await start('write')).statusCode, 403);
 });
 
 test('auth-url: honours a custom tenant', async () => {

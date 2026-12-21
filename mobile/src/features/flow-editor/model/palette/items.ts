@@ -165,6 +165,8 @@ export const NOTE_ITEM = stepItem('note', 'note', 'StickyNote',
 export const FLOW_CONTROL_ITEMS: readonly PaletteItem[] = [
     ROUTE_ITEM,
     stepItem('loop', 'loop', 'Repeat', 'loop foreach iterate array items repeat each every for'),
+    stepItem('parallel', 'parallel', 'GitFork', 'parallel branches together concurrent join split first response race'),
+    stepItem('webhook_response', 'webhook_response', 'Webhook', 'reply respond webhook validation status code acknowledgement'),
     PRIVACY_SHIELD_ITEM,
     stepItem('stop_error', 'stop_error', 'OctagonX', 'stop error throw halt fail abort guardrail end'),
     stepItem('return_to_app', 'return_to_app', 'AppWindow', 'app studio return back finish screen navigate toast refresh button end done'),
@@ -190,7 +192,7 @@ export const PEOPLE_ITEMS: readonly PaletteItem[] = [
     stepItem('approval', 'approval', 'ShieldCheck',
         'approval approve reject review sign off sign-off signoff authorise authorize permission gate '
         + 'human in the loop wait for a person decision decide ok confirm check by hand manager'),
-    stepItem('wait', 'wait', 'Hourglass', 'wait sleep delay pause timer hold minutes hours'),
+    stepItem('wait', 'wait', 'Hourglass', 'wait sleep delay pause timer hold minutes hours date time callback resume'),
     stepItem('notification', 'notification', 'Bell', 'notification notify alert message email tell me'),
 ];
 

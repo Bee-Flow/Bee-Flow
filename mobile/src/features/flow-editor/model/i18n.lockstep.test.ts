@@ -11,7 +11,7 @@
 
 import { CLIENT_DICT, SERVER_DICT, readDict } from '@/core/i18n/dictionaryText';
 
-import { NODE_DEFS, NODE_TYPE_KEYS } from './nodeDefs';
+import { nodeDefaultLabel, nodeDesc, nodeHelp, nodeLabel, nodeTypeLabel, NODE_TYPE_KEYS } from './nodeDefs';
 import { buildStepGroups, codeItemFor, gated, PEOPLE_ITEMS } from './palette';
 import type { PaletteGroup } from './palette';
 
@@ -41,7 +41,6 @@ const unescape = (v: string | undefined) => v?.replace(/\\(['"\\])/g, '$1');
 const KNOWN_WEB_GAPS = new Map<string, string>([
     ['automations.node.data_extraction.help', 'not in the dictionaries yet'],
     ['automations.node.http_request.help', 'the dictionaries hold the shorter, older sentence'],
-    ['automations.node.wait.help', 'the dictionaries hold the shorter, older sentence'],
     ...['typeLabel', 'defaultLabel', 'label', 'desc', 'help'].map((f): [string, string] => [`automations.node.note.${f}`, 'the note (BFSF-411) was never added to the dictionaries']),
     ...['read_table', 'table'].flatMap((type) =>
         ['defaultLabel', 'label', 'desc', 'help'].map((f): [string, string] => [`automations.node.${type}.${f}`, 'only the type label is in the dictionaries yet']),
@@ -54,13 +53,9 @@ const answered = (key: string, english: string) => unescape(server.get(key)) ===
 
 describe('borrowed keys', () => {
     const { t, asked } = recorder();
-    const FIELDS = ['typeLabel', 'defaultLabel', 'help', 'label', 'desc'] as const;
-    // What the node catalogue can be asked for…
+    // Capture the keys the UI actually requests, including type-specific namespaces.
     for (const type of NODE_TYPE_KEYS) {
-        for (const field of FIELDS) {
-            const english = NODE_DEFS[type]?.[field];
-            if (english) t(`automations.node.${type}.${field}`, english);
-        }
+        for (const read of [nodeTypeLabel, nodeDefaultLabel, nodeHelp, nodeLabel, nodeDesc]) read(type, t);
     }
     // …and what the picker asks for in every scope.
     const scopes = [{}, { inLayer: true, canAddLayerOutput: true }, { catalog: { steps: [{ id: 'b', title: 'B' }], flags: { codeReason: 'org' } } }];

@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { registerNavigationGuard } from '@/utils/unsavedNavigation';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthFetchMock, FakeResponse } from '../../test/automationDesignerHarness';
@@ -287,6 +288,30 @@ describe('AITasksDesigner — row actions', () => {
         expect(b).toHaveAttribute('data-tab', 'null');
         expect(b).toHaveAttribute('data-scope', 'null');
         expect(onNavigate).toHaveBeenLastCalledWith('studio/automations/a2');
+    });
+
+    it('hides workflow imports and refuses their files locally while keeping OpenAPI available', async () => {
+        const user = userEvent.setup();
+        const error = vi.spyOn(toast, 'error').mockImplementation(() => 0);
+        mountDesigner();
+        await screen.findByText('Invoice sync');
+        await user.click(screen.getByRole('button', { name: 'Import an automation' }));
+        expect(await screen.findByRole('menuitem', { name: 'Import from Windmill' })).toBeVisible();
+        expect(screen.queryByRole('menuitem', { name: 'Import from n8n or Power Automate' })).toBeNull();
+        await user.keyboard('{Escape}');
+        const picker = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+        for (const doc of [{ nodes: [], connections: {} }, { definition: { triggers: {}, actions: {} } }]) {
+            error.mockClear();
+            await user.upload(picker, new File([JSON.stringify(doc)], 'workflow.json'));
+            await waitFor(() => expect(error).toHaveBeenCalledWith('That is not a Bee Flow automation export.'));
+        }
+        expect(screen.queryByRole('dialog', { name: 'Import from n8n or Power Automate' })).toBeNull();
+        expect(sent('POST', '/api/automation/import/workflows/upload')).toHaveLength(0);
+        const source = JSON.stringify({ swagger: '2.0', paths: { '/orders': { get: { description: 'List orders' } } } });
+        await user.upload(picker, new File([source], 'openapi.json'));
+        expect(await screen.findByRole('checkbox', { name: 'GET /orders' })).not.toBeChecked();
+        expect(sent('POST', '/api/automation/import')).toHaveLength(0);
+        expect(sent('POST', '/api/step')).toHaveLength(0);
     });
 
     it('import: refuses a file that is not JSON or not an export, accepts an export and opens it', async () => {
@@ -605,6 +630,35 @@ describe('AITasksDesigner — reaching another automation from inside the editor
         await screen.findByRole('combobox');
         await user.keyboard('slack{Enter}');
         expect(await screen.findByTestId('builder')).toHaveAttribute('data-mode', 'step');
+    });
+
+    it.each(['weekly', 'slack'])('keeps the active editor until switching to %s is approved', async search => {
+        const user = userEvent.setup();
+        mountDesigner({ initialTaskId: 'a1' });
+        const editor = await screen.findByTestId('builder');
+        expect(editor).toHaveAttribute('data-id', 'a1');
+        let decide!: (ok: boolean) => void;
+        const check = vi.fn(() => new Promise<boolean>(resolve => { decide = resolve; }));
+        const unregister = registerNavigationGuard(check);
+        const pick = async () => {
+            await user.keyboard('{Control>}k{/Control}');
+            const input = await screen.findByRole('combobox', { name: 'Jump to an automation' });
+            await user.type(input, search + '{Enter}');
+        };
+        try {
+            await pick();
+            expect(check).toHaveBeenCalledTimes(1);
+            expect(editor).toBeInTheDocument();
+            await act(async () => { decide(false); });
+            expect(screen.getByTestId('builder')).toBe(editor);
+            await pick();
+            expect(check).toHaveBeenCalledTimes(2);
+            expect(editor).toBeInTheDocument();
+            await act(async () => { decide(true); });
+            await waitFor(() => expect(editor).not.toBeInTheDocument());
+        } finally {
+            unregister();
+        }
     });
 
     it('Ctrl+K opens the quick switcher; typing narrows it and Enter opens the pick', async () => {

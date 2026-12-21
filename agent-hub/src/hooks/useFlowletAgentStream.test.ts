@@ -34,7 +34,7 @@ const SSE = [
     'data: {"layerKey":"enrich","name":"builder_add_action","arguments":{},"result":{"added":{"id":"s1"}}}',
     '',
     'event: draft',
-    'data: {"definition":{"trigger":{"kind":"manual"},"steps":[],"edges":[],"layers":{"enrich":{"title":"Enrich"}}}}',
+    'data: {"automationId":"a1","draftRevision":"saved-revision","version":8,"definition":{"trigger":{"kind":"manual"},"steps":[],"edges":[],"layers":{"enrich":{"title":"Enrich"}}}}',
     '',
     'event: layer_agent_done',
     'data: {"layerKey":"enrich","outputFields":["score"],"summary":"Looks up a contact."}',
@@ -56,7 +56,7 @@ describe('useFlowletAgentStream', () => {
         await act(async () => {
             resolved = await result.current.send({
                 automationId: 'a1',
-                instruction: 'do x',
+                instruction: 'do x', expectedRevision: 'initial-revision',
                 mode: 'create',
             });
         });
@@ -68,6 +68,9 @@ describe('useFlowletAgentStream', () => {
         );
 
         // Resolved value carries the draft definition + layerKey, with no error.
+        const init = vi.mocked(authFetch).mock.calls[0][1];
+        expect(JSON.parse(String(init?.body))).toMatchObject({ expectedRevision: 'initial-revision' });
+        expect(resolved!.saved).toEqual({ id: 'a1', draftRevision: 'saved-revision', version: 8, definition: resolved!.draft });
         expect(resolved!.error).toBeNull();
         expect(resolved!.layerKey).toBe('enrich');
         expect(resolved!.draft).toEqual({

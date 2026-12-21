@@ -35,10 +35,9 @@ const makeStyles = (theme: Theme) =>
 
 /** Automations with a run going now — from the poll, moved on by the stream. */
 function runningAutomationIds(active: ActiveRun[], statuses: Record<string, RunStatus>): Set<string> {
-    const ids = new Set(active.map((run) => run.automationId));
-    for (const [runId, status] of Object.entries(statuses)) {
-        const match = active.find((run) => run.runId === runId);
-        if (match && status === 'running') ids.add(match.automationId);
+    const ids = new Set<string>();
+    for (const run of active) {
+        if ((statuses[run.runId] ?? run.status) === 'running') ids.add(run.automationId);
     }
     return ids;
 }

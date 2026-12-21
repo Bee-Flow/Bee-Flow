@@ -11,4 +11,4 @@
 
 export const GOOGLE_APP_IDS: readonly string[] = Object.freeze(['gmail', 'google-calendar', 'google-drive']);
 
-export const MICROSOFT_APP_IDS: readonly string[] = Object.freeze(['outlook', 'outlook-readonly', 'ms-calendar', 'onedrive', 'ms-contacts']);
+export const MICROSOFT_APP_IDS: readonly string[] = Object.freeze(['outlook', 'outlook-readonly', 'ms-calendar', 'onedrive', 'sharepoint', 'ms-contacts']);

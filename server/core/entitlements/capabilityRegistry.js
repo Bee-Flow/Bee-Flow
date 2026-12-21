@@ -2,12 +2,9 @@
 /**
  * Capability Registry — the single "what can exist" catalogue.
  *
- * A DERIVED, READ-ONLY FACADE over the four pre-existing registries. It does
- * NOT replace or mutate them — 40+ tool modules key on their exact IDs and the
- * license verifier reads tiers.js directly. This file projects all four into
- * ONE descriptor shape so the entitlement resolver (server/core/entitlements.js),
- * the admin Plan editor, and the org Access & Permissions matrix all read the
- * same list instead of three disjoint ones.
+ * A read-only view over the existing registries. The entitlement resolver,
+ * Plan editor and org permissions matrix share these descriptors. Tool IDs
+ * and the tier data that the licence verifier reads keep their original shape.
  *
  *   - core        ← server/license/featureMap.js gated mounts + tiers.js
  *   - beta        ← server/core/betaFeatures.js  BETA_FEATURES
@@ -106,6 +103,7 @@ const INTEGRATION_CATALOG = [
     { id: 'outlook-readonly', name: 'Outlook (Read-Only)',   description: 'Search and read emails only',                category: 'Microsoft 365' },
     { id: 'ms-calendar',      name: 'Calendar',              description: 'Manage calendar events',                     category: 'Microsoft 365' },
     { id: 'onedrive',         name: 'OneDrive',              description: 'Access and manage files',                     category: 'Microsoft 365' },
+    { id: 'sharepoint',       name: 'SharePoint',            description: 'Use SharePoint lists in automations',        category: 'Microsoft 365' },
     { id: 'ms-contacts',      name: 'Contacts',              description: 'Search, create and update contacts',           category: 'Microsoft 365' },
     { id: 'image-gen',        name: 'Image Generation',      description: 'Generate images with AI',                    category: 'AI & Media' },
     { id: 'music-gen',        name: 'Music Generation',      description: 'Generate music with AI',        category: 'AI & Media' },
@@ -138,7 +136,7 @@ const INTEGRATION_CATALOG = [
 // intersected with this catalogue). These get defaultState:'on'; the rest require an explicit OAuth/credential anyway.
 const AUTO_ON_INTEGRATIONS = new Set([
     'agent-search', 'browser-fetch', 'image-gen', 'music-gen', 'video-gen', 'elevenlabs', 'maps',
-    'linkedin', 'github', 'google-contacts', 'google-keep', 'outlook', 'outlook-readonly', 'ms-calendar', 'onedrive', 'ms-contacts', 'google-groups', 'n8n', 'webpages',
+    'linkedin', 'github', 'google-contacts', 'google-keep', 'outlook', 'outlook-readonly', 'ms-calendar', 'onedrive', 'sharepoint', 'ms-contacts', 'google-groups', 'n8n', 'webpages',
 ]);
 
 // MCP servers are NOT a separate kind. Each installed MCP server is projected

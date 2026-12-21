@@ -1,12 +1,17 @@
-import SettingsPage from './settings/SettingsPage';
+import { Suspense } from 'react';
+import { lazyWithI18n } from '@/utils/lazyWithReload';
+import useTranslation from '@/hooks/useTranslation';
+import Spinner from '@/components/shared/Spinner';
 import type { SettingsPageProps } from './settings/SettingsPage';
 
-/**
- * The builder's Settings tab. A thin shell: the page itself (table of
- * contents, sections, readiness rail) lives in `settings/SettingsPage.tsx`,
- * one file per section beside it. Kept under this name so BuilderShell and
- * the tests that mock './SettingsTab' keep their seam.
- */
+// Keep the settings sections and their queries out of the initial canvas load.
+const SettingsPage = lazyWithI18n(() => import('./settings/SettingsPage'));
+
 export default function SettingsTab(props: SettingsPageProps) {
-    return <SettingsPage {...props} />;
+    const { t } = useTranslation();
+    return (
+        <Suspense fallback={<div className="flex h-full items-center justify-center"><Spinner label={t('common.loading', 'Loading…')} /></div>}>
+            <SettingsPage {...props} />
+        </Suspense>
+    );
 }

@@ -246,21 +246,8 @@ function buildRunOutcome(input = {}) {
     const latest = finalRows(input.steps);
     const rows = latest.filter(r => r && !r.parentStepId && !index.triggerIds.has(r.stepId));
 
-    if (status === 'awaiting_approval') {
-        const stepId = input.awaitingStepId || null;
-        const step = stepLabel(index, stepId);
-        const names = (input.waitingOn || []).filter(Boolean);
-        const who = joinNames(names);
-        const params = { step, stepId, who, whoCount: names.length || null };
-        return outcome('waiting_approval', params, who ? `Waiting for approval from ${who}` : 'Waiting for approval');
-    }
-    if (status === 'awaiting_form') {
-        const stepId = input.awaitingStepId || null;
-        return outcome('waiting_form', { step: stepLabel(index, stepId), stepId }, 'Waiting for the next form page to be filled in');
-    }
-    if (status === 'awaiting_confirm') {
-        return outcome('waiting_confirm', {}, 'Waiting for someone to confirm the first run');
-    }
+    const waiting = waitingOutcome(input, status, index);
+    if (waiting) return waiting;
     if (status === 'cancelled') {
         if (input.cancelReason === 'already_running') {
             return outcome('cancelled', { reasonCode: 'already_running' }, 'Skipped because the automation was already running');
@@ -269,6 +256,27 @@ function buildRunOutcome(input = {}) {
     }
     if (status === 'error') return stoppedOutcome(rows, index, input.error);
     return finishedOutcome(latest, rows, index, Number(input.handledErrorCount) || 0);
+}
+
+function waitingOutcome(input, status, index) {
+    if (status === 'awaiting_approval') {
+        const stepId = input.awaitingStepId || null;
+        const step = stepLabel(index, stepId);
+        const names = (input.waitingOn || []).filter(Boolean);
+        const who = joinNames(names);
+        const params = { step, stepId, who, whoCount: names.length || null };
+        return outcome('waiting_approval', params, who ? `Waiting for approval from ${who}` : 'Waiting for approval');
+    }
+    if (status === 'awaiting_time') return outcome('waiting_time', { stepId: input.awaitingStepId }, 'Waiting until the selected date and time');
+    if (status === 'awaiting_callback') return outcome('waiting_callback', { stepId: input.awaitingStepId }, 'Waiting for an external callback');
+    if (status === 'awaiting_form') {
+        const stepId = input.awaitingStepId || null;
+        return outcome('waiting_form', { step: stepLabel(index, stepId), stepId }, 'Waiting for the next form page to be filled in');
+    }
+    if (status === 'awaiting_confirm') {
+        return outcome('waiting_confirm', {}, 'Waiting for someone to confirm the first run');
+    }
+    return null;
 }
 
 function stoppedOutcome(rows, index, error) {

@@ -42,16 +42,25 @@ function reachableFrom(adj, rootId) {
  *
  * Returns the walk's queue and membership sets plus `advance`.
  */
-function createFanInGate(adj, incoming, reachable, triggerId) {
+function createFanInGate(adj, incoming, reachable, triggerId, checkpoint = null) {
+    const visited = new Set(checkpoint?.completed || []);
+    const deadNodes = new Set(checkpoint?.dead || []);
+    const queue = checkpoint ? [checkpoint.boundary, ...checkpoint.pending] : [triggerId];
+    const arrivedVia = new Set(checkpoint?.arrived || []);
+    const queued = new Set(queue);
+    // Edges from a completed or dead predecessor have already resolved.
+    // The boundary's outgoing edges are still pending until its answer.
     const pendingIncoming = new Map();
     for (const [to, edges] of incoming) {
-        pendingIncoming.set(to, edges.filter(e => reachable.has(e.from)).length);
+        pendingIncoming.set(to, edges.filter(e => reachable.has(e.from) && !visited.has(e.from) && !deadNodes.has(e.from)).length);
     }
-    const visited = new Set();
-    const queue = [triggerId];
-    const arrivedVia = new Set(); // targets reached by at least one taken edge
-    const queued = new Set([triggerId]);
-    const deadNodes = new Set(); // proven-dead: every incoming edge resolved, none taken
+    const snapshot = (boundary) => ({
+        triggerId, boundary,
+        completed: [...visited].filter(id => id !== boundary),
+        pending: [...queue],
+        arrived: [...arrivedVia].filter(id => !visited.has(id) && !queued.has(id)),
+        dead: [...deadNodes],
+    });
     // Resolve every static outgoing edge of `id` — decrementing each
     // target's pending-predecessor count regardless of whether the edge
     // was actually taken this run, and enqueuing a target once it has
@@ -89,7 +98,7 @@ function createFanInGate(adj, incoming, reachable, triggerId) {
             }
         }
     };
-    return { queue, visited, advance };
+    return { queue, visited, advance, snapshot };
 }
 
 /**
@@ -181,16 +190,9 @@ function descendantsOf(adj, fromId) {
  * the order nodes come off the queue. `queued` is never cleared, so the
  * queue holds no duplicates and every node is still dequeued exactly once.
  *
- * …with one exception, which is why this is gated. `stillSkipping` is a
- * purely TEMPORAL flag (see runDag): during a replay it decides, per
- * dequeue, whether a step is re-played or dispatched FOR REAL. Within a
- * single process the reorder is self-consistent — the queue evolution is a
- * deterministic function of the graph plus the recorded branch labels, so a
- * step is never both replayed and re-run. The hazard is a run that PAUSED on
- * the old order and RESUMES on the new one: mixing the two could flip a wait
- * from "already replayed" to "dispatch live" and re-sleep it, up to 24h,
- * with a human watching. Costs nothing to close, so: only plain forward
- * walks reorder (`deferWaits`). BFSF-371 only ever shows up on those anyway.
+ * New pauses preserve this order together with the actual pending queue.
+ * A run paused before checkpoints existed must replay its original FIFO
+ * walk to the boundary, so those legacy continuations do not defer waits.
  *
  * A flowlet's Return (`layer_output`) goes after even the waits. It reads
  * what the flowlet's other steps produced and hands it to the caller, so
@@ -228,7 +230,80 @@ function createTakeNext(queue, stepById, deferWaits) {
     };
 }
 
-module.exports = { reachableFrom, createFanInGate, ancestorsOf, descendantsOf, createTakeNext };
+/**
+ * @typedef {{
+ *   fromStepId?: string,
+ *   skipUntilStepId: unknown,
+ *   onlyStepId: unknown,
+ *   untilStepId: unknown,
+ * }} BuildPartialPlanArgs
+ */
+/**
+ * Resume / partial-execution flags:
+ *   - skipUntilStepId: replay all steps up to AND INCLUDING this id,
+ *     then dispatch live. Used by approval-resume.
+ *   - fromStepId: replay all steps before this id, then dispatch this
+ *     step and everything downstream live. Used by retry-from-step.
+ *   - onlyStepId: replay all steps before this id, dispatch only this
+ *     step, then stop. Used by "Execute Step" (n8n-style single-node run).
+ *   - untilStepId: no replay at all — run the DAG normally from the
+ *     trigger and stop once this step has been dispatched. Used by
+ *     "Run up to here": the author wants everything BEFORE the step to
+ *     actually execute (pinned steps still serve their pin, which
+ *     dispatchStep handles), not to be replayed from an old run.
+ *
+ * `stillSkipping` is the one mutable field: a purely TEMPORAL flag the walk
+ * flips off once it passes the resumption point.
+ * @param {BuildPartialPlanArgs} param0
+ */
+function buildPartialPlan({ skipUntilStepId, fromStepId, onlyStepId, untilStepId }, { adj, incoming, reachable }) {
+    // Partial runs (Execute-step / retry-from-here) reuse a cached or pinned
+    // upstream output when one exists, but EXECUTE a prerequisite live when it
+    // has none — so a single-node run still gets real inputs even if that
+    // upstream node has never run. Approval-resume (skipUntilStepId) keeps
+    // strict replay: its runState already holds every step up to the pause.
+    const fillMissingUpstream = !!(onlyStepId || fromStepId);
+    const replay = !!skipUntilStepId || fillMissingUpstream;
+    const partialTargetId = onlyStepId || fromStepId || untilStepId || null;
+    return {
+        skipUntilStepId, fromStepId, onlyStepId, untilStepId,
+        stillSkipping: replay,
+        fillMissingUpstream,
+        partialTargetId,
+        // Which nodes may be "filled in" live (see runDagGraph.ancestorsOf).
+        fillAncestors: partialTargetId ? ancestorsOf(incoming, partialTargetId, reachable) : null,
+        // Which nodes the live tail of a retry-from-step may contain
+        // (see runDagGraph.descendantsOf).
+        fromDescendants: fromStepId ? descendantsOf(adj, fromStepId) : null,
+        // A new walk defers waits only in full runs. A checkpoint keeps this decision.
+        deferWaits: !replay && !untilStepId,
+    };
+}
+
+// The partial target was never dequeued — the walk from the trigger simply
+// never got there (the node is unwired, or it sits behind a branch this run
+// did not take). The only termination the loop has is the `break` after the
+// target dispatches, so until now that ended as a run reporting SUCCESS
+// having executed nothing at all: the user clicks ▶ Execute, gets a green
+// tick and no output, and nothing anywhere says why (W3-7). Fail loudly so
+// the route can answer 4xx instead of a green no-op.
+function assertPartialTargetReached(partialTargetId, visited) {
+    if (partialTargetId && !visited.has(partialTargetId)) {
+        const err = new Error(
+            `Step ${partialTargetId} was never reached from the trigger — connect it to the flow (or run the branch that leads to it) before executing it.`,
+        );
+        Object.assign(err, { errorClass: 'partial_target_unreachable' });
+        throw err;
+    }
+}
+
+/** Only ancestors, the target and (for "from") its descendants belong to the run. */
+function outsideScope(plan, id) {
+    return plan.partialTargetId && id !== plan.partialTargetId
+        && !plan.fillAncestors.has(id) && !plan.fromDescendants?.has(id);
+}
+
+module.exports = { buildPartialPlan, outsideScope, assertPartialTargetReached, reachableFrom, createFanInGate, ancestorsOf, descendantsOf, createTakeNext };
 
 /**
  * @typedef {{ from: string, to: string, label?: string, caseName?: string }} DagEdge

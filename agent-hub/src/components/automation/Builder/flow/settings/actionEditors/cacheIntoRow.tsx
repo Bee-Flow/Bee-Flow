@@ -66,7 +66,8 @@ function CacheIntoRow({ draft, set, catalog = null, disabled = false, disabledRe
     // A tick with nowhere to put the answers would be a setting that reads as
     // configured and does nothing — the exact failure the validator warns about.
     const noTables = tables.length === 0;
-    const blocked = disabled || (noTables && !on);
+    // A saved setting can still be removed when reuse becomes unavailable.
+    const blocked = !on && (disabled || noTables);
     const reason = disabled
         ? disabledReason
         : (noTables ? 'Make an answers table first — Studio → Datatables → New table → “Web service answers”.' : null);
@@ -97,7 +98,7 @@ function CacheIntoRow({ draft, set, catalog = null, disabled = false, disabledRe
                 </span>
             </label>
 
-            {on && (
+            {on && !disabled && (
                 <div className="pl-5 space-y-2">
                     <label className="block text-xs">
                         <span className="block text-slate-500 dark:text-slate-400 mb-1">{t('automations.cache_into_row.which_table', 'Which table')}</span>

@@ -28,6 +28,7 @@
 'use strict';
 
 const { interpolateTemplate, interpolateJsonBody } = require('../automationModel/bind');
+const { replaceTemplate } = require('../../shared/expr/index.mjs');
 const { withStepQuery, shieldPart, joinShieldedUrl } = require('./httpQuery');
 const { safeFetch, isPrivateAddressError } = require('../../utils/ssrfGuard');
 const { isPrivateHost, guardOutbound } = require('./outboundGuard');
@@ -37,7 +38,13 @@ const { MASK_VALUES, resolveHttpAuthHeaders, evictToken } = require('./httpAuth'
 // answer lives there, so this file gains call sites and no policy.
 const httpCache = require('./httpCache');
 const { serveCachedHttp, finishHttpResponse } = require('./httpResponse');
+const { httpOptionsProblem, MAX_PAGE_ITEMS } = require('../automationModel/httpOptions.mts');
+const { checkStatus, HttpStatusError } = require('./httpStatus.mts');
+const { collectHttpPages } = require('./httpPages.mts');
+const { assertStageDispatch } = require('./stageDispatch.mts');
+const { COLLECTION_OP_MAX_ITEMS } = require('./shared');
 const { fetchFollowingSameHost } = require('./sameHostFetch');
+const { callbackHeaders } = require('./durableWait.mts');
 const { HTTP_RESPONSE_CAP, readBodyBounded } = require('../http/httpResponseLimits');
 const safety = require('./safety');
 // Each outbound call runs in its own capture context (core/http/captureCall.js).
@@ -64,12 +71,27 @@ function privateTargetsAllowed() {
 const HTTP_REQUEST_RESPONSE_CAP = HTTP_RESPONSE_CAP;
 const HTTP_REQUEST_WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+// OpenAPI path inputs identify a resource. An empty id or a dot segment
+// could target the collection or its parent, including on a DELETE.
+function interpolateUrl(step, runState) {
+    const render = value => interpolateTemplate(value, runState, { listAs: 'json', field: 'url' });
+    const url = step.url || '';
+    if (!step.encodeUrlValues) return render(url);
+    return replaceTemplate(url, (_path, whole) => {
+        const value = render(whole);
+        if (!value.trim() || value === '.' || value === '..') {
+            throw new Error('http_request: a mapped URL value is empty or a relative path segment.');
+        }
+        return encodeURIComponent(value);
+    });
+}
+
 /** URL, method, headers and body, interpolated from the run. */
 function buildHttpRequest(step, runState) {
     // A request carries DATA, not prose: lists stay JSON here (listAs 'json').
     /** @type {{ listAs: 'json' }} */
     const asData = { listAs: 'json' };
-    const url = withStepQuery(interpolateTemplate(step.url || '', runState, { ...asData, field: 'url' }), step.query, runState);
+    const url = withStepQuery(interpolateUrl(step, runState), step.query, runState);
     const method = (step.method || 'GET').toUpperCase();
     const headers = {};
     for (const [k, v] of Object.entries(step.headers || {})) {
@@ -144,16 +166,24 @@ async function guardHttpRequest(step, ctx, mode, req, { parsedUrl, authInjectedH
 }
 
 /** The live call, sent AND read inside its own capture context. */
-async function sendHttp({ fetchImpl, sendUrl, method, headers, sendBody, signal, followSameHostOnly }) {
+async function sendHttp({ fetchImpl, sendUrl, method, headers, sendBody, signal, followSameHostOnly, paged, callback }) {
     // Sent AND read inside the capture context: the peer (the address the
     // socket really reached, redirects included) comes from this call.
     return captured(async () => {
+        if (callback) {
+            // Callback credentials exist only at the transport boundary. No
+            // redirect, response body or echoed header can relay a credential
+            // to a different origin, a downstream step or a history record.
+            const resp = await fetchImpl(sendUrl, { method, headers: { ...headers, ...callback }, body: sendBody, signal, redirect: 'manual' });
+            await resp.body?.cancel();
+            return { resp, text: '', bodyTruncated: false };
+        }
         // A stored credential must never follow a redirect to another
         // host (the allowed-hosts binding is checked on the first URL only,
         // and a custom auth header survives a cross-origin hop): follow
         // same-host hops by hand and refuse the rest.
-        const r = followSameHostOnly
-            ? await fetchFollowingSameHost(fetchImpl, sendUrl, { method, headers, body: sendBody, signal })
+        const r = followSameHostOnly || paged
+            ? await fetchFollowingSameHost(fetchImpl, sendUrl, { method, headers, body: sendBody, signal }, paged)
             : await fetchImpl(sendUrl, { method, headers, body: sendBody, signal });
         const bounded = await readBodyBounded(r, { charCap: HTTP_REQUEST_RESPONSE_CAP, stopOnOversizeHeader: true });
         return { resp: r, text: bounded.text, bodyTruncated: bounded.truncated };
@@ -171,13 +201,15 @@ async function dispatchHttp(step, ctx, runState, mode, call) {
     const httpT0 = Date.now();
     let httpProbe = null;
     try {
+        await assertStageDispatch(ctx, call.callback ? 'http_callback' : 'http_request', authConnectionId);
         const sent = await sendHttp({
             fetchImpl: blockPrivateTargets ? safeFetch : fetch, // false only reaches here when the instance allows it
-            sendUrl, method, headers, sendBody, signal: ac.signal,
+            sendUrl, method, headers, sendBody, paged: !!step.httpPagination, callback: call.callback,
+            signal: ctx.cancelSignal ? AbortSignal.any([ac.signal, ctx.cancelSignal]) : ac.signal,
             followSameHostOnly: authInjectedHeaders.size > 0,
         });
         httpProbe = sent.probe;
-        if (!sent.ok) throw sent.error;
+        if (!sent.ok) throw call.callback ? new Error('Callback delivery failed.') : sent.error;
         const { resp, text, bodyTruncated } = sent.value;
         if (authConnectionId && resp.status === 401) {
             // Target rejected the credential: drop any cached oauth2_cc token
@@ -186,6 +218,7 @@ async function dispatchHttp(step, ctx, runState, mode, call) {
             // from endpoint-side authorization rules.
             try { evictToken(authConnectionId); } catch (err) { bestEffort('core/automationRunner/execHttpRequest:dispatchHttp', err); /* best effort */ }
         }
+        if (!(resp.status === 304 && cache?.revalidate)) checkStatus(step, resp.status, resp.headers.get('retry-after'));
         // BFSF-436 — FAIL LOUDLY rather than silently returning a clipped,
         // invalid-JSON body under an ordinary `success`. This is why the
         // check sits HERE: before the success logEgress call below (so a
@@ -203,12 +236,14 @@ async function dispatchHttp(step, ctx, runState, mode, call) {
         if (bodyTruncated || text.length > HTTP_REQUEST_RESPONSE_CAP) {
             throw new Error('response body exceeded the 1 MiB limit and was clipped mid-document — this call cannot be completed safely. Reduce the response size (pagination, a narrower query) or contact support if you need a higher limit.');
         }
+        const receipt = call.callback ? callbackReceipt(resp.status) : null;
         await safety.logEgress({
             toolName: 'http_request', toolArgs: { url: sendUrl, method },
             result: { status: resp.status }, probe: httpProbe, policy: guarded.policy,
             auditBase: guarded.auditBase, mode, integMeta: httpMeta,
             durationMs: Date.now() - httpT0,
         });
+        if (receipt) return receipt;
         return await finishHttpResponse(step, ctx, runState, mode, { resp, text, cache, guarded });
     } catch (e) {
         await safety.logEgress({
@@ -216,7 +251,8 @@ async function dispatchHttp(step, ctx, runState, mode, call) {
             probe: httpProbe, policy: guarded.policy, auditBase: guarded.auditBase, mode,
             integMeta: httpMeta, durationMs: Date.now() - httpT0,
         });
-        if (e && e.guardrailBlocked) throw e;
+        if (ctx.parallelRead?.aborted && e?.name === 'AbortError') return skippedParallelRead();
+        if (e instanceof HttpStatusError || e?.guardrailBlocked || e?.retryable === false) throw e;
         if (blockPrivateTargets && isPrivateAddressError(e)) {
             throw new Error(step.blockPrivateTargets === false
                 ? 'http_request: refused — target resolves to a private/internal address. This server does not allow automations to reach private addresses (the operator enables it with AUTOMATION_ALLOW_PRIVATE_TARGETS=1).'
@@ -234,13 +270,25 @@ async function dispatchHttp(step, ctx, runState, mode, call) {
     }
 }
 
+function callbackReceipt(status) {
+    if (status < 200 || status >= 300) throw new Error('Callback delivery returned HTTP ' + status + '.');
+    return { output: { status, ok: true, headers: {}, body: null } };
+}
+
 const NETWORK_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET']);
 function isNetworkFailure(e) {
     const code = e && (e.code || (e.cause && e.cause.code));
     return NETWORK_CODES.has(code) || (e && e.message === 'fetch failed');
 }
 
-async function execHttpRequest(step, ctx, runState, mode) {
+function skippedParallelRead() {
+    return { output: null, skippedReason: 'parallel_answered' };
+}
+
+async function execHttpRequest(step, ctx, runState, mode, progress = { completed: 0 }) {
+    if (ctx.parallelRead?.aborted) return skippedParallelRead();
+    const issue = httpOptionsProblem(step);
+    if (issue) throw Object.assign(new Error('http_request: ' + issue.message), { retryable: false, errorClass: 'http_settings' });
     const req = buildHttpRequest(step, runState);
 
     // Dry-run: writes stay synthesized as before; with a credential attached,
@@ -253,13 +301,24 @@ async function execHttpRequest(step, ctx, runState, mode) {
         checkDryRunUrl(step, ctx, runState, req.url);
         return { output: await dryRunPlaceholder(step, ctx), dryRunSynthesised: true };
     }
-    const parsedUrl = checkedUrl(req.url);
+    if (!step.httpPagination) return executePage(step, ctx, runState, mode, req);
+    return collectHttpPages({
+        config: step.httpPagination, initialUrl: checkedUrl(req.url).href, progress,
+        maxItems: Math.min(MAX_PAGE_ITEMS, COLLECTION_OP_MAX_ITEMS), maxBytes: HTTP_REQUEST_RESPONSE_CAP,
+        // A fresh header map per page. Never carry a credential over from
+        // a previous page if the connection changes or has been revoked.
+        read: url => executePage(step, ctx, runState, mode, { ...req, url, headers: { ...req.headers } }),
+    });
+}
 
+async function executePage(step, ctx, runState, mode, req) {
+    const parsedUrl = checkedUrl(req.url);
     // Default true. The step's opt-out counts only on a server that allows it.
     const blockPrivateTargets = step.blockPrivateTargets !== false || !privateTargetsAllowed();
     if (step.blockPrivateTargets === false && blockPrivateTargets) {
         noteRunWarning(runState, `${step.id}: "Block requests to private/internal addresses" is off, but this server does not allow automations to reach private addresses (AUTOMATION_ALLOW_PRIVATE_TARGETS); the call was screened as usual.`);
     }
+    await assertStageDispatch(ctx, step.sendWaitCallback === true ? 'http_callback' : 'http_request', req.authConnectionId);
     const credential = await injectCredential(step, ctx, runState, req, { parsedUrl, blockPrivateTargets });
     const { authInjectedHeaders } = credential;
     const { guarded, httpMeta, destination } = await guardHttpRequest(step, ctx, mode, req, { parsedUrl, authInjectedHeaders });
@@ -278,6 +337,9 @@ async function execHttpRequest(step, ctx, runState, mode) {
         };
     }
     const sendUrl = joinShieldedUrl(req.url, guarded.payload.url);
+    if (step.httpPagination && checkedUrl(sendUrl).origin !== parsedUrl.origin) {
+        throw Object.assign(new Error('http_request: a page cannot change origin.'), { retryable: false });
+    }
     const sendBody = req.body === undefined ? undefined : guarded.payload.body;
     for (const [k, v] of Object.entries(guarded.payload.headers || {})) {
         if (typeof v === 'string') req.headers[k] = v;
@@ -292,7 +354,10 @@ async function execHttpRequest(step, ctx, runState, mode) {
     // travels. Hoisting it above either would keep a revoked lend flowing for a
     // whole TTL with no ledger row. All the policy lives in httpCache.js; this
     // file gains call sites, not rules.
-    const cache = await httpCache.lookup({
+    const callback = step.sendWaitCallback === true
+        ? await callbackHeaders(step, ctx, { method: req.method, headers: req.headers, sendUrl }, require('../../stores/automationStore').updateRun)
+        : null;
+    const cache = callback ? null : await httpCache.lookup({
         step, ctx, mode, method: req.method, blockPrivateTargets,
         policy: guarded.policy, destination, parsedUrl,
         sendUrl, sendBody, headers: req.headers,
@@ -306,7 +371,7 @@ async function execHttpRequest(step, ctx, runState, mode) {
     if (cache && cache.revalidate) Object.assign(req.headers, cache.revalidate.headers);
 
     return dispatchHttp(step, ctx, runState, mode, {
-        req, sendUrl, sendBody, blockPrivateTargets, authInjectedHeaders, cache, guarded, httpMeta,
+        req, sendUrl, sendBody, blockPrivateTargets, authInjectedHeaders, cache, guarded, httpMeta, callback,
     });
 }
 
@@ -316,7 +381,7 @@ module.exports = { execHttpRequest };
  * An http_request step as the definition stores it (parsed JSON).
  * @typedef {{ id: string, url?: string, query?: import('./httpQuery').StepQuery, method?: string,
  *   headers?: Record<string, unknown>, body?: string, auth?: { connectionId?: unknown, allowedHosts?: unknown } | null,
- *   timeoutMs?: unknown, blockPrivateTargets?: boolean, parseResponse?: string,
+ *   timeoutMs?: unknown, blockPrivateTargets?: boolean, parseResponse?: string, sendWaitCallback?: boolean, encodeUrlValues?: boolean,
  *   askOnce?: boolean | { ttlSeconds?: unknown, acrossRuns?: unknown } }} HttpStep
  * @typedef {ReturnType<typeof import('./runContext').buildRunContext>} HttpCtx
  * @typedef {import('./runDagRecord').DagRunState & { [MASK_VALUES]?: string[] }} HttpRunState

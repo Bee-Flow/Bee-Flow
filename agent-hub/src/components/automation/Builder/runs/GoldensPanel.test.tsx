@@ -71,6 +71,18 @@ describe('GoldensPanel', () => {
         expect(screen.getByText('6 of 50')).toBeTruthy();
     });
 
+    it('identifies incomplete evidence and counts form fields omitted from the replay', async () => {
+        goldens = [golden('1', 'Incomplete', {
+            status: 'not_comparable', replayRunId: 'rep-1', summary: { notComparable: 1, skippedInputs: 2 },
+        })];
+        show();
+        await screen.findByText('Incomplete');
+        const result = within(row('Incomplete'));
+        expect(result.getByText('Comparison incomplete')).toBeTruthy();
+        expect(result.getByText('Form fields left out of the replay: 2')).toBeTruthy();
+        expect(result.getByRole('button', { name: 'See differences' })).toBeTruthy();
+    });
+
     it('opens the golden against its replay from "See differences"', async () => {
         const user = userEvent.setup();
         const { onCompare } = show();

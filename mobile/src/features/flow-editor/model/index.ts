@@ -9,7 +9,7 @@
 export * from './types';
 export { asDefinition, emptyGraph, isBlankDefinition, normalizeDefinitionShape } from './normalize';
 export {
-    branchFromHandle, copyExtraEdgeKeys, edgeIdentity, edgeKey, matchesEdgeIdentity, PORT, removeEdgesByIdentity, spliceStepIntoEdge,
+    branchFromHandle, copyExtraEdgeKeys, edgeIdentity, edgeKey, hasParallelErrorPort, matchesEdgeIdentity, PORT, removeEdgesByIdentity, spliceStepIntoEdge,
     type SpliceSpec,
 } from './branchEdges';
 export {

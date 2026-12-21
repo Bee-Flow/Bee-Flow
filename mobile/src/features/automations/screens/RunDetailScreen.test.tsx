@@ -17,6 +17,7 @@ import { ApiError, api } from '@/core/api/client';
 import { renderScreen } from '@/shared/testing/renderWithProviders';
 
 import { leaveRun, RunDetailScreen } from './RunDetailScreen';
+import { RunListScreen } from './RunListScreen';
 
 const mockRouter = { back: jest.fn(), replace: jest.fn(), push: jest.fn(), navigate: jest.fn(), canGoBack: jest.fn(() => true) };
 
@@ -80,6 +81,28 @@ describe('a run that waits', () => {
         });
     }
 
+    it.each([
+        ['awaiting_callback', /Waiting for a callback until/],
+        ['awaiting_time', /Scheduled to resume at/],
+    ] as const)('shows the deadline and stops only the visible %s step', async (status, label) => {
+        serve({ ...RUN, status, canAct: true, finishedAt: null, journeyRunId: 'last', awaitingStepId: 'pause', awaitingStepExpiresAt: '2027-01-02T18:00:00Z' });
+        (api.post as jest.Mock).mockResolvedValueOnce({ accepted: true, run: { ...RUN, status: 'cancelled' } });
+        await renderScreen(<RunDetailScreen automationId="a1" runId="r1" />);
+        expect(await screen.findByText(label)).toBeTruthy();
+        expect(screen.queryByText(/Run it again|Approve|Reject|Answer this page/)).toBeNull();
+        await userEvent.setup().press(screen.getByText('Stop this run'));
+        expect(api.post).toHaveBeenCalledWith('/api/automation/runs/r1/cancel', { expectedLegId: 'last', expectedStepId: 'pause' }, { retry: false });
+        expect(await screen.findByText('Run stopped')).toBeTruthy();
+    });
+
+    it('has no mutation for a read-only callback pause', async () => {
+        serve({ ...RUN, status: 'awaiting_callback', canAct: false, finishedAt: null });
+        await renderScreen(<RunDetailScreen automationId="a1" runId="r1" />);
+        expect(await screen.findByTestId('run-pause')).toBeTruthy();
+        expect(screen.queryByText(/Stop this run|Run it again|Approve|Reject/)).toBeNull();
+        expect(api.post).not.toHaveBeenCalled();
+    });
+
     it('discards a test run waiting on a form page: the cancel goes out and the screen says so', async () => {
         serve(FORM_WAIT);
         (api.post as jest.Mock).mockResolvedValueOnce({ accepted: true, run: { ...FORM_WAIT, status: 'cancelled' } });
@@ -121,4 +144,13 @@ describe('a run that waits', () => {
         });
         expect(await screen.findByText('Your vote is recorded. It still waits for the others.')).toBeTruthy();
     });
+});
+
+it('filters one automation’s history by all five waiting states', async () => {
+    (api.get as jest.Mock).mockImplementation(async (path: string) => path.endsWith('/runs') ? { runs: [] } : null);
+    await renderScreen(<RunListScreen automationId="a1" />);
+    await userEvent.setup().press(await screen.findByText('Waiting'));
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/automation/a1/runs', expect.objectContaining({
+        query: { limit: 50, status: 'awaiting_approval,awaiting_confirm,awaiting_form,awaiting_time,awaiting_callback' },
+    })));
 });

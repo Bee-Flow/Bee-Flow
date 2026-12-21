@@ -1,5 +1,7 @@
 {
   "translations": {
+    "automation_import.one_carried": "1 stap omgezet",
+    "automation_import.one_warning": "1 aandachtspunt",
     "automation_import.menu_entry": "Importeren uit Windmill",
     "automation_import.title": "Importeren uit Windmill",
     "automation_import.upgrade_title": "Importeren uit Windmill hoort bij het Enterprise-abonnement",

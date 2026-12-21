@@ -42,6 +42,7 @@ const FACETS: unknown[] = [
             roll('a', { success: 3 }),
             roll('bb', { error: 1, success: 2 }, { lastErrorAt: '2026-09-24T09:00:00Z', lastErrorClass: 'timeout' }),
             roll('ccc', { awaiting_form: 1, awaiting_confirm: 2 }),
+            roll('pause', { awaiting_time: 1, awaiting_callback: 2 }),
             roll('dddd', { running: 1, queued: '2' }),
             roll('e', {}, { title: '   ', kind: 'block' }),
             { automationId: '', total: 4 },

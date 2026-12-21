@@ -9,7 +9,7 @@
 
 import { canDeleteNode, canDetachNode, canDuplicateNode, type FlowDefinition } from '..';
 import { canMove, isDisabled, isPinned } from './edits';
-import { findAtAddress, isNestedAddress } from './nested';
+import { findAtAddress, isFirstRead, isNestedAddress } from './nested';
 import type { RunRow } from './types';
 
 export type StepActionId =
@@ -50,15 +50,16 @@ function disableAction(def: FlowDefinition, address: string): StepActionId | nul
 
 /** A step's own edits (never a trigger's): duplicate, move, pin, switch off. */
 function stepEdits(def: FlowDefinition, address: string, run: RunRow | null): StepAction[] {
+    const singleRead = isFirstRead(def, address);
     const out: StepAction[] = [
-        { id: 'duplicate', enabled: isNestedAddress(address) || canDuplicateNode(def, address) },
+        { id: 'duplicate', enabled: !singleRead && (isNestedAddress(address) || canDuplicateNode(def, address)) },
         { id: 'moveUp', enabled: canMove(def, address, 'up') },
         { id: 'moveDown', enabled: canMove(def, address, 'down') },
     ];
     const pin = pinAction(def, address, run);
     if (pin) out.push(pin);
     const onOff = disableAction(def, address);
-    if (onOff) out.push({ id: onOff, enabled: true });
+    if (onOff) out.push({ id: onOff, enabled: !singleRead || onOff === 'enable' });
     return out;
 }
 

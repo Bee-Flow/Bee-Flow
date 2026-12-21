@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { CompareSide } from '@/api/queries/automation/runChecks';
@@ -55,10 +55,11 @@ interface RunCompareProps {
     onOpenRun?: (runId: string) => void;
     /** Fields a golden replay leaves out of its verdict; they are still listed below. */
     ignoredPaths?: string[];
+    retryActions?: ReactNode;
 }
 
 /** Two runs of one automation, step by step: the verdict first, the differences below. */
-export default function RunCompare({ runId, otherRunId, onClose, onOpenRun, ignoredPaths = [] }: RunCompareProps) {
+export default function RunCompare({ runId, otherRunId, onClose, onOpenRun, ignoredPaths = [], retryActions }: RunCompareProps) {
     const { t } = useTranslation();
     const compare = useRunCompare(runId, otherRunId);
     const stepsQuery = useRunSteps(runId, true);
@@ -79,7 +80,7 @@ export default function RunCompare({ runId, otherRunId, onClose, onOpenRun, igno
             <div className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col gap-3">
                 {compare.isLoading && <p className="text-[var(--text-tertiary)]">{t('automation_run_checks.compare.loading', 'Comparing…')}</p>}
                 {compare.isError && <p role="alert" className="text-[var(--error)]">{compareErrorText(compare.error, t)}</p>}
-                {result && verdict && (
+                {result && verdict && !compare.isError && (
                     <>
                         <div className="flex flex-col sm:flex-row gap-2">
                             <SideCard letter="A" side={result.a} onOpen={onOpenRun} />
@@ -89,6 +90,7 @@ export default function RunCompare({ runId, otherRunId, onClose, onOpenRun, igno
                             <div className={`text-base font-semibold ${TONE[verdict.tone]}`}>{verdict.text}</div>
                             <div className="text-[var(--text-secondary)]">{summaryLine(t, result.summary)}</div>
                         </div>
+                        {retryActions}
                         {ignoredPaths.length > 0 && (
                             <p className="text-[var(--text-tertiary)]">
                                 {t('automation_run_checks.compare.ignored', 'The replay verdict leaves out: {fields}. They are still listed here.', { fields: ignoredPaths.join(', ') })}

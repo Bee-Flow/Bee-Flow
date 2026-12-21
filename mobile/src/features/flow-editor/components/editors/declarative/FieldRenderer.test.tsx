@@ -4,7 +4,7 @@
  * and a list to pick points at Insert data rather than showing a path.
  */
 
-import { screen } from '@testing-library/react-native';
+import { fireEvent, screen } from '@testing-library/react-native';
 import React from 'react';
 
 import type { FlowNode } from '@/features/flow-editor/bindings';
@@ -26,6 +26,28 @@ describe('a spec field’s example', () => {
     it('reads as its pill will in a path field', async () => {
         await renderEditor({ id: 'd1', type: 'datetime', op: 'diff', input: '' } as unknown as FlowNode);
         expect(await screen.findByPlaceholderText('‹Trigger ▸ Ends at›')).toBeTruthy();
+    });
+});
+
+describe('webhook response', () => {
+    it('previews a literal public code, warns for errors and drops the body on 204', async () => {
+        const h = await renderEditor({ id: 'reply', type: 'webhook_response', replyStatus: 200, replyCode: 'ready' });
+        const input = await screen.findByLabelText('Public code');
+        expect(input.props).toMatchObject({ autoCapitalize: 'none', autoCorrect: false, maxLength: 64 });
+        expect(screen.getByText('200 {"code":"ready"}')).toBeTruthy();
+        await fireEvent.changeText(input, '{{trigger.output.name}}');
+        expect(screen.queryByText('Response preview')).toBeNull();
+        await fireEvent.changeText(input, 'duplicate');
+        await fireEvent.press(screen.getByRole('button', { name: 'HTTP status: 200' }));
+        await fireEvent.press(screen.getByText('409'));
+        expect(screen.getByText('409 {"code":"duplicate"}')).toBeTruthy();
+        expect(screen.getByText(/Some senders retry requests/)).toBeTruthy();
+        expect(h.patch()).toMatchObject({ replyStatus: 409, replyCode: 'duplicate' });
+        await fireEvent.press(screen.getByRole('button', { name: 'HTTP status: 409' }));
+        await fireEvent.press(screen.getByText('204'));
+        expect(screen.queryByLabelText('Public code')).toBeNull();
+        expect(screen.getByText('This status sends an empty response.')).toBeTruthy();
+        expect(h.patch()).toMatchObject({ replyStatus: 204, replyCode: null });
     });
 });
 

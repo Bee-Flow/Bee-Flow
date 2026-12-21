@@ -16,21 +16,18 @@ import { View, type ViewStyle } from 'react-native';
 
 import { useTranslation } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
-import { clampWaitSeconds, WAIT_UNIT_FACTOR, waitUnitFor, type WaitUnit } from '@/features/flow-editor/model';
+import { clampWaitSeconds, durationDisplay, WAIT_UNIT_FACTOR, waitUnitFor, type WaitUnit } from '@/features/flow-editor/model';
 import { Segmented, TextField } from '@/shared/ui';
 
 import { FieldRow } from './FieldRow';
 
-/** The number shown for `seconds` in `unit`, to two decimals. */
-export function durationDisplay(seconds: number, unit: WaitUnit): string {
-    return String(Math.round((seconds / WAIT_UNIT_FACTOR[unit]) * 100) / 100);
-}
+export { durationDisplay };
 
 /** Typed text in a unit → seconds, or null when it is not a positive number yet. */
-export function durationSeconds(raw: string, unit: WaitUnit): number | null {
+export function durationSeconds(raw: string, unit: WaitUnit, callback = false): number | null {
     const n = Number(String(raw).trim().replace(',', '.'));
     if (!String(raw).trim() || !Number.isFinite(n) || n <= 0) return null;
-    return clampWaitSeconds(n * WAIT_UNIT_FACTOR[unit]);
+    return clampWaitSeconds(n * WAIT_UNIT_FACTOR[unit], callback);
 }
 
 export function DurationField({
@@ -41,6 +38,7 @@ export function DurationField({
     required,
     error,
     disabled = false,
+    callback = false,
     testID,
 }: {
     value: unknown;
@@ -50,41 +48,43 @@ export function DurationField({
     required?: boolean;
     error?: string | null;
     disabled?: boolean;
+    callback?: boolean;
     testID?: string;
 }) {
     const t = useTranslation();
     const styles = useThemedStyles(makeStyles);
-    const seconds = clampWaitSeconds(Number(value ?? 5) || 5);
-    const [unit, setUnit] = useState<WaitUnit>(() => waitUnitFor(seconds));
+    const seconds = clampWaitSeconds(Number(value ?? 5) || 5, callback);
+    const [unit, setUnit] = useState<WaitUnit>(() => waitUnitFor(seconds, callback));
     const [typed, setTyped] = useState<string | null>(null);
     const display = typed ?? durationDisplay(seconds, unit);
 
     const onText = (raw: string) => {
         setTyped(raw);
-        const next = durationSeconds(raw, unit);
+        const next = durationSeconds(raw, unit, callback);
         if (next !== null) onChange(next);
     };
     const onUnit = (next: WaitUnit) => {
         setUnit(next);
         setTyped(null);
-        const n = durationSeconds(display, next);
+        const n = durationSeconds(display, next, callback);
         if (n !== null) onChange(n);
     };
 
     return (
         <FieldRow label={label} hint={hint} required={required} error={error} testID={testID}>
-            <View style={styles.row}>
+            <View style={callback ? styles.stack : styles.row}>
                 <TextField
                     value={display}
                     onChangeText={onText}
                     onBlur={() => setTyped(null)}
                     editable={!disabled}
                     keyboardType="decimal-pad"
-                    accessibilityLabel={t('automations.collection_editors.wait_duration', 'Wait duration')}
-                    containerStyle={styles.input}
+                    accessibilityLabel={callback ? t('automation_waits.timeout', 'Callback timeout') : t('automations.collection_editors.wait_duration', 'Wait duration')}
+                    containerStyle={callback ? undefined : styles.input}
                     testID={testID ? `${testID}-input` : undefined}
                 />
-                <Segmented
+                <Segmented<WaitUnit>
+                    fullWidth={callback}
                     value={unit}
                     onChange={onUnit}
                     accessibilityLabel={t('automations.collection_editors.duration_unit', 'Duration unit')}
@@ -92,6 +92,7 @@ export function DurationField({
                         { value: 'seconds', label: t('automations.collection_editors.seconds', 'seconds'), disabled },
                         { value: 'minutes', label: t('automations.settings.minutes', 'minutes'), disabled },
                         { value: 'hours', label: t('automations.collection_editors.hours', 'hours'), disabled },
+                        ...(callback ? [{ value: 'days' as const, label: t('automations.collection_editors.days', 'days'), disabled }] : []),
                     ]}
                 />
             </View>
@@ -100,6 +101,7 @@ export function DurationField({
 }
 
 const makeStyles = (theme: Theme) => ({
+    stack: { gap: theme.spacing.sm } satisfies ViewStyle,
     row: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm } satisfies ViewStyle,
     input: { flex: 1, minWidth: 64 } satisfies ViewStyle,
 });

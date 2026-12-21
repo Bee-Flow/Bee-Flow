@@ -6,6 +6,7 @@
  */
 
 const { pool } = require('../../db');
+const { isStagePrincipal } = require('../../shared/stagePrincipal.mts');
 const log = require('../../telemetry/log');
 
 // ── Session resolution ──────────────────────────────────
@@ -54,6 +55,9 @@ function withConnectorIdentity(session, userRow) {
  * @param {string} userId
  */
 async function resolveUserSession(userId) {
+    // These identities have no human login or OAuth vault. Their explicit
+    // connection grants are checked at each dispatch, outside user sessions.
+    if (isStagePrincipal(userId)) return null;
     let userRow = null;
     try {
         const userStore = require('../../stores/userStore');

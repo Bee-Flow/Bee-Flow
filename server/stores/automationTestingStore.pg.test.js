@@ -32,7 +32,11 @@ before(async () => {
         CREATE TABLE automations (id TEXT PRIMARY KEY);
         CREATE TABLE automation_runs (
             id TEXT PRIMARY KEY,
-            automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE
+            automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            finished_at TIMESTAMPTZ,
+            root_run_id TEXT,
+            status TEXT NOT NULL DEFAULT 'success'
         );
     `);
     await pg.exec(DDL);
@@ -163,6 +167,18 @@ test('deleting a run deletes its golden and scenarios and nulls a replay pointer
     const s = await store.createFormScenario({
         automationId: 'a1', sourceRunId: 'r-g', name: 'on r-g', answers: { v: 1, trigger: null, pages: {}, skipped: [] },
     });
+    await store.createFixture({ automationId: 'a1', runId: 'r-g', stepId: 's1', input: { n: 1 } });
+    await store.createFixture({ automationId: 'a1', runId: 'r-g', stepId: 's2', input: { n: 2 } });
+    await pg.exec(`
+        UPDATE automation_runs SET finished_at = NOW() - INTERVAL '10 days' WHERE id IN ('r-g','r4');
+        UPDATE automation_runs SET created_at = NOW() - INTERVAL '10 days', status = 'running' WHERE id = 'r-replay';
+    `);
+    await pg.query("UPDATE automation_runs SET root_run_id = 'r-g' WHERE id = 'r-replay'");
+    assert.deepStrictEqual(await store.retentionImpact('a1', 7), { runs: 0, goldens: 0, scenarios: 0, fixtures: 0 });
+    await pg.query("UPDATE automation_runs SET root_run_id = NULL WHERE id = 'r-replay'");
+    const effect = await store.retentionImpact('a1', 7);
+    assert.deepStrictEqual(effect, { runs: 1, goldens: 1, scenarios: 1, fixtures: 2 });
+    assert.deepStrictEqual(await store.retentionImpact('a1', 30), { runs: 0, goldens: 0, scenarios: 0, fixtures: 0 });
     // The replay run goes first: the golden stays, its pointer is nulled.
     await pg.query('DELETE FROM automation_runs WHERE id = $1', ['r-replay']);
     const kept = await store.getGolden('a1', g.id);
@@ -220,5 +236,34 @@ test('deleting the automation cascades every table', async () => {
     await pg.query('DELETE FROM automations WHERE id = $1', ['a2']);
     for (const t of ['automation_test_cases', 'automation_test_fixtures', 'automation_golden_runs', 'automation_form_scenarios']) {
         assert.strictEqual(Number((await pg.query(`SELECT COUNT(*)::int AS n FROM ${t} WHERE automation_id = 'a2'`)).rows[0].n), 0, t);
+    }
+});
+
+test('one claim covers the automation, even with disjoint selections, and fences a stale writer', async () => {
+    const { anyRunning } = require('../automation/testing/goldenReplay');
+    const ids = await Promise.all(['r1', 'r2'].map(async runId =>
+        (await store.createGolden({ automationId: 'a1', runId })).id));
+    const reserve = id => store.reserveGoldenReplay('a1', all => {
+        if (anyRunning(all)) throw new Error('in progress');
+        return all.filter(g => g.id === id);
+    });
+    try {
+        const results = await Promise.allSettled(ids.map(reserve));
+        const active = results.filter(r => r.status === 'fulfilled');
+        assert.equal(active.length, 1);
+        assert.match(results.find(r => r.status === 'rejected').reason.message, /in progress/);
+        const { selected: [g], claimId } = active[0].value;
+        assert.ok(await store.renewGoldenReplay('a1', claimId));
+        await pg.query("UPDATE automation_golden_runs SET last_replay_at = NOW() - INTERVAL '1 year' WHERE id = $1", [g.id]);
+        const replacement = await reserve(g.id);
+        assert.notEqual(replacement.claimId, claimId);
+        assert.equal(await store.renewGoldenReplay('a1', claimId), false);
+        assert.equal(await store.setGoldenReplay(g.id, { status: 'error' }, claimId), false);
+        assert.equal((await store.getGolden('a1', g.id)).lastReplay.status, 'running');
+        assert.ok(await store.setGoldenReplay(g.id, { status: 'same' }, replacement.claimId));
+        assert.equal(await store.setGoldenReplay(g.id, { status: 'error' }, claimId), false);
+        assert.equal((await store.getGolden('a1', g.id)).lastReplay.status, 'same');
+    } finally {
+        await Promise.all(['r1', 'r2'].map(runId => store.deleteGoldenByRun(runId)));
     }
 });

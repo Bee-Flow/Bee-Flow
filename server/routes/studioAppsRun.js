@@ -35,6 +35,8 @@ const router = express.Router();
 
 require('../stores/studioAppStore');
 const automationStore = require('../stores/automationStore');
+const { pollJourney, inOwnerScope } = require('../core/automationModel/pollJourney.mts');
+const { canReadRunData } = require('../auth/callerRunVisibility');
 const { logActionUsage } = require('../usecases/studioAppsRunUsage');
 const studioAppDataStore = require('../stores/studioAppDataStore');
 const rlsGateway = require('../appStudio/rlsGateway');
@@ -342,7 +344,7 @@ router.post('/:id/actions/:actionId/run', requireAuth, actionRunLimiter, jsonBod
     const automation = require('../core/automationRunner/definitionForRun').automationForRun(
         await automationStore.getAutomation(automationId), { mode: 'live' });
     if (!automation) return res.status(404).json({ error: 'Automation not found' });
-    if (automation.userId !== app.userId) {
+    if (!await inOwnerScope(automation, app)) {
         // Wired before a transfer — the app owner no longer owns it, so
         // running acts-as-owner would execute someone else's automation.
         return res.status(403).json({ error: 'Automation does not belong to the app owner' });
@@ -420,8 +422,7 @@ async function allowActionResult(req, res, app, { automationId, actionId, draft 
 }
 
 // ── GET /:id/actions/runs/:runId ────────────────────────────────────
-// Poll fallback after a 202. Same app-visibility gate; the run must belong to
-// the app owner (this bridge only ever starts owner-scoped runs).
+// Preserve the click's id when a continuation takes over.
 router.get('/:id/actions/runs/:runId', requireAuth, /** @param {import('express').Request<{ id: string, runId: string }>} req */ async (req, res) => {
     const app = await loadVisibleApp(req, res);
     if (!app) return;
@@ -429,16 +430,17 @@ router.get('/:id/actions/runs/:runId', requireAuth, /** @param {import('express'
     if (!run) return res.status(404).json({ error: 'Run not found' });
     const userId = sessionUser(req).id;
     const audit = run.triggerPayload;
-    // A caller-supplied trigger payload is not a grant. Check the actual
-    // run origin and starter recorded by the runner as well as the app.
-    if (run.userId !== app.userId || run.triggerKind !== 'studio_app' || run.startedByUserId !== userId
-        || audit?._studioAppId !== app.id || audit._viewerUserId !== userId) {
-        return res.status(403).json({ error: 'Forbidden' });
-    }
+    const journey = await pollJourney(automationStore, run, {
+        userId: app.userId, organizationId: app.organizationId, automationId: run.automationId, triggerKind: 'studio_app',
+        accept: leg => leg.startedByUserId === userId && canReadRunData(leg, userId)
+            && leg.triggerPayload?._studioAppId === app.id && leg.triggerPayload._viewerUserId === userId
+            && leg.triggerPayload._actionId === audit._actionId && leg.triggerPayload._studioDraft === audit._studioDraft,
+    });
+    if (!journey) return res.status(403).json({ error: 'Forbidden' });
     if (!await allowActionResult(req, res, app, {
         automationId: run.automationId, actionId: audit._actionId, draft: audit._studioDraft === true,
     })) return;
-    res.json(await runBody(run));
+    res.json({ ...await runBody(journey.current), runId: run.id });
 });
 
 /**

@@ -31,6 +31,7 @@
  * system. The default instance is bound to the pool.
  */
 
+const { settingsSql, TERMINAL_HISTORY_SQL } = require('./runPolicySql');
 const { DRAFT_TEST } = require('./runsFilter');
 const { lockDraft } = require('./draftLock');
 const { PERSON_FACING_SQL } = require('./personFacing.mts');
@@ -115,6 +116,41 @@ function makeStageLookup() {
         );
         return r.rows[0] || null;
     };
+}
+
+/**
+ * Per-automation run retention: `definition.runPolicy.retentionDays` (7..365)
+ * shortens the platform window for that automation's runs. runPolicy is a
+ * SETTING (core/automationRunner/definitionForRun.js SETTINGS_KEYS): it
+ * applies on save except in a managed stage, where only the deployed
+ * definition governs retention. An automation with no
+ * valid value, or one at or above the platform window, is the platform
+ * pass's business. `platformDays <= 0` (platform retention off) still
+ * honours the automation's own window.
+ *
+ * @param {{ query: (sql: string, params?: any[]) => Promise<{ rows: any[], rowCount?: number | null }> }} db
+ * Terminal runs only; bounded, oldest first, like deleteRunsOlderThan.
+ */
+async function deleteRunsPastAutomationRetention(db, { platformDays = 0, limit = 5000 } = {}) {
+    const raw = `(${await settingsSql(db)} #>> '{runPolicy,retentionDays}')`;
+    const r = await db.query(
+        `WITH windows AS MATERIALIZED (
+             SELECT a.id, CASE WHEN ${raw} ~ '^[0-9]{1,3}$' THEN ${raw}::int END AS days FROM automations a
+         )
+         DELETE FROM automation_runs
+          WHERE id IN (
+              SELECT history.id FROM automation_runs history
+                JOIN windows w ON w.id = history.automation_id
+               WHERE ${TERMINAL_HISTORY_SQL}
+                 AND w.days BETWEEN 7 AND 365
+                 AND ($1::int <= 0 OR w.days < $1::int)
+                 AND COALESCE(history.finished_at, history.created_at) < NOW() - (w.days * INTERVAL '1 day')
+               ORDER BY COALESCE(history.finished_at, history.created_at) ASC
+               LIMIT $2
+          )`,
+        [platformDays, limit],
+    );
+    return r.rowCount || 0;
 }
 
 /**
@@ -285,37 +321,6 @@ function makeLifecycleStore(db, { ready = async () => {}, managedParts = null } 
         return (r.rowCount || 0) > 0;
     }
 
-    /**
-     * Per-automation run retention: `definition.runPolicy.retentionDays` (7..365)
-     * shortens the platform window for that automation's runs. runPolicy is a
-     * SETTING (core/automationRunner/definitionForRun.js SETTINGS_KEYS): it
-     * applies without a publish, so this reads the WORKING copy. An automation with no
-     * valid value, or one at or above the platform window, is the platform
-     * pass's business. `platformDays <= 0` (platform retention off) still
-     * honours the automation's own window.
-     *
-     * Terminal runs only; bounded, oldest first, like deleteRunsOlderThan.
-     */
-    async function deleteRunsPastAutomationRetention({ platformDays = 0, limit = 5000 } = {}) {
-        await ready();
-        const days = `(a.definition_json->'runPolicy'->>'retentionDays')`;
-        const r = await db.query(
-            `DELETE FROM automation_runs
-              WHERE id IN (
-                  SELECT r.id FROM automation_runs r
-                    JOIN automations a ON a.id = r.automation_id
-                   WHERE r.status IN ('success', 'error', 'cancelled')
-                     AND ${days} ~ '^[0-9]{1,3}$'
-                     AND ${days}::int BETWEEN 7 AND 365
-                     AND ($1::int <= 0 OR ${days}::int < $1::int)
-                     AND COALESCE(r.finished_at, r.created_at) < NOW() - (${days}::int * INTERVAL '1 day')
-                   ORDER BY COALESCE(r.finished_at, r.created_at) ASC
-                   LIMIT $2
-              )`,
-            [platformDays, limit],
-        );
-        return r.rowCount || 0;
-    }
 
     return {
         selectOne,
@@ -326,7 +331,10 @@ function makeLifecycleStore(db, { ready = async () => {}, managedParts = null } 
         listTrash,
         listPurgeableTrash,
         purgeTrashedAutomation,
-        deleteRunsPastAutomationRetention,
+        async deleteRunsPastAutomationRetention(options = {}) {
+            await ready();
+            return deleteRunsPastAutomationRetention(db, options);
+        },
     };
 }
 

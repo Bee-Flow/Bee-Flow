@@ -66,7 +66,7 @@ export function useAutomationDetail(id: string) {
             return;
         }
         const token = statusToken(result.run?.status);
-        toast(statusLabel(t, token), token.tone === 'error' ? 'error' : 'success');
+        toast(statusLabel(t, token), token.tone === 'error' ? 'error' : token.live ? 'neutral' : 'success');
     };
     const run = useRunAutomation(id, { onSuccess: onRunResult });
 
@@ -80,7 +80,9 @@ export function useAutomationDetail(id: string) {
     });
 
     const stop = useCancelRun(refresh, {
-        onSuccess: () => toast(t('mobile.automations.stop_requested', 'Stop requested — it ends after the current step')),
+        onSuccess: (result) => toast(result?.status === 'cancelled'
+            ? t('mobile.runs.stopped', 'Run stopped')
+            : t('mobile.automations.stop_requested', 'Stop requested — it ends after the current step')),
         onError: (err) => toast(describeError(err).message, 'error'),
     });
 

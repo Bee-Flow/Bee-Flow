@@ -1,7 +1,7 @@
 import {
     AppWindow, Bell, BookOpen, Box, Braces, ChevronsDown, Clock, Code2, Copy, FileDown, FileSignature, FileSpreadsheet, FileText, Globe,
     Hourglass, Layers, LogOut, OctagonX, Pencil, Presentation, RectangleHorizontal, Repeat, Rows3, ScanText,
-    ShieldCheck, Sigma, Sparkles, Split, Table2, TableProperties, VenetianMask, Workflow, Wrench, ClipboardList,
+    ShieldCheck, Sigma, Sparkles, Split, Table2, TableProperties, VenetianMask, Webhook, Workflow, Wrench, ClipboardList,
     type LucideIcon,
 } from 'lucide-react';
 import IntegrationLogoJs from '../flow/nodes/IntegrationLogo';
@@ -23,7 +23,7 @@ const TYPE_ICON: Record<string, LucideIcon> = {
     set: Pencil, datatable: Table2, read_table: FileSpreadsheet, table: TableProperties, write_table: FileDown, switch: Split, parse_json: Braces, presentation: Presentation,
     call_layer: Layers, slide: RectangleHorizontal, tokenize: VenetianMask, untokenize: VenetianMask,
     guard: ShieldCheck, wait: Hourglass, generate_document: FileText, code: Code2,
-    data_extraction: ScanText, filter: Split, condition: Split, http_request: Globe,
+    data_extraction: ScanText, filter: Split, condition: Split, http_request: Globe, webhook_response: Webhook,
     notification: Bell, limit: ChevronsDown, loop: Repeat, form_page: ClipboardList,
 };
 

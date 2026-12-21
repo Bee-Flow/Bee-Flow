@@ -211,7 +211,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     // shell wires them together and hands the result to BuilderShellLayout.
     const {
         savingState, ensureAutomationCreated, onSaveStep, draftHistory, onVisualEditRoot,
-        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation, saveSafely, queue, failure, pendingTitle, noteActionRefusal,
+        onVisualEdit, syncServerRow, forceSaveNow, onSaveAutomation, prepareFlowlet, saveSafely, queue, failure, pendingTitle, noteActionRefusal,
     } = useAutomationPersistence({
         api, isStep, apiCreateOne, apiUpdateOne, unwrapRow, state, serverAutomation, setServerAutomation,
         hydrate, setDraft, markServerConfirmed, setValidation, noteManagedRefusal, readOnlyRef,
@@ -228,7 +228,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
         openFormOverlay, runBlocked, onRestartWithAnswers, onPreviewRun, onWebhookTest,
     } = useBuilderRuns({
         // Both drawer layouts leave the canvas and its outcome banner visible.
-        canvasVisible: tab === 'build' && !scopeKey,
+        canvasVisible: tab === 'build' && !scopeKey, scopeKey,
         api, state, effectiveDef, executeStep, followRun, continueRun, setRunResult,
         ensureAutomationCreated, flushDraft: forceSaveNow, noteManagedRefusal: noteActionRefusal, busy, setBusy, setError, confirm, setTab,
     });
@@ -257,7 +257,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
     useAutoLabelSteps({ def: effectiveDef, api, apply: onVisualEditRoot, enabled: !state.running && !readOnly });
 
     const { layerAgent, onBuildLayer, onRefineLayer, onRename, scope, onExitScope, onDeleteLayer } = useFlowletActions({
-        effectiveDef, scopeKey, setScopeKey, ensureAutomationCreated, onVisualEditRoot, onSaveAutomation, confirm, readOnlyRef,
+        effectiveDef, scopeKey, setScopeKey, prepareFlowlet, onVisualEditRoot, onSaveAutomation, confirm, readOnlyRef,
     });
 
     /**
@@ -371,6 +371,7 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
             // Mounted HIDDEN by the layout rather than conditionally, see there.
             history={historySlot({
                 automationId: aidForHistory,
+                liveVersion: readOnly ? null : serverAutomation?.liveVersion ?? null,
                 isStep,
                 active: tab === 'history',
                 initialRunId,
@@ -388,4 +389,3 @@ export default function BuilderShell({ automationId, onBack, onOpenList = null, 
 // BuilderErrorBanner moved to FloatingValidationPill.jsx — the redesign
 // surfaces these records as a sticky bottom-right pill on the Build tab
 // instead of a top-of-canvas row that pushes content down.
-

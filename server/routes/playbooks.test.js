@@ -39,7 +39,7 @@ function resetState() {
     state.permitted = new Set(['auto', 'fast', 'thinking', 'writer', 'pro']);
     state.tierAsks = [];
     state.hasManageDatatables = true;
-    state.automations = { a1: { id: 'a1', userId: 'u1', title: 'Facturen inlezen', isDraft: false, definition: { trigger: { kind: 'manual' } } } };
+    state.automations = { a1: { id: 'a1', userId: 'u1', organizationId: 'orgA', title: 'Facturen inlezen', isDraft: false, definition: { trigger: { kind: 'manual' } } } };
     state.apps = {};
     state.runs = {};
     state.rowCount = 0;
@@ -122,7 +122,11 @@ const deps = {
         getTableMeta: async () => ({ fields: recipes.getRecipe('invoice_tracker').INVOICE_SCHEMA.filter((f) => f.key !== 'status' && f.key !== 'bestand') }),
     },
     datatableDbStore: { scopeKey: (s) => `${s.kind}:${s.id}`, applyMigration: async () => {}, invalidate: () => {} },
-    automationStore: { getAutomation: async (id) => state.automations[id] || null, getRun: async (id) => state.runs[id] || null },
+    automationStore: {
+        getAutomation: async (id) => state.automations[id] || null,
+        getRun: async (id) => state.runs[id] && { userId: 'u1', automationId: 'a1', triggerKind: 'manual', startedByUserId: 'u1', ...state.runs[id] },
+        getRunsInChain: async (id) => [await deps.automationStore.getRun(id)],
+    },
     studioAppStore: {
         createStudioApp: async ({ userId, name, definition }) => { state.createdApps += 1; const id = `app_${state.createdApps}`; state.apps[id] = { id, userId, name, definition }; return state.apps[id]; },
         getStudioApp: async (id) => state.apps[id] || null, listPublicPages: async () => [],

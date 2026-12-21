@@ -117,8 +117,11 @@ export async function answersFromRun(
     if (!found) return null;
     assertSource(found, automation);
     const snapshot = await sourceDefinition(found, automation, deps);
-    const triggerStepId = withValues ? await previewTrigger(found, automation, snapshot, deps) : undefined;
     const definition = snapshot || automation.definition;
+    const triggerStepId = withValues
+        ? await previewTrigger(found, automation, snapshot, deps)
+        : matchingTrigger(definition, automation.definition, found.root.rootStepId);
+    if (!triggerStepId) throw httpError(409, 'preview_trigger_changed', 'The original trigger is unavailable in this draft. Choose another run.');
     const readable = new Set(found.runIds);
     const rows = (await deps.store().getRunStepsForChain(found.root.id)).filter((s) => typeof s.runId === 'string' && readable.has(s.runId));
     const steps = withValues ? latestRootSteps(rows) : rows;
@@ -130,7 +133,7 @@ export async function answersFromRun(
     return {
         // A form trigger replays its typed answers only; another trigger the payload it entered with.
         triggerStepId,
-        triggerPayload: answers.trigger ?? found.root.triggerPayload ?? (withValues ? {} : null),
+        triggerPayload: answers.trigger ?? found.root.triggerPayload ?? {},
         harness: {
             source: { kind: 'run', id: found.root.id },
             formAnswers: { pages: answers.pages },

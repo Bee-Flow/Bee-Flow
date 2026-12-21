@@ -198,6 +198,21 @@ test('a run that waits for a decision closes as waiting, and tells its owner whe
     assert.deepStrictEqual(h.seen.failed, []);
 });
 
+test('waiting for a time or callback keeps the run open without asking the owner or announcing completion', async () => {
+    for (const [status, message] of [['awaiting_time', /date and time/], ['awaiting_callback', /external callback/]]) {
+        const h = harness({ run: { id: 'arun-1', status, summary: 'Waiting for approval.' } });
+        const reads = [];
+        h.deps.recording = { getRun: async id => { reads.push(id); return null; } };
+        await executePlanRun(task, { store: h.store, due: true }, h.deps);
+        const [, , text, close] = h.calls.find(([name]) => name === 'markCompleted');
+        assert.match(text, message);
+        assert.doesNotMatch(text, /approval|decision|done/i);
+        assert.deepStrictEqual(close, { runId: 'run-1', waiting: true });
+        assert.strictEqual(h.seen.advanced.length, 1);
+        assert.deepStrictEqual([h.seen.failed, h.seen.notes, reads], [[], [], []]);
+    }
+});
+
 test('a plan that ends in a result step produced the message it delivered, not the engine\'s list of its steps', () => {
     const row = { lastOutput: { delivered: { title: 'Supplier radar', body: '3 orders are overdue', channels: ['notification'] } }, summary: '**Trigger:** When run manually.' };
     assert.strictEqual(resultTextOf(row), '3 orders are overdue');

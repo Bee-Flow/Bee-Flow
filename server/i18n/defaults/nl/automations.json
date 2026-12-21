@@ -1,5 +1,7 @@
 {
   "translations": {
+    "automations.node.parallel.label": "Parallelle takken",
+    "automations.node.parallel.desc": "Voer onafhankelijke stappen tegelijk uit en voeg de resultaten samen",
     "automations.approval_editors.after_duration": "na {duration}",
     "automations.approval_editors.before_deadline": "Kies een eerder tijdstip of verleng de termijn. Een herinnering of escalatie moet vóór de deadline plaatsvinden.",
     "automations.approval_editors.deadline_hint": "De uitvoering verloopt als niemand op tijd beslist. Kies ‘Geen deadline’ om te blijven wachten.",
@@ -242,6 +244,8 @@
     "automations.source_event.invoice.new": "Nieuwe factuur",
     "automations.source_event.label.added": "Label toegevoegd",
     "automations.source_event.mail.flagged": "E-mail gemarkeerd",
+    "automations.source_event.list.item.changed": "Lijstitem aangemaakt of gewijzigd",
+    "automations.trigger_event.sharepoint.list.item.changed": "Lijstitem aangemaakt of gewijzigd (SharePoint)",
     "automations.source_event.mail.new": "Nieuwe e-mail",
     "automations.source_event.meeting.processed": "Vergadernotitie klaar",
     "automations.source_event.note.changed": "Notitie gewijzigd",
@@ -306,6 +310,7 @@
     "automations.form_editor.page_start",
     "automations.form_wizard.choice_label_placeholder",
     "automations.form_wizard.op_eq",
+    "automations.source_app.sharepoint",
     "automations.source_app.msgraph",
     "automations.trigger_name.agent"
   ]

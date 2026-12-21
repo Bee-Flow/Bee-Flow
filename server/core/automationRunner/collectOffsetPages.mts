@@ -1,5 +1,6 @@
 /** Collect guarded, audited reads into the same envelope as one complete page. */
 import { createHash } from 'node:crypto';
+import { RunCancelledError } from './runCancelled.mts';
 
 type Summary = { categories: Record<string, number>; groups: Record<string, number>; source: string };
 type Result = { output: unknown; dryRunSynthesised?: boolean; piiSummary?: Summary };
@@ -51,7 +52,7 @@ export async function collectOffsetPages(read: (offset: number) => Promise<Resul
     let first: Page | undefined;
     let piiSummary: Summary | undefined;
     for (;;) {
-        if (options.signal?.aborted) throw new Error('Run cancelled');
+        if (options.signal?.aborted) throw new RunCancelledError();
         const result = await read(items.length);
         if (result.dryRunSynthesised) {
             if (first) incomplete('a later page could not be read');

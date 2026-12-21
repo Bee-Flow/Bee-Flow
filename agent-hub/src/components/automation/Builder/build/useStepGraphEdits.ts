@@ -47,7 +47,7 @@ export default function useStepGraphEdits({
      * A form field's `name` is `trigger.output.<name>` (or
      * `steps.<pageId>.output.<name>`), so renaming it is never a local edit: it
      * has to move every ref, template and expression that pointed at the old
-     * one, in flowlet layers included.
+     * one. Flowlet inputs have their own scope.
      *
      * Returns the number of bindings that moved, which the panel reports back
      * to the author: "12 steps were repointed" and "nothing pointed here yet"

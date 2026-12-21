@@ -31,9 +31,18 @@ const executions = [];
 let grants = { db: { viewersMayWrite: false } };
 const writes = [];
 let cancelled = [];
-const RUN_9 = { id: 'run-9', userId: 'author-1', status: 'success', output: { v: 'zebra' }, error: null, connectionsMode: 'caller', startedByUserId: 'viewer-1', triggerPayload: { _webpageId: 'wp-1' } };
+const RUN_9 = {
+    id: 'run-9', userId: 'author-1', automationId: 'auto-1', triggerKind: 'webpage',
+    status: 'success', output: { v: 'zebra' }, error: null, connectionsMode: 'caller', startedByUserId: 'viewer-1',
+    triggerPayload: { _webpageId: 'wp-1', _viewerUserId: 'viewer-1' },
+};
+const pageSteps = [{ runId: 'run-9', stepId: 's1', stepType: 'integration_action', status: 'success', input: { q: 'zebra' }, output: { v: 'zebra' }, error: null }];
+const closed = [];
+const events = [];
+let changed = false;
 const runs = {
     'run-9': RUN_9,
+    'run-live': { ...RUN_9, id: 'run-live', status: 'running' },
     'run-elsewhere': { id: 'run-elsewhere', userId: 'author-1', status: 'success', output: { v: 2 }, error: null, triggerPayload: { source: 'schedule' } },
     'run-other-page': { id: 'run-other-page', userId: 'author-1', status: 'running', output: null, error: null, triggerPayload: { _webpageId: 'wp-2' } },
 };
@@ -56,10 +65,14 @@ const restore = installResolveStub({
     },
     '../stores/webpageStore': { getBridgeGrants: async () => grants },
     '../stores/automationStore': {
-        getAutomation: async () => ({ id: 'auto-1', userId: 'author-1', definition: {} }),
+        getAutomation: async () => ({ id: 'auto-1', userId: 'author-1', organizationId: 'org-1', definition: {} }),
         getRun: async (id) => runs[id] || null,
-        getRunSteps: async () => [{ runId: 'run-9', stepId: 's1', stepType: 'integration_action', status: 'success', input: { q: 'zebra' }, output: { v: 'zebra' }, error: null }],
+        getRunSteps: async () => pageSteps,
+        getRunsInChain: async (id) => Object.values(runs).filter(run => (run.rootRunId || run.id) === (runs[id]?.rootRunId || id)),
+        getRunStepsForChain: async () => pageSteps,
+        closeDurableWait: async (...args) => { closed.push(args); return changed ? null : { id: args[0], status: 'cancelled' }; },
     },
+    '../core/runEventBus': { emitRunClosed: (run, event) => events.push([run.id, event.status]) },
     '../auth/webpagePreviewToken': {
         requirePreviewToken: (req, res, next) => { req.previewClaims = { ...claims }; next(); },
     },
@@ -72,7 +85,7 @@ const restore = installResolveStub({
     './webpagesPreviewAsk': { ask: pass },
     '../core/automationRunner': {
         executeAutomation: async (automation, opts) => { executions.push(opts); return { id: 'run-1', status: 'success' }; },
-        requestCancel: async (id) => { cancelled.push(id); },
+        requestCancel: async (id) => { cancelled.push(id); return { id }; },
     },
 });
 test.after(() => restore());
@@ -185,7 +198,54 @@ test('run status, steps and cancel answer only for runs this page started', asyn
         assert.strictEqual(res.status, 404, `${id} cancel`);
     }
     assert.deepStrictEqual(cancelled, [], 'no foreign run was cancelled');
-    const own = await fetch(`${base()}/wp-1/automations/runs/run-9/cancel`, { method: 'POST' });
+    const finished = await fetch(`${base()}/wp-1/automations/runs/run-9/cancel`, { method: 'POST' });
+    assert.strictEqual(finished.status, 409);
+    const own = await fetch(`${base()}/wp-1/automations/runs/run-live/cancel`, { method: 'POST' });
     assert.strictEqual(own.status, 200);
-    assert.deepStrictEqual(cancelled, ['run-9']);
+    assert.deepStrictEqual(cancelled, ['run-live']);
+});
+
+test('polling and stopping a continuation check the grant, page, starter and current step', async (t) => {
+    const next = { ...RUN_9, id: 'run-10', parentRunId: RUN_9.id, rootRunId: RUN_9.id,
+        status: 'awaiting_callback', awaitingStepId: 'reply', output: null };
+    runs[next.id] = next;
+    pageSteps.push({ runId: next.id, stepId: 'reply', status: next.status, input: 'private' },
+        { runId: 'unchecked', stepId: 'later', output: 'later' });
+    t.after(() => { delete runs[next.id]; pageSteps.length = 1; changed = false; });
+    const path = '/automations/runs/run-9';
+    const poll = (tail = '') => fetch(`${base()}/wp-1${path}${tail}`);
+    const cancel = body => post(path + '/cancel', body || {});
+    claims = { viewerUserId: 'viewer-2', webpageId: 'wp-1' };
+    assert.deepStrictEqual(await (await poll()).json(), { runId: RUN_9.id, status: 'awaiting_callback', error: null, output: null });
+    const hidden = (await (await poll('/steps')).json()).steps;
+    assert.deepStrictEqual(hidden.map(s => [s.runId, s.dataHidden, 'input' in s]), [['run-9', true, false], ['run-10', true, false]]);
+    assert.strictEqual((await cancel()).status, 403);
+    claims.viewerUserId = 'viewer-1';
+    assert.strictEqual((await (await poll('/steps')).json()).steps[1].input, 'private');
+    const grant = CTX.bridgeGrants.automations.pop();
+    assert.strictEqual((await poll()).status, 404);
+    CTX.bridgeGrants.automations.push(grant);
+    next.triggerPayload = { ...RUN_9.triggerPayload, _webpageId: 'wp-2' };
+    assert.strictEqual((await poll('/steps')).status, 404);
+    assert.strictEqual((await cancel()).status, 404);
+    next.triggerPayload = RUN_9.triggerPayload;
+    assert.strictEqual((await cancel({ expectedStepId: '' })).status, 400);
+    assert.strictEqual((await cancel({ expectedLegId: RUN_9.id })).status, 409);
+    assert.strictEqual((await cancel({ expectedStepId: 'earlier' })).status, 409);
+    assert.deepStrictEqual(closed, []);
+    assert.strictEqual((await cancel({ expectedLegId: next.id, expectedStepId: 'reply' })).status, 200);
+    assert.deepStrictEqual(closed, [[next.id, 'reply', 'awaiting_callback']]);
+    changed = true;
+    next.status = 'awaiting_time';
+    assert.strictEqual((await cancel()).status, 409);
+    assert.deepStrictEqual(events, [[next.id, 'cancelled']]);
+    next.status = 'running';
+    assert.strictEqual((await cancel({ expectedStepId: 'reply' })).status, 409);
+    assert.strictEqual((await cancel()).status, 200);
+    assert.strictEqual(cancelled.at(-1), next.id);
+    next.status = 'error';
+    next.error = 'private error';
+    assert.strictEqual((await (await poll()).json()).error, next.error);
+    claims.viewerUserId = 'viewer-2';
+    assert.strictEqual((await (await poll()).json()).error, null);
 });

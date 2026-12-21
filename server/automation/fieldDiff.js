@@ -33,6 +33,7 @@ const { replaceTemplate } = require('./expr');
 const { sortedKeysJson } = require('../utils/stableJson');
 const { refHead, splitPathHead } = require('./validate/refPaths');
 const { fullTextFields } = require('./fieldDiffText');
+const { flowOrder } = require('./flowOrder');
 
 // ── Layout ───────────────────────────────────────────────────────────────
 
@@ -63,12 +64,17 @@ function forEachNode(graph, fn) {
     if (!isObject(graph)) return;
     if (isObject(graph.trigger)) fn(graph.trigger, { isTrigger: true, parentId: null });
     for (const t of asArray(graph.triggers)) if (isObject(t)) fn(t, { isTrigger: true, parentId: null });
-    const walk = (steps, parentId) => {
-        for (const s of asArray(steps)) {
+    const walk = (steps, parentId, branch = null) => {
+        for (const [index, s] of asArray(steps).entries()) {
             if (!isObject(s)) continue;
-            fn(s, { isTrigger: false, parentId });
+            // Root and flowlet steps follow edges. Inside a loop or parallel
+            // branch the array order itself determines the execution order.
+            const slot = parentId === null ? null : { parentId, branch, step: index + 1 };
+            fn(s, { isTrigger: false, parentId, slot });
             if (s.type === 'loop') walk(s.body, s.id ?? null);
-            if (s.type === 'parallel') for (const b of asArray(s.branches)) walk(b, s.id ?? null);
+            if (s.type === 'parallel') {
+                for (const [i, body] of asArray(s.branches).entries()) walk(body, s.id ?? null, i + 1);
+            }
         }
     };
     walk(graph.steps, null);
@@ -100,40 +106,6 @@ function isLayoutOnlyChange(prevDef, nextDef) {
 }
 
 // ── Run order and step numbers (mirrors agent-hub Builder/flow/flowOrder.js) ──
-
-/** The node ids of one graph in the order they run; see flowOrder.js. */
-function flowOrder(graph) {
-    const steps = asArray(graph?.steps).filter(Boolean);
-    const roots = [graph?.trigger, ...asArray(graph?.triggers)].filter((t) => t && t.id);
-    const index = new Map();
-    [...roots, ...steps].forEach((n, i) => { if (n?.id != null && !index.has(n.id)) index.set(n.id, i); });
-    if (!index.size) return [];
-    const edges = asArray(graph?.edges).filter((e) => e && index.has(e.from) && index.has(e.to));
-    const outgoing = new Map();
-    const indegree = new Map([...index.keys()].map((id) => [id, 0]));
-    edges.forEach((e, order) => {
-        if (!outgoing.has(e.from)) outgoing.set(e.from, []);
-        outgoing.get(e.from).push({ to: e.to, order });
-        indegree.set(e.to, (indegree.get(e.to) || 0) + 1);
-    });
-    const byIndex = (a, b) => index.get(a) - index.get(b);
-    const ready = [...index.keys()].filter((id) => (indegree.get(id) || 0) === 0).sort(byIndex);
-    const out = [];
-    const seen = new Set();
-    while (ready.length) {
-        const id = ready.shift();
-        if (seen.has(id)) continue;
-        seen.add(id);
-        out.push(id);
-        for (const { to } of (outgoing.get(id) || []).slice().sort((a, b) => a.order - b.order)) {
-            const left = (indegree.get(to) || 0) - 1;
-            indegree.set(to, left);
-            if (left <= 0 && !seen.has(to)) { ready.push(to); ready.sort(byIndex); }
-        }
-    }
-    for (const id of index.keys()) if (!seen.has(id)) out.push(id);
-    return out;
-}
 
 /** id → the number the canvas shows (1, 2, 3… in run order, notes skipped). */
 function stepNumbers(graph) {
@@ -200,7 +172,7 @@ const STEP_TYPE_LABELS = {
     call_block: 'Building block', layer_output: 'Flowlet result', http_request: 'Web request', datetime: 'Date and time',
     filter: 'Filter', limit: 'Limit', dedupe: 'Remove duplicates', aggregate: 'Combine', summarize: 'Summarise',
     flatten: 'Flatten a list',
-    stop_error: 'Stop with an error', return_to_app: 'Back to the app', note: 'Note',
+    webhook_response: 'Respond to webhook', stop_error: 'Stop with an error', return_to_app: 'Back to the app', note: 'Note',
 };
 
 /** What kind of node this is, in words. */
@@ -238,7 +210,7 @@ const SETTING_LABELS = {
     sourceRef: 'Source', source: 'Source', timeoutMs: 'Time limit', values: 'Values', matchColumn: 'Match on',
     folder: 'Folder', path: 'Path', to: 'Recipient', recipient: 'Recipient', subject: 'Subject',
     description: 'Description', runPolicy: 'Run settings', connections: 'Whose connections', retry: 'If a step fails', maxDurationMin: 'Maximum duration',
-    concurrency: 'Running at the same time', retentionDays: 'Keep runs', notificationSettings: 'Notifications',
+    concurrency: 'Running at the same time', maxConcurrentRuns: 'Maximum parallel runs', retentionDays: 'Keep runs', notificationSettings: 'Notifications',
     appButtons: 'App buttons', manualTriggerPayload: 'Test input', skipHolidays: 'Skip public holidays',
     pinnedOutput: 'Pinned sample', assignee: 'Approver', approvers: 'Approvers',
     parents: 'Copied fields', keepEmpty: 'Keep items without a list',
@@ -357,7 +329,7 @@ function indexNodes(def) {
             list.push({ from: String(e.from), label: e.label || null, caseName: e.caseName ?? null });
             incoming.set(String(e.to), list);
         }
-        forEachNode(graph, (node, { isTrigger, parentId }) => {
+        forEachNode(graph, (node, { isTrigger, parentId, slot }) => {
             if (node.id == null) return;
             const id = String(node.id);
             const key = `${layer ?? ''}::${id}`;
@@ -366,7 +338,7 @@ function indexNodes(def) {
             if (layer === null) labels.set(id, label);
             nodes.set(key, {
                 id, layer, node, isTrigger, parentId,
-                label,
+                label, slot,
                 layerTitle: layer === null ? null : (typeof graph.title === 'string' && graph.title.trim() ? graph.title.trim() : layer),
                 number: parentId === null ? (numbers.get(id) ?? null) : null,
                 incoming: (incoming.get(id) || []).sort((a, b) => stable(a).localeCompare(stable(b))),
@@ -402,6 +374,16 @@ function stepText(n) {
 function incomingText(list, labels) {
     if (!list.length) return null;
     return cut(list.map((e) => `after ${labels.get(e.from) || e.from}${e.label ? ` (${e.label.replace(/^case:/, '')})` : ''}`).join(', '));
+}
+
+function moved(prev, next) {
+    return stable(prev.slot) !== stable(next.slot) || stable(prev.incoming) !== stable(next.incoming);
+}
+
+function positionText(node, labels) {
+    if (!node.slot) return incomingText(node.incoming, labels);
+    const { parentId, branch, step } = node.slot;
+    return cut(`${labels.get(parentId) || parentId} · ${branch === null ? '' : `branch ${branch} · `}step ${step}`);
 }
 
 /**
@@ -447,10 +429,10 @@ function fieldDiff(prevDef, nextDef, opts = {}) {
             diffSettings(p.node[k], n.node[k], [k], diffs, 0);
         }
         for (const d of diffs) changes.push(changedEntry(base(n), d));
-        if (!n.isTrigger && stable(p.incoming) !== stable(n.incoming)) {
+        if (!n.isTrigger && moved(p, n)) {
             changes.push({
                 ...base(n), change: 'moved', setting: 'flowPosition', settingLabel: 'Position in the flow', path: null,
-                before: incomingText(p.incoming, P.labels), after: incomingText(n.incoming, N.labels),
+                before: positionText(p, P.labels), after: positionText(n, N.labels),
             });
         }
     }
@@ -617,6 +599,7 @@ module.exports = {
  * @typedef {{ parts: string[], before: Value, after: Value }} SettingDiff  one changed setting
  * @typedef {{ from: string, label: string | null, caseName: string | null }} Incoming
  * @typedef {{ id: string, layer: string | null, node: Obj, isTrigger: boolean, parentId: string | null,
+ *   slot?: { parentId: string, branch: number | null, step: number } | null,
  *   label: string, layerTitle: string | null, number: number | null, incoming: Incoming[] }} NodeInfo
  * @typedef {{ stepId: string | null, stepNumber: number | null, stepLabel: string, layer?: string, isTrigger?: boolean,
  *   change: 'added' | 'removed' | 'changed' | 'moved', setting: string | null, settingLabel: string | null,

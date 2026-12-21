@@ -86,7 +86,7 @@ function makeIgnore(ignorePaths) {
  * @param {unknown} a
  * @param {unknown} b
  * @param {{ ignorePaths?: string[], maxChanges?: number, differs?: { differFor: (v: any) => any }, ctx?: object }} [opts]
- * @returns {Promise<{ changes: import('./outputDiffers').Change[], truncated: boolean }>}
+ * @returns {Promise<{ changes: import('./outputDiffers').Change[], truncated: boolean, unavailable?: boolean }>}
  */
 async function diffJson(a, b, opts = {}) {
     const { ignorePaths = [], maxChanges = 200, differs = outputDiffers, ctx = {} } = opts;
@@ -94,6 +94,7 @@ async function diffJson(a, b, opts = {}) {
     /** @type {import('./outputDiffers').Change[]} */
     const changes = [];
     let truncated = false;
+    let unavailable = false;
 
     /**
      * Record one change; false once the cap is reached.
@@ -119,6 +120,7 @@ async function diffJson(a, b, opts = {}) {
         } catch {
             return false; // the generic walk still gives an honest answer
         }
+        if (out.summary && 'unavailable' in out.summary && out.summary.unavailable) unavailable = true;
         for (const c of out?.changes || []) {
             const p = joinPath(path, c.path);
             if (ignored(p)) continue;
@@ -134,9 +136,7 @@ async function diffJson(a, b, opts = {}) {
      * @param {number} depth
      */
     async function walkObjects(va, vb, path, depth) {
-        const keys = Object.keys(va).filter(k => !META_KEYS.has(k));
-        for (const k of Object.keys(vb)) if (!META_KEYS.has(k) && !Object.prototype.hasOwnProperty.call(va, k)) keys.push(k);
-        for (const k of keys) {
+        for (const k of comparableKeys(va, vb)) {
             if (full()) return;
             const p = appendKey(path, k);
             if (ignored(p)) continue;
@@ -202,7 +202,24 @@ async function diffJson(a, b, opts = {}) {
     }
 
     await walk(a, b, '', 0);
-    return { changes, truncated };
+    return unavailable ? { changes, truncated, unavailable } : { changes, truncated };
+}
+
+/** @param {Record<string, any>} a @param {Record<string, any>} b */
+function comparableKeys(a, b) {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const key of META_KEYS) keys.delete(key);
+    if (mirrorsHandle(a) && mirrorsHandle(b)) keys.delete('fileId');
+    return keys;
+}
+
+/** A generated presentation repeats its sourceHandle id at the top level.
+ * Only ignore this exact alias. A business field called fileId still counts.
+ * @param {Record<string, any>} value
+ */
+function mirrorsHandle(value) {
+    return value.sourceHandle?.kind === 'generated_file' && typeof value.fileId === 'string'
+        && !!value.fileId && value.fileId === value.sourceHandle.fileId;
 }
 
 module.exports = { diffJson, META_KEYS, MAX_DEPTH };

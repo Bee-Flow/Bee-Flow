@@ -134,23 +134,23 @@ async function connectionFindings(stage, bindingRows, deps) {
     /** @type {ReturnType<typeof finding>[]} */
     const out = [];
     const rows = (Array.isArray(bindingRows) ? bindingRows : []).filter(b => b && b.kind === 'connection' && isObject(b.value));
+    const { isStagePrincipal, isBoundPrincipal } = require('../../shared/stagePrincipal.mts');
+    const service = isStagePrincipal(stage.runAsUserId);
+    if (service && (!isBoundPrincipal(stage) || !stage.identityPolicy?.enabled)) {
+        return [finding(stage, {
+            code: 'stage.identity_disabled', message: 'The organisation identity is disabled or unavailable.',
+            remediation: 'Ask an organisation administrator to review execution permissions for this stage.',
+        })];
+    }
     if (!rows.length) return out;
-    const authorize = dep(deps, 'authorizeConnectionUse', () => require('../../stores/integrationConnectionStore').authorizeConnectionUse);
-    const groupsOf = dep(deps, 'groupsOf', () => async (/** @type {string} */ userId) => {
-        const user = await require('../../stores/userStore').getUser(userId);
-        return user ? require('../../auth/orgMembership').parseGroupIds(user).map(String) : [];
-    });
-    const groups = await groupsOf(stage.runAsUserId);
+    const check = await require('./executionIdentity').connectionCheck(stage, deps);
     for (const b of rows) {
-        const verdict = await authorize({
-            connectionId: b.value.connectionId, runningUserId: stage.runAsUserId,
-            runningUserOrgId: stage.organizationId || null, runningUserGroups: groups,
-        });
+        const verdict = await check(b.value.connectionId);
         if (verdict && verdict.ok) continue;
         out.push(finding(stage, {
             code: 'connection.unusable', slot: b.slot, reason: (verdict && verdict.reason) || null,
             message: 'The run-as user may not use the connection chosen for this stage.',
-            remediation: 'Choose a connection of the run-as user, or one lent to them.',
+            remediation: service ? 'Select an approved organisation connection for this stage.' : 'Choose a connection of the run-as user, or one lent to them.',
         }));
     }
     return out;
@@ -234,7 +234,7 @@ async function addressFindings(stage, bindingRows, stamps, deps) {
 async function policyFindings(stage, deps) {
     if (stage.stage !== 'prd' || stage.requiresApproval !== true) return [];
     try {
-        await require('./approvalGate').validatePolicy(stage.approvalPolicy, { orgId: stage.organizationId || null, ownerId: stage.runAsUserId }, deps);
+        await require('./approvalGate').validatePolicy(stage.approvalPolicy, { orgId: stage.organizationId || null, ownerId: stage.identityControllerId || stage.runAsUserId }, deps);
         return [];
     } catch (err) {
         if (!err || err.status !== 400) throw err;

@@ -2,17 +2,10 @@
 /**
  * Builder tools — the LEAN projection of the tool schemas for the small band.
  *
- * The full schemas in ./schemas.js are written for frontier models and for
- * the MCP surface (automation/mcpBuilder.js ships them verbatim): every rule,
- * every alias, every edge case, in prose. Measured 2026-09-17 on the demo box
- * (Gemma 4 26B-A4B, 3.8B active, llama.cpp): the core menu was 89 kB ≈ 20k
- * tokens — three quarters of a 27k-token first-round prefix — and
- * builder_propose_trigger alone was 4.6k tokens, a 12.5 kB trigger catalogue
- * the model re-read on every session. The Gemma chat template renders only
- * description|type|enum|items|properties|required|nullable, so everything
- * else in there was noise for that band, and a small model reads noise as
- * instruction: it put `scope` on steps that have no flowlet and reached for
- * the batch tools it was told about instead of the one it needed.
+ * The full schemas in ./schemas.js serve frontier models and MCP. They
+ * took 89 kB on Gemma 4, including keywords the chat template never
+ * renders. Small models also copied irrelevant values such as scope on
+ * steps without flowlets. Keep the lean menu in sync with its prompt.
  *
  * This module answers with a per-tool diet: shorter descriptions that keep
  * the ONE example beside each decision, the shared params stated once, the
@@ -180,15 +173,17 @@ const LEAN = Object.freeze({
         },
     },
     builder_add_http_request: {
-        description: 'Append a plain HTTP call to any URL (incoming webhooks, REST APIs). url/headers/body are template strings ({{…}}). Output: {status, ok, body (text), data (the body parsed when JSON)} — bind lists to data. Never put secrets in headers: pass authConnectionId (a saved credential id the user gave you).',
+        description: 'Call an HTTP API. Templates in url/headers/body. Output: status, ok, body (text), data (JSON, bind lists here). Never put secrets in headers.',
         props: {
-            url: { description: 'Full URL, template string.' },
-            method: { description: 'Default GET; POST for most webhooks.' },
-            headers: { description: 'Header name → template string, e.g. {"Content-Type":"application/json"}. No secrets.' },
-            body: { description: 'Request body (raw text or JSON), template string. POST/PUT/PATCH only.' },
-            query: { description: 'Query parameters as data: {mode:"json", json:\'{"builder":[{"paginate":{{steps.a.output.n}}}]}\'} or {mode:"fields", items:[{key,value}]}; arrayFormat indices|brackets|repeat|comma. PREFER over a hand-encoded ?query in url; bind dynamic parts with {{…}}.' },
+            url: { description: 'Full URL.' },
+            method: { description: 'Default GET.' },
+            headers: { description: 'Header name → value.' },
+            body: { description: 'Text or JSON for POST/PUT/PATCH.' },
+            query: { description: 'Prefer {mode:"json",json:\'{"page":{{steps.a.output.n}}}\'} or {mode:"fields",items:[{key,value}]} over a hand-encoded URL query.' },
             timeoutMs: { description: '1000..60000, default 10000.' },
             parseResponse: { description: 'How to fill output.data: auto (JSON content-type), never, always.' },
+            acceptedStatuses: { description: '200-299 (default), ranges like 200-299,404, or all.' },
+            httpPagination: { description: 'GET list: {mode:"nextUrl",itemsPath:"value",nextPath:"@odata.nextLink"}, cursor with nextPath/parameter or page with parameter/start/increment/pageSize.' },
             blockPrivateTargets: { description: 'Default true. false ONLY for an internal address the user explicitly asked for, and only effective on a server whose operator allowed it (AUTOMATION_ALLOW_PRIVATE_TARGETS); do not suggest it.' },
             authConnectionId: { description: 'Id of a saved HTTP credential the user supplied; never invent one.' },
             askOnce: null,

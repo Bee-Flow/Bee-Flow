@@ -38,8 +38,8 @@ const { isActiveAccount } = require('../../auth/accountStatusGate');
 const { editorDraft } = require('../../usecases/automation/editorDraft');
 const { commitLive } = require('../../automation/commitLive');
 const { checkShareRevision, shareRevision } = require('../../shared/automation/shareRevision.mts');
-const { draftRevision } = require('../../shared/automation/draftRevision');
-const { makeAutomationAccess } = require('../../automation/access');
+const { draftRevision, assertCurrentDraft } = require('../../shared/automation/draftRevision');
+const { makeAutomationAccess, groupsOf } = require('../../automation/access');
 const { fallback } = require('../../utils/bestEffort');
 
 const PRINCIPAL_TYPE_TEXT = 'principalType is "user" or "group".';
@@ -59,9 +59,21 @@ const SharesBody = z.object({
 }).strict();
 
 const TRANSFER_TEXT = 'userId is the id of the person who becomes the owner.';
+const TargetId = worded(TRANSFER_TEXT).trim().min(1, TRANSFER_TEXT);
 const TransferBody = z.object({
     expectedSharesRevision: ExpectedSharesRevision,
-    userId: worded(TRANSFER_TEXT).trim().min(1, TRANSFER_TEXT),
+    expectedRevision: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    userId: TargetId,
+}).strict();
+const Preflight = z.object({
+    automationId: z.string().trim().min(1).max(200),
+    userId: TargetId.max(200),
+    expectedSharesRevision: ExpectedSharesRevision,
+}).strict();
+const Dependencies = z.object({
+    ownerId: z.string().trim().min(1).max(200).optional(),
+    q: z.string().trim().max(120).optional(),
+    page: z.coerce.number().int().min(0).max(100000).optional(),
 }).strict();
 
 const keyOf = (s) => `${s.principalType}:${s.principalId}`;
@@ -79,6 +91,9 @@ const nameOf = u => {
  *   sharingAvailable?: (req: import('express').Request) => Promise<boolean>,
  *   subscriptions?: Pick<typeof import('../../automation/subscriptionSync'), 'revokeRemoteSubscriptions'|'syncAppEventSubscription'|'hasAppEventTrigger'>,
  *   agentBinding?: typeof import('../../automation/agentBinding'),
+ *   listDependencies?: typeof import('../../stores/automationStore/ownership').listOwnerDependencies,
+ *   inspectHandover?: typeof import('../../automation/handoverCheck.mts').inspectHandover,
+ *   assertManagedWrite?: typeof import('../../stores/managedPartsDefault').assertManagedWrite,
  *   listMembers?: typeof import('../../stores/userStore').searchOrgDirectoryNames,
  *   listGroups?: typeof import('../../stores/automationStore').automationGroups }} [overrides]
  */
@@ -117,8 +132,8 @@ function makeSharingRouter(overrides = {}) {
     /**
      * @param {string} need
      */
-    async function loadAutomation(/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res, need) {
-        const a = await store().getAutomation(req.params.id);
+    async function loadAutomation(/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res, need, id = String(req.params.id)) {
+        const a = await store().getAutomation(id);
         if (!a) { res.status(404).json({ error: 'Not found' }); return null; }
         const acc = await access.guard(req, res, a, need);
         if (!acc) return null;
@@ -228,13 +243,14 @@ function makeSharingRouter(overrides = {}) {
             });
         });
 
-    // ── POST /:id/transfer-owner ────────────────────────────────────────
-    router.post('/:id/transfer-owner', validate({ body: TransferBody }), async (req, res) => {
-        const loaded = await loadAutomation(req, res, 'owner');
-        if (!loaded) return;
-        const { a } = loaded;
-        const me = req.session.user.id;
-        const targetId = req.body.userId;
+    router.get('/_ownership/dependencies', validate({ query: Dependencies }), async (req, res) => {
+        const orgId = await access.administeredOrganisation(req.session.user.id);
+        if (!orgId) throw new HttpError(403, 'automation_forbidden', 'Only organisation administrators can review ownership.');
+        const list = overrides.listDependencies || require('../../stores/automationStore/ownership').listOwnerDependencies;
+        res.set('Cache-Control', 'no-store').json(await list(orgId, req.query));
+    });
+
+    async function transferTarget(a, targetId, expected) {
         if (targetId === a.userId) throw new HttpError(400, 'already_owner', 'That person already owns this automation.');
 
         const orgId = await access.organisationOf(a);
@@ -243,16 +259,46 @@ function makeSharingRouter(overrides = {}) {
             throw new HttpError(400, 'transfer_target_unknown', 'That person is not a member of this organisation.');
         }
         const grants = await store().listSharesForAutomation(a.id);
-        const expectedSharesRevision = checkShareRevision(a, grants, req.body.expectedSharesRevision);
+        const expectedSharesRevision = checkShareRevision(a, grants, expected);
         const targetAccess = await access.roleFor(a, targetId);
         const mayOwn = targetAccess.via === 'admin' || (targetAccess.via === 'share' && targetAccess.role === 'edit');
         if (!mayOwn) {
             throw new HttpError(400, 'transfer_target_not_editor', 'Only someone who may edit this automation can become its owner. Give them "Can edit" first.');
         }
 
-        const fromUserId = a.userId;
+        if (a.projectId) {
+            const assertWrite = overrides.assertManagedWrite || require('../../stores/managedPartsDefault').assertManagedWrite;
+            await assertWrite({ kind: 'automation', projectId: a.projectId, changedKeys: ['ownerId'] });
+        }
         const { definitionForRun } = require('../../core/automationRunner/definitionForRun');
         const liveDef = a.liveVersion != null ? definitionForRun(a, { mode: 'live' }).definition : (a.definition || {});
+        return { target, orgId, liveDef, expectedSharesRevision };
+    }
+
+    router.get('/_ownership/preflight', validate({ query: Preflight }), async (req, res) => {
+        const { automationId, userId, expectedSharesRevision } = req.query;
+        const loaded = await loadAutomation(req, res, 'owner', automationId);
+        if (!loaded) return;
+        const { a } = loaded;
+        const { target, orgId, liveDef } = await transferTarget(a, userId, expectedSharesRevision);
+        const inspect = overrides.inspectHandover || require('../../automation/handoverCheck.mts').inspectHandover;
+        const ctx = { owner: userId, previousOwner: a.userId, orgId, groups: groupsOf(target) };
+        const live = a.liveVersion != null;
+        const reports = [{ live, ...await inspect(liveDef, ctx) }];
+        if (live && a.pendingChanges) reports.push({ live: false, ...await inspect(a.definition, ctx) });
+        res.set('Cache-Control', 'no-store').json({ revision: draftRevision(a), reports });
+    });
+
+    // ── POST /:id/transfer-owner ────────────────────────────────────────
+    router.post('/:id/transfer-owner', validate({ body: TransferBody }), async (req, res) => {
+        const loaded = await loadAutomation(req, res, 'owner');
+        if (!loaded) return;
+        const { a } = loaded;
+        const me = req.session.user.id;
+        const targetId = req.body.userId;
+        assertCurrentDraft(a, req.body.expectedRevision);
+        const { target, liveDef, expectedSharesRevision } = await transferTarget(a, targetId, req.body.expectedSharesRevision);
+        const fromUserId = a.userId;
         const { automation: moved, registered } = await commitLive(store(), {
             id: a.id, owner: targetId, previousOwner: fromUserId, action: 'transfer',
             definition: a.isActive ? liveDef : undefined, expectedRevision: draftRevision(a),

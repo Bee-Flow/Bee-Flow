@@ -72,6 +72,17 @@ describe('frames', () => {
         await unmount();
     });
 
+    it('does not replace a waiting run with the status of an individual step', async () => {
+        feedOf([
+            event({ type: 'run.finished', runId: 'r1', status: 'awaiting_callback' }),
+            event({ type: 'step.finished', runId: 'r1', stepId: 'send', status: 'success' }),
+        ]);
+        const { result, unmount } = await renderHook(() => useRunStream());
+        await waitFor(() => expect(result.current.last?.type).toBe('step.finished'));
+        expect(result.current.statuses).toEqual({ r1: 'awaiting_callback' });
+        await unmount();
+    });
+
     it('scopes the feed to one automation when asked', async () => {
         feedOf([]);
         const { unmount } = await renderHook(() => useRunStream({ automationId: 'a b' }));

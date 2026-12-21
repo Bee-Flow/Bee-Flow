@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/automation`
 
-168 routes, 101 with a request schema. Back to the [endpoint reference](../reference.md).
+180 routes, 111 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -382,6 +382,22 @@ No request schema.
 |-------|------|:--------:|-------|
 | `wmIds` | array of string | yes | min items 1; max items 1000 |
 
+### `GET /api/automation/:id/incident-handler`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `owner`
+
+No request schema.
+
+### `PUT /api/automation/:id/incident-handler`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `owner`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `targetId` | string or null | yes |  |
+
 ### `GET /api/automation/:id/notifications`
 
 **Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
@@ -420,6 +436,16 @@ No request schema.
 **Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 **Body:** object (no other keys)
+
+### `GET /api/automation/:id/retention-preview`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `days` | integer |  | min 7; max 365; default `7` |
 
 ### `POST /api/automation/:id/run`
 
@@ -477,6 +503,12 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `respond` | one of `"created"`, `"finished"` |  |  |
+| `versionMode` | one of `"compare"`, `"original"`, `"current"` |  |  |
+| `review` | object |  | no other keys |
+| `review.original` | string | yes | min length 1; max length 128 |
+| `review.current` | string | yes | min length 1; max length 128 |
+| `review.planToken` | string | yes | min length 64; max length 64 |
+| `confirmSideEffects` | boolean |  |  |
 
 ### `POST /api/automation/:id/save-as-template`
 
@@ -519,6 +551,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `layerKey` | string |  | min length 1; max length 200 |
 | `seedRunId` | string | yes | min length 1; max length 200 |
 | `mode` | one of `"only"`, `"from"` |  | default `"only"` |
 | `triggerStepId` | string |  | min length 1 |
@@ -531,6 +564,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `layerKey` | string |  | min length 1; max length 200 |
 | `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 | `startRequestId` | string |  | pattern `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[...` |
 | `triggerPayload` | any |  |  |
@@ -539,6 +573,7 @@ No request schema.
 | `mode` | one of `"only"`, `"from"`, `"upTo"` |  | default `"only"` |
 | `seedRunId` | string or null |  |  |
 | `allowLiveUpstream` | boolean |  |  |
+| `planToken` | string |  | min length 1; max length 128 |
 | `confirmSideEffects` | boolean |  |  |
 
 ### `POST /api/automation/:id/suggest-description`
@@ -645,6 +680,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `expectedSharesRevision` | string |  | pattern `^[a-f0-9]{64}$` |
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 | `userId` | string | yes | min length 1 |
 
 ### `GET /api/automation/:id/usage`
@@ -739,11 +775,53 @@ No request schema.
 | `pauses` | `"real"` |  |  |
 | `triggerPayload` | object or array of any |  |  |
 
+### `POST /api/automation/:id/webhook/:slug/test-address`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
+
+### `DELETE /api/automation/:id/webhook/:slug/test-address/:testId`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
+
+No request schema.
+
 ### `GET /api/automation/:id/webhooks`
 
 **Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
+
+## `_ownership`
+
+### `GET /api/automation/_ownership/dependencies`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `ownerId` | string |  | min length 1; max length 200 |
+| `q` | string |  | max length 120 |
+| `page` | integer |  | min 0; max 100000 |
+
+### `GET /api/automation/_ownership/preflight`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `automationId` | string | yes | min length 1; max length 200 |
+| `userId` | string | yes | min length 1; max length 200 |
+| `expectedSharesRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 
 ## `_runs`
 
@@ -803,6 +881,18 @@ No request schema.
 | `mode` | string |  |  |
 | `tests` | one of `"include"`, `"exclude"`, `"only"` |  |  |
 
+### `GET /api/automation/_runs/org/trends`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `from` | string (date) | yes | pattern `^(?:(?:\d\d[2468][048]\|\d\d[13579][26]\|\d\d0[48]\|[02468][...` |
+| `through` | string (date) | yes | pattern `^(?:(?:\d\d[2468][048]\|\d\d[13579][26]\|\d\d0[48]\|[02468][...` |
+| `mode` | one of `"live"`, `"tests"` |  | default `"live"` |
+
 ### `GET /api/automation/_runs/recent`
 
 **Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
@@ -834,6 +924,18 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `automationId` | string |  | min length 1 |
+
+### `GET /api/automation/_runs/trends`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `from` | string (date) | yes | pattern `^(?:(?:\d\d[2468][048]\|\d\d[13579][26]\|\d\d0[48]\|[02468][...` |
+| `through` | string (date) | yes | pattern `^(?:(?:\d\d[2468][048]\|\d\d[13579][26]\|\d\d0[48]\|[02468][...` |
+| `mode` | one of `"live"`, `"tests"` |  | default `"live"` |
 
 ## `_schedule`
 
@@ -1014,6 +1116,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `automationId` | string | yes | min length 1 |
+| `expectedRevision` | string |  | pattern `^[a-f0-9]{64}$` |
 | `instruction` | string | yes | min length 1 |
 | `mode` | one of `"create"`, `"refine"` |  | default `"create"` |
 | `layerKey` | string or null |  |  |
@@ -1541,6 +1644,17 @@ No request schema.
 | `mode` | one of `"preview"`, `"commit"` | yes |  |
 | `select` | string |  | max length 500000 |
 
+### `POST /api/automation/import/workflows/upload`
+
+**Access:** Signed-in user · Licence feature `automations` · Licence feature `automation_import` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`, `requireWorkflowImportsEnabled`, `uploadGuardMiddleware`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `mode` | one of `"preview"`, `"commit"` | yes |  |
+| `select` | string |  | max length 2000 |
+
 ## `runs`
 
 ### `GET /api/automation/runs/:id`
@@ -1591,6 +1705,12 @@ No request schema.
 | `reason` | string |  | max length 2000 |
 | `answers` | any |  |  |
 | `respond` | one of `"created"`, `"finished"` |  |  |
+
+### `POST /api/automation/runs/:runId/callback-token`
+
+**Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites` · the handler also checks who the caller is
+
+**Body:** object (no other keys)
 
 ### `POST /api/automation/runs/:runId/cancel`
 
@@ -1692,6 +1812,18 @@ No request schema.
 **Access:** Signed-in user · Licence feature `automations` · Capability `automations` · middleware `trainingGate`, `requireAuthorForAutomationWrites`
 
 No request schema.
+
+## `waits`
+
+### `POST /api/automation/waits/:runId/callback`
+
+**Access:** Licence feature `automations` · middleware `trainingGate`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `data` | object |  |  |
 
 ## `webhook`
 

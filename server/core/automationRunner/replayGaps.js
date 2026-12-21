@@ -71,12 +71,17 @@ function readsStep(step, stepId) {
  *   the automation being resumed
  * @param {string} fromStepId           the step the run paused on
  * @param {Map<string, number|null>} gaps  stepId → original size in bytes
+ * @param {string[]} [pending] runnable siblings still to visit after the pause
  * @returns {Map<string, number|null>}  the subset a later step reads
  */
-function gapsReadAfterPause(definition, fromStepId, gaps) {
+function gapsReadAfterPause(definition, fromStepId, gaps, pending = []) {
     const out = new Map();
     if (!gaps || gaps.size === 0) return out;
     const after = stepsAfter(definition, fromStepId);
+    for (const id of pending) {
+        after.add(id);
+        for (const descendant of stepsAfter(definition, id)) after.add(descendant);
+    }
     const later = (Array.isArray(definition?.steps) ? definition.steps : []).filter(s => s && after.has(s.id));
     for (const [stepId, bytes] of gaps) {
         if (later.some(s => s.id !== stepId && readsStep(s, stepId))) out.set(stepId, bytes);

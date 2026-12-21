@@ -3,11 +3,11 @@ import { EditorQueue } from '../EditorQueue';
 import { extractFormState, buildPatch, deepEqual, carryPendingRows } from './settings/formState';
 import type { SettingsFormProps } from './SettingsForm.types';
 
-type Options = Pick<SettingsFormProps, 'step' | 'onPatch' | 'saving' | 'saveError'>;
+type Options = Pick<SettingsFormProps, 'step' | 'onPatch' | 'saving' | 'saveError' | 'embedded'>;
 
 /** Share the latest field edits with manual actions, including during
  * the autosave debounce. The caller keys each editor by its step id. */
-export default function useSettingsDraft({ step, onPatch, saving, saveError }: Options) {
+export default function useSettingsDraft({ step, onPatch, saving, saveError, embedded }: Options) {
     // Baseline ref tracks "what the server has". We diverge from baseline
     // when the user edits; we resync whenever the parent passes back step
     // content that matches a patch we just sent (= save round-tripped).
@@ -51,7 +51,8 @@ export default function useSettingsDraft({ step, onPatch, saving, saveError }: O
     const set = (k: string, v: unknown) => setDraft(d => ({ ...d, [k]: typeof v === 'function' ? v(d[k], d) : v }));
     const setNested = (parent: string, k: string, v: unknown) => setDraft(d => ({ ...d, [parent]: { ...(d[parent] || {}), [k]: v } }));
 
-    const editorQueue = useContext(EditorQueue);
+    const queue = useContext(EditorQueue);
+    const editorQueue = embedded ? null : queue;
     const inFlight = useRef<{ draft: typeof draft; write: Promise<void> } | null>(null);
     const flushNow = useCallback(async () => {
         const sending = draftRef.current;
@@ -96,16 +97,23 @@ export default function useSettingsDraft({ step, onPatch, saving, saveError }: O
 
     const reset = () => setDraft(baseline);
 
+    // Keep a single owner of the debounced server write. An inner form
+    // must not replace the container in DraftQueue or leave the parent
+    // one render behind when the author immediately starts a test.
+    useLayoutEffect(() => {
+        if (embedded && dirty) void onSave();
+    }, [embedded, dirty, draft, onSave]);
+
     // Debounced auto-save — 600ms after user stops typing. After a save
     // failure we back off to 5s so a broken network doesn't get hammered
     // 100 times/min; the user can still hit the manual Save button to
     // retry immediately, and a new keystroke also restarts the timer.
     useEffect(() => {
-        if (!dirty || saving) return;
+        if (embedded || !dirty || saving) return;
         const delay = saveError ? 5000 : 600;
         const t = setTimeout(() => { void onSave(); }, delay);
         return () => clearTimeout(t);
-    }, [draft, dirty, saving, saveError, onSave]);
+    }, [draft, dirty, saving, saveError, embedded, onSave]);
 
     // Flush on unmount — covers step change (parent re-keys us), panel
     // close, page navigation. Without this, clicking another node within

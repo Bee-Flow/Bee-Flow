@@ -241,7 +241,7 @@ function makeDigestFns(db, ready) {
     async function listDigestAutomations({ limit = 2000 } = {}) {
         await ready();
         const r = await db.query(
-            `SELECT id, user_id, organization_id, title, schedule_tz,
+            `SELECT id, user_id, organization_id, project_id, title, schedule_tz,
                     definition_json -> 'notificationSettings' AS notification_settings
                FROM automations
               WHERE COALESCE(kind, 'automation') = 'automation'
@@ -258,6 +258,7 @@ function makeDigestFns(db, ready) {
                 id: row.id,
                 userId: row.user_id,
                 organizationId: row.organization_id ?? null,
+                projectId: row.project_id ?? null,
                 title: row.title,
                 scheduleTz: row.schedule_tz || 'Europe/Amsterdam',
                 notificationSettings: settings && typeof settings === 'object' ? settings : null,
@@ -281,14 +282,14 @@ function makeDigestFns(db, ready) {
             `SELECT automation_id,
                     COUNT(*) FILTER (WHERE created_at >= $2)::int AS runs,
                     COUNT(*) FILTER (WHERE created_at >= $2 AND status = 'error')::int AS failures,
-                    COUNT(*) FILTER (WHERE status IN ('awaiting_approval', 'awaiting_form', 'awaiting_confirm'))::int AS waiting
+                    COUNT(*) FILTER (WHERE status IN ('awaiting_approval', 'awaiting_form', 'awaiting_time', 'awaiting_callback', 'awaiting_confirm'))::int AS waiting
                FROM automation_runs
               WHERE automation_id = ANY($1::text[])
                 AND COALESCE(mode, 'live') = 'live'
                 AND COALESCE(is_test, FALSE) = FALSE
                 AND parent_run_id IS NULL
                 AND (root_run_id IS NULL OR root_run_id = id)
-                AND (created_at >= $2 OR status IN ('awaiting_approval', 'awaiting_form', 'awaiting_confirm'))
+                AND (created_at >= $2 OR status IN ('awaiting_approval', 'awaiting_form', 'awaiting_time', 'awaiting_callback', 'awaiting_confirm'))
               GROUP BY automation_id`,
             [automationIds, iso(since)],
         );

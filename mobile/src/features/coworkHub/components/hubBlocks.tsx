@@ -26,7 +26,7 @@ import { RunningRow } from './RunningRow';
 import type { CoworkHub } from '../hooks/useCoworkHub';
 
 export interface HubActions {
-    onStop: (runId: string) => void;
+    onStop: (run: ActiveRun) => void;
     onNewTask: () => void;
     onNewReminder: () => void;
 }
@@ -93,11 +93,11 @@ function scheduleBlocks(hub: CoworkHub): Block[] {
     ];
 }
 
-function runningBlocks(hub: CoworkHub, onStop: (runId: string) => void): Block[] {
+function runningBlocks(hub: CoworkHub, onStop: HubActions['onStop']): Block[] {
     const active = hub.active.data ?? [];
     if (active.length === 0) return [];
     const row = (run: ActiveRun) => (
-        <RunningRow run={run} title={hub.titleFor(run.automationId)} onStop={() => onStop(run.runId)} />
+        <RunningRow run={run} title={hub.titleFor(run.automationId)} onStop={() => onStop(run)} />
     );
     return [
         block('running', 'section', () => <Section title={translate('projects.running_now', 'Running now')}>{null}</Section>),

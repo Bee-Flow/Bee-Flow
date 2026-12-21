@@ -138,6 +138,14 @@ function renderDisplay(p: RenderProps): ReactElement | null {
     const value = p.field.show(p.draft, p.ctx, p.t);
     // Without a label the value is a sentence of its own, read left to right in full.
     if (!p.label) return value ? <Text variant="body">{value}</Text> : null;
+    if (p.field.multiline) {
+        return (
+            <>
+                <Text variant="caption" tone="secondary" weight="medium">{p.label}</Text>
+                <Text variant="body" selectable>{value}</Text>
+            </>
+        );
+    }
     return <InfoRow label={p.label} value={value} />;
 }
 
@@ -145,7 +153,17 @@ export const RENDERERS: Record<FieldKind, Renderer> = {
     template: renderTemplate,
     binding: (p) => <BindingInput {...common(p)} value={p.value} onChange={p.set} prompt={p.prompt} />,
     path: (p) => <BindingInput mode="path" {...common(p)} value={text(p.value)} onChange={p.set} prompt={p.prompt} list={p.field.kind === 'path' && p.field.list} />,
-    text: (p) => <SuggestText {...common(p)} value={text(p.value)} onChange={p.set} prompt={p.prompt} suggestions={p.field.suggest?.(p.draft, p.ctx) ?? []} />,
+    text: (p) => p.field.kind === 'text' ? (
+        <SuggestText
+            {...common(p)}
+            value={text(p.value)}
+            onChange={p.set}
+            prompt={p.prompt}
+            suggestions={p.field.suggest?.(p.draft, p.ctx)}
+            maxLength={p.field.maxLength}
+            error={say(p.t, resolveWords(p.field.error, p.draft, p.ctx))}
+        />
+    ) : null,
     multiline: (p) => <MultilineField {...common(p)} value={p.value} onChange={p.set} prompt={p.prompt} maxLength={p.field.kind === 'multiline' ? p.field.maxLength : undefined} />,
     number: (p) =>
         p.field.kind === 'number' ? (
@@ -174,7 +192,7 @@ export const RENDERERS: Record<FieldKind, Renderer> = {
     segmented: renderSegmented,
     choice: (p) => <ChoiceField {...common(p)} value={text(p.value)} options={options(p)} onChange={p.set} />,
     chips: (p) => <ChipsField {...common(p)} value={Array.isArray(p.value) ? (p.value as string[]) : []} options={options(p)} onChange={p.set} />,
-    duration: (p) => <DurationField {...common(p)} value={p.value} onChange={p.set} />,
+    duration: (p) => <DurationField {...common(p)} value={p.value} onChange={p.set} callback={p.field.kind === 'duration' && p.field.callback} />,
     rows: (p) => <RowsEditor {...common(p)} value={p.value as Inputs} onChange={p.set} keepEmpty={p.field.kind === 'rows' && p.field.keepEmpty} />,
     list: (p) => <StringListField {...common(p)} value={Array.isArray(p.value) ? p.value : []} onChange={p.set} prompt={p.field.example} />,
     templateMap: (p) => <TemplateMap value={p.value} onChange={p.set} disabled={p.disabled} />,
@@ -182,7 +200,7 @@ export const RENDERERS: Record<FieldKind, Renderer> = {
     contract: (p) => (p.field.kind === 'contract' ? <ContractInputs contract={p.field.contract(p.ctx)} value={p.value} onChange={p.set} disabled={p.disabled} /> : null),
     extraction: (p) => <ExtractionRows value={p.value} onChange={p.set} />,
     forEach: (p) => <ForEachRow value={p.value as ForEach | null} onChange={p.set} sampleRoot={p.ctx.sampleRoot} hint={p.hint} disabled={p.disabled} />,
-    retry: (p) => <RetryRow value={p.value} forEach={p.draft.forEach} onChange={p.set} disabled={p.disabled} />,
+    retry: (p) => <RetryRow value={p.value} tool={p.draft.tool} forEach={p.draft.forEach} onChange={p.set} disabled={p.disabled} />,
     askOnce: renderAskOnce,
     note: renderNote,
     display: renderDisplay,

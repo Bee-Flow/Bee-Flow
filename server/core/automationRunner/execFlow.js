@@ -5,6 +5,8 @@
  * external Steps (call_block) — everything that runs a sub-DAG.
  */
 
+const { isRunCancelled } = require('./runCancelled.mts');
+const { parallelPlan } = require('./parallelPlan.mts');
 const { classifyUnknownError } = require('../automationErrors');
 const { resolveInputs } = require('../automationModel/bind');
 const { sharedRunMarkers } = require('./publicValues');
@@ -21,26 +23,15 @@ const { buildLinearEdges } = require('./linearEdges');
 const { coerceLayerInputs } = require('./layerParams');
 const { forEachConcurrencyFor, runIndexedPool } = require('./forEachConcurrency');
 const { failedItemRow, allItemsFailedError } = require('./forEachFailure.mts');
+const { itemOutcome } = require('./itemOutcome.mts');
 const { fallback } = require('../../utils/bestEffort');
-const { boundedStepRetry } = require('./runPolicy');
-const { cancellableSleep } = require('./cancellableSleep');
+const { actionRetry, attemptAction } = require('./actionAttempts');
 
-// ── Parallel branches ───────────────────────────────────
-//
-// step.branches: Step[][] — each entry is a list of steps to run in
-// sequence. Branches run concurrently with Promise.allSettled; output
-// is { branches: [{ status, output, error? }, ...] }.
-//
-// Per-branch failures don't fail the whole step by default; set
-// `step.failOnAnyBranchError: true` to flip that semantics. This matches
-// Power Automate's "Run after" behaviour where parallel branches default
-// to soft-fail unless explicitly chained.
+// A parallel group is one DAG node. Its branches start together, and even
+// an early join waits for the cancelled requests to finish recording.
 async function execParallel(step, ctx, runState, mode, dispatchSubStep) {
-    const branches = Array.isArray(step.branches) ? step.branches : [];
-    if (branches.length === 0) {
-        return { output: { branches: [] } };
-    }
-    const results = await Promise.allSettled(branches.map((branchSteps, branchIndex) => {
+    const plan = parallelPlan(step, ctx);
+    const results = await Promise.allSettled(plan.branches.map(async (branchSteps, branchIndex) => {
         // Each branch needs its own `steps` map so concurrent writes don't
         // clobber sibling branches. Upstream steps are visible (the clone
         // copies them in); branch-internal writes stay local. Per-branch
@@ -49,6 +40,7 @@ async function execParallel(step, ctx, runState, mode, dispatchSubStep) {
         const subState = {
             ...runState,
             steps: { ...(runState.steps || {}) },
+            ...(step.joinMode ? { vars: { ...(runState.vars || {}) } } : {}),
             parallel: { ...(runState.parallel || {}), _branchIndex: branchIndex },
         };
         // The synthesized root id has to match the one buildLinearEdges wires
@@ -62,7 +54,11 @@ async function execParallel(step, ctx, runState, mode, dispatchSubStep) {
             edges: buildLinearEdges(branchSteps || [], PARALLEL_ROOT_ID),
             trigger: { id: PARALLEL_ROOT_ID },
         };
-        return runDag(subDef, { ...ctx, _branchIndex: branchIndex }, subState, mode, dispatchSubStep, { recordSteps: true, branchIndex });
+        const run = await runDag(subDef, { ...ctx, ...plan.scope, _branchIndex: branchIndex }, subState, mode, dispatchSubStep, { recordSteps: true, branchIndex });
+        // A simulated response (including a missing recording) must not
+        // cancel a sibling that could still supply an actual answer.
+        if (!run.skippedReason && !run.dryRunSynthesised) plan.accept(branchIndex);
+        return run;
     }));
     // An approval pause inside a branch is a control-flow signal, not a
     // branch failure — Promise.allSettled would otherwise flatten it into
@@ -70,6 +66,10 @@ async function execParallel(step, ctx, runState, mode, dispatchSubStep) {
     // false the parallel step would report success and the run would
     // complete, silently skipping the human approval gate. Propagate it
     // unconditionally, the same way runDag itself always rethrows it.
+    // Cancellation also takes precedence over a pause in another branch.
+    for (const result of results) {
+        if (result.status === 'rejected' && isRunCancelled(result.reason)) throw result.reason;
+    }
     const approvalRejection = results.find(
         /** @returns {r is PromiseRejectedResult} */
         r => r.status === 'rejected' && isRunPause(r.reason),
@@ -77,23 +77,39 @@ async function execParallel(step, ctx, runState, mode, dispatchSubStep) {
     if (approvalRejection) throw approvalRejection.reason;
     const branchOutputs = results.map((r, idx) => {
         if (r.status === 'fulfilled') {
-            return { branchIndex: idx, status: 'success', output: r.value?.lastOutput ?? null };
+            const reason = r.value.skippedReason || (plan.firstSuccess && r.value.dryRunSynthesised ? 'synthetic_input' : undefined);
+            return { branchIndex: idx, output: r.value?.lastOutput ?? null, ...itemStatus(reason) };
         }
         const reason = r.reason;
         return {
             branchIndex: idx,
             status: 'error',
             error: reason?.message || String(reason),
+            // Branch results are available to downstream actions. Never send
+            // internal stack frames or provider exception chains into bindings.
             errorName: reason?.name || null,
-            errorStack: reason?.stack || null,
-            errorCause: reason?.cause ? (reason.cause.message || String(reason.cause)) : null,
         };
     });
+    const simulated = results.some(r => r.status === 'fulfilled' && r.value.dryRunSynthesised);
+    const flags = simulated ? { dryRunSynthesised: true, dryRunFallback: 'synthetic_input' } : {};
+    if (plan.firstSuccess) {
+        const winner = branchOutputs[plan.winner()];
+        if (!winner && !simulated) throw new Error('No parallel HTTP request returned an accepted response.');
+        return { output: { branches: branchOutputs, winner: winner ?? null }, ...flags, ...skipMarker(winner ? null : 'synthetic_input') };
+    }
     if (step.failOnAnyBranchError && branchOutputs.some(b => b.status === 'error')) {
         const firstError = branchOutputs.find(b => b.status === 'error');
         throw new Error(`Parallel branch ${firstError.branchIndex} failed: ${firstError.error}`);
     }
-    return { output: { branches: branchOutputs } };
+    return { output: { branches: branchOutputs }, ...flags, ...skipMarker(itemOutcome(branchOutputs).skippedReason) };
+}
+
+function skipMarker(reason) {
+    return reason ? { skippedReason: reason } : {};
+}
+
+function itemStatus(reason) {
+    return reason ? { status: 'skipped', skippedReason: reason } : { status: 'success' };
 }
 
 async function execLoop(step, ctx, runState, mode, dispatchSubStep) {
@@ -152,13 +168,15 @@ async function execLoop(step, ctx, runState, mode, dispatchSubStep) {
         };
         const subDef = { steps: step.body || [], edges: buildLinearEdges(step.body || [], LOOP_ROOT_ID), trigger: { id: LOOP_ROOT_ID } };
         const subRun = await runDag(subDef, loopCtx, subState, mode, dispatchSubStep, { recordSteps: false });
-        results.push({ index: i, item: itemOrBatch, output: subRun.lastOutput });
+        results.push({ index: i, item: itemOrBatch, output: subRun.lastOutput, ...itemStatus(subRun.skippedReason) });
     }
+    const { counts, skippedReason } = itemOutcome(results);
     return {
+        ...skipMarker(skippedReason),
         // `truncated`/`totalItems` are additive observability keys: a loop
         // that hit its iteration cap would drop the tail silently (A9).
         output: {
-            iterations: iterationCount, results,
+            iterations: iterationCount, results, ...counts,
             ...(truncated ? {
                 truncated: true, totalItems: list.length,
                 processedItems: items.length, skippedItems: list.length - items.length,
@@ -250,18 +268,9 @@ async function execForEachStep(step, ctx, runState, mode, runLeaf, checkCancel =
     // instead of dispatching N doomed live calls.
     const sourceSynthetic = mode === 'dry_run' && refIsSynthetic(fe.overRef, runState, ctx);
     const results = [];
-    let failed = 0;
     let anyItemSynthesised = false;
     const extras = require('./forEachExtras.mts').fanOutExtras(); // withheld tools, the AI's verdict
-    // §WS2.5 — step.retry applies PER ITEM here. A fan-out is N executions of the
-    // step body, so retrying the WHOLE forEach from the outer dispatch loop would
-    // re-run already-succeeded items. We own retry at the item level instead.
-    // nosemgrep: ajinabraham.njsscan.eval.eval_node.eval_nodejs -- the only timer below is setTimeout(fn, ms) with a function and a numeric delay; nothing is evaluated
-    // Bounded like the single-step retry (runPolicy.boundedStepRetry): the
-    // stored value is not validated anywhere else.
-    const storedRetry = boundedStepRetry(step.retry);
-    const retry = (storedRetry && storedRetry.max > 0) ? storedRetry : null;
-    const maxAttempts = retry ? retry.max + 1 : 1;
+    const retry = actionRetry(step, ctx.runPolicy);
     // Which steps may run items side by side, and how many, is decided in
     // forEachConcurrency.js: read-only fetches, data_extraction and an ai_step
     // that cannot be offered tools. Results keep their item order. Identical
@@ -285,51 +294,28 @@ async function execForEachStep(step, ctx, runState, mode, runLeaf, checkCancel =
                 [itemVar]: sourceSynthetic,
             },
         };
-        /** @type {import('./runnerError.types').RunnerError | null} */
-        let lastErr = null;
-        let out = null;
-        let ok = false;
-        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-            try {
-                const r = await runLeaf(step, ctx, subState, mode);
-                out = r?.output ?? null;
-                if (r?.dryRunSynthesised) anyItemSynthesised = true;
-                extras.note(r);
-                ok = true;
-                break;
-            } catch (e) {
-                // Run pauses (approval, form page) and cancellation are not
-                // per-item errors — they must halt the run, not get swallowed
-                // into the results.
-                if (isRunPause(e) || /** @type {Error} */ (e).message === 'Run cancelled') throw e;
-                lastErr = e;
-                if (attempt < maxAttempts) {
-                    // The wait ends with the run, and a cancelled run does not
-                    // try the item again.
-                    await cancellableSleep(retry?.backoffMs || 0, ctx?.cancelSignal);
-                    if (checkCancel) await checkCancel();
-                }
-            }
-        }
-        // A tool that returns a soft `{ error }` object instead of throwing is
-        // a FAILED iteration, in dry run as much as live. The single-step path
-        // deliberately keeps such a result green during a dry run so the
-        // builder can plan without credentials, but inside a fan-out that
-        // carve-out hid a real misconfiguration: a forEach whose step had no
-        // `path` input reported "succeeded: 4, failed: 0" with
-        // {error:"path is required"} tucked inside every item, and the builder
-        // read the green count and moved on (2026-09-12). Counting it honestly
-        // also means an all-error fan-out throws foreach_all_failed below.
-        if (ok && isToolErrorResult(out)) {
-            ok = false;
-            lastErr = new Error(String(out.error));
-            lastErr.errorClass = 'tool_error';
-        }
-        if (ok) {
-            results[i] = { index: i, item: items[i], output: out, status: 'success' };
-        } else {
-            failed++;
-            results[i] = failedItemRow({ index: i, item: items[i], err: lastErr, errorClass: lastErr.errorClass || classifyUnknownError(lastErr), attempts: maxAttempts });
+        let attempts = 0;
+        try {
+            const r = await attemptAction({
+                retry, signal: ctx.cancelSignal, checkCancel,
+                failed: error => { if (isRunPause(error)) throw error; },
+                perform: async attempt => {
+                    attempts = attempt.number;
+                    const result = await runLeaf(step, ctx, subState, mode, attempt.progress);
+                    // Only integration tools use a returned { error } as
+                    // a failure signal. A Set can produce any business fields.
+                    if (step.type === 'integration_action' && isToolErrorResult(result?.output)) {
+                        throw Object.assign(new Error(String(result.output.error)), { errorClass: 'tool_error' });
+                    }
+                    return result;
+                },
+            });
+            if (r?.dryRunSynthesised) anyItemSynthesised = true;
+            extras.note(r);
+            results[i] = { index: i, item: items[i], output: r?.output ?? null, ...itemStatus(r?.skippedReason) };
+        } catch (err) {
+            if (isRunPause(err) || isRunCancelled(err)) throw err;
+            results[i] = failedItemRow({ index: i, item: items[i], err, errorClass: err.errorClass || classifyUnknownError(err), attempts });
         }
     };
     // A worker pool, not fixed batches: a slow item no longer holds the next
@@ -340,15 +326,17 @@ async function execForEachStep(step, ctx, runState, mode, runLeaf, checkCancel =
     // green 'success'. Throw so it routes the on_error edge / is recorded as an
     // error. Continue-on-error still applies for PARTIAL failures (those return
     // fulfilled with a `failed` count). See forEachFailure.mts.
-    if (items.length > 0 && failed === items.length) throw allItemsFailedError(results);
+    const { counts, skippedReason } = itemOutcome(results);
+    if (items.length > 0 && counts.failed === items.length) throw allItemsFailedError(results);
     return {
+        ...skipMarker(skippedReason),
         // `truncated`/`totalItems` are the same additive observability keys
         // execLoop emits, and mean the same thing: the fan-out stopped at its
         // iteration cap and `list.length - iterations` items were never
         // processed. Additive, so existing `results`/`iterations` bindings are
         // untouched, and absent entirely on a complete pass.
         output: {
-            iterations: items.length, succeeded: items.length - failed, failed, results,
+            iterations: items.length, ...counts, results,
             ...(truncated ? {
                 truncated: true, totalItems: list.length,
                 processedItems: items.length, skippedItems: list.length - items.length,
@@ -459,7 +447,7 @@ async function execCallLayer(step, ctx, runState, mode, dispatchSubStep) {
     const output = outStep
         ? (subState.steps[outStep.id]?.output ?? sub.lastOutput)
         : sub.lastOutput;
-    return { output: output ?? {} };
+    return { output: output ?? {}, ...skipMarker(sub.skippedReason) };
 }
 
 /**
@@ -579,7 +567,7 @@ module.exports = {
  * @typedef {import('./runDagRecord').DagRunState & { loop?: Record<string, unknown>,
  *   parallel?: Record<string, unknown>, _syntheticLoopVars?: Record<string, boolean> }} FlowRunState
  * @typedef {Parameters<typeof runDag>[4]} DispatchSubStep
- * @typedef {{ output?: unknown, dryRunSynthesised?: boolean, toolsWithheld?: string[],
+ * @typedef {{ output?: unknown, skippedReason?: string, dryRunSynthesised?: boolean, toolsWithheld?: string[],
  *   toolsWithheldReasons?: Record<string, string> }} LeafResult
- * @typedef {(step: FlowStep, ctx: FlowCtx, runState: FlowRunState, mode: string) => Promise<LeafResult>} RunLeaf
+ * @typedef {(step: FlowStep, ctx: FlowCtx, runState: FlowRunState, mode: string, progress?: import('./actionAttempts').Progress) => Promise<LeafResult>} RunLeaf
  */

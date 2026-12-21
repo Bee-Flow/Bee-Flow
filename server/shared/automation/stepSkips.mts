@@ -1,7 +1,7 @@
 // Only engine-owned codes can leave the runner. No settings, tool responses,
 // identifiers or free text in a reason, including when output is redacted.
 const reasons = new Set([
-    'disabled', 'note',
+    'disabled', 'note', 'parallel_answered',
     'arrayref_unresolved', 'overref_unresolved', 'aggregate_field_absent', 'summarize_field_absent',
     'flatten_no_match', 'datetime_unresolved_input', 'table_source_unresolved',
     'datatable_column_unknown', 'datatable_filter_unresolved', 'datatable_values_unresolved',
@@ -18,7 +18,7 @@ export function storedSkipReason(status: unknown, reason: unknown, type?: unknow
 
 // A note, a disabled action or an intentionally empty write is expected to
 // do nothing. A resolved list of zero items is a normal success, too.
-const expected = new Set(['disabled', 'note', 'knowledge_write_empty']);
+const expected = new Set(['disabled', 'note', 'parallel_answered', 'knowledge_write_empty']);
 
 export function missedStep(row: { status?: unknown; skippedReason?: unknown }): boolean {
     const reason = storedSkipReason(row.status, row.skippedReason);

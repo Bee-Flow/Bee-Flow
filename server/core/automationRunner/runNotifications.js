@@ -52,6 +52,8 @@ const {
 } = require('../automationModel/notificationDefaults');
 const { resolveRecipientIds } = require('../automationModel/notificationRecipients');
 const { shortMessage } = require('../automationModel/notificationMessages');
+const { isStagePrincipal } = require('../../shared/stagePrincipal.mts');
+const { stageNotice, localBell } = require('../automationModel/stageNotice.mts');
 // The channels: throttle, bell, e-mail, Talk.
 const { sendRunEmail, deliverBell, deliverPersonal, deliverTalk } = require('./runNotificationChannels');
 const { fallback } = require('../../utils/bestEffort');
@@ -62,6 +64,7 @@ function defaultDeps() {
     return {
         now: () => Date.now(),
         getAutomation: (id) => require('../../stores/automationStore').getAutomation(id),
+        getStageTarget: (a) => require('../../stores/solutionStageStore').notificationTargetFor(a),
         getUser: (id) => userStore().getUser(id),
         listUsers: () => userStore().getAllUsers(),
         events: require('../../stores/automationStore/notificationEvents'),
@@ -155,6 +158,28 @@ function lazyNcContext(dep, automation) {
     };
 }
 
+// A stage has no inbox or personal channels. Re-read its controller from
+// the deployed part, even when the runner holds a pre-handover definition.
+async function personalDelivery(dep, automation, event, ev, payload) {
+    const stage = isStagePrincipal(automation.userId);
+    const stageTarget = stage ? await dep('getStageTarget')(automation) : null;
+    if (stage && !stageTarget) return null;
+    const orgId = await organisationOf(dep, automation);
+    const users = Array.isArray(payload.userIds) && payload.userIds.length
+        ? [...new Set(payload.userIds.filter(Boolean).map(String))] : null;
+    const selection = stage && users ? {
+        recipients: users.map(id => id === automation.userId ? { type: 'owner' } : { type: 'user', id }),
+    } : ev;
+    const recipients = users && !stage ? users : await resolveRecipientIds(selection, {
+        automation, orgId, stageTarget, approverIds: payload.approverIds || null,
+    }, { listUsers: () => dep('listUsers')() });
+    if (stageTarget) {
+        const notice = stageNotice(stageTarget, event);
+        return { recipients, orgId, stageTarget, msg: { ...notice, url: dep('absoluteUrl')(notice.link), nc: localBell } };
+    }
+    return { recipients, orgId, stageTarget, msg: { ...messageOf(dep, automation, event, payload), nc: lazyNcContext(dep, automation) } };
+}
+
 /**
  * Notify about one run event, following the automation's policy.
  *
@@ -181,15 +206,11 @@ async function notifyRunEvent(dep, automation, event, payload = {}, policy = nul
         const ev = policy ? normalizeEventSettings(policy, event in settings ? event : 'onError') : settings[event];
         if (!ev || !ev.enabled || !ev.channels.length) return { ...report, skipped: 'disabled' };
 
-        const orgId = await organisationOf(dep, automation);
-        const recipients = Array.isArray(payload.userIds) && payload.userIds.length
-            ? [...new Set(payload.userIds.filter(Boolean).map(String))]
-            : await resolveRecipientIds(ev, /** @type {Parameters<typeof resolveRecipientIds>[1]} */ ({ automation, orgId, approverIds: payload.approverIds || null }), {
-                listUsers: () => dep('listUsers')(),
-            });
+        const delivery = await personalDelivery(dep, automation, event, ev, payload);
+        if (!delivery) return { ...report, skipped: 'no_stage_controller' };
+        const { orgId, recipients, msg, stageTarget } = delivery;
         report.recipients = recipients;
 
-        const msg = messageOf(dep, automation, event, payload);
         const base = { automationId: automation.id, runId: payload.runId || null, event, urgency: ev.urgency, createdAt };
 
         // Summary mode: recorded for the daily summary, sent nowhere now.
@@ -199,8 +220,8 @@ async function notifyRunEvent(dep, automation, event, payload = {}, policy = nul
             return report;
         }
 
-        await deliverPersonal(dep, { automation, event, ev, recipients, base, rows, report, now, ...msg, nc: lazyNcContext(dep, automation) });
-        if (ev.channels.includes('talk')) {
+        await deliverPersonal(dep, { automation, event, ev, recipients, base, rows, report, now, ...msg });
+        if (!stageTarget && ev.channels.includes('talk')) {
             await deliverTalk(dep, { automation, event, ev, settings, payload, short: msg.short, url: msg.url, recipients, orgId, base, rows, report, now });
         }
         return report;

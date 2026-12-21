@@ -85,7 +85,9 @@ const DryRunBody = bodyOf({
 
 const SEED_TEXT = 'seedRunId is the id of a run of this automation.';
 const PARTIAL_TEXT = 'mode is "only", "from" or "upTo".';
+const LayerKey = z.string().trim().min(1).max(200).optional();
 const PartialRunBody = bodyOf({
+    layerKey: LayerKey,
     expectedRevision: ExpectedRevision,
     ...RUN_SHAPE,
     // An enum, not a fall-back: `upto` for `upTo` would run ONLY that step
@@ -93,13 +95,15 @@ const PartialRunBody = bodyOf({
     mode: z.enum(['only', 'from', 'upTo'], { error: () => PARTIAL_TEXT }).default('only'),
     // Re-run from a chosen run: take the replay from exactly that run (see
     // core/automationRunner/replaySeeding.seedReplayStateFromRun). Without
-    // seedRunId none of the three means anything and the step runs as before.
+    // a seed run, replay is restricted to history from the same trigger.
     seedRunId: worded(SEED_TEXT).trim().min(1, SEED_TEXT).max(200, SEED_TEXT).nullish(),
     allowLiveUpstream: z.boolean({ error: typeError({ invalid: 'allowLiveUpstream is true or false.' }) }).optional(),
+    planToken: z.string().min(1).max(128).optional(),
     confirmSideEffects: z.boolean({ error: typeError({ invalid: 'confirmSideEffects is true or false.' }) }).optional(),
 });
 // What a re-run from a chosen run would do, asked before doing it.
 const RerunPlanQuery = z.object({
+    layerKey: LayerKey,
     seedRunId: worded(SEED_TEXT).trim().min(1, SEED_TEXT).max(200, SEED_TEXT),
     mode: z.enum(['only', 'from'], { error: () => 'mode is "only" or "from".' }).default('only'),
     triggerStepId: one('triggerStepId', 'the id of a trigger on this automation'),
@@ -135,6 +139,15 @@ const FacetsQuery = z.object({
     tests: testsFilter,
 }).strict();
 
+const TrendsQuery = z.object({
+    from: z.iso.date(),
+    through: z.iso.date(),
+    mode: z.enum(['live', 'tests']).prefault('live'),
+}).strict().refine(({ from, through }) => {
+    const span = Date.parse(through) - Date.parse(from);
+    return from >= '0002-01-01' && span >= 0 && span < 90 * 86_400_000 && Date.parse(through) <= Date.now();
+}, { path: ['through'], message: 'Choose up to 90 days ending today or earlier.' });
+
 const StreamQuery = z.object({
     automationId: one('automationId', 'the id of an automation'),
 }).strict();
@@ -162,4 +175,4 @@ const SeenBody = z.object({
     agentId: worded('agentId is the id of the agent you asked.').trim().min(1).max(200).optional(),
 }).strict();
 
-module.exports = { StartRequestId, RunStartQuery, Respond, SeenBody, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody };
+module.exports = { StartRequestId, RunStartQuery, Respond, SeenBody, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, TrendsQuery, StreamQuery, SchedulePreviewBody };

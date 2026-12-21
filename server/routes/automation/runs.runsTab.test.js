@@ -28,8 +28,8 @@ const runner = require('../../core/automationRunner');
 
 const A1 = {
     id: 'a1', userId: 'owner', organizationId: 'org1', title: 'Invoices', version: 5, liveVersion: 3,
-    liveDefinition: { trigger: { id: 't', kind: 'manual' }, steps: [] },
-    definition: { trigger: { id: 't', kind: 'manual' }, steps: [{ id: 's1', type: 'integration_action' }, { id: 's2', type: 'notification' }] },
+    liveDefinition: { trigger: { id: 't', kind: 'manual' }, triggers: [{ id: 't2', kind: 'webhook' }], steps: [] },
+    definition: { trigger: { id: 't', kind: 'manual' }, triggers: [{ id: 't2', kind: 'webhook' }], steps: [{ id: 's1', type: 'integration_action' }, { id: 's2', type: 'notification' }] },
 };
 const RUNS = {
     done: { id: 'done', automationId: 'a1', userId: 'owner', status: 'success', triggerKind: 'webhook', triggerPayload: { a: 1 }, rootStepId: 't2', isTest: false, mode: 'live' },
@@ -213,4 +213,77 @@ test('retry: an explicit start refusal cannot appear as a successful submission'
     assert.strictEqual(res.status, 403);
     assert.strictEqual(res.body.code, 'owner_inactive');
     assert.ok(!res.body.accepted);
+});
+
+test('version retry compares both copies on recorded input and rechecks the exact review before a live dispatch', async t => {
+    const source = { ...RUNS.done, id: 'failed', triggerKind: 'manual', rootStepId: 't', status: 'error', version: 2 };
+    const previous = {
+        trigger: { id: 't', type: 'trigger', kind: 'manual' },
+        steps: [{ id: 'send', label: 'Alert', type: 'notification' }], edges: [{ from: 't', to: 'send' }],
+        runPolicy: { connections: 'owner', concurrency: 'serial' },
+    };
+    const settings = { concurrency: 'parallel', maxConcurrentRuns: 2 };
+    const cache = { id: 'keep', type: 'http_request', method: 'GET', cacheInto: { datatableId: 'orders' } };
+    const current = { ...A1, definition: { ...A1.definition, runPolicy: settings },
+        liveDefinition: { ...A1.liveDefinition, steps: [cache], edges: [{ from: 't', to: 'keep' }] } };
+    t.mock.method(automationStore, 'getAutomation', async () => current);
+    t.mock.method(automationStore, 'getVersionDefinition', async (_id, version) => version === 2 ? previous : null);
+    t.mock.method(automationStore, 'getRunsInChain', async () => [source]);
+    t.mock.method(automationStore, 'getRunStepsForChain', async () => []);
+    const runs = new Map([[source.id, source]]);
+    t.mock.method(automationStore, 'getRun', async id => runs.get(id) || null);
+    const executed = [];
+    t.mock.method(runner, 'executeAutomation', async (a, opts) => {
+        executed.push({ a, opts });
+        const run = { id: 'new-' + executed.length, automationId: a.id, userId: a.userId, version: a.version, status: 'success',
+            parentRunId: opts.parentRunId, startedByUserId: opts.startedByUserId, mode: opts.mode, rootStepId: opts.rootStepId };
+        runs.set(run.id, run);
+        await opts.onRunCreated(run);
+        return run;
+    });
+    let enabled = true;
+    const checks = t.mock.method(require('./activate'), 'checkBeforeLive', async () => ({ ok: enabled }));
+    const retry = body => call('POST', '/a1/runs/failed/retry', { body });
+    assert.equal((await retry({ versionMode: 'original' })).status, 409);
+    assert.equal(executed.length, 0);
+    for (const patch of [{ isTest: true }, { connectionsMode: 'caller' }, { version: 3 }, { version: 1 }, { rootStepId: 'old-trigger' }, { status: 'success' }]) {
+        runs.set(source.id, { ...source, ...patch });
+        assert.equal((await retry({ versionMode: 'compare' })).status, patch.connectionsMode ? 403 : 409, JSON.stringify(patch));
+        assert.equal(executed.length, 0);
+    }
+    runs.set(source.id, source);
+    const res = await retry({ versionMode: 'compare' });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const { review, original, current: live } = res.body;
+    assert.deepEqual([original.version, live.version], [2, 3]);
+    assert.deepEqual(original.actions.map(action => action.stepId), ['send']);
+    assert.deepEqual(live.actions.map(action => [action.stepId, action.effect]), [['keep', 'writes']]);
+    assert.deepEqual(executed.map(({ a, opts }) => [a.version, opts.mode, opts.triggerPayload, opts.harness.recordedReads.recordedOnly]),
+        [[2, 'dry_run', { a: 1 }, true], [3, 'dry_run', { a: 1 }, true]]);
+    const request = { versionMode: 'original', review, confirmSideEffects: true };
+    assert.equal((await retry({ ...request, confirmSideEffects: false })).status, 409);
+    assert.equal((await retry({ ...request, review: { ...review, original: 'wrong' } })).status, 409);
+    settings.maxConcurrentRuns = 1;
+    assert.equal((await retry(request)).status, 409);
+    settings.maxConcurrentRuns = 2;
+    runs.get(review.current).status = 'running';
+    assert.equal((await retry(request)).status, 409);
+    runs.get(review.current).status = 'success';
+    enabled = false;
+    assert.equal((await retry(request)).status, 409);
+    assert.equal(executed.length, 2);
+    enabled = true;
+    for (const [versionMode, version] of [['original', 2], ['current', 3]]) {
+        const response = await retry({ ...request, versionMode });
+        assert.equal(response.status, 200, JSON.stringify(response.body));
+        const { a, opts } = executed.at(-1);
+        assert.equal(a.version, version);
+        assert.deepEqual(a.definition.runPolicy, settings);
+        assert.equal(opts.mode, 'live');
+        assert.equal(opts.parentRunId, 'failed');
+        assert.deepEqual(opts.triggerPayload, source.triggerPayload);
+        assert.equal(opts.harness, undefined);
+    }
+    assert.equal(checks.mock.callCount(), 3);
+    assert.equal(A1.liveVersion, 3);
 });

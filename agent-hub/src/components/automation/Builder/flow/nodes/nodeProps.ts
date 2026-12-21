@@ -86,6 +86,9 @@ export interface NodeStep extends FlowStep {
     part?: string;
     format?: string;
     seconds?: number | string;
+    waitMode?: string;
+    callbackTimeoutSeconds?: number;
+    until?: string;
     datatableId?: string;
     where?: Array<{ field?: string } | null>;
     matchColumn?: string;

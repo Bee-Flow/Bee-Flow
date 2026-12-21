@@ -13,6 +13,8 @@ export default {
     "run_status.paused": "Paused",
     "run_status.cancelled": "Stopped",
     "run_status.awaiting_approval": "Waiting for approval",
+    "run_status.awaiting_time": "Waiting until the selected time",
+    "run_status.awaiting_callback": "Waiting for an external callback",
     "run_status.awaiting_form": "Waiting for a form",
     "run_status.skipped": "Skipped",
     "run_status.nothing_to_do": "Nothing to do",

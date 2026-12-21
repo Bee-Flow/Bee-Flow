@@ -7,6 +7,7 @@ import useRerunFromStep from '@/hooks/automationBuilder/useRerunFromStep';
 import type { RerunSideEffect } from '@/api/queries/automation/rerun';
 import { useBuilderConfirm } from '../BuilderConfirmContext';
 import { runStepTypeMap } from './bindingMisses';
+import { useVersionOffer } from './VersionRetry';
 import { isPreview } from './retryPrompt';
 import { runPhase } from './runPhase';
 import { latestSteps } from './runIo';
@@ -16,9 +17,11 @@ import RunDetailHeader from './RunDetailHeader';
 import RunTimeline from './RunTimeline';
 import RunSnapshot from './RunSnapshot';
 import RunIo from './RunIo';
+import SavedWaitPanel from './SavedWaitPanel';
 
 interface RunDetailProps {
     automationId: string;
+    liveVersion?: number | null;
     runId: string;
     seed: RunRowData | null;
     active: boolean;
@@ -51,12 +54,13 @@ function hiddenRunData(run: RunRowData, steps: RunStepsPayload | undefined) {
 
 /** One run: the sentence, how it came about, and every step's in and out. */
 export default function RunDetail({
-    automationId, runId, seed, active, selectedStepId, onSelectStep, onOpenRun, onOpenEditor, onViewCanvas, onClose, onCompare, onPreviewRun,
+    automationId, liveVersion, runId, seed, active, selectedStepId, onSelectStep, onOpenRun, onOpenEditor, onViewCanvas, onClose, onCompare, onPreviewRun,
 }: RunDetailProps) {
     const runQuery = useRun(runId, active);
     const stepsQuery = useRunSteps(runId, active);
-    const run: RunRowData = { ...(seed || {}), ...(runQuery.data || {}), id: runId };
+    const run: RunRowData = { ...seed, ...runQuery.data, id: runId };
     const hidden = stepsQuery.isError || hiddenRunData(run, stepsQuery.data);
+    const review = useVersionOffer(automationId, run, hidden || !runQuery.data, onOpenRun, liveVersion);
     const { t } = useTranslation();
     // A URL can outlive a permission grant, or pair a run with a different
     // automation. Neither case may reuse the previous cached step data.
@@ -67,6 +71,7 @@ export default function RunDetail({
             void stepsQuery.refetch();
         }} />;
     }
+    if (review.content) return review.content;
     return (
         <div className="h-full min-h-0 min-w-0 flex flex-col text-xs @container/rundetail">
             <RunDetailHeader
@@ -76,10 +81,15 @@ export default function RunDetail({
                 onOpenEditor={onOpenEditor}
                 onClose={onClose}
                 onCompare={onCompare}
+                onVersionRetry={review.open}
                 onPreviewRun={onPreviewRun}
-                dataHidden={hidden || !runQuery.data}
+                dataHidden={review.hidden}
                 selectedStepId={selectedStepId}
             />
+            {active && runQuery.data && !hidden && <SavedWaitPanel run={run} onCancelled={() => {
+                void runQuery.refetch();
+                void stepsQuery.refetch();
+            }} />}
             {stepsQuery.error ? <RunLoadFailure issue={stepsQuery.error} onRetry={() => { void stepsQuery.refetch(); }} />
                 : !stepsQuery.data || !runQuery.data ? <p role="status" className="p-5 text-[var(--text-secondary)]">{t('automation_canvas.loading_run', 'Loading run details…')}</p>
                 : <RunSteps key={run.id} run={run} automationId={automationId} data={stepsQuery.data}
@@ -107,11 +117,11 @@ function RunSteps({ run, data, canEdit, automationId, selectedStepId, onSelectSt
     const step = focusStep(rows, selectedStepId, run);
     const confirm = useBuilderConfirm() as (opts: Record<string, unknown>) => Promise<boolean>;
     const labelOf = useCallback((id: string) => String(runStepLabel(labelById, id)), [labelById]);
-    const confirmSideEffects = useCallback((effects: RerunSideEffect[]) => confirm({
+    const confirmSideEffects = useCallback((effects: RerunSideEffect[], simulated: string[]) => confirm({
         title: t('runs.rerun.confirm_title', 'Run these steps again?'),
         description: (
             <div className="flex flex-col gap-2">
-                <p>{t('runs.rerun.confirm_body', 'Re-running from here uses the data of this run. These steps would send or write outside Bee Flow again:')}</p>
+                <p>{t('automation_edits.rerun_live', 'These steps may send messages or write data again using the selected run’s data.')}</p>
                 <ul className="list-disc pl-5">
                     {effects.map(e => (
                         <li key={e.stepId}>
@@ -125,6 +135,7 @@ function RunSteps({ run, data, canEdit, automationId, selectedStepId, onSelectSt
                         </li>
                     ))}
                 </ul>
+                {simulated.length > 0 && <p>{t('automation_edits.simulated', 'Simulated steps include {steps}.', { steps: simulated.map(labelOf).join(', ') })}</p>}
             </div>
         ),
         confirmLabel: t('runs.rerun.confirm_label', 'Re-run anyway'),

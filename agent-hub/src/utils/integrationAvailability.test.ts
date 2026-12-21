@@ -103,8 +103,8 @@ describe('texts', () => {
 });
 
 describe('integration families', () => {
-    it('keeps the ids the connections page has always used', () => {
+    it('groups SharePoint with the existing Microsoft 365 apps on the connections page', () => {
         expect(GOOGLE_APP_IDS).toEqual(['gmail', 'google-calendar', 'google-drive']);
-        expect(MICROSOFT_APP_IDS).toEqual(['outlook', 'outlook-readonly', 'ms-calendar', 'onedrive', 'ms-contacts']);
+        expect(MICROSOFT_APP_IDS).toEqual(['outlook', 'outlook-readonly', 'ms-calendar', 'onedrive', 'sharepoint', 'ms-contacts']);
     });
 });

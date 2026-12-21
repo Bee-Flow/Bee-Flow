@@ -152,7 +152,17 @@ function acquireRunMarker(automationId, triggerKind, opts) {
     return heartbeat.acquireRunMarker(RUN_DEPS, automationId, triggerKind, opts);
 }
 
-async function executeAutomation(automation, /** @type {ExecuteOptions} */ { triggerKind = 'manual', triggerPayload = null, triggerHeaders = null, mode = 'live', handoff = null, formLease = null, eventLease = null, webhookAdmission = null, parentRunId = null, rootRunId = null, onRunCreated = null, onRunFinished = null, onDryRunStep, replayState = null, replayGaps = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, loopVars = null, stepRecord = null, schedule = null, isTest = false, startRequestId = null, startedByUserId = null, callerAgentId = null, callerConversationId = null, lockedConnectionsMode = null, harness = null, partial = null, origin = null, pausesRequested = false, profileOverride = null, markerClaimed = false } = {}) {
+async function announceRun(run, onRunCreated) {
+    // The public form needs the new run id before execution can pause.
+    // Its session bookkeeping must not take a run down with it.
+    if (typeof onRunCreated === 'function') {
+        try { await onRunCreated(run); } catch (e) {
+            log.warn(`[automationRunner] onRunCreated hook failed for run ${run.id}: ${/** @type {Error} */ (e).message}`);
+        }
+    }
+}
+
+async function executeAutomation(automation, /** @type {ExecuteOptions} */ { triggerKind = 'manual', triggerPayload = null, triggerHeaders = null, mode = 'live', handoff = null, formLease = null, eventLease = null, webhookAdmission = null, parentRunId = null, rootRunId = null, onRunCreated = null, onWebhookResponse = null, onRunFinished = null, onDryRunStep, replayState = null, seedRows = undefined, replayGaps = null, checkpoint = null, liveStepIds = null, skipUntilStepId = null, onlyStepId = null, fromStepId = null, untilStepId = null, rootStepId = null, loopVars = null, stepRecord = null, schedule = null, isTest = false, startRequestId = null, startedByUserId = null, callerAgentId = null, callerConversationId = null, lockedConnectionsMode = null, harness = null, partial = null, origin = null, pausesRequested = false, profileOverride = null, markerClaimed = false } = {}) {
     const startedAt = Date.now();
     // ── Live or working copy (handoff 5) ── decided once, here, for every
     // caller (runSetup.selectRunCopy). From this line on `automation` is the
@@ -176,12 +186,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     const missingStarter = refusesMissingStarter(runPolicy, triggerKind, startedByUserId, lockedConnectionsMode);
 
 
-    // First-run confirmation gate removed by product decision — every run
-    // executes in the requested mode. Local vars kept (always false) so the
-    // surrounding code paths that reference them stay readable; they'll be
-    // dead-code-eliminated by any future cleanup pass.
     const effectiveMode = mode;
-    const firstRunNeedsConfirm = false;
 
     // ── The trigger's pinned sample (BFSF-408/409/434) ────────────────────
     // Resolved HERE — before createRun, before runState, before the Privacy
@@ -204,12 +209,13 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     const eventMarker = eventLease && runPolicy.concurrency !== 'parallel'
         ? `${engine.INSTANCE_ID}:event:${eventLease.claimId}:${eventLease.id}` : null;
 
+    const capacity = profile.holdsMarker && effectiveMode === 'live' && !testRun ? runPolicy.maxConcurrentRuns : undefined;
     // Create a run row (queued → running).
     const run = await automationStore.createRun({
         automationId: automation.id,
         version: automation.version,
         userId: automation.userId,
-        triggerKind: firstRunNeedsConfirm ? 'first_run_confirm' : triggerKind,
+        triggerKind,
         triggerPayload,
         mode: effectiveMode,
         parentRunId,
@@ -224,7 +230,8 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
         callerAgentId,
         callerConversationId,
         connectionsMode: callerUserId ? 'caller' : null,
-        runProfile: profile,
+        runProfile: partial?.layerScope ? { ...profile, layerScope: partial.layerScope } : profile,
+        ...(capacity ? { capacity } : {}),
         ...(handoff ? { handoff } : {}),
         ...(formLease ? { formLease } : {}),
         ...(eventLease ? { eventLease: { ...eventLease, marker: eventMarker } } : {}),
@@ -232,18 +239,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     });
     if (!run) throw new HttpError(409, 'run_changed', 'This wait has ended or the automation changed. Reload the run.');
 
-    // The run row EXISTS now — which is a different moment from "this call
-    // returned", and the only moment a caller can act on while the run is still
-    // going. The public form uses it to point the visitor's session at the leg
-    // doing the work; without it the session only learns the run id once the
-    // run has already paused or finished, so the poll could never report
-    // progress. Best-effort by construction: a caller's bookkeeping must not
-    // take a run down with it.
-    if (typeof onRunCreated === 'function') {
-        try { await onRunCreated(run); } catch (e) {
-            log.warn(`[automationRunner] onRunCreated hook failed for run ${run.id}: ${/** @type {Error} */ (e).message}`);
-        }
-    }
+    await announceRun(run, onRunCreated);
 
     const emitLifecycle = heartbeat.makeLifecycleEmitter({ run, automation, effectiveMode, startedByUserId });
 
@@ -253,8 +249,7 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     const cancelController = registerRunCancellation(run.id);
     const cancelSignal = cancelController.signal;
 
-    // §WS2.4 concurrency guard (runHeartbeat.claimRunMarker). A RESUME is not a
-    // new trigger: it continues alongside whatever holds the marker.
+    // A resume continues alongside the run that holds the marker.
     const isResume = !!skipUntilStepId;
     // Only a run whose profile holds the marker claims it (production): a test,
     // partial or dry run runs alongside a live one and never owns it (RM-12).
@@ -277,13 +272,15 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
         });
     }
     if (ownership.skipped) return ownership.row;
-    const claim = ownership.ownsMarker ? { token, scheduled: scheduleClaimed, schedule, rootStepId } : null;
+    // Only extra schedules have a schedule row of their own. A primary
+    // slot is still passed to the trigger for its original scheduled time.
+    const claim = ownership.ownsMarker ? { token, scheduled: scheduleClaimed, schedule: schedule?.id ? schedule : null, rootStepId } : null;
     const touchRunMarker = heartbeat.makeRunMarkerToucher(RUN_DEPS, { claim, automation, cancelController });
     let heartbeatTimer = null;
     let runState, tokenVault, ctx;
     try {
         const entry = await heartbeat.beginRun(RUN_DEPS, {
-            automation, run, triggerKind, effectiveMode, startedAt, emitLifecycle, claim, signal: cancelSignal,
+            automation, run, triggerKind, effectiveMode, startedAt, emitLifecycle, claim, signal: cancelSignal, capacity, isResume, touchRunMarker,
         });
         if (!entry.started) return entry.row;
         // A suspended account must not start work after a long queue wait.
@@ -293,7 +290,10 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
             kind: automation.kind || 'automation', version: automation.version,
         });
         heartbeatTimer = heartbeat.startHeartbeat(RUN_DEPS, { effectiveMode, emitLifecycle, run, touchRunMarker });
-        runState = await buildRunState(RUN_DEPS, { enteredTrigger, triggerKind, triggerPayload, triggerHeaders, schedule, startedAt, replayState, automation, loopVars });
+        runState = await buildRunState(RUN_DEPS, { enteredTrigger, triggerKind, triggerPayload, triggerHeaders,
+            schedule: checkpoint ? checkpoint.schedule : schedule,
+            startedAt: checkpoint ? Date.parse(checkpoint.firedAt) : startedAt,
+            replayState, automation, loopVars });
         tokenVault = await createRunVault(RUN_DEPS, { parentRunId, run, runOrgId, automation, effectiveMode });
         const identity = await resolveRunIdentity(RUN_DEPS, automation);
         ctx = buildRunContext({
@@ -316,13 +316,13 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
             ctx.callerOnly = null;
         }
         ctx.startedByUserId = startedByUserId || null;
-        // The step a resumed leg continues from (null on a first leg): a form page
-        // due right after an approval waits longer, and its submitter is told.
+        ctx.onWebhookResponse = onWebhookResponse;
+        // A form page due right after an approval waits longer.
         ctx.resumedFromStepId = skipUntilStepId || null;
         // Test harness (golden replay, form scenario): dry runs only, null otherwise.
         ctx.testHarness = harnessFor(effectiveMode, harness);
 
-        await recordResumeBoundary(RUN_DEPS, { skipUntilStepId, replayState, effectiveMode, automation, run, runState });
+        await recordResumeBoundary(RUN_DEPS, { skipUntilStepId, replayState, effectiveMode, automation, run, runState, ctx });
         await guardTriggerPayload(RUN_DEPS, { triggerPayload, triggerKind, ctx, runState, effectiveMode });
     } catch (e) {
         const error = /** @type {Error & { errorClass?: string, guardrailBlocked?: boolean }} */ (e);
@@ -340,11 +340,12 @@ async function executeAutomation(automation, /** @type {ExecuteOptions} */ { tri
     const outcome = await raceRunDag(RUN_DEPS, {
         automation, ctx, runState, effectiveMode, dispatchStep, runPolicy, run,
         cancelController, cancelSignal, heartbeatTimer, touchRunMarker,
-        skipUntilStepId, onlyStepId, fromStepId, untilStepId, rootStepId, replayGaps,
+        skipUntilStepId, onlyStepId, fromStepId, untilStepId, rootStepId, replayGaps, checkpoint, liveStepIds,
     });
 
     return finalizeRun(RUN_DEPS, {
-        automation, run, ctx, runState, tokenVault, startedAt, firstRunNeedsConfirm, outcome,
+        seedRows: checkpoint?.seedRows ?? seedRows,
+        automation, run, ctx, runState, tokenVault, startedAt, firstRunNeedsConfirm: false, outcome,
         claim, triggerKind, effectiveMode, testRun, onRunFinished, emitLifecycle,
     });
 }
@@ -359,16 +360,20 @@ module.exports = { runOrgFor, isManagedAutomation, disabledPassThroughBranch, re
  *   mode?: string,
  *   confirmFirstRun?: boolean,
  *   webhookAdmission?: import('../../usecases/automation/webhookReceive.mts').WebhookAdmission | null,
- *   eventLease?: import('../../stores/automationStore/eventDeliveries').EventLease | null,
+ *   eventLease?: import('../../stores/automationStore/eventDeliveries').DeliveryLease | null,
  *   formLease?: import('../../stores/automationStore/queuedForm.mts').FormLease | null,
  *   handoff?: import('../../stores/automationStore/runHandoff').Handoff | null,
  *   parentRunId?: string | null,
  *   rootRunId?: string | null,
+ *   onWebhookResponse?: import('./webhookResponse.mts').ReplyToSender | null,
  *   onRunCreated?: ((run: Record<string, any>) => unknown) | null,
  *   onDryRunStep?: (stepId: string) => void,
  *   onRunFinished?: ((row: Record<string, any>) => unknown) | null,
  *   replayState?: Record<string, any> | null,
+ *   seedRows?: import('./walkCheckpoint.mts').SeedRow[],
  *   replayGaps?: Map<string, number | null> | null,
+ *   checkpoint?: import('./walkCheckpoint.mts').WalkCheckpoint | null,
+ *   liveStepIds?: string[] | null,
  *   skipUntilStepId?: string | null,
  *   onlyStepId?: string | null,
  *   fromStepId?: string | null,

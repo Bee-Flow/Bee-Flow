@@ -1,6 +1,7 @@
 // The words the step drawer puts in its header and column headers (round 4,
 // artboards 4a/4b/4c). Pure and React-free, so every sentence has a test of
 // its own and the header component only arranges them.
+import { WAITING_RUN_STATUSES } from '../runs/runPhase';
 import { statusLabel, tokenFor } from '@/components/shared/statusTokens';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { actionDisplayLabel } from '../flow/displayHelpers';
@@ -53,6 +54,13 @@ export function familyWord(step: FlowStep | null, t: TranslateFn): string {
     return stepTypeLabel(step, t);
 }
 
+// The output of a paused step carries its prompt or deadline. It is not a result yet.
+export function waitingStepStatus(status: string) {
+    if (!WAITING_RUN_STATUSES.includes(status)) return null;
+    const token = tokenFor(status);
+    return { key: token.labelKey, en: token.labelEn, color: token.solid };
+}
+
 export type PillTone = 'error' | 'success' | 'running' | 'warning' | 'muted' | 'pinned';
 
 export interface StatusPill {
@@ -81,7 +89,8 @@ export function lastRunPill(
             : { tone: 'success', label: t('automations.ndv.pill_worked', 'Worked on last run') };
     }
     if (status === 'running') return { tone: 'running', label: t('automations.ndv.pill_running', 'Running…') };
-    if (status === 'awaiting_approval') return { tone: 'warning', label: t('automations.ndv.pill_waiting', 'Waiting for approval') };
+    const waiting = waitingStepStatus(status);
+    if (waiting) return { tone: 'warning', label: t(waiting.key, waiting.en) };
     if (status === 'skipped') return { tone: 'muted', label: t('automations.ndv.pill_skipped', 'Skipped on last run') };
     if (!runStep && pinned.pinned) {
         return pinned.edited
@@ -149,6 +158,8 @@ export function continuesSummary(
 ): string {
     const status = String(runStep?.status || '');
     if (status === 'error' || status === 'failed') return t('automations.ndv.col_out_stopped', 'Nothing, the step stopped');
+    const waiting = waitingStepStatus(status);
+    if (waiting) return t(waiting.key, waiting.en);
     if (!outSummary?.label) {
         if (status) return outputState(status, t);
         return isTrigger

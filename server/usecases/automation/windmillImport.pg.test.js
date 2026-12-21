@@ -47,6 +47,39 @@ after(close);
 /** @type {Map<string, { automationId: string, path: string }[]>} */
 const imported = new Map();
 
+test('a cloud flow saves only the selected inactive draft and sanitized dependency report with new ids', async () => {
+    const { importWorkflows } = require('./workflowImport.mts');
+    const doc = { properties: { definition: {
+        triggers: { manual: { type: 'Request', kind: 'Button' } },
+        actions: {
+            step1: { type: 'Compose', inputs: "@triggerBody()?['orderId']" },
+            step2: { type: 'OpenApiConnection', inputs: { host: { apiId: '/apis/shared_sharepointonline', connectionName: 'private value' } }, runAfter: { step1: ['Succeeded'] } },
+        },
+    } } };
+    const buffer = Buffer.from(JSON.stringify([doc, doc]));
+    const response = await importWorkflows(buffer, { mode: 'commit', context: () => ctx, select: '["power_automate-2"]' });
+    assert.strictEqual(response.results.length, 1);
+    const [result] = response.results;
+    assert.ok(result.ok, JSON.stringify(result));
+    const a = await automationStore.getAutomation(result.automationId);
+    const row = await automationStore.getImportForAutomation(result.automationId);
+    assert.strictEqual(row.sourceKind, 'power_automate_upload');
+    assert.strictEqual(row.windmillPath, null);
+    assert.strictEqual(row.report.flowPath, 'power_automate-2');
+    assert.strictEqual(a.isActive, false);
+    assert.strictEqual(a.isDraft, true);
+    assert.deepStrictEqual(a.definition.steps.map(s => s.type), ['set', 'stop_error']);
+    assert.strictEqual(row.report.aiChecklist[1].stepId, a.definition.steps[1].id);
+    assert.notStrictEqual(a.definition.steps[1].id, 'a3');
+    assert.strictEqual(row.report.modules[2].after[0].id, 'a2');
+    assert.strictEqual(row.report.connections[0].path, 'SharePoint');
+    assert.strictEqual(importReportView(a, row, LIMITS).brief, null);
+    assert.ok(!JSON.stringify({ a, row }).includes('private value'));
+    assert.strictEqual((await importGateRefusal(a)).code, 'import.workflows.placeholders_left');
+    await automationStore.acknowledgeImportItems(a.id, row.report.aiChecklist.map(i => i.wmId));
+    assert.strictEqual((await importGateRefusal(a)).code, 'import.workflows.dry_run_required');
+});
+
 for (const name of fixtureNames()) {
     test(`${name}: every flow lands as an inactive draft with its report`, async () => {
         const conv = await convertWindmill(await inputOf(name), LIMITS);
@@ -104,6 +137,9 @@ test('the gate: open checklist, then the dry run of this version, then live for 
     assert.strictEqual((await importGateRefusal(a))?.code, 'import.windmill.dry_run_required');
 
     await noteDryRun(a, { status: 'success', mode: 'dry_run', version: a.version });
+    // Another worker finishes an older preview after the current one.
+    assert.equal(await automationStore.markImportDryRunOk(automationId, a.version - 1), false);
+    assert.equal((await automationStore.getImportForAutomation(automationId)).dryRunVersion, a.version);
     assert.strictEqual(await importGateRefusal(a), null);
 
     // An edit after the dry run asks for a new one.

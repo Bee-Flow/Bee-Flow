@@ -191,3 +191,49 @@ test('a cancellation between acquisition and start releases the slot without doi
     assert.strictEqual(memory.stepsByRun.get(run.id).length, 0);
     assert.ok(markerCalls.some(([call, , result]) => call === 'releaseAutomation' && result.lastStatus === 'cancelled'));
 });
+
+test('each running preview keeps its row alive without publishing or claiming a live lease', (t) => {
+    const { startHeartbeat } = require('./runHeartbeat');
+    t.mock.timers.enable({ apis: ['setInterval'] });
+    const recorded = [];
+    const touchRunHeartbeat = async id => { recorded.push(id); };
+    const timer = startHeartbeat({ automationStore: { touchRunHeartbeat } }, {
+        effectiveMode: 'dry_run', run: { id: 'preview' },
+        emitLifecycle: () => assert.fail('preview must not publish heartbeats'),
+        touchRunMarker: () => assert.fail('preview must not claim the live marker'),
+    });
+    t.mock.timers.tick(30_000);
+    clearInterval(timer);
+    t.mock.timers.tick(15_000);
+    assert.deepStrictEqual(recorded, ['preview', 'preview']);
+});
+
+test('a capped run cannot dispatch while it waits for a slot, and dry runs never compete', async (t) => {
+    const { capacityWait } = require('./triggerWait.mts');
+    const flow = automation();
+    flow.definition.runPolicy = { concurrency: 'parallel', maxConcurrentRuns: 3 };
+    busy = true;
+    const queued = Promise.withResolvers();
+    let attempts = 0;
+    storeStub.startWithinCapacity = async ({ capacity, runId, requireActive }) => {
+        assert.equal(capacity, 3);
+        assert.equal(requireActive, true);
+        if (++attempts === 1) {
+            queued.resolve(runId);
+            return false;
+        }
+        await memory.methods.updateRun(runId, { status: 'running' });
+        return true;
+    };
+    t.after(() => { delete storeStub.startWithinCapacity; });
+    const pending = runner.executeAutomation(flow, { triggerKind: 'webhook' });
+    const id = await queued.promise;
+    assert.equal(memory.runs.get(id).status, 'queued');
+    assert.equal(memory.stepsByRun.get(id).length, 0);
+    const dry = await runner.executeAutomation(flow, { triggerKind: 'dry_run', mode: 'dry_run' });
+    assert.equal(dry.status, 'success');
+    capacityWait.released(flow.id);
+    assert.equal((await pending).status, 'success');
+    assert.equal(attempts, 2);
+    assert.equal(memory.stepsByRun.get(id).filter(step => step.stepId === 's1').length, 1);
+});

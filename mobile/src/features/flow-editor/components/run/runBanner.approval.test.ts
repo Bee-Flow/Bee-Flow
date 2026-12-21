@@ -21,6 +21,7 @@ const DEF: FlowDefinition = {
     steps: [
         { id: 'a', type: 'set', label: 'Prepare' },
         { id: 'ok', type: 'approval', label: 'Manager says yes' },
+        { id: 'wait', type: 'wait', label: 'Wait for a result' },
         { id: 'f', type: 'form_page', label: 'Ask for details' },
     ],
     edges: [],
@@ -82,6 +83,21 @@ describe('the line over a run that waits for a decision', () => {
         const m = model(settled({ status: 'awaiting_form', profile: { kind: 'test' } }, [row('a', 'success'), row('f', 'awaiting_form')]));
         expect(m).toMatchObject({ text: 'Waiting for a form at Ask for details', stepId: 'f' });
         expect(m?.pause).toMatchObject({ kind: 'form', hint: 'Answer this page in the web builder.', stopLabel: 'Discard this test run' });
+    });
+
+    it.each([
+        ['awaiting_callback', 'Waiting for an external callback'],
+        ['awaiting_time', 'Waiting until the selected time'],
+    ])('tracks %s from the recorded step until the run resumes or stops', (status, text) => {
+        const pending = settled({ status, isTest: true }, [row('a', 'success'), row('wait', status)]);
+        const expected = { tone: 'warning', text, stepId: 'wait', pause: { kind: 'wait', hint: null, canDecide: null } };
+        expect(model(pending)).toMatchObject(expected);
+        expect(model({ ...pending, run: null })).toMatchObject(expected);
+        expect(model(pending, { status: 'running' })).toMatchObject({ tone: 'info', text: 'Running', live: true });
+        expect(model(pending, { status: 'success' })?.pause).toBeUndefined();
+        expect(pausedStopLabel(pending.run, t)).toBe('Discard this test run');
+        const stopped = settleStoppedRun(pending, null, T0 + 5000);
+        expect(stopped.rows.map((r) => r.status)).toEqual(['success', 'cancelled']);
     });
 
     it('says the run stopped once it was discarded, and the step no longer waits', () => {

@@ -27,8 +27,8 @@
  *   changed           anything else
  *
  * The run's verdict is `changed` when any step is changed, only_* or
- * status_changed; else `soft` when any step is soft; else `same`.
- * not_comparable steps are counted in the summary but decide nothing.
+ * status_changed. Incomplete evidence otherwise takes precedence over a
+ * soft difference or a match.
  *
  * Generated files are summarised (fileSummary.js) and paired by step and order.
  * A file is only ever looked up THROUGH the run ids of its own side, so no id
@@ -57,6 +57,11 @@ const caps = () => ({
 
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isSimulated = (out) => isObject(out) && (out._dryRun === true || out._dryRunSynthesised === true);
+// A replay miss is a placeholder for an unknown result. Matching placeholders
+// cannot establish whether a new version handled the original failure.
+const missedRecording = (side, output) =>
+    (side.run.mode === 'dry_run' || side.run.triggerKind === 'dry_run') && isObject(output)
+    && (output._noRecording === true || output._dryRunFallback === 'no_recording');
 const stepKey = (r) => `${r.parentStepId || ''}/${r.stepId}#${r.branchIndex ?? ''}`;
 
 /** The step ids that call a model, from the definition the run ran. Empty when unknown. */
@@ -130,11 +135,15 @@ async function compareStep(key, ea, eb, env) {
     };
     if (!ea || !eb) { out.verdict = ea ? 'only_a' : 'only_b'; return out; }
     const [oa, ob] = await Promise.all([outputOf(ea, env.sideA, env.store), outputOf(eb, env.sideB, env.store)]);
-    const comparable = oa.ok && ob.ok;
+    if (missedRecording(env.sideA, oa.value) || missedRecording(env.sideB, ob.value)) {
+        return { ...out, verdict: 'not_comparable', missingRecording: true };
+    }
+    let comparable = oa.ok && ob.ok;
     if (comparable) {
         const d = await diffJson(oa.value, ob.value, {
             ignorePaths: env.ignorePaths, maxChanges: env.caps.maxChanges, differs: env.differs, ctx: env.ctx,
         });
+        if (d.unavailable && !d.changes.length) comparable = false;
         out.changes = d.changes;
         out.changesTruncated = d.truncated;
         const ec = errorChange(ea, eb);
@@ -181,13 +190,20 @@ const byCreated = (x, y) => String(x.createdAt).localeCompare(String(y.createdAt
 
 /** FileCompare entries per stepId: the two sides' files paired in creation order. */
 async function compareFiles(sideA, sideB, env) {
+    let truncated = false;
     const list = async (side) => {
-        const files = await Promise.resolve(env.store.listGeneratedFilesForRuns(side.runIds)).catch((e) => fallback('automation/testing/runCompare:list', e, []));
+        const files = await Promise.resolve(env.store.listGeneratedFilesForRuns(side.runIds)).catch((e) => {
+            truncated = true;
+            return fallback('automation/testing/runCompare:list', e, []);
+        });
         const own = (files || []).filter(f => f.automationId === side.run.automationId).sort(byCreated);
-        return env.caps.maxFiles > 0 ? own.slice(0, env.caps.maxFiles) : own;
+        if (env.caps.maxFiles > 0 && own.length > env.caps.maxFiles) {
+            truncated = true;
+            return own.slice(0, env.caps.maxFiles);
+        }
+        return own;
     };
     const [fa, fb] = await Promise.all([list(sideA), list(sideB)]);
-    const truncated = env.caps.maxFiles > 0 && (fa.length >= env.caps.maxFiles || fb.length >= env.caps.maxFiles);
     const group = (files) => files.reduce((m, f) => m.set(f.stepId ?? null, [...(m.get(f.stepId ?? null) || []), f]), new Map());
     const ga = group(fa);
     const gb = group(fb);
@@ -198,15 +214,36 @@ async function compareFiles(sideA, sideB, env) {
         const items = [];
         for (let i = 0; i < Math.max(as.length, bs.length); i++) {
             const [sa, sb] = await Promise.all([as[i] ? env.loadA(as[i]) : null, bs[i] ? env.loadB(bs[i]) : null]);
-            const change = !sa && !sb ? null
-                : sa && !sb ? 'removed'
-                    : !sa && sb ? 'added'
-                        : outputDiffers.compareSummaries(sa, sb).length ? 'changed' : 'same';
-            if (change) items.push({ stepId, a: sa, b: sb, change });
+            const change = compareFilePair(sa, sb, !!as[i], !!bs[i]);
+            items.push({ stepId, a: sa, b: sb, change });
         }
         result.set(stepId, items);
     }
     return { result, truncated };
+}
+
+function compareFilePair(a, b, hasA, hasB) {
+    if (!hasA) return 'added';
+    if (!hasB) return 'removed';
+    if (!a?.sha256 || !b?.sha256) return 'not_comparable';
+    return outputDiffers.compareSummaries(a, b).length ? 'changed' : 'same';
+}
+
+function attachFiles(steps, files) {
+    for (const [fileStepId, items] of files.result) {
+        const target = steps.find(s => s.stepId === fileStepId);
+        if (!target || !items.length) continue;
+        target.files = items;
+        if (target.verdict !== 'same') continue;
+        if (items.some(f => ['added', 'removed', 'changed'].includes(f.change))) target.verdict = 'changed';
+        else if (items.some(f => f.change === 'not_comparable')) target.verdict = 'not_comparable';
+    }
+}
+
+function overallVerdict(summary, truncated) {
+    if (summary.changed || summary.onlyA || summary.onlyB) return 'changed';
+    if (truncated || summary.notComparable || !(summary.same + summary.soft)) return 'not_comparable';
+    return summary.soft ? 'soft' : 'same';
 }
 
 function tally(steps) {
@@ -257,14 +294,11 @@ async function compareRuns(input, deps = {}) {
     for (const key of keys) steps.push(await compareStep(key, sideA.byKey.get(key), sideB.byKey.get(key), env));
 
     const files = await compareFiles(sideA, sideB, env);
-    for (const [fileStepId, items] of files.result) {
-        const target = steps.find(s => s.stepId === fileStepId);
-        if (target && items.length) target.files = items;
-    }
-
+    attachFiles(steps, files);
     const summary = tally(steps);
-    const verdict = summary.changed || summary.onlyA || summary.onlyB ? 'changed' : summary.soft ? 'soft' : 'same';
-    return { a: sideA.header, b: sideB.header, verdict, summary, steps, truncated: truncatedSteps || files.truncated };
+    const truncated = truncatedSteps || files.truncated;
+    const verdict = overallVerdict(summary, truncated);
+    return { a: sideA.header, b: sideB.header, verdict, summary, steps, truncated };
 }
 
 module.exports = { compareRuns, isSimulated };

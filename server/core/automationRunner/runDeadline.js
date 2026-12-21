@@ -15,6 +15,7 @@
  * stays outside that cycle (lint:scc-ratchet).
  */
 
+const { RunCancelledError, isRunCancelled } = require('./runCancelled.mts');
 const { runTimeoutMsFor } = require('./runPolicy');
 const { bestEffort } = require('../../utils/bestEffort');
 
@@ -24,7 +25,7 @@ const { bestEffort } = require('../../utils/bestEffort');
 async function raceRunDag(deps, {
     automation, ctx, runState, effectiveMode, dispatchStep, runPolicy, run,
     cancelController, cancelSignal, heartbeatTimer, touchRunMarker,
-    skipUntilStepId, onlyStepId, fromStepId, untilStepId, rootStepId, replayGaps,
+    skipUntilStepId, onlyStepId, fromStepId, untilStepId, rootStepId, replayGaps, checkpoint, liveStepIds,
 }) {
     const { isCancelRequested, clearRunCancellation } = deps;
     const { clampRunTimeout, runDag, ApprovalRequiredError, FormInputRequiredError } = deps.engine;
@@ -73,7 +74,7 @@ async function raceRunDag(deps, {
     // row we've already marked terminal. `dagDone` lets the finally skip the
     // abort on the normal success/approval path (runDag already settled there).
     let dagDone = false;
-    const dagPromise = runDag(automation.definition || {}, ctx, runState, effectiveMode, dispatchStep, { recordSteps: true, skipUntilStepId, onlyStepId, fromStepId, untilStepId, rootStepId, replayGaps });
+    const dagPromise = runDag(automation.definition || {}, ctx, runState, effectiveMode, dispatchStep, { recordSteps: true, skipUntilStepId, onlyStepId, fromStepId, untilStepId, rootStepId, replayGaps, checkpoint, liveStepIds });
     // A pause rejects with the rendered page/approval attached. The race
     // consumes the original rejection; this second handle is exclusively a
     // completion barrier for cleanup, never an error report.
@@ -94,7 +95,7 @@ async function raceRunDag(deps, {
     // the run even when the runDag promise is awaiting a long upstream call.
     let onAbort = () => {};
     const cancelGuard = new Promise((_, reject) => {
-        onAbort = () => reject(new Error('Run cancelled'));
+        onAbort = () => reject(new RunCancelledError());
         if (cancelSignal.aborted) onAbort();
         else cancelSignal.addEventListener('abort', onAbort, { once: true });
     });
@@ -104,15 +105,18 @@ async function raceRunDag(deps, {
     } catch (e) {
         runErrorObj = e;
         runErrorMsg = /** @type {Error} */ (e).message || String(e);
-        wasCancelled = cancelSignal.aborted || /** @type {Error} */ (e).message === 'Run cancelled';
-        if (e instanceof ApprovalRequiredError) {
+        wasCancelled = cancelSignal.aborted || isRunCancelled(e);
+        if (wasCancelled) {
+            runStatus = 'cancelled';
+        } else if (e instanceof require('./durableWait.mts').DurableWaitRequired) {
+            runStatus = e.waitStatus;
+            runErrorMsg = null;
+        } else if (e instanceof ApprovalRequiredError) {
             runStatus = 'awaiting_approval';
         } else if (e instanceof FormInputRequiredError) {
             // Distinct from awaiting_approval on purpose: the approvals UI must
             // not offer an Approve/Reject bar for a visitor's half-filled form.
             runStatus = 'awaiting_form';
-        } else if (wasCancelled) {
-            runStatus = 'cancelled';
         } else {
             runStatus = 'error';
         }

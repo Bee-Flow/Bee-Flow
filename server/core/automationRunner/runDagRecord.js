@@ -7,6 +7,7 @@
  */
 
 const automationStore = require('../../stores/automationStore');
+const { RunCancelledError, isRunCancelled } = require('./runCancelled.mts');
 const { classifyUnknownError } = require('../automationErrors');
 const safety = require('./safety');
 const {
@@ -29,7 +30,6 @@ const recordedStepId = (ctx, step) => (ctx.stepRecord?.prefix || '') + step.id;
 
 async function recordStepStarted(step, ctx, branchIndex) {
     const recordedId = recordedStepId(ctx, step);
-    ctx.emitLifecycle?.('step.started', { stepId: recordedId, stepType: step.type });
     // A row for the step that is RUNNING, not only for the ones
     // that finished. Until now a step in flight left no trace at
     // all, so anything asking "where is this run right now" — a
@@ -41,7 +41,7 @@ async function recordStepStarted(step, ctx, branchIndex) {
     // fire-and-forget: a step that finishes in under a
     // round-trip would otherwise land BEFORE its own start row
     // and leave a 'running' row behind it forever.
-    await automationStore.recordRunStep({
+    const opened = await automationStore.recordRunStep({
         runId: ctx.runId,
         stepId: recordedId,
         parentStepId: ctx.stepRecord?.parentStepId || null,
@@ -55,6 +55,10 @@ async function recordStepStarted(step, ctx, branchIndex) {
         error: null,
         branchIndex,
     }).catch((e) => bestEffort('core/automationRunner/runDagRecord:recordStepStarted', e));
+    // The opening write itself checks the remote cancel flag. Announce the
+    // step only after that write, so observers can already read its row.
+    if (opened === false) throw new RunCancelledError();
+    ctx.emitLifecycle?.('step.started', { stepId: recordedId, stepType: step.type });
 }
 
 /**
@@ -76,7 +80,7 @@ async function handleStepFailure(stepErr, step, w) {
     const { ctx, runState, adj, recordSteps } = w;
     const id = step.id;
     if (isRunPause(stepErr)) throw stepErr;
-    if (stepErr.message === 'Run cancelled') throw stepErr;
+    if (isRunCancelled(stepErr)) throw stepErr;
     const allOut = adj.get(id) || [];
     const hasErrorBranch = allOut.some(e => effectiveEdgeLabel(e) === 'on_error');
     // runPolicy.retry.then === 'continue' (handoff 5): with no
@@ -125,8 +129,8 @@ async function recordHandledError(stepErr, errorClass, step, { ctx, runState, br
             stepType: step.type,
             attempts: stepErr.finalAttempt || 1,
             status: 'handled_error',
-            startedAt: new Date().toISOString(),
-            finishedAt: new Date().toISOString(),
+            startedAt: stepErr.attemptStartedAt || new Date().toISOString(),
+            finishedAt: stepErr.attemptFinishedAt || new Date().toISOString(),
             input: null,
             output: null,
             error: stepErr.message,
@@ -263,7 +267,10 @@ async function piiSummaryFor(step, dispatched, recordedStatus, ctx) {
  */
 async function dispatchLiveStep(step, w) {
     const { ctx, runState, mode, dispatchStep, recordSteps, branchIndex } = w;
-    if (isRecording(recordSteps, ctx)) await recordStepStarted(step, ctx, branchIndex);
+    if (isRecording(recordSteps, ctx)) {
+        dispatchStep.assertLocallyActive?.();
+        await recordStepStarted(step, ctx, branchIndex);
+    }
     let dispatched;
     try {
         dispatched = await dispatchStep(step, ctx, runState, mode);
@@ -323,7 +330,7 @@ module.exports = { dispatchLiveStep };
  *   bindingWarnings?: unknown[], toolsWithheld?: string[], toolsWithheldReasons?: Record<string, string> }} Dispatched
  */
 
-/** @typedef {(step: DagStep, ctx: DagCtx, runState: DagRunState, mode: string) => Promise<Dispatched>} DispatchStep */
+/** @typedef {((step: DagStep, ctx: DagCtx, runState: DagRunState, mode: string) => Promise<Dispatched>) & { assertLocallyActive?: () => void }} DispatchStep */
 
 /**
  * The walk state dispatchLiveStep needs.

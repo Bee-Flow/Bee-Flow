@@ -150,19 +150,58 @@ and are written by the deployment only.
 
 | Role | May |
 |---|---|
-| **Solution owner** | Create and remove stages, cut releases, plan and deploy, set bindings and **steering** variables, change the approval gate. The owner is also each stage's *run-as* user |
+| **Solution owner** | Create and remove stages, cut releases, plan and deploy, set bindings and **steering** variables, change the approval gate. Stages run as the owner by default |
 | **Stage editor** | Switch parts and the stage on and off, change audience, enter **non-steering** variable values, pause and resume |
 | **Stage viewer** | Look at the stage, its history and its runs |
 | **Dev editor / viewer** | Work in Dev. A Dev role grants **nothing** in a stage, and a stage role grants nothing in Dev |
-| **Organisation admin** | Pause, resume, detach or remove any stage of the organisation, so that an offboarding never deadlocks a stage. Audited, and the Solution owner is notified |
+| **Organisation admin** | Pause, resume or remove stages. Detach personally owned stages, manage organisation identities and transfer administration |
 
 A person who holds a role in a stage but not in Dev gets their own entry point on the
 Solutions overview (*Stages you operate*), and sees only their stage's history.
 
-UAT and Production **run with the Solution owner's connected accounts**, because a part
-owned by someone else cannot be run by automations of the owner. That is why only the owner
-deploys, and why a stage owner's account cannot be deleted or moved out of the organisation
-while a stage runs as them: an organisation admin detaches or removes the stages first.
+By default, UAT and Production use the Solution owner's connected accounts. An owner
+cannot leave the organisation or delete their account while a stage runs as them.
+An organisation admin can detach or remove those stages first.
+
+### Run a stage under an organisation identity
+
+For an automation-only Solution, an organisation admin can choose an execution identity
+that stays with the stage when its administrator changes. Open **Settings → Access and
+run-as → Manage execution permissions** on the empty UAT or Production stage before
+the first deployment attempt. Choose **Use an organisation identity for this stage**,
+review the permissions and save. Repeat for each stage. Existing deployments keep
+their original identity. To migrate them, plan a new stage and check its bindings
+and inbound addresses before switching traffic.
+
+- Each stage has its own identity without a password, personal accounts or group
+  memberships. It can start manual or scheduled automations with local steps such
+  as conditions, transformations and waits. Enable webhooks and callbacks separately.
+- To call a web service, allow outbound HTTP. For authenticated requests, select
+  up to 50 active HTTP connections already shared across the organisation, then
+  bind the right connection in each stage. Production still requires allowed hosts.
+  Disabling HTTP clears the selected connections on save.
+- Use a person for Solutions that include apps, other kinds of parts, AI, personal
+  integrations, caller connections or actions outside the supported set. Check the
+  deployment plan for the exact part that needs attention.
+- Admins can narrow or revoke execution permissions after deployment. Disabling the
+  identity blocks new runs and resumptions. It cannot undo completed requests.
+  Remove a stage with an organisation identity when retiring it. Detach is unavailable
+  because an independent Solution cannot use that stage's identity.
+
+To hand over administration, first grant the replacement **editor** access directly in
+Dev and every stage. All stages must use organisation identities. Under **Transfer
+Solution ownership**, choose an active editor from the same organisation and confirm.
+Bee Flow checks the approval policies, owners and settings versions again. It records
+the change in project activity and keeps the execution identities and their permissions.
+The new owner manages deployments. Review separate automation shares for starting runs
+and reading their details, and review personal resources in Dev separately.
+
+For an organisation identity, **Owner** notifications follow the current stage
+administrator. The recipient must be active in the stage's organisation. Select
+the Bee Flow bell or email for these alerts. The stage has no personal Nextcloud
+or Talk account. Alerts and daily summaries link to the stage settings and omit
+automation names, run content and error details. After a handover, review any
+people or groups you also named explicitly in the notification settings.
 
 ### Bindings and variables
 
@@ -226,7 +265,7 @@ switch the gate off alone.
   up in the Art. 30 register.
 - Deployment rows and steps hold ids, versions, counts and hashes. Never content.
 - Promotion is one way. There is no "pull Production into Dev".
-- **UAT sends real mail** through the run-as user's connections; the settings page says so.
+- **UAT can send real mail** through a human owner's connections.
 
 ### Recovery
 
@@ -244,7 +283,7 @@ again finishes the job.
 
 A lapse must never strand production. These stay available without any licence, on
 `/api/solution-stages`: reading a stage, switching parts on and off, pause and resume,
-non-steering variable values and detach. What a lapse refuses is new work: releases, plans,
+non-steering variable values and detach for personally owned stages. What a lapse refuses is new work: releases, plans,
 deployments, bindings, steering values, audience changes, the approval gate and removing
 a stage with its data. Approvals that are already pending can still be decided.
 
@@ -261,8 +300,7 @@ a stage with its data. Approvals that are already pending can still be decided.
   dropped by a deployment and can come back; purging comes later.
 - **Old gallery installs** (a Solution installed from a Blueprint before stages existed) keep
   working as before and have no stages until you create them.
-- Only the **Solution owner deploys**. Delegating the run-as account to someone else comes
-  later.
+- Only the **Solution owner deploys**, including when a stage runs under an organisation identity.
 
 ## Where to next
 

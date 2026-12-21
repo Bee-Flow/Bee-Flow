@@ -19,6 +19,8 @@ module.exports = {
     ...require('./automationStore/evolutions'),
     ...require('./automationStore/steps'),
     ...require('./automationStore/runs'),
+    startWithinCapacity: require('./automationStore/runCapacity').startWithinCapacity,
+    ...require('./automationStore/runTrends'),
     // A dry run whose data may not be kept (the Windmill comparison), removed once summarised.
     ...require('./automationStore/dryRunCleanup'),
     // Full copies of step outputs the run history truncated.
@@ -81,6 +83,7 @@ module.exports = {
     // Ending a pause outside the runner: the paused step row, the journey's
     // visitor session (withdraw, reject, a form wait cancelled).
     ...require('./automationStore/pauseRows'),
+    ...require('./automationStore/durableWaits'),
     // A paused form journey: its visitor session held to the deadline, the
     // "next page is ready" notice claimed once (automation/formJourney.mts).
     ...require('./automationStore/formJourneyRows'),

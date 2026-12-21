@@ -14,7 +14,10 @@ import { Chip, TextField } from '@/shared/ui';
 export function SuggestText({
     value,
     onChange,
-    suggestions,
+    suggestions = [],
+    maxLength,
+    error,
+    testID,
     label,
     hint,
     prompt,
@@ -23,7 +26,10 @@ export function SuggestText({
 }: {
     value: string;
     onChange: (next: string) => void;
-    suggestions: readonly string[];
+    suggestions?: readonly string[];
+    maxLength?: number;
+    error?: string | null;
+    testID?: string;
     label?: string;
     hint?: string | null;
     prompt?: string;
@@ -32,12 +38,14 @@ export function SuggestText({
 }) {
     const styles = useThemedStyles(makeStyles);
     return (
-        <FieldRow label={label} hint={hint} required={required}>
+        <FieldRow label={label} hint={hint} required={required} error={error}>
             <TextField
                 value={value}
                 onChangeText={onChange}
                 placeholder={prompt}
                 autoCapitalize="none"
+                testID={testID}
+                maxLength={maxLength}
                 autoCorrect={false}
                 editable={!disabled}
                 accessibilityLabel={label}

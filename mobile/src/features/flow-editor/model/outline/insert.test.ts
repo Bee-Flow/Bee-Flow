@@ -1,5 +1,5 @@
 import { seedPositions, type FlowDefinition } from '@/features/flow-editor/model';
-import { branchy, chain, clone, loopy } from '@/features/flow-editor/model/testing/fixtures';
+import { branchy, chain, clone, loopy, parallelFlow } from '@/features/flow-editor/model/testing/fixtures';
 
 import { insertStep, positionFor } from './insert';
 import { findAtAddress, inlineList } from './nested';
@@ -59,6 +59,47 @@ describe('insertStep', () => {
         expect(address).toBe(`loop_1/${addedId}`);
         expect(body[1]?.position).toBeUndefined();
         expect(definition.edges).toEqual(def.edges);
+    });
+
+    it('seeds a pair of independent branches and adds only to the selected one', () => {
+        const base = insertStep(clone(chain), { kind: 'after', sourceId: 'c11', handle: null }, { kind: 'parallel' });
+        const container = base.addedId as string;
+        const group = findAtAddress(base.definition, container);
+        expect(group).toMatchObject({ branches: [[], []], joinMode: 'all', failOnAnyBranchError: true });
+        const target = { kind: 'inline' as const, container, branch: 1, index: 0 };
+        const added = insertStep(base.definition, target, { kind: 'wait' });
+        expect(findAtAddress(added.definition, container)?.branches).toEqual([
+            [], [expect.objectContaining({ type: 'wait', seconds: 5 })],
+        ]);
+        expect(group?.branches).toEqual([[], []]);
+        expect(added.definition.edges).toEqual(base.definition.edges);
+    });
+
+    it('checks a first-response slot again on insert and never recreates a deleted branch', () => {
+        const def = parallelFlow({ joinMode: 'firstSuccess', branches: [[], []] });
+        const target = { kind: 'inline' as const, container: 'par', branch: 1, index: 0 };
+        expect(insertStep(def, target, { kind: 'set' }).definition).toBe(def);
+        const added = insertStep(def, target, { kind: 'http_request' });
+        expect(added.address).toBe(`par/${added.addedId}`);
+        expect(findAtAddress(added.definition, added.address as string)).toMatchObject({
+            type: 'http_request', method: 'GET', acceptedStatuses: '200-299', blockPrivateTargets: true,
+        });
+        expect(insertStep(added.definition, target, { kind: 'http_request' }).definition).toBe(added.definition);
+        const removed = parallelFlow({ branches: [[]] });
+        expect(insertStep(removed, target, { kind: 'set' }).definition).toBe(removed);
+    });
+
+    it('puts a webhook reply on the main path, never in a loop, branch or flowlet', () => {
+        const main = parallelFlow();
+        main.trigger = { id: 'trg', type: 'trigger', kind: 'webhook' };
+        const reply = { kind: 'webhook_response' };
+        const added = insertStep(main, { kind: 'splice', sourceId: 'trg', targetId: 'par', identity: {} }, reply);
+        expect(findAtAddress(added.definition, added.address as string)).toMatchObject({ replyStatus: 200, replyCode: 'ok' });
+        const held = { kind: 'inline' as const, container: 'par', branch: 0, index: 0 };
+        expect(insertStep(main, held, reply).definition).toBe(main);
+        expect(insertStep(loopy, { ...held, container: 'loop_1', branch: null }, reply).definition).toBe(loopy);
+        const layer: FlowDefinition = { ...main, trigger: { id: 'trg', type: 'trigger', kind: 'layer_input' } };
+        expect(insertStep(layer, { kind: 'root' }, reply).definition).toBe(layer);
     });
 
     it('never wires a trigger or a note, whatever the "+" said', () => {

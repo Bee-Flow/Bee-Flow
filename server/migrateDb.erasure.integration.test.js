@@ -172,6 +172,15 @@ test('deleting the account erases its content and detaches it from the organisat
     await q(`INSERT INTO automations (id, user_id, organization_id, title, definition_json) VALUES ('auto1', $1, $2, 'Routine', '{}'::jsonb)`, [LEAVER, ORG]);
     await q(`INSERT INTO automation_schedules (id, automation_id, trigger_step_id, cron) VALUES ('sch1', 'auto1', 'trig', '0 7 * * *')`);
     await q(`INSERT INTO automation_runs (id, automation_id, version, user_id, trigger_kind) VALUES ('run1', 'auto1', 1, $1, 'schedule')`, [LEAVER]);
+    // The creator left after a handover. Both parent automations survive,
+    // so relying on ON DELETE CASCADE alone would leave the route and URL.
+    await q(`INSERT INTO automations (id, user_id, organization_id, title, definition_json) VALUES
+             ('retained-source', $1, $2, 'Source', '{}'::jsonb), ('retained-target', $1, $2, 'Target', '{}'::jsonb)`, [HEIR, ORG]);
+    await q(`INSERT INTO automation_incident_routes (source_id, target_id, user_id, organization_id)
+             VALUES ('retained-source', 'retained-target', $1, $2)`, [LEAVER, ORG]);
+    await q(`INSERT INTO automation_webhooks (id, automation_id, secret) VALUES ('retained-hook', 'retained-source', 'fixture')`);
+    await q(`INSERT INTO automation_webhook_tests (webhook_id, id, secret, parent_fingerprint, created_by, draft_revision, expires_at)
+             VALUES ('retained-hook', 'temporary-hook', 'fixture', 'parent', $1, 'draft', NOW() + INTERVAL '10 minutes')`, [LEAVER]);
     await q(`INSERT INTO reminders (id, user_id, title, remind_at) VALUES ('r1', $1, 'Call', NOW())`, [LEAVER]);
     // The organisation's records that name the leaver: a risk (nullable
     // author) and an app template (NOT NULL author, handed to the heir).
@@ -239,6 +248,10 @@ test('deleting the account erases its content and detaches it from the organisat
     assert.strictEqual(await count('automations', 'user_id'), 0);
     assert.strictEqual(await count('automation_schedules', 'automation_id', 'auto1'), 0, 'the schedule goes with the routine');
     assert.strictEqual(await count('automation_runs', 'user_id'), 0);
+    assert.strictEqual(await count('automation_incident_routes', 'source_id', 'retained-source'), 0);
+    assert.strictEqual(await count('automation_webhook_tests', 'id', 'temporary-hook'), 0);
+    assert.strictEqual(await count('automation_webhooks', 'id', 'retained-hook'), 1);
+    assert.strictEqual(await count('automations', 'id', 'retained-target'), 1);
     assert.strictEqual(await count('reminders', 'user_id'), 0);
 
     // Kept, without the person.

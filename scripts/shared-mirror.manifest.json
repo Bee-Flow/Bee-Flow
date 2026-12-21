@@ -29,6 +29,12 @@
     ],
     "entries": [
         {
+            "source": "server/shared/automation",
+            "target": "agent-hub/src/shared/automation",
+            "include": ["parallelRead.mts", "workflowImports.mts"],
+            "why": "Studio and the server agree on early-join eligibility and the availability of workflow imports."
+        },
+        {
             "source": "server/shared/telemetry",
             "target": "agent-hub/src/shared/telemetry",
             "transform": "none",
@@ -126,6 +132,7 @@
                 "toolInput/fieldNames.ts",
                 "upstream/fieldTree.ts",
                 "upstream/forEachShape.ts",
+                "upstream/parallelShape.ts",
                 "upstream/realOverlay.ts",
                 "upstream/routeFieldLabel.ts",
                 "upstream/sampleFields.ts",
@@ -212,6 +219,22 @@
             "target": "mobile/src/features/flow-editor/bindings/mirror/triggerCatalog.ts",
             "transform": "none",
             "why": "The phone and web builder offer the same providers and events, excluding hidden sources and events that require an unavailable connector."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/flow/renameFormField.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/flow/renameFormField.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@shared/expr/path.mjs",
+                    "@/shared/expr"
+                ],
+                [
+                    "../mapping/refTokens",
+                    "@/features/flow-editor/bindings/refTokens"
+                ]
+            ],
+            "why": "Mobile and web rename form declarations and their references together using the same path grammar and flowlet boundaries."
         },
         {
             "source": "agent-hub/src/components/automation/Builder/flow/rowPlacement.ts",
@@ -352,6 +375,18 @@
             "why": "The approval chain's caps and seat/stage sanitising (the server's rulebook): the web's settings and the phone's approval editor share one implementation; formState/approvalStages.ts re-exports it."
         },
         {
+            "source": "server/shared/automation/parallelRead.mts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/formState/parallelRead.ts",
+            "transform": "none",
+            "why": "The mobile editor offers the same early join as Studio for cancellable HTTP reads."
+        },
+        {
+            "source": "agent-hub/src/components/automation/Builder/flow/settings/formState/executionFields.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/formState/executionFields.ts",
+            "transform": "none",
+            "why": "The web and mobile editors preserve the same waits, parallel joins, retry overrides, HTTP settings and webhook responses."
+        },
+        {
             "source": "agent-hub/src/components/automation/Builder/flow/settings/formState/writeTable.ts",
             "target": "mobile/src/features/flow-editor/bindings/mirror/formState/writeTable.ts",
             "transform": "none",
@@ -398,6 +433,12 @@
             "target": "mobile/src/features/runs/mirror/nowRunning.ts",
             "transform": "none",
             "why": "The model behind the Now running strip (rollups, tone, order, hidden count, null-not-empty rule): one implementation for web and phone; nowRunning.lockstep.test.ts still runs the fixtures; model/nowRunning.ts adapts the phone's RunFacets (null) to it."
+        },
+        {
+            "source": "agent-hub/src/components/shared/statusTokens/statusTokens.helpers.ts",
+            "target": "mobile/src/shared/runs/mirror/stepStatus.ts",
+            "transform": "none",
+            "why": "The Studio step drawer and the phone distinguish configured skips, empty results and pinned samples with the same reason codes."
         },
         {
             "source": "agent-hub/src/components/automation/Builder/runs/runPhase.ts",
@@ -786,19 +827,13 @@
             "why": "The canvas counts the latest attempt of each top-level step, including retries delivered out of order."
         },
         {
-            "source": "agent-hub/src/components/shared/statusTokens/statusTokens.helpers.ts",
-            "target": "mobile/src/features/flow-editor/bindings/mirror/runs/stepStatus.ts",
-            "transform": "none",
-            "why": "Both editors distinguish intentional skips from missing data without loading web UI dependencies."
-        },
-        {
             "source": "agent-hub/src/components/automation/Builder/flow/runFocus.ts",
             "target": "mobile/src/features/flow-editor/bindings/mirror/flow/runFocus.ts",
             "transform": "none",
             "importRewrite": [
                 [
                     "../../../shared/statusTokens/statusTokens.helpers",
-                    "../runs/stepStatus"
+                    "@/shared/runs/mirror/stepStatus"
                 ],
                 [
                     "./diagramPaneTypes",

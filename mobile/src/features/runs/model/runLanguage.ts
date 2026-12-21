@@ -121,7 +121,8 @@ export function whatHappened(run: RunLike | null | undefined): Happened {
     if (status === 'cancelled') return happened('automations.runs.stopped_by_user', 'Stopped before it finished', 'neutral');
     // Everything else: the status word is the sentence, under its own key.
     const outcome = outcomeLabel(r);
-    return { key: outcome.key, en: outcome.en, params: {}, tone: 'neutral' };
+    const tone = status === 'awaiting_time' || status === 'awaiting_callback' ? 'warn' : 'neutral';
+    return { key: outcome.key, en: outcome.en, params: {}, tone };
 }
 
 /**

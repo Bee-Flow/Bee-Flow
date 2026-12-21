@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { PatternOrigin } from './Builder/usePatternOrigin';
 import { releaseStudioChrome } from '../../hooks/useStudioChrome';
+import { whenMayNavigate } from '@/utils/unsavedNavigation';
 import { isSearchHotkey } from '../search/openSearch';
 import { toast } from '../shared/Toast';
 import { errorMessage } from '../../utils/caughtError';
@@ -10,7 +11,7 @@ import type { AutomationLibrary, AutomationListRow } from './useAutomationLibrar
 interface QuickSwitcherArgs {
     embedded: boolean;
     automationsAllowed: boolean;
-    openBlock: (id: string) => void;
+    openBlock: (id: string, opts?: { runs?: boolean }) => void;
     setListFlyoutOpen: (open: boolean) => void;
     setBuilderInitialTab: (tab: 'history' | null) => void;
     setBuilderStepId: (id: string | null) => void;
@@ -37,17 +38,18 @@ export function useQuickSwitcher({
         return () => window.removeEventListener('keydown', onKey);
     }, [embedded, automationsAllowed, quickSwitcherOpen]);
 
-    const onPickFromSwitcher = useCallback((item: { id?: string; kind?: string }) => {
-        if (!automationsAllowed || !item.id) return;
+    const onPickFromSwitcher = useCallback(({ id, kind, runs }: { id?: string; kind?: string; runs?: boolean }) => {
+        if (!automationsAllowed || !id) return;
+        // Close the picker first so it cannot hide the unsaved-changes dialog.
+        // Leave the selected editor and tab intact until the guard agrees.
         setListFlyoutOpen(false);
         setQuickSwitcherOpen(false);
-        if (item.kind === 'block') { openBlock(item.id); return; }
-        // Jumping to another automation leaves the previous one's builder state
-        // (open run, forced tab, an open Step builder) behind — carrying any
-        // of it across reads as the new automation misbehaving.
-        setBuilderInitialTab(null);
-        setBuilderStepId(null);
-        setBuilderAutomationId(item.id ?? null);
+        whenMayNavigate(() => {
+            if (kind === 'block') { openBlock(id, { runs }); return; }
+            setBuilderInitialTab(runs ? 'history' : null);
+            setBuilderStepId(null);
+            setBuilderAutomationId(id);
+        });
     }, [automationsAllowed, openBlock, setListFlyoutOpen, setBuilderAutomationId, setBuilderInitialTab, setBuilderStepId]);
 
     return { quickSwitcherOpen, setQuickSwitcherOpen, onPickFromSwitcher };

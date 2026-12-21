@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/projects`
 
-151 routes, 108 with a request schema. Back to the [endpoint reference](../reference.md).
+154 routes, 110 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -1096,7 +1096,7 @@ No request schema.
 
 ### `GET /api/projects/:id/stages/:stage`
 
-**Access:** Signed-in user · Capability `projects` · middleware `gate`, `stageFeatureGate`, `stageAuthMw`
+**Access:** Signed-in user · Capability `projects` · middleware `gate`, `stageFeatureGate`, `stageAuthMw` · the handler also checks who the caller is
 
 No request schema.
 
@@ -1158,6 +1158,35 @@ No request schema.
 | `acknowledgements[].ref` | string or null |  |  |
 | `acknowledgements[].docRef` | string or null |  |  |
 | `note` | string |  | max length 500 |
+
+### `GET /api/projects/:id/stages/:stage/identity`
+
+**Access:** Signed-in user · Capability `projects` · middleware `gate`, `stageFeatureGate`, `stageAuthMw`
+
+No request schema.
+
+### `PUT /api/projects/:id/stages/:stage/identity`
+
+**Access:** Signed-in user · Capability `projects` · middleware `gate`, `stageFeatureGate`, `stageAuthMw`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `settingsVersion` | integer | yes | max 9007199254740991; > 0 |
+| `policy` | object or null | yes |  |
+
+### `POST /api/projects/:id/stages/:stage/identity/transfer`
+
+**Access:** Signed-in user · Capability `projects` · middleware `gate`, `stageFeatureGate`, `stageAuthMw`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `nextOwner` | string | yes | min length 1; max length 128 |
+| `ownerId` | string | yes | min length 1; max length 128 |
+| `versions` | object | yes |  |
 
 ### `PATCH /api/projects/:id/stages/:stage/parts/:ref`
 

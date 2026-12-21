@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { effectiveStage, readStateOf, type PipelineReadState } from './pipeline/pipelineModel';
 import StageRail from './pipeline/StageRail';
+import StageIdentityAccess from './StageIdentityAccess';
 import { getPipeline, stageFromSearch, type Pipeline, type StageName } from '@/api/stagesApi';
 import { useStageLabel } from './pipeline/StageSwitcher';
 import ProjectAudienceCapsule from './ProjectAudienceCapsule';
@@ -292,7 +293,9 @@ function usePipelineRead(projectId: string, asked: number): PipelineRead {
 export default function SolutionDetail({ project, onBack, currentUserId, initialStage = null }: SolutionDetailProps) {
     const [wanted, setWanted] = useState<{ stage: StageName; tab: string | null }>(() => {
         const params = new URLSearchParams(window.location.search);
-        return { stage: initialStage || stageFromSearch(window.location.search), tab: params.get('tab') };
+        const linked = stageFromSearch(window.location.search);
+        const tab = params.get('tab');
+        return { stage: tab === 'settings' && linked !== 'dev' ? linked : initialStage || linked, tab };
     });
 
     // `reload` only asks: every ask is a read of its own.
@@ -309,6 +312,13 @@ export default function SolutionDetail({ project, onBack, currentUserId, initial
         setWanted({ stage: next, tab });
         mirrorToUrl(next, tab);
     }, []);
+
+    // A direct settings link names ONE stage. Never silently choose another
+    // stage or Dev if the caller only administers execution identities.
+    if (wanted.stage !== 'dev' && wanted.tab === 'settings' && read.status !== 'loading'
+        && !stages.some(row => row.stage === wanted.stage)) {
+        return <StageIdentityAccess project={project} stage={wanted.stage} onBack={onBack} />;
+    }
 
     // A deep link to a stage cannot name the stage project until the pipeline is read.
     if (stage !== 'dev' && !stageRow) {

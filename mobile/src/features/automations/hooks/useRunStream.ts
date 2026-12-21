@@ -98,7 +98,7 @@ export function useRunStream({
                             connected: true,
                             last: event,
                             statuses:
-                                event.runId && event.status
+                                event.runId && event.status && event.type.startsWith('run.')
                                     ? { ...prev.statuses, [event.runId]: event.status }
                                     : prev.statuses,
                         }));

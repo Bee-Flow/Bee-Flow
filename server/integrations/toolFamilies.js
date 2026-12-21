@@ -6,8 +6,7 @@
  * core/tools/toolFamilyRegistry.js and requires no integration itself (CORE
  * must not require a FEATURE, server/ARCHITECTURE.md). This module is the
  * feature side of that contract: requiring it registers every family below.
- * The server requires it at boot (index.js); a test that runs the REAL
- * dispatcher against an integration tool requires it too.
+ * The server and integration tests both register these families at startup.
  *
  * `order` reproduces the sequence of the dispatcher's former if-chain, with
  * core's own families (builtinToolFamilies.js) in between. It matters where
@@ -52,6 +51,7 @@ const { isOutlookTool, executeOutlookTool } = require('./outlookTools');
 const { outlookSessionFor } = require('./outlookSession');
 const { isMsCalendarTool, executeMsCalendarTool } = require('./msCalendarTools');
 const { isOneDriveTool, executeOneDriveTool } = require('./oneDriveTools');
+const { isSharePointTool } = require('./sharePointDefinitions.mts');
 const { isMsContactsTool, executeMsContactsTool } = require('./msContactsTools');
 const { isTranscriptionTool, executeTranscriptionTool } = require('./transcriptionTools');
 const { isSupportTool, executeSupportTool } = require('./supportTools');
@@ -406,6 +406,7 @@ const INTEGRATION_TOOL_FAMILIES = [
     { name: 'outlook', order: 540, isTool: isOutlookTool, execute: executeOutlook },
     { name: 'ms_calendar', order: 550, isTool: isMsCalendarTool, execute: bySession(executeMsCalendarTool) },
     { name: 'onedrive', order: 560, isTool: isOneDriveTool, execute: bySession(executeOneDriveTool) },
+    { name: 'sharepoint', order: 565, isTool: isSharePointTool, execute: (n, a, ctx) => require('./sharePointTools.mts').executeSharePointTool(n, a, ctx) },
     { name: 'ms_contacts', order: 570, isTool: isMsContactsTool, execute: bySession(executeMsContactsTool) },
     { name: 'transcription', order: 580, isTool: isTranscriptionTool, execute: (n, a, ctx) => executeTranscriptionTool(n, a, { userId: ctx.userId, session: ctx.session, attachments: ctx.attachments, req: ctx.req }) },
 ];

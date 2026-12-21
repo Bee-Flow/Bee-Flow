@@ -64,9 +64,15 @@ async function recordRunStepWith(run, { runId, stepId, parentStepId = null, step
     // literal, so the same redaction pass as `error`. Null when none missed.
     const warnings = persistableBindingWarnings(bindingWarnings, { clean: (v) => stripNulDeep(redact(v)) });
     const warningsJson = warnings ? JSON.stringify(warnings) : null;
-    await run(
+    // Check cross-worker cancellation as part of opening the step. The
+    // dispatcher's check after this write still catches a concurrent stop.
+    const values = '$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20';
+    const insert = status === 'running'
+        ? 'SELECT ' + values + ' WHERE NOT EXISTS (SELECT 1 FROM automation_runs WHERE id = $1 AND cancel_requested IS TRUE)'
+        : 'VALUES (' + values + ')';
+    const result = await run(
         `INSERT INTO automation_run_steps (run_id, step_id, parent_step_id, step_type, attempts, status, started_at, finished_at, input_json, output_json, error, error_class, branch_index, pii_summary, tools_withheld, error_info, binding_warnings, identity_user_id, verdict, skipped_reason)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+         ${insert}
          ON CONFLICT (run_id, step_id, attempts) DO UPDATE SET
             status = EXCLUDED.status,
             skipped_reason = EXCLUDED.skipped_reason,
@@ -110,6 +116,7 @@ async function recordRunStepWith(run, { runId, stepId, parentStepId = null, step
             storedSkipReason(status, skippedReason, stepType),
         ],
     );
+    if (status === 'running' && result?.rowCount === 0) return false;
 }
 
 async function getRunSteps(runId) {
@@ -190,10 +197,9 @@ async function getLatestRunInChain(runId) {
  * API-heavy automation that is most of the "several seconds" a single ▶ Execute
  * costs.
  *
- * NOT a drop-in replacement for getRunSteps: the projection omits input_json
- * and pii_json, so `input` and the PII summary come back undefined. It exists
- * for the replay seeding, which reads status/output/error/errorClass only.
- * Anything that needs the full row must keep using getRunSteps.
+ * Only a flowlet call carries its input: a partial run inside it needs
+ * the exact mapped values from that call site. Other inputs and PII
+ * summaries stay out of this projection. Use getRunSteps for full rows.
  *
  * Ordering matches getRunSteps within each run (attempts ASC last), because the
  * seeding relies on a later attempt overwriting an earlier one.
@@ -204,7 +210,8 @@ async function getRunStepsForRuns(runIds) {
     if (!ids.length) return [];
     const rows = await getAll(
         `SELECT run_id, step_id, parent_step_id, step_type, attempts, status,
-                started_at, finished_at, output_json, error, error_class, branch_index
+                started_at, finished_at, output_json, error, error_class, branch_index,
+                CASE WHEN step_type = 'call_layer' THEN input_json END AS input_json
            FROM automation_run_steps
           WHERE run_id = ANY($1)
           ORDER BY run_id, started_at NULLS LAST, step_id, attempts`,
@@ -219,8 +226,10 @@ async function getRunStepsForRuns(runIds) {
  * journey. UNION keeps a broken cycle finite. The runner checks that the
  * returned links form an unbroken, readable path before fetching values.
  * @param {string} id
+ * @param {string|null} [boundary] Last run whose steps belong to this replay.
+ * @param {string[]} [seedIds] Exact runs that supplied a partial execution's inputs.
  */
-async function getRunAncestry(id) {
+async function getRunAncestry(id, boundary = null, seedIds = []) {
     await initDB();
     const rows = await getAll(
         `WITH RECURSIVE parents AS (
@@ -229,9 +238,14 @@ async function getRunAncestry(id) {
              UNION
              SELECT p.id, p.parent_run_id, p.automation_id, p.user_id, p.started_by_user_id, p.connections_mode, p.mode
                FROM automation_runs p
-               JOIN parents c ON p.id = c.parent_run_id
+               JOIN parents c ON p.id = c.parent_run_id AND c.id IS DISTINCT FROM $2::text
                 AND p.automation_id = c.automation_id AND p.user_id = c.user_id
-         ) SELECT * FROM parents`, [id]);
+         ) SELECT * FROM parents
+           UNION
+           SELECT s.id, s.parent_run_id, s.automation_id, s.user_id, s.started_by_user_id, s.connections_mode, s.mode
+             FROM automation_runs s
+             JOIN parents p ON p.id = $1 AND s.automation_id = p.automation_id AND s.user_id = p.user_id
+            WHERE s.id = ANY($3::text[])`, [id, boundary, seedIds]);
     return rows.map(rowToRun);
 }
 

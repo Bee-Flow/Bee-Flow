@@ -135,6 +135,11 @@ export function buildStepFromPayload(payload: import('./applyAddNode.types').Add
         // here would look configured while scanning nothing.
         baseStep.sourceRef = payload.sourceRef || '';
         baseStep.label = payload.label || 'Check for personal data';
+    } else if (payload.kind === 'parallel') {
+        baseStep.branches = [[], []];
+        baseStep.joinMode = 'all';
+        baseStep.failOnAnyBranchError = true;
+        baseStep.label = payload.label || 'Parallel';
     } else if (payload.kind === 'loop') {
         baseStep.itemVar = 'item';
         // EMPTY, like the collection ops below (C20 / A18): the old
@@ -158,6 +163,7 @@ export function buildStepFromPayload(payload: import('./applyAddNode.types').Add
     } else if (payload.kind === 'http_request') {
         baseStep.url = '';
         baseStep.method = 'GET';
+        baseStep.acceptedStatuses = '200-299';
         baseStep.headers = {};
         baseStep.body = '';
         baseStep.timeoutMs = 10_000;
@@ -230,6 +236,9 @@ export function buildStepFromPayload(payload: import('./applyAddNode.types').Add
     } else if (payload.kind === 'datetime') {
         baseStep.op = 'now';
         baseStep.label = payload.label || 'Date & Time';
+    } else if (payload.kind === 'webhook_response') {
+        baseStep.replyStatus = 200;
+        baseStep.replyCode = 'ok';
     } else if (payload.kind === 'wait') {
         baseStep.seconds = 5;
         baseStep.label = payload.label || 'Wait';

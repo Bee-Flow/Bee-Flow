@@ -18,9 +18,9 @@
  * Pure: rows in, nothing rendered. Every row key is unique.
  */
 
-import { flowOrder, isTerminalStep, type AnyNode, type FlowDefinition, type FlowEdge, type FlowStep } from '..';
-import { branchesOf, childAddress, inlineList } from './nested';
-import { errorLane, identityOf, outgoingOf, pathLanes, type Lane } from './ports';
+import { flowOrder, hasParallelErrorPort, isTerminalStep, type AnyNode, type FlowDefinition, type FlowEdge, type FlowStep } from '..';
+import { branchesOf, childAddress, firstReadSlot, inlineList } from './nested';
+import { errorLane, identityOf, orderedLanes, outgoingOf, type Lane } from './ports';
 import { triggerName } from './triggerSummary';
 import type { AddTarget, OutlineOptions, OutlineRow, RowText } from './types';
 
@@ -100,13 +100,14 @@ function pushInlineGroup(w: Walk, step: FlowStep, spot: { container: string; bra
     const collapsed = w.collapsed.has(key);
     push(w, { kind: 'group', key, depth, container, branch, count: list.length, collapsed, text });
     if (collapsed) return;
+    const canAdd = firstReadSlot(step, branch) !== 'full';
     list.forEach((item, index) => {
-        pushAdd(w, depth, { kind: 'inline', container, branch, index }, false);
+        if (canAdd) pushAdd(w, depth, { kind: 'inline', container, branch, index }, false);
         const address = childAddress(container, item.id);
         push(w, { kind: 'step', key: `step:${address}`, depth, address, nodeId: item.id, nested: true });
         pushContainers(w, item, address, depth);
     });
-    pushAdd(w, depth, { kind: 'inline', container, branch, index: list.length }, true);
+    if (canAdd) pushAdd(w, depth, { kind: 'inline', container, branch, index: list.length }, true);
 }
 
 function pushContainers(w: Walk, step: FlowStep, address: string, depth: number): void {
@@ -180,14 +181,16 @@ const withStop = (stops: Stops, id: string | null): Stops => (id ? new Set([...s
 
 /** Everything after a node's card; returns the step that carries on at the same depth. */
 function continueFrom(w: Walk, id: string, at: At): string | null {
-    const { main, lanes, error } = outgoingOf(w.nodes.get(id), w.out.get(id) ?? []);
+    const node = w.nodes.get(id);
+    const outgoing = outgoingOf(node, w.out.get(id) ?? []);
+    const { main, lanes, error } = outgoing;
     const inner = at.depth + 1;
-    const branched = lanes.length > 0 || main.length > 1;
-    if (!branched) {
+    const group = hasParallelErrorPort(node);
+    if (!group && lanes.length === 0 && main.length <= 1) {
         if (error.length) pushLanes(w, id, [errorLane(error)], { depth: inner, stops: withStop(at.stops, main[0]?.to ?? null) });
         return nextOnMain(w, id, main[0] ?? null, at);
     }
-    const all = [...(lanes.length ? [...lanes, ...pathLanes(main)] : pathLanes(main)), ...(error.length ? [errorLane(error)] : [])];
+    const all = orderedLanes(outgoing, group);
     const join = findJoin(w, all, at.stops);
     pushLanes(w, id, all, { depth: inner, stops: withStop(at.stops, join) });
     return join && !w.placed.has(join) && !at.stops.has(join) ? join : null;

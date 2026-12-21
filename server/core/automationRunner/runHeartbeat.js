@@ -38,7 +38,7 @@ const { CONCURRENT_WAIT_MS } = require('./markerWait');
 const { envInt } = require('../../utils/envNumber.mts');
 const CONCURRENT_POLL_MS = Math.max(50, envInt('AUTOMATION_CONCURRENT_POLL_MS', 5_000, { min: 1 }));
 const WAITS_FOR_MARKER = new Set(['app_event', 'webhook']);
-const { triggerWait } = require('./triggerWait.mts');
+const { triggerWait, capacityWait } = require('./triggerWait.mts');
 const { releaseMarker } = require('./runFinalizeEffects');
 
 /**
@@ -164,7 +164,7 @@ async function claimRunMarker(deps, { automation, run, runPolicy, triggerKind, e
     return { ownsMarker, skipped: false, row: null };
 }
 
-async function stopQueuedRun(deps, { automation, run, triggerKind, effectiveMode, startedAt, emitLifecycle }, reason) {
+async function stopQueuedRun(deps, { automation, run, triggerKind, effectiveMode, startedAt, emitLifecycle }, reason, expected = 'queued') {
     const { automationStore, clearRunCancellation } = deps;
     const error = reason === false ? 'Skipped: automation already running'
         : reason === 'inactive' ? 'The automation is no longer active for this owner.' : 'Cancelled before execution.';
@@ -173,7 +173,7 @@ async function stopQueuedRun(deps, { automation, run, triggerKind, effectiveMode
     const updated = await automationStore.updateRun(run.id, {
         status: 'cancelled', finishedAt: new Date().toISOString(), durationMs,
         error, summary: reason === false ? 'Skipped — this automation was already running.' : error,
-    }, { status: 'queued' });
+    }, { status: expected });
     if (updated !== false) {
         await writeRunOutcome(deps, { runId: run.id, status: 'cancelled', cancelReason: reason === false ? 'already_running' : 'cancelled' });
         emitLifecycle('run.started', { triggerKind, mode: effectiveMode, title: automation.title || null, kind: automation.kind || 'automation', version: automation.version });
@@ -186,12 +186,24 @@ async function stopQueuedRun(deps, { automation, run, triggerKind, effectiveMode
  * closed run or enter a step after a cancellation of the queued row. */
 async function beginRun(deps, context) {
     const { automation, run, claim, signal } = context;
-    const running = !signal.aborted && await deps.automationStore.updateRun(run.id, {
-        status: 'running', startedAt: new Date().toISOString(),
-    }, { status: 'queued', notCancelled: true });
-    if (running !== false) return { started: true };
+    const start = async () => {
+        if (claim) await context.touchRunMarker();
+        if (signal.aborted) return 'cancelled';
+        return deps.automationStore.startWithinCapacity({
+            automationId: automation.id, runId: run.id, userId: automation.userId, capacity: context.capacity,
+            requireActive: !!automaticTriggerGuard(automation, run, context.triggerKind, context.isResume),
+        });
+    };
+    const running = context.capacity
+        ? await capacityWait.acquire(automation.id, start, { pollMs: Math.min(CONCURRENT_POLL_MS, 15_000), signal })
+        : !signal.aborted && await deps.automationStore.updateRun(run.id, {
+            status: 'running', startedAt: new Date().toISOString(),
+        }, { status: 'queued', notCancelled: true });
+    const acquired = running !== false && running !== 'cancelled' && running !== 'inactive';
+    if (acquired && !signal.aborted) return { started: true };
     try {
-        return { started: false, row: await stopQueuedRun(deps, context, 'cancelled') };
+        const reason = running === 'inactive' ? running : 'cancelled';
+        return { started: false, row: await stopQueuedRun(deps, context, reason, acquired ? 'running' : 'queued') };
     } finally {
         await releaseMarker(deps, { automation, claim, runStatus: 'cancelled', finishedAt: new Date().toISOString() });
     }
@@ -229,17 +241,16 @@ function makeRunMarkerToucher(deps, { claim, automation, cancelController }) {
     return touchRunMarker;
 }
 
-/** The run's 15-second heartbeat timer, or null for a dry run. */
+/** Every active run has a database heartbeat, including previews. */
 function startHeartbeat(deps, { effectiveMode, emitLifecycle, run, touchRunMarker }) {
     const { automationStore } = deps;
-    // Heartbeat (live runs only): keeps the SSE stream warm AND stamps
-    // last_heartbeat_at so the stuck-run reaper sees the run as alive.
-    const heartbeatTimer = (effectiveMode === 'dry_run') ? null : setInterval(() => {
-        emitLifecycle('step.heartbeat', { at: new Date().toISOString() });
+    const heartbeatTimer = setInterval(() => {
         automationStore.touchRunHeartbeat(run.id).catch((e) => bestEffort('core/automationRunner/runHeartbeat:startHeartbeat', e));
+        if (effectiveMode === 'dry_run') return;
+        emitLifecycle('step.heartbeat', { at: new Date().toISOString() });
         touchRunMarker();
     }, 15_000);
-    if (heartbeatTimer?.unref) heartbeatTimer.unref();
+    heartbeatTimer.unref?.();
     return heartbeatTimer;
 }
 

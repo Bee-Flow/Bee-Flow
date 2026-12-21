@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { WAITING_RUN_STATUSES } from '@/components/automation/Builder/runs/runPhase';
 import { effectiveRunScope } from './runScope';
 import { mergeRunEvent, startedOutsideFilter, type RunStreamEvent } from './runListEvents';
 import { useExecutionPages } from './useExecutionPages';
@@ -25,7 +26,7 @@ const MODE_FILTERS = new Set(['live', 'dry_run', 'both']);
 export function statusFilterToServer(status: string) {
     if (!status || status === 'all') return undefined;
     if (status === 'running') return ['running', 'queued'];
-    if (status === 'awaiting') return ['awaiting_approval', 'awaiting_confirm', 'awaiting_form'];
+    if (status === 'awaiting') return [...WAITING_RUN_STATUSES];
     if (status === 'cancelled') return ['cancelled'];
     if (status === 'error' || status === 'success') return [status];
     return undefined;

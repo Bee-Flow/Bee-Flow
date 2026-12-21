@@ -28,10 +28,12 @@ test('enteredTriggerOf: the primary for null, else the named trigger', () => {
     assert.equal(enteredTriggerOf(def, 'gone'), null);
 });
 
-test('replayedTriggerPayload: caller, then chosen run, then pin, then the newest run with a payload', () => {
+test('replayedTriggerPayload: chosen run, then caller, then pin, then the newest run with a payload', () => {
     const runsWindow = [{ id: 'r3', triggerPayload: null }, { id: 'r2', version: 4, startedAt: '2026-11-01T00:00:00.000Z', triggerPayload: { email: 'a@example.org' } }];
     assert.deepEqual(replayedTriggerPayload({ triggerPayload: { x: 1 }, seedRunId: null, runsWindow }), { payload: { x: 1 }, source: null });
     assert.deepEqual(replayedTriggerPayload({ triggerPayload: null, seedRunId: 'r3', runsWindow }), { payload: null, source: null });
+    assert.deepEqual(replayedTriggerPayload({ triggerPayload: { x: 1 }, seedRunId: 'r3', runsWindow, enteredTrigger: def.triggers[0] }), { payload: {}, source: null });
+    assert.deepEqual(replayedTriggerPayload({ triggerPayload: { x: 1 }, seedRunId: 'r2', runsWindow }), { payload: runsWindow[1].triggerPayload, source: null });
     assert.deepEqual(replayedTriggerPayload({ triggerPayload: null, seedRunId: null, runsWindow, enteredTrigger: def.triggers[0] }), { payload: null, source: null });
     assert.deepEqual(replayedTriggerPayload({ triggerPayload: null, seedRunId: null, runsWindow, enteredTrigger: def.trigger }), {
         payload: { email: 'a@example.org' },

@@ -144,6 +144,8 @@ describe('wait', () => {
 
     it('says nothing is set rather than showing 0s', () => {
         expect(waitSummary({})).toEqual({ muted: 'no wait set' });
+        expect(waitSummary({ waitMode: 'callback', callbackTimeoutSeconds: 604800 })).toBe('External callback · 7 days');
+        expect(waitSummary({ waitMode: 'callback', callbackTimeoutSeconds: 91 })).toBe('External callback · 91 seconds');
         expect(waitSummary({ seconds: 0 })).toEqual({ muted: 'no wait set' });
     });
 });

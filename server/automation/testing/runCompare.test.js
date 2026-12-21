@@ -115,6 +115,39 @@ test('exactly one simulated side makes the difference soft (simulated)', async (
     assert.strictEqual(stepOf(both, 'mail').verdict, 'changed');
 });
 
+test('a failed HTTP request with a changed status policy leaves both previews without a comparable result', async () => {
+    const { previewValues } = require('./previewValues.mts');
+    const { recordedStepResult } = require('../../core/automationRunner/recordedReads.mts');
+    const step = { id: 'read', type: 'http_request', method: 'GET', acceptedStatuses: '200-299' };
+    const original = { steps: [step] };
+    const failed = row('source', step.id, null, { status: 'error', stepType: step.type, error: 'HTTP 404' });
+    const preview = (runId, action) => {
+        const recordedReads = previewValues(original, { steps: [action] }, [failed], {});
+        const result = recordedStepResult(action, { testHarness: { recordedReads } }, {}, 'dry_run');
+        assert.ok(result?.dryRunSynthesised);
+        assert.ok(result.output && typeof result.output === 'object' && !Array.isArray(result.output));
+        return row(runId, step.id, { ...result.output, _dryRunSynthesised: true, _dryRunFallback: result.dryRunFallback }, { stepType: step.type });
+    };
+    const result = await compare(fakeStore({ steps: {
+        A: [preview('A', step)],
+        B: [preview('B', { ...step, acceptedStatuses: '200-299,404' })],
+    } }));
+    assert.equal(result.verdict, 'not_comparable');
+    assert.equal(result.summary.notComparable, 1);
+    assert.equal(result.steps[0].missingRecording, true);
+    assert.deepEqual(result.steps[0].changes, []);
+});
+
+test('a single missing recording overrides a simulated diff, but not a live response with a similar field', async () => {
+    for (const data of [{ _noRecording: true }, { _dryRunFallback: 'no_recording' }]) {
+        const store = fakeStore({ steps: { A: [row('A', 'read', { status: 200 })], B: [row('B', 'read', data)] } });
+        const preview = await compare(store);
+        assert.equal(preview.verdict, 'not_comparable');
+        const live = await compare(store, { runB: run('B', { triggerKind: 'manual', mode: 'live' }) });
+        assert.equal(live.verdict, 'changed');
+    }
+});
+
 test('only_a, only_b and status_changed', async () => {
     const res = await compare(fakeStore({ steps: {
         A: [row('A', 'gone', 1), row('A', 'flip', 1), row('A', 'keep', 1)],
@@ -310,4 +343,54 @@ test('a version definition that cannot be read is warned and the step type alone
     } finally {
         log.warn = original;
     }
+});
+
+test('missing full output, an empty selection and a capped comparison cannot prove a match', async () => {
+    const a = row('A', 'lost', sentinel('A', 'lost', false));
+    const b = row('B', 'lost', sentinel('B', 'lost', false));
+    const cut = await compare(fakeStore({ steps: { A: [a], B: [b] } }));
+    assert.equal(cut.verdict, 'not_comparable');
+    assert.equal((await compare(fakeStore())).verdict, 'not_comparable');
+    const capped = await compare(fakeStore({ steps: {
+        A: [row('A', 'first', 1), a], B: [row('B', 'first', 1), b],
+    } }), {}, { caps: { maxSteps: 1 } });
+    assert.equal(capped.verdict, 'not_comparable');
+});
+
+test('same-sized sheets compare cell content and formulas without leaking values', async () => {
+    const ExcelJS = require('exceljs');
+    const book = async (amount, formula) => {
+        const wb = new ExcelJS.Workbook();
+        wb.addWorksheet('Totals').addRow([amount, { formula, result: 3 }]);
+        return Buffer.from(await wb.xlsx.writeBuffer());
+    };
+    const xlsx = { filename: 'report.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+    const store = fakeStore({
+        steps: { A: [row('A', 'doc', handle('fa'))], B: [row('B', 'doc', handle('fb'))] },
+        files: [file('fa', 'A', xlsx), file('fb', 'B', xlsx)],
+    });
+    const first = await book(100, '1+2');
+    for (const other of [await book(900, '1+2'), await book(100, '3+0')]) {
+        const res = await compare(store, {}, { storage: storageOf({ 'k/fa': first, 'k/fb': other }) });
+        assert.equal(res.verdict, 'changed');
+        const step = stepOf(res, 'doc');
+        assert.equal(step.files[0].change, 'changed');
+        assert.deepEqual(step.changes.map(c => c.path), ['sheets[0].contentHash']);
+        assert.ok(!JSON.stringify(step).includes('1+2'));
+    }
+});
+
+test('ignores a mirrored generated id only and treats unreadable file contents as inconclusive', async () => {
+    const steps = {
+        A: [row('A', 'doc', { sourceHandle: handle('fa'), fileId: 'fa' })],
+        B: [row('B', 'doc', { sourceHandle: handle('fb'), fileId: 'fb' })],
+    };
+    const files = [file('fa', 'A'), file('fb', 'B')];
+    const store = fakeStore({ steps, files });
+    const storage = storageOf({ 'k/fa': Buffer.from('same'), 'k/fb': Buffer.from('same') });
+    assert.equal((await compare(store, {}, { storage })).verdict, 'same');
+    assert.equal((await compare(store)).verdict, 'not_comparable');
+    assert.equal((await compare(fakeStore({ steps }))).verdict, 'not_comparable');
+    steps.B[0] = row('B', 'doc', { sourceHandle: handle('fb'), fileId: 'business-id' });
+    assert.deepEqual(stepOf(await compare(store, {}, { storage }), 'doc').changes.map(c => c.path), ['fileId']);
 });

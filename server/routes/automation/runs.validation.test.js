@@ -36,6 +36,7 @@ const AUTOMATION = { id: 'a1', userId: 'u1', definition: { trigger: { id: 'trg',
 mock(path.join(SERVER, 'stores/automationStore'), {
     getAutomation: async (id) => { touched.push({ what: 'getAutomation', args: [id] }); return { ...AUTOMATION }; },
     listRunsForUser: async (...a) => { touched.push({ what: 'listRunsForUser', args: a }); return { runs: [], nextCursor: null }; },
+    getRunTrends: async (...args) => { touched.push({ what: 'getRunTrends', args }); return { rows: [] }; },
     getRunFacetsForUser: async (...a) => { touched.push({ what: 'getRunFacetsForUser', args: a }); return {}; },
     getRunSteps: async () => [],
     getActiveRunsForUser: async () => [],
@@ -101,6 +102,18 @@ test('a limit that is not a number is refused in words', async () => {
     assert.strictEqual(res.statusCode, 400);
     assert.strictEqual(res.body.error, 'limit must be a number.');
     assert.deepStrictEqual(touched, []);
+});
+
+test('trends accept up to 90 UTC days and cannot widen the personal scope', async () => {
+    const base = '/_runs/trends?from=2025-01-01&through=';
+    for (const date of ['2025-02-30', '2025-04-01', '2024-12-31', '9999-12-31']) {
+        await refuses({ method: 'GET', url: base + date }, 'query.through');
+    }
+    await refuses({ method: 'GET', url: base + '2025-01-01&orgId=other' }, 'query');
+    await refuses({ method: 'GET', url: base + '2025-01-01&mode=all' }, 'query.mode');
+    const res = await dispatch({ method: 'GET', url: base + '2025-03-31' });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(touched[0].args, [{ user: { userId: 'u1' } }, { from: '2025-01-01', through: '2025-03-31', mode: 'live' }]);
 });
 
 test('the filters a caller may narrow on still narrow', async () => {

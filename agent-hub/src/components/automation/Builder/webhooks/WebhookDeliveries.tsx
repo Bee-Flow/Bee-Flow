@@ -20,6 +20,7 @@ export interface WebhookDelivery {
 function statusLabel(t: TranslateFn, status: string): string {
     switch (status) {
         case 'start_failed': return t('automation_webhook_log.status.start_failed', 'Start unconfirmed');
+        case 'test_accepted': return t('automation_webhooks.accepted', 'Test accepted');
         case 'accepted': return t('automation_webhook_log.status.accepted', 'Accepted');
         case 'bad_signature': return t('automation_webhook_log.status.bad_signature', 'Signature not accepted');
         case 'bad_token': return t('automation_webhook_log.status.bad_token', 'Token not accepted');

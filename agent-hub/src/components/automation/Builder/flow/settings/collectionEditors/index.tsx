@@ -84,15 +84,9 @@ function ForEachSection({ draft, set, groups, onFocusField, children = null }: F
     );
 }
 
-/**
- * Whether this step's retry row counts as CONFIGURED — what the Advanced
- * section's collapsed "has content" dot is asking. `max: 0` is the runner's
- * own "do not retry" and reads as off here for the same reason it does in
- * the row itself, so a step carrying one is not advertised as having a
- * setting the author would open the section and fail to find.
- */
+/** Both a custom budget and an explicit refusal override the run policy. */
 function retryIsSet(draft: FormRecord) {
-    return !!(draft && draft.retry && Number(draft.retry.max) > 0);
+    return !!draft?.retry;
 }
 
 function FieldsSection({

@@ -1,19 +1,8 @@
 /**
  * One presentation record per RUNTIME STEP TYPE.
  *
- * Why this exists: a node's user-facing identity used to be written out
- * separately in five places — the palette payload (stepPalette.js), the drop
- * scaffold (DiagramPane.buildStepFromPayload), the canvas card
- * (flow/nodes/*.jsx), the node editor's header (NodeDetailView) and the
- * server's AI-builder tool (server/automation/builderTools.js). Nothing checked
- * that they agreed, and they didn't: `dedupe` was "Remove Duplicates" in the
- * palette, "Remove duplicates" on the canvas and "Dedupe" in the editor header,
- * and `guard`/`tokenize`/`untokenize` were missing from the editor's map
- * entirely, so opening a privacy node showed the raw type name — "tokenize" —
- * as its heading. The same omission in `sectionForIssue`'s taxonomy meant a
- * validation error on one of those nodes could not force its Advanced section
- * open, and at quick density that section is hidden, so the error was reported
- * and the control to fix it was unreachable.
+ * Keep the palette, drop defaults, canvas card, inspector and issue
+ * sections consistent. A hidden field must open when validation fails.
  *
  * THE RULE: presentation only. If the runner or the validator would need to
  * read it, it does not belong here. No settings forms, no executors, no
@@ -62,12 +51,6 @@ export const PALETTE_ABSENT = {
     // Retired from the palette; its ability moved into Edit data. Existing
     // steps still load, render and run.
     parse_json: 'retired — absorbed by Edit data',
-    // Engine + validator support this one; the palette does not offer it: nothing
-    // edits `branches` (an inline Step[][]) by hand, so a dropped one would be an
-    // empty shell (`parallel.branches_missing`). It DOES have a canvas component
-    // (nodes/ParallelNode.jsx), so one from the AI builder, the `nc-onboarding`
-    // template or an import draws a proper card, not a bare default node. See WS7.
-    parallel: 'engine-only; drawn on the canvas, but nothing builds `branches` yet',
 };
 
 /**
@@ -242,11 +225,11 @@ export const NODE_DEFS = {
     wait: {
         family: 'pause',
         typeLabel: 'Wait', defaultLabel: 'Wait',
-        label: 'Wait', desc: 'Pause before the next step — seconds, minutes or hours',
-        help: 'Holds the run here for a set time, then carries on. Up to 24 hours. Other branches run first and finish before the wait starts, but they cannot run during it — two waits happen one after the other, and any slow step still holds up the rest of the run.',
+        label: 'Wait', desc: 'Wait for a duration, a date or a service callback',
+        help: 'Pause for up to 24 hours, or save progress until a date or an external service replies. A saved wait releases the worker.',
         sectionKeys: ['config'],
         simpleSections: ['config'],
-        issueSections: { fallback: 'config', map: { label: FLAT, seconds: 'config' } },
+        issueSections: { fallback: 'config', map: { label: FLAT, seconds: 'config', waitMode: 'config', until: 'config', callbackTimeoutSeconds: 'config' } },
     },
     stop_error: {
         family: 'end',
@@ -362,6 +345,14 @@ export const NODE_DEFS = {
             map: { label: FLAT, op: 'config', input: 'config', input2: 'config', amount: 'config', format: 'config', part: 'config', unit: 'config' },
         },
     },
+    webhook_response: {
+        family: 'app',
+        typeLabel: 'Webhook response', defaultLabel: 'Respond to webhook',
+        label: 'Respond to webhook', desc: 'Send the caller an HTTP status and a short public code',
+        help: 'The first response reached within two seconds answers the caller. Otherwise the webhook returns its usual HTTP 202. The run continues.',
+        sectionKeys: ['config'], simpleSections: ['config'],
+        issueSections: { fallback: 'config', map: { label: FLAT, replyStatus: 'config', replyCode: 'config' } },
+    },
     http_request: {
         family: 'app',
         typeLabel: 'Web service call', defaultLabel: 'Call a web service',
@@ -371,7 +362,8 @@ export const NODE_DEFS = {
         simpleSections: ['request', 'query', 'auth', 'body'],
         issueSections: {
             fallback: 'request',
-            map: { label: FLAT, url: 'request', method: 'request', headers: 'headers', body: 'body', query: 'query', timeoutMs: 'options', blockPrivateTargets: 'options', auth: 'auth', forEach: 'advanced', askOnce: 'advanced' },
+            map: { label: FLAT, url: 'request', method: 'request', headers: 'headers', body: 'body', query: 'query', timeoutMs: 'options', blockPrivateTargets: 'options', auth: 'auth', forEach: 'advanced', askOnce: 'advanced',
+                parseResponse: 'options', acceptedStatuses: 'options', httpPagination: 'options' },
         },
     },
     generate_document: {
@@ -614,9 +606,6 @@ export const NODE_DEFS = {
     },
 
     // ── Approval + parallel ─────────────────────────────────────────────────
-    // Both sat here as engine-only once. Approval has since grown a palette
-    // entry and a real editor; parallel is drawn on the canvas now but still
-    // is not addable — see PALETTE_ABSENT for why.
     approval: {
         family: 'pause',
         typeLabel: 'Approval', defaultLabel: 'Approval',
@@ -638,7 +627,8 @@ export const NODE_DEFS = {
     parallel: {
         family: 'branch',
         typeLabel: 'Parallel', defaultLabel: 'Parallel',
-        help: 'Runs several branches at the same time and continues once they have all finished.',
+        label: 'Parallel branches', desc: 'Run independent steps together and combine their results',
+        help: 'Start branches together. Wait for all of them, or continue with the first accepted HTTP response.',
         sectionKeys: ['config'],
         issueSections: { fallback: 'config', map: { label: FLAT, branches: 'config' } },
     },
@@ -678,7 +668,9 @@ const read = (type: string | null | undefined, field: string, t: ((key: string, 
     if (!def) return '';
     const english = (def as Record<string, unknown>)[field] as string;
     if (!english) return '';
-    return t ? t(`${K}.${type}.${field}`, english) : english;
+    const prefix = type === 'webhook_response' ? 'automation_webhooks.node'
+        : type === 'wait' && (field === 'help' || field === 'desc') ? 'automation_waits.node' : `${K}.${type}`;
+    return t ? t(`${prefix}.${field}`, english) : english;
 };
 
 /** What KIND of node this is — the node editor's heading. */

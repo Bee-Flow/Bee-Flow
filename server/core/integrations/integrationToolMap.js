@@ -41,6 +41,7 @@ const INTEGRATION_PREFIXES = {
     ms_calendar_:   { integration: 'ms_calendar',     label: 'Microsoft Calendar',  server: 'graph.microsoft.com' },
     ms_contacts_:   { integration: 'ms_contacts',     label: 'Microsoft Contacts',  server: 'graph.microsoft.com' },
     onedrive_:      { integration: 'onedrive',        label: 'OneDrive',            server: 'graph.microsoft.com' },
+    sharepoint_:    { integration: 'sharepoint',      label: 'SharePoint',          server: 'graph.microsoft.com' },
 
     // n8n Workflow Management — server is dynamic (configured per-org)
     n8n_workflow_:  { integration: 'n8n',             label: 'n8n Workflow Management', serverFn: (_args, ctx) => ctx?.n8nUrl || null },

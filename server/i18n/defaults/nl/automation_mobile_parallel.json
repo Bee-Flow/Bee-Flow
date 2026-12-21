@@ -1,0 +1,9 @@
+{
+    "translations": {
+        "automation_mobile_parallel.actions": "Acties voor {name}",
+        "automation_mobile_parallel.remove_branch": "Hiermee verwijder je alle stappen in de tak. De volgende takken schuiven een positie op. Controleer de stappen die hun resultaten gebruiken.",
+        "automation_mobile_parallel.remove_step": "‘{name}’ en alle onderliggende stappen verwijderen?",
+        "automation_mobile_parallel.recover": "Voeg in het stappenoverzicht een stap toe onder Bij fout om een fout in de groep af te handelen."
+    },
+    "sameAsEnglish": []
+}

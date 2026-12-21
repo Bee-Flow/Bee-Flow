@@ -77,6 +77,19 @@ test('while the journey waits for a decision, the steps after it are still to co
     assert.ok(trace.steps.every((x) => x.status !== 'not_reached'));
 });
 
+test('a timer or external callback keeps the trace open and later steps pending until the next leg', async () => {
+    for (const status of ['awaiting_time', 'awaiting_callback']) {
+        const run = { id: 'arun-2', automationId: 'auto-1', status };
+        const rows = [ROWS[0], { stepId: 'orders', status }];
+        const { deps } = world({ run, rows });
+        const trace = await runTraceOf({ item: ITEM, runId: 'run-1' }, deps);
+        assert.equal(trace.done, false);
+        assert.deepStrictEqual(trace.steps.slice(0, 3).map(s => s.status), ['success', status, 'pending']);
+        run.status = 'success';
+        assert.equal((await runTraceOf({ item: ITEM, runId: 'run-1' }, deps)).done, true);
+    }
+});
+
 test('a run that followed no plan has no trace', async () => {
     await assert.rejects(runTraceOf({ item: ITEM, runId: 'run-1' }, world({ link: null }).deps), (err) => err.status === 404 && err.code === 'cowork_run_no_plan');
 });

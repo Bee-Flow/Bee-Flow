@@ -1,10 +1,10 @@
 // §WS5 #4 — webhook management + run details/retry/approve/cancel/agent-invoke,
 // extracted verbatim from routes/automation.js.
 const express = require('express');
-const { assertCurrentDraft } = require('../../shared/automation/draftRevision');
+const { assertCurrentDraft, draftRevision } = require('../../shared/automation/draftRevision');
 const { liveHasTrigger } = require('../../core/automationRunner/definitionForRun');
 const { runDry } = require('./runDry');
-const { Respond } = require('./runSchemas');
+const { RetryBody, retrySelection } = require('./retryVersions');
 const { assertStartAccess } = require('../../usecases/automation/runStart.mts');
 const router = express.Router();
 const automationStore = require('../../stores/automationStore');
@@ -15,6 +15,10 @@ const { bodyOf } = require('../../core/http/schemaParts');
 const { HttpError } = require('../../core/http/errors');
 // Handoff 5 sharing: what a role may do with an automation and its runs.
 const { makeAutomationAccess, mayReadRun, mayActOnRun, mayStartRun, runControls, roleSatisfies } = require('../../automation/access');
+const { matchesCancelTarget } = require('../../core/automationModel/pollJourney.mts');
+const { isDurableWait } = require('../../core/automationModel/durableWait.mts');
+const { callbackHash, callbackUrl, mintCallbackToken } = require('../../core/automationRunner/durableWait.mts');
+const { resolvePublicBaseUrl } = require('../../utils/publicUrl');
 const { replayFacts } = require('../../core/automationModel/runProfile.mts');
 const { assertCanReadRunData, redactRunForViewer, redactStepsForViewer, redactChainStepsForViewer } = require('../../auth/callerRunVisibility');
 const { envInt } = require('../../utils/envNumber.mts');
@@ -74,7 +78,7 @@ router.get('/:id/webhooks', async (req, res) => {
     const a = await automationStore.getAutomation(req.params.id);
     if (!a) return res.status(404).json({ error: 'Not found' });
     if (!await automationAccess.guard(req, res, a, 'edit')) return;
-    const list = await automationStore.getWebhooksForAutomation(a.id);
+    const list = await automationStore.getWebhooksForAutomation(a.id, draftRevision(a));
     // The absolute URL on every row (the panel never rebuilds the origin), and its
     // newest deliveries: what became of each, a size and a short hash, never a body.
     const log = await automationStore.recentWebhookDeliveries(list.map(w => w.id), 20);
@@ -84,6 +88,7 @@ router.get('/:id/webhooks', async (req, res) => {
         const state = a.isDraft || !published ? 'unpublished' : a.isActive ? 'active' : 'paused';
         return {
             ...w, state, url: webhookUrlForSlug(w.id, req),
+            ...(w.testAddress ? { testAddress: { ...w.testAddress, url: webhookUrlForSlug(w.testAddress.id, req) } } : {}),
             deliveries: (log[w.id] || []).map(d => ({ ...d, bodyHash: d.bodyHash ? d.bodyHash.slice(0, 12) : null })),
         };
     });
@@ -274,7 +279,7 @@ router.get('/runs/:id/steps/:stepId/full-output', validate({ query: FullOutputQu
  * exists).
  */
 const RETRYABLE_STATUSES = new Set(['success', 'error', 'cancelled']);
-router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: bodyOf({ respond: Respond }, 'Retrying a run') }), async (req, res) => {
+router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: RetryBody }), async (req, res) => {
     const userId = req.session.user.id;
     const a = await automationStore.getAutomation(req.params.id);
     if (!a) return res.status(404).json({ error: 'Not found' });
@@ -300,15 +305,17 @@ router.post('/:id/runs/:runId/retry', runTriggerLimiter, validate({ body: bodyOf
     }
     await assertStartAccess(a, access, replay.isTest, userId);
     await assertJourneyFinished(original);
+    const selected = await retrySelection(req, res, { a, original, userId, access });
+    if (!selected) return;
 
     const runner = require('../../core/automationRunner');
-    const result = await startCapped(onRunCreated => runner.executeAutomation(a, {
+    const result = await startCapped(onRunCreated => runner.executeAutomation(selected.automation, {
         triggerKind: original.triggerKind || 'manual',
         triggerPayload: original.triggerPayload ?? null,
         mode: replay.simulated ? 'dry_run' : 'live',
         pausesRequested: replay.pausesRequested,
         parentRunId: original.id,
-        rootStepId: original.rootStepId || null,
+        rootStepId: selected.rootStepId,
         isTest: replay.isTest,
         startedByUserId: userId,
         onRunCreated,
@@ -538,11 +545,20 @@ async function formPickCaller(req) {
     };
 }
 
-function matchesCancelTarget(run, body) {
-    if (body?.expectedLegId && body.expectedLegId !== run.id) return false;
-    if (!body?.expectedStepId) return true;
-    return (run.status === 'awaiting_approval' || run.status === 'awaiting_form') && body.expectedStepId === run.awaitingStepId;
-}
+// Rotate only the exact waiting leg the editor opened. A stale page may
+// never supersede a later wait elsewhere in the journey.
+router.post('/runs/:runId/callback-token', runTriggerLimiter, validate({ body: bodyOf({}, 'Replacing a callback token') }), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const run = await automationStore.getRun(req.params.runId);
+    if (!run) return res.status(404).json({ error: 'Not found' });
+    if (!await runAccess(req, res, run, 'edit')) return;
+    assertCanReadRunData(run, req.session.user.id);
+    const token = mintCallbackToken();
+    if (run.status !== 'awaiting_callback' || !run.awaitingStepId || !await automationStore.replaceCallbackToken(run.id, run.awaitingStepId, callbackHash(token))) {
+        return res.status(409).json({ error: 'This run is no longer waiting for a callback.' });
+    }
+    return res.json({ url: callbackUrl(run.id, resolvePublicBaseUrl(req)), token, expiresAt: run.awaitingStepExpiresAt });
+});
 
 /**
  * Request cancellation of an in-flight run. Honoured at the next "between
@@ -560,6 +576,12 @@ router.post('/runs/:runId/cancel', validate({ body: CancelRunBody }), async (req
     // A restart of yesterday's paused test must not cancel a continuation
     // that another tab or approver started in the meantime.
     if (!matchesCancelTarget(original, req.body)) return res.status(409).json({ error: 'The run has moved on. Refresh its status.' });
+    if (isDurableWait(original.status)) {
+        const closed = await automationStore.closeDurableWait(original.id, original.awaitingStepId, original.status);
+        if (!closed) return res.status(409).json({ error: 'The waiting run changed.' });
+        require('../../core/runEventBus').emitRunClosed(closed, { status: 'cancelled', summary: closed.summary });
+        return res.status(202).json({ accepted: true, run: redactRunForViewer(closed, userId) });
+    }
     if (!['queued', 'running', 'awaiting_approval', 'awaiting_form'].includes(original.status)) {
         return res.status(409).json({ error: `Run is in ${original.status} state and cannot be cancelled` });
     }

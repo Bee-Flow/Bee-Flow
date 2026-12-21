@@ -67,10 +67,11 @@ const SCAFFOLDS: Record<string, Scaffold> = {
     tokenize: (p) => ({ sourceRef: p.sourceRef || '', label: p.label || 'Hide personal data' }),
     untokenize: (p) => ({ sourceRef: p.sourceRef || '', label: p.label || 'Show real values again' }),
     guard: (p) => ({ sourceRef: p.sourceRef || '', label: p.label || 'Check for personal data' }),
+    parallel: (p) => ({ branches: [[], []], joinMode: 'all', failOnAnyBranchError: true, label: p.label || 'Parallel' }),
     loop: (p) => ({ itemVar: 'item', overRef: '', maxIterations: 100, body: [], label: p.label || 'Loop' }),
     notification: (p) => ({ title: SEED.notificationTitle, body: '', channels: ['notification'], label: p.label || 'Notification' }),
     http_request: (p) => ({
-        url: '', method: 'GET', headers: {}, body: '', timeoutMs: 10_000, blockPrivateTargets: true, label: p.label || 'HTTP Request',
+        url: '', method: 'GET', acceptedStatuses: '200-299', headers: {}, body: '', timeoutMs: 10_000, blockPrivateTargets: true, label: p.label || 'HTTP Request',
     }),
     generate_document: (p) => ({
         content: '', contentFormat: 'markdown', format: 'pdf', title: '', fileName: '', expiresInDays: 7, label: p.label || 'Make a document',
@@ -85,6 +86,7 @@ const SCAFFOLDS: Record<string, Scaffold> = {
     set: (p) => ({ fields: {}, label: p.label || 'Edit data' }),
     parse_json: (p) => ({ sourceRef: '', mode: 'paths', fields: [], label: p.label || 'Parse JSON' }),
     datetime: (p) => ({ op: 'now', label: p.label || 'Date & Time' }),
+    webhook_response: () => ({ replyStatus: 200, replyCode: 'ok' }),
     wait: (p) => ({ seconds: 5, label: p.label || 'Wait' }),
     approval: (p) => ({ prompt: '', approval: { expiresInHours: 168 }, label: p.label || 'Approval' }),
     stop_error: (p) => ({ message: SEED.stopReason, label: p.label || 'Stop and error' }),

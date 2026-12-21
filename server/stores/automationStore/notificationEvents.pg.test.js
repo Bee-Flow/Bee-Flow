@@ -34,7 +34,7 @@ before(async () => {
     await pg.exec(`
         CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, "displayName" TEXT, "organizationId" TEXT, groups TEXT DEFAULT '[]', status TEXT DEFAULT 'active');
         CREATE TABLE automations (
-            id TEXT PRIMARY KEY, user_id TEXT NOT NULL, organization_id TEXT,
+            id TEXT PRIMARY KEY, user_id TEXT NOT NULL, organization_id TEXT, project_id TEXT,
             kind TEXT NOT NULL DEFAULT 'automation', title TEXT NOT NULL, description TEXT,
             definition_json JSONB NOT NULL, version INTEGER NOT NULL DEFAULT 1,
             is_active BOOLEAN NOT NULL DEFAULT FALSE, is_draft BOOLEAN NOT NULL DEFAULT TRUE,
@@ -68,6 +68,7 @@ before(async () => {
         ('a3', 'owner', 'org1', 'Trashed', $1, 'UTC'),
         ('a4', 'owner', 'org1', 'Block', $1, 'UTC')`,
     [def({ digest: { enabled: true, time: '17:00' } }), def({ digest: { enabled: false } })]);
+    await pg.query(`UPDATE automations SET project_id = 'uat1' WHERE id = 'a1'`);
     await pg.query(`UPDATE automations SET deleted_at = NOW() WHERE id = 'a3'`);
     await pg.query(`UPDATE automations SET kind = 'block' WHERE id = 'a4'`);
 });
@@ -133,6 +134,7 @@ test('digest automations: switched on, automations only, trash excluded', async 
     assert.equal(rows[0].scheduleTz, 'Europe/Amsterdam');
     assert.equal(rows[0].notificationSettings.digest.time, '17:00');
     assert.equal(rows[0].organizationId, 'org1');
+    assert.equal(rows[0].projectId, 'uat1');
 });
 
 test('the last summary is per recipient and automation', async () => {

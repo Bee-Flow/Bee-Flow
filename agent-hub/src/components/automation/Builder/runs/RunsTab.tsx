@@ -11,6 +11,7 @@ import RunCompare from './RunCompare';
 import RunsLeftColumn from './RunsLeftColumn';
 import { useRunsViews } from './useRunsViews';
 import { useTranslation } from '@/hooks/useTranslation';
+import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 
 // ExecutionView is plain JS whose defaults (`= null`) are all tsc can infer from.
 const ExecutionView = ExecutionViewJs;
@@ -19,6 +20,8 @@ type RunStateReport = (patch: { runId: string | null; stepId: string | null }, o
 
 export interface RunsTabProps {
     automationId: string;
+    /** There is no comparison target in a read-only or unpublished automation. */
+    liveVersion?: number | null;
     /** false while mounted but hidden: no fetching, no streaming. */
     active?: boolean;
     initialRunId?: string | null;
@@ -54,12 +57,10 @@ function useOpenRun(initialRunId: string | null, initialStepId: string | null, r
     const [openRunId, setOpenRunId] = useState<string | null>(initialRunId);
     const [stepId, setStepId] = useState<string | null>(initialStepId);
     // Adopt deep-link CHANGES (Back/Forward moving ?run=/?step=).
-    const [lastInitial, setLastInitial] = useState(initialRunId);
-    if (initialRunId !== lastInitial) {
-        setLastInitial(initialRunId);
+    useAdjustOnChange([initialRunId, initialStepId], () => {
         setOpenRunId(initialRunId);
         setStepId(initialRunId ? initialStepId : null);
-    }
+    });
     const openRun = useCallback((runId: string) => {
         setOpenRunId(runId);
         setStepId(null);
@@ -115,14 +116,14 @@ function displayedRun(list: ReturnType<typeof useRunList>, openRunId: string | n
 }
 
 function RunsTabBody({
-    automationId, active = true, initialRunId = null, initialStepId = null, onRunStateChange, onOpenEditor, onPreviewRun,
+    automationId, liveVersion, active = true, initialRunId = null, initialStepId = null, onRunStateChange, onOpenEditor, onPreviewRun,
 }: RunsTabProps) {
     const { t } = useTranslation();
     const [filters, setFilters] = useState<RunListFilters>(DEFAULT_FILTERS);
     const { openRunId, stepId, setStepId, openRun, closeRun } = useOpenRun(initialRunId, initialStepId, onRunStateChange);
     const {
         canvasRunId, setCanvasRunId, section, setSection, compare, openFromList, compareGolden, compareRuns, closeCompare,
-    } = useRunsViews(openRun);
+    } = useRunsViews(openRun, active, initialRunId, initialStepId);
 
     const list = useRunList(automationId, filters, active);
     const { runs, shownRunId, showDetail, canShowRun } = displayedRun(list, openRunId, !!compare);
@@ -154,8 +155,7 @@ function RunsTabBody({
                 <RunsLeftColumn
                     automationId={automationId}
                     active={active}
-                    section={section}
-                    onSection={setSection}
+                    section={section} onSection={setSection}
                     hiddenOnNarrow={showDetail}
                     onCompareGolden={compareGolden}
                     onOpenRun={openFromList}
@@ -181,11 +181,11 @@ function RunsTabBody({
                     {canShowRun && shownRunId && (
                         <RunDetail
                             automationId={automationId}
+                            liveVersion={liveVersion}
                             runId={shownRunId}
                             seed={runs.find(r => r.id === shownRunId) || null}
                             active={active}
-                            selectedStepId={stepId}
-                            onSelectStep={selectStep}
+                            selectedStepId={stepId} onSelectStep={selectStep}
                             onOpenRun={openFromList}
                             onOpenEditor={onOpenEditor}
                             onViewCanvas={() => setCanvasRunId(shownRunId)}

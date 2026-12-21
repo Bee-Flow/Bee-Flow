@@ -9,6 +9,7 @@ import { fieldsToSchema } from '../outputSchema';
 import { sanitizeImageBindings } from '../imageBindings';
 import { clamp } from '../primitives';
 import { applyAskOncePatch, applyCacheIntoPatch, applyForEachPatch } from '../stepOptions';
+import { applyResponseOptions } from '../executionFields';
 import type { TypePatcher } from '../types';
 
 export const actionPatchers: Record<string, TypePatcher> = {
@@ -96,8 +97,7 @@ export const actionPatchers: Record<string, TypePatcher> = {
         // mandatory, but always persisted explicitly so the definition
         // never depends on the "defaults true" convention silently.
         patch.blockPrivateTargets = draft.blockPrivateTargets !== false;
-        // 'auto' is the default, so it is stored as absence rather than a value.
-        patch.parseResponse = ['never', 'always'].includes(draft.parseResponse) ? draft.parseResponse : undefined;
+        applyResponseOptions(patch, step, draft);
         // Credential reference — explicit null clears it in the definition
         // (same "persist explicitly" style as blockPrivateTargets).
         patch.auth = draft.auth?.connectionId ? { connectionId: draft.auth.connectionId } : null;

@@ -42,6 +42,8 @@ const MATRIX: Record<string, unknown>[] = [
     { documentId: 'd' }, { documentId: 'd', values: { a: 1 } }, { documentId: 'd', values: { a: 1, b: 2 }, documentName: 'Factuur' },
     { fields: [{ name: 'datum' }, { name: ' ' }, null, { name: 3 }] }, { fields: Array.from({ length: 8 }, (_, i) => ({ name: `f${i}` })) },
     { seconds: 7200 }, { seconds: 0 }, { seconds: 5400 },
+    { waitMode: 'until', until: '2031-02-01T10:00:00+01:00' }, { waitMode: 'until' },
+    { waitMode: 'callback', callbackTimeoutSeconds: 604800 }, { waitMode: 'callback', callbackTimeoutSeconds: 125 },
     { prompt: '' }, { prompt: 'Approve the invoice?\nMore context' }, { prompt: 'x'.repeat(80) },
     { approval: { expiresInHours: 0 } }, { approval: { expiresInHours: 5 } }, { approval: { expiresInHours: 1 } }, { expiresInHours: 48 },
     { approval: { expiresInHours: 'x' } }, { approval: { expiresInHours: 24 } },

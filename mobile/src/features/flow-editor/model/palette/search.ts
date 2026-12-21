@@ -10,7 +10,7 @@
 
 import { resolveIntegrationFromTool } from './appCatalog';
 import { actionLabelMap } from './appLabels';
-import { codeItemFor, gated, localised, NOT_INSIDE_A_LAYER } from './gating';
+import { canOfferTriggers, codeItemFor, gated, localised, NOT_INSIDE_A_LAYER } from './gating';
 import { blockItem, inlineLayerItem, prettifyToolName, scopeBlocks } from './groups';
 import {
     additionalTriggerItems, AI_ITEMS, ALL_STATIC_ITEMS, COLLECTION_ITEMS, CREATE_LAYER_ITEM, DATA_ITEMS,
@@ -150,11 +150,12 @@ function appCandidates(catalog: PaletteCatalog | null): PaletteResult[] {
 }
 
 /** The built-in steps, in the web's order, each tagged with its context. */
-function staticCandidates({ catalog, inLayer = false, isBlockRoot = false, hasFormTrigger = null, t = null }: PaletteScope): PaletteResult[] {
+function staticCandidates(scope: PaletteScope): PaletteResult[] {
+    const { catalog, inLayer = false, hasFormTrigger = null, t = null } = scope;
     const tagged = (items: readonly PaletteItem[], context: string) => items.map((it) => toCandidate(localised(it, t), context));
     const logic = LOGIC_ITEMS.filter((it) => !inLayer || !NOT_INSIDE_A_LAYER.has(it.payload.kind)).map((it) => gated(it, hasFormTrigger));
     return [
-        ...(!inLayer && !isBlockRoot ? tagged(additionalTriggerItems(catalog), 'Trigger') : []),
+        ...(canOfferTriggers(scope) ? tagged(additionalTriggerItems(catalog), 'Trigger') : []),
         ...tagged(AI_ITEMS, 'AI'),
         ...tagged(DATA_ITEMS, 'Data'),
         ...tagged(INTEGRATION_ITEMS, 'Flow'),

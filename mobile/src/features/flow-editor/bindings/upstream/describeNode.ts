@@ -23,7 +23,7 @@ import { describeApproval, describeCallLayer, describeCondition, describeSwitch,
 import { describeDatatable, describeKnowledgeWrite, describeReadTable, describeTable } from './dataSteps';
 import { describeFillDocument, describeGenerateDocument, describePresentation, describeSlide, describeWriteTable } from './documentSteps';
 import { describeFormPage } from './formAnswers';
-import { describeLoop, describeLoopItem } from './loops';
+import { describeLoop, describeLoopItem, describeParallel } from './loops';
 import { describeTrigger } from './triggers';
 
 export interface DescribeContext {
@@ -43,6 +43,7 @@ const DESCRIBERS: Record<string, Describer> = {
     ai_step: (n) => describeAiStep(n),
     data_extraction: (n) => describeDataExtraction(n),
     loop: (n, c) => describeLoop(n, c.toolToOutput, c.definition, c.sampleRoot ?? null),
+    parallel: (n, c) => describeParallel(n, c.toolToOutput, c.definition, c.sampleRoot ?? null),
     loop_item: (n, c) => describeLoopItem(n, c.definition, c.toolToOutput, c.sampleRoot ?? null),
     condition: (n) => describeCondition(n),
     guard: (n) => describeGuard(n),

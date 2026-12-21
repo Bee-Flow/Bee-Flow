@@ -84,6 +84,43 @@ test('defaults: an error rings the owner and mails them, and nothing goes to Tal
     assert.equal(new Set(rec.rows.map(r => +r.createdAt)).size, 1, 'one message, one timestamp');
 });
 
+test('stage owner notices follow a handover and contain only a fixed message and stage settings link', async () => {
+    let controllerId = 'owner';
+    const { notifier, rec } = env({ deps: {
+        getStageTarget: async a => {
+            assert.equal(a.userId, 'stage-principal:uat');
+            return { controllerId, solutionId: 'solution', stage: 'uat' };
+        },
+    } });
+    const a = { ...automation(), userId: 'stage-principal:uat', projectId: 'uat' };
+    const payload = { ...ERROR_PAYLOAD, words: { args: ['private'] }, link: '/private', code: 'private' };
+    await notifier.notifyRunEvent(a, 'onError', payload);
+    controllerId = 'ann';
+    const report = await notifier.notifyRunEvent(a, 'onError', payload);
+    assert.deepEqual(report.recipients, ['ann']);
+    assert.deepEqual(rec.bells.map(b => b.userId), ['owner', 'ann']);
+    assert.deepEqual(rec.mails.map(m => m.to), ['owner@example.com', 'ann@example.com']);
+    assert.deepEqual(rec.nc, []);
+    assert.deepEqual(rec.talk, []);
+    for (const bell of rec.bells) {
+        assert.equal(bell.link, '/app/studio/solutions/solution?stage=uat&tab=settings');
+        assert.equal(bell.category, 'urgent');
+        assert.equal(bell.title, 'A stage automation needs attention');
+    }
+    assert.doesNotMatch(JSON.stringify([rec.mails, rec.bells]), /Invoices|Jansen|403|private|run=r1|stage-principal/);
+    assert.equal(a.userId, 'stage-principal:uat');
+});
+
+test('a stage without a verified controller fails closed, even with a caller-provided recipient', async () => {
+    const { notifier, rec } = env({ deps: { getStageTarget: async () => null } });
+    const a = { ...automation(), userId: 'stage-principal:uat', projectId: 'uat' };
+    const result = await notifier.notifyRunEvent(a, 'onError', { ...ERROR_PAYLOAD, userIds: ['owner'] });
+    assert.equal(result.skipped, 'no_stage_controller');
+    assert.deepEqual(rec.bells, []);
+    assert.deepEqual(rec.mails, []);
+    assert.deepEqual(rec.rows, []);
+});
+
 test('a Nextcloud user gets the Nextcloud bell with the name, the event and a link only', async () => {
     const { notifier, rec } = env();
     await notifier.notifyRunEvent(automation({ onError: { enabled: true, channels: ['bell'], recipients: [{ type: 'user', id: 'ann' }], urgency: 'urgent' } }), 'onError', ERROR_PAYLOAD);

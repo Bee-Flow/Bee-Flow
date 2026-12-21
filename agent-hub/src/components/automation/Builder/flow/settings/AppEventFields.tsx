@@ -20,6 +20,7 @@ const LEGACY_PROVIDER_LABELS: Record<string, string> = {
     'nextcloud': 'Nextcloud',
     'support': 'Support Inbox',
     'msgraph': 'Microsoft 365 (Outlook)',
+    'sharepoint': 'SharePoint',
     'github': 'GitHub',
 };
 

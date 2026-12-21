@@ -16,7 +16,7 @@ import {
     applyDeleteNodes, applyDetachNode, applyDuplicateNode, applyPatchStep, copyExtraEdgeKeys, isTerminalStep, PORT, uniqueStepId,
     type FlowDefinition, type FlowEdge, type FlowStep,
 } from '..';
-import { allIds, childAddress, findAtAddress, findNode, inlineList, inlineSpot, isNestedAddress, leafId, updateAtAddress, withInlineList } from './nested';
+import { allIds, childAddress, findAtAddress, findNode, inlineList, inlineSpot, isFirstRead, isNestedAddress, leafId, updateAtAddress, withInlineList } from './nested';
 import { stepsReadBy } from './stepRefs';
 
 /** A plain continuation: no branch label (a `caseName` alone still names a switch branch). */
@@ -130,7 +130,7 @@ const COPY_SUFFIX = ' (copy)';
 function duplicateInline(def: FlowDefinition, address: string): { definition: FlowDefinition; address: string | null } {
     const spot = inlineSpot(def, address);
     const source = findAtAddress(def, address);
-    if (!spot || !source) return { definition: def, address: null };
+    if (!spot || !source || isFirstRead(def, address)) return { definition: def, address: null };
     const clone = JSON.parse(JSON.stringify(source)) as FlowStep;
     clone.id = uniqueStepId(source.type, allIds(def));
     clone.label = `${source.label || source.type || 'Step'}${COPY_SUFFIX}`;
@@ -195,6 +195,7 @@ export function toggleDisabled(def: FlowDefinition, address: string): FlowDefini
     const step = findAtAddress(def, address);
     if (!step) return def;
     const patch = { disabled: !isDisabled(step) };
+    if (patch.disabled && isFirstRead(def, address)) return def;
     if (!isNestedAddress(address)) return applyPatchStep(def, address, patch) as FlowDefinition;
     return updateAtAddress(def, address, (s) => ({ ...s, ...patch }));
 }

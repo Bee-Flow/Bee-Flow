@@ -12,9 +12,9 @@
  * that anybody else relies on. A production run keeps "Stop this run".
  */
 
-import type { TranslateFn } from '@/core/i18n';
+import { formatWhen, type TranslateFn } from '@/core/i18n';
 
-import { RUN_PHASE_LABELS, runPhase, type RunPhaseInput } from './mirror/runPhase';
+import { RUN_PHASE_LABELS, runPhase, type RunPhaseInput, type RunPhaseName } from './mirror/runPhase';
 
 /** GET /runs/:id `waitingOn` (server/automation/pausedRunFacts.mts). */
 export interface WaitingOn {
@@ -24,12 +24,13 @@ export interface WaitingOn {
 
 /** The run facts a pause is told from: the phase inputs plus GET /runs/:id's approval facts. */
 export interface RunPauseFacts extends RunPhaseInput {
+    awaitingStepExpiresAt?: string | null;
     canDecide?: boolean | null;
     waitingOn?: WaitingOn | null;
 }
 
 export interface RunPause {
-    kind: 'approval' | 'form';
+    kind: 'approval' | 'form' | 'wait';
     /** The server's canDecide; null when it did not say (an older server). */
     canDecide: boolean | null;
     isTest: boolean;
@@ -67,19 +68,39 @@ function formText(t: TranslateFn, step: string | null): string {
     return t(label.labelKey, label.label);
 }
 
+function savedWaitText(facts: RunPauseFacts, t: TranslateFn): string {
+    const callback = facts.status?.trim().toLowerCase() === 'awaiting_callback';
+    const when = formatWhen(facts.awaitingStepExpiresAt);
+    if (when === '—') {
+        return callback
+            ? t('run_status.awaiting_callback', 'Waiting for an external callback')
+            : t('run_status.awaiting_time', 'Waiting until the selected time');
+    }
+    return callback
+        ? t('automation_waits.expires', 'Waiting for a callback until {when}', { when })
+        : t('automation_waits.resumes', 'Scheduled to resume at {when}', { when });
+}
+
+const PAUSE_KIND: Partial<Record<RunPhaseName, RunPause['kind']>> = {
+    paused_approval: 'approval',
+    paused_form: 'form',
+    paused_wait: 'wait',
+};
+
 /** The pause a run is in, in words; null when it is not paused. `step` names the step it waits at. */
 export function runPause(facts: RunPauseFacts | null | undefined, t: TranslateFn, { step = null }: { step?: string | null } = {}): RunPause | null {
     if (!facts) return null;
     const { phase, isTest } = runPhase(facts);
-    if (phase !== 'paused_approval' && phase !== 'paused_form') return null;
-    const canDecide = typeof facts.canDecide === 'boolean' ? facts.canDecide : null;
-    const approval = phase === 'paused_approval';
+    const kind = PAUSE_KIND[phase];
+    if (!kind) return null;
+    const canDecide = kind === 'approval' && typeof facts.canDecide === 'boolean' ? facts.canDecide : null;
     return {
-        kind: approval ? 'approval' : 'form',
+        kind,
         canDecide,
         isTest,
-        text: approval ? approvalText({ canDecide, isTest, facts, step }, t) : formText(t, step),
-        hint: approval ? null : t('mobile.runs.pause.form_on_web', 'Answer this page in the web builder.'),
+        text: kind === 'wait' ? savedWaitText(facts, t)
+            : kind === 'approval' ? approvalText({ canDecide, isTest, facts, step }, t) : formText(t, step),
+        hint: kind !== 'form' ? null : t('mobile.runs.pause.form_on_web', 'Answer this page in the web builder.'),
         stopLabel: isTest
             ? t('automations.runs.discard_test_run', 'Discard this test run')
             : t('automations.run_progress_banner.stop_this_run', 'Stop this run'),

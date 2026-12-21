@@ -43,7 +43,8 @@ const FIXTURES = [
         create: async (ctx) => (await createAutomation(ctx)).id,
         routes: [
             'GET /api/automation/:id', 'PUT /api/automation/:id', 'DELETE /api/automation/:id', 'GET /api/automation/:id/runs',
-            'GET /api/automation/:id/run-start',
+            'GET /api/automation/:id/run-start', 'GET /api/automation/:id/retention-preview',
+            'GET /api/automation/:id/incident-handler', 'PUT /api/automation/:id/incident-handler',
             // The builder's form test and the form's test link: `edit` is checked before the body is read.
             'POST /api/automation/:id/form-test', 'POST /api/automation/:id/form-test/upload',
             'GET /api/automation/forms/:automationId/test-link', 'POST /api/automation/forms/:automationId/test-link',
@@ -73,6 +74,7 @@ const FIXTURES = [
             'POST /api/automation/:id/versions/:versionId/restore', 'POST /api/automation/:id/webhook',
             'DELETE /api/automation/:id/webhook/:slug', 'POST /api/automation/:id/webhook/:slug/rotate',
             'POST /api/automation/:id/webhook/:slug/test', 'GET /api/automation/:id/webhooks',
+            'POST /api/automation/:id/webhook/:slug/test-address', 'DELETE /api/automation/:id/webhook/:slug/test-address/:testId',
             'POST /api/automation/forms/:automationId/answers-table',
             'GET /api/automation/:id/steps/:stepId/rerun-plan', 'POST /api/automation/:id/caller-notice/seen',
             'POST /api/automation/:id/form-pick', 'POST /api/automation/:id/form-scenarios', 'POST /api/automation/:id/restore',
@@ -124,6 +126,7 @@ const FIXTURES = [
             'GET /api/automation/runs/:runId/form', 'POST /api/automation/runs/:runId/form',
             'GET /api/automation/runs/:runId/tables/:tableId', 'GET /api/automation/runs/:runId/tables/:tableId/csv',
             'POST /api/automation/runs/:id/approve', 'POST /api/automation/runs/:runId/approve-step',
+            'POST /api/automation/runs/:runId/callback-token', 'POST /api/automation/waits/:runId/callback',
             'POST /api/automation/runs/:runId/cancel', 'POST /api/automation/runs/:runId/golden',
             'DELETE /api/automation/runs/:runId/golden',
         ],

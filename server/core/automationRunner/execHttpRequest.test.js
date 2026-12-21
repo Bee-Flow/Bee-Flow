@@ -24,7 +24,7 @@ function mock(relPath, exports) {
     require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
 }
 
-mock('../../stores/automationStore', { getAutomation: async () => null, recordRunStep: async () => {} });
+mock('../../stores/automationStore', { getAutomation: async () => null, recordRunStep: async () => {}, updateRun: async () => false });
 mock('../../stores/configStore', {});
 mock('../../stores/notificationStore', {});
 mock('../../db', { pool: {} });
@@ -74,6 +74,195 @@ function baseState(overrides = {}) {
     return { trigger: { output: {} }, steps: {}, vars: {}, secrets: {}, loop: {}, _templateWarnings: [], ...overrides };
 }
 
+// Exercise the real retry budget and status policy together. The only API
+// responses here come from safeFetchImpl above.
+const policyStep = { id: 'api', type: 'http_request', url: 'https://api.example.test/items', acceptedStatuses: '200-299' };
+
+function requestWithRetry(settings = {}) {
+    const { makeStepDispatcher } = require('./stepDispatch');
+    const { resolveRunPolicy } = require('./runPolicy');
+    const engine = require('./engine');
+    const deps = { engine, isCancelRequested: async () => false, automationStore: require('../../stores/automationStore') };
+    const cancelSignal = new AbortController().signal;
+    const runPolicy = resolveRunPolicy({ runPolicy: { retry: { max: 1 } } });
+    const dispatch = makeStepDispatcher(deps, { run: { id: 'run' }, cancelSignal, runPolicy });
+    safeFetchCalls.length = 0;
+    return dispatch({ ...policyStep, ...settings }, { runId: 'run', runPolicy, cancelSignal }, baseState(), 'live');
+}
+
+function readGroup(joinMode = 'firstSuccess', overrides = {}) {
+    const branches = ['left', 'right'].map(id => [{
+        id, type: 'http_request', url: 'https://api.example.test/' + id, timeoutMs: 2000,
+    }]);
+    return requestWithRetry({ type: 'parallel', branches, joinMode, ...overrides });
+}
+
+test('the first accepted HTTP response stops its open sibling and leaves no pending retry', async () => {
+    const started = Promise.withResolvers();
+    let closed = false;
+    safeFetchImpl = async (url, { signal }) => {
+        if (url.endsWith('right')) {
+            await started.promise;
+            return fakeResponse({ body: 'first' });
+        }
+        started.resolve();
+        return new Promise((resolve, reject) => {
+            signal.addEventListener('abort', () => {
+                closed = true;
+                reject(signal.reason);
+            }, { once: true });
+        });
+    };
+    const { output, skippedReason } = await readGroup();
+    assert.equal(output.winner.branchIndex, 1);
+    assert.equal(output.winner.output.body, 'first');
+    assert.deepEqual(output.branches.map(b => b.status), ['skipped', 'success']);
+    assert.equal(output.branches[0].skippedReason, 'parallel_answered');
+    assert.equal(skippedReason, undefined, 'an early join is a complete result');
+    assert.equal(closed, true, 'the losing request closed before downstream work began');
+    assert.equal(safeFetchCalls.length, 2);
+});
+
+test('early joins default to 2xx, tolerate a failed read and fail when no branch qualifies', async () => {
+    safeFetchImpl = async url => fakeResponse({ status: url.endsWith('left') ? 500 : 201 });
+    const { output } = await readGroup();
+    assert.equal(output.winner.branchIndex, 1);
+    assert.deepEqual(output.branches.map(b => b.status), ['error', 'success']);
+    safeFetchImpl = async () => fakeResponse({ status: 503 });
+    await assert.rejects(readGroup(), /No parallel HTTP request/);
+    assert.equal(safeFetchCalls.length, 2, 'one attempt per source even with run retries');
+});
+
+test('all joins start reads together, collect in branch order and leave siblings running on timeout', async () => {
+    const both = Promise.withResolvers();
+    let open = 0;
+    safeFetchImpl = async url => {
+        if (++open === 2) both.resolve();
+        await both.promise;
+        if (url.endsWith('left')) throw new DOMException('timeout', 'AbortError');
+        return fakeResponse({ body: 'finished' });
+    };
+    const { output } = await readGroup('all');
+    assert.deepEqual(output.branches.map(b => b.status), ['error', 'success']);
+    assert.match(output.branches[0].error, /timed out/);
+    assert.equal(output.branches[1].output.body, 'finished');
+    assert.equal(safeFetchCalls.filter(c => c.url.endsWith('right')).length, 1);
+});
+
+test('status policy rejects 401 without a retry and allows explicit exceptions', async () => {
+    safeFetchImpl = async () => fakeResponse({ status: 401 });
+    await assert.rejects(requestWithRetry(), e => e.errorClass === 'http_status' && e.finalAttempt === 1);
+    assert.strictEqual(safeFetchCalls.length, 1);
+    for (const acceptedStatuses of [undefined, 'all', '200-299, 401']) {
+        const { output } = await requestWithRetry({ acceptedStatuses });
+        assert.strictEqual(output.status, 401);
+        assert.strictEqual(output.ok, false);
+    }
+});
+
+test('retry temporary errors on reads, never repeat a write under a new policy', async () => {
+    for (const method of ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE']) {
+        safeFetchImpl = async () => fakeResponse({ status: 503 });
+        await assert.rejects(requestWithRetry({ method }), /HTTP 503/);
+        assert.strictEqual(safeFetchCalls.length, ['GET', 'HEAD'].includes(method) ? 2 : 1);
+    }
+    safeFetchImpl = async () => { throw new Error('fetch failed'); };
+    await assert.rejects(requestWithRetry({ method: 'POST' }), /fetch failed/);
+    assert.strictEqual(safeFetchCalls.length, 1);
+});
+
+test('429 waits for Retry-After, including HTTP dates, and does not retry past the allowed wait', async () => {
+    const { retryAfterMs } = require('./httpStatus.mts');
+    assert.strictEqual(retryAfterMs('Thu, 01 Jan 1970 00:01:00 GMT', 1000), 59000);
+    safeFetchImpl = async () => safeFetchCalls.length === 1
+        ? fakeResponse({ status: 429, headers: { 'retry-after': '1' } }) : fakeResponse({});
+    const t0 = Date.now();
+    const result = await requestWithRetry();
+    assert.strictEqual(result.attempt, 2);
+    assert.ok(Date.now() - t0 >= 950);
+    safeFetchImpl = async () => fakeResponse({ status: 429, headers: { 'retry-after': '3600' } });
+    await assert.rejects(requestWithRetry(), /429/);
+    assert.strictEqual(safeFetchCalls.length, 1);
+});
+
+const page = data => fakeResponse({ headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+const nextUrl = { mode: 'nextUrl', itemsPath: 'records', nextPath: '@odata.nextLink' };
+
+test('250 records on three pages survive a temporary error on the second page with no duplicates', async () => {
+    const seen = [];
+    authState.calls.length = 0;
+    authState.impl = async () => ({ headers: { 'X-Api': 'fixture' }, maskValues: [] });
+    safeFetchImpl = async (url, opts) => {
+        assert.strictEqual(opts.headers['X-Api'], 'fixture');
+        const n = Number(new URL(url).searchParams.get('page') || 1);
+        seen.push(n);
+        if (n === 2 && seen.length === 2) return fakeResponse({ status: 503 });
+        return page({
+            records: Array.from({ length: n === 3 ? 50 : 100 }, (_, i) => ({ id: (n - 1) * 100 + i })),
+            ...(n < 3 ? { '@odata.nextLink': '?page=' + (n + 1) } : {}),
+        });
+    };
+    const { output } = await requestWithRetry({ httpPagination: nextUrl, auth: { connectionId: 'c1' } });
+    assert.deepStrictEqual(seen, [1, 2, 2, 3]);
+    assert.strictEqual(authState.calls.length, 4);
+    assert.deepStrictEqual([output.pageCount, output.itemCount, output.complete], [3, 250, true]);
+    assert.deepStrictEqual(output.data.map(r => r.id), Array.from({ length: 250 }, (_, i) => i));
+    assert.deepStrictEqual(JSON.parse(output.body), output.data);
+});
+
+test('cursor values are encoded once and numbered pages stop at the short page', async () => {
+    const cursor = { mode: 'cursor', parameter: 'after', itemsPath: 'data.values', nextPath: 'next' };
+    safeFetchImpl = async url => new URL(url).searchParams.has('after')
+        ? page({ data: { values: [2] } }) : page({ data: { values: [1] }, next: 'a+b&extra=1' });
+    assert.deepStrictEqual((await requestWithRetry({ httpPagination: cursor })).output.data, [1, 2]);
+    const query = new URL(safeFetchCalls[1].url).searchParams;
+    assert.deepStrictEqual([...query], [['after', 'a+b&extra=1']]);
+    safeFetchImpl = async url => page(new URL(url).searchParams.get('offset') === '0' ? [1, 2] : [3]);
+    const httpPagination = { mode: 'page', parameter: 'offset', start: 0, increment: 2, pageSize: 2 };
+    assert.deepStrictEqual((await requestWithRetry({ httpPagination })).output.data, [1, 2, 3]);
+    assert.deepStrictEqual(safeFetchCalls.map(c => new URL(c.url).searchParams.get('offset')), ['0', '2']);
+});
+
+test('a continuation or redirect cannot take headers to a new origin', async () => {
+    for (const next of ['http://api.example.test/page', 'https://api.example.test:81/', '//different.test/']) {
+        for (const response of [page({ records: [], '@odata.nextLink': next }), fakeResponse({ status: 302, headers: { location: next } })]) {
+            safeFetchImpl = async () => response;
+            await assert.rejects(requestWithRetry({ httpPagination: nextUrl }), /origin/);
+            assert.strictEqual(safeFetchCalls.length, 1);
+        }
+    }
+});
+
+test('a repeated continuation, a cap and a missing list fail closed', async () => {
+    safeFetchImpl = async () => page({ records: [1], '@odata.nextLink': '?after=2' });
+    await assert.rejects(requestWithRetry({ httpPagination: nextUrl }), /repeated/);
+    assert.strictEqual(safeFetchCalls.length, 2);
+    await assert.rejects(requestWithRetry({ httpPagination: { ...nextUrl, maxPages: 1 } }), /incomplete/);
+    assert.strictEqual(safeFetchCalls.length, 1);
+    safeFetchImpl = async () => page({ wrong: [] });
+    await assert.rejects(requestWithRetry({ httpPagination: nextUrl }), /not a list/);
+    safeFetchImpl = async () => page({ records: Array(10001).fill(1) });
+    await assert.rejects(requestWithRetry({ httpPagination: nextUrl }), /records/);
+    safeFetchImpl = async () => page({ records: ['a'.repeat(540_000)], '@odata.nextLink': '?next=2' });
+    await assert.rejects(requestWithRetry({ httpPagination: nextUrl }), /combined response/);
+});
+
+test('activation and execution reject invalid settings before sending requests', async () => {
+    const { validateDefinition } = require('../../automation/validate');
+    for (const settings of [
+        { acceptedStatuses: '299-200' }, { acceptedStatuses: '200,not-a-code' },
+        { method: 'POST', sendWaitCallback: true, acceptedStatuses: '200-299,409' },
+        { httpPagination: { ...nextUrl, maxPages: 101 } }, { httpPagination: { mode: 'cursor' } },
+        ...[{ method: 'POST' }, { parseResponse: 'never' }, { askOnce: true }, { blockPrivateTargets: false }]
+            .map(extra => ({ ...extra, httpPagination: nextUrl })),
+    ]) {
+        const def = { trigger: { id: 'start', kind: 'manual' }, steps: [{ ...policyStep, ...settings }], edges: [{ from: 'start', to: 'api' }] };
+        assert.ok(validateDefinition(def).errors.some(e => ['http_request.acceptedStatuses', 'http_request.httpPagination'].includes(e.code)));
+        await assert.rejects(requestWithRetry(settings), e => e.errorClass === 'http_settings');
+        assert.strictEqual(safeFetchCalls.length, 0);
+    }
+});
+
 test('GET: happy path returns status/ok/headers/body', async () => {
     safeFetchCalls.length = 0;
     safeFetchImpl = async () => fakeResponse({ status: 200, headers: { 'content-type': 'application/json' }, body: '{"ok":true}' });
@@ -103,6 +292,20 @@ test('url, headers, and body are all template-interpolated against runState', as
     assert.strictEqual(safeFetchCalls[0].url, 'https://api.example.com/users/42');
     assert.strictEqual(safeFetchCalls[0].opts.headers.Authorization, 'Bearer tok_abc');
     assert.strictEqual(safeFetchCalls[0].opts.body, '{"name":"Ada"}');
+});
+
+test('a reusable API block keeps an id in one URL segment and rejects dangerous missing ids before fetching', async () => {
+    safeFetchCalls.length = 0;
+    safeFetchImpl = async () => fakeResponse({});
+    const step = { ...policyStep, method: 'DELETE', url: policyStep.url + '/{{trigger.output.id}}', encodeUrlValues: true };
+    const call = (id, opts) => execHttpRequest({ ...step, ...opts }, {}, baseState({ trigger: { output: { id } } }), 'live');
+    for (const id of [null, undefined, ' ', '', '.', '..']) await assert.rejects(call(id), /mapped URL value/);
+    await assert.rejects(call('item', { encodeUrlValues: 'false' }), /whether to encode/);
+    assert.strictEqual(safeFetchCalls.length, 0);
+    await call('a/b?c=d #1');
+    assert.strictEqual(safeFetchCalls[0].url, policyStep.url + '/a%2Fb%3Fc%3Dd%20%231');
+    await call('a/b', { encodeUrlValues: undefined });
+    assert.strictEqual(safeFetchCalls[1].url, policyStep.url + '/a/b');
 });
 
 test('dry-run: a write method (POST) is SYNTHESIZED — never actually dispatched', async () => {
@@ -719,4 +922,65 @@ test('an invalid URL is classified as a URL problem, not a generic bad value', a
         assert.strictEqual(describeStepError(e, { step }).code, 'http_url_invalid');
         return true;
     });
+});
+
+test('the callback delivery credential stays private even when the recipient echoes it', async t => {
+    const { savedWait, callbackHash, DurableWaitRequired } = require('./durableWait.mts');
+    const previous = process.env.PUBLIC_BASE_URL;
+    process.env.PUBLIC_BASE_URL = 'https://bee.example.test';
+    t.after(() => {
+        if (previous == null) delete process.env.PUBLIC_BASE_URL;
+        else process.env.PUBLIC_BASE_URL = previous;
+    });
+    const destination = { id: 'apply', type: 'http_request', method: 'POST', url: 'https://api.example.test/start', sendWaitCallback: true };
+    const wait = { id: 'await', type: 'wait', waitMode: 'callback', callbackTimeoutSeconds: 120 };
+    const ctx = { tokenVault: { all: () => ({}) }, runId: 'private-test', definition: { steps: [destination, wait], edges: [{ from: 'apply', to: 'await' }] } };
+    const state = baseState();
+    const log = t.mock.method(require('./safety'), 'logEgress', async () => {});
+    const register = t.mock.method(require('../../stores/automationStore'), 'updateRun', async () => true);
+    safeFetchCalls.length = 0;
+    safeFetchImpl = async (_url, { headers }) => {
+        const value = headers['X-BeeFlow-Callback-Token'];
+        assert.deepEqual(register.mock.calls[0].arguments, [
+            ctx.runId, { callbackTokenHash: callbackHash(value) }, { status: 'running', notCancelled: true },
+        ]);
+        return fakeResponse({ status: 201, body: JSON.stringify({ echo: value }), headers: { 'x-echo': value } });
+    };
+    await execHttpRequest(destination, ctx, state, 'dry_run');
+    assert.strictEqual(register.mock.callCount(), 0);
+    register.mock.mockImplementationOnce(async () => false);
+    await assert.rejects(execHttpRequest(destination, ctx, state, 'live'), /run stopped/);
+    register.mock.resetCalls();
+    assert.strictEqual(safeFetchCalls.length, 0);
+    const receipt = await execHttpRequest(destination, ctx, state, 'live');
+    const [{ opts: { headers, redirect } }] = safeFetchCalls;
+    const token = headers['X-BeeFlow-Callback-Token'];
+    assert.equal(redirect, 'manual');
+    assert.equal(token.length, 43);
+    assert.equal(headers['X-BeeFlow-Callback-Url'], 'https://bee.example.test/api/automation/waits/private-test/callback');
+    assert.deepStrictEqual(receipt.output, { status: 201, ok: true, headers: {}, body: null });
+    await assert.rejects(savedWait(wait, ctx, 'live'), error => error instanceof DurableWaitRequired && error.tokenHash === callbackHash(token));
+    safeFetchImpl = async () => fakeResponse({ status: 409, body: '{}' });
+    await assert.rejects(execHttpRequest({ ...destination, acceptedStatuses: '200-299' }, ctx, state, 'live'), { errorClass: 'http_status' });
+    safeFetchImpl = async () => { throw new Error('Echo ' + token); };
+    await assert.rejects(execHttpRequest(destination, ctx, state, 'live'), error => !error.message.includes(token));
+    assert.ok(!JSON.stringify([ctx, state, receipt, log.mock.calls.map(c => c.arguments)]).includes(token));
+    await assert.rejects(execHttpRequest({ ...destination, url: 'http://api.example.test' }, ctx, state, 'live'), /fixed HTTPS/);
+    await assert.rejects(execHttpRequest({ ...destination, url: 'https://api.example.test/{{trigger.output.path}}' }, ctx, state, 'live'), /fixed HTTPS/);
+});
+
+test('revoking stage access after the first page blocks the next call before loading its credential', async () => {
+    safeFetchCalls.length = 0;
+    authState.calls.length = 0;
+    authState.impl = async () => ({ headers: { 'X-Api': 'fixture' }, maskValues: [] });
+    let enabled = true;
+    safeFetchImpl = async () => {
+        enabled = false;
+        return page({ records: [1], '@odata.nextLink': '?page=2' });
+    };
+    const step = { ...policyStep, httpPagination: nextUrl, auth: { connectionId: 'shared' } };
+    const ctx = { userId: 'stage-principal:test', stageDispatch: async (action, id) => enabled && action === 'http_request' && id === 'shared' };
+    await assert.rejects(execHttpRequest(step, ctx, baseState(), 'live'), { errorClass: 'stage_identity_scope', retryable: false });
+    assert.equal(safeFetchCalls.length, 1);
+    assert.equal(authState.calls.length, 1);
 });

@@ -26,7 +26,8 @@ const assert = require('node:assert');
 // The real modules over a recording pool, so nothing opens a connection.
 require('../../testUtils/routeHarness').recordDb();
 
-const { execParallel, buildLinearEdges, LOOP_ROOT_ID, PARALLEL_ROOT_ID } = require('./engine');
+const { execParallel, execSet, runDag, buildLinearEdges, LOOP_ROOT_ID, PARALLEL_ROOT_ID } = require('./engine');
+const { stepInputsSynthetic } = require('./shared');
 
 function state() {
     return { trigger: { output: {} }, steps: {}, vars: {}, secrets: {}, loop: {}, _templateWarnings: [] };
@@ -65,6 +66,78 @@ test('every branch dispatches its steps (they used to all run empty and report s
     assert.deepStrictEqual(output.branches[1].output, { ranId: 'b1s1' });
 });
 
+test('an unsafe first-response group never even starts the eligible branch', async () => {
+    const { ran, dispatch } = makeDispatcher();
+    const read = { type: 'http_request', id: 'read', method: 'GET' };
+    for (const second of [[note('write')], [{ ...read, method: 'POST' }], [], [read, note('late')]]) {
+        const step = { type: 'parallel', joinMode: 'firstSuccess', branches: [[read], second] };
+        await assert.rejects(execParallel(step, {}, state(), 'live', dispatch), /one active HTTP GET/);
+    }
+    assert.deepEqual(ran, []);
+});
+
+test('a missed action stays visible in a recorded branch, even after its next step succeeds', async () => {
+    const group = {
+        id: 'group', type: 'parallel', joinMode: 'all', failOnAnyBranchError: true,
+        branches: [
+            [{ id: 'miss', type: 'set', arrayRef: 'trigger.output.absent' }, { id: 'after', type: 'set', fields: { n: 1 } }],
+            [{ id: 'valid', type: 'set', fields: { skippedReason: 'arrayref_unresolved', n: 2 } }],
+        ],
+    };
+    const result = await execParallel(group, {}, state(), 'live', execSet);
+    assert.strictEqual(result.skippedReason, 'arrayref_unresolved');
+    assert.deepStrictEqual(result.output.branches, [
+        { branchIndex: 0, output: { n: 1 }, status: 'skipped', skippedReason: 'arrayref_unresolved' },
+        { branchIndex: 1, output: { n: 2, skippedReason: 'arrayref_unresolved' }, status: 'success' },
+    ]);
+});
+
+test('an entirely disabled branch is skipped without marking an otherwise complete group as missed', async () => {
+    const group = { type: 'parallel', joinMode: 'all', branches: [[note('a')], [note('b'), note('real')]] };
+    const dispatch = async step => step.id === 'real' ? { output: 1 } : { output: null, skippedReason: 'disabled' };
+    const result = await execParallel(group, {}, state(), 'live', dispatch);
+    assert.deepStrictEqual(result.output.branches.map(b => b.status), ['skipped', 'success']);
+    assert.strictEqual(result.output.branches[0].skippedReason, 'disabled');
+    assert.strictEqual(result.skippedReason, undefined);
+});
+
+test('a downstream read recognises data simulated inside a parallel branch', async () => {
+    const group = { id: 'group', type: 'parallel', joinMode: 'all', branches: [[note('sample')], [note('other')]] };
+    const read = { id: 'read', type: 'integration_action', inputs: { id: { kind: 'ref', path: 'steps.group.output.branches[0].output.id' } } };
+    const flow = { trigger: { id: 'start' }, steps: [group, read], edges: [{ from: 'start', to: 'group' }, { from: 'group', to: 'read' }] };
+    const dispatch = async (step, ctx, current, mode) => {
+        if (step === group) return execParallel(step, ctx, current, mode, dispatch);
+        if (step === read) return { output: { simulated: stepInputsSynthetic(step, current, ctx) } };
+        return { output: { id: step.id }, dryRunSynthesised: step.id === 'sample' };
+    };
+    for (const mode of ['dry_run', 'live']) {
+        const { lastOutput } = await runDag(flow, {}, state(), mode, dispatch, { recordSteps: false });
+        assert.deepStrictEqual(lastOutput, { simulated: mode === 'dry_run' });
+    }
+});
+
+test('a dry-run placeholder cannot win or cancel a first-response group', async () => {
+    const group = {
+        type: 'parallel', joinMode: 'firstSuccess',
+        branches: ['sample', 'actual'].map(id => [{ id, type: 'http_request', method: 'GET' }]),
+    };
+    const placeholder = { output: { status: 200 }, dryRunSynthesised: true, dryRunFallback: 'no_recording' };
+    const result = await execParallel(group, {}, state(), 'dry_run', async (step, ctx) => {
+        if (step.id === 'sample') return placeholder;
+        await new Promise(resolve => setImmediate(resolve));
+        if (ctx.parallelRead.aborted) return { skippedReason: 'parallel_answered', output: null };
+        return { output: { status: 201 } };
+    });
+    assert.strictEqual(result.output.winner.branchIndex, 1);
+    assert.strictEqual(result.output.branches[0].status, 'skipped');
+    assert.strictEqual(result.dryRunSynthesised, true, 'the branch list still includes simulated data');
+    assert.strictEqual(result.skippedReason, undefined);
+    const unknown = await execParallel(group, {}, state(), 'dry_run', async () => placeholder);
+    assert.strictEqual(unknown.output.winner, null);
+    assert.strictEqual(unknown.dryRunSynthesised, true);
+    assert.strictEqual(unknown.skippedReason, 'synthetic_input');
+});
+
 test('an empty branch list is still a no-op success', async () => {
     const { ran, dispatch } = makeDispatcher();
     const { output } = await execParallel({ id: 'par', type: 'parallel', branches: [] }, {}, state(), 'live', dispatch);
@@ -82,6 +155,8 @@ test('a failing branch is reported per-branch, and failOnAnyBranchError still th
     assert.strictEqual(output.branches[0].status, 'success');
     assert.strictEqual(output.branches[1].status, 'error');
     assert.match(output.branches[1].error, /branch blew up/);
+    assert.equal('errorStack' in output.branches[1], false);
+    assert.equal('errorCause' in output.branches[1], false);
 
     await assert.rejects(
         () => execParallel({ ...step, failOnAnyBranchError: true }, {}, state(), 'live', boom),

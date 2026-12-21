@@ -1,5 +1,5 @@
 /**
- * A plan run that waited for its owner's decision, followed to its end.
+ * A paused plan run, followed to its end.
  *
  * A plan run that reaches an approval step closes in Cowork as 'waiting' (./planRun.mts): the item's schedule moves
  * on, and the decision is made under Approvals. The engine then continues the journey in a new leg, on the plan as
@@ -16,6 +16,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { isDurableWait } from '../automationModel/durableWait.mts';
 import type { Definition } from './plan/planTypes.mts';
 import { planViewOf } from './plan/planView.mts';
 import { toolLookups } from './plan/planLookups.mts';
@@ -34,7 +35,7 @@ const log = nodeRequire('../../telemetry/log.js') as { info: (m: string) => void
 interface Leg { id?: string; status?: string | null; error?: string | null; errorClass?: string | null; summary?: string | null }
 interface PlanOfRun { runId: string; userId: string; title: string | null; scheduleId: string; definition: unknown }
 interface WaitingRun { id: string; automationRunId: string; startedAt: string }
-interface StepRow { status?: string; output?: unknown }
+interface StepRow { stepType?: string; status?: string; output?: unknown }
 
 export interface FollowUpDeps {
     getPlanOfAutomationRun: (automationRunId: string) => Promise<PlanOfRun | null>;
@@ -87,12 +88,12 @@ interface End { status: 'success' | 'error' | 'incomplete' | 'stopped'; result: 
 /** How a journey ended, in the words its Cowork run keeps; null while it is not over. */
 function endOf(leg: Leg): End | null {
     const status = leg.status ?? '';
-    if (!status || NOT_OVER.has(status)) return null;
+    if (!status || NOT_OVER.has(status) || isDurableWait(status)) return null;
     if (status === 'success') return { status: 'success', result: null, error: null };
     // Its owner's own choice is no failure: not sent, or the run stopped.
     if (leg.errorClass === 'ApprovalRejected') return { status: STOPPED_STATUS, result: null, error: 'Not sent: you decided so.', outcome: { kind: 'rejected' } };
     if (status === 'cancelled') return { status: STOPPED_STATUS, result: null, error: 'You stopped this run.', outcome: { kind: 'stopped' } };
-    return { status: 'error', result: null, error: text(leg.error) ?? `The plan ended as "${status}" after your decision.` };
+    return { status: 'error', result: null, error: text(leg.error) ?? `The plan ended as "${status}".` };
 }
 
 /**
@@ -141,13 +142,12 @@ async function tellOwner(plan: PlanOfRun, end: End, deps: FollowUpDeps): Promise
     }
 }
 
-/** What the journey produced: the text of its last step that gave one (a result step's message), else null. */
-async function producedBy(journeyId: string, deps: FollowUpDeps): Promise<string | null> {
-    const done = (await deps.getRunStepsForChain(journeyId)).filter((r) => r.status === 'success' && r.output !== null && r.output !== undefined);
-    const last = done.at(-1);
-    if (!last) return null;
-    const textOf = resultTextOf({ lastOutput: last.output, summary: null });
-    return textOf === 'Done.' ? null : textOf;
+/** Wait receipts describe the pause, not the result. Only credit a decision that was recorded. */
+async function producedBy(journeyId: string, deps: FollowUpDeps): Promise<string> {
+    const done = (await deps.getRunStepsForChain(journeyId)).filter((r) => r.status === 'success' && r.stepType !== 'wait');
+    const last = done.findLast((r) => r.output != null);
+    const textOf = resultTextOf({ lastOutput: last?.output, summary: null });
+    return textOf === 'Done.' && done.some(r => r.stepType === 'approval') ? 'Done, after your decision.' : textOf;
 }
 
 /** Close the Cowork run of one journey that ended with `leg`'s status; answers whether a waiting run was closed. */
@@ -159,14 +159,14 @@ export async function closeJourney(journeyId: string, leg: Leg, deps: FollowUpDe
     if (!plan) return false;
     // The run's result is what it produced, not the engine's list of its steps.
     const really = await judged(ended, plan, journeyId, deps);
-    const end = really.status === 'success' ? { ...really, result: (await producedBy(journeyId, deps)) ?? 'Done, after your decision.' } : really;
+    const end = really.status === 'success' ? { ...really, result: await producedBy(journeyId, deps) } : really;
     if (!(await deps.closeWaitingRun(plan.runId, end))) return false;
     await tellOwner(plan, end, deps);
-    // It ended now, after its owner's decision: the items that start after this one hear it (./runEnded.mts).
+    // Only the final leg starts items that depend on this one (./runEnded.mts).
     runEnded({ id: plan.scheduleId, userId: plan.userId, title: plan.title }, plan.runId);
     // The decisions count towards trust per step and recipient (./planTrust.mts); a count that fails costs nothing else.
     if (deps.recordDecisions) await deps.recordDecisions(plan, journeyId).catch((e: Error) => log.warn(`[Cowork] the decisions of plan run ${plan.runId} were not counted: ${e.message}`));
-    log.info(`[Cowork] plan run ${plan.runId} closed as ${end.status} after its decision`);
+    log.info(`[Cowork] plan run ${plan.runId} closed as ${end.status} after resuming`);
     return true;
 }
 

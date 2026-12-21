@@ -32,7 +32,11 @@ let planImpl = null;
 
 mock(path.join(SERVER, 'stores/automationStore'), {
     getAutomation: async (id) => AUTOMATIONS[id] || null,
-    getRunSteps: async () => [{ stepId: 's1', status: 'success' }],
+    getRunSteps: async () => [
+        { stepId: 's1', attempts: 1, status: 'error' },
+        { stepId: 's1', attempts: 2, status: 'success', output: { delivered: true } },
+        { stepId: 'other/s1', attempts: 3, status: 'error' },
+    ],
     listSharesForAutomation: async () => [],
 });
 mock(path.join(SERVER, 'core/automationRunner'), {
@@ -71,14 +75,17 @@ test('POST forwards the seed options and puts the plan beside the run, not in it
     calls.partial.length = 0;
     partialImpl = () => ({ id: 'run-1', status: 'success', rerunPlan: PLAN });
     const res = makeRes();
-    await stepRunHandler(postReq({ mode: 'only', seedRunId: 'r1', allowLiveUpstream: true, confirmSideEffects: true }), res);
+    await stepRunHandler(postReq({ mode: 'only', seedRunId: 'r1', allowLiveUpstream: true, confirmSideEffects: true, planToken: 'current', layerKey: 'chosen' }), res);
     assert.strictEqual(res.statusCode, 200);
     assert.deepStrictEqual(calls.partial[0].seedRunId, 'r1');
     assert.strictEqual(calls.partial[0].allowLiveUpstream, true);
     assert.strictEqual(calls.partial[0].confirmSideEffects, true);
     assert.deepStrictEqual(res.body.run, { id: 'run-1', status: 'success' });
     assert.deepStrictEqual(res.body.rerunPlan, PLAN);
-    assert.strictEqual(res.body.stepRecord.stepId, 's1');
+    assert.strictEqual(calls.partial[0].planToken, 'current');
+    assert.strictEqual(calls.partial[0].layerKey, 'chosen');
+    assert.deepStrictEqual(res.body.stepRecord, { stepId: 's1', attempts: 2, status: 'success', output: { delivered: true } });
+    assert.deepStrictEqual(res.body.steps.map(s => s.status), ['error', 'success', 'error']);
 });
 
 test('POST without a seed run passes nothing on and answers the old shape', async () => {
@@ -109,10 +116,11 @@ test('GET rerun-plan answers the plan and executes nothing', async () => {
     calls.plan.length = 0; calls.partial.length = 0;
     planImpl = () => PLAN;
     const res = makeRes();
-    await planHandler(getReq({ seedRunId: 'r1', mode: 'from' }), res);
+    await planHandler(getReq({ seedRunId: 'r1', mode: 'from', layerKey: 'chosen' }), res);
     assert.deepStrictEqual(res.body, { rerunPlan: PLAN });
     assert.strictEqual(calls.plan[0].seedRunId, 'r1');
     assert.strictEqual(calls.plan[0].mode, 'from');
+    assert.strictEqual(calls.plan[0].layerKey, 'chosen');
     assert.strictEqual(calls.plan[0].startedByUserId, 'user1');
     assert.strictEqual(calls.partial.length, 0);
 });

@@ -8,25 +8,12 @@ const { HttpError } = require('../../shared/httpErrors');
 const { initDB, run, getOne, getAll } = require('./core');
 const { rowToAutomation } = require('./rowMappers');
 const { bestEffort } = require('../../utils/bestEffort');
-const { encryptValue, decryptValue } = require('../configEncryption');
+const { hashWebhookToken, authModeOf, newSealedSecret, seal, openSecret } = require('./webhookCredentials');
+const { getWebhookTest, admitWebhookTest } = require('./webhookTests');
 const { automationWebhookLimits } = require('./webhookPolicy.mts');
-
-/**
- * The form a header token is stored as: its sha256 (hex). The same as
- * usecases/automation/webhookSignature.js hashWebhookToken, which the inbound
- * check compares with (webhooks.secret.test.js holds the two together).
- * @param {string} token
- */
-const hashWebhookToken = (token) => crypto.createHash('sha256').update(token, 'utf8').digest('hex');
 
 /** The two ways a caller proves itself; 'hmac' is the default. */
 const WEBHOOK_AUTH_MODES = Object.freeze(['hmac', 'header_token']);
-/**
- * @param {unknown} mode
- * @returns {'hmac' | 'header_token'}
- */
-const authModeOf = (mode) => (mode === 'header_token' ? 'header_token' : 'hmac');
-
 // ── Webhooks ──────────────────────────────────────────
 //
 // THE SECRET is stored sealed (stores/configEncryption.js), under the
@@ -48,36 +35,8 @@ const authModeOf = (mode) => (mode === 'header_token' ? 'header_token' : 'hmac')
 // sha256 of the token, sealed the same way; the token itself is returned once,
 // as `secret`, and never stored. Rotation works the same for both modes.
 
-/**
- * A new secret, sealed for the automation's organisation: the signing secret
- * itself, or for a header token its sha256.
- * @param {string | null | undefined} orgId
- * @param {'hmac' | 'header_token'} authMode
- */
-function newSealedSecret(orgId, authMode) {
-    const secret = crypto.randomBytes(32).toString('hex');
-    return { secret, sealed: seal(authMode === 'header_token' ? hashWebhookToken(secret) : secret, orgId) };
-}
-
-/**
- * @param {string} secret
- * @param {string | null | undefined} orgId
- */
-const seal = (secret, orgId) => String(/** @type {(plain: string, orgId: string | null) => string} */ (encryptValue)(secret, orgId || null));
-
 /** @param {unknown} v  a timestamp column */
 const iso = (v) => (v instanceof Date ? v.toISOString() : (typeof v === 'string' ? v : null));
-
-/**
- * A stored secret in clear; null when it cannot be read.
- * @param {unknown} stored
- * @returns {string | null}
- */
-function openSecret(stored) {
-    if (typeof stored !== 'string' || !stored) return null;
-    const plain = decryptValue(stored);
-    return typeof plain === 'string' && plain ? plain : null;
-}
 
 /**
  * A new webhook. `secret` in the answer is what the caller needs, shown once:
@@ -112,6 +71,7 @@ async function createWebhook(automationId, triggerStepId = null, { authMode = 'h
  */
 async function getWebhook(id) {
     await initDB();
+    if (id.startsWith('test_')) return getWebhookTest(id);
     const r = await getOne('SELECT *, (prev_valid_until > NOW()) AS prev_live FROM automation_webhooks WHERE id = $1', [id]);
     if (!r) return null;
     const authMode = authModeOf(r.auth_mode);
@@ -130,18 +90,24 @@ async function getWebhook(id) {
  * The webhooks of an automation, for its owner: never a secret.
  * `previousValidUntil` is set while the secret from before the last rotation still verifies.
  * @param {string} automationId
+ * @param {string | null} [revision] Only editors need to see an outstanding test address.
  */
-async function getWebhooksForAutomation(automationId) {
+async function getWebhooksForAutomation(automationId, revision = null) {
     await initDB();
     const rows = await getAll(
-        `SELECT id, automation_id, allow_methods, last_seen_at, created_at, trigger_step_id, auth_mode,
-                CASE WHEN prev_secret IS NOT NULL AND prev_valid_until > NOW() THEN prev_valid_until END AS prev_valid_until
-           FROM automation_webhooks WHERE automation_id = $1 ORDER BY created_at DESC, id DESC`,
-        [automationId],
+        `SELECT w.id, w.automation_id, allow_methods, last_seen_at, created_at, trigger_step_id, auth_mode,
+                CASE WHEN prev_secret IS NOT NULL AND prev_valid_until > NOW() THEN prev_valid_until END AS prev_valid_until,
+                t.id AS test_id, t.expires_at AS test_expires_at
+           FROM automation_webhooks w LEFT JOIN automation_webhook_tests t
+             ON w.id = t.webhook_id AND t.draft_revision = $2 AND t.expires_at > NOW()
+            AND t.parent_fingerprint = encode(sha256(convert_to(w.secret, 'UTF8')), 'hex')
+          WHERE automation_id = $1 ORDER BY created_at DESC, w.id DESC`,
+        [automationId, revision],
     );
     return rows.map(r => ({
         id: r.id, automationId: r.automation_id, allowMethods: r.allow_methods, lastSeenAt: r.last_seen_at, createdAt: r.created_at,
         triggerStepId: r.trigger_step_id ?? null, previousValidUntil: iso(r.prev_valid_until), authMode: authModeOf(r.auth_mode),
+        ...(r.test_id ? { testAddress: { id: r.test_id, expiresAt: iso(r.test_expires_at) } } : {}),
     }));
 }
 
@@ -155,7 +121,8 @@ async function getWebhooksForAutomation(automationId) {
  * @param {import('../../usecases/automation/webhookReceive.mts').WebhookAdmission} admission
  */
 async function admitWebhook(db, args, admission) {
-    if (args.triggerKind !== 'webhook' || args.isTest || args.formLease || args.handoff) return false;
+    if (args.triggerKind !== 'webhook' || args.formLease || args.handoff) return false;
+    if (!!args.isTest !== !!admission.testAddress) return false;
     if (admission.triggerStepId && args.rootStepId !== admission.triggerStepId) return false;
     const { rows } = await db.query(
         `SELECT secret, prev_secret, prev_valid_until > clock_timestamp() AS prev_live
@@ -165,6 +132,7 @@ async function admitWebhook(db, args, admission) {
         [admission.id, args.automationId, admission.mode, admission.triggerStepId]);
     const row = rows[0];
     if (!row) return false;
+    if (admission.testAddress) return admitWebhookTest(db, args, admission, row.secret);
     const keys = [openSecret(row.secret), row.prev_live ? openSecret(row.prev_secret) : null];
     if (!keys.some(key => key && hashWebhookToken(key) === admission.credentialHash)) return false;
     if (admission.nonce) await claimWebhookNonce(db, admission.nonce, admission.retain);
@@ -261,7 +229,8 @@ async function pruneWebhookNonces() {
     await initDB();
     const days = retainedNonceDays();
     const { rowCount } = await run(
-        `DELETE FROM automation_webhook_seen_nonces
+        `WITH expired_tests AS (DELETE FROM automation_webhook_tests WHERE expires_at <= NOW())
+         DELETE FROM automation_webhook_seen_nonces
           WHERE seen_at < NOW() - INTERVAL '24 hours'
             AND (nonce NOT LIKE 'keep:%' OR ($1::int > 0 AND seen_at < NOW() - ($1::int * INTERVAL '1 day')))`,
         [days]);

@@ -17,6 +17,7 @@ const INTEGRATION_PROVIDER: Record<string, string> = {
     'ms-calendar':      'microsoft',
     'ms-contacts':      'microsoft',
     onedrive:           'microsoft',
+    sharepoint:         'microsoft',
     nextcloud:          'nextcloud',
     'nextcloud-calendar':      'nextcloud',
     'nextcloud-contacts':      'nextcloud',

@@ -44,7 +44,7 @@ const TEMPLATES = templateDefinitions(fs.readFileSync(TEMPLATES_JS, 'utf8'), req
 /** Every kind the web scaffolds, the triggers, and a few that are not placeable. */
 const KINDS = [
     'integration_action', 'ai_step', 'data_extraction', 'condition', 'tokenize', 'untokenize', 'guard', 'loop',
-    'notification', 'http_request', 'generate_document', 'slide', 'presentation', 'fill_document', 'form_page',
+    'notification', 'http_request', 'webhook_response', 'generate_document', 'slide', 'presentation', 'fill_document', 'form_page',
     'code', 'set', 'parse_json', 'datetime', 'wait', 'approval', 'stop_error', 'return_to_app', 'datatable',
     'knowledge_write', 'switch', 'filter', 'limit', 'dedupe', 'aggregate', 'summarize', 'flatten', 'call_layer', 'call_block',
     'layer_output', 'note', 'parallel', 'mystery',

@@ -163,9 +163,59 @@ export function WebhookRow({ row, ctl }: RowProps) {
             )}
             {secret && <WebhookSecretBox rowId={row.id} secret={secret} revealed={!!revealed} headerToken={headerToken} ctl={ctl} />}
             <WebhookSample id={row.id} disabled={ctl.disabled} />
+            <WebhookTestAddress row={row} ctl={ctl} />
             {row.deliveries && <WebhookDeliveries deliveries={row.deliveries} />}
         </li>
     );
+}
+
+function WebhookTestAddress({ row, ctl }: RowProps) {
+    const { t } = useTranslation();
+    const editor = useContext(WebhookActions);
+    if (!editor?.canEdit) return null;
+    const hint = t('automation_webhooks.title', 'Test with a real request');
+    const address = row.testAddress;
+    return <details className="rounded-lg border border-[var(--border-default)]">
+        <summary className="cursor-pointer select-none p-2.5 font-medium text-[var(--text-primary)]">{hint}</summary>
+        <div className="flex flex-col gap-2 px-2.5 pb-2.5">
+            <p>{t('automation_webhooks.help', 'Check the sender against a separate test address. One valid delivery in ten minutes runs the saved draft. Reads can use real data. Writes are simulated.')}</p>
+            <p>{t('automation_webhook_log.sample.privacy', 'Saved in test history. Use fictitious data and leave out secrets.')}</p>
+            {address ? <TemporaryAddress row={row} address={address} ctl={ctl} /> :
+                <button type="button" className={`${ROW_ACTION} self-start border border-[var(--border-default)] text-[var(--text-primary)]`}
+                    onClick={() => ctl.startTest(row)} disabled={ctl.disabled || editor.blocked}>
+                    {t('automation_webhooks.issue', 'Create test address')}
+                </button>}
+        </div>
+    </details>;
+}
+
+function TemporaryAddress({ row, ctl, address }: RowProps & { address: NonNullable<WebhookRowData['testAddress']> }) {
+    const { t } = useTranslation();
+    const credential = ctl.revealedSecrets[address.id];
+    const headerToken = isHeaderToken(row);
+    const copied = t('automations.settings.webhook_copied', 'Copied');
+    const curl = () => ctl.copyCurl({ ...address, authMode: row.authMode });
+    return <>
+        <p role="status" className="font-medium text-[var(--text-primary)]">{t('automation_webhooks.waiting', 'Ready for one request until {time}. Refresh to see the result under Recent deliveries.', { time: new Date(address.expiresAt).toLocaleTimeString() })}</p>
+        <p>{t('automation_webhooks.inactive', 'This address expires if the saved draft changes or the webhook secret is renewed.')}</p>
+        <code dir="ltr" className="break-all select-all rounded-md bg-[var(--bg-secondary)] p-2 text-[var(--text-primary)]">{address.url}</code>
+        <div className="flex flex-wrap gap-1">
+            <button type="button" className={ROW_ACTION} onClick={() => ctl.copyUrl(address)}>
+                {ctl.copied === address.id ? copied : t('automation_webhooks.copyUrl', 'Copy test URL')}
+            </button>
+            {credential && <button type="button" className={ROW_ACTION} onClick={curl}>
+                {ctl.copied === `curl-${address.id}` ? copied : t('automation_webhooks.curl', 'Copy test as cURL')}
+            </button>}
+        </div>
+        {credential ? <>
+            <p>{headerToken ? t('automation_webhooks.token', 'Send this temporary token in the Authorization header as a Bearer token.')
+                : t('automation_webhooks.signed', 'Sign the test request with this temporary secret.')}</p>
+            <WebhookSecretBox rowId={address.id} secret={credential} revealed={!!ctl.visibleSecretIds[address.id]} headerToken={headerToken} ctl={ctl} />
+        </> : <p>{t('automation_webhooks.once', 'The test credential is shown only when the address is created. Revoke this address to request a new credential.')}</p>}
+        <button type="button" disabled={ctl.disabled} onClick={() => ctl.stopTest(row)} className={`${ROW_ACTION} self-start text-[var(--error)]`}>
+            {t('automation_webhooks.stop', 'Revoke test address')}
+        </button>
+    </>;
 }
 
 /** The secret (or header token) of a webhook while it is still in memory: right after Create or Renew. */

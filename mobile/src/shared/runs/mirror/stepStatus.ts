@@ -38,6 +38,7 @@ export const SKIP_REASONS: Readonly<Record<string, SkipGroup>> = Object.freeze({
     // execution.js — the two "this step is not meant to run" cases.
     disabled: 'configured',
     note: 'configured',
+    parallel_answered: 'configured', // another branch supplied the requested first result
     // execCollections.js / execFlow.js — a bound list that did not resolve,
     // or a field no item carries.
     arrayref_unresolved: 'no_work',

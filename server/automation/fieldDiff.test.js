@@ -129,6 +129,26 @@ test('reordering steps[] alone is "Steps reordered" (works the same), not layout
     assert.strictEqual(d.text, 'Steps reordered');
 });
 
+test('ordered loop and parallel bodies report moves, including across branches', () => {
+    const first = { id: 'a', type: 'set' };
+    const last = { id: 'b', type: 'set' };
+    const prev = { steps: [
+        { id: 'l', type: 'loop', label: 'Items', body: [first, last] },
+        { id: 'p', type: 'parallel', label: 'Tasks', branches: [[{ id: 'c', type: 'set' }], [{ id: 'd', type: 'set' }]] },
+    ] };
+    const next = clone(prev);
+    next.steps[0].body.reverse();
+    next.steps[1].branches.reverse();
+    const d = describeVersion(prev, next);
+    assert.strictEqual(d.layoutOnly, false);
+    assert.deepStrictEqual(d.changes.map(c => [c.stepId, c.change, c.before, c.after]), [
+        ['b', 'moved', 'Items · step 2', 'Items · step 1'],
+        ['a', 'moved', 'Items · step 1', 'Items · step 2'],
+        ['d', 'moved', 'Tasks · branch 2 · step 1', 'Tasks · branch 1 · step 1'],
+        ['c', 'moved', 'Tasks · branch 1 · step 1', 'Tasks · branch 2 · step 1'],
+    ]);
+});
+
 test('the trigger: a new schedule is trigger_changed with the cron readable', () => {
     const prev = clone(BASE);
     prev.trigger = { id: 'trg', type: 'trigger', kind: 'schedule', schedule: { cron: '0 7 * * 1-5', tz: 'Europe/Amsterdam' } };

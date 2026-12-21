@@ -125,6 +125,17 @@ export function identityOf(e: FlowEdge): EdgeIdentity {
     return out;
 }
 
+/* A labelled Done port still wires an unlabelled edge. */
+function doneLane(edges: FlowEdge[]): Lane {
+    return {
+        handle: null,
+        identity: {},
+        text: { key: 'automations.canvas.loop_port_done', fallback: 'Done' },
+        tone: 'then',
+        edges,
+    };
+}
+
 /** The error path as a lane — the loop port's own words, `automations.canvas.loop_port_on_error`. */
 export function errorLane(edges: FlowEdge[]): Lane {
     return {
@@ -145,4 +156,11 @@ export function pathLanes(edges: FlowEdge[]): Lane[] {
         tone: 'path' as const,
         edges: [e],
     }));
+}
+
+/** Recovery groups expose both choices even before the first edge is wired. */
+export function orderedLanes({ main, lanes, error }: Outgoing, group: boolean): Lane[] {
+    const success = group && main.length <= 1 ? [doneLane(main)] : pathLanes(main);
+    const recovery = group || error.length ? [errorLane(error)] : [];
+    return [...lanes, ...success, ...recovery];
 }

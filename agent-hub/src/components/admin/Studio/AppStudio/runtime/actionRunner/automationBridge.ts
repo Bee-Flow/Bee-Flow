@@ -29,6 +29,13 @@ async function pollRun(ctx: RunnerContext, runId: unknown): Promise<RunBody> {
     throw new Error(tr('studio_apps_runtime.actions.run_too_long', 'The automation is taking too long — check its run history.'));
 }
 
+function pauseMessage(status: unknown, tr: RunnerContext['tr']): string | null {
+    if (status === 'awaiting_time') return tr('automation_waits.appTime', 'The automation will resume at the scheduled time.');
+    if (status === 'awaiting_callback') return tr('automation_waits.appCallback', 'The automation is waiting for a reply from an external service.');
+    if (status === 'awaiting_approval') return tr('studio_apps_runtime.actions.sent_for_approval', 'Sent for approval — it continues once someone decides.');
+    return null;
+}
+
 const resultOf = (body: RunBody): unknown => (body && body.result !== undefined ? body.result : body);
 
 /**
@@ -82,13 +89,11 @@ export async function runAutomationAction(ctx: RunnerContext, actionId: string, 
             showToast('info', tr('studio_apps_runtime.actions.run_still_running', 'The automation is still running — check its run history.'));
             return;
         }
-        if (body?.status === 'awaiting_approval') {
-            // The automation paused on an approval step — working as designed,
-            // not a success and certainly not a failure. Settle with the
-            // handle (approvalId) but hold the onSuccess effects: nothing
-            // has succeeded yet, someone still has to decide.
+        const waiting = pauseMessage(body?.status, tr);
+        if (waiting) {
+            // The handoff succeeded. Keep the handle and hold completion effects.
             setEntry(actionId, { status: 'success', result: resultOf(body), error: null });
-            showToast('info', tr('studio_apps_runtime.actions.sent_for_approval', 'Sent for approval — it continues once someone decides.'));
+            showToast('info', waiting);
             return;
         }
         setEntry(actionId, { status: 'success', result: resultOf(body), error: null });

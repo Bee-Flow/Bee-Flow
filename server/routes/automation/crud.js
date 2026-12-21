@@ -343,6 +343,8 @@ registerTemplateAndImportRoutes(router);
 // The caller's trash (handoff 5). A literal, so it sits above GET /:id.
 router.get('/_trash', (req, res) => trashHandlers.listTrash(req, res));
 
+require('./runSettings').registerRunSettings(router, automationAccess);
+
 router.get('/:id', async (req, res) => {
     const a = await automationStore.getAutomation(req.params.id);
     if (!a) return res.status(404).json({ error: 'Not found' });

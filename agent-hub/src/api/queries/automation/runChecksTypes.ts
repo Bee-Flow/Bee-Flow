@@ -1,7 +1,7 @@
 // The shapes of the run-check answers (compare, golden runs, form scenarios).
 // The readers that build them are in runChecksParse.ts; the hooks in runChecks.ts.
 
-type CompareVerdict = 'same' | 'soft' | 'changed';
+type CompareVerdict = 'same' | 'soft' | 'changed' | 'not_comparable';
 export type StepVerdict = 'same' | 'changed' | 'soft' | 'only_a' | 'only_b' | 'status_changed' | 'not_comparable';
 export type SoftReason = 'ai' | 'simulated';
 export type ChangeKind = 'added' | 'removed' | 'changed' | 'type_changed';
@@ -23,6 +23,7 @@ export interface FilePart {
     cols: number | null;
     textChars: number | null;
     textHash: string | null;
+    contentHash?: string | null;
 }
 
 export interface FileSummary {
@@ -37,7 +38,7 @@ export interface FileCompare {
     stepId: string | null;
     a: FileSummary | null;
     b: FileSummary | null;
-    change: 'same' | 'changed' | 'added' | 'removed';
+    change: 'same' | 'changed' | 'added' | 'removed' | 'not_comparable';
 }
 
 export interface StepCompare {
@@ -48,6 +49,7 @@ export interface StepCompare {
     a: { present: boolean; status: string | null };
     b: { present: boolean; status: string | null };
     verdict: StepVerdict;
+    missingRecording?: boolean;
     softReason: SoftReason | null;
     /** 'json', 'generated_file', or the kind of a differ a later release registers. */
     kind: string;
@@ -72,6 +74,7 @@ export interface CompareSummary {
     onlyA: number;
     onlyB: number;
     notComparable: number;
+    skippedInputs?: number;
 }
 
 export interface CompareResult {
@@ -83,7 +86,7 @@ export interface CompareResult {
     truncated: boolean;
 }
 
-export type ReplayStatus = 'running' | 'same' | 'soft' | 'changed' | 'error' | 'interrupted';
+export type ReplayStatus = 'running' | 'same' | 'soft' | 'changed' | 'not_comparable' | 'error' | 'interrupted';
 export type AiAnswers = 'live' | 'cache';
 
 export interface GoldenReplay {

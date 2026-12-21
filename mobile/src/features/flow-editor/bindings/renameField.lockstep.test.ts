@@ -1,6 +1,6 @@
 /**
  * The binding rename, run beside the web's own (agent-hub
- * `Builder/flow/renameFormField.js`, pure, required as it is) on the same
+ * `Builder/flow/renameFormField.ts`, pure, required as it is) on the same
  * definitions: a field renamed on page one and on a later page, in refs,
  * templates and expressions, in a flowlet, inside string literals that must
  * not move, and names that must be refused.
@@ -10,7 +10,7 @@ import path from 'node:path';
 
 import { fieldNameTaken, isValidFieldName, renameFieldPath, renameFormField } from './renameField';
 
-const WEB = path.resolve(__dirname, '../../../../../../../agent-hub/src/components/automation/Builder/flow/renameFormField.ts');
+const WEB = path.resolve(__dirname, '../../../../../agent-hub/src/components/automation/Builder/flow/renameFormField.ts');
 /* eslint-disable-next-line @typescript-eslint/no-require-imports */
 const web = require(WEB);
 
@@ -60,11 +60,20 @@ describe('renameFormField against the web', () => {
         const steps = (renameFormField(DEF, { base: 'trigger.output', from: 'naam', to: 'contact' }).definition as { steps: Record<string, unknown>[] }).steps;
         const byId = (id: string) => steps.find((s) => s.id === id) as Record<string, unknown>;
         expect(byId('c1').expr).toBe('trigger.output.contact == "trigger.output.naam" && steps.fp_2.output.naam != trigger.output.naam_bedrijf');
+        expect(byId('sw')).toMatchObject({ cases: [{ expr: "contains(trigger.output['contact'], 'x')" }] });
         expect(byId('lp2').overRef).toBe('trigger.output.contact');
         expect(byId('n2')).toMatchObject({ title: 'About trigger.output.naam', body: 'Dag {{trigger.output.contact}}', pinnedOutput: { ref: 'trigger.output.naam' } });
         expect(byId('fp_3').when).toBe('trigger.output.contact != ""');
         const page = renameFormField(DEF, { base: 'steps.fp_3.output', from: 'naam', to: 'wie' }).definition as { steps: { id: string; form?: { fields: unknown[] } }[] };
         expect(page.steps.find((s) => s.id === 'fp_3')?.form?.fields).toEqual([{ name: 'wie' }, { name: 'why', showIf: 'form.wie == "form.naam"' }]);
+    });
+
+    it('keeps declarations and references in flowlets separate even when a page ID is reused', () => {
+        const child = { id: 'fp_2', form: { fields: [{ name: 'naam' }] }, expr: "steps.fp_2.output['naam']" };
+        const definition = { ...DEF, layers: { l1: { steps: [child] } } };
+        const updated = renameFormField(definition, { base: 'steps.fp_2.output', from: 'naam', to: 'contact' }).definition;
+        expect(updated.layers.l1.steps).toEqual([{ id: 'fp_2', form: { fields: [{ name: 'naam' }] }, expr: "steps.fp_2.output['naam']" }]);
+        expect(updated.steps[0]).toMatchObject({ form: { fields: [{ name: 'contact' }] } });
     });
 
     it('refuses what the web refuses', () => {

@@ -1,0 +1,11 @@
+{
+  "translations": {
+    "automation_mobile_http.callback_path": "Gebruik een vast HTTPS-adres en de methode POST in de hoofdflow. Schakel uitvoering per item en paginering uit. Verbind deze stap rechtstreeks met één wachtstap voor een externe terugmelding.",
+    "automation_mobile_http.clear": "Hiermee wis je de huidige queryparameters.",
+    "automation_mobile_http.json": "Voer een JSON-object in. Tik op Gegevens invoegen om waarden uit vorige stappen te gebruiken.",
+    "automation_mobile_http.value": "Parameterwaarde",
+    "automation_mobile_http.codes": "Gebruik codes van 100 tot en met 599. Scheid codes of oplopende bereiken met komma’s, bijvoorbeeld 200-299,404.",
+    "automation_mobile_http.page_method": "Schakel paginering uit bij Opties om de methode te wijzigen of platte tekst te gebruiken."
+  },
+  "sameAsEnglish": []
+}

@@ -29,6 +29,9 @@ vi.mock('@/utils/helpers', () => ({
             return { ok: true, status: 200, json: async () => ({ ...SHARES, shares: sent.map((s: object) => ({ name: 'x', ...s })) }) };
         }
         if (url.endsWith('/shares')) return { ok: true, status: 200, json: async () => ({ ...SHARES, shares: list.current ?? SHARES.shares }) };
+        if (url.includes('/preflight?')) return { ok: true, status: 200, json: async () => ({
+            revision: 'e'.repeat(64), reports: [{ live: false, callerConnections: false, checks: [] }],
+        }) };
         if (url.endsWith('/transfer-owner')) {
             return { ok: true, status: 200, json: async () => ({ automation: { id: 'a1', userId: 'u2', myRole: 'edit' }, owner: { userId: 'u2', name: 'S. de Boer' }, warnings: [] }) };
         }
@@ -198,8 +201,9 @@ describe('SharingSection', () => {
         const dialog = await screen.findByRole('dialog');
         await user.click(within(dialog).getByRole('button', { name: 'Make someone else the owner' }));
         await user.selectOptions(within(dialog).getByRole('combobox', { name: 'New owner' }), 'u2');
+        expect(await within(dialog).findByText('Saved draft')).toBeVisible();
         await user.click(within(dialog).getByRole('button', { name: 'Make owner' }));
-        expect(calls.find(c => c.url.endsWith('/transfer-owner'))?.body).toEqual({ userId: 'u2' });
+        expect(calls.find(c => c.url.endsWith('/transfer-owner'))?.body).toEqual({ userId: 'u2', expectedRevision: 'e'.repeat(64) });
         // The builder's row follows: the old owner is an editor now.
         await vi.waitFor(() => expect(onAutomationChange).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u2', myRole: 'edit' })));
     });

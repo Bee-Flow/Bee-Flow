@@ -32,6 +32,8 @@ export interface RunRowData {
     triggerPayload?: unknown;
     rootStepId?: string | null;
     connectionsMode?: string | null;
+    queuedAt?: string | null;
+    queueWaitMs?: number | null;
     startedAt?: string | null;
     finishedAt?: string | null;
     durationMs?: number | null;
@@ -51,6 +53,8 @@ export interface RunRowData {
         origin?: string | null; stopAfterStepId?: string | null; pauses?: string | null;
     } | null;
     awaitingStepId?: string | null;
+    awaitingStepExpiresAt?: string | null;
+    journeyRunId?: string | null;
     parentRunId?: string | null;
     /** The pending approval a waiting run waits on (rows with status awaiting_*). */
     approvalId?: string | null;
@@ -114,7 +118,7 @@ export interface RunFacetCounts {
 
 const STATUS_SETS: Record<Exclude<RunStatusFilter, 'all'>, string[]> = {
     failed: ['error'],
-    waiting: ['awaiting_approval', 'awaiting_confirm', 'awaiting_form'],
+    waiting: ['awaiting_approval', 'awaiting_confirm', 'awaiting_form', 'awaiting_time', 'awaiting_callback'],
     running: ['running', 'queued'],
 };
 
@@ -236,9 +240,15 @@ function retryHistoryRead(failures: number, error: Error): boolean {
     return failures < 1;
 }
 
-export function useRun(runId: string | null, enabled: boolean) {
+export function useRun(runId: string | null, enabled: boolean, watch = false) {
     return useQuery<RunRowData, Error>({
         queryKey: runsKeys.run(runId || ''),
+        refetchInterval: query => {
+            if (query.state.error || !query.state.data) return false;
+            const status = query.state.data.status || '';
+            if (['awaiting_time', 'awaiting_callback'].includes(status)) return 10_000;
+            return watch && ['queued', 'running'].includes(status) ? 1500 : false;
+        },
         // GET /runs/:id answers { run }.
         queryFn: async ({ signal }) => {
             const body = await getJson<{ run?: RunRowData } | null>(`/runs/${encodeURIComponent(runId as string)}`, signal);
@@ -253,6 +263,7 @@ export function useRun(runId: string | null, enabled: boolean) {
 export function useRunSteps(runId: string | null, enabled: boolean) {
     return useQuery<RunStepsPayload, Error>({
         queryKey: runsKeys.steps(runId || ''),
+        refetchInterval: query => query.state.data?.steps.some(step => ['awaiting_time', 'awaiting_callback'].includes(step.status || '')) ? 10_000 : false,
         queryFn: async ({ signal }) => {
             const body = await getJson<Partial<RunStepsPayload>>(`/runs/${encodeURIComponent(runId as string)}/steps`, signal);
             return { steps: Array.isArray(body?.steps) ? body.steps : [], definition: body?.definition ?? null };

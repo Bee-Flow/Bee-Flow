@@ -3,8 +3,10 @@
  * and blocks, waits, stops, the return to an app and hosted form pages.
  */
 import type { TypeExtractor } from '../types';
+import { extractParallel, extractWebhookResponse, extractWait } from '../executionFields';
 
 export const controlExtractors: Record<string, TypeExtractor> = {
+    parallel: extractParallel,
     loop: (step, base) => ({
         ...base,
         overRef: step.overRef || '',
@@ -21,7 +23,8 @@ export const controlExtractors: Record<string, TypeExtractor> = {
     // Steps (external — contract derives from the catalog, not the step)
     call_block: (step, base) => ({ ...base, inputs: step.inputs || {} }),
     layer_output: (step, base) => ({ ...base, fields: step.fields || {} }),
-    wait: (step, base) => ({ ...base, seconds: typeof step.seconds === 'number' ? step.seconds : 5 }),
+    webhook_response: extractWebhookResponse,
+    wait: extractWait,
     stop_error: (step, base) => ({ ...base, message: step.message || '' }),
     // `return_to_app` — the three effect fields plus the fallback choice. They
     // are FLATTENED so every form field has its own key (a nested object in

@@ -4,6 +4,11 @@
 // is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
 // Run compare, golden runs and form scenarios.
 module.exports = {
+    "automation_run_checks.verdict.incomplete": "Comparison incomplete",
+    "automation_run_checks.replay.omitted": "Form fields left out of the replay: {n}",
+    "automation_run_checks.part.cells": "Values or formulas",
+    "automation_run_checks.part.original": "Original",
+    "automation_run_checks.part.different": "Changed",
     'automation_run_checks.changes.becomes': 'Becomes (run B)',
     'automation_run_checks.changes.caption': 'What changed in this step',
     'automation_run_checks.changes.path': 'Field',
@@ -157,6 +162,8 @@ module.exports = {
     'automation_run_checks.step.changed': 'Different',
     'automation_run_checks.step.not_comparable': 'Cannot compare',
     'automation_run_checks.step.not_comparable_hint': 'The data of this step is hidden from you, or it was too large to keep.',
+    'automation_run_checks.step.missing_recording': 'At least one preview had no saved response for this step. You can’t tell from this comparison whether it will succeed live.',
+    'automation_run_checks.retry.trigger_changed': 'The original trigger is unavailable. Check the current version and start a new run.',
     'automation_run_checks.step.only_a': 'Only in run A',
     'automation_run_checks.step.only_b': 'Only in run B',
     'automation_run_checks.step.same': 'Same',

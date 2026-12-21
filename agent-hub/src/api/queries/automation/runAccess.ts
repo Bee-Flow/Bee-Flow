@@ -53,5 +53,8 @@ export function viewOnlyRunHint(t: TranslateFn): string {
  */
 export function runStartRefusal(t: TranslateFn, e: unknown): string | null {
     const code = (e as { code?: unknown } | null | undefined)?.code;
+    if (code === 'retry_trigger_changed') {
+        return t('automation_run_checks.retry.trigger_changed', 'The original trigger is unavailable. Check the current version and start a new run.');
+    }
     return code === RUN_FORBIDDEN_CODE ? viewOnlyRunHint(t) : null;
 }

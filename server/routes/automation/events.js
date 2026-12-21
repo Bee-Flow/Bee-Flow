@@ -2,9 +2,7 @@
 // §WS5 #4 — public inbound trigger surface (webhook + provider event pushes),
 // extracted verbatim from routes/automation.js. Mounted BEFORE the auth chain.
 //
-// EVERY BODY HERE STAYS OPEN, and that is the point of the file. None of them
-// is ours: `/webhook/:slug` carries whatever the caller's system sends and is
-// handed to the run as `triggerPayload`; the four provider routes carry
+// Webhook payloads become `triggerPayload` unchanged. The four provider routes carry
 // Google's, Nextcloud's, Microsoft's and GitHub's own envelopes, which they
 // version on their own schedule. Two of them are also SIGNED over the exact
 // bytes received, so a schema that stripped or reordered a key would break
@@ -14,7 +12,7 @@ const express = require('express');
 const { checkWebhookSignature, checkHeaderToken, tokenFromHeaders, sameSignature } = require('../../usecases/automation/webhookSignature');
 const { scopeOfGithubDelivery } = require('../../usecases/automation/githubWebhookScope');
 const { NOT_ACCEPTED, verifyDeliverySignature, startSignedDelivery } = require('../../usecases/automation/webhookReceive.mts');
-const { startCapped } = require('../../core/automationRunner/startCapped.mts');
+const { startWebhookRun } = require('../../usecases/automation/webhookStart');
 const log = require('../../telemetry/log');
 const { HttpError } = require('../../core/http/errors');
 const router = express.Router();
@@ -53,6 +51,7 @@ const eventsLimiter = limiterUnlessZero({
     keyFn: (/** @type {import('express').Request} */ req) => `evt:${req.ip || 'unknown'}`,
 });
 
+require('./waitCallback').mountCallback(router, webhookIpLimiter);
 /** @param {string} key */
 function metadataHeader(key) {
     if (key === 'user-agent' || key === 'content-type') return true;
@@ -105,14 +104,7 @@ const webhookDeps = {
     check: checkWebhookSignature,
     checkToken: checkHeaderToken,
     liveHasTrigger: (automation, stepId) => require('../../core/automationRunner/definitionForRun').liveHasTrigger(automation, stepId, 'webhook'),
-    execute: async (automation, options) => {
-        const result = await startCapped(
-            onRunCreated => require('../../core/automationRunner').executeAutomation(automation, { ...options, onRunCreated }),
-            { respond: 'created', label: 'automation/webhook' },
-        );
-        if (result.kind === 'pending') return result.runId;
-        return 'id' in result.run && typeof result.run.id === 'string' ? result.run.id : '';
-    },
+    execute: startWebhookRun,
     logDelivery: (d) => automationStore.logWebhookDelivery(d),
     rejectLogPerMinute: () => automationWebhookLimits().rejectLogPerMinute,
     log,
@@ -138,7 +130,7 @@ router.post('/webhook/:slug', webhookIpLimiter, webhookSlugLimiter, webhookJson,
     const verified = await verifyDeliverySignature(delivery, webhookDeps);
     if (!verified.ok) return res.status(NOT_ACCEPTED.status).json(NOT_ACCEPTED.body);
     const answer = await startSignedDelivery(verified.webhook, delivery, webhookDeps);
-    return res.status(answer.status).json(answer.body);
+    return answer.status === 204 ? res.status(204).end() : res.status(answer.status).json(answer.body);
 });
 
 // Gmail Pub/Sub push — payload is base64-encoded JSON; we decode and dispatch.

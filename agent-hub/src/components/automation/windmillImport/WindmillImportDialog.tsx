@@ -12,6 +12,8 @@ import type { WindmillImportState } from './useWindmillImport';
 
 interface Props {
     open: boolean;
+    workflows?: boolean;
+    initialFile?: File;
     onClose: () => void;
     /** After a commit: the list re-reads. */
     onImported: () => void;
@@ -31,13 +33,13 @@ function useImportLocked(): boolean {
     return lockReason('automation_import') != null;
 }
 
-function UpgradeHint() {
+function UpgradeHint({ workflows }: { workflows: boolean }) {
     const { t } = useTranslation();
     return (
         <div className="flex items-start gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] p-3 text-[12px]">
             <Lock size={14} className="mt-0.5 shrink-0 text-[var(--text-tertiary)]" />
             <div>
-                <p className="font-semibold text-[var(--text-primary)]">{t('automation_import.upgrade_title', 'Importing from Windmill is part of the Enterprise plan')}</p>
+                <p className="font-semibold text-[var(--text-primary)]">{workflows ? t('automation_actions.workflow.upgrade', 'Workflow migration is part of the Enterprise plan') : t('automation_import.upgrade_title', 'Importing from Windmill is part of the Enterprise plan')}</p>
                 <p className="mt-1 text-[var(--text-secondary)]">{t('automation_import.upgrade_body', 'Ask your administrator to upgrade the licence. Building automations yourself stays available on every plan.')}</p>
             </div>
         </div>
@@ -60,24 +62,26 @@ function SourcePicker({ s }: { s: WindmillImportState }) {
     );
     return (
         <div className="space-y-3">
-            <div role="tablist" className="flex gap-1">
+            {!s.workflows && <div role="tablist" className="flex gap-1">
                 {tab('upload', t('automation_import.source_upload', 'Upload an export'))}
                 {tab('remote', t('automation_import.source_remote', 'Read from a Windmill'))}
-            </div>
+            </div>}
             {s.source === 'upload' ? (
                 <div className="space-y-2 text-[12px]">
                     <p className="text-[var(--text-secondary)]">
-                        {t('automation_import.upload_help', 'Upload a zip of `wmill sync pull --include-schedules --include-triggers --skip-resources`, or one flow as JSON or YAML. Secrets are never imported.')}
+                        {s.workflows ? t('automation_actions.workflow.help', 'Choose an n8n workflow JSON file or a Power Automate cloud flow JSON, solution ZIP or package ZIP. Upload up to 20 flows in one file.') : t('automation_import.upload_help', 'Upload a zip of `wmill sync pull --include-schedules --include-triggers --skip-resources`, or one flow as JSON or YAML. Secrets are never imported.')}
                     </p>
+                    {s.workflows && <p className="text-[var(--text-secondary)]">{t('automation_actions.workflow.privacy', 'Remove sensitive values before upload. Bee Flow reads the file on this server. Drafts omit source scripts, examples, request URLs and credentials.')}</p>}
                     <input
                         ref={fileRef}
                         type="file"
-                        accept=".zip,.json,.yaml,.yml,application/zip,application/json"
+                        accept={s.workflows ? '.zip,.json,application/zip,application/json' : '.zip,.json,.yaml,.yml,application/zip,application/json'}
+                        disabled={s.previewing}
                         className="hidden"
                         aria-label={t('automation_import.choose_file', 'Choose a file')}
                         onChange={(e) => { s.setFile(e.target.files?.[0] ?? null); e.target.value = ''; }}
                     />
-                    <button type="button" className={SECONDARY_BTN} onClick={() => fileRef.current?.click()}>
+                    <button type="button" disabled={s.previewing} className={SECONDARY_BTN} onClick={() => fileRef.current?.click()}>
                         <Upload size={13} />
                         {s.file ? s.file.name : t('automation_import.choose_file', 'Choose a file')}
                     </button>
@@ -140,7 +144,7 @@ function Preview({ s }: { s: WindmillImportState }) {
     return (
         <div className="space-y-2">
             <p className="text-[12px] text-[var(--text-secondary)]">
-                {t('automation_import.preview_intro', '{count} flows found. Each becomes an inactive draft with an import report; nothing runs until you switch it on.', { count: p.flows.length })}
+                {s.workflows ? t('automation_actions.workflow.preview', 'Select the workflows to save as inactive drafts. Each starts manually. Numbers follow the source order. Check dependencies and any steps to rebuild before saving.') : t('automation_import.preview_intro', '{count} flows found. Each becomes an inactive draft with an import report; nothing runs until you switch it on.', { count: p.flows.length })}
             </p>
             <ul className="space-y-2">
                 {p.flows.map((f) => (
@@ -166,7 +170,7 @@ function Results({ s, onCompleteWithAi, onOpenAutomation }: { s: WindmillImportS
     return (
         <div className="space-y-2">
             <p className="text-[12px] text-[var(--text-secondary)]">
-                {t('automation_import.results_intro', 'Imported as inactive drafts. Switch each one off in Windmill once it runs here, or every event runs twice.')}
+                {s.workflows ? t('automation_actions.workflow.results', 'Only the selected drafts were requested. Finish the open items and compare sample runs before switching over. Keep just one trigger active.') : t('automation_import.results_intro', 'Imported as inactive drafts. Switch each one off in Windmill once it runs here, or every event runs twice.')}
             </p>
             <ul className="space-y-2">
                 {s.results.map((r) => (
@@ -190,7 +194,7 @@ function DialogFooter({ s, step, onClose }: { s: WindmillImportState; step: Step
     const { t } = useTranslation();
     return (
         <div className="flex justify-end gap-2">
-            <button type="button" className={SECONDARY_BTN} onClick={onClose}>{step === 'results' ? t('automation_import.done', 'Done') : t('automation_import.cancel', 'Cancel')}</button>
+            <button type="button" className={SECONDARY_BTN} disabled={s.committing} onClick={onClose}>{step === 'results' ? t('automation_import.done', 'Done') : t('automation_import.cancel', 'Cancel')}</button>
             {step === 'source' && (
                 <button type="button" className={PRIMARY_BTN} disabled={!s.canPreview || s.previewing} onClick={s.runPreview}>
                     {s.previewing ? t('automation_import.reading', 'Reading…') : t('automation_import.preview', 'Preview')}
@@ -200,7 +204,7 @@ function DialogFooter({ s, step, onClose }: { s: WindmillImportState; step: Step
                 <button type="button" className={PRIMARY_BTN} disabled={s.selected.size === 0 || s.committing} onClick={() => s.runCommit()}>
                     {s.committing
                         ? (s.compare ? t('automation_import.importing_comparing', 'Importing and comparing…') : t('automation_import.importing', 'Importing…'))
-                        : t('automation_import.import_selected', 'Import {count} flows', { count: s.selected.size })}
+                        : s.workflows ? t('automation_actions.workflow.save', 'Save selected drafts') : t('automation_import.import_selected', 'Import {count} flows', { count: s.selected.size })}
                 </button>
             )}
         </div>
@@ -213,22 +217,22 @@ function DialogFooter({ s, step, onClose }: { s: WindmillImportState; step: Step
  * the flows, import them as inactive drafts, and finish each one in the AI
  * builder. An Enterprise feature: without it the dialog says so.
  */
-export default function WindmillImportDialog({ open, onClose, onImported, onCompleteWithAi, onOpenAutomation }: Props) {
+export default function WindmillImportDialog({ open, workflows = false, initialFile, onClose, onImported, onCompleteWithAi, onOpenAutomation }: Props) {
     const { t } = useTranslation();
-    const s = useWindmillImport({ onCommitted: onImported });
+    const s = useWindmillImport({ onCommitted: onImported, workflows, initialFile });
     const locked = useImportLocked();
-    const close = () => { s.reset(); onClose(); };
+    const close = () => { if (!s.committing) { s.reset(); onClose(); } };
     const step: Step = s.results ? 'results' : s.preview ? 'preview' : 'source';
     const footer = locked ? null : <DialogFooter s={s} step={step} onClose={close} />;
     return (
-        <Modal open={open} onClose={close} title={t('automation_import.title', 'Import from Windmill')} size="lg" footer={footer}>
-            {locked ? <UpgradeHint /> : (
+        <Modal open={open} onClose={close} title={workflows ? t('automation_actions.workflow.menu', 'Import from n8n or Power Automate') : t('automation_import.title', 'Import from Windmill')} size="lg" footer={footer}>
+            {locked ? <UpgradeHint workflows={workflows} /> : (
                 <div className="space-y-4">
-                    {step === 'source' && <WindmillInventoryPanel />}
+                    {step === 'source' && !workflows && <WindmillInventoryPanel />}
                     {step === 'source' && <SourcePicker s={s} />}
                     {step === 'preview' && <Preview s={s} />}
                     {step === 'results' && <Results s={s} onCompleteWithAi={(id, brief) => { s.reset(); onCompleteWithAi(id, brief); }} onOpenAutomation={(id) => { s.reset(); onOpenAutomation(id); }} />}
-                    {s.error && <p role="alert" className="text-[12px] text-[var(--error-ink)]">{s.error.message}</p>}
+                    {s.error && <p role="alert" className="text-[12px] text-[var(--error-ink)]">{workflows ? t('automation_actions.workflow.error', 'The file could not be processed. Check its format and size. Check your library before retrying a save.') : s.error.message}</p>}
                 </div>
             )}
         </Modal>

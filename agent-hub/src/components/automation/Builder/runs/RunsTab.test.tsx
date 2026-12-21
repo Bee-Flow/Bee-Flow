@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { withQueryClient } from '@/test/queryWrapper';
+import { queryWrapper, withQueryClient } from '@/test/queryWrapper';
 import { authFetch } from '@/utils/helpers';
 import useConfirm from '@/components/shared/useConfirm';
 import { BuilderConfirmProvider } from '../BuilderConfirmContext';
@@ -108,6 +108,42 @@ function renderTab(props: Partial<React.ComponentProps<typeof RunsTab>> = {}) {
 }
 
 describe('RunsTab: the list', () => {
+    it('offers version recovery only when another version is live and accessible', async () => {
+        const tab = (liveVersion: number | null) => (
+            <WithConfirm><RunsTab automationId="a1" initialRunId="run-fail" liveVersion={liveVersion} /></WithConfirm>
+        );
+        const compare = { name: 'Compare original and live versions' };
+        const { rerender } = render(tab(4), { wrapper: queryWrapper() });
+        expect(await screen.findByRole('button', compare)).toBeVisible();
+        rerender(tab(3));
+        expect(screen.queryByRole('button', compare)).toBeNull();
+        rerender(tab(null));
+        expect(screen.queryByRole('button', compare)).toBeNull();
+        rerender(tab(5));
+        expect(screen.getByRole('button', compare)).toBeVisible();
+    });
+
+    it('follows Back, Forward and step-only links after expanding the canvas', async () => {
+        withSnapshot = true;
+        const user = userEvent.setup();
+        const report = vi.fn();
+        const tab = (run: string, step: string) => (
+            <WithConfirm><RunsTab automationId="a1" initialRunId={run} initialStepId={step} onRunStateChange={report} /></WithConfirm>
+        );
+        const { rerender } = render(tab('run-ok', 'step-1'), { wrapper: queryWrapper() });
+        expect(await screen.findByTestId('output')).toHaveTextContent('Documents');
+        rerender(tab('run-ok', 'step-2'));
+        expect(screen.getByText(/no recorded result/)).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Expand canvas' }));
+        expect(screen.getByTestId('canvas-view')).toBeVisible();
+        rerender(tab('run-fail', 'start'));
+        expect(screen.queryByTestId('canvas-view')).toBeNull();
+        expect(await screen.findByTestId('output')).toHaveTextContent('Invoice-2026-001.pdf');
+        rerender(tab('run-ok', 'step-1'));
+        expect(await screen.findByTestId('output')).toHaveTextContent('Documents');
+        expect(report).not.toHaveBeenCalled();
+    });
+
     it('opens the stored graph first, inspects exact steps and keeps the timeline available', async () => {
         const user = userEvent.setup();
         withSnapshot = true;
@@ -285,7 +321,7 @@ describe('runs query helpers', () => {
     it('builds the list query from the filters', () => {
         const q = runListQuery({ status: 'waiting', period: 24, q: ' invoice ', showTests: false }, Date.parse('2026-09-28T12:00:00Z'));
         const p = new URLSearchParams(q.slice(1));
-        expect(p.get('status')).toBe('awaiting_approval,awaiting_confirm,awaiting_form');
+        expect(p.get('status')).toBe('awaiting_approval,awaiting_confirm,awaiting_form,awaiting_time,awaiting_callback');
         expect(p.get('since')).toBe('2026-09-27T12:00:00.000Z');
         expect(p.get('tests')).toBe('exclude');
         expect(p.get('mode')).toBeNull();
@@ -293,7 +329,7 @@ describe('runs query helpers', () => {
         expect(runListQuery({ status: 'all', period: 0, q: '', showTests: true })).toBe('?limit=100');
     });
     it('folds status facets into the four segments', () => {
-        expect(facetCounts({ success: 3, error: 1, awaiting_form: 2, queued: 1 })).toEqual({ all: 7, failed: 1, waiting: 2, running: 1 });
+        expect(facetCounts({ success: 3, error: 1, awaiting_form: 2, queued: 1, awaiting_callback: 3, awaiting_time: 1 })).toEqual({ all: 11, failed: 1, waiting: 6, running: 1 });
     });
     it('reads the retry answer', () => {
         expect(retriedRunId({ run: { id: 'x' } })).toBe('x');

@@ -91,6 +91,7 @@ export const readRun: (raw: unknown) => AutomationRun = shapeOf({
     handledErrorCount: field.num(0),
     canStart: field.optBool,
     journeyRunId: field.optStr,
+    canAct: field.optBool,
     isTest: field.optBool,
     profile: (value: unknown) => field.optRecord<RunProfileView>(value),
     canDecide: field.optBool,

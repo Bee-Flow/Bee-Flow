@@ -1,6 +1,6 @@
 /**
  * automationImportStore.mts: the migration report of an automation imported
- * from another workflow tool (today Windmill), and the facts the activation
+ * from another workflow tool, and the facts the activation
  * gate reads from it.
  *
  * One row per imported draft in `automation_imports` (schema:
@@ -31,7 +31,7 @@ export interface ImportDb extends Queryable {
     ready?: () => Promise<unknown>;
 }
 
-export type SourceKind = 'windmill_upload' | 'windmill_api';
+export type SourceKind = 'windmill_upload' | 'windmill_api' | 'n8n_upload' | 'power_automate_upload';
 
 export interface ImportRow {
     id: string;
@@ -125,7 +125,11 @@ export function makeAutomationImportStore(db: ImportDb) {
     async function markDryRunOk(automationId: string, version: number): Promise<boolean> {
         await ready();
         const r = await db.query(
-            'UPDATE automation_imports SET dry_run_ok_at = NOW(), dry_run_version = $2 WHERE automation_id = $1 AND cleared_at IS NULL',
+            // A slower, older run must not displace a newer version's result.
+            `UPDATE automation_imports SET dry_run_ok_at = NOW(), dry_run_version = $2
+              WHERE automation_id = $1 AND cleared_at IS NULL
+                AND (dry_run_version IS NULL OR dry_run_version <= $2)
+                AND EXISTS (SELECT 1 FROM automations WHERE id = $1 AND version = $2)`,
             [automationId, version],
         );
         return (r.rowCount ?? 0) > 0;

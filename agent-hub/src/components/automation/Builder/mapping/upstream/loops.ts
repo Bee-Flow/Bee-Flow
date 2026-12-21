@@ -16,7 +16,8 @@ import { listNounKey } from '@shared/expr/flatten.mjs';
 import { appendKey, appendWildcard, getPath, parsePath, walkTokens } from '@shared/expr/path.mjs';
 import { singularKey } from '@shared/expr/rules.mjs';
 import { describeNode } from './describeNode';
-import { forEachOutputPath, perIterationField, rebaseFields } from './forEachShape';
+import { EMPTY_COUNTS, forEachOutputPath, iterationCounts, perIterationField, rebaseFields } from './forEachShape';
+import { parallelShape } from './parallelShape';
 import { sampleToFieldsReal } from './realOverlay';
 import { sampleToFields } from './sampleFields';
 import { asValue, firstItemOver, isRecord, mergeElementSamples } from '../deepFields';
@@ -26,6 +27,12 @@ import type { ForEachSpec, Group, SampleRoot, ToolOutputMap, UpstreamDefinition,
 interface LoopItem {
     value: unknown;
     shape: Record<string, unknown>;
+}
+
+export function describeParallel(node: UpstreamNode, tools: ToolOutputMap, definition: UpstreamDefinition | null | undefined, root: SampleRoot | null): Group {
+    const outputs = (Array.isArray(node.branches) ? node.branches : []).map(body =>
+        describeBodyOutput({ id: node.id, body }, definition, tools, root)?.sample ?? null);
+    return parallelShape(node.id, node.label || 'Parallel', node.joinMode, outputs);
 }
 
 export function describeLoop(node: UpstreamNode, toolToOutput: ToolOutputMap, definition: UpstreamDefinition | null | undefined, sampleRoot: SampleRoot | null = null): Group {
@@ -52,8 +59,8 @@ export function describeLoop(node: UpstreamNode, toolToOutput: ToolOutputMap, de
     const body = describeBodyOutput(node, definition, toolToOutput, sampleRoot);
     const outBase = forEachOutputPath(base);
     const sample = {
-        iterations: 0,
-        results: [{ index: 0, item: elementSample || {}, output: body ? body.sample : {} }],
+        ...EMPTY_COUNTS,
+        results: [{ index: 0, item: elementSample || {}, output: body ? body.sample : {}, status: 'success' }],
     };
     const itemFields = isRecord(elementSample)
         ? Object.entries(elementSample).map(([k, v]) => ({
@@ -70,7 +77,7 @@ export function describeLoop(node: UpstreamNode, toolToOutput: ToolOutputMap, de
         basePath: base,
         sample,
         fields: [
-            { key: 'iterations', path: appendKey(base, 'iterations'), sample: 0 },
+            ...iterationCounts(base),
             { key: 'results', path: resultsPath, sample: sample.results },
             ...itemFields,
             ...outputFields,
@@ -94,11 +101,9 @@ function describeBodyOutput(loopNode: UpstreamNode, definition: UpstreamDefiniti
     const outBase = forEachOutputPath(g.basePath);
     return {
         ...g,
-        sample: { iterations: 0, succeeded: 0, failed: 0, results: [{ index: 0, item: {}, output: g.sample || {}, status: 'success' }] },
+        sample: { ...EMPTY_COUNTS, results: [{ index: 0, item: {}, output: g.sample || {}, status: 'success' }] },
         fields: [
-            { key: 'iterations', path: appendKey(g.basePath, 'iterations'), sample: 0 },
-            { key: 'succeeded', path: appendKey(g.basePath, 'succeeded'), sample: 0 },
-            { key: 'failed', path: appendKey(g.basePath, 'failed'), sample: 0 },
+            ...iterationCounts(g.basePath),
             ...rebaseFields(g.fields || [], g.basePath, outBase).map(perIterationField),
         ],
     };
@@ -281,7 +286,7 @@ function itemFromCatalog(overRef: string, definition: UpstreamDefinition | null 
     // — resolve the path (incl. `[*]` flatten) against that wrapped shape so
     // `…results[*].output.<arr>` lands on the element, not undefined.
     const root = node.forEach?.overRef
-        ? { iterations: 0, succeeded: 0, failed: 0, results: [{ index: 0, item: {}, output: meta.sample, status: 'success' }] }
+        ? { ...EMPTY_COUNTS, results: [{ index: 0, item: {}, output: meta.sample, status: 'success' }] }
         : meta.sample;
     return itemOf(walkTokens(tokens.slice(3), root));
 }

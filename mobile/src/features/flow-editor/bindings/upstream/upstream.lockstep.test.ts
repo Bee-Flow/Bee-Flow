@@ -211,6 +211,16 @@ describe('the describer table', () => {
         ]);
     });
 
+    it('offers the same parallel results and page counts to downstream steps', () => {
+        const tools = up.buildToolOutputMap(CATALOG);
+        const page = { id: 'page', type: 'http_request', httpPagination: { mode: 'next' } };
+        const steps = [page, { id: 'join', type: 'parallel', joinMode: 'firstSuccess', branches: [[page], [page]] }];
+        for (const step of steps) {
+            const result = up.describeNode(step, { definition: DEF, toolToOutput: tools, triggerOutputs: {} });
+            expect(result).toStrictEqual(web.describeNode?.(step, DEF, tools, {}));
+        }
+    });
+
     it('describeNode on its own', () => {
         const tools = up.buildToolOutputMap(CATALOG);
         for (const node of [null, ...(DEF.steps || []), { ...(DEF.trigger as FlowNode), __isTrigger: true }]) {

@@ -6,6 +6,7 @@
  */
 
 import type { QueryParams } from '@/core/api/client';
+import { WAITING_RUN_STATUSES, countWaitingRuns } from '@/shared/runs/runPhase';
 
 import type { LogRun, RunFacets, RunScope } from './types';
 
@@ -43,7 +44,7 @@ export const RUN_PAGE_SIZE = 50;
 export function statusFilterToServer(status: string | null | undefined): string[] | undefined {
     if (!status || status === 'all') return undefined;
     if (status === 'running') return ['running', 'queued'];
-    if (status === 'awaiting') return ['awaiting_approval', 'awaiting_confirm', 'awaiting_form'];
+    if (status === 'awaiting') return [...WAITING_RUN_STATUSES];
     if (status === 'cancelled') return ['cancelled'];
     if (status === 'error' || status === 'success') return [status];
     return undefined;
@@ -72,7 +73,7 @@ export function statusCount(facets: RunFacets | null | undefined, chip: StatusCh
     if (!s) return null;
     if (chip === 'all') return Object.values(s).reduce((a, b) => a + b, 0);
     if (chip === 'running') return (s.running || 0) + (s.queued || 0);
-    if (chip === 'awaiting') return (s.awaiting_approval || 0) + (s.awaiting_confirm || 0) + (s.awaiting_form || 0);
+    if (chip === 'awaiting') return countWaitingRuns(s);
     return s[chip] || 0;
 }
 

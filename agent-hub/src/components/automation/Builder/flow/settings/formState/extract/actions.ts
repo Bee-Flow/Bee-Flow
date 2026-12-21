@@ -7,6 +7,7 @@ import { readAgentPermissions, readSkillIds } from '../aiStepAgent';
 import { schemaToFields } from '../outputSchema';
 import { readImageBindings } from '../imageBindings';
 import { normalizeAskOnce, normalizeCacheInto } from '../stepOptions';
+import { responseOptions } from '../executionFields';
 import type { TypeExtractor } from '../types';
 
 export const actionExtractors: Record<string, TypeExtractor> = {
@@ -84,7 +85,7 @@ export const actionExtractors: Record<string, TypeExtractor> = {
         query: step.query && typeof step.query === 'object' ? step.query : null,
         timeoutMs: typeof step.timeoutMs === 'number' ? step.timeoutMs : 10_000,
         blockPrivateTargets: step.blockPrivateTargets !== false,
-        parseResponse: step.parseResponse || 'auto',
+        ...responseOptions(step),
         forEach: step.forEach || null,
         // Saved HTTP credential reference — only the opaque connectionId lives
         // in the definition; the secret stays in the org vault.

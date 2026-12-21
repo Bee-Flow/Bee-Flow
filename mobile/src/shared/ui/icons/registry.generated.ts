@@ -134,6 +134,7 @@ import Hand from 'lucide-react-native/icons/hand';
 import Handshake from 'lucide-react-native/icons/handshake';
 import HardDrive from 'lucide-react-native/icons/hard-drive';
 import Hash from 'lucide-react-native/icons/hash';
+import Headset from 'lucide-react-native/icons/headset';
 import Heart from 'lucide-react-native/icons/heart';
 import Hexagon from 'lucide-react-native/icons/hexagon';
 import Hourglass from 'lucide-react-native/icons/hourglass';
@@ -439,6 +440,7 @@ export const ICON_REGISTRY = {
     Handshake,
     HardDrive,
     Hash,
+    Headset,
     Heart,
     HelpCircle: CircleQuestionMark,
     Hexagon,

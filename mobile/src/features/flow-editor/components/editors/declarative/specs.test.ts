@@ -9,7 +9,7 @@ import type { FlowCatalog } from '@/features/flow-editor/api';
 import type { FlowNode } from '@/features/flow-editor/bindings';
 import type { FlowDefinition } from '@/features/flow-editor/model';
 
-import { isVisible, readField, specDraft, specKeys, specPatch } from './runtime';
+import { isVisible, readField, resolveOptions, specDraft, specKeys, specPatch } from './runtime';
 import { SPECS, categoriesPatch, findActionAndSiblings, specFor, switchOperation } from './specs';
 import { findField, editThrough, specContext } from './testing';
 
@@ -38,7 +38,7 @@ describe('the spec registry', () => {
             [
                 'aggregate', 'call_block', 'call_layer', 'data_extraction', 'datetime', 'dedupe', 'fill_document', 'flatten', 'generate_document',
                 'guard', 'integration_action', 'knowledge_write', 'layer_output', 'limit', 'note', 'notification', 'presentation',
-                'return_to_app', 'slide', 'stop_error', 'summarize', 'tokenize', 'untokenize', 'wait',
+                'return_to_app', 'slide', 'stop_error', 'summarize', 'tokenize', 'untokenize', 'wait', 'webhook_response',
             ].sort(),
         );
         expect(specFor('ai_step')).toBeNull();
@@ -56,6 +56,48 @@ describe('the spec registry', () => {
 describe('round trips', () => {
     it('wait: a duration in seconds', () => {
         expect(editThrough(spec('wait'), step('wait', { seconds: 5 }), [['seconds', 7200]]).patch).toEqual({ seconds: 7200 });
+    });
+
+    it('wait: only the main flow can use a saved wait', () => {
+        const s = spec('wait');
+        const field = findField(s, 'waitMode');
+        if (field.kind !== 'select') throw new Error('Expected the wait selector');
+        const wait = step('wait', { seconds: 5 });
+        const available = (extra = {}) => resolveOptions(field.options, specDraft(s, wait), specContext(wait, extra))
+            .filter(o => !o.disabled).map(o => o.value);
+        expect(available()).toEqual(['duration', 'until', 'callback']);
+        expect(available({ stepAddress: 'loop/s1' })).toEqual(['duration']);
+        expect(available({ flowlet: 'billing' })).toEqual(['duration']);
+        expect(available({ step: { ...wait, forEach: {} } })).toEqual(['duration']);
+    });
+
+    it('wait: dated and callback waits edit only the chosen mode and its deadline', () => {
+        const s = spec('wait');
+        const timer = step('wait', { waitMode: 'until', until: '2030-01-15T09:00:00+01:00' });
+        expect(isVisible(findField(s, 'seconds'), specDraft(s, timer), specContext(timer))).toBe(false);
+        expect(findField(s, 'callbackTimeoutSeconds')).toMatchObject({ kind: 'duration', callback: true });
+        const change = editThrough(s, timer, [['waitMode', 'callback'], ['callbackTimeoutSeconds', 900]]);
+        expect(change.patch).toEqual({ waitMode: 'callback', callbackTimeoutSeconds: 900 });
+        const until = '2030-01-15T12:00:00Z';
+        expect(editThrough(s, timer, [['until', until]]).patch).toEqual({ until });
+    });
+
+    it('only previews a valid literal, with an empty body on 204', () => {
+        const reply = spec('webhook_response');
+        const original = saved('webhook_response', { replyCode: 'ok', replyStatus: 201 });
+        const ctx = specContext(original);
+        const preview = findField(reply, 'preview');
+        for (const code of ['', 'a'.repeat(65), 'has spaces', '{{token}}', '🏁']) {
+            expect(isVisible(preview, { replyStatus: 201, replyCode: code }, ctx)).toBe(false);
+        }
+        const code = 'x-0.'.repeat(16);
+        const { draft, patch } = editThrough(reply, original, [['replyCode', code]]);
+        expect(isVisible(preview, draft, ctx)).toBe(true);
+        expect(patch).toEqual({ replyCode: code });
+        const empty = editThrough(reply, original, [['replyStatus', '204']]);
+        expect(empty.patch).toEqual({ replyCode: null, replyStatus: 204 });
+        expect(isVisible(findField(reply, 'replyCode'), empty.draft, ctx)).toBe(false);
+        expect(editThrough(reply, { ...original, ...empty.patch }, [['replyStatus', '200']]).patch).toEqual({ replyCode: 'ok', replyStatus: 200 });
     });
 
     it('notification: body, and the channels in the bell-first shape', () => {

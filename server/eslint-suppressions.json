@@ -1659,11 +1659,6 @@
       "count": 1
     }
   },
-  "automation/datatableUsage.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "automation/diffSummary.js": {
     "complexity": {
       "count": 2
@@ -1963,7 +1958,7 @@
   },
   "automation/testing/runCompare.js": {
     "complexity": {
-      "count": 4
+      "count": 2
     }
   },
   "automation/testing/testCases.js": {
@@ -3268,11 +3263,6 @@
       "count": 1
     }
   },
-  "core/automationRunner/execNotification.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "core/automationRunner/execPresentation.js": {
     "complexity": {
       "count": 2
@@ -3335,14 +3325,6 @@
   "core/automationRunner/partialRuns.js": {
     "complexity": {
       "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "core/automationRunner/replaySeeding.js": {
-    "complexity": {
-      "count": 1
     }
   },
   "core/automationRunner/resume.js": {
@@ -3427,11 +3409,6 @@
     }
   },
   "core/automationRunner/stepAsTool.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "core/automationRunner/stepDispatch.js": {
     "complexity": {
       "count": 1
     }
@@ -7090,9 +7067,6 @@
     }
   },
   "routes/automation/sharing.js": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }

@@ -12,7 +12,7 @@
  * simulated, reads live), and diffs the two journeys (runCompare.js). The
  * verdict lands on the golden as its `last_replay`:
  *
- *   { status: 'same'|'soft'|'changed'|'error', summary, replayRunId, errorCode }
+ *   { status: 'same'|'soft'|'changed'|'not_comparable'|'error', summary, replayRunId, errorCode }
  *
  * `summary` is the compare's step COUNTS and `errorCode` a short code. Neither
  * holds a value, so the golden row stays free of respondent data.
@@ -89,7 +89,7 @@ async function resolveEntry(runEntry, automation, goldenRun) {
  * What replayGoldens resolves its collaborators to (the real modules, unless overridden).
  * @typedef ReplayDeps
  * @property {typeof import('../../stores/automationStore')} store
- * @property {{ setGoldenReplay: (id: string, state: { status: string, summary?: unknown, replayRunId?: string | null, errorCode?: string | null }) => unknown }} testingStore
+ * @property {{ setGoldenReplay: (id: string, state: { status: string, summary?: unknown, replayRunId?: string | null, errorCode?: string | null }, claimId?: string) => unknown, renewGoldenReplay: (automationId: string, claimId: string) => Promise<boolean> }} testingStore
  * @property {typeof import('../../core/automationRunner').executeAutomation} executeAutomation
  * @property {typeof import('./formAnswers').answersFromJourney} answersFromJourney
  * @property {typeof import('./approvalAnswers.mts').approvalAnswersFromJourney} approvalAnswersFromJourney
@@ -101,7 +101,7 @@ async function resolveEntry(runEntry, automation, goldenRun) {
 /**
  * Replay one golden; the outcome is written on the golden.
  * @param {Golden} golden
- * @param {{ automation: any, userId: string, aiAnswers?: 'live'|'cache' }} input
+ * @param {{ automation: any, userId: string, aiAnswers?: 'live'|'cache', claimId?: string }} input
  * @param {ReplayDeps} deps
  */
 async function replayOne(golden, input, deps) {
@@ -109,7 +109,11 @@ async function replayOne(golden, input, deps) {
     const { store, testingStore, log } = deps;
     let replayRunId = null;
     try {
-        await testingStore.setGoldenReplay(golden.id, { status: 'running', summary: null, replayRunId: null, errorCode: null });
+        if (!input.claimId) {
+            await testingStore.setGoldenReplay(golden.id, { status: 'running', summary: null, replayRunId: null, errorCode: null });
+        } else if (!await testingStore.renewGoldenReplay(automation.id, input.claimId)) {
+            return { goldenId: golden.id, status: 'interrupted' };
+        }
         const goldenRun = await store.getRun(golden.runId);
         if (!goldenRun) throw Object.assign(new Error('the saved run is gone'), { code: 'golden_run_gone' });
         const legs = (await store.getRunsInChain(goldenRun.id).catch(() => [goldenRun])) || [goldenRun];
@@ -125,7 +129,9 @@ async function replayOne(golden, input, deps) {
         const replay = await deps.executeAutomation(automation, {
             triggerKind: 'dry_run',
             mode: 'dry_run',
-            triggerPayload: goldenRun.triggerPayload ?? null,
+            // Form answers were filtered against the original declaration.
+            // Even an empty object means the original had no reusable answers.
+            triggerPayload: answers.trigger ?? goldenRun.triggerPayload ?? null,
             rootStepId,
             startedByUserId: userId,
             harness: { source: { kind: 'golden', id: golden.id }, formAnswers: { pages: answers.pages }, approvals, aiAnswers },
@@ -139,20 +145,21 @@ async function replayOne(golden, input, deps) {
             legsB: replayLegs.filter((/** @type {Parameters<typeof canReadRunData>[0]} */ l) => canReadRunData(l, userId)),
             viewerId: userId, ignorePaths: golden.ignorePaths || [],
         });
-        await testingStore.setGoldenReplay(golden.id, { status: result.verdict, summary: result.summary, replayRunId, errorCode: null });
+        const summary = answers.skipped.length ? { ...result.summary, skippedInputs: answers.skipped.length } : result.summary;
+        await testingStore.setGoldenReplay(golden.id, { status: result.verdict, summary, replayRunId, errorCode: null }, input.claimId);
         return { goldenId: golden.id, status: result.verdict };
     } catch (e) {
         const errorCode = codeOf(e);
         // The code only: an error message can carry a value.
         log.warn(`[automation/goldenReplay] replay of ${golden.id} failed (${errorCode})`);
-        await Promise.resolve(testingStore.setGoldenReplay(golden.id, { status: 'error', summary: null, replayRunId, errorCode }))
+        await Promise.resolve(testingStore.setGoldenReplay(golden.id, { status: 'error', summary: null, replayRunId, errorCode }, input.claimId))
             .catch(() => log.warn(`[automation/goldenReplay] could not record the failure of ${golden.id}`));
         return { goldenId: golden.id, status: 'error' };
     }
 }
 
 /**
- * @param {{ automation: any, goldens: any[], userId: string, aiAnswers?: 'live'|'cache' }} input
+ * @param {{ automation: any, goldens: any[], userId: string, aiAnswers?: 'live'|'cache', claimId?: string }} input
  * @param {Partial<ReplayDeps> & { concurrency?: number }} [overrides]
  * @returns {Promise<Array<{ goldenId: string, status: string }>>}
  */
@@ -160,6 +167,7 @@ async function replayGoldens(input, overrides = {}) {
     const deps = {
         store: overrides.store || require('../../stores/automationStore'),
         testingStore: overrides.testingStore || {
+            renewGoldenReplay: (/** @type {string} */ id, /** @type {string} */ claim) => require('../../stores/automationTestingStore').renewGoldenReplay(id, claim),
             setGoldenReplay: (/** @type {Parameters<typeof import('../../stores/automationTestingStore').setGoldenReplay>} */ ...a) => require('../../stores/automationTestingStore').setGoldenReplay(...a),
         },
         executeAutomation: overrides.executeAutomation || ((/** @type {Parameters<typeof import('../../core/automationRunner').executeAutomation>} */ ...a) => require('../../core/automationRunner').executeAutomation(...a)),
@@ -185,8 +193,25 @@ async function replayGoldens(input, overrides = {}) {
             results[i] = await replayOne(goldens[i], full, deps);
         }
     };
-    await Promise.all(Array.from({ length: workers }, worker));
-    return results;
+    const timer = keepReservation(input.automation.id, input.claimId, deps);
+    try {
+        await Promise.all(Array.from({ length: workers }, worker));
+        return results;
+    } finally {
+        clearInterval(timer);
+    }
+}
+
+/** @param {string} automationId @param {string|undefined} claimId @param {ReplayDeps} deps */
+function keepReservation(automationId, claimId, deps) {
+    const timeout = staleMs();
+    if (!claimId || !timeout) return undefined;
+    const timer = setInterval(() => {
+        deps.testingStore.renewGoldenReplay(automationId, claimId)
+            .catch(() => deps.log.warn('[automation/goldenReplay] could not renew the replay lease'));
+    }, Math.max(1, Math.min(60_000, Math.floor(timeout / 3))));
+    timer.unref();
+    return timer;
 }
 
 module.exports = { replayGoldens, effectiveStatus, anyRunning };

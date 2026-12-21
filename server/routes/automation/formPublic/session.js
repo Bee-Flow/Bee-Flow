@@ -220,6 +220,7 @@ async function sessionState(found, session) {
         };
     }
     if (run.status === 'awaiting_approval') return waitingDecisionResponse(run);
+    if (run.status === 'awaiting_time' || run.status === 'awaiting_callback') return workingResponse(automationId);
     if (run.status === 'queued' || run.status === 'running') {
         const at = run.status === 'running'
             ? progressTrail(found.automation.definition || {}, await automationStore.getRunSteps(run.id))

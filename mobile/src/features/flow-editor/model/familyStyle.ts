@@ -44,7 +44,7 @@ export type StatusTone = 'success' | 'error' | 'ai' | 'warning' | 'pinned';
 /** Every status a step row on the canvas can carry (the web's CANVAS_STATUSES). */
 export const CANVAS_STATUSES = Object.freeze([
     'success', 'error', 'running', 'handled_error',
-    'awaiting_approval', 'awaiting_confirm', 'awaiting_form',
+    'awaiting_approval', 'awaiting_confirm', 'awaiting_form', 'awaiting_time', 'awaiting_callback',
     'paused', 'pinned', 'queued', 'skipped', 'cancelled',
 ] as const);
 
@@ -61,6 +61,8 @@ const STATUS_TONE: Readonly<Record<string, StatusTone | null>> = {
     awaiting_approval: 'warning',
     awaiting_confirm: 'warning',
     awaiting_form: 'warning',
+    awaiting_time: 'warning',
+    awaiting_callback: 'warning',
     skipped: null,
     nothing_to_do: 'warning',
     handled_error: 'warning',
@@ -93,6 +95,8 @@ export const STATUS_BADGE: Readonly<Record<string, { key: string; en: string }>>
     handled_error: { key: 'automations.card.badge_recovered', en: 'recovered' },
     awaiting_approval: { key: 'automations.card.badge_waiting', en: 'waiting' },
     awaiting_confirm: { key: 'automations.card.badge_waiting', en: 'waiting' },
+    awaiting_time: { key: 'automations.card.badge_waiting', en: 'waiting' },
+    awaiting_callback: { key: 'automations.card.badge_waiting', en: 'waiting' },
     awaiting_form: { key: 'automations.card.badge_waiting', en: 'waiting' },
     pinned: { key: 'automations.card.badge_pinned', en: 'pinned' },
 });

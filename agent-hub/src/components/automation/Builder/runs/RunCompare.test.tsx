@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { withQueryClient } from '@/test/queryWrapper';
 import { authFetch } from '@/utils/helpers';
 import RunCompare from './RunCompare';
+import { BuilderConfirmProvider } from '../BuilderConfirmContext';
+import { useVersionOffer } from './VersionRetry';
 
 vi.mock('@/utils/helpers', () => ({ API_BASE: '', authFetch: vi.fn() }));
 
@@ -139,6 +141,17 @@ describe('RunCompare: files, unknown kinds and refusals', () => {
         expect(screen.getByText('More changes not shown.')).toBeTruthy();
     });
 
+    it('explains why a missing response cannot confirm that a live retry will succeed', async () => {
+        const user = userEvent.setup();
+        compareBody = { ...(compareBody as object), verdict: 'not_comparable',
+            summary: { notComparable: 1 }, steps: [step('read', { verdict: 'not_comparable', missingRecording: true })] };
+        show();
+        expect(await screen.findByText('Comparison incomplete')).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: /Read the list/ }));
+        expect(screen.getByText(/no saved response for this step/)).toBeTruthy();
+        expect(screen.queryByText('Same result')).toBeNull();
+    });
+
     it('words a step that ran on one side only', async () => {
         compareBody = { ...(compareBody as object), verdict: 'changed', steps: [step('only', { verdict: 'only_a', b: { present: false, status: null } })] };
         show();
@@ -155,4 +168,43 @@ describe('RunCompare: files, unknown kinds and refusals', () => {
         show();
         await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(text));
     });
+});
+
+function FailedRun({ onOpenRun }: { onOpenRun: (id: string) => void }) {
+    const offer = useVersionOffer('a', { id: 'source', version: 3, status: 'error', canEdit: true, mode: 'live' }, false, onOpenRun, 4);
+    return offer.content || <button type="button" onClick={offer.open}>Review</button>;
+}
+
+it('compares both dry runs before an explicit live version choice and keeps the selected review', async () => {
+    const review = { original: 'r1', current: 'r2', planToken: 'x'.repeat(64) };
+    const seen: unknown[] = [];
+    const fallback = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation((url, options) => {
+        if (url.endsWith('/source/retry')) {
+            const body = JSON.parse(String(options?.body));
+            seen.push(body);
+            return reply(200, body.versionMode === 'compare' ? {
+                original: { version: 3, actions: [{ stepId: 's1', label: 'Send report' }] },
+                current: { version: 4, actions: [] }, review,
+            } : { runId: 'retried' });
+        }
+        if (url.endsWith('/runs/r1') || url.endsWith('/runs/r2')) {
+            return reply(200, { run: { status: 'success', mode: 'dry_run' } });
+        }
+        return fallback(url, options);
+    });
+    const onOpenRun = vi.fn();
+    const ask = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const user = userEvent.setup();
+    render(withQueryClient(<BuilderConfirmProvider value={ask}><FailedRun onOpenRun={onOpenRun} /></BuilderConfirmProvider>));
+    await user.click(screen.getByText('Review'));
+    const original = await screen.findByRole('button', { name: 'Run original v3' });
+    expect(screen.getByRole('button', { name: 'Run live v4' })).toBeVisible();
+    await user.click(original);
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('Send report') }));
+    expect(seen).toEqual([{ versionMode: 'compare' }]);
+    expect(onOpenRun).not.toHaveBeenCalled();
+    await user.click(original);
+    await waitFor(() => expect(onOpenRun).toHaveBeenCalledWith('retried'));
+    expect(seen[1]).toEqual({ versionMode: 'original', review, respond: 'created', confirmSideEffects: true });
 });

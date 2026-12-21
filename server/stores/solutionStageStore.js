@@ -25,6 +25,7 @@ const dbFacade = require('../db');
 const { makeStoreInit } = require('./lib/storeInit');
 const { runDdl } = require('./lib/_ddl');
 const log = require('../telemetry/log');
+const { makeStageIdentities } = require('./solutionStage/identity');
 const { makeStagesStore } = require('./solutionStage/stages');
 const { makeDeploymentsStore, ACTIVE_STATUSES } = require('./solutionStage/deployments');
 const { makeBindingsStore } = require('./solutionStage/bindings');
@@ -54,6 +55,8 @@ const SOLUTION_STAGE_DDL = Object.freeze([
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         UNIQUE (solution_id, stage)
     )`,
+    `ALTER TABLE solution_stages ADD COLUMN IF NOT EXISTS identity_policy JSONB,
+        ADD COLUMN IF NOT EXISTS identity_controller_id TEXT`,
     `CREATE INDEX IF NOT EXISTS idx_solution_stages_run_as ON solution_stages(run_as_user_id)`,
 
     `CREATE TABLE IF NOT EXISTS solution_deployments (
@@ -192,6 +195,7 @@ function makeSolutionStageStore(db, { ready = async () => {}, projectStore = nul
     const ctx = { ready, projectStore: () => projectStore || require('./projectStore'), valuesMemo: new Map() };
     return {
         ...makeStagesStore(db, ctx),
+        ...makeStageIdentities(db, ctx),
         ...makeDeploymentsStore(db, ctx),
         ...makeBindingsStore(db, ctx),
         ...makeVariablesStore(db, ctx),

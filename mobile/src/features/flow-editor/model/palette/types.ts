@@ -113,8 +113,8 @@ export interface PaletteResult {
 
 export interface PaletteScope {
     catalog?: PaletteCatalog | null;
-    /** 'trigger' on an empty canvas: only a trigger can go first. */
-    mode?: 'step' | 'trigger';
+    /** 'trigger' starts an empty canvas. 'insert' adds a step between nodes, never a trigger. */
+    mode?: 'step' | 'trigger' | 'insert';
     layers?: PaletteLayer[];
     /** Inside a flowlet or a loop body. */
     inLayer?: boolean;

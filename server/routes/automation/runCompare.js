@@ -4,7 +4,7 @@
  *
  *   GET /runs/:runId/compare/:otherRunId?stepId=   → CompareResult
  *
- * CompareResult = { a, b, verdict: 'same'|'soft'|'changed', summary, steps, truncated }
+ * CompareResult = { a, b, verdict: 'same'|'soft'|'changed'|'not_comparable', summary, steps, truncated }
  * (the shape and the meaning of each step's verdict are documented in
  * automation/testing/runCompare.js). `a` is the run in the path, `b` the other.
  *

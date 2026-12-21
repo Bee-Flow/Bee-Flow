@@ -74,6 +74,19 @@ describe('TriggerEditor', () => {
         expect(screen.getByTestId('trigger-filter')).toBeTruthy();
     });
 
+    it('edits a SharePoint list without losing a saved site ID', async () => {
+        const provider = 'sharepoint';
+        const event = 'list.item.changed';
+        const catalog = { triggers: [{ kind: 'app_event', providers: [
+            { id: provider, label: 'SharePoint', events: [{ id: event, label: 'Item created or modified' }] },
+        ] }] } as unknown as FlowCatalog;
+        const filter = { siteId: 'company.sharepoint.com,aa,bb', listId: 'requests' };
+        const h = await renderEditor(trigger({ kind: 'app_event', appEvent: { provider, event, filter } }), { catalog });
+        expect((await screen.findByLabelText('SharePoint site ID')).props.value).toBe(filter.siteId);
+        await fireEvent.changeText(screen.getByLabelText('SharePoint list ID'), ' invoices ');
+        expect(h.patch().appEvent).toEqual({ provider, event, filter: { ...filter, listId: 'invoices' } });
+    });
+
     it('says so when no app can be watched', async () => {
         await renderEditor(trigger({ kind: 'app_event', label: 'App event' }), { catalog: { triggers: [] } as unknown as FlowCatalog });
         expect(await screen.findByText(/No event sources are available to you yet/)).toBeTruthy();

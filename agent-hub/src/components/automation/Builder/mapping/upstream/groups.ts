@@ -33,11 +33,11 @@
  *
  * Returns [] when definition / currentStepId is missing.
  */
-import { appendKey, getPath } from '@shared/expr/path.mjs';
+import { getPath } from '@shared/expr/path.mjs';
 import { firstItemPreview } from '../deepFields';
 import type { RealOutputMap } from '../../../../../hooks/useUpstreamVariables';
 import { describeNode } from './describeNode';
-import { forEachOutputPath, perIterationField, rebaseFields } from './forEachShape';
+import { EMPTY_COUNTS, forEachOutputPath, iterationCounts, perIterationField, rebaseFields } from './forEachShape';
 import { collectUpstream } from './graphWalk';
 import { describeForEachItem, describeForEachParents, listItemFields } from './loops';
 import { overlayGroupWithReal } from './realOverlay';
@@ -194,12 +194,11 @@ function wrapGroupForEach(group: Group, node: UpstreamNode): Group {
     const flat = group.sample || {};
     const moved = rebaseFields((group.fields || []).filter(f => f && f.path), base, forEachOutputPath(base))
         .map(perIterationField);
-    const counters = ['iterations', 'succeeded', 'failed'].map(k => ({ key: k, path: appendKey(base, k), sample: 0 }));
     return {
         ...group,
         forEach: true,
-        sample: { iterations: 0, succeeded: 0, failed: 0, results: [{ index: 0, item: {}, output: flat, status: 'success' }] },
-        fields: [...counters, ...moved],
+        sample: { ...EMPTY_COUNTS, results: [{ index: 0, item: {}, output: flat, status: 'success' }] },
+        fields: [...iterationCounts(base), ...moved],
     };
 }
 
@@ -223,6 +222,19 @@ function wrapGroupForEach(group: Group, node: UpstreamNode): Group {
  * loopStep.overRef against real-run/pinned data when available).
  */
 export function computeLoopBodyGroups(loopStep: UpstreamNode, bodyIndex: number, outerGroups: Group[] | null | undefined, previewSample: unknown, catalog: Catalog | null | undefined, definition: UpstreamDefinition | null | undefined): Group[] {
+    const toolToOutput = buildToolOutputMap(catalog);
+    const priorGroups = (loopStep.body || [])
+        .slice(0, bodyIndex)
+        .map((s) => describeNode(s, definition, toolToOutput, {}))
+        .filter(Boolean) as Group[];
+    // A branch sees the outer graph and its own earlier steps. A parallel
+    // group does not bind loop.item or expose its sibling branches.
+    const groups = [...(outerGroups || [])];
+    if (loopStep.type !== 'parallel') groups.push(currentItemGroup(loopStep, previewSample));
+    return [...groups, ...priorGroups];
+}
+
+function currentItemGroup(loopStep: UpstreamNode, previewSample: unknown): Group {
     const itemVar = loopStep.itemVar || 'item';
     const batchSize = Math.max(1, Number(loopStep.batchSize) || 1);
     // The item the first iteration binds (its gaps filled from the other
@@ -241,10 +253,5 @@ export function computeLoopBodyGroups(loopStep: UpstreamNode, bodyIndex: number,
         // (mirrors the array-sample branch of sampleToFields elsewhere).
         fields: (batchSize > 1 || !isPlainObject) ? [] : listItemFields(list, `loop.${itemVar}`),
     };
-    const toolToOutput = buildToolOutputMap(catalog);
-    const priorGroups = (loopStep.body || [])
-        .slice(0, bodyIndex)
-        .map((s) => describeNode(s, definition, toolToOutput, {}))
-        .filter(Boolean) as Group[];
-    return [...(outerGroups || []), itemGroup, ...priorGroups];
+    return itemGroup;
 }

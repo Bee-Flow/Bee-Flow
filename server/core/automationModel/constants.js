@@ -46,8 +46,7 @@ const VALID_STEP_TYPES = new Set([
     'call_layer', 'layer_output',
     // Steps (reusable building blocks, kind='block'): call an external Step.
     'call_block',
-    // Outbound HTTP/webhook call.
-    'http_request',
+    'http_request', 'webhook_response',
     // A further page of the automation's public form, shown on the same /f/<token>
     // URL: mode 'input' pauses the run for the visitor's answers, mode 'ending'
     // shows the closing summary.
@@ -453,15 +452,15 @@ const LOOP_RUNTIME_KEYS = new Set(['_index']);
  *       · PARALLEL BRANCH the lines ARE recorded and inherit
  *         `parentStepId: null`, so the app receives "we are done, go here"
  *         while the other branches and everything after the parallel still run.
- *     `stop_error` is NOT listed here: it throws, and a throw does travel up through
- *     every sub-graph. Terminal-by-succeeding and terminal-by-throwing are two
- *     different mechanisms, and only the first needs this rule.
- *
- * The palette mirror of this is in
- * agent-hub …/Builder/flow/stepPalette.js (`NOT_INSIDE_A_LAYER`): what the
- * validator refuses here should not be offered by the editor.
+ *     `stop_error` throws through subgraphs so it can also run inside them.
+ * Keep the editor's stepPalette (`NOT_INSIDE_A_LAYER`) in sync.
  */
 const NESTED_FORBIDDEN_RULES = new Map([
+    ['webhook_response', {
+        code: 'webhook_response.nested_forbidden',
+        message: (id) => `Step ${id}: a webhook can receive only one response.`,
+        hint: 'Move the response to the main flow, outside loops and parallel branches.',
+    }],
     ['form_page', {
         code: 'form_page.nested_forbidden',
         message: (id) => `Step ${id}: form steps cannot run inside a loop or a parallel branch.`,

@@ -100,3 +100,21 @@ export const MEETING_NOTES_PROCESSED: FilterForm = {
         ),
     ],
 };
+
+function sharePointId(key: string, label: Msg, hint: Msg): FieldSpec {
+    return {
+        ...textFilter(key, label, { hint }),
+        required: true,
+        write: (value, draft) => putFilter(draft, key, typeof value === 'string' ? value.trim() || undefined : undefined),
+    };
+}
+
+export const SHAREPOINT_LIST: FilterForm = {
+    title: msg('automation_actions.sites.title', 'SharePoint lists'),
+    fields: [
+        sharePointId('siteId', msg('automation_actions.sites.site_id', 'SharePoint site ID'),
+            msg('automation_actions.sites.ids', 'Use Get site with the site URL, then List lists to find the IDs. The first check skips existing items. Later checks report the latest state of each new or edited item.')),
+        sharePointId('listId', msg('automation_actions.sites.list_id', 'SharePoint list ID'),
+            msg('automation_actions.sites.prevent_loop', 'When writing back to this list, add a condition first to skip items you already processed.')),
+    ],
+};

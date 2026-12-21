@@ -1,5 +1,5 @@
 import { PALETTE_ICON_NAMES, STEP_ICON_NAMES, type FlowDefinition, type PaletteCatalog } from '@/features/flow-editor/model';
-import { chain, clone } from '@/features/flow-editor/model/testing/fixtures';
+import { chain, clone, parallelFlow } from '@/features/flow-editor/model/testing/fixtures';
 import { isIconName } from '@/shared/ui';
 
 import { layersOf, pickerScope, pickerSections, takesTriggers, type PickerItemRow, type PickerSection } from './pickerModel';
@@ -50,6 +50,20 @@ describe('the picker for a "+" in the main flow', () => {
         expect(titles.some((title) => title.startsWith('Action · '))).toBe(true);
     });
 
+    it('offers parallel work, HTTP calls and replies in flow order when inserting', () => {
+        const flow = pickerSections(scope, '', { triggers: false }).find((s) => s.title === 'Flow control');
+        const choices = items(flow ? [flow] : []);
+        const start = choices.findIndex((r) => r.payload.kind === 'loop');
+        expect(choices.slice(start, start + 5).map((r) => r.payload.kind)).toEqual([
+            'loop', 'parallel', 'code', 'http_request', 'webhook_response',
+        ]);
+        expect(byKind(pickerSections(scope, 'race'), 'parallel')[0]?.icon).toBe('GitFork');
+        const replies = pickerSections(scope, 'webhook', { triggers: false });
+        expect(byKind(replies, 'webhook_response')[0]).toMatchObject({ icon: 'Webhook', label: 'Respond to webhook' });
+        expect(byKind(replies, 'trigger')).toEqual([]);
+        expect(byKind(pickerSections(scope, 'callback'), 'wait')[0]?.secondary).toContain('service callback');
+    });
+
     it('offers only the apps the catalog says are available, under their app', () => {
         const sections = pickerSections(scope, '');
         expect(labels(sections)).toContain('Send email');
@@ -91,9 +105,11 @@ describe('the picker inside a loop body', () => {
     it('leaves out what cannot run inside a loop, every trigger, flowlets and published Steps', () => {
         const sections = pickerSections(scope, '');
         expect(sections.map((s) => s.title)).not.toContain('Trigger');
-        for (const kind of ['approval', 'form_page', 'return_to_app', 'trigger']) expect(byKind(sections, kind)).toEqual([]);
+        for (const kind of ['approval', 'form_page', 'return_to_app', 'webhook_response', 'trigger']) expect(byKind(sections, kind)).toEqual([]);
         expect(byKind(sections, 'wait')).toHaveLength(1);
         expect(byKind(pickerSections(scope, 'approval'), 'approval')).toEqual([]);
+        expect(byKind(pickerSections(scope, 'reply'), 'webhook_response')).toEqual([]);
+        expect(byKind(pickerSections(scope, 'parallel'), 'parallel')).toHaveLength(1);
     });
 
     it('takes the web LoopBodyEditor’s scope: no flowlets, no published Steps', () => {
@@ -107,6 +123,31 @@ describe('the picker inside a loop body', () => {
         expect(byKind(pickerSections(top, ''), 'call_block')).toHaveLength(1);
         expect(byKind(pickerSections(held, ''), 'call_block')).toEqual([]);
         expect(byKind(pickerSections(held, ''), 'call_layer')).toEqual([]);
+    });
+});
+
+describe('the picker inside a parallel branch', () => {
+    const target = { kind: 'inline' as const, container: 'par', branch: 0, index: 0 };
+
+    it('can add ordinary steps but no webhook response, even from a search hit', () => {
+        const scope = pickerScope(parallelFlow(), target);
+        expect(byKind(pickerSections(scope, ''), 'set')).toHaveLength(1);
+        expect(byKind(pickerSections(scope, ''), 'webhook_response')).toEqual([]);
+        expect(items(pickerSections(scope, 'webhook')).map((r) => r.payload.kind)).toEqual(['http_request']);
+    });
+
+    it('only offers a web service call for an empty first-response branch inside a loop', () => {
+        const def = parallelFlow({ joinMode: 'firstSuccess', branches: [[], [{ id: 'existing', type: 'http_request' }]] });
+        def.steps = [{ id: 'loop', type: 'loop', body: def.steps }];
+        const scope = pickerScope(def, { ...target, container: 'loop/par' }, { catalog: CATALOG });
+        for (const q of ['', 'http']) {
+            const choices = items(pickerSections(scope, q, { triggers: false }));
+            expect(choices.map((r) => r.payload.kind)).toEqual(['http_request']);
+            expect(choices[0]?.disabled).toBe(false);
+        }
+        expect(pickerSections(scope, 'email')).toEqual([]);
+        const occupied = pickerScope(def, { ...target, container: 'loop/par', branch: 1 });
+        expect(pickerSections(occupied, 'http')).toEqual([]);
     });
 });
 
@@ -140,6 +181,15 @@ describe('the picker inside a flowlet', () => {
         expect(byKind(pickerSections(scope, ''), 'trigger')).toEqual([]);
         const done = pickerScope(inside('c'), { kind: 'after', sourceId: 'trg', handle: null }, { catalog: CATALOG, flowlet: 'c' });
         expect(done.canAddLayerOutput).toBe(false);
+    });
+
+    it('keeps webhook responses out of a flowlet when browsing or searching', () => {
+        for (const flowlet of ['b', null]) {
+            const scope = pickerScope(inside('b'), { kind: 'root' }, { flowlet });
+            for (const query of ['', 'webhook']) {
+                expect(byKind(pickerSections(scope, query), 'webhook_response')).toEqual([]);
+            }
+        }
     });
 
     it('never offers a call that would be a cycle', () => {

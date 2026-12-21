@@ -45,6 +45,7 @@ function Dialog(props: Partial<React.ComponentProps<typeof WindmillImportDialog>
     return (
         <WindmillImportDialog
             open
+            workflows={props.workflows}
             onClose={props.onClose ?? (() => {})}
             onImported={props.onImported ?? (() => {})}
             onCompleteWithAi={props.onCompleteWithAi ?? (() => {})}
@@ -64,6 +65,50 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('WindmillImportDialog', () => {
+    it('previews workflow dependencies with no selection, then saves only the chosen flow without consulting Windmill', async () => {
+        const calls: string[] = [];
+        const modules = [
+            { wmId: 'n1', summary: 'n1 · Manual trigger', status: 'mapped', stepIds: ['trg'], after: [] },
+            { wmId: 'n2', summary: 'n2 · If', status: 'shim', stepIds: ['s2'], after: [{ id: 'n1' }], reason: 'Compare both branches.' },
+            { wmId: 'n3', summary: 'n3 · Code', status: 'unsupported', stepIds: ['s3'], after: [{ id: 'n2', branch: 'then' }], reason: 'Rebuild with native actions.' },
+        ];
+        const flow = { ...FLOW, title: 'n8n workflow 1', path: 'n8n-1', modules, warnings: [{ code: 'not_migrated', message: 'Check the source.' }], connections: [], outboundHosts: [], aiChecklist: [] };
+        const preview = { ...PREVIEW, flows: [flow, { ...flow, title: 'n8n workflow 2', path: 'n8n-2' }] };
+        route = (method, path, init) => {
+            calls.push(path);
+            if (path.endsWith('/import/workflows/upload')) {
+                const form = init?.body as FormData;
+                expect((form.get('file') as File).type).toBe('application/json');
+                if (form.get('mode') === 'preview') return { status: 200, body: preview };
+                expect(JSON.parse(String(form.get('select')))).toEqual(['n8n-2']);
+                return { status: 200, body: { ...preview, mode: 'commit', results: [{ path: 'n8n-2', title: 'n8n workflow 2', ok: true, automationId: 'a-new' }] } };
+            }
+            if (method === 'GET' && path.endsWith('/a-new/import-report')) return {
+                status: 200, body: { ...REPORT, sourceKind: 'n8n_upload', windmillPath: null, brief: null, report: { modules } },
+            };
+            return null;
+        };
+        const onImported = vi.fn(), onOpen = vi.fn();
+        const user = userEvent.setup();
+        renderWithClient(<Dialog workflows onImported={onImported} onOpenAutomation={onOpen} />);
+        expect(screen.queryByRole('tab')).toBeNull();
+        await user.upload(screen.getByLabelText('Choose a file'), new File(['{}'], 'flow.json'));
+        await user.click(screen.getByRole('button', { name: 'Preview' }));
+        const save = await screen.findByRole('button', { name: 'Save selected drafts' });
+        expect(save).toBeDisabled();
+        expect(screen.getAllByText('1 converted · 1 to review · 1 to rebuild')).toHaveLength(2);
+        expect(screen.getAllByText('1 thing to check')).toHaveLength(2);
+        expect(screen.getAllByText('After n2 (true)')).toHaveLength(2);
+        expect(screen.getAllByText('Rebuild')).toHaveLength(2);
+        expect(onImported).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('checkbox', { name: 'n8n workflow 2' }));
+        await user.click(save);
+        await user.click(await screen.findByRole('button', { name: 'Open in the builder' }));
+        expect(onImported).toHaveBeenCalledTimes(1);
+        expect(onOpen).toHaveBeenCalledWith('a-new');
+        expect(calls.some(path => path.includes('/windmill/'))).toBe(false);
+    });
+
     it('uploads an export, previews it, imports the selection and offers "Complete with AI"', async () => {
         const modes: string[] = [];
         route = (method, path, init) => {

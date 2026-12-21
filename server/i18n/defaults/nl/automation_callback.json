@@ -1,0 +1,8 @@
+{
+  "translations": {
+    "automation_callback.apply": "Stel alleen 2xx in als geslaagd en schakel automatisch opnieuw proberen uit",
+    "automation_callback.policy": "Als je dit inschakelt, gelden alleen 2xx-antwoorden als geslaagd. Bee Flow stuurt elke keer een nieuw verzoek.",
+    "automation_callback.reuse": "Verzoeken om een terugmelding kunnen antwoorden niet hergebruiken of opslaan."
+  },
+  "sameAsEnglish": []
+}

@@ -9,6 +9,7 @@
 // put in front of the person ("Could not create the form. …").
 
 import { API_BASE, authFetch } from '@/utils/helpers';
+import { emptyAutomationDefinition } from './emptyDefinition';
 
 /** What a create needs from its caller: where to go next and how to say "Untitled". */
 export interface AutomationDraftCtx {
@@ -36,13 +37,7 @@ export async function createAutomationDraft(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             title: title || t('studio.new.untitled_automation', 'Untitled automation'),
-            definition: {
-                schemaVersion: 1,
-                trigger: trigger || { id: 'trg', type: 'trigger', kind: 'manual', output: {} },
-                steps: [],
-                edges: [],
-                vars: {},
-            },
+            definition: { ...emptyAutomationDefinition(), ...(trigger ? { trigger } : {}) },
         }),
     });
     if (!res.ok) throw new Error(await res.text().catch(() => `HTTP ${res.status}`));

@@ -97,7 +97,22 @@ const byRequestKey = async (q, stageProjectId, requestKey) => (await q.query(
     [stageProjectId, requestKey],
 )).rows[0] || null;
 
+async function checkStageRevision(client, row) {
+    // Under the lock detachStage also takes: a stage detached since the
+    // caller read it admits nothing (its project is an ordinary one now).
+    const stage = (await client.query(
+        'SELECT run_as_user_id, identity_policy, settings_version FROM solution_stages WHERE project_id = $1 AND solution_id = $2 AND stage = $3',
+        [row.stageProjectId, row.solutionId, row.stage],
+    )).rows[0];
+    if (!stage) throw storeError(404, 'stage_not_found', 'This stage does not exist.');
+    const changed = row.expectedRunAs != null && stage.run_as_user_id !== row.expectedRunAs;
+    if (changed || (stage.identity_policy && Number(stage.settings_version) !== Number(row.stageSettingsVersion))) {
+        throw storeError(409, 'settings_stale', 'The stage identity or settings changed. Review the plan again.');
+    }
+}
+
 module.exports = {
+    checkStageRevision,
     ACTIVE_STATUSES, IN_FLIGHT_STATUSES, TERMINAL_STATUSES, ADMIT_STATUSES, DEFAULT_LEASE_MS, APPROVAL_REQUEST_GRACE_S, DECISION_STATUS, newDeploymentId, json, leaseMsOf, leaseUntil, mapDeployment, mapStep, busyError, busyRow, byRequestKey,
 };
 

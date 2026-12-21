@@ -202,30 +202,30 @@ function makeGoldensRouter(overrides = {}) {
         const a = await guarded(req, res, 'edit');
         if (!a) return undefined;
         await runData.assertTestDataAllowed(a);
-        const all = await testing().listGoldens(a.id);
-        if (anyRunning(all)) throw new HttpError(409, 'replay_in_progress', 'A replay is already running. Wait for it to finish.');
-        const wanted = req.body.goldenIds;
-        let selected = all;
-        if (wanted) {
-            selected = /** @type {typeof all} */ (wanted.map((/** @type {string} */ id) => all.find((/** @type {ReturnType<typeof import('../../stores/lib/automationTestingGoldens').rowToGolden>} */ g) => g.id === id)));
-            if (selected.some((/** @type {ReturnType<typeof import('../../stores/lib/automationTestingGoldens').rowToGolden> | undefined} */ g) => !g)) throw new HttpError(404, 'golden_not_found', 'Not found');
-        }
-        selected = [...new Set(selected)];
         const userId = sessionUser(req).id;
         const aiAnswers = req.body.aiAnswers || 'live';
+        const { selected, claimId } = await testing().reserveGoldenReplay(a.id, (all) => {
+            if (anyRunning(all)) throw new HttpError(409, 'replay_in_progress', 'A replay is already running. Wait for it to finish.');
+            const wanted = req.body.goldenIds;
+            if (!wanted) return all;
+            const byId = new Map(all.map(g => [g.id, g]));
+            return [...new Set(wanted)].map(id => {
+                const golden = byId.get(id);
+                if (!golden) throw new HttpError(404, 'golden_not_found', 'Not found');
+                return golden;
+            });
+        });
         if (!selected.length) return res.status(202).json({ replaying: [] });
 
-        // Marked running BEFORE the answer, so a second request right behind
-        // this one finds the replay in progress instead of starting its own.
-        await Promise.all(selected.map((/** @type {ReturnType<typeof import('../../stores/lib/automationTestingGoldens').rowToGolden>} */ g) => testing().setGoldenReplay(g.id, { status: 'running', summary: null, replayRunId: null, errorCode: null })));
         defer(() => {
             Promise.resolve()
-                .then(() => replay({ automation: a, goldens: selected, userId, aiAnswers }))
+                .then(() => replay({ automation: a, goldens: selected, userId, aiAnswers, claimId }))
                 .catch(async (/** @type {{ code?: string }} */ e) => {
                     // replayGoldens records its own failures; this is the net under it.
                     log.warn(`[automation/goldens] replay of ${a.id} failed: ${e.code || 'replay_failed'}`);
-                    await Promise.all(selected.map((/** @type {{ id: string }} */ g) => Promise.resolve(testing().setGoldenReplay
-(g.id, { status: 'error', summary: null, replayRunId: null, errorCode: 'replay_failed' })).catch((e) => fallback('routes/automation/goldens:makeGoldensRouter#2', e, null))));
+                    await Promise.all(selected.map(g => testing().setGoldenReplay(g.id, {
+                        status: 'error', errorCode: 'replay_failed',
+                    }, claimId).catch(err => fallback('routes/automation/goldens:makeGoldensRouter#2', err, null))));
                 });
         });
         return res.status(202).json({ replaying: selected.map((/** @type {ReturnType<typeof import('../../stores/lib/automationTestingGoldens').rowToGolden>} */ g) => g.id) });

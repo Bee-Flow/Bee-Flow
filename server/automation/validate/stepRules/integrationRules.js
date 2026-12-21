@@ -9,6 +9,7 @@
  */
 
 const { paginationError } = require('../../../core/automationModel/integrationPaging.mts');
+const { cacheTableId, httpOptionsProblem } = require('../../../core/automationModel/httpOptions.mts');
 const { isObject } = require('../helpers');
 const { isSideEffect, isMemoisable } = require('../../sideEffectMap');
 const { aiStepCanCallTools } = require('../../../core/automationModel/aiStepReliability');
@@ -103,9 +104,23 @@ function checkOutlookMailbox(ctx, step, at) {
 /**
  * @param {string} at
  */
+function checkCallbackDelivery(ctx, step, at) {
+    if (step.sendWaitCallback !== true) return;
+    const { callbackTarget } = require('../../../core/automationModel/durableWait.mts');
+    const fixedUrl = typeof step.url === 'string' && step.url.startsWith('https://') && !step.url.includes('{{');
+    if (!fixedUrl || String(step.method).toUpperCase() !== 'POST' || ctx.nested || ctx.isContractScope || step.forEach || !callbackTarget(ctx.graph, step.id)) {
+        ctx.pushE({ code: 'http_request.callback', severity: 'error', path: at + '.sendWaitCallback',
+            message: 'Send a callback credential from the main flow with a fixed HTTPS POST and one external callback wait directly after it.' });
+    }
+}
+
+/** @param {string} at */
 function checkHttpRequest(ctx, step, at) {
     const { pushE, pushW, knownConnectionIds } = ctx;
     if (step.type === 'http_request') {
+        const issue = httpOptionsProblem(step);
+        if (issue) pushE({ code: `http_request.${issue.field}`, severity: 'error', path: `${at}.${issue.field}`, message: issue.message });
+        checkCallbackDelivery(ctx, step, at);
         if (!step.url || typeof step.url !== 'string') pushE({ code: 'http_request.url_missing', severity: 'error', path: at + '.url', message: `Step ${step.id}: http_request requires \`url\`.`, hint: 'The URL can include {{...}} template values, e.g. https://api.example.com/users/{{trigger.output.id}}.' });
         const method = String(step.method || 'GET').toUpperCase();
         if (!HTTP_REQUEST_METHODS.has(method)) pushE({ code: 'http_request.method_unsupported', severity: 'error', path: at + '.method', message: `Step ${step.id}: unsupported HTTP method "${step.method}".`, hint: `Use one of: ${[...HTTP_REQUEST_METHODS].join(', ')}.` });
@@ -307,7 +322,7 @@ function checkCacheInto(ctx, step, at) {
             // exists to stop.
             pushW({ code: `${step.type}.cache_into_unsupported`, severity: 'warning', path: at + '.cacheInto', message: `Step ${step.id}: "remember answers in a table" does nothing on a ${step.type} step.`, hint: 'Only a web service call can keep its answers. Remove the setting.' });
         } else {
-            if (typeof ci.datatableId !== 'string' || !ci.datatableId.trim()) {
+            if (!cacheTableId(ci)) {
                 pushE({ code: 'http_request.cache_into_table_missing', severity: 'error', path: at + '.cacheInto.datatableId', message: `Step ${step.id}: choose the table the answers are kept in.`, hint: 'Pick one of your answer tables, or create one from the step settings.' });
             }
             const httpMethod = String(step.method || 'GET').toUpperCase();

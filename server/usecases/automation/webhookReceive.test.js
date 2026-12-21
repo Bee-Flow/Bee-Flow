@@ -306,7 +306,7 @@ test('a signed delivery waits for a real run id before logging acceptance or ans
 });
 
 test('a refused, empty or unconfirmed run gives no false 202 and reveals no details', async () => {
-    for (const [status, error] of [[409, { status: 409 }], [503, {}], [503, null]]) {
+    for (const [status, error] of [[409, { status: 409 }], [429, { code: 'automation_queue_full' }], [503, {}], [503, null]]) {
         const { deps, seen } = world();
         deps.execute = async () => {
             if (error) throw Object.assign(new Error('Private details'), error);

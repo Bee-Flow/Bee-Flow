@@ -1,3 +1,4 @@
+import WebhookResponseFields from './settings/actionEditors/WebhookResponseFields';
 import useSettingsDraft from './useSettingsDraft';
 import { triggerName } from './triggerLabels';
 import { RotateCcw, Save } from 'lucide-react';
@@ -6,12 +7,13 @@ import { isPrivacyStep } from './privacyModel';
 import { isRouteStep } from './routeModel';
 import { sectionsWithErrors } from './sectionForIssue';
 import {
-    IntegrationActionFields, LoopFields, CodeFields, NotificationFields, GenerateDocumentFields,
+    IntegrationActionFields, LoopFields, ParallelFields, CodeFields, NotificationFields, GenerateDocumentFields,
     FillDocumentFields, SlideFields, PresentationFields,
     DataExtractionFields,
     HttpRequestFields, CallLayerFields, CallStepFields, LayerOutputFields, StopErrorFields,
     findActionAndSiblings,
 } from './settings/actionEditors';
+import { useVariablePickerContext } from '../mapping/VariablePickerContext';
 import { emptySlotsIn } from '../mapping/boundPaths';
 import { listAsForStepType, SlotListAsContext } from '../mapping/slotListAs';
 import { AiStepFields } from './settings/aiStepEditors';
@@ -52,7 +54,7 @@ function topicsCapability(catalog: ActionCatalog | null) {
 export { schemaToFields, fieldsToSchema } from './settings/formState';
 
 export default function SettingsForm({
-    step, modelTiers, stepIssues, saving, saveError, onPatch,
+    step, modelTiers, stepIssues, saving, saveError, onPatch, embedded = false,
     onFocusField = null, previewSample = null, catalog = null, groups = [],
     // Whole automation document (incl. the root-only `layers` map).
     // Needed by CallLayerFields to derive a flowlet's live contract — the
@@ -121,10 +123,12 @@ export default function SettingsForm({
     // one that is fine (BFSF-363). Null everywhere else.
     runStep = null,
 }: SettingsFormProps) {
-    const { draft, setDraft, set, setNested, dirty, reset, onSave } = useSettingsDraft({ step, onPatch, saving, saveError });
+    const { draft, setDraft, set, setNested, dirty, reset, onSave } = useSettingsDraft({ step, onPatch, saving, saveError, embedded });
     const { density } = useFormDensity();
     const formMode = useFormMode();
     const { t } = useTranslation();
+
+    const mainFlow = useVariablePickerContext().definition?.trigger?.kind !== 'layer_input' && !embedded;
 
     // Which accordion sections hold a validation error — those are forced
     // open so an error is never hidden behind a collapsed section. Cheap
@@ -220,6 +224,15 @@ export default function SettingsForm({
                     />
                 )}
 
+                {step.type === 'parallel' && (
+                    <ParallelFields
+                        id={step.id} draft={draft} set={set} groups={groups} onFocusField={onFocusField}
+                        previewSample={previewSample} catalog={catalog} modelTiers={modelTiers}
+                        rootDefinition={rootDefinition} blocksCatalog={blocksCatalog}
+                        errorSections={errorSections} embedded={embedded}
+                    />
+                )}
+
                 {step.type === 'loop' && (
                     <LoopFields
                         draft={draft} set={set}
@@ -245,7 +258,7 @@ export default function SettingsForm({
                 )}
 
                 {step.type === 'http_request' && (
-                    <HttpRequestFields
+                    <HttpRequestFields mainFlow={mainFlow}
                         draft={draft} set={set} groups={groups}
                         onFocusField={onFocusField} previewSample={previewSample}
                         errorSections={errorSections} catalog={catalog}
@@ -311,8 +324,11 @@ export default function SettingsForm({
                 {step.type === 'datetime' && (
                     <DateTimeFields draft={draft} set={set} groups={groups} onFocusField={onFocusField} previewSample={previewSample} errorSections={errorSections} />
                 )}
+                {step.type === 'webhook_response' && (
+                    <WebhookResponseFields draft={draft} set={set} errorSections={errorSections} />
+                )}
                 {step.type === 'wait' && (
-                    <WaitFields draft={draft} set={set} errorSections={errorSections} />
+                    <WaitFields durationOnly={!mainFlow || !!step.forEach} draft={draft} set={set} errorSections={errorSections} />
                 )}
                 {step.type === 'approval' && (
                     <ApprovalFields draft={draft} set={set} onFocusField={onFocusField} previewSample={previewSample} errorSections={errorSections} />
@@ -366,7 +382,7 @@ export default function SettingsForm({
                     {saveError}
                 </div>
             )}
-            <SettingsFormSection footerLeft={footerLeft} emptySlots={emptySlots} t={t} compactFooter={compactFooter} reset={reset} dirty={dirty} saving={saving} onSave={onSave} />
+            {!embedded && <SettingsFormSection footerLeft={footerLeft} emptySlots={emptySlots} t={t} compactFooter={compactFooter} reset={reset} dirty={dirty} saving={saving} onSave={onSave} />}
         </div>
         </SlotListAsContext.Provider>
     );

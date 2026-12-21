@@ -17,6 +17,7 @@ import ApprovalNode from './nodes/ApprovalNode';
 import FormPageNode from './nodes/FormPageNode';
 import GhostStepNode from './nodes/GhostStepNode';
 import GuardNode from './nodes/GuardNode';
+import WebhookResponseNode from './nodes/WebhookResponseNode';
 import HttpRequestNode from './nodes/HttpRequestNode';
 import GenerateDocumentNode from './nodes/GenerateDocumentNode';
 import FillDocumentNode from './nodes/FillDocumentNode';
@@ -61,6 +62,7 @@ export const NODE_TYPES = {
     code:               CodeNode,
     notification:       NotificationNode,
     http_request:       HttpRequestNode,
+    webhook_response:   WebhookResponseNode,
     generate_document:  GenerateDocumentNode,
     fill_document:      FillDocumentNode,
     slide:              SlideNode,

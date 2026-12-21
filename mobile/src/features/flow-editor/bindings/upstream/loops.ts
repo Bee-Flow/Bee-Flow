@@ -14,11 +14,18 @@ import { translate as t } from '@/core/i18n';
 import { appendKey, appendWildcard, getPath, listNounKey, parsePath, singularKey, walkTokens } from '@/shared/expr';
 
 import { asValue, firstItemOver, isRecord, mergeElementSamples } from '../deepFields';
-import type { FlowDefinition, FlowNode, ToolOutputMap, VariableField, VariableGroup } from '../types';
 import { describeNode } from './describeNode';
-import { forEachOutputPath, perIterationField, rebaseFields } from './forEachShape';
+import { EMPTY_COUNTS, forEachOutputPath, iterationCounts, perIterationField, rebaseFields } from './forEachShape';
 import { sampleToFieldsReal } from './realOverlay';
 import { sampleToFields } from './sampleFields';
+import { parallelShape } from '../mirror/mapping/upstream/parallelShape';
+import type { FlowDefinition, FlowNode, ToolOutputMap, VariableField, VariableGroup } from '../types';
+
+export function describeParallel(node: FlowNode, tools: ToolOutputMap, definition: FlowDefinition, root: unknown): VariableGroup {
+    const outputs = (Array.isArray(node.branches) ? node.branches : []).map(body =>
+        describeBodyOutput({ id: node.id, body }, definition, tools, root)?.sample ?? null);
+    return parallelShape(node.id, node.label || 'Parallel', node.joinMode, outputs);
+}
 
 /** A group the step reads as its OWN item: never a list source for that step. */
 type OwnGroup = VariableGroup & { ownItem: boolean };
@@ -41,7 +48,7 @@ export function describeLoop(
     const resultsPath = appendKey(base, 'results');
     const itemBase = appendKey(appendWildcard(resultsPath), 'item');
     const body = describeBodyOutput(node, definition, toolToOutput, sampleRoot);
-    const results = [{ index: 0, item: elementSample || {}, output: body ? body.sample : {} }];
+    const results = [{ index: 0, item: elementSample || {}, output: body ? body.sample : {}, status: 'success' }];
     const itemFields = isRecord(elementSample)
         ? Object.entries(elementSample).map(([k, v]) => ({ key: k, path: appendKey(itemBase, k), sample: Array.isArray(v) ? v : [v] }))
         : [];
@@ -51,9 +58,9 @@ export function describeLoop(
         label: node.label || t('mobile.flow.group.loop_named', 'Loop ({name})', { name: itemVar }),
         kind: 'loop',
         basePath: base,
-        sample: { iterations: 0, results },
+        sample: { ...EMPTY_COUNTS, results },
         fields: [
-            { key: 'iterations', path: appendKey(base, 'iterations'), sample: 0 },
+            ...iterationCounts(base),
             { key: 'results', path: resultsPath, sample: results },
             ...itemFields,
             ...outputFields,
@@ -70,10 +77,10 @@ function describeBodyOutput(loopNode: FlowNode, definition: FlowDefinition, tool
     if (!g || !g.basePath) return null;
     if (!last.forEach || !last.forEach.overRef) return g;
     const outBase = forEachOutputPath(g.basePath);
-    const counters: VariableField[] = ['iterations', 'succeeded', 'failed'].map((key) => ({ key, path: appendKey(g.basePath, key), sample: 0 }));
+    const counters = iterationCounts(g.basePath);
     return {
         ...g,
-        sample: { iterations: 0, succeeded: 0, failed: 0, results: [{ index: 0, item: {}, output: g.sample || {}, status: 'success' }] },
+        sample: { ...EMPTY_COUNTS, results: [{ index: 0, item: {}, output: g.sample || {}, status: 'success' }] },
         fields: [...counters, ...rebaseFields(g.fields || [], g.basePath, outBase).map(perIterationField)],
     };
 }
@@ -225,7 +232,7 @@ function itemFromCatalog(overRef: string, definition: FlowDefinition, toolToOutp
     if (!tokens || !node || meta?.sample == null) return null;
     // A step that iterates hands on the forEach envelope.
     const root = node.forEach?.overRef
-        ? { iterations: 0, succeeded: 0, failed: 0, results: [{ index: 0, item: {}, output: meta.sample, status: 'success' }] }
+        ? { ...EMPTY_COUNTS, results: [{ index: 0, item: {}, output: meta.sample, status: 'success' }] }
         : meta.sample;
     return itemOf(walkTokens(tokens.slice(3) as Parameters<typeof walkTokens>[0], root));
 }

@@ -75,7 +75,7 @@ function matchesFilter(run: { status?: string; mode?: string }, filter: string):
         case 'all': return true;
         case 'error': return run.status === 'error';
         case 'running': return run.status === 'running' || run.status === 'queued';
-        case 'awaiting': return run.status === 'awaiting_approval' || run.status === 'awaiting_confirm';
+        case 'awaiting': return ['awaiting_approval', 'awaiting_confirm', 'awaiting_form', 'awaiting_time', 'awaiting_callback'].includes(run.status || '');
         case 'dry_run': return run.mode === 'dry_run';
         default: return true;
     }

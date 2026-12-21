@@ -1,6 +1,6 @@
 /**
  * importGate.mts: the activation gate of an automation imported from
- * Windmill (PLAN B5), and the dry-run mark it reads.
+ * another workflow tool (PLAN B5), and the dry-run mark it reads.
  *
  * An imported draft goes live only when
  *   1. every item of its AI checklist is resolved (a placeholder step is gone or
@@ -138,17 +138,19 @@ export function gateState(row: ImportRow | null, automation: Automation): GateSt
 /** The refusal of the activate route, or null when the automation may go live. */
 export async function importGateRefusal(automation: Automation, store: GateStore = facade()): Promise<Error | null> {
     if (typeof store.getImportForAutomation !== 'function') return null;
-    const state = gateState(await store.getImportForAutomation(automation.id), automation);
+    const row = await store.getImportForAutomation(automation.id);
+    const state = gateState(row, automation);
     if (!state.applies) return null;
     const { HttpError } = nodeRequire('../core/http/errors') as { HttpError: new (status: number, code: string, message: string, details?: unknown) => Error };
+    const source = row?.sourceKind === 'n8n_upload' || row?.sourceKind === 'power_automate_upload' ? 'workflows' : 'windmill';
     if (state.open.length) {
-        return new HttpError(409, 'import.windmill.placeholders_left',
-            `This automation came from Windmill and ${state.open.length} part(s) still need converting. Complete them (or mark them as handled) in the import report before switching it on.`,
+        return new HttpError(409, 'import.' + source + '.placeholders_left',
+            `This imported automation has ${state.open.length} open item(s). Complete them or mark them as handled in the import report before switching it on.`,
             { open: state.open });
     }
     if (state.dryRunRequired) {
-        return new HttpError(409, 'import.windmill.dry_run_required',
-            'This automation came from Windmill. Run a dry run of this version without errors before switching it on.');
+        return new HttpError(409, 'import.' + source + '.dry_run_required',
+            'Run a dry run of this imported version without errors before switching it on.');
     }
     return null;
 }

@@ -200,11 +200,7 @@ function liveOf(kind, shape) {
     return shape.isPublished === true;
 }
 
-function noteFor(release, ref) {
-    const changes = Array.isArray(release?.notes?.changes) ? release.notes.changes : [];
-    const hit = changes.find(c => c && c.entityId === ref);
-    return hit ? (hit.text || null) : null;
-}
+const { noteFor } = require('./releaseParts');
 
 async function goLiveRefusal({ entity, bound, stamp, stage }, deps) {
     const check = dep(deps, 'checkBeforeLiveCore', () => require('../../core/featureModules').featureModule('automation/goLive').checkBeforeLiveCore);
@@ -430,7 +426,7 @@ async function settingsPlan(stage, settingsPatch, deps) {
     const policy = settingsPatch.approvalPolicy !== undefined ? settingsPatch.approvalPolicy : stage.approvalPolicy;
     if (gateOn) {
         try {
-            await require('./approvalGate').validatePolicy(policy, { orgId: stage.organizationId || null, ownerId: stage.runAsUserId }, deps);
+            await require('./approvalGate').validatePolicy(policy, { orgId: stage.organizationId || null, ownerId: stage.identityControllerId || stage.runAsUserId }, deps);
         } catch (err) {
             if (!err || err.status !== 400) throw err;
             blockingList.push(blocking(err.code, { message: err.message }));
@@ -537,6 +533,7 @@ async function plan({ stageProjectId, releaseId = null, kind = 'deploy', setting
     for (const s of stamps.values()) {
         if (!inRelease.has(s.ref) && !s.retiredAt) parts.push({ ref: s.ref, kind: s.kind, name: null, action: 'retire', drift: false, goesLive: false, summary: null });
     }
+    ctx.blocking.push(...require('../../core/automationModel/principalAccess.mts').stageIssues(stage, ctx.bound));
     const { referenceRows, knowledge } = await payloadPlans(ctx, deps);
     const bindings = bindingsPlan(slots, bindingRows);
     const variables = variablesPlan(manifest.solution?.variables, values);

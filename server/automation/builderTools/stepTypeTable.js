@@ -118,6 +118,11 @@ const STEP_TYPE_TABLE = Object.freeze([
         behaviour: 'its branches run side by side. Two steps wired from the same step already do that.',
     },
     {
+        type: 'webhook_response', authoring: 'canvas_only', family: 'logic', userLabel: 'Respond to webhook',
+        reason: 'an editor chooses what the caller may see on the canvas',
+        behaviour: 'the first response on the selected path can send one fixed status and code to the sender within two seconds. The run continues.',
+    },
+    {
         type: 'return_to_app', authoring: 'canvas_only', family: 'logic', userLabel: 'Back to the app',
         reason: 'it names screens of the Studio App that started the run, and the builder is not given the app\'s screen ids',
         behaviour: 'TERMINAL: it ends the run and hands the app a screen to open, a message and what to refresh. Nothing after it ever runs, so never wire anything to its output; never inside a loop, a parallel branch or a flowlet.',
