@@ -15,13 +15,15 @@
  *      ...)`. Children deleted earlier in the same transaction no longer block their parent;
  *      references that stay (an app-owned table pointing at a message) keep their target and
  *      so, in turn, its conversation. Such rows are counted and logged, never an error.
- *   3. Every SELECT (file columns, kept count) and DELETE of the run goes through one
- *      `batch`, so the purge is all or nothing. The blobs and ledger rows behind the deleted
- *      files go after the commit (refcounted, see purgeAttachments in connectorSync.js).
+ *   3. Every SELECT (kept count) and DELETE of a page goes through one
+ *      `batch`, including an outbox for its deleted attachment IDs. The outbox survives an
+ *      interruption before the ledger rows and unreferenced blobs can be cleaned up.
  */
 
 import { createRequire } from 'node:module';
+import { engineRowCap } from '../stores/lib/appEngineLimits.mts';
 import { isAppAssetRow } from './appAssets.mts';
+import { OUTBOX, CREATE_OUTBOX, attachmentIds } from '../stores/lib/retentionAttachmentOutbox.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -33,7 +35,7 @@ type Step = { level: number; table: Table; mode: 'column' | 'cascade'; column?: 
 type Referrer = { tableMeta: Table; field: string };
 type Row = Record<string, unknown>;
 type BatchResult = { rows?: Row[]; changes?: number };
-type Stmt = { sql: string; params: unknown[] };
+type Stmt = { sql: string; params: unknown[]; returnDeleted?: boolean; retentionFileFields?: string[] };
 type Access = { where: string; params: unknown[] };
 type Deleted = { where: string; whereParams: unknown[] };
 type RetentionDelete = Deleted & { sql: string; params: unknown[]; keptSql: string | null; keptParams: unknown[] };
@@ -51,48 +53,29 @@ export type RetentionDeps = {
 type App = { id: string; userId: string };
 type Planned = { step: Step; doomed: Where };
 type Meta =
-    | { kind: 'files'; step: Step; fileFields: Field[] }
+    | { kind: 'files' }
     | { kind: 'kept'; step: Step; referrers: Referrer[] }
     | { kind: 'delete'; step: Step };
 
 const log = nodeRequire('../telemetry/log') as Log;
 const { OWNER_FILTER } = nodeRequire('./connectorSyncKeys') as { OWNER_FILTER: Access };
 
-const FILE_ROWS_LIMIT = 5000;
+const MAX_PASSES = 20;
 const MAX_BATCH = 500;
 
-/**
- * The studio-attachment ids stored in the file columns of `rows`. Rows written while descriptors
- * were double-encoded parse to a STRING first (bounded unwrap): skipping them would delete the
- * row but keep the blob and its ledger entry. A pending mailbox descriptor points at the
- * provider and leaves nothing of ours behind.
- */
+/** The studio attachment IDs held in the given file columns. */
 export function fileIdsFromRows(fileFields: Array<{ key: string }>, rows: Row[] | undefined): string[] {
-    const ids: string[] = [];
-    for (const row of rows || []) {
-        for (const f of fileFields) {
-            const raw = row[f.key];
-            if (!raw) continue;
-            let parsed: unknown = raw;
-            for (let i = 0; i < 3 && typeof parsed === 'string'; i++) {
-                try { parsed = JSON.parse(parsed); } catch { parsed = null; break; }
-            }
-            if (!parsed || typeof parsed !== 'object') continue;
-            for (const d of (Array.isArray(parsed) ? parsed : [parsed]) as Array<{ kind?: string; fileId?: string } | null>) {
-                if (d && d.kind === 'studio_attachment' && d.fileId) ids.push(d.fileId);
-            }
-        }
-    }
-    return ids;
+    return attachmentIds(fileFields.map(f => f.key), rows);
 }
 
-const FILE_PAGE = 5000;
+const filePage = () => Math.min(5000, engineRowCap());
 const qi = (name: string) => '"' + String(name).replace(/"/g, '""') + '"';
 
 /** Every studio-attachment id in the file columns of these tables, read in id-ordered pages. */
 export async function collectFileIds(
     app: App, tables: Table[], query: NonNullable<RetentionDeps['query']>,
 ): Promise<string[]> {
+    const page = filePage();
     const ids: string[] = [];
     for (const table of tables) {
         const fileFields = (table.fields || []).filter((f) => f && f.type === 'file');
@@ -102,39 +85,13 @@ export async function collectFileIds(
         let after = '';
         for (;;) {
             const { rows = [] } = await query(app.userId, app.id,
-                `SELECT "id", ${cols} FROM ${qi(table.key)} WHERE (${some}) AND "id" > ? ORDER BY "id" LIMIT ${FILE_PAGE}`, [after]);
+                `SELECT "id", ${cols} FROM ${qi(table.key)} WHERE (${some}) AND "id" > ? ORDER BY "id" LIMIT ${page}`, [after]);
             ids.push(...fileIdsFromRows(fileFields, rows));
-            if (rows.length < FILE_PAGE) break;
+            if (rows.length < page) break;
             after = String(rows[rows.length - 1].id);
         }
     }
     return ids;
-}
-
-/**
- * The ids of `fileIds` that no row of ANY table of the app still holds in a file column. An app
- * record (a project line's drawing) may point at the very same studio attachment as an expired mail
- * attachment; its ledger row belongs to that record too. Runs after the commit, so the deleted rows
- * no longer count. When the scan cannot run nothing is deleted (a blob left over beats a broken record).
- */
-async function keepReferencedFiles(
-    app: App, model: Model, fileIds: string[], query: RetentionDeps['query'], where: string,
-): Promise<string[]> {
-    if (!query) {
-        log.warn(`[ConnectorSync] retention on ${where}: no way to check which files app records still use, kept all ${fileIds.length}`);
-        return [];
-    }
-    let held: Set<string>;
-    try {
-        held = new Set(await collectFileIds(app, model?.tables || [], query));
-    } catch (e) {
-        log.warn(`[ConnectorSync] retention on ${where}: could not check which files app records still use, kept all ${fileIds.length}: ${(e as Error).message}`);
-        return [];
-    }
-    const free = fileIds.filter((id) => !held.has(id));
-    const kept = fileIds.length - free.length;
-    if (kept) log.warn(`[ConnectorSync] retention on ${where}: kept ${kept} file(s) of expired mail: still used by an app record`);
-    return free;
 }
 
 /** Every relation column in the model that targets this table, whichever table holds it. */
@@ -175,8 +132,8 @@ function planDoomed(steps: Step[], cutoffIso: string, deps: RetentionDeps, where
     return planned;
 }
 
-/** Bottom-up statements: per step [file SELECT], [kept-count SELECT], DELETE. */
-function buildStatements(planned: Planned[], model: Model, deps: RetentionDeps, where: string): { stmts: Stmt[]; meta: Meta[] } {
+/** Bottom-up statements: per step [kept-count SELECT], DELETE with the actual deleted files. */
+function buildStatements(planned: Planned[], model: Model, deps: RetentionDeps, where: string, page: number): { stmts: Stmt[]; meta: Meta[] } {
     const stmts: Stmt[] = [];
     const meta: Meta[] = [];
     for (const { step, doomed } of [...planned].reverse()) {
@@ -184,19 +141,22 @@ function buildStatements(planned: Planned[], model: Model, deps: RetentionDeps, 
             const referrers = referrersOf(model, step.table);
             const rd = deps.compileRetentionDelete(step.table, OWNER_FILTER, { doomed, referrers });
             const fileFields = (step.table.fields || []).filter((f) => f && f.type === 'file');
-            // The WHERE comes straight off the compiled DELETE, so this selects exactly the rows
-            // that are about to go (the blobs they point at have to be collected first).
-            if (fileFields.length) {
-                const cols = fileFields.map((f) => `"${f.key}"`).join(', ');
-                stmts.push({ sql: `SELECT ${cols} FROM "${step.table.key}" WHERE ${rd.where} LIMIT ${FILE_ROWS_LIMIT}`, params: rd.whereParams });
-                meta.push({ kind: 'files', step, fileFields });
-            }
             if (rd.keptSql) {
                 stmts.push({ sql: rd.keptSql, params: rd.keptParams });
                 meta.push({ kind: 'kept', step, referrers });
             }
-            stmts.push({ sql: rd.sql, params: rd.params });
-            meta.push({ kind: 'delete', step });
+            if (fileFields.length) {
+                // Capture exactly the rows removed, even under concurrent edits.
+                // Bound the write itself so neither engine has to truncate the receipt.
+                const table = qi(step.table.key);
+                const cols = fileFields.map(f => qi(f.key)).join(', ');
+                const sql = `DELETE FROM ${table} WHERE "id" IN (SELECT "id" FROM ${table} WHERE ${rd.where} ORDER BY "id" LIMIT ${page}) RETURNING ${cols}`;
+                stmts.push({ sql, params: rd.whereParams, returnDeleted: true, retentionFileFields: fileFields.map(f => f.key) });
+                meta.push({ kind: 'files' });
+            } else {
+                stmts.push({ sql: rd.sql, params: rd.params });
+                meta.push({ kind: 'delete', step });
+            }
         } catch (e) {
             log.warn(`[ConnectorSync] retention purge failed on ${where} (${step.table.key}): ${(e as Error).message}`);
         }
@@ -216,36 +176,52 @@ function logKept(counts: Map<string, { n: number; by: string[] }>, where: string
  */
 export async function runRetention(opts: {
     app: App; model: Model; connectorId: string; steps: Step[]; cutoffIso: string; deps: RetentionDeps;
-    purgeAttachments: (fileIds: string[]) => Promise<void>;
-    /** Mailbox: keep the ledger row of a file that a remaining row of any table still holds. */
-    protectReferencedFiles?: boolean;
+    cleanup: Cleanup;
 }): Promise<number> {
     const { app, model, steps, cutoffIso, deps } = opts;
     const where = `${app.id}/${opts.connectorId}`;
-    const { stmts, meta } = buildStatements(planDoomed(steps, cutoffIso, deps, where), model, deps, where);
-    if (!stmts.length) return 0;
-    if (stmts.length > MAX_BATCH) {
+    const page = filePage();
+    const { stmts, meta } = buildStatements(planDoomed(steps, cutoffIso, deps, where), model, deps, where, page);
+    const hasFiles = meta.some(m => m.kind === 'files');
+    if (stmts.length + Number(hasFiles) > MAX_BATCH) {
         log.warn(`[ConnectorSync] retention purge failed on ${where}: ${stmts.length} statements, more than one transaction takes`);
         return 0;
     }
 
+    let total = 0;
+    // The outbox must exist before any DELETE RETURNING can add to it.
+    if (hasFiles) stmts.unshift({ sql: CREATE_OUTBOX, params: [] });
+    for (let pass = 0; stmts.length && pass < MAX_PASSES; pass++) {
+        const result = await purgePage(opts, where, { stmts, meta, page, hasFiles });
+        total += result.purged;
+        if (!result.more) break;
+    }
+    await drainCleanup(opts, page, where);
+    return total;
+}
+
+async function purgePage(opts: Parameters<typeof runRetention>[0], where: string,
+    { stmts, meta, page, hasFiles }: { stmts: Stmt[]; meta: Meta[]; page: number; hasFiles: boolean }) {
+    const { app, deps } = opts;
     let results: BatchResult[];
     try {
         results = await deps.batch(app.userId, app.id, stmts);
     } catch (e) {
         // A background hygiene pass: the transaction rolled back whole, the sync stays successful.
         log.warn(`[ConnectorSync] retention purge failed on ${where}: ${(e as Error).message}`);
-        return 0;
+        return { purged: 0, more: false };
     }
 
+    let more = false;
     let purged = 0;
     const kept = new Map<string, { n: number; by: string[] }>();
-    const files: Array<{ table: string; ids: string[] }> = [];
     meta.forEach((m, i) => {
-        const res = results?.[i] || {};
+        const res = results?.[i + Number(hasFiles)] || {};
         if (m.kind === 'delete') purged += res.changes || 0;
-        else if (m.kind === 'files') files.push({ table: m.step.table.key, ids: fileIdsFromRows(m.fileFields, res.rows) });
-        else {
+        else if (m.kind === 'files') {
+            purged += res.changes || 0;
+            if (res.changes === page) more = true;
+        } else {
             const row = res.rows?.[0] || {};
             const n = Number(row.kept) || 0;
             if (n > 0) {
@@ -256,18 +232,89 @@ export async function runRetention(opts: {
     });
     logKept(kept, where);
 
-    // After the commit: the ledger rows and blobs behind the deleted files (refcounted by sha).
-    for (const f of files) {
-        if (!f.ids.length) continue;
-        try {
-            const ids = opts.protectReferencedFiles ? await keepReferencedFiles(app, model, f.ids, deps.query, where) : f.ids;
-            if (ids.length) await opts.purgeAttachments(ids);
-        } catch (e) {
-            log.warn(`[ConnectorSync] retention purge failed on ${where} (${f.table}): ${(e as Error).message}`);
-        }
-    }
     if (purged) log.info(`[ConnectorSync] purged ${purged} row(s) past retention on ${where}`);
-    return purged;
+    return { purged, more };
+}
+
+type Cleanup = {
+    flush: (ownerId: string, appId: string) => Promise<void>;
+    stage: (appId: string, ownerId: string, ids: string[]) => Promise<void>;
+    listShas: (appId: string, ownerId: string, limit: number, after?: string) =>
+        Promise<Array<{ sha: string; revision: string }>>;
+    finalizeSha: (appId: string, ownerId: string, sha: string, revision: string, deleteBlob: () => Promise<unknown>) => Promise<void>;
+    deleteFile: (key: string) => Promise<unknown>;
+    buildAttachmentKey: (ownerId: string, appId: string, sha: string) => string;
+};
+
+async function drainOutbox(opts: Parameters<typeof runRetention>[0], page: number, where: string) {
+    const { app, model, deps, cleanup } = opts;
+    if (!deps.query) return;
+    const query = deps.query;
+    const { id, userId } = app;
+
+    // Retention can be retried after the schema or the retention plan changes.
+    // Create the outbox lazily when the first row with a file column expires.
+    let first: Row[];
+    try {
+        ({ rows: first = [] } = await query(userId, id, `SELECT id FROM ${OUTBOX} ORDER BY id LIMIT ${page}`, []));
+    } catch (e) {
+        const err = e as Error & { code?: string };
+        if (err.code === '42P01' || /no such table: _retention_attachment_outbox/.test(err.message)) return;
+        throw e;
+    }
+    if (!first.length) return;
+
+    // SQLite schedules a debounced upload after writes. The row deletions and
+    // outbox must reach durable storage before retiring the ledger.
+    await cleanup.flush(userId, id);
+    let held: Set<string>;
+    try {
+        held = new Set(await collectFileIds(app, model.tables || [], query));
+    } catch (e) {
+        log.warn(`[ConnectorSync] retention on ${where}: could not check which files app records still use: ${(e as Error).message}`);
+        return;
+    }
+    let rows = first;
+    for (let pass = 0; pass < MAX_PASSES && rows.length; pass++) {
+        const ids = rows.map(r => String(r.id));
+        const free = ids.filter(fileId => !held.has(fileId));
+        const kept = ids.length - free.length;
+        if (kept) log.warn(`[ConnectorSync] retention on ${where}: kept ${kept} file(s) of expired mail: still used by an app record`);
+        await cleanup.stage(id, userId, free);
+        await deps.batch(userId, id, [{
+            sql: `DELETE FROM ${OUTBOX} WHERE id IN (${ids.map(() => '?').join(', ')})`, params: ids,
+        }]);
+        if (rows.length < page || pass + 1 === MAX_PASSES) break;
+        ({ rows = [] } = await query(userId, id, `SELECT id FROM ${OUTBOX} ORDER BY id LIMIT ${page}`, []));
+    }
+}
+
+async function drainCleanup(opts: Parameters<typeof runRetention>[0], page: number, where: string) {
+    const { app: { id, userId }, cleanup } = opts;
+    try {
+        await drainOutbox(opts, page, where);
+    } catch (e) {
+        log.warn(`[ConnectorSync] retention purge failed on ${where}: ${(e as Error).message}`);
+    }
+
+    try {
+        let after = '';
+        for (let pass = 0; pass < MAX_PASSES; pass++) {
+            const shas = await cleanup.listShas(id, userId, page, after);
+            for (const { sha, revision } of shas) {
+                try {
+                    await cleanup.finalizeSha(id, userId, sha, revision, () =>
+                        cleanup.deleteFile(cleanup.buildAttachmentKey(userId, id, sha)));
+                } catch (e) {
+                    log.warn(`[ConnectorSync] retention purge failed on ${where}: ${(e as Error).message}`);
+                }
+            }
+            if (shas.length < page) break;
+            after = shas[shas.length - 1].sha;
+        }
+    } catch (e) {
+        log.warn(`[ConnectorSync] retention purge failed on ${where}: ${(e as Error).message}`);
+    }
 }
 
 type AttachmentDeps = {

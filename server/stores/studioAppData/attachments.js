@@ -5,10 +5,19 @@
  */
 
 const crypto = require('crypto');
-const { run, getOne, getAll } = require('../../db');
+const { run, getOne, getAll, withTransaction } = require('../../db');
 const { buildUpdate } = require('../lib/sqlBuilder');
 const { initDB } = require('./schema');
 const { mapAttachmentRow } = require('./rowMappers');
+
+/** @param {import('pg').PoolClient} client @param {string} appId @param {string} ownerId @param {string} sha */
+async function lockAttachmentBlob(client, appId, ownerId, sha) {
+    // Object storage has its own timeouts. Its retries can outlast the
+    // normal idle transaction limit, so keep the lock until I/O settles.
+    await client.query('SET LOCAL idle_in_transaction_session_timeout = 0');
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [JSON.stringify(['studio-attachment', ownerId, appId, sha])]);
+}
 
 // ── Attachments ─────────────────────────────────────────────────────
 
@@ -16,18 +25,24 @@ const { mapAttachmentRow } = require('./rowMappers');
  * @param appId
  * @param ownerId
  * @param {{ recordId?: string | null, fieldKey?: string | null, mimeType?: string, sha256?: string, size?: number, scanned?: boolean, uploadedByVisitor?: string }} [opts]
+ * @param {() => Promise<unknown>} [publishBlob] Publishes clean bytes while holding the same SHA lock as retention.
  */
-async function addAttachment(appId, ownerId, { recordId, fieldKey, mimeType, sha256, size, scanned = false, uploadedByVisitor } = {}) {
+async function addAttachment(appId, ownerId, { recordId, fieldKey, mimeType, sha256, size, scanned = false, uploadedByVisitor } = {}, publishBlob) {
     await initDB();
     if (!appId || !ownerId) throw new Error('appId and ownerId required');
+    if (publishBlob && !sha256) throw new Error('sha256 required when publishing attachment bytes');
     const id = crypto.randomUUID();
-    const row = await getOne(
-        `INSERT INTO studio_app_attachments (id, app_id, owner_user_id, record_id, field_key, mime_type, sha256, size, scanned, uploaded_by_visitor)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
-        [id, appId, ownerId, recordId || null, fieldKey || null,
-         mimeType || 'application/octet-stream', sha256 || '', Number.isFinite(size) ? size : 0, scanned, uploadedByVisitor || null]
-    );
-    return mapAttachmentRow(row);
+    const sql = `INSERT INTO studio_app_attachments (id, app_id, owner_user_id, record_id, field_key, mime_type, sha256, size, scanned, uploaded_by_visitor)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`;
+    const params = [id, appId, ownerId, recordId || null, fieldKey || null,
+        mimeType || 'application/octet-stream', sha256 || '', Number.isFinite(size) ? size : 0, scanned, uploadedByVisitor || null];
+    if (!sha256) return mapAttachmentRow(await getOne(sql, params));
+    return withTransaction(async (client) => {
+        await lockAttachmentBlob(client, appId, ownerId, sha256);
+        const { rows } = await client.query(sql, params);
+        await publishBlob?.();
+        return mapAttachmentRow(rows[0]);
+    });
 }
 
 /**
@@ -134,6 +149,7 @@ async function countAttachments(appId, ownerId) {
 }
 
 module.exports = {
+    lockAttachmentBlob,
     addAttachment,
     listAttachments,
     getAttachment,

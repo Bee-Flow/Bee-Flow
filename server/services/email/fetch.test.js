@@ -599,3 +599,36 @@ test('no SENT label is still inbound, whoever it is addressed to', () => {
     const msg = gmailWith({ labels: ['INBOX', 'UNREAD'], to: 'support@acme.nl' });
     assert.strictEqual(fetchLayer._normalizeGmail(msg, { mailbox: SHARED, includeBody: false }).direction, 'inbound');
 });
+
+test('Gmail keeps its folder and search window on a message continuation', async () => {
+    gmailListResult = { data: { messages: [], nextPageToken: 'page-two' } };
+    const opts = { provider: 'gmail', tokens: TOKENS, mailbox: PERSONAL, folder: 'inbox',
+        since: '2026-08-05T10:00:00Z', until: '2026-08-05T11:00:00Z' };
+    const first = await fetchLayer.listMessages(opts);
+    await fetchLayer.listMessages({ ...opts, pageToken: first.nextPageToken });
+    assert.deepEqual(gmailListCalls[1], { ...gmailListCalls[0], pageToken: 'page-two' });
+    assert.match(gmailListCalls[1].q, /before:/);
+});
+
+test('Gmail anchors a 101-message thread and Graph consumes its conversation next link', async () => {
+    const thread = Array.from({ length: 101 }, (_, i) => ({ ...GMAIL_MSG, id: 'message-' + i }));
+    gmailListResult = { data: { messages: thread } };
+    let token;
+    const gmailOpts = { provider: 'gmail', tokens: TOKENS, mailbox: PERSONAL, threadId: 'thread',
+        onNextPage: value => { token = value; } };
+    const first = await fetchLayer.listThreadMessages(gmailOpts);
+    assert.equal(first[0].provider_message_id, 'message-100');
+    assert.equal(token, 'message-1');
+    thread.push({ ...GMAIL_MSG, id: 'new' });
+    const tail = await fetchLayer.listThreadMessages({ ...gmailOpts, pageToken: token });
+    assert.deepEqual(tail.map(row => row.provider_message_id), ['message-0']);
+
+    const next = 'https://graph.microsoft.com/v1.0/me/messages?$skiptoken=conversation';
+    graphResult = { value: [GRAPH_MSG], '@odata.nextLink': next };
+    await fetchLayer.listThreadMessages({ ...gmailOpts, provider: 'outlook' });
+    assert.equal(token, next);
+    graphResult = { value: [{ ...GRAPH_MSG, id: 'unlabelled' }] };
+    const last = await fetchLayer.listThreadMessages({ ...gmailOpts, provider: 'outlook', pageToken: token });
+    assert.equal(graphPaths.at(-1), next);
+    assert.equal(last[0].provider_message_id, 'unlabelled');
+});

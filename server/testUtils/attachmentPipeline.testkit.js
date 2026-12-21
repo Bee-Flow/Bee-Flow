@@ -25,7 +25,7 @@ function stub(path, exports) {
  * @param {{ stubScan?: boolean }} [opts] stubScan: replace middleware/uploadGuard (default: keep the real one)
  */
 function installAttachmentPipeline(opts = {}) {
-    const ledgerCalls = { addAttachment: ([]), setAttachmentScan: ([]) };
+    const ledgerCalls = { addAttachment: ([]) };
     const uploads = ([]);
     const deletedBlobs = ([]);
     const pipe = { addAttachmentThrows: (null), attachmentQuotaThrows: (null), storageAvailable: true, scanClean: true };
@@ -36,12 +36,12 @@ function installAttachmentPipeline(opts = {}) {
         getRowCounts: async () => ({}),
         getMemberRole: async () => null,
         getAttachment: async () => null,
-        addAttachment: async (appId, ownerId, row) => {
+        addAttachment: async (appId, ownerId, row, publishBlob) => {
             if (pipe.addAttachmentThrows) throw pipe.addAttachmentThrows;
+            await publishBlob?.();
             ledgerCalls.addAttachment.push({ appId, ownerId, row });
             return { id: 'led-1' };
         },
-        setAttachmentScan: async (id, appId, ownerId, patch) => { ledgerCalls.setAttachmentScan.push({ id, patch }); return { id }; },
     });
     // actionExecutor destructures assertRowQuota/assertDbByteQuota at load, so the
     // stub carries the whole quota surface; only the attachment one is controllable.

@@ -15,6 +15,8 @@ const { withSyncFakes } = require('../testUtils/syncUpsertFake');
 const dataModel = require('./dataModel');
 const qc = require('./queryCompiler');
 const log = require('../telemetry/log');
+const { STATEMENT_OPS } = require('../stores/lib/sqliteBlobStatements');
+const { OUTBOX } = require('../stores/lib/retentionAttachmentOutbox.mts');
 const { referrersOf, fileIdsFromRows } = require('./connectorRetention.mts');
 
 const app = { id: 'app-1', userId: 'owner-1' };
@@ -66,8 +68,9 @@ const ids = (db, table) => db.prepare(`SELECT id FROM "${table}" ORDER BY id`).a
 const desc = (fileId) => JSON.stringify({ kind: 'studio_attachment', fileId });
 
 /** Deps over the real database: the real compilers, batch in one real transaction. */
-function depsOver(db, extra = {}) {
+function depsOver(db, extra = {}, pending = new Map()) {
     const batchCalls = [];
+    const retired = new Set();
     const deps = {
         runConnector: async () => ({ rows: [] }),
         claimSync: async () => ({ watermark: null }),
@@ -83,10 +86,29 @@ function depsOver(db, extra = {}) {
         query: async (_o, _a, sql, params) => ({ rows: db.prepare(sql).all(...params) }),
         batch: async (_o, _a, statements) => {
             batchCalls.push(statements);
-            return db.transaction(() => statements.map((s) => {
-                const stmt = db.prepare(s.sql);
-                return stmt.readonly ? { rows: stmt.all(...s.params) } : { changes: stmt.run(...s.params).changes };
-            }))();
+            return STATEMENT_OPS.batch(db, statements);
+        },
+        flushRetention: async () => {},
+        stageRetentionAttachments: async (appId, ownerId, ids) => {
+            assert.deepEqual([appId, ownerId], [app.id, app.userId]);
+            const ledger = new Map((await deps.listAttachments(appId, ownerId)).map(row => [row.id, row]));
+            for (const id of ids) {
+                const row = ledger.get(id);
+                if (!row || retired.has(id)) continue;
+                await deps.deleteAttachment(id, appId, ownerId);
+                retired.add(id);
+                pending.set(row.sha256, { sha: row.sha256, revision: id });
+            }
+        },
+        listRetentionBlobShas: async (appId, ownerId, limit, after = '') => {
+            assert.deepEqual([appId, ownerId], [app.id, app.userId]);
+            return [...pending.keys()].sort().filter(sha => sha > after).slice(0, limit).map(sha => pending.get(sha));
+        },
+        finalizeRetentionBlob: async (appId, ownerId, sha, revision, deleteBlob) => {
+            const ledger = await deps.listAttachments(appId, ownerId);
+            if (pending.get(sha)?.revision !== revision) return;
+            if (!ledger.some(row => !retired.has(row.id) && row.sha256 === sha)) await deleteBlob();
+            pending.delete(sha);
         },
         listAttachments: async () => [],
         deleteAttachment: async () => true,
@@ -99,8 +121,8 @@ function depsOver(db, extra = {}) {
 }
 
 /** Run the sync (no new rows) so only the retention purge acts; capture the log output. */
-async function purge(db, extra, model = MODEL, connector = CONNECTOR) {
-    const { deps, batchCalls } = depsOver(db, extra);
+async function purge(db, extra, model = MODEL, connector = CONNECTOR, pending) {
+    const { deps, batchCalls } = depsOver(db, extra, pending);
     const logged = { warn: [], error: [], info: [] };
     const orig = { warn: log.warn, error: log.error, info: log.info };
     for (const k of Object.keys(logged)) log[k] = (m) => { logged[k].push(String(m)); };
@@ -133,7 +155,7 @@ test('thread mode: expired messages and their attachments go, the conversation s
     assert.equal(res.purged, 4, '2 messages + 2 attachments');
     assert.deepEqual(logged.warn, [], 'no FOREIGN KEY failure, nothing kept');
     assert.equal(logged.error.length, 0);
-    assert.equal(batchCalls.length, 1, 'one transaction');
+    assert.equal(batchCalls.length, 2, 'row purge and outbox acknowledgment');
     const deletes = batchCalls[0].filter((s) => /^DELETE/.test(s.sql)).map((s) => s.sql.match(/FROM "(\w+)"/)[1]);
     assert.deepEqual(deletes, ['attachments', 'messages'], 'bottom-up, and no conversations');
 });
@@ -165,6 +187,28 @@ test('the files of deleted rows reach purgeAttachments, double-encoded descripto
     });
 
     assert.deepEqual(purged.sort(), ['f_old1', 'f_old2', 'f_old3']);
+});
+
+test('a purge over the file page size accounts for every deleted attachment and protects live references', async () => {
+    const db = openDb();
+    seed(db);
+    db.transaction(() => {
+        for (let i = 0; i < 5001; i++) {
+            ins(db, 'attachments', { id: 'bulk' + i, message: 'm_old1', file: desc('file' + i) });
+        }
+        ins(db, 'attachments', { id: 'live', message: 'm_new1', file: desc('file5000') });
+    })();
+    const removed = new Set();
+    const ledger = Array.from({ length: 5001 }, (_, i) => ({ id: 'file' + i, sha256: 'sha' + i }));
+    const { res } = await purge(db, {
+        listAttachments: async () => ledger,
+        deleteAttachment: async id => removed.add(id),
+    });
+    assert.equal(res.purged, 5005);
+    assert.equal(removed.size, 5000);
+    assert.ok(!removed.has('file5000'));
+    assert.deepEqual(ids(db, 'attachments'), ['a_new1', 'live']);
+    db.close();
 });
 
 test('the file of a row that stays is not collected', async () => {
@@ -296,6 +340,82 @@ test('a blob that cannot be deleted is a warning, not a failed sync, and the row
     assert.deepEqual(ids(db, 'messages'), ['m_new1']);
 });
 
+test('a committed row purge retries its outbox after the durability barrier fails', async () => {
+    const db = openDb();
+    seed(db);
+    const deleted = [];
+    const deps = {
+        listAttachments: async () => [{ id: 'f_old1', sha256: 'a' }, { id: 'f_old2', sha256: 'b' }],
+        deleteAttachment: async id => { deleted.push(id); },
+    };
+    const failed = await purge(db, { ...deps, flushRetention: async () => { throw new Error('upload interrupted'); } });
+    assert.equal(failed.res.purged, 4);
+    assert.deepEqual(deleted, []);
+    assert.deepEqual(db.prepare(`SELECT id FROM ${OUTBOX} ORDER BY id`).all().map(row => row.id), ['f_old1', 'f_old2']);
+    const retry = await purge(db, deps);
+    assert.equal(retry.res.purged ?? 0, 0);
+    assert.deepEqual(deleted, ['f_old1', 'f_old2']);
+    assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${OUTBOX}`).get().n, 0);
+    db.close();
+});
+
+test('a transient ledger failure leaves the committed attachment IDs pending', async () => {
+    const db = openDb();
+    seed(db);
+    const failed = await purge(db, {
+        stageRetentionAttachments: async () => { throw new Error('ledger unavailable'); },
+    });
+    assert.equal(failed.res.purged, 4);
+    assert.ok(failed.logged.warn.some(message => /ledger unavailable/.test(message)));
+    assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${OUTBOX}`).get().n, 2);
+    const deleted = [];
+    await purge(db, {
+        listAttachments: async () => [{ id: 'f_old1', sha256: 'a' }, { id: 'f_old2', sha256: 'b' }],
+        deleteAttachment: async id => { deleted.push(id); },
+    });
+    assert.deepEqual(deleted, ['f_old1', 'f_old2']);
+    db.close();
+});
+
+test('retry deletes a pending blob after the ledger has already gone and rechecks shared bytes', async () => {
+    const db = openDb();
+    seed(db);
+    const pending = new Map();
+    const deleted = [];
+    let ledger = [{ id: 'f_old1', sha256: 'a' }, { id: 'f_old2', sha256: 'b' }];
+    const deps = {
+        listAttachments: async () => ledger,
+        deleteAttachment: async id => { ledger = ledger.filter(row => row.id !== id); },
+        deleteFile: async () => { throw new Error('bucket down'); },
+    };
+    const failed = await purge(db, deps, MODEL, CONNECTOR, pending);
+    assert.equal(failed.res.purged, 4);
+    assert.deepEqual(ledger, []);
+    assert.equal(pending.size, 2);
+    ledger = [{ id: 'f_new1', sha256: 'b' }];
+    await purge(db, { ...deps, deleteFile: async key => { deleted.push(key); } }, MODEL, CONNECTOR, pending);
+    assert.deepEqual(deleted, ['owner-1/app-1/a']);
+    assert.equal(pending.size, 0);
+    db.close();
+});
+
+test('a reference created during an earlier deletion in the same page protects the later SHA', async () => {
+    const db = openDb();
+    seed(db);
+    const deleted = [];
+    let ledger = [{ id: 'f_old1', sha256: 'a' }, { id: 'f_old2', sha256: 'b' }];
+    await purge(db, {
+        listAttachments: async () => ledger,
+        deleteAttachment: async id => { ledger = ledger.filter(row => row.id !== id); },
+        deleteFile: async key => {
+            deleted.push(key);
+            if (key.endsWith('/a')) ledger.push({ id: 'fresh', sha256: 'b' });
+        },
+    });
+    assert.deepEqual(deleted, ['owner-1/app-1/a']);
+    db.close();
+});
+
 test('a pending mailbox descriptor leaves nothing of ours to delete', async () => {
     const db = openDb();
     ins(db, 'conversations', { id: 'c_old', thread_key: 'a', last_message_at: OLD });
@@ -368,7 +488,10 @@ test('when the file scan fails, nothing is deleted from the ledger', async () =>
     seed(db);
     const deleted = [];
     const { res, logged } = await purge(db, {
-        query: async () => { throw new Error('db busy'); },
+        query: async (_o, _a, sql, params) => {
+            if (!sql.includes(OUTBOX)) throw new Error('db busy');
+            return { rows: db.prepare(sql).all(...params) };
+        },
         listAttachments: async () => [{ id: 'f_old1', sha256: 'a' }],
         deleteAttachment: async (id) => { deleted.push(id); return true; },
     }, MAIL_APP_MODEL, MAIL_APP_CONNECTOR);

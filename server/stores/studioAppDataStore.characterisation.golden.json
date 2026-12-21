@@ -6,6 +6,7 @@
   "CREATE TABLE IF NOT EXISTS studio_app_dataset_cache ( id TEXT PRIMARY KEY, dataset_id TEXT NOT NULL REFERENCES studio_app_datasets(id) ON DELETE CASCADE, viewer_scope_key TEXT NOT NULL, params_hash TEXT NOT NULL, data_version INTEGER NOT NULL DEFAULT 0, result JSONB NOT NULL DEFAULT '{}'::jsonb, row_count INTEGER NOT NULL DEFAULT 0, computed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), expires_at TIMESTAMPTZ ); CREATE UNIQUE INDEX IF NOT EXISTS uq_studio_app_dataset_cache_key ON studio_app_dataset_cache(dataset_id, viewer_scope_key, params_hash);",
   "CREATE TABLE IF NOT EXISTS studio_app_members ( app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE, user_id TEXT NOT NULL, role_key TEXT NOT NULL DEFAULT 'member', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (app_id, user_id) );",
   "CREATE TABLE IF NOT EXISTS studio_app_attachments ( id TEXT PRIMARY KEY, app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE, owner_user_id TEXT NOT NULL, record_id TEXT, field_key TEXT, mime_type TEXT NOT NULL DEFAULT 'application/octet-stream', sha256 TEXT NOT NULL DEFAULT '', size BIGINT NOT NULL DEFAULT 0, scanned BOOLEAN NOT NULL DEFAULT FALSE, quarantined BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW() ); CREATE INDEX IF NOT EXISTS idx_studio_app_attachments_app ON studio_app_attachments(app_id); CREATE INDEX IF NOT EXISTS idx_studio_app_attachments_record ON studio_app_attachments(app_id, record_id);",
+  "CREATE TABLE IF NOT EXISTS studio_app_retention_blobs ( app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE, owner_user_id TEXT NOT NULL, sha256 TEXT NOT NULL, revision TEXT NOT NULL, PRIMARY KEY (app_id, owner_user_id, sha256) );",
   "CREATE TABLE IF NOT EXISTS studio_app_connector_sync ( app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE, connector_id TEXT NOT NULL, owner_user_id TEXT NOT NULL, table_key TEXT, status TEXT NOT NULL DEFAULT 'idle', last_run_at TIMESTAMPTZ, next_run_at TIMESTAMPTZ, started_at TIMESTAMPTZ, watermark TEXT, rows_written INTEGER NOT NULL DEFAULT 0, last_error TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (app_id, connector_id) ); CREATE INDEX IF NOT EXISTS idx_studio_app_connector_sync_due ON studio_app_connector_sync(next_run_at) WHERE next_run_at IS NOT NULL;",
   "CREATE TABLE IF NOT EXISTS studio_app_mail_file_imports ( id BIGSERIAL PRIMARY KEY, app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE, connector_id TEXT NOT NULL, owner_user_id TEXT NOT NULL, file_name TEXT NOT NULL, outcome TEXT NOT NULL, rows_written INTEGER NOT NULL DEFAULT 0, problem_code TEXT, problem_message TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW() ); CREATE INDEX IF NOT EXISTS idx_studio_app_mail_file_imports_connector ON studio_app_mail_file_imports(app_id, connector_id, id DESC);",
   "CREATE TABLE IF NOT EXISTS studio_app_email_log ( id BIGSERIAL PRIMARY KEY, app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE, connector_id TEXT NOT NULL, viewer_user_id TEXT, effective_user_id TEXT, to_masked TEXT, subject TEXT, provider_message_id TEXT, thread_key TEXT, dlp_outcome TEXT, sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW() ); CREATE INDEX IF NOT EXISTS idx_studio_app_email_log_app ON studio_app_email_log(app_id, sent_at DESC);",
@@ -55,6 +56,9 @@
   "listMembers": "function",
   "removeMember": "function",
   "getMemberRole": "function",
+  "stageRetentionAttachments": "function",
+  "listRetentionBlobShas": "function",
+  "finalizeRetentionBlob": "function",
   "addAttachment": "function",
   "listAttachments": "function",
   "getAttachment": "function",
@@ -1930,7 +1934,7 @@
   "trace": [
    {
     "ch": "getOne",
-    "sql": "UPDATE studio_app_connector_sync SET status = $3, last_run_at = NOW(), started_at = NULL, claim_token = NULL, next_run_at = $4, watermark = COALESCE($5, watermark), rows_written = $6, last_error = $7, last_error_code = $9, consecutive_errors = COALESCE($8, consecutive_errors), truncated = $10, thread_progress = COALESCE($12::jsonb, thread_progress), updated_at = NOW() WHERE app_id = $1 AND connector_id = $2 AND ($11::text IS NULL OR claim_token = $11) RETURNING *",
+    "sql": "UPDATE studio_app_connector_sync SET status = $3, last_run_at = NOW(), started_at = NULL, claim_token = NULL, next_run_at = $4, watermark = COALESCE($5, watermark), rows_written = $6, last_error = $7, last_error_code = $9, consecutive_errors = COALESCE($8, consecutive_errors), truncated = $10, thread_progress = CASE WHEN $3 = 'error' AND last_run_at IS NULL AND thread_progress IS NULL THEN '{\"pendingInitial\":true}'::jsonb WHEN $3 = 'ok' AND thread_progress->>'pendingInitial' = 'true' THEN $12::jsonb ELSE COALESCE($12::jsonb, thread_progress) END, updated_at = NOW() WHERE app_id = $1 AND connector_id = $2 AND ($11::text IS NULL OR claim_token = $11) RETURNING *",
     "params": [
      "app-1",
      "con-1",
@@ -1968,7 +1972,7 @@
   "trace": [
    {
     "ch": "getOne",
-    "sql": "UPDATE studio_app_connector_sync SET status = $3, last_run_at = NOW(), started_at = NULL, claim_token = NULL, next_run_at = $4, watermark = COALESCE($5, watermark), rows_written = $6, last_error = $7, last_error_code = $9, consecutive_errors = COALESCE($8, consecutive_errors), truncated = $10, thread_progress = COALESCE($12::jsonb, thread_progress), updated_at = NOW() WHERE app_id = $1 AND connector_id = $2 AND ($11::text IS NULL OR claim_token = $11) RETURNING *",
+    "sql": "UPDATE studio_app_connector_sync SET status = $3, last_run_at = NOW(), started_at = NULL, claim_token = NULL, next_run_at = $4, watermark = COALESCE($5, watermark), rows_written = $6, last_error = $7, last_error_code = $9, consecutive_errors = COALESCE($8, consecutive_errors), truncated = $10, thread_progress = CASE WHEN $3 = 'error' AND last_run_at IS NULL AND thread_progress IS NULL THEN '{\"pendingInitial\":true}'::jsonb WHEN $3 = 'ok' AND thread_progress->>'pendingInitial' = 'true' THEN $12::jsonb ELSE COALESCE($12::jsonb, thread_progress) END, updated_at = NOW() WHERE app_id = $1 AND connector_id = $2 AND ($11::text IS NULL OR claim_token = $11) RETURNING *",
     "params": [
      "app-1",
      "con-1",

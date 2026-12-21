@@ -7,7 +7,7 @@ const { initDB, withTransaction, pool } = require('./core');
 const { settingsSql } = require('./runPolicySql');
 
 const contenders = `automation_id = $1 AND mode = 'live' AND is_test IS NOT TRUE
-    AND status IN ('queued', 'running')`;
+    AND (status = 'running' OR (status = 'queued' AND cancel_requested IS NOT TRUE))`;
 
 /**
  * Called under the automation row lock BEFORE accepting the webhook,
@@ -37,10 +37,10 @@ async function requireQueueSpace(client, { automationId, capacity, parentRunId, 
  * after the lock is held, so READ COMMITTED observes the previous winner.
  * An older unstarted run keeps its place even if another pod polls sooner.
  * A resumed run is a new contender. Paused rows take no capacity.
- * @param {{automationId: string, userId: string, runId: string, capacity: number, requireActive: boolean}} request
+ * @param {{automationId: string, userId: string, runId: string, capacity: number, requireActive: boolean, queueAttempt?: number}} request
  * @returns {Promise<boolean|'cancelled'|'inactive'>}
  */
-async function startWithinCapacity({ automationId, userId, runId, capacity, requireActive }) {
+async function startWithinCapacity({ automationId, userId, runId, capacity, requireActive, queueAttempt = 0 }) {
     await initDB();
     const settings = await settingsSql(pool);
     return withTransaction(async client => {
@@ -60,18 +60,20 @@ async function startWithinCapacity({ automationId, userId, runId, capacity, requ
                 SELECT count(*) < $3::int AS available
                   FROM automation_runs other
                  WHERE ${contenders} AND (status = 'running' OR
-                    (status = 'queued' AND cancel_requested IS NOT TRUE AND (created_at, id) <
+                    (status = 'queued' AND (created_at, id) <
                         (SELECT created_at, id FROM automation_runs WHERE id = $2)))
              )
              UPDATE automation_runs r
                 SET status = CASE WHEN p.available THEN 'running' ELSE r.status END,
                     started_at = CASE WHEN p.available THEN clock_timestamp() ELSE r.started_at END,
+                    queue_input = CASE WHEN p.available THEN NULL ELSE r.queue_input END,
+                    queue_marker = CASE WHEN p.available THEN NULL ELSE r.queue_marker END,
                     last_heartbeat_at = clock_timestamp()
                FROM position p
               WHERE r.id = $2 AND r.automation_id = $1 AND r.user_id = $4
-                AND r.status = 'queued' AND r.cancel_requested IS NOT TRUE
+                AND r.status = 'queued' AND r.cancel_requested IS NOT TRUE AND r.queue_attempt = $5
              RETURNING p.available`,
-            [automationId, runId, bound, userId],
+            [automationId, runId, bound, userId, queueAttempt],
         );
         return result[0]?.available ?? 'cancelled';
     });

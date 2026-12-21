@@ -13,6 +13,29 @@ const { classifyNextcloudError } = require('../utils/nextcloudErrorClassifier');
 
 const { json, run } = require('./nextcloudToolTestHarness');
 
+test('a vanished message does not hide the rest of its thread page', async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => ({ databaseId: i + 1 }));
+    const { out } = await run(executeNextcloudMailTool, 'nextcloud_mail_thread', { messageId: 1 }, async (/** @type {string} */ url) => {
+        if (url.endsWith('/thread')) return json(200, ids);
+        const id = Number(url.match(/messages\/(\d+)\/body$/)?.[1]);
+        return id === 2 ? json(404, {}) : json(200, { databaseId: id, body: 'Synthetic message' });
+    });
+    assert.deepStrictEqual(out.messages.map((/** @type {{ id: number }} */ m) => m.id), [1, 3, 4, 5, 6, 7, 8, 9, 10]);
+    assert.deepStrictEqual(out.missingMessageIds, [2]);
+    assert.strictEqual(out.nextOffset, 10);
+});
+
+test('thread details still fail on authorization or provider errors', async () => {
+    for (const status of [401, 403, 503]) {
+        const { out, calls } = await run(executeNextcloudMailTool, 'nextcloud_mail_thread', { messageId: 1 }, async (/** @type {string} */ url) => {
+            if (url.endsWith('/thread')) return json(200, [{ databaseId: 1 }, { databaseId: 2 }]);
+            return json(status, {});
+        });
+        assert.ok(out.error, `HTTP ${status}`);
+        assert.strictEqual(calls.length, 2);
+    }
+});
+
 // ── Mail ────────────────────────────────────────────────────────────────
 test('mail_search returns the database id, keeps the header, and reads the attachment flag', async () => {
     const msg = {

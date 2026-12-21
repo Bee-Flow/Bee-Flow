@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Mail } from 'lucide-react';
 import { useTranslation } from '../../hooks/useTranslation';
 import { RefusedError } from '../../api/mutate';
 import { apiRequest } from '@/api/typedRequest';
+import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
 
 interface EmailThread {
     thread_id: string;
@@ -34,11 +35,11 @@ interface EmailThreadExplorerProps {
  *   - onOpenDoc? : (doc) => void  (optional: let the parent jump to the doc)
  */
 const NO_THREADS: EmailThread[] = [];
+const THREAD_CONTROL = cx(FOCUS_RING, 'min-h-[var(--ui-height-control-touch)] rounded-[var(--ui-radius-md)] hover:bg-[var(--ui-bg-hover)]');
 
-export default function EmailThreadExplorer({ kbId, authFetch, onOpenDoc }: EmailThreadExplorerProps) {
+export default function EmailThreadExplorer({ kbId, onOpenDoc }: EmailThreadExplorerProps) {
     const { t } = useTranslation();
-    const [expandedThreadId, setExpandedThreadId] = useState<string | null>(null);
-    const [threadDocs, setThreadDocs] = useState<Record<string, EmailThreadDoc[]>>({});
+    const [expanded, setExpanded] = useState<{ kbId: string; threadId: string } | null>(null);
 
     const queryClient = useQueryClient();
     const threadsKey = ['kb', kbId, 'emailThreads'] as const;
@@ -64,83 +65,88 @@ export default function EmailThreadExplorer({ kbId, authFetch, onOpenDoc }: Emai
     const loading = threadsQuery.isFetching;
     const threads = threadsQuery.data ?? NO_THREADS;
 
-    const expandThread = async (threadId: string) => {
-        if (expandedThreadId === threadId) {
-            setExpandedThreadId(null);
-            return;
-        }
-        setExpandedThreadId(threadId);
-        if (!threadDocs[threadId]) {
-            try {
-                const res = await apiRequest('GET /api/kb/{id}/threads/{threadId}/documents', { params: { id: kbId, threadId } }).catch((err: unknown) => {
-                    if (err instanceof RefusedError) return null;
-                    throw err;
-                });
-                if (res) {
-                    const body = await res.json();
-                    setThreadDocs((prev: Record<string, EmailThreadDoc[]>) => ({ ...prev, [threadId]: body.documents || [] }));
-                }
-            } catch (e) { console.error('Failed to load thread docs:', e); }
-        }
-    };
-
     if (loading && threads.length === 0) {
-        return <div className="text-xs text-center py-3 text-[var(--text-muted)]">{t('knowledge.email_thread_explorer_loading_threads', 'Loading threads…')}</div>;
+        return <div role="status" className={cx(TEXT_MD, 'py-3 text-center text-[var(--ui-text-muted)]')}>{t('knowledge.email_thread_explorer_loading_threads', 'Loading threads…')}</div>;
     }
     if (threads.length === 0) {
         return null;
     }
 
     return (
-        <div className="mt-4 rounded-lg border border-[var(--border-subtle)]">
-            <div className="flex items-center gap-2 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
-                <Mail className="w-3.5 h-3.5 text-blue-500" />
-                <h5 className="text-xs font-medium text-[var(--text-primary)]">{t('knowledge.email_thread_explorer_email_threads_count', 'Email threads ({count})', { count: threads.length })}</h5>
+        <div data-testid="email-thread-explorer" className={cx(TEXT_MD, 'mt-4 rounded-lg border border-[var(--ui-border)] text-[var(--ui-text)]')}>
+            <div className="flex items-center gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] px-3 py-2">
+                <Mail aria-hidden="true" className="size-4 text-[var(--ui-text-muted)]" />
+                <h5 className="font-medium">{t('knowledge.email_thread_explorer_email_threads_count', 'Email threads ({count})', { count: threads.length })}</h5>
             </div>
-            <ul className="divide-y border-[var(--border-subtle)]">
+            <ul className="divide-y divide-[var(--ui-border)]">
                 {threads.map((th: EmailThread) => {
-                    const isOpen = expandedThreadId === th.thread_id;
-                    const docs = threadDocs[th.thread_id] || [];
+                    const isOpen = expanded?.kbId === kbId && expanded.threadId === th.thread_id;
                     return (
                         <li key={th.thread_id}>
-                            <button onClick={() => expandThread(th.thread_id)}
-                                className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--bg-tertiary)] text-[var(--text-primary)]">
-                                {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                                <span className="flex-1 truncate font-mono text-[10px]">{th.thread_id}</span>
-                                <span className="text-[10px] text-[var(--text-muted)]">{th.message_count} {t('knowledge.email_thread_explorer_msgs', 'msgs')}</span>
-                                {th.latest && <span className="text-[10px] text-[var(--text-muted)]">{new Date(th.latest).toLocaleDateString()}</span>}
+                            <button type="button" aria-expanded={isOpen}
+                                onClick={() => setExpanded(isOpen ? null : { kbId, threadId: th.thread_id })}
+                                className={cx(THREAD_CONTROL, 'flex w-full items-center gap-2 px-3 py-2 text-left')}>
+                                {isOpen ? <ChevronDown aria-hidden="true" className="size-4 shrink-0" /> : <ChevronRight aria-hidden="true" className="size-4 shrink-0" />}
+                                <span className="min-w-0 flex-1 truncate">{th.thread_id}</span>
+                                <span className="text-[var(--ui-text-muted)]">{th.message_count} {t('knowledge.email_thread_explorer_msgs', 'msgs')}</span>
+                                {th.latest && <span className="text-[var(--ui-text-muted)]">{new Date(th.latest).toLocaleDateString()}</span>}
                             </button>
-                            {isOpen && (
-                                <div className="px-3 pb-3">
-                                    {docs.length === 0 ? (
-                                        <div className="text-[10px] text-[var(--text-muted)]">{t('knowledge.email_thread_explorer_loading', 'Loading…')}</div>
-                                    ) : (
-                                        <ol className="space-y-1">
-                                            {docs.map((d: EmailThreadDoc, idx: number) => (
-                                                <li key={d.id} className="flex items-center gap-2 py-1 px-2 rounded text-[11px] hover:bg-[var(--bg-tertiary)]">
-                                                    <span className="inline-block w-4 text-center text-[10px] text-[var(--text-muted)]">{idx + 1}</span>
-                                                    <div className="flex-1 min-w-0">
-                                                        <div className="truncate text-[var(--text-primary)]">{d.title || 'Untitled'}</div>
-                                                        <div className="text-[10px] truncate text-[var(--text-muted)]">
-                                                            {d.metadata?.from ? String(d.metadata.from).replace(/<[^>]+>/, '').trim() : ''}
-                                                            {d.metadata?.date ? ` · ${new Date(d.metadata.date).toLocaleDateString()}` : ''}
-                                                            {d.metadata?.hasAttachments ? ' · 📎' : ''}
-                                                        </div>
-                                                    </div>
-                                                    {onOpenDoc && (
-                                                        <button onClick={() => onOpenDoc(d)}
-                                                            className="text-[10px] text-blue-500 hover:underline">{t('knowledge.email_thread_explorer_open', 'Open')}</button>
-                                                    )}
-                                                </li>
-                                            ))}
-                                        </ol>
-                                    )}
-                                </div>
-                            )}
+                            {isOpen && <ThreadDocuments kbId={kbId} threadId={th.thread_id} onOpenDoc={onOpenDoc} />}
                         </li>
                     );
                 })}
             </ul>
+        </div>
+    );
+}
+
+function ThreadDocuments({ kbId, threadId, onOpenDoc }: Pick<EmailThreadExplorerProps, 'kbId' | 'onOpenDoc'> & { threadId: string }) {
+    const { t } = useTranslation();
+    const documents = useQuery<EmailThreadDoc[]>({
+        queryKey: ['kb', kbId, 'emailThreadDocuments', threadId],
+        retry: false,
+        queryFn: async ({ signal }) => {
+            const response = await apiRequest('GET /api/kb/{id}/threads/{threadId}/documents', {
+                params: { id: kbId, threadId }, init: { signal },
+            });
+            return (await response.json()).documents ?? [];
+        },
+    });
+
+    return (
+        <div className="px-3 pb-3" data-testid="email-thread-documents">
+            {documents.isPending || documents.isFetching ? (
+                <p role="status">{t('knowledge.email_thread_explorer_loading', 'Loading…')}</p>
+            ) : documents.isError ? (
+                <div className="flex flex-wrap items-center gap-2">
+                    <p role="alert">{t('knowledge.email_thread_explorer_error', 'Could not load messages.')}</p>
+                    <button type="button" className={cx(THREAD_CONTROL, 'px-2 underline')} onClick={() => void documents.refetch()}>
+                        {t('knowledge.email_thread_explorer_retry', 'Retry')}
+                    </button>
+                </div>
+            ) : !documents.data.length ? (
+                <p role="status" className="text-[var(--ui-text-muted)]">{t('knowledge.email_thread_explorer_empty', 'No messages in this thread.')}</p>
+            ) : (
+                <ol className="space-y-1">
+                    {documents.data.map((doc) => (
+                        <li key={doc.id} className="flex items-center gap-2 px-2 py-1">
+                            <div className="min-w-0 flex-1">
+                                <div className="truncate">{doc.title || t('knowledge.email_thread_explorer_untitled', 'Untitled')}</div>
+                                <div className="truncate text-[var(--ui-text-muted)]">
+                                    {doc.metadata?.from ? String(doc.metadata.from).replace(/<[^>]+>/, '').trim() : ''}
+                                    {doc.metadata?.date ? ` · ${new Date(doc.metadata.date).toLocaleDateString()}` : ''}
+                                    {doc.metadata?.hasAttachments ? ' · 📎' : ''}
+                                </div>
+                            </div>
+                            {onOpenDoc && (
+                                <button type="button" className={cx(THREAD_CONTROL, 'shrink-0 px-2 underline')} onClick={() => onOpenDoc(doc)}>
+                                    {t('knowledge.email_thread_explorer_open', 'Open')}
+                                </button>
+                            )}
+                        </li>
+                    ))}
+                </ol>
+            )}
         </div>
     );
 }

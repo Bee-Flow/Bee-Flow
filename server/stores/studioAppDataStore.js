@@ -54,6 +54,7 @@ const datasets = require('./studioAppData/datasets');
 const connectorSync = require('./studioAppData/connectorSync');
 const members = require('./studioAppData/members');
 const attachments = require('./studioAppData/attachments');
+const retentionAttachments = require('./studioAppData/retentionAttachments');
 const { withMeasureAudit } = require('./studioAppMeasureAudit.mts');
 
 // Every save, whichever path it came by, leaves an audit line per measure it adds, changes or removes.
@@ -112,6 +113,7 @@ module.exports = {
     removeMember: members.removeMember,
     getMemberRole: members.getMemberRole,
     // Attachments
+    ...retentionAttachments,
     addAttachment: attachments.addAttachment,
     listAttachments: attachments.listAttachments,
     getAttachment: attachments.getAttachment,

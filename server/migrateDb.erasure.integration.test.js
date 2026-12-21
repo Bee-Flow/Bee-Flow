@@ -168,6 +168,8 @@ test('deleting the account erases its content and detaches it from the organisat
     await q(`INSERT INTO webpage_versions (id, webpage_id) VALUES ('wv1', 'w1')`);
     await q(`INSERT INTO studio_apps (id, user_id, organization_id) VALUES ('app1', $1, $2)`, [LEAVER, ORG]);
     await q(`INSERT INTO studio_app_attachments (id, app_id, owner_user_id) VALUES ('att1', 'app1', $1)`, [LEAVER]);
+    await q(`INSERT INTO studio_app_retention_blobs (app_id, owner_user_id, sha256, revision)
+        VALUES ('app1', $1, repeat('a', 64), 'test')`, [LEAVER]);
     await q(`INSERT INTO skills (id, user_id, name) VALUES ('sk1', $1, 'Skill')`, [LEAVER]);
     await q(`INSERT INTO automations (id, user_id, organization_id, title, definition_json) VALUES ('auto1', $1, $2, 'Routine', '{}'::jsonb)`, [LEAVER, ORG]);
     await q(`INSERT INTO automation_schedules (id, automation_id, trigger_step_id, cron) VALUES ('sch1', 'auto1', 'trig', '0 7 * * *')`);
@@ -244,6 +246,7 @@ test('deleting the account erases its content and detaches it from the organisat
     assert.strictEqual(await count('webpage_versions', 'webpage_id', 'w1'), 0);
     assert.strictEqual(await count('studio_apps', 'user_id'), 0);
     assert.strictEqual(await count('studio_app_attachments', 'owner_user_id'), 0);
+    assert.strictEqual(await count('studio_app_retention_blobs', 'owner_user_id'), 0);
     assert.strictEqual(await count('skills', 'user_id'), 0);
     assert.strictEqual(await count('automations', 'user_id'), 0);
     assert.strictEqual(await count('automation_schedules', 'automation_id', 'auto1'), 0, 'the schedule goes with the routine');

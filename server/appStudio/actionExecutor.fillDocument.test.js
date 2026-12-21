@@ -92,7 +92,7 @@ test.beforeEach(() => {
     documentLookups.length = 0;
     renders.length = 0;
     ledgerCalls.addAttachment.length = 0;
-    ledgerCalls.setAttachmentScan.length = 0;
+
     pipe.addAttachmentThrows = null;
     pipe.attachmentQuotaThrows = null;
     renderThrows = null;
@@ -115,7 +115,7 @@ test('fills the design and returns the SAME descriptor generate_file returns', a
     assert.strictEqual(r.result.documentId, 'doc_1');
     assert.ok(r.result.size > 0);
     assert.strictEqual(uploads.length, 1, 'the bytes were stored once');
-    assert.deepStrictEqual(ledgerCalls.setAttachmentScan[0].patch, { scanned: true, quarantined: false });
+    assert.strictEqual(ledgerCalls.addAttachment[0].row.scanned, true);
 });
 
 test('a formula binding that yields a list arrives as a LIST, so the block repeats', async () => {
@@ -190,12 +190,12 @@ test('a quota refusal costs no upload', async () => {
     assert.strictEqual(uploads.length, 0);
 });
 
-test('a dirty scan discards the blob and never writes a ledger row', async () => {
+test('a dirty scan writes neither bytes nor a ledger row', async () => {
     pipe.scanClean = false;
     const r = await actionExecutor.executeDataStep(app, model, step(), ctx());
     assert.strictEqual(r.ok, false);
     assert.match(r.error, /malware/i);
-    assert.strictEqual(deletedBlobs.length, 1, 'the blob is deleted');
+    assert.strictEqual(deletedBlobs.length, 0);
     assert.strictEqual(ledgerCalls.addAttachment.length, 0);
 });
 
@@ -207,7 +207,7 @@ test('a failed ledger write never orphans the blob', async () => {
             if (!r.ok) throw new Error(r.error);   // the dispatcher maps it to a generic failure
         },
     );
-    assert.strictEqual(deletedBlobs.length, 1);
+    assert.strictEqual(deletedBlobs.length, 0);
 });
 
 // ── attachTo ────────────────────────────────────────────────────────────────

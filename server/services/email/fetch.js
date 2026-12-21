@@ -88,7 +88,7 @@ function clamp(value, max) {
  * day-granular, which on a 2-minute sync would re-list the entire day on every
  * tick — fine for correctness, ruinous for quota.
  */
-function buildGmailQuery({ mailbox, query, since }) {
+function buildGmailQuery({ mailbox, query, since, until = null }) {
     const parts = [];
     if (mailbox.mode === 'shared' && mailbox.address) {
         // Survives group expansion and Bcc, unlike `to:`.
@@ -99,6 +99,7 @@ function buildGmailQuery({ mailbox, query, since }) {
         const ts = Math.floor((new Date(since).getTime() - MAILBOX_OVERLAP_MS) / 1000);
         if (Number.isFinite(ts) && ts > 0) parts.push(`after:${ts}`);
     }
+    if (until) parts.push(`before:${Math.ceil(Date.parse(until) / 1000)}`);
     if (query) parts.push(String(query));
     return parts.join(' ').trim();
 }
@@ -261,11 +262,11 @@ function normalizeGraph(msg, { mailbox, includeBody }) {
  */
 async function listMessages({
     provider, tokens, onRefresh, mailbox = {}, folder = 'inbox',
-    query = '', since = null, max = 50, includeBody = true, pageToken = null,
+    query = '', since = null, until = null, max = 50, includeBody = true, pageToken = null,
 }) {
     if (provider === 'gmail') {
         const gmail = await gmailClientFromTokens(tokens, onRefresh);
-        const q = buildGmailQuery({ mailbox, query, since });
+        const q = buildGmailQuery({ mailbox, query, since, until });
         const listParams = { userId: 'me', maxResults: Math.min(max, 100) };
         if (q) listParams.q = q;
         if (pageToken) listParams.pageToken = pageToken;
@@ -276,7 +277,7 @@ async function listMessages({
         // the standard Gmail-filter setup — apply label + "Skip the Inbox" —
         // sync exactly nothing, while archiving a handled thread hid it too.
         // A label is given by name ("Beeflow", "Clients/Open") and looked up (mailFolders.mts).
-        if (mailbox.mode !== 'shared' && folder && !query && !pageToken) listParams.labelIds = [await resolveGmailLabel(gmail, folder)];
+        if (mailbox.mode !== 'shared' && folder && !query) listParams.labelIds = [await resolveGmailLabel(gmail, folder)];
 
         const list = await gmail.users.messages.list(listParams);
         const ids = (list.data.messages || []).map((m) => m.id);
@@ -293,14 +294,16 @@ async function listMessages({
         // applies them here only when free text forced a $search instead.
         // `since` is on lastModifiedDateTime (outlookQuery.mts); Gmail's `after:` is the message date, so a late label on an old mail is missed there.
         const sinceIso = since ? new Date(new Date(since).getTime() - MAILBOX_OVERLAP_MS).toISOString() : null;
-        const { qs, matches } = outlookListQuery({ query, sinceIso, select: includeBody ? `${GRAPH_SELECT},body` : GRAPH_SELECT, top: Math.min(max, 100) });
+        const { qs, matches } = outlookListQuery({ query, sinceIso, until, select: includeBody ? `${GRAPH_SELECT},body` : GRAPH_SELECT, top: Math.min(max, 100) });
         // Graph hands back an absolute @odata.nextLink for the next page. A folder is
         // given by name and looked up in THIS mailbox (mailFolders.mts): Graph reads a
         // display name in the path as a malformed id.
         const path = pageToken || `${graphBase(mailbox)}/mailFolders/${encodeURIComponent(
             await resolveOutlookFolder((p) => graphFetchFromTokens(tokens, onRefresh, p), graphBase(mailbox), folder))}/messages?${qs}`;
         const res = await graphFetchFromTokens(tokens, onRefresh, path);
-        const messages = (res.value || []).map((m) => normalizeGraph(m, { mailbox, includeBody }))
+        const messages = (res.value || [])
+            .filter((m) => !until || !m.lastModifiedDateTime || Date.parse(m.lastModifiedDateTime) < Date.parse(until))
+            .map((m) => normalizeGraph(m, { mailbox, includeBody }))
             .filter((m) => matches(m.labels));
         return { messages, nextPageToken: res['@odata.nextLink'] || null };
     }
@@ -350,6 +353,20 @@ async function listAttachmentMeta({ provider, tokens, onRefresh, mailbox = {}, m
     throw new Error(`Unknown provider: ${provider}`);
 }
 
+function gmailThreadPage(messages, { pageToken, max, onTruncated, onNextPage }) {
+    // Gmail returns the whole thread in one request. Walk from the newest
+    // message, anchoring on the last emitted ID so new arrivals do not shift
+    // the continuation and hide an older message.
+    const newestFirst = (messages || []).slice().reverse();
+    const start = pageToken ? newestFirst.findIndex(m => m.id === pageToken) + 1 : 0;
+    const page = newestFirst.slice(start, start + max);
+    if (newestFirst.length > start + max) {
+        onTruncated?.();
+        onNextPage?.(page.at(-1).id);
+    }
+    return page;
+}
+
 /**
  * Messages in one conversation, regardless of labels or the search window.
  * A caller computing totals can use onTruncated to detect a partial page.
@@ -363,20 +380,25 @@ async function listAttachmentMeta({ provider, tokens, onRefresh, mailbox = {}, m
 async function listThreadMessages({
     provider, tokens, onRefresh, mailbox = {}, threadId, includeBody = true, max = 100,
     onTruncated = /** @type {(() => void) | null} */ (null),
+    pageToken = /** @type {string | null} */ (null),
+    onNextPage = /** @type {((token: string) => void) | null} */ (null),
 }) {
     if (provider === 'gmail') {
         const gmail = await gmailClientFromTokens(tokens, onRefresh);
         const res = await gmail.users.threads.get({ userId: 'me', id: threadId, format: 'full' });
-        const messages = res.data?.messages || [];
-        if (messages.length > max) onTruncated?.();
-        return messages.slice(0, max).map((m) => normalizeGmail(m, { mailbox, includeBody }));
+        const page = gmailThreadPage(res.data?.messages, { pageToken, max, onTruncated, onNextPage });
+        return page.map((m) => normalizeGmail(m, { mailbox, includeBody }));
     }
     if (provider === 'outlook') {
         const select = `${GRAPH_SELECT},internetMessageHeaders,body`;
-        const res = await graphFetchFromTokens(tokens, onRefresh,
-            `${graphBase(mailbox)}/messages?$filter=conversationId eq '${String(threadId).replace(/'/g, "''")}'`
-            + `&$select=${select}&$top=${Math.min(max, 100)}`);
-        if (res['@odata.nextLink']) onTruncated?.();
+        const filter = `receivedDateTime ge 1900-01-01T00:00:00Z and conversationId eq '${String(threadId).replace(/'/g, "''")}'`;
+        const path = pageToken || `${graphBase(mailbox)}/messages?$filter=${encodeURIComponent(filter)}`
+            + `&$orderby=receivedDateTime%20desc&$select=${select}&$top=${Math.min(max, 100)}`;
+        const res = await graphFetchFromTokens(tokens, onRefresh, path);
+        if (res['@odata.nextLink']) {
+            onTruncated?.();
+            onNextPage?.(res['@odata.nextLink']);
+        }
         return (res.value || []).map((m) => normalizeGraph(m, { mailbox, includeBody }));
     }
     throw new Error(`Unknown provider: ${provider}`);

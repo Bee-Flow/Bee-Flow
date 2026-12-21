@@ -155,4 +155,20 @@ async function consumeIncident(client, lease, args) {
     return true;
 }
 
-module.exports = { incidentOptions, setIncidentHandler, claimIncidents, consumeIncident, finalizeExpiredIncidents };
+// A handled incident can be resumed only on the same still-enabled route.
+ /** @param {import('pg').PoolClient} client
+  * @param {{automation_id: string, user_id: string, trigger_payload: {automationId?: string, runId?: string}}} row */
+async function incidentStillRouted(client, row) {
+    const settings = await settingsSql(client);
+    const { rows } = await client.query(`
+        SELECT i.source_id FROM automation_incident_routes i
+        JOIN automations s ON ${ownRoute}
+        JOIN automations a ON a.id = i.target_id AND ${ownTarget}
+        JOIN automation_runs r ON r.automation_id = s.id AND r.user_id = s.user_id
+        WHERE i.source_id = $1 AND i.target_id = $2 AND i.user_id = $3 AND r.id = $4
+          AND s.deleted_at IS NULL AND r.incident_handled_at >= i.enabled_at AND ${handlerSql(settings)}
+        FOR UPDATE OF i`, [row.trigger_payload?.automationId, row.automation_id, row.user_id, row.trigger_payload?.runId]);
+    return rows.length > 0;
+}
+
+module.exports = { incidentStillRouted, incidentOptions, setIncidentHandler, claimIncidents, consumeIncident, finalizeExpiredIncidents };

@@ -22,6 +22,10 @@ const { keyText } = require('../appStudio/actionExecutor/upsertByKey.mts');
  *   writeRecordBatch: (app: FakeApp, model: unknown, table: unknown, rows: FakeRow[], opts: { viewer: unknown }) => Promise<string[]>,
  *   upsertRows?: ReturnType<typeof upsertThroughDeps>,
  *   ownerRefusal?: () => Promise<unknown>,
+ *   flushRetention?: () => Promise<void>,
+ *   stageRetentionAttachments?: () => Promise<void>,
+ *   listRetentionBlobShas?: () => Promise<unknown[]>,
+ *   finalizeRetentionBlob?: () => Promise<void>,
  * }} SyncFakeDeps
  */
 
@@ -66,6 +70,10 @@ function withSyncFakes(deps) {
     const d = /** @type {SyncFakeDeps} */ (/** @type {unknown} */ (deps));
     d.upsertRows = upsertThroughDeps(d);
     if (!d.ownerRefusal) d.ownerRefusal = async () => null;
+    d.flushRetention ??= async () => {};
+    d.stageRetentionAttachments ??= async () => {};
+    d.listRetentionBlobShas ??= async () => [];
+    d.finalizeRetentionBlob ??= async () => {};
     return deps;
 }
 

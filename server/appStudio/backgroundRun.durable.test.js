@@ -120,6 +120,23 @@ test('of two resumers exactly one continues the run; the other is told it was al
     assert.equal(late.code, 'not_paused');
 });
 
+test('a due wake leaves its checkpoint intact when the last place is taken', async () => {
+    pausing(() => pauseUntil(s.clock));
+    const paused = await startAndSettle(WAITING);
+    s.limits.perUser = 1;
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    s.execute = async () => { await gate; return { ok: true }; };
+    const active = await BG.startBackgroundRun(input({ ...WAITING, steps: [create('active')] }), deps());
+    try {
+        const busy = await BG.resumeBackgroundRun(paused.id, { by: 'timer' }, deps());
+        assert.equal(busy.status, 429);
+        assert.ok(await store.pausedStateOf(paused.id, 0));
+    } finally { release(); await BG._settled(active.jobId); }
+    assert.ok((await BG.resumeBackgroundRun(paused.id, { by: 'timer' }, deps())).ok);
+    assert.equal((await settle(paused.id)).status, 'success');
+});
+
 test('the store claim is a compare-and-set: a stale resume counter takes nothing', async () => {
     pausing(() => pauseUntil(s.clock));
     const paused = await startAndSettle(WAITING);
@@ -495,4 +512,31 @@ test('runOn: "server" starts a server run like a background action does', async 
     assert.equal(row.origin, 'background');
     const plain = await BG.startBackgroundRun(input({ kind: 'sequence', steps: [create('a')] }), deps());
     assert.equal(plain.code, 'not_background');
+});
+
+test('a decision at capacity is picked up by the wake job without a second approval event', async () => {
+    pausing(() => pauseUntilResumed({ kind: 'approval', ref: 'apr_busy' }));
+    const paused = await startAndSettle(WAITING);
+    s.limits.perUser = 1;
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    s.execute = async () => { await gate; return { ok: true }; };
+    const active = await BG.startBackgroundRun(input({ ...WAITING, steps: [create('active')] }), deps());
+    const decision = { decision: 'approved' };
+    try {
+        const [busy] = await BG.resumeWaiting('approval', 'apr_busy', decision, deps());
+        assert.equal(busy.status, 429);
+        const waiting = await raw(paused.id);
+        assert.equal(waiting.status, 'paused');
+        assert.ok(waiting.wake_at && Math.abs(new Date(waiting.wake_at).getTime() - Date.now()) < 30000);
+    } finally { release(); await BG._settled(active.jobId); }
+    await pg.query('UPDATE studio_app_action_runs SET wake_at = NOW() WHERE id = $1', [paused.id]);
+    const waits = { settle: async row => {
+        const [res] = await BG.resumeWaiting(row.waitKind, row.waitRef, decision, deps());
+        return res.ok;
+    } };
+    assert.deepEqual(await BG.wakeDueRuns({ ...deps(), waits }), { due: 1, resumed: 1 });
+    const done = await settle(paused.id);
+    assert.equal(done.status, 'success');
+    assert.deepEqual(done.vars.answer, decision);
 });

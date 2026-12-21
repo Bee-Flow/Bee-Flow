@@ -83,6 +83,41 @@ test('a lost cursor write or a failed run insert leaves recoverable work', { ski
     assert.equal(await store.finishEventDelivery(again.lease, 'retry'), false, 'a lost reply cannot duplicate the admitted run');
 });
 
+test('a recovered serial delivery keeps its place and fences the original worker', { skip: !enabled }, async t => {
+    const { claimQueuedRun } = require('./automationStore/queueRecovery');
+    const s = await stream(t);
+    await store.commitEventBatch(s, '2', [{ messageId: 42 }, { messageId: 43 }]);
+    const [job] = await store.claimEventDeliveries(1);
+    const args = argsFor(job);
+    const run = await store.createRun({
+        ...args, mode: 'live', queueInput: {
+            marker: args.eventLease.marker, runOrgId: null, headers: null, stepId: null, decision: null,
+        },
+    });
+    await db.query("UPDATE automation_runs SET last_heartbeat_at = NOW() - INTERVAL '1 hour' WHERE id = $1", [run.id]);
+    await db.query("UPDATE automations SET running_started_at = NOW() - INTERVAL '1 hour' WHERE id = $1", [s.automationId]);
+    const reaped = await store.reapStuckAutomations({ staleAfterMs: 60000 });
+    assert.ok(!reaped.some(row => row.id === s.automationId));
+    assert.deepEqual(await store.claimEventDeliveries(1), []);
+    const claims = await Promise.all([1, 2].map(() => claimQueuedRun(60000, run.id, s.automationId)));
+    assert.equal(claims.filter(Boolean).length, 1);
+    const claim = claims.find(Boolean);
+    assert.equal(claim.run.triggerPayload.messageId, 42);
+    assert.equal(await store.releaseAutomation(s.automationId, args.eventLease.marker, { lastStatus: 'success' }), false);
+    assert.deepEqual(await store.claimEventDeliveries(1), []);
+    const guard = { runId: run.id, userId: s.userId, queueAttempt: claim.attempt };
+    assert.equal(await store.markRunning(s.automationId, randomUUID(), guard), false);
+    assert.equal(await store.markRunning(s.automationId, claim.marker, guard), true);
+    const start = queueAttempt => store.updateRun(run.id, { status: 'running' }, { status: 'queued', queueAttempt });
+    assert.equal(await start(0), false);
+    assert.equal(await start(claim.attempt), true);
+    assert.equal((await runs(s)).length, 1);
+    await store.updateRun(run.id, { status: 'success' }, { status: 'running' });
+    assert.equal(await store.releaseAutomation(s.automationId, claim.marker, { lastStatus: 'success' }), true);
+    const [next] = await store.claimEventDeliveries(1);
+    assert.equal(store.openEventDelivery(next).messageId, 43);
+});
+
 test('one head per subscription with ordered work, bounded retries and no double claim', { skip: !enabled }, async t => {
     const [a, b] = await Promise.all([stream(t), stream(t)]);
     await store.commitEventBatch(a, '4', [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }]);

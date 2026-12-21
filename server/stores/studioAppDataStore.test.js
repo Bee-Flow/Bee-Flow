@@ -139,6 +139,10 @@ function restoreTables(snap) {
 
 function dispatch(sql, params = []) {
     const s = String(sql).trim();
+    if (s === 'SET LOCAL idle_in_transaction_session_timeout = 0') {
+        assert.ok(txSnapshot, 'the timeout must be local to an active transaction');
+        return { rows: [], rowCount: 0 };
+    }
     if (/^BEGIN\b/i.test(s)) {
         txSnapshot = JSON.parse(JSON.stringify(tables));
         return { rows: [], rowCount: 0 };
@@ -493,7 +497,14 @@ test('members: add/list/role/remove are owner-gated', async () => {
 // ── Attachments ───────────────────────────────────────────────────
 
 test('attachments: add/list/get/scan/delete/count owner-scoped', async () => {
-    const a = await store.addAttachment('app1', 'owner1', { recordId: 'rec_1', fieldKey: 'file', mimeType: 'image/png', sha256: 'abc', size: 123 });
+    let published = false;
+    const a = await store.addAttachment('app1', 'owner1', {
+        recordId: 'rec_1', fieldKey: 'file', mimeType: 'image/png', sha256: 'abc', size: 123,
+    }, async () => {
+        assert.ok(txSnapshot, 'publish the file before committing its ledger row');
+        published = true;
+    });
+    assert.ok(published);
     assert.strictEqual(a.mimeType, 'image/png');
     assert.strictEqual(a.scanned, false);
 

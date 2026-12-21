@@ -131,8 +131,7 @@ function createTokenVault(/** @type {{runId?: string|null, seed?: any, persist?:
         // re-mark dirty rather than be swallowed by this flush's completion.
         dirty = false;
         try {
-            await persist(runId, { ...map });
-            return true;
+            return (await persist(runId, { ...map })) !== false;
         } catch (e) {
             dirty = true;
             log.warn(`[TokenVault] run=${runId} could not persist the token map: ${/** @type {Error} */ (e).message}`);

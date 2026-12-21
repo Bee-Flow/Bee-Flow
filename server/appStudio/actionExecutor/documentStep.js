@@ -32,7 +32,6 @@ const { featureModule } = require('../../core/featureModules');
 const studioAppDataStore = require('../../stores/studioAppDataStore');
 const { buildServerScope, resolveBinding, coerceRecordId } = require('./shared');
 const log = require('../../telemetry/log');
-const { bestEffort } = require('../../utils/bestEffort');
 
 // A document is a page of paper. The same cap the automation step and the
 // validator use, so "how many values may a document be filled with" has one
@@ -141,12 +140,10 @@ async function fillDocumentStep(app, model, step, ctx) {
     const crypto = require('crypto');
     const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
     const key = storageStore.buildStudioAppAttachmentKey(app.userId, app.id, sha256);
-    await storageStore.uploadFile(key, buffer, contentType);
 
     const { scanBuffer } = require('../../middleware/uploadGuard');
     const verdict = await scanBuffer(buffer);
     if (!verdict.clean) {
-        await storageStore.deleteFile(key).catch((e) => bestEffort('appStudio/actionExecutor/documentStep:fillDocumentStep', e));
         return { ok: false, error: 'The generated document failed a malware scan and was discarded' };
     }
 
@@ -155,21 +152,14 @@ async function fillDocumentStep(app, model, step, ctx) {
     const attachToRecordId = coerceRecordId(resolveBinding(step.attachToRecordId, ctx, scope));
     const fieldKey = typeof step.attachToFieldKey === 'string' && step.attachToFieldKey ? step.attachToFieldKey : null;
 
-    let ledger;
-    try {
-        ledger = await studioAppDataStore.addAttachment(app.id, app.userId, {
-            recordId: attachToRecordId || null,
-            fieldKey: attachToRecordId ? fieldKey : null,
-            mimeType: contentType,
-            sha256,
-            size: buffer.length,
-        });
-        await studioAppDataStore.setAttachmentScan(ledger.id, app.id, app.userId, { scanned: true, quarantined: false });
-    } catch (e) {
-        // Never orphan a blob behind a failed ledger write.
-        await storageStore.deleteFile(key).catch((e) => bestEffort('appStudio/actionExecutor/documentStep:fillDocumentStep#2', e));
-        throw e;
-    }
+    const ledger = await studioAppDataStore.addAttachment(app.id, app.userId, {
+        recordId: attachToRecordId || null,
+        fieldKey: attachToRecordId ? fieldKey : null,
+        mimeType: contentType,
+        sha256,
+        size: buffer.length,
+        scanned: true,
+    }, () => storageStore.uploadFile(key, buffer, contentType));
 
     if (degraded) {
         log.warn(`[fill_document] app ${app.id}: rendered without a browser — the PDF uses the plain fallback layout, so the document's own styling is lost.`);

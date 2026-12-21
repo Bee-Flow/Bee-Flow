@@ -28,7 +28,7 @@ import type { ActionRunRow } from '../stores/studioAppData/actionRuns.mts';
 
 export type ResumeResult =
     | { ok: true; jobId: string }
-    | { ok: false; status: number; code: 'not_found' | 'not_paused' | 'already_resumed' | 'not_due' | 'token_invalid' | 'wait_mismatch' | 'resume_refused' | 'shutting_down'; error: string };
+    | { ok: false; status: number; code: 'not_found' | 'not_paused' | 'already_resumed' | 'not_due' | 'token_invalid' | 'wait_mismatch' | 'resume_refused' | 'background_limit' | 'shutting_down'; error: string };
 
 const notResumed = (status: number, code: Exclude<ResumeResult, { ok: true }>['code'], error: string): ResumeResult => ({ ok: false, status, code, error });
 const NOT_FOUND = notResumed(404, 'not_found', 'Run not found');
@@ -111,7 +111,8 @@ export async function resumeBackgroundRun(runId: string, how: ResumeBy, given: P
 async function claimAndLaunch(row: ActionRunRow, how: ResumeBy, before: PausedRecord | null, deps: RunnerDeps): Promise<ResumeResult> {
     const store = deps.store();
     const ctx = before ? unknownKindRefusal(before) ?? await deps.loadResumeContext(row, before.run) : null;
-    const claimed = await store.claimResume(row.id, row.resumeSeq, deps.instanceId);
+    const claimed = await store.resumeWithinCapacity(row, deps.instanceId, deps.limits(), how.by === 'system');
+    if (claimed === 'busy') return notResumed(429, 'background_limit', 'This run is still on hold. Try again when a running job finishes.');
     if (!claimed) return ALREADY;
     // From here the row is `running` and this process owns it.
     const record = await readRunState(claimed.state);

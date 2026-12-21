@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
+import { claimUndo, rememberUndo, type Change } from './nextcloudMailUndoReceipt.mts';
 import { cachedMailPage, messagesOf, toMailFilter } from './nextcloudMailSearch.mts';
 import { isMailId, hasMessageId, mailError } from './nextcloudMailShapes.js';
 import { request, moveMail } from './nextcloudMailManage.js';
@@ -9,16 +10,12 @@ type Boxes = { mailboxId: number, destMailboxId?: number };
 type Args = Boxes & { cursor?: number, query?: string, action: 'move' | 'seen' | 'flagged', value?: boolean, planId?: string, dryRun?: boolean };
 type Row = Record<string, unknown>;
 type Item = ReturnType<typeof envelope>;
-type Change = { id: number, flags: Record<string, boolean> };
-type Receipt = { scope: string, expires: number, changes: (string | Change)[] };
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const owner = (ctx: Context) => [ctx.userId, ctx.uid, ctx.baseUrl];
 const idOf = (row: Row) => Number(row.databaseId ?? row.id);
 const identity = (row: Row) => row.messageId && row.dateInt ? hash([row.messageId, row.dateInt]) : null;
-// Receipts contain hashes or numeric ids and flags only. Losing a worker
-// invalidates its receipts. Never infer an undo from a model-supplied list.
-const receipts = new Map<string, Receipt>();
+const undoScope = (ctx: Context, mailboxId: number, destMailboxId?: number) => hash([owner(ctx), Number(mailboxId), destMailboxId == null ? null : Number(destMailboxId)]);
 
 function envelope(row: Row) {
     const from = (Array.isArray(row.from) ? row.from[0] : row.from) as { email?: string, label?: string } | undefined;
@@ -83,16 +80,6 @@ export async function stats({ mailboxId, query, cursor }: Boxes & { query?: stri
     return { mailbox: stats.data, ...summary(page.items), nextCursor: page.nextCursor };
 }
 
-function remember(ctx: Context, mailboxId: number, destMailboxId: number | null, changes: Receipt['changes']) {
-    if (!changes.length) return null;
-    const token = randomUUID();
-    const now = Date.now();
-    for (const [key, value] of receipts) if (value.expires <= now) receipts.delete(key);
-    if (receipts.size >= 128) receipts.delete(receipts.keys().next().value!);
-    receipts.set(token, { scope: hash([owner(ctx), mailboxId, destMailboxId]), changes, expires: now + 900000 });
-    return token;
-}
-
 async function apply<T extends { id: number }>(ctx: Context, items: T[], destMailboxId: number | null,
     flagsFor: ((item: T) => Record<string, boolean>) | null) {
     const completed: T[] = [];
@@ -136,7 +123,7 @@ async function moveBatch(ctx: Context, items: Item[], mailboxId: number, destMai
     const changes = before.nextCursor ? [] : completed
         .filter(item => item.fingerprint && unique.get(item.fingerprint) && !existing.has(item.fingerprint))
         .map(item => item.fingerprint!);
-    return { ...result, undoToken: remember(ctx, mailboxId, destMailboxId, changes), undoCandidates: changes.length };
+    return { ...result, undoToken: await saveUndo(ctx, mailboxId, destMailboxId, changes), undoCandidates: changes.length };
 }
 
 function validateBatch(args: Args) {
@@ -164,27 +151,90 @@ export async function bulk(args: Args, ctx: Context) {
     if (action === 'move') return moveBatch(ctx, items, mailboxId, destMailboxId!);
     const { completed, result } = await apply(ctx, items, null, () => ({ [action]: value! }));
     const changes = completed.map(item => ({ id: item.id, flags: { [action]: item[action]! } }));
-    return { ...result, undoToken: remember(ctx, mailboxId, null, changes) };
+    return { ...result, undoToken: await saveUndo(ctx, mailboxId, undefined, changes) };
+}
+
+async function saveUndo(ctx: Context, mailboxId: number, destMailboxId: number | undefined, changes: (string | Change)[]) {
+    // The provider writes are already committed, even if the receipt store is unavailable.
+    return rememberUndo(undoScope(ctx, mailboxId, destMailboxId), changes).catch(() => null);
+}
+
+async function undoMailbox(ctx: Context, mailboxId: number) {
+    const page = await scan(ctx, mailboxId, '');
+    if ('error' in page) return page;
+    if (page.nextCursor) return { error: 'Cannot verify the entire mailbox for undo.' };
+    return page;
+}
+
+function undoPlan(changes: (string | Change)[], destination: Item[], byHeader: ReturnType<typeof uniqueByHeader>,
+    source: Item[], attempted: Set<string>) {
+    const returned = uniqueByHeader(source);
+    const flagsById = new Map(destination.map(item => [item.id, item]));
+    const restored = new Set<string | Change>();
+    const items: (Change & { change: string | Change })[] = [];
+    for (const change of changes) {
+        if (typeof change === 'string') {
+            const match = byHeader.get(change);
+            if (match && !returned.has(change)) {
+                items.push({ id: match.id, flags: {}, change });
+                attempted.add(change);
+            } else if (!byHeader.has(change) && returned.get(change) && attempted.has(change)) {
+                restored.add(change);
+            }
+        } else {
+            const item = flagsById.get(change.id);
+            if (!item) continue;
+            if (Object.entries(change.flags).every(([flag, value]) => item[flag as 'seen' | 'flagged'] === value)) {
+                restored.add(change);
+            } else items.push({ ...change, change });
+        }
+    }
+    return { items, restored };
+}
+
+function hasUnconfirmedMove(changes: (string | Change)[], byHeader: ReturnType<typeof uniqueByHeader>, attempted: Set<string>) {
+    // Only a missing, previously attempted move has an uncertain outcome.
+    // A small filtered move must not depend on scanning the entire inbox.
+    return changes.some(change => typeof change === 'string' && attempted.has(change) && !byHeader.has(change));
+}
+
+async function undoSource(ctx: Context, { mailboxId, destMailboxId }: Boxes, changes: (string | Change)[],
+    byHeader: ReturnType<typeof uniqueByHeader>, attempted: Set<string>) {
+    if (!destMailboxId || !hasUnconfirmedMove(changes, byHeader, attempted)) return [];
+    const page = await scan(ctx, mailboxId, '');
+    if ('error' in page) return page;
+    return page.nextCursor ? [] : page.items;
 }
 
 export async function undo({ mailboxId, destMailboxId, undoToken }: Boxes & { undoToken: string }, ctx: Context) {
-    const receipt = receipts.get(undoToken);
-    if (!receipt || receipt.expires <= Date.now() || receipt.scope !== hash([owner(ctx), mailboxId, destMailboxId])) {
-        return { error: 'Unknown or expired undo token for these mailboxes.' };
+    const claim = await claimUndo(undoToken, undoScope(ctx, mailboxId, destMailboxId)).catch(() => null);
+    if (!claim) return { error: 'Unknown or expired undo token for these mailboxes.' };
+    if ('busy' in claim) return { error: 'Undo is already in progress. Try again shortly.' };
+
+    const { receipt } = claim;
+    try {
+        const destination = await undoMailbox(ctx, destMailboxId ?? mailboxId);
+        if ('error' in destination) return destination;
+        const attempted = new Set(receipt.attempted || []);
+        const byHeader = uniqueByHeader(destination.items);
+        const source = await undoSource(ctx, { mailboxId, destMailboxId }, receipt.changes, byHeader, attempted);
+        if (!Array.isArray(source)) return source;
+        const { items, restored } = undoPlan(receipt.changes, destination.items, byHeader, source, attempted);
+        // Persist move candidates before writing, so a dropped response can be
+        // reconciled across workers by checking both mailboxes on the next try.
+        if (!await claim.prepare([...attempted])) return { error: 'Undo claim expired. Try again.' };
+        const { completed, result } = await apply(ctx, items, destMailboxId ? mailboxId : null, item => item.flags);
+        for (const { change } of completed) restored.add(change);
+        const unverified = receipt.changes.length - items.length - (restored.size - completed.length);
+        receipt.changes = receipt.changes.filter(change => !restored.has(change));
+        return {
+            ...result, success: receipt.changes.length === 0, changed: restored.size, skipped: result.skipped + unverified,
+            ...(receipt.changes.length ? {
+                error: 'Incomplete undo. Check mailbox sync and retry with the same undo token.',
+                remaining: receipt.changes.length,
+            } : {}),
+        };
+    } finally {
+        await claim.finish();
     }
-    const page = await scan(ctx, destMailboxId || mailboxId, '');
-    if ('error' in page) return page;
-    if (page.nextCursor) return { error: 'Cannot verify the entire mailbox for undo.' };
-    const byHeader = uniqueByHeader(page.items);
-    const ids = new Set(page.items.map(item => item.id));
-    const items: Change[] = [];
-    for (const change of receipt.changes) {
-        if (typeof change === 'string') {
-            const match = byHeader.get(change);
-            if (match) items.push({ id: match.id, flags: {} });
-        } else if (ids.has(change.id)) items.push(change);
-    }
-    if (items.length !== receipt.changes.length) return { error: 'Missing or ambiguous messages. Check mailbox sync before undo.' };
-    if (!receipts.delete(undoToken)) return { error: 'Undo already used.' };
-    return (await apply(ctx, items, destMailboxId ? mailboxId : null, item => item.flags)).result;
 }

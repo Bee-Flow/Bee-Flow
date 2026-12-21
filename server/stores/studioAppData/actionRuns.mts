@@ -16,17 +16,14 @@
  *   pruneRuns            payloads nulled after the TTL, rows deleted after the retention; a
  *                        pause that outlived the retention, or whose starter is gone, is ended
  *
- * A run on hold (pause, resume claim, wake, cancel): the queries of ./pausedRuns.mts, part of
- * this store.
+ * Paused runs are handled by ./pausedRuns.mts.
  *
- * Every read is keyed by the app id the caller has ALREADY authorised. Plain TypeScript; the
- * database arrives as `db` ({ query, tx }), the init as `ready`.
+ * Every read is keyed by the app id the caller has ALREADY authorised. Database access is injected.
  */
 
 import { createRequire } from 'node:module';
 
-import { makePausedRunQueries } from './pausedRuns.mts';
-import type { EndedWait } from './pausedRuns.mts';
+import { makePausedRunQueries, retryApprovalWake, type EndedWait } from './pausedRuns.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -54,7 +51,10 @@ export type ActionRunRow = {
     triggerId: string | null;
 };
 
+type Capacity = { perUser: number; perApp: number; staleMs: number };
+type Limit = { kind: 'perUser' | 'perApp'; count: number };
 export type InsertRun = {
+    capacity?: Capacity;
     id: string; appId: string; ownerUserId: string; viewerUserId: string | null; actionId: string; origin: string;
     draft: boolean; definitionVersion: number | null; dryRun: boolean; lockKey: string | null; instanceId: string | null;
     staleMs: number; triggerId?: string | null; recoverable?: boolean;
@@ -145,13 +145,33 @@ async function previousRun(client: Queryable, r: InsertRun): Promise<ActionRunRo
     return toRun(rows[0]);
 }
 
+// Lock first so READ COMMITTED counts the preceding winner, including tests and resumptions.
+async function reservePlace(client: Queryable, appId: string, viewer: string | null, limits: Capacity): Promise<Limit | null> {
+    if (!limits.perApp && !limits.perUser) return null;
+    await client.query('SELECT id FROM studio_apps WHERE id = $1 FOR UPDATE', [appId]);
+    const { rows } = await client.query(
+        `SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE viewer_user_id = $2)::int AS mine
+           FROM studio_app_action_runs
+          WHERE app_id = $1 AND status = 'running' AND (origin = 'background' OR (${TEST_JOB})) AND NOT (${STALE('$3')})`,
+        [appId, viewer, limits.staleMs],
+    );
+    const { total, mine } = rows[0];
+    if (limits.perUser && Number(mine) >= limits.perUser) return { kind: 'perUser', count: Number(mine) };
+    if (limits.perApp && Number(total) >= limits.perApp) return { kind: 'perApp', count: Number(total) };
+    return null;
+}
+
 export function makeActionRunStore(db: RunDb, { ready = async () => {} }: { ready?: () => Promise<unknown> } = {}) {
     const paused = makePausedRunQueries(db, ready, toRun);
     const { endPauses: _endPauses, ...pausedQueries } = paused;
     /** Start a running row. A live holder of the same lockKey refuses it: `{ ok:false, holder }`. */
-    async function insertRunningRun(r: InsertRun): Promise<{ ok: true } | { ok: false; holder: ActionRunRow | null }> {
+    async function insertRunningRun(r: InsertRun): Promise<{ ok: true } | { ok: false; holder: ActionRunRow | null; limit?: Limit }> {
         await ready();
         return db.tx(async (client) => {
+            if (r.capacity) {
+                const limit = await reservePlace(client, r.appId, r.viewerUserId, r.capacity);
+                if (limit) return { ok: false as const, holder: null, limit };
+            }
             if (r.lockKey) {
                 await client.query(
                     `${interrupt('stale', '$4')}
@@ -344,8 +364,20 @@ export function makeActionRunStore(db: RunDb, { ready = async () => {} }: { read
         return { nulled, deleted, expired };
     }
 
+    async function resumeWithinCapacity(row: ActionRunRow, instanceId: string, limits: Capacity, approvalDecision = false) {
+        if (row.origin !== 'background') return paused.claimResume(row.id, row.resumeSeq, instanceId);
+        await ready();
+        return db.tx(async client => {
+            if (await reservePlace(client, row.appId, row.viewerUserId, limits)) {
+                if (approvalDecision) await retryApprovalWake(client, row);
+                return 'busy' as const;
+            }
+            return makePausedRunQueries(client, async () => {}, toRun).claimResume(row.id, row.resumeSeq, instanceId);
+        });
+    }
+
     return {
-        insertRunningRun, countRunning, checkpoint, cancelTestJob, updateProgress, heartbeat, finishRun, getRun, listRunsForViewer, isLockHeld,
+        resumeWithinCapacity, insertRunningRun, countRunning, checkpoint, cancelTestJob, updateProgress, heartbeat, finishRun, getRun, listRunsForViewer, isLockHeld,
         markStaleInterrupted, markInterrupted, pruneRuns, ...pausedQueries,
     };
 }

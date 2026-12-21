@@ -53,7 +53,7 @@ test('the tool searches the message cache with the filter, not the locking /sync
     assert.strictEqual(url.pathname, '/index.php/apps/mail/api/messages');
     assert.strictEqual(url.searchParams.get('mailboxId'), '85');
     assert.strictEqual(url.searchParams.get('filter'), 'subject:Azure%20AD from:Azure%20AD to:Azure%20AD match:anyof');
-    assert.strictEqual(url.searchParams.get('limit'), '10');
+    assert.strictEqual(url.searchParams.get('limit'), '100');
     assert.strictEqual(url.searchParams.get('view'), 'singleton');
     assert.deepStrictEqual(out.messages.map((/** @type {{ id: number }} */ m) => m.id), [9]);
 });
@@ -91,7 +91,7 @@ test('a sync that only populates the cache reads the actual messages once, inclu
     assert.deepStrictEqual(calls.map(c => c.method), ['POST', 'GET']);
     const url = new URL(calls[1].url);
     assert.strictEqual(url.pathname, '/index.php/apps/mail/api/messages');
-    assert.deepStrictEqual(Object.fromEntries(url.searchParams), { mailboxId: '85', limit: '1', view: 'singleton' });
+    assert.deepStrictEqual(Object.fromEntries(url.searchParams), { mailboxId: '85', limit: '100', view: 'singleton' });
     assert.strictEqual(out.count, 1);
     assert.strictEqual(out.messages[0].id, 55);
     assert.strictEqual(out.messages[0].flags.seen, true);
@@ -199,4 +199,70 @@ test('operators pass through encoded; free text next to them narrows the subject
     assert.strictEqual(toMailFilter('has:attachment invoice'), 'flags:attachments subject:invoice from:invoice to:invoice match:anyof');
     assert.strictEqual(toMailFilter('Re: offerte'), 'subject:Re%3A%20offerte from:Re%3A%20offerte to:Re%3A%20offerte match:anyof');
     assert.strictEqual(toMailFilter('azure match:allof'), 'match:allof subject:azure from:azure to:azure');
+});
+
+test('search traverses unordered cache batches with tied timestamps in both mailbox sort orders', async () => {
+    for (const oldest of [false, true]) {
+        const times = oldest ? [10, 20, 20, 30, 40] : [40, 30, 30, 20, 10];
+        const rows = times.map((dateInt, i) => ({ databaseId: i + 1, dateInt }));
+        const doSearch = (/** @type {Record<string, unknown>} */ cursorArgs) => run(executeNextcloudMailTool, 'nextcloud_mail_search', {
+            mailboxId: 5, query: 'example', limit: 2, ...cursorArgs,
+        }, async (/** @type {string} */ url) => {
+            const params = new URL(url).searchParams;
+            assert.equal(params.get('filter'), 'subject:example from:example to:example match:anyof');
+            const cursor = Number(params.get('cursor'));
+            if (!cursor) return json(200, [rows[0], rows[3], rows[2], rows[1], rows[4]]);
+            return json(200, rows.filter(row => oldest ? row.dateInt > cursor : row.dateInt < cursor));
+        });
+        let args = {};
+        const seen = [];
+        for (let i = 0; i < 4; i++) {
+            const { out } = await doSearch(args);
+            assert.equal(out.error, undefined);
+            seen.push(...out.messages.map((/** @type {{ id: number }} */ row) => row.id));
+            if (!out.nextCursor) break;
+            args = { cursor: out.nextCursor, cursorAfterId: out.nextCursorAfterId, cursorOrder: out.cursorOrder };
+        }
+        assert.deepEqual(seen, [1, 2, 3, 4, 5]);
+    }
+});
+
+test('unfiltered cache fallback preserves oldest-first order and detects mismatched continuations', async () => {
+    const rows = [10, 20, 30, 40].map((dateInt, i) => ({ dateInt, databaseId: i + 1 }));
+    const search = (/** @type {Record<string, unknown>} */ args) =>
+        run(executeNextcloudMailTool, 'nextcloud_mail_search', { mailboxId: 5, limit: 2, ...args },
+            async (/** @type {string} */ url) => {
+                if (url.endsWith('/sync')) return json(200, { newMessages: [] });
+                const params = new URL(url).searchParams;
+                return json(200, rows.filter(row => row.dateInt > Number(params.get('cursor'))).slice(0, Number(params.get('limit'))));
+            });
+    const { out } = await search({});
+    assert.equal(out.cursorOrder, 'oldest');
+    const page = await search({ cursor: out.nextCursor, cursorAfterId: out.nextCursorAfterId, cursorOrder: out.cursorOrder });
+    assert.deepEqual(page.out.messages.map((/** @type {{ id: number }} */ m) => m.id), [3, 4]);
+    const mismatch = await search({ cursor: 30, cursorAfterId: 3, cursorOrder: 'newest' });
+    assert.match(mismatch.out.error, /sort order/);
+});
+
+test('cache fallback reads through reversed IDs on a timestamp boundary before slicing', async () => {
+    const rows = [30, 20, 20, 10].map((dateInt, i) => ({ dateInt, databaseId: 5 - i }));
+    const search = (/** @type {Record<string, unknown>} */ args) =>
+        run(executeNextcloudMailTool, 'nextcloud_mail_search', { mailboxId: 5, limit: 2, ...args },
+            async (/** @type {string} */ url) => {
+                if (url.endsWith('/sync')) return json(200, { newMessages: [] });
+                const params = new URL(url).searchParams;
+                const cursor = Number(params.get('cursor'));
+                return json(200, rows.filter(row => !cursor || row.dateInt < cursor).slice(0, Number(params.get('limit'))));
+            });
+    const { out } = await search({});
+    const second = await search({ cursor: out.nextCursor, cursorAfterId: out.nextCursorAfterId, cursorOrder: out.cursorOrder });
+    assert.deepEqual([...out.messages, ...second.out.messages].map(m => m.id), [5, 3, 4, 2]);
+});
+
+test('a full second with unknown remaining IDs is reported as incomplete', async () => {
+    const rows = Array.from({ length: 100 }, (_, i) => ({ databaseId: 100 - i, dateInt: 42 }));
+    const { out } = await run(executeNextcloudMailTool, 'nextcloud_mail_search',
+        { mailboxId: 5, query: 'example', limit: 2 }, async () => json(200, rows));
+    assert.match(out.error, /same timestamp/);
+    assert.equal(out.nextCursor, undefined);
 });

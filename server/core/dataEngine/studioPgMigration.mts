@@ -39,6 +39,7 @@ import { createRequire } from 'node:module';
 
 import { envInt } from '../../utils/envNumber.mts';
 import { copyTable, copyJunctions } from './studioPgMigrationCopy.mts';
+import { OUTBOX, CREATE_OUTBOX } from '../../stores/lib/retentionAttachmentOutbox.mts';
 import type { CopyReport, DanglingRelation, JunctionCount, SqliteDb, TableCount, ValueProblem } from './studioPgMigrationCopy.mts';
 import { createSchemaObjects, foreignKeyStatements, physicalTables, qi } from './studioPgMigrationSchema.mts';
 import type { DataModel, ModelTable, Queryable } from './studioPgMigrationSchema.mts';
@@ -241,6 +242,22 @@ async function moveData(w: Work, loaded: Loaded, db: SqliteDb | null): Promise<v
     for (const sql of foreignKeyStatements(loaded.model)) await client.query(sql);
 }
 
+/** Copy pending attachment IDs from the SQLite snapshot into the new engine. */
+async function copyRetentionOutbox(client: Queryable, db: SqliteDb | null) {
+    if (!db?.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_retention_attachment_outbox'").get()) return;
+    await client.query(CREATE_OUTBOX);
+    const insert = `INSERT INTO ${OUTBOX} (id) SELECT unnest($1::text[]) ON CONFLICT (id) DO NOTHING`;
+    let ids: unknown[] = [];
+    for (const row of db.prepare(`SELECT id FROM ${OUTBOX}`).iterate()) {
+        ids.push(row.id);
+        if (ids.length === 1000) {
+            await client.query(insert, [ids]);
+            ids = [];
+        }
+    }
+    if (ids.length) await client.query(insert, [ids]);
+}
+
 /** The schema stamp every engine keeps: which model version the tables are at. */
 async function stampSchema(client: Queryable, version: number): Promise<void> {
     await client.query(`CREATE TABLE IF NOT EXISTS ${qi('_meta')} (key text PRIMARY KEY, value text)`);
@@ -290,20 +307,17 @@ async function flipEngine(w: Work): Promise<void> {
 async function moveLocked(w: Work, row: AppRow, opts: MigrateOpts): Promise<void> {
     const loaded = await loadModelLocked(w);
     const schema = `app_${w.appId}`;
-    if (!loaded || physicalTables(loaded.model).length === 0) {
-        // Nothing to copy, but the app moves all the same: on a Postgres server an app marked
-        // sqlite could never get its first table.
-        w.result.reason = 'no tables to copy';
-        await createEmptySchema(w.client, schema);
-        if (loaded) await stampSchema(w.client, loaded.version);
-        return flipEngine(w);
-    }
-    const blob = await sourceBlob(w, row, opts);
+    const hasTables = !!loaded && physicalTables(loaded.model).length > 0;
+    const blob = hasTables || Number(row.db_size) > 0 || row.db_sha256
+        ? await sourceBlob(w, row, opts)
+        : null;
     await createEmptySchema(w.client, schema);
     const db = blob ? w.deps.openSqlite(blob.path) : null;
     try {
-        await moveData(w, loaded, db);
-        await stampSchema(w.client, loaded.version);
+        if (hasTables) await moveData(w, loaded, db);
+        else w.result.reason = 'no tables to copy';
+        await copyRetentionOutbox(w.client, db);
+        if (loaded) await stampSchema(w.client, loaded.version);
         await flipEngine(w);
     } finally {
         if (db) { try { db.close(); } catch (err) { telemetryLog.debug('studio pg migration: sqlite close', err); } }

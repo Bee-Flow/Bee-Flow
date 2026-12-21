@@ -53,7 +53,7 @@ test('one finished journey, one combined duration, no hour between form pages an
     assert.equal(rows.length, 1);
     assert.deepEqual(rows[0].current, {
         total: 6, completed: 3, failed: 2, partial: 0, waitingForPeople: 1, waitingForEvent: 1,
-        averageMs: 3000, timed: 2, queueP95Ms: 6000, failureStepId: 'send', failureStepCount: 2,
+        averageMs: 3000, averageElapsedMs: null, timed: 2, queueP95Ms: 6000, failureStepId: 'send', failureStepCount: 2,
     });
     assert.equal(rows[0].previous.averageMs, 3000);
     assert.equal(rows[0].queued, 2);
@@ -78,4 +78,25 @@ test('the org uses the log visibility rules for both periods and for the live qu
     assert.equal(rows[0].current.averageMs, null);
     assert.doesNotMatch(JSON.stringify(rows), /private|person|owner|elsewhere|trash/);
     assert.deepEqual((await read('')).rows, []);
+});
+
+test('processing, admission waits and elapsed time are distinct across a paused journey', async () => {
+    await pg.exec(`
+        INSERT INTO automations (id, user_id, title, definition_json) VALUES ('timing', 'timer-owner', 'Timing', '{}');
+        INSERT INTO automation_runs
+            (id, automation_id, user_id, version, trigger_kind, mode, is_test, status, root_run_id, created_at, started_at, finished_at, duration_ms) VALUES
+            ('timing-head','timing','timer-owner',1,'manual','live',FALSE,'success','timing-head',
+             '2026-03-01T10:00:00Z','2026-03-01T10:01:00Z','2026-03-01T11:01:00.010Z',60010),
+            ('timing-resume','timing','timer-owner',1,'manual','live',FALSE,'success','timing-head',
+             '2026-03-01T11:01:00.010Z','2026-03-01T11:01:00.010Z','2026-03-01T11:01:00.030Z',20);
+    `);
+    const { rows } = await store.getRunTrends({ user: { userId: 'timer-owner' } }, { ...dates, mode: 'live' });
+    assert.equal(rows[0].current.averageMs, 30);
+    assert.equal(rows[0].current.queueP95Ms, 60000);
+    assert.equal(rows[0].current.averageElapsedMs, 3660030);
+    // A replacement worker starts its own timer, after the original queue delay.
+    await pg.exec("UPDATE automation_runs SET queue_attempt = 1, duration_ms = 10 WHERE id = 'timing-head'");
+    const recovered = await store.getRunTrends({ user: { userId: 'timer-owner' } }, { ...dates, mode: 'live' });
+    assert.equal(recovered.rows[0].current.averageMs, 30);
+    assert.equal(recovered.rows[0].current.queueP95Ms, 60000);
 });

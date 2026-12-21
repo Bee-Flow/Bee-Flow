@@ -138,6 +138,7 @@ async function startGuardedRun(args, insert) {
         }
         if (!await acceptEvent(client, args)) return null;
         const id = await insert((sql, values) => client.query(sql, values), args);
+        await require('./queueRecovery').saveQueueInput(client, id, args);
         if (formLease) await attachQueuedRun(client, formLease, id, !!handoff);
         if (handoff) await finishParent(client, handoff, id);
         const { rows } = await client.query('SELECT * FROM automation_runs WHERE id = $1', [id]);

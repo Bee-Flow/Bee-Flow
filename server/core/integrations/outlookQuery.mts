@@ -248,12 +248,12 @@ export function planOutlookQuery(query: string | null | undefined): OutlookQuery
 }
 
 /** The query string of one listing request, and the check the caller applies to the results. */
-export function outlookListQuery({ query, sinceIso, select, top }: {
-    query?: string | null; sinceIso?: string | null; select: string; top: number;
+export function outlookListQuery({ query, sinceIso, until, select, top }: {
+    query?: string | null; sinceIso?: string | null; until?: string | null; select: string; top: number;
 }): { qs: string; matches: OutlookQueryPlan['matches'] } {
     const { text, filters, matches } = planOutlookQuery(query);
     const params = new URLSearchParams();
-    params.set('$select', select);
+    params.set('$select', text && until ? `${select},lastModifiedDateTime` : select);
     params.set('$top', String(top));
     if (text) {
         // $search cannot be combined with $filter or ordered. Inner double quotes
@@ -265,11 +265,12 @@ export function outlookListQuery({ query, sinceIso, select, top }: {
         // received time, and "label the requests the app should pick up" is the
         // intended workflow. Graph requires a $orderby property to be in the
         // $filter, in the same order; without a since the order stays by received.
-        params.set('$orderby', sinceIso ? 'lastModifiedDateTime desc' : 'receivedDateTime desc');
+        params.set('$orderby', sinceIso || until ? 'lastModifiedDateTime desc' : 'receivedDateTime desc');
         // An OR among several clauses needs its own parentheses.
-        const many = filters.length + (sinceIso ? 1 : 0) > 1;
+        const many = filters.length + Number(!!sinceIso) + Number(!!until) > 1;
         const clauses = [
             sinceIso ? `lastModifiedDateTime ge ${sinceIso}` : null,
+            until ? `lastModifiedDateTime lt ${until}` : null,
             ...filters.map((f) => (many && f.or ? `(${f.sql})` : f.sql)),
         ].filter(Boolean);
         if (clauses.length) params.set('$filter', clauses.join(' and '));

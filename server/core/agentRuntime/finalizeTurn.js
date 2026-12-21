@@ -140,6 +140,8 @@ function buildAssistantMessage(turn, fullResponse) {
         parentId: messageMetadata.parentId || null,
     };
 
+    if (messageMetadata.persistedReplyId) assistantMsg.id = messageMetadata.persistedReplyId;
+
     // Attach persisted metadata
     if (_emailDrafts.length > 0) assistantMsg.emailDrafts = _emailDrafts;
     if (_calendarDrafts.length > 0) assistantMsg.calendarDrafts = _calendarDrafts;

@@ -97,6 +97,8 @@ function buildSqliteFixture() {
     try { fs.unlinkSync(file); } catch { /* fresh */ }
     const db = new Database(file);
     db.exec(`
+        CREATE TABLE "_retention_attachment_outbox" (id TEXT PRIMARY KEY NOT NULL);
+        INSERT INTO "_retention_attachment_outbox" VALUES ('pending-file');
         CREATE TABLE "lines" (
             "id" TEXT PRIMARY KEY, "created_at" TEXT, "updated_at" TEXT,
             "created_by" TEXT, "org_id" TEXT,
@@ -233,6 +235,8 @@ test('migrates every row, typed, with a working translated computed column', asy
     assert.strictEqual(res.status, 'migrated');
     assert.deepStrictEqual(res.tables.lines, { sqliteRows: BIG_ROWS, pgRows: BIG_ROWS }, 'batching copies everything exactly once');
     assert.deepStrictEqual(res.tables.notes, { sqliteRows: 1, pgRows: 1 });
+    const pending = await pg.query(`SELECT id FROM "app_${APP}"."_retention_attachment_outbox"`);
+    assert.deepStrictEqual(pending.rows, [{ id: 'pending-file' }]);
 
     const { rows } = await pg.query(`SELECT pos, name, qty, done, csv_line FROM "app_${APP}"."lines" WHERE id = 'rec_000007'`);
     assert.strictEqual(rows[0].done, true, 'SQLite 1 became a real boolean');

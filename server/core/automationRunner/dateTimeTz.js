@@ -11,7 +11,8 @@
 
 const { formatterFor, partsInZone, wallToInstant, daysInMonth } = require('../../utils/wallClock');
 
-const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}(?::?\d{2})?)?)?$/;
+const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}(?::?\d{2})?)?)?$/i;
+const ISO_LIKE_RE = /^\d{4}-\d{2}-\d{2}(?:$|[TtZz+\-]|\s+\d)/;
 
 /** Values of the step's `epochUnit`. */
 const EPOCH_UNITS = new Set(['auto', 'seconds', 'ms']);
@@ -52,7 +53,7 @@ function timezoneError(tz) {
  */
 function parseIsoStrict(s, tz) {
     const m = ISO_RE.exec(s);
-    if (!m) return undefined;
+    if (!m) return ISO_LIKE_RE.test(s) ? null : undefined;
     const y = +m[1]; const mo = +m[2]; const d = +m[3];
     const h = m[4] ? +m[4] : 0; const mi = m[5] ? +m[5] : 0; const sec = m[6] ? +m[6] : 0;
     if (mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo)) return null;
@@ -63,10 +64,13 @@ function parseIsoStrict(s, tz) {
     /** @type {number} */
     let epoch;
     if (!zone) epoch = wallToInstant(wall, tz);
-    else if (zone === 'Z') epoch = wall;
+    else if (zone.toUpperCase() === 'Z') epoch = wall;
     else {
         const digits = zone.slice(1).replace(':', '');
-        const offMin = (+digits.slice(0, 2)) * 60 + (digits.length > 2 ? +digits.slice(2, 4) : 0);
+        const offsetHours = Number(digits.slice(0, 2));
+        const offsetMinutes = Number(digits.slice(2));
+        if (offsetHours > 23 || offsetMinutes > 59) return null;
+        const offMin = offsetHours * 60 + offsetMinutes;
         epoch = wall - (zone[0] === '-' ? -1 : 1) * offMin * 60000;
     }
     const out = new Date(epoch);
@@ -103,11 +107,14 @@ function toDateStrict(v, { tz, epochUnit }) {
  * @param {Date} date @param {number} days @param {string} tz
  */
 function addWallDays(date, days, tz) {
+    const wholeDays = Math.trunc(days);
+    const elapsed = (days - wholeDays) * 86_400_000;
+    if (wholeDays === 0) return new Date(date.getTime() + elapsed);
     const p = partsInZone(date, tz);
-    const wall = Date.UTC(p.year, p.month - 1, p.day + Math.trunc(days), p.hour, p.minute, p.second, date.getUTCMilliseconds());
+    const wall = Date.UTC(p.year, p.month - 1, p.day + wholeDays, p.hour, p.minute, p.second, date.getUTCMilliseconds());
     const whole = wallToInstant(wall, tz);
     // Fractional days: the remainder is plain elapsed time.
-    return new Date(whole + (days - Math.trunc(days)) * 86_400_000);
+    return new Date(whole + elapsed);
 }
 
 module.exports = { resolveTimezone, partsInZone, toDateStrict, addWallDays, EPOCH_UNITS, EPOCH_SECONDS_BELOW };

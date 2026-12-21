@@ -306,12 +306,12 @@ const DirectChatView = (props: DirectChatViewProps) => {
                                         <EmptyChatState>
                                             {oneSpace.oneSpaceCompact ? (
                                                 <div className="w-full max-w-[760px]" data-testid="onespace-home">
-                                                    <HomeComposer composerProps={composerProps} composerRef={composerRef} onSend={sendFromHome} sideFile={sideFile} />
+                                                    <HomeComposer key={currentDirectConversation?.id} composerProps={composerProps} composerRef={composerRef} onSend={sendFromHome} sideFile={sideFile} />
                                                 </div>
                                             ) : sidePanelDocumentId && !isMobile ? (
                                                 // "Ask Bee" on a page: the chat names the page beside it instead of the general home.
                                                 <DocumentAskHome documentId={sidePanelDocumentId} onAsk={(text) => sendFromHome(text, [])}>
-                                                    <HomeComposer composerProps={composerProps} composerRef={composerRef} onSend={sendFromHome} sideFile={sideFile} />
+                                                    <HomeComposer key={currentDirectConversation?.id} composerProps={composerProps} composerRef={composerRef} onSend={sendFromHome} sideFile={sideFile} />
                                                 </DocumentAskHome>
                                             ) : (
                                             <ChatHome
@@ -320,7 +320,7 @@ const DirectChatView = (props: DirectChatViewProps) => {
                                                 disabledChips={officeMode ? ['document', 'meeting', 'template', 'image'] : incognito ? ['document', 'meeting', 'template'] : []}
                                                 disabledReason={officeMode ? t('chat.composer.nextcloud_document', 'Office only · Web and memory off') : t('chat_state.chip_off_incognito', 'Not in an incognito chat: files and templates have to be stored.')}
                                             >
-                                                <HomeComposer composerProps={composerProps} composerRef={composerRef} onSend={sendFromHome} sideFile={sideFile} />
+                                                <HomeComposer key={currentDirectConversation?.id} composerProps={composerProps} composerRef={composerRef} onSend={sendFromHome} sideFile={sideFile} />
                                             </ChatHome>
                                             )}
                                         </EmptyChatState>
@@ -367,6 +367,7 @@ const DirectChatView = (props: DirectChatViewProps) => {
                                     <div className="relative w-full flex flex-col shrink-0" data-chat-composer>
                                         <JumpToLatest containerRef={messagesContainerRef} endRef={messagesEndRef} />
                                         <ConversationComposer
+                                            key={currentDirectConversation?.id}
                                             composerProps={composerProps}
                                             composerRef={composerRef}
                                             onSend={(text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); }}

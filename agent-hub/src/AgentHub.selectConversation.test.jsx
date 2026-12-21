@@ -12,12 +12,15 @@
  * load, a sidebar click starts B's, and the responses are released by hand in
  * both of the orders that matter.
  */
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import AgentHub from './AgentHub';
+import * as intake from './components/chat/InputArea/attachmentFiles';
 import { withQueryClient } from './test/queryWrapper';
 import { authFetch } from './utils/helpers';
+import { setCurrentUser } from './utils/scopedStorage';
+import { forgetUnsentQuestion, rememberUnsentQuestion } from './utils/unsentQuestion';
 
 vi.mock('./utils/helpers', async (importOriginal) => {
     const actual = await importOriginal();
@@ -108,15 +111,75 @@ async function mountAndOverlapSelections() {
 }
 
 beforeEach(() => {
+    forgetUnsentQuestion(USER.id);
     gate = { convA: deferred(), convB: deferred(), workspaceA: deferred() };
     window.history.replaceState({}, '', '/');
     authFetch.mockReset();
     authFetch.mockImplementation(routes);
 });
 
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('AgentHub — selectConversation request sequencing', () => {
+    it('does not send a mobile agent link draft to direct chat while the agent list is loading', async () => {
+        vi.stubGlobal('innerWidth', 390);
+        const catalogue = deferred();
+        authFetch.mockImplementation(url => String(url).endsWith('/agents/categories') ? catalogue.promise : routes(url));
+        window.history.replaceState({ hub: true }, '', '/app/a/agent-1');
+        render(withQueryClient(<AgentHub user={USER} currentPage="agents" onNavigate={vi.fn()} initialAgentId={AGENT.id} />));
+        const composer = () => within(screen.getByTestId('chat-input-form'));
+        await screen.findByTestId('chat-input-form', {}, ARRIVES);
+        await userEvent.type(composer().getByRole('textbox'), 'For Finance{Enter}');
+        expect(composer().getByRole('textbox')).toHaveValue('For Finance');
+        expect(composer().getByTestId('send-message-button')).toBeDisabled();
+        expect(authFetch.mock.calls.some(([url]) => String(url).endsWith('/ai/chat/direct/stream'))).toBe(false);
+        await settle(() => catalogue.resolve(res([])));
+        await waitFor(() => expect(composer().getByTestId('send-message-button')).toBeEnabled(), ARRIVES);
+        expect(composer().getByRole('textbox')).toHaveValue('For Finance');
+        expect(window.location.pathname).toBe('/app/a/agent-1');
+    });
+
+    it.each(['direct', 'agent'])('guards the mobile composer until a failed initial %s link is replaced', async mode => {
+        vi.stubGlobal('innerWidth', 390);
+        const catalogue = deferred();
+        authFetch.mockImplementation(url => String(url).endsWith('/agents/categories') ? catalogue.promise : routes(url));
+        const direct = mode === 'direct';
+        const initial = direct ? { initialDirectConvId: CONV_A.id }
+            : { initialAgentId: AGENT.id, initialConversationId: CONV_A.id };
+        const path = direct ? '/app/d/conv-a' : '/app/a/agent-1/conv-a';
+        window.history.replaceState({ hub: true }, '', path);
+        render(withQueryClient(<AgentHub user={USER} currentPage="agents" onNavigate={vi.fn()} {...initial} />));
+        const composer = () => within(screen.getByTestId('chat-input-form'));
+        await screen.findByTestId('chat-input-form', {}, ARRIVES);
+        await userEvent.type(composer().getByRole('textbox'), 'Unsent question');
+        expect(composer().getByTestId('send-message-button')).toBeDisabled();
+        expect(authFetch.mock.calls.some(([url]) => String(url).endsWith('/conversations/conv-a'))).toBe(false);
+        await settle(() => catalogue.resolve(res([])));
+        await waitFor(() => expect(authFetch.mock.calls.some(([url]) => String(url).endsWith('/conversations/conv-a'))).toBe(true), ARRIVES);
+        expect(composer().getByTestId('send-message-button')).toBeDisabled();
+        expect(window.location.pathname).toBe(path);
+        await settle(() => gate.convA.resolve({ ...res({}), status: 503, ok: false }));
+        await waitFor(() => expect(composer().getByTestId('send-message-button')).toBeEnabled(), ARRIVES);
+        expect(window.location.pathname).toBe(direct ? '/app' : '/app/a/agent-1');
+        expect(composer().getByRole('textbox')).toHaveValue('Unsent question');
+    });
+
+    it.each(['direct', 'agent'])('keeps a restored unanswered question when the initial %s detail arrives', async mode => {
+        setCurrentUser(USER.id);
+        rememberUnsentQuestion('Question left unanswered');
+        setCurrentUser(null);
+        const initial = mode === 'direct' ? { initialDirectConvId: CONV_A.id }
+            : { initialAgentId: AGENT.id, initialConversationId: CONV_A.id };
+        render(withQueryClient(<AgentHub user={USER} currentPage="agents" onNavigate={vi.fn()} {...initial} />));
+        await waitFor(() => expect(authFetch.mock.calls.some(([url]) => String(url).endsWith('/conversations/conv-a'))).toBe(true), ARRIVES);
+        await settle(() => {
+            gate.convA.resolve(res({ ...CONV_A, messages: [msg('Restored conversation')] }));
+            gate.workspaceA.resolve(res({ content: '', notebookId: null }));
+        });
+        await screen.findByText('Restored conversation', {}, ARRIVES);
+        expect(within(screen.getByTestId('chat-input-form')).getByRole('textbox')).toHaveValue('Question left unanswered');
+    });
+
     it('discards conversation A when it settles after the newer selection B', async () => {
         await mountAndOverlapSelections();
 
@@ -153,6 +216,193 @@ describe('AgentHub — selectConversation request sequencing', () => {
         expect(screen.getByText('bravo body')).toBeInTheDocument();
         expect(screen.queryByText('alpha body')).not.toBeInTheDocument();
         expect(window.location.pathname).toBe('/app/a/agent-1/conv-b');
+    });
+});
+
+describe('opening direct chats', () => {
+    async function openPair() {
+        const first = { id: 'existing', title: 'Private chat' };
+        const next = { id: 'shared', title: 'Project discussion', project_id: 'p1', shared_scope: 'project' };
+        const detail = deferred();
+        const back = deferred();
+        const send = vi.fn(async () => ({ ok: false, status: 413, json: async () => ({}) }));
+        authFetch.mockImplementation((url, options) => {
+            const path = String(url);
+            if (path.endsWith('/ai/chat/direct/stream')) return send(JSON.parse(options.body));
+            if (path.endsWith('/ai/direct/conversations')) return ok([first, next]);
+            if (path.endsWith('/conversations/existing')) return ok({ ...first, messages: [msg('Private answer')] });
+            if (path.endsWith('/conversations/shared')) return detail.promise;
+            if (path.endsWith('/conversations/previous')) return back.promise;
+            if (path.endsWith('/workspace')) return ok({ content: '', notebookId: null });
+            return routes(url);
+        });
+        window.history.replaceState({ hub: true }, '', '/app/d/previous');
+        window.history.pushState({ hub: true }, '', '/app/d/existing');
+        render(withQueryClient(<AgentHub user={USER} currentPage="agents" onNavigate={vi.fn()} initialDirectConvId={first.id} />));
+        await screen.findByText('Private answer', {}, ARRIVES);
+        const pick = async () => userEvent.click(await screen.findByText(next.title, {}, ARRIVES));
+        const commit = async () => {
+            await settle(() => detail.resolve(res({ ...next, messages: [msg('Shared answer')] })));
+            await screen.findByText('Shared answer', {}, ARRIVES);
+        };
+        return { pick, commit, detail, back, send };
+    }
+
+    it('scopes ready and still processing attachments to the old conversation', async () => {
+        const { pick, commit, send } = await openPair();
+        const file = new File(['private'], 'private.txt', { type: 'text/plain' });
+        const uploader = screen.getByTestId('file-upload');
+        await userEvent.upload(uploader, file);
+        await screen.findByText('private.txt', {}, ARRIVES);
+        const late = deferred();
+        const intakeSpy = vi.spyOn(intake, 'buildAttachments').mockReturnValueOnce(late.promise);
+        await userEvent.upload(uploader, new File(['late'], 'late.txt', { type: 'text/plain' }));
+        expect(intakeSpy).toHaveBeenCalled();
+        await pick();
+        await commit();
+        await settle(() => late.resolve([{ name: 'late.txt', type: 'text/plain', size: 4, content: 'late' }]));
+        expect(screen.queryByText('private.txt')).toBeNull();
+        expect(screen.queryByText('late.txt')).toBeNull();
+        const composer = within(screen.getByTestId('chat-input-form'));
+        await userEvent.type(composer.getByRole('textbox'), 'Shared message{Enter}');
+        await waitFor(() => expect(send).toHaveBeenCalled(), ARRIVES);
+        expect(send.mock.calls[0][0].conversationId).toBe('shared');
+        expect(send.mock.calls[0][0].attachments ?? []).toEqual([]);
+    });
+
+    it('restores the displayed chat if a sidebar pick supersedes Back and then fails', async () => {
+        const { pick, detail, back } = await openPair();
+        const composer = within(screen.getByTestId('chat-input-form'));
+        await userEvent.type(composer.getByRole('textbox'), 'Private draft');
+        const popped = new Promise(resolve => window.addEventListener('popstate', resolve, { once: true }));
+        await act(async () => { window.history.back(); await popped; });
+        await waitFor(() => expect(composer.getByTestId('send-message-button')).toBeDisabled(), ARRIVES);
+        await pick();
+        await settle(() => detail.resolve({ ...res({}), status: 503, ok: false }));
+        await waitFor(() => expect(composer.getByTestId('send-message-button')).toBeEnabled(), ARRIVES);
+        expect(window.location.pathname).toBe('/app/d/existing');
+        await settle(() => back.resolve(res({ id: 'previous', messages: [msg('Previous answer')] })));
+        expect(screen.getByText('Private answer')).toBeInTheDocument();
+        expect(composer.getByRole('textbox')).toHaveValue('Private draft');
+    });
+
+    it('does not go Back when picking a chat from the Agents overlay', async () => {
+        const { pick, commit } = await openPair();
+        await userEvent.click(await screen.findByTestId('nav-agents', {}, ARRIVES));
+        await waitFor(() => expect(window.location.pathname).toBe('/app/agents'), ARRIVES);
+        const back = vi.spyOn(window.history, 'back');
+        await pick();
+        expect(back).not.toHaveBeenCalled();
+        await commit();
+        expect(window.location.pathname).toBe('/app/d/shared');
+    });
+
+    it('restores the current address before enabling sends when Back cannot load its destination', async () => {
+        const next = deferred();
+        const original = { id: 'existing', title: 'Current chat' };
+        authFetch.mockImplementation(url => {
+            const path = String(url);
+            if (path.endsWith('/ai/direct/conversations')) return ok([original]);
+            if (path.endsWith('/conversations/existing')) return ok({ ...original, messages: [msg('Still current')] });
+            if (path.endsWith('/conversations/existing/workspace')) return ok({ content: '', notebookId: null });
+            if (path.endsWith('/conversations/unavailable')) return next.promise;
+            return routes(url);
+        });
+        window.history.replaceState({ hub: true }, '', '/app/d/unavailable');
+        window.history.pushState({ hub: true }, '', '/app/d/existing');
+        render(withQueryClient(
+            <AgentHub user={USER} currentPage="agents" onNavigate={vi.fn()} initialDirectConvId={original.id} />,
+        ));
+        await screen.findByText('Still current', {}, ARRIVES);
+        const composer = within(screen.getByTestId('chat-input-form'));
+        await userEvent.type(composer.getByRole('textbox'), 'Draft for the current chat');
+        const popped = new Promise(resolve => window.addEventListener('popstate', resolve, { once: true }));
+        await act(async () => { window.history.back(); await popped; });
+        await waitFor(() => expect(composer.getByTestId('send-message-button')).toBeDisabled(), ARRIVES);
+        expect(window.location.pathname).toBe('/app/d/unavailable');
+        await settle(() => next.resolve({ ...res({}), status: 503, ok: false }));
+        await waitFor(() => expect(composer.getByTestId('send-message-button')).toBeEnabled(), ARRIVES);
+        expect(window.location.pathname).toBe('/app/d/existing');
+        expect(composer.getByRole('textbox')).toHaveValue('Draft for the current chat');
+        expect(screen.getByText('Still current')).toBeInTheDocument();
+    });
+
+    it('keeps the open conversation and its draft if the new selection fails', async () => {
+        const next = deferred();
+        const original = { id: 'existing', title: 'Current chat' };
+        const target = { id: 'unavailable', title: 'Offline chat' };
+        authFetch.mockImplementation(url => {
+            const path = String(url);
+            if (path.endsWith('/ai/direct/conversations')) return ok([original, target]);
+            if (path.endsWith('/conversations/existing')) return ok({ ...original, messages: [msg('Original answer')] });
+            if (path.endsWith('/conversations/existing/workspace')) return ok({ content: '', notebookId: null });
+            if (path.endsWith('/conversations/unavailable')) return next.promise;
+            return routes(url);
+        });
+        render(withQueryClient(
+            <AgentHub user={USER} currentPage="agents" onNavigate={vi.fn()} initialDirectConvId={original.id} />,
+        ));
+        await screen.findByText('Original answer', {}, ARRIVES);
+        const composer = within(screen.getByTestId('chat-input-form'));
+        await userEvent.type(composer.getByRole('textbox'), 'Unsent draft');
+        await userEvent.click(await screen.findByText(target.title, {}, ARRIVES));
+        expect(composer.getByTestId('send-message-button')).toBeDisabled();
+        await settle(() => next.resolve({ ...res({}), status: 503, ok: false }));
+        await waitFor(() => expect(composer.getByTestId('send-message-button')).toBeEnabled(), ARRIVES);
+        expect(composer.getByRole('textbox')).toHaveValue('Unsent draft');
+        expect(screen.getByText('Original answer')).toBeInTheDocument();
+        expect(window.location.pathname).toBe('/app/d/existing');
+    });
+
+    it.each(['detail', 'workspace'])('discards the older direct %s and sends with the selected project', async (slow) => {
+        const first = deferred();
+        const notebook = deferred();
+        const send = vi.fn(() => Promise.resolve({ ok: false, status: 413, json: async () => ({}) }));
+        const a = { id: 'direct-a', title: 'Direct alpha', project_id: 'p-a', updated_at: '2026-01-02T00:00:00Z' };
+        const b = { id: 'direct-b', title: 'Direct bravo', project_id: 'p-b', updated_at: '2026-01-01T00:00:00Z' };
+        const detail = row => res({ ...row, messages: [msg(row.title + ' transcript')] });
+        authFetch.mockImplementation((url, options) => {
+            const path = String(url);
+            if (path.endsWith('/ai/chat/direct/stream')) return send(JSON.parse(options.body));
+            if (path.includes('/api/projects?')) return ok([{ id: 'p-a', name: 'Project A' }, { id: 'p-b', name: 'Project B' }]);
+            if (path.endsWith('/conversations/direct-a/workspace')) return notebook.promise;
+            if (path.endsWith('/conversations/direct-b/workspace')) return ok({ content: '', notebookId: null });
+            if (path.endsWith('/conversations/direct-a')) return first.promise;
+            if (path.endsWith('/conversations/direct-b')) return Promise.resolve(detail(b));
+            if (path.endsWith('/ai/direct/conversations')) return ok([a, b]);
+            return routes(url);
+        });
+        render(withQueryClient(
+            <AgentHub user={USER} currentPage="agents" onNavigate={vi.fn()} initialDirectConvId={a.id} />,
+        ));
+        await waitFor(() => expect(authFetch.mock.calls.some(([url]) => String(url).endsWith('/conversations/direct-a'))).toBe(true), ARRIVES);
+        if (slow === 'workspace') {
+            await settle(() => first.resolve(detail(a)));
+            await waitFor(() => expect(authFetch.mock.calls.some(([url]) => String(url).endsWith('/conversations/direct-a/workspace'))).toBe(true), ARRIVES);
+        }
+        const composer = within(await screen.findByTestId('chat-input-form', {}, ARRIVES));
+        await userEvent.type(composer.getByRole('textbox'), 'While waiting');
+        expect(composer.getByTestId('send-message-button')).toBeDisabled();
+        await userEvent.keyboard('{Enter}');
+        await userEvent.click(composer.getByTestId('send-message-button'));
+        expect(send).not.toHaveBeenCalled();
+        expect(composer.getByRole('textbox')).toHaveValue('While waiting');
+        await userEvent.click(await screen.findByText(b.title, {}, ARRIVES));
+        await screen.findByText(b.title + ' transcript', {}, ARRIVES);
+        await settle(() => {
+            first.resolve(detail(a));
+            notebook.resolve(res({ content: 'Alpha notebook', notebookId: 'old-notebook' }));
+        });
+        expect(screen.queryByText(a.title + ' transcript')).not.toBeInTheDocument();
+        expect(screen.queryByText('Alpha notebook')).not.toBeInTheDocument();
+        expect(window.location.pathname).toBe('/app/d/direct-b');
+        const nextComposer = within(screen.getByTestId('chat-input-form'));
+        expect(nextComposer.getByRole('textbox')).toHaveValue('');
+        await userEvent.type(nextComposer.getByRole('textbox'), 'Next question');
+        await userEvent.click(nextComposer.getByTestId('send-message-button'));
+        await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({
+            conversationId: b.id, projectId: b.project_id, message: 'Next question',
+        })), ARRIVES);
     });
 });
 

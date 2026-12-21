@@ -17,7 +17,7 @@ const managementTools = [
         { mailboxId: id, query: string, cursor: id }, ['mailboxId']),
     tool('bulk', 'Change cached messages matching a search query (omit for all) in one mailbox. Preview first. Review count and senders with the user, then repeat with dryRun=false and returned planId. Move to Trash for soft deletion, move out to restore. For seen/flagged supply value. Continue with nextCursor as cursor only after completing the current window.',
         { ...boxes, action: choice('move', 'seen', 'flagged'), value: bool, query: string, cursor: id, dryRun: bool, planId: string }, ['mailboxId', 'action']),
-    tool('undo', 'Reverse a bulk operation using its undoToken and original mailboxId and destMailboxId (moves only). Same server, within 15 minutes.',
+    tool('undo', 'Reverse a bulk operation using its undoToken and original mailboxId and destMailboxId (moves only). Within 15 minutes. If undo is incomplete, retry using the same token.',
         { ...boxes, undoToken: string }, ['mailboxId', 'undoToken']),
     tool('create_folder', 'Create a Mail folder by full name. Use the account hierarchy delimiter for nested names.',
         { accountId: id, name: string }, ['accountId', 'name']),
@@ -71,6 +71,8 @@ const NEXTCLOUD_MAIL_TOOLS = [
                     mailboxId: { type: 'integer', description: 'Mailbox id from nextcloud_mail_list_mailboxes.' },
                     query: { type: 'string', description: 'Empty / omitted returns the most recent messages. Free text matches the subject, sender or recipient. Operators: from:, to:, cc:, subject:, body: (message text, slower), is:unread, is:starred, flags:attachments; quote a phrase: subject:"single sign-on". Searches run in parallel without conflict.' },
                     cursor: { type: 'integer', description: 'Pass nextCursor from the preceding page with the same query.' },
+                    cursorAfterId: { type: 'integer', description: 'Pass nextCursorAfterId with cursor and cursorOrder to include any remaining messages at the boundary timestamp.' },
+                    cursorOrder: { type: 'string', enum: ['newest', 'oldest'], description: 'Pass cursorOrder from the preceding page.' },
                     limit: { type: 'integer', description: 'Max messages (default 25, max 100).' }
                 },
                 required: ['mailboxId']

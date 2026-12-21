@@ -104,6 +104,16 @@ async function _initDB() {
         CREATE INDEX IF NOT EXISTS idx_studio_app_attachments_record ON studio_app_attachments(app_id, record_id);
     `);
 
+    await exec(`
+        CREATE TABLE IF NOT EXISTS studio_app_retention_blobs (
+            app_id TEXT NOT NULL REFERENCES studio_apps(id) ON DELETE CASCADE,
+            owner_user_id TEXT NOT NULL,
+            sha256 TEXT NOT NULL,
+            revision TEXT NOT NULL,
+            PRIMARY KEY (app_id, owner_user_id, sha256)
+        );
+    `);
+
     // Connector → table sync state (./connectorSyncSchema.mts says why it is not on the model row).
     await exec(CONNECTOR_SYNC_DDL);
 

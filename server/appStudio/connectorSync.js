@@ -9,18 +9,8 @@
  *   • someone opening the app    (routes/studioAppData.js, stale-while-serve)
  *   • "Refresh now"              (routes/studioAppConnectors.js)
  *
- * ── WHY THIS IS THE CHEAP PATH ──────────────────────────────────────
- * A connector binding without a sync means one upstream call per viewer per paint. A
- * synced table means one call per REFRESH INTERVAL for the whole audience, and
- * the incremental tier narrows that further:
- *
- *   'request' — the stored watermark goes UP to the provider as a since-param,
- *               so only changed records come back at all.
- *   'client'  — no such param exists, so we fetch everything but only WRITE what
- *               changed. Saves database churn and version bumps, not API calls.
- *   'none'    — no watermark anywhere; every run replaces the table.
- *
- * The tier is DETECTED (appStudio/connectorSchema.js), never typed in.
+ * Incremental connectors use either a provider-side since parameter or client-side filtering.
+ * Sources without a stable identity replace the whole table in a single transaction.
  *
  * ── WRITES ──────────────────────────────────────────────────────────
  * Every row goes through actionExecutor.writeRecord / writeRecordBatch as the
@@ -59,7 +49,7 @@ const connectorSchema = require('./connectorSchema');
 const { renderWatermark, highWatermark } = require('./connectorWatermark.mts');
 const dataModel = require('./dataModel');
 const { planRetention } = require('./dataModel/retentionPlan');
-const { runRetention, purgeAttachments } = require('./connectorRetention.mts');
+const { runRetention } = require('./connectorRetention.mts');
 const log = require('../telemetry/log');
 
 // One sync never writes more than a connector run can return. The connector
@@ -98,6 +88,7 @@ const { nextRunFor: coreNextRunFor } = require('../core/scheduling/nextRun');
 const { bestEffort } = require('../utils/bestEffort');
 const { sinceParams, systemArgsFor, grainsOf, primaryRowsOf, capRun, syncOrderFor, newerRowsOnly, failureState, syncSummary } = require('./connectorSyncSteps');
 const { replaceGrain, upsertGrain } = require('./connectorSyncWrite.mts');
+const { resumableMailbox, finishMailboxPage } = require('./mailboxSyncProgress.mts');
 const { threadSweep, expandedHistory, importGrains, newRecordHook, keepNewerHeaders } = require('./mailboxThreadSync.mts');
 
 /**
@@ -246,8 +237,10 @@ function defaultDeps() {
         getSyncState: (/** @type {Parameters<typeof import('../stores/studioAppDataStore').getSyncState>} */ ...a) => require('../stores/studioAppDataStore').getSyncState(...a),
         bumpDataVersion: (/** @type {Parameters<typeof import('../stores/studioAppDataStore').bumpDataVersion>} */ ...a) => require('../stores/studioAppDataStore').bumpDataVersion(...a),
         setRowCount: (/** @type {Parameters<typeof import('../stores/studioAppDataStore').setRowCount>} */ ...a) => require('../stores/studioAppDataStore').setRowCount(...a),
-        listAttachments: (/** @type {Parameters<typeof import('../stores/studioAppDataStore').listAttachments>} */ ...a) => require('../stores/studioAppDataStore').listAttachments(...a),
-        deleteAttachment: (/** @type {Parameters<typeof import('../stores/studioAppDataStore').deleteAttachment>} */ ...a) => require('../stores/studioAppDataStore').deleteAttachment(...a),
+        flushRetention: (/** @type {Parameters<typeof import('../stores/studioAppDbStore').flush>} */ ...a) => require('../stores/studioAppDbStore').flush(...a),
+        stageRetentionAttachments: (/** @type {Parameters<typeof import('../stores/studioAppDataStore').stageRetentionAttachments>} */ ...a) => require('../stores/studioAppDataStore').stageRetentionAttachments(...a),
+        listRetentionBlobShas: (/** @type {Parameters<typeof import('../stores/studioAppDataStore').listRetentionBlobShas>} */ ...a) => require('../stores/studioAppDataStore').listRetentionBlobShas(...a),
+        finalizeRetentionBlob: (/** @type {Parameters<typeof import('../stores/studioAppDataStore').finalizeRetentionBlob>} */ ...a) => require('../stores/studioAppDataStore').finalizeRetentionBlob(...a),
         deleteFile: (/** @type {Parameters<typeof import('../stores/storageStore').deleteFile>} */ ...a) => require('../stores/storageStore').deleteFile(...a),
         buildAttachmentKey: (/** @type {Parameters<typeof import('../stores/storageStore').buildStudioAppAttachmentKey>} */ ...a) => require('../stores/storageStore').buildStudioAppAttachmentKey(...a),
         runNewRecordHook: (/** @type {Parameters<typeof import('./mailboxNewRecordHook.mts').runNewRecordHook>} */ ...a) => require('./mailboxNewRecordHook.mts').runNewRecordHook(...a),
@@ -326,9 +319,10 @@ async function purgePastRetention(app, model, connector, deps) {
         // background hygiene pass and must not fail the sync that just succeeded.
         purged = await runRetention({
             app, model, connectorId: connector.id, steps: plan.steps, cutoffIso: cutoff, deps,
-            purgeAttachments: (ids) => purgeAttachments(app, ids, deps),
-            // A mailbox purge removes the mail copy only; an app record may hold the same file.
-            protectReferencedFiles: connector.kind === 'mailbox',
+            cleanup: {
+                flush: deps.flushRetention, stage: deps.stageRetentionAttachments, listShas: deps.listRetentionBlobShas,
+                finalizeSha: deps.finalizeRetentionBlob, deleteFile: deps.deleteFile, buildAttachmentKey: deps.buildAttachmentKey,
+            },
         });
     }
 
@@ -349,16 +343,31 @@ function syncTarget(model, connector) {
     return { sync, table };
 }
 
+/** @typedef {{ incremental: SyncBlock['incremental'], priorWatermark: string | null, children: SyncChild[], progress?: import('./mailboxSyncProgress.mts').MailboxProgress | null, mailboxPaging?: boolean }} PullOptions */
+
+/** @param {SyncRun['claim']} claim @param {PullOptions} opts */
+function pullParams(claim, { incremental, priorWatermark, progress, mailboxPaging }) {
+    const params = sinceParams(incremental, priorWatermark);
+    if (progress?.offset) params.threadOffset = progress.offset;
+    if (mailboxPaging) {
+        params.mailboxPaging = true;
+        if (!claim?.lastRunAt) params.initialMailboxWindow = true;
+        if (progress?.window) params.mailboxPage = progress.window;
+        if (progress?.threadPages?.length) params.threadPages = progress.threadPages;
+    }
+    return params;
+}
+
 /**
  * Run the connector and pick the rows of its primary table: at most MAX_SYNC_ROWS, with the
  * watermark the run may move to and whether rows were left for the next run (capRun).
  * The source is read past the viewer cap (`rowCap`), so the run knows which rows it leaves out.
  * @param {SyncRun} run
- * @param {{ incremental: SyncBlock['incremental'], priorWatermark: string | null, children: SyncChild[], threadOffset?: number }} tier
+ * @param {PullOptions} opts
  */
-async function pullRows({ app, model, connector, deps }, { incremental, priorWatermark, children, threadOffset }) {
-    const params = sinceParams(incremental, priorWatermark);
-    if (threadOffset) params.threadOffset = threadOffset;
+async function pullRows({ app, model, connector, claim, deps }, opts) {
+    const { incremental, priorWatermark, children } = opts;
+    const params = pullParams(claim, opts);
     const hasChildren = children.length > 0;
     const tier = { incremental, priorWatermark, hasChildren, kind: connector.kind };
     // `trace` when child tables are configured: a chain that expands ends with
@@ -473,7 +482,9 @@ async function runClaimedSync(run, reason, started) {
     const priorWatermark = claim?.watermark || null;
     const children = Array.isArray(sync.children) ? sync.children : [];
     const sweep = threadSweep(run);
-    const pulled = await pullRows(run, { incremental, priorWatermark, children, threadOffset: sweep?.offset });
+    const mailboxPaging = Boolean(claim?.claimToken && resumableMailbox(run));
+    const progress = claim?.threadProgress || sweep;
+    const pulled = await pullRows(run, { incremental, priorWatermark, children, progress: mailboxPaging ? progress : sweep, mailboxPaging });
     const { result, grains, rows, skipped } = pulled;
     const history = expandedHistory(sweep, result?.meta?.searchCount, grains);
     // Attached spreadsheets of NEW mail go in before the mail is written (mailboxFileImportRun.mts says why).
@@ -491,25 +502,22 @@ async function runClaimedSync(run, reason, started) {
     const updated = written.updated + await deps.refreshThreadLabels(app, model, connector, written.recordIdsByLevel[0], deps);
 
     const purged = await purgePastRetention(app, model, connector, deps);
-    const watermark = incremental?.field ? pulled.watermark : null;
     const truncated = pulled.truncated || written.truncated;
-    // A successful run clears the error streak, so the cadence returns to
-    // normal immediately rather than staying backed off.
+    const { pending, candidateWatermark, threadProgress } = finishMailboxPage(result?.meta, progress, sweep, pulled.watermark, truncated);
+    const watermark = incremental?.field ? (pending ? priorWatermark : candidateWatermark) : null;
     const nextRunAt = nextRunFor(sync, Date.now(), connector.kind);
-    const offset = result?.meta?.nextThreadOffset;
-    const threadProgress = sweep && typeof offset === 'number' && !truncated ? { ...sweep, offset } : null;
     const finished = await deps.finishSync(app.id, connector.id, {
         status: 'ok', watermark, rowsWritten: inserted + updated, nextRunAt, error: null, consecutiveErrors: 0,
-        truncated, claimToken: claim?.claimToken || null, ...(threadProgress ? { threadProgress } : {}),
+        truncated: truncated || Boolean(pending), claimToken: claim?.claimToken || null, ...(threadProgress ? { threadProgress } : {}),
     });
     // The claim lapsed and another run holds it now: it owns the watermark, and this run's writes
     // were upserts it repeats. Said, not hidden.
     if (!finished && claim?.claimToken) log.warn(`[ConnectorSync] ${app.id}/${connector.id}: the claim was taken over before this run finished; its watermark was not stored`);
-    const hook = await newRecordHook(run, written.news, written.recordIdsByLevel[1] || [], history);
+    const hook = await newRecordHook(run, written.news, written.recordIdsByLevel[1] || [], history, { window: result?.meta?.mailboxWindow, grains });
 
     return syncSummary({
         inserted, updated, skipped, rowCount: rows.length, purged, hook, watermark, nextRunAt, reason,
-        durationMs: Date.now() - started, childResults, partial: result?.partial, fileImport, truncated,
+        durationMs: Date.now() - started, childResults, partial: result?.partial, fileImport, truncated: truncated || Boolean(pending),
     });
 }
 
@@ -605,12 +613,11 @@ module.exports = {
 
 /** @typedef {{ id?: string, key: string, fields?: Array<{ key?: string, sourcePath?: string, type?: string }> }} SyncTable */
 
-/** @typedef {Awaited<ReturnType<SyncDeps['listAttachments']>>} LedgerRows */
 
 /** @typedef {Record<string, unknown> & { _parentIndex?: number }} SyncRow  one upstream row, as the connector returned it */
 
 /** @typedef {ReturnType<typeof defaultDeps>} SyncDeps */
 
-/** @typedef {{ app: SyncApp, model: { tables?: SyncTable[] }, connector: SyncConnector & { groupIntoThreads?: boolean, onNewRecord?: unknown }, sync: SyncBlock, table: SyncTable, claim: { watermark?: string | null, lastRunAt?: string | null, startedAt?: string | null, threadProgress?: { offset: number, startedAt: string } | null, consecutiveErrors?: number, claimToken?: string | null } | null, deps: SyncDeps }} SyncRun  one claimed run */
+/** @typedef {{ app: SyncApp, model: { tables?: SyncTable[] }, connector: SyncConnector & { groupIntoThreads?: boolean, onNewRecord?: unknown }, sync: SyncBlock, table: SyncTable, claim: { watermark?: string | null, lastRunAt?: string | null, startedAt?: string | null, threadProgress?: import('./mailboxSyncProgress.mts').MailboxProgress | null, consecutiveErrors?: number, claimToken?: string | null } | null, deps: SyncDeps }} SyncRun  one claimed run */
 
 /** @typedef {{ level: number, mode: string, table: SyncTable, column?: string, relationField?: string, parentTable?: SyncTable, sweepNull?: boolean }} RetentionStep */

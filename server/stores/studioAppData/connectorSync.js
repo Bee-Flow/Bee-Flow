@@ -87,6 +87,11 @@ async function claimSync(appId, connectorId, ownerUserId, { tableKey = null } = 
         [appId, connectorId, ownerUserId, tableKey, staleBefore, crypto.randomUUID()],
     );
     const state = mapSyncRow(r);
+    // A failed first attempt updates last_run_at for scheduling. The private
+    // claim must still suppress backfill actions until the first success.
+    if (state && r.thread_progress?.pendingInitial) {
+        return { ...state, lastRunAt: null, claimToken: r.claim_token || null, threadProgress: null };
+    }
     return state && { ...state, claimToken: r.claim_token || null, threadProgress: r.thread_progress || null };
 }
 
@@ -122,7 +127,7 @@ async function touchSync(appId, connectorId, claimToken) {
  * left rows for the next one.
  * @param {string} appId
  * @param {string} connectorId
- * @param {{ status?: string, watermark?: any, rowsWritten?: number, nextRunAt?: string|Date, error?: string | null, errorCode?: string | null, consecutiveErrors?: number, truncated?: boolean, claimToken?: string | null, threadProgress?: { offset: number, startedAt: string } | null }} [opts]
+ * @param {{ status?: string, watermark?: any, rowsWritten?: number, nextRunAt?: string|Date, error?: string | null, errorCode?: string | null, consecutiveErrors?: number, truncated?: boolean, claimToken?: string | null, threadProgress?: Record<string, unknown> | null }} [opts]
  */
 async function finishSync(appId, connectorId, { status, watermark, rowsWritten, nextRunAt, error, errorCode, consecutiveErrors, truncated, claimToken, threadProgress } = {}) {
     await initDB();
@@ -144,7 +149,10 @@ async function finishSync(appId, connectorId, { status, watermark, rowsWritten, 
                 last_error_code = $9,
                 consecutive_errors = COALESCE($8, consecutive_errors),
                 truncated = $10,
-                thread_progress = COALESCE($12::jsonb, thread_progress),
+                thread_progress = CASE
+                    WHEN $3 = 'error' AND last_run_at IS NULL AND thread_progress IS NULL THEN '{"pendingInitial":true}'::jsonb
+                    WHEN $3 = 'ok' AND thread_progress->>'pendingInitial' = 'true' THEN $12::jsonb
+                    ELSE COALESCE($12::jsonb, thread_progress) END,
                 updated_at = NOW()
           WHERE app_id = $1 AND connector_id = $2
             AND ($11::text IS NULL OR claim_token = $11)

@@ -104,11 +104,17 @@ async function reapStuckAutomations() {
         log.error('[AutomationRunner] reapExpiredFormWaits error:', /** @type {Error} */ (e).message);
     }
 
+    await sweep('queued deliveries', () => require('../queueRecovery').recoverQueuedRuns(REAPER_FLOOR_MS + CONCURRENT_WAIT_MS));
+
     // §WS3.3 — reap orphaned run rows stuck in 'running' (worker died). Uses
     // last_heartbeat_at (a healthy long run heartbeats so it's never stale).
     try {
         const stuckRuns = await automationStore.reapStuckRuns({ staleAfterMs: REAPER_FLOOR_MS, queuedStaleAfterMs: REAPER_FLOOR_MS + CONCURRENT_WAIT_MS });
         for (const r of stuckRuns) {
+            if (r.status === 'cancelled') {
+                runEventBus.emitRunClosed(r, { status: 'cancelled', summary: 'Cancelled before execution.' });
+                continue;
+            }
             log.warn(`[AutomationRunner] Reaper failed stuck run ${r.id} (automation ${r.automationId}) — no heartbeat`);
             runEventBus.emitRunClosed(r, {
                 status: 'error', errorClass: 'RunnerDied',

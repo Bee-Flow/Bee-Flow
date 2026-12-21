@@ -362,23 +362,19 @@ async function reapStuckAutomations({ staleAfterMs = 10 * 60_000, maxAttempts = 
                 updated_at = NOW()
           WHERE last_status = 'running'
             AND (
-                -- (a) the ordinary crash: the marker is still set and has
-                -- been sitting there past this row's stale window.
+                -- A queued delivery can outlive the marker timeout. Its
+                -- recovery transaction rotates the exact reservation.
                 (running_started_at IS NOT NULL
+                 AND NOT EXISTS (
+                     SELECT 1 FROM automation_runs q
+                      WHERE q.automation_id = automations.id AND q.status = 'queued'
+                        AND q.queue_input IS NOT NULL AND q.queue_marker = automations.running_instance_id
+                 )
                  AND running_started_at < NOW() - (
                      GREATEST($1::int, COALESCE(run_timeout_ms, 0) + $3::int) * INTERVAL '1 millisecond'
                  ))
-                -- (b) the UNREACHABLE one: marker cleared, status stranded on
-                -- 'running'. markRunning gates on last_status, not on the
-                -- marker, so such a row refuses EVERY future run — and with
-                -- running_started_at NULL, clause (a) could never see it, so
-                -- nothing ever repaired it. It happens whenever
-                -- a legacy runner clears its marker separately from the status
-                -- (a crash between the two, the scheduler's beta-lookup catch,
-                -- or an operator clearing a stuck marker by hand). The
-                -- NOT EXISTS is what makes it safe: a genuinely running
-                -- automation always has a live run row, so the only rows this
-                -- reaches are ones with nothing left running at all.
+                -- Repair a legacy marker cleared separately from its status
+                -- only when there is no live run left.
                 OR (running_started_at IS NULL
                     AND NOT EXISTS (
                         SELECT 1 FROM automation_runs r

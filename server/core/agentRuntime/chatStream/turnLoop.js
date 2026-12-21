@@ -81,6 +81,11 @@ async function chatWithAgentStreamImpl(agentId, userId, userMessage, userAuth = 
         });
     }
 
+    if (!t.isEphemeral) {
+        messageMetadata.persistedReplyId = require('node:crypto').randomUUID();
+        onEvent?.('persisted_reply', { conversationId: t.conversation.id, replyId: messageMetadata.persistedReplyId });
+    }
+
     const maxIterations = parseInt(await configStore.getConfig('max_tool_rounds_chat'), 10) || 20;
     await seedNotebookFromEditor({
         messageMetadata, tools: t.tools, conversation: t.conversation, userId,

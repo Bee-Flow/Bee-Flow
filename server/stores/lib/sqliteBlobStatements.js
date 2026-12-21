@@ -14,6 +14,7 @@
  * deadline is off.
  */
 
+const { attachmentIds, enqueueAttachments } = require('./retentionAttachmentOutbox.mts');
 const { assertPageStatement } = require('./sqliteStatementGuard');
 
 const MAX_SQL_BYTES = 500_000;
@@ -97,6 +98,16 @@ function runResult(r) {
  * @typedef {{ name: string, type: string, notnull: number, dflt_value: unknown, pk: number }} TableInfoRow
  */
 
+/** @param {SqliteDb} db @param {string[]} [fileFields] */
+function deletionReceipt(db, rows, rowCap, fileFields) {
+    if (rows.length > rowCap) throw new Error('Deletion receipt exceeds the row cap');
+    if (!fileFields) return { changes: rows.length, rows };
+    for (const { sql, params } of enqueueAttachments(attachmentIds(fileFields, rows))) {
+        db.prepare(sql).run(...params);
+    }
+    return { changes: rows.length };
+}
+
 /** @type {Record<string, (db: SqliteDb, ...args: any[]) => unknown>} */
 const STATEMENT_OPS = {
     /**
@@ -161,14 +172,17 @@ const STATEMENT_OPS = {
     /** A series of `{ sql, params? }` in one transaction; per-statement results, each read capped at `rowCap`. */
     batch(db, statements, rowCap = DEFAULT_STATEMENT_ROW_CAP) {
         validateBatch(statements, 'batch');
-        const tx = db.transaction((/** @type {{ sql: string, params?: unknown[], expectChanges?: boolean }[]} */ stmts) => {
+        const tx = db.transaction((/** @type {{ sql: string, params?: unknown[], returnDeleted?: boolean, retentionFileFields?: string[], expectChanges?: boolean }[]} */ stmts) => {
             const results = [];
             for (let i = 0; i < stmts.length; i++) {
                 const s = stmts[i];
                 validateSql(s?.sql);
                 const params = normalizeParams(s?.params);
                 const stmt = db.prepare(s.sql);
-                if (stmt.readonly) {
+                if (s.returnDeleted === true) {
+                    if (!stmt.reader || !/^DELETE\s/i.test(s.sql)) throw new Error('Expected DELETE RETURNING');
+                    results.push(deletionReceipt(db, stmt.all(...params), rowCap, s.retentionFileFields));
+                } else if (stmt.readonly) {
                     const rows = params.length ? stmt.all(...params) : stmt.all();
                     results.push({ rows: rows.length > rowCap ? rows.slice(0, rowCap) : rows });
                 } else {

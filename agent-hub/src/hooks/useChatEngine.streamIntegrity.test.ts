@@ -191,6 +191,7 @@ describe('useChatEngine — a turn never ends silently', () => {
     // chat surface never supplied, so it never ran where it was needed.
     it('recovers the persisted reply after a dropped stream', async () => {
         (authFetch as Mock).mockResolvedValue(streamResponse([
+            'event: persisted_reply\ndata: {"conversationId":"c1","replyId":"a1"}\n\n',
             'event: content\ndata: {"text":"partial"}\n\n',
         ]));
         const reloadConversation = vi.fn().mockResolvedValue([
@@ -206,7 +207,8 @@ describe('useChatEngine — a turn never ends silently', () => {
             () => expect(lastAssistant(result).content).toBe('The complete saved answer.'),
             { timeout: 8000 },
         );
-        expect(reloadConversation).toHaveBeenCalled();
+        expect(reloadConversation).toHaveBeenCalledWith('c1');
+        expect((authFetch as Mock).mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1);
     }, 15000);
 });
 

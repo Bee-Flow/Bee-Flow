@@ -205,18 +205,19 @@ async function finalizeRun(deps, {
     // retry-from-step seeds its vault from this run — both need the map on disk.
     await tokenVault.flush();
     let approvalRow = null;
-    let pausedWritten = true;
+    const pausedStatus = isStepPause(patch.status);
+    let written;
     if (!firstRunNeedsConfirm && isApprovalPause) {
         const { createApprovalOnPause } = loadApprovalLifecycle();
         approvalRow = await createApprovalOnPause({ automation, run, err: runErrorObj, pause: patch });
-        pausedWritten = !!approvalRow;
-    } else if (isStepPause(patch.status)) {
-        pausedWritten = await automationStore.updateRun(run.id, patch, { status: 'running', notCancelled: true });
+        written = !!approvalRow;
     } else {
-        await automationStore.updateRun(run.id, patch);
+        // The run ID identifies this execution leg. A concurrent reaper can
+        // close it while the worker is preparing this update.
+        written = await automationStore.updateRun(run.id, patch, { status: 'running', notCancelled: pausedStatus });
     }
-    if (!pausedWritten) {
-        const fallback = await endUnstoredPause(automationStore, run.id, patch);
+    if (!written) {
+        const fallback = pausedStatus ? await endUnstoredPause(automationStore, run.id, patch) : null;
         if (!fallback) {
             const row = await automationStore.getRun(run.id);
             await releaseMarker(deps, { automation, claim, runStatus: row?.status || 'error', finishedAt });
@@ -325,7 +326,7 @@ async function writeRunOutcome(deps, input) {
     try {
         const { resolveRunOutcome, storeOutcomeDeps } = loadRunOutcome();
         const outcome = await resolveRunOutcome(input, storeOutcomeDeps(automationStore));
-        await automationStore.updateRun(input.runId, { outcome });
+        await automationStore.updateRun(input.runId, { outcome }, { status: input.status });
     } catch (e) {
         log.warn(`[AutomationRunner] could not write the outcome of run ${input.runId}: ${/** @type {Error} */ (e).message}`);
     }

@@ -50,6 +50,22 @@ test('dates that do not exist are rejected, not rolled over', async () => {
     await assert.rejects(run({ op: 'parse', input: '2026-02-29' }));
 });
 
+test('ISO spelling variants still enforce dates and offset fields', async () => {
+    for (const input of ['2026-02-30T00:00:00z', '2026-01-01T10:00:00+01:75', '2026-01-01T10:00:00+24:00', '2026-02-30T00:00:00.1234567890Z']) {
+        await assert.rejects(run({ op: 'parse', input }), (e) => e.errorClass === 'datetime_unresolved_input', input);
+    }
+    assert.strictEqual((await run({ op: 'parse', input: '2028-02-29t10:00:00z' })).iso, '2028-02-29T10:00:00.000Z');
+    assert.strictEqual((await run({ op: 'parse', input: '2028-02-29t10:00:00+01:30' })).iso, '2028-02-29T08:30:00.000Z');
+});
+
+test('zero whole wall days preserves either instant during a DST overlap', async () => {
+    for (const [offset, hour] of [['+02:00', '00'], ['+01:00', '01']]) {
+        const step = { op: 'addDays', input: `2026-10-25T02:30:00${offset}`, timezone: 'Europe/Amsterdam' };
+        assert.strictEqual((await run({ ...step, amount: 0 })).iso, `2026-10-25T${hour}:30:00.000Z`);
+        assert.strictEqual((await run({ ...step, amount: 0.125 })).iso, `2026-10-25T0${Number(hour) + 3}:30:00.000Z`);
+    }
+});
+
 test('epoch seconds and milliseconds', async () => {
     const trigger = { output: { s: 1792888200, ms: 1792888200000 } };
     const go = async (step) => (await execDateTime(step, {}, { trigger, steps: {}, vars: {} })).output;

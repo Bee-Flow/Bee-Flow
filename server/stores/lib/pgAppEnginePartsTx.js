@@ -13,6 +13,7 @@ const {
     quoteIdent, validateSql, toDollarParams, normalizeParams, normalizeRows, mapPgError, computedTriggerSite,
 } = require('./pgAppEngineHelpers');
 const { DEFAULT_STATEMENT_ROW_CAP, isAppTxKind, statementTimeoutMs } = require('./appEngineLimits.mts');
+const { attachmentIds, enqueueAttachments } = require('./retentionAttachmentOutbox.mts');
 const { bestEffort } = require('../../utils/bestEffort');
 const { runTransaction } = require('../../utils/txRollback');
 
@@ -225,6 +226,20 @@ function makeTx({ getClient, entityLabel, schemaFor, assertAccessFn, ownershipCa
     return { schemaIdent, assertOwnership, withAppTx };
 }
 
+/** Validate the entire receipt before committing either the delete or its outbox. */
+async function deletionReceipt(client, result, cap, fileFields) {
+    if (result.command !== 'DELETE' || !result.fields?.length || result.rows.length !== result.rowCount) {
+        throw new Error('Expected DELETE RETURNING');
+    }
+    if (result.rows.length > cap) throw new Error('Deletion receipt exceeds the row cap');
+    const rows = normalizeRows(result);
+    if (!fileFields) return { changes: result.rowCount, rows };
+    for (const { sql, params } of enqueueAttachments(attachmentIds(fileFields, rows))) {
+        await client.query(toDollarParams(sql, params.length), params);
+    }
+    return { changes: result.rowCount };
+}
+
 /**
  * query / exec / batch: the statement runners. `rowCap` is the most rows one statement hands back,
  * asked per statement (the engine's config, pgAppEngine.js; DEFAULT_STATEMENT_ROW_CAP without one).
@@ -306,7 +321,9 @@ function makeStatements({ withAppTx, rowCap = () => DEFAULT_STATEMENT_ROW_CAP })
                 const safeParams = normalizeParams(s?.params);
                 const converted = toDollarParams(s.sql, safeParams.length);
                 const result = await client.query(converted, safeParams);
-                if (result.command === 'SELECT') {
+                if (s.returnDeleted === true) {
+                    results.push(await deletionReceipt(client, result, cap, s.retentionFileFields));
+                } else if (result.command === 'SELECT') {
                     const rows = normalizeRows(result);
                     results.push({ rows: rows.length > cap ? rows.slice(0, cap) : rows });
                 } else {

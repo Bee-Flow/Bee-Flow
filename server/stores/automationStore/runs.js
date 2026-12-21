@@ -30,15 +30,18 @@ async function createRun(args) {
 }
 
 /**
- * Mark a run as cancel-requested. The runner reads this flag between steps
- * and short-circuits with status='cancelled'. Returns the updated row, or
- * null if no row matched.
+ * Cancel queued work before it can start. A running worker reads the request
+ * between steps and is responsible for closing its own execution.
  */
 async function requestCancelRun(runId) {
     await initDB();
     const { rows } = await pool.query(
         `UPDATE automation_runs
-            SET cancel_requested = TRUE
+            SET cancel_requested = TRUE, queue_input = NULL, queue_marker = NULL,
+                status = CASE WHEN status = 'queued' THEN 'cancelled' ELSE status END,
+                finished_at = CASE WHEN status = 'queued' THEN NOW() ELSE finished_at END,
+                duration_ms = CASE WHEN status = 'queued' THEN 0 ELSE duration_ms END,
+                summary = CASE WHEN status = 'queued' THEN 'Cancelled before execution.' ELSE summary END
           WHERE id = $1
             AND status IN ('queued', 'running')
           RETURNING *`,
@@ -344,7 +347,10 @@ async function saveRunTokenMap(runId, tokenMap) {
     await initDB();
     if (!runId) return false;
     const payload = (tokenMap && Object.keys(tokenMap).length) ? JSON.stringify(tokenMap) : null;
-    const { rowCount } = await run('UPDATE automation_runs SET pii_token_map = $1 WHERE id = $2', [payload, runId]);
+    const { rowCount } = await run(
+        "UPDATE automation_runs SET pii_token_map = $1 WHERE id = $2 AND status = 'running'",
+        [payload, runId],
+    );
     return rowCount > 0;
 }
 
@@ -352,6 +358,7 @@ module.exports = { getRunAncestry, getLastTestForAutomation, createRun, createRu
 
 /**
  * @typedef {{ automationId: string, version?: number | null, userId: string, triggerKind: string, triggerPayload?: unknown,
+ *   queueInput?: import('./queueRecovery').QueueInput,
  *   capacity?: number, mode?: string, parentRunId?: string | null, rootRunId?: string | null, rootStepId?: string | null, isTest?: boolean,
  *   startRequestId?: string | null, startedByUserId?: string | null, callerAgentId?: string | null, callerConversationId?: string | null,
  *   webhookAdmission?: import('../../usecases/automation/webhookReceive.mts').WebhookAdmission | null,

@@ -31,7 +31,7 @@ function harness(initial: ChatMessage[], reload?: () => Promise<ChatMessage[] | 
         setIsLoading: (l: boolean) => { state.loading = l; },
         t: () => ((key: string) => key) as never,
         messages: () => state.messages,
-        reloadConversation: () => reload,
+        reloadConversation: reload,
     };
     return { state, deps };
 }
@@ -62,26 +62,50 @@ describe('finishAbnormally', () => {
 });
 
 describe('recoverPersistedReply', () => {
-    it('swaps the persisted reply in once it is saved', async () => {
+    const pending = newTurn({ persistedReply: { conversationId: 'chat-b', replyId: 'saved-answer' } });
+    const earlier: ChatMessage = { id: 'earlier', role: 'assistant', content: 'Previous answer' };
+
+    it('waits for the matching saved reply, including a reply containing only an image', async () => {
         vi.useFakeTimers();
-        const saved: ChatMessage[] = [{ id: 'u1', role: 'user', content: 'q' }, { id: 'srv', role: 'assistant', content: 'Full answer' }];
-        const reload = vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce(saved);
-        const { state, deps } = harness([{ id: 'a1', role: 'assistant', content: 'x', isInterrupted: true }]);
-        const done = recoverPersistedReply('a1', reload, deps);
-        await vi.advanceTimersByTimeAsync(RECOVERY_DELAYS_MS[0] + RECOVERY_DELAYS_MS[1]);
+        const saved: ChatMessage[] = [
+            { id: 'saved-answer', role: 'assistant', content: '', images: [{ url: '/image.png' }] },
+            { id: 'someone-else', role: 'assistant', content: 'Another participant’s answer' },
+        ];
+        const reload = vi.fn().mockResolvedValueOnce([earlier]).mockResolvedValueOnce(saved);
+        const interrupted = { ...streaming('partial'), isInterrupted: true };
+        const { state, deps } = harness([interrupted], reload);
+        const done = recoverPersistedReply(pending, deps);
+        await vi.advanceTimersByTimeAsync(RECOVERY_DELAYS_MS[0]);
+        expect(state.messages).toEqual([interrupted]);
+        expect(reload).toHaveBeenCalledWith('chat-b');
+        await vi.advanceTimersByTimeAsync(RECOVERY_DELAYS_MS[1]);
         await done;
-        expect(reload).toHaveBeenCalledTimes(2);
         expect(state.messages).toBe(saved);
     });
 
     it('stops when the user moved on', async () => {
         vi.useFakeTimers();
         const reload = vi.fn();
-        const { deps } = harness([{ id: 'other', role: 'user', content: 'next' }]);
-        const done = recoverPersistedReply('a1', reload, deps);
+        const { deps } = harness([{ id: 'other', role: 'user', content: 'next' }], reload);
+        const done = recoverPersistedReply(pending, deps);
         await vi.advanceTimersByTimeAsync(RECOVERY_DELAYS_MS[0]);
         await done;
         expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('discards an in-flight recovery after an explicit stop', async () => {
+        vi.useFakeTimers();
+        let receive!: (messages: ChatMessage[]) => void;
+        const reload = vi.fn(() => new Promise<ChatMessage[]>(resolve => { receive = resolve; }));
+        const interrupted = { ...streaming('partial'), isInterrupted: true };
+        const { state, deps } = harness([interrupted], reload);
+        const stopped = vi.fn(() => false);
+        const done = recoverPersistedReply(pending, { ...deps, recoveryCancelled: stopped });
+        await vi.advanceTimersByTimeAsync(RECOVERY_DELAYS_MS[0]);
+        stopped.mockReturnValue(true);
+        receive([{ id: 'saved-answer', role: 'assistant', content: 'Complete' }]);
+        await done;
+        expect(state.messages).toEqual([interrupted]);
     });
 });
 
