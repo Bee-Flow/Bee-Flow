@@ -40,11 +40,18 @@ function kit() {
     return { tools, boards };
 }
 
-test('the open tasks of this project, by the allow-list, and only this project\'s board is read', async () => {
+test('the open tasks of this project, by the allow-list, and only this project\'s board is read', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-20T23:59:59Z') });
     const { tools, boards } = kit();
-    const out = JSON.parse(await tools.forAnswer({ project: PROJECT, userId: 'ann' }).execute('list_project_tasks', {}));
-    assert.deepEqual(out.tasks, [{ title: 'Plan the launch', project: 'Launch', status: 'in progress', due: '2026-12-20', assignees: ['Bob'] }]);
+    const list = async () => JSON.parse(await tools.forAnswer({ project: PROJECT, userId: 'ann' }).execute('list_project_tasks', {})).tasks;
+    const task = { title: 'Plan the launch', project: 'Launch', status: 'in progress', due: '2026-12-20', assignees: ['Bob'] };
+    assert.deepEqual(await list(), [task]);
     assert.deepEqual(boards, ['p1']);
+
+    // The due day itself is on time. The flag appears at the next UTC midnight.
+    t.mock.timers.tick(1000);
+    assert.deepEqual(await list(), [{ ...task, overdue: true }]);
+    assert.deepEqual(boards, ['p1', 'p1']);
 });
 
 test('a viewer, a non-member and a Studio Solution get a refusal, and nothing is read', async () => {
