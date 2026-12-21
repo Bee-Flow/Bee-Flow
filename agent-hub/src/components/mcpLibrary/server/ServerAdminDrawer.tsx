@@ -1,3 +1,4 @@
+import { AppBadge } from '../AppSupport';
 import { KeyRound, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
 import toast from '../../shared/Toast';
 import useConfirm from '../../shared/useConfirm';
@@ -80,6 +81,7 @@ export default function ServerAdminDrawer({ server, onClose }: { server: ServerM
                             {tools.map(tl => (
                                 <li key={tl.name} className="px-3 py-2">
                                     <code className={cx('break-all font-semibold text-[var(--ui-text)]', TEXT_SM)}>{tl.name}</code>
+                                    {tl.ui?.resourceUri && <AppBadge detected="tool" />}
                                     {tl.description && <span className={cx('mt-0.5 line-clamp-2 block text-[var(--ui-text-muted)]', TEXT_SM)}>{tl.description}</span>}
                                 </li>
                             ))}

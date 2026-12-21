@@ -297,7 +297,7 @@ async function readTemplate(client: McpClientLike, uri: string): Promise<unknown
  * upgraded). Null when the result carries none, the turn offers no surfaces, or the messages do not validate (the
  * tool's own text still reaches the model unchanged; nothing is shown).
  */
-export async function a2uiFromMcpCall(callResult: unknown, client: McpClientLike, turn: A2uiTurn | null | undefined): Promise<A2uiShown | null> {
+export async function a2uiFromMcpCall(callResult: unknown, client: McpClientLike, turn: A2uiTurn | null | undefined, containsSecret?: (text: string) => boolean): Promise<A2uiShown | null> {
     if (!turn?.enabled) return null;
     try {
         const found = a2uiFromMcpResult(callResult);
@@ -308,14 +308,15 @@ export async function a2uiFromMcpCall(callResult: unknown, client: McpClientLike
             if (template && !createsKnownSurface(template, turn.getState())) messages = [...template, ...messages];
         }
         if (messages.length === 0) return null;
+        if (containsSecret?.(JSON.stringify(messages))) return null;
         const out = showValidated(messages, turn, true);
         if ('errors' in out) {
             log.debug(`[A2UI] MCP interface not shown: ${out.errors.length} validation error(s), first at ${out.errors[0]?.path}`);
             return null;
         }
         return out.shown;
-    } catch (err) {
-        log.debug(`[A2UI] MCP interface not shown: ${(err as Error).message}`);
+    } catch {
+        log.debug('[A2UI] MCP interface not shown.');
         return null;
     }
 }
@@ -324,8 +325,8 @@ export async function a2uiFromMcpCall(callResult: unknown, client: McpClientLike
 export type McpA2uiOptions = { a2ui?: A2uiTurn | null, onA2ui?: (shown: A2uiShown) => void };
 
 /** The A2UI in an MCP call's result, validated and handed to `onA2ui`; nothing when the turn offers no surfaces. */
-export async function offerMcpA2ui(callResult: unknown, client: McpClientLike, opts: McpA2uiOptions = {}): Promise<void> {
-    const shown = await a2uiFromMcpCall(callResult, client, opts.a2ui);
+export async function offerMcpA2ui(callResult: unknown, client: McpClientLike, opts: McpA2uiOptions = {}, containsSecret?: (text: string) => boolean): Promise<void> {
+    const shown = await a2uiFromMcpCall(callResult, client, opts.a2ui, containsSecret);
     if (shown) opts.onA2ui?.(shown);
 }
 

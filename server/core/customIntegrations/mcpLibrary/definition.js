@@ -10,6 +10,7 @@
  */
 
 const { HttpError } = require('../../http/errors');
+const { hashDefinition } = require('../../../utils/definitionHash.mts');
 const { getCatalogEntry } = require('./catalog');
 const { LIBRARY_SOURCE } = require('./gate');
 const deps = require('./deps');
@@ -31,10 +32,10 @@ const HEADER_NAME_RE = /^[A-Za-z0-9-]{1,64}$/;
  * | { authStyle: 'bearer'|'header', header?, valueTemplate, credential: { key, label } }
  *
  * @typedef {NonNullable<ReturnType<typeof getCatalogEntry>>} CatalogEntry
- * @typedef {{ authStyle: string, header?: string, valueTemplate?: string, credential: { key: string, label: string } | null }} LibraryAuth
+ * @typedef {{ authStyle: string, header?: string, valueTemplate?: string, credential: { key: string, label: string } | null, signIn?: string }} LibraryAuth
  * @typedef {{ style?: string, header?: unknown }} CustomAuthInput
- * @typedef {{ name: string, description: string, readOnly: boolean | null, destructive: boolean | null }} SlimTool
- * @typedef {{ url: string, authStyle: string, valueTemplate?: string, credentials?: { key: string, label: string }[], header?: string, toolAllowList?: string[], discoveredTools?: SlimTool[] }} LibraryMcpBlock
+ * @typedef {{ name: string, title?: string, description: string, readOnly: boolean | null, destructive: boolean | null, hasApp?: boolean, revision?: string }} SlimTool
+ * @typedef {{ url: string, authStyle: string, valueTemplate?: string, credentials?: { key: string, label: string }[], header?: string, toolAllowList?: string[], discoveredTools?: SlimTool[], hasAppResources?: boolean }} LibraryMcpBlock
  * @param {CatalogEntry} entry
  * @returns {LibraryAuth}
  */
@@ -44,10 +45,11 @@ function authFromCatalog(entry) {
     // Every catalogue entry with an auth style other than 'none' names its credential.
     const cred = /** @type {NonNullable<typeof a.credential>} */ (a.credential);
     const credential = { key: cred.key, label: cred.label };
+    if (a.signIn) return { authStyle: 'bearer', valueTemplate: 'Bearer {{credential.token}}', credential, signIn: entry.id };
     if (a.style === 'bearer') {
         return { authStyle: 'bearer', valueTemplate: `Bearer {{credential.${credential.key}}}`, credential };
     }
-    return { authStyle: 'header', header: a.header, valueTemplate: `{{credential.${credential.key}}}`, credential };
+    return { authStyle: 'header', header: a.header, valueTemplate: `${a.prefix || ''}{{credential.${credential.key}}}`, credential };
 }
 
 /**
@@ -66,7 +68,9 @@ function authFromCustom(auth) {
         // Checked here, before any connection: the probe never runs the
         // validator, and Host/Cookie/proxy headers are the transport's.
         const { isDeniedHeader } = require('../validateCustomIntegration');
-        if (isDeniedHeader(header, { forAuth: true })) {
+        const lower = header.toLowerCase();
+        if (isDeniedHeader(header, { forAuth: true }) || lower.startsWith('mcp-')
+            || ['accept', 'content-type', 'origin', 'referer', 'last-event-id'].includes(lower)) {
             throw new HttpError(400, 'invalid_header', `"${header}" is managed by the connection itself and cannot carry a key.`);
         }
         return { authStyle: 'header', header, valueTemplate: `{{credential.${CUSTOM_CREDENTIAL.key}}}`, credential: { ...CUSTOM_CREDENTIAL } };
@@ -136,12 +140,38 @@ function slimTools(tools) {
         const hints = t.annotations || {};
         return {
             name: t.name,
+            ...(t.title && { title: defuseBraces(String(t.title)).slice(0, 120) }),
+            revision: hashDefinition(t),
             // Defused first, cut second: the cap holds after the inserted spaces.
             description: defuseBraces(String(t.description || '')).slice(0, MAX_TOOL_DESCRIPTION_CHARS),
             readOnly: typeof hints.readOnlyHint === 'boolean' ? hints.readOnlyHint : null,
             destructive: typeof hints.destructiveHint === 'boolean' ? hints.destructiveHint : null,
+            ...(t._meta?.ui?.resourceUri ? { hasApp: true } : {}),
         };
     });
+}
+
+/** Ignore reordering. A changed action, including a different input schema
+ * or linked view, needs review even when the action keeps the same name.
+ * @param {SlimTool[]} tools
+ */
+function reviewId(tools) {
+    return hashDefinition(tools.map(t => t.revision).sort());
+}
+
+/** Older library records only have a short description and hints.
+ * @param {SlimTool[]} before
+ * @param {SlimTool[]} after
+ */
+function changedActions(before, after) {
+    const previous = new Map(before.map(t => [t.name, t]));
+    return after.filter(next => {
+        const old = previous.get(next.name);
+        if (!old) return false;
+        if (old.revision) return old.revision !== next.revision;
+        return old.readOnly !== next.readOnly || old.destructive !== next.destructive
+            || old.description !== next.description || !!old.hasApp !== !!next.hasApp;
+    }).map(t => t.name);
 }
 
 /**
@@ -164,6 +194,7 @@ function buildDefinition({ url, auth, entry = null, discoveredTools, toolAllowLi
  * @param {unknown} value
  */
 function secretObjectFor(auth, value) {
+    if (auth.signIn) throw new HttpError(409, 'sign_in_required', 'Sign in with the provider first.');
     if (auth.authStyle === 'none' || !auth.credential) return null;
     if (typeof value !== 'string' || !value.trim()) return null;
     return { [auth.credential.key]: value.trim() };
@@ -173,6 +204,9 @@ function secretObjectFor(auth, value) {
 function checkCredentialValue(value) {
     if (value === undefined || value === null || value === '') return;
     if (typeof value !== 'string') throw new HttpError(400, 'invalid_credential', 'The key must be text.');
+    if (value.includes('\r') || value.includes('\n') || value.includes('\0')) {
+        throw new HttpError(400, 'invalid_credential', 'Paste just the key on one line.');
+    }
     if (value.length > CREDENTIAL_MAX_CHARS) {
         throw new HttpError(400, 'invalid_credential', `The key is at most ${CREDENTIAL_MAX_CHARS} characters.`);
     }
@@ -243,6 +277,7 @@ async function discover({ url, auth, secretObject = null, toolAllowList = null }
         return await withTimeout(client.discoverTools(probe, { secretObject }), PROBE_TIMEOUT_MS);
     } catch (err) {
         let code = classifyConnectError(err);
+        if (code === 'auth_failed' && auth.signIn) throw new HttpError(422, 'sign_in_provider', 'Check your account and permissions with the provider.');
         if (code === 'auth_failed' && !secretObject) code = 'auth_required';
         throw new HttpError(422, `connect_${code}`, CONNECT_ERROR_TEXT[code]);
     }
@@ -256,6 +291,8 @@ module.exports = {
     resolveTarget,
     mcpBlock,
     slimTools,
+    reviewId,
+    changedActions,
     buildDefinition,
     secretObjectFor,
     checkCredentialValue,

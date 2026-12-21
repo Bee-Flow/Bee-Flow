@@ -494,6 +494,23 @@ test('chatForcedTool reads a call written into the content, and a bare JSON body
     } finally { body.restore(); }
 });
 
+test('a private forced call never prints snippets of malformed arguments or text to the logs', async t => {
+    const warned = [];
+    t.mock.method(console, 'warn', (...args) => warned.push(args.join(' ')));
+    const raw = '{"ok":"private-arguments';
+    const s = stubResolve(openaiAdapter, {
+        content: '<tool_call>private-content</tool_call>', thinking: '<tool_call>private-reasoning</tool_call>',
+        toolCalls: [toolCall('emit_result', raw)], stop_reason: 'length',
+    });
+    try {
+        const out = await llmClient.chatForcedTool('gpt-x', [], TOOL_DEF, { logResponseContent: false });
+        assert.strictEqual(out.structured, null);
+        assert.strictEqual(out.rawArguments, raw);
+        assert.ok(!('logResponseContent' in s.calls[0].options));
+        assert.doesNotMatch(warned.join('\n'), /private-/);
+    } finally { s.restore(); }
+});
+
 test('chatForcedTool surfaces stopReason and rawArguments when nothing parses, and logs the raw (capped at 4 kB)', async (t) => {
     const warned = [];
     t.mock.method(console, 'warn', (line) => warned.push(String(line)));

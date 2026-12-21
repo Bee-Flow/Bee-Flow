@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/mcp-library`
 
-13 routes, 8 with a request schema. Back to the [endpoint reference](../reference.md).
+22 routes, 13 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `me`
 
@@ -23,13 +23,63 @@ No request schema.
 
 **Access:** Signed-in user
 
+**Body:** object
+
+### `DELETE /api/mcp-library/me/:id/credential`
+
+**Access:** Signed-in user
+
+No request schema.
+
+### `POST /api/mcp-library/me/:id/guide`
+
+**Access:** Signed-in user
+
 **Body**
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
-| `value` | string | yes | min length 1; max length 4096 |
+| `locale` | string |  | pattern `^[a-z]{2,3}(?:-[a-zA-Z]{2,8})?$`; default `"en"` |
+| `question` | string |  | max length 380 |
+| `webSearch` | boolean |  | default `false` |
+| `problem` | one of `"sign_in"`, `"address"`, `"timeout"`, `"policy"`, `"actions"`, `"other"` |  |  |
+| `topic` | one of `"connect"`, `"key"`, `"problem"`, `"use"`, `"apps"` | yes |  |
 
-### `DELETE /api/mcp-library/me/:id/credential`
+### `POST /api/mcp-library/me/:id/oauth/start`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `locale` | string |  | pattern `^[a-z]{2,3}(?:-[a-zA-Z]{2,8})?$`; default `"en"` |
+
+### `GET /api/mcp-library/me/oauth/:catalogId/callback`
+
+**Access:** Signed-in user
+
+No request schema.
+
+## `oauth`
+
+### `GET /api/mcp-library/oauth/:catalogId/client.json`
+
+**Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
+
+No request schema.
+
+### `POST /api/mcp-library/oauth/cancel`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `flowId` | string | yes | pattern `^[A-Za-z0-9_-]{43}$` |
+
+### `GET /api/mcp-library/oauth/status`
 
 **Access:** Signed-in user
 
@@ -43,6 +93,42 @@ No request schema.
 
 No request schema.
 
+### `POST /api/mcp-library/org/guide`
+
+**Access:** Signed-in user · Admin of their own organisation · Licence feature `mcp_marketplace`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `locale` | string |  | pattern `^[a-z]{2,3}(?:-[a-zA-Z]{2,8})?$`; default `"en"` |
+| `question` | string |  | max length 380 |
+| `webSearch` | boolean |  | default `false` |
+| `problem` | one of `"sign_in"`, `"address"`, `"timeout"`, `"policy"`, `"actions"`, `"other"` |  |  |
+| `topic` | one of `"choose"`, `"connect"`, `"key"`, `"tools"`, `"access"`, `"problem"`, `"use"`, `"apps"` | yes |  |
+| `catalogId` | string |  | pattern `^[a-z0-9_]{2,40}$` |
+| `counts` | object |  | no other keys |
+| `counts.read` | integer | yes | min 0; max 100 |
+| `counts.other` | integer | yes | min 0; max 100 |
+| `counts.selected` | integer | yes | min 0; max 100 |
+| `counts.apps` | integer | yes | min 0; max 100 |
+
+### `GET /api/mcp-library/org/oauth/:catalogId/callback`
+
+**Access:** Signed-in user · Admin of their own organisation · Licence feature `mcp_marketplace`
+
+No request schema.
+
+### `POST /api/mcp-library/org/oauth/:catalogId/start`
+
+**Access:** Signed-in user · Admin of their own organisation · Licence feature `mcp_marketplace`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `locale` | string |  | pattern `^[a-z]{2,3}(?:-[a-zA-Z]{2,8})?$`; default `"en"` |
+
 ### `POST /api/mcp-library/org/probe`
 
 **Access:** Signed-in user · Admin of their own organisation · Licence feature `mcp_marketplace`
@@ -52,6 +138,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `catalogId` | string |  | pattern `^[a-z0-9_]{2,40}$` |
+| `flowId` | string |  | pattern `^[A-Za-z0-9_-]{43}$` |
 | `url` | string |  | min length 1; max length 2048 |
 | `auth` | object |  | no other keys |
 | `auth.style` | one of `"none"`, `"bearer"`, `"header"` | yes |  |
@@ -79,6 +166,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `catalogId` | string |  | pattern `^[a-z0-9_]{2,40}$` |
+| `flowId` | string |  | pattern `^[A-Za-z0-9_-]{43}$` |
 | `url` | string |  | min length 1; max length 2048 |
 | `auth` | object |  | no other keys |
 | `auth.style` | one of `"none"`, `"bearer"`, `"header"` | yes |  |
@@ -86,8 +174,9 @@ No request schema.
 | `name` | string |  | max length 120 |
 | `description` | string |  | max length 500 |
 | `credential` | string |  | max length 4096 |
-| `credentialMode` | one of `"shared"`, `"personal"` |  | default `"shared"` |
+| `credentialMode` | one of `"shared"`, `"personal"` |  | default `"personal"` |
 | `tools` | array of string |  | max items 100 |
+| `review` | string |  | pattern `^[a-f0-9]{64}$` |
 | `access` | object |  | default `{"mode":"everyone"}`; no other keys |
 | `access.mode` | one of `"everyone"`, `"groups"` | yes |  |
 | `access.groupIds` | array of string |  | max items 200 |

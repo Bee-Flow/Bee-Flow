@@ -24,8 +24,12 @@
  * opt in to letting org admins choose arbitrary destinations.
  */
 
-const { officialHosts } = require('./catalog');
+const { REMOTE_CATALOG } = require('./catalog');
 const deps = require('./deps');
+
+// Trust the whole published address. Some vendors also serve user content or
+// a less restricted product at another path on the same origin.
+const OFFICIAL_ENDPOINTS = new Set(REMOTE_CATALOG.filter(e => !e.selfHosted).map(e => new URL(e.url).href));
 
 const POLICY_KEY = 'mcp_org_policy';
 const REMOTE_MODES = Object.freeze(['off', 'official', 'allowlist', 'any']);
@@ -97,10 +101,13 @@ function checkUrl(policy, rawUrl) {
     let u;
     try { u = new URL(String(rawUrl || '')); } catch (_) { return { allowed: false, reason: 'invalid_url' }; }
     if (u.protocol !== 'https:') return { allowed: false, reason: 'not_https' };
-    if (u.username || u.password) return { allowed: false, reason: 'invalid_url' };
+    if (u.username || u.password || u.href.includes('#')) return { allowed: false, reason: 'invalid_url' };
+    if (OFFICIAL_ENDPOINTS.has(u.href)) return { allowed: true, official: true };
+    // Addresses are shown to administrators and stored in plain text. A
+    // vendor-specific secret parameter cannot be recognised reliably. Only
+    // catalogue-pinned parameters (e.g. readonly=true) have been reviewed.
+    if (u.href.includes('?')) return { allowed: false, reason: 'url_parameters' };
     const host = u.hostname.toLowerCase().replace(/\.$/, '');
-    const official = officialHosts().has(host);
-    if (official) return { allowed: true, official: true };
     if (p.remote === 'official') return { allowed: false, reason: 'not_official' };
     if (p.remote === 'allowlist') {
         return p.allowedHosts.some(pattern => !!pattern && hostMatches(pattern, host))
@@ -123,9 +130,9 @@ async function getPolicy() {
     try {
         return normalizePolicy(await deps.configStore().getConfig(POLICY_KEY));
     } catch (_) {
-        // The store being unreachable must not widen anything: the default is
-        // the narrowest mode that still lets the official catalogue run.
-        return { ...DEFAULT_POLICY, allowedHosts: [] };
+        // A missing setting uses the product default. A failed read could
+        // hide an explicit 'off' setting and must never re-enable a server.
+        return { remote: 'off', allowedHosts: [] };
     }
 }
 

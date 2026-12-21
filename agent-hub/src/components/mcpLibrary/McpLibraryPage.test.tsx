@@ -9,7 +9,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    deferred, fakeBackend, library, ORG_PATH, POLICY_PATH, policyPayload,
+    catalogEntry, deferred, fakeBackend, library, ORG_PATH, POLICY_PATH, policyPayload,
 } from '@/test/mcpLibraryKit';
 import type { Reply } from '@/test/mcpLibraryKit';
 import { withShell } from '@/test/shellProviders';
@@ -238,4 +238,35 @@ describe('one view of the two, without the tabs (the admin dashboard\'s rows)', 
         expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
         expect(fetchMock.mock.calls.some(([url]) => String(url).includes(ORG_PATH))).toBe(false);
     });
+});
+
+it('puts checked views first, differentiates the evidence and combines the Apps and no-key filters', async () => {
+    const source = 'https://docs.example.com/mcp/apps';
+    const user = await renderLoaded({ richVisuals: false, catalog: [
+        catalogEntry(), catalogEntry({ id: 'vendor', name: 'Provider', appSupport: { kind: 'documented', source } }),
+        catalogEntry({ id: 'views', name: 'Views', appSupport: { kind: 'resources', source } }),
+        catalogEntry({ id: 'diagram', name: 'Diagrams', appSupport: { kind: 'linked', source }, authStyle: 'none', credential: null }),
+    ] });
+    const add = within(region('Add a server'));
+    await user.click(add.getByRole('button', { name: 'MCP Apps' }));
+    expect(catalogueHeadings()).toEqual(['Diagrams', 'Provider', 'Views']);
+    expect(add.getByRole('link', { name: /MCP Apps · verified/ })).toHaveAttribute('href', source);
+    expect(add.getByRole('link', { name: /MCP Apps · views only/ })).toHaveAttribute('href', source);
+    expect(add.getByRole('link', { name: /MCP Apps · provider/ })).toHaveAttribute('href', source);
+    expect(add.getByRole('link', { name: /Open conversation settings/ })).toHaveAttribute('href', '/app/admin/organisation/conversations');
+    await user.click(add.getByRole('button', { name: 'Without a key' }));
+    expect(catalogueHeadings()).toEqual(['Diagrams']);
+});
+
+it('separates sign-in services from public services and explains when sign-in is unavailable', async () => {
+    const catalog = [
+        catalogEntry(), catalogEntry({ name: 'Notion', id: 'notion_cloud', signIn: true, allowed: false, signInAvailable: false }),
+        catalogEntry({ name: 'Svelte', id: 'svelte', authStyle: 'none', credential: null }),
+    ];
+    const user = await renderLoaded({ catalog });
+    await user.click(screen.getByText('Sign in with an account'));
+    expect(catalogueHeadings()).toEqual(['Notion']);
+    expect(screen.getByText(/Ask your server administrator to set up a public HTTPS address/)).toBeInTheDocument();
+    await user.click(screen.getByText('Without a key'));
+    expect(catalogueHeadings()).toEqual(['Svelte']);
 });

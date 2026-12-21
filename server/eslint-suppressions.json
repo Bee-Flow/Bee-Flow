@@ -3592,11 +3592,6 @@
       "count": 1
     }
   },
-  "core/customIntegrations/customMcpClient.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "core/customIntegrations/mcpLibrary/members.js": {
     "complexity": {
       "count": 1
@@ -4745,11 +4740,6 @@
     }
   },
   "core/llm/webSearchInferenceResolver.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "core/mcpManager.js": {
     "complexity": {
       "count": 1
     }

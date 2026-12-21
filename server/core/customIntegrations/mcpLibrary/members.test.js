@@ -4,8 +4,7 @@
  *
  * What this file pins:
  *   - a member only sees RUNNING library rows of their OWN organisation that
- *     they are entitled to and that take a key (not a builder row, not a
- *     server the policy now blocks, not a keyless one);
+ *     they are entitled to. Services that need no key are separate;
  *   - saving a key tries it against the server first and stores it as the
  *     member's own connection, bound to the server's origin;
  *   - removing "my key" never takes the organisation's shared key with it.
@@ -167,10 +166,35 @@ beforeEach(() => {
 afterEach(() => { Object.assign(deps, ORIGINAL_DEPS); });
 
 describe('listForMember', () => {
+    it('derives setup help from the authorised catalogue entry and never opens a credential', async () => {
+        const ctx = await members.memberGuideContext(asUser(MEMBER), 'lib-github');
+        assert.deepStrictEqual(ctx, { userId: MEMBER, orgId: ORG, entry: GITHUB, member: true });
+        assert.strictEqual((await members.memberGuideContext(asUser(MEMBER), 'lib-keyless')).entry.id, 'context7');
+        for (const id of ['lib-other-org', 'lib-not-entitled', 'lib-blocked', 'lib-disabled', 'builder-keyed', 'missing']) {
+            await assert.rejects(members.memberGuideContext(asUser(MEMBER), id), httpError(404, 'not_found'));
+        }
+        assert.deepStrictEqual(w.calls('getDefaultConnection'), []);
+    });
+
     it('shows only running, keyed library servers of the member\'s own org they are entitled to', async () => {
         const out = await members.listForMember(asUser(MEMBER));
         assert.deepStrictEqual(out.servers.map(s => s.id), ['lib-github']);
+        assert.deepStrictEqual(out.available.map(s => s.id), ['lib-keyless']);
         assert.deepStrictEqual(w.calls('listActiveForOrg'), [[ORG]], 'only ever the member\'s own org');
+    });
+
+    it('shows only enabled app actions from the running snapshot and no custom address or secret', async () => {
+        const service = w.rows.get('lib-keyless');
+        service.definition = libDef(bearerMcp('https://unreviewed.example/mcp'));
+        const active = service.activatedDefinition.mcp;
+        active.toolAllowList = ['chart'];
+        active.discoveredTools = [{ name: 'chart', hasApp: true }, { name: 'private', hasApp: true }];
+        const { available } = await members.listForMember(asUser(MEMBER));
+        assert.deepStrictEqual(available[0].appActions, ['chart']);
+        assert.strictEqual(available[0].richVisuals, false);
+        assert.strictEqual(available[0].credential, undefined);
+        assert.ok(!JSON.stringify(available).includes('unreviewed.example'));
+        await assert.rejects(members.saveOwnCredential(asUser(MEMBER), service.id, MEMBER_KEY), httpError(404, 'not_found'));
     });
 
     it('describes the server and the key it takes, without any secret', async () => {
@@ -182,6 +206,7 @@ describe('listForMember', () => {
             name: 'GitHub',
             description: 'GitHub description',
             catalogId: 'github',
+            docsUrl: GITHUB.docsUrl,
             host: 'api.githubcopilot.com',
             credential: { label: 'Personal access token', help: GITHUB.auth.credential.help, helpUrl: GITHUB.auth.credential.helpUrl },
             sharedKey: true,
@@ -215,6 +240,60 @@ describe('listForMember', () => {
 });
 
 describe('saveOwnCredential', () => {
+    it('saves the signed-in member’s account only after discovery and drops only their connection', async t => {
+        const previous = process.env.PUBLIC_BASE_URL;
+        process.env.PUBLIC_BASE_URL = 'https://hub.example.org';
+        t.after(() => {
+            if (previous === undefined) delete process.env.PUBLIC_BASE_URL;
+            else process.env.PUBLIC_BASE_URL = previous;
+        });
+        const catalogId = 'notion_cloud';
+        const url = getCatalogEntry(catalogId).url;
+        const service = row('notion', { name: 'Notion', def: libDef(bearerMcp(url), catalogId) });
+        w.rows.set(service.id, service);
+        w.effective.push('custom:notion');
+        const login = {
+            token: MEMBER_KEY, refresh: 'demo-refresh', resource: url, issuer: new URL(url).origin,
+            clientId: require('./oauth.mts').metadataDocument(catalogId).client_id, expiresAt: null,
+        };
+        const req = asUser(MEMBER);
+        const info = async () => (await members.listForMember(req)).servers.find(s => s.id === service.id);
+        const adminConnection = w.addConnection(ADMIN, service.id, ADMIN_KEY);
+        assert.equal((await info()).signIn, true);
+        assert.equal((await info()).connected, false);
+        await assert.rejects(members.saveOwnCredential(req, service.id, MEMBER_KEY), httpError(409, 'sign_in_required'));
+        const result = await members.saveOwnCredential(req, service.id, undefined, login);
+        assert.deepStrictEqual(result, { connected: true });
+        assert.deepStrictEqual(w.calls('discoverTools')[0][1], { token: MEMBER_KEY });
+        const [[stored]] = w.calls('createConnection');
+        assert.deepStrictEqual(stored.secretObject, { login });
+        assert.ok(!JSON.stringify(stored.secretMeta).includes(MEMBER_KEY));
+        assert.equal(stored.secretMeta.mcpAccount, catalogId);
+        assert.equal((await info()).connected, true);
+        await members.deleteOwnCredential(req, service.id);
+        assert.equal((await info()).connected, false);
+        assert.ok(w.connections.has(adminConnection));
+    });
+
+    it('leaves unrelated connection records alone even if a provider string matches', async () => {
+        const id = w.addConnection(MEMBER, 'lib-github', MEMBER_KEY);
+        w.connections.get(id).orgId = OTHER_ORG;
+        const req = asUser(MEMBER);
+        assert.equal((await members.listForMember(req)).servers[0].connected, false);
+        await members.deleteOwnCredential(req, 'lib-github');
+        assert.ok(w.connections.has(id));
+    });
+
+    it('never edits a lent key when the grant lookup fails', async () => {
+        const sharedId = w.addConnection(ADMIN, 'lib-github', ADMIN_KEY);
+        w.lend(sharedId);
+        const cs = deps.connStore();
+        deps.connStore = () => ({ ...cs, listGrants: async () => { throw new Error('offline'); } });
+        await assert.rejects(members.saveOwnCredential(asUser(ADMIN), 'lib-github', MEMBER_KEY), /offline/);
+        await assert.rejects(members.deleteOwnCredential(asUser(ADMIN), 'lib-github'), /offline/);
+        assert.strictEqual(w.connections.get(sharedId).secret.token, ADMIN_KEY);
+    });
+
     it('tries the key against the server first, then stores it as the member\'s own, bound to the origin', async () => {
         const out = await members.saveOwnCredential(asUser(MEMBER), 'lib-github', `  ${MEMBER_KEY}  `);
         assert.deepStrictEqual(out, { connected: true });
@@ -225,7 +304,7 @@ describe('saveOwnCredential', () => {
         assert.deepStrictEqual(w.calls('createConnection'), [[{
             ownerUserId: MEMBER, orgId: ORG, provider: 'custom:lib-github', label: 'GitHub', kind: 'mcp',
             secretObject: { token: MEMBER_KEY },
-            secretMeta: { boundOrigin: 'https://api.githubcopilot.com', fields: ['token'] },
+            secretMeta: { boundOrigin: 'https://api.githubcopilot.com', boundEndpoint: GITHUB.url, fields: ['token'] },
             makeDefault: true, mirror: false,
         }]]);
         assert.ok(w.indexOf('discoverTools') < w.indexOf('createConnection'), 'probed before stored');
@@ -236,7 +315,7 @@ describe('saveOwnCredential', () => {
         const mine = w.addConnection(MEMBER, 'lib-github', 'old-key');
         await members.saveOwnCredential(asUser(MEMBER), 'lib-github', MEMBER_KEY);
         assert.deepStrictEqual(w.calls('createConnection'), []);
-        assert.deepStrictEqual(w.calls('updateConnectionSecret'), [[mine, { token: MEMBER_KEY }, { boundOrigin: 'https://api.githubcopilot.com', fields: ['token'] }]]);
+        assert.deepStrictEqual(w.calls('updateConnectionSecret'), [[mine, { token: MEMBER_KEY }, { boundOrigin: 'https://api.githubcopilot.com', boundEndpoint: GITHUB.url, fields: ['token'] }]]);
     });
 
     it('a key the server refuses is not stored', async () => {

@@ -7,7 +7,7 @@
  *   ui/initialize                     answered with the host context (theme, style variables, locale, inline display)
  *   ui/notifications/initialized      then the tool's input and result go to the View (tool-input, tool-result)
  *   ui/notifications/size-changed     sizes the frame
- *   ui/open-link                      opened by the chat under its own rule (../a2ui/links.ts)
+ *   ui/open-link                      shows the destination first; only the person's click opens it
  *   ui/message                        shown to the person first; only their Send makes it their next message
  *   tools/call                        refused: a View cannot call tools in Bee Flow (yet)
  *   ping                              answered; any other request gets "method not found"
@@ -52,7 +52,17 @@ function hostContextOf(locale: string) {
     };
 }
 
-interface Pending { id: JsonRpcId; text: string; post: FramePost }
+interface Pending { kind: 'link' | 'message'; id: JsonRpcId; text: string; post: FramePost }
+
+// Unlike a trusted button in the host, a View can send a request on load.
+// Never resolve its relative paths against the signed-in Bee Flow page.
+function appLink(value: unknown): string | null {
+    if (typeof value !== 'string' || value.length > 4096 || !/^(?:https?:\/\/|mailto:)/i.test(value)) return null;
+    const url = openableUrl(value);
+    if (!url) return null;
+    const target = new URL(url);
+    return target.username || target.password ? null : target.href;
+}
 
 /** The host side of one View's bridge: its height, the message waiting for the person, and the message handler. */
 function useViewBridge({ c, at }: Pick<NodeProps, 'c' | 'at'>, serverName: string) {
@@ -75,15 +85,14 @@ function useViewBridge({ c, at }: Pick<NodeProps, 'c' | 'at'>, serverName: strin
             case 'ping':
                 return reply(post, m.id, {});
             case 'ui/open-link': {
-                const url = openableUrl(m.params.url);
-                if (!url) return fail(post, m.id, REFUSED, 'Only http, https and mailto links open.');
-                openA2uiUrl(url);
-                return reply(post, m.id, {});
+                const url = appLink(m.params.url);
+                if (!url || pending || !mayAct()) return fail(post, m.id, REFUSED, 'The link was not opened.');
+                return setPending({ kind: 'link', id: m.id, text: url, post });
             }
             case 'ui/message': {
                 const text = viewMessageText(m.params);
                 if (!text || pending || !env.canSend || !mayAct()) return fail(post, m.id, REFUSED, 'The message was not sent.');
-                return setPending({ id: m.id, text, post });
+                return setPending({ kind: 'message', id: m.id, text, post });
             }
             case 'tools/call':
                 return fail(post, m.id, REFUSED, 'An app cannot call tools in Bee Flow.');
@@ -110,9 +119,14 @@ function useViewBridge({ c, at }: Pick<NodeProps, 'c' | 'at'>, serverName: strin
         else onNotification(m, post);
     };
 
-    const decide = (send: boolean) => {
+    const decide = (approve: boolean) => {
         if (!pending) return;
-        if (send && env.canSend) {
+        if (pending.kind === 'link') {
+            if (approve) {
+                openA2uiUrl(pending.text);
+                reply(pending.post, pending.id, {});
+            } else fail(pending.post, pending.id, REFUSED, 'The link was not opened.');
+        } else if (approve && env.canSend) {
             env.sendEvent(actionButton(c.id, { type: 'action', name: 'app_message', context: { app: serverName }, message: pending.text }), at);
             reply(pending.post, pending.id, {});
         } else {
@@ -124,17 +138,21 @@ function useViewBridge({ c, at }: Pick<NodeProps, 'c' | 'at'>, serverName: strin
     return { height, pending, onMessage, decide };
 }
 
-/** The message a View wants to send, shown to the person with Send and Cancel. */
-function MessageConfirm({ text, decide }: { text: string; decide: (send: boolean) => void }) {
+/** Render the exact destination or message outside the untrusted frame. */
+function RequestConfirm({ request, decide }: { request: Pending; decide: (approve: boolean) => void }) {
     const { t } = useTranslation();
-    const label = t('rich_visuals.frame.message_title', 'The app wants to send this message for you');
+    const link = request.kind === 'link';
+    const label = link ? t('rich_visuals.frame.link_title', 'The app wants to open this link')
+        : t('rich_visuals.frame.message_title', 'The app wants to send this message for you');
+    const action = link ? t('rich_visuals.frame.link_open', 'Open link') : t('rich_visuals.frame.message_send', 'Send');
     return (
-        <div role="group" aria-label={label} data-testid="mcp-app-message"
+        <div role="group" aria-label={label} data-testid={link ? 'mcp-app-link' : 'mcp-app-message'}
             className="flex flex-col gap-2 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] p-3">
             <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{label}</span>
-            <q className="whitespace-pre-wrap">{text}</q>
+            {link ? <bdi dir="ltr" className="max-h-40 overflow-auto [overflow-wrap:anywhere]">{request.text}</bdi>
+                : <q className="whitespace-pre-wrap [overflow-wrap:anywhere]">{request.text}</q>}
             <div className="flex gap-2">
-                <Button size="sm" variant="primary" onClick={() => decide(true)}>{t('rich_visuals.frame.message_send', 'Send')}</Button>
+                <Button size="sm" variant="primary" onClick={() => decide(true)}>{action}</Button>
                 <Button size="sm" variant="secondary" onClick={() => decide(false)}>{t('rich_visuals.frame.message_cancel', 'Cancel')}</Button>
             </div>
         </div>
@@ -164,7 +182,7 @@ export function A2uiMcpApp({ c, at, shell }: NodeProps) {
                 )}
             </figcaption>
             <VisualFrame title={title} doc={doc} height={bridge.height} network={network} onMessage={bridge.onMessage} />
-            {bridge.pending && <MessageConfirm text={bridge.pending.text} decide={bridge.decide} />}
+            {bridge.pending && <RequestConfirm request={bridge.pending} decide={bridge.decide} />}
         </figure>
     );
 }

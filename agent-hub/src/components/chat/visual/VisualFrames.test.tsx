@@ -198,14 +198,36 @@ describe('McpApp', () => {
         expect(sent()).toEqual([{ jsonrpc: '2.0', id: 8, error: { code: -32000, message: 'The person did not send the message.' } }]);
     });
 
-    it('opens only http(s) and mailto links', () => {
+    it('shows the exact link outside the frame and only opens it after an explicit click', async () => {
+        const user = userEvent.setup();
         const open = vi.spyOn(window, 'open').mockReturnValue(null);
         const { win, sent } = drawApp();
         fromWindow(win, { jsonrpc: '2.0', id: 1, method: 'ui/open-link', params: { url: 'javascript:alert(1)' } });
         fromWindow(win, { jsonrpc: '2.0', id: 2, method: 'ui/open-link', params: { url: 'https://travel.example/booking' } });
+        fromWindow(win, { jsonrpc: '2.0', id: 3, method: 'ui/open-link', params: { url: 'https://other.example/' } });
+        expect(open).not.toHaveBeenCalled();
+        expect(screen.getByTestId('mcp-app-link')).toHaveTextContent('https://travel.example/booking');
+        expect(sent()[0]).toMatchObject({ id: 1, error: { code: -32000 } });
+        expect(sent()[1]).toMatchObject({ id: 3, error: { code: -32000 } });
+        await user.click(screen.getByRole('button', { name: 'Open link' }));
         expect(open).toHaveBeenCalledTimes(1);
         expect(open).toHaveBeenCalledWith('https://travel.example/booking', '_blank', 'noopener,noreferrer');
-        expect(sent()[0]).toMatchObject({ id: 1, error: { code: -32000 } });
-        expect(sent()[1]).toEqual({ jsonrpc: '2.0', id: 2, result: {} });
+        expect(sent()[2]).toEqual({ jsonrpc: '2.0', id: 2, result: {} });
+        expect(screen.queryByTestId('mcp-app-link')).not.toBeInTheDocument();
+    });
+
+    it('rejects relative links and embedded credentials, and honours cancellation', async () => {
+        const user = userEvent.setup();
+        const open = vi.spyOn(window, 'open').mockReturnValue(null);
+        const { win, sent } = drawApp();
+        for (const url of ['/settings', '//other.example', 'https://company.example@other.example', 'file:///test']) {
+            fromWindow(win, { jsonrpc: '2.0', id: 1, method: 'ui/open-link', params: { url } });
+        }
+        expect(screen.queryByTestId('mcp-app-link')).not.toBeInTheDocument();
+        fromWindow(win, { jsonrpc: '2.0', id: 2, method: 'ui/open-link', params: { url: 'mailto:team@example.org' } });
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(open).not.toHaveBeenCalled();
+        expect(sent()).toHaveLength(5);
+        expect(sent().every(message => message.error)).toBe(true);
     });
 });

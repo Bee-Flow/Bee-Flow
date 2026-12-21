@@ -29,6 +29,12 @@
     ],
     "entries": [
         {
+            "source": "server/shared/mcp",
+            "target": "agent-hub/src/shared/mcp",
+            "include": ["catalog.mts", "dataServices.mts", "referenceServices.mts", "workServices.mts", "apps.mts", "guide.mts"],
+            "why": "The organisation library and server administrator picker use the same reviewed remote services and documentation."
+        },
+        {
             "source": "server/shared/automation",
             "target": "agent-hub/src/shared/automation",
             "include": ["parallelRead.mts", "workflowImports.mts"],

@@ -1,89 +1,23 @@
-import { useState, useMemo } from 'react';
-import type { ServerMcpCandidate } from '../api/queries/serverMcp';
+import { useState } from 'react';
+import { MCP_ICON_FILES } from './mcpIconFiles';
+import { cx } from '@/ui/cx';
 
-/**
- * mcpLogos.jsx — official logo resolution for MCP marketplace cards.
- *
- * Fully open-source and keyless — NO third-party logo SaaS (no Smithery,
- * no logo.dev/Brandfetch). Logos come from sources we don't depend on a
- * vendor for:
- *
- *   1. explicit catalog `logo` URL            (e.g. a bundled/self-hosted asset)
- *   2. a URL carried in `iconUrl`             (generic; future-proofing)
- *   3. `icon` when it already holds a URL     (persisted resolved logo)
- *   4. GitHub owner avatar from `repository`  (github.com/<org>.png — the
- *                                              org's own official logo, free)
- *   5. emoji `icon`                           (legacy/default)
- *   6. brand-coloured letter mark             (never fails)
- *
- * `<McpLogo server={...} />` walks the candidate list, stepping to the next
- * one whenever an <img> fails to load, so a dead URL silently degrades to
- * emoji/letter instead of leaving a blank card. Mirrors the fallback idea in
- * integrationLogos.jsx but is URL-image-first (MCP logos are remote, not
- * bundled SVGs).
- */
-
-const isUrl = (s: string | null | undefined): s is string => typeof s === 'string' && /^https?:\/\//i.test(s.trim());
-
-// Non-purple palette (project rule: never use violet/indigo).
-const LETTER_PALETTE = ['#f59e0b', '#3b82f6', '#10b981', '#ef4444', '#14b8a6', '#f97316', '#ec4899', '#06b6d4', '#64748b', '#eab308'];
-
-function letterColor(key: string | undefined) {
-    const s = String(key || '');
-    let h = 0;
-    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-    return LETTER_PALETTE[h % LETTER_PALETTE.length];
-}
-
-/**
- * Derive the GitHub owner avatar from a repo URL. The owner avatar is the
- * org's official logo for the large majority of MCP servers (they live in a
- * brand-owned GitHub org: stripe/, supabase/, getsentry/, …).
- */
-function githubAvatarFromRepo(repo: string | null | undefined) {
-    const m = /github\.com\/([^/#?]+)/i.exec(String(repo || ''));
-    if (!m) return null;
-    const owner = m[1].trim();
-    if (!owner || owner === 'sponsors' || owner === 'orgs') return null;
-    return `https://github.com/${owner}.png?size=80`;
-}
-
-/**
- * Ordered list of logo candidates for a server, best first. URL candidates
- * come before the emoji/letter terminals so stepping forward always moves
- * toward a safe fallback.
- */
 export interface McpLogoServer {
-    id?: string;
+    id?: string | null;
     name?: string;
     icon?: string | null;
-    logo?: string | null;
-    iconUrl?: string | null;
     repository?: string | null;
+    homepage?: string | null;
 }
 
-type LogoCandidate =
-    | { kind: 'url'; src: string }
-    | { kind: 'emoji'; value: string }
-    | { kind: 'letter'; char: string; color: string };
+const localUrl = (file: string) => `/mcp-icons/${file}`;
+const knownIcons = new Set(Array.from(MCP_ICON_FILES.values(), localUrl));
 
-function mcpLogoCandidates(server: McpLogoServer = {}) {
-    const out: LogoCandidate[] = [];
-    if (isUrl(server.logo)) out.push({ kind: 'url', src: server.logo });
-    if (isUrl(server.iconUrl)) out.push({ kind: 'url', src: server.iconUrl });
-    if (isUrl(server.icon)) out.push({ kind: 'url', src: server.icon });
-    const gh = githubAvatarFromRepo(server.repository);
-    if (gh) out.push({ kind: 'url', src: gh });
-    if (server.icon && !isUrl(server.icon)) out.push({ kind: 'emoji', value: server.icon });
-    const char = (String(server.name || '').trim().charAt(0) || '?').toUpperCase();
-    out.push({ kind: 'letter', char, color: letterColor(server.id || server.name) });
-    return out;
-}
-
-/** First resolvable logo URL for a server, or null — used to persist a logo at install. */
-export function bestLogoUrl(server: ServerMcpCandidate) {
-    const c = mcpLogoCandidates(server).find(x => x.kind === 'url');
-    return c ? c.src : null;
+/** Never make the viewer's browser fetch a registry- or server-supplied URL. */
+export function bestLogoUrl(server: McpLogoServer) {
+    const file = server.id && MCP_ICON_FILES.get(server.id);
+    if (file) return localUrl(file);
+    return server.icon && knownIcons.has(server.icon) ? server.icon : null;
 }
 
 interface McpLogoProps {
@@ -92,51 +26,25 @@ interface McpLogoProps {
     className?: string;
 }
 
-function McpLogo({ server, size = 32, className = '' }: McpLogoProps) {
-    const candidates = useMemo(() => mcpLogoCandidates(server), [server]);
-    const [idx, setIdx] = useState(0);
-
-    // Reset to the best candidate whenever the underlying server changes.
-    const [prevIdDeps, setPrevIdDeps] = useState([server?.id, server?.name, server?.icon, server?.logo, server?.iconUrl, server?.repository]);
-    if (prevIdDeps[0] !== server?.id || prevIdDeps[1] !== server?.name || prevIdDeps[2] !== server?.icon || prevIdDeps[3] !== server?.logo || prevIdDeps[4] !== server?.iconUrl || prevIdDeps[5] !== server?.repository) {
-        setPrevIdDeps([server?.id, server?.name, server?.icon, server?.logo, server?.iconUrl, server?.repository]);
-        setIdx(0);
-    }
-
-    const cand = candidates[Math.min(idx, candidates.length - 1)] || { kind: 'letter', char: '?', color: '#64748b' };
-
-    if (cand.kind === 'url') {
+export default function McpLogo({ server, size = 32, className }: McpLogoProps) {
+    const src = bestLogoUrl(server);
+    const [failed, setFailed] = useState<string>();
+    if (src && src !== failed) {
         return (
             <img
-                src={cand.src}
+                src={src}
                 width={size}
                 height={size}
                 loading="lazy"
                 referrerPolicy="no-referrer"
                 alt=""
-                className={className}
-                onError={() => setIdx(i => i + 1)}
-                style={{ borderRadius: 6, objectFit: 'contain', background: 'var(--bg-tertiary)', flexShrink: 0, display: 'block' }}
+                className={cx('block shrink-0 rounded object-contain', className)}
+                onError={() => setFailed(src)}
             />
         );
     }
 
-    if (cand.kind === 'emoji') {
-        return <span className={className} style={{ fontSize: Math.round(size * 0.72), lineHeight: 1, flexShrink: 0 }}>{cand.value}</span>;
-    }
-
-    return (
-        <span
-            className={className}
-            style={{
-                width: size, height: size, borderRadius: 6, background: cand.color, color: '#fff',
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: Math.round(size * 0.5), fontWeight: 700, flexShrink: 0,
-            }}
-        >
-            {cand.char}
-        </span>
-    );
+    const emoji = server.icon && /^\p{Extended_Pictographic}[\uFE0F]?$/u.test(server.icon) ? server.icon : null;
+    const letter = Array.from(server.name?.trim() || '?')[0].toLocaleUpperCase();
+    return <span className={cx('font-bold text-[var(--ui-text)]', className)}>{emoji || letter}</span>;
 }
-
-export default McpLogo;

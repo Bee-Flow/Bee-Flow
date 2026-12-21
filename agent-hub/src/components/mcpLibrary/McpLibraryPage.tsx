@@ -2,10 +2,12 @@ import { CloudOff, Lock, Plug, ShieldCheck, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useMcpLibraryQuery } from '../../api/queries/mcpLibrary';
 import type { CatalogEntry, InstalledServer, McpLibrary, ServerWideServer } from '../../api/queries/mcpLibrary';
-import { useTranslation } from '../../hooks/useTranslation';
+import { useTranslation, type TranslateFn } from '../../hooks/useTranslation';
 import InstallWizard from './InstallWizard';
 import { CatalogCard, CustomServerCard, InstalledCard, ServerWideCard } from './LibraryCards';
-import { categoryLabel, errorText, policyDescription, policyLabel } from './libraryText';
+import { catalogText, categoryLabel, errorText, policyDescription, policyLabel } from './libraryText';
+import { AppHelp } from './AppSupport';
+import SetupGuide from './SetupGuide';
 import ServerDrawer from './ServerDrawer';
 import ServerWideDrawer from './ServerWideDrawer';
 import ServerMcpPanel from './server/ServerMcpPanel';
@@ -13,7 +15,6 @@ import { useShellProps } from '@/authedApp/useShellProps';
 import { DASHED, SECTION_TITLE } from './ui';
 import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import { Button } from '@/ui/Button';
-import { EmptyState } from '@/ui/EmptyState';
 import { IconButton } from '@/ui/IconButton';
 import { SearchField } from '@/ui/fields';
 import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
@@ -71,7 +72,7 @@ export default function McpLibraryPage({ isServerAdmin: sessionServerAdmin = fal
                 <div className="flex-1 min-w-0">
                     <h2 className="m-0 text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)] text-[var(--ui-text)]">{t('mcp_library.title', 'MCP library')}</h2>
                     <p className={cx('m-0 mt-1 text-[var(--ui-text-muted)]', TEXT_MD)}>
-                        {t('mcp_library.intro', 'Give your agents new tools by connecting MCP servers. Servers run at their vendor, keys stay encrypted in Bee Flow, and you decide who uses what.')}
+                        {t('mcp_setup.library.intro', 'Connect the services your team uses. You choose which actions are available and who can use them.')}
                     </p>
                 </div>
             </header>}
@@ -113,6 +114,8 @@ function OrgLibrary({ query, onOpenPolicy }: { query: ReturnType<typeof useMcpLi
     const { t } = useTranslation();
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState<string>('all');
+    const [auth, setAuth] = useState<Filters['auth']>('all');
+    const [apps, setApps] = useState(false);
     const [wizard, setWizard] = useState<Wizard>(null);
     const [open, setOpen] = useState<Open>(null);
 
@@ -148,21 +151,16 @@ function OrgLibrary({ query, onOpenPolicy }: { query: ReturnType<typeof useMcpLi
         );
     }
 
-    const data: McpLibrary = query.data;
+    const data = query.data;
     const q = search.trim().toLowerCase();
-    const catalogById = new Map(data.catalog.map(e => [e.id, e]));
-    const installed = data.installed.filter(s => matches(q, s.name, s.host, s.description));
-    const serverWideInUse = data.serverWide.filter(s => s.access.mode !== 'nobody' && matches(q, s.name, s.description));
-    const serverWideIdle = data.serverWide.filter(s => s.access.mode === 'nobody' && matches(q, s.name, s.description));
-    const categories = [...new Set(data.catalog.map(e => e.category))];
-    const catalog = data.catalog.filter(e => (category === 'all' || e.category === category) && matches(q, e.name, e.description, e.host));
-    const policy = data.policy;
-
-    const lockedReason = (e: CatalogEntry): string | null => {
+    const { catalogById, installed, serverWideInUse, serverWideIdle, categories, catalog } = services(data, t, { q, category, auth, apps });
+    const { policy } = data;
+    function lockedReason(e: CatalogEntry): string | null {
         if (e.allowed) return null;
         if (policy.remote === 'off') return t('mcp_library.locked.off', 'Your server administrator has switched off adding MCP servers.');
+        if (e.signInAvailable === false) return t('mcp_setup.signin.unavailable', 'Ask your server administrator to set up a public HTTPS address for Bee Flow to enable sign-in.');
         return t('mcp_library.locked.self_hosted', 'Your own instances need your server administrator to allow custom addresses.');
-    };
+    }
 
     const openOrg = open?.kind === 'org' ? data.installed.find(s => s.id === open.id) || null : null;
     const openServer = open?.kind === 'server' ? data.serverWide.find(s => s.id === open.id) || null : null;
@@ -183,6 +181,7 @@ function OrgLibrary({ query, onOpenPolicy }: { query: ReturnType<typeof useMcpLi
                 )}
             </div>
 
+            {policy.remote !== 'off' && <SetupGuide topic="choose" choices={data.catalog} onPick={entry => setWizard({ entry })} />}
             <div className="flex items-center gap-1 @[56rem]/mcplib:w-96">
                 <SearchField
                     value={search}
@@ -199,11 +198,10 @@ function OrgLibrary({ query, onOpenPolicy }: { query: ReturnType<typeof useMcpLi
                     <span>{t('mcp_library.section.in_use', 'In your organisation')}</span>
                 </h3>
                 {nothingInUse ? (
-                    <EmptyState
-                        icon={Plug}
-                        title={t('mcp_library.empty_title', 'No MCP servers yet')}
-                        message={t('mcp_library.empty_desc', 'Add one below. It takes a minute: pick a server, paste a key if it needs one, choose its tools.')}
-                    />
+                    <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_MD)}>
+                        <span>{t('mcp_library.empty_title', 'No MCP servers yet')}</span>
+                        {policy.remote !== 'off' && <> · {t('mcp_setup.library.empty', 'Choose a service below. We will guide you through each step.')}</>}
+                    </p>
                 ) : (installed.length + serverWideInUse.length === 0 ? (
                     <NoMatch onClear={() => setSearch('')} />
                 ) : (
@@ -236,6 +234,15 @@ function OrgLibrary({ query, onOpenPolicy }: { query: ReturnType<typeof useMcpLi
                 <h3 id="mcplib-add" className={SECTION_TITLE}>
                     <span>{t('mcp_library.section.add', 'Add a server')}</span>
                 </h3>
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <FilterChip label={t('mcp_setup.filter.apps', 'MCP Apps')} selected={apps} onChange={() => setApps(!apps)} />
+                    <FilterChip label={t('mcp_setup.filter.no_key', 'Without a key')} selected={auth === 'none'} onChange={v => setAuth(v ? 'none' : 'all')} />
+                    <FilterChip label={t('mcp_setup.filter.signin', 'Sign in with an account')} selected={auth === 'account'} onChange={v => setAuth(v ? 'account' : 'all')} />
+                    <span aria-live="polite" className={cx('ml-auto tabular-nums text-[var(--ui-text-muted)]', TEXT_SM)}>
+                        {t('mcp_setup.filter.count', '{shown} of {total}', { shown: catalog.length, total: data.catalog.length })}
+                    </span>
+                </div>
+                {apps && <AppHelp richVisuals={data.richVisuals} />}
                 {categories.length > 1 && (
                     <div role="group" aria-label={t('mcp_library.categories', 'Categories')} className="flex flex-wrap gap-1">
                         <FilterChip label={t('mcp_library.category.all', 'All')} selected={category === 'all'} onChange={() => setCategory('all')} />
@@ -244,14 +251,14 @@ function OrgLibrary({ query, onOpenPolicy }: { query: ReturnType<typeof useMcpLi
                         ))}
                     </div>
                 )}
-                {catalog.length === 0 && (q || category !== 'all') ? (
-                    <NoMatch onClear={() => { setSearch(''); setCategory('all'); }} />
+                {catalog.length === 0 && (q || category !== 'all' || apps || auth !== 'all') ? (
+                    <NoMatch onClear={() => { setSearch(''); setCategory('all'); setApps(false); setAuth('all'); }} />
                 ) : (
                     <div className={GRID}>
                         {catalog.map(e => (
                             <CatalogCard key={e.id} entry={e} lockedReason={lockedReason(e)} onAdd={() => setWizard({ entry: e })} />
                         ))}
-                        {policy.allowsCustomUrls && <CustomServerCard onAdd={() => setWizard({ entry: null })} />}
+                        {policy.allowsCustomUrls && !apps && auth === 'all' && !q && category === 'all' && <CustomServerCard onAdd={() => setWizard({ entry: null })} />}
                     </div>
                 )}
                 {!policy.allowsCustomUrls && policy.remote !== 'off' && (
@@ -264,6 +271,7 @@ function OrgLibrary({ query, onOpenPolicy }: { query: ReturnType<typeof useMcpLi
             {wizard && (
                 <InstallWizard
                     entry={wizard.entry}
+                    richVisuals={data.richVisuals}
                     groups={data.groups}
                     onClose={() => setWizard(null)}
                     onOpenInstalled={(server) => { setWizard(null); setOpen({ kind: 'org', id: server.id }); }}
@@ -295,4 +303,32 @@ function NoMatch({ onClear }: { onClear: () => void }) {
             </Button>
         </p>
     );
+}
+
+interface Filters {
+    q: string;
+    category: string;
+    auth: 'all' | 'none' | 'account';
+    apps: boolean;
+}
+
+function viewRank(entry: CatalogEntry) {
+    if (entry.appSupport?.kind === 'linked') return 0;
+    if (entry.appSupport?.kind === 'documented') return 1;
+    return 2;
+}
+
+function services(data: McpLibrary, t: TranslateFn, { q, category, auth, apps }: Filters) {
+    const catalogById = new Map(data.catalog.map(e => [e.id, e]));
+    const installed = data.installed.filter(s => matches(q, s.name, s.host, s.description,
+        catalogText(t, s.catalogId, 'description', s.description), (s.hasAppResources || s.tools.some(tl => tl.hasApp)) ? 'MCP Apps' : undefined));
+    const serverWideInUse = data.serverWide.filter(s => s.access.mode !== 'nobody' && matches(q, s.name, s.description, s.hasApps ? 'MCP Apps' : undefined));
+    const serverWideIdle = data.serverWide.filter(s => s.access.mode === 'nobody' && matches(q, s.name, s.description, s.hasApps ? 'MCP Apps' : undefined));
+    const categories = [...new Set(data.catalog.map(e => e.category))];
+    const catalog = data.catalog.filter(e => (category === 'all' || e.category === category)
+        && (auth === 'all' || (auth === 'none' ? e.authStyle === 'none' : e.signIn)) && (!apps || e.appSupport)
+        && matches(q, e.name, e.description, e.host, categoryLabel(t, e.category), catalogText(t, e.id, 'description', e.description), e.appSupport ? 'MCP Apps' : undefined));
+    // Start with services for which the linked view itself has been checked.
+    if (apps) catalog.sort((a, b) => viewRank(a) - viewRank(b));
+    return { catalogById, installed, serverWideInUse, serverWideIdle, categories, catalog };
 }

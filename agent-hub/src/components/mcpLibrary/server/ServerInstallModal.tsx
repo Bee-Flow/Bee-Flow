@@ -9,7 +9,9 @@ import type { ServerMcpCandidate, ServerMcpInstall, ServerMcpServer } from '@/ap
 import { CATEGORIES, MCP_REGISTRY } from '@/config/mcpCatalog';
 import { useTranslation } from '@/hooks/useTranslation';
 import { bestLogoUrl } from '@/utils/mcpLogos';
-import { errorText } from '../libraryText';
+import { catalogText, categoryLabel, errorText } from '../libraryText';
+import { appEvidence } from '@/shared/mcp/apps.mts';
+import { AppHelp } from '../AppSupport';
 import { ALERT_ERROR, ALERT_WARNING } from '../ui';
 import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import CandidateRow from './CandidateRow';
@@ -36,6 +38,8 @@ export default function ServerInstallModal({ installed, onClose }: { installed: 
     const [search, setSearch] = useState('');
     const [debounced, setDebounced] = useState('');
     const [category, setCategory] = useState('all');
+    const [apps, setApps] = useState(false);
+    const [noKey, setNoKey] = useState(false);
     const [busyKey, setBusyKey] = useState<string | null>(null);
     const idPrefix = useId();
     const installedIds = useMemo(() => new Set(installed.map(s => s.id)), [installed]);
@@ -56,16 +60,18 @@ export default function ServerInstallModal({ installed, onClose }: { installed: 
 
     const library = useMemo(() => {
         const q = search.trim().toLowerCase();
-        return (MCP_REGISTRY as ServerMcpCandidate[]).filter(s => (category === 'all' || s.category === category)
-            && (!q || s.name.toLowerCase().includes(q) || (s.description || '').toLowerCase().includes(q)));
-    }, [search, category]);
+        return MCP_REGISTRY.filter(s => (category === 'all' || s.category === category)
+            && (!apps || appEvidence(s.id)) && (!noKey || !s.required_credentials?.length)
+            && (!q || s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q)
+                || catalogText(t, s.id, 'description', s.description).toLowerCase().includes(q)));
+    }, [search, category, t, apps, noKey]);
 
     const isInstalled = (c: ServerMcpCandidate) => installedIds.has(c.id || slugify(c.name)) || installedIds.has(slugify(c.name));
 
     const doInstall = async (c: ServerMcpCandidate, url?: string, trusted = true) => {
         const key = c.id || slugify(c.name);
         const local = c.transport !== 'http';
-        if (local && !trusted) {
+        if (local && !(trusted && c.bundled)) {
             const ok = await confirm({
                 title: t('mcp_library.server.run_confirm_title', 'Run this program on your server?'),
                 description: t('mcp_library.server.run_confirm_desc', 'Installing downloads and starts "{command}" on this Bee Flow server, with network access. Only install software you trust.', { command: [c.command, ...(c.args || [])].filter(Boolean).join(' ') }),
@@ -91,7 +97,7 @@ export default function ServerInstallModal({ installed, onClose }: { installed: 
             url: url ?? (c.url || null),
             category: c.category,
             description: c.description,
-            icon: (bestLogoUrl(c) as string | null) || c.icon || undefined,
+            icon: trusted ? bestLogoUrl(c) || undefined : undefined,
             required_credentials: c.required_credentials || [],
             source: c.source || (source === 'registry' ? 'registry' : 'manual'),
         };
@@ -138,13 +144,16 @@ export default function ServerInstallModal({ installed, onClose }: { installed: 
                 {source === 'library' && (
                     <>
                         <div role="group" aria-label={t('mcp_library.categories', 'Categories')} className="flex flex-wrap gap-1">
+                            <FilterChip label={t('mcp_setup.filter.apps', 'MCP Apps')} selected={apps} onChange={() => setApps(!apps)} />
+                            <FilterChip label={t('mcp_setup.filter.no_key', 'Without a key')} selected={noKey} onChange={() => setNoKey(!noKey)} />
                             {CATEGORIES.map((c: { id: string; label: string }) => (
-                                <FilterChip key={c.id} label={c.id === 'all' ? t('mcp_library.category.all', 'All') : c.label} selected={category === c.id} onChange={() => setCategory(c.id)} />
+                                <FilterChip key={c.id} label={c.id === 'all' ? t('mcp_library.category.all', 'All') : categoryLabel(t, c.id)} selected={category === c.id} onChange={() => setCategory(c.id)} />
                             ))}
                         </div>
+                        {apps && <AppHelp />}
                         <ul className={LIST}>
                             {library.map(c => (
-                                <CandidateRow key={c.id || c.name} candidate={c} installed={isInstalled(c)} busy={busyKey === (c.id || slugify(c.name))}
+                                <CandidateRow key={c.id || c.name} curated candidate={c} installed={isInstalled(c)} busy={busyKey === (c.id || slugify(c.name))}
                                     disabled={!!busyKey} onInstall={(cand, url) => doInstall(cand, url, true)} />
                             ))}
                         </ul>

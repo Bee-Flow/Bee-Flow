@@ -75,32 +75,28 @@ const { executeCreatePresentation, executeOfficeFile } = require('./documentFile
  */
 
 // ─── Custom Integrations (AI Integration Builder) ──────────────
-// Org-scoped cint_<slug>_<tool> calls go straight to the hardened runner
-// — org match, status, capability backstop, origin pin, SSRF re-check,
-// method gate and secret scrub all live there. First in the walk (order 0)
-// so no prefix collision can shadow it.
-// `unattended`: context.autoSend is the dispatch-side headless marker —
-// the automation runner sets it on LIVE automation runs and webpageApiRuntime
-// sets it on backend handler calls. The custom-integration runner refuses
-// unattended===true outright for now, and the capability backstop still
-// gates every call regardless of path.
-//
-// The task/cowork runner needs the two halves apart. It must auto-send
-// email (nobody is there to approve a draft — see the aiTaskRunner call
-// site), but flipping its custom-integration calls to unattended would
-// turn working automations into refusals, which is a policy change and not
-// this fix's business. So `unattended` can be set explicitly and only
-// falls back to autoSend when it wasn't.
+// The runner enforces organisation, access, endpoint and method checks.
+// Use autoSend only as a fallback. The task runner sets it for email
+// even when custom integrations still have an explicit unattended flag.
 /**
  * @param {string} toolName
   * @param {ToolArgs} toolArgs
  * @param {ToolCtx} context
  */
 async function executeCustomIntegration(toolName, toolArgs, context) {
-    return await require('./customIntegrationRunner').executeCustomIntegrationTool(toolName, toolArgs, {
+    /** @type {import('../core/conversation/a2uiTool.mts').A2uiShown[]} */
+    const views = [];
+    const result = await require('./customIntegrationRunner').executeCustomIntegrationTool(toolName, toolArgs, {
         userId: context.userId,
         unattended: context.unattended !== undefined ? !!context.unattended : !!context.autoSend,
+        ...(context.a2ui?.enabled ? { view: { a2ui: context.a2ui, onA2ui: shown => views.push(shown) } } : {}),
     });
+    const shown = views[0];
+    if (!shown || 'error' in result) return result;
+    return {
+        ...result, _action: 'a2ui', _messages: shown.messages, surfaceIds: shown.surfaceIds,
+        ...(shown.retired?.length ? { retired: shown.retired } : {}),
+    };
 }
 
 // ─── n8n workflow tools ────────────────────────────────────────

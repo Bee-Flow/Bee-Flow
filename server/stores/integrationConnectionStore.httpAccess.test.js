@@ -168,3 +168,33 @@ test('an empty org funnels through the sentinel', async () => {
     const list = await store.listAccessibleConnections({ userId: 'u1', orgId: '', provider: 'http' });
     assert.deepStrictEqual(list.map(c => c.access), ['lent']);
 });
+
+// The same table holds personal MCP sign-ins. Exercise the row lock,
+// binding checks and encrypted write against PostgreSQL as well.
+test('a personal MCP account renews only on its active row and only under its original binding', async () => {
+    const endpoint = 'https://mcp.notion.com/mcp';
+    const catalogId = 'notion_cloud';
+    const binding = { id: C1, ownerUserId: 'owner1', orgId: 'orgA', provider: 'custom:installation', catalogId, endpoint };
+    const original = {
+        token: 'test-access-one', refresh: 'test-refresh-one', expiresAt: 1234, resource: endpoint,
+        clientId: 'https://app.example.org/client.json', issuer: 'https://mcp.notion.com',
+    };
+    await connection({ kind: 'mcp', provider: binding.provider });
+    await store.updateConnectionSecret(C1, { login: original }, { mcpAccount: catalogId, boundEndpoint: endpoint });
+    const updated = { ...original, token: 'test-access-two', refresh: 'test-refresh-two', expiresAt: 2345 };
+    const got = await store.renewMcpAccount(binding, async stored => {
+        assert.deepStrictEqual(stored, original);
+        return updated;
+    });
+    assert.deepStrictEqual(got, updated);
+    assert.deepStrictEqual((await store.getConnectionWithSecret(C1))?.secret, { login: updated });
+    const rows = await pg.query('SELECT secret, secret_meta FROM integration_connections WHERE id = $1', [C1]);
+    assert.doesNotMatch(JSON.stringify(rows.rows), /test-access|test-refresh/);
+    await assert.rejects(store.renewMcpAccount(binding, async () => { throw new Error('denied'); }), /denied/);
+    assert.deepStrictEqual((await store.getConnectionWithSecret(C1))?.secret, { login: updated });
+    for (const change of [{ ownerUserId: 'other' }, { orgId: 'other' }, { provider: 'other' }, { catalogId: 'other' }, { endpoint: endpoint + '/else' }]) {
+        await assert.rejects(store.renewMcpAccount({ ...binding, ...change }, async () => updated), /no longer available/);
+    }
+    await pg.query('DELETE FROM integration_connections WHERE id = $1', [C1]);
+    await assert.rejects(store.renewMcpAccount(binding, async () => updated), /no longer available/);
+});

@@ -12,6 +12,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, apiClient } from '../client';
 import { useAdminOrgScope, withOrgIdParam } from '../adminOrgScope';
+import type { GuideRequest, GuideReply } from '@/shared/mcp/guide.mts';
 
 // ── Types ───────────────────────────────────────────────────────────
 
@@ -21,6 +22,8 @@ type CredentialMode = 'shared' | 'personal' | 'none';
 export type AccessMode = 'everyone' | 'groups' | 'nobody';
 
 export interface McpTool {
+    hasApp?: boolean;
+    title?: string;
     name: string;
     description: string;
     /** The server's own hint: true = only reads, false = may change data, null = it does not say. */
@@ -42,6 +45,9 @@ interface CatalogCredential {
 }
 
 export interface CatalogEntry {
+    signIn?: boolean;
+    signInAvailable?: boolean;
+    appSupport?: import('@/shared/mcp/apps.mts').AppEvidence | null;
     id: string;
     name: string;
     description: string;
@@ -61,6 +67,8 @@ export interface CatalogEntry {
 }
 
 export interface InstalledServer {
+    signIn?: boolean;
+    hasAppResources?: boolean;
     id: string;
     name: string;
     description: string;
@@ -92,7 +100,8 @@ export interface ServerWideServer {
     /** 'server' = runs on this Bee Flow server; 'remote' = at the vendor. */
     runsOn: 'server' | 'remote';
     status: string;
-    tools: Array<{ name: string; description: string }>;
+    tools: Array<{ name: string; description: string; hasApp?: boolean }>;
+    hasApps?: boolean;
     toolCount: number;
     credentials: string[];
     /** Inside the org's plan / the server admin's access menu. */
@@ -107,6 +116,7 @@ interface LibraryPolicy {
 }
 
 export interface McpLibrary {
+    richVisuals?: boolean;
     policy: LibraryPolicy;
     isServerAdmin: boolean;
     catalog: CatalogEntry[];
@@ -116,6 +126,7 @@ export interface McpLibrary {
 }
 
 export interface ProbeInput {
+    flowId?: string;
     catalogId?: string;
     url?: string;
     auth?: { style: AuthStyle; header?: string };
@@ -123,12 +134,15 @@ export interface ProbeInput {
 }
 
 export interface ProbeResult {
+    review?: string;
+    hasAppResources?: boolean;
     url: string;
     tools: McpTool[];
     warnings: string[];
 }
 
 export interface InstallInput extends ProbeInput {
+    review?: string;
     name?: string;
     credentialMode?: 'shared' | 'personal';
     tools?: string[];
@@ -142,11 +156,20 @@ export interface UpdateInput {
     credentialMode?: 'personal';
 }
 
-export interface MemberServer {
+export interface AvailableService {
+    hasApps?: boolean;
+    appActions?: string[];
+    richVisuals?: boolean;
+    docsUrl?: string | null;
     id: string;
     name: string;
     description: string;
     catalogId: string | null;
+}
+
+export interface MemberServer extends AvailableService {
+    signIn?: boolean;
+    signInAvailable?: boolean;
     host: string | null;
     credential: { label: string; help: string | null; helpUrl: string | null };
     sharedKey: boolean;
@@ -184,7 +207,7 @@ function toLibraryError(e: unknown, fallback: string): McpLibraryError {
     return new McpLibraryError(fallback, null, null);
 }
 
-async function call<T>(fn: () => Promise<T | null>, fallback: string): Promise<T> {
+export async function libraryRequest<T>(fn: () => Promise<T | null>, fallback: string): Promise<T> {
     let out: T | null;
     try {
         out = await fn();
@@ -206,6 +229,22 @@ export const mcpLibraryKeys = {
 };
 
 const NO_RETRY = { retry: false as const };
+// Remove secrets and questions as soon as the observer resets or unmounts.
+// Never queue a check or install for automatic replay on reconnect.
+export const sensitiveMcpRequest = { ...NO_RETRY, gcTime: 0, networkMode: 'always' as const };
+
+export function useMcpGuide(memberServerId?: string) {
+    const orgId = useAdminOrgScope();
+    return useMutation<GuideReply, McpLibraryError, GuideRequest>({
+        ...sensitiveMcpRequest,
+        mutationFn: input => {
+            const route = memberServerId
+                ? `/api/mcp-library/me/${encodeURIComponent(memberServerId)}/guide`
+                : withOrgIdParam('/api/mcp-library/org/guide', orgId);
+            return libraryRequest(() => apiClient.post<GuideReply>(route, input, NO_RETRY), 'Setup help is unavailable.');
+        },
+    });
+}
 
 // ── Organisation library ────────────────────────────────────────────
 // Every /org route acts on the organisation an AdminOrgScopeProvider names
@@ -215,7 +254,7 @@ export function useMcpLibraryQuery({ enabled = true }: { enabled?: boolean } = {
     const orgId = useAdminOrgScope();
     return useQuery<McpLibrary, McpLibraryError>({
         queryKey: mcpLibraryKeys.org(orgId),
-        queryFn: ({ signal }) => call(() => apiClient.get<McpLibrary>(withOrgIdParam('/api/mcp-library/org', orgId), { signal }), 'The MCP library could not be loaded.'),
+        queryFn: ({ signal }) => libraryRequest(() => apiClient.get<McpLibrary>(withOrgIdParam('/api/mcp-library/org', orgId), { signal }), 'The MCP library could not be loaded.'),
         enabled,
         // A 403 (no licence, not an admin) will not fix itself on retry.
         retry: (count, err) => !(err?.status && err.status < 500) && count < 2,
@@ -225,7 +264,8 @@ export function useMcpLibraryQuery({ enabled = true }: { enabled?: boolean } = {
 export function useProbeMcpServer() {
     const orgId = useAdminOrgScope();
     return useMutation<ProbeResult, McpLibraryError, ProbeInput>({
-        mutationFn: (input) => call(() => apiClient.post<ProbeResult>(withOrgIdParam('/api/mcp-library/org/probe', orgId), input, NO_RETRY), 'The server could not be checked.'),
+        ...sensitiveMcpRequest,
+        mutationFn: (input) => libraryRequest(() => apiClient.post<ProbeResult>(withOrgIdParam('/api/mcp-library/org/probe', orgId), input, NO_RETRY), 'The server could not be checked.'),
     });
 }
 
@@ -233,8 +273,9 @@ export function useInstallMcpServer() {
     const orgId = useAdminOrgScope();
     const qc = useQueryClient();
     return useMutation<InstalledServer, McpLibraryError, InstallInput>({
+        ...sensitiveMcpRequest,
         mutationFn: async (input) => {
-            const res = await call(() => apiClient.post<{ server: InstalledServer }>(withOrgIdParam('/api/mcp-library/org/servers', orgId), input, NO_RETRY), 'The server could not be installed.');
+            const res = await libraryRequest(() => apiClient.post<{ server: InstalledServer }>(withOrgIdParam('/api/mcp-library/org/servers', orgId), input, NO_RETRY), 'The server could not be installed.');
             return res.server;
         },
         onSuccess: () => qc.invalidateQueries({ queryKey: mcpLibraryKeys.all }),
@@ -246,7 +287,7 @@ export function useUpdateMcpServer() {
     const qc = useQueryClient();
     return useMutation<InstalledServer, McpLibraryError, { id: string; patch: UpdateInput }>({
         mutationFn: async ({ id, patch }) => {
-            const res = await call(() => apiClient.patch<{ server: InstalledServer }>(withOrgIdParam(`/api/mcp-library/org/servers/${encodeURIComponent(id)}`, orgId), patch, NO_RETRY), 'The change could not be saved.');
+            const res = await libraryRequest(() => apiClient.patch<{ server: InstalledServer }>(withOrgIdParam(`/api/mcp-library/org/servers/${encodeURIComponent(id)}`, orgId), patch, NO_RETRY), 'The change could not be saved.');
             return res.server;
         },
         onSuccess: () => qc.invalidateQueries({ queryKey: mcpLibraryKeys.all }),
@@ -256,8 +297,8 @@ export function useUpdateMcpServer() {
 export function useRefreshMcpServer() {
     const orgId = useAdminOrgScope();
     const qc = useQueryClient();
-    return useMutation<{ server: InstalledServer; newTools: string[] }, McpLibraryError, string>({
-        mutationFn: (id) => call(() => apiClient.post<{ server: InstalledServer; newTools: string[] }>(withOrgIdParam(`/api/mcp-library/org/servers/${encodeURIComponent(id)}/refresh`, orgId), {}, NO_RETRY), 'The tools could not be checked.'),
+    return useMutation<{ server: InstalledServer; changedTools?: string[]; newTools: string[] }, McpLibraryError, string>({
+        mutationFn: (id) => libraryRequest(() => apiClient.post<{ server: InstalledServer; changedTools?: string[]; newTools: string[] }>(withOrgIdParam(`/api/mcp-library/org/servers/${encodeURIComponent(id)}/refresh`, orgId), {}, NO_RETRY), 'The tools could not be checked.'),
         onSuccess: () => qc.invalidateQueries({ queryKey: mcpLibraryKeys.all }),
     });
 }
@@ -266,7 +307,8 @@ export function useSetSharedMcpKey() {
     const orgId = useAdminOrgScope();
     const qc = useQueryClient();
     return useMutation<{ ok: boolean }, McpLibraryError, { id: string; value: string }>({
-        mutationFn: ({ id, value }) => call(() => apiClient.put<{ ok: boolean }>(withOrgIdParam(`/api/mcp-library/org/servers/${encodeURIComponent(id)}/credential`, orgId), { value }, NO_RETRY), 'The key could not be saved.'),
+        ...sensitiveMcpRequest,
+        mutationFn: ({ id, value }) => libraryRequest(() => apiClient.put<{ ok: boolean }>(withOrgIdParam(`/api/mcp-library/org/servers/${encodeURIComponent(id)}/credential`, orgId), { value }, NO_RETRY), 'The key could not be saved.'),
         onSuccess: () => qc.invalidateQueries({ queryKey: mcpLibraryKeys.all }),
     });
 }
@@ -275,7 +317,7 @@ export function useUninstallMcpServer() {
     const orgId = useAdminOrgScope();
     const qc = useQueryClient();
     return useMutation<{ removed: boolean }, McpLibraryError, string>({
-        mutationFn: (id) => call(() => apiClient.delete<{ removed: boolean }>(withOrgIdParam(`/api/mcp-library/org/servers/${encodeURIComponent(id)}`, orgId), NO_RETRY), 'The server could not be removed.'),
+        mutationFn: (id) => libraryRequest(() => apiClient.delete<{ removed: boolean }>(withOrgIdParam(`/api/mcp-library/org/servers/${encodeURIComponent(id)}`, orgId), NO_RETRY), 'The server could not be removed.'),
         onSuccess: () => qc.invalidateQueries({ queryKey: mcpLibraryKeys.all }),
     });
 }
@@ -284,7 +326,7 @@ export function useSetServerWideAccess() {
     const orgId = useAdminOrgScope();
     const qc = useQueryClient();
     return useMutation<{ access: McpAccess }, McpLibraryError, { serverId: string; access: { mode: AccessMode; groupIds?: string[] } }>({
-        mutationFn: ({ serverId, access }) => call(() => apiClient.put<{ access: McpAccess }>(withOrgIdParam(`/api/mcp-library/org/server-wide/${encodeURIComponent(serverId)}`, orgId), { access }, NO_RETRY), 'The change could not be saved.'),
+        mutationFn: ({ serverId, access }) => libraryRequest(() => apiClient.put<{ access: McpAccess }>(withOrgIdParam(`/api/mcp-library/org/server-wide/${encodeURIComponent(serverId)}`, orgId), { access }, NO_RETRY), 'The change could not be saved.'),
         onSuccess: () => qc.invalidateQueries({ queryKey: mcpLibraryKeys.all }),
     });
 }
@@ -292,12 +334,12 @@ export function useSetServerWideAccess() {
 // ── Members' own keys ───────────────────────────────────────────────
 
 export function useMyMcpServersQuery() {
-    return useQuery<MemberServer[], McpLibraryError>({
+    return useQuery<Array<MemberServer | AvailableService>, McpLibraryError>({
         queryKey: mcpLibraryKeys.me(),
         queryFn: async ({ signal }) => {
             try {
-                const res = await apiClient.get<{ servers: MemberServer[] }>('/api/mcp-library/me', { signal });
-                return res?.servers ?? [];
+                const res = await apiClient.get<{ servers: MemberServer[]; available?: AvailableService[] }>('/api/mcp-library/me', { signal });
+                return [...(res?.servers ?? []), ...(res?.available ?? [])];
             } catch (e) {
                 // Not signed in to an org, or the route is not there on an
                 // older server: nothing to connect, which is not an error here.
@@ -310,8 +352,9 @@ export function useMyMcpServersQuery() {
 
 export function useSaveMyMcpKey() {
     const qc = useQueryClient();
-    return useMutation<{ connected: boolean }, McpLibraryError, { id: string; value: string }>({
-        mutationFn: ({ id, value }) => call(() => apiClient.put<{ connected: boolean }>(`/api/mcp-library/me/${encodeURIComponent(id)}/credential`, { value }, NO_RETRY), 'Your key could not be saved.'),
+    return useMutation<{ connected: boolean }, McpLibraryError, { id: string } & ({ value: string } | { flowId: string })>({
+        ...sensitiveMcpRequest,
+        mutationFn: ({ id, ...body }) => libraryRequest(() => apiClient.put<{ connected: boolean }>(`/api/mcp-library/me/${encodeURIComponent(id)}/credential`, body, NO_RETRY), 'Your connection could not be saved.'),
         onSuccess: () => qc.invalidateQueries({ queryKey: mcpLibraryKeys.me() }),
     });
 }
@@ -319,7 +362,7 @@ export function useSaveMyMcpKey() {
 export function useDeleteMyMcpKey() {
     const qc = useQueryClient();
     return useMutation<{ connected: boolean }, McpLibraryError, string>({
-        mutationFn: (id) => call(() => apiClient.delete<{ connected: boolean }>(`/api/mcp-library/me/${encodeURIComponent(id)}/credential`, NO_RETRY), 'Your key could not be removed.'),
+        mutationFn: (id) => libraryRequest(() => apiClient.delete<{ connected: boolean }>(`/api/mcp-library/me/${encodeURIComponent(id)}/credential`, NO_RETRY), 'Your key could not be removed.'),
         onSuccess: () => qc.invalidateQueries({ queryKey: mcpLibraryKeys.me() }),
     });
 }
@@ -335,7 +378,7 @@ export interface PolicyPayload {
 export function useMcpPolicyQuery({ enabled = true }: { enabled?: boolean } = {}) {
     return useQuery<PolicyPayload, McpLibraryError>({
         queryKey: mcpLibraryKeys.policy(),
-        queryFn: ({ signal }) => call(() => apiClient.get<PolicyPayload>('/api/mcp-library/policy', { signal }), 'The server policy could not be loaded.'),
+        queryFn: ({ signal }) => libraryRequest(() => apiClient.get<PolicyPayload>('/api/mcp-library/policy', { signal }), 'The server policy could not be loaded.'),
         enabled,
     });
 }
@@ -343,7 +386,7 @@ export function useMcpPolicyQuery({ enabled = true }: { enabled?: boolean } = {}
 export function useSaveMcpPolicy() {
     const qc = useQueryClient();
     return useMutation<{ policy: OrgMcpPolicy }, McpLibraryError, OrgMcpPolicy>({
-        mutationFn: (policy) => call(() => apiClient.put<{ policy: OrgMcpPolicy }>('/api/mcp-library/policy', policy, NO_RETRY), 'The policy could not be saved.'),
+        mutationFn: (policy) => libraryRequest(() => apiClient.put<{ policy: OrgMcpPolicy }>('/api/mcp-library/policy', policy, NO_RETRY), 'The policy could not be saved.'),
         onSuccess: () => qc.invalidateQueries({ queryKey: mcpLibraryKeys.all }),
     });
 }

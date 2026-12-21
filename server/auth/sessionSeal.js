@@ -30,7 +30,7 @@ const SALT = 'beeflow-session-seal-v1';
 const TAG_BYTES = 16;
 
 /** The session fields that are sealed. `mfaPending` is an object: sealed whole. */
-const SEALED_FIELDS = Object.freeze(['encryptionKey', 'accessToken', 'refreshToken', 'mfaPending']);
+const SEALED_FIELDS = Object.freeze(['encryptionKey', 'accessToken', 'refreshToken', 'mfaPending', 'mcpSignIn']);
 
 /**
  * @typedef {{

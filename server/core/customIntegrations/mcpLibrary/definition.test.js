@@ -140,7 +140,7 @@ describe('resolveTarget — custom endpoints', () => {
     });
 
     it('a header the transport owns is refused before anything connects', () => {
-        for (const header of ['Host', 'Cookie', 'Content-Length', 'Transfer-Encoding', 'Proxy-Authorization', 'X-Forwarded-For']) {
+        for (const header of ['Host', 'Cookie', 'Content-Length', 'Transfer-Encoding', 'Proxy-Authorization', 'X-Forwarded-For', 'Mcp-Session-Id', 'mcp-method', 'Accept', 'Content-Type', 'Origin']) {
             assert.throws(
                 () => def.resolveTarget({ url: 'https://mcp.example.com/mcp', auth: { style: 'header', header } }),
                 httpError(400, 'invalid_header'),
@@ -164,8 +164,8 @@ describe('buildDefinition', () => {
             credentials: [{ key: 'token', label: 'Personal access token' }],
             toolAllowList: ['search'],
             discoveredTools: [
-                { name: 'search', description: 'Search things.', readOnly: true, destructive: null },
-                { name: 'create_item', description: 'Create a thing.', readOnly: null, destructive: false },
+                { name: 'search', description: 'Search things.', readOnly: true, destructive: null, revision: def.slimTools(SAMPLE_TOOLS)[0].revision },
+                { name: 'create_item', description: 'Create a thing.', readOnly: null, destructive: false, revision: def.slimTools(SAMPLE_TOOLS)[1].revision },
             ],
         });
     });
@@ -226,9 +226,10 @@ describe('slimTools', () => {
         assert.strictEqual(t.description.length, 400);
     });
 
-    it('keeps no schema, only name, description and the two hints', () => {
+    it('keeps a revision so input changes can be detected without storing the schema', () => {
         const [t] = def.slimTools([{ name: 'a', description: 'd', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true, destructiveHint: true, idempotentHint: true } }]);
-        assert.deepStrictEqual(t, { name: 'a', description: 'd', readOnly: true, destructive: true });
+        assert.match(t.revision, /^[a-f0-9]{64}$/);
+        assert.deepStrictEqual(t, { name: 'a', description: 'd', readOnly: true, destructive: true, revision: t.revision });
     });
 
     it('defuses {{ and }}', () => {
