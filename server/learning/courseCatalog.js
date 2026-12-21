@@ -67,12 +67,12 @@ function gatePasses(gate, perms, hasFeature) {
 // { [courseId]: string[] } of the lessons this user can actually access — the
 // `visibleByCourse` shape completion.js consumes. Matches the client's
 // courseLessons(course, user, hasFeature) filtering.
-function buildVisibleByCourse(perms, hasFeature) {
+function buildVisibleByCourse(perms, hasFeature, shield = true) {
     /** @type {Record<string, string[]>} */
     const visible = {};
     for (const course of COURSES) {
         visible[course.id] = (course.lessonIds || [])
-            .filter((id) => gatePasses(LESSON_GATES[id], perms, hasFeature));
+            .filter((id) => (shield || !shieldLesson(id)) && gatePasses(LESSON_GATES[id], perms, hasFeature));
     }
     return visible;
 }
@@ -100,7 +100,30 @@ const CATALOG = {
     practiceLessonIds: PRACTICE_LESSON_IDS,
 };
 
+function shieldLesson(id) {
+    return id.startsWith('shield-') || id === 'automation-shield-step';
+}
+
+// Product availability is independent of permission to manage it. Keep
+// course identifiers stable so historical progress survives a policy change.
+function productCatalog(shield, compliance) {
+    if (shield && compliance) return CATALOG;
+    const visible = (id) => {
+        if (!shield && shieldLesson(id)) return false;
+        const feature = LESSON_GATES[id]?.feature;
+        return compliance || !(Array.isArray(feature) ? feature : [feature]).includes('compliance_hub_gdpr');
+    };
+    return {
+        ...CATALOG,
+        courses: COURSES.map(c => ({ ...c, lessonIds: c.lessonIds.filter(visible) })).filter(c => c.lessonIds.length),
+        lessonIds: LESSON_IDS.filter(visible),
+        lessonGates: Object.fromEntries(Object.entries(LESSON_GATES).filter(([id]) => visible(id))),
+        practiceLessonIds: PRACTICE_LESSON_IDS.filter(visible),
+    };
+}
+
 module.exports = {
+    productCatalog,
     TRACKS, COURSES, CERTIFICATES, CATALOG,
     LESSON_GATES, LESSON_IDS, EXERCISE_LESSONS,
     gatePasses, buildVisibleByCourse,

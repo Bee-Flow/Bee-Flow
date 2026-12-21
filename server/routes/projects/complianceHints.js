@@ -75,11 +75,12 @@ function makeComplianceHintsRouter(deps = {}) {
         const project = await getProject(req.params.id);
         if (!project) throw new HttpError(404, 'not_found', 'Not found');
         const orgId = project.organizationId ? String(project.organizationId) : NO_ORG_ORG_ID;
+        const active = await activeRegulations(orgId);
+        if (!active.size) return [];
         const store = complianceStore();
         const settings = await store.getSettings(orgId);
         if (settings && settings.project_owner_hints_enabled === false) return [];
-        const [active, rows, states] = await Promise.all([
-            activeRegulations(orgId),
+        const [rows, states] = await Promise.all([
             store.getLatestForChecks(orgId, hints.HINT_CHECK_IDS),
             store.listFindingStates(orgId).catch((e) => fallback('routes/projects/complianceHints:currentCandidates', e, [])),
         ]);

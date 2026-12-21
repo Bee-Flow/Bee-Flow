@@ -337,3 +337,30 @@ test('limit is clamped to 0…50 and defaults to 5', async () => {
     assert.equal((await attention.build('o', { now: NOW, deps: d, limit: -3 })).items.length, 0);
     assert.equal((await attention.build('o', { now: NOW, deps: d, limit: 'abc' })).items.length, 5);
 });
+
+test('badge skips disabled registers and reuses loaded latest results and settings', async () => {
+    const unused = () => { throw new Error('unnecessary read'); };
+    const out = await attention.build('o', {
+        now: NOW, limit: 0, countOnly: true, settings: {},
+        latest: [{ check_id: 'GDPR-Art32-dlp-enabled', status: 'fail', details: 'DLP off', run_at: at(NOW) }],
+        deps: deps({
+            frameworkPolicy: { activeRegulations: async () => new Set(['GDPR']) },
+            complianceStore: { getLatestPerCheck: unused, getSettings: unused },
+            soaStore: { getStats: unused }, obligationStore: { listObligations: unused },
+            aiActAssessmentStore: { listForOrg: unused },
+        }),
+    });
+    assert.equal(out.complete, true);
+    assert.equal(out.total, 1);
+    assert.deepEqual(out.items, []);
+    assert.deepEqual(out.tail, []);
+});
+
+test('unknown framework visibility leaves the attention list incomplete and empty', async () => {
+    const out = await attention.build('o', { deps: deps({
+        frameworkPolicy: { activeRegulations: async () => { throw new Error('unavailable'); } },
+        soaStore: { getStats: async () => ({ todo: 4 }) },
+    }) });
+    assert.equal(out.complete, false);
+    assert.equal(out.total, 0);
+});

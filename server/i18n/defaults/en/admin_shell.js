@@ -17,6 +17,8 @@ module.exports = {
     "admin_shell.page_usage_desc": "How the organisation uses AI, what it costs, and the problems members reported.",
     "admin_shell.page_chat_models": "Chat & models",
     "admin_shell.page_chat_models_desc": "The models members may use, how long conversations are handled, and what the AI remembers.",
+    "admin_shell.privacy_compliance": "Privacy & Compliance",
+    "admin_shell.privacy_compliance_desc": "Review compliance findings and manage how sensitive data is protected.",
     "admin_shell.page_security_desc": "How members sign in, and how the organisation's data is encrypted.",
     "admin_shell.page_integrations": "Integrations",
     "admin_shell.page_integrations_desc": "Which integrations the organisation has, the folders people may see, and answers reused by automations.",

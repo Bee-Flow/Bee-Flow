@@ -18,7 +18,7 @@ const registry = require('../../compliance/registry');
 const { orgScope } = require('../../auth/orgScope');
 const { deploymentMode } = require('../../license');
 const { HttpError } = require('../../core/http/errors');
-const { fallback } = require('../../utils/bestEffort');
+const { fallback, bestEffort } = require('../../utils/bestEffort');
 
 // The HOME org, read through auth/orgScope.js. 'default' is the single-tenant
 // install's org key, not an error signal — see resolveOrgIdStrict for the
@@ -111,6 +111,17 @@ function checksByFrameworkRef(code = 'ISO27001') {
 // Old name kept as an alias — the SoA and audit-pack routers still import it.
 function _isoChecksByControl() { return checksByFrameworkRef('ISO27001'); }
 
+// Never broaden a viewer's scope if the framework policy cannot be read.
+/** @param {string} orgId */
+async function readActiveRegulations(orgId, opts = {}) {
+    try {
+        return await require('../../compliance/frameworkPolicy').activeRegulations(orgId, opts);
+    } catch (e) {
+        bestEffort('compliance:frameworkPolicy', e);
+        throw new HttpError(503, 'framework_policy_unavailable', 'Framework policy unavailable');
+    }
+}
+
 // Result rows whose check's HOME regulation is active for the org. A disabled
 // framework's rows never surface (they are not run or persisted either — rows
 // from before a disable are hidden the same way). Regulations the policy does
@@ -119,15 +130,14 @@ function _isoChecksByControl() { return checksByFrameworkRef('ISO27001'); }
  * @param {string} orgId
  */
 async function activeResultsFilter(orgId, opts = {}) {
-    const frameworkPolicy = require('../../compliance/frameworkPolicy');
-    const active = await frameworkPolicy.activeRegulations(orgId, opts);
-    return (row) => {
+    const active = await readActiveRegulations(orgId, opts);
+    return Object.assign((row) => {
         if (!row) return false;
         const check = registry.get(row.check_id);
         const reg = check?.regulation || row.regulation || null;
         if (!reg) return true;
         return active.has(reg);
-    };
+    }, { active });
 }
 
 // Clause 4–10 conformity pack — the Stage-1 deliverable. Collects what the
@@ -284,7 +294,7 @@ module.exports = {
     REGULATION_KEY,
     computeVerificationSummary,
     checksByFrameworkRef,
-    activeResultsFilter,
+    activeResultsFilter, readActiveRegulations,
     _isoChecksByControl,
     _buildClauseConformity,
     _recordSoaEvidence,

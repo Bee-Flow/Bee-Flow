@@ -12,80 +12,17 @@
  *     (one `not_applicable {retired:true}` row, worded by `retiredDetails`).
  *     Such a check may return `{ subjects, complete: false }` for a run that
  *     hit its own limit; that run retires nothing. See _asListing.
- *   - OPTIONAL: `listCoverage(orgId) -> { kind, label, total, examined,
- *     unexamined: [{ id, label }], link, examined_as, next_step }` — see
- *     COVERAGE below. `examined_as` and `next_step` let the check supply the
- *     words for its own domain ("recorded in the processing register"), since
- *     the runner has no business knowing what a Studio table is.
- *   - Every result row is paired with an immutable evidence record
- *     (compliance_evidence) containing a SHA-256 hash of the payload. This is
- *     what makes the system defensible under GDPR Art. 5(2) accountability.
+ *   - An optional listCoverage() reports what was and was not examined.
+ *     coverage.js defines that contract and the score snapshot summary.
  *
- * Frameworks are a growing, per-org set (frameworks.js + frameworkPolicy.js).
- * A check RUNS only when its home regulation is active for the org — enabled
- * and licensed. A disabled or locked framework's checks are neither evaluated
- * nor persisted (PLAN.md §1.4): no `not_applicable` filler rows, no evidence,
- * no score. Rows of a framework that was later disabled stay in history and
- * are filtered at read time.
- *
- * One hanging evaluate() would block the whole org sweep (and every org
- * after it — the scheduler runs orgs sequentially). Every evaluate() races
- * a wall clock: past CHECK_TIMEOUT_MS the check is recorded as `fail` with the
- * timeout in its details, and the sweep moves on. listSubjects() and
- * listCoverage() race the same clock: a listing that times out is an
- * incomplete list, which retires nothing.
- *
- * COVERAGE — why a score is never allowed to stand alone (2026-09-21).
- *
- * The score is computed from the rows a sweep produced, and a per-source check
- * only produces rows for the subjects it can see. `GDPR-Art30-datatable-
- * registrations` sees the Studio tables someone recorded a legal basis or a
- * retention period for; a table nobody ever touched is not a subject, so it
- * produced no row, so it was in no denominator. When an organisation had
- * registered NOTHING the check wrote a single `not_applicable` filler, which
- * computeScore excludes outright, and the Compliance Center showed that
- * organisation the score of the checks that happened to run — often 100. The
- * arithmetic ran backwards: the less of a workspace anyone had ever looked at,
- * the greener its dashboard, and the greenest dashboard of all belonged to the
- * organisation with the most personal data sitting outside every record. A
- * compliance product saying "you are fine" about data it never opened is the
- * worst thing this code can do, so it is now structurally prevented.
- *
- * A check that can enumerate its own population says so with `listCoverage()`.
- * The runner then writes ONE extra row per such check, `scope_type` 'coverage'
- * and `scope_id` 'coverage' (constant, so each run replaces the last rather
- * than piling stale coverage claims up in getLatestPerCheck):
- *
- *   nothing exists to examine        → not_applicable
- *   everything examined              → pass
- *   some of it never examined        → warn  (named in the details)
- *   NOTHING examined, but things are
- *   there to examine                 → fail  (the verdicts above are about
- *                                             nothing at all)
- *   the population could not be read → warn  ("coverage unknown" — never a
- *                                             silent zero, see _allTables)
- *
- * That row is an ordinary result row: it carries the check's own severity, it
- * counts for the same frameworks, and it lands in the score. And because the
- * unexamined things are NAMED in its details and its evidence, the existing
- * check table and drawer show which tables they are, so the next click is the
- * RoPA page rather than a shrug. The per-run summary (examined / not examined
- * / which populations are unknown) rides on the score snapshot as `coverage`,
- * so the trend line records how much of the workspace each number covered.
- * The pure pieces (the row's wording, the unknown-coverage row and the
- * snapshot summary) live in compliance/coverage.js.
- *
- * ONE CONSTRAINT ON WHERE listCoverage() MAY GO, until routes/compliance/
- * checks.js is taught about the slot: that route renders every latest row of a
- * PER-SOURCE check but only `matches[0]` of a GLOBAL one, and 'coverage' sorts
- * before 'global', so a global check with a listCoverage() would have its own
- * verdict hidden behind its coverage row in the check table. Per-source checks
- * are unaffected and are where this belongs anyway — a check that can list a
- * population has subjects by definition.
+ * Only active regulations run. Every step has a wall-clock budget. Failure
+ * to list subjects means unknown coverage, never an empty population.
+ * A verdict gets its own evidence row and coverage occupies a separate slot.
  */
 
 const crypto = require('crypto');
 const registry = require('./registry');
+const { withRunReads } = require('./lib/runReads.mts');
 const frameworks = require('./frameworks');
 const frameworkPolicy = require('./frameworkPolicy');
 const complianceStore = require('../stores/complianceStore');
@@ -334,6 +271,26 @@ async function _runCoverage(check, orgId, runType) {
         log.warn(`[ComplianceRunner] ${check.id} listCoverage failed: ${_errorLabel(e)}`);
         result = coverageFailure(check, e, e?.code === 'check_timeout' ? _humanTimeout(CHECK_TIMEOUT_MS) : null);
     }
+    return _persistCoverage(check, orgId, runType, result);
+}
+
+// Without a listCoverage contract, the only coverage slot is an earlier
+// listing failure. Clear it once on recovery without inventing a passing check.
+async function _clearListingFailure(check, orgId, runType) {
+    if (typeof complianceStore.getCheckHistory !== 'function') return;
+    try {
+        const [last] = await complianceStore.getCheckHistory(orgId, check.id, 1, { scopeId: COVERAGE_SCOPE });
+        if (last?.scope_type === COVERAGE_SCOPE && last.evidence?.unknown) {
+            await _persistCoverage(check, orgId, runType, {
+                status: 'not_applicable', evidence: { retired: true }, details: 'The subject list could be read again.',
+            });
+        }
+    } catch (e) {
+        log.warn(`[ComplianceRunner] ${check.id} coverage recovery failed: ${_errorLabel(e)}`);
+    }
+}
+
+async function _persistCoverage(check, orgId, runType, result) {
     const row = { check_id: check.id, regulation: check.regulation, scope: COVERAGE_SCOPE, subject: null, ...result };
     await _persistResult(check, orgId, result, runType, null, { type: COVERAGE_SCOPE, id: COVERAGE_SCOPE });
     return row;
@@ -423,24 +380,23 @@ async function _retireVanished(check, orgId, runType, liveIds) {
 async function _runVerdicts(check, orgId, runType) {
     const results = [];
     if (check.scope === 'per-source' && typeof check.listSubjects === 'function') {
-        // A list that could not be read is incomplete by definition.
-        let listing = { subjects: [], complete: false };
+        let listing;
         try {
-            listing = _asListing(check, await _listSubjectsTimed(check, orgId));
+            const listed = await _listSubjectsTimed(check, orgId);
+            if (!Array.isArray(listed) && !Array.isArray(listed?.subjects)) throw new TypeError('Invalid subject list');
+            listing = _asListing(check, listed);
         } catch (e) {
             log.warn(`[ComplianceRunner] ${check.id} listSubjects failed: ${_errorLabel(e)}`);
+            const failure = coverageFailure(check, e, e?.code === 'check_timeout' ? _humanTimeout(CHECK_TIMEOUT_MS) : null);
+            // Do not call listCoverage after a failed listing. Its independent
+            // population read cannot prove that this run examined anything.
+            return [await _persistCoverage(check, orgId, runType, failure)];
         }
         const { subjects, complete } = listing;
         if (!subjects.length) {
-            const naResult = {
-                status: 'not_applicable',
-                evidence: { subjects: 0 },
-                details: 'No subjects to evaluate.',
-            };
+            const naResult = { status: 'not_applicable', evidence: { subjects: 0 }, details: 'No subjects to evaluate.' };
             results.push({ check_id: check.id, regulation: check.regulation, scope: 'per-source', subject: null, ...naResult });
             await _persistResult(check, orgId, naResult, runType, null);
-            if (complete) await _retireVanished(check, orgId, runType, new Set());
-            return results;
         }
         for (const subj of subjects) {
             const r = await _runSafe(check, orgId, subj);
@@ -448,6 +404,7 @@ async function _runVerdicts(check, orgId, runType) {
             await _persistResult(check, orgId, r, runType, subj);
         }
         if (complete) await _retireVanished(check, orgId, runType, new Set(subjects.map(s => String(s?.id))));
+        if (typeof check.listCoverage !== 'function') await _clearListingFailure(check, orgId, runType);
         return results;
     }
     const r = await _runSafe(check, orgId, null);
@@ -468,6 +425,7 @@ async function _runVerdicts(check, orgId, runType) {
  */
 async function _runCheck(check, orgId, runType) {
     const results = await _runVerdicts(check, orgId, runType);
+    if (results[0]?.scope === COVERAGE_SCOPE) return results;
     const coverage = await _runCoverage(check, orgId, runType);
     if (coverage) results.push(coverage);
     return results;
@@ -502,30 +460,39 @@ function _invalidateCounts(orgId) {
     try { require('./countsCache').invalidate(orgId); } catch (err) { bestEffort('compliance/runner:_invalidateCounts', err); /* not shipped yet */ }
 }
 
+// A first visit, a stale dashboard and the scheduler may ask simultaneously.
+// Coalesce full automatic sweeps only. Manual and framework runs are explicit.
+const scheduled = new Map();
+
 /**
- * Run every check whose home framework is active for the organisation.
- * Per-source checks are expanded over their listSubjects() iterable.
- *
- * `frameworks` (regulation codes) restricts the sweep further — that is how
- * runFramework() works. A restricted sweep writes no score snapshot: the trend
- * line is a full-sweep series, and a partial one would record every other
- * framework as NULL.
- *
- * Throws frameworkPolicy.EntitlementsUnavailableError when the licence cannot
- * be resolved — the scheduler skips the org rather than running with an empty
- * set (which would look like "nothing to check").
  * @param {string} orgId
+ * @param {{runType?: string, frameworks?: string[] | null}} [opts]
  */
 async function runAll(orgId, { runType = 'scheduled', frameworks: only = null } = {}) {
+    if (runType !== 'scheduled' || only) return sweep(orgId, runType, only);
+    if (scheduled.has(orgId)) return scheduled.get(orgId);
+    const pending = sweep(orgId, runType, null);
+    scheduled.set(orgId, pending);
+    try {
+        return await pending;
+    } finally {
+        scheduled.delete(orgId);
+    }
+}
+
+async function sweep(orgId, runType, only) {
     const active = await frameworkPolicy.activeRegulations(orgId);
+    if (!active.size) return [];
     const restrict = Array.isArray(only) ? new Set(only) : null;
     const checks = registry.getAll().filter(c => active.has(c.regulation) && (!restrict || restrict.has(c.regulation)));
 
     const started = Date.now();
     const results = [];
-    for (const check of checks) {
-        results.push(...await _runCheck(check, orgId, runType));
-    }
+    await withRunReads(orgId, async () => {
+        for (const check of checks) {
+            for (const row of await _runCheck(check, orgId, runType)) results.push(row);
+        }
+    });
 
     const custom = (active.has(frameworks.CUSTOM_REGULATION) && (!restrict || restrict.has(frameworks.CUSTOM_REGULATION)))
         ? await _runCustom(orgId, runType)
@@ -590,42 +557,11 @@ async function runFramework(orgId, frameworkId, opts = {}) {
 }
 
 /**
- * Re-judge ONE subject across every check that actually holds it — the sweep
- * a thing deserves the moment it changes, rather than at the next 6-hourly
- * one. compliance/subjectReview.js is what calls this, off the request path,
- * when an automation is switched on or off.
+ * Re-judge changed subjects in one organisation. The caller passes the ids
+ * and all their spellings, such as a bare id and `automation:<id>`.
  *
- * `subjectIds` is one id or several SPELLINGS OF THE SAME THING, because the
- * tree has more than one: `AIA-Art50-content-marking` holds an automation under
- * its bare id while `MACHINERY-Art18-safety-component-assessment` holds it as
- * `automation:<id>`. A caller passes every spelling and gets the union.
- *
- * WHY THIS IS NOT A LOOP OVER runOne(). runOne, handed a subjectId a check
- * does not have, filters its subject list down to nothing and then persists a
- * `not_applicable` row with NO subject — which lands in that check's GLOBAL
- * slot (scope_type 'global', scope_id NULL), and getLatestPerCheck takes the
- * newest row per slot. Asking six checks about one automation would therefore
- * blank the real verdict of the five that never heard of it and replace each
- * with "Subject not found.". An automation going live would have turned five
- * honest findings into five shrugs.
- *
- * So the subject is DISCOVERED instead of assumed: each per-source check of an
- * active framework is asked for its own subjects, and only the checks whose
- * list contains this one are run. That also means no check has to register
- * anywhere or declare what kind of thing it judges — a check added next year
- * that lists automations is picked up by this the day it lands.
- *
- * Global checks are deliberately skipped. Their verdict is about the
- * workspace, not about this automation; re-deriving one from a single toggle
- * would rewrite a workspace-wide answer from a single click's worth of
- * evidence. That is what runAll is for.
- *
- * No score snapshot is written, for the reason runAll gives about restricted
- * sweeps: the trend line is a full-sweep series, and a point computed from one
- * automation would record every framework it did not look at as NULL.
- *
- * Never throws for an absent subject or a switched-off framework — both are
- * ordinary, and an empty array is the honest answer.
+ * Discover membership once per check for the entire batch. Global verdicts,
+ * coverage, vanished subjects and score snapshots require a complete run.
  * @param {string} orgId
  * @param {string[]} subjectIds
  */
@@ -659,7 +595,7 @@ async function runForSubject(orgId, subjectIds, { runType = 'event' } = {}) {
             out.push({ check_id: check.id, scope: 'per-source', subject: subj, ...r });
         }
     }
-    if (DEBUG) log.debug(`[ComplianceRunner] org="${orgId}" subject review [${[...wanted].join(', ')}] → ${out.length} rows`);
+    if (DEBUG) log.debug(`[ComplianceRunner] org="${orgId}" subject review (${wanted.size} ids) → ${out.length} rows`);
     if (out.length) _invalidateCounts(orgId);
     return out;
 }
@@ -684,34 +620,27 @@ async function runOne(orgId, checkId, { runType = 'manual', subjectId = null } =
     const active = await frameworkPolicy.activeRegulations(orgId);
     if (!active.has(check.regulation)) throw new FrameworkDisabledError(check.id, check.regulation);
 
-    if (check.scope === 'per-source' && typeof check.listSubjects === 'function') {
-        // A timeout rejects to the caller, like any other listSubjects error.
-        const listing = _asListing(check, await _listSubjectsTimed(check, orgId));
-        const whole = !subjectId && listing.complete;
-        let subjects = listing.subjects;
-        if (subjectId) subjects = subjects.filter(s => String(s.id) === String(subjectId));
-        if (!subjects.length) {
-            const naResult = {
-                status: 'not_applicable',
-                evidence: { subjects: 0 },
-                details: subjectId ? 'Subject not found.' : 'No subjects to evaluate.',
-            };
-            await _persistResult(check, orgId, naResult, runType, null);
-            if (whole) await _retireVanished(check, orgId, runType, new Set());
-            return { check_id: check.id, scope: 'per-source', subject: null, ...naResult };
+    if (subjectId && check.scope === 'per-source' && typeof check.listSubjects === 'function') {
+        const { subjects } = _asListing(check, await _listSubjectsTimed(check, orgId));
+        const subject = subjects.find(s => String(s.id) === String(subjectId));
+        if (!subject) {
+            // A stale link must not overwrite the check's global slot.
+            return { check_id: check.id, scope: 'per-source', subject: null,
+                status: 'not_applicable', evidence: { subjects: 0 }, details: 'Subject not found.' };
         }
-        const out = [];
-        for (const subj of subjects) {
-            const r = await _runSafe(check, orgId, subj);
-            await _persistResult(check, orgId, r, runType, subj);
-            out.push({ check_id: check.id, scope: 'per-source', subject: subj, ...r });
-        }
-        if (whole) await _retireVanished(check, orgId, runType, new Set(subjects.map(s => String(s?.id))));
-        return out.length === 1 ? out[0] : { check_id: check.id, scope: 'per-source', results: out };
+        const result = await _runSafe(check, orgId, subject);
+        await _persistResult(check, orgId, result, runType, subject);
+        _invalidateCounts(orgId);
+        return { check_id: check.id, scope: 'per-source', subject, ...result };
     }
-    const r = await _runSafe(check, orgId, null);
-    await _persistResult(check, orgId, r, runType, null);
-    return { check_id: check.id, scope: 'global', subject: null, ...r };
+    const rows = await _runCheck(check, orgId, runType);
+    _invalidateCounts(orgId);
+    // Refresh coverage alongside verdicts, keeping the existing response
+    // shape for callers that read a single subject's status directly.
+    const verdicts = rows.filter(r => r.scope !== COVERAGE_SCOPE);
+    if (!verdicts.length) return rows[0];
+    const out = verdicts.map(({ regulation: _regulation, ...row }) => row);
+    return out.length === 1 ? out[0] : { check_id: check.id, scope: 'per-source', results: out };
 }
 
 /** An option NAME worth recording: identifier-shaped, so a key cannot smuggle text in. */

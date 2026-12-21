@@ -40,6 +40,8 @@ const fakeStore = {
         if (store.slotsError) throw store.slotsError;
         return store.slots.filter(s => s.check_id === checkId);
     },
+    getCheckHistory: async (_org, id, _limit, { scopeId }) =>
+        store.results.filter(r => r.check_id === id && r.scope_id === scopeId).reverse(),
     recordCheckResult: async (row) => { store.results.push(row); },
     addEvidence: async (row) => { store.evidence.push(row); return { id: store.evidence.length, seq: store.evidence.length, hash: row.hash }; },
     recordScoreSnapshot: async (row) => { store.snapshots.push(row); },
@@ -320,11 +322,15 @@ test('a listSubjects that hangs does not hold up the sweep', async () => {
         const results = await runner.runAll('org1');
         assert.ok(Date.now() - started < 400, `the sweep waited ${Date.now() - started} ms for the listing`);
         assert.strictEqual(results.find(r => r.check_id === 'GDPR-Art32-fast').status, 'pass');
-        // An incomplete list: the subject-less placeholder, nothing retired.
         const hung = results.find(r => r.check_id === 'GDPR-Art35-hang');
-        assert.strictEqual(hung.status, 'not_applicable');
-        // runOne lets the timeout reach its caller.
-        await assert.rejects(() => runner.runOne('org1', 'GDPR-Art35-hang'), (e) => e.code === 'check_timeout');
+        assert.strictEqual(hung.status, 'warn');
+        assert.strictEqual(hung.scope, 'coverage');
+        assert.strictEqual(hung.evidence.unknown, true);
+        assert.strictEqual(store.snapshots[0].coverage.unknown_populations, 1);
+        assert.ok(store.snapshots[0].overall_score < 100);
+        const manual = await runner.runOne('org1', 'GDPR-Art35-hang');
+        assert.strictEqual(manual.status, 'warn');
+        assert.strictEqual(manual.evidence.unknown, true);
     } finally { console.warn = warn; }
 });
 
@@ -663,28 +669,13 @@ test('runForSubject runs only the checks that hold the subject, and writes nothi
     );
 });
 
-test('a check that does not hold the subject keeps its own verdict — runOne would have blanked it', async () => {
-    // THE REASON runForSubject EXISTS AS ITS OWN FUNCTION. runOne, handed a
-    // subjectId a check does not have, filters its subjects to nothing and
-    // persists `not_applicable` / "Subject not found." with NO subject — which
-    // lands in that check's GLOBAL slot (scope_type 'global', scope_id NULL).
-    // getLatestPerCheck takes the newest row per slot, so asking every check
-    // about one automation through runOne would replace each unrelated check's
-    // real finding with a shrug. One automation going live would have emptied the
-    // dashboard. This test holds the two side by side so nobody ever
-    // "simplifies" runForSubject into a loop over runOne.
+test('a targeted review of a missing subject leaves the global slot and the evidence chain alone', async () => {
     fakeRegistry.register(subjectCheck('GDPR-Art35-dpia', 'GDPR', [{ id: 'agent-9', label: 'An agent' }]));
-
-    await runner.runOne('org1', 'GDPR-Art35-dpia', { subjectId: 'auto-1' });
-    const viaRunOne = store.results.filter(r => r.check_id === 'GDPR-Art35-dpia');
-    assert.strictEqual(viaRunOne.length, 1, 'runOne still behaves as it always has');
-    assert.deepStrictEqual([viaRunOne[0].scope_type, viaRunOne[0].scope_id], ['global', null]);
-    assert.strictEqual(viaRunOne[0].status, 'not_applicable');
-    assert.match(viaRunOne[0].details, /Subject not found/);
-
-    store.results.length = 0;
-    store.evidence.length = 0;
-
+    const one = await runner.runOne('org1', 'GDPR-Art35-dpia', { subjectId: 'auto-1' });
+    assert.strictEqual(one.status, 'not_applicable');
+    assert.match(one.details, /Subject not found/);
+    assert.deepStrictEqual(store.results, []);
+    assert.deepStrictEqual(store.evidence, []);
     const out = await runner.runForSubject('org1', ['auto-1']);
     assert.deepStrictEqual(out, [], 'no check holds this subject');
     assert.deepStrictEqual(store.results, [], 'and so nothing is written — the global slot is left alone');
@@ -926,4 +917,56 @@ test('evaluate receives the subject object exactly as listSubjects built it, in 
     for (const s of seen) assert.deepStrictEqual(s, { id: 'project_chat:a', projectId: 'p1', aiMode: 'auto' });
     const ev = store.evidence.find(e => e.subject_id === 'project_chat:a');
     assert.deepStrictEqual(ev.payload.subject, { id: 'project_chat:a' }, 'the extras never enter the evidence chain');
+});
+
+test('no active regulations means no score snapshot or evidence', async () => {
+    activeSet.clear();
+    fakeRegistry.register(check('GDPR-Art32-x', 'GDPR'));
+    assert.deepStrictEqual(await runner.runAll('org1'), []);
+    assert.deepStrictEqual([store.results, store.evidence, store.snapshots], [[], [], []]);
+});
+
+test('a failed subject list cannot be overruled by a separate coverage read, and a manual rerun refreshes both', async () => {
+    let readable = false;
+    let coverageReads = 0;
+    const c = perSource('GDPR-Art30-project-x', () => readable ? [{ id: 'project:a' }] : null, {
+        listCoverage: async () => { coverageReads++; return { total: 1, examined: 1, unexamined: [] }; },
+    });
+    fakeRegistry.register(c);
+    await runner.runAll('org1');
+    assert.strictEqual(store.results.length, 1);
+    assert.strictEqual(store.results[0].evidence.unknown, true);
+    assert.strictEqual(coverageReads, 0);
+    readable = true;
+    const result = await runner.runOne('org1', c.id);
+    assert.strictEqual(result.subject.id, 'project:a');
+    assert.strictEqual(coverageReads, 1);
+    assert.strictEqual(store.results.at(-1).scope_type, 'coverage');
+    assert.strictEqual(store.results.at(-1).status, 'pass');
+});
+
+test('a recovered list retires its previous warning just once, without an extra pass', async () => {
+    let readable = false;
+    fakeRegistry.register(perSource('GDPR-Art30-project-x', () => {
+        if (!readable) throw new Error('confidential');
+        return [];
+    }));
+    await runner.runAll('org1');
+    assert.ok(!JSON.stringify(store.evidence).includes('confidential'));
+    readable = true;
+    await runner.runAll('org1');
+    await runner.runAll('org1');
+    const slots = store.results.filter(r => r.scope_type === 'coverage');
+    assert.deepStrictEqual(slots.map(r => r.status), ['warn', 'not_applicable']);
+    assert.strictEqual(slots[1].evidence.retired, true);
+});
+
+test('simultaneous automatic sweeps share one evaluation and snapshot per organisation', async () => {
+    fakeRegistry.register(check('GDPR-Art32-x', 'GDPR'));
+    const [one, two] = await Promise.all([runner.runAll('org1'), runner.runAll('org1'), runner.runAll('org2')]);
+    assert.deepEqual(one, two);
+    assert.equal(store.results.length, 2);
+    assert.equal(store.snapshots.length, 2);
+    await runner.runAll('org1');
+    assert.equal(store.snapshots.length, 3);
 });

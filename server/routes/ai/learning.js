@@ -17,9 +17,9 @@ const crypto = require('crypto');
 const llmClient = require('../../core/llm/llmClient');
 const { getRubric } = require('../../learning/rubrics');
 const { perUserRateLimit } = require('../../utils/perUserRateLimit');
-const { CERTIFICATES, CATALOG, getCertificate } = require('../../learning/courseCatalog');
+const { CERTIFICATES, getCertificate } = require('../../learning/courseCatalog');
 const { computeEarnedBadges, certificateEligible, certificateProgress } = require('../../learning/completion');
-const { resolveVisibleByCourse } = require('../../learning/visibility');
+const { resolveVisibleByCourse, visibleCatalog } = require('../../learning/visibility');
 const { readServerProgress, issueCertificate, buildUrls } = require('../../learning/certificates');
 const certStore = require('../../stores/certificateStore');
 const { makeVerifyToken, hasDurableSecret } = require('../../auth/certificateToken');
@@ -415,16 +415,14 @@ router.post('/practice/grade', requireAuth, practiceGradeLimiter, validate({ bod
 
 // ── Catalog ───────────────────────────────────────────────────────────────────
 
-// The structural course catalog (course ids, lessonIds, tracks, prereqs, badges,
-// certificate rules, lesson gates). The client overlays this onto its bundled
-// presentation copy at load, so structure changes ship without a frontend
-// release and the two copies can't silently drift. When the org has the
-// custom-content beta, published org courses are appended with their lesson
-// docs inline — sanitized so quiz answers and rubrics never leave the server.
+// The client overlays this structure onto its bundled presentation copy.
+// Org courses carry sanitised lessons, without quiz answers or rubrics.
 router.get('/catalog', requireAuth, async (req, res) => {
-    res.setHeader('Cache-Control', 'private, max-age=300');
-    const published = await orgCoursesFor(req);
-    if (!published.length) return res.json(CATALOG);
+    res.setHeader('Cache-Control', 'private, no-store');
+    const [published, catalog] = await Promise.all([
+        orgCoursesFor(req), visibleCatalog(sessionUser(req).organizationId, req),
+    ]);
+    if (!published.length) return res.json(catalog);
     const orgCourses = published.map(({ course, lessons }) => ({
         id: course.id,
         title: course.title,
@@ -438,7 +436,7 @@ router.get('/catalog', requireAuth, async (req, res) => {
         source: 'org',
         lessons: lessons.map((l) => learningContentStore.publicLessonView(l)),
     }));
-    res.json({ ...CATALOG, courses: [...CATALOG.courses, ...orgCourses] });
+    res.json({ ...catalog, courses: [...catalog.courses, ...orgCourses] });
 });
 
 // ── Server-graded quizzes (org-authored lessons) ──────────────────────────────
@@ -639,33 +637,32 @@ router.get('/training-gates', requireAuth, async (req, res) => {
 // GET /training-rules → what the org has configured, plus the courses an admin
 // may point an area at (built-ins + the org's own published courses).
 router.get('/training-rules', requireAuth, requirePrimaryOrgAdmin(), async (req, res) => {
-    const [settings, orgPublished] = await Promise.all([
+    const [catalog, settings, orgPublished] = await Promise.all([
+        visibleCatalog(req.primaryOrgId),
         getTrainingSettings(req.primaryOrgId),
         orgCoursesFor(req, req.primaryOrgId),
     ]);
     const courses = [
-        ...COURSES.map((c) => ({ id: c.id, title: c.title, lessons: (c.lessonIds || []).length, own: false })),
+        ...catalog.courses.map((c) => ({ id: c.id, title: c.title, lessons: (c.lessonIds || []).length, own: false })),
         ...orgPublished.map(({ course }) => ({
             id: course.id, title: course.title, lessons: (course.lessonIds || []).length, own: true,
         })),
     ];
-    res.json({ areas: settings.areas, updatedAt: settings.updatedAt, catalog: TRAINING_AREAS, courses });
+    const areas = Object.fromEntries(Object.entries(settings.areas).filter(([, id]) => courses.some(c => c.id === id)));
+    res.json({ areas, updatedAt: settings.updatedAt, catalog: TRAINING_AREAS, courses });
 });
 
-// PUT /training-rules { areas: { [areaId]: courseId } } — replaces the whole
-// map, so removing a key removes the rule. Unknown area ids are dropped by
-// normalizeSettings; an unknown COURSE id is refused here rather than stored,
-// because a rule pointing at a course nobody can open would lock the area for
-// good (courseSatisfied would answer null and fail open, but an admin who
-// thinks they gated something and did not is worse than a loud 400).
+// Update visible courses only. Preserve rules for temporarily disabled products.
 router.put('/training-rules', requireAuth, requirePrimaryOrgAdmin(), validate({ body: TrainingRulesBody }), async (req, res) => {
     const incoming = req.body?.areas;
     if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
         return res.status(400).json({ error: 'areas must be an object of { areaId: courseId }' });
     }
-    const orgPublished = await orgCoursesFor(req, req.primaryOrgId);
+    const [orgPublished, catalog, stored] = await Promise.all([
+        orgCoursesFor(req, req.primaryOrgId), visibleCatalog(req.primaryOrgId), getTrainingSettings(req.primaryOrgId),
+    ]);
     const knownCourseIds = new Set([
-        ...COURSES.map((c) => c.id),
+        ...catalog.courses.map((c) => c.id),
         ...orgPublished.map(({ course }) => course.id),
     ]);
     const unknown = Object.entries(incoming)
@@ -674,8 +671,10 @@ router.put('/training-rules', requireAuth, requirePrimaryOrgAdmin(), validate({ 
     if (unknown.length) {
         return res.status(400).json({ error: 'unknown_course', detail: unknown });
     }
-    const saved = await setTrainingSettings(req.primaryOrgId, incoming, sessionUser(req).id);
-    res.json({ areas: saved.areas, updatedAt: saved.updatedAt });
+    const hidden = Object.fromEntries(Object.entries(stored.areas).filter(([, id]) => !knownCourseIds.has(id) && COURSES.some(c => c.id === id)));
+    const saved = await setTrainingSettings(req.primaryOrgId, { ...hidden, ...incoming }, sessionUser(req).id);
+    const areas = Object.fromEntries(Object.entries(saved.areas).filter(([, id]) => knownCourseIds.has(id)));
+    res.json({ areas, updatedAt: saved.updatedAt });
 });
 
 module.exports = router;

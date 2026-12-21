@@ -106,9 +106,25 @@ test('GET: an old row shows its terms as migrated types, switched on; tests only
     assert.deepEqual(res.body.piiDetectionCategories, ['Email', LEGACY[0].id]);
     assert.deepEqual(res.body.customDataTests, {});
     const member = await api.call('GET', '/api/org-privacy-shield/org1', { user: MEMBER });
-    assert.equal('customDataTests' in member.body, false);
+    assert.equal(member.status, 200);
+    assert.deepEqual(member.body, {
+        enabled: true, piiDetectionAction: 'block', euModeEnabled: false, applyToAutomations: true,
+    });
     assert.ok(licenceCalls.length > 0);
     assert.ok(licenceCalls.every(s => s.organizationId === 'org1' && !s.userId), 'the target org\'s licence, never the caller\'s');
+});
+
+test('the effective document stays private and an inactive policy reveals no previous choices', async () => {
+    const path = '/api/org-privacy-shield/org1';
+    const denied = await api.call('GET', path + '/effective', { user: MEMBER });
+    assert.equal(denied.status, 403);
+    assert.ok(!JSON.stringify(denied.body).includes('Aurora'));
+    const allowed = await api.call('GET', path + '/effective', { user: ADMIN });
+    assert.equal(allowed.status, 200);
+    assert.equal(allowed.body.summary.shieldEnabled, true);
+    await seed({ enabled: false, piiAllowTerms: ['internal'], customSensitiveTerms: TERMS });
+    const off = await api.call('GET', path, { user: MEMBER });
+    assert.deepEqual(off.body, { enabled: false });
 });
 
 test('PUT (Enterprise): types, switches, mirror, tests apart, registry synced', async () => {
@@ -138,6 +154,31 @@ test('PUT (Enterprise): types, switches, mirror, tests apart, registry synced', 
 
     const get = await api.call('GET', '/api/org-privacy-shield/org1', { user: ADMIN });
     assert.deepEqual(get.body.customDataTests[NEW.id].sentences[0].gold, [{ start: 4, end: 12 }]);
+});
+
+test('a mobile save without the web type editor preserves custom detection, tool selections and examples', async () => {
+    const path = '/api/org-privacy-shield/org1';
+    const initial = await api.call('PUT', path, {
+        user: ADMIN, body: body({
+            customDataTypes: [NEW], piiDetectionCategories: [NEW.id, 'Email'],
+            toolPiiPolicy: { external: { blockCategories: [NEW.id] } },
+            customDataTests: { [NEW.id]: { examples: ['KL-12345'] } },
+        }),
+    });
+    assert.equal(initial.status, 200);
+    const mobile = body({
+        dlpScope: 'all', piiDetectionCategories: ['Person'],
+        toolPiiPolicy: { external: { blockCategories: ['Email'] } },
+    });
+    delete mobile.customDataTypes;
+    delete mobile.customDataTests;
+    const saved = await api.call('PUT', path, { user: ADMIN, body: mobile });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(stored().piiDetectionCategories, ['Person', NEW.id]);
+    assert.deepEqual(stored().toolPiiPolicy.external.blockCategories, ['Email', NEW.id]);
+    assert.equal(stored().dlpScope, 'all');
+    const read = await api.call('GET', path, { user: ADMIN });
+    assert.deepEqual(read.body.customDataTests[NEW.id].examples, ['KL-12345']);
 });
 
 test('PUT: a type with a bad pattern is kept red; a forged legacy flag is refused', async () => {

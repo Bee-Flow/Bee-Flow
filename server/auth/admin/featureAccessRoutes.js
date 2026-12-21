@@ -441,19 +441,37 @@ router.put('/me/active-features', requireAuth, validate({ body: ActiveFeaturesBo
 });
 
 // ── Unified entitlements (the single client snapshot + Access matrix) ─────
+// Navigation needs only the home organisation's master switch. Do not fetch
+// the full admin response, custom tests, or probe a detector on app start.
+/** @param {Request} req */
+async function privacyShieldOrgId(req) {
+    try {
+        const user = req.session.user;
+        const id = user?.organizationId || user?.orgId || (user?.id && (await userStore.getUser(user.id, { accessOnly: true }))?.organizationId);
+        if (!id) return null;
+        const policy = await require('../../stores/configStore').getConfig(`org_privacy_shield_${id}`);
+        return policy?.enabled === true ? id : null;
+    } catch (e) {
+        return fallback('featureAccessRoutes:privacyShieldOrgId', e, null);
+    }
+}
+
 // GET /auth/my-entitlements — one read for the whole SPA. Supersedes the read
 // side of /api/license/status + /auth/my-permissions + /auth/me/active-features.
 router.get('/my-entitlements', requireAuth, async (req, res) => {
     const entitlements = require('../../core/entitlements/entitlements');
-    const snap = await entitlements.resolveEntitlements({
-        userId: req.session.user?.id,
-        orgId: req.session.user?.organizationId || req.session.user?.orgId || null,
-        session: req.session,
-        req,
-    });
+    const [snap, shieldOrg] = await Promise.all([
+        entitlements.resolveEntitlements({
+            userId: req.session.user?.id,
+            orgId: req.session.user?.organizationId || req.session.user?.orgId || null,
+            session: req.session, req,
+        }),
+        privacyShieldOrgId(req),
+    ]);
     const { _sets, ...pub } = snap;
     res.json({
         ...pub,
+        privacyShieldOrgId: shieldOrg,
         registry: entitlements.registry.listCapabilities().map((/** @type {Capability} */ c) => ({
             id: c.id, kind: c.kind, name: c.name, description: c.description,
             category: c.category, lifecycle: c.lifecycle, userFacing: c.userFacing,

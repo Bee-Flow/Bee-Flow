@@ -1,0 +1,216 @@
+{
+  "chat_monitoring.purpose": {
+    "was": [
+      "Controleer of het Privacy Shield werkt in de chat: tel per chattype hoe het elk bericht heeft afgehandeld, en eventueel welke soorten persoonsgegevens het vond."
+    ],
+    "now": "Controleer of de privacycontroles in de chat werken. Tel per chattype de uitkomsten en eventueel welke soorten persoonsgegevens zijn gevonden."
+  },
+  "chat_monitoring.not_people": {
+    "was": [
+      "Dit meet het Privacy Shield, niet mensen. Het wordt nooit gebruikt om medewerkers, hun prestaties, verzuim of gezondheid te beoordelen."
+    ],
+    "now": "Deze tellingen meten de bescherming. Ze worden nooit gebruikt om medewerkers, hun prestaties, verzuim of gezondheid te beoordelen."
+  },
+  "chat_monitoring.legal_caveat": {
+    "was": [
+      "Met chatsignalen controleer je of het Privacy Shield werkt. Dit is geen juridisch advies. Je organisatie is de verwerkingsverantwoordelijke, dus jullie bepalen of je dit mag aanzetten en op welke verwerkingsgrondslag. Jullie voeren de DPIA uit, zorgen voor instemming van de ondernemingsraad waar die nodig is, en informeren mensen voordat het tellen begint. In kleine teams kunnen totalen nog steeds naar personen wijzen, daarom worden cijfers van minder dan 5 mensen (10 voor soorten gegevens) verborgen. Gezondheidsgegevens worden nooit geteld. Overleg met je functionaris gegevensbescherming (FG) of een jurist voordat je dit aanzet."
+    ],
+    "now": "Met chatsignalen controleer je de werking van de privacycontroles. Dit is geen juridisch advies. Als verwerkingsverantwoordelijke bepaalt je organisatie of dit is toegestaan en op welke grondslag. Voer een DPIA uit, vraag waar nodig instemming van de ondernemingsraad en informeer mensen vooraf. In kleine teams kunnen totalen herleidbaar zijn tot personen. Daarom blijven cijfers van minder dan 5 personen verborgen en voor gegevenssoorten geldt een minimum van 10 personen. Gezondheidsgegevens worden nooit geteld. Overleg vooraf met je FG of een jurist."
+  },
+  "chat_monitoring.signal.outcomes": {
+    "was": [
+      "Uitkomsten van het Privacy Shield"
+    ],
+    "now": "Uitkomsten van privacycontroles"
+  },
+  "chat_monitoring.dpia_hint": {
+    "was": [
+      "De DPIA moet ook gaan over: het eigen logboek van het Privacy Shield met wat het per gebruiker beschermde of blokkeerde, de overzichten per persoon in Usage & Monitoring, de projecthints die de resultaten van het Shield lezen voor teamchats in projecten, en dat totalen in kleine groepen naar personen kunnen wijzen."
+    ],
+    "now": "Neem in de DPIA ook eventuele afzonderlijke logboeken van per gebruiker beschermde of geblokkeerde gegevens op, de overzichten per persoon in Gebruik en monitoring, projectmeldingen op basis van de scanresultaten van teamchats en de herleidbaarheid van totalen bij kleine groepen."
+  },
+  "chat_monitoring.ropa.name": {
+    "was": [
+      "Chatsignalen: controleren of het Privacy Shield werkt"
+    ],
+    "now": "Chatsignalen voor de werking van privacycontroles"
+  },
+  "chat_monitoring.ropa.purpose": {
+    "was": [
+      "Controleren of het Privacy Shield werkt bij chatberichten (art. 32 lid 1 sub d AVG) en dit register actueel houden (art. 30 lid 1 sub c AVG). Wordt nooit gebruikt om medewerkers, hun prestaties, verzuim of gezondheid te beoordelen."
+    ],
+    "now": "De werking van privacycontroles in chats toetsen (AVG art. 32 lid 1 onder d) en het register bijhouden (art. 30 lid 1 onder c). De tellingen worden nooit gebruikt om medewerkers, hun prestaties, verzuim of gezondheid te beoordelen."
+  },
+  "chat_monitoring.ropa.processing": {
+    "was": [
+      "Voor elk geteld bericht wordt de uitkomst die het Privacy Shield al had bepaald (en, als dat aanstaat, de soorten persoonsgegevens die het vond) binnen hetzelfde verzoek omgezet in een teller. Het bericht wordt hiervoor niet opgeslagen."
+    ],
+    "now": "Voor elk meegeteld bericht wordt de bestaande uitkomst en, indien ingeschakeld, het type gevonden persoonsgegevens in hetzelfde verzoek omgezet in een telling. Het bericht wordt hiervoor niet opgeslagen."
+  },
+  "chat_monitoring.ropa.data_counts": {
+    "was": [
+      "Wekelijkse tellingen per chattype (medewerkers) en dagelijkse tellingen (websitebezoekers) van hoe het Privacy Shield berichten afhandelde"
+    ],
+    "now": "Wekelijkse tellingen per chattype voor medewerkers en dagelijkse tellingen voor websitebezoekers van de uitkomsten van privacycontroles"
+  },
+  "chat_monitoring.missing.outcomes_required": {
+    "was": [
+      "De uitkomsten van het Privacy Shield moeten worden geteld"
+    ],
+    "now": "De uitkomsten van privacycontroles moeten worden meegeteld"
+  },
+  "chat_monitoring.chat.line": {
+    "was": [
+      "Je organisatie telt hoe het Privacy Shield berichten hier afhandelt. De telling bewaart niet wat je schreef of wie het schreef."
+    ],
+    "now": "Je organisatie telt hoe de privacycontroles berichten hier verwerken. De telling bewaart niet wat je schreef of wie het schreef."
+  },
+  "chat_monitoring.chat.line_kinds": {
+    "was": [
+      "Je organisatie telt hoe het Privacy Shield berichten hier afhandelt, en welke soorten persoonsgegevens het vindt. De telling bewaart niet wat je schreef of wie het schreef."
+    ],
+    "now": "Je organisatie telt de uitkomsten van privacycontroles en de soorten gevonden persoonsgegevens. De telling bewaart niet wat je schreef of wie het schreef."
+  },
+  "chat_monitoring.chat.scheduled": {
+    "was": [
+      "Vanaf {date} telt je organisatie hoe het Privacy Shield berichten hier afhandelt. De telling bewaart niet wat je schreef of wie het schreef."
+    ],
+    "now": "Vanaf {date} telt je organisatie hier de uitkomsten van privacycontroles. De telling bewaart niet wat je schreef of wie het schreef."
+  },
+  "chat_monitoring.chat.scheduled_kinds": {
+    "was": [
+      "Vanaf {date} telt je organisatie hoe het Privacy Shield berichten hier afhandelt, en welke soorten persoonsgegevens het vindt. De telling bewaart niet wat je schreef of wie het schreef."
+    ],
+    "now": "Vanaf {date} telt je organisatie hier de uitkomsten van privacycontroles en de soorten gevonden persoonsgegevens. De telling bewaart niet wat je schreef of wie het schreef."
+  },
+  "chat_monitoring.chat.banner_body": {
+    "was": [
+      "Je organisatie controleert of het Privacy Shield werkt door te tellen hoe het berichten in deze chat afhandelt. De telling bewaart niet wat je schreef of wie het schreef. Je kunt ervoor kiezen om niet meegeteld te worden."
+    ],
+    "now": "Je organisatie toetst de privacycontroles door de uitkomsten in deze chat te tellen. De telling bewaart niet wat je schreef of wie het schreef. Je kunt ervoor kiezen om niet meegeteld te worden."
+  },
+  "chat_monitoring.embed.line": {
+    "was": [
+      "Deze chat telt hoe het Privacy Shield persoonsgegevens in berichten afhandelt. Daarvoor wordt geen berichtinhoud bewaard."
+    ],
+    "now": "Deze chat telt hoe privacycontroles persoonsgegevens in berichten verwerken. De inhoud wordt hiervoor niet bewaard."
+  },
+  "chat_monitoring.embed.line_kinds": {
+    "was": [
+      "Deze chat telt hoe het Privacy Shield persoonsgegevens in berichten afhandelt, en welke soorten het vindt. Daarvoor wordt geen berichtinhoud bewaard."
+    ],
+    "now": "Deze chat telt hoe privacycontroles persoonsgegevens verwerken en welke soorten zijn gevonden. De inhoud wordt hiervoor niet bewaard."
+  },
+  "chat_monitoring.embed.scheduled": {
+    "was": [
+      "Vanaf {date} telt deze chat hoe het Privacy Shield persoonsgegevens in berichten afhandelt. Daarvoor wordt geen berichtinhoud bewaard."
+    ],
+    "now": "Vanaf {date} telt deze chat hoe privacycontroles persoonsgegevens in berichten verwerken. De inhoud wordt hiervoor niet bewaard."
+  },
+  "chat_monitoring.checks.gdpr_art32_chat_cov.title": {
+    "was": [
+      "Het Privacy Shield dekt chatberichten"
+    ],
+    "now": "Dekking van privacycontroles in chats"
+  },
+  "chat_monitoring.checks.gdpr_art32_chat_cov.desc": {
+    "was": [
+      "Meet per chattype of berichten een scan van het Privacy Shield hebben doorlopen voordat ze het model bereikten, en of gevonden persoonsgegevens werden beschermd. Leest alleen de totalen van chatsignalen, waarin cijfers onder de 5 verborgen zijn."
+    ],
+    "now": "Meet per chattype of berichten vóór verzending naar het model volledig zijn gescand en of gevonden persoonsgegevens zijn beschermd. Alleen de totalen van chatsignalen worden gelezen. Cijfers onder de 5 zijn afgeschermd."
+  },
+  "chat_monitoring.checks.gdpr_art32_chat_cov.fix": {
+    "was": [
+      "Dicht de gaten die de details noemen: zet het Privacy Shield aan voor de chattypes die ongescand blijven, zorg dat de guard-service bereikbaar is, of maak het beleid strenger waar veel berichten toch worden verstuurd. Leg het Shield uit aan mensen die vaak kiezen om toch te versturen."
+    ],
+    "now": "Controleer de gemelde hiaten. Schakel de scan in voor ongecontroleerde chattypen, herstel de verbinding met de scandienst of verscherp het beleid wanneer vaak toch wordt verzonden. Licht de gevolgen van toch verzenden toe."
+  },
+  "chat_monitoring.checks.gdpr_art35_per_user_view.desc": {
+    "was": [
+      "Usage & Monitoring kan mensen bij naam rangschikken op gebeurtenissen van het Privacy Shield en gebeurtenissen per persoon tonen. Zo'n overzicht is geschikt om gedrag of prestaties van medewerkers te controleren, dus het vraagt om een DPIA, instemming van de ondernemingsraad die het dekt, en een privacyverklaring die het noemt."
+    ],
+    "now": "Gebruik en monitoring kan personen rangschikken op beveiligingsgebeurtenissen en gebeurtenissen en AI-gebruik per persoon tonen. Het adoptierapport toont elk lid met het AI-gebruik. Dit is standaard gepseudonimiseerd en het onthullen van een naam wordt geregistreerd. De overzichten kunnen worden gebruikt om personeel te volgen. Beoordeel dit in een DPIA, vraag instemming van de ondernemingsraad waar nodig en benoem de overzichten in de kennisgeving."
+  },
+  "chat_monitoring.notice_template": {
+    "was": [
+      "Chatsignalen bij {organisation}\n\nWat we doen: om te controleren of het Privacy Shield werkt, tellen we hoe het berichten heeft afgehandeld in {surfaces}. We tellen de uitkomst, bijvoorbeeld beschermd, geblokkeerd, toch verstuurd of scan mislukt{kinds_clause}. De telling bewaart niet wat je schreef, niet de persoonsgegevens die werden gevonden en niet wie het schreef.\n\nWaarom, en op welke grondslag: {legal_basis}.{interest}\n\nWat we er nooit mee doen: we kijken niet naar personen. De tellingen worden nooit gebruikt om jou, je prestaties, verzuim of gezondheid te beoordelen. Berichten tussen collega's worden nooit geteld.\n\nKleine groepen: als maar weinig mensen een chat gebruiken, kunnen totalen toch naar personen wijzen. We verbergen cijfers van minder dan 5 mensen (10 voor soorten gegevens).\n\nHoe lang: {retention_days} dagen. Het tellen begint op {start_date}.\n\nHet eigen activiteitenlogboek van het Privacy Shield: los van deze tellingen houdt het Privacy Shield per gebruiker bij wat het beschermde of blokkeerde: het tijdstip, de soort gegevens en de actie, nooit de tekst van het bericht. Beheerders zien dit in Usage & Monitoring, ook in overzichten per persoon: een ranglijst van mensen naar Privacy Shield-meldingen en een lijst van de meldingen per persoon. Bewaartermijn: {shield_log_retention}. Het logboek wordt alleen gebruikt om vermoedelijke incidenten te onderzoeken.\n\nJe keuzes: je kunt bezwaar maken. Kies in de chat \"Tel mijn chatberichten niet mee\", dan worden je berichten niet meer geteld. Wil je je gegevens inzien of laten wissen, gebruik dan {dsr_channel}.\n\nVragen: neem contact op met onze functionaris gegevensbescherming via {dpo_contact}."
+    ],
+    "now": "Chatsignalen bij {organisation}\n\nOm de werking van de privacycontroles te toetsen, tellen we de uitkomsten voor berichten in {surfaces}. We tellen bijvoorbeeld hoe vaak een bericht is beschermd, geblokkeerd of toch verstuurd, of de scan is mislukt{kinds_clause}. De telling bewaart niet wat je schreef, welke persoonsgegevens zijn gevonden of wie het bericht schreef.\n\nWe doen dit op grond van {legal_basis}.{interest}\n\nDe tellingen worden nooit gebruikt om jou, je prestaties, je verzuim of je gezondheid te beoordelen. Berichten tussen collega’s worden nooit geteld.\n\nIn kleine groepen kunnen totalen toch herleidbaar zijn tot personen. We verbergen cijfers van minder dan 5 mensen. Voor gegevenssoorten geldt een minimum van 10 mensen.\n\nHet tellen begint op {start_date}. We bewaren de tellingen {retention_days} dagen.\n\nWanneer bescherming actief is, kan een afzonderlijk logboek per gebruiker het tijdstip, het soort gegeven en de actie vastleggen. De tekst van het bericht wordt hiervoor niet bewaard. Beheerders kunnen in Gebruik en monitoring een ranglijst en meldingen per persoon zien. We bewaren het logboek {shield_log_retention} en gebruiken het alleen om vermoedelijke incidenten te onderzoeken.\n\nJe kunt bezwaar maken. Kies in de chat \"Tel mijn chatberichten niet mee\" om je berichten niet meer te laten meetellen. Wil je je gegevens inzien of laten wissen, gebruik dan {dsr_channel}.\n\nNeem voor vragen contact op met onze functionaris gegevensbescherming via {dpo_contact}."
+  },
+  "compliance.checks.iso_logging.fix": {
+    "was": [
+      "Open Beheerdashboard → Werkruimte → Gebruik en monitoring → Activiteit en controleer of er nieuwe gebeurtenissen blijven verschijnen. Als de grootboeken leeg blijven terwijl mensen werken, controleer dan of de logging van Privacy Shield en integraties aanstaat. Inlogpogingen worden automatisch vastgelegd; een leeg inloggrootboek in een werkruimte die wordt gebruikt, betekent dat de authenticatiegebeurtenissen de database niet bereiken.",
+      "Open Beheer → Gebruik en monitoring → Activiteit en controleer of er nieuwe gebeurtenissen blijven verschijnen. Als de grootboeken leeg blijven terwijl mensen werken, controleer dan of de logging van Privacy Shield en integraties aanstaat. Inlogpogingen worden automatisch vastgelegd; een leeg inloggrootboek in een werkruimte die wordt gebruikt, betekent dat de authenticatiegebeurtenissen de database niet bereiken."
+    ],
+    "now": "Controleer onder Gebruik en monitoring of er recente activiteit is. Blijven de logboeken leeg terwijl mensen werken, controleer dan de registratie-instellingen en of aanmeldingen de database bereiken."
+  },
+  "compliance.checks.iso_dlp.desc": {
+    "was": [
+      "A.8.11/8.12: PII-maskering en uitgaande guardrails houden gevoelige gegevens weg bij externe modellen, en het guardraillog moet laten zien dat ze bij echt verkeer afgaan."
+    ],
+    "now": "Maatregelen A.8.11 en A.8.12 gaan over het maskeren van gegevens en het voorkomen van datalekken. Deze controle vergelijkt de ingestelde invoerregels met geregistreerde ingrepen in de afgelopen 30 dagen."
+  },
+  "compliance.checks.iso_dlp.fix": {
+    "was": [
+      "Open Beheerdashboard → Hele server → Guardrailbibliotheek en schakel zowel regex-collecties als PII-detectie in. Controleer zodra er verkeer is of guardrail-gebeurtenissen (verbergingen/blokkades) in het log verschijnen.",
+      "Open Beheer → Guardrailbibliotheek en schakel zowel regex-collecties als PII-detectie in. Controleer zodra er verkeer is of guardrail-gebeurtenissen (verbergingen/blokkades) in het log verschijnen."
+    ],
+    "now": "Controleer de detectie van persoonsgegevens en de patroonregels voor de gebruikte kanalen. Test met een fictieve waarde en controleer of het maskeren of blokkeren wordt vastgelegd."
+  },
+  "compliance.checks.gdpr_art32_dlp.title": {
+    "was": [
+      "Data Loss Prevention actief"
+    ],
+    "now": "Instellingen voor het voorkomen van gegevensverlies"
+  },
+  "compliance.checks.gdpr_art32_dlp.desc": {
+    "was": [
+      "PII-detectie, regex-guardrails en contentmoderatie verkleinen het risico dat gevoelige gegevens naar externe modellen lekken."
+    ],
+    "now": "Controleert of de detectie van persoonsgegevens en actieve patroonregels zijn ingesteld en of er aanwijzingen zijn voor gemiste controles of veel blokkades."
+  },
+  "compliance.checks.gdpr_art32_dlp.fix": {
+    "was": [
+      "Open Beheerdashboard → Hele server → Guardrailbibliotheek en schakel regexcollecties, PII-detectie en moderatie in.",
+      "Open Beheer → Guardrailbibliotheek en schakel regexcollecties, PII-detectie en moderatie in."
+    ],
+    "now": "Controleer de gekozen gegevenscategorieën, actieve patroonregels en de modellen waarop ze van toepassing zijn. Test met een fictieve waarde voordat je strengere regels invoert."
+  },
+  "compliance.checks.gdpr_art32_eff.desc": {
+    "was": [
+      "Art. 32 lid 1 sub d vereist dat je regelmatig test of beveiligingsmaatregelen echt werken. DLP die aanstaat maar onder echt verkeer geen enkele guardrail-gebeurtenis oplevert, zit meestal niet in het verzoekpad."
+    ],
+    "now": "Artikel 32 lid 1 onder d vraagt om regelmatig testen. Geregistreerde maskeringen en blokkades laten activiteit zien. De aantallen bewijzen op zichzelf niet dat elk bericht is gecontroleerd."
+  },
+  "compliance.checks.gdpr_art32_eff.fix": {
+    "was": [
+      "Open Beheerdashboard → Beveiliging en toegang → Privacy Shield en controleer de reikwijdte en diensten van de shield; stuur een testbericht met nep-PII en bevestig dat er een gebeurtenis wordt gelogd.",
+      "Open Beheer → Privacy Shield en controleer de reikwijdte en diensten van de shield; stuur een testbericht met nep-PII en bevestig dat er een gebeurtenis wordt gelogd."
+    ],
+    "now": "Stuur een testbericht met fictieve persoonsgegevens die onder het beleid vallen. Controleer de actie en of er een gebeurtenis is vastgelegd."
+  },
+  "compliance.checks.gdpr_project_personal_data.desc": {
+    "was": [
+      "Projecten waarin het Privacy Shield persoonsgegevens vond (in bestanden, notitieboeken, gedeelde chats, AI-aanroepen of een scan van hun documenten) zijn verwerkingsactiviteiten. Voor elk ervan moeten een doel en een grondslag zijn vastgelegd, en bij bijzondere persoonsgegevens (gezondheid, identiteitsnummers) des te meer. Om dit te bepalen wordt geen projectinhoud gelezen."
+    ],
+    "now": "De controle gebruikt bestaande signalen uit projectbestanden, documenten, notitieboeken, chats en AI-aanroepen. Leg het doel en de grondslag voor het verwerken van persoonsgegevens vast. Deze controle leest de projectinhoud niet."
+  },
+  "compliance.checks.gdpr_project_files_unscanned.desc": {
+    "was": [
+      "Bestanden die in een project worden geüpload, worden gescand door het Privacy Shield. Een bestand waarvan de scan niet kon worden afgerond, blijft bewaard en wordt gemarkeerd als niet gecontroleerd. Een upload wordt later niet opnieuw ververst, dus zo blijft het, terwijl de AI van elk lid eruit kan citeren."
+    ],
+    "now": "Als bestandscontrole actief is, krijgt een onvolledig gescand bestand de markering ongecontroleerd. Projectleden kunnen het nog gebruiken. Beoordeel deze bestanden en herhaal de scan."
+  },
+  "compliance.checks.gdpr_project_ai_participation.desc": {
+    "was": [
+      "Waar de AI uit zichzelf antwoordt (altijd, of wanneer hij dat zelf besluit), leest hij wat leden schrijven zonder dat het hem wordt gevraagd. In een project met gezondheids- of identiteitsgegevens vraagt die verwerking om een gegevensbeschermingseffectbeoordeling (DPIA), en zonder het Privacy Shield leest hij onbewerkte persoonsgegevens."
+    ],
+    "now": "Automatische AI-antwoorden kunnen berichten van leden verwerken zonder een uitdrukkelijk verzoek. Controleer het invoerbeleid en of een DPIA de verwerking van gevoelige gegevens dekt."
+  },
+  "compliance.checks.gdpr_art30_flows.fix": {
+    "was": [
+      "Open de automatisering en zet een Privacy Shield-stap vóór de uitgaande stap, of leg de ontvanger vast in het verwerkingsregister."
+    ],
+    "now": "Controleer persoonsgegevens vóór de verzendstap van de automatisering en leg de ontvangers vast in het verwerkingsregister."
+  }
+}

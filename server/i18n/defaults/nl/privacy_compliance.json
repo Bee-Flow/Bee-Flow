@@ -1,0 +1,33 @@
+{
+  "translations": {
+    "privacy_compliance.policy_scope": "Dit beleid geldt voor chats en agenten in deze organisatie. Persoonlijke regels en platformregels kunnen ook gelden als dit beleid uitstaat.",
+    "privacy_compliance.policy_saved_action": "Deze organisatie blijft de opgeslagen keuze voor plaatsaanduidingen gebruiken. Als je overstapt op blokkeren, kun je binnen je huidige abonnement niet terug naar plaatsaanduidingen.",
+    "privacy_compliance.saved_action_hint": "De opgeslagen instelling blijft persoonsgegevens vervangen. Je huidige abonnement beperkt welke instellingen je kunt kiezen.",
+    "privacy_compliance.detector_hint": "De detectieservice is niet beschikbaar. Het ingestelde storingsbeleid bepaalt of berichten doorgaan. Lokale regels kunnen nog steeds werken.",
+    "privacy_compliance.categories_hint": "Kies welke soorten persoonsgegevens je wilt controleren. Afzonderlijke patroonregels kunnen nog steeds gelden.",
+    "privacy_compliance.link_explanation": "De controles gebruiken je opgeslagen beleid en totalen van de afgelopen 30 dagen. Bekijk de laatste resultaten om te zien wat aandacht vraagt.",
+    "privacy_compliance.open_results": "Complianceresultaten bekijken",
+    "privacy_compliance.unavailable": "Deze pagina is niet beschikbaar",
+    "privacy_compliance.chat_check": "Chatberichten",
+    "privacy_compliance.dlp_title": "Controleren voor verzending",
+    "privacy_compliance.dlp_body": "Dit vervangt de standaardcontrole voor tekst in Direct Chat en chats met agenten. Kies wat er met persoonsgegevens gebeurt voor verzending.",
+    "privacy_compliance.include_internal": "Ook interne AI-modellen controleren",
+    "privacy_compliance.scope_explanation": "Als dit uitstaat, geldt de controle alleen voor berichten aan externe modellen. Tekst voor interne modellen slaat deze scan over.",
+    "privacy_compliance.default_title": "Standaardbescherming",
+    "privacy_compliance.default_sub": "Geldt voor chattekst als de controle in stap 4 uitstaat",
+    "privacy_compliance.outbound_sub": "Kies voor welke modellen je controleert en wanneer mensen zelf kunnen beslissen",
+    "privacy_compliance.dlp_active": "Stap 4 bepaalt nu wat er met chattekst gebeurt. Deze instellingen gelden wel voor andere controles, waaronder uploads zonder beoordelingsvenster.",
+    "privacy_compliance.hiw_process": "Standaard kan Bee Flow een bericht blokkeren of persoonsgegevens vervangen door plaatsaanduidingen. Het model ziet dan [email_1] en Bee Flow zet het adres terug in het antwoord.",
+    "privacy_compliance.hiw_outbound": "Voor Direct Chat en chats met agenten kun je de afzender laten beslissen, persoonsgegevens automatisch verbergen of het bericht tegenhouden. Je kunt ook interne modellen laten controleren.",
+    "privacy_compliance.hiw_result": "Het activiteitenoverzicht toont vastgelegde controles en hun uitkomst. Ook een bericht zonder geregistreerde vondst kan persoonsgegevens bevatten.",
+    "privacy_compliance.hiw_location": "Detectie gebruikt de ingestelde scanservice en lokale regels. Welke gegevens een AI-model ontvangt, hangt af van de gekozen categorieën, het bereik, de actie en het storingsbeleid.",
+    "privacy_compliance.hiw_rule": "Hoe stap 3 en 4 samenwerken",
+    "privacy_compliance.hiw_priority": "Voor chattekst vervangt stap 4 de standaardactie uit stap 3 als deze controle aanstaat. Zijn interne modellen uitgesloten, dan slaat de chat deze scan bij die modellen over. Afzonderlijke patroonregels en uploadcontroles kunnen wel gelden.",
+    "privacy_compliance.hiw_down": "De detectieservice is niet beschikbaar. Het storingsbeleid bepaalt of ongecontroleerde tekst mag worden verzonden. Lokale woorden en patronen kunnen nog worden herkend.",
+    "privacy_compliance.hiw_guard": "De scanservice controleert de gekozen categorieën. Woorden en patronen kunnen apart lokaal worden gecontroleerd. Bij een storing bepaalt het storingsbeleid of een bericht mag doorgaan.",
+    "privacy_compliance.disable_title": "Bescherming voor deze organisatie uitschakelen?",
+    "privacy_compliance.disable_info": "De controles van de organisatie stoppen en Privacy Shield verdwijnt uit het menu. Een serverbeheerder kan het weer aanzetten. Persoonlijke regels en platformregels kunnen blijven gelden.",
+    "privacy_compliance.disable_save": "Uitschakelen en opslaan"
+  },
+  "sameAsEnglish": []
+}

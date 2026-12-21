@@ -26,6 +26,12 @@ const frameworkRuns = [];
 const invalidated = [];
 const subjectRuns = [];
 
+inject('./frameworkPolicy.js', {
+    isHubActive: async orgId => {
+        if (orgId === 'error') throw new Error('entitlement unavailable');
+        return orgId !== 'disabled';
+    },
+});
 inject('./runner.js', {
     runOne: async (orgId, checkId, opts) => {
         runnerCalls.push({ orgId, checkId, opts });
@@ -82,7 +88,24 @@ beforeEach(() => {
     claims.clear();
 });
 
-// ─────────────── New events (Compliance Center redesign) ───────────────
+test('disabled and unresolved organisations produce no checks, project work or notifications', async () => {
+    for (const orgId of ['disabled', 'error']) {
+        for (const event of [events.EVENTS.DLP_CONFIG_CHANGED, events.EVENTS.AGENT_PUBLISHED,
+            events.EVENTS.DSR_SUBMITTED, events.EVENTS.PROJECT_CHANGED, events.EVENTS.FRAMEWORK_ENABLED]) {
+            events.emit(event, { orgId, agentId: 'agent', projectId: 'p', reason: 'members', frameworkId: 'iso27001' });
+        }
+    }
+    await settle();
+    assert.deepStrictEqual([runnerCalls, notifications, subjectRuns, invalidated], [[], [], [], []]);
+    assert.strictEqual(events._projectRerunCount(), 0);
+});
+
+test('the producer returns before an entitled organisation starts its check', async () => {
+    events.emit(events.EVENTS.DLP_CONFIG_CHANGED, { orgId: 'org1' });
+    assert.strictEqual(runnerCalls.length, 0);
+    await settle();
+    assert.strictEqual(runnerCalls.length, 3);
+});
 
 test('EVENTS names match frameworkPolicy.POLICY_EVENTS (the policy emits by string)', () => {
     assert.strictEqual(events.EVENTS.FRAMEWORK_ENABLED, 'framework_enabled');

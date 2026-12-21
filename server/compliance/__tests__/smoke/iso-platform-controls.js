@@ -158,14 +158,17 @@ module.exports = async function isoPlatformControls() {
     });
     await t('warn when only one layer is on', async () => {
         resetState();
-        _state.config['ai'] = { regexGuardrails: [{ id: 'a' }] };
+        _state.config.ai = { piiDetectionEnabled: true };
         assertStatus(await checks.isoDlp.evaluate('x'), 'warn', 'partial layers');
     });
     await t('warn when configured but no traffic yet', async () => {
         resetState();
         _state.config['org_privacy_shield_x'] = { enabled: true, collectionIds: ['c1'] };
+        _state.config.ai = { regexGuardrails: {
+            rules: [{ id: 'a', name: 'Example', pattern: 'sample' }], collections: [{ id: 'c1', ruleIds: ['a'] }],
+        } };
         _state.dbOne = [
-            { query: /total_events/, row: { total_events: 0, blocked_events: 0, redacted_events: 0 } },
+            { query: /guardrail_events/, row: { c: 0, blocked_events: 0, redacted_events: 0 } },
             { query: /ai_usage_log/, row: { c: 3 } },
         ];
         assertStatus(await checks.isoDlp.evaluate('x'), 'warn', 'no traffic yet');
@@ -173,8 +176,11 @@ module.exports = async function isoPlatformControls() {
     await t('warn when real traffic produces zero guardrail events', async () => {
         resetState();
         _state.config['org_privacy_shield_x'] = { enabled: true, collectionIds: ['c1'] };
+        _state.config.ai = { regexGuardrails: {
+            rules: [{ id: 'a', name: 'Example', pattern: 'sample' }], collections: [{ id: 'c1', ruleIds: ['a'] }],
+        } };
         _state.dbOne = [
-            { query: /total_events/, row: { total_events: 0, blocked_events: 0, redacted_events: 0 } },
+            { query: /guardrail_events/, row: { c: 0, blocked_events: 0, redacted_events: 0 } },
             { query: /ai_usage_log/, row: { c: 500 } },
         ];
         assertStatus(await checks.isoDlp.evaluate('x'), 'warn', 'silent shield');
@@ -182,8 +188,11 @@ module.exports = async function isoPlatformControls() {
     await t('pass when masking and blocking demonstrably fire on real traffic', async () => {
         resetState();
         _state.config['org_privacy_shield_x'] = { enabled: true, collectionIds: ['c1'] };
+        _state.config.ai = { regexGuardrails: {
+            rules: [{ id: 'a', name: 'Example', pattern: 'sample' }], collections: [{ id: 'c1', ruleIds: ['a'] }],
+        } };
         _state.dbOne = [
-            { query: /total_events/, row: { total_events: 12, blocked_events: 2, redacted_events: 6 } },
+            { query: /guardrail_events/, row: { c: 12, blocked_events: 2, redacted_events: 6 } },
             { query: /ai_usage_log/, row: { c: 500 } },
         ];
         assertStatus(await checks.isoDlp.evaluate('x'), 'pass', 'events observed');

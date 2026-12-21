@@ -346,7 +346,7 @@ test('real traffic with a silent shield → warn; traffic with events → pass',
 });
 
 test('without an org in scope the counts stay install-wide (single-tenant sweep)', async () => {
-    fx.config = { ai: { moderationEnabled: true } };
+    fx.config = { ai: { piiDetectionEnabled: true } };
     fx.counts.ai_usage_log = [...rows(400, { organization_id: 'org-a' }), ...rows(100, { user_id: null })];
     fx.counts.guardrail_events = rows(5, { organization_id: 'org-a' });
     const r = await check.evaluate(null);

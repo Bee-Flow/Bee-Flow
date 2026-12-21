@@ -38,6 +38,7 @@ function harness(over = {}) {
     const sent = [];
     const log = new Set();
     const deps = {
+        isHubActive: async () => true,
         now: () => NOW,
         // The job always sweeps 'default' too; the fake stores below ignore the
         // org, so only org_a has an admin to notify — 'default' stays silent.
@@ -368,8 +369,8 @@ test("a DSR in the 'default' bucket nudges that bucket's admins, users stored wi
     const { newPglite } = require('../testUtils/pgliteTemplate');
     const pg = newPglite();
     try {
-        await pg.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, "organizationId" TEXT DEFAULT '', role TEXT, "orgRole" TEXT)`);
-        await pg.query(`INSERT INTO users VALUES ('op', '', 'admin', NULL), ('dpo', NULL, 'user', 'dpo'), ('member', '', 'user', NULL), ('other', 'org_a', 'admin', NULL)`);
+        await pg.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, "organizationId" TEXT DEFAULT '', role TEXT, "orgRole" TEXT, status TEXT)`);
+        await pg.query(`INSERT INTO users VALUES ('op', '', 'admin', NULL, 'active'), ('dpo', NULL, 'user', 'dpo', NULL), ('member', '', 'user', NULL, NULL), ('other', 'org_a', 'admin', NULL, NULL), ('suspended', '', 'user', 'dpo', 'suspended')`);
         const rows = [{ id: 7, request_type: 'access', status: 'pending', due_at: at(-1 * DAY) }];
         const { deps, sent } = harness({
             getAll: async (sql, params) => (await pg.query(sql, params)).rows,
@@ -381,4 +382,27 @@ test("a DSR in the 'default' bucket nudges that bucket's admins, users stored wi
     } finally {
         await pg.close();
     }
+});
+
+test('only active organisations get deadline sweeps and ISO obligation reminders', async () => {
+    const swept = [];
+    const marked = [];
+    const { deps, sent } = harness({
+        userStore: { getAllOrganizations: async () => [{ id: 'expired' }, { id: 'unknown' }, { id: 'org_a' }] },
+        isHubActive: async org => {
+            if (org === 'unknown') throw new Error('unavailable');
+            return org === 'org_a';
+        },
+        dsrStore: { listOpenWithDeadlines: async org => { swept.push(org); return []; } },
+        obligationStore: {
+            listDueForNotification: async () => ['expired', 'unknown', 'org_a'].map(id => ({
+                obligation: { organization_id: id, id, kind: 'audit', title: 'Review', due_at: at(NOW) }, offset: 0,
+            })),
+            markNotified: async id => { marked.push(id); },
+        },
+    });
+    await run(deps);
+    assert.deepStrictEqual(swept, ['org_a']);
+    assert.deepStrictEqual(marked, ['org_a']);
+    assert.strictEqual(sent.length, 1);
 });

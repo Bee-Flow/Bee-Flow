@@ -2435,11 +2435,6 @@
       "count": 1
     }
   },
-  "compliance/checks/gdpr/art32-dlp-enabled.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "compliance/checks/gdpr/art35-chat-monitoring-safeguards.js": {
     "complexity": {
       "count": 1
@@ -2483,14 +2478,6 @@
   },
   "compliance/checks/iso27001/a8-10-deletion.js": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "compliance/checks/iso27001/a8-12-dlp.js": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -2715,7 +2702,7 @@
   },
   "compliance/runner.js": {
     "complexity": {
-      "count": 4
+      "count": 3
     },
     "max-depth": {
       "count": 1
@@ -2828,9 +2815,6 @@
   "core/agentRuntime/contextEnrichment.js": {
     "complexity": {
       "count": 2
-    },
-    "max-depth": {
-      "count": 2
     }
   },
   "core/agentRuntime/finalizeTurn.js": {
@@ -2840,7 +2824,7 @@
   },
   "core/agentRuntime/guardrailsRunner.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "core/agentRuntime/historyHydrator.js": {
@@ -7183,11 +7167,6 @@
       "count": 1
     }
   },
-  "routes/compliance/overview.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "routes/compliance/projectRegistrations.js": {
     "max-lines-per-function": {
       "count": 1
@@ -9513,16 +9492,6 @@
   },
   "usecases/ai/directChat/finalizeRows.js": {
     "max-depth": {
-      "count": 1
-    }
-  },
-  "usecases/ai/directChat/inputRegexGate.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "usecases/ai/directChat/memoryProtection.js": {
-    "complexity": {
       "count": 1
     }
   },

@@ -38,23 +38,22 @@ module.exports = async function gdprSafeguards() {
     });
 
     log.info('\n▶ GDPR Art. 32 — DLP enabled');
-    await t('pass when org shield has all three layers', async () => {
+    await t('pass when org shield selects both layers', async () => {
         resetState();
-        _state.config['org_privacy_shield_default'] = {
-            enabled: true, collectionIds: ['x'],
-            azurePiiEnabled: true, piiDetectionCategories: ['email'],
-            moderationEnabled: true,
-        };
+        _state.config['org_privacy_shield_default'] = { enabled: true, collectionIds: ['x'] };
+        _state.config.ai = { regexGuardrails: {
+            rules: [{ id: 'a', name: 'Sample', pattern: 'sample' }], collections: [{ id: 'x', ruleIds: ['a'] }],
+        } };
         assertStatus(await checks.dlp.evaluate('default'), 'pass', 'shield full');
     });
-    await t('pass using global ai-config fallback', async () => {
+    await t('stored categories and obsolete moderation do not activate any layer', async () => {
         resetState();
-        _state.config['ai'] = {
+        _state.config.ai = {
             regexGuardrails: [{ id: 'a' }],
             piiDetectionCategories: ['email', 'iban'],
             moderationEnabled: true,
         };
-        assertStatus(await checks.dlp.evaluate('acme'), 'pass', 'global fallback');
+        assertStatus(await checks.dlp.evaluate('acme'), 'fail', 'inactive library');
     });
     await t('fail when nothing configured', async () => {
         resetState();
