@@ -15,7 +15,7 @@ if [[ "$service" == server ]]; then
     [[ "$(docker image inspect --format '{{.Config.User}}' "$image")" == node ]]
     docker run --rm --network none --read-only --entrypoint /bin/sh "$image" -ec '
         test "$(id -u)" = 1000
-        for binary in mount umount nsenter infocmp curl wget getfacl setfacl systemd-homed dockerd dpkg-source sqlite3; do
+        for binary in mount umount nsenter infocmp curl wget getfacl setfacl systemd-homed dockerd dpkg-source sqlite3 lslogins; do
             path="$(command -v "$binary" 2>/dev/null || true)"
             [ -z "$path" ] && continue
             # The one allowed wget: the localhost-only healthcheck stand-in (server/scripts/healthcheck-wget.js).
@@ -25,6 +25,8 @@ if [[ "$service" == server ]]; then
         test -z "$(find /usr -xdev -type f \( -perm -4000 -o -perm -2000 \) -print)"
         test -z "$(find /usr -type f \( -path "*/Archive/Tar*" -o -path "*/Dpkg/Source*" \) -print)"
         test ! -e /usr/lib/systemd/systemd-homed
+        # Verify the loaded native binding, not just its package version.
+        node scripts/verify-sqlite-fts5.mjs
         # The system libssl reachability reviews depend on Node bundling OpenSSL.
         node -e '\''require("assert/strict").equal(process.config.variables.node_shared_openssl, false)'\''
         # Protect the server runtime from bundling the affected cross-spawn 7.0 line again.
