@@ -46,6 +46,7 @@ export interface ShieldFields {
     monitorIntegrations: boolean;
     applyToAutomations: boolean;
     dlpEnabled: boolean;
+    dlpScope: 'external' | 'all';
     dlpMode: 'ask' | 'auto_redact' | 'block';
     dlpAlwaysReview: boolean;
     customDataTypes: CustomDataType[];
@@ -101,6 +102,7 @@ export function normaliseDoc(data: Doc, builtInIds: ReadonlySet<string>): Shield
         monitorIntegrations: !!data.monitorIntegrations,
         applyToAutomations: data.applyToAutomations !== false,
         dlpEnabled: !!data.dlpEnabled,
+        dlpScope: data.dlpScope === 'all' ? 'all' : 'external',
         dlpMode: (['ask', 'auto_redact', 'block'] as const).find(m => m === data.dlpMode) || 'ask',
         dlpAlwaysReview: !!data.dlpAlwaysReview,
         customDataTypes,
@@ -180,6 +182,7 @@ export function buildPayload(doc: Doc | null, f: ShieldFields): Doc {
         // transparency panel switched on for every one of its users.
         showRawPayload: f.piiAction === 'tokenize' ? f.showRawPayload : false,
         dlpEnabled: f.dlpEnabled,
+        dlpScope: f.dlpScope,
         dlpMode: f.dlpMode,
         dlpAlwaysReview: f.dlpAlwaysReview,
         piiAllowTerms: f.piiAllowTerms,

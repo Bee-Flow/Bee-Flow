@@ -120,10 +120,8 @@ export function derivePosture(f: ShieldFieldBindings, { categories = [], env = {
         id: 'action',
         tab: 'processing',
         icon: f.piiAction === 'tokenize' ? 'Replace' : 'Ban',
-        // Stored 'tokenize' on a lapsed licence used to render as "no card
-        // selected, no explanation". The server deliberately does not clamp
-        // this field, so the stored value really is tokenize — and the runtime
-        // blocks instead. Saying so is the whole point of a posture summary.
+        // The runtime honours an existing choice after a downgrade. The
+        // licence determines which action can be selected on the next edit.
         tone: unlicensedTokenize ? 'warn' : 'ok',
         value: { action: f.piiAction, unlicensed: unlicensedTokenize },
     });

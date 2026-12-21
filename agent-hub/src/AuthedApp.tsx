@@ -168,7 +168,11 @@ function App() {
         // must not bleed through. Skip the initial null→X set and benign profile
         // patches (same identity). Logout (X→null) is handled in handleLogout.
         const identity = identityKey(user);
-        if (shouldResetCache(_prevIdentityRef.current, identity)) queryClient.clear();
+        if (shouldResetCache(_prevIdentityRef.current, identity)) {
+            queryClient.clear();
+            // An account or organisation switch can leave isAuthenticated true.
+            window.dispatchEvent(new Event('beeflow:auth-changed'));
+        }
         _prevIdentityRef.current = identity;
     });
     useEffect(() => { return runUserEffect(); }, [user?.id, user?.organizationId, user?.orgId]);

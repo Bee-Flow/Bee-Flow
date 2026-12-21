@@ -63,8 +63,9 @@ export default function FrameworkScoreCard({
     const descId = useId();
     const lang = resolvedLocale || locale || 'en';
     const value = placeholder ? null : (score?.score ?? null);
-    const tone = toneOfScore(value);
-    const headlineKey = headlineKeyOfScore(value);
+    const issues = (score?.fail ?? 0) + (score?.warn ?? 0);
+    const tone = toneOfScore(value, issues);
+    const headlineKey = headlineKeyOfScore(value, issues);
 
     const open = () => { if (!placeholder) onOpen?.(); };
     const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {

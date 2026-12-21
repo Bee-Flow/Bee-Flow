@@ -5,7 +5,7 @@ import { formatNoticeDate } from '../chat/chatSignals/chatSignalsModel';
 
 /**
  * What the embed tells a website visitor when the organisation counts how
- * the Privacy Shield handled messages here: the line, a link to its privacy
+ * privacy checks handled messages here: the line, a link to its privacy
  * notice, and "Don't count my messages".
  *
  * The switch lives in React state only, for this page view: no
@@ -24,11 +24,11 @@ export interface EmbedMonitoringNoticeProps {
 
 function lineText(t: TranslateFn, notice: EmbedComplianceNotice, date: string): string {
     if (notice.state === 'scheduled') {
-        return t('chat_monitoring.embed.scheduled', 'From {date}, this chat counts how the Privacy Shield handled personal data in messages. No message content is kept for this.', { date });
+        return t('chat_monitoring.embed.scheduled', 'From {date}, this chat counts how privacy checks handled personal data in messages. No message content is kept for this.', { date });
     }
     return notice.signals.includes('kinds')
-        ? t('chat_monitoring.embed.line_kinds', 'This chat counts how the Privacy Shield handled personal data in messages, and which kinds it found. No message content is kept for this.')
-        : t('chat_monitoring.embed.line', 'This chat counts how the Privacy Shield handled personal data in messages. No message content is kept for this.');
+        ? t('chat_monitoring.embed.line_kinds', 'This chat counts how privacy checks handled personal data in messages and which kinds were found. No message content is kept for this.')
+        : t('chat_monitoring.embed.line', 'This chat counts how privacy checks handled personal data in messages. No message content is kept for this.');
 }
 
 export default function EmbedMonitoringNotice({ notice, dontCount, onDontCountChange, compact = false }: EmbedMonitoringNoticeProps) {

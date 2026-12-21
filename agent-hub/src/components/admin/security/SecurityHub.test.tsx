@@ -14,6 +14,7 @@ const hasTier = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/useTranslation', () => ({
     useTranslation: () => ({ t: (key: string) => key }),
 }));
+vi.mock('../../licensing/EntitlementsContext', () => ({ useEntitlements: () => ({ privacyShieldOrgId: 'org-1' }) }));
 vi.mock('../../licensing/LicenseContext', () => ({ useLicenseContext: () => ({ hasTier }) }));
 
 // The panels are heavy and each fetches on mount. SecurityHub only gates

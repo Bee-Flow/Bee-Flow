@@ -129,7 +129,7 @@ describe('the review card', () => {
     it('flags zero kinds of data', () => {
         setup({ f: { piiCategories: [] } });
         expect(screen.getByText('No kinds of data are selected')).toBeInTheDocument();
-        expect(screen.getByText('Protection is on, but nothing is ticked — so nothing will ever be found.')).toBeInTheDocument();
+        expect(screen.getByText('Select the types of personal data to check. Separate pattern rules can still apply.')).toBeInTheDocument();
     });
 
     it('lists error, then warn, then note, then suggest', () => {

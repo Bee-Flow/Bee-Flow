@@ -2,7 +2,7 @@ import { render, waitFor, act } from '@testing-library/react';
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { queryWrapper } from '@/test/queryWrapper';
-import { EntitlementsProvider } from './EntitlementsContext';
+import { EntitlementsProvider, useEntitlements } from './EntitlementsContext';
 import { LicenseProvider, useLicenseContext } from './LicenseContext';
 import { TIER_HIERARCHY, TIER_RANK } from './licenseTiers';
 
@@ -56,6 +56,33 @@ function renderHarness(onRead) {
 describe('LicenseContext', () => {
     beforeEach(() => {
         vi.restoreAllMocks();
+    });
+
+    it('drops both products immediately while a different organisation is loading', async () => {
+        let current;
+        function Access() {
+            current = useEntitlements();
+            return null;
+        }
+        global.fetch = mockFetch({ entitlements: {
+            effective: { ...EMPTY, core: ['compliance_hub_gdpr'] },
+            privacyShieldOrgId: 'org-a',
+        } });
+        render(<EntitlementsProvider><Access /></EntitlementsProvider>, { wrapper: queryWrapper() });
+        await waitFor(() => expect(current.privacyShieldOrgId).toBe('org-a'));
+        expect(current.can('compliance_hub_gdpr')).toBe(true);
+
+        let reply;
+        global.fetch = vi.fn(() => new Promise(resolve => { reply = resolve; }));
+        act(() => { window.dispatchEvent(new Event('beeflow:auth-changed')); });
+        expect(current.loading).toBe(true);
+        expect(current.privacyShieldOrgId).toBeNull();
+        expect(current.can('compliance_hub_gdpr')).toBe(false);
+        await waitFor(() => expect(reply).toBeDefined());
+        reply({ ok: true, status: 200, json: async () => ({ effective: EMPTY }) });
+        await waitFor(() => expect(current.loading).toBe(false));
+        expect(current.privacyShieldOrgId).toBeNull();
+        expect(current.can('compliance_hub_gdpr')).toBe(false);
     });
 
     it('exports a hierarchy that matches the rank map', () => {

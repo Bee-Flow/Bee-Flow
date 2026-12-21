@@ -1,7 +1,7 @@
 import { Circle, CircleCheck, ExternalLink, Loader2, RefreshCw, ShieldCheck, Radio, LoaderCircle } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
-import { useLicenseContext } from '../../licensing/LicenseContext';
+import { useLessonFeatures } from '../useLessonFeatures';
 import { getActionCheck, runActionCheck, applicableCriteria } from '../actionChecks';
 import type { LessonUser, StepState } from '@/api/lessons.types';
 
@@ -55,7 +55,7 @@ interface ActionStepProps {
 
 export default function ActionStep({ step, user, saved, onState, onLaunch }: ActionStepProps) {
     const { t } = useTranslation();
-    const { hasFeature } = useLicenseContext();
+    const hasFeature = useLessonFeatures(user);
     const check = getActionCheck(step.checkId);
     const ctx = useMemo(() => ({ user, hasFeature }), [user, hasFeature]);
     const criteria = useMemo(() => applicableCriteria(check, ctx), [check, ctx]);

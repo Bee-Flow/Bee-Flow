@@ -10,7 +10,7 @@
 //     tabs this viewer gets, and a page with none is not listed.
 // A page's address is its first tab's; a tab's id is its path under admin/.
 
-import { Activity, Building2, Link2, Lock, MessagesSquare, Plug } from 'lucide-react';
+import { Activity, Building2, Link2, Lock, MessagesSquare, Plug, ShieldCheck } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { activeRailRow, adminRowHeading, type VisibleRailRows } from './adminRailRows';
@@ -63,6 +63,7 @@ interface PageFold {
     icon: LucideIcon;
     /** The rows, in tab order; a row with child rows brings its children. */
     rows: readonly string[];
+    requiresBoth?: boolean;
 }
 
 const ADMIN_PAGE_FOLDS: readonly PageFold[] = [
@@ -85,6 +86,12 @@ const ADMIN_PAGE_FOLDS: readonly PageFold[] = [
         id: 'org-security', side: 'org', group: 'security', labelKey: 'admin.tab_security', labelFallback: 'Security',
         descriptionKey: 'admin_shell.page_security_desc', descriptionFallback: "How members sign in, and how the organisation's data is encrypted.",
         icon: Lock, rows: ['organisation/auth', 'organisation/encryption'],
+    },
+    {
+        id: 'privacy-compliance', side: 'org', group: 'security',
+        labelKey: 'admin_shell.privacy_compliance', labelFallback: 'Privacy & Compliance',
+        descriptionKey: 'admin_shell.privacy_compliance_desc', descriptionFallback: 'Review compliance findings and manage how sensitive data is protected.',
+        icon: ShieldCheck, rows: ['compliance', 'security/guardrails'], requiresBoth: true,
     },
     {
         id: 'org-integrations', side: 'org', group: 'connections', labelKey: 'admin_shell.page_integrations', labelFallback: 'Integrations',
@@ -111,7 +118,7 @@ const PAGE_DESCRIPTIONS: Readonly<Record<string, { key: string; fallback: string
 const ORG_PAGE_ORDER: readonly string[] = [
     'organisation', 'people', 'organisation/projects', 'organisation/academy', 'monitoring',
     'organisation/knowledge-bases', 'chat-models', 'organisation/meeting-notes', 'organisation/cowork',
-    'access', 'org-security', 'security/guardrails', 'compliance',
+    'access', 'org-security', 'privacy-compliance', 'security/guardrails', 'compliance',
     'org-integrations', 'org-mcp', 'organisation/nextcloud-sync', 'organisation/azure', 'organisation/github-sync',
 ];
 
@@ -139,12 +146,12 @@ function rowPages(section: AdminRailSectionView, t: TranslateFn): { rowId: strin
 }
 
 /** Applies the folds of a side: the rows of each become one page, the rest stay. */
-function foldPages(side: AdminRailBlock, pages: { rowId: string; page: AdminMenuPage }[], t: TranslateFn): AdminMenuPage[] {
+function foldPages(side: AdminRailBlock, pages: { rowId: string; page: AdminMenuPage }[], t: TranslateFn, sameOrganisation: boolean): AdminMenuPage[] {
     let rest = pages;
     const folded: AdminMenuPage[] = [];
     for (const fold of ADMIN_PAGE_FOLDS.filter(f => f.side === side)) {
         const members = fold.rows.flatMap(id => rest.filter(p => p.rowId === id));
-        if (members.length === 0) continue;
+        if (!members.length || (fold.requiresBoth && (!sameOrganisation || members.length !== fold.rows.length))) continue;
         rest = rest.filter(p => !members.includes(p));
         folded.push({
             id: fold.id, label: t(fold.labelKey, fold.labelFallback), description: t(fold.descriptionKey, fold.descriptionFallback),
@@ -162,9 +169,9 @@ function pageRank(id: string): number {
 }
 
 /** The menu: the rail view model's sides as groups of pages, in menu order; empty groups left out. */
-export function foldAdminPages(sections: readonly AdminRailSectionView[], t: TranslateFn): AdminMenuSide[] {
+export function foldAdminPages(sections: readonly AdminRailSectionView[], t: TranslateFn, sameOrganisation = true): AdminMenuSide[] {
     return sections.map(section => {
-        const pages = foldPages(section.id, rowPages(section, t), t);
+        const pages = foldPages(section.id, rowPages(section, t), t, sameOrganisation);
         const ordered = section.id === 'org' ? [...pages].sort((a, b) => pageRank(a.id) - pageRank(b.id)) : pages;
         const groups = ADMIN_TAB_GROUPS
             .map(group => ({ id: group.id, label: t(group.labelKey, group.labelFallback), pages: ordered.filter(p => p.group === group.id) }))

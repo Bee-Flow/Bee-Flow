@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import React, { useCallback, useId, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 
+import { Select } from '@/ui/fields';
 import { cx, FOCUS_RING_INSET, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import type { StripItem } from '../orgShieldStrip';
 import { SHIELD_ROW } from '../shieldLayout';
@@ -11,16 +12,8 @@ import { SHIELD_ROW } from '../shieldLayout';
  *
  *   [Overview]  1 What we look for › 2 Your own data › 3 When we find something › 4 Leaving your org  [What happened]
  *
- * ── Why ───────────────────────────────────────────────────────────────────
- * Four equal tabs said nothing about order, and the commonest misreading of
- * this screen was treating step 3 (the always-on gate) and step 4 (the
- * interactive pre-flight, external models only) as alternatives — an admin
- * would set the first to stop and then wonder why nobody ever got the last
- * check. They are consecutive stages of one path. Numbering them makes the
- * order readable without a paragraph.
- *
- * `Overview` (a summary) and `What happened` (a log) are not stages, so they
- * sit outside the path.
+ * Overview and What happened sit outside the four setting groups. At
+ * phone widths one picker preserves space for the settings and save bar.
  *
  * ── Accessibility ─────────────────────────────────────────────────────────
  * Visually a path; semantically the tablist it replaced. The destinations
@@ -44,12 +37,12 @@ interface TabProps {
 }
 
 function tabClass(item: StripItem, selected: boolean): string {
-    // No `min-w-0`: a step never gets narrower than its label, which must
-    // never be cut. Only the read-out under it gives way (see summaryClass).
+    // On laptops with two sidebars, let the label wrap and use two
+    // columns for the numbered steps. Their order stays the tab order.
     const base = cx('flex flex-col justify-center gap-0.5 py-1.5 px-3 rounded-[var(--ui-radius-sm)] text-left transition-colors disabled:opacity-40 disabled:cursor-not-allowed', FOCUS_RING_INSET);
     // Standalone pills share the first row between them once the path
     // has moved to a row of its own (see the narrow layout below).
-    const shape = item.inPipeline ? 'flex-1' : 'shrink-0 border @max-[939px]/strip:flex-1';
+    const shape = item.inPipeline ? 'flex-1 min-w-0' : 'shrink-0 border @max-[939px]/strip:flex-1';
     let look: string;
     if (selected) look = 'bg-[var(--ui-bg-selected)] text-[var(--ui-text)] border-[var(--ui-border-strong)]';
     else if (item.inPipeline) look = 'bg-transparent text-[var(--ui-text-muted)]';
@@ -96,7 +89,7 @@ function Tab({
             onKeyDown={onKeyDown}
             className={tabClass(item, selected)}
         >
-            <span className={cx('flex items-center gap-1.5 font-medium whitespace-nowrap', TEXT_SM, selected && 'font-semibold')}>
+            <span className={cx('flex items-center gap-1.5 font-medium whitespace-normal', TEXT_SM, selected && 'font-semibold')}>
                 {item.step ? (
                     <span
                         aria-hidden="true"
@@ -122,7 +115,7 @@ function Tab({
 
 function Chevron() {
     return (
-        <span aria-hidden="true" className="grid place-items-center shrink-0 text-[var(--ui-text-subtle)]">
+        <span aria-hidden="true" className="grid place-items-center shrink-0 text-[var(--ui-text-subtle)] @max-[799px]/strip:hidden">
             <ChevronRight className="size-3.5" aria-hidden="true" />
         </span>
     );
@@ -136,12 +129,13 @@ const NEXT_INDEX: Record<string, (pos: number, n: number) => number> = {
 };
 
 function ShieldPipeline({
-    items, value, onChange, ariaLabel,
+    items, value, onChange, ariaLabel, compact = false,
 }: {
     items: StripItem[];
     value: string;
     onChange: (id: string) => void;
     ariaLabel: string;
+    compact?: boolean;
 }) {
     const baseId = useId();
     const refs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -156,6 +150,20 @@ function ShieldPipeline({
         onChange(target.id);
         refs.current[target.id]?.focus();
     }, [items, value, onChange]);
+
+    if (compact) {
+        return (
+            <div className="px-3 pb-2">
+                <Select aria-label={ariaLabel} value={value} onChange={event => onChange(event.target.value)} wrapperClassName="w-full">
+                    {items.map(item => (
+                        <option key={item.id} value={item.id} disabled={item.disabled}>
+                            {item.step ? `${item.step}. ${item.label}` : item.label}
+                        </option>
+                    ))}
+                </Select>
+            </div>
+        );
+    }
 
     // One factory, so the call sites below cannot drift into passing
     // different prop sets to the same button.
@@ -181,16 +189,12 @@ function ShieldPipeline({
             role="tablist"
             aria-label={ariaLabel}
             aria-orientation="horizontal"
-            // Labels never truncate. Below 940px the path moves to a row of
-            // its own under the two pills, so nothing ever sits off-screen on
-            // a laptop. Only on a phone-sized strip does the path row scroll
-            // sideways, inside itself. The 4px on top keeps a focus ring from
-            // being clipped by that scroller.
+            // Put the path under the two main tabs when space is limited.
             className="flex items-stretch gap-2 pt-1 -mt-1 overflow-x-auto @max-[939px]/strip:flex-wrap"
         >
             {items.filter(it => it.id === 'overview').map(tab)}
 
-            <div className="flex-1 flex items-stretch gap-0.5 p-0.5 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] border border-[var(--ui-border)] @max-[939px]/strip:order-last @max-[939px]/strip:basis-full">
+            <div className="flex-1 flex items-stretch gap-0.5 p-0.5 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] border border-[var(--ui-border)] @max-[939px]/strip:order-last @max-[939px]/strip:basis-full @max-[799px]/strip:grid @max-[799px]/strip:grid-cols-2">
                 {stages.map((item, i) => (
                     <React.Fragment key={item.id}>
                         {i > 0 && <Chevron />}

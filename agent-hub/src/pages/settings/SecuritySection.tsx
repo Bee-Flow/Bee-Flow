@@ -3,6 +3,7 @@ import { ShieldCheck, ShieldOff, Loader2, RefreshCw, KeyRound, AlertCircle, Smar
 import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import ChangePassword from './ChangePassword';
+import { useComplianceAvailable } from '@/components/licensing/privacyCompliance';
 import PolicyAcknowledgements from './PolicyAcknowledgements';
 import SecurityPasswordSignIn from './SecurityPasswordSignIn';
 import AdvancedDisclosure from './AdvancedDisclosure';
@@ -48,6 +49,7 @@ const MCP_TOKENS_HASHES = ['mcp-tokens'] as const;
  * Privacy Shield placeholder list is in Settings → Memory.
  */
 export default function SecuritySection() {
+    const compliance = useComplianceAvailable();
     const { t } = useTranslation();
     const disarmId = useId();
     const statusQuery = useQuery<MfaStatus>({
@@ -347,7 +349,7 @@ export default function SecuritySection() {
             {status.hasPassword && passwordSignIn.data?.applies !== true && <ChangePassword />}
 
             {/* ISMS policies to read & confirm (renders nothing when none published) */}
-            <PolicyAcknowledgements />
+            {compliance && <PolicyAcknowledgements />}
 
             {/* Few members need the named tokens for external MCP clients
                 (Claude Code, Cursor), so they sit behind Advanced. */}

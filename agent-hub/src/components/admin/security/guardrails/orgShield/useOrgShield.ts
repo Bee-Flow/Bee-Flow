@@ -1,4 +1,6 @@
 import { useState, useEffect, useEffectEvent, useCallback, useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
+import { queryClient } from '@/api/queryClient';
+import { shieldStatusKeys } from '@/api/queries/shieldStatus';
 import { describeClampsOnLoad, describeSaveResult } from './orgShieldClamps';
 import { dirtyStages as computeDirtyStages } from './orgShieldDirty';
 import { buildPayload, normaliseDoc } from './orgShieldDoc';
@@ -48,7 +50,7 @@ interface UseOrgShieldOptions {
  *
  * Why: the PUT handler rebuilds the whole row from the request body, so a key
  * this page does not send comes back as its default. This page did not send
- * `customSensitiveTerms`, `dlpScope`, `dlpFailureMode`, `dlpAllowlistedHosts`
+ * `customSensitiveTerms`, `dlpFailureMode`, `dlpAllowlistedHosts`
  * or `attachmentLargeInputPolicy` — so every admin save silently wiped the
  * org's own sensitive terms and reset four policies nobody touched. Keeping
  * the raw document means a field this page has never heard of (including one
@@ -208,7 +210,7 @@ function useOrgShield({ orgId: pinnedOrgId = null, allowOrgPicker = false }: Use
         loadedDocRef.current === null ? null : buildPayload(loadedDocRef.current, v)
     // Deps: snapshotVersion stands in for the two refs; the fields below are what `v` holds
     ), [v.enabled, v.euModeEnabled, v.webSearchGuard, v.disableSearchOnUpload, v.monitorIntegrations,
-        v.applyToAutomations, v.dlpEnabled, v.dlpMode, v.dlpAlwaysReview, v.customDataTypes, v.customDataTests,
+        v.applyToAutomations, v.dlpEnabled, v.dlpScope, v.dlpMode, v.dlpAlwaysReview, v.customDataTypes, v.customDataTests,
         v.piiAllowTerms, v.piiAllowPublicOrgs, v.toolPiiPolicy, v.piiCategories, v.piiConfidenceThreshold,
         v.piiAction, v.piiFailureMode, v.showRawPayload, v.scanKnowledgeBases, snapshotVersion]);
 
@@ -308,6 +310,8 @@ function useOrgShield({ orgId: pinnedOrgId = null, allowOrgPicker = false }: Use
             snapshotRef.current = sentPayload;
         }
         bump();
+        void queryClient.invalidateQueries({ queryKey: shieldStatusKeys.all });
+        void queryClient.invalidateQueries({ queryKey: ['auth', 'my-entitlements'] });
     }, [categories, setCustomDataTypes, setCustomDataTests, bump, loadedDocRef, snapshotRef]);
 
     const save = useCallback(async (): Promise<ShieldSaveResult> => {
@@ -362,7 +366,7 @@ function useOrgShield({ orgId: pinnedOrgId = null, allowOrgPicker = false }: Use
         categories,
         save, discard,
         toggleToolPiiCat, setToolPiiCats,
-        confirmDialog,
+        confirm, confirmDialog,
         fields,
     };
 }

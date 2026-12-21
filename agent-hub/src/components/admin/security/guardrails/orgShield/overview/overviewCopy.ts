@@ -305,16 +305,16 @@ const REVIEWS: Record<string, ReviewFn> = {
         title: row.value.configured === false
             ? t('shield_overview.review_guard_missing', 'The detection service is not installed')
             : t('shield_overview.review_guard_unreachable', 'The detection service is not responding'),
-        body: t('admin.shield_posture_guard_hint',
-            'This service does the actual scanning. Until it is running, nothing on this page has any effect.'),
+        body: t('privacy_compliance.detector_hint',
+            'The detection service is unavailable. The failure policy determines whether messages can continue. Local rules can still run.'),
     }),
     categories: (_row, t) => ({
         title: t('shield_overview.review_kinds_title', 'No kinds of data are selected'),
-        body: t('admin.shield_posture_categories_hint', 'Protection is on, but nothing is ticked — so nothing will ever be found.'),
+        body: t('privacy_compliance.categories_hint', 'Select the types of personal data to check. Separate pattern rules can still apply.'),
     }),
     action: (_row, t) => ({
         title: t('shield_overview.review_action_title', 'Placeholders are not in your plan'),
-        body: t('admin.shield_posture_action_hint', 'Your plan does not include placeholders, so these messages are stopped instead.'),
+        body: t('privacy_compliance.saved_action_hint', 'The saved setting still replaces personal data. Your current plan limits which settings you can select.'),
     }),
     toolcalls: toolsReview,
     eu: (_row, t) => ({

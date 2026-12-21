@@ -165,9 +165,9 @@ export default function MobileHomeOverview({ data, navigate, onTab = undefined }
             <MobileCard testId="mobile-framework-card">
                 {fwSections.map((s) => {
                     const score = railScore(counts, frameworkIdOf(s));
-                    const tone = toneOfScore(score);
-                    const key = headlineKeyOfScore(score);
                     const open = openChecksFor(checks, s.regulation);
+                    const tone = toneOfScore(score, open);
+                    const key = headlineKeyOfScore(score, open);
                     const ink = TONES[tone].ink;
                     return (
                         <button key={s.id} type="button" data-testid={`mobile-fw-${s.id}`}

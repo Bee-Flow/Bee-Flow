@@ -13,6 +13,8 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
  * The placeholder list moved to Settings → Memory (BeePrivacySection).
  */
 
+let complianceAvailable = false;
+vi.mock('../../components/licensing/privacyCompliance', () => ({ useComplianceAvailable: () => complianceAvailable }));
 vi.mock('../../utils/helpers', () => ({ API_BASE: '', authFetch: vi.fn() }));
 // The MCP tokens panel has its own tests (components/mcpAccess).
 vi.mock('../../components/mcpAccess/McpTokensPanel', async () => {
@@ -86,7 +88,7 @@ const pwInputs = (container: HTMLElement) => ({
     confirm: container.querySelectorAll<HTMLInputElement>('input[autocomplete="new-password"]')[1],
 });
 
-beforeEach(() => { cleanup(); vi.clearAllMocks(); });
+beforeEach(() => { cleanup(); vi.clearAllMocks(); complianceAvailable = false; });
 
 describe('SecuritySection — status probe', () => {
     it('renders only a spinner until the status call resolves', async () => {
@@ -590,7 +592,14 @@ describe('SecuritySection — what else lives on this screen', () => {
         }
     });
 
+    it('does not request policies when Compliance is unavailable', async () => {
+        await mount({ status: jsonRes(DISABLED) });
+        expect((authFetch as Mock).mock.calls.some(c => String(c[0]).includes('/api/compliance/iso/docs'))).toBe(false);
+        expect(screen.queryByText('Organisation policies')).toBeNull();
+    });
+
     it('keeps the ISMS policy card invisible when the compliance call is refused', async () => {
+        complianceAvailable = true;
         await mount({ status: jsonRes(DISABLED), policies: jsonRes({ error: 'unlicensed' }, 402) });
         await waitFor(() => expect((authFetch as Mock).mock.calls.some(c => String(c[0]).includes('/api/compliance/iso/docs'))).toBe(true));
         // Assert the RENDERED heading, not the key: t() resolves

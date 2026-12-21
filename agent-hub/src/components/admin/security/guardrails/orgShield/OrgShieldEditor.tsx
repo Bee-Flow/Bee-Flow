@@ -25,6 +25,11 @@ import { EmptyState } from '@/ui/EmptyState';
 import { Select } from '@/ui/fields';
 import { ShieldOrg, GuardStatus } from './useShieldEnvironment';
 import { navigate } from '@/router/history';
+import { useShellProps } from '@/authedApp/useShellProps';
+import { useComplianceAvailable } from '@/components/licensing/privacyCompliance';
+import { homeOrgIdOf, isPlatformAdmin } from '@/utils/adminAccess';
+import usePermissionCheck, { type PermissionUser } from '@/hooks/usePermissionCheck';
+import { useViewport } from '@/hooks/useViewport';
 import { newTabAddress } from '@/router/inAppLinks';
 
 /**
@@ -78,6 +83,10 @@ interface OrgShieldEditorProps {
 
 const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = false, onSaved, urlParam = 'tab', showActivityTab = false, activityOrgId = null }: OrgShieldEditorProps) => {
     const { t } = useTranslation();
+    const { user } = useShellProps({ user: null as (PermissionUser & Record<string, unknown>) | null });
+    const permitted = usePermissionCheck(user, 'admin_compliance');
+    const hasCompliance = useComplianceAvailable();
+    const { isMobile } = useViewport();
     // 'pii_tokenize' unlocks the Tokenize action; 'web_search_guard' unlocks the
     // Web Search Guard block and external tool-call blocking. Both Enterprise —
     // the backend clamps regardless, this only avoids offering what won't stick.
@@ -110,7 +119,7 @@ const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = fals
         hasEuModelsConfigured, hasWebSearchEnabled,
         guardStatus, guardCheckedAt, meta,
         categories: PII_CATEGORIES_LIST,
-        save, discard, toggleToolPiiCat, setToolPiiCats, confirmDialog, fields: f,
+        save, discard, toggleToolPiiCat, setToolPiiCats, confirm, confirmDialog, fields: f,
     } = shield;
 
     const licence = useMemo(
@@ -144,6 +153,13 @@ const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = fals
     const [howItWorks, setHowItWorks] = React.useState(false);
 
     const handleSave = async () => {
+        const turningOff = saved?.enabled === true && !f.enabled;
+        if (turningOff && !await confirm({
+            title: t('privacy_compliance.disable_title', 'Turn off protection for this organisation?'),
+            description: t('privacy_compliance.disable_info', 'This stops the organisation’s checks and removes Privacy Shield from its menu. A server administrator can turn it back on. Personal and platform rules may still apply.'),
+            confirmLabel: t('privacy_compliance.disable_save', 'Turn off and save'),
+            destructive: true,
+        })) return;
         const result = await save();
         setTypeErrors((result.typeErrors || []) as TypeErrorEntry[]);
         if (result.ok) {
@@ -156,6 +172,10 @@ const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = fals
                 toast.success(t('admin.guard_saved'));
             }
             onSaved?.();
+            if (turningOff && !isPlatformAdmin(user) && selectedOrgId === homeOrgIdOf(user)) {
+                if (goToCompliance) goToCompliance();
+                else navigate(isMobile ? '/app/settings' : '/app/admin', { replace: true });
+            }
         } else {
             toast.error(result.error || 'Failed to save.');
         }
@@ -181,15 +201,16 @@ const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = fals
     const strip = noOrgs || loadError || shieldLoading ? null : (
         <ShieldPipeline
             items={tabItems}
+            compact={isMobile}
             value={tab}
             onChange={setTab}
             ariaLabel={t('admin.shield_tabs_label', 'Privacy Shield sections')}
         />
     );
 
-    const goToCompliance = () => {
-        navigate('/app/admin/compliance');
-    };
+    const goToCompliance = hasCompliance && permitted && selectedOrgId && selectedOrgId === homeOrgIdOf(user)
+        ? () => navigate(isMobile ? '/app/settings/organisation/compliance' : '/app/admin/compliance')
+        : undefined;
     const diagnoseGuard = () => {
         // The installer lives in the platform-admin console, which an org
         // admin may not be able to open — so this is a link, not a promise,
@@ -226,8 +247,9 @@ const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = fals
 
                     <div
                         id="org-shield-panel"
-                        role="tabpanel"
-                        className="flex-1 min-h-0 overflow-y-auto px-6 py-4 [@media(max-height:780px)]:py-3"
+                        role={isMobile ? 'region' : 'tabpanel'}
+                        aria-label={tabItems.find(item => item.id === tab)?.label}
+                        className="flex-1 min-h-0 overflow-y-auto px-3 md:px-6 py-4 [@media(max-height:780px)]:py-3"
                     >
                         {/* Capped and centred, and the container every pane
                             lays itself out against — see shieldLayout.ts. */}
@@ -305,7 +327,7 @@ function OrgShieldEditorShieldHeader({ orgList, selectedOrgId, guardStatus, guar
             unreachable on an air-gapped self-host, and described an
             older version of this very page. */}
         <Button variant="secondary" size="sm" icon={BookOpen} onClick={() => setHowItWorks(true)}>
-            {t('admin.shield_how_this_works', 'How this works')}
+            <span className="max-md:sr-only">{t('admin.shield_how_this_works', 'How this works')}</span>
         </Button>
     </ShieldHeader>;
 }

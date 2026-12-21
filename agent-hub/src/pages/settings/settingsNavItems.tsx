@@ -50,10 +50,9 @@ export const MOBILE_VISIBLE_TOP_TABS = SETTINGS_TOP_LEVEL_TAB_IDS
     .filter(id => !SETTINGS_DESKTOP_ONLY_TABS.includes(id));
 
 /**
- * Ids that a phone reaches WITHOUT being top-level tabs: Compliance (an org
- * sub-tab with a phone frame of its own; a DPO carries its deadlines around).
+ * Organisation tabs with their own permission-checked phone frame.
  */
-export const MOBILE_EXTRA_TABS = ['org_compliance'];
+export const MOBILE_EXTRA_TABS = ['org_compliance', 'privacy'];
 
 // An addressable section with no presentation row renders as a visibly wrong
 // row (and shouts in the console) instead of throwing at import time;

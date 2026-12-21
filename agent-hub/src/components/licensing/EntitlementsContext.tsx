@@ -22,6 +22,7 @@ interface EntitlementsState {
     tier: string;
     mode: string;
     superAdmin: boolean;
+    privacyShieldOrgId: string | null;
     effective: CapabilitySets;
     ceiling: CapabilitySets;
     /** What the organisation has (its plan, narrowed by its access menu), granted to this person or not. */
@@ -37,6 +38,7 @@ export interface EntitlementsValue {
     tier: string;
     mode: string;
     superAdmin?: boolean;
+    privacyShieldOrgId?: string | null;
     effective: CapabilitySets;
     ceiling: CapabilitySets;
     registry?: CapabilityRegistryEntry[];
@@ -94,6 +96,7 @@ interface EntitlementsAnswer {
     tier: string;
     mode?: string;
     superAdmin?: boolean;
+    privacyShieldOrgId?: string | null;
     effective?: CapabilitySets;
     ceiling?: CapabilitySets;
     orgAvailable?: CapabilitySets;
@@ -107,6 +110,7 @@ const INITIAL: EntitlementsState = {
     tier: 'community',
     mode: 'cloud',
     superAdmin: false,
+    privacyShieldOrgId: null,
     effective: EMPTY,
     ceiling: EMPTY,
     orgAvailable: EMPTY,
@@ -123,6 +127,7 @@ function stateOf(j: EntitlementsAnswer | undefined, error: Error | null, answere
         tier: normalizeTier(j.tier),
         mode: j.mode === 'self-hosted' ? 'self-hosted' : 'cloud',
         superAdmin: !!j.superAdmin,
+        privacyShieldOrgId: typeof j.privacyShieldOrgId === 'string' ? j.privacyShieldOrgId : null,
         effective: j.effective || EMPTY,
         ceiling: j.ceiling || EMPTY,
         orgAvailable: j.orgAvailable || EMPTY,
@@ -144,7 +149,8 @@ function kindSets(sets: CapabilitySets) {
 }
 
 export function EntitlementsProvider({ children }: EntitlementsProviderProps) {
-    const query = useMyEntitlementsQuery<EntitlementsAnswer>();
+    const [session, setSession] = React.useState(0);
+    const query = useMyEntitlementsQuery<EntitlementsAnswer>(session);
     const { refetch } = query;
     const answered = query.isSuccess || query.isError;
     const state = useMemo(() => stateOf(query.data, query.error, answered), [query.data, query.error, answered]);
@@ -157,10 +163,10 @@ export function EntitlementsProvider({ children }: EntitlementsProviderProps) {
     // with the real session — otherwise the empty pre-login snapshot would persist
     // and hide every capability-gated surface after login.
     useEffect(() => {
-        const onAuthChanged = () => { void refetch(); };
+        const onAuthChanged = () => setSession(previous => previous + 1);
         window.addEventListener('beeflow:auth-changed', onAuthChanged);
         return () => window.removeEventListener('beeflow:auth-changed', onAuthChanged);
-    }, [refetch]);
+    }, []);
 
     const value = useMemo(() => {
         // Defensive: fold any legacy `mcp` bucket (older backend payload) into
@@ -186,6 +192,7 @@ export function EntitlementsProvider({ children }: EntitlementsProviderProps) {
             tier: state.tier,
             mode: state.mode,
             superAdmin: state.superAdmin,
+            privacyShieldOrgId: state.error || state.degraded ? null : state.privacyShieldOrgId,
             effective: state.effective,
             ceiling: state.ceiling,
             registry: state.registry,

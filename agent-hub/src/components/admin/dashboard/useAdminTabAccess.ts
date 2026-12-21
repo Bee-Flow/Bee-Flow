@@ -4,18 +4,19 @@
 
 import { useDeploymentMode } from '@/hooks/useDeploymentMode';
 import { useLicenseContext } from '@/components/licensing/LicenseContext';
+import { complianceAvailable, homeShieldEnabled } from '@/components/licensing/privacyCompliance';
 import { useEntitlements } from '@/components/licensing/EntitlementsContext';
-import { isOrgAdminRole, isPlatformAdmin } from '@/utils/adminAccess';
+import { isOrgAdminRole, isPlatformAdmin, isHomeOrgAdmin } from '@/utils/adminAccess';
 import { ADMIN_TABS, canOpenAdminTab, type AdminTab } from './adminTabs';
 import { useSteadyLicenceTier } from './useSteadyLicenceTier';
 
 /** The user fields the tab gates read. */
-export interface AdminTabUser {
+export type AdminTabUser = {
     isAdmin?: boolean | null;
     role?: string | null;
     orgRole?: string | null;
     permissions?: string[] | null;
-}
+};
 
 /**
  * The permission test of the dashboard. A platform admin holds every one; anyone
@@ -56,11 +57,15 @@ export function useAdminTabAccess(user: AdminTabUser | null | undefined): AdminT
     const isSuperAdmin = isPlatformAdmin(user);
     const hasPermission = adminPermissionCheck(user);
     const entitlements = useEntitlements();
-    // The same capability rule as Settings > Compliance; an unread or failed snapshot fails open, like the other entitlement-gated rows.
-    const hasCapability = (capability: string) => entitlements.loading || entitlements.degraded || !!entitlements.error || entitlements.can(capability);
-    const checkTabAccess = (tab: AdminTab | undefined) => canOpenAdminTab(tab, {
-        isCloud, isSelfHosted, tier, serverOverride: !!serverOverride, isSuperAdmin, hasPermission, hasCapability,
-    });
+    const hasCapability = (capability: string) => capability === 'compliance_hub_gdpr'
+        ? complianceAvailable(entitlements)
+        : entitlements.loading || entitlements.degraded || !!entitlements.error || entitlements.can(capability);
+    const checkTabAccess = (tab: AdminTab | undefined) => {
+        if (tab?.id === 'security' && !isSuperAdmin && !(isHomeOrgAdmin(user) && homeShieldEnabled(entitlements, user))) return false;
+        return canOpenAdminTab(tab, {
+            isCloud, isSelfHosted, tier, serverOverride: !!serverOverride, isSuperAdmin, hasPermission, hasCapability,
+        });
+    };
     const canOpenDashboard = isSuperAdmin || hasPermission('all') || ADMIN_TABS.some(tab => checkTabAccess(tab));
-    return { hasPermission, isSuperAdmin, checkTabAccess, canOpenDashboard, gatesPending: licencePending };
+    return { hasPermission, isSuperAdmin, checkTabAccess, canOpenDashboard, gatesPending: licencePending || entitlements.loading };
 }

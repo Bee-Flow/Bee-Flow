@@ -33,6 +33,7 @@ function fields(over: Partial<ChecksFields> = {}): ChecksFields {
         applyToAutomations: true, setApplyToAutomations: vi.fn(),
         dlpEnabled: false, setDlpEnabled: vi.fn(),
         dlpMode: 'ask', setDlpMode: vi.fn(),
+        dlpScope: 'external', setDlpScope: vi.fn(),
         dlpAlwaysReview: false, setDlpAlwaysReview: vi.fn(),
         euModeEnabled: false, setEuModeEnabled: vi.fn(),
         webSearchGuard: true, setWebSearchGuard: vi.fn(),
@@ -75,18 +76,18 @@ function setup({ step = 'processing', f = {}, licence = {}, env = {}, ev = null 
 describe('ChecksTab — one step per pane', () => {
     it('step 3 shows the every-message card alone, numbered as on the strip', () => {
         setup({ step: 'processing' });
-        expect(screen.getByRole('region', { name: 'On every message' })).toBeInTheDocument();
+        expect(screen.getByRole('region', { name: 'Default protection' })).toBeInTheDocument();
         expect(screen.getByText('When we find personal data')).toBeInTheDocument();
         expect(screen.queryByRole('region', { name: 'Before it leaves your organisation' })).toBeNull();
-        expect(screen.queryByText('One last check before an outside AI')).toBeNull();
+        expect(screen.queryByText('Check before sending')).toBeNull();
         expect(screen.getByText('3')).toBeInTheDocument();
     });
 
     it('step 4 shows the leaving card alone, numbered as on the strip', () => {
         setup({ step: 'outbound' });
         expect(screen.getByRole('region', { name: 'Before it leaves your organisation' })).toBeInTheDocument();
-        expect(screen.getByText('One last check before an outside AI')).toBeInTheDocument();
-        expect(screen.queryByRole('region', { name: 'On every message' })).toBeNull();
+        expect(screen.getByText('Check before sending')).toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'Default protection' })).toBeNull();
         expect(screen.queryByText('When we find personal data')).toBeNull();
         expect(screen.getByText('4')).toBeInTheDocument();
     });
@@ -170,6 +171,13 @@ describe('ChecksTab — step 4', () => {
         const modes = screen.getByRole('radiogroup', { name: 'What to do when it finds something' });
         expect(within(modes).getAllByRole('radio')).toHaveLength(3);
         expect(screen.getByRole('checkbox', { name: /Always show this check/ })).toBeInTheDocument();
+    });
+
+    it('offers the internal-model scope with its effect explained', async () => {
+        const setDlpScope = vi.fn();
+        const { user } = setup({ step: 'outbound', f: { dlpEnabled: true, setDlpScope } });
+        await user.click(screen.getByRole('checkbox', { name: /Include internal AI models/ }));
+        expect(setDlpScope).toHaveBeenCalledWith('all');
     });
 
     it('hides the modes while the last check is off', () => {

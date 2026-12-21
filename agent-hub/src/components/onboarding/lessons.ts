@@ -1441,6 +1441,7 @@ export function getLesson(lessonId: string | null | undefined): LessonDoc | unde
 //     name a list, and every entry must be present.
 // Mirrored server-side in server/learning/courseCatalog.js (gatePasses).
 export function lessonVisible(lesson: LessonDoc | null | undefined, user: LessonUser | null | undefined, hasFeature?: HasFeature): boolean {
+    if (hasFeature?.shield === false && (lesson?.id.startsWith('shield-') || lesson?.id === 'automation-shield-step')) return false;
     const gate = lesson?.gate || {};
     if (gate.permission && !checkPermission(user, gate.permission)) return false;
     if (gate.permissionsAll && !gate.permissionsAll.every((p: string) => checkPermission(user, p))) return false;

@@ -68,7 +68,7 @@ function Signals({ form, patch }: SetupSectionProps) {
                 checked
                 disabled
                 onChange={() => undefined}
-                label={t('chat_monitoring.signal.outcomes', 'Privacy Shield outcomes')}
+                label={t('chat_monitoring.signal.outcomes', 'Privacy check outcomes')}
                 hint={t('chat_monitoring.signal.outcomes_hint', 'Clean, protected, blocked, sent anyway, scan failed, not scanned. Always on.')}
             />
             <Toggle

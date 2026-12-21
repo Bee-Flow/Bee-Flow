@@ -47,9 +47,10 @@ vi.mock('../components/licensing/Gate', () => ({
 // the org's plan ceiling (the Meeting Templates row reads it).
 let entitlementsLoading = false;
 let entitlementsError = null;
+let privacyShieldOrgId = null;
 let ceiling = new Set();
 vi.mock('../components/licensing/EntitlementsContext', () => ({
-    useEntitlements: () => ({ loading: entitlementsLoading, error: entitlementsError, degraded: false, inCeiling: (id) => ceiling.has(id) }),
+    useEntitlements: () => ({ privacyShieldOrgId, loading: entitlementsLoading, error: entitlementsError, degraded: false, inCeiling: (id) => ceiling.has(id) }),
 }));
 
 vi.mock('../components/licensing/LicenseContext', () => ({
@@ -82,6 +83,9 @@ vi.mock('./settings/MemorySection', () => ({
             <button onClick={p.onImported}>imported</button>
         </div>
     ),
+}));
+vi.mock('../components/admin/security/guardrails/OrgGuardrails', () => ({
+    default: ({ orgId }) => <div data-testid="section-shield">{orgId}</div>,
 }));
 vi.mock('./settings/IntegrationsSection', () => ({
     default: (p) => (
@@ -222,6 +226,7 @@ beforeEach(() => {
     ceiling = new Set(['meeting_notes']);
     entitlementsLoading = false;
     entitlementsError = null;
+    privacyShieldOrgId = null;
     complianceCounts = null;
     countsHookOpts.length = 0;
     window.history.replaceState({}, '', '/app/settings');
@@ -435,16 +440,13 @@ describe('AdvancedSettings — the panel a segment opens', () => {
 describe('AdvancedSettings — Compliance Center', () => {
     beforeEach(() => { viewport = PHONE; });
 
-    it('wraps the hub in the enterprise tier gate and passes the deep segments', async () => {
+    it('passes the deep segments after permission and entitlement checks', async () => {
         await mount({ user: { ...ORG_ADMIN, permissions: ['org_admin', 'admin_compliance'] },
             path: '/app/settings/organisation/compliance/dsr/req%2F7' });
-        const gate = screen.getByTestId('require-tier');
-        expect(gate.dataset.tier).toBe('enterprise');
-        expect(gate.dataset.feature).toBe('compliance_hub_gdpr');
         const hub = screen.getByTestId('section-compliance');
         expect(hub.dataset.section).toBe('dsr');
         expect(hub.dataset.check).toBe('req/7');
-        expect(gate.contains(hub)).toBe(true);
+        expect(screen.queryByTestId('require-tier')).toBeNull();
     });
 
     it('defaults the hub to its overview section', async () => {
@@ -453,19 +455,42 @@ describe('AdvancedSettings — Compliance Center', () => {
         expect(screen.getByTestId('section-compliance').dataset.check).toBe('null');
     });
 
-    it('renders nothing for a user without admin_compliance', async () => {
-        await mount({ user: ORG_ADMIN, path: '/app/settings/organisation/compliance' });
-        expect(panel()).toBeNull();
+    it.each(['permission', 'capability', 'snapshot'])('hides a bookmarked hub without a valid %s', async missing => {
+        if (missing === 'capability') capabilities.clear();
+        if (missing === 'snapshot') entitlementsError = new Error('offline');
+        await mount({ user: missing === 'permission' ? ORG_ADMIN : DPO, path: '/app/settings/organisation/compliance' });
+        expect(panel()).toBe('section-preferences');
+        expect(screen.queryByTestId('require-tier')).toBeNull();
+        expect(screen.queryByTestId('settings-compliance-frame')).toBeNull();
     });
 
-    it('SECURITY: renders on a deep link even though the nav row is hidden below Enterprise', async () => {
-        // showComplianceNav = RBAC && capability, but renderContent only asks
-        // for the RBAC half — the licence half is left to RequireTier, which
-        // is the component that fails OPEN when entitlements are unavailable.
-        capabilities = new Set([]);
-        const { container } = await mount({ user: DPO, path: '/app/settings/organisation/compliance' });
-        expect(navEl(container)).toBeNull();   // the phone shows the hub's own page, not the list
-        expect(screen.getByTestId('section-compliance')).toBeInTheDocument();
+    const admin = { ...ORG_ADMIN, isHomeOrgAdmin: true, permissions: ['admin_security', 'admin_compliance'] };
+    it('combines both allowed products on a phone and switches in place', async () => {
+        privacyShieldOrgId = 'org1';
+        const { container } = await mount({ user: admin });
+        await click(rowByLabel(container, 'Privacy & Compliance'));
+        expect(panel()).toBe('section-compliance');
+        await click(screen.getByRole('tab', { name: 'Privacy Shield' }));
+        expect(window.location.pathname).toBe('/app/settings/organisation/privacy');
+        expect(screen.getByTestId('section-shield')).toHaveTextContent('org1');
+        await click(screen.getByRole('tab', { name: 'Compliance' }));
+        expect(panel()).toBe('section-compliance');
+    });
+
+    it('shows just the shield when compliance is off', async () => {
+        privacyShieldOrgId = 'org1';
+        capabilities.clear();
+        const { container } = await mount({ user: admin });
+        expect(topRows(container)).not.toContain('Compliance');
+        await click(rowByLabel(container, 'Privacy Shield'));
+        expect(panel()).toBe('section-shield');
+        expect(screen.queryByRole('tablist')).toBeNull();
+    });
+
+    it('never opens the editor for an entitlement from a different organisation', async () => {
+        privacyShieldOrgId = 'org2';
+        await mount({ user: admin, path: '/app/settings/organisation/privacy' });
+        expect(panel()).toBe('section-preferences');
     });
 
     it('keeps compliance-internal navigation on the settings surface', async () => {
@@ -507,7 +532,7 @@ describe('AdvancedSettings — Compliance Center', () => {
 });
 
 /* ══ Compliance on a phone ═══════════════════════════════════════════════ */
-describe('AdvancedSettings — Compliance is the one org section a phone keeps', () => {
+describe('AdvancedSettings — Compliance access on phones', () => {
     it('promotes it to a top-level row, among the settings, while the Organisation group stays hidden', async () => {
         viewport = PHONE;
         const { container } = await mount({ user: { ...ORG_ADMIN, permissions: ['org_admin', 'admin_compliance'] } });
@@ -875,7 +900,7 @@ describe('AdvancedSettings — chrome', () => {
         // Compliance on a phone owns its whole viewport.
         viewport = PHONE;
         await mount({ user: SUPER_ADMIN, path: '/app/settings/organisation/compliance' });
-        expect(screen.getByTestId('settings-compliance-frame')).toContainElement(screen.getByTestId('require-tier'));
+        expect(screen.getByTestId('settings-compliance-frame')).toContainElement(screen.getByTestId('section-compliance'));
     });
 
     it('opens the memory overlay from the Memory section and refetches stats on close', async () => {

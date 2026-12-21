@@ -31,7 +31,7 @@ interface ShieldPaneProps {
     t: TranslateFn;
     onGoTo: (id: string) => void;
     onDiagnoseGuard: () => void;
-    onOpenCompliance: () => void;
+    onOpenCompliance?: () => void;
     categories: Shield['categories'];
     orgId: Shield['selectedOrgId'];
     typeErrors: TypeErrorEntry[];

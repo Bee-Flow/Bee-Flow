@@ -21,12 +21,12 @@ describe('EmbedMonitoringNotice', () => {
     it('renders the visitor line while chat signals are not off', () => {
         render(<Harness notice={ON} />);
         expect(screen.getByTestId('embed-monitoring-notice').textContent)
-            .toContain('This chat counts how the Privacy Shield handled personal data in messages. No message content is kept for this.');
+            .toContain('This chat counts how privacy checks handled personal data in messages. No message content is kept for this.');
     });
 
     it('names the kinds when counted, and the date while scheduled', () => {
         const { unmount } = render(<Harness notice={{ ...ON, signals: ['outcomes', 'kinds'] }} />);
-        expect(screen.getByTestId('embed-monitoring-notice').textContent).toContain('and which kinds it found');
+        expect(screen.getByTestId('embed-monitoring-notice').textContent).toContain('and which kinds were found');
         unmount();
         render(<Harness notice={{ ...ON, state: 'scheduled' }} />);
         expect(screen.getByTestId('embed-monitoring-notice').textContent).toContain('From 14 October 2026, this chat counts');

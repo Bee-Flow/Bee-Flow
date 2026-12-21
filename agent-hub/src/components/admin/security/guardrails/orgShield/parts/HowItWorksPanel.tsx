@@ -22,16 +22,8 @@ import type { GuardStatus } from './DetectionStatusPill';
  * page it pointed at describes an older version of this very screen. The
  * explanation belongs beside the controls it explains.
  *
- * Content-wise this is the four things an admin has to hold in their head to
- * use the page correctly — and every one of them is a mistake the old screen
- * actually produced, not a feature tour:
- *
- *   1. the ORDER (a path, and where each pane sits on it),
- *   2. that step 3 always runs and step 4 only for an outside model — the
- *      commonest misreading by a wide margin,
- *   3. that a category not ticked is never even asked of the model,
- *   4. that the scanner is a separate service, and nothing here works without
- *      it.
+ * Explain the active policy, scope and failure behaviour. Default
+ * handling and the outbound check are distinct input paths.
  *
  * The steps carry the SAME numbers as the path strip above the page, so "step
  * 3" means one thing wherever it is read. "Your own data" is step 2 there;
@@ -121,8 +113,7 @@ function PathStages({ go, t }: { go: (tab: string) => () => void; t: TranslateFn
                 n={3}
                 Icon={Replace}
                 title={t('admin.shield_posture_action', 'When we find something')}
-                body={t('admin.shield_hiw_process_body',
-                    'Whatever was found is either replaced with placeholders — the AI sees [email_1], never the address, and Bee Flow puts the real value back in the answer — or the message is stopped and the person is asked to rewrite it. This gate closes on EVERY message.')}
+                body={t('privacy_compliance.hiw_process', 'By default, Bee Flow can block a message or replace personal data with placeholders. With placeholders the model sees [email_1] and Bee Flow restores the address in the answer.')}
                 onGoTo={go('processing')}
                 goToLabel={t('shield_shell.hiw_open_processing', 'Open When we find something')}
             />
@@ -130,16 +121,14 @@ function PathStages({ go, t }: { go: (tab: string) => () => void; t: TranslateFn
                 n={4}
                 Icon={Send}
                 title={t('admin.shield_tab_outbound', 'Leaving your org')}
-                body={t('admin.shield_hiw_outbound_body',
-                    'Only if the model runs OUTSIDE your organisation: one more look, which can pause and let the person decide. This is also where you say which kinds a connected app may never carry out — Gmail, Drive, a web search.')}
+                body={t('privacy_compliance.hiw_outbound', 'For Direct Chat and agent chats, you can choose to ask the sender, hide personal data automatically or stop the message. You can include internal models in the check.')}
                 onGoTo={go('outbound')}
                 goToLabel={t('shield_shell.hiw_open_outbound', 'Open Leaving your org')}
             />
             <Stage
                 Icon={Bot}
                 title={t('admin.shield_hiw_out_title', 'The AI answers')}
-                body={t('admin.shield_hiw_out_body',
-                    'And everything that happened on the way is recorded — who, what was found, what was done about it, and where any outgoing call went.')}
+                body={t('privacy_compliance.hiw_result', 'The activity view shows recorded checks and their outcomes. A message without a recorded finding may still contain personal data.')}
                 onGoTo={go('activity')}
                 goToLabel={t('admin.shield_hiw_open_activity', 'Open the evidence')}
             />
@@ -198,28 +187,24 @@ function HowItWorksPanel({ open, onClose, guard, onGoTo, t }: {
         >
             <div className="flex flex-col gap-4">
                 <Note tone="info" Icon={ShieldCheck}>
-                    {t('admin.shield_hiw_own_server',
-                        'All of this runs on your own server. A message is read and stripped BEFORE it goes anywhere, and nothing is sent elsewhere in order to check it.')}
+                    {t('privacy_compliance.hiw_location', 'Detection uses your configured scan service and local rules. Which data reaches an AI model depends on the selected categories, scope, action and failure settings.')}
                 </Note>
 
                 <PathStages go={go} t={t} />
 
                 <Note tone="warning" Icon={UserCheck}>
                     <strong className="font-semibold">
-                        {t('shield_shell.hiw_two_checks_lead', 'Steps 3 and 4 are not alternatives.')}
+                        {t('privacy_compliance.hiw_rule', 'How steps 3 and 4 work together')}
                     </strong>{' '}
-                    {t('shield_shell.hiw_two_checks',
-                        'Step 3 is the gate that always closes; step 4 is one extra look, only before a model outside your organisation, and the only place an employee gets a say. Stopping the message at step 3 does not produce the Ask dialog — that is step 4 on “Ask”.')}
+                    {t('privacy_compliance.hiw_priority', 'For chat text, step 4 replaces the default action in step 3 when enabled. With internal models excluded, the chat skips this scan for those models. Separate pattern rules and upload checks can still apply.')}
                 </Note>
 
                 <WorthKnowing t={t} />
 
                 <Note tone={guardDown ? 'error' : 'info'} Icon={guardDown ? TriangleAlert : ScanSearch}>
                     {guardDown
-                        ? t('admin.shield_hiw_guard_down',
-                            'Right now the detection service is not answering, so no personal data is being FOUND — every category on this page is inactive until it is back. Your own words and patterns still work; they need no model. A platform administrator installs and restarts it.')
-                        : t('admin.shield_hiw_guard',
-                            'The scanning itself is done by a separate service on your own infrastructure (the PII Guard). If it is ever stopped or unreachable, the categories on this page find nothing until it is back — the header says so when that happens — while your own words and patterns keep working, because they need no model.')}
+                        ? t('privacy_compliance.hiw_down', 'The detection service is unavailable. The failure setting controls whether unchecked text can be sent. Local words and patterns can still be detected.')
+                        : t('privacy_compliance.hiw_guard', 'The scan service detects the selected categories. Local words and patterns can run separately. If the service fails, the failure setting decides whether the message can continue.')}
                 </Note>
             </div>
         </Modal>

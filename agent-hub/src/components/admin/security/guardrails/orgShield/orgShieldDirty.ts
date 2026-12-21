@@ -24,7 +24,7 @@ import { deepEqual } from '@/utils/deepEqual';
  * is the whole point of merging the three grids.
  *
  * A key that is not listed here belongs to no pane — `piiFailureMode`,
- * `dlpScope`, `attachmentLargeInputPolicy` and friends are carried through a
+ * `attachmentLargeInputPolicy` and friends are carried through a
  * save untouched and are not editable on this screen. Those must never mark a
  * stage dirty: if one of them differs, the difference did not come from a
  * control the admin can see, and pointing at a pane would be a lie.
@@ -42,6 +42,7 @@ export const FIELD_STAGE: Record<string, string> = {
     applyToAutomations: 'processing',
 
     dlpEnabled: 'outbound',
+    dlpScope: 'outbound',
     dlpMode: 'outbound',
     dlpAlwaysReview: 'outbound',
     webSearchGuardEnabled: 'outbound',

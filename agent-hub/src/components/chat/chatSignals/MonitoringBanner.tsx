@@ -52,7 +52,7 @@ export default function MonitoringBanner({ notice }: { notice: NoticeModel | nul
             <div className="min-w-0 flex-1">
                 <p className="m-0 text-[12px] font-semibold text-[var(--text-primary)]">{title}</p>
                 <p className="m-0 mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
-                    {t('chat_monitoring.chat.banner_body', 'Your organisation checks whether the Privacy Shield works by counting how it handled messages in this chat. The count does not keep what you wrote or who wrote it. You can choose not to be counted.')}
+                    {t('chat_monitoring.chat.banner_body', 'Your organisation checks whether the privacy checks work by counting the outcomes for messages in this chat. The count does not keep what you wrote or who wrote it. You can choose not to be counted.')}
                 </p>
             </div>
             <button

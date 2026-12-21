@@ -10,6 +10,7 @@
 // plain navigation. `here` is the section the hint stands on: a hint whose
 // target is that same section gets no Review, which would go nowhere.
 
+import { useComplianceAvailable } from '@/components/licensing/privacyCompliance';
 import { Info, X } from 'lucide-react';
 import {
     useDecideProjectComplianceHint, useProjectComplianceHint, type HintDecision,
@@ -42,7 +43,7 @@ export default function ProjectComplianceHint({ projectId, role, onOpenTab, here
     here?: string;
 }) {
     const { t } = useTranslation();
-    const canAct = role === 'owner' || role === 'editor';
+    const canAct = useComplianceAvailable() && (role === 'owner' || role === 'editor');
     const query = useProjectComplianceHint(projectId, { enabled: canAct });
     const decide = useDecideProjectComplianceHint(projectId);
     const hint = canAct ? query.data?.hint ?? null : null;

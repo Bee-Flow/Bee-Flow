@@ -64,13 +64,18 @@ export function EveryMessageCard({
     return (
         <CheckCard
             n={3}
-            title={t('shield_checks.every_title', 'On every message')}
-            subtitle={t('shield_checks.every_sub', 'always on · runs for every AI, inside or outside')}
+            title={t('privacy_compliance.default_title', 'Default protection')}
+            subtitle={t('privacy_compliance.default_sub', 'Used for chat text when the check in step 4 is off')}
         >
             <div className="px-4 py-4 flex flex-col gap-3">
                 <h4 className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>
                     {t('shield_checks.action_heading', 'When we find personal data')}
                 </h4>
+                {f.dlpEnabled && (
+                    <RiskNote tone="warning">
+                        {t('privacy_compliance.dlp_active', 'Step 4 currently handles chat text. These defaults still apply to other checks, including uploads without a review prompt.')}
+                    </RiskNote>
+                )}
                 <ChoiceCards
                     appearance="radio"
                     value={f.piiAction}
@@ -81,8 +86,8 @@ export function EveryMessageCard({
                 />
                 {placeholders && !licence.canTokenizePii && (
                     <RiskNote tone="warning">
-                        {t('admin.shield_action_unlicensed_note',
-                                'Placeholders are saved for this organisation, but your plan does not include them — messages are stopped instead, until you upgrade or choose “Do not send the message”.')}
+                        {t('privacy_compliance.policy_saved_action',
+                                'Placeholders are saved for this organisation and still apply. If you switch to blocking, your current plan will prevent you from choosing placeholders again.')}
                     </RiskNote>
                 )}
             </div>
