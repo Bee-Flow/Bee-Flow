@@ -108,7 +108,9 @@ export function runCompiler(exe: string, dir: string, args: string[], limits: Ru
         let peakKb = 0;
         let done = false;
         let truncated = false;
-        const child = spawn(bin, params, { cwd: dir, env: compilerEnv(limits), stdio: 'pipe', windowsHide: true });
+        // Node copies the parent coverage path unless env owns the key. An undefined value omits it from exec.
+        const env = { ...compilerEnv(limits), NODE_V8_COVERAGE: undefined };
+        const child = spawn(bin, params, { cwd: dir, env, stdio: 'pipe', windowsHide: true });
         const take = (chunk: Buffer) => {
             bytes += chunk.length;
             if (bytes <= max) chunks.push(chunk);

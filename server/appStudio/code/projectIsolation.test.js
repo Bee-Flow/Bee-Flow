@@ -50,7 +50,8 @@ test('the Linux launcher confines native code to its read list, without sockets,
             socket.once('error', (e) => process.stdout.write(JSON.stringify({ ...report, socket: e.code })));
             socket.listen(0, '127.0.0.1', () => { socket.close(); process.exitCode = 1; });
         `;
-        const out = await runCompiler(process.execPath, dir, ['--openssl-config=/dev/null', '-e', probe], { ms: 5000, memoryMb: 256, readRoots: ['/dev/null'], input: '' });
+        const out = await configured('NODE_V8_COVERAGE', outer, () =>
+            runCompiler(process.execPath, dir, ['--openssl-config=/dev/null', '-e', probe], { ms: 5000, memoryMb: 256, readRoots: ['/dev/null'], input: '' }));
         assert.equal(out.exitCode, 0);
         const checks = JSON.parse(out.output);
         assert.equal(checks.selected, 'inside');
