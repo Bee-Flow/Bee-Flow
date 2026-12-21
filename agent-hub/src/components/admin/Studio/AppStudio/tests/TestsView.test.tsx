@@ -84,8 +84,26 @@ describe('<TestsView>', () => {
         expect(within(empty).getAllByRole('button').map((b) => b.textContent)).toEqual(['New test']);
         unmount();
         renderWithClient(<TestsView appId="app1" actionIds={[]} api={api} runs={runs} />);
-        expect(await screen.findByText(/This app has no actions yet/)).toBeTruthy();
+        expect(await screen.findByText(/Start by adding something to check/)).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'New test' })).toBeNull();
+    });
+
+    it.each([{ actions: [] }, { actions: ['act_send'] }])('drafts test ideas without saving or running tests for $actions', async ({ actions }) => {
+        const api = fakeApi([]);
+        const user = userEvent.setup();
+        const askAi = vi.fn();
+        const show = (disabled: boolean) => (
+            <EditorChromeContext.Provider value={{ askAi, hasAssistant: true }}>
+                <TestsView appId="app1" actionIds={actions} api={api} runs={runs} disabled={disabled} />
+            </EditorChromeContext.Provider>
+        );
+        const { rerender } = renderWithClient(show(true));
+        expect(await screen.findByRole('button', { name: 'Suggest tests' })).toBeDisabled();
+        rerender(show(false));
+        await user.click(screen.getByRole('button', { name: 'Suggest tests' }));
+        expect(askAi).toHaveBeenCalledWith(expect.stringContaining('Wait for my approval'));
+        expect(api.create).not.toHaveBeenCalled();
+        expect(api.run).not.toHaveBeenCalled();
     });
 
     it('lists each test with a neutral tag for its kind, its status in words and its coverage', async () => {

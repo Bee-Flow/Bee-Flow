@@ -1,5 +1,9 @@
 {
   "translations": {
+    "studio_tests.first_ai": "Tests voorstellen",
+    "studio_tests.first_draft": "Bedenk twee tests voor deze app. Controleer de belangrijkste taak en wat er gebeurt als het misgaat. Gebruik fictieve voorbeelden. Leg uit wat elke test controleert en wat de app nog nodig heeft. Wacht met wijzigingen tot ik akkoord ga.",
+    "studio_tests.first_choices": "Controleer met herhaalbare voorbeelden een gebruikersactie, berekening of toegangsrecht. Gebruik testdata om echte gegevens ongemoeid te laten.",
+    "studio_tests.first_missing": "Voeg eerst iets toe om te controleren, zoals een scherm, actie of berekening. Daarna kun je een test bewaren en na elke wijziging herhalen.",
     "studio_tests.access_help": "Controleer de toegangsregels voor alle testpersona’s. Voeg een leescontrole toe om te testen hoeveel rijen een specifieke persoon kan zien.",
     "studio_tests.access_persona_needed": "Voeg onder Testdata een persona met een rol of groep toe voordat je deze test uitvoert.",
     "studio_tests.act_inspect_impact": "Gekeken wat er verandert",

@@ -6,6 +6,10 @@
  */
 
 export default {
+    "studio_tests.first_ai": "Suggest tests",
+    "studio_tests.first_draft": "Suggest a test for the main task in this app and one for when something goes wrong. Use fictional examples. Explain what each test checks and what the app still needs. Wait for my approval before making changes.",
+    "studio_tests.first_choices": "Check a user journey, a calculation or a permission with repeatable examples. Use test data to keep real records unchanged.",
+    "studio_tests.first_missing": "Start by adding something to check, such as a screen, an action or a calculation. You can then save a test and repeat it after each change.",
     "studio_tests.access_help": "Check the access rules for every test persona. Add a read check to verify how many rows a particular person can see.",
     "studio_tests.access_persona_needed": "Add a persona with a role or group in Test data before running this test.",
     "studio_tests.act_inspect_impact": "Checked what changes",

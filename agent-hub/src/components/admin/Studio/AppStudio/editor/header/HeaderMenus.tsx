@@ -90,7 +90,7 @@ export function ViewAsMenu({ roles, previewRole, previewRoleName, setPreviewRole
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const anchorRef = useRef<HTMLButtonElement>(null);
-    const fold = previewing ? '@max-[1040px]/edhead:hidden' : '@max-4xl/edhead:hidden';
+    const fold = previewing ? '@max-[1040px]/edhead:hidden' : '@max-[1060px]/edhead:hidden';
     const compact = previewing ? '@max-[760px]/edhead:hidden' : '@max-[650px]/edhead:hidden';
     const visibility = roles.length && !builder ? compact : fold;
     const ownerLabel = builder ? t('app_studio.header.view_as_builder', 'Builder') : t('app_studio.header.view_as_owner', 'Owner');

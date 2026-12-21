@@ -68,13 +68,13 @@ describe('EditorHeader — the responsive fold stays wired', () => {
     it('keeps Edit and Data named while the secondary labels collapse', async () => {
         const src = await readHeader();
         // sr-only, not hidden: the segment names (four, five in Advanced mode) must survive the fold.
-        for (const width of [565, 690, 830]) expect(src).toContain(`@max-[${width}px]/edhead:sr-only`);
+        for (const width of [565, 690, 925]) expect(src).toContain(`@max-[${width}px]/edhead:sr-only`);
         expect(src).toContain('className={fold[priority]}');
     });
 
-    it('the role label folds away below @4xl and the ⋯ menu can still reach it', async () => {
+    it('the role label folds away below 1060px and the ⋯ menu can still reach it', async () => {
         const src = await readHeader();
-        expect(src).toMatch(/@max-4xl\/edhead:hidden/);
+        expect(src).toMatch(/@max-\[1060px\]\/edhead:hidden/);
         // The lead-in goes first. When a role can be chosen the icon stays a little longer.
         for (const width of [650, 760, 1370]) expect(src).toContain(`@max-[${width}px]/edhead:hidden`);
         // The ⋯ menu is always mounted and carries the same choice.

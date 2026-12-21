@@ -41,6 +41,10 @@ const { normalizeUsage } = require('./usageNormalizer');
 const { newResponsesStreamState, handleResponsesEvent, finishResponsesStream } = require('./openaiResponsesStream.mts');
 const { outputTokenCap } = require('./openaiOutputBudget.mts');
 const {
+    hasDocumentedBreakpointModel, isManagedOpenAIEndpoint, studioCacheOptions, studioPrefixRoute,
+    applyStudioCacheBreakpoint, studioCacheChat, studioCacheStream,
+} = require('./openaiCacheBreakpoint.mts');
+const {
     responsesStoreFromEnv, safetyIdentifierFor, replaysReasoning, responsesTools, structuredOutputFormat,
 } = require('./openaiRequestParts.mts');
 
@@ -52,6 +56,8 @@ class OpenAIProvider extends BaseProvider {
         // Stateless by default, like Azure: no 30-day copy at OpenAI (see
         // responsesStoreFromEnv). Azure sets this to false whatever the switch says.
         this.responsesStore = responsesStoreFromEnv();
+        /** Models whose managed endpoint rejected the optional Studio cache hint. */
+        this._noStudioCachePrefixRoutes = new Set();
     }
 
     // ─── SDK Client ──────────────────────────────────────────────
@@ -140,7 +146,7 @@ class OpenAIProvider extends BaseProvider {
             const id = safetyIdentifierFor(options.userId);
             if (id) params.safety_identifier = id;
         }
-        if (model && this.supportsPromptCacheTtl()) {
+        if (model && !options.studioProxy && this.supportsPromptCacheTtl()) {
             Object.assign(params, cacheTtlParams(model, options));
         }
     }
@@ -164,6 +170,12 @@ class OpenAIProvider extends BaseProvider {
      */
     supportsPromptCacheTtl() {
         return true;
+    }
+
+    /** A Studio opt-in is accepted only on an official endpoint and catalogued model. */
+    _supportsStudioCachePrefix(model, baseUrl, options = {}) {
+        return hasDocumentedBreakpointModel(model)
+            && isManagedOpenAIEndpoint(baseUrl, !!options.euResidency);
     }
 
     /**
@@ -363,6 +375,7 @@ class OpenAIProvider extends BaseProvider {
         this._applyCacheHints(params, options, model);
         if (options.extraBody) Object.assign(params, options.extraBody);
         applyHostedTools(params, persistent, video);
+        applyStudioCacheBreakpoint(params, options, 'responses');
         return params;
     }
 
@@ -410,6 +423,7 @@ class OpenAIProvider extends BaseProvider {
 
         this._applyCacheHints(params, options, model);
         if (options.extraBody) Object.assign(params, options.extraBody);
+        applyStudioCacheBreakpoint(params, options, 'completions');
         return params;
     }
 
@@ -444,13 +458,17 @@ class OpenAIProvider extends BaseProvider {
      * Responses API by default; Chat Completions on explicit opt-out.
      */
     async chat(apiKey, baseUrl, model, messages, options = {}) {
+        const route = studioPrefixRoute(model, baseUrl, options.euResidency);
+        options = studioCacheOptions(options, !this._noStudioCachePrefixRoutes.has(route) && this._supportsStudioCachePrefix(model, baseUrl, options), baseUrl, this.name);
         const client = this.createClient(apiKey, { ...options, baseUrl });
         messages = await this._prepareMessages(messages);
 
-        if (this.shouldUseResponsesApi(model, options, messages)) {
-            return this._chatResponses(client, model, messages, options);
-        }
-        return this._chatCompletions(client, model, messages, options);
+        return studioCacheChat(options, requestOptions => this.shouldUseResponsesApi(model, requestOptions, messages)
+            ? this._chatResponses(client, model, messages, requestOptions)
+            : this._chatCompletions(client, model, messages, requestOptions), () => {
+            this._noStudioCachePrefixRoutes.add(route);
+            log.warn(`[${this.name}] Model '${model}' rejected the optional Studio cache breakpoint — retrying without it`);
+        });
     }
 
     async _chatCompletions(client, model, messages, options = {}) {
@@ -537,13 +555,17 @@ class OpenAIProvider extends BaseProvider {
      * Responses API by default; Chat Completions on explicit opt-out.
      */
     async stream(apiKey, baseUrl, model, messages, options = {}, onEvent) {
+        const route = studioPrefixRoute(model, baseUrl, options.euResidency);
+        options = studioCacheOptions(options, !this._noStudioCachePrefixRoutes.has(route) && this._supportsStudioCachePrefix(model, baseUrl, options), baseUrl, this.name);
         const client = this.createClient(apiKey, { ...options, baseUrl });
         messages = await this._prepareMessages(messages);
 
-        if (this.shouldUseResponsesApi(model, options, messages)) {
-            return this._streamResponses(client, model, messages, options, onEvent);
-        }
-        return this._streamCompletions(client, model, messages, options, onEvent);
+        return studioCacheStream(options, (requestOptions, eventHandler) => this.shouldUseResponsesApi(model, requestOptions, messages)
+            ? this._streamResponses(client, model, messages, requestOptions, eventHandler)
+            : this._streamCompletions(client, model, messages, requestOptions, eventHandler), () => {
+            this._noStudioCachePrefixRoutes.add(route);
+            log.warn(`[${this.name}] Model '${model}' rejected the optional Studio cache breakpoint — retrying stream without it`);
+        }, onEvent);
     }
 
     async _streamCompletions(client, model, messages, options, onEvent) {

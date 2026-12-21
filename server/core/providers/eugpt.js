@@ -33,7 +33,7 @@
 const BaseProvider = require('./base');
 const { EUGPT_WIRE_MODEL, describeEuGptModel } = require('./eugptModels');
 const log = require('../../telemetry/log');
-const { normalizeUsage } = require('./usageNormalizer');
+const { normalizeUsage, inheritCacheReadReported } = require('./usageNormalizer');
 
 // Discovery must not hang a config screen. Chat calls use the caller's
 // options.timeoutMs instead (see BaseProvider).
@@ -444,11 +444,11 @@ class EuGptProvider extends BaseProvider {
             }
         }
 
-        onEvent('done', {
+        onEvent('done', inheritCacheReadReported({
             ...(usage || {}),
             ...(stopReason ? { stop_reason: stopReason } : {}),
             ...(servedModel ? { servedModel } : {}),
-        });
+        }, usage));
     }
 
     // ─── Model discovery ─────────────────────────────────────────────

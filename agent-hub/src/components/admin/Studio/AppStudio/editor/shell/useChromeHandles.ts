@@ -21,6 +21,7 @@ export type BuildCue = BuildCueValue;
 
 interface ChromeInputs {
     chatPane: SidePane;
+    floating?: boolean;
     hasAssistant?: boolean;
     commitTurn: EditorChrome['commitTurn'];
     markSaved: EditorChrome['markSaved'];
@@ -41,7 +42,7 @@ interface ChromeInputs {
  * whole turn). The live build is state here because the pane and the canvas
  * are siblings under the shell (see BuildCueContext.js).
  */
-export function useChromeHandles({ chatPane, hasAssistant, commitTurn, markSaved, flush, adoptServerDefinition, appId, undo }: ChromeInputs) {
+export function useChromeHandles({ chatPane, floating, hasAssistant, commitTurn, markSaved, flush, adoptServerDefinition, appId, undo }: ChromeInputs) {
     const { setOpen: setChatOpen } = chatPane;
     const assistantVisible = !!hasAssistant && chatPane.open;
     // Reach the AI composer from anywhere (⌘K's "Ask the AI builder"): open
@@ -81,11 +82,18 @@ export function useChromeHandles({ chatPane, hasAssistant, commitTurn, markSaved
     const dataArea = useCallback(() => dataAreaRef.current, []);
 
     const [buildCue, setBuildCue] = useState<BuildCue | null>(null);
-    const [openTests, registerOpenTests] = useHeaderCommand();
+    const [showTests, registerOpenTests] = useHeaderCommand();
+    const [showPreview, registerOpenPreview] = useHeaderCommand();
+    const navigate = useCallback((show: () => void) => {
+        if (floating) setChatOpen(false);
+        show();
+    }, [floating, setChatOpen]);
+    const openTests = useCallback(() => navigate(showTests), [navigate, showTests]);
+    const openPreview = useCallback(() => navigate(showPreview), [navigate, showPreview]);
     const [openVersions, registerOpenVersions] = useHeaderCommand();
     const chrome = useMemo(
-        () => ({ hasAssistant, assistantVisible, commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests, openVersions, registerOpenVersions }),
-        [hasAssistant, assistantVisible, commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests, openVersions, registerOpenVersions],
+        () => ({ hasAssistant, assistantVisible, commitTurn, markSaved, flush, adoptServerDefinition, appId, undoTurn: undo, focusAiChat, askAi, aiDraft, publishBuildCue: setBuildCue, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests, openPreview, registerOpenPreview, openVersions, registerOpenVersions }),
+        [hasAssistant, assistantVisible, commitTurn, markSaved, flush, adoptServerDefinition, appId, undo, focusAiChat, askAi, aiDraft, reportDataArea, dataArea, dataTab, reportDataFocus, dataFocus, openTests, registerOpenTests, openPreview, registerOpenPreview, openVersions, registerOpenVersions],
     );
     return { chrome, buildCue };
 }

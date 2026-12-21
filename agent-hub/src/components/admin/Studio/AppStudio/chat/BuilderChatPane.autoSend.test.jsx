@@ -140,7 +140,13 @@ describe('BuilderChatPane — work modes, ideas and questions', () => {
         authFetch.mockResolvedValue(sseResponse([sse('done', { appId: 'app-1', finalized: true })]));
         renderPane({ chrome: { flush: vi.fn().mockResolvedValue(), commitTurn: vi.fn(), markSaved: vi.fn() } });
 
-        await user.click((await screen.findAllByTestId('app-assistant-idea'))[0]);
+        const idea = (await screen.findAllByTestId('app-assistant-idea'))[0];
+        await user.click(idea);
+        expect(streamCalls()).toHaveLength(0);
+        const box = screen.getByRole('textbox');
+        expect(box).toHaveValue(idea.textContent);
+        expect(box).toHaveFocus();
+        await user.keyboard('{Enter}');
 
         await waitFor(() => expect(streamCalls().length).toBe(1));
         expect(JSON.parse(streamCalls()[0][1].body)).toMatchObject({ workMode, planMode });
@@ -242,7 +248,13 @@ describe('BuilderChatPane — work modes, ideas and questions', () => {
 
         await user.click(screen.getByTestId('app-assistant-ask-first'));
         expect(screen.getByTestId('app-assistant-ask-first-on')).toBeInTheDocument();
-        await user.click(screen.getAllByTestId('app-assistant-example-brief')[0]);
+        const idea = screen.getAllByTestId('app-assistant-example-brief')[0];
+        await user.click(idea);
+        expect(streamCalls()).toHaveLength(0);
+        const box = screen.getByRole('textbox');
+        expect(box).toHaveValue(idea.textContent);
+        expect(box).toHaveFocus();
+        await user.keyboard('{Enter}');
 
         await waitFor(() => expect(streamCalls().length).toBe(1));
         expect(JSON.parse(streamCalls()[0][1].body)).toMatchObject({ workMode: 'describe', planMode: 'always' });

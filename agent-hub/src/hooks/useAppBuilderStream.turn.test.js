@@ -41,7 +41,7 @@ describe('useAppBuilderStream — turn record, engine, tool calls, checklist', (
             sse('round_start', { iter: 0, modelId: 'gemma-4-26b-a4b', promptChars: 90000, effort: 'none', local: true, providerType: 'llamacpp' }),
             sse('prompt_progress', { iter: 0, total: 24000, cache: 20000, processed: 12000, timeMs: 800 }),
             sse('thinking_start', { partId: 'p0' }),
-            sse('thinking', { delta: 'hm', partId: 'p0' }),
+            sse('thinking', { delta: 'private reasoning', partId: 'p0' }),
             sse('thinking_stop', { partId: 'p0' }),
             sse('usage', { iter: 0, effort: 'none', prompt_tokens: 24000, completion_tokens: 300, timings: { prompt_n: 4000, prompt_ms: 8000, predicted_n: 300, predicted_ms: 15000 }, totals: { prompt: 24000, completion: 300 }, inputTokens: 24000, outputTokens: 300 }),
             sse('done', { appId: 'app-1', finalized: false }),
@@ -60,6 +60,8 @@ describe('useAppBuilderStream — turn record, engine, tool calls, checklist', (
         expect(turn.providerType).toBe('llamacpp');
         expect(turn.progress).toMatchObject({ total: 24000, cache: 20000, processed: 12000, timeMs: 800 });
         expect(turn.firstEventAt).toBeTypeOf('number');
+        expect(result.current.thinkingParts).toEqual([]);
+        expect(JSON.stringify(result.current.messages)).not.toContain('private reasoning');
         expect(turn.phase).toBe('writing');
         // The engine line: where it runs and how fast it read/wrote this round.
         expect(engine.modelId).toBe('gemma-4-26b-a4b');
@@ -194,9 +196,9 @@ describe('useAppBuilderStream — turn record, engine, tool calls, checklist', (
         await act(async () => { await result.current.send('Build a shop', { team: true, workMode: 'build', planMode: 'never', modelTier: 'auto', context: { screenId: 'scr_1' } }); });
         const [url, init] = authFetch.mock.calls[0];
         expect(url).toMatch(/\/api\/studio-apps\/builder\/team\/stream$/);
-        // The team route takes the request, how to work and where it belongs, nothing of the assistant's own turn.
-        expect(Object.keys(JSON.parse(init.body)).sort()).toEqual(['appId', 'message', 'modelTier', 'timezone', 'workMode']);
-        expect(JSON.parse(init.body)).toMatchObject({ message: 'Build a shop', appId: 'app-1', modelTier: 'auto', workMode: 'build' });
+        // The coordinator sees the selected screen. Images and solo approval controls stay out.
+        expect(Object.keys(JSON.parse(init.body)).sort()).toEqual(['appId', 'context', 'message', 'modelTier', 'timezone', 'workMode']);
+        expect(JSON.parse(init.body)).toMatchObject({ message: 'Build a shop', appId: 'app-1', modelTier: 'auto', workMode: 'build', context: { screenId: 'scr_1' } });
 
         const reply = result.current.messages.find((m) => m.role === 'assistant');
         expect(reply.content).toBe('Two agents are building it.');
@@ -232,11 +234,12 @@ describe('useAppBuilderStream — turn record, engine, tool calls, checklist', (
             sse('team_plan', { ...plan, awaiting: false }),
             sse('done', { appId: 'app-1', finalized: true, team: { runId: 'team_2' }, teamPlan: null }),
         ])));
-        await act(async () => { await result.current.send({ team: true, teamStart: { planId: 'plan_7' }, workMode: 'plan', modelTier: 'auto' }); });
+        await act(async () => { await result.current.send({ team: true, teamStart: { planId: 'plan_7' }, workMode: 'plan', modelTier: 'auto', context: { screenId: 'scr_later' } }); });
         const [url, init] = authFetch.mock.calls[1];
         expect(url).toMatch(/\/api\/studio-apps\/builder\/team\/stream$/);
         const body = JSON.parse(init.body);
         expect(body.start).toEqual({ planId: 'plan_7' });
+        expect(body).not.toHaveProperty('context');
         expect(body).not.toHaveProperty('message');
         expect(body).not.toHaveProperty('plan');
         // The server no longer names a waiting plan: nothing is left to start.

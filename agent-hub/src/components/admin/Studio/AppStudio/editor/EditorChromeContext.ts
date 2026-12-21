@@ -7,6 +7,8 @@ export interface EditorChromeValue extends EditorChrome {
     hasAssistant?: boolean;
     assistantVisible?: boolean;
     openTables?: (() => void) | null;
+    openPreview?: () => void;
+    registerOpenPreview?: (open: () => void) => () => void;
     openTests?: () => void;
     registerOpenTests?: (open: () => void) => () => void;
 }

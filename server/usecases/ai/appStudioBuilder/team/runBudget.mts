@@ -13,6 +13,9 @@
  * is billed.
  */
 
+import { addUsage } from '../studioUsage.mts';
+import type { ModelUsage } from '../studioUsage.mts';
+
 export interface BudgetLimits {
     maxTokens: number;
     maxCostCents: number;
@@ -21,12 +24,23 @@ export interface BudgetLimits {
 export interface LoopTotals {
     inputTokens?: number;
     outputTokens?: number;
+    modelUsage?: ModelUsage;
+    estimatedCost?: number;
+}
+
+interface Spending {
+    input: number;
+    output: number;
+    modelId: string;
+    agentId?: string;
+    usage?: ModelUsage;
+    price?: number;
 }
 
 export type CostOf = (modelId: string, inputTokens: number, outputTokens: number) => number;
 
 export class RunBudget {
-    private readonly loops = new Map<string, { input: number; output: number; modelId: string }>();
+    private readonly loops = new Map<string, Spending>();
     private readonly limits: BudgetLimits;
     private readonly costOf: CostOf;
 
@@ -36,8 +50,22 @@ export class RunBudget {
     }
 
     /** The running totals of one agent loop (the same object the loop adds every round to). */
-    note(loopKey: string, totals: LoopTotals, modelId = ''): void {
-        this.loops.set(loopKey, { input: Number(totals.inputTokens) || 0, output: Number(totals.outputTokens) || 0, modelId });
+    note(loopKey: string, totals: LoopTotals, modelId = '', agentId?: string): void {
+        const usage = totals.modelUsage;
+        this.loops.set(loopKey, {
+            input: Number(usage?.inputTokens ?? totals.inputTokens) || 0,
+            output: Number(usage?.outputTokens ?? totals.outputTokens) || 0,
+            modelId, agentId, usage, price: totals.estimatedCost,
+        });
+    }
+
+    /** Replacing each loop's running total avoids double counting earlier rounds. */
+    measurements(agentId?: string): ModelUsage | undefined {
+        let total: ModelUsage | undefined;
+        for (const loop of this.loops.values()) {
+            if (loop.usage && (!agentId || agentId === loop.agentId)) total = addUsage(total, loop.usage);
+        }
+        return total;
     }
 
     used(): { inputTokens: number; outputTokens: number; tokens: number; costCents: number } {
@@ -53,7 +81,8 @@ export class RunBudget {
     }
 
     /** The price of one loop; a model without a price has no cost to stop on. */
-    private priceOf(loop: { input: number; output: number; modelId: string }): number {
+    private priceOf(loop: Spending): number {
+        if (typeof loop.price === 'number' && Number.isFinite(loop.price) && loop.price >= 0) return loop.price;
         try { return Number(this.costOf(loop.modelId, loop.input, loop.output)) || 0; } catch { return 0; }
     }
 

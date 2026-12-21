@@ -5,7 +5,7 @@
  * model tier on the left, attach and Send/Stop on the right. Alt+M cycles
  * the work mode.
  */
-import { ArrowUp, ImagePlus, Square, MousePointer2, X } from 'lucide-react';
+import { ArrowUp, ImagePlus, LayoutTemplate, Square, MousePointer2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, ChangeEvent, KeyboardEvent, RefObject, SetStateAction } from 'react';
 import { IMAGE_ACCEPT_ATTR, MAX_IMAGES_PER_TURN, dataUrlBytes, imageFilesFrom, prepareComposerImages } from './composerImages';
@@ -22,12 +22,14 @@ import { isWorkModeShortcut, nextWorkMode } from '@/components/automation/Builde
 import { ComposerShell } from '@/components/shared/ComposerBox';
 import toast from '@/components/shared/Toast';
 import { APP_WORK_MODES } from './appWorkModes';
-import type { ExtraTierOption } from '@/components/licensing/ModelTierSelector';
+import type { TeamOption } from './useTeamBuild';
+import BuildTeamChoice from './BuildTeamChoice';
 import useComposerDraft, { draftContextFor } from './useComposerDraft';
 import type { ComposerDraft } from './useComposerDraft';
 
 export interface BuilderComposerProps {
     initialPrompt: string;
+    firstRequest?: boolean;
     prepared?: boolean;
     busy: boolean;
     composerRef: RefObject<HTMLTextAreaElement | null>;
@@ -50,8 +52,8 @@ export interface BuilderComposerProps {
     onAlwaysPlanLargeChange: (value: boolean) => void;
     /** A request "Change with AI" drafted for the box (never sent by itself). */
     draft?: ComposerDraft | null;
-    /** "Team" in the picker of the depths, where a team can build this app (./useTeamBuild.ts); null where it cannot. */
-    teamOption?: ExtraTierOption | null;
+    /** Absent for pinned hosts or installations where Team is unavailable. */
+    teamOption?: TeamOption | null;
 }
 
 /** Screenshots staged until send, and the three ways they arrive. */
@@ -144,6 +146,20 @@ function AttachButton({ full, onPickFiles }: { full: boolean; onPickFiles: (e: C
     );
 }
 
+function CurrentScreen() {
+    const { t } = useTranslation();
+    const editor = useOptionalAppEditor();
+    const name = editor?.definition?.screens?.find(s => s.id === editor.screenId)?.name;
+    if (!name) return null;
+    const label = t('studio_conversation.focus_screen', 'Current screen · {name}', { name });
+    return (
+        <div className="mx-3 mt-2.5 flex min-w-0 items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+            <LayoutTemplate size={13} aria-hidden className="shrink-0 text-[var(--editor-accent)]" />
+            <span className="truncate" title={label}>{label}</span>
+        </div>
+    );
+}
+
 function Selection({ draft, input }: { draft: BuilderComposerProps['draft']; input: string }) {
     const { t } = useTranslation();
     const editor = useOptionalAppEditor();
@@ -151,7 +167,8 @@ function Selection({ draft, input }: { draft: BuilderComposerProps['draft']; inp
     const context = draftContextFor(draft, input);
     if (!editor?.definition || dataTab) return null;
     const id = context?.nodeId ?? editor.selectedNodeId;
-    if (!id || (context && !context.nodeId)) return null;
+    if (context && !context.nodeId) return null;
+    if (!id) return <CurrentScreen />;
     const node = findNode(editor.definition, id)?.node;
     if (!node) return null;
     const count = editor.selectedNodeIds.size;
@@ -223,19 +240,20 @@ function useRefocusAfterTurn(busy: boolean, composerRef: RefObject<HTMLTextAreaE
     }, [busy, composerRef]);
 }
 
-function usePlaceholder(busy: boolean, mode: string) {
+function usePlaceholder(busy: boolean, mode: string, first = false) {
     const { t } = useTranslation();
     if (busy) return t('studio_conversation.busy', 'Working on your request…');
     if (mode === 'discuss') return t('studio_conversation.ask', 'Ask about your app…');
     if (mode === 'describe') return t('studio_conversation.idea', 'Tell me about your idea…');
     if (mode === 'plan') return t('studio_conversation.plan_ask', 'What should we plan?');
+    if (first) return t('studio_conversation.first_ask', 'Describe your app or paste a screenshot…');
     return t('studio_conversation.edit', 'Describe a change or paste an image…');
 }
 
 export default function BuilderComposer(options: BuilderComposerProps) {
     const { initialPrompt, busy, composerRef, onSend, workMode, onWorkModeChange, draft } = options;
     const { t } = useTranslation();
-    const placeholder = usePlaceholder(busy, options.forcedTier ? 'build' : workMode);
+    const placeholder = usePlaceholder(busy, options.forcedTier ? 'build' : workMode, options.firstRequest);
     // initialPrompt (e.g. a "Remix with AI" prefill) seeds the composer once so
     // the user can tweak and send, rather than firing a turn unprompted.
     const [input, setInput] = useState(initialPrompt || '');
@@ -258,6 +276,9 @@ export default function BuilderComposer(options: BuilderComposerProps) {
     }, [input, images, busy, preparing, onSend, setImages]);
 
     const onKeyDown = useCallback((e: KeyboardEvent<HTMLTextAreaElement>) => {
+        // The text box owns undo and redo. Let the browser edit the draft
+        // without letting the editor's window shortcut undo a canvas change.
+        if ((e.metaKey || e.ctrlKey) && ['z', 'y'].includes(e.key.toLowerCase())) e.stopPropagation();
         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             handleSend();
@@ -276,7 +297,7 @@ export default function BuilderComposer(options: BuilderComposerProps) {
 
     return (
         <form
-            className="shrink-0 p-3"
+            className="studio-composer shrink-0 p-3"
             onSubmit={(e) => {
                 e.preventDefault();
                 // Only the explicit Send control may submit. Picking a model must never spend a turn.
@@ -285,6 +306,9 @@ export default function BuilderComposer(options: BuilderComposerProps) {
             }}
             onKeyDownCapture={onShortcut}
         >
+            {options.teamOption && !options.forcedTier && (
+                <BuildTeamChoice option={options.teamOption} busy={busy} attached={images.length > 0} immediate={options.workMode === 'build'} />
+            )}
             <ComposerShell compact label={t('app_studio.builder.chat.composer_form', 'Assistant message box')} testId="app-builder-composer">
                 {!busy && <Selection draft={draft} input={input} />}
                 {preparing && <p role="status" className="px-3 pt-2 text-xs text-[var(--text-secondary)]">
@@ -300,7 +324,7 @@ export default function BuilderComposer(options: BuilderComposerProps) {
                 <div className="px-3 pb-0.5 pt-2">
                     <textarea
                         ref={composerRef}
-                        rows={2}
+                        rows={3}
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
                         onKeyDown={onKeyDown}
@@ -309,11 +333,11 @@ export default function BuilderComposer(options: BuilderComposerProps) {
                         data-app-ai-composer=""
                         placeholder={placeholder}
                         aria-label={t('app_studio.builder.chat.composer_aria', 'Message the AI builder')}
-                        className="block min-h-11 max-h-[min(28dvh,240px)] w-full resize-none [field-sizing:content] border-none bg-transparent py-1 text-sm leading-5 outline-none placeholder:text-[var(--text-secondary)] disabled:opacity-60 [color:var(--text-primary)]!"
+                        className="block min-h-14 max-h-[min(28dvh,240px)] w-full resize-none [field-sizing:content] border-none bg-transparent py-1 text-sm leading-5 outline-none placeholder:text-[var(--text-secondary)] disabled:opacity-60 [color:var(--text-primary)]!"
                     />
                 </div>
 
-                <ComposerActions options={options} onPickFiles={onPickFiles} full={images.length >= MAX_IMAGES_PER_TURN} empty={nothingToSend || preparing} />
+                <ComposerActions options={images.length ? { ...options, teamOption: null } : options} onPickFiles={onPickFiles} full={images.length >= MAX_IMAGES_PER_TURN} empty={nothingToSend || preparing} />
             </ComposerShell>
         </form>
     );

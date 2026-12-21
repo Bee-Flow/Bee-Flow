@@ -13,7 +13,31 @@ const {
     trackUsageTotals,
     usageTotalsLogFields,
     emptyUsage,
+    cacheReadReported,
+    inheritCacheReadReported,
 } = require('./usageNormalizer');
+
+test('cache-read provenance distinguishes observed zero from normalised missing zero without changing JSON shape', () => {
+    const unknown = normalizeUsage('openai', { prompt_tokens: 4, completion_tokens: 1 });
+    const zero = normalizeUsage('openai', { prompt_tokens: 4, completion_tokens: 1, prompt_tokens_details: { cached_tokens: 0 } });
+    const positive = normalizeUsage('openai', { prompt_tokens: 4, completion_tokens: 1, prompt_tokens_details: { cached_tokens: 2 } });
+    const geminiZero = normalizeUsage('google', { promptTokenCount: 4, candidatesTokenCount: 1, cachedContentTokenCount: 0 });
+    const geminiMissing = normalizeUsage('google', { promptTokenCount: 4, candidatesTokenCount: 1 });
+
+    assert.strictEqual(cacheReadReported(unknown), false);
+    assert.strictEqual(cacheReadReported(normalizeUsage('openai', unknown)), false, 'a generated zero is never a measured one');
+    assert.strictEqual(cacheReadReported(normalizeUsage('openai', zero)), true);
+    assert.strictEqual(cacheReadReported(zero), true);
+    assert.strictEqual(cacheReadReported(positive), true);
+    assert.strictEqual(cacheReadReported(geminiZero), true);
+    assert.strictEqual(cacheReadReported(geminiMissing), false);
+    assert.strictEqual(Object.keys(zero).includes('cache_read_reported'), false);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(zero)), zero);
+
+    const copy = inheritCacheReadReported({ ...zero }, zero);
+    assert.strictEqual(cacheReadReported(copy), true);
+    assert.strictEqual(cacheReadReported({ ...unknown }), false);
+});
 
 // ─── Anthropic ──────────────────────────────────────────────────────
 

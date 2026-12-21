@@ -4,9 +4,9 @@ import AppAssistantWelcome from './AppAssistantWelcome';
 import './conversation.css';
 import BuildRequestReview from './BuildRequestReview';
 import { briefText, type PreparedBrief } from '../creation/designBrief';
-import { planModeFor, useAppWorkModePrefs } from './appWorkModes';
+import { useBuildPreferences } from './useBuildPreferences';
 import BuilderComposer from './BuilderComposer';
-import { draftContextFor } from './useComposerDraft';
+import { type ComposerDraft, draftContextFor } from './useComposerDraft';
 import type { TurnChange } from './WhatChanged';
 import BuilderTranscript from './BuilderTranscript';
 import { useBuildCue } from './useBuildCue';
@@ -14,12 +14,10 @@ import { useBuilderTurn } from './useBuilderTurn';
 import type { AppMetaUpdate, TurnEnd } from './useBuilderTurn';
 import type { AppBuilderSendOptions } from '@/hooks/useAppBuilderStream';
 import { useTurnControls } from './useTurnControls';
-import { useTeamChoice, useTeamOption } from './useTeamBuild';
 import { restoredTurnChange } from './restoredChange';
 import ValidationNotice from './ValidationNotice';
 import useAppTables from '../bi/useAppTables';
 import { useMayDo } from '../collab/buildRights';
-import useModelTierSelection from '@/hooks/useModelTierSelection';
 import useStickToBottom from '@/hooks/useStickToBottom';
 import useTranslation from '@/hooks/useTranslation';
 import toast from '@/components/shared/Toast';
@@ -65,16 +63,19 @@ export interface BuilderChatPaneProps {
     onAppUpdated?: ((update: AppMetaUpdate) => void) | null;
 }
 
-function PaneHeader() {
+function PaneHeader({ waiting, busy }: { waiting: boolean; busy: boolean }) {
     const { t } = useTranslation();
     return (
-        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--border-default)] bg-[var(--bg-card)] px-3">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--type-ai)_14%,transparent)] text-[var(--type-ai)]">
-                <Sparkles size={14} aria-hidden="true" />
+        <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-[var(--border-default)] bg-[var(--bg-card)] pl-4 pr-12 group-data-[cover=true]/chat:pr-28">
+            <span className="studio-assistant-mark">
+                <Sparkles size={17} aria-hidden="true" />
             </span>
             <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
                 {t('app_studio.builder.chat.title', 'Assistant')}
             </span>
+            {(busy || waiting) && <span className="ml-auto truncate text-xs text-[var(--text-secondary)]">
+                {busy ? t('studio_conversation.progress', 'In progress') : t('studio_conversation.your_turn', 'Your input needed')}
+            </span>}
         </div>
     );
 }
@@ -135,25 +136,9 @@ function AppConversation({ appId, initialPrompt = '', initialBrief, autoSend = n
     const { definition, screenId, selectedNodeId, selectedNodeIds, activePart, streamLock, dispatch } = useAppEditorState();
     const chrome = useEditorChrome();
 
-    // Same tier machinery as the automations builder (shared hook + selector);
-    // the choice persists per user and rides every turn incl. plan approvals.
-    // taskType must NOT be 'direct_chat' — that list carries the chat-only
-    // tiers (Flow, Swarm), which this builder can't run. 'automation' is the
-    // builder task type: same non-chat filter, and it keeps the org's custom
-    // tiers (they can only opt into the chat task types, so any other value
-    // would strip them from the picker entirely).
-    const { modelTiers, selectedTier, setSelectedTier } = useModelTierSelection({ storageKey: 'appBuilderTier', taskType: 'automation' });
-    const tierForSend = forcedTier || selectedTier || 'auto';
-
-    // The work mode rides every turn: the mode itself and the plan-first
-    // setting derived from it. A pinned-tier mount (Playbooks) keeps today's
-    // behaviour: no mode and no planMode on a typed message (the model
-    // decides, as before); its auto-sent brief sets planMode 'never' itself.
-    const { workMode, setWorkMode, alwaysPlanLarge, setAlwaysPlanLarge } = useAppWorkModePrefs();
-    const [teamChosen, chooseTeam] = useTeamChoice(appId);
     // A dedicated repair button requests that specific fix. Suggestions follow the selected work mode.
     const smallAsk = useMemo<AppBuilderSendOptions>(
-        () => (forcedTier ? { planMode: 'never' } : { workMode: 'build', planMode: 'never' }),
+        () => (forcedTier ? { planMode: 'never' } : { workMode: 'build', planMode: 'never', team: false }),
         [forcedTier],
     );
 
@@ -169,16 +154,9 @@ function AppConversation({ appId, initialPrompt = '', initialBrief, autoSend = n
 
     const { stream, lastChange, setLastChange, reveal, doneInfoRef, beginTurn } = useBuilderTurn({ appId, t, dispatch, definitionRef, chromeRef, onTurnEnd, onAppUpdated });
     const { messages, running, send, stop, lastValidation, pendingPlan, reviewQuestions, phases, checkpoints, continuation, turn, engine, toolDraft, todos } = stream;
-    // "Team" (several agents led by a coordinator) is WHO builds, beside how to work: an entry in the picker of the
-    // depths where the server offers it. A pinned-tier mount (a playbook drives the build) never gets it.
-    const team = useTeamOption({ offered: stream.teamEnabled && !forcedTier, chosen: teamChosen, workMode, onChoose: chooseTeam });
-    const modeOptions = useMemo<AppBuilderSendOptions>(
-        () => (forcedTier ? {} : { workMode, planMode: planModeFor(workMode, alwaysPlanLarge), ...(team.active ? { team: true } : {}) }),
-        [forcedTier, workMode, alwaysPlanLarge, team.active],
-    );
-    // Picking a depth is picking the assistant by itself again.
-    const pickTier = useCallback((tier: string) => { setSelectedTier(tier); chooseTeam(false); }, [setSelectedTier, chooseTeam]);
-    // After a reload the live summary is gone: the last reply's saved ids give it back (./restoredChange.ts).
+    const { workMode, setWorkMode, alwaysPlanLarge, setAlwaysPlanLarge, tierForSend, modelTiers, pickTier, team, modeOptions } =
+        useBuildPreferences(appId, forcedTier, stream.teamEnabled);
+
     const shownChange = useMemo(() => lastChange ?? restoredTurnChange(messages, definition), [lastChange, messages, definition]);
 
     // A turn is being prepared (the pre-turn flush is still saving). The canvas
@@ -226,8 +204,19 @@ function AppConversation({ appId, initialPrompt = '', initialBrief, autoSend = n
     const { listRef, listBodyRef, onScroll, jump, away } = useBuildScroll(running, !showWelcome);
     const [pendingBrief, setPendingBrief] = useState(initialBrief);
     const [include, setInclude] = useState(true);
-    const review = showWelcome && !chrome?.aiDraft ? pendingBrief : undefined;
-    const onPickWelcome = useCallback((text: string) => { void startTurn(text); }, [startTurn]);
+    const [suggestion, setSuggestion] = useState<ComposerDraft | null>(null);
+    const draft = chrome?.aiDraft ?? suggestion;
+    // A starter layout adds text to the editable brief. Keep the chosen
+    // design and its opt-out visible. A targeted fix has its own context.
+    const review = showWelcome && !draft?.context ? pendingBrief : undefined;
+    // Examples are editable drafts. The standalone host has no editor chrome.
+    const onPickWelcome = useCallback((text: string) => {
+        if (chrome?.askAi) chrome.askAi(text);
+        else {
+            setSuggestion(prev => ({ text, n: (prev?.n ?? 0) + 1 }));
+            focusComposer();
+        }
+    }, [chrome, focusComposer]);
     // A team run takes no pictures: a message with one goes to the assistant itself, and the person is told.
     const sendOptionsFor = useCallback((attached: string[]): AppBuilderSendOptions | undefined => {
         if (!attached.length) return undefined;
@@ -249,13 +238,13 @@ function AppConversation({ appId, initialPrompt = '', initialBrief, autoSend = n
 
     return (
         <div className="studio-conversation flex h-full min-h-0 min-w-0 flex-col bg-[var(--bg-secondary)]">
-            <PaneHeader />
+            <PaneHeader waiting={!!(pendingPlan || stream.waitingTeamPlan || reviewQuestions?.length)} busy={busy} />
 
             {/* Messages */}
             <div className="relative min-h-0 flex-1">
                 <div ref={listRef} onScroll={onScroll} tabIndex={-1} role="region" aria-label={t('studio_conversation.thread', 'Conversation')}
                     className="h-full overflow-y-auto overscroll-contain px-4 py-4 custom-scrollbar">
-                    {review && <BuildRequestReview brief={review} mode={workMode} planLarge={alwaysPlanLarge} include={include} toggle={setInclude} />}
+                    {review && <BuildRequestReview brief={review} mode={workMode} planLarge={alwaysPlanLarge && !team.active} include={include} toggle={setInclude} />}
                     {showWelcome && !review && (
                         <AppAssistantWelcome
                             definition={definition}
@@ -286,7 +275,7 @@ function AppConversation({ appId, initialPrompt = '', initialBrief, autoSend = n
                     )}
                 </div>
                 {away && (
-                    <button type="button" className="absolute bottom-2 left-1/2 inline-flex min-h-8 -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--border-default)] bg-[var(--bg-card)] px-3 text-xs font-medium text-[var(--text-primary)] shadow-sm hover:bg-[var(--bg-tertiary)]"
+                    <button type="button" className="absolute bottom-2 left-1/2 inline-flex min-h-8 -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--border-default)] bg-[var(--bg-card)] pl-4 pr-11 text-xs font-medium text-[var(--text-primary)] shadow-sm hover:bg-[var(--bg-tertiary)]"
                         onClick={jump}>
                         <ArrowDown size={14} aria-hidden />{t('studio_conversation.latest', 'Latest message')}
                     </button>
@@ -302,13 +291,14 @@ function AppConversation({ appId, initialPrompt = '', initialBrief, autoSend = n
             />
 
             <BuilderComposer
+                firstRequest={showWelcome && !definition?.screens?.some(screen => screen.sections?.some(section => section.children?.length))}
                 initialPrompt={initialBrief?.request ?? initialPrompt}
                 prepared={!!review}
                 busy={busy}
                 composerRef={composerRef}
                 onSend={async (text, attached) => {
                     const message = review && include && text ? briefText(review, text) : text;
-                    const sent = await startTurn(message, draftContextFor(chrome?.aiDraft, text), sendOptionsFor(attached));
+                    const sent = await startTurn(message, draftContextFor(draft, text), sendOptionsFor(attached));
                     if (sent && pendingBrief) setPendingBrief(undefined);
                     return sent;
                 }}
@@ -321,7 +311,7 @@ function AppConversation({ appId, initialPrompt = '', initialBrief, autoSend = n
                 onWorkModeChange={forcedTier ? null : setWorkMode}
                 alwaysPlanLarge={alwaysPlanLarge}
                 onAlwaysPlanLargeChange={setAlwaysPlanLarge}
-                draft={chrome?.aiDraft}
+                draft={draft}
                 teamOption={team.option}
             />
         </div>

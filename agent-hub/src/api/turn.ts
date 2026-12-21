@@ -63,7 +63,11 @@ function requestBody(
  */
 function teamRequestBody(deps: AppBuilderStreamDeps, message: string, options: AppBuilderSendOptions): string {
     return JSON.stringify({
-        ...(options.teamStart ? { start: { planId: options.teamStart.planId } } : { message }),
+        ...(options.teamStart ? { start: { planId: options.teamStart.planId } } : {
+            message,
+            // Only a new request has editor focus. A start names the exact server-held plan.
+            context: options.context && typeof options.context === 'object' ? options.context : undefined,
+        }),
         // How to work keeps its meaning with a team: the modes that plan first wait for the person's OK.
         workMode: options.workMode || undefined,
         appId: deps.appId || undefined,

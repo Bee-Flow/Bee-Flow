@@ -12,7 +12,7 @@ const { describeClaudeModel } = require("./claudeModels");
 const { downscaleClaudeMessages } = require("../documents/imageDownscale");
 const { inlineInternalImages } = require("../documents/imageInline");
 const log = require('../../telemetry/log');
-const { normalizeUsage } = require("./usageNormalizer");
+const { normalizeUsage, inheritCacheReadReported } = require("./usageNormalizer");
 const { mergeToolResultRuns, repairToolPairs } = require("./claude/messageRepair");
 const { applyPromptCacheBreakpoints } = require("./claude/promptCache");
 const {
@@ -583,7 +583,7 @@ class ClaudeProvider extends BaseProvider {
 
         log.info(`[Claude] Stream complete — ${state.eventCount} events, ${state.textChunks} text chunks, ${state.thinkingChunks} thinking chunks`);
         const { streamUsage, stopReason, stopDetails } = outcome;
-        onEvent('done', { ...(streamUsage || {}), stopReason, stopDetails });
+        onEvent('done', inheritCacheReadReported({ ...(streamUsage || {}), stopReason, stopDetails }, streamUsage));
     }
 
     /**

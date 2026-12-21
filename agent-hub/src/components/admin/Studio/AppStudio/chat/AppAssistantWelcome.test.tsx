@@ -56,12 +56,12 @@ describe('AppAssistantWelcome', () => {
         expect(screen.queryByText('Draft a business rule')).toBeNull();
     });
 
-    it('an empty app asks what it should do and offers three briefs that send in the chosen mode', async () => {
+    it('an empty app asks what it should do and offers three editable briefs', async () => {
         const user = userEvent.setup();
         const onPick = vi.fn();
         render(<AppAssistantWelcome definition={BLANK_APP} tableCount={0} onPick={onPick} workMode="build" onWorkModeChange={vi.fn()} />);
-        expect(screen.getByText('What should the app do? Tell me in your own words.')).toBeTruthy();
-        expect(screen.getByText('I build it with you. Pick an example, or describe your own below.')).toBeTruthy();
+        expect(screen.getByText('What would you like to build?')).toBeTruthy();
+        expect(screen.getByText('Tell me who will use the app and what they need to do. You can also edit one of these examples.')).toBeTruthy();
         const briefs = screen.getAllByTestId('app-assistant-example-brief');
         expect(briefs).toHaveLength(3);
         await user.click(briefs[1]);

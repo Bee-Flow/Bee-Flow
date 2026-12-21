@@ -1,4 +1,4 @@
-import type { BuilderMessage, BuilderStreamData, BuilderTodo, ThinkingPart } from '../builderStream';
+import type { BuilderStreamData, BuilderTodo } from '../builderStream';
 import { rateOf } from '../builderStream';
 import type { AppBuilderEventCtx } from './types';
 import { cleanReviewQuestions } from './session';
@@ -7,6 +7,7 @@ import { proposalFromToolCall, publishColumnProposal } from './columnProposals';
 import { modelProposalFromToolCall, publishModelProposal } from './modelProposals';
 import { receiptOf } from './receipt';
 import { onProposalStatus } from './proposalStatus';
+import { readModelUsage, readContextWindow } from './contextUsage';
 import { checkOutcome } from './checkOutcome';
 import { transcriptImage } from './images';
 
@@ -130,47 +131,10 @@ function onThinkingSummary(ctx: AppBuilderEventCtx, data: BuilderStreamData): vo
     });
 }
 
-function freshThinkingPart(parts: ThinkingPart[]): ThinkingPart {
-    return { id: `t${parts.length}`, text: '', startedAt: Date.now(), endedAt: null };
-}
-
-// The message with its reasoning parts replaced, still streaming.
-function withThinkingParts(m: BuilderMessage, parts: ThinkingPart[]): BuilderMessage {
-    return { ...m, thinkingParts: parts, isStreaming: true, thinkingStartedAt: m.thinkingStartedAt || Date.now() };
-}
-
-function onThinkingStart(ctx: AppBuilderEventCtx): void {
+// Older servers can still send raw provider deltas. They signal that the
+// request is alive, but their text must never enter the Studio transcript.
+function onLegacyProgress(ctx: AppBuilderEventCtx): void {
     ctx.markFirstEvent();
-    ctx.patchAssistant((m) => {
-        const parts = Array.isArray(m.thinkingParts) ? [...m.thinkingParts] : [];
-        parts.push(freshThinkingPart(parts));
-        return withThinkingParts(m, parts);
-    });
-}
-
-function onThinking(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
-    ctx.markFirstEvent();
-    ctx.patchAssistant((m) => {
-        const parts = Array.isArray(m.thinkingParts) ? [...m.thinkingParts] : [];
-        let part = null;
-        for (let i = parts.length - 1; i >= 0; i--) {
-            if (!parts[i].endedAt) { part = { ...parts[i] }; parts[i] = part; break; }
-        }
-        if (!part) {
-            part = freshThinkingPart(parts);
-            parts.push(part);
-        }
-        part.text = (part.text || '') + (data.delta || '');
-        return withThinkingParts(m, parts);
-    });
-}
-
-function onThinkingStop(ctx: AppBuilderEventCtx): void {
-    ctx.patchAssistant((m) => {
-        const parts = (Array.isArray(m.thinkingParts) ? m.thinkingParts : [])
-            .map((p) => (p.endedAt ? p : { ...p, endedAt: Date.now() }));
-        return { ...m, thinkingParts: parts, thinkingEndedAt: Date.now() };
-    });
 }
 
 // On the assistant message it belongs to — one typed activity timeline per
@@ -279,8 +243,10 @@ function onValidationErrors(ctx: AppBuilderEventCtx, data: BuilderStreamData): v
 // payload for the engine line: llama-server timings give the true read and
 // write speeds.
 function onUsage(ctx: AppBuilderEventCtx, data: BuilderStreamData): void {
+    const modelUsage = readModelUsage(data.modelUsage);
     ctx.patchAssistant((m) => ({
         ...m,
+        ...(modelUsage && { modelUsage }),
         usage: {
             inputTokens: Number.isFinite(data.inputTokens) ? data.inputTokens : (data.totals && data.totals.prompt) || 0,
             outputTokens: Number.isFinite(data.outputTokens) ? data.outputTokens : (data.totals && data.totals.completion) || 0,
@@ -339,14 +305,18 @@ const HANDLERS: Record<string, Handler> = {
     builder_session: onBuilderSession,
     ping: onPing,
     model_selected: onModelSelected,
+    context_window: (ctx, data) => {
+        const contextWindow = readContextWindow(data);
+        if (contextWindow) ctx.patchAssistant(m => ({ ...m, contextWindow }));
+    },
     round_start: onRoundStart,
     prompt_progress: onPromptProgress,
     tool_draft: onToolDraft,
     message: onMessage,
     thinking_summary: onThinkingSummary,
-    thinking_start: onThinkingStart,
-    thinking: onThinking,
-    thinking_stop: onThinkingStop,
+    thinking_start: onLegacyProgress,
+    thinking: onLegacyProgress,
+    thinking_stop: onLegacyProgress,
     tool_call: onToolCall,
     proposal_status: onProposalStatus,
     draft: onDraft,

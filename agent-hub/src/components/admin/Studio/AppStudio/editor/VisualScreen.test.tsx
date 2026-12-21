@@ -93,6 +93,7 @@ describe('Make a full screen in the regular editor', () => {
         expect(current().selectedNodeId).toBe(node.id);
         await user.click(button('Use in a page'));
         expect(current().definition!.screens!.at(-1)!.kind).toBeUndefined();
+        await user.click(button('Insert'));
         expect(button('All components')).toBeVisible();
         await user.click(button('Fill screen'));
         expect(singleCodeNode(current().definition!.screens!.at(-1))?.id).toBe(node.id);
@@ -159,6 +160,7 @@ describe('Make a full screen in the regular editor', () => {
 
     it('keeps new placements separate and distinguishes screens with the same component', async () => {
         const { user, current } = editor();
+        await user.click(button('Insert'));
         await user.click(button('Reusable components'));
         await user.type(screen.getByLabelText('New component name'), 'ACTIVITY SUMMARY');
         expect(button('Create and add')).toBeDisabled();

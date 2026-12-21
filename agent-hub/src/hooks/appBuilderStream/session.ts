@@ -58,7 +58,8 @@ export function applyBuilderSnapshot(snap: RestoredSnapshot, s: RestoreSetters, 
     if (Array.isArray(snap.messages)) {
         // A reply of a team run carries the run as it was kept: only a well-formed one is shown again.
         const restored: BuilderMessage[] = snap.messages.filter(restoredMessageFilter())
-            .map((m) => (m.teamRun === undefined ? m : { ...m, teamRun: restoreTeamRun(m.teamRun) ?? undefined }));
+            .map(({ thinkingParts: _privateParts, ...m }) =>
+                (m.teamRun === undefined ? m : { ...m, teamRun: restoreTeamRun(m.teamRun) ?? undefined }));
         // A turn may have started while this request was in flight —
         // restore the history IN FRONT of it, never over it.
         s.setMessages((live) => (live.length ? [...restored, ...live] : restored));

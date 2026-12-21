@@ -261,7 +261,7 @@ export default function EditorHeader({
     return (
         <>
         <header
-            className="@container/edhead relative flex flex-nowrap items-center gap-x-2 @max-[44rem]/edhead:gap-x-1.5 border-b px-3 py-2 shrink-0 border-[var(--border-default)] bg-[var(--bg-secondary)]"
+            className="@container/edhead relative flex flex-nowrap items-center gap-x-2 @max-[760px]/edcenter:flex-wrap @max-[760px]/edcenter:gap-1 @max-[400px]/edcenter:px-1.5 border-b px-3 py-2 shrink-0 border-[var(--border-default)] bg-[var(--bg-secondary)]"
             data-testid="app-editor-header"
         >
             {/* Back — flushes pending saves first (handleClose). */}

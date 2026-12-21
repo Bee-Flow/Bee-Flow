@@ -6,6 +6,11 @@
  */
 
 export default {
+    "studio_team.line_checks_ran": "The checks that ran passed.",
+    "studio_team.line_checks_missed": "Some checks could not run. Review the team activity before publishing.",
+    "studio_team.line_tests_none": "No saved tests ran. Open Tests to check what the app covers.",
+    "studio_team.line_tests_owner": "The app owner still needs to run the saved tests.",
+    "studio_team.line_checks_owner": "Some checks still need the app owner.",
     "studio_team.act_plan": "Split the work over the team",
     "studio_team.busy": "Several agents are already building this app. Wait until that run has ended.",
     "studio_team.card_agent_count": "Agents: {count}",

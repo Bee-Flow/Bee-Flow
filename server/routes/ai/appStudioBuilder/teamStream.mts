@@ -8,10 +8,11 @@
  *                                              small change itself)
  *                        { start: { planId } } start the plan that waits for the person
  *
- * Turned on by STUDIO_APP_TEAM_BUILD_ENABLED (appStudio/teamBuildPolicy.mts), off by default.
- * Off, the stream answers as an address that does not exist, and the assistant's own turn is
- * untouched: nothing of a team run is on its path. Where it is on, the saved session of an app
- * says so (./sessionSnapshot.js `team`), and the assistant then offers the mode.
+ * Available by default, with STUDIO_APP_TEAM_BUILD_ENABLED=0 as the installation-wide off switch
+ * (appStudio/teamBuildPolicy.mts). The saved session of an eligible app says Team is available
+ * (./sessionSnapshot.js `team`), so the person can choose it. The assistant's ordinary turn stays
+ * single-agent; it does not start a team or incur team-agent usage unless the person chooses Team.
+ * When switched off, the team route answers as an address that does not exist.
  *
  * THE WORK MODE DECIDES WHETHER THE PLAN IS APPROVED FIRST (`workMode`, as for the assistant's own
  * turn). In "Describe it" and "Ask, plan, then build" the coordinator may first ask its questions
@@ -25,7 +26,7 @@
  * Everything before the stream opens is plain JSON with a status the client can branch on
  * (./teamSetup.mts lists them).
  *
- * SSE EVENTS, beside the assistant's own (builder_session, model_selected, message, thinking*,
+ * SSE EVENTS, beside the assistant's own (builder_session, model_selected, message, context_window,
  * tool_call, draft, data_model, checkpoint, error, done: the coordinator's words and steps and
  * every saved state of the app, as in ./chatStream.js):
  *   team_started   { runId, agentTierMissing, limits: { parallel, maxAgents, fixRounds } }
@@ -37,7 +38,7 @@
  *                  agent's row, on every change; state is waiting | working | saving | done |
  *                  failed | stopped | skipped; `tier` the tier it works on, `tierMissing` the tier
  *                  picked for it that cannot be used here (it works on the person's tier)
- *   team_usage     { tokens, costCents } what the run has used so far
+ *   team_usage     { tokens, costCents, modelUsage, agentId, agentUsage } what the run has used so far
  *   team_checks    { round, checks: [{ id, status, count, reason? }] } after every check of the whole app
  *   team_summary   { runId, agents, finished, failed, stopped, checks, rounds, waitsForOwner, left, tokens, finalized }
  *   review_questions  the coordinator's question card, as in ./chatStream.js
@@ -103,6 +104,8 @@ const TeamBody = bodyOf({
     // How the person wants the work done, as for the assistant's own turn: the modes that ask and plan first wait
     // for the person's OK before the agents start. "Just advise" builds nothing, so it takes no team.
     workMode: z.enum(TEAM_WORK_MODES, { error: () => "workMode is 'describe', 'plan' or 'build'. Just advise ('discuss') takes no team: send it to the assistant itself." }).optional(),
+    // Optional editor selection for the coordinator's first planning request; server-whitelisted before it reaches any prompt.
+    context: z.record(z.string(), z.unknown(), { error: () => "context is the editor's focus, an object." }).nullish(),
     // Accepted for parity with the assistant's own turn; apps carry no time semantics yet.
     timezone: z.string({ error: 'timezone is a zone name, like Europe/Amsterdam.' }).max(80).optional(),
     // Start the plan that waits, by its id. The plan itself is the one the server kept: none is taken here.
@@ -233,6 +236,7 @@ async function streamRun(req: SessionReq, res: Response, lease: TeamRunLease): P
             holdsLease: () => lease.heartbeat(draftWrap.appId, runId),
             model, agentModel: ready.agentModel, agentTierMissing: ready.agentTierMissing, agentTiers: ready.agentTiers,
             approval: ready.approval, ask: ready.ask, waitingPlan: ready.waitingPlan, startPlan: ready.startPlan,
+            editorContext: ready.editorContext,
             deps: {
                 runBuildLoop: m.loop.runBuildLoop, loadTurnDataModel: m.setup.loadTurnDataModel, attachCrossTurnState: m.setup.attachCrossTurnState,
                 designNotes: ({ profile, draftWrap: coordinatorDraft, usageTotals }) => designNotesForTurn({

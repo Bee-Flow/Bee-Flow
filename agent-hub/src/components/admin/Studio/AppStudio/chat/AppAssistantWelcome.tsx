@@ -1,4 +1,4 @@
-import { ArrowUpRight, ListChecks } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, ContactRound, ListChecks, MailOpen, Plus } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { AppDefinition } from '../inspector/appDefinition';
@@ -17,7 +17,7 @@ interface AppAssistantWelcomeProps {
     selectedNodeId?: string | null;
     /** Tables of the app; null while unknown. */
     tableCount?: number | null;
-    /** Sends the text as the person's own message. */
+    /** Offers an editable idea without starting a turn. */
     onPick?: (text: string, kind: WelcomePickKind) => void;
     /** The current work mode ('describe' | 'discuss' | 'plan' | 'build'). */
     workMode?: string;
@@ -25,14 +25,14 @@ interface AppAssistantWelcomeProps {
     onWorkModeChange?: ((mode: string) => void) | null;
 }
 
-const CHIP_CLASS = 'group/idea flex w-full items-center justify-between gap-2.5 px-1 py-3 text-left text-[13px] leading-5 text-[var(--text-primary)] hover:text-[var(--type-ai)] disabled:opacity-60';
+const IDEA_ICONS = [MailOpen, CalendarDays, ContactRound];
 
 /** An app with nothing built in it: no component on any screen and no table. */
 export function isEmptyApp(definition: AppDefinition | null | undefined, tableCount: number | null | undefined): boolean {
     return countComponents(definition) === 0 && !tableCount;
 }
 
-/** Three briefs a person could have written themselves; a click sends one. */
+/** Three briefs a person could have written themselves; a click prepares one for review. */
 function appExampleBriefs(t: TranslateFn): string[] {
     return [
         t('studio_conversation.intake', 'Collect requests in a form and show which ones still need a reply.'),
@@ -78,12 +78,17 @@ export function welcomeIdeas(definition: AppDefinition | null | undefined, hasSe
 function IdeaList({ ideas, onPick, kind, testId }: { ideas: string[]; onPick?: (text: string, kind: WelcomePickKind) => void; kind: WelcomePickKind; testId: string }) {
     if (!ideas.length) return null;
     return (
-        <div className="flex flex-col divide-y divide-[var(--border-default)]">
-            {ideas.map((text) => (
-                <button key={text} type="button" data-testid={testId} disabled={!onPick} onClick={() => onPick?.(text, kind)} className={CHIP_CLASS}>
-                    <span>{text}</span><ArrowUpRight size={15} aria-hidden className="shrink-0 text-[var(--text-secondary)] group-hover/idea:text-[var(--type-ai)]" />
-                </button>
-            ))}
+        <div className="studio-ideas">
+            {ideas.map((text, index) => {
+                const Icon = kind === 'brief' ? IDEA_ICONS[index] : Plus;
+                return (
+                    <button key={text} type="button" data-testid={testId} disabled={!onPick} onClick={() => onPick?.(text, kind)}>
+                        <Icon size={15} aria-hidden />
+                        <span>{text}</span>
+                        <ArrowUpRight size={14} aria-hidden />
+                    </button>
+                );
+            })}
         </div>
     );
 }
@@ -96,30 +101,30 @@ function EmptyAppWelcome({ onPick, workMode, onWorkModeChange }: Pick<AppAssista
     return (
         <div className="flex min-w-0 flex-col gap-4 py-2 text-left">
             <div>
-                <h2 className="text-base font-semibold leading-snug tracking-tight text-[var(--text-primary)]">{t('app_studio.builder.welcome.empty', 'What should the app do? Tell me in your own words.')}</h2>
-                <p className="text-xs leading-5 mt-1 text-[var(--text-secondary)]">{t('app_studio.builder.welcome.empty_hint', 'I build it with you. Pick an example, or describe your own below.')}</p>
+                <h2 className="text-xl font-semibold leading-tight tracking-tight text-[var(--text-primary)]">{t('studio_conversation.invite', 'What would you like to build?')}</h2>
+                <p className="text-[13px] leading-5 mt-2 text-[var(--text-secondary)]">{t('studio_conversation.intro', 'Tell me who will use the app and what they need to do. You can also edit one of these examples.')}</p>
             </div>
             {planning && (
                 <p role="status" data-testid="app-assistant-ask-first-on" className="flex items-start gap-2 text-xs leading-5 text-[var(--text-secondary)]">
-                    <ListChecks size={14} className="shrink-0 mt-0.5 text-[var(--type-ai)]" />
+                    <ListChecks size={14} className="shrink-0 mt-0.5 text-[var(--editor-accent)]" />
                     {t('app_studio.builder.welcome.ask_first_on', 'I will ask a few questions first, then make a plan. Tell me roughly what the app should do.')}
                 </p>
             )}
             {!planning && onWorkModeChange && (
                 <button type="button" data-testid="app-assistant-ask-first" onClick={() => onWorkModeChange('describe')}
-                    className="flex items-start gap-2.5 rounded-lg bg-[color-mix(in_srgb,var(--type-ai)_7%,var(--bg-card))] p-3 text-left hover:bg-[color-mix(in_srgb,var(--type-ai)_12%,var(--bg-card))]">
-                    <ListChecks size={15} className="shrink-0 mt-0.5 text-[var(--type-ai)]" />
+                    className="studio-guided flex items-start gap-2.5 rounded-xl border p-3 text-left">
+                    <ListChecks size={15} className="shrink-0 mt-0.5 text-[var(--editor-accent)]" />
                     <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-[var(--text-primary)]">
                             {t('studio_conversation.mode.describe', 'Guide me')}
-                            <span className="rounded px-1.5 py-px text-[10px] font-medium text-[var(--type-ai)] bg-[color-mix(in_srgb,var(--type-ai)_14%,transparent)]">{t('app_studio.builder.welcome.recommended', 'Recommended')}</span>
+                            <span className="rounded px-1.5 py-px text-[10px] font-medium text-[var(--editor-accent)] bg-[color-mix(in_srgb,var(--editor-accent)_10%,transparent)]">{t('app_studio.builder.welcome.recommended', 'Recommended')}</span>
                         </span>
                         <span className="mt-1 block text-xs leading-5 text-[var(--text-secondary)]">{t('app_studio.builder.welcome.ask_first_hint', 'I ask a few questions first, then write a plan in plain words and build it after your OK.')}</span>
                     </span>
                 </button>
             )}
             <div>
-                <div className="text-xs font-medium text-[var(--text-secondary)]">{t('app_studio.builder.welcome.examples', 'For example')}</div>
+                <div className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">{t('app_studio.builder.welcome.examples', 'For example')}</div>
                 <IdeaList ideas={appExampleBriefs(t)} onPick={onPick} kind="brief" testId="app-assistant-example-brief" />
             </div>
         </div>
@@ -140,8 +145,8 @@ export default function AppAssistantWelcome({ definition = null, selectedNodeId 
     return (
         <div className="flex min-w-0 flex-col gap-4 py-2 text-left">
             <div>
-                <h2 className="text-base font-semibold leading-snug tracking-tight text-[var(--text-primary)]">{t('app_studio.builder.welcome.existing', 'What would you like to change?')}</h2>
-                <p data-testid="app-assistant-seen" className="text-xs leading-5 mt-1 text-[var(--text-secondary)]">
+                <h2 className="text-xl font-semibold leading-tight tracking-tight text-[var(--text-primary)]">{t('app_studio.builder.welcome.existing', 'What would you like to change?')}</h2>
+                <p data-testid="app-assistant-seen" className="text-[13px] leading-5 mt-2 text-[var(--text-secondary)]">
                     {seenSentence(definition, tableCount, t)}
                     {selectedLabel && <> {t('app_studio.builder.welcome.selected', 'You have \'{label}\' selected.', { label: selectedLabel })}</>}
                 </p>

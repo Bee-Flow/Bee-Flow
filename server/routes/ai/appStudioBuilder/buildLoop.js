@@ -114,7 +114,8 @@ async function runRound(turn, iter, ctx, ls) {
     const response = await requestRound(iter, ctx, ls);
     if (!response) return 'end';
     const recoveredRound = recoverWrittenCalls(response, iter, ctx.toolNameSet);
-    accountRound(response, iter, ctx, ls);
+    turn.contextWindow = ls.contextWindow;
+    turn.modelUsage = accountRound(response, iter, ctx, ls) ?? turn.modelUsage;
     const thinkingForReplay = thinkingToReplay(ctx.adapter, response);
 
     if (!response.toolCalls || !response.toolCalls.length) {

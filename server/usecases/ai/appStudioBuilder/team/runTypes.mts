@@ -22,6 +22,7 @@ export type AgentRowState = 'waiting' | 'working' | 'saving' | 'done' | 'failed'
 
 /** One agent of the run as the chat shows it. */
 export interface AgentRow {
+    modelUsage?: import('../studioUsage.mts').ModelUsage;
     id: string;
     kind: AgentKind;
     title: string;
@@ -64,6 +65,7 @@ export interface TeamSummary {
 
 /** The run as the chat keeps it with the reply, so a reload shows it again. */
 export interface TeamSnapshot {
+    modelUsage?: import('../studioUsage.mts').ModelUsage;
     runId: string;
     plan: string | null;
     agents: AgentRow[];
@@ -107,6 +109,8 @@ export interface TeamRunInput {
     sessionId: string;
     request: string;
     locale: string | null;
+    /** Server-whitelisted editor selection; passed only to the initial coordinator loop. */
+    editorContext?: Record<string, unknown> | null;
     model: RunModel;
     limits: TeamLimits;
     /** The model the agents work on; absent: the person's own (`model`), which the coordinator always keeps. */

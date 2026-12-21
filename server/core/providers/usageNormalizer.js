@@ -76,6 +76,7 @@ const MODALITIES = ['text', 'image', 'audio', 'video', 'document'];
 // clamped to what an INTEGER column holds (a larger value would fail the whole
 // usage INSERT and lose the row), and the free-form facts (tier, geo, traffic
 // type, tool names) are only accepted when they look like an identifier.
+const { recordCacheRead, cacheReadReported, inheritCacheReadReported, withLocalCacheRead } = require('./cacheReadFacts.mts');
 const MAX_COUNT = 2_000_000_000;
 const MAX_TOOL_KEYS = 16;
 const IDENT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,39}$/;
@@ -350,11 +351,10 @@ function fromGeneric(raw, hint, meta) {
  */
 function normalizeUsage(providerType, raw, meta) {
     if (!raw || typeof raw !== 'object') return null;
-    const out = isGeminiShape(raw)
-        ? fromGemini(raw, meta)
-        : fromGeneric(raw, providerType, meta);
+    const gemini = isGeminiShape(raw);
+    const out = gemini ? fromGemini(raw, meta) : fromGeneric(raw, providerType, meta);
     out.cache_ttl = dominantTtl(out.cache_creation_5m_tokens, out.cache_creation_1h_tokens);
-    return out;
+    return recordCacheRead(out, raw, gemini);
 }
 
 /**
@@ -447,6 +447,7 @@ module.exports = {
     trackUsageTotals,
     usageTotalsLogFields,
     normalizeUsage,
+    cacheReadReported, inheritCacheReadReported, withLocalCacheRead,
     usageLogFields,
     createUsageAccumulator,
     emptyUsage,
