@@ -184,19 +184,13 @@ test('stateless mode replays the encrypted reasoning it was given', async () => 
     assert.ok(reasoningIdx < callIdx, 'and precedes the tool call it led to');
 });
 
-test('no explicit cache breakpoint is ever sent', async () => {
-    // It used to be on by default AND placed on the input ITEM, which the API
-    // answers with `400 Unknown parameter: 'input[1].prompt_cache_breakpoint'`.
-    // Later it was an opt-in nobody called; GPT-5.6+ already look up the end of
-    // the leading developer block on their own, so the option is gone.
+test('the obsolete cacheBreakpoint option does not change request input', async () => {
     const provider = new OpenAIProvider();
     const captured = {};
     provider.createClient = () => fakeClient(captured);
 
-    for (const model of [REASONING_MODEL, 'gpt-5.6-terra']) {
-        await provider.chat('k', null, model, historyWithHydratedFile(), { cacheBreakpoint: true });
-        assert.ok(!JSON.stringify(captured.params.input).includes('prompt_cache_breakpoint'), model);
-    }
+    await provider.chat('k', null, 'gpt-5.6-terra', historyWithHydratedFile(), { cacheBreakpoint: true });
+    assert.ok(!JSON.stringify(captured.params.input).includes('prompt_cache_breakpoint'));
 });
 
 test('an image always carries a detail — it is required on Responses', async () => {

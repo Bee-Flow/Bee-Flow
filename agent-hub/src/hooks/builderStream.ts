@@ -174,6 +174,8 @@ export interface BuilderStreamData {
     prompt_tokens?: number;
     completion_tokens?: number;
     cached_tokens?: number;
+    /** App Studio's cumulative measurements, parsed in appBuilderStream/contextUsage. */
+    modelUsage?: unknown;
     inputTokens?: number;
     outputTokens?: number;
 

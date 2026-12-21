@@ -193,13 +193,13 @@ test('while a team run holds an app the assistant\'s own turn is refused with a 
     const asked = [];
     const holder = (held) => async (appId) => { asked.push(appId); return held; };
     try {
-        process.env.STUDIO_APP_TEAM_BUILD_ENABLED = '1';
+        delete process.env.STUDIO_APP_TEAM_BUILD_ENABLED;
         assert.deepEqual(await teamRunBusy('app_1', holder('team_9')), { error: 'Several agents are building this app right now. Wait until that run has ended, or stop it.', code: 'team_run_active' });
         assert.equal(await teamRunBusy('app_1', holder(null)), null);
         assert.equal(await teamRunBusy(null, holder('team_9')), null, 'a new app has no run');
         assert.equal(await teamRunBusy('app_1', async () => { throw new Error('no database'); }), null, 'a lease that cannot be read refuses nothing');
         asked.length = 0;
-        delete process.env.STUDIO_APP_TEAM_BUILD_ENABLED;
+        process.env.STUDIO_APP_TEAM_BUILD_ENABLED = '0';
         assert.equal(await teamRunBusy('app_1', holder('team_9')), null);
         assert.deepEqual(asked, [], 'off: the assistant\'s turn asks the database nothing');
     } finally {

@@ -1,3 +1,4 @@
+import { readModelUsage, type ModelUsage } from './contextUsage';
 import type { BuilderStreamData } from '../builderStream';
 import type { AppBuilderEventCtx } from './types';
 
@@ -11,12 +12,15 @@ type TeamAgentKind = 'coordinator' | 'data' | 'code' | 'build' | 'tests';
 
 /** One agent of the run, as its row shows it. */
 export interface TeamAgentRow {
+    modelUsage?: ModelUsage;
     id: string;
     kind: TeamAgentKind;
     title: string;
     state: TeamAgentState;
     /** What it is doing now: the label of its last step. */
     activity: string | null;
+    /** Live only. Never copy a tool's arguments, results or provider data. */
+    activityStep?: { name: string; ok: boolean };
     steps: number;
     /** The parts of the app its work changed. */
     parts: number;
@@ -64,6 +68,7 @@ interface TeamResult {
 }
 
 export interface TeamRunView {
+    modelUsage?: ModelUsage;
     runId: string | null;
     /** The coordinator's plan in one or two sentences. */
     plan: string | null;
@@ -100,6 +105,12 @@ function oneOf<T extends string>(value: unknown, allowed: readonly string[], fal
 /** The names an event carries, else the ones the row had (the plan gives them once; later events leave them out). */
 const namesOr = (raw: unknown, before: string[] | undefined): string[] => (Array.isArray(raw) ? names(raw) : before ?? []);
 
+function readActivity(step: unknown): Pick<TeamAgentRow, 'activityStep'> {
+    if (!isObj(step) || typeof step.ok !== 'boolean' || typeof step.name !== 'string'
+        || !/^app_[a-z0-9_]{1,90}$/.test(step.name)) return {};
+    return { activityStep: { name: step.name, ok: step.ok } };
+}
+
 /** The tier fields of a row event; a field the event leaves out keeps what the row had. */
 function readTiers(raw: Record<string, unknown>, before?: TeamAgentRow): Pick<TeamAgentRow, 'tier' | 'tierMissing'> {
     const field = (name: 'tier' | 'tierMissing'): string | null => (name in raw ? text(raw[name]) || null : before ? before[name] : null);
@@ -110,10 +121,12 @@ function readAgent(raw: unknown, before?: TeamAgentRow): TeamAgentRow | null {
     if (!isObj(raw) || !text(raw.id)) return null;
     return {
         id: text(raw.id),
+        modelUsage: readModelUsage(raw.modelUsage) ?? before?.modelUsage,
         kind: oneOf<TeamAgentKind>(raw.kind, KINDS, before?.kind ?? 'build'),
         state: oneOf<TeamAgentState>(raw.state, STATES, before?.state ?? 'waiting'),
         title: text(raw.title) || before?.title || text(raw.id),
         activity: text(raw.activity) || null,
+        ...readActivity(raw.activityStep),
         steps: count(raw.steps),
         parts: count(raw.parts),
         error: readMsg(raw.error),
@@ -185,11 +198,19 @@ function withSummary(run: TeamRunView, d: Obj): TeamRunView {
     return { ...run, result, checks: checks.length ? checks : run.checks, tokens: result.tokens || run.tokens };
 }
 
+function withUsage(run: TeamRunView, d: Obj): TeamRunView {
+    const agentUsage = readModelUsage(d.agentUsage);
+    const agents = agentUsage
+        ? run.agents.map(row => row.id === d.agentId ? { ...row, modelUsage: agentUsage } : row)
+        : run.agents;
+    return { ...run, agents, tokens: count(d.tokens) || run.tokens, modelUsage: readModelUsage(d.modelUsage) ?? run.modelUsage };
+}
+
 const REDUCERS: Readonly<Record<string, Reducer>> = {
     team_started: (run, d) => ({ ...run, runId: text(d.runId) || run.runId, agentTierMissing: text(d.agentTierMissing) || null }),
     team_plan: withPlan,
     team_agent: (run, d) => ({ ...run, agents: withAgent(run.agents, d) }),
-    team_usage: (run, d) => ({ ...run, tokens: count(d.tokens) || run.tokens }),
+    team_usage: withUsage,
     team_checks: (run, d) => ({ ...run, checks: readChecks(d.checks) }),
     team_summary: withSummary,
 };
@@ -212,6 +233,7 @@ export function restoreTeamRun(raw: unknown): TeamRunView | null {
     const result = readResult(raw.result);
     return {
         runId: text(raw.runId) || null, plan: text(raw.plan) || null, agents, checks: readChecks(raw.checks), tokens: result?.tokens ?? 0, result,
+        modelUsage: readModelUsage(raw.modelUsage),
         awaiting: text(raw.awaiting) || null, agentTierMissing: text(raw.agentTierMissing) || null,
     };
 }

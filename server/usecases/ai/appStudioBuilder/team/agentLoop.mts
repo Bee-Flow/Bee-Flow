@@ -49,12 +49,13 @@ export interface LoopDeps {
     loadTurnDataModel(draft: Obj, ownerId: string): Promise<void>;
     attachCrossTurnState(draft: Obj, opts: { priorSnapshot?: unknown; message?: string | null }): void;
     /** The builder's prompt for one turn (usecases/ai/appStudioBuilder/promptAssembly.js by default). */
-    assembleTurnPrompt?(opts: Obj): Promise<{ profile: Obj; tools: unknown[]; messages: unknown[]; storedHistory?: unknown[] }>;
+    assembleTurnPrompt?(opts: Obj): Promise<{ profile: Obj; tools: unknown[]; messages: unknown[]; contextPlan?: unknown; storedHistory?: unknown[] }>;
 }
 
 /** What every agent loop of a run shares. */
 export interface LoopHost {
     appId: string;
+    orgId?: string | null;
     /** The person who started the run. */
     actorId: string;
     role: 'owner' | 'builder';
@@ -83,6 +84,10 @@ export interface LoopSpec {
     staged: boolean;
     /** The saved conversation the coordinator continues; null for every other loop. */
     history?: unknown;
+    /** Checked editor focus for the first coordinator request; workers omit it. */
+    editorContext?: Obj | null;
+    /** Validated screen ids from the plan, never the caller’s editor focus. */
+    assignedScreens?: string[];
     /** Where the loop's events go. */
     send: Send;
     /** A step of the loop that changed the draft passed the gate. */
@@ -147,9 +152,9 @@ export async function openDraft(host: LoopHost, spec: DraftSpec): Promise<{ draf
     if (!read) return null;
     const { app, base } = read;
     const draft: AgentDraft = {
-        userId: app.userId, orgId: app.organizationId ?? null, appId: app.id, version: base.version,
-        // The coordinator continues the person's session. One cache key for every agent of a kind: their prompts share a prefix.
-        builderSessionId: spec.kind === 'coordinator' ? host.sessionId : `${host.sessionId}:${spec.kind}`,
+        userId: app.userId, orgId: app.organizationId ?? host.orgId ?? null, appId: app.id, version: base.version,
+        // The conversation is shared. The provider key is derived separately for each role.
+        builderSessionId: host.sessionId,
         def: structuredClone(base.definition), modelSupportsVision: false,
     };
     if (host.role === 'builder') Object.assign(draft, { buildRole: 'builder', actorId: host.actorId });
@@ -178,8 +183,8 @@ function assembler(host: LoopHost): NonNullable<LoopDeps['assembleTurnPrompt']> 
 async function loopContext(host: LoopHost, spec: LoopSpec, draft: AgentDraft, state: { error: Msg | null; proseParts: string[]; usageTotals: { inputTokens: number; outputTokens: number } }) {
     const model = spec.model ?? host.model;
     const assembled = await assembler(host)({
-        send: spec.send, userId: host.actorId, modelId: model.modelId, resolvedTier: model.resolvedTier, draftWrap: draft,
-        priorSnapshot: spec.history ?? null, isApproval: false, planMode: 'never', editorContext: null, inboundImages: [],
+        agentKind: spec.kind, assignedScreens: spec.assignedScreens, send: spec.send, userId: host.actorId, modelId: model.modelId, resolvedTier: model.resolvedTier, draftWrap: draft,
+        priorSnapshot: spec.history ?? null, isApproval: false, planMode: 'never', editorContext: spec.editorContext ?? null, inboundImages: [],
         modelSupportsVision: false, effectiveMessage: spec.message, imageTools: [], personLanguage: host.locale, proseParts: state.proseParts,
         designNotes: async ({ profile }: { profile: Obj }) => [...spec.notes, ...(spec.moreNotes ? await spec.moreNotes({ profile, draftWrap: draft, usageTotals: state.usageTotals }) : [])],
     });
@@ -196,7 +201,7 @@ async function loopContext(host: LoopHost, spec: LoopSpec, draft: AgentDraft, st
         send: spec.send,
         // The builder's own error of a model round (its code says which): the person reads that its model stopped.
         sendError: (code: string) => { state.error = state.error ?? msg('why_model', { code }); },
-        messages: assembled.messages, adapter: model.adapter, cfg: model.cfg, modelId: model.modelId, tier: model.tier,
+        messages: assembled.messages, contextPlan: assembled.contextPlan, agentKind: spec.kind, adapter: model.adapter, cfg: model.cfg, modelId: model.modelId, tier: model.tier,
         profile: assembled.profile, tools, toolNameSet: new Set(tools.map((t) => String(t.function?.name ?? ''))),
         iterationBudget, draftWrap: draft, userId: host.actorId, modelSupportsVision: false, approvedPlanForTurn: null,
         writeCheckpoint: async () => undefined, usageTotals: state.usageTotals, proseParts: state.proseParts, clientAbort: host.abort,

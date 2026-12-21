@@ -17,7 +17,7 @@
 
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { useTeamKit, call, fill, say, after: afterGate, gate, part, screenOf, sectionNames, lastToolResult, COORDINATOR, OWNER } = require('./teamStream.testkit');
+const { useTeamKit, call, fill, say, after: afterGate, gate, part, screenOf, sectionNames, lastToolResult, COORDINATOR, OWNER, OUTSIDER } = require('./teamStream.testkit');
 
 const kit = useTeamKit();
 let appId = '';
@@ -38,8 +38,8 @@ after(() => kit.close());
 // (./teamStream.approval.test.js has the modes in which it waits).
 beforeEach(() => { kit.reset(); process.env.STUDIO_APP_TEAM_BUILD_ENABLED = '1'; });
 
-test('with the switch off the run is an address that does not exist, no model is asked, and the assistant\'s own turn has no team tool', async () => {
-    delete process.env.STUDIO_APP_TEAM_BUILD_ENABLED;
+test('the server off switch hides Team and refuses its route; the ordinary assistant remains unchanged', async () => {
+    process.env.STUDIO_APP_TEAM_BUILD_ENABLED = '0';
     const res = await kit.run(appId, 'Build a shop');
     assert.equal(res.status, 404, res.text);
     assert.equal(res.body.code, 'team_build_off');
@@ -50,19 +50,62 @@ test('with the switch off the run is an address that does not exist, no model is
 
     // The assistant's own turn, on or off: the same menu, without the team's tools.
     const menus = [];
-    for (const value of [undefined, '1']) {
-        if (value) process.env.STUDIO_APP_TEAM_BUILD_ENABLED = value;
+    for (const value of ['0', undefined]) {
+        if (value === undefined) delete process.env.STUDIO_APP_TEAM_BUILD_ENABLED;
+        else process.env.STUDIO_APP_TEAM_BUILD_ENABLED = value;
         kit.reset();
         const turn = await kit.call('POST', '/api/studio-apps/builder/stream', { user: OWNER, body: { appId, message: 'What is in this app?' } });
         assert.equal(turn.status, 200, turn.text);
         menus.push(kit.seen[0].tools.join());
+        assert.equal(kit.seen.length, 1, 'one ordinary assistant call; no team agents started');
         assert.doesNotMatch(kit.seen[0].text, /TEAM RUN/);
     }
     assert.equal(menus[0], menus[1], 'the switch does not change the assistant\'s own menu');
     assert.ok(!menus[0].includes('app_plan_team') && !menus[0].includes('app_ask_coordinator'));
-    // On, the saved session says so: that is how the assistant knows to offer the mode.
+    // Unset is on by default, so the saved session offers an explicit Team choice.
     const on = await kit.call('GET', `/api/studio-apps/builder/session/${appId}`, { user: OWNER });
     assert.deepEqual(on.body.team, { enabled: true });
+});
+
+test('Team is available by default, but an ordinary builder request does not start team agents', async () => {
+    delete process.env.STUDIO_APP_TEAM_BUILD_ENABLED;
+    const session = await kit.call('GET', `/api/studio-apps/builder/session/${appId}`, { user: OWNER });
+    assert.deepEqual(session.body.team, { enabled: true });
+
+    kit.play(COORDINATOR, say('The app is ready for the next change.'));
+    const turn = await kit.call('POST', '/api/studio-apps/builder/stream', { user: OWNER, body: { appId, message: 'What is in this app?' } });
+    assert.equal(turn.status, 200, turn.text);
+    assert.equal(kit.seen.length, 1, 'the ordinary path spent one assistant call and started no team agents');
+    assert.ok(!kit.seen[0].tools.includes('app_plan_team') && !kit.seen[0].tools.includes('app_ask_coordinator'));
+});
+
+test('checked editor selection reaches only the planning coordinator, without replacing the team menu', async () => {
+    // Keep this multi-agent write away from the shared app used by later assertions.
+    const contextAppId = await kit.setup();
+    kit.play(COORDINATOR, call('app_plan_team', {
+        summary: 'One agent.', parts: [{ id: 'focused', title: 'Focused', brief: 'The focused screen.', screens: [{ name: 'Focused' }] }],
+    }), say('One agent.'));
+    kit.play(part('Focused'), call('app_add_section', (ctx) => ({ screenId: ctx.screen('Focused'), name: 'Built.' })), fill(), say('Built.'));
+    const res = await kit.run(contextAppId, 'Build the selected part', { context: {
+        screenId: 'screen_context', selectedNodeIds: ['node_selected', 'x'.repeat(65)],
+        dataView: 'table', unknownInstruction: 'RAW_CONTEXT_MUST_NOT_REACH_THE_MODEL',
+    } });
+    assert.equal(res.status, 200, res.text);
+
+    const coordinator = kit.seen.find((round) => round.who === COORDINATOR);
+    const worker = kit.seen.find((round) => round.who === part('Focused'));
+    assert.match(coordinator.text, /selected component\(s\): node_selected/);
+    assert.match(coordinator.text, /open screen: screen_context/);
+    assert.doesNotMatch(coordinator.text, /RAW_CONTEXT_MUST_NOT_REACH_THE_MODEL|x{65}/, 'unknown and overlong fields were stripped');
+    assert.ok(coordinator.tools.includes('app_plan_team'), 'the selected Data tab did not replace the coordinator team menu');
+    assert.doesNotMatch(worker.text, /node_selected|screen_context|selected component/, 'workers receive no editor selection');
+});
+
+test('a person without an owner or builder role cannot start a team run', async () => {
+    delete process.env.STUDIO_APP_TEAM_BUILD_ENABLED;
+    const res = await kit.run(appId, 'Build a shop', { user: OUTSIDER });
+    assert.equal(res.status, 404, res.text);
+    assert.equal(kit.seen.length, 0, 'role check refused before any model call');
 });
 
 test('three agents build their own screen at the same moment, and all three land', async () => {
@@ -97,7 +140,12 @@ test('three agents build their own screen at the same moment, and all three land
 
     const plan = res.events.find((e) => e.event === 'team_plan').data;
     assert.deepEqual(plan.agents.map((a) => a.title), ['Orders', 'Customers', 'Reports']);
-    const last = new Map(res.events.filter((e) => e.event === 'team_agent').map((e) => [e.data.id, e.data]));
+    const activityRows = res.events.filter((e) => e.event === 'team_agent').map(e => e.data);
+    const step = activityRows.find(row => row.activityStep?.name === 'app_add_components' && row.title === 'Orders');
+    assert.deepEqual(step?.activityStep, { name: 'app_add_components', ok: true });
+    assert.equal(step.arguments, undefined);
+    assert.equal(step.result, undefined);
+    const last = new Map(activityRows.map(row => [row.id, row]));
     assert.deepEqual([...last.values()].map((r) => r.state), ['done', 'done', 'done', 'done'], 'the coordinator and its three agents are done');
     const summary = res.events.find((e) => e.event === 'team_summary').data;
     assert.equal(summary.agents, 3);
@@ -113,7 +161,8 @@ test('three agents build their own screen at the same moment, and all three land
     assert.equal(reply.teamRun.agents.length, 4);
     assert.match(reply.content, /Three agents are building the shop\./);
     assert.match(reply.content, /Agents that worked on this: 3\. Finished: 3\./, 'the summary is in the saved reply, in the person\'s language');
-    assert.match(reply.content, /The checks of the whole app passed\./);
+    assert.match(reply.content, /The checks that ran passed\./);
+    assert.match(reply.content, /No saved tests ran\./);
 
     // The cost of the run is read as one roll-up: a usage row per agent, all under the run's id.
     const db = require('../../../db');

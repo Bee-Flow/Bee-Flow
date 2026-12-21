@@ -163,9 +163,12 @@ function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot
         setPresenter((on: boolean) => { writePresenter(!on); return !on; });
     }, []);
 
+    const inspectorShown = mode === 'edit' && editorView === 'edit';
+    const { shellRef, floats, chatPane, inspectorPane, cover, chatCoversEditor, showInspector } = useEditorPanes(!!chatSlot, inspectorShown, startWithChat);
+
     // ---- hotkeys ------------------------------------------------------------
     useEditorHotkeys({
-        enabled: true,
+        enabled: !chatCoversEditor,
         canvasVisible: editorView === 'edit',
         onUndo: history.undo,
         onRedo: history.redo,
@@ -181,16 +184,14 @@ function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot
 
     // ---- chat pane width / collapse ------------------------------------------
     // Same treatment the inspector already had: on a 1366px laptop the fixed
-    // 340px pane plus the inspector left the canvas ~700px — collapsing either
+    // 384px pane plus the inspector left the canvas ~700px — collapsing either
     // side is the difference between building and squinting. The pane is
     // HIDDEN, never unmounted: BuilderChatPane holds the conversation and a
     // possibly-streaming AI turn, and collapsing the column must lose neither.
     // A narrow shell (a 1024px laptop next to the Studio sidebar) floats the
     // side panes over the canvas instead of squeezing it to a strip.
-    const inspectorShown = mode === 'edit' && editorView === 'edit';
-    const { shellRef, floats, chatPane, inspectorPane } = useEditorPanes(!!chatSlot, inspectorShown, startWithChat);
     const { chrome, buildCue } = useChromeHandles({
-        chatPane, hasAssistant: !!chatSlot, commitTurn: drag.commitTurn, markSaved: save.markSaved, flush: save.flush,
+        chatPane, floating: floats.chat, hasAssistant: !!chatSlot, commitTurn: drag.commitTurn, markSaved: save.markSaved, flush: save.flush,
         adoptServerDefinition: save.adoptServerDefinition, appId: app?.id ?? null, undo: history.undo,
     });
 
@@ -215,9 +216,9 @@ function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot
             className="ase-shell relative flex h-full min-h-0 w-full [background:var(--bg-primary)] [color:var(--text-primary)]"
             data-presenter={presenter ? 'on' : undefined}
         >
-            <ChatColumn chatSlot={chatSlot} pane={chatPane} streamLock={streamLock} floating={floats.chat} />
+            <ChatColumn chatSlot={chatSlot} pane={chatPane} streamLock={streamLock} floating={floats.chat} cover={cover} />
 
-            <EditorCenter
+            <EditorCenter covered={chatCoversEditor}
                 app={app} onAppUpdated={onAppUpdated} onClose={onClose} history={history} commitDefinition={commitDefinition}
                 save={save} commandOpen={commandOpen} setCommandOpen={setCommandOpen} editorView={editorView} setEditorView={setEditorView} initialView={initialView}
                 buildCue={buildCue} dropHint={dropHint} drag={drag} activeDrag={activeDrag} testActionState={testActionState}
@@ -226,7 +227,7 @@ function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot
             <LostAccessDialog open={save.lostAccess} appId={app?.id} onClose={onClose} onOpenAsViewer={onOpenAsViewer} />
 
             {/* RIGHT — inspector (edit mode only; preview gets the full width) */}
-            {inspectorShown && (
+            {showInspector && (
                 <InspectorColumn pane={inspectorPane} floating={floats.inspector}>
                     <Suspense fallback={<Spinner className="w-full justify-center py-4" label={t('studio_apps_bi.list.loading', 'Loading…')} />}>
                         <InspectorPanel onCommit={commitDefinition} onTestActionResult={onTestActionResult} />
@@ -240,6 +241,7 @@ function EditorChrome({ app, initialView = null, onClose, onAppUpdated, chatSlot
 }
 
 interface EditorCenterProps {
+    covered: boolean;
     app: HeaderApp;
     onAppUpdated?: (app: HeaderApp) => void;
     onClose?: () => void;
@@ -261,7 +263,7 @@ interface EditorCenterProps {
 /** CENTER — the header, the canvas (or the view that replaces it) and the drag overlay. */
 function EditorCenter({
     app, onAppUpdated, onClose, history, commitDefinition, save, commandOpen, setCommandOpen, editorView, setEditorView, initialView,
-    buildCue, dropHint, drag, activeDrag, testActionState,
+    buildCue, dropHint, drag, activeDrag, testActionState, covered,
 }: EditorCenterProps) {
     const { t } = useTranslation();
     const { definition } = useAppEditorState();
@@ -271,7 +273,7 @@ function EditorCenter({
     // again (clip, not hidden — no scroll container, and the vertical axis
     // stays visible for the tab menus and save notices).
     return (
-        <div className="flex min-w-0 flex-1 flex-col min-h-0 overflow-x-clip">
+        <div inert={covered} className="@container/edcenter flex min-w-0 flex-1 flex-col min-h-0 overflow-x-clip">
             <BuildCueContext.Provider value={buildCue}>
             <DropHintContext.Provider value={dropHint}>
             <DndContext

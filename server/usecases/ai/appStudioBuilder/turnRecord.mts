@@ -27,7 +27,13 @@ type Obj = Record<string, unknown>;
 /** `errorSaid`: `error` is a sentence written for the person (buildTools.js), so a reloaded chat shows it as it was. */
 export type SavedStep = { name: string; ok: boolean; summary: string; corrected?: true; discarded?: true; added?: Obj[]; error?: string; errorSaid?: true; arguments?: string };
 export type TurnChanges = { added: string[]; changed: string[]; areas?: DesignArea[]; menu?: ReturnType<typeof menuChange> };
-type StepTurn = { canCorrect?: true; steps?: SavedStep[]; receipt?: TurnReceipt | null; testRun?: TurnTestRun | null; mutatingToolCalls?: number };
+/** Model-only usage and input estimates retained under the reply. No prompt,
+ * cache key, model response payload or cost estimate is saved here. */
+export type TurnMeasurements = {
+    contextWindow?: ReturnType<typeof import('./contextWindow.mts').fitRequest>['info'];
+    modelUsage?: import('./studioUsage.mts').ModelUsage;
+};
+type StepTurn = TurnMeasurements & { canCorrect?: true; steps?: SavedStep[]; receipt?: TurnReceipt | null; testRun?: TurnTestRun | null; mutatingToolCalls?: number };
 
 export const MAX_STEPS = 60;
 export const MAX_IDS = 40;
@@ -128,7 +134,7 @@ function visibleChanges(startJson: string, def: unknown) {
 }
 
 /** An assistant line of the saved conversation: its text, the step rows and what the turn changed. */
-export type AssistantEntry = { canCorrect?: true; role: string; content: string; toolCalls?: unknown[]; changes?: ReturnType<typeof turnChanges>; receipt?: TurnReceipt; testOutcome?: Obj };
+export type AssistantEntry = TurnMeasurements & { canCorrect?: true; role: string; content: string; toolCalls?: unknown[]; changes?: ReturnType<typeof turnChanges>; receipt?: TurnReceipt; testOutcome?: Obj };
 
 /**
  * The assistant line of the snapshot, or null when the turn wrote no text and ran no step. A turn
@@ -140,6 +146,8 @@ export function assistantEntry(parts: readonly string[], turn: StepTurn, start: 
     const content = joinReply(parts);
     const steps = turn.steps ?? [];
     const entry: AssistantEntry = { role: 'assistant', content };
+    if (turn.contextWindow) entry.contextWindow = turn.contextWindow;
+    if (turn.modelUsage) entry.modelUsage = turn.modelUsage;
     if (steps.length) entry.toolCalls = withinBytes(steps);
     if (turn.canCorrect) entry.canCorrect = true;
     const changes = start && visibleChanges(start.startJson, def);

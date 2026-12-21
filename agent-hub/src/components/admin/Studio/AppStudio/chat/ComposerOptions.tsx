@@ -25,14 +25,11 @@ type OptionsProps = Pick<BuilderComposerProps,
     | 'alwaysPlanLarge' | 'onAlwaysPlanLargeChange' | 'teamOption'>;
 
 function tierChoices(t: TranslateFn, tiers: ModelTierMap, options: OptionsProps) {
-    const { teamOption, onTierChange, tier } = options;
+    const { onTierChange, tier } = options;
     const choices: Choice[] = configuredTierKeys(tiers).map(id => {
         const meta = inLanguage(t, id, TIER_META[id] || customTierMeta(id, tiers[id]));
-        return { id, label: meta.label, description: meta.desc, Icon: meta.Icon, checked: !teamOption?.selected && id === tier, select: () => onTierChange(id) };
+        return { id, label: meta.label, description: meta.desc, Icon: meta.Icon, checked: id === tier, select: () => onTierChange(id) };
     });
-    if (teamOption && !options.forcedTier) {
-        choices.push({ ...teamOption, checked: teamOption.selected, select: teamOption.onSelect });
-    }
     return choices;
 }
 
@@ -40,7 +37,6 @@ function ChoiceRow({ choice, close, tier }: { choice: Choice; close: () => void;
     const { id, label, description, Icon, checked, select, disabled } = choice;
     return (
         <>
-            {id === 'team' && <div role="separator" className="mx-1 my-1 border-t border-[var(--border-default)]" />}
             <button type="button" role="menuitemradio" aria-checked={checked} disabled={disabled}
                 data-testid={tier ? 'model-tier-' + id : undefined}
                 onClick={() => { close(); select(); }}
@@ -105,24 +101,24 @@ export default function ComposerOptions(options: OptionsProps) {
     }));
     const tiers = options.modelTiers ?? {};
     const choices = tierChoices(t, tiers, options);
-    const label = options.teamOption?.selected ? options.teamOption.label : tierDisplayName(t, options.tier, tiers);
+    const label = tierDisplayName(t, options.tier, tiers);
     return (
         <div className="flex min-w-0 flex-wrap items-center" data-testid="builder-mode-and-tier">
             {onWorkModeChange && (
                 <Picker title={t('automations.assistant.how_to_work', 'How should I work?')}
                     label={(modes.find(m => m.checked) ?? modes[0]).label} choices={modes} disabled={busy}>
-                    <button type="button" role="menuitemcheckbox" aria-checked={alwaysPlanLarge}
+                    {!options.teamOption?.selected && <button type="button" role="menuitemcheckbox" aria-checked={alwaysPlanLarge}
                         onClick={() => options.onAlwaysPlanLargeChange(!alwaysPlanLarge)}
                         className="mt-1 flex min-h-9 w-full items-center justify-between gap-2 border-t border-[var(--border-default)] p-2 text-left text-xs text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--type-ai)]">
                         {t('automations.assistant.check_big_changes', 'Check with me for big changes')}
                         <span className="flex size-4 shrink-0 items-center justify-center rounded border border-[var(--text-secondary)]">
                             {alwaysPlanLarge && <Check aria-hidden size={14} />}
                         </span>
-                    </button>
+                    </button>}
                 </Picker>
             )}
             {(choices.length > 1 || forcedTier) && (
-                <Picker title={forcedTier ? t('app_studio.builder.chat.tier_pinned', 'The tier is set by the playbook') : t('studio_conversation.assistant', 'Choose an assistant')}
+                <Picker title={forcedTier ? t('app_studio.builder.chat.tier_pinned', 'The tier is set by the playbook') : t('studio_conversation.choose_model', 'Choose a model')}
                     label={label} choices={choices} disabled={busy || !!forcedTier} tier />
             )}
         </div>

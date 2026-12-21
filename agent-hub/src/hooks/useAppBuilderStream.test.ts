@@ -220,7 +220,10 @@ describe('useAppBuilderStream — plan-first UX', () => {
 
         await act(async () => {
             resolveSnapshot({ snapshot: {
-                sessionId: 'bs-old', messages: [{ role: 'user', content: 'Make me a tracker' }],
+                sessionId: 'bs-old', messages: [
+                    { role: 'user', content: 'Make me a tracker' },
+                    { role: 'assistant', content: 'Here it is.', thinkingParts: [{ text: 'private reasoning' }] },
+                ],
                 pendingPlan: { planId: 'old', plan: { title: 'Old plan' } }, teamPlan: { planId: 'old' },
                 reviewQuestions: [{ id: 'old', prompt: 'Earlier question', options: ['A', 'B'] }],
                 checkpoints: [{ versionId: 2 }], todos: [{ text: 'Old task' }], lastValidation: { errors: ['Old issue'] },
@@ -229,8 +232,9 @@ describe('useAppBuilderStream — plan-first UX', () => {
 
         // The restored history lands IN FRONT of the live turn, never over it.
         expect(result.current.messages.map((m) => m.content)).toEqual([
-            'Make me a tracker', 'Add a button', 'On it.',
+            'Make me a tracker', 'Here it is.', 'Add a button', 'On it.',
         ]);
+        expect(JSON.stringify(result.current.messages)).not.toContain('private reasoning');
         expect(result.current).toMatchObject({
             sessionId: 'live', pendingPlan: { planId: 'current' }, waitingTeamPlan: null, reviewQuestions: null,
             checkpoints: [{ versionId: 7 }], todos: [{ text: 'Current task' }], lastValidation: { errors: ['Current issue'] },

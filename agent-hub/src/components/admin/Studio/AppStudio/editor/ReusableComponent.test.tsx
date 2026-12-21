@@ -75,6 +75,10 @@ describe('Reusable components use the same controls as the rest of the app', () 
         expect(container.querySelector('[data-node-kicker]')).toHaveTextContent(title);
         expect(container).toHaveTextContent("You have 'Progress overview' selected.");
         expect(within(screen.getByTestId('builder-activity')).getByText(title)).toBeVisible();
+        const insert = screen.getByRole('button', { name: 'Insert' });
+        expect(insert).toHaveAttribute('aria-expanded', 'false');
+        await user.click(insert);
+        expect(insert).toHaveAttribute('aria-expanded', 'true');
         expect(screen.getByRole('button', { name: 'Reusable components' })).toBeVisible();
         expect(container).not.toHaveTextContent(/code component|code_component|open code|code file|AI block|show this instance|Part0123/i);
         await user.click(screen.getByRole('button', { name: 'Change with AI' }));

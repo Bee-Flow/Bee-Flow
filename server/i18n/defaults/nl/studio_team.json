@@ -1,5 +1,10 @@
 {
   "translations": {
+    "studio_team.line_checks_ran": "De uitgevoerde controles zijn geslaagd.",
+    "studio_team.line_checks_missed": "Enkele controles konden niet worden uitgevoerd. Bekijk de teamactiviteit voordat je de app publiceert.",
+    "studio_team.line_tests_none": "Er zijn geen opgeslagen tests uitgevoerd. Bekijk bij Tests wat je kunt controleren.",
+    "studio_team.line_tests_owner": "De eigenaar van de app moet de opgeslagen tests nog uitvoeren.",
+    "studio_team.line_checks_owner": "Enkele controles moeten nog door de eigenaar worden uitgevoerd.",
     "studio_team.act_plan": "Het werk over het team verdeeld",
     "studio_team.busy": "Er bouwen al meerdere agents aan deze app. Wacht tot die run klaar is.",
     "studio_team.card_checks": "Controles van de hele app",
@@ -42,7 +47,7 @@
     "studio_team.left_screen_missing": "Het geplande scherm “{screen}” staat niet in de app.",
     "studio_team.left_tests_owner": "Tests schrijft en draait de eigenaar van de app, dus dat onderdeel is weggelaten.",
     "studio_team.left_tests_stay": "De agent voor de tests is niet klaar gekomen. De tests die al waren opgeslagen blijven staan: {names}. Controleer ze, of verwijder ze.",
-    "studio_team.line_agents": "Agents die hieraan werkten: {agents}. Klaar: {finished}.",
+    "studio_team.line_agents": "Het team heeft {finished} van de {agents} taken afgerond.",
     "studio_team.line_checks_ok": "De controles van de hele app zijn geslaagd.",
     "studio_team.line_checks_open": "De controles van de hele app melden nog problemen ({count}).",
     "studio_team.line_stopped_budget": "De run heeft de limiet van deze installatie bereikt en is gestopt. Elk afgerond onderdeel is opgeslagen; een onderdeel dat niet af was, is gelaten zoals het was.",

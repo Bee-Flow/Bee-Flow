@@ -8,6 +8,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const { cacheReadReported, normalizeUsage } = require('../../core/providers/usageNormalizer');
 const {
     isTransientChatError,
     isGemini3Model,
@@ -155,6 +156,22 @@ test('streamWithRetry — assembles content, tool calls, signed thinking and usa
     assert.deepStrictEqual(stops[0].data, { partId, redacted: undefined });
     // Text always goes out as message { content }.
     assert.deepStrictEqual(events.filter(e => e.event === 'message').map(e => e.data.content), ['Hello ', 'world']);
+});
+
+test('streamWithRetry — carries observed zero cache-read provenance through done assembly', async () => {
+    const { emitThinking } = makeSink();
+    const observed = normalizeUsage('openai', { prompt_tokens: 10, completion_tokens: 2, prompt_tokens_details: { cached_tokens: 0 } });
+    const unknown = normalizeUsage('openai', { prompt_tokens: 10, completion_tokens: 2 });
+    const adapter = (usage) => ({
+        async stream(_apiKey, _url, _modelId, _messages, _options, onEvent) {
+            onEvent('done', usage);
+        },
+    });
+
+    const observedResult = await streamWithRetry(adapter(observed), CFG, 'm', [], {}, { send: () => {}, emitThinking, retries: 0 });
+    const unknownResult = await streamWithRetry(adapter(unknown), CFG, 'm', [], {}, { send: () => {}, emitThinking, retries: 0 });
+    assert.strictEqual(cacheReadReported(observedResult.usage), true);
+    assert.strictEqual(cacheReadReported(unknownResult.usage), false);
 });
 
 test('streamWithRetry — a tool_use the adapter repaired keeps `_repaired`; a clean one carries no flag', async () => {

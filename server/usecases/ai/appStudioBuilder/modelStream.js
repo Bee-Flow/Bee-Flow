@@ -9,13 +9,13 @@
 
 const { streamWithRetry: sharedStreamWithRetry } = require('../builderShared');
 
-// THIS route's SSE thinking shapes: no partId on start/stop; deltas go out
-// as { delta } (the frontend renders a single rolling thinking bubble).
+// Keep provider reasoning inside the current model exchange, including
+// discussion and team sessions. The editor follows actual work events.
 /** @type {import('../builderShared').BuilderThinkingEmitter} */
 const APP_SSE_THINKING = {
-    start: (send, part) => send('thinking_start', { partId: part && part.partId }),
-    delta: (send, { text, partId }) => send('thinking', { delta: text, partId }),
-    stop: (send, part) => send('thinking_stop', { partId: part && part.partId }),
+    start: () => {},
+    delta: () => {},
+    stop: () => {},
 };
 
 // Retry/assembly shell shared with the automation builder (builderShared.js);

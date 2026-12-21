@@ -47,8 +47,8 @@ router.get('/session/:appId', requireAuth, validate({ query: NoQuery }), async (
     const snapshot = role === 'builder'
         ? await studioAppStore.getBuilderSessionOf(appId, userId)
         : await studioAppStore.getBuilderSession(appId, userId);
-    // Where several agents may build an app (appStudio/teamBuildPolicy.mts, off unless switched on) the
-    // answer says so, and the assistant offers that mode; off, the answer is what it always was.
+    // When several agents may build an app (appStudio/teamBuildPolicy.mts), the answer says so and
+    // the assistant can offer Team as an explicit choice; the ordinary assistant turn stays single.
     const team = await teamBuildOnFor(app?.organizationId, req.session?.user?.organizationId);
     res.json({ snapshot: snapshot ?? null, ...(team ? { team: { enabled: true } } : {}) });
 });

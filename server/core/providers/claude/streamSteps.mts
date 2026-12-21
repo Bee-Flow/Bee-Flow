@@ -17,8 +17,9 @@ const log = nodeRequire('../../../telemetry/log') as {
     warn(...args: unknown[]): void;
     error(...args: unknown[]): void;
 };
-const { normalizeUsage } = nodeRequire('../usageNormalizer') as {
+const { normalizeUsage, inheritCacheReadReported } = nodeRequire('../usageNormalizer') as {
     normalizeUsage(provider: string, usage: unknown): NormalizedUsage;
+    inheritCacheReadReported<T extends object>(target: T, source: unknown): T;
 };
 const errors = nodeRequire('./errors') as {
     refusalMessage(response: FinalMessage): string;
@@ -224,7 +225,8 @@ export function finishFromFinalMessage(finalMessage: FinalMessage, textChunks: n
  * along.
  */
 function usageOf(finalMessage: FinalMessage): Record<string, unknown> {
-    const usage = { ...normalizeUsage('claude', finalMessage.usage), stop_reason: finalMessage.stop_reason || null };
+    const normalized = normalizeUsage('claude', finalMessage.usage);
+    const usage = inheritCacheReadReported({ ...normalized, stop_reason: finalMessage.stop_reason || null }, normalized);
     if (usage.cached_tokens > 0) {
         log.info(`[Claude] ⚡ Cache hit: ${usage.cached_tokens} cached input tokens (saved ~${Math.round(usage.cached_tokens * 0.9)} token-equivalents)`);
     }

@@ -15,6 +15,7 @@ const { classifyModel } = require('../../core/automationModel/builderModelProfil
 const { isLocalProviderType } = require('../../core/providers/localModels');
 const log = require('../../telemetry/log');
 const { bestEffort } = require('../../utils/bestEffort');
+const { inheritCacheReadReported } = require('../../core/providers/usageNormalizer');
 
 // Transient provider errors (rate limits, 5xx, network blips) shouldn't kill
 // an entire builder turn — the user would lose their in-progress conversation.
@@ -238,7 +239,7 @@ async function streamWithRetry(adapter, cfg, modelId, messages, options, {
                 const { stop_reason, finish_reason, ...rest } = (data && typeof data === 'object') ? data : {};
                 finishReason = stop_reason || finish_reason || null;
                 if (rest.prompt_tokens !== undefined || rest.completion_tokens !== undefined) {
-                    usage = rest;
+                    usage = inheritCacheReadReported(rest, data);
                 }
             } else if (type === 'tool_args_delta') {
                 // Observation only: the call itself still arrives whole as

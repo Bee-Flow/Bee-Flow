@@ -107,11 +107,14 @@ export function useTurnControls({
     // For retry-after-error: a typed turn re-sends its text, an approval
     // re-approves the SAME (edited) plan — re-sending the original text would
     // run the wrong turn and propose a fresh plan.
-    const lastTurnRef = useRef<
-        | { kind: 'turn'; text: string; extraContext: unknown; sendOptions: AppBuilderSendOptions | undefined }
-        | { kind: 'approval'; planId: unknown; editedPlan: unknown }
-        | null
-    >(null);
+    const lastTurnRef = useRef<{ text?: string; options: AppBuilderSendOptions } | null>(null);
+    // Keep the full request only after a successful flush. Retry may happen
+    // after a selection, team, model, or work-mode change in the editor.
+    const submit = useCallback((options: AppBuilderSendOptions, text?: string) => lockAndRun(() => {
+        lastTurnRef.current = { text, options };
+        if (text === undefined) send(options);
+        else send(text, options);
+    }), [send, lockAndRun]);
 
     // Refs so startTurn reads the LIVE selection without re-binding every chip.
     const selectionRef = useRef({ selectedNodeId, selectedNodeIds, activePart });
@@ -147,12 +150,8 @@ export function useTurnControls({
         // turn needs text OR images.
         const attached = Array.isArray(sendOptions?.images) ? sendOptions.images.filter(Boolean) : [];
         if ((!message && !attached.length) || busy) return Promise.resolve(false);
-        // Remember the turn so a retryable error (Wave 6c) can re-run it verbatim.
-        const merged: AppBuilderSendOptions = { ...modeOptions, ...(sendOptions || {}) };
-        lastTurnRef.current = { kind: 'turn', text: message, extraContext, sendOptions: merged };
-        const context = buildContext(extraContext);
-        return lockAndRun(() => send(message, { modelTier: tierForSend, context, ...merged }));
-    }, [busy, send, buildContext, lockAndRun, tierForSend, modeOptions]);
+        return submit({ modelTier: tierForSend, context: buildContext(extraContext), ...modeOptions, ...sendOptions }, message);
+    }, [busy, submit, buildContext, tierForSend, modeOptions]);
 
     // A host's brief, sent once at mount (canAutoSendApp): the pane is fresh
     // (no messages, nothing in flight), so this is the first turn of a phase.
@@ -174,25 +173,23 @@ export function useTurnControls({
      * failed approval approves the same plan again.
      */
     const runApproval = useCallback((planId: unknown, editedPlan: unknown) => {
-        lastTurnRef.current = { kind: 'approval', planId, editedPlan };
         const context = buildContext();
-        return lockAndRun(() => send({
+        return submit({
             plan: { planId, action: 'approve', plan: editedPlan },
             modelTier: tierForSend,
             context,
             // A plan approval keeps the everyday words of 'describe'; every
             // other mode approves as 'plan'. No mode for a pinned-tier mount.
             ...(modeOptions.workMode ? { workMode: approvalWorkMode(modeOptions.workMode) } : {}),
-        }));
-    }, [send, buildContext, lockAndRun, tierForSend, modeOptions]);
+        });
+    }, [submit, buildContext, tierForSend, modeOptions]);
 
     // "Try again" on a retryable error item: re-run the last turn verbatim.
     const retryLastTurn = useCallback(() => {
         const lt = lastTurnRef.current;
         if (!lt || busy) return;
-        if (lt.kind === 'approval') runApproval(lt.planId, lt.editedPlan);
-        else startTurn(lt.text, lt.extraContext, lt.sendOptions);
-    }, [busy, startTurn, runApproval]);
+        submit(lt.options, lt.text);
+    }, [busy, submit]);
 
     /** Approve the (possibly edited) plan from the PlanCard. */
     const approvePlan = useCallback((editedPlan: unknown) => {

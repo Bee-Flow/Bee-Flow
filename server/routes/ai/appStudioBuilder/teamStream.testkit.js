@@ -162,13 +162,13 @@ function useTeamKit() {
         },
         /** One team run to its end: the response with its events. */
         /** One request of a team run. `workMode`: how the person wants the work done; "build" (the plan starts at once) unless a test says otherwise. */
-        async run(/** @type {string} */ appId, /** @type {string} */ message, /** @type {{ user?: Record<string, unknown>, signal?: AbortSignal, workMode?: string | null }} */ { user = OWNER, signal, workMode = 'build' } = {}) {
-            const res = await builderApi.call('POST', '/api/studio-apps/builder/team/stream', { user, body: { appId, message, ...(workMode ? { workMode } : {}) }, signal });
+        async run(/** @type {string} */ appId, /** @type {string} */ message, /** @type {{ user?: Record<string, unknown>, signal?: AbortSignal, workMode?: string | null, context?: unknown }} */ { user = OWNER, signal, workMode = 'build', context } = {}) {
+            const res = await builderApi.call('POST', '/api/studio-apps/builder/team/stream', { user, body: { appId, message, ...(workMode ? { workMode } : {}), ...(context === undefined ? {} : { context }) }, signal });
             return { ...res, events: res.status === 200 ? eventsOf(res.text) : [] };
         },
         /** Start the plan that waits, by its id; `extra` is sent beside it as a client would. */
-        async start(/** @type {string} */ appId, /** @type {string} */ planId, /** @type {{ user?: Record<string, unknown>, extra?: Record<string, unknown> }} */ { user = OWNER, extra = {} } = {}) {
-            const res = await builderApi.call('POST', '/api/studio-apps/builder/team/stream', { user, body: { appId, start: { planId, ...extra } } });
+        async start(/** @type {string} */ appId, /** @type {string} */ planId, /** @type {{ user?: Record<string, unknown>, extra?: Record<string, unknown>, context?: unknown }} */ { user = OWNER, extra = {}, context } = {}) {
+            const res = await builderApi.call('POST', '/api/studio-apps/builder/team/stream', { user, body: { appId, start: { planId, ...extra }, ...(context === undefined ? {} : { context }) } });
             return { ...res, events: res.status === 200 ? eventsOf(res.text) : [] };
         },
         /** The saved builder session of a person on the app. */

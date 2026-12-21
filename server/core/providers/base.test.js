@@ -15,6 +15,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 
 const BaseProvider = require('./base');
+const { cacheReadReported } = require('./usageNormalizer');
 
 const realFetch = global.fetch;
 test.afterEach(() => { global.fetch = realFetch; });
@@ -481,6 +482,7 @@ test('llama-server timings ride the done payload and feed cached_tokens', async 
         (ev, d) => { if (ev === 'done') done = d; });
     assert.deepStrictEqual(done.timings, { prompt_n: 60, cache_n: 40, prompt_ms: 400.5, predicted_n: 5, predicted_ms: 50 });
     assert.strictEqual(done.cached_tokens, 40);
+    assert.strictEqual(cacheReadReported(done), true);
     assert.strictEqual(done.prompt_tokens, 100);
     assert.strictEqual(done.stop_reason, 'stop');
 });
@@ -497,6 +499,20 @@ test('a runtime without timings reports no timings key and zero cached tokens', 
     await new BaseProvider('generic').stream('k', 'http://x', 'm', [], {}, (ev, d) => { if (ev === 'done') done = d; });
     assert.strictEqual(done.timings, undefined);
     assert.strictEqual(done.cached_tokens, 0);
+    assert.strictEqual(cacheReadReported(done), false);
+});
+
+test('llama-server numeric zero cache timing is an observed cache-read measurement', async () => {
+    const body = (async function* () {
+        yield new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: 'ok' } }] })}\n\n`);
+        yield new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 1 }, timings: { cache_n: 0 } })}\n\n`);
+        yield new TextEncoder().encode('data: [DONE]\n\n');
+    })();
+    global.fetch = async () => ({ ok: true, body });
+    let done = null;
+    await new BaseProvider('generic').stream('k', 'http://x', 'm', [], {}, (ev, d) => { if (ev === 'done') done = d; });
+    assert.strictEqual(done.cached_tokens, 0);
+    assert.strictEqual(cacheReadReported(done), true);
 });
 
 // ─── llama-server prefill progress ──────────────────────────────────────────

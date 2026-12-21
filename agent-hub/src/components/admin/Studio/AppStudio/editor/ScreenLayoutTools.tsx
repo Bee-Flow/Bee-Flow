@@ -9,7 +9,7 @@ import { useMayDo } from '../collab/buildRights';
 import { useEditorChrome } from './EditorChromeContext';
 import CodeDrawer from '../code/CodeDrawer';
 import AskAiButton from '../inspector/AskAiButton';
-import { CompactComponentBar } from './ComponentRibbon';
+import InsertTools from './InsertTools';
 import { visualComponentName } from './visualIdentity';
 
 type Props = { onCommit?: (def: AppDefinition) => void };
@@ -68,7 +68,7 @@ export default function ScreenLayoutTools({ onCommit }: Props) {
                 <CustomTools definition={definition} screen={page} component={component} onCommit={onCommit} disabled={streamLock} />
             )}
             {full && !component && <span className="text-[var(--text-secondary)]">{t('studio_workspace.custom_screen', 'Custom screen')}</span>}
-            {!full && <CompactComponentBar onCommit={onCommit} />}
+            {!full && <InsertTools onCommit={onCommit} disabled={streamLock} />}
         </>
     );
 }
