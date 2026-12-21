@@ -41,13 +41,12 @@
 import { replaceTemplate } from '@shared/expr/path.mjs';
 import { scanExprPaths } from '../mapping/refTokens';
 import { parse, sameTok, suffixText } from '../mapping/pathTokens';
-import type { FlowStep } from './types';
 
 type JsonValue = string | number | boolean | null | undefined | JsonObject | JsonValue[];
 interface JsonObject { [key: string]: JsonValue }
 interface FormField { name?: string; [key: string]: unknown }
 interface FormLike { fields?: Array<FormField | null>; [key: string]: unknown }
-interface FormStep extends FlowStep { form?: FormLike | null }
+interface FormStep { id?: string; form?: FormLike | null; [key: string]: unknown }
 interface Def {
     trigger?: FormStep | null;
     steps?: FormStep[];
@@ -88,8 +87,8 @@ function renameInTemplate(str: string, base: string, from: string, to: string): 
 
 /** A quoted key belongs to a path. A string literal in the formula never does. */
 function renameInExpr(src: string, base: string, from: string, to: string): string {
-    return scanExprPaths(src, [base.split('.')[0]])
-        .map(part => part.path ? renameFieldPath(part.path, base, from, to) : part.text)
+    return scanExprPaths(src, [base.split('.')[0] ?? base])
+        .map(part => 'path' in part ? renameFieldPath(part.path, base, from, to) : part.text)
         .join('');
 }
 
@@ -208,7 +207,7 @@ function mapForms(def: Def, base: string, from: string, to: string, counter: { c
 }
 
 /** A name the server's PARAM_NAME_RE will accept. */
-export function isValidFieldName(name: unknown): boolean {
+export function isValidFieldName(name: unknown): name is string {
     return typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,59}$/.test(name);
 }
 

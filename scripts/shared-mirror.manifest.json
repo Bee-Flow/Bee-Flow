@@ -221,6 +221,22 @@
             "why": "The phone and web builder offer the same providers and events, excluding hidden sources and events that require an unavailable connector."
         },
         {
+            "source": "agent-hub/src/components/automation/Builder/flow/renameFormField.ts",
+            "target": "mobile/src/features/flow-editor/bindings/mirror/flow/renameFormField.ts",
+            "transform": "none",
+            "importRewrite": [
+                [
+                    "@shared/expr/path.mjs",
+                    "@/shared/expr"
+                ],
+                [
+                    "../mapping/refTokens",
+                    "@/features/flow-editor/bindings/refTokens"
+                ]
+            ],
+            "why": "Mobile and web rename form declarations and their references together using the same path grammar and flowlet boundaries."
+        },
+        {
             "source": "agent-hub/src/components/automation/Builder/flow/rowPlacement.ts",
             "target": "mobile/src/features/flow-editor/bindings/mirror/flow/rowPlacement.ts",
             "transform": "none",

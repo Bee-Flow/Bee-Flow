@@ -13,15 +13,16 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
+const { NL_TRANSLATIONS: NAMESPACES_NL } = require('./add-nl-namespace-files');
 const { NL_TRANSLATIONS: ROUTINES_NL } = require('./add-nl-routines-nodes-translations');
 const { NL_TRANSLATIONS: FLATTEN_NL } = require('./add-nl-flatten-node-translations');
 const { NL_TRANSLATIONS: TABLE_NL } = require('./add-nl-table-nodes-translations');
 const { NL_TRANSLATIONS: KB_QUERY_LOG_NL } = require('./add-nl-kb-query-log-translations-2026-11');
 
-// A node added later may carry its catalog keys in its own migration
-// (Flatten a list and the KB query log step do); the catalog is the union of them.
+// Later nodes use either a dedicated migration or the namespace catalogue.
+// Check the union of all Dutch node keys actually installed.
 const nodeKeysOf = (map) => Object.fromEntries(Object.entries(map).filter(([k]) => k.startsWith('automations.node.')));
-const NL_TRANSLATIONS = { ...ROUTINES_NL, ...nodeKeysOf(FLATTEN_NL), ...nodeKeysOf(TABLE_NL), ...nodeKeysOf(KB_QUERY_LOG_NL) };
+const NL_TRANSLATIONS = { ...ROUTINES_NL, ...nodeKeysOf(FLATTEN_NL), ...nodeKeysOf(TABLE_NL), ...nodeKeysOf(KB_QUERY_LOG_NL), ...nodeKeysOf(NAMESPACES_NL) };
 const { GUI_DEFAULTS } = require('../i18n/defaults/en');
 
 const enKeys = Object.keys(GUI_DEFAULTS).filter(k => k.startsWith('automations.node.'));

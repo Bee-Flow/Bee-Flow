@@ -12,7 +12,7 @@ const mem = makeMemoryRunStore();
 const sent = [];
 const calls = [];
 const mail = {};
-stub('../utils/emailService', mail);
+stub(require.resolve('../../utils/emailService'), mail);
 
 beforeEach(() => {
     mem.reset();

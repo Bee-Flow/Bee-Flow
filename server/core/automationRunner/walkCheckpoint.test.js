@@ -17,7 +17,7 @@ Object.assign(storeStub, mem.methods, {
         profile: a.runProfile, isTest: !!a.isTest, startedByUserId: a.startedByUserId, rootStepId: a.rootStepId,
     }),
 });
-stub('../utils/emailService', { getServiceEmailConfig: async () => ({ configured: false }) });
+stub(require.resolve('../../utils/emailService'), { getServiceEmailConfig: async () => ({ configured: false }) });
 const runner = require('../automationRunner');
 const notifications = require('../../stores/notificationStore');
 const sent = [];

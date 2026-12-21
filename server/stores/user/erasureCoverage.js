@@ -160,6 +160,9 @@ const ERASURE_COVERAGE = Object.freeze({
     automation_event_subscriptions: { mode: 'deleted', column: 'user_id' },
     automation_evolutions: { mode: 'deleted', column: 'user_id' },
     automation_alert_rules: { mode: 'deleted', column: 'user_id' },
+    // Revoke the leaver's routes and temporary test URLs even after a handover.
+    automation_incident_routes: { mode: 'deleted', column: 'user_id' },
+    automation_webhook_tests: { mode: 'deleted', column: 'created_by' },
     automation_usage: { mode: 'deleted', column: 'owner_user_id' },
     automation_notification_events: { mode: 'deleted', column: 'recipient_user_id' },
     automation_schedules: { mode: 'cascade', parent: 'automations' },

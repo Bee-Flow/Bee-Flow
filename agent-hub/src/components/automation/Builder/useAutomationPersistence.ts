@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useLayoutEffect } from 'react';
 import { deepEqual } from '@/utils/deepEqual';
-import { emptyAutomationDefinition } from '@/api/queries/automation/createDraft';
+import { emptyAutomationDefinition } from '@/api/queries/automation/emptyDefinition';
 import type { MutableRefObject } from 'react';
 import { setScopedGraph } from './flow/flowletScope';
 import { normalizeDefinitionShape } from './flow/normalizeDefinition';

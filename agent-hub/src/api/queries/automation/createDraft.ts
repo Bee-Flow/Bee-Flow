@@ -9,6 +9,7 @@
 // put in front of the person ("Could not create the form. …").
 
 import { API_BASE, authFetch } from '@/utils/helpers';
+import { emptyAutomationDefinition } from './emptyDefinition';
 
 /** What a create needs from its caller: where to go next and how to say "Untitled". */
 export interface AutomationDraftCtx {
@@ -21,17 +22,6 @@ export interface AutomationDraftOptions {
     title?: string | null;
     /** Replaces the manual trigger (the Form item passes a form trigger). */
     trigger?: Record<string, unknown> | null;
-}
-
-/** Manual-start graph shared by the New menu and the builder's first save. */
-export function emptyAutomationDefinition() {
-    return {
-        schemaVersion: 1,
-        trigger: { id: 'trg', type: 'trigger', kind: 'manual', output: {} },
-        steps: [],
-        edges: [],
-        vars: {},
-    };
 }
 
 // A fresh automation row: the same body BuilderShell.ensureAutomationCreated
