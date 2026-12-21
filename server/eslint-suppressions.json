@@ -9409,11 +9409,6 @@
       "count": 1
     }
   },
-  "usecases/ai/appStudioBuilder/promptAssembly.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "usecases/ai/appStudioBuilder/toolCallEvents.js": {
     "complexity": {
       "count": 1
